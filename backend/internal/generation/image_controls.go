@@ -64,6 +64,9 @@ func applyDeclaredImageControls(profile *ImageCapabilityConfig, config Config, o
 	if effectiveFormat == "" {
 		effectiveFormat = strings.ToLower(strings.TrimSpace(profile.OutputFormat.Default))
 	}
+	effectiveBackground, _ := options["background"].(string)
+	isTransparent := strings.EqualFold(strings.TrimSpace(effectiveBackground), "transparent") ||
+		(profile.TransparentBackground.Supported && strings.EqualFold(strings.TrimSpace(config.TransparentBackground), "true"))
 	effectiveLayers, _ := options["layer_decomposition"].(bool)
 	if !effectiveLayers {
 		if raw, ok := effectiveControls["layer_decomposition"]; ok {
@@ -95,6 +98,11 @@ func applyDeclaredImageControls(profile *ImageCapabilityConfig, config Config, o
 		coerced, ok := coerceControlValue(spec, raw)
 		if !ok {
 			continue
+		}
+		if key == "consistent_edit" && isTransparent {
+			if b, isBool := coerced.(bool); isBool && b {
+				continue
+			}
 		}
 		setDotPathOption(options, key, coerced)
 	}

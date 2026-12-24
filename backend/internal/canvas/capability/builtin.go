@@ -230,6 +230,10 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Path: "metadata.maskRegion", Kind: patchKindObject, Label: "局部重绘区域", Order: 78,
 			Description: "局部重绘选区（0..1，需 1 张原图）", Clearable: true,
 		}
+		fields["imageControls"] = PatchField{
+			Path: "metadata.imageControls", Kind: patchKindObject, Label: "模型高级参数", Order: 79,
+			Description: "模型声明的扩展参数键值对象（如 thinking_level、complexity、prompt_extend、prompt_extend_mode、enable_thinking、consistent_edit、negative_prompt、seed；null 清除）", Clearable: true,
+		}
 	case "video":
 		names = append(names, "size", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
 		fields["count"] = PatchField{

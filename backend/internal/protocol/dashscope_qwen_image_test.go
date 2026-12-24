@@ -212,6 +212,93 @@ func TestDashscopeQwenImageSyncUsesMultimodalEndpoint(t *testing.T) {
 	}
 }
 
+func TestDashscopeQwenImageConsistentEditAndForceRGBAMutex(t *testing.T) {
+	adapter := officialPackageAdapter(t, "dashscope-qwen-image.beeftv-plugin", "dashscope-qwen-image")
+
+	// 1. String "true" transparent output maps to force_rgba=true and suppresses consistent_edit=true.
+	createStr, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model:       "qwen-image-2.1-pro",
+		Prompt:      "cutout",
+		AspectRatio: "864x1536",
+		Output:      OutputOptions{Options: map[string]any{"transparent": "true"}},
+		ProviderOptions: map[string]map[string]any{
+			"dashscope-qwen-image": {
+				"consistent_edit": true,
+			},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsStr, _ := manifestTestBody(t, createStr)["parameters"].(map[string]any)
+	if paramsStr["size"] != "864*1536" {
+		t.Fatalf("size = %#v, want 864*1536", paramsStr["size"])
+	}
+	if paramsStr["force_rgba"] != true {
+		t.Fatalf("force_rgba = %#v, want true", paramsStr["force_rgba"])
+	}
+	if _, leaked := paramsStr["consistent_edit"]; leaked {
+		t.Fatalf("consistent_edit must be omitted when transparent output is active: %#v", paramsStr)
+	}
+
+	// 2. Boolean true transparent output also maps to force_rgba=true.
+	createBool, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model:  "qwen-image-2.1-pro",
+		Prompt: "cutout",
+		Output: OutputOptions{Options: map[string]any{"transparent": true}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsBool, _ := manifestTestBody(t, createBool)["parameters"].(map[string]any)
+	if paramsBool["force_rgba"] != true {
+		t.Fatalf("boolean transparent should set force_rgba=true, got %#v", paramsBool)
+	}
+
+	// 3. Explicit force_rgba=true suppresses consistent_edit=true.
+	createConflict, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model:  "qwen-image-2.1-pro",
+		Prompt: "cutout",
+		ProviderOptions: map[string]map[string]any{
+			"dashscope-qwen-image": {
+				"force_rgba":      true,
+				"consistent_edit": true,
+			},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsConflict, _ := manifestTestBody(t, createConflict)["parameters"].(map[string]any)
+	if paramsConflict["force_rgba"] != true {
+		t.Fatalf("force_rgba = %#v, want true", paramsConflict["force_rgba"])
+	}
+	if _, leaked := paramsConflict["consistent_edit"]; leaked {
+		t.Fatalf("consistent_edit must be omitted when force_rgba=true: %#v", paramsConflict)
+	}
+
+	// 4. Non-transparent request forwards consistent_edit=true cleanly.
+	createEdit, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+		Model:  "qwen-image-2.1-pro",
+		Prompt: "keep character",
+		ProviderOptions: map[string]map[string]any{
+			"dashscope-qwen-image": {
+				"consistent_edit": true,
+			},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsEdit, _ := manifestTestBody(t, createEdit)["parameters"].(map[string]any)
+	if paramsEdit["consistent_edit"] != true {
+		t.Fatalf("consistent_edit = %#v, want true", paramsEdit["consistent_edit"])
+	}
+	if _, leaked := paramsEdit["force_rgba"]; leaked {
+		t.Fatalf("force_rgba should be omitted when not transparent: %#v", paramsEdit)
+	}
+}
+
 func dashscopeQwenImageContent(t *testing.T, body map[string]any) []any {
 	t.Helper()
 	input, _ := body["input"].(map[string]any)

@@ -85,6 +85,7 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
     const isReferenceOnlyTransform = imageCapabilityAllowsEmptyPrompt(profile);
     const activeQualityOptions = profile.quality.values.map((value) => qualityOptions.find((item) => item.value === value) || { value, label: value });
     const hasDeclaredControls = Boolean(profile.controls && Object.keys(profile.controls).length);
+    const hasConsistentEditMutex = Boolean(profile.transparentBackground.supported && profile.controls?.consistent_edit);
 
     return (
         <ImageSettingsTheme theme={theme}>
@@ -158,6 +159,9 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                             <div className="image-output-row"><span>透明背景</span>
                                 <Switch size="sm" aria-label="透明背景" checked={transparentBackground} onChange={checked => {
                                     onConfigChange("transparentBackground", String(checked));
+                                    if (checked && config.imageControls?.consistent_edit === true) {
+                                        onImageControlsChange?.({ ...config.imageControls, consistent_edit: false });
+                                    }
                                     if (checked && seedream) onConfigChange("seedreamOutputFormat", "png");
                                     else if (checked && !seedream && profile.outputFormat.values?.length && ["jpeg", "jpg", "svg"].includes((config.outputFormat || "").toLowerCase())) {
                                         onConfigChange("outputFormat", "png");
@@ -165,6 +169,7 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                                 }} />
                             </div>
                             {transparentBackground && seedream && seedream !== "5.5" && <p className="image-size-hint">需要连接一张带透明区域的参考图。</p>}
+                            {hasConsistentEditMutex && <p className="image-size-hint">持续一致编辑与透明背景互斥，开启一项会自动关闭另一项。</p>}
                         </>}
                         {seedream && <SeedreamSettings family={seedream} profile={profile} config={config} onChange={onConfigChange} />}
                         {hasDeclaredControls && (
@@ -172,7 +177,12 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                                 profile={profile}
                                 config={config}
                                 seedream={seedream}
-                                onControlsChange={(controls) => onImageControlsChange?.(controls)}
+                                onControlsChange={(controls) => {
+                                    if (controls.consistent_edit === true && transparentBackground) {
+                                        onConfigChange("transparentBackground", "false");
+                                    }
+                                    onImageControlsChange?.(controls);
+                                }}
                             />
                         )}
                     </div>

@@ -173,7 +173,11 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 		return nil, err
 	}
 	if kind == "image" {
+		mergeImageControlsPatchWithNode(node, raw, patch)
 		if err := validateImageMaskRegionMutualExclusion(node, patch); err != nil {
+			return nil, err
+		}
+		if err := validateImageControlsMutualExclusion(node, patch); err != nil {
 			return nil, err
 		}
 	}
@@ -239,6 +243,11 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 		merged := mergeParameters(base, stringParameters(patch))
 		if err := validateModelGenerationParameters(ctx.Domain, kind, nodeSelectedModel(node), merged); err != nil {
 			return nil, err
+		}
+		if kind == "image" {
+			if err := validateImageControlsForModel(ctx.Domain, nodeSelectedModel(node), patch); err != nil {
+				return nil, err
+			}
 		}
 		if kind == "video" {
 			if err := validateVideoControlsForModel(ctx.Domain, nodeSelectedModel(node), patch, merged); err != nil {
@@ -343,6 +352,14 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 			patch[name] = normalized
 			continue
 		}
+		if name == "imageControls" {
+			normalized, err := normalizeImageControlsPatch(value)
+			if err != nil {
+				return nil, err
+			}
+			patch[name] = normalized
+			continue
+		}
 		var text string
 		if trimmedRaw == "null" || json.Unmarshal(value, &text) != nil || (field.MaxRunes > 0 && len([]rune(text)) > field.MaxRunes) {
 			return nil, InvalidArg("invalid_parameter", name+" 必须是长度有限的字符串")
@@ -359,6 +376,11 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 		}
 		patch[name] = text
 	}
+	if kind == "image" {
+		if err := validateImageControlsPatchMutualExclusion(base, patch); err != nil {
+			return nil, err
+		}
+	}
 	if selected, exists := patch["model"]; exists {
 		choice, err := ctx.Domain.ResolveAssistantGenerationModel(kind, selected.(string))
 		if err != nil {
@@ -374,6 +396,11 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 		merged := mergeParameters(base, stringParameters(patch))
 		if err := validateModelGenerationParameters(ctx.Domain, kind, choice.ModelKey, merged); err != nil {
 			return nil, err
+		}
+		if kind == "image" {
+			if err := validateImageControlsForModel(ctx.Domain, choice.ModelKey, patch); err != nil {
+				return nil, err
+			}
 		}
 		if kind == "video" {
 			if err := validateVideoControlsForModel(ctx.Domain, choice.ModelKey, patch, merged); err != nil {
