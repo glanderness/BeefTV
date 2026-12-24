@@ -88,7 +88,7 @@ describe("停下的回合按实际结果给出下一步", () => {
     const continueButtons = (html: string) => (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).filter(button => button.includes(">继续<"));
     test("停下前已经改动画布：保留改动和撤销，并提供继续入口", () => {
         const html = render(stopped);
-        expect(html).toContain("已停下，之前的改动已保留。");
+        expect(html).toContain("已停止");
         expect(html).toContain("新建 2 个节点");
         expect(html).toContain("撤销这一轮");
         expect(continueButtons(html)).toHaveLength(1);
@@ -96,7 +96,7 @@ describe("停下的回合按实际结果给出下一步", () => {
     });
     test("停下时还没有任何改动：只说明已停下，不提供继续，也不显示为完成", () => {
         const html = render({ ...stopped, reply: "", change: null });
-        expect(html).toContain("这一条已经停下了。");
+        expect(html).toContain("已停止");
         expect(continueButtons(html)).toHaveLength(0);
         expect(html).not.toContain("canvas-assistant-change");
         expect(html).not.toContain("已完成");
