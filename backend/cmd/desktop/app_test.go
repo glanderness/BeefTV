@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -750,5 +752,234 @@ func TestPromptSavePathSerializesConcurrentDialogs(t *testing.T) {
 
 	if maxActive != 1 {
 		t.Fatalf("max concurrent save dialogs = %d, want 1", maxActive)
+	}
+}
+
+func makeTestJPEGBytes(size int) []byte {
+	data := make([]byte, size)
+	copy(data, []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01})
+	for i := 12; i < size-2; i++ {
+		data[i] = byte(i % 256)
+	}
+	data[size-2] = 0xff
+	data[size-1] = 0xd9
+	return data
+}
+
+func TestDesktopAssetServerDecodesBase64MultipartUpload(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+
+	jpegBytes := makeTestJPEGBytes(4096)
+	var formBuf bytes.Buffer
+	writer := multipart.NewWriter(&formBuf)
+	_ = writer.WriteField("kind", "image")
+	_ = writer.WriteField("width", "1080")
+	_ = writer.WriteField("height", "1920")
+	part, err := writer.CreateFormFile("file", "sample.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(jpegBytes); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	encoded := base64.StdEncoding.EncodeToString(formBuf.Bytes())
+	req := httptest.NewRequest(http.MethodPost, "/api/resources", strings.NewReader(encoded))
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("X-Beeftv-Body-Encoding", "base64")
+	req.Header.Set("X-Idempotency-Key", "base64-multipart-test")
+
+	resp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("POST /api/resources status = %d, body = %s", resp.Code, resp.Body.String())
+	}
+
+	var envelope struct {
+		Code int `json:"code"`
+		Data struct {
+			Resource struct {
+				ID       string `json:"id"`
+				Size     int    `json:"size"`
+				MimeType string `json:"mimeType"`
+				Width    int    `json:"width"`
+				Height   int    `json:"height"`
+			} `json:"resource"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("unmarshal response: %v body=%s", err, resp.Body.String())
+	}
+	if envelope.Code != 0 || envelope.Data.Resource.ID == "" {
+		t.Fatalf("unexpected envelope: %+v", envelope)
+	}
+	if envelope.Data.Resource.Size != len(jpegBytes) ||
+		envelope.Data.Resource.MimeType != "image/jpeg" ||
+		envelope.Data.Resource.Width != 1080 ||
+		envelope.Data.Resource.Height != 1920 {
+		t.Fatalf("resource metadata mismatch: %+v", envelope.Data.Resource)
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/resources/"+envelope.Data.Resource.ID+"/file", nil)
+	getResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(getResp, getReq)
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("GET resource file status = %d, body = %s", getResp.Code, getResp.Body.String())
+	}
+	gotBytes, err := io.ReadAll(getResp.Result().Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotBytes, jpegBytes) {
+		t.Fatalf("stored bytes mismatch: got %d bytes, want %d bytes", len(gotBytes), len(jpegBytes))
+	}
+}
+
+func TestDesktopAssetServerDecodesBase64ChunkedUpload(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+
+	jpegBytes := makeTestJPEGBytes(70 * 1024)
+	startBody, _ := json.Marshal(map[string]any{
+		"fileName": "chunked-sample.jpg",
+		"kind":     "image",
+		"size":     len(jpegBytes),
+		"width":    640,
+		"height":   480,
+	})
+	startReq := httptest.NewRequest(http.MethodPost, "/api/resources/uploads", bytes.NewReader(startBody))
+	startReq.Header.Set("Content-Type", "application/json")
+	startResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(startResp, startReq)
+	if startResp.Code != http.StatusOK {
+		t.Fatalf("start chunked upload status = %d, body = %s", startResp.Code, startResp.Body.String())
+	}
+	var startEnv struct {
+		Code int `json:"code"`
+		Data struct {
+			UploadID string `json:"uploadId"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(startResp.Body.Bytes(), &startEnv); err != nil || startEnv.Data.UploadID == "" {
+		t.Fatalf("invalid start response: %s err=%v", startResp.Body.String(), err)
+	}
+
+	encodedChunk := base64.StdEncoding.EncodeToString(jpegBytes)
+	putReq := httptest.NewRequest(http.MethodPut, "/api/resources/uploads/"+startEnv.Data.UploadID+"/chunks/0", strings.NewReader(encodedChunk))
+	putReq.Header.Set("Content-Type", "application/octet-stream")
+	putReq.Header.Set("X-Beeftv-Body-Encoding", "base64")
+	putReq.ContentLength = int64(len(encodedChunk))
+	putResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(putResp, putReq)
+	if putResp.Code != http.StatusOK {
+		t.Fatalf("put base64 chunk status = %d, body = %s", putResp.Code, putResp.Body.String())
+	}
+
+	completeReq := httptest.NewRequest(http.MethodPost, "/api/resources/uploads/"+startEnv.Data.UploadID+"/complete", nil)
+	completeResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(completeResp, completeReq)
+	if completeResp.Code != http.StatusOK {
+		t.Fatalf("complete chunked upload status = %d, body = %s", completeResp.Code, completeResp.Body.String())
+	}
+	var completeEnv struct {
+		Code int `json:"code"`
+		Data struct {
+			Resource struct {
+				ID   string `json:"id"`
+				Size int    `json:"size"`
+			} `json:"resource"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(completeResp.Body.Bytes(), &completeEnv); err != nil || completeEnv.Data.Resource.ID == "" {
+		t.Fatalf("invalid complete response: %s err=%v", completeResp.Body.String(), err)
+	}
+	if completeEnv.Data.Resource.Size != len(jpegBytes) {
+		t.Fatalf("completed resource size = %d, want %d", completeEnv.Data.Resource.Size, len(jpegBytes))
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/resources/"+completeEnv.Data.Resource.ID+"/file", nil)
+	getResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(getResp, getReq)
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("GET completed resource file status = %d, body = %s", getResp.Code, getResp.Body.String())
+	}
+	if !bytes.Equal(getResp.Body.Bytes(), jpegBytes) {
+		t.Fatalf("stored chunked bytes mismatch: got %d bytes, want %d bytes", getResp.Body.Len(), len(jpegBytes))
+	}
+}
+
+func TestDesktopAssetServerRejectsUnsupportedBodyEncoding(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/resources", strings.NewReader("payload"))
+	req.Header.Set("X-Beeftv-Body-Encoding", "gzip")
+	resp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(resp, req)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", resp.Code, resp.Body.String())
+	}
+	var env struct {
+		Code   int    `json:"code"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &env); err != nil {
+		t.Fatalf("invalid JSON error: %v body=%s", err, resp.Body.String())
+	}
+	if env.Code != http.StatusBadRequest || env.Reason != "invalid_argument" {
+		t.Fatalf("unexpected error envelope: %+v", env)
+	}
+}
+
+func TestDesktopAssetServerRejectsCorruptBase64ChunkUpload(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+
+	startBody, _ := json.Marshal(map[string]any{
+		"fileName": "corrupt.jpg",
+		"kind":     "image",
+		"size":     64,
+		"width":    8,
+		"height":   8,
+	})
+	startReq := httptest.NewRequest(http.MethodPost, "/api/resources/uploads", bytes.NewReader(startBody))
+	startReq.Header.Set("Content-Type", "application/json")
+	startResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(startResp, startReq)
+	if startResp.Code != http.StatusOK {
+		t.Fatalf("start upload status = %d, body = %s", startResp.Code, startResp.Body.String())
+	}
+	var startEnv struct {
+		Data struct {
+			UploadID string `json:"uploadId"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(startResp.Body.Bytes(), &startEnv); err != nil || startEnv.Data.UploadID == "" {
+		t.Fatalf("invalid start response: %s err=%v", startResp.Body.String(), err)
+	}
+
+	putReq := httptest.NewRequest(http.MethodPut, "/api/resources/uploads/"+startEnv.Data.UploadID+"/chunks/0", strings.NewReader("!!!not-base64!!!"))
+	putReq.Header.Set("Content-Type", "application/octet-stream")
+	putReq.Header.Set("X-Beeftv-Body-Encoding", "base64")
+	putResp := httptest.NewRecorder()
+	desktopAssetHandler{app: app}.ServeHTTP(putResp, putReq)
+	if putResp.Code != http.StatusBadRequest {
+		t.Fatalf("corrupt base64 chunk status = %d, want 400; body=%s", putResp.Code, putResp.Body.String())
 	}
 }

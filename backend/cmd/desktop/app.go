@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -488,6 +490,40 @@ func (a *DesktopApp) shutdown(_ context.Context) {
 	}
 }
 
+const desktopBodyEncodingHeader = "X-Beeftv-Body-Encoding"
+
+type decodedBodyReadCloser struct {
+	io.Reader
+	closer io.Closer
+}
+
+func (d *decodedBodyReadCloser) Close() error {
+	if d.closer == nil {
+		return nil
+	}
+	return d.closer.Close()
+}
+
+func decodeDesktopAssetRequestBody(r *http.Request) error {
+	encoding := strings.TrimSpace(r.Header.Get(desktopBodyEncodingHeader))
+	r.Header.Del(desktopBodyEncodingHeader)
+	if encoding == "" {
+		return nil
+	}
+	if !strings.EqualFold(encoding, "base64") {
+		return errors.New("不支持的本地传输编码")
+	}
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body = &decodedBodyReadCloser{
+			Reader: base64.NewDecoder(base64.StdEncoding, r.Body),
+			closer: r.Body,
+		}
+	}
+	r.ContentLength = -1
+	r.Header.Del("Content-Length")
+	return nil
+}
+
 // ServeHTTP is only attached to Wails' in-process AssetServer. It gives the
 // WebView a binding-independent bootstrap path without exposing the token on
 // the loopback HTTP listener. Keeping it separate from DesktopApp prevents
@@ -513,6 +549,18 @@ func (h desktopAssetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if state.State == "ready" {
 			if rt := h.app.runtime(); rt != nil {
 				request := r.Clone(r.Context())
+				if err := decodeDesktopAssetRequestBody(request); err != nil {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.Header().Set("Cache-Control", "no-store")
+					w.WriteHeader(http.StatusBadRequest)
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"code":   http.StatusBadRequest,
+						"data":   nil,
+						"msg":    err.Error(),
+						"reason": "invalid_argument",
+					})
+					return
+				}
 				request.RemoteAddr = "127.0.0.1:0"
 				if host := strings.TrimPrefix(strings.TrimSuffix(rt.BaseURL(), "/api"), "http://"); host != "" {
 					request.Host = host
