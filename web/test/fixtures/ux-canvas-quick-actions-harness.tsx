@@ -181,14 +181,6 @@ function QuickActionsHarness() {
                                 onToggleFreeResize={noop}
                                 onToggleLocked={noop}
                                 onDelete={noop}
-                                onAskAssistant={(node, prompt, options) => {
-                                    qaEvents.push({
-                                        type: "askAssistant",
-                                        nodeId: node.id,
-                                        prompt: prompt ?? null,
-                                        autoSend: Boolean(options?.autoSend),
-                                    });
-                                }}
                             />
                         </div>
                     </CanvasNodeActionContext.Provider>
