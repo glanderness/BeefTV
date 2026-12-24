@@ -1,5 +1,6 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { CanvasUnconfirmedReason } from "@/lib/canvas/canvas-unconfirmed-edits";
+import { bumpCanvasLocalMutationSeq, resetCanvasMutationSeqs } from "@/stores/canvas/canvas-local-mutation-seq";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { AgentChatNotAdmittedError, type SubmittedAssistantTurn } from "@/services/api/agent-assistant-types";
 
@@ -7,10 +8,14 @@ let release: () => void;
 let diagnosticReason: CanvasUnconfirmedReason | undefined;
 let syncCalls = 0;
 let onSync: (() => void) | null = null;
-let localSeq = 0;
 let confirmedSeq = 0;
 let seqVerified = false;
 let liveDoc: CanvasProject | undefined;
+
+function setLocalSeq(n: number) {
+    resetCanvasMutationSeqs();
+    for (let i = 0; i < n; i += 1) bumpCanvasLocalMutationSeq("canvas", "local");
+}
 let journalState: {
     confirmedSnapshot?: CanvasProject;
     confirmedRevision: number;
@@ -46,7 +51,6 @@ mock.module("@/lib/user-scope", () => ({
 }));
 mock.module("@/stores/canvas/use-canvas-store", () => ({
     flushCanvasStorePersistence: async () => {},
-    getCanvasLocalMutationSeq: () => localSeq,
 }));
 mock.module("@/services/diagnostics/client-diagnostics", () => ({
     recordDiagnosticEvent: (event: { code?: string; reason?: string; canvasId?: string }) => {
@@ -115,7 +119,7 @@ beforeEach(() => {
     diagnosticReason = undefined;
     syncCalls = 0;
     onSync = null;
-    localSeq = 0;
+    resetCanvasMutationSeqs();
     confirmedSeq = 0;
     seqVerified = false;
     abandonedInFlight = 0;
@@ -130,7 +134,7 @@ beforeEach(() => {
 });
 
 test("prepareInlineCanvasSyncForAssistant returns undefined when verified seq is already confirmed", async () => {
-    localSeq = 2;
+    setLocalSeq(2);
     confirmedSeq = 2;
     seqVerified = true;
     const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
@@ -139,7 +143,7 @@ test("prepareInlineCanvasSyncForAssistant returns undefined when verified seq is
 });
 
 test("cold reload with unverified seq=0 still detects unsaved local edits", async () => {
-    localSeq = 0;
+    setLocalSeq(0);
     confirmedSeq = 0;
     seqVerified = false;
     liveDoc = makeDoc("canvas", "unsaved local edit from IndexedDB", 1);
@@ -149,7 +153,7 @@ test("cold reload with unverified seq=0 still detects unsaved local edits", asyn
 });
 
 test("prepareInlineCanvasSyncForAssistant builds inline patch and runWithInlineCanvasSync journals + commits server merge", async () => {
-    localSeq = 3;
+    setLocalSeq(3);
     confirmedSeq = 2;
     seqVerified = true;
     journalState.pendingForceHistorySnapshotEpoch = 7;
@@ -184,7 +188,7 @@ test("prepareInlineCanvasSyncForAssistant builds inline patch and runWithInlineC
 });
 
 test("runWithInlineCanvasSync abandons inFlight on explicit pre-commit rejection", async () => {
-    localSeq = 2;
+    setLocalSeq(2);
     confirmedSeq = 1;
     seqVerified = true;
     liveDoc = makeDoc("canvas", "edited", 1);
@@ -199,7 +203,7 @@ test("runWithInlineCanvasSync abandons inFlight on explicit pre-commit rejection
 });
 
 test("oversized patch falls back to standard sync endpoint instead of 8 MiB turn body", async () => {
-    localSeq = 2;
+    setLocalSeq(2);
     confirmedSeq = 1;
     seqVerified = true;
     liveDoc = makeDoc("canvas", "x".repeat(1_100_000), 1);
@@ -210,7 +214,7 @@ test("oversized patch falls back to standard sync endpoint instead of 8 MiB turn
 });
 
 test("prepareInlineCanvasSyncForAssistant advances seq without payload when diff is empty", async () => {
-    localSeq = 4;
+    setLocalSeq(4);
     confirmedSeq = 3;
     seqVerified = true;
     const prepared = await prepareInlineCanvasSyncForAssistant("canvas");

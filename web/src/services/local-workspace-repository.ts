@@ -1,4 +1,5 @@
-import { canvasDocumentBase, flushCanvasStorePersistence, getCanvasLocalMutationSeq, resetCanvasMutationSeqs, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { getCanvasLocalMutationSeq, resetCanvasMutationSeqs } from "@/stores/canvas/canvas-local-mutation-seq";
+import { canvasDocumentBase, flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { ApiError, http } from "@/services/api/request";
 import { commitCanvasDocument, patchCanvasDocument } from "@/services/api/operations";
 import { buildCanvasDocumentPatch } from "@/lib/canvas/canvas-document-patch";

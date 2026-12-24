@@ -4,6 +4,8 @@ import {
     bumpCanvasLocalMutationSeq,
     getCanvasLocalMutationSeq,
     resetCanvasMutationSeqs,
+} from "@/stores/canvas/canvas-local-mutation-seq";
+import {
     useCanvasStore,
     type CanvasProject,
 } from "@/stores/canvas/use-canvas-store";

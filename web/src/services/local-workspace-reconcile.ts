@@ -1,4 +1,5 @@
-import { bumpCanvasLocalMutationSeq, canvasDocumentBase, getCanvasLocalMutationSeq, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { bumpCanvasLocalMutationSeq, getCanvasLocalMutationSeq } from "@/stores/canvas/canvas-local-mutation-seq";
+import { canvasDocumentBase, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { clearCanvasPendingProjection, loadCanvasOperationJournal, peekCanvasOperationJournal } from "@/services/canvas-operation-journal";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { normalizeCanvasProjectGraph, sameCanvasDocument } from "@/lib/canvas/canvas-content";

@@ -27,7 +27,8 @@ import {
     runWithCanvasBackendSaveLock,
     syncLocalCanvasProjectToBackend,
 } from "@/services/local-workspace-repository";
-import { flushCanvasStorePersistence, getCanvasLocalMutationSeq, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { getCanvasLocalMutationSeq } from "@/stores/canvas/canvas-local-mutation-seq";
+import { flushCanvasStorePersistence, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 
 const MAX_ASSISTANT_SAVE_DRAIN_PASSES = 3;
 const MAX_INLINE_PATCH_BYTES = 1_000_000;

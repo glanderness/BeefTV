@@ -1,4 +1,5 @@
-import { canvasDocumentBase, canvasDurableSnapshot, deleteCanvasLocalMutationSeq, flushCanvasStorePersistence, getCanvasLocalMutationSeq, recordCanvasDocumentBase, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { deleteCanvasLocalMutationSeq, getCanvasLocalMutationSeq } from "@/stores/canvas/canvas-local-mutation-seq";
+import { canvasDocumentBase, canvasDurableSnapshot, flushCanvasStorePersistence, recordCanvasDocumentBase, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { CanvasBackendSubmitPausedError, setCanvasBackendSaveProgress } from "@/services/canvas-revision-conflict";
 import { markCanvasJournalForceHistorySnapshot, peekCanvasOperationJournal, recordConfirmedCanvasCommit } from "@/services/canvas-operation-journal";
 import { getActiveUserScope } from "@/lib/user-scope";
