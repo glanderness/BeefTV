@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Lock, MapPin, Package, ShieldCheck, UserRound, Volume2 } from "lucide-react";
+import { Image as ImageIcon, MapPin, Package, ShieldCheck, UserRound, Volume2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -10,7 +10,6 @@ export function CanvasCharacterReferenceNodeContent({ node }: { node: CanvasNode
     const visualReady = node.metadata?.characterVisualStatus === "ready";
     const voiceReady = node.metadata?.characterVoiceStatus === "ready";
     const repCount = node.metadata?.entityRepresentationCount || 0;
-    const isLocked = node.metadata?.entityLocked === true;
     const isProjectExclusive = node.metadata?.entityProjectExclusive === true;
     const FallbackIcon = category === "environment" ? MapPin : category === "prop" ? Package : UserRound;
     const placeholder = <div className="grid h-full place-items-center text-foreground/22"><FallbackIcon className="size-12" /></div>;
@@ -23,19 +22,11 @@ export function CanvasCharacterReferenceNodeContent({ node }: { node: CanvasNode
                 <FallbackIcon className="size-3" />
                 <span>{entityCategoryLabel(category)}</span>
             </span>
-            {(isLocked || isProjectExclusive) && <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1">
-                {isLocked ? (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-amber-600/90 px-1.5 py-0.5 text-xs font-medium text-white" title="主体卡已定稿锁定">
-                        <Lock className="size-3" />
-                        <span>已锁</span>
-                    </span>
-                ) : null}
-                {isProjectExclusive ? (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-sky-600/85 px-1.5 py-0.5 text-xs font-medium text-white" title="本项目专属主体">
-                        <ShieldCheck className="size-3" />
-                        <span>专属</span>
-                    </span>
-                ) : null}
+            {isProjectExclusive && <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1">
+                <span className="inline-flex items-center gap-0.5 rounded bg-sky-600/85 px-1.5 py-0.5 text-xs font-medium text-white" title="本项目专属主体">
+                    <ShieldCheck className="size-3" />
+                    <span>专属</span>
+                </span>
             </div>}
         </div>
         <div className="shrink-0 border-t border-border/70 px-3 py-2.5">

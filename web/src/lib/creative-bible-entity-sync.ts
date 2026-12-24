@@ -128,7 +128,7 @@ function assembleSyncedEntityAsset(params: {
         },
         data: {
             version: nextVersion,
-            ...(existing?.data.locked ? { locked: true } : {}),
+            locked: existing ? Boolean(existing.data.locked) : true,
             ...(existing?.data.lockedAt ? { lockedAt: existing.data.lockedAt } : {}),
             ...(existing?.data.projectExclusive ? { projectExclusive: true } : {}),
             ...(existing?.data.lastChangeNote ? { lastChangeNote: existing.data.lastChangeNote } : {}),
@@ -149,8 +149,8 @@ export function buildEntityAssetFromBibleCharacter(
     const representations = representationsFromNodeFallback(existing, char.referenceNodeId, context.nodes);
     const definition: Record<string, unknown> = { ...(existing?.data.definition || {}) };
     if (char.appearance?.trim()) {
-        definition.appearance = char.appearance.trim();
-        delete definition.consistencyPrompt;
+        definition.consistencyPrompt = char.appearance.trim();
+        delete definition.appearance;
     }
     const trimmedVoiceNote = char.voice?.trim() || "";
     const voice = existing?.data.voice

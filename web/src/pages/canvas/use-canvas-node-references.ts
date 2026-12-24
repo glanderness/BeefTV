@@ -122,9 +122,10 @@ export function useCanvasNodeReferences({ projectId, document, pageUi, uploads }
                     ?? useAssetStore.getState().assets.find((item) => item.kind === "entity" && item.id === reference.assetId);
                 if (!entity || entity.kind !== "entity") return reference;
                 const payload = entityAssetToInsertPayload(entity);
+                const existingEntityCount = baseNodes.filter((item) => item.metadata?.workflowKind === "character").length;
                 const entityNode = buildCanvasCharacterPayloadNode(payload, {
-                    x: targetNode.position.x - 340,
-                    y: targetNode.position.y,
+                    x: targetNode.position.x - 368 + 160,
+                    y: targetNode.position.y + existingEntityCount * 288 + 130,
                 });
                 sourceNodeId = entityNode.id;
                 baseNodes = [...baseNodes, entityNode];

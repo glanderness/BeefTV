@@ -438,10 +438,6 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         setSyncingEntryId(char.id);
         try {
             const existing = personalAssets.find((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "character" && item.id === char.referenceAssetId);
-            if (existing && entityCardIsLocked(existing)) {
-                message.warning(`角色卡「${existing.title}」已定稿锁定，请先解锁后再同步`);
-                return;
-            }
             const savedEntity = await saveUnifiedEntityCardAsset(
                 buildEntityAssetFromBibleCharacter(char, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
                 {
@@ -470,10 +466,6 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         setSyncingEntryId(loc.id);
         try {
             const existing = personalAssets.find((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "environment" && item.id === loc.referenceAssetId);
-            if (existing && entityCardIsLocked(existing)) {
-                message.warning(`场景卡「${existing.title}」已定稿锁定，请先解锁后再同步`);
-                return;
-            }
             const savedEntity = await saveUnifiedEntityCardAsset(
                 buildEntityAssetFromBibleLocation(loc, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
                 {
@@ -502,10 +494,6 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         setSyncingEntryId(prop.id);
         try {
             const existing = personalAssets.find((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "prop" && item.id === prop.referenceAssetId);
-            if (existing && entityCardIsLocked(existing)) {
-                message.warning(`道具卡「${existing.title}」已定稿锁定，请先解锁后再同步`);
-                return;
-            }
             const savedEntity = await saveUnifiedEntityCardAsset(
                 buildEntityAssetFromBibleProp(prop, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
                 {

@@ -200,7 +200,7 @@ describe("entity card save candidate, conflict parsing, and atomic repository wr
                 version: 3,
                 locked: true,
                 lockedAt: "2026-12-23T00:00:00Z",
-                definition: { appearance: "黑发风衣", props: "长剑", aliases: ["林晚"] },
+                definition: { consistencyPrompt: "黑发风衣", props: "长剑", aliases: ["林晚"] },
                 representations: [
                     {
                         id: "rep-1",
@@ -222,8 +222,8 @@ describe("entity card save candidate, conflict parsing, and atomic repository wr
             folderId: "folder-1",
             projectName: "测试剧",
             tags: ["主角"],
-            definition: { appearance: "银发长袍", props: "", aliasesText: "" },
-            baselineDraft: { appearance: "黑发风衣", props: "长剑", aliasesText: "林晚" },
+            definition: { consistencyPrompt: "银发长袍", props: "", aliasesText: "" },
+            baselineDraft: { consistencyPrompt: "黑发风衣", props: "长剑", aliasesText: "林晚" },
             representations: lockedAsset.data.representations || [],
             voice: {},
             locked: true,
@@ -234,7 +234,8 @@ describe("entity card save candidate, conflict parsing, and atomic repository wr
         expect(relockResult.needsUnlockBeforeRelock).toBe(true);
         expect(relockResult.expectedVersion).toBe(3);
         expect(relockResult.candidate.folderId).toBe("folder-1");
-        expect(relockResult.candidate.data.definition?.appearance).toBe("银发长袍");
+        expect(relockResult.candidate.data.definition?.consistencyPrompt).toBe("银发长袍");
+        expect(relockResult.candidate.data.definition?.appearance).toBeUndefined();
         expect(relockResult.candidate.data.definition?.props).toBeUndefined();
         expect(relockResult.candidate.data.definition?.aliases).toEqual([]);
 
@@ -247,8 +248,8 @@ describe("entity card save candidate, conflict parsing, and atomic repository wr
             folderId: "",
             projectName: "",
             tags: [],
-            definition: { appearance: "黑发风衣", props: "长剑", aliasesText: "林晚" },
-            baselineDraft: { appearance: "黑发风衣", props: "长剑", aliasesText: "林晚" },
+            definition: { consistencyPrompt: "黑发风衣", props: "长剑", aliasesText: "林晚" },
+            baselineDraft: { consistencyPrompt: "黑发风衣", props: "长剑", aliasesText: "林晚" },
             representations: lockedAsset.data.representations || [],
             voice: {},
             locked: true,
@@ -505,17 +506,18 @@ describe("entity card save candidate, conflict parsing, and atomic repository wr
                 saveUnifiedEntityCardAsset({ ...filed, title: "过期" }, { expectedVersion: 1 }),
             ).rejects.toMatchObject({ status: 409, reason: "entity_version_conflict" });
 
-            // Locking then editing core content without unlockAndRelock throws 409 entity_card_locked.
+            // Human edits to AI-protected (locked) cards succeed directly in local mode and bump version.
             const locked = await saveUnifiedEntityCardAsset(
                 { ...filed, data: { ...filed.data, locked: true } },
                 { expectedVersion: 2 },
             );
-            await expect(
-                saveUnifiedEntityCardAsset(
-                    { ...locked, data: { ...locked.data, locked: true, definition: { appearance: "改写" } } },
-                    { expectedVersion: 2 },
-                ),
-            ).rejects.toMatchObject({ status: 409, reason: "entity_card_locked" });
+            const editedWhileProtected = await saveUnifiedEntityCardAsset(
+                { ...locked, data: { ...locked.data, locked: true, definition: { consistencyPrompt: "改写" } } },
+                { expectedVersion: 2 },
+            );
+            expect(editedWhileProtected.data.version).toBe(3);
+            expect(editedWhileProtected.data.locked).toBe(true);
+            expect(editedWhileProtected.data.definition?.consistencyPrompt).toBe("改写");
         } finally {
             setActiveUserScope(previous);
         }

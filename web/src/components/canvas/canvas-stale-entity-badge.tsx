@@ -12,7 +12,7 @@ export function StaleEntityBadge({
 }: {
     items: StaleEntityVersionNotice[];
     readOnly?: boolean;
-    onDismiss: () => void;
+    onDismiss?: () => void;
     onRegenerate?: () => void;
 }) {
     const [open, setOpen] = useState(false);
@@ -34,17 +34,19 @@ export function StaleEntityBadge({
                     <p className="m-0 leading-relaxed">
                         所引用的主体卡「<strong>{summary}</strong>」已更新，当前画面仍基于旧设定生成。
                     </p>
-                    {!readOnly ? (
+                    {!readOnly && (onDismiss || onRegenerate) ? (
                         <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                                size="small"
-                                onClick={() => {
-                                    onDismiss();
-                                    setOpen(false);
-                                }}
-                            >
-                                忽略提醒
-                            </Button>
+                            {onDismiss ? (
+                                <Button
+                                    size="small"
+                                    onClick={() => {
+                                        onDismiss();
+                                        setOpen(false);
+                                    }}
+                                >
+                                    忽略提醒
+                                </Button>
+                            ) : null}
                             {onRegenerate ? (
                                 <Button
                                     size="small"

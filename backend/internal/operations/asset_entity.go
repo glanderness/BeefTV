@@ -248,6 +248,9 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		}
 	}
 	applyNormalizedEntityDefinition(definition, args.Definition)
+	if category == string(model.AssetCategoryCharacter) {
+		canonicalizeCharacterAppearance(definition)
+	}
 
 	var reps []entityRepresentation
 	if existingDoc != nil {
@@ -509,7 +512,9 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		out["placedOnCanvas"] = true
 		out["nodeCreated"] = nodeCreated
 	} else if canvasID != "" && existingDoc != nil {
-		if syncedCount, revision, syncErr := syncExistingEntityNodesOnCanvas(ctx, canvasID, doc); syncErr == nil && syncedCount > 0 {
+		if syncedCount, revision, syncErr := syncExistingEntityNodesOnCanvas(ctx, canvasID, doc); syncErr != nil {
+			out["canvasSyncError"] = syncErr.Error()
+		} else if syncedCount > 0 {
 			out["canvasId"] = canvasID
 			out["revision"] = revision
 			out["syncedNodeCount"] = syncedCount
@@ -643,6 +648,24 @@ var entityDefinitionAliasGroups = []entityDefinitionAliasGroup{
 	{canonical: "sizeScale", aliases: []string{"尺寸", "比例"}},
 	{canonical: "usage", aliases: []string{"状态", "摆放", "用途", "剧情功能"}},
 	{canonical: "consistencyPrompt", aliases: []string{"一致性", "禁忌", "色彩规范"}},
+}
+
+func canonicalizeCharacterAppearance(definition map[string]any) {
+	if len(definition) == 0 {
+		return
+	}
+	appearance, _ := definition["appearance"].(string)
+	appearance = strings.TrimSpace(appearance)
+	consistency, _ := definition["consistencyPrompt"].(string)
+	consistency = strings.TrimSpace(consistency)
+	if appearance != "" {
+		if consistency == "" {
+			definition["consistencyPrompt"] = appearance
+		} else if !strings.Contains(consistency, appearance) {
+			definition["consistencyPrompt"] = consistency + "；" + appearance
+		}
+	}
+	delete(definition, "appearance")
 }
 
 func applyNormalizedEntityDefinition(definition map[string]any, incoming map[string]any) {

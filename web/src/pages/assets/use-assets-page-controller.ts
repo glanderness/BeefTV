@@ -425,9 +425,6 @@ export function useAssetsPageController() {
                     const asset = validAssets.find((item) => item.id === id);
                     if (!asset) throw new Error("素材信息已变化，请刷新后重试");
                     if (asset.kind === "entity") {
-                        if (entityCardIsLocked(asset)) {
-                            throw new Error("已锁定的主体卡请先解锁后再修改分类");
-                        }
                         await saveUnifiedEntityCardAsset(
                             { ...asset, folderId: undefined, category: normalizeEntityCategory(nextCategory) },
                             { expectedVersion: entityCardVersion(asset) },
@@ -463,9 +460,6 @@ export function useAssetsPageController() {
         if (!trimmed || trimmed === asset.title) return;
         try {
             if (asset.kind === "entity") {
-                if (entityCardIsLocked(asset)) {
-                    throw new Error("已锁定的主体卡请先解锁后再重命名");
-                }
                 await saveUnifiedEntityCardAsset(
                     { ...asset, title: trimmed },
                     { expectedVersion: entityCardVersion(asset) },

@@ -425,8 +425,15 @@ func syncExistingEntityNodesOnCanvas(ctx *Context, canvasID string, entityDoc en
 			}
 			meta, _ := candidate["metadata"].(map[string]any)
 			if dependencyString(meta, "workflowKind") == "character" && dependencyString(meta, "characterAssetId") == entityDoc.ID {
+				if dependencyString(meta, "characterVersionPolicy") == "pinned" {
+					continue
+				}
+				before, _ := json.Marshal(candidate)
 				applyEntityCardNodeMetadata(candidate, entityDoc)
-				synced++
+				after, _ := json.Marshal(candidate)
+				if string(before) != string(after) {
+					synced++
+				}
 			}
 		}
 		if synced == 0 {

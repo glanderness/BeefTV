@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Lock, Maximize2, Palette } from "lucide-react";
 
@@ -104,6 +104,8 @@ type CanvasNodeProps = {
     onContextMenu: (event: React.MouseEvent, nodeId: string) => void;
 };
 
+const EMPTY_STALE_ENTITY_ITEMS: StaleEntityVersionNotice[] = [];
+
 export const CanvasNode = React.memo(function CanvasNode({
     data,
     dragOffset,
@@ -207,18 +209,15 @@ export const CanvasNode = React.memo(function CanvasNode({
         getLiveEntityCardsSnapshot,
         getLiveEntityCardsSnapshot,
     );
-    const staleEntityItems = useAssetStore(
-        useCallback(
-            (state): StaleEntityVersionNotice[] => {
-                if (!hasBoundEntityVersions) return [];
-                const sourceAssets = liveEntityCards.length
-                    ? [...state.assets, ...liveEntityCards]
-                    : state.assets;
-                return detectStaleEntityVersionsForNode(data, sourceAssets);
-            },
-            [data, hasBoundEntityVersions, liveEntityCards],
-        ),
-    );
+    const storeAssets = useAssetStore((state) => state.assets);
+    const staleEntityItems = useMemo<StaleEntityVersionNotice[]>(() => {
+        if (!hasBoundEntityVersions) return EMPTY_STALE_ENTITY_ITEMS;
+        const sourceAssets = liveEntityCards.length
+            ? [...storeAssets, ...liveEntityCards]
+            : storeAssets;
+        const items = detectStaleEntityVersionsForNode(data, sourceAssets);
+        return items.length ? items : EMPTY_STALE_ENTITY_ITEMS;
+    }, [data, hasBoundEntityVersions, liveEntityCards, storeAssets]);
     const showStatusTrack = Boolean(data.metadata?.locked || isBatchRoot || hasImageHistory || (isBatchChild && !readOnly) || staleEntityItems.length > 0);
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
@@ -681,8 +680,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                             <StaleEntityBadge
                                 items={staleEntityItems}
                                 readOnly={readOnly}
-                                onDismiss={() => {
-                                    if (!updateNode) return;
+                                onDismiss={updateNode && !readOnly ? () => {
                                     const latestById = new Map(staleEntityItems.map((item) => [item.assetId, item]));
                                     updateNode(data.id, (current) => {
                                         const prev = current.metadata?.boundEntityVersions;
@@ -699,7 +697,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                                         });
                                         return { ...current, metadata: { ...current.metadata, boundEntityVersions: nextSnaps } };
                                     });
-                                }}
+                                } : undefined}
                                 onRegenerate={onRetry && !readOnly ? () => onRetry(data) : undefined}
                             />
                         ) : null}

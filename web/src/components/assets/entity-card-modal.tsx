@@ -552,7 +552,7 @@ export function EntityCardModal({
     const handleDuplicateAsNewLook = () => {
         draftEntityIdRef.current = createClientId();
         loadedAssetRef.current = null;
-        initialDraftDefRef.current = {};
+        initialDraftDefRef.current = { ...definition };
         unlockedFromLockedRef.current = false;
         setDuplicatedAsCreate(true);
         setSaveError(null);
@@ -682,7 +682,7 @@ export function EntityCardModal({
                 }}
             />
             <div data-agent-quote-source={`${meta.label}「${title.trim() || "未命名主体卡"}」`}
-                data-agent-quote-kind="entity" data-agent-quote-entity-id={asset?.id || ""}
+                data-agent-quote-kind="entity" data-agent-quote-entity-id={duplicatedAsCreate ? draftEntityIdRef.current : (asset?.id || "")}
                 className="entity-layout" data-locked={locked} key={assetIdKey + category} onPaste={event => {
                 if (lockedFields || uploadingImages) return;
                 const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));

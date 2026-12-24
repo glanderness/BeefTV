@@ -30,7 +30,7 @@ description: 当用户希望在 BeefTV 中把一句创意或现有剧本从头�
 
 1. **视觉圣经、前 3 秒强冲突钩子、统一主体卡与三层声音**：
    - **前 3 秒钩子硬约束（竖屏短剧/漫剧必守）**：绝不慢热铺空镜！第 1 镜前 3 秒必须用近景强冲突、身份反转或关键动作落定起手（第一句台词即抛悬念或危机），中段推进接连贯视线链与 180° 轴线，结尾留高情绪余韵。
-   - 编排多集短剧时先调 **`project_bible_update`** 写入跨集视觉圣经（含角色/场景/道具档案与 `visualStyle`/`colorPalette`）、分集大纲与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`），需要当前画布使用特定画风时调 **`canvas_style_set`** 放上画风卡（对图片与视频同时生效），再用 **`asset_entity_upsert`**（支持 `placeOnCanvas` 与版本锁定）建立主角/核心场景/关键道具统一主体卡，固定视觉锚点与专属声音风格。
+   - 编排多集短剧时先调 **`project_bible_update`** 写入跨集视觉圣经（含角色/场景/道具档案与 `visualStyle`/`colorPalette`）、分集大纲与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`），需要当前画布使用特定画风时调 **`canvas_style_set`** 放上画风卡（对图片与视频同时生效），再用 **`asset_entity_upsert`**（支持 `placeOnCanvas` 与默认 AI 写保护；若用户手动卡已开启保护会拦截 AI 改写，提示用户在卡片设置中开启「允许 AI 助手自动修改」）建立主角/核心场景/关键道具统一主体卡，固定视觉锚点与专属声音风格。
    - 全剧主表演镜不无故跨厂混切视频模型，所有分镜首帧只挂一手母图（严禁拿上一镜视频截帧代替母图）。
    - 三层声音同步规划：统一音色旁白/对白（配合 `beeftv-seed-audio-prompt` 为角色卡配音节点）、模型原生环境声与音效（支持声画同出模型显式设 `generateAudio: "true"`）、独立情绪 BGM。
 2. **定妆派生定稿，再用 `canvas_script_prepare` + `canvas_edge_create` 铺开拓扑画布**：

@@ -77,6 +77,55 @@ describe("character card UX v2 real-creation fixes", () => {
         expect(entityCardSummaryLine(candidate)).toContain("深红色防水风衣");
     });
 
+    test("buildEntityDefinitionDraft merges divergent legacy appearance and drops aliases when cleared", () => {
+        const legacyDef = {
+            appearance: "左侧泪痣",
+            外貌: "乌黑短发",
+            consistencyPrompt: "深灰色茶馆围裙",
+        };
+        const draft = buildEntityDefinitionDraft(legacyDef);
+        expect(draft.consistencyPrompt).toContain("深灰色茶馆围裙");
+        expect(draft.consistencyPrompt).toContain("左侧泪痣");
+        expect(draft.appearance).toBe("");
+
+        const liveAsset: EntityAsset = {
+            id: "entity-linwan-legacy",
+            kind: "entity",
+            category: "character",
+            status: "confirmed",
+            title: "林晚",
+            coverUrl: "",
+            tags: [],
+            data: {
+                version: 1,
+                locked: true,
+                definition: legacyDef,
+            },
+            createdAt: "2026-12-24T00:00:00Z",
+            updatedAt: "2026-12-24T00:00:00Z",
+        };
+        const { candidate } = buildEntityCardSaveCandidate({
+            mode: "edit",
+            liveAsset,
+            targetId: liveAsset.id,
+            category: "character",
+            title: "林晚",
+            folderId: "",
+            projectName: "",
+            tags: [],
+            definition: { ...draft, consistencyPrompt: "" },
+            baselineDraft: draft,
+            representations: [],
+            voice: {},
+            locked: true,
+            projectExclusive: false,
+            unlockedFromLocked: false,
+        });
+        expect(candidate.data.definition?.consistencyPrompt).toBeUndefined();
+        expect(candidate.data.definition?.appearance).toBeUndefined();
+        expect(candidate.data.definition?.["外貌"]).toBeUndefined();
+    });
+
     test("entityCardSummaryLine prioritizes consistencyPrompt over legacy appearance", () => {
         const card: EntityAsset = {
             id: "entity-1",
@@ -98,6 +147,73 @@ describe("character card UX v2 real-creation fixes", () => {
         };
         expect(entityCardSummaryLine(card)).toContain("最新外观：深红色防水风衣");
         expect(entityCardSummaryLine(card)).not.toContain("旧提示词不应覆盖");
+    });
+
+    test("saving legacy appearance card without editing appearance preserves it in consistencyPrompt and drops legacy key", () => {
+        const legacyDef = {
+            appearance: "旧版唯一外观描述",
+            role: "女主",
+        };
+        const draft = buildEntityDefinitionDraft(legacyDef);
+        const liveAsset: EntityAsset = {
+            id: "entity-untouched-legacy",
+            kind: "entity",
+            category: "character",
+            status: "confirmed",
+            title: "林晚",
+            coverUrl: "",
+            tags: [],
+            data: { version: 1, locked: true, definition: legacyDef },
+            createdAt: "2026-12-24T00:00:00Z",
+            updatedAt: "2026-12-24T00:00:00Z",
+        };
+        const { candidate } = buildEntityCardSaveCandidate({
+            mode: "edit",
+            liveAsset,
+            targetId: liveAsset.id,
+            category: "character",
+            title: "林晚",
+            folderId: "",
+            projectName: "",
+            tags: ["主角"],
+            definition: draft,
+            baselineDraft: draft,
+            representations: [],
+            voice: {},
+            locked: true,
+            projectExclusive: false,
+            unlockedFromLocked: false,
+        });
+        expect(candidate.data.definition?.consistencyPrompt).toBe("旧版唯一外观描述");
+        expect(candidate.data.definition?.appearance).toBeUndefined();
+    });
+
+    test("canvas outline groups bound entity cards under 主体卡 in type mode", () => {
+        const charNode: CanvasNodeData = {
+            id: "char-1",
+            type: CanvasNodeType.Text,
+            title: "林晚",
+            position: { x: 0, y: 0 },
+            width: 280,
+            height: 320,
+            metadata: {
+                workflowKind: "character",
+                characterAssetId: "entity-linwan",
+                entityCategory: "character",
+            },
+        };
+        const textNode: CanvasNodeData = {
+            id: "txt-1",
+            type: CanvasNodeType.Text,
+            title: "旁白",
+            position: { x: 0, y: 400 },
+            width: 280,
+            height: 160,
+            metadata: { content: "雨声" },
+        };
+        const groups = buildCanvasNodeOutlineGroups([charNode, textNode], { mode: "type" });
+        expect(groups.find((g) => g.label === "主体卡")?.items.map((i) => i.node.id)).toEqual(["char-1"]);
+        expect(groups.find((g) => g.label === "剧本与文本")?.items.map((i) => i.node.id)).toEqual(["txt-1"]);
     });
 
     test("canvas outline labels bound entity cards by entity category instead of text node", () => {

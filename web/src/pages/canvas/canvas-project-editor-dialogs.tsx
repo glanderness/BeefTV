@@ -116,15 +116,15 @@ export type CanvasProjectEditorDialogsProps = {
     };
 };
 
-function CanvasEntityReferenceSync({ nodes, setNodes }: { nodes: CanvasNodeData[]; setNodes: Dispatch<SetStateAction<CanvasNodeData[]>> }) {
+function CanvasEntityReferenceSync({ nodes, setNodes, readOnly = false }: { nodes: CanvasNodeData[]; setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>; readOnly?: boolean }) {
     const storeAssets = useAssetStore((state) => state.assets);
     const personalAssets = usePersonalAssetLibrary(true);
     useEffect(() => {
         const merged = [...personalAssets, ...storeAssets];
         publishLiveEntityCards(merged, nodes);
-        if (!merged.length) return;
+        if (readOnly || !merged.length) return;
         setNodes((current) => refreshCanvasEntityReferenceNodes(current, merged));
-    }, [personalAssets, storeAssets, nodes, setNodes]);
+    }, [personalAssets, storeAssets, nodes, setNodes, readOnly]);
     return null;
 }
 
@@ -137,11 +137,7 @@ export function CanvasProjectEditorDialogs({
     const { message } = App.useApp();
     const { nodes, connections, setNodes } = document;
     const queryClient = useContext(QueryClientContext);
-    const hasUnpinnedEntityNode = Boolean(queryClient) && nodes.some(
-        (node) =>
-            (!readOnly && node.metadata?.workflowKind === "character" && Boolean(node.metadata.characterAssetId) && node.metadata.characterVersionPolicy !== "pinned") ||
-            Boolean(node.metadata?.boundEntityVersions?.length),
-    );
+    const shouldMountEntitySync = Boolean(queryClient);
     const { nodeById, infoNode, previewNode, activeScriptNode, activeDirectorNode, versionCompareNodes } = renderModel;
     const activeStyleProfileJson = nodes.find((node) => node.metadata?.workflowKind === "styleboard")?.metadata?.styleProfileJson;
     const activeStyleProfile = useMemo(() => parseStyleProfile(activeStyleProfileJson), [activeStyleProfileJson]);
@@ -189,7 +185,7 @@ export function CanvasProjectEditorDialogs({
     };
     return (
         <>
-            {hasUnpinnedEntityNode ? <CanvasEntityReferenceSync nodes={nodes} setNodes={setNodes} /> : null}
+            {shouldMountEntitySync ? <CanvasEntityReferenceSync nodes={nodes} setNodes={setNodes} readOnly={readOnly} /> : null}
             {dialogs.nodeSearchOpen ? (
                 <Suspense fallback={null}>
                     <CanvasNodeSearchModal open nodes={nodes} onClose={() => dialogs.setNodeSearchOpen(false)} onFocus={onSearchFocusNode} />
@@ -311,8 +307,8 @@ export function CanvasProjectEditorDialogs({
                                 const hasBoundNode = current.some((item) => item.metadata?.workflowKind === "character" && item.metadata?.characterAssetId === saved.id);
                                 if (hasBoundNode) return refreshCanvasEntityReferenceNodes(current, [saved]);
                                 const placed = buildCanvasCharacterPayloadNode(entityAssetToInsertPayload(saved), {
-                                    x: characterNode.position.x + characterNode.width + 48,
-                                    y: characterNode.position.y,
+                                    x: characterNode.position.x + characterNode.width + 48 + 160,
+                                    y: characterNode.position.y + 130,
                                 });
                                 return [...current, placed];
                             });
@@ -468,8 +464,8 @@ export function CanvasProjectEditorDialogs({
                                         return refreshCanvasEntityReferenceNodes(current, [saved]);
                                     }
                                     const placed = buildCanvasCharacterPayloadNode(entityAssetToInsertPayload(saved), {
-                                        x: sourceNode.position.x - 340,
-                                        y: sourceNode.position.y,
+                                        x: sourceNode.position.x - 368 + 160,
+                                        y: sourceNode.position.y + 130,
                                     });
                                     return [...current, placed];
                                 });

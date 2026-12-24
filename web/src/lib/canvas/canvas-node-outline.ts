@@ -123,10 +123,15 @@ export function buildCanvasNodeOutlineGroups(
 
     if (options.mode === "type") {
         const buckets = new Map<string, { label: string; nodes: CanvasNodeData[] }>();
+        buckets.set("type:entity", { label: "主体卡", nodes: [] });
         for (const spec of TYPE_GROUP_ORDER) buckets.set(spec.id, { label: spec.label, nodes: [] });
         buckets.set("type:other", { label: "其他节点", nodes: [] });
 
         for (const node of primaryNodes) {
+            if (node.metadata?.workflowKind === "character" && node.metadata?.characterAssetId) {
+                buckets.get("type:entity")!.nodes.push(node);
+                continue;
+            }
             const matched = TYPE_GROUP_ORDER.find((spec) => spec.match(node.type));
             const bucketId = matched ? matched.id : "type:other";
             buckets.get(bucketId)!.nodes.push(node);

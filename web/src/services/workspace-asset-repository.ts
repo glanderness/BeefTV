@@ -368,12 +368,6 @@ async function saveUnifiedEntityCardAssetInternal(
                 representations: normalized.data?.representations,
                 voice: normalized.data?.voice,
             });
-            if (entityCardIsLocked(existing) && entityCardIsLocked(normalized) && !options?.unlockAndRelock && coreChanged) {
-                throw new ApiError("主体卡已锁定定稿，请先解锁后再修改设定", {
-                    status: 409,
-                    reason: "entity_card_locked",
-                });
-            }
             localAsset = {
                 ...normalized,
                 data: {

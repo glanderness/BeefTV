@@ -1,4 +1,5 @@
 import {
+    ENTITY_DEFINITION_FIELD_ALIASES,
     MAX_ENTITY_REPRESENTATIONS,
     applyEntityDefinitionDraftField,
     entityCardCover,
@@ -92,16 +93,20 @@ export function buildEntityCardSaveCandidate(input: BuildEntityCardSaveCandidate
         delete nextDefinition.voiceLanguage;
         delete nextDefinition.voiceAge;
         delete nextDefinition.voiceTimbre;
-        // Appearance was lifted into the unified consistencyPrompt input on load;
-        // clear stale legacy appearance once consistencyPrompt is filled so old prompts never leak into @ previews.
-        if ((definition.consistencyPrompt || "").trim() && !(definition.appearance || "").trim()) {
-            delete nextDefinition.appearance;
+        // Canonicalize character appearance unconditionally: never skip via baseline equality
+        // when lifted from legacy `appearance`, and drop legacy keys/aliases so cleared text stays cleared.
+        const trimmedConsistency = (definition.consistencyPrompt || "").trim();
+        if (trimmedConsistency) nextDefinition.consistencyPrompt = trimmedConsistency;
+        else delete nextDefinition.consistencyPrompt;
+        for (const alias of ENTITY_DEFINITION_FIELD_ALIASES.consistencyPrompt || []) {
+            delete nextDefinition[alias];
+        }
+        delete nextDefinition.appearance;
+        for (const alias of ENTITY_DEFINITION_FIELD_ALIASES.appearance || []) {
+            delete nextDefinition[alias];
         }
         for (const key of ["role", "clothing", "physique", "personality", "props"]) {
             setDefField(key, definition[key] || "");
-        }
-        if ((definition.appearance || "").trim()) {
-            setDefField("appearance", definition.appearance);
         }
         if (voice.language?.trim()) nextDefinition.voiceLanguage = voice.language.trim();
         if (voice.voiceAge?.trim()) nextDefinition.voiceAge = voice.voiceAge.trim();

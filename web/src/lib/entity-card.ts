@@ -248,11 +248,11 @@ export function buildEntityDefinitionDraft(definition?: Record<string, unknown> 
     for (const key of Object.keys(ENTITY_DEFINITION_FIELD_ALIASES)) {
         draft[key] = definitionFieldValue(def, key);
     }
-    // Lift legacy `appearance` into the single `consistencyPrompt` field so users never see two competing appearance inputs.
-    if (!draft.consistencyPrompt && draft.appearance) {
-        draft.consistencyPrompt = draft.appearance;
-        draft.appearance = "";
-    } else if (draft.consistencyPrompt && draft.appearance && draft.consistencyPrompt.includes(draft.appearance)) {
+    // Lift legacy `appearance` (and aliases) into the single `consistencyPrompt` field so users never lose text or see two competing appearance inputs.
+    if (draft.appearance) {
+        draft.consistencyPrompt = draft.consistencyPrompt
+            ? mergeEntityVisualAnchorParts([draft.consistencyPrompt, draft.appearance]).join("；")
+            : draft.appearance;
         draft.appearance = "";
     }
     return draft;
