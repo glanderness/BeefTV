@@ -44,22 +44,24 @@ describe("处理未完成仍保留可检查的结果", () => {
         expect(html).toContain("两个草案已创建");
         expect(html).toContain("新建 2 个节点");
         expect(html).toContain("撤销这一轮");
-        expect(html).toContain("尚未完成");
-        expect(html).toContain("继续处理");
+        expect(html).not.toContain("尚未完成");
+        expect(html).not.toContain("在输入框里确认或补充要求后发送。");
+        expect(html).toContain(">继续<");
         expect(html).toContain('class="canvas-assistant-incomplete"');
+        expect(html).toContain('class="canvas-assistant-micro-btn" aria-label="复制排查信息"');
         expect(html).not.toContain("canvas-assistant-failed");
         expect(html).not.toContain("raw provider error");
     });
     test("已经撤销、旧回合或只读时不展示继续按钮", () => {
         for (const html of [render(interrupted, { undone: true }), render(interrupted, { continue: false })]) {
-            expect((html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).some(button => button.includes("继续处理"))).toBe(false);
+            expect((html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).some(button => button.includes(">继续<"))).toBe(false);
         }
         expect(render(interrupted, { undone: true })).toContain("画布改动已撤销");
     });
     test("不可继续的配置错误仍明确失败，不冒充已恢复", () => {
         const html = render({ ...interrupted, errorReason: "forbidden" });
         expect(html).toContain("canvas-assistant-failed");
-        expect(html).not.toContain("继续处理");
+        expect(html).not.toContain(">继续<");
         expect(html).not.toContain("尚未完成");
     });
     test("运行中保留输入和停止，并有明确补充入口，不新增素材附件", () => {
@@ -81,14 +83,14 @@ describe("处理未完成仍保留可检查的结果", () => {
 
 describe("停下的回合按实际结果给出下一步", () => {
     const stopped: AssistantTurn = { ...interrupted, turnId: "stopped", error: null, errorReason: null, cancelled: true };
-    const continueButtons = (html: string) => (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).filter(button => button.includes("继续处理"));
+    const continueButtons = (html: string) => (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).filter(button => button.includes(">继续<"));
     test("停下前已经改动画布：保留改动和撤销，并提供继续入口", () => {
         const html = render(stopped);
-        expect(html).toContain("这一条已经停下了");
+        expect(html).toContain("已停下，之前的改动已保留。");
         expect(html).toContain("新建 2 个节点");
         expect(html).toContain("撤销这一轮");
         expect(continueButtons(html)).toHaveLength(1);
-        expect(html).toContain("在输入框里确认或补充要求后发送。");
+        expect(html).not.toContain("在输入框里确认或补充要求后发送。");
     });
     test("停下时还没有任何改动：只说明已停下，不提供继续，也不显示为完成", () => {
         const html = render({ ...stopped, reply: "", change: null });

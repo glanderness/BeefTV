@@ -114,7 +114,7 @@ test('exhausted header timeout retries at most twice and retains completed tools
   const events = [];
   const record = await f.store.wait(f.entry, f.submission, {onEvent: event => {events.push(event);}});
   assert.match(record.error, /timed out/i);
-  assert.equal(record.errorReason, 'model_error');
+  assert.equal(record.errorReason, 'turn_timeout');
   assert.equal(record.reply, '');
   assert.equal(record.submissionId, f.submission.id);
   assert.equal(record.requestId, 'transport-request');
@@ -139,7 +139,7 @@ test('exhausted header timeout retries at most twice and retains completed tools
   assert.deepEqual(wireResults, wireCalls);
   const history = await f.reopenHistory();
   assert.equal(history.turns.length, 2);
-  assert.equal(history.turns[0].error, '模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。');
+  assert.equal(history.turns[0].error, '模型响应超时，已完成的改动已保留。');
   assert.equal(history.turns[0].errorReason, record.errorReason);
   assert.equal(history.turns[0].submissionId, f.submission.id);
   assert.equal(history.turns[1].reply, 'completed after explicit next request');
@@ -279,14 +279,14 @@ test('scenario 3: 13k thinking/text tokens and signature-only reasoning_details 
   assert.equal(record.rawStopReason, 'error');
   const pub = publicDurableTurn(record);
   assert.equal(pub.reply, partialReply);
-  assert.equal(pub.error, '模型输出中途中断，已保留已生成内容，可点击继续处理。');
+  assert.equal(pub.error, '回复中途断开，已保留已生成内容。');
   const ledger = f.readLedger();
   assert(ledger.some(row => row.reason === 'stream_ended_without_finish_reason'), 'original sanitized reason recorded');
   assert(ledger.some(row => row.reason === PARTIAL_OUTPUT_STREAM_INTERRUPTED), 'guard trigger recorded');
   const history = await f.reopenHistory();
   assert.equal(history.turns[0].errorReason, PARTIAL_OUTPUT_STREAM_INTERRUPTED);
   assert.equal(history.turns[0].reply, partialReply);
-  assert.equal(history.turns[0].error, '模型输出中途中断，已保留已生成内容，可点击继续处理。');
+  assert.equal(history.turns[0].error, '回复中途断开，已保留已生成内容。');
 
   // 3b. Encrypted/signature-only reasoning_details with usage.output === 0 and no finish_reason triggers 0 retries
   const encFix = await fixture(t, ({frame, res}) => {
@@ -300,7 +300,7 @@ test('scenario 3: 13k thinking/text tokens and signature-only reasoning_details 
   // 3c. Mid-stream thrown transport error (e.g. terminated / fetch failed) preserves partial deltas + original diagnostics and triggers 0 retries;
   //     Mid-stream thrown content_filter (e.g. SAFETY policy) after a text delta maps to model_content_filtered (NOT partial_output_stream_interrupted).
   for (const [thrownMsg, expectedReason, expectedReply, expectedRawStop, expectedLedgerReason] of [
-    ['terminated', PARTIAL_OUTPUT_STREAM_INTERRUPTED, '中断前已流出的半截正文', 'error', null],
+    ['terminated', PARTIAL_OUTPUT_STREAM_INTERRUPTED, '中断前已流出的半截正文', 'error', 'model_network_error'],
     ['fetch failed', PARTIAL_OUTPUT_STREAM_INTERRUPTED, '中断前已流出的半截正文', 'error', 'model_network_error'],
     ['Provider stopped with: SAFETY policy', 'model_content_filtered', '', 'content_filter', 'model_content_filtered'],
   ]) {
@@ -525,7 +525,7 @@ test('scenario 6: stopReason=length and content_filter map accurately without le
   assert.equal(lenRec.rawStopReason, 'length');
   assert.equal(lenRec.reply, '很长的剧本写到一半被截断');
   const lenPub = publicDurableTurn(lenRec);
-  assert.equal(lenPub.error, '回复达到长度上限被截断，已保留现有内容，可点击继续处理。');
+  assert.equal(lenPub.error, '回复达到长度上限，已保留现有内容。');
   assert.equal(lenPub.rawStopReason, 'length');
 
   // 6b. content_filter (provider finish_reason) -> model_content_filtered, rawStopReason='content_filter', 0 retries, no raw leak
@@ -544,6 +544,9 @@ test('scenario 6: stopReason=length and content_filter map accurately without le
   assert.equal(cfPub.rawStopReason, 'content_filter');
   assert(!JSON.stringify(cfPub).includes('secret.invalid'));
   assert(!JSON.stringify(cfPub).includes('api_key=leak'));
+  assert.equal(classifyModelFailureReason('Request timed out.'), 'turn_timeout');
+  assert.equal(classifyModelFailureReason('terminated'), 'model_network_error');
+  assert.equal(classifyModelFailureReason('stream disconnected before completion'), 'stream_ended_without_finish_reason');
   const cfLedger = cfFix.readLedger();
   assert(cfLedger.some(row => row.reason === 'model_content_filtered' && row.rawStopReason === 'content_filter'));
 
@@ -669,4 +672,18 @@ test('gateway-localized Chinese transient busy SSE retries cleanly before first 
   const partialRecord = await partial.store.wait(partial.entry, partial.submission);
   assert.equal(partialRecord.errorReason, PARTIAL_OUTPUT_STREAM_INTERRUPTED);
   assert.equal(partial.requests.length, 1);
+});
+
+test('anchored turn_timeout and bare terminated classifications never shadow status codes or unrelated errors', () => {
+  assert.equal(classifyModelFailureReason('Request timed out.'), 'turn_timeout');
+  assert.equal(classifyModelFailureReason('Network error: request timed out'), 'turn_timeout');
+  assert.equal(classifyModelFailureReason('Request timed out. Node.js fetch timed out waiting for response headers; ...'), 'turn_timeout');
+  assert.equal(classifyModelFailureReason('terminated'), 'model_network_error');
+  assert.equal(classifyModelFailureReason('Network error: terminated.'), 'model_network_error');
+  assert.equal(classifyModelFailureReason('stream disconnected before completion'), 'stream_ended_without_finish_reason');
+  assert.equal(classifyModelFailureReason("400 Bad Request: invalid parameter 'timeout'"), null);
+  assert.equal(classifyModelFailureReason('504 Gateway Timeout'), 'provider_unavailable');
+  assert.equal(classifyModelFailureReason('429 Too Many Requests: request timed out'), 'provider_rate_limited');
+  assert.equal(classifyModelFailureReason('401 Unauthorized: API key terminated'), null);
+  assert.equal(classifyModelFailureReason('403 Forbidden: account terminated'), null);
 });

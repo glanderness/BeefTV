@@ -100,6 +100,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
     const [creatingCanvas, setCreatingCanvas] = useState(false);
     const [composerCaretRequest, setComposerCaretRequest] = useState<{ offset: number; key: number } | null>(null);
     const creatingCanvasGenRef = useRef(0);
+    const continueInFlightRef = useRef(false);
     const mountedRef = useRef(true);
     const inputGeneration = useRef(0);
     const draftIdentity = assistant.canvasId || (isPage ? CREATE_LAUNCHPAD_DRAFT_KEY : "");
@@ -803,10 +804,13 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             onPickVersionCandidate={handlePickVersionCandidate}
             onCheckResults={prepareResultCheck}
             onContinueTurn={() => {
-                if (!assistant.streaming && (assistant.error || assistant.awaitingReceipt)) {
-                    assistant.dismissError();
-                }
-                setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT));
+                const hasRichDraft = Boolean(draft.trim() || attachments.length || quotes.length || selectedSkills.length || uploads.length || requestedSkillId);
+                const canQuickContinue = !readOnly && inputReady && assistant.historyLoaded && !assistant.historyError && !assistant.streaming && !assistant.awaitingReceipt && !assistant.sessionBusy && !assistant.compacting && !assistant.supplementBusy && !continueInFlightRef.current && !hasRichDraft;
+                if (!canQuickContinue) { setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)); return; }
+                if (assistant.error) assistant.dismissError();
+                continueInFlightRef.current = true;
+                followAfterSend();
+                void Promise.resolve(assistant.send(ASSISTANT_CONTINUE_PROMPT, attachedIds, [])).finally(() => { continueInFlightRef.current = false; });
             }}
             onQuickAttachFiles={!readOnly && inputReady ? addFiles : undefined}
             onQuickOpenAssets={!readOnly && inputReady ? () => {

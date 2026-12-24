@@ -16,6 +16,7 @@
   "http_504",
   "http_5xx",
   "stream_idle_timeout",
+  "turn_timeout",
   "partial_output_stream_interrupted",
   "stream_ended_without_finish_reason",
   "model_content_filtered",

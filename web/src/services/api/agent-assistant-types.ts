@@ -691,9 +691,9 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "http_413":
             return "本次消息内容过大，请缩短消息或减少附件后重试。";
         case "turn_timeout":
-            return "模型响应时间过长，这一轮尚未完成。已完成的改动会保留，可以继续处理。";
+            return "模型响应超时，已完成的改动已保留。";
         case "turn_interrupted":
-            return "上一轮执行中断，已经落地的改动已保留。请查看画布和改动记录后再继续。";
+            return "上一轮执行中断，已完成的改动已保留。";
         case "turn_request_budget_exhausted":
         case "turn_tool_step_budget_exhausted":
             return "这一轮已达到调用上限，已停止继续执行。可以发送新消息继续，已落地的改动会保留。";
@@ -702,30 +702,29 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "request_budget_storage_unavailable":
             return "预算记录无法读取或保存，已停止继续调用。请检查磁盘空间和数据目录权限；仍失败时，请从有效备份恢复预算记录后重启助手。";
         case "partial_output_stream_interrupted":
-            return "模型输出中途中断，已保留已生成内容，可点击继续处理。";
+            return "回复中途断开，已保留已生成内容。";
         case "model_output_truncated":
-            return "回复达到长度上限被截断，已保留现有内容，可点击继续处理。";
+            return "回复达到长度上限，已保留现有内容。";
         case "model_content_filtered":
             return "上游模型触发了安全审核拦截，请调整措辞后重试。";
         case "stream_ended_without_finish_reason":
-            return "模型回复中途异常结束，未返回完成标记。已完成的改动会保留，可点击继续处理。";
+            return "回复意外中断，已完成的改动已保留。";
         case "upstream_eof_before_first_byte":
-            return "模型服务连接在返回首字节前中断。已完成的改动会保留，可点击继续处理。";
+            return "模型服务连接中断，已完成的改动已保留。";
         case "stream_idle_timeout":
-            return "模型输出长时间无响应，连接已超时中断。已完成的改动会保留，可点击继续处理。";
+            return "模型长时间未响应，已完成的改动已保留。";
         case "provider_rate_limited":
-            return "模型服务当前请求较多（触发限流），请稍后点击继续处理。";
+            return "当前请求较多（限流），稍后点继续即可。";
         case "provider_unavailable":
-            return "模型服务暂时繁忙或不可用，已完成的改动会保留，请稍后点击继续处理。";
+            return "模型服务暂时繁忙，已完成的改动已保留。";
         case "provider_quota_exhausted":
             return "模型服务额度或余额不足，请检查账户余额后再试。";
         case "model_network_error":
-            return "无法连接模型服务。可在「通用设置 → 网络代理」检查代理设置（若代理软件开了 TUN 模式，请放行对应模型地址）后重试；已完成的改动会保留。";
+            return "网络连接中断，已完成的改动已保留；如开代理请在「通用设置 → 网络代理」检查放行。";
         case "model_error":
         case "provider_error":
-            return "模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。";
         case "model_request_failed":
-            return "模型暂时没有完成响应。已完成的改动会保留，可以继续处理。";
+            return "回复中途中断，已完成的改动已保留。";
         case "host_unreachable":
         case "host_unhealthy":
         case "host_token_missing":

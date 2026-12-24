@@ -608,8 +608,7 @@
 }
 .canvas-assistant-meta { font-size: 12px; color: var(--muted-foreground); line-height: 18px; font-variant-numeric: tabular-nums; }
 .canvas-assistant-failed { color: var(--destructive); line-height: 1.65; }
-.canvas-assistant-incomplete { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-secondary); color: var(--foreground); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
-.canvas-assistant-incomplete strong { font-weight: 500; }
+.canvas-assistant-incomplete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: transparent; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .canvas-assistant-empty {
     display: grid;
     justify-items: center;

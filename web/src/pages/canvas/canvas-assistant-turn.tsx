@@ -131,7 +131,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const failedActions = assistantUnresolvedFailures(turn.toolCalls, { nodes, attachments: turn.attachments });
     const undone = Boolean(status?.undone);
     const canContinue = Boolean(turn.error && assistantTurnCanContinue(turn.errorReason));
-    // 停下前已经改了画布：保留改动，可在输入框确认后接着做；不自动重发。
+    // 停下前已经改了画布：保留改动，支持一键继续；不自动重发。
     const stoppedWithChanges = Boolean(turn.cancelled && !turn.error && summary && !undone);
     const visibleReplyText = useMemo(() => assistantVisibleReply(turn.reply || ""), [turn.reply]);
     const copyReply = async () => {
@@ -160,6 +160,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
 
     const hasFilm = Boolean(turn.outputs?.some(output => output.kind === "video"));
     const compactDelivery = Boolean(turn.outputs?.length);
+    const showCopyDiagnostics = Boolean(!compactDelivery && (turn.error || turn.cancelled || failedActions.length > 0));
     const hasMediaChecks = turn.toolCalls?.some(call => call.isError === false && (call.mediaFacts || call.mediaEvidence?.length));
     const proposalEntries = (turn.proposals || []).map((proposal) => {
         const prefix = `proposal:${proposal.proposalId}:`;
@@ -474,25 +475,16 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             ) : null}
             {turn.cancelled && stoppedWithChanges ? (
                 <div className="canvas-assistant-incomplete" role="status">
-                    <strong>这一条已经停下了</strong>
-                    <span>停下前的改动保留在画布上。</span>
-                    {onContinue ? <>
-                        <Button size="small" onClick={onContinue}>继续处理</Button>
-                        <span className="canvas-assistant-meta">在输入框里确认或补充要求后发送。</span>
-                    </> : null}
+                    <span>已停下，之前的改动已保留。</span>
+                    {onContinue ? <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button> : null}
                 </div>
             ) : turn.cancelled ? <p className="canvas-assistant-meta">这一条已经停下了。</p> : null}
             {turn.error ? (
                 <div className={canContinue ? "canvas-assistant-incomplete" : "canvas-assistant-feedback"} role="status">
-                    <strong>{canContinue ? "尚未完成" : "这一步没有完成"}</strong>
-                    <span className={canContinue ? undefined : "canvas-assistant-failed"}>{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。")}</span>
-                    {canContinue && onContinue && !undone ? <>
-                        <Button size="small" onClick={onContinue}>继续处理</Button>
-                        <span className="canvas-assistant-meta">在输入框里确认或补充要求后发送。</span>
-                    </> : null}
+                    <span className={canContinue ? undefined : "canvas-assistant-failed"}>{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断，已完成的改动已保留。")}</span>
+                    {canContinue && onContinue && !undone ? <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button> : null}
                 </div>
             ) : null}
-            {!compactDelivery && (turn.error || turn.cancelled || failedActions.length > 0) ? <Button size="small" onClick={() => void copyDiagnostics()}>复制排查信息</Button> : null}
 
             {failedActions.length > 0 ? (
                 <div className="canvas-assistant-feedback" role="status">
@@ -612,7 +604,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 );
             })}
 
-            {!compactDelivery && (visibleReplyText || onFork) ? (
+            {!compactDelivery && (visibleReplyText || onFork || showCopyDiagnostics) ? (
                 <div className="canvas-assistant-turn-actions">
                     {visibleReplyText ? (
                         <Tooltip title={copiedReply ? "已复制回复" : "复制回复"}>
@@ -626,6 +618,17 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                 <span>{copiedReply ? "已复制" : "复制"}</span>
                             </button>
                         </Tooltip>
+                    ) : null}
+                    {showCopyDiagnostics ? (
+                        <button
+                            type="button"
+                            className="canvas-assistant-micro-btn"
+                            aria-label="复制排查信息"
+                            onClick={() => void copyDiagnostics()}
+                        >
+                            <Copy size={13} aria-hidden="true" />
+                            <span>复制排查信息</span>
+                        </button>
                     ) : null}
                     {onFork ? (
                         <Tooltip title="从这一轮分出新分支试稿，保留当前对话不变">
