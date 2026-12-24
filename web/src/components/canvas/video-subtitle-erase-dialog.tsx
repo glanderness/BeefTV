@@ -40,7 +40,7 @@ const FULL_WIDTH_SUBTITLE_REGION: SubtitleEraseRegion = { x: 0, y: 0.76, width: 
 const DEFAULT_WATERMARK_REGION: SubtitleEraseRegion = { x: 0.7, y: 0.01, width: 0.29, height: 0.15 };
 const MIN_BOX_SIZE = 0.04;
 const PREVIEW_MAX_WIDTH = 608;
-const PREVIEW_MAX_HEIGHT = 280;
+const PREVIEW_MAX_HEIGHT = 200;
 export const SUBTITLE_ERASE_QUOTE_MAX_AGE_MS = 60_000;
 
 export type VideoSubtitleEraseSubmitOptions = {

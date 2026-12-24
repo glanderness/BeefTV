@@ -92,3 +92,195 @@ func TestCanvasGroupTemplateManageRoundTrip(t *testing.T) {
 		t.Fatalf("expected 0 templates after delete, got %#v", afterList.Result)
 	}
 }
+
+func TestCanvasGroupTemplateExternalInputSlotsRoundTrip(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	// Add 2 external anchor nodes + 3 video nodes + wire both anchors to all 3 videos (6 boundary connections)
+	nodesRes, err := h.execute(t, caller, "canvas.nodes.create", "slot-anchors", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"nodes": []map[string]any{
+			{"type": "image", "title": "主角定妆图"},
+			{"type": "image", "title": "巨龙参考图"},
+			{"type": "video", "title": "镜头 1", "prompt": "shot 1"},
+			{"type": "video", "title": "镜头 2", "prompt": "shot 2"},
+			{"type": "video", "title": "镜头 3", "prompt": "shot 3"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create nodes failed: %v", err)
+	}
+	var createdIDs []string
+	switch list := nodesRes.Result.(map[string]any)["created"].(type) {
+	case []map[string]any:
+		for _, item := range list {
+			createdIDs = append(createdIDs, item["id"].(string))
+		}
+	case []any:
+		for _, item := range list {
+			createdIDs = append(createdIDs, item.(map[string]any)["id"].(string))
+		}
+	default:
+		t.Fatalf("unexpected created list type: %T (%#v)", list, list)
+	}
+	if len(createdIDs) != 5 {
+		t.Fatalf("expected 5 created nodes, got %#v", createdIDs)
+	}
+	anchorHeroID, anchorMonsterID, shot1ID, shot2ID, shot3ID := createdIDs[0], createdIDs[1], createdIDs[2], createdIDs[3], createdIDs[4]
+
+	for i, shotID := range []string{shot1ID, shot2ID, shot3ID} {
+		for j, anchorID := range []string{anchorHeroID, anchorMonsterID} {
+			if _, err := h.execute(t, caller, "canvas.edge.create", "slot-edge-"+string(rune('a'+i))+string(rune('0'+j)), map[string]any{
+				"canvasId":         h.canvasID,
+				"expectedRevision": h.revisionNow(t),
+				"fromNodeId":       anchorID,
+				"toNodeId":         shotID,
+			}); err != nil {
+				t.Fatalf("create edge %s->%s failed: %v", anchorID, shotID, err)
+			}
+		}
+	}
+
+	created, err := h.execute(t, caller, "canvas.region.manage", "slot-region", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"action":           "create",
+		"title":            "爆款三镜模板",
+		"nodeIds":          []string{shot1ID, shot2ID, shot3ID},
+		"collapsed":        false,
+	})
+	if err != nil {
+		t.Fatalf("create group failed: %v", err)
+	}
+	regionID := created.Result.(map[string]any)["regionId"].(string)
+
+	saved, err := h.execute(t, caller, "canvas.group_template.manage", "slot-save", map[string]any{
+		"action":   "save",
+		"canvasId": h.canvasID,
+		"regionId": regionID,
+	})
+	if err != nil {
+		t.Fatalf("save fillable template failed: %v", err)
+	}
+	saveMap := saved.Result.(map[string]any)
+	tplID := saveMap["templateId"].(string)
+	if saveMap["inputSlotCount"] != 2 && saveMap["inputSlotCount"] != float64(2) {
+		t.Fatalf("expected inputSlotCount=2, got %#v", saveMap)
+	}
+	if saveMap["connectionCount"] != 6 && saveMap["connectionCount"] != float64(6) {
+		t.Fatalf("expected connectionCount=6, got %#v", saveMap)
+	}
+
+	inserted, err := h.execute(t, caller, "canvas.group_template.manage", "slot-insert", map[string]any{
+		"action":           "insert",
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"templateId":       tplID,
+	})
+	if err != nil {
+		t.Fatalf("insert fillable template failed: %v", err)
+	}
+	insertMap := inserted.Result.(map[string]any)
+	toStrings := func(v any) []string {
+		switch items := v.(type) {
+		case []string:
+			return items
+		case []any:
+			out := make([]string, 0, len(items))
+			for _, item := range items {
+				if s, ok := item.(string); ok {
+					out = append(out, s)
+				}
+			}
+			return out
+		default:
+			return nil
+		}
+	}
+	slotIDs := toStrings(insertMap["slotNodeIds"])
+	childIDs := toStrings(insertMap["childIds"])
+	if len(slotIDs) != 2 || len(childIDs) != 3 {
+		t.Fatalf("expected 2 slot nodes and 3 child nodes, got %#v", insertMap)
+	}
+	if insertMap["connectionCount"] != 6 && insertMap["connectionCount"] != float64(6) {
+		t.Fatalf("expected 6 inserted boundary connections, got %#v", insertMap)
+	}
+
+	// Verify inserted slot nodes do not land at negative X coordinates
+	doc := h.document(t)
+	slotSet := map[string]bool{}
+	for _, id := range slotIDs {
+		slotSet[id] = true
+	}
+	for _, raw := range doc["nodes"].([]any) {
+		m, _ := raw.(map[string]any)
+		if !slotSet[m["id"].(string)] {
+			continue
+		}
+		pos, _ := m["position"].(map[string]any)
+		x, _ := pos["x"].(float64)
+		if x < 0 {
+			t.Fatalf("inserted slot node %s landed at negative x=%.1f", m["id"], x)
+		}
+	}
+}
+
+func TestCanvasGroupTemplateDrawingAndColorGradeSlotsRoundTrip(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	nodesRes, err := h.execute(t, caller, "canvas.nodes.create", "slot-dc-nodes", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"nodes": []map[string]any{
+			{"type": "drawing", "title": "手绘草图"},
+			{"type": "colorgrade", "title": "调色参考"},
+			{"type": "video", "title": "目标镜头", "prompt": "animate"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create nodes failed: %v", err)
+	}
+	var ids []string
+	for _, item := range nodesRes.Result.(map[string]any)["created"].([]any) {
+		ids = append(ids, item.(map[string]any)["id"].(string))
+	}
+	if len(ids) != 3 {
+		t.Fatalf("expected 3 nodes, got %v", ids)
+	}
+	for i, src := range ids[:2] {
+		if _, err := h.execute(t, caller, "canvas.edge.create", "slot-dc-edge-"+string(rune('0'+i)), map[string]any{
+			"canvasId":         h.canvasID,
+			"expectedRevision": h.revisionNow(t),
+			"fromNodeId":       src,
+			"toNodeId":         ids[2],
+		}); err != nil {
+			t.Fatalf("create edge failed: %v", err)
+		}
+	}
+	regRes, err := h.execute(t, caller, "canvas.region.manage", "slot-dc-reg", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"action":           "create",
+		"title":            "草图调色槽位组",
+		"nodeIds":          []string{ids[2]},
+		"collapsed":        false,
+	})
+	if err != nil {
+		t.Fatalf("create region failed: %v", err)
+	}
+	saveRes, err := h.execute(t, caller, "canvas.group_template.manage", "slot-dc-save", map[string]any{
+		"action":   "save",
+		"canvasId": h.canvasID,
+		"regionId": regRes.Result.(map[string]any)["regionId"].(string),
+	})
+	if err != nil {
+		t.Fatalf("save template failed: %v", err)
+	}
+	saveMap := saveRes.Result.(map[string]any)
+	if saveMap["inputSlotCount"] != 2 && saveMap["inputSlotCount"] != float64(2) {
+		t.Fatalf("expected drawing+colorgrade preserved as 2 input slots, got %#v", saveMap)
+	}
+}

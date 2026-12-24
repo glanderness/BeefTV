@@ -263,3 +263,113 @@ func TestEntityCardExternalURLOnlyBlocksProposeAndSubmitValidation(t *testing.T)
 		t.Fatalf("unexpected error: %#v", opErr)
 	}
 }
+
+func TestGenerationReferenceNodeIDsDeduplicatedWithMentionsAndEdges(t *testing.T) {
+	refVid := map[string]any{
+		"id":    "ref-vid",
+		"type":  "video",
+		"title": "原片",
+		"metadata": map[string]any{
+			"storageKey": "resource:res-vid",
+			"durationMs": 10000,
+		},
+	}
+	refImg := map[string]any{
+		"id":    "ref-img",
+		"type":  "image",
+		"title": "主角图",
+		"metadata": map[string]any{
+			"storageKey": "resource:res-img",
+		},
+	}
+	shot := map[string]any{
+		"id":    "shot-replace",
+		"type":  "video",
+		"title": "换角试样",
+		"metadata": map[string]any{
+			"model":              "happywan",
+			"videoEditOperation": "replace_element",
+			"composerContent":    "将 @视频1 中的主角替换为 @图片1 ，再参考 @视频1 与 @图片1 动作",
+		},
+	}
+	// Edge order plus repeated mention tokens previously caused alternating duplicates [ref-vid, ref-img, ref-vid, ref-img]
+	probe := dependencyProbe(t, []map[string]any{refVid, refImg, shot}, [][2]string{
+		{"ref-vid", "shot-replace"},
+		{"ref-img", "shot-replace"},
+		{"ref-vid", "shot-replace"},
+		{"ref-img", "shot-replace"},
+	})
+	var doc map[string]any
+	if err := json.Unmarshal(probe.doc, &doc); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := GenerationTargetsForUser(probe, "owner", doc, []string{"shot-replace"}, nil)
+	if err != nil {
+		t.Fatalf("GenerationTargetsForUser failed: %v", err)
+	}
+	if len(targets) != 1 || len(targets[0].ReferenceNodeIDs) != 2 {
+		t.Fatalf("expected exactly 2 unique referenceNodeIds, got %+v", targets)
+	}
+	refSet := map[string]bool{}
+	for _, id := range targets[0].ReferenceNodeIDs {
+		refSet[id] = true
+	}
+	if !refSet["ref-vid"] || !refSet["ref-img"] {
+		t.Fatalf("expected referenceNodeIds {ref-vid, ref-img}, got %+v", targets[0].ReferenceNodeIDs)
+	}
+	res, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: probe}, json.RawMessage(`{"canvasId":"c1","kind":"video","nodeIds":["shot-replace"]}`))
+	if err != nil {
+		t.Fatalf("opCanvasGenerationPropose failed: %v", err)
+	}
+	resMap, ok := res.(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected propose result type: %T", res)
+	}
+	mapTargets, ok := resMap["targets"].([]map[string]any)
+	if !ok || len(mapTargets) != 1 {
+		t.Fatalf("unexpected targets in propose result: %#v", resMap["targets"])
+	}
+	gotRefs, _ := mapTargets[0]["referenceNodeIds"].([]string)
+	proposeSet := map[string]bool{}
+	for _, id := range gotRefs {
+		proposeSet[id] = true
+	}
+	if len(gotRefs) != 2 || !proposeSet["ref-vid"] || !proposeSet["ref-img"] {
+		t.Fatalf("expected 2 unique referenceNodeIds {ref-vid, ref-img} in propose map, got %#v", gotRefs)
+	}
+	// Verify non-adjacent dedup helper directly as well
+	gotUnique := uniqueTargetIDs([]string{"ref-vid", "ref-img", "ref-vid", "ref-img"})
+	if !reflect.DeepEqual(gotUnique, []string{"ref-vid", "ref-img"}) {
+		t.Fatalf("uniqueTargetIDs failed to dedup non-adjacent IDs: %v", gotUnique)
+	}
+}
+
+func TestGenerationDependencyDeduplicatesIncomingEdgesBeforeSlotNumbering(t *testing.T) {
+	vid1 := map[string]any{"id": "vid-1", "type": "video", "metadata": map[string]any{"storageKey": "resource:res-v1"}}
+	vid2 := map[string]any{"id": "vid-2", "type": "video", "metadata": map[string]any{"storageKey": "resource:res-v2"}}
+	shot := map[string]any{
+		"id":   "shot-img",
+		"type": "image",
+		"metadata": map[string]any{
+			"composerContent": "reference @视频2 frame",
+			"model":           "gemini-3.1-flash-image-preview",
+		},
+	}
+	// Duplicate edge from vid-1 must NOT push vid-2 to @视频3.
+	probe := dependencyProbe(t, []map[string]any{vid1, vid2, shot}, [][2]string{
+		{"vid-1", "shot-img"},
+		{"vid-1", "shot-img"},
+		{"vid-2", "shot-img"},
+	})
+	var doc map[string]any
+	if err := json.Unmarshal(probe.doc, &doc); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := GenerationTargetsForUser(probe, "owner", doc, []string{"shot-img"}, nil)
+	if err != nil {
+		t.Fatalf("GenerationTargetsForUser failed: %v", err)
+	}
+	if len(targets) != 1 || !reflect.DeepEqual(targets[0].ReferenceNodeIDs, []string{"vid-2"}) {
+		t.Fatalf("expected @视频2 to map to vid-2 after incoming dedup, got %+v", targets)
+	}
+}

@@ -868,11 +868,8 @@ func uniqueOrderedIDs(ids []string) []string {
 }
 
 func uniqueTargetIDs(ids []string) []string {
-	out := []string{}
-	for _, id := range ids {
-		if len(out) == 0 || out[len(out)-1] != id {
-			out = append(out, id)
-		}
+	if len(ids) == 0 {
+		return []string{}
 	}
-	return out
+	return uniqueOrderedIDs(ids)
 }

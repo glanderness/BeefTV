@@ -263,6 +263,9 @@ export type CanvasNodeMetadata = {
     /** Legacy retired reusable-workflow metadata kept optional for fault-tolerant opening of old canvases. */
     reusableWorkflow?: Record<string, unknown>;
     workflowSlot?: { instanceId: string; nodeId: string; role?: string; mediaType?: string; status?: string; error?: string };
+    /** Fillable external reference slot generated when inserting a group template. */
+    templateSlot?: boolean;
+    templateSlotHint?: string;
     /** Media interaction role. `generator` owns generation controls; `result` is an inspect/process object. */
     nodeRole?: CanvasMediaNodeRole;
     /** How a media result entered the canvas. Only meaningful when nodeRole is `result`. */

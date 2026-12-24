@@ -21,6 +21,9 @@ func newGenerationDependencyGraph(doc map[string]any, nodes map[string]map[strin
 			graph.config[from] = to
 		}
 	}
+	for to, list := range graph.incoming {
+		graph.incoming[to] = uniqueOrderedIDs(list)
+	}
 	return graph
 }
 
@@ -208,7 +211,7 @@ func (g generationDependencyGraph) references(target, kind string) []string {
 			media = append(media, id)
 		}
 	}
-	return media
+	return uniqueOrderedIDs(media)
 }
 
 func dependencyMentionBoundary(suffix string) bool {

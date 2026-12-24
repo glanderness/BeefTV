@@ -448,7 +448,11 @@ export function CanvasNodeToolbar({
     };
     const qualityEnhancementTool: ToolbarTool = {
         id: "ai-upscale",
-        label: "画质提升",
+        label: isVideo && canDraftToFinal ? "AI 超分升清" : "画质提升",
+        description:
+            isVideo && canDraftToFinal
+                ? "演技和构图已满意？原地 2× 升清 1080P，比重新生成更省成本"
+                : undefined,
         icon: <UpscaleToolbarIcon />,
         group: "process",
         order: 1,
@@ -495,7 +499,7 @@ export function CanvasNodeToolbar({
                                 showTooltip
                             />
                         ) : null}
-                        <NodeDockToolButton tool={qualityEnhancementTool} showTooltip={false} />
+                        <NodeDockToolButton tool={qualityEnhancementTool} showTooltip={isVideo && canDraftToFinal} />
                         {foldedTools.inlineKeyframeTools.length ? (
                             <NodeDockMenuButton menuId="video-keyframes" label="关键帧截取" icon={<Images className="size-3.5" />} tools={foldedTools.inlineKeyframeTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomLeft" />
                         ) : null}
@@ -752,7 +756,6 @@ function NodeDockMenuButton({
             open={open}
             trigger={["click"]}
             placement={placement}
-            autoAdjustOverflow={false}
             onOpenChange={(nextOpen) => {
                 if (!nextOpen && (keepSplitMenuOpenRef.current || document.querySelector(".canvas-node-toolbar-menu-split:hover, .canvas-grid-split-picker:hover"))) {
                     keepSplitMenuOpenRef.current = false;

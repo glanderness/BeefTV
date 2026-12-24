@@ -705,6 +705,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 nodeCount={saveTemplatePreview?.nodeCount || 0}
                 connectionCount={saveTemplatePreview?.connectionCount || 0}
                 runnableCount={saveTemplatePreview?.runnableCount || 0}
+                inputSlotCount={saveTemplatePreview?.inputSlotCount || 0}
                 saving={savingTemplate}
                 onCancel={() => setSaveTemplateGroupId(null)}
                 onConfirm={(payload) => void handleConfirmSaveGroupTemplate(payload)}

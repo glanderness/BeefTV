@@ -26,18 +26,20 @@ var canvasGroupTemplateMu sync.Mutex
 
 // CanvasGroupTemplate 描述一条可跨项目复用的画布分组模板（分组框 + 归一化子节点 + 内部连线）。
 type CanvasGroupTemplate struct {
-	ID              string           `json:"id"`
-	Title           string           `json:"title"`
-	Description     string           `json:"description,omitempty"`
-	Tags            []string         `json:"tags,omitempty"`
-	NodeCount       int              `json:"nodeCount"`
-	ConnectionCount int              `json:"connectionCount"`
-	RunnableCount   int              `json:"runnableCount"`
-	CreatedAt       string           `json:"createdAt"`
-	UpdatedAt       string           `json:"updatedAt"`
-	Group           map[string]any   `json:"group"`
-	Nodes           []map[string]any `json:"nodes"`
-	Connections     []map[string]any `json:"connections"`
+	ID              string                    `json:"id"`
+	Title           string                    `json:"title"`
+	Description     string                    `json:"description,omitempty"`
+	Tags            []string                  `json:"tags,omitempty"`
+	NodeCount       int                       `json:"nodeCount"`
+	ConnectionCount int                       `json:"connectionCount"`
+	RunnableCount   int                       `json:"runnableCount"`
+	InputSlotCount  int                       `json:"inputSlotCount,omitempty"`
+	InputSlots      []CanvasGroupTemplateSlot `json:"inputSlots,omitempty"`
+	CreatedAt       string                    `json:"createdAt"`
+	UpdatedAt       string                    `json:"updatedAt"`
+	Group           map[string]any            `json:"group"`
+	Nodes           []map[string]any          `json:"nodes"`
+	Connections     []map[string]any          `json:"connections"`
 }
 
 func canvasGroupTemplateSettingKey(userID string) string {
@@ -281,6 +283,8 @@ func normalizeCanvasGroupTemplateInput(input CanvasGroupTemplate) (CanvasGroupTe
 	if input.RunnableCount < 0 {
 		input.RunnableCount = 0
 	}
+	input.InputSlots = sanitizeTemplateInputSlots(input.InputSlots)
+	input.InputSlotCount = len(input.InputSlots)
 	return input, nil
 }
 
@@ -348,6 +352,7 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 				"nodeCount":       item.NodeCount,
 				"connectionCount": item.ConnectionCount,
 				"runnableCount":   item.RunnableCount,
+				"inputSlotCount":  len(item.InputSlots),
 				"updatedAt":       item.UpdatedAt,
 			})
 		}
@@ -390,6 +395,7 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 			"nodeCount":       saved.NodeCount,
 			"connectionCount": saved.ConnectionCount,
 			"runnableCount":   saved.RunnableCount,
+			"inputSlotCount":  saved.InputSlotCount,
 		}, nil
 
 	case "insert":
@@ -418,10 +424,13 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 		if err := json.Unmarshal(docRaw, &doc); err != nil {
 			return nil, AsError(err)
 		}
-		originX, originY := resolveTemplateInsertOrigin(canvasNodes(doc), args.X, args.Y)
-		newGroup, newChildren, newConns := instantiateTemplateForCanvas(*target, originX, originY)
+		originX, originY := resolveTemplateInsertOrigin(canvasNodes(doc), target.InputSlots, args.X, args.Y)
+		newGroup, newChildren, newSlots, newConns := instantiateTemplateWithSlotsForCanvas(*target, originX, originY)
 		nodes := canvasNodes(doc)
 		nodes = append(nodes, newGroup)
+		for _, slotNode := range newSlots {
+			nodes = append(nodes, slotNode)
+		}
 		for _, child := range newChildren {
 			nodes = append(nodes, child)
 		}
@@ -445,6 +454,12 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 				childIDs = append(childIDs, id)
 			}
 		}
+		slotIDs := make([]string, 0, len(newSlots))
+		for _, slotNode := range newSlots {
+			if id, _ := slotNode["id"].(string); id != "" {
+				slotIDs = append(slotIDs, id)
+			}
+		}
 		return map[string]any{
 			"action":          "insert",
 			"canvasId":        args.CanvasID,
@@ -452,6 +467,7 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 			"templateId":      target.ID,
 			"regionId":        newGroup["id"],
 			"childIds":        childIDs,
+			"slotNodeIds":     slotIDs,
 			"connectionCount": len(newConns),
 		}, nil
 
@@ -533,8 +549,9 @@ func extractTemplateFromCanvasDoc(doc map[string]any, regionID, titleOverride, d
 		normChildren = append(normChildren, c)
 	}
 
+	allConns := canvasConnections(doc)
 	normConns := make([]map[string]any, 0)
-	for _, item := range canvasConnections(doc) {
+	for _, item := range allConns {
 		m, ok := item.(map[string]any)
 		if !ok {
 			continue
@@ -549,6 +566,8 @@ func extractTemplateFromCanvasDoc(doc map[string]any, regionID, titleOverride, d
 		}
 		normConns = append(normConns, cloneMapJSON(m))
 	}
+	inputSlots, boundaryConns := collectExternalInputSlots(nodes, allConns, childIDSet, gx, gy)
+	normConns = append(normConns, boundaryConns...)
 
 	title := strings.TrimSpace(titleOverride)
 	if title == "" {
@@ -565,6 +584,8 @@ func extractTemplateFromCanvasDoc(doc map[string]any, regionID, titleOverride, d
 		NodeCount:       len(normChildren),
 		ConnectionCount: len(normConns),
 		RunnableCount:   runnableCount,
+		InputSlotCount:  len(inputSlots),
+		InputSlots:      inputSlots,
 		Group:           groupCopy,
 		Nodes:           normChildren,
 		Connections:     normConns,
@@ -629,12 +650,22 @@ func isTemplateNodeRunnable(node map[string]any) bool {
 	return false
 }
 
-func resolveTemplateInsertOrigin(existingNodes []any, xOverride, yOverride *float64) (float64, float64) {
+func resolveTemplateInsertOrigin(existingNodes []any, slots []CanvasGroupTemplateSlot, xOverride, yOverride *float64) (float64, float64) {
 	if xOverride != nil && yOverride != nil {
 		return *xOverride, *yOverride
 	}
+	leftPadding := 0.0
+	topPadding := 0.0
+	for _, slot := range slots {
+		if slot.OffsetX < 0 && -slot.OffsetX > leftPadding {
+			leftPadding = -slot.OffsetX
+		}
+		if slot.OffsetY < 0 && -slot.OffsetY > topPadding {
+			topPadding = -slot.OffsetY
+		}
+	}
 	if len(existingNodes) == 0 {
-		return 120, 120
+		return math.Round(120 + leftPadding), math.Round(120 + topPadding)
 	}
 	maxRight := 0.0
 	minTop := math.MaxFloat64
@@ -655,14 +686,21 @@ func resolveTemplateInsertOrigin(existingNodes []any, xOverride, yOverride *floa
 		found = true
 	}
 	if !found {
-		return 120, 120
+		return math.Round(120 + leftPadding), math.Round(120 + topPadding)
 	}
-	return math.Round(maxRight + 120), math.Round(minTop)
+	originX := math.Round(maxRight + 120 + leftPadding)
+	originY := math.Round(minTop)
+	if originY+topPadding < 120 {
+		originY = math.Round(120 + topPadding)
+	} else if topPadding > 0 {
+		originY = math.Round(originY + topPadding)
+	}
+	return originX, originY
 }
 
-func instantiateTemplateForCanvas(tpl CanvasGroupTemplate, originX, originY float64) (map[string]any, []map[string]any, []map[string]any) {
+func instantiateTemplateWithSlotsForCanvas(tpl CanvasGroupTemplate, originX, originY float64) (map[string]any, []map[string]any, []map[string]any, []map[string]any) {
 	newGroupID := newDerivedNodeID("group")
-	idMap := make(map[string]string, len(tpl.Nodes)+1)
+	idMap := make(map[string]string, len(tpl.Nodes)+len(tpl.InputSlots)+1)
 	if oldGroupID, _ := tpl.Group["id"].(string); oldGroupID != "" {
 		idMap[oldGroupID] = newGroupID
 	}
@@ -670,6 +708,10 @@ func instantiateTemplateForCanvas(tpl CanvasGroupTemplate, originX, originY floa
 		if oldID, _ := child["id"].(string); oldID != "" {
 			idMap[oldID] = newDerivedNodeID("node")
 		}
+	}
+	slotNodes, slotIDMap := buildTemplateSlotNodes(tpl.InputSlots, originX, originY)
+	for slotID, newID := range slotIDMap {
+		idMap[slotID] = newID
 	}
 
 	group := cloneMapJSON(tpl.Group)
@@ -712,5 +754,5 @@ func instantiateTemplateForCanvas(tpl CanvasGroupTemplate, originX, originY floa
 		c["toNodeId"] = toNew
 		conns = append(conns, c)
 	}
-	return group, children, conns
+	return group, children, slotNodes, conns
 }

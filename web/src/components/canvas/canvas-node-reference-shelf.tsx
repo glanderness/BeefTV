@@ -1,6 +1,6 @@
 import { Popover, Tooltip as AntTooltip } from "antd";
 import { Fragment, useState, type ComponentProps } from "react";
-import { ArrowLeftRight, AtSign, FileText, ImageIcon, Link2, MapPin, Music2, Package, Pencil, SlidersHorizontal, UserRound, Video, X } from "lucide-react";
+import { ArrowLeftRight, AtSign, FileText, ImageIcon, Link2, MapPin, Music2, Package, Pencil, Plus, SlidersHorizontal, UserRound, Video, X } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -229,6 +229,9 @@ export function ConnectedReferenceShelf({
     onReplaceReferenceFiles,
     videoModeState,
     videoAudioOnlyNodeIds,
+    videoEditOperation,
+    pickConnectActive = false,
+    onTogglePickConnect,
     onVideoMetadataChange,
 }: {
     targetNodeId?: string;
@@ -241,14 +244,19 @@ export function ConnectedReferenceShelf({
     onReplaceReferenceFiles?: (oldReference: CanvasResourceReference, files: File[]) => void;
     videoModeState?: VideoReferenceModeState;
     videoAudioOnlyNodeIds?: string[];
+    videoEditOperation?: string;
+    pickConnectActive?: boolean;
+    onTogglePickConnect?: () => void;
     onVideoMetadataChange?: (patch: Partial<CanvasNodeMetadata>) => void;
 }) {
     const activeReferences = references.filter((item) => item.active && item.kind !== "skill");
     const [draggedReferenceId, setDraggedReferenceId] = useState<string | null>(null);
     const [dropTargetReferenceId, setDropTargetReferenceId] = useState<string | null>(null);
-    if (!activeReferences.length) return null;
-
+    const isAddImagePromptMode = videoEditOperation === "replace_element" || videoEditOperation === "style_transfer";
     const imageReferences = activeReferences.filter((item) => item.kind === "image");
+    const hasImageOrCharacterRef = activeReferences.some((item) => item.kind === "image" || item.kind === "character");
+    const showAddRefSlot = Boolean(isAddImagePromptMode && onTogglePickConnect && !hasImageOrCharacterRef);
+    if (!activeReferences.length && !showAddRefSlot) return null;
     const audioOnlyVideoSet = new Set(videoAudioOnlyNodeIds ?? []);
 
     const toggleVideoAudioOnly = (nodeId: string) => {
@@ -660,6 +668,35 @@ export function ConnectedReferenceShelf({
                             </Fragment>
                         );
                     })}
+                    {showAddRefSlot ? (
+                        <button
+                            type="button"
+                            aria-pressed={pickConnectActive}
+                            data-reference-add-slot="true"
+                            data-canvas-no-drag
+                            className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 self-center rounded-[var(--r-md)] border border-dashed px-2.5 text-xs font-medium transition-opacity hover:opacity-90"
+                            style={{
+                                borderColor: pickConnectActive ? theme.accent.primary : theme.node.stroke,
+                                background: pickConnectActive ? theme.accent.primarySoft : "transparent",
+                                color: pickConnectActive ? theme.accent.primary : theme.node.muted,
+                            }}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onTogglePickConnect?.();
+                            }}
+                        >
+                            <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                                {pickConnectActive
+                                    ? "点击画布图片完成连线"
+                                    : videoEditOperation === "style_transfer"
+                                      ? "添加风格参考图"
+                                      : "添加替换主体图"}
+                            </span>
+                        </button>
+                    ) : null}
                 </div>
             </div>
         </>

@@ -9,3 +9,27 @@ const (
 	TaskTypeDepthCapture          = "depth_capture"
 	TaskTypeCanvasMediaTransform  = "canvas_media_transform"
 )
+
+// LocalMediaTaskTypes returns all task types executed by the local media lane
+// (isolated from cloud generation slots).
+func LocalMediaTaskTypes() []string {
+	return []string{
+		TaskTypeTimelineTranscription,
+		TaskTypeTimelineRender,
+		TaskTypeDepthCapture,
+		TaskTypeCanvasMediaTransform,
+	}
+}
+
+// IsLocalMediaTaskType reports whether taskType belongs to the local media lane.
+func IsLocalMediaTaskType(taskType string) bool {
+	switch taskType {
+	case TaskTypeTimelineTranscription,
+		TaskTypeTimelineRender,
+		TaskTypeDepthCapture,
+		TaskTypeCanvasMediaTransform:
+		return true
+	default:
+		return false
+	}
+}

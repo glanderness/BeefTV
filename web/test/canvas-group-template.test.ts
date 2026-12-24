@@ -122,4 +122,111 @@ describe("canvas-group-template", () => {
         expect(tpl.nodes[0].metadata?.content).toBe("https://cdn.example.com/ref.png");
         expect(tpl.nodes[0].metadata?.storageKey).toBe("res-ref");
     });
+
+    test("extracts, serializes, and instantiates external fillable input slots with boundary connections", () => {
+        const nodes: CanvasNodeData[] = [
+            {
+                id: "hero",
+                type: CanvasNodeType.Image,
+                title: "主角定妆图",
+                position: { x: 0, y: 120 },
+                width: 240,
+                height: 240,
+                metadata: { resultOrigin: "upload", content: "https://cdn.example.com/hero.png" },
+            },
+            {
+                id: "dragon",
+                type: CanvasNodeType.Image,
+                title: "对手巨龙",
+                position: { x: 0, y: 400 },
+                width: 240,
+                height: 240,
+                metadata: { resultOrigin: "upload", content: "https://cdn.example.com/dragon.png" },
+            },
+            {
+                id: "grp-fill",
+                type: CanvasNodeType.Frame,
+                title: "可填空爆款模板",
+                position: { x: 400, y: 100 },
+                width: 900,
+                height: 500,
+                metadata: { frame: { collapsed: false, expandedWidth: 900, expandedHeight: 500 } },
+            },
+            { id: "v1", type: CanvasNodeType.Video, title: "镜头1", parentId: "grp-fill", position: { x: 440, y: 140 }, width: 260, height: 180, metadata: { prompt: "p1" } },
+            { id: "v2", type: CanvasNodeType.Video, title: "镜头2", parentId: "grp-fill", position: { x: 720, y: 140 }, width: 260, height: 180, metadata: { prompt: "p2" } },
+            { id: "v3", type: CanvasNodeType.Video, title: "镜头3", parentId: "grp-fill", position: { x: 1000, y: 140 }, width: 260, height: 180, metadata: { prompt: "p3" } },
+        ];
+        const conns: CanvasConnection[] = [
+            { id: "e1", fromNodeId: "hero", toNodeId: "v1" },
+            { id: "e2", fromNodeId: "hero", toNodeId: "v2" },
+            { id: "e3", fromNodeId: "hero", toNodeId: "v3" },
+            { id: "e4", fromNodeId: "dragon", toNodeId: "v1" },
+            { id: "e5", fromNodeId: "dragon", toNodeId: "v2" },
+            { id: "e6", fromNodeId: "dragon", toNodeId: "v3" },
+        ];
+
+        const tpl = extractGroupTemplateSnapshot("grp-fill", nodes, conns)!;
+        expect(tpl.inputSlotCount).toBe(2);
+        expect(tpl.inputSlots?.length).toBe(2);
+        expect(tpl.connectionCount).toBe(6);
+
+        const parsed = parseGroupTemplateFile(serializeGroupTemplateFile(tpl));
+        expect(parsed.inputSlotCount).toBe(2);
+        expect(parsed.connectionCount).toBe(6);
+
+        const inst = instantiateGroupTemplate(parsed, { x: 1200, y: 600 });
+        expect(inst.slotNodeIds.length).toBe(2);
+        expect(inst.nodes.length).toBe(6); // 1 group + 2 slots + 3 children
+        expect(inst.connections.length).toBe(6);
+        const slotNodes = inst.nodes.filter((n) => inst.slotNodeIds.includes(n.id));
+        for (const slot of slotNodes) {
+            expect(slot.parentId).toBeUndefined();
+            expect(slot.title.startsWith("[待替换]")).toBe(true);
+            expect(slot.metadata?.templateSlot).toBe(true);
+        }
+        const childIdSet = new Set(inst.nodes.filter((n) => n.parentId === inst.groupId).map((n) => n.id));
+        const slotIdSet = new Set(inst.slotNodeIds);
+        for (const c of inst.connections) {
+            expect(slotIdSet.has(c.fromNodeId)).toBe(true);
+            expect(childIdSet.has(c.toNodeId)).toBe(true);
+        }
+    });
+
+    test("normalizes drawing, colorgrade, and media-conversion external slots to canonical slot node types", () => {
+        const nodes: CanvasNodeData[] = [
+            { id: "draw-1", type: CanvasNodeType.Drawing, title: "草图参考", position: { x: 0, y: 0 }, width: 240, height: 240, metadata: {} },
+            { id: "cg-1", type: CanvasNodeType.ColorGrade, title: "调色参考", position: { x: 0, y: 260 }, width: 240, height: 240, metadata: {} },
+            {
+                id: "mc-vid",
+                type: CanvasNodeType.MediaConversion,
+                title: "转码参考视频",
+                position: { x: 0, y: 520 },
+                width: 320,
+                height: 200,
+                metadata: { mediaConversion: { outputKind: "video" } } as CanvasNodeData["metadata"],
+            },
+            {
+                id: "grp-ext",
+                type: CanvasNodeType.Frame,
+                title: "多类型槽位组",
+                position: { x: 400, y: 0 },
+                width: 600,
+                height: 400,
+                metadata: { frame: { collapsed: false, expandedWidth: 600, expandedHeight: 400 } },
+            },
+            { id: "out-v", type: CanvasNodeType.Video, title: "生成视频", parentId: "grp-ext", position: { x: 440, y: 60 }, width: 260, height: 180, metadata: { prompt: "go" } },
+        ];
+        const conns: CanvasConnection[] = [
+            { id: "c1", fromNodeId: "draw-1", toNodeId: "out-v" },
+            { id: "c2", fromNodeId: "cg-1", toNodeId: "out-v" },
+            { id: "c3", fromNodeId: "mc-vid", toNodeId: "out-v" },
+        ];
+        const tpl = extractGroupTemplateSnapshot("grp-ext", nodes, conns)!;
+        expect(tpl.inputSlotCount).toBe(3);
+        expect(tpl.inputSlots?.map((s) => s.nodeType)).toEqual([
+            CanvasNodeType.Image,
+            CanvasNodeType.Image,
+            CanvasNodeType.Video,
+        ]);
+    });
 });

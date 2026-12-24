@@ -60,6 +60,13 @@ type ExcludingRepository interface {
 	ClaimNextExcluding(ctx context.Context, owner string, ttl time.Duration, excludeIDs []string) (*model.Task, error)
 }
 
+// TypedExcludingRepository 允许本地免费媒体轻量通道与主通道按任务类型隔离领取任务，
+// 避免时间线渲染、字幕转写、深度捕捉和媒体转换被大量云端生图/生视频任务阻塞或挤占主通道槽位。
+type TypedExcludingRepository interface {
+	ClaimNextByTypesExcluding(ctx context.Context, owner string, ttl time.Duration, taskTypes []string, excludeIDs []string) (*model.Task, error)
+	ClaimNextExcludingTypes(ctx context.Context, owner string, ttl time.Duration, excludeTypes []string, excludeIDs []string) (*model.Task, error)
+}
+
 // Coordinator 是进程内/跨进程槽位租约端口。
 type Coordinator interface {
 	AcquireLease(ctx context.Context, scope string, limit int, ttl time.Duration) (SlotLease, bool, error)

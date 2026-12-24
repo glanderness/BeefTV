@@ -355,6 +355,9 @@ export function CanvasNodePromptEditorSection({
                     theme={theme}
                     videoModeState={videoModeState}
                     videoAudioOnlyNodeIds={mode === "video" ? node.metadata?.videoAudioOnlyNodeIds : undefined}
+                    videoEditOperation={mode === "video" ? node.metadata?.videoEditOperation : undefined}
+                    pickConnectActive={pickConnectActive}
+                    onTogglePickConnect={onTogglePickConnect}
                     onInsert={onInsertReference}
                     onRemove={(reference) => onRemoveReference?.(node.id, reference)}
                     onReorder={onReorderReferences ? (orderedNodeIds) => onReorderReferences(node.id, orderedNodeIds) : undefined}

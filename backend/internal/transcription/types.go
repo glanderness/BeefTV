@@ -13,7 +13,7 @@ import (
 
 const BaseURLEnv = "CANVAS_WHISPER_BASE_URL"
 
-const LocalWhisperUnconfiguredMessage = "未配置语音转写服务：请在字幕设置中选择可用的云端转写模型，或在「设置 → 通用设置 → 本地 Whisper 字幕服务」中填写本机 whisper.cpp 地址"
+const LocalWhisperUnconfiguredMessage = "未配置语音转写服务：请在「设置 → 模型与渠道」配置可用的云端转写模型，或在「设置 → 通用设置 → 本地 Whisper 字幕服务」中填写本机 whisper.cpp 地址"
 
 var (
 	localWhisperProviderMu sync.RWMutex
