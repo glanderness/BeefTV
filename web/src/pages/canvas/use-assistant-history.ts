@@ -20,6 +20,7 @@ import {
     assistantHistoryLoadErrorMessage,
     assistantStatusResumeKey,
     clearRunPendingDraft,
+    extractHistoryPendingApprovals,
     isAssistantHostUnavailableReason,
     isAssistantProviderUnreadyReason,
     isAssistantSessionUnavailableReason,
@@ -94,6 +95,7 @@ export function useAssistantHistory({
                 run.recovery = { ...run.recovery, notFoundSince: undefined };
             }
             const recoveryResolution = resolveHistoryRecovery(run.recovery, history, now);
+            const syncApprovals = useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals;
             if (recoveryResolution.kind === "settled") {
                 const settledTurn = recoveryResolution.turn;
                 if (run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY]) {
@@ -101,6 +103,7 @@ export function useAssistantHistory({
                     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
                 }
                 clearRunPendingDraft(run);
+                syncApprovals(targetCanvas, [], { mode: "replace", sessionId: nextSession });
                 run.error = null;
                 run.recovery = null;
                 run.backgroundActive = false;
@@ -114,6 +117,7 @@ export function useAssistantHistory({
                 if (turnMutatedModelConfig(settledTurn.toolCalls)) void hydrateLocalModelConfig().catch(() => undefined);
             } else if (recoveryResolution.kind === "not_admitted" && !run.controller && (!recoveryRequestId || run.recovery?.requestId === recoveryRequestId)) {
                 clearRunPendingDraft(run);
+                syncApprovals(targetCanvas, [], { mode: "replace", sessionId: nextSession });
                 run.recovery = null;
                 run.backgroundActive = false;
                 run.dispatched = false;
@@ -126,6 +130,7 @@ export function useAssistantHistory({
                 // Admitted turn vanished or settled without a matching turn record after grace:
                 // unlock the composer without claiming "未改动画布" or re-enabling blind retry.
                 clearRunPendingDraft(run);
+                syncApprovals(targetCanvas, [], { mode: "replace", sessionId: nextSession });
                 run.recovery = null;
                 run.backgroundActive = false;
                 run.supplements = [];
@@ -135,6 +140,7 @@ export function useAssistantHistory({
                 }
             } else if (history.active) {
                 applyHistoryActiveTurn(run, history, nextSession);
+                syncApprovals(targetCanvas, extractHistoryPendingApprovals(history), { mode: "replace", sessionId: nextSession });
                 run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || "这次创作仍在继续，正在读取最新结果。";
             } else if (!run.controller && run.backgroundActive && history.requestStatus !== "running") {
                 run.backgroundActive = false;
@@ -154,9 +160,10 @@ export function useAssistantHistory({
             run.activeMandate = history.activeMandate ?? null;
             run.hasPriorMandate = Boolean(history.hasPriorMandate || history.activeMandate);
             run.mandateLoaded = true;
-            if (!history.active) {
-                run.pendingApprovals = Array.isArray(history.pendingApprovals) ? history.pendingApprovals : [];
-                if (!run.controller) run.toolPreviews = [];
+            useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
+            if (!history.active && !run.controller) {
+                syncApprovals(targetCanvas, Array.isArray(history.pendingApprovals) ? history.pendingApprovals : [], { mode: "replace", sessionId: nextSession });
+                run.toolPreviews = [];
             }
             run.turns = mergedTurns;
             // A history read started before turn_end may omit that newer turn and its plan.

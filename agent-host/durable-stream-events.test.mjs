@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
 import { durableLifecycleState, durableRetryReason, durableStreamEvents } from './durable-session-owner.mjs';
+import { attachParkedStreamHeartbeat, updateParkedToolsState } from './durable-signals.mjs';
 import {
   createDurableTurnProjection,
   durableReasoningSegments,
@@ -352,5 +354,52 @@ describe('latest transient progress kept for history polling', () => {
       expect(durableStreamEvents(ev, active)).toEqual([]);
       expect(durableLifecycleState(active, ev)).toEqual(active);
     }
+  });
+  test('pending_approvals and tool_unparked transition approval state cleanly and heartbeat always includes pendingApprovals', async () => {
+    const approval = { proposalId: 'ap-audio-1', toolName: 'canvas_generation_regenerate', estimatedCny: 6.1, kinds: ['audio'] };
+    const approvalLifecycle = { type: 'lifecycle', phase: 'approval', toolName: 'canvas_generation_regenerate', proposalId: 'ap-audio-1', parked: true };
+    expect(durableStreamEvents({ type: 'pending_approvals', pendingApprovals: [] })).toEqual([
+      { type: 'pending_approvals', pendingApprovals: [] },
+    ]);
+    expect(durableLifecycleState(approvalLifecycle, { type: 'tool_unparked', toolCallId: 'tc-other', toolName: 'other_tool' }))
+      .toEqual(approvalLifecycle);
+    expect(durableLifecycleState(approvalLifecycle, { type: 'tool_unparked', toolCallId: 'tc-1', toolName: 'canvas_generation_regenerate' }))
+      .toEqual({ type: 'lifecycle', phase: 'tool', toolName: 'canvas_generation_regenerate' });
+    expect(durableLifecycleState(approvalLifecycle, { type: 'tool_execution_end', toolCallId: 'tc-1', toolName: 'canvas_generation_regenerate' }))
+      .toEqual({ type: 'lifecycle', phase: 'tool_end', toolName: 'canvas_generation_regenerate' });
+
+    const entry = { sessionId: 'durable:s1', parkedTools: [], pendingApprovals: [], listeners: new Set() };
+    const lines = [];
+    const res = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      writableEnded: false,
+      write(chunk) { lines.push(JSON.parse(chunk.trim())); },
+    });
+    updateParkedToolsState(entry, { type: 'tool_parked', toolCallId: 'tc-1', toolName: 'canvas_generation_regenerate', approval });
+    expect(entry.pendingApprovals).toEqual([{ ...approval, toolCallId: 'tc-1', toolName: 'canvas_generation_regenerate' }]);
+    // Re-park on GPU without approval -> pendingApprovals clears to [] and heartbeat explicitly sends []
+    updateParkedToolsState(entry, { type: 'tool_parked', toolCallId: 'tc-1', toolName: 'canvas_generation_regenerate', stage: 'generating', saved: 0, total: 1 });
+    expect(entry.pendingApprovals).toEqual([]);
+    const detach = attachParkedStreamHeartbeat(res, entry, { turnId: 't1', intervalMs: 15, listener: () => {} });
+    try {
+      await new Promise((r) => setTimeout(r, 35));
+    } finally {
+      detach();
+    }
+    expect(lines.length).toBeGreaterThan(0);
+    expect(Object.prototype.hasOwnProperty.call(lines.at(-1), 'pendingApprovals')).toBe(true);
+    expect(lines.at(-1).pendingApprovals).toEqual([]);
+
+    // tool_unparked clears both parkedTools and pendingApprovals
+    updateParkedToolsState(entry, { type: 'tool_unparked', toolCallId: 'tc-1' });
+    updateParkedToolsState(entry, { type: 'tool_parked', toolCallId: 'tc-2', toolName: 'canvas_generation_submit', approval });
+    updateParkedToolsState(entry, { type: 'tool_unparked', toolCallId: 'tc-2' });
+    expect(entry.parkedTools).toEqual([]);
+    expect(entry.pendingApprovals).toEqual([]);
+    // explicit pending_approvals replaces entry.pendingApprovals
+    updateParkedToolsState(entry, { type: 'pending_approvals', pendingApprovals: [approval] });
+    expect(entry.pendingApprovals).toEqual([approval]);
+    updateParkedToolsState(entry, { type: 'pending_approvals', pendingApprovals: [] });
+    expect(entry.pendingApprovals).toEqual([]);
   });
 });

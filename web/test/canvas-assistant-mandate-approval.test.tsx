@@ -8,10 +8,9 @@ import { ApprovalAutoBudgetRow } from "@/components/layout/workspace-approval-tr
 import { resolveEffectivePendingMandate } from "@/pages/canvas/canvas-assistant-execution-menu";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import {
-    applyHistoryActiveTurn,
-    createCanvasRun,
-    upsertPendingApproval,
+    extractHistoryPendingApprovals,
 } from "@/pages/canvas/canvas-assistant-recovery";
+import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { assistantLifecycleText } from "@/pages/canvas/canvas-assistant-copy";
 import {
     confirmAssistantProduction,
@@ -304,8 +303,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         })).toBeNull();
     });
 
-    test("history 恢复与 upsertPendingApproval 正确保留并去重休眠审批单", () => {
-        const run = createCanvasRun();
+    test("extractHistoryPendingApprovals 与 store syncCanvasToolApprovals 正确保留、去重并清空休眠审批单", () => {
         const history: AssistantHistory = {
             sessionId: "durable:s1",
             turns: [],
@@ -320,18 +318,24 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 pendingApprovals: [{ proposalId: "ap-1", toolName: "canvas_generation_submit", summary: "镜1生成" }],
             },
         };
-        applyHistoryActiveTurn(run, history, "durable:s1");
-        expect(run.pendingApprovals).toHaveLength(1);
-        expect(run.pendingApprovals[0].proposalId).toBe("ap-1");
         expect(assistantLifecycleText(history.active?.lifecycle)).toBe("等待你确认继续执行。");
+        useWorkspaceMultiProjectStore.setState({ pendingApprovals: [], decidedProposals: {}, lastSignature: "" });
+        const store = useWorkspaceMultiProjectStore.getState();
+        store.syncCanvasToolApprovals("c-1", extractHistoryPendingApprovals(history), { mode: "replace", sessionId: "durable:s1" });
+        expect(useWorkspaceMultiProjectStore.getState().pendingApprovals).toHaveLength(1);
+        expect(useWorkspaceMultiProjectStore.getState().pendingApprovals[0].proposalId).toBe("ap-1");
+        expect(useWorkspaceMultiProjectStore.getState().pendingApprovals[0].canvasId).toBe("c-1");
 
-        const merged = upsertPendingApproval(run.pendingApprovals, {
+        store.syncCanvasToolApprovals("c-1", [{
             proposalId: "ap-1",
             toolName: "canvas_generation_submit",
             summary: "镜1生成（更新）",
-        });
-        expect(merged).toHaveLength(1);
-        expect(merged[0].summary).toBe("镜1生成（更新）");
+        }], { mode: "upsert", sessionId: "durable:s1" });
+        expect(useWorkspaceMultiProjectStore.getState().pendingApprovals).toHaveLength(1);
+        expect(useWorkspaceMultiProjectStore.getState().pendingApprovals[0].summary).toBe("镜1生成（更新）");
+
+        store.syncCanvasToolApprovals("c-1", [], { mode: "replace", sessionId: "durable:s1" });
+        expect(useWorkspaceMultiProjectStore.getState().pendingApprovals).toEqual([]);
     });
 });
 
@@ -363,12 +367,14 @@ describe("PR-5 NDJSON approval_required / heartbeat 流与 Go 预算包 API 契�
         configureApiRuntime(previousBaseURL, String(apiClient.defaults.headers.common["X-Desktop-Token"] || ""));
     });
 
-    test("streamAgentChat 解析实时 approval_required 与 heartbeat(pendingApprovals) 事件", async () => {
+    test("streamAgentChat 解析实时 approval_required、pending_approvals([]) 与 heartbeat(pendingApprovals: []) 事件", async () => {
         const encoder = new TextEncoder();
         const lines = [
             JSON.stringify({ type: "session", sessionId: "durable:s-live" }),
             JSON.stringify({ type: "approval_required", proposalId: "ap-live-1", toolName: "canvas_generation_submit", estimatedCny: 2.5, summary: "生成首帧" }),
             JSON.stringify({ type: "heartbeat", pendingApprovals: [{ proposalId: "ap-live-1", toolName: "canvas_generation_submit", estimatedCny: 2.5 }] }),
+            JSON.stringify({ type: "pending_approvals", pendingApprovals: [] }),
+            JSON.stringify({ type: "heartbeat", parked: true, pendingApprovals: [] }),
             JSON.stringify({ type: "turn_end", reply: "已完成", toolCalls: [], error: null, cancelled: false }),
         ].join("\n") + "\n";
         globalThis.fetch = (async () => new Response(
@@ -382,16 +388,20 @@ describe("PR-5 NDJSON approval_required / heartbeat 流与 Go 预算包 API 契�
         )) as unknown as typeof fetch;
 
         const approvals: AssistantPendingApproval[] = [];
+        const snapshots: AssistantPendingApproval[][] = [];
         const heartbeats: AssistantPendingApproval[][] = [];
         await streamAgentChat("c1", "开始做片", {
             onApprovalRequired: (a) => approvals.push(a),
-            onHeartbeat: (h) => { if (h.pendingApprovals) heartbeats.push(h.pendingApprovals); },
+            onPendingApprovals: (list) => snapshots.push(list),
+            onHeartbeat: (h) => { if (Array.isArray(h.pendingApprovals)) heartbeats.push(h.pendingApprovals); },
         });
         expect(approvals).toHaveLength(1);
         expect(approvals[0].proposalId).toBe("ap-live-1");
         expect(approvals[0].estimatedCny).toBe(2.5);
-        expect(heartbeats).toHaveLength(1);
+        expect(snapshots).toEqual([[]]);
+        expect(heartbeats).toHaveLength(2);
         expect(heartbeats[0][0].proposalId).toBe("ap-live-1");
+        expect(heartbeats[1]).toEqual([]);
     });
 
     test("预算包与审批决策 API 携带 UI Session 调用对应后端端点", async () => {

@@ -49,7 +49,6 @@ export type CanvasRun = {
     activeMandate: AssistantProductionMandate | null;
     hasPriorMandate: boolean;
     mandateLoaded: boolean;
-    pendingApprovals: AssistantPendingApproval[];
     toolPreviews: AssistantToolVisualItem[];
     historyLoaded: boolean;
     historyInFlight: number;
@@ -127,7 +126,6 @@ export function markStoppedBeforeSend(run: CanvasRun, text = ASSISTANT_STOPPED_B
     run.reasoning = [];
     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
     run.lifecycleNotice = null;
-    run.pendingApprovals = [];
     run.toolPreviews = [];
     run.recovery = null;
     run.error = text;
@@ -142,7 +140,6 @@ export const createCanvasRun = (): CanvasRun => ({
     activeMandate: null,
     hasPriorMandate: false,
     mandateLoaded: false,
-    pendingApprovals: [],
     toolPreviews: [],
     historyLoaded: false,
     historyInFlight: 0,
@@ -255,6 +252,16 @@ export function shouldSuppressAssistantHistoryError(status: AgentHostStatus | nu
         && !run.reasoning.length;
 }
 
+export function extractHistoryPendingApprovals(history: AssistantHistory): AssistantPendingApproval[] {
+    if (Array.isArray(history.pendingApprovals) && history.pendingApprovals.length > 0) {
+        return history.pendingApprovals;
+    }
+    if (Array.isArray(history.active?.pendingApprovals)) {
+        return history.active.pendingApprovals;
+    }
+    return [];
+}
+
 export function applyHistoryActiveTurn(run: CanvasRun, history: AssistantHistory, nextSession: string | null) {
     const active = history.active;
     if (!active) return;
@@ -268,14 +275,6 @@ export function applyHistoryActiveTurn(run: CanvasRun, history: AssistantHistory
     run.pendingPermissionMode = assistantPermissionMode(active.permissionMode);
     if (!run.controller && typeof active.streamed === "string") run.streamed = active.streamed;
     if (!run.controller && Array.isArray(active.reasoning)) run.reasoning = active.reasoning;
-    const recoveredApprovals = Array.isArray(history.pendingApprovals) && history.pendingApprovals.length > 0
-        ? history.pendingApprovals
-        : Array.isArray(active.pendingApprovals)
-            ? active.pendingApprovals
-            : [];
-    if (!run.controller || recoveredApprovals.length > 0) {
-        run.pendingApprovals = recoveredApprovals;
-    }
     if (!run.controller) {
         run.toolPreviews = Array.isArray(active.toolPreviews) ? active.toolPreviews : [];
     }
@@ -294,20 +293,7 @@ export function clearRunPendingDraft(run: CanvasRun) {
     run.streamed = "";
     run.reasoning = [];
     run.lifecycleNotice = null;
-    run.pendingApprovals = [];
     run.toolPreviews = [];
-}
-
-export function upsertPendingApproval(
-    current: AssistantPendingApproval[],
-    incoming: AssistantPendingApproval,
-): AssistantPendingApproval[] {
-    if (!incoming?.proposalId) return current;
-    const idx = current.findIndex((item) => item.proposalId === incoming.proposalId);
-    if (idx < 0) return [...current, incoming];
-    const next = current.slice();
-    next[idx] = { ...next[idx], ...incoming };
-    return next;
 }
 
 export function assistantStatusResumeKey(status: AgentHostStatus | null | undefined): string {

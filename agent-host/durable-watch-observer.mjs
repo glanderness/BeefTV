@@ -15,6 +15,7 @@ import {
   extractParkedToolMeta,
   isActiveToolStatus,
   isParkedToolStatus,
+  projectPendingApproval,
   publicDurableTurn,
 } from './durable-turn-projection.mjs';
 import { PARTIAL_OUTPUT_STREAM_INTERRUPTED } from './model-transport-error.mjs';
@@ -530,12 +531,20 @@ export function createDurableTurnLifecycle({
           .map((slot) => [slot.callId, { name: slot.name, parentCallId: slot.parentCallId }]),
       );
       const parkedTools = new Map();
+      const initialPendingApprovals = [];
       for (const slot of allInitialSlots) {
         if (isParkedToolStatus(slot.status)) {
           const meta = extractParkedToolMeta(slot);
-          if (meta) parkedTools.set(slot.callId, JSON.stringify(meta));
+          if (meta) {
+            parkedTools.set(slot.callId, JSON.stringify(meta));
+            if (meta.approval) {
+              const projected = projectPendingApproval(meta);
+              if (projected) initialPendingApprovals.push(projected);
+            }
+          }
         }
       }
+      let lastPendingApprovalsJson = JSON.stringify(initialPendingApprovals);
       for (const item of initialEntries) {
         for (const msg of item.model || []) {
           if (msg?.role === 'toolResult' && msg.toolCallId) {
@@ -691,6 +700,7 @@ export function createDurableTurnLifecycle({
 
         const allCurrentSlots = [...(live.tools || []), ...(live.nestedTools || [])];
         const currentParkedCallIds = new Set();
+        const currentPendingApprovals = [];
         for (const slot of allCurrentSlots) {
           if ((isActiveToolStatus(slot.status) || slot.status === 'done') && !startedTools.has(slot.callId)) {
             startedTools.add(slot.callId);
@@ -706,11 +716,27 @@ export function createDurableTurnLifecycle({
                 parkedTools.set(slot.callId, serialized);
                 events.push({ type: 'tool_parked', ...meta });
               }
+              if (meta.approval) {
+                const projected = projectPendingApproval(meta);
+                if (projected) currentPendingApprovals.push(projected);
+              }
             }
           }
         }
         for (const callId of [...parkedTools.keys()]) {
-          if (!currentParkedCallIds.has(callId)) parkedTools.delete(callId);
+          if (!currentParkedCallIds.has(callId)) {
+            parkedTools.delete(callId);
+            events.push({
+              type: 'tool_unparked',
+              toolCallId: callId,
+              toolName: startedSlotMeta.get(callId)?.name || '',
+            });
+          }
+        }
+        const nextPendingApprovalsJson = JSON.stringify(currentPendingApprovals);
+        if (nextPendingApprovalsJson !== lastPendingApprovalsJson) {
+          lastPendingApprovalsJson = nextPendingApprovalsJson;
+          events.push({ type: 'pending_approvals', pendingApprovals: currentPendingApprovals });
         }
         for (const slot of [...(live.nestedTools || []), ...(live.tools || [])]) {
           if (slot.details !== undefined) {

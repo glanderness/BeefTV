@@ -713,4 +713,146 @@ describe("workspace multi-project store & helpers", () => {
             server.stop(true);
         }
     });
+
+    test("syncCanvasToolApprovals preserves gp-* orders and other canvases, blocks decided resurrection, and propagates mandates", async () => {
+        const createdMandate = {
+            id: "pm-sidebar-1",
+            canvasId: "c-1",
+            status: "active" as const,
+            maxAmountCny: 50,
+            spentCny: 0,
+            reservedCny: 0,
+            maxUnquotedCount: 0,
+            usedUnquotedCount: 0,
+            expiresAt: "2026-12-25T00:00:00Z",
+            createdAt: "2026-12-24T00:00:00Z",
+        };
+        let pollPending: Array<{ proposalId: string; canvasId: string; opName?: string; sessionId?: string }> = [];
+        let pollTasks: Array<{ canvasId: string; runningCount: number; queuedCount: number; totalCount: number }> = [];
+        let slowNextPoll = false;
+        let pollStarted!: () => void;
+        let pollStartedPromise = new Promise<void>((resolve) => { pollStarted = resolve; });
+        let releasePoll!: () => void;
+        let pollGate = new Promise<void>((resolve) => { releasePoll = resolve; });
+        const server = Bun.serve({
+            port: 0,
+            async fetch(req) {
+                const url = new URL(req.url);
+                if (url.pathname === "/api/assistant/ui-session") {
+                    return Response.json({ code: 0, data: { token: "ui-test-token" } });
+                }
+                if (url.pathname === "/api/assistant/active-summary") {
+                    if (slowNextPoll) {
+                        slowNextPoll = false;
+                        pollStarted();
+                        await pollGate;
+                    }
+                    return Response.json({
+                        code: 0,
+                        data: {
+                            sessions: [],
+                            pendingApprovals: pollPending,
+                            activeTasks: pollTasks,
+                            hostReachable: true,
+                        },
+                    });
+                }
+                if (url.pathname === "/api/assistant/approvals/ap-1/decide") {
+                    return Response.json({
+                        code: 0,
+                        data: {
+                            approval: { proposalId: "ap-1", canvasId: "c-1" },
+                            mandate: createdMandate,
+                            signaled: true,
+                        },
+                    });
+                }
+                return new Response("not found", { status: 404 });
+            },
+        });
+        configureApiRuntime(`http://127.0.0.1:${server.port}/api`, "");
+        try {
+            useWorkspaceMultiProjectStore.setState({
+                sessionsByCanvas: {},
+                activeTasksByCanvas: {},
+                pendingApprovals: [
+                    { proposalId: "gp-1", canvasId: "c-1", opName: "canvas.generation.order", summary: "订单" },
+                    { proposalId: "ap-other-canvas", canvasId: "c-2", summary: "其他画布" },
+                    { proposalId: "ap-other-session", canvasId: "c-1", sessionId: "durable:s2", summary: "旧会话" },
+                    { proposalId: "ap-1", canvasId: "c-1", sessionId: "durable:s1", summary: "配音重做" },
+                ],
+                unreadCompletedIds: [],
+                decidingProposalIds: {},
+                decidedProposals: {},
+                latestMandateByCanvas: {},
+                hostDegraded: false,
+                lastActiveCanvasId: "c-1",
+                lastSignature: "",
+            });
+            const store = useWorkspaceMultiProjectStore.getState();
+
+            // Replace on (c-1, durable:s1) with [] clears ap-1 while preserving gp-1, c-2, and durable:s2.
+            store.syncCanvasToolApprovals("c-1", [], { mode: "replace", sessionId: "durable:s1" });
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals.map((a) => a.proposalId)).toEqual([
+                "gp-1",
+                "ap-other-canvas",
+                "ap-other-session",
+            ]);
+
+            // Upsert re-adds ap-1 for approval via decideApprovalInPlace.
+            store.syncCanvasToolApprovals("c-1", [
+                { proposalId: "ap-1", summary: "配音重做" },
+            ], { mode: "upsert", sessionId: "durable:s1" });
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals.some((a) => a.proposalId === "ap-1")).toBe(true);
+
+            // Approve via store action -> clears ap-1, records decided, propagates mandate, returns mandate.
+            pollPending = [{ proposalId: "ap-1", canvasId: "c-1", sessionId: "durable:s1" }];
+            const outcome = await store.decideApprovalInPlace("ap-1", "approve", {
+                canvasId: "c-1",
+                createMandate: { canvasId: "c-1", maxAmountCny: 50, maxUnquotedCount: 0 },
+            });
+            expect(outcome).toEqual({ ok: true, signaled: true, mandate: createdMandate });
+            expect(useWorkspaceMultiProjectStore.getState().decidedProposals["ap-1"]).toBe("approve");
+            expect(useWorkspaceMultiProjectStore.getState().latestMandateByCanvas["c-1"]).toEqual(createdMandate);
+            // Even though poll returned stale ap-1, decidedProposals prevents resurrection.
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals.some((a) => a.proposalId === "ap-1")).toBe(false);
+            store.syncCanvasToolApprovals("c-1", [{ proposalId: "ap-1", summary: "过期" }], { mode: "upsert", sessionId: "durable:s1" });
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals.some((a) => a.proposalId === "ap-1")).toBe(false);
+
+            // clearCanvasLatestMandate drops cached mandate so revoke won't be overwritten.
+            store.clearCanvasLatestMandate("c-1");
+            expect(useWorkspaceMultiProjectStore.getState().latestMandateByCanvas["c-1"]).toBeUndefined();
+
+            // Overlapping poll: no-op syncCanvasToolApprovals must NOT cancel an in-flight refreshSummary.
+            slowNextPoll = true;
+            pollPending = [];
+            pollTasks = [{ canvasId: "c-2", runningCount: 1, queuedCount: 0, totalCount: 1 }];
+            const inFlightNoop = store.refreshSummary({ activeCanvasId: "c-1" });
+            await pollStartedPromise;
+            store.syncCanvasToolApprovals("c-1", [], { mode: "replace", sessionId: "durable:s1" });
+            releasePoll();
+            await inFlightNoop;
+            expect(useWorkspaceMultiProjectStore.getState().activeTasksByCanvas["c-2"]?.totalCount).toBe(1);
+
+            // Overlapping poll: real change in syncCanvasToolApprovals DOES discard a stale in-flight refreshSummary.
+            pollStartedPromise = new Promise<void>((resolve) => { pollStarted = resolve; });
+            pollGate = new Promise<void>((resolve) => { releasePoll = resolve; });
+            slowNextPoll = true;
+            pollPending = [{ proposalId: "ap-stale-poll", canvasId: "c-1", sessionId: "durable:s1" }];
+            pollTasks = [{ canvasId: "c-3", runningCount: 2, queuedCount: 0, totalCount: 2 }];
+            const inFlightStale = store.refreshSummary({ activeCanvasId: "c-1" });
+            await pollStartedPromise;
+            store.syncCanvasToolApprovals("c-1", [
+                { proposalId: "ap-fresh", summary: "新审批" },
+            ], { mode: "upsert", sessionId: "durable:s1" });
+            releasePoll();
+            await inFlightStale;
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals.some((a) => a.proposalId === "ap-fresh")).toBe(true);
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals.some((a) => a.proposalId === "ap-stale-poll")).toBe(false);
+            expect(useWorkspaceMultiProjectStore.getState().activeTasksByCanvas["c-3"]).toBeUndefined();
+        } finally {
+            configureApiRuntime("/api", "");
+            server.stop(true);
+        }
+    });
 });

@@ -404,6 +404,7 @@ function useConnectionState() {
                     conversationCanvasIds: [],
                     decidingProposalIds: {},
                     decidedProposals: {},
+                    latestMandateByCanvas: {},
                     lastActiveCanvasId: "",
                     lastProjectsFingerprint: "",
                     lastSignature: "",

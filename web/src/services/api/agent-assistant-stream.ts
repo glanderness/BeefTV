@@ -287,6 +287,10 @@ async function readAgentTurnStream(
             }
             return;
         }
+        if (payload.type === "pending_approvals" && Array.isArray(payload.pendingApprovals)) {
+            handlers.onPendingApprovals?.((payload.pendingApprovals as AssistantPendingApproval[]).map(liftApprovalTargets));
+            return;
+        }
         if (payload.type === "heartbeat") {
             handlers.onHeartbeat?.({
                 pendingApprovals: Array.isArray(payload.pendingApprovals)

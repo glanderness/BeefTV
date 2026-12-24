@@ -358,14 +358,22 @@ function parkedToolEvent(meta) {
   };
 }
 
-function approvalRequiredEvent(meta) {
+export function projectPendingApproval(meta) {
   if (!meta?.approval || typeof meta.approval !== 'object') return null;
   return {
-    type: 'approval_required',
     ...meta.approval,
     toolCallId: meta.toolCallId,
     toolName: meta.toolName,
     ...(meta.durableTaskId !== undefined ? { durableTaskId: meta.durableTaskId } : {}),
+  };
+}
+
+function approvalRequiredEvent(meta) {
+  const approval = projectPendingApproval(meta);
+  if (!approval) return null;
+  return {
+    type: 'approval_required',
+    ...approval,
   };
 }
 
@@ -453,6 +461,10 @@ export function durableStreamEvents(event, current = null) {
       const approvalEv = approvalRequiredEvent(event);
       return approvalEv ? [parkedToolEvent(event), approvalEv] : [parkedToolEvent(event)];
     }
+    case 'pending_approvals': return [{
+      type: 'pending_approvals',
+      pendingApprovals: Array.isArray(event.pendingApprovals) ? event.pendingApprovals : [],
+    }];
     case 'tool_execution_update': {
       const progress = businessLifecycle(event.toolName, event.details);
       return progress ? [progress] : [];
@@ -489,12 +501,15 @@ export function durableLifecycleState(current, event) {
     case 'message_update': return durableStreamEvents(event, current)[0] || current;
     case 'auto_retry_start': case 'tool_execution_start': return durableStreamEvents(event)[0];
     case 'tool_parked': return parkedLifecycleFromEvent(event);
+    case 'tool_unparked': return current?.phase === 'approval' && (!event.toolName || !current.toolName || current.toolName === event.toolName)
+      ? { type: 'lifecycle', phase: 'tool', toolName: event.toolName || current.toolName }
+      : current;
     case 'tool_execution_update': return durableStreamEvents(event)[0] || current;
     case 'compaction_start': return durableStreamEvents(event, current)[0] || current;
     case 'compaction_end': return durableStreamEvents(event, current).length ? null : current;
     case 'auto_retry_end': return current?.phase === 'retry' ? null : current;
     case 'tool_execution_end': {
-      if (!['tool', 'business'].includes(current?.phase)) return current;
+      if (!['tool', 'business', 'approval'].includes(current?.phase)) return current;
       if (current.toolName === event.toolName) return durableStreamEvents(event)[0];
       return current;
     }

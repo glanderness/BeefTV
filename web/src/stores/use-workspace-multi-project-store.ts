@@ -12,6 +12,7 @@ import {
     type AssistantActiveSessionPhase,
     type AssistantActiveSessionSummary,
     type AssistantPendingApproval,
+    type AssistantProductionMandate,
     type CanvasActiveTaskSummary,
     type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
@@ -48,7 +49,7 @@ function scheduleProjectLibrarySync(targetFingerprint: string, onSynced: (fp: st
     })();
 }
 
-function isGenerationOrderApproval(item: AssistantPendingApproval | undefined, proposalId: string): boolean {
+export function isGenerationOrderApproval(item: AssistantPendingApproval | undefined, proposalId: string): boolean {
     return item?.opName === "canvas.generation.order" || proposalId.startsWith("gp-");
 }
 
@@ -232,6 +233,8 @@ function buildSummarySignature(
 export type ApprovalDecisionOutcome = {
     ok: boolean;
     signaled: boolean;
+    mandate?: AssistantProductionMandate | null;
+    error?: unknown;
 };
 
 export type BatchApprovalDecisionOutcome = {
@@ -249,6 +252,7 @@ type MultiProjectState = {
     conversationCanvasIds: string[];
     decidingProposalIds: Record<string, boolean>;
     decidedProposals: Record<string, "approve" | "reject">;
+    latestMandateByCanvas: Record<string, AssistantProductionMandate>;
     hostDegraded: boolean;
     lastActiveCanvasId: string;
     lastProjectsFingerprint: string;
@@ -262,7 +266,17 @@ type MultiProjectState = {
     }) => Promise<void>;
     hydrateDecidedProposals: (entries: Record<string, "approve" | "reject">) => void;
     syncCanvasOrderDecisions: (canvasId: string) => Promise<void>;
-    decideApprovalInPlace: (proposalId: string, decision: "approve" | "reject", options?: { canvasId?: string; createMandate?: CreateAssistantMandateInput }) => Promise<ApprovalDecisionOutcome>;
+    syncCanvasToolApprovals: (
+        canvasId: string,
+        approvals: AssistantPendingApproval[],
+        options?: { mode?: "replace" | "upsert"; sessionId?: string | null },
+    ) => void;
+    clearCanvasLatestMandate: (canvasId: string) => void;
+    decideApprovalInPlace: (
+        proposalId: string,
+        decision: "approve" | "reject",
+        options?: { canvasId?: string; reason?: string; createMandate?: CreateAssistantMandateInput },
+    ) => Promise<ApprovalDecisionOutcome>;
     decideAllApprovalsInPlace: (decision: "approve" | "reject") => Promise<BatchApprovalDecisionOutcome>;
 };
 
@@ -289,6 +303,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
     conversationCanvasIds: [],
     decidingProposalIds: {},
     decidedProposals: {},
+    latestMandateByCanvas: {},
     hostDegraded: false,
     lastActiveCanvasId: "",
     lastProjectsFingerprint: "",
@@ -331,6 +346,99 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
         } catch {
             // Keep existing local state when generation-orders lookup is temporarily unavailable.
         }
+    },
+
+    syncCanvasToolApprovals: (canvasId, approvals, options) => {
+        const cleanCanvasId = canvasId.trim();
+        if (!cleanCanvasId) return;
+        const mode = options?.mode ?? "replace";
+        const sessionFilter = options?.sessionId?.trim() || "";
+        const incoming = Array.isArray(approvals) ? approvals : [];
+        set((state) => {
+            const normalizedIncoming: AssistantPendingApproval[] = [];
+            const seenIncoming = new Set<string>();
+            for (const raw of incoming) {
+                const pid = raw?.proposalId?.trim();
+                if (!pid || seenIncoming.has(pid) || state.decidedProposals[pid]) continue;
+                seenIncoming.add(pid);
+                const itemCanvasId = raw.canvasId?.trim() || cleanCanvasId;
+                if (itemCanvasId !== cleanCanvasId) continue;
+                const itemSessionId = raw.sessionId?.trim() || sessionFilter;
+                normalizedIncoming.push({
+                    ...raw,
+                    proposalId: pid,
+                    canvasId: itemCanvasId,
+                    ...(itemSessionId ? { sessionId: itemSessionId } : {}),
+                });
+            }
+
+            let nextApprovals: AssistantPendingApproval[];
+            if (mode === "upsert") {
+                if (normalizedIncoming.length === 0) return state;
+                nextApprovals = state.pendingApprovals.slice();
+                for (const item of normalizedIncoming) {
+                    const idx = nextApprovals.findIndex((existing) => existing.proposalId.trim() === item.proposalId);
+                    if (idx >= 0) {
+                        nextApprovals[idx] = { ...nextApprovals[idx], ...item };
+                    } else {
+                        nextApprovals.push(item);
+                    }
+                }
+            } else {
+                const kept = state.pendingApprovals.filter((existing) => {
+                    const pid = existing.proposalId.trim();
+                    if (!pid || state.decidedProposals[pid]) return false;
+                    const existingCanvas = existing.canvasId?.trim() || "";
+                    if (existingCanvas !== cleanCanvasId) return true;
+                    if (isGenerationOrderApproval(existing, pid)) return true;
+                    const existingSession = existing.sessionId?.trim() || "";
+                    if (sessionFilter && existingSession && existingSession !== sessionFilter) return true;
+                    return false;
+                });
+                const keptIds = new Set(kept.map((item) => item.proposalId.trim()));
+                nextApprovals = [
+                    ...kept,
+                    ...normalizedIncoming.filter((item) => !keptIds.has(item.proposalId)),
+                ];
+            }
+
+            const prevSig = buildSummarySignature(
+                state.sessionsByCanvas,
+                state.activeTasksByCanvas,
+                state.pendingApprovals,
+                state.unreadCompletedIds,
+                state.conversationCanvasIds,
+            );
+            const nextSig = buildSummarySignature(
+                state.sessionsByCanvas,
+                state.activeTasksByCanvas,
+                nextApprovals,
+                state.unreadCompletedIds,
+                state.conversationCanvasIds,
+            );
+            if (nextSig === prevSig && nextApprovals.length === state.pendingApprovals.length) {
+                const sameItems = nextApprovals.every((item, idx) =>
+                    JSON.stringify(state.pendingApprovals[idx]) === JSON.stringify(item),
+                );
+                if (sameItems) return state;
+            }
+            latestRefreshSeq += 1;
+            return {
+                pendingApprovals: nextApprovals,
+                lastSignature: nextSig,
+            };
+        });
+    },
+
+    clearCanvasLatestMandate: (canvasId) => {
+        const cleanCanvasId = canvasId.trim();
+        if (!cleanCanvasId) return;
+        set((state) => {
+            if (!(cleanCanvasId in state.latestMandateByCanvas)) return state;
+            const next = { ...state.latestMandateByCanvas };
+            delete next[cleanCanvasId];
+            return { latestMandateByCanvas: next };
+        });
     },
 
     markCanvasVisited: (canvasId) => {
@@ -393,11 +501,16 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             const suppressSoundTurnIds = options?.suppressSoundTurnIds;
             const backgroundCompletionCandidates: Array<{ canvasId: string; sessionId?: string; turnId: string }> = [];
             const vanishedOrderCanvasIds = new Set<string>();
-            const nextPendingIds = new Set(summary.pendingApprovals.map((item) => item.proposalId.trim()));
+            const decidedMap = get().decidedProposals;
+            const filteredPendingApprovals = summary.pendingApprovals.filter((item) => {
+                const pid = item.proposalId?.trim();
+                return Boolean(pid) && !decidedMap[pid];
+            });
+            const nextPendingIds = new Set(filteredPendingApprovals.map((item) => item.proposalId.trim()));
             for (const prev of get().pendingApprovals) {
                 const pid = prev.proposalId.trim();
                 const cid = prev.canvasId?.trim() || "";
-                if (cid && isGenerationOrderApproval(prev, pid) && !nextPendingIds.has(pid) && !get().decidedProposals[pid]) {
+                if (cid && isGenerationOrderApproval(prev, pid) && !nextPendingIds.has(pid) && !decidedMap[pid]) {
                     vanishedOrderCanvasIds.add(cid);
                 }
             }
@@ -444,7 +557,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
                 const nextSignature = buildSummarySignature(
                     nextByCanvas,
                     nextTasksByCanvas,
-                    summary.pendingApprovals,
+                    filteredPendingApprovals,
                     nextUnread,
                     nextConversationCanvasIds,
                 );
@@ -455,7 +568,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
                 return {
                     sessionsByCanvas: nextByCanvas,
                     activeTasksByCanvas: nextTasksByCanvas,
-                    pendingApprovals: summary.pendingApprovals,
+                    pendingApprovals: filteredPendingApprovals,
                     unreadCompletedIds: nextUnread,
                     conversationCanvasIds: nextConversationCanvasIds,
                     hostDegraded: nextDegraded,
@@ -507,15 +620,21 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             const response = await decideAssistantApproval(clean, {
                 decision,
                 ...(canvasId ? { canvasId } : {}),
+                ...(options?.reason ? { reason: options.reason } : {}),
                 ...(options?.createMandate ? { createMandate: options.createMandate } : {}),
             });
             const signaled = response?.signaled !== false;
+            const mandate = response?.mandate ?? null;
             latestRefreshSeq += 1;
             set((state) => {
                 const nextApprovals = state.pendingApprovals.filter((item) => item.proposalId !== clean);
+                const nextMandates = mandate && canvasId
+                    ? { ...state.latestMandateByCanvas, [canvasId]: mandate }
+                    : state.latestMandateByCanvas;
                 return {
                     pendingApprovals: nextApprovals,
                     decidedProposals: { ...state.decidedProposals, [clean]: decision },
+                    latestMandateByCanvas: nextMandates,
                     lastSignature: buildSummarySignature(
                         state.sessionsByCanvas,
                         state.activeTasksByCanvas,
@@ -532,9 +651,9 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
                 activeCanvasId: get().lastActiveCanvasId,
                 ...(rejectedTurnId ? { suppressSoundTurnIds: new Set([rejectedTurnId]) } : {}),
             });
-            return { ok: true, signaled };
-        } catch {
-            return { ok: false, signaled: false };
+            return { ok: true, signaled, ...(mandate ? { mandate } : {}) };
+        } catch (error) {
+            return { ok: false, signaled: false, error };
         } finally {
             set((state) => {
                 const next = { ...state.decidingProposalIds };
@@ -569,6 +688,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
         const succeededIds = new Set<string>();
         const rejectedTurnIds = new Set<string>();
         const approvedOrderCanvasIds = new Set<string>();
+        const returnedMandatesByCanvas: Record<string, AssistantProductionMandate> = {};
         let unsignaled = 0;
         let failed = 0;
         try {
@@ -588,6 +708,9 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
                 if (entry.status === "fulfilled") {
                     succeededIds.add(entry.value.id);
                     const item = itemByProposal.get(entry.value.id);
+                    if (entry.value.response?.mandate && item?.canvasId) {
+                        returnedMandatesByCanvas[item.canvasId] = entry.value.response.mandate;
+                    }
                     if (decision === "reject") {
                         const turnId = turnIdByProposal.get(entry.value.id);
                         if (turnId) rejectedTurnIds.add(turnId);
@@ -607,9 +730,13 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
                     const nextApprovals = state.pendingApprovals.filter((item) => !succeededIds.has(item.proposalId.trim()));
                     const nextDecided = { ...state.decidedProposals };
                     for (const id of succeededIds) nextDecided[id] = decision;
+                    const nextMandates = Object.keys(returnedMandatesByCanvas).length > 0
+                        ? { ...state.latestMandateByCanvas, ...returnedMandatesByCanvas }
+                        : state.latestMandateByCanvas;
                     return {
                         pendingApprovals: nextApprovals,
                         decidedProposals: nextDecided,
+                        latestMandateByCanvas: nextMandates,
                         lastSignature: buildSummarySignature(
                             state.sessionsByCanvas,
                             state.activeTasksByCanvas,
