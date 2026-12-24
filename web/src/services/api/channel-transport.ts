@@ -3,6 +3,10 @@ import axios from "axios";
 import { createClientId } from "@/lib/client-id";
 import { explainGenerationError, preserveGenerationFailure } from "@/lib/generation-error";
 import { channelRequest } from "@/services/api/custom-channel-relay";
+import {
+    encodeSameOriginBinaryPayload,
+    needsSameOriginBinaryEncoding,
+} from "@/services/desktop-same-origin-body";
 import { isSystemProxyBaseUrl } from "@/stores/use-config-store";
 
 export type ChannelScene = "image" | "video" | "audio";
@@ -123,18 +127,27 @@ export function createChannelTransport(config: ChannelTransportConfig, scene?: C
         ...extra,
     });
 
-    const send = async <T>(method: "get" | "post", upstreamUrl: string, body: unknown, options?: ChannelCallOptions & { contentType?: string; responseType?: "blob" }) => {
+    const send = <T>(method: "get" | "post", upstreamUrl: string, body: unknown, options?: ChannelCallOptions & { contentType?: string; responseType?: "blob" }) => {
         const request = channelRequest(config, upstreamUrl, sceneHeaders(options?.contentType, options?.headers));
-        return channelResponse(
-            axios.request<T>({
-                method,
-                url: request.url,
-                data: method === "get" ? undefined : body,
-                headers: request.headers,
-                withCredentials: request.credentials === "include",
-                signal: options?.signal,
-                responseType: options?.responseType,
-            }), options?.acceptEventStream,
+        const dispatch = (data: unknown, headers: unknown, encoded: boolean) =>
+            channelResponse(
+                axios.request<T>({
+                    method,
+                    url: request.url,
+                    data,
+                    headers: headers as Record<string, string>,
+                    ...(encoded ? { transformRequest: [(value: unknown) => value] } : {}),
+                    withCredentials: request.credentials === "include",
+                    signal: options?.signal,
+                    responseType: options?.responseType,
+                }),
+                options?.acceptEventStream,
+            );
+        if (method === "get" || !needsSameOriginBinaryEncoding(body, { url: request.url })) {
+            return dispatch(method === "get" ? undefined : body, request.headers, false);
+        }
+        return encodeSameOriginBinaryPayload(body, request.headers, { url: request.url }).then((prepared) =>
+            dispatch(prepared.data, prepared.headers, prepared.encoded),
         );
     };
 

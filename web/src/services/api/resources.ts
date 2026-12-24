@@ -4,6 +4,7 @@ import { isLocalRuntimeMode } from "@/lib/runtime-mode";
 import { createClientId } from "@/lib/client-id";
 import { http, apiBaseURL, ApiError, type HttpRequestConfig } from "@/services/api/request";
 import { confirmCloudResourceUpload, presignCloudResourceUpload } from "@/services/api/web-edition";
+import { isSameOriginDesktopFallback } from "@/services/desktop-same-origin-body";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { startOperation } from "@/stores/use-operation-progress";
 
@@ -397,7 +398,7 @@ export async function uploadResourceFile(
         if (isWebWorkspaceMode()) {
             return await uploadResourceFileToCloudSpace(file, name, kind, meta, report, progress);
         }
-        if (file.size > CHUNK_UPLOAD_THRESHOLD) {
+        if (file.size > CHUNK_UPLOAD_THRESHOLD || isSameOriginDesktopFallback()) {
             const resource = await uploadFileInChunks(file, name, kind, meta, report);
             rememberResource(resource);
             progress.done("文件已确认并保存");
@@ -462,7 +463,13 @@ async function runChunkedUpload(file: Blob, name: string, kind: "image" | "video
         // raw 二进制直传，与后端按裸 body 逐片落盘对齐（勿设手动 Content-Type，让 axios 处理）。
         await http.put<{ index: number }>(`/resources/uploads/${encodeURIComponent(session.uploadId)}/chunks/${index}`, blob, {
             headers: { "Content-Type": "application/octet-stream" },
-            onUploadProgress: onProgress ? ({ loaded }) => onProgress(uploaded + Math.min(loaded, blob.size), file.size) : undefined,
+            onUploadProgress: onProgress
+                ? ({ loaded, total }) =>
+                      onProgress(
+                          uploaded + (total && total > 0 ? Math.min(blob.size, Math.round((blob.size * loaded) / total)) : Math.min(loaded, blob.size)),
+                          file.size,
+                      )
+                : undefined,
         });
         uploaded += blob.size;
         onProgress?.(uploaded, file.size);
