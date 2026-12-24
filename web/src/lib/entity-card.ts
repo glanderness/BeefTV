@@ -251,7 +251,7 @@ export function buildEntityDefinitionDraft(definition?: Record<string, unknown> 
     // Lift legacy `appearance` (and aliases) into the single `consistencyPrompt` field so users never lose text or see two competing appearance inputs.
     if (draft.appearance) {
         draft.consistencyPrompt = draft.consistencyPrompt
-            ? mergeEntityVisualAnchorParts([draft.consistencyPrompt, draft.appearance]).join("；")
+            ? mergeEntityVisualAnchorParts([draft.appearance, draft.consistencyPrompt]).join("；")
             : draft.appearance;
         draft.appearance = "";
     }
@@ -276,6 +276,12 @@ export function applyEntityDefinitionDraftField(
         else delete nextDefinition[key];
         for (const alias of ENTITY_DEFINITION_FIELD_ALIASES[key] || []) {
             delete nextDefinition[alias];
+        }
+        if (key === "consistencyPrompt") {
+            delete nextDefinition.appearance;
+            for (const alias of ENTITY_DEFINITION_FIELD_ALIASES.appearance || []) {
+                delete nextDefinition[alias];
+            }
         }
         return;
     }

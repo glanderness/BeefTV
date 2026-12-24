@@ -228,12 +228,13 @@ describe("Subject Card version lock & stale-shot detection", () => {
         };
         const baseline = buildEntityDefinitionDraft(legacyDef);
         expect(baseline.role).toBe("古董钟表修复师");
-        expect(baseline.appearance).toBe("清冷鹅蛋脸；低丸子头");
+        expect(baseline.consistencyPrompt).toBe("清冷鹅蛋脸；低丸子头");
+        expect(baseline.appearance).toBe("");
         expect(baseline.clothing).toBe("藏青灯芯绒");
 
         // 1. Untouched save preserves original definition so core content does NOT spuriously change.
         const untouchedNext: Record<string, unknown> = { ...legacyDef };
-        for (const key of ["role", "appearance", "clothing"] as const) {
+        for (const key of ["role", "consistencyPrompt", "clothing"] as const) {
             applyEntityDefinitionDraftField(untouchedNext, {
                 mode: "edit",
                 rawExistingDef: legacyDef,
@@ -244,16 +245,17 @@ describe("Subject Card version lock & stale-shot detection", () => {
         }
         expect(untouchedNext).toEqual(legacyDef);
 
-        // 2. Editing appearance writes canonical key and deletes old Chinese alias keys (no dual contradicting keys).
+        // 2. Editing consistencyPrompt writes canonical key and deletes old Chinese alias keys (no dual contradicting keys).
         const editedNext: Record<string, unknown> = { ...legacyDef };
         applyEntityDefinitionDraftField(editedNext, {
             mode: "edit",
             rawExistingDef: legacyDef,
             baselineDraft: baseline,
-            key: "appearance",
+            key: "consistencyPrompt",
             value: "短发，细银框眼镜",
         });
-        expect(editedNext.appearance).toBe("短发，细银框眼镜");
+        expect(editedNext.consistencyPrompt).toBe("短发，细银框眼镜");
+        expect(editedNext.appearance).toBeUndefined();
         expect(editedNext["脸型"]).toBeUndefined();
         expect(editedNext["发型"]).toBeUndefined();
         expect(editedNext["服装"]).toBe("藏青灯芯绒");
