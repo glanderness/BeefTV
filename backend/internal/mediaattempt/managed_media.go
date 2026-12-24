@@ -201,6 +201,15 @@ func managedMediaActiveStage(task model.Task, mediaType string) string {
 	}
 }
 
+func canReplaceManagedMediaStage(stage string) bool {
+	return stage == "" ||
+		stage == "正在连接上游" ||
+		stage == "正在提交生成任务" ||
+		stage == "调用生成模型" ||
+		stage == model.TaskStageReconciling ||
+		generation.IsCloudQueuedStage(stage)
+}
+
 func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTask) {
 	task, ok := ctx.Value(TaskContext{}).(model.Task)
 	if !ok || p.service == nil {
@@ -222,27 +231,35 @@ func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTa
 	case "queued":
 		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
 			targetStage := generation.CloudQueuedStage(beeftv.MediaTaskQueuePosition(projection))
-			if (latest.Stage == "" || latest.Stage == "正在连接上游" || latest.Stage == "正在提交生成任务" || generation.IsCloudQueuedStage(latest.Stage)) && latest.Stage != targetStage {
+			if canReplaceManagedMediaStage(latest.Stage) && latest.Stage != targetStage {
 				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, targetStage)
 			}
 		}
 	case "in_progress":
 		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
 			targetStage := managedMediaActiveStage(*latest, projection.MediaType)
-			if (latest.Stage == "" || latest.Stage == "正在提交生成任务" || latest.Stage == "正在连接上游" || generation.IsCloudQueuedStage(latest.Stage)) && latest.Stage != targetStage {
+			if canReplaceManagedMediaStage(latest.Stage) && latest.Stage != targetStage {
 				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, targetStage)
 			}
 		}
 	case "unknown":
-		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil && latest.Stage == "正在连接上游" {
-			_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, managedMediaActiveStage(*latest, projection.MediaType))
+		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
+			hasDeadline := projection.ReconcileDeadline != nil && *projection.ReconcileDeadline > 0
+			if projection.ReconcilePending || hasDeadline {
+				activeStage := managedMediaActiveStage(*latest, projection.MediaType)
+				if latest.Stage != model.TaskStageReconciling && (canReplaceManagedMediaStage(latest.Stage) || latest.Stage == activeStage) {
+					_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, model.TaskStageReconciling)
+				}
+			} else if latest.Stage == "正在连接上游" || latest.Stage == "调用生成模型" {
+				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, managedMediaActiveStage(*latest, projection.MediaType))
+			}
 		}
 	}
 	if !officialManaged {
 		return
 	}
 	var deadline *string
-	if projection.ReconcileDeadline != nil {
+	if projection.ReconcileDeadline != nil && *projection.ReconcileDeadline > 0 {
 		value := time.Unix(*projection.ReconcileDeadline, 0).UTC().Format(time.RFC3339)
 		deadline = &value
 	}

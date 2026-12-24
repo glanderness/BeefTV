@@ -33,6 +33,7 @@ import {
     submissionUnknownTaskOutcome,
     taskOutcomeCopy,
     taskRequiresRegenerateConfirmation,
+    taskStopActionKind,
     type TaskOutcome,
     type TaskOutcomePhase,
     type TaskOutcomeRegenerate,
@@ -378,6 +379,9 @@ describe("task-outcome", () => {
         expect(isTaskOutcomeReconciling({ phase: "failed", regenerate: "blocked", reason: "settlement_pending" })).toBe(true);
         expect(isTaskOutcomeReconciling({ phase: "failed", regenerate: "blocked", reason: "billing_pending" })).toBe(true);
         expect(isTaskOutcomeReconciling({ phase: "failed", regenerate: "blocked", reason: "reconcile_pending" })).toBe(true);
+        expect(isTaskOutcomeReconciling({ phase: "running", regenerate: "blocked", reason: "reconcile_pending", reconcileDeadline: "2026-12-24T09:37:51Z" })).toBe(true);
+        expect(taskStopActionKind({ status: "running", stage: "正在核对结果", outcome: { phase: "running", regenerate: "blocked", reason: "reconcile_pending" } })).toBeNull();
+        expect(isTaskOutcomeReconciling(runningTaskOutcome())).toBe(false);
         expect(isTaskOutcomeReconciling(resultTargetUnavailableTaskOutcome())).toBe(false);
 
         expect(isTaskOutcomeSubmissionUncertain(submissionUnknownTaskOutcome())).toBe(true);

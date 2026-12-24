@@ -103,15 +103,17 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     const badgeTone =
         outcome?.phase === "ready"
             ? "success"
-            : outcome?.phase === "running" || outcome?.phase === "fetching"
-              ? "loading"
-              : retrievable || reconciling
-                ? "warning"
-                : outcome?.reason === "result_target_unavailable"
-                  ? "neutral"
-                  : outcome?.phase === "failed"
-                    ? "error"
-                    : "neutral";
+            : reconciling
+              ? "warning"
+              : outcome?.phase === "running" || outcome?.phase === "fetching"
+                ? "loading"
+                : retrievable
+                  ? "warning"
+                  : outcome?.reason === "result_target_unavailable"
+                    ? "neutral"
+                    : outcome?.phase === "failed"
+                      ? "error"
+                      : "neutral";
     const billingPillLabel =
         retrievable || outcome?.phase === "fetching"
             ? "不重复扣费"

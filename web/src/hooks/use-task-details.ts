@@ -33,9 +33,10 @@ export function useTaskDetails(taskId: string | undefined, scope: string) {
         refetchInterval: (query) => {
             const task = query.state.data?.task;
             const status = task?.status;
-            if (query.state.error || !status || status === "queued" || status === "running") return 2_000;
             const outcome = task ? readTaskOutcome(task) : undefined;
-            return outcome && isTaskOutcomeReconciling(outcome) ? 15_000 : false;
+            if (outcome && isTaskOutcomeReconciling(outcome)) return 15_000;
+            if (query.state.error || !status || status === "queued" || status === "running") return 2_000;
+            return false;
         },
         retry: false,
         gcTime: 0,

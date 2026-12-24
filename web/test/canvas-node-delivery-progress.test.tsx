@@ -85,3 +85,22 @@ test("保存结果时节点保持等待，不把传输完成显示成已可用",
     expect(markup).not.toContain("100%");
     expect(markup).not.toContain("停止取回结果");
 });
+
+test("运行态任务进入核对中时显示正在核对本次提交与预计截止时间，并隐藏取消按钮", () => {
+    const futureDeadline = new Date(Date.now() + 20 * 60_000).toISOString();
+    const reconcilingNode: CanvasNodeData = {
+        ...loadingVideo,
+        metadata: {
+            status: "loading",
+            taskId: "task-reconcile-live",
+            taskStatus: "running",
+            taskStage: "正在核对结果",
+            taskOutcome: { phase: "running", regenerate: "blocked", reason: "reconcile_pending", reconcileDeadline: futureDeadline },
+        },
+    };
+    const markup = renderToStaticMarkup(<CanvasNodeGenerationProgress node={reconcilingNode} theme={canvasThemes.dark} onCancelTask={() => {}} />);
+    expect(markup).toContain("正在核对本次提交");
+    expect(markup).toContain("请勿重复生成");
+    expect(markup).not.toContain("取消生成任务");
+    expect(markup).not.toContain("已用");
+});

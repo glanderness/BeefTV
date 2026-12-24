@@ -91,7 +91,7 @@ export function resultTargetUnavailableTaskOutcome(): TaskOutcome {
 }
 
 export function isTaskOutcomeReconciling(outcome?: TaskOutcome | null): boolean {
-    if (!outcome || outcome.phase !== "failed" || outcome.regenerate !== "blocked") return false;
+    if (!outcome || (outcome.phase !== "failed" && outcome.phase !== "running") || outcome.regenerate !== "blocked") return false;
     return RECONCILING_OUTCOME_REASONS.has(outcome.reason);
 }
 
@@ -470,6 +470,7 @@ export function taskStopActionKind(task?: TaskOutcomeSource | null): TaskStopAct
     if (status === "cancelled") return null;
     const outcome = readTaskOutcome(task);
     if (!outcome) return null;
+    if (isTaskOutcomeReconciling(outcome)) return null;
     if (outcome.phase === "running") return "cancel";
     if (isTaskDeliveryOrRecoveryStopped(task)) return null;
     if (outcome.phase === "fetching") return "pause_download";

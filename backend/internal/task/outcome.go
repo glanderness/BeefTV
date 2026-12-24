@@ -36,6 +36,14 @@ func ComputeOutcome(task model.Task, resultState string, facts OutcomeFacts) Out
 		return Outcome{Phase: phase, Regenerate: regenerate, Reason: reason}
 	}
 	if task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning {
+		if task.Status == model.TaskStatusRunning && task.Stage == model.TaskStageReconciling {
+			return Outcome{
+				Phase:             "running",
+				Regenerate:        "blocked",
+				Reason:            "reconcile_pending",
+				ReconcileDeadline: strings.TrimSpace(task.ProviderReconcileDeadline()),
+			}
+		}
 		return out("running", "blocked", "task_running")
 	}
 	if task.Status == model.TaskStatusSucceeded {

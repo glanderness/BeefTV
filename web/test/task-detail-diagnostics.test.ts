@@ -116,6 +116,23 @@ describe("task detail diagnostics", () => {
         expect(text).toContain("核对截止时间：2026-12-19 15:21:00");
     });
 
+    test("running reconciling task shows warning step and reconcile deadline instead of elapsed", () => {
+        const deadline = new Date(2026, 11, 24, 17, 37, 51).toISOString();
+        const reconcilingTask = task({
+            status: "running",
+            stage: "正在核对结果",
+            createdAt: new Date(2026, 11, 24, 17, 7, 51).toISOString(),
+            startedAt: new Date(2026, 11, 24, 17, 7, 51).toISOString(),
+            outcome: { phase: "running", regenerate: "blocked", reason: "reconcile_pending", reconcileDeadline: deadline },
+        });
+        expect(taskLifecycleSteps(reconcilingTask).find((step) => step.key === "generate")?.state).toBe("warning");
+        expect(taskTimelineItems(reconcilingTask)).toEqual([
+            { label: "创建时间", value: "2026-12-24 17:07:51" },
+            { label: "开始时间", value: "2026-12-24 17:07:51" },
+            { label: "核对截止时间", value: "2026-12-24 17:37:51" },
+        ]);
+    });
+
     test("retrievable and fetching tasks label cloud completion instead of finished", () => {
         const created = new Date(2026, 11, 19, 14, 0, 0).toISOString();
         const started = new Date(2026, 11, 19, 14, 0, 5).toISOString();

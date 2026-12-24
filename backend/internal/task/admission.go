@@ -164,6 +164,19 @@ func (s *Service) admit(userID string, req CreateRequest) (*model.Task, error) {
 		task.Model = binding.Model
 		task.Provider = "managed"
 	}
+	if !textReplay && strings.TrimSpace(task.Model) == "" {
+		if config, ok := normalizedInput["config"].(map[string]any); ok {
+			modelName := strings.TrimSpace(kernel.StringValue(config["model"]))
+			if modelName != "" {
+				channelID := strings.TrimSpace(kernel.StringValue(config["channelId"]))
+				if channelID != "" && !strings.Contains(modelName, "::") {
+					task.Model = channelID + "::" + modelName
+				} else {
+					task.Model = modelName
+				}
+			}
+		}
+	}
 	if err := ensureProjectActiveContext(req.Context, s.deps.Projects, userID, req.ProjectID); err != nil {
 		return nil, err
 	}

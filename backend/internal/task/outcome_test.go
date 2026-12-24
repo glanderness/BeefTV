@@ -530,3 +530,25 @@ func TestRequestNotSentNeverOverridesSubmissionOrReceiptGuards(t *testing.T) {
 		})
 	}
 }
+
+func TestRunningReconcilingOutcomeAndModelFallback(t *testing.T) {
+	dl := "2026-12-24T09:37:51Z"
+	got := ComputeOutcome(model.Task{
+		Type:                  "canvas_audio",
+		Status:                model.TaskStatusRunning,
+		Stage:                 model.TaskStageReconciling,
+		BeefReconcileDeadline: &dl,
+	}, "", OutcomeFacts{})
+	if got != (Outcome{Phase: "running", Regenerate: "blocked", Reason: "reconcile_pending", ReconcileDeadline: dl}) {
+		t.Fatalf("ComputeOutcome(running+reconciling) = %+v", got)
+	}
+
+	normal := ComputeOutcome(model.Task{
+		Type:   "canvas_audio",
+		Status: model.TaskStatusRunning,
+		Stage:  "音频生成中",
+	}, "", OutcomeFacts{})
+	if normal != (Outcome{Phase: "running", Regenerate: "blocked", Reason: "task_running"}) {
+		t.Fatalf("ComputeOutcome(running+audio) = %+v", normal)
+	}
+}

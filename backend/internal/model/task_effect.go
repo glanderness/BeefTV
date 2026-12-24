@@ -19,6 +19,7 @@ const (
 	TaskStageDeliveryPaused   = "delivery_paused"
 	TaskStageDeliveryTimedOut = "delivery_timed_out"
 	TaskStageRecoveryStopped  = "recovery_stopped"
+	TaskStageReconciling      = "正在核对结果"
 )
 
 // RevisionWatchCanvasBindReasons are terminal canvas bind refusals that can

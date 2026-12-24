@@ -63,14 +63,20 @@ export function CanvasNodeGenerationProgress({
     const hasTaskIdentity = operation ? Boolean(operation.target?.taskId) : Boolean(taskId) || node.metadata?.fixture === "libtv-generating";
     const canCancelLocalLoading = !operation && !taskId && Boolean(onCancelTask) && node.metadata?.status === "loading";
     const backgroundOutcome = !operation && node.metadata?.status === "error" ? resolveBackgroundOutcome(node.metadata) : undefined;
-    const backgroundReconciling = Boolean(backgroundOutcome && isTaskOutcomeReconciling(backgroundOutcome));
+    const liveOutcome = hasTaskIdentity ? (normalizeTaskOutcome(liveTelemetry?.outcome ?? node.metadata?.taskOutcome) ?? readNodeTaskOutcome(node.metadata)) : undefined;
+    const reconcilingOutcome = backgroundOutcome && isTaskOutcomeReconciling(backgroundOutcome)
+        ? backgroundOutcome
+        : !operation && liveOutcome && isTaskOutcomeReconciling(liveOutcome)
+            ? liveOutcome
+            : undefined;
+    const backgroundReconciling = Boolean(reconcilingOutcome);
     const backgroundRetrieving = Boolean(
         backgroundOutcome &&
             !backgroundReconciling &&
             (backgroundOutcome.phase === "fetching" || isRetrievableActive(backgroundOutcome, node.metadata?.taskStage)),
     );
     const displayTask = {
-        outcome: hasTaskIdentity ? node.metadata?.taskOutcome : undefined,
+        outcome: hasTaskIdentity ? (liveTelemetry?.outcome ?? node.metadata?.taskOutcome) : undefined,
         status: ((hasTaskIdentity ? (liveTelemetry?.status ?? node.metadata?.taskStatus) : undefined) || "running") as GenerationTask["status"],
         stage: liveTelemetry?.stage ?? node.metadata?.taskStage,
         officialStatus: liveTelemetry?.officialStatus ?? node.metadata?.taskOfficialStatus,
@@ -96,11 +102,11 @@ export function CanvasNodeGenerationProgress({
 
     let subtitle = cloudQueue?.detail || "";
     if (backgroundReconciling) {
-        const deadlineMs = backgroundOutcome?.reconcileDeadline ? Date.parse(backgroundOutcome.reconcileDeadline) : Number.NaN;
+        const deadlineMs = reconcilingOutcome?.reconcileDeadline ? Date.parse(reconcilingOutcome.reconcileDeadline) : Number.NaN;
         if (Number.isFinite(deadlineMs) && deadlineMs <= now) {
             subtitle = "核对已超时，可联系客服 · 请勿重复生成";
         } else {
-            const clock = formatReconcileClock(backgroundOutcome?.reconcileDeadline);
+            const clock = formatReconcileClock(reconcilingOutcome?.reconcileDeadline);
             subtitle = clock ? `预计 ${clock} 前有结论，请勿重复生成` : "未生成自动退回，请勿重复生成";
         }
     } else if (backgroundRetrieving && !delivery) {
@@ -121,7 +127,7 @@ export function CanvasNodeGenerationProgress({
     const deliveryStopped = displayTask.stage === "delivery_paused" || displayTask.stage === "delivery_timed_out";
     const showReload = backgroundRetrieving && !readOnly && canReload && Boolean(onReloadResource);
     // 后台自动取回 / 核对态不在此处暴露取消按钮；停止自动取回统一收口在右上角「生成任务」面板和「任务详情」弹窗。
-    const stopAction = !backgroundRetrieving && !backgroundReconciling && controls
+    const stopAction = !backgroundRetrieving && controls
         ? (taskStopActionKind(displayTask) ?? (displayTask.status === "succeeded" && !deliveryStopped ? "pause_download" : null))
         : null;
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : "取消";
