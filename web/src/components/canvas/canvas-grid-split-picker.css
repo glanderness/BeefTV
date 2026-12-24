@@ -7,7 +7,7 @@
 .canvas-node-toolbar-menu-stack {
     display: flex;
     flex-direction: column;
-    max-height: min(68vh, 560px);
+    max-height: min(68vh, 460px);
     border-radius: var(--workspace-menu-radius);
     box-shadow: var(--workspace-menu-shadow);
     overflow-y: auto;

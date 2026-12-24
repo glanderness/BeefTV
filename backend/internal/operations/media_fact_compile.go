@@ -384,7 +384,7 @@ func buildGlobalLockBlock(ir MediaFactIR, separateLocks bool) string {
 		for _, e := range ir.Entities {
 			roleLabel := entityRoleLabel(e.Role)
 			genderNote := entityGenderLabel(e.ApparentGender)
-			desc := strings.Join(compactNonEmpty(genderNote, e.Appearance, e.CostumeAndProps), "，")
+			desc := strings.Join(compactNonEmpty(genderNote, cleanFactField(e.Appearance), cleanFactField(e.CostumeAndProps)), "，")
 			if desc != "" {
 				lines = append(lines, fmt.Sprintf("【%s锁定】%s", roleLabel, desc))
 			}
@@ -409,7 +409,7 @@ func buildGlobalLockBlock(ir MediaFactIR, separateLocks bool) string {
 		compact = append(compact, strings.Join(styleParts, "；"))
 	}
 	for _, e := range ir.Entities {
-		if desc := strings.Join(compactNonEmpty(entityGenderLabel(e.ApparentGender), e.Appearance, e.CostumeAndProps), "，"); desc != "" {
+		if desc := strings.Join(compactNonEmpty(entityGenderLabel(e.ApparentGender), cleanFactField(e.Appearance), cleanFactField(e.CostumeAndProps)), "，"); desc != "" {
 			compact = append(compact, desc)
 		}
 	}
@@ -471,17 +471,21 @@ func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions) stri
 			protagonist = &e
 			continue
 		}
-		if d := strings.Join(compactNonEmpty(ir.Entities[i].Appearance, ir.Entities[i].CostumeAndProps), "，"); d != "" {
+		if d := strings.Join(compactNonEmpty(cleanFactField(ir.Entities[i].Appearance), cleanFactField(ir.Entities[i].CostumeAndProps)), "，"); d != "" {
 			others = append(others, d)
 		}
 	}
 
-	purgeFeatures := "原主角的脸部五官、发型、妆容与服饰"
+	purgeFeatures := "原主角的脸部五官、发型、身形与妆容"
+	costumeNote := ""
 	origDesc := "原视频主角"
 	if protagonist != nil {
 		origDesc = strings.Join(compactNonEmpty(entityGenderLabel(protagonist.ApparentGender), "原主角"), "")
-		if p := strings.Join(compactNonEmpty(protagonist.Appearance, protagonist.CostumeAndProps), "、"); p != "" {
+		if p := cleanFactField(protagonist.Appearance); p != "" {
 			purgeFeatures = p
+		}
+		if c := cleanFactField(protagonist.CostumeAndProps); c != "" {
+			costumeNote = fmt.Sprintf("；服饰与道具按目标图处理（原造型：%s；若目标图换装则同步替换，若保留同款穿搭则沿用原服装）", c)
 		}
 	}
 
@@ -505,7 +509,7 @@ func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions) stri
 	vfxList = dedupeStrings(vfxList)
 
 	var lines []string
-	lines = append(lines, fmt.Sprintf("1. 替换主体与清除原特征：将 @视频1 中的%s替换为 %s；只换角色不换动作，严格保留原视频全部走位、肢体动作、表情节奏与镜头轨迹；彻底清除原主角特征（%s）。", origDesc, targetSubj, purgeFeatures))
+	lines = append(lines, fmt.Sprintf("1. 替换主体与清除原特征：将 @视频1 中的%s替换为 %s；只换角色不换动作，严格保留原视频全部走位、肢体动作、表情节奏与镜头轨迹；彻底清除原主角身份与外貌特征（%s）%s。", origDesc, targetSubj, purgeFeatures, costumeNote))
 
 	envBits := compactNonEmpty(
 		prefixIf("场景：", strings.Join(locs, "；")),
@@ -536,7 +540,7 @@ func compileFirstFramePrompt(ir MediaFactIR, includeNegative bool) string {
 		parts = append(parts, compactNonEmpty(sh.ShotSize, sh.Action, prefixIf("特效元素：", cleanNone(sh.VFX)))...)
 	}
 	for _, e := range ir.Entities {
-		if d := strings.Join(compactNonEmpty(entityGenderLabel(e.ApparentGender), e.Appearance, e.CostumeAndProps), "，"); d != "" {
+		if d := strings.Join(compactNonEmpty(entityGenderLabel(e.ApparentGender), cleanFactField(e.Appearance), cleanFactField(e.CostumeAndProps)), "，"); d != "" {
 			parts = append(parts, d)
 		}
 	}
@@ -582,9 +586,6 @@ func compileStyleDNA(ir MediaFactIR, includeAudio, includeNegative bool) string 
 var factTokenSplitRe = regexp.MustCompile(`(?i)\b(?:char_\d+|loc_\d+|antagonist_group)\b`)
 
 func humanizeFactIRShots(ir MediaFactIR) MediaFactIR {
-	if len(ir.Shots) == 0 {
-		return ir
-	}
 	replacements := map[string]string{
 		"antagonist_group": entityRoleLabel("antagonist_group"),
 	}
@@ -626,6 +627,15 @@ func humanizeFactIRShots(ir MediaFactIR) MediaFactIR {
 	}
 
 	out := ir
+	out.Entities = make([]MediaFactEntity, len(ir.Entities))
+	for i, e := range ir.Entities {
+		e.Appearance = cleanFactField(humanize(e.Appearance))
+		e.CostumeAndProps = cleanFactField(humanize(e.CostumeAndProps))
+		out.Entities[i] = e
+	}
+	if len(ir.Shots) == 0 {
+		return out
+	}
 	out.Shots = make([]MediaFactShot, len(ir.Shots))
 	for i, sh := range ir.Shots {
 		sh.CameraMovement = humanize(sh.CameraMovement)

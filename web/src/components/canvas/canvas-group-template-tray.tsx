@@ -168,6 +168,12 @@ export function CanvasGroupTemplateTray({
                                         </span>
                                     </>
                                 ) : null}
+                                {(item.inputSlotCount || 0) > 0 ? (
+                                    <>
+                                        <span>·</span>
+                                        <span>{item.inputSlotCount} 个可替换槽位</span>
+                                    </>
+                                ) : null}
                                 {(item.tags || []).slice(0, 3).map((tag) => (
                                     <span
                                         key={tag}

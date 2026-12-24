@@ -337,3 +337,140 @@ func TestMergeChunkFactIRsDeduplicatesAndCapsBloat(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeChunkFactIRsFourChunksPreservesProtagonistAndRemapsLocations(t *testing.T) {
+	ch1 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "male", Appearance: "棕发年轻牙医，戴护目镜", CostumeAndProps: "白色牙医大褂与牙刷"},
+			{ID: "char_2", Role: "antagonist_group", ApparentGender: "non-human", Appearance: "巨大棕色沙虫怪兽张开利齿巨口"},
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_1", Name: "荒漠峡谷（外景拍摄地）", Details: "黄色沙丘与岩石崖壁"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 10, LocationID: "loc_1", Action: "主角亮相"},
+		},
+	}
+	ch2 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			// Later chunk wrongly downgrades protagonist to supporting and reuses char_1
+			{ID: "char_1", Role: "supporting", ApparentGender: "male", Appearance: "棕发年轻牙医，戴透明护目镜", CostumeAndProps: "白色牙医大褂"},
+			{ID: "char_2", Role: "antagonist_group", ApparentGender: "non-human", Appearance: "巨大棕色沙虫怪兽"},
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_1", Name: "荒漠峡谷", Details: "阳光照耀的黄色沙丘与岩石崖壁"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 10, LocationID: "loc_1", Action: "给巨兽刷牙"},
+		},
+	}
+	ch3 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "male", Appearance: "none", CostumeAndProps: "白色牙医大褂与薄荷牙膏"},
+			{ID: "char_3", Role: "supporting", ApparentGender: "female", Appearance: "黑发女助手手持托盘", CostumeAndProps: "蓝色护士服"},
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_2", Name: "牙科诊所室内", Details: "白色诊疗椅与冷光灯"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 10, LocationID: "loc_2", Action: "切回诊所"},
+		},
+	}
+	ch4 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "supporting", ApparentGender: "unclear", Appearance: "棕发年轻牙医，面带微笑", CostumeAndProps: "none"},
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_1", Name: "牙科诊所室内拍摄现场", Details: "明亮白色诊疗椅"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 10, LocationID: "loc_1", Action: "微笑结尾"},
+		},
+	}
+
+	merged := mergeChunkFactIRs([]mergedChunkInput{
+		{offsetSec: 0, lengthSec: 10, ir: ch1},
+		{offsetSec: 10, lengthSec: 10, ir: ch2},
+		{offsetSec: 20, lengthSec: 10, ir: ch3},
+		{offsetSec: 30, lengthSec: 10, ir: ch4},
+	}, MediaFactMeta{DurationSec: 40, AnalyzedSec: 40, HasAudio: true})
+
+	if len(merged.Entities) != 3 {
+		t.Fatalf("expected 3 unique entities (protagonist, sandworm, assistant), got %d: %+v", len(merged.Entities), merged.Entities)
+	}
+	if merged.Entities[0].ID != "char_1" || merged.Entities[0].Role != "protagonist" || merged.Entities[0].ApparentGender != "male" {
+		t.Fatalf("expected protagonist protected with role=protagonist and gender=male, got %+v", merged.Entities[0])
+	}
+	if strings.EqualFold(merged.Entities[0].Appearance, "none") || strings.EqualFold(merged.Entities[0].CostumeAndProps, "none") {
+		t.Fatalf("expected none tokens filtered, got %+v", merged.Entities[0])
+	}
+	if len(merged.Locations) != 2 {
+		t.Fatalf("expected 2 deduplicated locations, got %d: %+v", len(merged.Locations), merged.Locations)
+	}
+	if merged.Locations[0].ID != "loc_1" || merged.Locations[1].ID != "loc_2" {
+		t.Fatalf("expected canonical loc_1/loc_2 ids, got %+v", merged.Locations)
+	}
+	if merged.Shots[0].LocationID != "loc_1" || merged.Shots[1].LocationID != "loc_1" || merged.Shots[2].LocationID != "loc_2" || merged.Shots[3].LocationID != "loc_2" {
+		t.Fatalf("expected shot locationIds remapped to canonical ids, got %+v", merged.Shots)
+	}
+
+	prompt := compileHappyWanReplacePrompt(merged, compileFactsOptions{ReplacementSubject: "@图片1"})
+	if !strings.Contains(prompt, "若目标图换装则同步替换，若保留同款穿搭则沿用原服装") {
+		t.Fatalf("expected flexible costume wording in HappyWan replace prompt, got:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "none") {
+		t.Fatalf("expected no raw 'none' token in HappyWan replace prompt, got:\n%s", prompt)
+	}
+}
+
+func TestMergeChunkFactIRsNegativeMergeGuards(t *testing.T) {
+	ch1 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "male", Appearance: "棕发年轻牙医", CostumeAndProps: "白大褂"},
+			{ID: "char_2", Role: "supporting", ApparentGender: "male", Appearance: "戴黑帽的摄影师", CostumeAndProps: "黑色冲锋衣"},
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_1", Name: "房间", Details: "木质地板与书桌"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 5, LocationID: "loc_1", Action: "室内准备"},
+		},
+	}
+	ch2 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			// Conflicting gender on singular protagonist must still merge deterministically
+			{ID: "char_1", Role: "protagonist", ApparentGender: "female", Appearance: "棕发年轻牙医特写", CostumeAndProps: "白大褂与护目镜"},
+			// Distinct supporting character reusing chunk-local char_1 must NOT collapse into protagonist
+			{ID: "char_1", Role: "supporting", ApparentGender: "male", Appearance: "红衣场记举场记板", CostumeAndProps: "黄色安全帽"},
+		},
+		Locations: []MediaFactLocation{
+			// "房间外" must NOT merge into "房间" via naive substring match
+			{ID: "loc_1", Name: "房间外", Details: "大雨中的街道"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 5, LocationID: "loc_99", Action: "未登记场景"},
+		},
+	}
+	merged := mergeChunkFactIRs([]mergedChunkInput{
+		{offsetSec: 0, lengthSec: 5, ir: ch1},
+		{offsetSec: 5, lengthSec: 5, ir: ch2},
+	}, MediaFactMeta{DurationSec: 10, AnalyzedSec: 10, HasAudio: true})
+
+	if len(merged.Entities) != 3 {
+		t.Fatalf("expected 3 entities (protagonist merged despite gender conflict, distinct supporting char_1 kept), got %d: %+v", len(merged.Entities), merged.Entities)
+	}
+	if len(merged.Locations) != 2 {
+		t.Fatalf("expected 2 distinct locations (房间 vs 房间外), got %d: %+v", len(merged.Locations), merged.Locations)
+	}
+	if merged.Shots[1].LocationID != "" {
+		t.Fatalf("expected unknown locationId loc_99 cleared instead of blind fallback to loc_1, got %q", merged.Shots[1].LocationID)
+	}
+
+	// humanizeFactIRShots must clean entities even when Shots is empty
+	noShots := humanizeFactIRShots(MediaFactIR{
+		Entities: []MediaFactEntity{{ID: "char_1", Role: "protagonist", Appearance: "char_1微笑", CostumeAndProps: "none"}},
+	})
+	if strings.Contains(noShots.Entities[0].Appearance, "char_1") || noShots.Entities[0].CostumeAndProps != "" {
+		t.Fatalf("expected entity fields cleaned even with 0 shots, got %+v", noShots.Entities[0])
+	}
+}

@@ -37,6 +37,28 @@ func (a RepositoryAdapter) ClaimNextExcluding(ctx context.Context, owner string,
 	return repo.ClaimNextTask(owner, ttl, excludeIDs...)
 }
 
+func (a RepositoryAdapter) ClaimNextByTypesExcluding(ctx context.Context, owner string, ttl time.Duration, taskTypes []string, excludeIDs []string) (*model.Task, error) {
+	repo := a.repo
+	if ctx != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if ctx != nil && ctx != context.Background() {
+		repo = repo.WithContext(ctx)
+	}
+	return repo.ClaimNextTaskByTypes(owner, ttl, taskTypes, excludeIDs...)
+}
+
+func (a RepositoryAdapter) ClaimNextExcludingTypes(ctx context.Context, owner string, ttl time.Duration, excludeTypes []string, excludeIDs []string) (*model.Task, error) {
+	repo := a.repo
+	if ctx != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if ctx != nil && ctx != context.Background() {
+		repo = repo.WithContext(ctx)
+	}
+	return repo.ClaimNextTaskExcludingTypes(owner, ttl, excludeTypes, excludeIDs...)
+}
+
 func (a RepositoryAdapter) RenewLease(ctx context.Context, taskID, owner string, ttl time.Duration) error {
 	repo := a.repo.WithContext(ctx)
 	var err error

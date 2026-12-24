@@ -112,8 +112,7 @@ func ValidateType(taskType string) error {
 }
 
 func ValidateLocalExecutorType(taskType string) error {
-	switch taskType {
-	case model.TaskTypeTimelineTranscription, model.TaskTypeTimelineRender, model.TaskTypeDepthCapture, model.TaskTypeCanvasMediaTransform:
+	if model.IsLocalMediaTaskType(taskType) {
 		return nil
 	}
 	if taskType == "" {

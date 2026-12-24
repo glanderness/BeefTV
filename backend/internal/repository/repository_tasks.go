@@ -66,11 +66,34 @@ func (r *Repository) ActiveTaskCountForProjectIDs(userID string, projectIDs []st
 
 // 任务领取以数据库租约为真相；PostgreSQL 锁行跳过竞争任务，SQLite 继续依赖条件更新保证单实例原子性。
 func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration, excludeIDs ...string) (*model.Task, error) {
+	return r.claimNextTaskWithFilter(owner, leaseDuration, nil, nil, excludeIDs)
+}
+
+// ClaimNextTaskByTypes 仅领取指定任务类型集合内的下一个可执行任务（供本地免费媒体轻量通道使用）。
+func (r *Repository) ClaimNextTaskByTypes(owner string, leaseDuration time.Duration, taskTypes []string, excludeIDs ...string) (*model.Task, error) {
+	if len(taskTypes) == 0 {
+		return nil, nil
+	}
+	return r.claimNextTaskWithFilter(owner, leaseDuration, taskTypes, nil, excludeIDs)
+}
+
+// ClaimNextTaskExcludingTypes 领取排除指定任务类型集合后的下一个可执行任务（避免主通道抢占本地媒体专用通道）。
+func (r *Repository) ClaimNextTaskExcludingTypes(owner string, leaseDuration time.Duration, excludeTypes []string, excludeIDs ...string) (*model.Task, error) {
+	return r.claimNextTaskWithFilter(owner, leaseDuration, nil, excludeTypes, excludeIDs)
+}
+
+func (r *Repository) claimNextTaskWithFilter(owner string, leaseDuration time.Duration, taskTypes []string, excludeTypes []string, excludeIDs []string) (*model.Task, error) {
 	var task model.Task
 	now := time.Now()
 	leaseExpiresAt := now.Add(leaseDuration)
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		query := tx.Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
+		if len(taskTypes) > 0 {
+			query = query.Where("type IN ?", taskTypes)
+		}
+		if len(excludeTypes) > 0 {
+			query = query.Where("type NOT IN ?", excludeTypes)
+		}
 		if len(excludeIDs) > 0 {
 			query = query.Where("id NOT IN ?", excludeIDs)
 		}
@@ -87,6 +110,12 @@ func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration, ex
 		}
 		claim := tx.Model(&model.Task{}).Where("id = ?", task.ID).
 			Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
+		if len(taskTypes) > 0 {
+			claim = claim.Where("type IN ?", taskTypes)
+		}
+		if len(excludeTypes) > 0 {
+			claim = claim.Where("type NOT IN ?", excludeTypes)
+		}
 		updated := claim.
 			Updates(map[string]any{
 				"status":           model.TaskStatusRunning,

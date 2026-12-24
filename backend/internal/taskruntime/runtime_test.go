@@ -1255,3 +1255,137 @@ func TestTerminalHandleExecutionFailureMarksRequestNotSentStage(t *testing.T) {
 		}
 	})
 }
+
+type localMediaLaneRepo struct {
+	mu      sync.Mutex
+	tasks   []*model.Task
+	claimed map[string]int
+}
+
+func (r *localMediaLaneRepo) claimFiltered(owner string, ttl time.Duration, allowTypes []string, excludeTypes []string, exclude []string) (*model.Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.claimed == nil {
+		r.claimed = map[string]int{}
+	}
+	ex := map[string]bool{}
+	for _, id := range exclude {
+		ex[id] = true
+	}
+	allow := map[string]bool{}
+	for _, tp := range allowTypes {
+		allow[tp] = true
+	}
+	deny := map[string]bool{}
+	for _, tp := range excludeTypes {
+		deny[tp] = true
+	}
+	for _, task := range r.tasks {
+		if task.Status != model.TaskStatusQueued || ex[task.ID] {
+			continue
+		}
+		if len(allow) > 0 && !allow[task.Type] {
+			continue
+		}
+		if len(deny) > 0 && deny[task.Type] {
+			continue
+		}
+		task.Status = model.TaskStatusRunning
+		task.LeaseOwner = owner
+		exp := time.Now().Add(ttl)
+		task.LeaseExpiresAt = &exp
+		r.claimed[task.ID]++
+		cp := *task
+		return &cp, nil
+	}
+	return nil, nil
+}
+
+func (r *localMediaLaneRepo) ClaimNext(_ context.Context, owner string, ttl time.Duration) (*model.Task, error) {
+	return r.claimFiltered(owner, ttl, nil, nil, nil)
+}
+
+func (r *localMediaLaneRepo) ClaimNextExcluding(_ context.Context, owner string, ttl time.Duration, exclude []string) (*model.Task, error) {
+	return r.claimFiltered(owner, ttl, nil, nil, exclude)
+}
+
+func (r *localMediaLaneRepo) ClaimNextByTypesExcluding(_ context.Context, owner string, ttl time.Duration, taskTypes []string, exclude []string) (*model.Task, error) {
+	return r.claimFiltered(owner, ttl, taskTypes, nil, exclude)
+}
+
+func (r *localMediaLaneRepo) ClaimNextExcludingTypes(_ context.Context, owner string, ttl time.Duration, excludeTypes []string, exclude []string) (*model.Task, error) {
+	return r.claimFiltered(owner, ttl, nil, excludeTypes, exclude)
+}
+
+func (r *localMediaLaneRepo) RenewLease(context.Context, string, string, time.Duration) error {
+	return nil
+}
+func (r *localMediaLaneRepo) ReleaseLease(string, string) error              { return nil }
+func (r *localMediaLaneRepo) Write(context.Context, *model.Task, Outcome) error { return nil }
+
+func TestLocalMediaLaneClaimsRenderWhileMainSlotsFull(t *testing.T) {
+	img1 := queuedTask("img-1")
+	img1.Type = "image"
+	img2 := queuedTask("img-2")
+	img2.Type = "image"
+	render := queuedTask("render-1")
+	render.Type = model.TaskTypeTimelineRender
+
+	repo := &localMediaLaneRepo{tasks: []*model.Task{img1, img2, render}}
+	imgStarted := make(chan struct{}, 2)
+	renderDone := make(chan struct{}, 1)
+	releaseImgs := make(chan struct{})
+
+	rt := testRuntime(t, Deps{
+		Repository: repo,
+		Policy:     staticPolicy{n: 1},
+		Config:     Config{MaxSlots: 1, SingleProcess: true, SlotScope: "test-local-lane"},
+		Executor: fnExec(func(session Session) Outcome {
+			if session.Task().Type == "image" {
+				imgStarted <- struct{}{}
+				<-releaseImgs
+				return Outcome{Kind: KindCompleted, Applied: true}
+			}
+			if session.Task().Type == model.TaskTypeTimelineRender {
+				renderDone <- struct{}{}
+				return Outcome{Kind: KindCompleted, Applied: true}
+			}
+			return Outcome{Kind: KindCompleted, Applied: true}
+		}),
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mainSlots := make(chan struct{}, 1)
+	localSlots := make(chan struct{}, localMediaMaxSlots)
+
+	// Fill main slot with img-1
+	rt.dispatch(ctx, mainSlots)
+	select {
+	case <-imgStarted:
+	case <-time.After(time.Second):
+		t.Fatal("main slot did not claim canvas_image task")
+	}
+
+	// While main slot is blocked on img-1 (with img-2 still queued), local lane must claim timeline_render immediately
+	rt.dispatchLocalMedia(ctx, localSlots)
+	select {
+	case <-renderDone:
+	case <-time.After(time.Second):
+		t.Fatal("local media lane did not claim timeline_render while main slots were full")
+	}
+
+	// Re-dispatching local lane must not double-claim render-1 or touch img-2
+	rt.dispatchLocalMedia(ctx, localSlots)
+	close(releaseImgs)
+	waitUntil(t, waitDeadline, func() bool { return len(mainSlots) == 0 && len(localSlots) == 0 })
+
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+	if repo.claimed["render-1"] != 1 {
+		t.Fatalf("expected render-1 claimed exactly once, got %d", repo.claimed["render-1"])
+	}
+	if repo.claimed["img-2"] != 0 {
+		t.Fatalf("expected local lane not to claim canvas_image img-2, got %d", repo.claimed["img-2"])
+	}
+}

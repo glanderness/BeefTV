@@ -7,6 +7,7 @@ type CanvasGroupTemplateSaveModalProps = {
     nodeCount: number;
     connectionCount: number;
     runnableCount: number;
+    inputSlotCount?: number;
     saving?: boolean;
     onCancel: () => void;
     onConfirm: (payload: {
@@ -23,6 +24,7 @@ export function CanvasGroupTemplateSaveModal({
     nodeCount,
     connectionCount,
     runnableCount,
+    inputSlotCount = 0,
     saving = false,
     onCancel,
     onConfirm,
@@ -80,6 +82,19 @@ export function CanvasGroupTemplateSaveModal({
                         </>
                     ) : null}
                 </div>
+
+                {inputSlotCount > 0 ? (
+                    <div
+                        className="rounded-lg border px-3 py-2 text-xs leading-relaxed"
+                        style={{
+                            borderColor: "var(--btn-outline-border)",
+                            backgroundColor: "var(--surface-card)",
+                            color: "color-mix(in srgb, var(--foreground) 72%, transparent)",
+                        }}
+                    >
+                        已保留 {inputSlotCount} 个外部参考槽位，插入新画布后自动生成待替换节点并连好线。
+                    </div>
+                ) : null}
 
                 <div className="space-y-1.5">
                     <label className="block text-xs font-medium opacity-80">模板名称</label>

@@ -30,6 +30,9 @@ type Runtime struct {
 	looping     atomic.Bool
 	activeMu    sync.Mutex
 	activeTasks map[string]struct{}
+	slotsMu     sync.Mutex
+	slots       chan struct{}
+	localSlots  chan struct{}
 }
 
 // Deps 是运行时端口。Worker 必须是进程里那一个 platform.Worker，不能再造一套生命周期。
@@ -151,12 +154,26 @@ func (r *Runtime) Closed() bool {
 	return r != nil && r.closed.Load()
 }
 
+func (r *Runtime) laneChannels() (slots, localSlots chan struct{}) {
+	r.slotsMu.Lock()
+	defer r.slotsMu.Unlock()
+	if r.slots == nil {
+		r.slots = make(chan struct{}, r.cfg.MaxSlots)
+	}
+	if r.localSlots == nil {
+		r.localSlots = make(chan struct{}, localMediaMaxSlots)
+	}
+	return r.slots, r.localSlots
+}
+
 // Dispatch 同步跑一轮领取。测试用它避免等待调度 tick。
 func (r *Runtime) Dispatch(ctx context.Context) {
 	if r == nil {
 		return
 	}
-	r.dispatch(ctx, make(chan struct{}, r.cfg.MaxSlots))
+	slots, localSlots := r.laneChannels()
+	r.dispatchLocalMedia(ctx, localSlots)
+	r.dispatch(ctx, slots)
 }
 
 func (r *Runtime) markActive(taskID string) bool {
@@ -231,7 +248,8 @@ func (r *Runtime) ProcessOne(ctx context.Context) Outcome {
 
 func (r *Runtime) dispatchLoop(ctx context.Context) {
 	defer r.looping.Store(false)
-	slots := make(chan struct{}, r.cfg.MaxSlots)
+	slots, localSlots := r.laneChannels()
+	r.dispatchLocalMedia(ctx, localSlots)
 	r.dispatch(ctx, slots)
 	ticker := time.NewTicker(r.cfg.DispatchInterval)
 	defer ticker.Stop()
@@ -240,49 +258,48 @@ func (r *Runtime) dispatchLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			r.dispatchLocalMedia(ctx, localSlots)
 			r.dispatch(ctx, slots)
 		}
 	}
 }
 
-func (r *Runtime) dispatch(ctx context.Context, slots chan struct{}) {
+const localMediaMaxSlots = 2
+
+func (r *Runtime) dispatchLane(
+	ctx context.Context,
+	slots chan struct{},
+	scope string,
+	limit int,
+	claim func(claimCtx context.Context, owner string) (*model.Task, error),
+	logStagePrefix string,
+) {
 	if r.closed.Load() || ctx.Err() != nil || r.worker == nil || r.worker.IsDraining() {
 		return
 	}
-	if r.policy == nil {
-		r.logf("task dispatch paused: stage=runtime_policy worker_id=%s error=%v", r.cfg.WorkerID, errors.New("调度策略未初始化"))
-		return
-	}
-	concurrency, err := r.policy.WorkerConcurrency(ctx)
-	if err != nil {
-		r.logf("task dispatch paused: stage=runtime_policy worker_id=%s error=%v", r.cfg.WorkerID, err)
-		return
-	}
-	concurrency = r.slotLimit(concurrency)
-	if concurrency < 1 {
-		return
-	}
-	for len(slots) < concurrency {
+	for len(slots) < limit {
 		if r.closed.Load() || ctx.Err() != nil || r.worker.IsDraining() {
 			return
 		}
 		if r.coordinator == nil {
-			r.logf("task dispatch paused: stage=global_slot worker_id=%s error=%v", r.cfg.WorkerID, errors.New("运行时协调器未初始化"))
+			if logStagePrefix != "" {
+				r.logf("task dispatch paused: stage=global_slot worker_id=%s error=%v", r.cfg.WorkerID, errors.New("运行时协调器未初始化"))
+			}
 			return
 		}
-		slot, acquired, err := r.coordinator.AcquireLease(ctx, r.cfg.SlotScope, concurrency, r.cfg.SlotTTL)
+		slot, acquired, err := r.coordinator.AcquireLease(ctx, scope, limit, r.cfg.SlotTTL)
 		if err != nil || !acquired {
-			if err != nil {
+			if err != nil && logStagePrefix != "" {
 				r.logf("task dispatch paused: stage=global_slot worker_id=%s error=%v", r.cfg.WorkerID, err)
 			}
 			return
 		}
 		claimCtx, cancelClaim := context.WithTimeout(ctx, r.cfg.ClaimTimeout)
-		task, err := r.claimNext(claimCtx, slot.Token())
+		task, err := claim(claimCtx, slot.Token())
 		cancelClaim()
 		if err != nil || task == nil {
 			slot.Release()
-			if err != nil {
+			if err != nil && logStagePrefix != "" {
 				r.logf("task dispatch paused: stage=claim worker_id=%s error=%v", r.cfg.WorkerID, err)
 			}
 			return
@@ -314,6 +331,52 @@ func (r *Runtime) dispatch(ctx context.Context, slots chan struct{}) {
 			return
 		}
 	}
+}
+
+func (r *Runtime) dispatchLocalMedia(ctx context.Context, localSlots chan struct{}) {
+	typedRepo, ok := r.repo.(TypedExcludingRepository)
+	if !ok {
+		return
+	}
+	localTypes := model.LocalMediaTaskTypes()
+	r.dispatchLane(ctx, localSlots, r.cfg.SlotScope+":local_media", localMediaMaxSlots, func(claimCtx context.Context, owner string) (*model.Task, error) {
+		var exclude []string
+		if r.cfg.SingleProcess {
+			exclude = r.activeTaskIDs()
+		}
+		return typedRepo.ClaimNextByTypesExcluding(claimCtx, owner, r.cfg.TaskLeaseTTL, localTypes, exclude)
+	}, "")
+}
+
+func (r *Runtime) dispatch(ctx context.Context, slots chan struct{}) {
+	if r.closed.Load() || ctx.Err() != nil || r.worker == nil || r.worker.IsDraining() {
+		return
+	}
+	if r.policy == nil {
+		r.logf("task dispatch paused: stage=runtime_policy worker_id=%s error=%v", r.cfg.WorkerID, errors.New("调度策略未初始化"))
+		return
+	}
+	concurrency, err := r.policy.WorkerConcurrency(ctx)
+	if err != nil {
+		r.logf("task dispatch paused: stage=runtime_policy worker_id=%s error=%v", r.cfg.WorkerID, err)
+		return
+	}
+	concurrency = r.slotLimit(concurrency)
+	if concurrency < 1 {
+		return
+	}
+	typedRepo, hasTyped := r.repo.(TypedExcludingRepository)
+	localTypes := model.LocalMediaTaskTypes()
+	r.dispatchLane(ctx, slots, r.cfg.SlotScope, concurrency, func(claimCtx context.Context, owner string) (*model.Task, error) {
+		if hasTyped {
+			var exclude []string
+			if r.cfg.SingleProcess {
+				exclude = r.activeTaskIDs()
+			}
+			return typedRepo.ClaimNextExcludingTypes(claimCtx, owner, r.cfg.TaskLeaseTTL, localTypes, exclude)
+		}
+		return r.claimNext(claimCtx, owner)
+	}, "main")
 }
 
 func (r *Runtime) reserveSlot(ctx context.Context, slots chan struct{}) bool {
