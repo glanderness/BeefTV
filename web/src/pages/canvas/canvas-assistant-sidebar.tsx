@@ -730,6 +730,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             nodeDropActive={props.nodeDropActive}
             stageCaptureActive={props.stageCaptureActive}
             onToggleStageCapture={!isPage && !readOnly ? props.onToggleStageCapture : undefined}
+            voiceAction={props.voiceAction}
             externalCaretRequest={composerCaretRequest}
             skillChips={skillChips}
             inputContent={<>
@@ -841,7 +842,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     canvasId={assistant.canvasId}
                     canvasTitle={props.canvasTitle}
                     pageHeaderActions={props.pageHeaderActions}
-                    voiceDirector={{ assistant, nodes: props.nodes, selectedNodeIds, readOnly, onLocateNodes, onFillDraft: (text) => setDraft((current) => current.trim() ? appendAssistantDraft(current, text) : text) }}
                     onRenameProject={props.onRenameProject}
                     sessions={assistant.sessions}
                     sessionId={assistant.sessionId}

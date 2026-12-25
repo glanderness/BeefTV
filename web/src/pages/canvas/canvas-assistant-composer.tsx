@@ -160,6 +160,7 @@ type Props = {
     studioNotice?: React.ReactNode;
     stageCaptureActive?: boolean;
     onToggleStageCapture?: () => void;
+    voiceAction?: React.ReactNode;
 };
 
 export function CanvasAssistantComposer({
@@ -232,6 +233,7 @@ export function CanvasAssistantComposer({
     studioNotice,
     stageCaptureActive = false,
     onToggleStageCapture,
+    voiceAction,
 }: Props) {
     const regionShortcutLabel = formatShortcutLabel(useShortcutCombo("assistant-region"));
     const isStudio = variant === "studio";
@@ -719,6 +721,7 @@ export function CanvasAssistantComposer({
                                     {runtimeControls("assistant")}
                                 </div>
                             ) : null}
+                            {voiceAction}
                             {streaming ? (
                                 <>
                                     <Button size="small" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>

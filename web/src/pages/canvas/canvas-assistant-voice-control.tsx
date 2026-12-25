@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Tooltip } from "antd";
-import { ChevronDown, ChevronUp, CornerDownLeft, Eye, Mic, MicOff, PhoneOff, Radio, Trash2 } from "lucide-react";
+import {
+    AudioLines,
+    CornerDownLeft,
+    Hand,
+    MessageSquareText,
+    Mic,
+    MicOff,
+    PhoneOff,
+    Trash2,
+    X,
+} from "lucide-react";
 
 import { fetchRealtimeVoiceStatus } from "@/services/api/realtime-voice";
 import {
@@ -13,9 +24,10 @@ import {
 import { emptyVoiceUsage, formatDurationClock } from "@/services/voice-director/usage";
 import { selectCanvasVoiceLog, useCanvasVoiceLogStore } from "@/stores/canvas/use-canvas-voice-log-store";
 import { useCanvasVoiceBridge, type VoiceBridgeSource } from "./use-canvas-voice-bridge";
+import "./canvas-voice-director-capsule.css";
 
 const PHASE_LABEL: Record<VoiceDirectorPhase, string> = {
-    idle: "语音导演",
+    idle: "实时语音导演",
     connecting: "连接中…",
     listening: "聆听中",
     thinking: "思考中…",
@@ -28,6 +40,12 @@ const ROLE_LABEL: Record<"user" | "assistant" | "system", string> = {
     user: "你",
     assistant: "导演",
     system: "动作",
+};
+
+const ORB_BAR_WEIGHTS = [0.55, 1, 0.8, 0.45] as const;
+const VIEWPORT_MARGIN = 16;
+const CAPSULE_TOOLTIP_STYLES = {
+    root: { zIndex: 1150, pointerEvents: "none" as const },
 };
 
 function isEditableShortcutTarget(target: EventTarget | null): boolean {
@@ -44,9 +62,22 @@ function formatClockTime(timestamp: number): string {
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function clampDragOffset(dx: number, dy: number, rect: DOMRect): { x: number; y: number } {
+    if (typeof window === "undefined") return { x: dx, y: dy };
+    const halfW = rect.width / 2;
+    const maxAbsX = Math.max(0, window.innerWidth / 2 - halfW - VIEWPORT_MARGIN);
+    const baseBottom = 76;
+    const maxUp = Math.max(0, window.innerHeight - baseBottom - rect.height - VIEWPORT_MARGIN);
+    const maxDown = Math.max(0, baseBottom - VIEWPORT_MARGIN);
+    return {
+        x: Math.round(Math.max(-maxAbsX, Math.min(maxAbsX, dx))),
+        y: Math.round(Math.max(-maxUp, Math.min(maxDown, dy))),
+    };
+}
+
 export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
-    headerButton: ReactNode;
-    statusStrip: ReactNode;
+    composerButton: ReactNode;
+    floatingCapsule: ReactNode;
 } {
     const [allowed, setAllowed] = useState(false);
     const [phase, setPhase] = useState<VoiceDirectorPhase>("idle");
@@ -60,17 +91,31 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
     const [lastLine, setLastLine] = useState("");
     const [errorText, setErrorText] = useState("");
     const [logOpen, setLogOpen] = useState(false);
+    const [seenCount, setSeenCount] = useState(0);
+    const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+    const [dragging, setDragging] = useState(false);
+
     const sessionRef = useRef<VoiceDirectorSession | null>(null);
     const startedAtRef = useRef<number | null>(null);
     const prevCanvasIdRef = useRef(source.canvasId);
     const pttHoldingRef = useRef(false);
     pttHoldingRef.current = pttHolding;
+    const capsuleRef = useRef<HTMLDivElement | null>(null);
+    const dragStateRef = useRef<{
+        pointerId: number;
+        startX: number;
+        startY: number;
+        originX: number;
+        originY: number;
+        baseRect: DOMRect;
+    } | null>(null);
 
     const entries = useCanvasVoiceLogStore((state) => selectCanvasVoiceLog(state, source.canvasId));
     const appendEntry = useCanvasVoiceLogStore((state) => state.appendEntry);
     const clearCanvasLog = useCanvasVoiceLogStore((state) => state.clearCanvasLog);
 
     const active = phase !== "idle" && phase !== "error";
+    const hasUnread = !logOpen && entries.length > seenCount;
 
     const bridge = useCanvasVoiceBridge(source, {
         active,
@@ -90,9 +135,35 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
     }, [source.canvasId]);
 
     useEffect(() => {
+        if (logOpen) setSeenCount(entries.length);
+    }, [entries.length, logOpen]);
+
+    useEffect(() => {
+        if (!active || !logOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setLogOpen(false);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [active, logOpen]);
+
+    useEffect(() => {
+        if (!active && !errorText) return;
+        const onResize = () => {
+            const el = capsuleRef.current;
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            setDragOffset((prev) => clampDragOffset(prev.x, prev.y, rect));
+        };
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+    }, [active, errorText]);
+
+    useEffect(() => {
         if (!active) {
             startedAtRef.current = null;
             setElapsedMs(0);
+            pttHoldingRef.current = false;
             setPttHolding(false);
             setLevel(0);
             return;
@@ -100,16 +171,9 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
         if (startedAtRef.current === null) startedAtRef.current = Date.now();
         const timer = setInterval(() => {
             if (startedAtRef.current !== null) setElapsedMs(Date.now() - startedAtRef.current);
-        }, 1_000);
+        }, 1000);
         return () => clearInterval(timer);
     }, [active]);
-
-    const clearSession = useCallback(() => {
-        sessionRef.current = null;
-        setMuted(false);
-        setPttHolding(false);
-        setLevel(0);
-    }, []);
 
     const stopSession = useCallback(() => {
         const s = sessionRef.current;
@@ -117,8 +181,13 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
         s?.stop();
         setPhase("idle");
         setMuted(false);
+        pttHoldingRef.current = false;
         setPttHolding(false);
         setLevel(0);
+        setLogOpen(false);
+        setDragOffset({ x: 0, y: 0 });
+        setDragging(false);
+        dragStateRef.current = null;
     }, []);
 
     useEffect(() => {
@@ -130,6 +199,8 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
             setVisualLabel("");
             setUsage(emptyVoiceUsage());
             setLogOpen(false);
+            setSeenCount(0);
+            setDragOffset({ x: 0, y: 0 });
         }
     }, [source.canvasId, stopSession]);
 
@@ -184,23 +255,41 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
         setLastLine("");
         setVisualLabel("");
         setUsage(emptyVoiceUsage());
+        setDragOffset({ x: 0, y: 0 });
+        setSeenCount(entries.length);
         const targetCanvasId = source.canvasId;
         const session = new VoiceDirectorSession({
             initialInputMode: inputMode,
-            onPhaseChange: setPhase,
+            onPhaseChange: (nextPhase) => {
+                setPhase(nextPhase);
+                if (nextPhase === "thinking" || nextPhase === "speaking" || nextPhase === "working") {
+                    setErrorText("");
+                }
+            },
             onLevel: setLevel,
             onUsage: setUsage,
             onVisualSeen: setVisualLabel,
             onTranscript: (role, text) => {
-                setLastLine(`${role === "user" ? "你" : "导演"}：${text}`);
+                setErrorText("");
+                setLastLine(text);
                 appendEntry(targetCanvasId, { role, text });
             },
             onToolAction: (tag: VoiceActionTag, detail: string) => {
                 appendEntry(targetCanvasId, { role: "system", text: detail, actionTag: tag });
             },
-            onError: (msg) => setErrorText(msg),
+            onError: (msg) => {
+                setErrorText(msg);
+            },
             onClose: () => {
-                if (sessionRef.current === session) clearSession();
+                if (sessionRef.current === session) {
+                    sessionRef.current = null;
+                    setPhase((prev) => (prev === "error" ? prev : "idle"));
+                    setMuted(false);
+                    pttHoldingRef.current = false;
+                    setPttHolding(false);
+                    setLevel(0);
+                    setLogOpen(false);
+                }
             },
             onDispatch: (instruction, targetNodeIds) => bridgeRef.current.dispatch(instruction, targetNodeIds),
             onSteer: (instruction) => bridgeRef.current.steer(instruction),
@@ -212,25 +301,33 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
         });
         sessionRef.current = session;
         void session.start().catch(() => {
-            if (sessionRef.current === session) clearSession();
+            if (sessionRef.current === session) {
+                sessionRef.current = null;
+            }
         });
-    }, [appendEntry, clearSession, inputMode, source.canvasId, stopSession]);
+    }, [appendEntry, entries.length, inputMode, source.canvasId, stopSession]);
 
-    const switchInputMode = useCallback((next: VoiceInputMode) => {
-        setInputMode(next);
+    const switchInputMode = useCallback((mode: VoiceInputMode) => {
+        setInputMode(mode);
+        pttHoldingRef.current = false;
         setPttHolding(false);
-        sessionRef.current?.setInputMode(next);
+        sessionRef.current?.setInputMode(mode);
     }, []);
 
     const toggleMute = useCallback(() => {
         setMuted((prev) => {
             const next = !prev;
+            if (next) {
+                pttHoldingRef.current = false;
+                setPttHolding(false);
+            }
             sessionRef.current?.setMuted(next);
             return next;
         });
     }, []);
 
     const handlePttDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+        event.stopPropagation();
         if (muted || !sessionRef.current?.beginPushToTalk()) return;
         event.currentTarget.setPointerCapture?.(event.pointerId);
         pttHoldingRef.current = true;
@@ -244,201 +341,286 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
         sessionRef.current?.endPushToTalk();
     }, []);
 
+    const handleCapsulePointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        if (event.button !== 0) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("button, a, input, textarea, select")) return;
+        const el = capsuleRef.current;
+        if (!el) return;
+        dragStateRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            originX: dragOffset.x,
+            originY: dragOffset.y,
+            baseRect: el.getBoundingClientRect(),
+        };
+        el.setPointerCapture?.(event.pointerId);
+        setDragging(true);
+    }, [dragOffset.x, dragOffset.y]);
+
+    const handleCapsulePointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        const drag = dragStateRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        const next = clampDragOffset(
+            drag.originX + (event.clientX - drag.startX),
+            drag.originY + (event.clientY - drag.startY),
+            drag.baseRect,
+        );
+        setDragOffset(next);
+    }, []);
+
+    const handleCapsulePointerEnd = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        const drag = dragStateRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        dragStateRef.current = null;
+        setDragging(false);
+    }, []);
+
+    const dismissError = useCallback(() => {
+        if (sessionRef.current) stopSession();
+        setErrorText("");
+        setPhase("idle");
+        setDragOffset({ x: 0, y: 0 });
+    }, [stopSession]);
+
     if (!allowed || !source.canvasId) {
-        return { headerButton: null, statusStrip: null };
+        return { composerButton: null, floatingCapsule: null };
     }
 
-    const headerButton = (
-        <Tooltip title={active ? `${PHASE_LABEL[phase]}（点击挂断）` : "实时语音导演（内测）"}>
+    const composerButton = (
+        <Tooltip title={active ? "结束实时语音导演" : "实时语音导演（内测）"} placement="top">
             <button
                 type="button"
-                className="canvas-assistant-icon-btn"
+                data-testid="voice-director-trigger"
+                className="canvas-assistant-voice-trigger"
                 aria-label={active ? "结束语音导演" : "开启语音导演"}
                 aria-pressed={active}
                 data-active={active ? "true" : undefined}
                 onClick={toggleSession}
             >
-                {active ? <Radio size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
+                <AudioLines size={16} aria-hidden="true" />
             </button>
         </Tooltip>
     );
 
-    const showStrip = active || Boolean(errorText) || entries.length > 0;
-    const bars = [0.45, 1, 0.65].map((weight, idx) => {
-        const pct = active && !muted ? Math.max(22, Math.min(100, Math.round(level * weight * 100))) : 22;
+    const showCapsule = active || Boolean(errorText);
+    const pulsing = phase === "connecting" || phase === "thinking" || phase === "working";
+    const statusHeadline = errorText
+        ? errorText
+        : lastLine
+            ? lastLine
+            : inputMode === "ptt"
+                ? (pttHolding ? "正在收音…" : "⌥Space 对话")
+                : PHASE_LABEL[phase];
+
+    const orbBars = ORB_BAR_WEIGHTS.map((weight, idx) => {
+        const heightPx = active && !muted
+            ? Math.max(4, Math.min(16, Math.round(4 + level * weight * 12)))
+            : 4;
         return (
             <span
                 key={idx}
-                className="w-0.5 rounded-full bg-[var(--ui-ink)] transition-[height] duration-75 motion-reduce:transition-none"
-                style={{ height: `${Math.round((pct / 100) * 12)}px` }}
+                className="voice-director-orb-bar"
+                style={pulsing ? undefined : { height: `${heightPx}px` }}
             />
         );
     });
 
-    const statusStrip = showStrip ? (
-        <div
-            data-testid="voice-director-strip"
-            className="flex flex-col border-b border-[var(--user-border)] bg-[var(--user-surface-muted)] text-[length:var(--fs-caption)] text-[var(--user-ink)]"
-        >
-            <div className="flex items-center gap-2 px-3 py-1.5">
-                <div className="flex min-w-0 flex-1 items-center gap-2" role="status" aria-live="polite">
-                    <span className="inline-flex h-3 items-end gap-0.5" aria-hidden="true">{bars}</span>
-                    <span className="shrink-0 font-medium text-[var(--user-ink)]">{PHASE_LABEL[phase]}</span>
-                    {active ? (
-                        <span className="shrink-0 font-mono text-[var(--user-ink-muted)] tabular-nums">
-                            {formatDurationClock(elapsedMs)}
-                        </span>
-                    ) : null}
-                </div>
-
-                {active ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                        <div className="flex items-center rounded-[var(--r-md)] border border-[var(--user-border)] bg-[var(--user-surface)] p-0.5">
-                            <button
-                                type="button"
-                                aria-pressed={inputMode === "vad"}
-                                data-active={inputMode === "vad" ? "true" : undefined}
-                                onClick={() => switchInputMode("vad")}
-                                className={inputMode === "vad"
-                                    ? "rounded-[var(--r-sm)] bg-[var(--ui-ink)] px-1.5 py-0.5 text-[length:var(--fs-caption)] font-medium text-[var(--ui-inverse)]"
-                                    : "rounded-[var(--r-sm)] px-1.5 py-0.5 text-[length:var(--fs-caption)] text-[var(--user-ink-muted)] hover:text-[var(--user-ink)]"}
-                            >
-                                自由通话
-                            </button>
-                            <button
-                                type="button"
-                                aria-pressed={inputMode === "ptt"}
-                                data-active={inputMode === "ptt" ? "true" : undefined}
-                                onClick={() => switchInputMode("ptt")}
-                                className={inputMode === "ptt"
-                                    ? "rounded-[var(--r-sm)] bg-[var(--ui-ink)] px-1.5 py-0.5 text-[length:var(--fs-caption)] font-medium text-[var(--ui-inverse)]"
-                                    : "rounded-[var(--r-sm)] px-1.5 py-0.5 text-[length:var(--fs-caption)] text-[var(--user-ink-muted)] hover:text-[var(--user-ink)]"}
-                            >
-                                按住说话
-                            </button>
-                        </div>
-                        <button
-                            type="button"
-                            className="rounded-[var(--r-md)] p-1 text-[var(--user-ink-muted)] hover:bg-[var(--user-surface-hover)] hover:text-[var(--user-ink)]"
-                            aria-label={muted ? "取消静音" : "静音"}
-                            aria-pressed={muted}
-                            onClick={toggleMute}
-                        >
-                            {muted ? <MicOff size={13} aria-hidden="true" /> : <Mic size={13} aria-hidden="true" />}
-                        </button>
-                        <button
-                            type="button"
-                            className="rounded-[var(--r-md)] p-1 text-[var(--user-ink-muted)] hover:bg-[var(--user-surface-hover)] hover:text-[var(--user-ink)]"
-                            aria-label="挂断语音导演"
-                            onClick={stopSession}
-                        >
-                            <PhoneOff size={13} aria-hidden="true" />
-                        </button>
-                    </div>
-                ) : null}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 px-3 pb-1.5">
-                {visualLabel ? (
-                    <span
-                        title={`当前视觉上下文：${visualLabel}`}
-                        className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-[var(--r-sm)] border border-[var(--user-border)] bg-[var(--user-surface)] px-1.5 py-0.5 text-[length:var(--fs-caption)] text-[var(--user-ink-muted)]"
+    const capsuleNode = showCapsule ? (
+        <div className="app-user-overlays voice-director-capsule-layer" data-canvas-no-zoom>
+            <div
+                className="voice-director-capsule-anchor"
+                style={{ transform: `translate(calc(-50% + ${dragOffset.x}px), ${dragOffset.y}px)` }}
+            >
+                {active && logOpen ? (
+                    <div
+                        className="voice-director-popover"
+                        role="dialog"
+                        aria-label="语音记录"
                     >
-                        <Eye size={12} aria-hidden="true" className="shrink-0" />
-                        <span className="truncate">已看：{visualLabel}</span>
-                    </span>
-                ) : null}
-
-                {active && inputMode === "ptt" ? (
-                    <button
-                        type="button"
-                        data-testid="voice-director-ptt-btn"
-                        aria-pressed={pttHolding}
-                        data-active={pttHolding ? "true" : undefined}
-                        disabled={muted}
-                        onPointerDown={handlePttDown}
-                        onPointerUp={handlePttUp}
-                        onPointerCancel={handlePttUp}
-                        onLostPointerCapture={handlePttUp}
-                        className={pttHolding
-                            ? "shrink-0 select-none rounded-[var(--r-md)] bg-[var(--ui-ink)] px-2.5 py-0.5 text-[length:var(--fs-caption)] font-medium text-[var(--ui-inverse)]"
-                            : "shrink-0 select-none rounded-[var(--r-md)] border border-[var(--user-border)] bg-[var(--user-surface)] px-2.5 py-0.5 text-[length:var(--fs-caption)] font-medium text-[var(--user-ink)] hover:bg-[var(--user-surface-hover)] disabled:opacity-50"}
-                    >
-                        {pttHolding ? "松开发送" : "按住说话 (⌥Space)"}
-                    </button>
-                ) : null}
-
-                <span
-                    className={errorText
-                        ? "min-w-0 flex-1 break-words text-[var(--destructive)]"
-                        : "min-w-0 flex-1 truncate text-[var(--user-ink-muted)]"}
-                    title={!errorText ? lastLine : undefined}
-                >
-                    {errorText || lastLine || (inputMode === "ptt" ? (pttHolding ? "正在收音…" : "") : "开口即派活，可随时插话")}
-                </span>
-
-                {entries.length > 0 || usage.turns > 0 ? (
-                    <button
-                        type="button"
-                        aria-expanded={logOpen}
-                        onClick={() => setLogOpen((open) => !open)}
-                        className="inline-flex shrink-0 items-center gap-0.5 rounded-[var(--r-sm)] px-1.5 py-0.5 text-[length:var(--fs-caption)] text-[var(--user-ink-muted)] hover:bg-[var(--user-surface-hover)] hover:text-[var(--user-ink)]"
-                    >
-                        <span className="tabular-nums">记录 ({entries.length})</span>
-                        {logOpen ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-                    </button>
-                ) : null}
-            </div>
-
-            {logOpen ? (
-                <div
-                    data-testid="voice-director-log-panel"
-                    className="flex max-h-52 flex-col gap-1.5 overflow-y-auto border-t border-[var(--user-border)] bg-[var(--user-surface)] px-3 py-2"
-                >
-                    <div className="flex items-center justify-between gap-2 text-[length:var(--fs-caption)] text-[var(--user-ink-muted)]">
-                        <span className="min-w-0 truncate tabular-nums">
-                            {usage.turns > 0
-                                ? `${usage.turns} 轮 · 输入 ${usage.textInputTokens + usage.audioInputTokens + usage.videoInputTokens}（音 ${usage.audioInputTokens} / 图 ${usage.videoInputTokens}）· 输出 ${usage.textOutputTokens + usage.audioOutputTokens} tokens`
-                                : "暂未产生对话统计"}
-                        </span>
-                        {entries.length > 0 ? (
-                            <button
-                                type="button"
-                                className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-sm)] px-1.5 py-0.5 hover:bg-[var(--user-surface-hover)] hover:text-[var(--user-ink)]"
-                                onClick={() => clearCanvasLog(source.canvasId)}
-                            >
-                                <Trash2 size={12} aria-hidden="true" />
-                                清空
-                            </button>
-                        ) : null}
-                    </div>
-                    {entries.map((entry) => (
-                        <div key={entry.id} className="flex items-start gap-2 text-[length:var(--fs-caption)] leading-5">
-                            <span className="shrink-0 font-mono text-[var(--user-ink-soft)] tabular-nums">{formatClockTime(entry.timestamp)}</span>
-                            <span className="shrink-0 font-medium text-[var(--user-ink)]">{ROLE_LABEL[entry.role]}</span>
-                            {entry.actionTag ? (
-                                <span className="shrink-0 rounded-[var(--r-sm)] border border-[var(--user-border)] bg-[var(--user-surface-muted)] px-1 text-[var(--user-ink-muted)]">
-                                    {entry.actionTag}
-                                </span>
-                            ) : null}
-                            <span className="min-w-0 flex-1 break-words text-[var(--user-ink-muted)]">{entry.text}</span>
-                            {source.onFillDraft && entry.role !== "assistant" ? (
+                        <div className="voice-director-popover-head">
+                            <span>语音记录（{entries.length}）</span>
+                            {entries.length > 0 ? (
                                 <button
                                     type="button"
-                                    title="填入输入框"
-                                    aria-label="填入输入框"
-                                    onClick={() => source.onFillDraft?.(entry.text)}
-                                    className="shrink-0 rounded-[var(--r-sm)] p-0.5 text-[var(--user-ink-soft)] hover:bg-[var(--user-surface-hover)] hover:text-[var(--user-ink)]"
+                                    className="voice-director-popover-clear"
+                                    onClick={() => clearCanvasLog(source.canvasId)}
                                 >
-                                    <CornerDownLeft size={12} aria-hidden="true" />
+                                    <Trash2 size={12} aria-hidden="true" />
+                                    清空
                                 </button>
                             ) : null}
                         </div>
-                    ))}
+                        <div className="voice-director-popover-list thin-scrollbar">
+                            {entries.length === 0 ? (
+                                <span className="voice-director-meta">开口说话后，字幕与画布动作会出现在这里。</span>
+                            ) : (
+                                entries.map((entry) => (
+                                    <div key={entry.id} className="voice-director-popover-row">
+                                        <span className="voice-director-popover-time">{formatClockTime(entry.timestamp)}</span>
+                                        <span className="voice-director-popover-role">{ROLE_LABEL[entry.role]}</span>
+                                        {entry.actionTag ? (
+                                            <span className="voice-director-popover-tag">{entry.actionTag}</span>
+                                        ) : null}
+                                        <span className="voice-director-popover-text">{entry.text}</span>
+                                        {entry.role !== "assistant" && source.onFillDraft ? (
+                                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title="填入输入框">
+                                                <button
+                                                    type="button"
+                                                    className="voice-director-popover-fill"
+                                                    aria-label="填入输入框"
+                                                    onClick={() => source.onFillDraft?.(entry.text)}
+                                                >
+                                                    <CornerDownLeft size={12} aria-hidden="true" />
+                                                </button>
+                                            </Tooltip>
+                                        ) : null}
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                        {usage.turns > 0 ? (
+                            <div className="voice-director-popover-foot">
+                                {usage.turns} 轮 · 输入 {usage.textInputTokens + usage.audioInputTokens + usage.videoInputTokens}（音 {usage.audioInputTokens} / 图 {usage.videoInputTokens}）· 输出 {usage.textOutputTokens + usage.audioOutputTokens} tokens
+                            </div>
+                        ) : null}
+                    </div>
+                ) : null}
+
+                <div
+                    ref={capsuleRef}
+                    data-testid="voice-director-capsule"
+                    data-state={errorText ? "error" : phase}
+                    data-dragging={dragging ? "true" : undefined}
+                    className="voice-director-capsule"
+                    onPointerDown={handleCapsulePointerDown}
+                    onPointerMove={handleCapsulePointerMove}
+                    onPointerUp={handleCapsulePointerEnd}
+                    onPointerCancel={handleCapsulePointerEnd}
+                    onLostPointerCapture={handleCapsulePointerEnd}
+                >
+                    <span
+                        className="voice-director-orb"
+                        data-state={errorText ? "error" : phase}
+                        data-pulse={active && !muted && pulsing ? "true" : undefined}
+                        aria-hidden="true"
+                    >
+                        {orbBars}
+                    </span>
+
+                    <div className="voice-director-copy" role="status" aria-live="polite">
+                        <span
+                            className="voice-director-caption"
+                            data-tone={errorText ? "error" : undefined}
+                            title={statusHeadline}
+                        >
+                            {statusHeadline}
+                        </span>
+                        {active ? (
+                            <span className="voice-director-meta">{formatDurationClock(elapsedMs)}</span>
+                        ) : null}
+                        {active && visualLabel && !lastLine ? (
+                            <span className="voice-director-seen" title={`已同步画面：${visualLabel}`}>
+                                · {visualLabel}
+                            </span>
+                        ) : null}
+                    </div>
+
+                    {active && inputMode === "ptt" ? (
+                        <button
+                            type="button"
+                            data-testid="voice-director-ptt-btn"
+                            aria-pressed={pttHolding}
+                            data-active={pttHolding ? "true" : undefined}
+                            disabled={muted}
+                            onPointerDown={handlePttDown}
+                            onPointerUp={handlePttUp}
+                            onPointerCancel={handlePttUp}
+                            onLostPointerCapture={handlePttUp}
+                            className="voice-director-ptt-pill"
+                        >
+                            {pttHolding ? "松开发送" : "按住说话"}
+                        </button>
+                    ) : null}
+
+                    {active ? (
+                        <div className="voice-director-controls">
+                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title={muted ? "取消静音" : "静音"}>
+                                <button
+                                    type="button"
+                                    className="voice-director-icon-btn"
+                                    data-tone={muted ? "danger" : undefined}
+                                    aria-label={muted ? "取消静音" : "静音"}
+                                    aria-pressed={muted}
+                                    onClick={toggleMute}
+                                >
+                                    {muted ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
+                                </button>
+                            </Tooltip>
+                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title={inputMode === "vad" ? "切换按住说话（⌥Space）" : "切换自由通话"}>
+                                <button
+                                    type="button"
+                                    className="voice-director-icon-btn"
+                                    data-active={inputMode === "ptt" ? "true" : undefined}
+                                    aria-label={inputMode === "vad" ? "切换到按住说话" : "切换到自由通话"}
+                                    aria-pressed={inputMode === "ptt"}
+                                    onClick={() => switchInputMode(inputMode === "vad" ? "ptt" : "vad")}
+                                >
+                                    {inputMode === "ptt" ? <Hand size={14} aria-hidden="true" /> : <AudioLines size={14} aria-hidden="true" />}
+                                </button>
+                            </Tooltip>
+                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title={logOpen ? "收起语音记录" : "语音记录"}>
+                                <button
+                                    type="button"
+                                    className="voice-director-icon-btn"
+                                    data-active={logOpen ? "true" : undefined}
+                                    aria-label="语音记录"
+                                    aria-expanded={logOpen}
+                                    onClick={() => setLogOpen((open) => !open)}
+                                >
+                                    <MessageSquareText size={14} aria-hidden="true" />
+                                    {hasUnread ? <span className="voice-director-unread-dot" aria-hidden="true" /> : null}
+                                </button>
+                            </Tooltip>
+                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title="挂断语音导演">
+                                <button
+                                    type="button"
+                                    className="voice-director-hangup-btn"
+                                    aria-label="挂断语音导演"
+                                    onClick={stopSession}
+                                >
+                                    <PhoneOff size={14} aria-hidden="true" />
+                                </button>
+                            </Tooltip>
+                        </div>
+                    ) : (
+                        <div className="voice-director-controls">
+                            <button
+                                type="button"
+                                className="voice-director-retry-btn"
+                                onClick={toggleSession}
+                            >
+                                重试
+                            </button>
+                            <button
+                                type="button"
+                                className="voice-director-icon-btn"
+                                aria-label="关闭提示"
+                                onClick={dismissError}
+                            >
+                                <X size={14} aria-hidden="true" />
+                            </button>
+                        </div>
+                    )}
                 </div>
-            ) : null}
+            </div>
         </div>
     ) : null;
 
-    return { headerButton, statusStrip };
+    const floatingCapsule = capsuleNode && typeof document !== "undefined"
+        ? createPortal(capsuleNode, document.body)
+        : null;
+
+    return { composerButton, floatingCapsule };
 }

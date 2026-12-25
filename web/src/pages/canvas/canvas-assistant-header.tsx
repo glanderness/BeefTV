@@ -4,19 +4,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import type { AssistantSessionSummary } from "@/services/api/agent-assistant";
-import { useCanvasAssistantVoiceDirector } from "./canvas-assistant-voice-control";
-import type { VoiceBridgeSource } from "./use-canvas-voice-bridge";
-
-export type VoiceDirectorHeaderProps = Omit<VoiceBridgeSource, "canvasId" | "canvasTitle">;
-
-const EMPTY_HANDLED_PROPOSALS = new Set<string>();
 
 type Props = {
     isPage: boolean;
     canvasId: string;
     canvasTitle: string;
     pageHeaderActions?: ReactNode;
-    voiceDirector?: VoiceDirectorHeaderProps;
     onRenameProject?: (title: string) => Promise<void>;
     sessions: readonly AssistantSessionSummary[];
     sessionId: string | null;
@@ -61,7 +54,6 @@ export function CanvasAssistantHeader({
     canvasId,
     canvasTitle,
     pageHeaderActions,
-    voiceDirector,
     onRenameProject,
     sessions,
     sessionId,
@@ -75,33 +67,6 @@ export function CanvasAssistantHeader({
     onCloseSidebar,
 }: Props) {
     const navigate = useNavigate();
-    const voice = useCanvasAssistantVoiceDirector(
-        voiceDirector
-            ? { ...voiceDirector, canvasId, canvasTitle }
-            : {
-                  canvasId: "",
-                  canvasTitle,
-                  assistant: {
-                      canvasId: "",
-                      status: null,
-                      historyLoaded: false,
-                      historyError: null,
-                      streaming: false,
-                      sessionBusy: false,
-                      compacting: false,
-                      awaitingReceipt: false,
-                      canSupplement: false,
-                      supplementBusy: false,
-                      lifecycleNotice: null,
-                      plan: null,
-                      pendingApprovals: [],
-                      handledProposals: EMPTY_HANDLED_PROPOSALS,
-                      turns: [],
-                      send: async () => {},
-                      stop: async () => {},
-                  },
-              },
-    );
     const sessionItems: MenuProps["items"] = sessions.length
         ? sessions.map((item) => {
               const displayTitle = item.title || "还没有内容的对话";
@@ -156,7 +121,6 @@ export function CanvasAssistantHeader({
                         <h2><span className="canvas-assistant-brand">BeefTV Agent</span></h2>
                     </div>
                     <div className="canvas-assistant-header-group">
-                        {voice.headerButton}
                         <Dropdown
                             open={sessionsMenuOpen}
                             onOpenChange={onSessionsMenuOpenChange}
@@ -177,7 +141,6 @@ export function CanvasAssistantHeader({
                         <CanvasGlobalRightToggle expanded onToggle={onCloseSidebar} />
                     </div>
                 </header>
-                {voice.statusStrip}
             </>
         );
     }
@@ -193,7 +156,6 @@ export function CanvasAssistantHeader({
                 </div>
                 {canvasId ? (
                     <div className="canvas-assistant-header-group">
-                        {voice.headerButton}
                         <Tooltip title="项目创作设定集（角色、画风与禁忌，助手与外部工具共用）">
                             <button
                                 type="button"
@@ -228,7 +190,6 @@ export function CanvasAssistantHeader({
                     </div>
                 ) : null}
             </header>
-            {voice.statusStrip}
         </>
     );
 }

@@ -54,4 +54,5 @@ export type CanvasAssistantSidebarProps = {
     onSetBatchPrimary?: (child: CanvasNodeData) => void;
     stageCaptureActive?: boolean;
     onToggleStageCapture?: () => void;
+    voiceAction?: ReactNode;
 };
