@@ -12,7 +12,7 @@ const drawer = { className: "app-product-overlays" };
 export function SettingsTheme({ children }: { children: ReactNode }) {
     return (
         <ConfigProvider theme={settingsTheme} button={{ autoInsertSpace: false }} modal={modal} drawer={drawer}>
-            <App component="div" className="contents">{children}</App>
+            <App component="div" style={{ display: "contents" }}>{children}</App>
         </ConfigProvider>
     );
 }

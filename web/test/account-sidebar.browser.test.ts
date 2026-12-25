@@ -1353,7 +1353,7 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
             ["BeefTV 官网", "https://beeftv.cn/"],
             ["GitHub 仓库", "https://github.com/glanderness/BeefTV"],
             ["官方 X 账号", "https://x.com/beefnoode"],
-            ["官方B站账号", "https://space.bilibili.com/157284102?spm_id_from=333.40164.0.0"],
+            ["官方 B 站账号", "https://space.bilibili.com/157284102?spm_id_from=333.40164.0.0"],
         ] as const) {
             const link = menu.getByRole("menuitem", { name });
             expect(await link.getAttribute("href")).toBe(href);

@@ -501,7 +501,7 @@ export function CanvasTimelineTrackArea({
                     const hidden = track.visible === false;
                     const muted = Boolean(track.muted);
                     const canMute = track.kind === "video" || track.kind === "audio";
-                    const canToggleVisibility = track.kind !== "audio";
+                    const canToggleVisibility = track.kind !== "audio" || hidden;
                     const isSubTrack = track.kind === "subtitle";
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>

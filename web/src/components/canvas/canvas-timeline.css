@@ -35,7 +35,7 @@
 }
 .timeline-header-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .timeline-icon { width: 30px; flex: none; }
-.timeline-agent { justify-self: end; margin-right: 36px; padding: 0 9px; }
+.timeline-agent { justify-self: end; padding: 0 9px; }
 .timeline-icon:enabled:hover, .timeline-agent:enabled:hover,
 .timeline-index button:hover, .timeline-track-labels button:hover {
     color: var(--editor-text);
@@ -45,7 +45,6 @@
 @media (prefers-reduced-motion: no-preference) {
     .timeline-play span { transition: opacity .18s ease; }
 }
-.canvas-timeline-dialog .ant-modal-close { top: 19px; right: 16px; }
 .canvas-timeline-dialog .canvas-timeline-toolbar {
     grid-area: tools;
     min-width: 0;
@@ -466,6 +465,5 @@
     .canvas-timeline-dialog .media-editor-footer > span:has(+ [data-timeline-inline-feedback]) { display: none; }
     .canvas-timeline-dialog .timeline-inspector { padding: 6px 8px; }
     .canvas-timeline-dialog .timeline-editor-scroll .canvas-timeline-preview { --tl-height: clamp(116px, 21dvh, 155px); }
-    .timeline-agent { padding: 0 5px; margin-right: 42px; }
-    .canvas-timeline-dialog .ant-modal-close { right: 8px; }
+    .timeline-agent { padding: 0 5px; }
 }

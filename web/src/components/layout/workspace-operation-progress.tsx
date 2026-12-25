@@ -33,17 +33,9 @@ export function WorkspaceOperationProgress() {
     }, [active]);
     useEffect(() => {
         if (!operations.length || active > 0 || hasError) return;
-        const collapseTimer = setTimeout(() => setCollapsed(true), 2000);
-        const clearTimer = setTimeout(() => {
-            for (const item of operations) {
-                if (item.phase === "done") remove(item.id);
-            }
-        }, 3500);
-        return () => {
-            clearTimeout(collapseTimer);
-            clearTimeout(clearTimer);
-        };
-    }, [operations, active, hasError, remove]);
+        const timer = setTimeout(() => setCollapsed(true), 2000);
+        return () => clearTimeout(timer);
+    }, [operations.length, active, hasError]);
     useEffect(() => {
         if (!active) return;
         const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -61,8 +53,8 @@ export function WorkspaceOperationProgress() {
                 <span>文件处理{active ? " · " + active + " 项进行中" : " · 已结束"}</span>{collapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
             {active === 0 ? (
-                <button className="workspace-operation-dismiss-all" type="button" aria-label="关闭全部进度" title="关闭全部进度" onClick={clearFinished}>
-                    <X size={14} />
+                <button className="workspace-operation-dismiss-all" type="button" aria-label="关闭全部进度" onClick={clearFinished}>
+                    关闭全部
                 </button>
             ) : null}
         </div>
