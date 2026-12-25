@@ -284,7 +284,7 @@ export function systemProxyChannelId(baseUrl: string) {
     return "";
 }
 
-export const BEEFTV_OFFICIAL_HOSTS = ["beeftv.cn", "beeftv.app"] as const;
+export const BEEFTV_OFFICIAL_HOSTS = ["beeftv.cn", "biz.beeftv.cn", "beeftv.app"] as const;
 const MANAGED_GATEWAY_DOMAINS = BEEFTV_OFFICIAL_HOSTS;
 
 export function isManagedGatewayEndpoint(baseUrl?: string): boolean {

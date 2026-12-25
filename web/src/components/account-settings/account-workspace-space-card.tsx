@@ -4,6 +4,7 @@ import { AlertTriangle, Check, ChevronDown, UserRound, Users } from "lucide-reac
 import {
     findActiveBeefTVTeam,
     hasBeefTVTeamSpaces,
+    isBeefTVCreditsMode,
     teamSpaceInvalidReasonLabel,
     type BeefTVConnectionSummary,
     type BeefTVTeamSpaceSummary,
@@ -57,14 +58,40 @@ export function workspaceBalance(connection: BeefTVConnectionSummary | null) {
 }
 
 function personalBalance(connection: BeefTVConnectionSummary | null) {
+    if (isBeefTVCreditsMode(connection)) {
+        const hasCredits = typeof connection?.creditsBalance === "number" && Number.isFinite(connection.creditsBalance);
+        const value = hasCredits
+            ? `${Math.max(0, Math.round(connection!.creditsBalance!)).toLocaleString("zh-CN")} 积分`
+            : connection?.balance === "zero" ? "0 积分" : "";
+        return { label: "可用积分", value: value || "—", amount: Boolean(value), unit: "credits" as const };
+    }
     const raw = connection?.balanceCny;
     const value = raw && /^-?\d+(?:\.\d{2})?$/.test(raw) && Number.isFinite(Number(raw))
         ? Number(raw).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : connection?.balance === "zero" ? "0.00" : "";
-    return { label: "可用余额", value: value || "—", amount: Boolean(value) };
+    return { label: "可用余额", value: value || "—", amount: Boolean(value), unit: "cny" as const };
 }
 
-export function formatPersonalBalanceMeta(balanceCny?: string): string {
+export function formatBizExpiryDate(unixSec?: number): string {
+    if (!unixSec || !Number.isFinite(unixSec) || unixSec <= 0) return "";
+    const date = new Date(unixSec * 1000);
+    if (Number.isNaN(date.getTime())) return "";
+    const parts = new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    return y && m && d ? `${y}-${m}-${d}` : "";
+}
+
+export function formatPersonalBalanceMeta(balanceCny?: string, connection?: BeefTVConnectionSummary | null): string {
+    if (isBeefTVCreditsMode(connection) && typeof connection?.creditsBalance === "number" && Number.isFinite(connection.creditsBalance)) {
+        return `个人积分 ${Math.max(0, Math.round(connection.creditsBalance)).toLocaleString("zh-CN")}`;
+    }
     if (balanceCny && /^-?\d+(?:\.\d{2})?$/.test(balanceCny)) {
         return `个人余额 ¥${balanceCny}`;
     }
@@ -84,8 +111,8 @@ export function accountSpaceOptions(connection: BeefTVConnectionSummary | null) 
         {
             value: "",
             label: "个人空间",
-            title: formatPersonalBalanceMeta(connection?.balanceCny),
-            detail: personal.amount ? "¥" + personal.value : "",
+            title: formatPersonalBalanceMeta(connection?.balanceCny, connection),
+            detail: personal.amount ? (personal.unit === "credits" ? personal.value : "¥" + personal.value) : "",
             icon: UserRound,
             disabled: false,
         },

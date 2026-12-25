@@ -27,6 +27,7 @@ type Service struct {
 	concurrencyCache       *BoundedReadCache[string, RuntimeTaskPolicy]
 	localMode              bool
 	webMode                atomic.Bool
+	customChannelsBlocked  atomic.Bool
 	localWorkerConcurrency atomic.Pointer[func() int]
 }
 
@@ -39,6 +40,22 @@ func (s *Service) SetWebMode(enabled bool) {
 
 func (s *Service) isWebMode() bool {
 	return s != nil && s.webMode.Load()
+}
+
+// SetCustomChannelsBlocked disables custom third-party BYOK channels (e.g., Enterprise/Biz edition).
+func (s *Service) SetCustomChannelsBlocked(blocked bool) {
+	if s != nil {
+		s.customChannelsBlocked.Store(blocked)
+	}
+}
+
+func (s *Service) isCustomChannelsBlocked() bool {
+	return s != nil && s.customChannelsBlocked.Load()
+}
+
+// IsManagedOnly reports whether this runtime only permits managed BeefTV channels.
+func (s *Service) IsManagedOnly() bool {
+	return s.isWebMode() || s.isCustomChannelsBlocked()
 }
 
 // SetLocalWorkerConcurrencyProvider wires a dynamic workspace preference reader

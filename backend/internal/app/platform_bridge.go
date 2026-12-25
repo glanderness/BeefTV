@@ -49,6 +49,7 @@ func (s *Service) platformDomain() *platform.Service {
 		}
 	})
 	s.platform.SetWebMode(s.beefTV != nil && s.beefTV.IsWebMode())
+	s.platform.SetCustomChannelsBlocked(!s.beefTV.AllowCustomChannels())
 	return s.platform
 }
 func (s *Service) SetLocalWorkerConcurrencyProvider(fn func() int) {

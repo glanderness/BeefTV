@@ -156,6 +156,18 @@ func normalizeConnectionTeams(entries []connectionTeamEntry, quotaPerUnit int64)
 	return out
 }
 
+type bizWalletFields struct {
+	Edition             string `json:"edition,omitempty"`
+	BillingUnit         string `json:"billing_unit,omitempty"`
+	CreditsPerCNY       int    `json:"credits_per_cny,omitempty"`
+	CreditsBalance      *int64 `json:"credits_balance,omitempty"`
+	NextExpiringCredits *int64 `json:"next_expiring_credits,omitempty"`
+	NextExpiringAt      int64  `json:"next_expiring_at,omitempty"`
+	ExpiringSoon        bool   `json:"expiring_soon,omitempty"`
+	CreditsExpiryPolicy string `json:"credits_expiry_policy,omitempty"`
+	AllowCustomChannels *bool  `json:"allow_custom_channels,omitempty"`
+}
+
 type tokenSuccess struct {
 	APIKey       string                `json:"api_key"`
 	BaseURL      string                `json:"base_url"`
@@ -168,6 +180,7 @@ type tokenSuccess struct {
 	Quota        *int64                `json:"quota"`
 	QuotaPerUnit int64                 `json:"quota_per_unit"`
 	Teams        []connectionTeamEntry `json:"teams,omitempty"`
+	bizWalletFields
 }
 
 type completeRequest struct {
@@ -191,6 +204,7 @@ type connectionView struct {
 	QuotaPerUnit int64                 `json:"quota_per_unit"`
 	CatalogETag  string                `json:"catalog_etag,omitempty"`
 	Teams        []connectionTeamEntry `json:"teams,omitempty"`
+	bizWalletFields
 }
 
 type catalogFetchResult struct {

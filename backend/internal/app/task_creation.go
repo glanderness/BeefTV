@@ -14,7 +14,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 }
 
 func (s *Service) requireCustomChannelsForTaskInput(input map[string]any) error {
-	return modelcatalog.RequireTaskCustomChannels(s != nil && s.beefTV != nil && s.beefTV.IsWebMode(), input, FeatureCustomChannels, s.RequireFeature)
+	return modelcatalog.RequireTaskCustomChannels(s != nil && s.platformDomain().IsManagedOnly(), input, FeatureCustomChannels, s.RequireFeature)
 }
 
 func (s *Service) taskSelectLookup() modelcatalog.TaskSelectLookup {

@@ -253,6 +253,40 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 		}
 		ok(c, summary)
 	})
+	r.POST("/beeftv/connection/partner-login", func(c *gin.Context) {
+		if !isLoopbackRequest(c.Request) {
+			failService(c, kernel.Forbidden("合作方票据登录仅允许本机请求"))
+			return
+		}
+		if _, err := workspaceForLocalRequest(c, connections); err != nil {
+			fail(c, http.StatusUnauthorized, err)
+			return
+		}
+		if IsWebModeRequest(c) {
+			failService(c, kernel.Forbidden("网页版不支持合作方票据登录"))
+			return
+		}
+		if !enforceRateLimit(c, "beeftv-partner-login", 20, time.Minute) {
+			return
+		}
+		connection, err := requestBeefTV(c, connections)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+		var req beeftv.PartnerTicketInput
+		if err := c.ShouldBindJSON(&req); err != nil {
+			failService(c, kernel.BadAuthRequest("合作方登录参数格式无效"))
+			return
+		}
+		summary, err := connection.PartnerLogin(c.Request.Context(), req)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, summary)
+	})
 	r.POST("/beeftv/connection/cancel", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)

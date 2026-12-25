@@ -477,9 +477,10 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 	channelID := strings.TrimSpace(stringAnyValue(config["channelId"]))
 	credentialRef := strings.TrimSpace(stringAnyValue(config["credentialRef"]))
 	baseURL := strings.TrimSpace(stringAnyValue(config["baseUrl"]))
-	explicitManaged := credentialRef == beeftv.CredentialRef || channelID == beeftv.ChannelID
+	explicitManaged := strings.EqualFold(credentialRef, beeftv.CredentialRef) || channelID == beeftv.ChannelID
 	webMode := beef != nil && beef.IsWebMode()
-	if webMode {
+	bizManagedOnly := !webMode && (beeftv.IsBizEditionEnv() || (beef != nil && !beef.AllowCustomChannels()))
+	if webMode || bizManagedOnly {
 		if strings.TrimSpace(stringAnyValue(config["apiKey"])) != "" ||
 			strings.TrimSpace(stringAnyValue(config["secretKey"])) != "" ||
 			strings.TrimSpace(stringAnyValue(config["accessKey"])) != "" ||
@@ -488,6 +489,9 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 			hasNonEmptyConfigValue(config["customHeaders"]) ||
 			(channelID != "" && channelID != beeftv.ChannelID) ||
 			!isManagedWebCredentialRef(credentialRef) {
+			if bizManagedOnly {
+				return nil, &kernel.AppError{Status: kernel.CodeForbidden, Code: kernel.CodeForbidden, Reason: kernel.ErrorReason("biz_edition_disabled"), Message: "企业版仅支持使用 BeefTV 官方算力，不支持自带密钥或自定义渠道"}
+			}
 			return nil, webModeDisabledAppError("网页版仅支持使用 BeefTV 官方算力，不支持自带密钥或自定义渠道")
 		}
 	} else if !explicitManaged && !beeftv.IsManagedChannel(channelID, credentialRef, baseURL) {
@@ -533,6 +537,13 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 		if baseURL != "" && !isAllowedWebBaseURL(baseURL, cred.BaseURL) {
 			return nil, webModeDisabledAppError("网页版仅支持使用 BeefTV 官方算力，不支持自定义服务地址")
 		}
+	} else if bizManagedOnly {
+		if strings.TrimSpace(cred.APIKey) == "" {
+			return nil, BadAuthRequest("BeefTV 企业版尚未连接，请先登录")
+		}
+		if baseURL != "" && !isAllowedWebBaseURL(baseURL, cred.BaseURL) {
+			return nil, &kernel.AppError{Status: kernel.CodeForbidden, Code: kernel.CodeForbidden, Reason: kernel.ErrorReason("biz_edition_disabled"), Message: "企业版仅支持使用 BeefTV 官方算力，不支持自定义服务地址"}
+		}
 	} else if cred.APIKey == "" || (!explicitManaged && incomingKey != "" && incomingKey != cred.APIKey) {
 		return input, nil
 	}
@@ -540,7 +551,7 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 	for key, value := range config {
 		switch key {
 		case "apiKey", "secretKey", "accessKey", "accessKeySecret", "headers", "customHeaders", "credentialRef", "managedAccountId", "managedAccountEmail", "managedTokenId", "managedTeamId":
-			if !webMode && (key == "secretKey" || key == "accessKey" || key == "accessKeySecret" || key == "headers" || key == "customHeaders") {
+			if !webMode && !bizManagedOnly && (key == "secretKey" || key == "accessKey" || key == "accessKeySecret" || key == "headers" || key == "customHeaders") {
 				next[key] = value
 			}
 			continue
@@ -548,11 +559,11 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 			next[key] = value
 		}
 	}
-	if channelID == beeftv.ChannelID || webMode {
+	if channelID == beeftv.ChannelID || webMode || bizManagedOnly {
 		delete(next, "channelId")
 	}
 	next["apiKey"] = cred.APIKey
-	if webMode || strings.TrimSpace(stringAnyValue(next["baseUrl"])) == "" || channelID == beeftv.ChannelID || credentialRef == beeftv.CredentialRef {
+	if webMode || bizManagedOnly || strings.TrimSpace(stringAnyValue(next["baseUrl"])) == "" || channelID == beeftv.ChannelID || strings.EqualFold(credentialRef, beeftv.CredentialRef) {
 		next["baseUrl"] = cred.BaseURL
 	}
 	next["credentialRef"] = beeftv.CredentialRef

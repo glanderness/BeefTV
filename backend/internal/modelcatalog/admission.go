@@ -260,23 +260,61 @@ func CapabilityOptionsFromConfig(capability string, config map[string]any, decla
 }
 
 // RequireTaskCustomChannels asserts custom-channel feature access for custom inputs
-// and enforces managed BeefTV-only compute in ProfileWeb.
-func RequireTaskCustomChannels(webMode bool, input map[string]any, featureName string, requireFeature func(string) error) error {
-	if webMode {
+// and enforces managed BeefTV-only compute in ProfileWeb / Enterprise Biz mode.
+func RequireTaskCustomChannels(managedOnly bool, input map[string]any, featureName string, requireFeature func(string) error) error {
+	if managedOnly {
 		config, ok := input["config"].(map[string]any)
 		if !ok {
 			return nil
 		}
-		credRef, _ := config["credentialRef"].(string)
-		if strings.EqualFold(strings.TrimSpace(credRef), managedCredentialRef) {
-			return nil
+		credRef := strings.TrimSpace(stringFieldValue(config["credentialRef"]))
+		channelID := strings.TrimSpace(stringFieldValue(config["channelId"]))
+		baseURL := strings.TrimSpace(stringFieldValue(config["baseUrl"]))
+		if !strings.EqualFold(credRef, managedCredentialRef) ||
+			(channelID != "" && channelID != managedChannelID) ||
+			strings.TrimSpace(stringFieldValue(config["apiKey"])) != "" ||
+			strings.TrimSpace(stringFieldValue(config["secretKey"])) != "" ||
+			strings.TrimSpace(stringFieldValue(config["accessKey"])) != "" ||
+			strings.TrimSpace(stringFieldValue(config["accessKeySecret"])) != "" ||
+			hasNonEmptyMapOrSlice(config["headers"]) ||
+			hasNonEmptyMapOrSlice(config["customHeaders"]) ||
+			(baseURL != "" && !isOfficialBeefTVManagedURL(baseURL)) {
+			return requireFeature(featureName)
 		}
-		return requireFeature(featureName)
+		return nil
 	}
 	if !TaskInputUsesCustomChannel(input) {
 		return nil
 	}
 	return requireFeature(featureName)
+}
+
+func stringFieldValue(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func hasNonEmptyMapOrSlice(v any) bool {
+	switch typed := v.(type) {
+	case map[string]any:
+		return len(typed) > 0
+	case []any:
+		return len(typed) > 0
+	case string:
+		return strings.TrimSpace(typed) != ""
+	default:
+		return false
+	}
+}
+
+func isOfficialBeefTVManagedURL(raw string) bool {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	return strings.HasPrefix(lower, "https://beeftv.cn") ||
+		strings.HasPrefix(lower, "https://biz.beeftv.cn") ||
+		strings.HasPrefix(lower, "https://beeftv.app") ||
+		strings.HasPrefix(lower, "http://127.0.0.1:") ||
+		strings.HasPrefix(lower, "http://localhost:") ||
+		strings.HasPrefix(lower, "http://enterprise.localhost")
 }
 
 func TaskInputUsesCustomChannel(input map[string]any) bool {

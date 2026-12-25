@@ -10,7 +10,7 @@ const managedBeefTVRef = beeftv.CredentialRef
 func (s *Service) SetBeefTV(connection *beeftv.Service) {
 	if s != nil {
 		s.beefTV = connection
-		s.platformDomain().SetWebMode(connection != nil && connection.IsWebMode())
+		s.platformDomain()
 	}
 }
 

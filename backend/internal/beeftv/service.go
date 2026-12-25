@@ -241,7 +241,7 @@ func savedOrigin(state persistedState, fallback string) (string, error) {
 		candidate = state.ProviderBaseURL
 	}
 	if candidate == "" && state.Device != nil {
-		for _, origin := range []string{ProductionOrigin, LegacyProductionOrigin, fallback} {
+		for _, origin := range []string{ProductionOrigin, LegacyProductionOrigin, BizOrigin, fallback} {
 			if _, err := ValidateVerificationURL(origin, state.Device.VerificationURI); err == nil {
 				candidate = origin
 				break
@@ -257,7 +257,7 @@ func savedOrigin(state persistedState, fallback string) (string, error) {
 	if candidate == "" {
 		candidate = fallback
 	}
-	if candidate != ProductionOrigin && candidate != LegacyProductionOrigin && candidate != fallback {
+	if candidate != ProductionOrigin && candidate != LegacyProductionOrigin && candidate != BizOrigin && candidate != fallback {
 		return "", errStore
 	}
 	if state.ProviderBaseURL != "" && state.ProviderBaseURL != candidate {
@@ -848,6 +848,7 @@ func (s *Service) summaryLocked() Summary {
 		summary.CredentialRef = CredentialRef
 		summary.WalletURL = WalletURL(walletOrigin)
 		summary.BalanceCNY = s.state.BalanceCNY
+		s.populateBizSummaryLocked(&summary)
 		if len(s.state.Teams) > 0 {
 			teamsCopy := make([]TeamSpaceSummary, len(s.state.Teams))
 			copy(teamsCopy, s.state.Teams)

@@ -126,6 +126,8 @@ func (s *Service) acceptToken(ctx context.Context, deviceCode string, token toke
 	s.balanceSeq++
 	s.state.QuotaPerUnit = token.QuotaPerUnit
 	s.state.Balance, s.state.BalanceCNY = normalizeRemoteBalance(token.BalanceCNY, token.Quota, BalanceUnknown, "")
+	s.resetBizWalletFieldsLocked()
+	s.applyBizWalletFieldsLocked(token.bizWalletFields)
 	if previousAccount == "" || previousAccount != accountID {
 		s.state.ActiveTeamID = ""
 		s.state.ActiveTeamName = ""
