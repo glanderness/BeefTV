@@ -33,6 +33,7 @@ import { CanvasAgentFollowHud } from "./canvas-agent-follow-hud";
 import { useCanvasAgentFollow } from "./use-canvas-agent-follow";
 import { CanvasAssistantSidebar } from "./canvas-assistant-sidebar";
 import { CanvasGlobalRightToggle } from "./canvas-assistant-header";
+import { useCanvasAssistantVoiceDirector } from "./canvas-assistant-voice-control";
 import { useImportShowcaseTemplateBundle } from "@/pages/create/showcase-template-import";
 import type { AssistantComposerRequest } from "./canvas-assistant-director-actions";
 import { parseCanvasNavigationState, shouldAutoFitCanvasOnOpen } from "./canvas-navigation-focus";
@@ -668,6 +669,16 @@ function InfiniteCanvasPage() {
         textEditorNodeId: dialogs.textEditorNodeId, drawingNodeId: dialogs.drawingNodeId, subtitleNodeId: dialogs.subtitleNodeId,
         assistantSelectedNodeIds,
     });
+    const voiceDirector = useCanvasAssistantVoiceDirector({
+        canvasId: projectLoaded ? projectId : "",
+        canvasTitle: displayWorkspaceTitle,
+        assistant,
+        nodes,
+        selectedNodeIds: assistantSelectedNodeIds,
+        readOnly,
+        onLocateNodes: locateAssistantNodes,
+        onFillDraft: internalAssistantEnabled && !readOnly ? (text) => requestAssistantDraft(text) : undefined,
+    });
     if (!projectLoaded && loadError)
         return (
             <main className="flex h-full flex-col items-center justify-center gap-4">
@@ -917,6 +928,7 @@ function InfiniteCanvasPage() {
                         nodeDropActive={assistantDropActive}
                         stageCaptureActive={stageCollab.stageCaptureActive}
                         onToggleStageCapture={stageCollab.toggleStageCapture}
+                        voiceAction={internalAssistantEnabled ? voiceDirector.composerButton : undefined}
                         onSetPrimaryVersion={readOnly ? undefined : setPrimaryVersion}
                         onSetBatchPrimary={readOnly ? undefined : mediaSelection.nodeEditor.setBatchPrimary}
                     />
@@ -935,6 +947,7 @@ function InfiniteCanvasPage() {
                     }
                 }}
             />
+            {internalAssistantEnabled ? voiceDirector.floatingCapsule : null}
         </>
     );
 }

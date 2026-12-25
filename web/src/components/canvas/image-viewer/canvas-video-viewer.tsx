@@ -12,6 +12,7 @@ import { formatBytes, formatDuration } from "@/lib/image-utils";
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
 import { downloadOwnedOrBrowserMedia, isWailsNativeShell } from "@/services/desktop-media-save";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useSyncVideoViewerPlayback } from "@/stores/canvas/use-canvas-playback-store";
 import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import { createDefaultSubtitleStyle } from "@/types/timeline";
@@ -113,6 +114,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
     const width = activeMetrics?.width || metadata?.naturalWidth || 0;
     const height = activeMetrics?.height || metadata?.naturalHeight || 0;
     const durationMs = activeMetrics?.durationMs || metadata?.durationMs || 0;
+    useSyncVideoViewerPlayback({ nodeId: node.id, title, currentTimeMs, durationMs, subtitleText: activeSubtitleEntry?.text });
     const ratio = width > 0 && height > 0 ? width / height : 16 / 9;
     const resourceId = extractOwnedResourceId(metadata?.storageKey, content);
     const extension = mediaFileExtension(metadata?.mimeType, content);

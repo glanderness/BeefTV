@@ -286,14 +286,20 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         notAdmittedConfirmedText: ASSISTANT_NOT_ADMITTED_CONFIRMED_TEXT,
     });
 
-    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; canvasId?: string; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean } = {}) => {
-        if (unmountedRef.current) return;
+    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; canvasId?: string; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean; onAdmission?: (result: { accepted: boolean; mode: "new" | "steer"; reason?: string }) => void } = {}) => {
+        let admissionSettled = false;
+        const reportAdmission = (accepted: boolean, mode: "new" | "steer", reason?: string) => {
+            if (admissionSettled) return;
+            admissionSettled = true;
+            input.onAdmission?.({ accepted, mode, ...(reason ? { reason } : {}) });
+        };
+        if (unmountedRef.current) { reportAdmission(false, "new", "助手已卸载，无法发送"); return; }
         const message = text.trim();
-        if (!message && !input.attachments?.length) return;
+        if (!message && !input.attachments?.length) { reportAdmission(false, "new", "指令为空"); return; }
         // 发送时冻结归属：此后即使用户切到别的画布，结果也只写回这条记录。
         const originNamespace = namespaceRef.current;
         const targetCanvas = input.canvasId?.trim() || activeCanvasRef.current;
-        if (!targetCanvas) return;
+        if (!targetCanvas) { reportAdmission(false, "new", "还没打开画布"); return; }
         if (input.canvasId?.trim()) activeCanvasRef.current = targetCanvas;
         const selectedSnapshot = [...selectedNodeIds];
         const referenceSnapshot = references.map((reference) => ({ ...reference }));
@@ -301,26 +307,31 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         const skills = (input.skills || []).map(item => ({ ...item }));
         const run = runFor(targetCanvas);
         if (run.streaming) {
-            if (!run.dispatched || !run.sessionId || run.supplementBusy) return;
+            if (!run.dispatched || !run.sessionId || run.supplementBusy) {
+                reportAdmission(false, "steer", run.supplementBusy ? "上一条插话还在发送，请稍后再补充" : "助手刚启动当前任务，还不能插话");
+                return;
+            }
             const supplement = { text: message, attachments, skills, status: "sending" as "sending" | "accepted" | "unconfirmed" };
             run.supplements.push(supplement);
             run.supplementBusy = true;
             rerenderIfActive(targetCanvas);
             try {
                 await steerAgentChat(targetCanvas, run.sessionId, message, { attachments, skills, references: referenceSnapshot });
-                if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                if (!isLiveRun(originNamespace, targetCanvas, run)) { reportAdmission(false, "steer", "画布或会话已切换"); return; }
                 supplement.status = "accepted";
-            } catch {
-                if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                reportAdmission(true, "steer");
+            } catch (err) {
+                if (!isLiveRun(originNamespace, targetCanvas, run)) { reportAdmission(false, "steer", "画布或会话已切换"); return; }
                 supplement.status = "unconfirmed";
+                reportAdmission(false, "steer", err instanceof Error ? err.message : "补充指令发送失败");
             } finally {
                 run.supplementBusy = false;
                 if (isLiveRun(originNamespace, targetCanvas, run)) rerenderIfActive(targetCanvas);
             }
             return;
         }
-        if (run.recovery) return;
-        if (run.sessionBusy || run.supplementBusy || run.compacting) return;
+        if (run.recovery) { reportAdmission(false, "new", "上一轮结果正在回读，先稍等一下"); return; }
+        if (run.sessionBusy || run.supplementBusy || run.compacting) { reportAdmission(false, "new", "助手正忙，请稍后再试"); return; }
         run.compactNotice = null;
         const permissionMode = assistantPermissionMode(input.permissionMode ?? preferredPermissionMode);
         const controller = new AbortController();
@@ -504,6 +515,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             }
             useWorkspaceMultiProjectStore.getState().markCanvasHasConversation(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            reportAdmission(true, "new");
             const admittedSessionId = submitted.sessionId || run.sessionId;
             run.sessionId = admittedSessionId;
             run.recovery = {
@@ -644,12 +656,14 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             run.error = aborted ? null : run.dispatched
                 ? ASSISTANT_UNCONFIRMED_OUTCOME_TEXT
                 : streamError instanceof Error ? streamError.message : String(streamError);
+            reportAdmission(false, "new", aborted ? "已取消发送" : (streamError instanceof Error ? streamError.message : "后台助手未能接收该指令"));
             if (run.dispatched) {
                 onCanvasChangedRef.current?.(targetCanvas, []);
             }
             rerenderIfActive(targetCanvas);
         } finally {
             streamRender.cancel();
+            reportAdmission(false, "new", "后台助手未能接收该指令");
             // A new message invalidates older source turns on the server, even
             // if admission later fails. Reset stream transport first so
             // awaitingReceipt updates immediately while generation stays disabled
