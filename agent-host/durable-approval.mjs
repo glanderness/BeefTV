@@ -282,7 +282,7 @@ export function createDurableApprovalExtension({
       const turnId = String(entry?.turn?.turnId || '').trim();
       return `beeftv.approval:${turnId}:${call.id}`;
     },
-    onBlock: (call, reason) => {
+    onBlock: (call, reason, source = 'gate_error') => {
       if (Array.isArray(entry?.log)) {
         entry.log.push({ tool: call.name, args: redactSensitiveToolArgs(call.arguments), isError: true, error: reason });
       }
@@ -298,11 +298,15 @@ export function createDurableApprovalExtension({
       if (deniedTracker.turnId !== turnId) {
         resetDeniedTracker(turnId);
       }
-      const key = `${toolName}::${normReason}`;
+      const key = `${toolName}::${source}::${normReason}`;
       const nextCount = (deniedTracker.counts.get(key) || 0) + 1;
       deniedTracker.counts.set(key, nextCount);
       if (nextCount >= 2) {
-        deniedTracker.tripped = { toolName, reason: normReason };
+        // 仅保留来自后端结构化 decision: "deny" 的业务文案；异常捕获与内部 scope 校验不透传原文。
+        deniedTracker.tripped = {
+          toolName,
+          userMessage: source === 'precheck_deny' ? normReason : '',
+        };
       }
     },
     checkPreconditions: async ({ call, existingMemo }) => {
@@ -410,7 +414,7 @@ export function createDurableApprovalExtension({
         }
       }
       if (currentTurnId && deniedTracker.turnId === currentTurnId && deniedTracker.tripped) {
-        const message = deniedTracker.tripped.reason || 'tool_denied';
+        const message = deniedTracker.tripped.userMessage || 'tool_denied';
         if (entry?.generation && typeof entry.generation === 'object') {
           entry.generation.toolGateFailure = { reason: 'repeated_tool_denied', message };
           await entry.generation.persistEffects?.().catch(() => {});

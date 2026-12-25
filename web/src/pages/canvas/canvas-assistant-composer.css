@@ -74,7 +74,7 @@
 .canvas-assistant-input[data-expanded="true"] {
     height: min(var(--assistant-composer-expanded-h, 520px), 62vh, 560px);
 }
-.canvas-assistant-input[data-has-expand="true"]:not([data-expanded="true"])::before {
+.canvas-assistant-input[data-has-expand="true"][data-scrolled="true"]:not([data-expanded="true"])::before {
     content: "";
     position: absolute;
     inset: 0 38px auto 0;

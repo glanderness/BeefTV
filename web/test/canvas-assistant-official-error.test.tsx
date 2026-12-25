@@ -139,9 +139,9 @@ test("repeated_tool_denied surfaces the readable denial reason instead of generi
     expect(html).not.toContain(">继续<");
     expect(assistantTurnCanContinue("repeated_tool_denied")).toBe(false);
     expect(agentAssistantTurnErrorText("repeated_tool_denied", "tool_denied")).toContain("同一步操作连续没通过检查");
-    expect(agentAssistantTurnErrorText("repeated_tool_denied", "http_500: <html>secret</html>")).toContain("同一步操作连续没通过检查");
+    expect(agentAssistantTurnErrorText("repeated_tool_denied", "http_500: <html>内部错误</html>")).toContain("同一步操作连续没通过检查");
     expect(agentAssistantTurnErrorText("repeated_tool_denied", "scope_denied: 画布参数与当前会话不一致（a ≠ b）")).toContain("同一步操作连续没通过检查");
-    expect(agentAssistantTurnErrorText("repeated_tool_denied", "{\"error\":\"raw\"}")).toContain("同一步操作连续没通过检查");
+    expect(agentAssistantTurnErrorText("repeated_tool_denied", "{\"error\":\"原始异常\"}")).toContain("同一步操作连续没通过检查");
     expect(agentAssistantTurnErrorText("model_error", "upstream secret raw body")).toBe("回复中途中断");
 
     const failures = assistantUnresolvedFailures([

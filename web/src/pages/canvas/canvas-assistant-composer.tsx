@@ -237,6 +237,7 @@ export function CanvasAssistantComposer({
     const isStudio = variant === "studio";
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
     const [composerExpanded, setComposerExpanded] = useState(false);
+    const [inputScrolled, setInputScrolled] = useState(false);
     const [editorFocused, setEditorFocused] = useState(false);
     const [execMenuOpen, setExecMenuOpen] = useState(false);
     const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
@@ -286,6 +287,23 @@ export function CanvasAssistantComposer({
             setComposerExpanded(false);
         }
     }, [value, composerExpanded]);
+    useEffect(() => {
+        const host = inputHostRef.current;
+        if (!host) return;
+        const syncScrolled = (event?: Event) => {
+            if (event?.target instanceof HTMLElement && !event.target.matches('[role="textbox"], textarea')) {
+                return;
+            }
+            const target = event?.target instanceof HTMLElement
+                ? event.target
+                : host.querySelector<HTMLElement>('[role="textbox"], textarea');
+            const next = Boolean(target && target.scrollTop > 2);
+            setInputScrolled((prev) => (prev === next ? prev : next));
+        };
+        syncScrolled();
+        host.addEventListener("scroll", syncScrolled, { passive: true, capture: true });
+        return () => host.removeEventListener("scroll", syncScrolled, { capture: true });
+    }, [composerExpanded, isContentOverflowing]);
     const placeholder = streaming
         ? "补充这次创作的要求…"
         : availablePrompts.length > 0
@@ -549,6 +567,7 @@ export function CanvasAssistantComposer({
                         className="canvas-assistant-input"
                         data-expanded={composerExpanded ? "true" : undefined}
                         data-has-expand={showExpandToggle ? "true" : undefined}
+                        data-scrolled={inputScrolled ? "true" : undefined}
                         style={
                             composerExpanded
                                 ? ({ "--assistant-composer-expanded-h": `${Math.max(contentHeight, maxDefaultHeight) + INPUT_VERTICAL_PADDING}px` } as React.CSSProperties)
