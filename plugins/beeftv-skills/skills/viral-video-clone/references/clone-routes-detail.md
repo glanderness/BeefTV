@@ -20,12 +20,18 @@
 4. **真听原声（`media.review(mode="audio")`）**：若 `media.transcribe` 未配置/为空，或 `media.review(mode="video")` 未读到内嵌音轨，必须分段补调 `media.review(mode="audio")` 听 WAV 音轨。**未听过音轨前，严禁断言「原片无台词 / 无对白」**。
 5. **交付《原片拆解》+「保留 / 替换清单 + 参考素材职责映射表」**：默认对齐原片完整时长与环境密度，严禁擅自把 30 秒缩水成 15 秒或把群战变成单人空场地摆拍缩水。
 
-## 3. 路线 A 共享三卡锚点与多图连续出片
+## 3. 路线 A 统一主体卡锚点、四视图拆格与多图连续出片
 
-1. 调用 `project.bible.update` 固化主角、对手/怪兽群像、场景光影与声音规范。
-2. **路线 A 必建三类共享一手视觉母卡**：① 主角定妆/主体卡；② **共享场景卡**（锁全片地标、地形与光影）；③ **共享对手/怪兽群像卡**（锁压迫感与数量密度）。
-3. 复用 `canvas.video.split_shots` 初始分镜表精修，或调用 `canvas.script.prepare` / `canvas.script.rows.append` 新建（用 `assetBindings: [{ nodeId, role }]` 绑定资产）。
-4. **多图 `reference_to_video` 替代孤立首帧 I2V**：每段 10–15s 节点同时连入主角卡 + 共享场景卡 + 共享对手卡（跨段衔接用 `canvas.video.extract_frames(preset="first_last")` 抽尾帧桥接），严禁每段重抽互不认识的孤立单图首帧。
+1. 调用 `project.bible.update` 固化主角、对手/怪兽群像、核心道具、场景光影与声音规范。
+2. **路线 A 优先建统一主体卡（四卡模式）**，全部通过 `asset.entity.upsert(placeOnCanvas=true, ...)` 入库并放上画布（不要用普通图片节点凑数，也不要把未拆格拼图存进主体卡）：
+   - **① 主角角色卡（`category="character"`）**：多段全身、转身或高动态动作戏优先先 `skill_load("ai-drama-reference-art")`（配 `gpt-image-2.6` / `gpt-image-2.5`）生成 **2×2 角色四视图**（正面脸 / 侧面脸 / 正面全身 / 背面全身，要求干净切线无边框文字），再调用免费本地 **`canvas.image.split_grid(rows=2, columns=2, trimBorderPx=12)`** 拆成 4 张独立单视角图片，逐张检查无白边与畸变后写入 `representations`（`primary` 正面全身、`front` 正面脸、`side` 侧面轮廓、`back` 背面全身）。单镜局部换脸或路线 C 元素替换只需 1 张高清定妆照，不必强做四视图。
+   - **② 共享场景主体卡（`category="environment"`）**：锁全片地标、地形与光影主色调（多角度需求同样可用 `ai-drama-reference-art` 9 宫格拆格入卡）。
+   - **③ 共享对手 / 群像主体卡（`category="character"`）**：锁压迫感、体形轮廓与数量密度。
+   - **④ 跨镜高频核心道具卡（`category="prop"`）**：当某个关键道具在多段镜头里反复出现（如能量核心、信物、商品主包装），单独建道具卡锁死几何形态与材质，防止跨段变形变色。
+3. 复用 `canvas.video.split_shots` 初始分镜表精修，或调用 `canvas.script.prepare` / `canvas.script.rows.append` 新建（用 `assetBindings: [{ nodeId, role }]` 绑定主体卡）。
+4. **多图 `reference_to_video` 替代孤立首帧 I2V**：
+   - 每段 10–18s 节点同时连入主角角色卡 + 共享场景卡 + 共享对手卡（+ 核心道具卡），在提示词里用 **`@[node:<主体卡节点ID>]`** 引用。后端在提交生成时会自动展开主体卡内的多视角图片，并注入 `@角色N` / `@场景N` / `@道具N` 绑定说明（注意：连入 `happywan` 等多图全能参考模型时，建议明确写出时间段与动作推进）。
+   - **防误连硬禁忌**：严禁把未拆格的 2×2 / 3×3 宫格原图直接连给单图首帧 `image_to_video` 视频节点（容易直接生成拼图分屏画面）；跨段衔接可用 `canvas.video.extract_frames(preset="first_last")` 抽尾帧桥接，严禁每段重抽互不认识的孤立单图首帧。
 5. 固定角色配音锁 1 份约 **5 秒** 无 BGM 干净参考音频；画面过关但声音不满时用 `canvas.video.separate_audio` 拆轨只重配音频，不重抽好画面。
 
 ## 4. 480p 试样验收、升清与音画互斥交付

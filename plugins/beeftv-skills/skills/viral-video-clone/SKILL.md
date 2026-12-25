@@ -19,7 +19,7 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 | --- | --- | --- | --- |
 | **路线 C｜短视频元素替换**（一期主力、还原度最高） | 15–45s 原片直接换主角 / 换脸 / 换装 / 换商品 / 换道具，保留原片环境、群像、特效、运镜与切镜节奏 | 首选 `happywan`（`replace_element` ≤45s，配 `beeftv-happywan-prompt`）与 `seedance-2.5-flash` / `seedance-2.5`（≤30s，`replace_element`，配 `beeftv-seedance25-prompt`）；≤15s 强口型可辅以 `wan3.0-video`；替换主体图默认先用 `gpt-image-2.6` / `gpt-image-2.5` 生成定妆照再连线跑 `480p` 试样 | 严禁把路线 C 硬拆成一堆静态首帧 I2V 重拍，也严禁给仅支持图文输入、不支持视频参考的模型（如 `kling-4.5-preview`）硬喂参考视频 |
 | **路线 B｜风格 / 动作迁移** | 保留原片动作编排、构图与剪辑节奏，换整体画风或局部改戏 | 换画风首选 `style_transfer`（`happywan` 配 `beeftv-happywan-prompt` ≤45s / `seedance-2.5-flash` / `seedance-2.5` ≤30s）；原片超单段上限时先免费本地 `canvas.video.split_shots` 拆成 ≤14.8s 分段 | 严禁超模型参考时长上限硬塞导致拒单 |
-| **路线 A｜借壳重拍** | 换世界观、换故事、换全新场景，或 16:9↔9:16 跨画幅改拍 | 只复用原片时长结构、切镜密度、情绪曲线与空间三层压迫密度，**不把原片整段喂给视频模型**；建「主角 + 共享场景 + 共享对手/群像」三卡走多图 `reference_to_video` 连续生成（高动态关键帧镜头可抽帧交 `kling-4.5-preview` 配 `beeftv-kling4-prompt`） | 严禁拆成互不认识的孤立首帧 I2V 拼接导致地形与群像跳变（即禁止单人空场地摆拍缩水） |
+| **路线 A｜借壳重拍** | 换世界观、换故事、换全新场景，或 16:9↔9:16 跨画幅改拍 | 只复用原片时长结构、切镜密度、情绪曲线与空间三层压迫密度，**不把原片整段喂给视频模型**；先用 `asset.entity.upsert(placeOnCanvas=true)` 建「主角角色卡 + 共享场景卡 + 共享对手/群像卡」统一主体卡（跨镜反复出现的核心道具单独建道具卡）。多段全身或转身动作戏优先 `skill_load("ai-drama-reference-art")`（`gpt-image-2.6` / `gpt-image-2.5`）出 2×2 角色四视图，再调免费本地 `canvas.image.split_grid` 拆格去白边后将 4 张单视角存入角色卡（`representations`: `primary` / `front` / `side` / `back`），连入多图 `reference_to_video` 连续生成（高动态关键帧镜头可抽帧交 `kling-4.5-preview` 配 `beeftv-kling4-prompt`） | 严禁拆成互不认识的孤立首帧 I2V 拼接导致地形与群像跳变（即禁止单人空场地摆拍缩水）；**严禁把未拆格的 2×2 / 3×3 宫格原图直接连给单图首帧 `image_to_video` 视频节点**（路线 C 单镜换脸/元素替换只需 1 张高清定妆照，不必强做四视图） |
 
 ## 2. 按需看清听真原片（严禁盲拆/聋拆）
 
@@ -45,13 +45,13 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 
 ## 5. 可填空爆款分组模板（批量与长片复用）
 
-- 跑通一套多镜复刻分组后，调用 `canvas.group_template.manage(action="save", ...)`（或在画布右键分组 →「存为分组模板」），系统会自动保留连入组内的 **组外上游参考槽位**（如主角定妆图、商品图、参考原片，返回 `inputSlotCount`）。
+- 跑通一套多镜复刻分组后，调用 `canvas.group_template.manage(action="save", ...)`（或在画布右键分组 →「存为分组模板」），系统会自动保留连入组内的 **组外上游参考槽位**（含普通参考图/原片，以及通过 `asset.entity.upsert(placeOnCanvas=true)` 放置的统一主体卡节点——角色卡/场景卡/道具卡，返回 `inputSlotCount`）。
 - 跨项目复用时调用 `canvas.group_template.manage(action="insert", ...)`（或从模板库插入），画布会在分组左侧自动生成干净的 `[待替换]` 槽位节点并连好全部引用线，只需替换槽位素材即可整批复用提示词与模型参数。
 
 ## 6. 480p 试样验收 → 保表演升清 → 交付
 
 - 先跑关键 1 段的 **480p 试样**（`replace_element` 配 `videoEditOperation: "replace_element"` 与 `size: "adaptive"`，时长沿用源视频正整数秒 `5 秒` 等，勿传负数 `seconds`；长片可先本地拆镜截前 14.8s 试样）；调用 `generation.estimate` 核对估价后直接调 `canvas.generation.submit` 生成（外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose`）。
-- 试样通过 `media.overview` / `media.check` / `media.review` 验收后，过关优先走 `canvas.media.upscale`（2× 升 1080p）原地保表演升清，有问题原地 `regenerate`；需要多镜拼接时用 `canvas.video.extract_frames` + `canvas.script.prepare` + `asset.entity.upsert` 保持跨镜一致。
+- 试样通过 `media.overview` / `media.check` / `media.review` 验收后，过关优先走 `canvas.media.upscale`（2× 升 1080p）原地保表演升清，有问题原地 `regenerate`；需要多镜拼接时用 `canvas.video.extract_frames` + `canvas.script.prepare` + `asset.entity.upsert` 保持跨镜一致。在多图 `reference_to_video` 节点上连入统一主体卡并用 `@[node:<主体卡节点ID>]` 引用时，后端会自动展开卡内全部多视角参考图并注入 `@角色N` / `@场景N` / `@道具N` 绑定说明。
 - 严格遵守第 3 节音画互斥与实测字幕护栏，最后走 `beeftv-timeline-deliver` 免费本地渲染成片、直接导出剪映 / CapCut 草稿或导出 FCPXML 工程包交付。
 
 ## 随包实操细则（按需用 `skill.file` 读取）
