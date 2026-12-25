@@ -34,6 +34,7 @@ import { SkillMarketInstallConfirmModal, type SkillMarketInstallConfirmRequest }
 import { SkillPublishingPanel } from "./publishing-panel";
 import { skillFailureMessage } from "./skill-feedback";
 import { isOfficialMarketId, isOfficialMarketSkill, localMarketSkill, canInstallMarketRelease, marketInstallationState, releaseUnsupportedReasons } from "./market-copy";
+import { builtinMarketStatusLabel, localSkillStatusLabel, marketSkillStatusLabel } from "./skill-card-status";
 import { Trash2, MoreHorizontal } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
 import { skillCategoryLabel } from "./skill-catalog";
@@ -497,10 +498,14 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             && (!skill.marketRelease || isOfficialMarketSkill(skill.marketRelease));
         const art = builtin ? discoveryArt(builtin) : published ? discoveryArt(skill.sourceRef) : undefined;
         const media = art ? undefined : skill.showcaseMedia?.[0];
+        const status = localSkillStatusLabel(skill);
         return {
             id: skill.skillId,
             name: skill.skillName,
             scene: builtin && art ? art.scene : skillCategoryLabel(skill.tag),
+            statusLabel: status.label,
+            statusTone: status.tone,
+            enabled: skill.isAdded,
             kind: skillType(skill.extraInfo).kind,
             description: skill.description,
             builtin,
@@ -518,11 +523,15 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         const current = localMarketSkill(item.skillId, installed);
         const art = discoveryArt(item.skillId);
         const id = "release:" + item.skillId;
+        const status = marketSkillStatusLabel(item, installed);
         return {
             id,
             name: item.name,
             kind: current ? skillType(current.extraInfo).kind : "Skill",
             scene: inferScene(item.name),
+            statusLabel: status?.label,
+            statusTone: status?.tone,
+            enabled: current?.isAdded,
             author: skillDisplayAuthor(item.author),
             description: item.description,
             brandFallback: true,
@@ -535,8 +544,11 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
     const builtins = marketBuiltins(installed);
     const builtinCard = (skill: Skill, sample?: SkillExample): Card => {
         const card = localCard(skill);
+        const status = builtinMarketStatusLabel(skill);
         return {
             ...card,
+            statusLabel: status.label,
+            statusTone: status.tone,
             menu: undefined,
             cover: sample?.posterUrl || card.cover,
             video: sample?.previewVideoUrl || card.video,
@@ -566,6 +578,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             description: d.values.description || d.idea,
             author: "我",
             scene: "草稿",
+            statusLabel: "草稿",
             open: () => {
                 openEditor();
                 setDraft(d);
