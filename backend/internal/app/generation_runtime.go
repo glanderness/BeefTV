@@ -238,17 +238,18 @@ func (s *Service) applyGenerationRuntime(ctx context.Context, meta generation.Ca
 		return bindRequestReceipts(ctx)
 	}
 	runtime := generation.Runtime{
-		ReferenceStorage: s.newReferenceStoragePort(),
-		Resources:        appResourcePort{service: s, ctx: ctx},
-		Limits:           appLimitsPort{service: s},
-		Receipts:         appReceiptPort{service: s},
-		Images:           appImagePort{service: s},
-		ManagedMedia:     s.mediaAttempts().ManagedPort(),
-		Prompt:           appPromptPort{service: s},
-		Config:           appConfigPort{service: s},
-		Style:            appStylePort{service: s},
-		Probe:            appMediaProbe{},
-		Call:             meta,
+		ReferenceStorage:            s.newReferenceStoragePort(),
+		Resources:                   appResourcePort{service: s, ctx: ctx},
+		Limits:                      appLimitsPort{service: s},
+		Receipts:                    appReceiptPort{service: s},
+		Images:                      appImagePort{service: s},
+		ManagedMedia:                s.mediaAttempts().ManagedPort(),
+		RequireManagedMediaDelivery: !s.IsLocalMode(),
+		Prompt:                      appPromptPort{service: s},
+		Config:                      appConfigPort{service: s},
+		Style:                       appStylePort{service: s},
+		Probe:                       appMediaProbe{},
+		Call:                        meta,
 	}
 	if existing, ok := generation.RuntimeFromContext(ctx); ok {
 		runtime.Endpoints = existing.Endpoints

@@ -324,6 +324,7 @@ type MediaClient struct {
 	Client                      *http.Client
 	AllowHTTPTest               bool
 	EnforceDeclaredCapabilities bool
+	RequireManagedDelivery      bool
 	UploadCache                 *UploadCache
 	State                       MediaStatePort
 	Open                        func(context.Context, string) (io.ReadCloser, string, int64, error)
@@ -681,6 +682,14 @@ func (c *MediaClient) Execute(ctx context.Context, request MediaRequest, refs []
 		return nil, err
 	}
 	req.Header.Set("Idempotency-Key", request.TaskRef)
+	if c.RequireManagedDelivery {
+		switch request.MediaType {
+		case "image":
+			req.Header.Set("X-Beeftv-Image-Delivery", "managed")
+		case "video", "audio":
+			req.Header.Set("X-Beeftv-Video-Delivery", "managed")
+		}
+	}
 	already, err := c.State.Begin(req)
 	if err != nil {
 		return nil, err
