@@ -765,8 +765,8 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
 }
 
 /**
- * 仅对已确认来自本地规则/门控的错误码（如 repeated_tool_denied）保留可读拦截原因；
- * 其他错误一律走静态映射，避免把上游原始响应体展示给用户。
+ * 仅对已确认来自本地规则/门控的错误码（repeated_tool_denied）保留后端提供的可读中文拦截原因；
+ * agent-host 已在源头剥离非 precheck_deny 的错误，这里仍保留纵深防护以兜住历史落盘记录及后端透传的内部异常文本。
  */
 export function agentAssistantTurnErrorText(
     reason: string | undefined,

@@ -130,6 +130,9 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const changedCanvasCount = new Set(turn.change?.canvasChanges?.map(item => item.canvasId) || []).size;
     const failedActions = assistantUnresolvedFailures(turn.toolCalls, { nodes, attachments: turn.attachments });
     const undone = Boolean(status?.undone);
+    const failureText = undone
+        ? ASSISTANT_UNDONE_INCOMPLETE_TEXT
+        : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断");
     const canContinue = Boolean(turn.error && assistantTurnCanContinue(turn.errorReason));
     // 停下前已经改了画布：保留改动，支持一键继续；不自动重发。
     const stoppedWithChanges = Boolean(turn.cancelled && !turn.error && summary && !undone);
@@ -484,14 +487,14 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             {turn.error ? (
                 canContinue && onContinue && !undone ? (
                     <div className="canvas-assistant-incomplete" role="status">
-                        <span>{agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断")}</span>
+                        <span>{failureText}</span>
                         <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button>
                     </div>
                 ) : canContinue ? (
-                    <p className="canvas-assistant-meta" role="status">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断")}</p>
+                    <p className="canvas-assistant-meta" role="status">{failureText}</p>
                 ) : (
                     <div className="canvas-assistant-feedback" role="status">
-                        <span className="canvas-assistant-failed">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断")}</span>
+                        <span className="canvas-assistant-failed">{failureText}</span>
                     </div>
                 )
             ) : null}

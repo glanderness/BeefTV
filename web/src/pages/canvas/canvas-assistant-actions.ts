@@ -1,0 +1,247 @@
+// 助手工具调用的用户语标签、目标键与未解决失败归并：统一归一化 `.` 与 `_` 工具名，避免双写分支。
+import type { AgentToolCall } from "@/services/api/agent-assistant";
+import type { CanvasNodeData } from "@/types/canvas";
+
+export function normalizeAssistantToolName(tool: string | undefined): string {
+    return (tool || "").trim().replace(/\./g, "_");
+}
+
+const CUA_DRIVER_LABELS: Record<string, string> = {
+    list_apps: "查看本机软件",
+    list_windows: "查找外部软件窗口",
+    get_window_state: "查看外部软件画面",
+    zoom: "查看外部软件画面",
+    get_desktop_state: "查看桌面画面",
+    get_browser_state: "查看浏览器页面",
+    verify_state: "复核软件窗口状态",
+    check_permissions: "检查本机操控权限",
+    health_report: "检查本机操控权限",
+    launch_app: "后台打开外部软件",
+    run_steps: "执行外部软件操作步骤",
+    run_script: "执行外部软件操作步骤",
+    click: "操作外部软件界面",
+    double_click: "操作外部软件界面",
+    right_click: "操作外部软件界面",
+    drag: "操作外部软件界面",
+    scroll: "操作外部软件界面",
+    type_text: "操作外部软件界面",
+    set_value: "操作外部软件界面",
+    press_key: "操作外部软件界面",
+    hotkey: "操作外部软件界面",
+    invoke_menu: "操作外部软件界面",
+    set_window_frame: "操作外部软件界面",
+};
+
+const TOOL_LABELS: Record<string, string> = {
+    asset_organize: "整理素材库",
+    media_overview: "浏览素材",
+    media_inspect: "查看和听取素材",
+    media_check: "检查媒体文件",
+    media_quota: "查询云端媒体处理额度",
+    canvas_nodes_create: "新建节点",
+    canvas_node_update: "修改节点",
+    canvas_timeline_update: "修改时间线",
+    canvas_edge_create: "连线",
+    canvas_edges_create: "连线",
+    canvas_edge_delete: "移除连线",
+    canvas_edges_delete: "移除连线",
+    canvas_node_move: "调整节点位置",
+    canvas_nodes_move: "调整节点位置",
+    canvas_get: "读取画布",
+    canvas_search: "读取画布",
+    canvas_generation_propose: "准备生成",
+    canvas_generation_submit: "生成素材",
+    canvas_generation_regenerate: "重新生成素材",
+    canvas_node_bind_asset: "关联素材",
+    canvas_create: "新建画布",
+    canvas_style_set: "设置画布画风",
+    canvas_video_split_shots: "自动拆解视频分镜",
+    canvas_video_proof_reel: "生成制作过程证明视频",
+    canvas_project_export: "导出工程",
+    task_cancel: "取消任务",
+    file_read: "读取文件",
+    file_export: "导出交付文件",
+    project_bible_get: "读取创作设定集",
+    project_bible_update: "更新创作设定集",
+    business_list: "调用工作区接口",
+    business_call: "调用工作区接口",
+    skill_script_run: "运行技能脚本",
+    workspace_settings_get: "读取工作区设置",
+    workspace_settings_update: "修改工作区设置",
+    workspace_diagnose: "诊断工作区环境与报错",
+    workspace_storage_inspect: "扫描工作区存储",
+    workspace_storage_cleanup: "清理工作区存储",
+    workspace_cloud_sync_status: "查看云同步状态",
+    workspace_cloud_sync_list: "查看云同步画布列表",
+    workspace_cloud_sync_push: "上传画布到云端",
+    workspace_cloud_sync_pull: "从云端拉取画布",
+    workspace_cloud_sync_revisions: "查看云端历史版本",
+    workspace_cloud_sync_restore: "恢复云端历史版本",
+    workspace_cloud_sync_remove: "将画布移出云端",
+    workspace_cloud_sync_purge_trash: "清空云端回收站",
+    workspace_cloud_sync_preferences: "同步个人偏好与助手指令",
+    workspace_cloud_sync_set_space: "切换工作空间与算力余额池",
+    director_stage_create: "创建或重建 3D 导演片场",
+    director_cast_block: "安排片场角色与道具走位",
+    director_camera_direct: "调整片场机位与运镜",
+    director_stage_inspect: "检查 3D 片场构图与俯视图",
+    director_export_pack: "导出片场首帧与成片草稿",
+    director_prop_generate_3d: "用混元 3D 生成片场道具",
+};
+
+/** 工具名是内部标识，用户只该看到「做了什么」。 */
+export function assistantActionLabel(tool: string | undefined): string {
+    const raw = (tool || "").trim();
+    if (raw.startsWith("mcp__cua_driver__")) {
+        const sub = raw.slice("mcp__cua_driver__".length);
+        return Object.hasOwn(CUA_DRIVER_LABELS, sub) ? CUA_DRIVER_LABELS[sub] : "调用本机软件操控";
+    }
+    if (raw.startsWith("mcp__")) return "调用外部工具";
+    const normalized = normalizeAssistantToolName(raw);
+    if (normalized === "asset_organize") return TOOL_LABELS.asset_organize;
+    if (normalized.startsWith("asset_")) return "读取素材";
+    return Object.hasOwn(TOOL_LABELS, normalized) ? TOOL_LABELS[normalized] : "改动画布";
+}
+
+/** 失败的那一步用一句话说清楚是哪件事没成。 */
+export function assistantFailedActionText(call: AgentToolCall): string {
+    return `${assistantActionLabel(call.tool)}没有成功`;
+}
+
+/** 修改看节点，连线看两端；媒体读取失败会影响审片结论，按同一片段判断是否后来成功。 */
+function assistantActionTarget(call: AgentToolCall): string | null {
+    const args = call.args || {};
+    switch (normalizeAssistantToolName(call.tool)) {
+        case "media_overview":
+        case "media_inspect":
+        case "media_check":
+            return `media:${JSON.stringify(args)}`;
+        case "canvas_node_update":
+            return `update:${String(args.nodeId ?? "")}`;
+        case "canvas_timeline_update":
+            return "timeline";
+        case "canvas_edge_create":
+            return `edge:${String(args.fromNodeId ?? "")}>${String(args.toNodeId ?? "")}`;
+        case "canvas_edges_create":
+            return "edges:create";
+        case "canvas_edges_delete":
+            return "edges:delete";
+        case "canvas_nodes_move":
+            return "nodes:move";
+        case "canvas_nodes_create":
+            // 模型重试新建时常会调整标题或数量：之后任何一次新建成功都算这一步已完成。
+            return "create";
+        case "canvas_generation_propose":
+            return `propose:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
+        case "canvas_generation_submit":
+            return `submit:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
+        case "canvas_generation_regenerate":
+            return `regenerate:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
+        case "canvas_node_bind_asset":
+            return `bind_asset:${String(args.nodeId ?? "")}`;
+        default:
+            return null;
+    }
+}
+
+type FailureContext = {
+    nodes?: CanvasNodeData[];
+    attachments?: ReadonlyArray<{ nodeId?: string; assetId?: string; resourceId?: string }>;
+};
+
+function mediaCallResolvedResourceId(call: AgentToolCall, context?: FailureContext): string {
+    const args = call.args || {};
+    const direct = String(
+        args.resourceId
+        || call.mediaFacts?.source?.resourceId
+        || call.mediaEvidence?.[0]?.source?.resourceId
+        || "",
+    ).trim();
+    if (direct) return direct;
+    const nodeId = typeof args.nodeId === "string" ? args.nodeId.trim() : "";
+    if (nodeId) {
+        const matchedNode = context?.nodes?.find((node) => node.id === nodeId);
+        const storageKey = matchedNode?.metadata?.storageKey?.trim() || "";
+        if (storageKey.startsWith("resource:")) {
+            return storageKey.slice("resource:".length).trim();
+        }
+        const matchedAttachment = context?.attachments?.find((item) => item.nodeId === nodeId && item.resourceId);
+        if (matchedAttachment?.resourceId) return matchedAttachment.resourceId.trim();
+    }
+    const assetId = typeof args.assetId === "string" ? args.assetId.trim() : "";
+    if (assetId) {
+        const matchedAttachment = context?.attachments?.find((item) => item.assetId === assetId && item.resourceId);
+        if (matchedAttachment?.resourceId) return matchedAttachment.resourceId.trim();
+    }
+    return "";
+}
+
+/**
+ * 这一轮里最后仍没做成的事：失败后又重试成功的步骤不再提示，
+ * 同类失败合并成一句，避免把助手的中间重试当成错误摆给用户。
+ */
+export function assistantUnresolvedFailures(
+    calls: AgentToolCall[] | undefined,
+    context?: FailureContext,
+): string[] {
+    const list = calls || [];
+    const counts = new Map<string, { count: number; targets: Set<string> }>();
+    list.forEach((call, index) => {
+        const target = call.isError ? assistantActionTarget(call) : null;
+        if (!target) return;
+        const callTool = normalizeAssistantToolName(call.tool);
+        const resolved = list.slice(index + 1).some((later) => {
+            if (later.isError || normalizeAssistantToolName(later.tool) !== callTool) return false;
+            if (assistantActionTarget(later) === target) return true;
+            // 有依赖关系的节点首次同批 propose 失败后，改用分步生产方案覆盖原全部节点，属于重试成功。
+            if (callTool === "canvas_generation_propose") {
+                const beforeIds = Array.isArray(call.args?.nodeIds) ? call.args.nodeIds.map(String).filter(Boolean) : [];
+                if (beforeIds.length === 0) return false;
+                const covered = new Set<string>([
+                    ...(Array.isArray(later.args?.nodeIds) ? later.args.nodeIds.map(String) : []),
+                    ...(Array.isArray(later.args?.productionNodeIds) ? later.args.productionNodeIds.map(String) : []),
+                ]);
+                return beforeIds.every((id) => covered.has(id));
+            }
+            // 同一节点的 overview 补齐缺失 resourceId，或从 resourceId 切到可证实指向同一资源的 nodeId/assetId 后成功，属于原步骤的重试。
+            // 不合并不同素材、片段、版本，也不让 overview 代替 inspect。
+            if (callTool !== "media_overview") return false;
+            const before = call.args || {};
+            const after = later.args || {};
+            if (before.resourceId && !before.nodeId && !before.assetId && Boolean(after.nodeId || after.assetId)) {
+                const resolvedResourceId = mediaCallResolvedResourceId(later, context);
+                if (!resolvedResourceId || resolvedResourceId !== String(before.resourceId).trim()) {
+                    return false;
+                }
+                const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+                keys.delete("resourceId");
+                keys.delete("nodeId");
+                keys.delete("assetId");
+                return [...keys].every((key) => JSON.stringify(before[key]) === JSON.stringify(after[key]));
+            }
+            if (before.resourceId || !after.resourceId || (!before.nodeId && !before.assetId)) return false;
+            const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+            keys.delete("resourceId");
+            return [...keys].every((key) => JSON.stringify(before[key]) === JSON.stringify(after[key]));
+        });
+        if (resolved) return;
+        const label = callTool === "canvas_generation_propose" && /^production_seedream_multiple_outputs(?::|$)/.test(call.error || "")
+            ? "整片制作暂不支持 Seedream 图层拆分或组图。请先在画布生成图片，再用已有图片继续制作。"
+            : callTool === "media_inspect"
+                ? call.args?.mode === "audio"
+                    ? "有音频片段听取未完成"
+                    : call.args?.mode === "video"
+                        ? "有视频片段查看未完成"
+                        : !call.args?.mode || call.args.mode === "frames"
+                            ? "有素材的画面查看未完成"
+                            : `${assistantActionLabel(call.tool)}没有成功`
+                : `${assistantActionLabel(call.tool)}没有成功`;
+        const entry = counts.get(label) ?? { count: 0, targets: new Set<string>() };
+        entry.count += 1;
+        entry.targets.add(target);
+        counts.set(label, entry);
+    });
+    return [...counts.entries()].map(([label, { count, targets }]) =>
+        count > 1 ? `${label}（${count} ${targets.size > 1 ? "处" : "次"}）` : label,
+    );
+}
