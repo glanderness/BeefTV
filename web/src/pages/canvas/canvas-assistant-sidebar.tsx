@@ -841,6 +841,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     canvasId={assistant.canvasId}
                     canvasTitle={props.canvasTitle}
                     pageHeaderActions={props.pageHeaderActions}
+                    voiceDirector={{ nodeCount: props.nodes?.length ?? 0, readOnly, busy: assistant.streaming, lastTurnId: assistant.turns.at(-1)?.turnId, lastTurnCancelled: assistant.turns.at(-1)?.cancelled, lastTurnError: assistant.turns.at(-1)?.error ?? undefined, hasPendingProposal: Boolean(assistant.turns.at(-1)?.proposals?.some((p) => p.status === "pending")), lastSummary: assistant.turns.at(-1)?.reply || "", onDispatch: (t) => void assistant.send(t, [], [], {}), onSteer: (t) => void assistant.send(t, [], [], {}), onCancel: () => void assistant.stop() }}
                     onRenameProject={props.onRenameProject}
                     sessions={assistant.sessions}
                     sessionId={assistant.sessionId}

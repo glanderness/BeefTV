@@ -228,6 +228,7 @@ if [[ -f "$APP_PLIST" ]] && command -v plutil >/dev/null 2>&1; then
   MACOS_VERSION="${MACOS_VERSION%%-*}"
   plutil -replace CFBundleShortVersionString -string "$MACOS_VERSION" "$APP_PLIST"
   plutil -replace CFBundleVersion -string "$MACOS_VERSION" "$APP_PLIST"
+  plutil -replace NSMicrophoneUsageDescription -string "BeefTV 需要使用麦克风进行实时语音导演对话。" "$APP_PLIST"
 fi
 
 # The plist edit and the bundled CLI both invalidate Wails' ad-hoc signature;
