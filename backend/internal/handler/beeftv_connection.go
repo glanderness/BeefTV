@@ -361,6 +361,7 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 		ok(c, connection.FetchShowcaseCatalog(c.Request.Context(), force))
 	})
 	registerBeefTVMembershipRoutes(r, connections)
+	registerBeefTVRealtimeVoiceRoutes(r, connections)
 }
 
 func requestBeefTV(c *gin.Context, connections beefTVConnections) (*beeftv.Service, error) {
