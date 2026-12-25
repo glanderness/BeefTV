@@ -20,6 +20,8 @@ import {
     getBeefTVTopUpInfo,
     getBeefTVTopUpStatus,
     isBeefTVAuthenticated,
+    isBeefTVCreditsMode,
+    bizExpiryPolicyLabel,
     reconcileBeefTVTopUp,
     startBeefTVTopUpCheckout,
     type BeefTVConnectionSummary,
@@ -250,6 +252,9 @@ export function AccountBalancePane() {
     );
     const estimatedCardCNY = isCard && validAmount ? estimateCardCredit(selectedAmount) : 0;
     const matchedBonus = validAmount ? computeBonus(isCard ? estimatedCardCNY : selectedAmount) : 0;
+    const isCreditsMode = isBeefTVCreditsMode(connection);
+    const creditsPerCny = connection?.creditsPerCny && connection.creditsPerCny > 0 ? connection.creditsPerCny : 0;
+    const expiryPolicyText = bizExpiryPolicyLabel(connection?.creditsExpiryPolicy);
     const currencySymbol = isCard ? "$" : "¥";
     const serviceClosed = connected && topUpState === "ready" && availableMethods.length === 0;
     const rechargeReady = connected && topUpState === "ready" && availableMethods.length > 0;
@@ -687,7 +692,14 @@ export function AccountBalancePane() {
                                 }}
                             >
                                 <span>{currencySymbol} {value}</span>
-                                {bonus > 0 ? <small>+赠 ¥{bonus}</small> : null}
+                                {isCreditsMode && creditsPerCny > 0
+                                    ? (() => {
+                                        const cnyVal = isCard ? estimateCardCredit(value) : value;
+                                        return cnyVal > 0
+                                            ? <small>{Math.round(cnyVal * creditsPerCny).toLocaleString("zh-CN")} 积分{bonus > 0 ? ` +赠 ${Math.round(bonus * creditsPerCny).toLocaleString("zh-CN")}` : ""}</small>
+                                            : null;
+                                    })()
+                                    : bonus > 0 ? <small>+赠 ¥{bonus}</small> : null}
                             </button>
                         );
                     })}
@@ -744,7 +756,15 @@ export function AccountBalancePane() {
                             <span>支付金额</span>
                             <strong>{currencySymbol} {validAmount ? formatMoney(selectedAmount!) : "—"}</strong>
                             {canResumeQR ? (
-                                <span className="account-recharge-hint">预计到账 ¥ {formatMoney(Number(pendingOrder.credit.value))}</span>
+                                <span className="account-recharge-hint">
+                                    {isCreditsMode && creditsPerCny > 0
+                                        ? `预计到账 ${Math.round(Number(pendingOrder.credit.value) * creditsPerCny).toLocaleString("zh-CN")} 积分 · ${expiryPolicyText}`
+                                        : `预计到账 ¥ ${formatMoney(Number(pendingOrder.credit.value))}`}
+                                </span>
+                            ) : isCreditsMode && creditsPerCny > 0 && validAmount && (!isCard || estimatedCardCNY > 0) ? (
+                                <span className="account-recharge-hint">
+                                    预计到账 {Math.round((((isCard ? estimatedCardCNY : selectedAmount!) + matchedBonus) * creditsPerCny)).toLocaleString("zh-CN")} 积分 · {expiryPolicyText}
+                                </span>
                             ) : isCard && estimatedCardCNY > 0 ? (
                                 <span className="account-recharge-hint">
                                     预计到账 ¥ {formatMoney(estimatedCardCNY + matchedBonus)}

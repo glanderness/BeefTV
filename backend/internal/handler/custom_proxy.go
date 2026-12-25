@@ -42,9 +42,14 @@ func RegisterCustomRelayRoutes(r *gin.RouterGroup, relays customRelays) {
 			failService(c, err)
 			return
 		}
-		if err := relays.RequireFeature(platform.FeatureCustomChannels); err != nil {
-			failService(c, err)
-			return
+		// In Web mode, /api/ai/custom is completely disabled; in desktop Biz mode,
+		// managed official BeefTV relay requests are still permitted while third-party
+		// BYOK targets are rejected inside proxyCustomRelayRequestWithService after target resolution.
+		if IsWebModeRequest(c) {
+			if err := relays.RequireFeature(platform.FeatureCustomChannels); err != nil {
+				failService(c, err)
+				return
+			}
 		}
 		policy, available := loadRuntimePolicy(c, relays)
 		if !available || !enforcePolicyRateLimit(c, policy, "custom-relay:"+user.ID, policy.Request.CustomRelayPerMinute, time.Minute) {
@@ -61,15 +66,15 @@ func RegisterCustomRelayRoutes(r *gin.RouterGroup, relays customRelays) {
 			return
 		}
 		defer release()
-		proxyCustomRelayRequestWithService(c, policy.Request, relays)
+		proxyCustomRelayRequestWithService(c, policy.Request, relays, true)
 	})
 }
 
 func proxyCustomRelayRequest(c *gin.Context, policy app.RuntimeRequestPolicy) {
-	proxyCustomRelayRequestWithService(c, policy, nil)
+	proxyCustomRelayRequestWithService(c, policy, nil, false)
 }
 
-func proxyCustomRelayRequestWithService(c *gin.Context, policy app.RuntimeRequestPolicy, relays customRelays) {
+func proxyCustomRelayRequestWithService(c *gin.Context, policy app.RuntimeRequestPolicy, relays customRelays, enforceFeature ...bool) {
 	target, err := app.ValidateCustomRelayURL(c.GetHeader("X-Canvas-Upstream-URL"))
 	if err != nil {
 		failService(c, err)
@@ -124,6 +129,12 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy app.RuntimeReques
 			if resolved != "" {
 				apiKey = resolved
 			}
+		}
+	}
+	if len(enforceFeature) > 0 && enforceFeature[0] && relays != nil && !managedTarget {
+		if err := relays.RequireFeature(platform.FeatureCustomChannels); err != nil {
+			failService(c, err)
+			return
 		}
 	}
 	if apiKey == "" {

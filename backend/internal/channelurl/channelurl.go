@@ -10,16 +10,18 @@ import (
 const (
 	BeefTVProductionHost   = "beeftv.cn"
 	BeefTVLegacyHost       = "beeftv.app"
+	BeefTVBizHost          = "biz.beeftv.cn"
 	BeefTVProductionOrigin = "https://" + BeefTVProductionHost
 	BeefTVLegacyOrigin     = "https://" + BeefTVLegacyHost
+	BeefTVBizOrigin        = "https://" + BeefTVBizHost
 	skillHubAPIPath        = "/api/beeftv/skillhub/v1"
 )
 
 // IsBeefTVHost reports whether host is an official BeefTV production host
-// (primary beeftv.cn or legacy compatibility beeftv.app).
+// (primary beeftv.cn, enterprise biz.beeftv.cn, or legacy compatibility beeftv.app).
 func IsBeefTVHost(host string) bool {
 	normalized := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	return normalized == BeefTVProductionHost || normalized == BeefTVLegacyHost
+	return normalized == BeefTVProductionHost || normalized == BeefTVBizHost || normalized == BeefTVLegacyHost
 }
 
 // IsBeefTVManagedDomain reports whether host is an official BeefTV host or subdomain.
@@ -55,6 +57,8 @@ func CanonicalBeefTVOrigin(raw string) (string, bool) {
 	switch host {
 	case BeefTVProductionHost:
 		return BeefTVProductionOrigin, true
+	case BeefTVBizHost:
+		return BeefTVBizOrigin, true
 	case BeefTVLegacyHost:
 		return BeefTVLegacyOrigin, true
 	default:

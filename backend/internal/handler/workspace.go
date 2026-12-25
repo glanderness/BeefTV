@@ -185,6 +185,10 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			fail(c, http.StatusBadRequest, errors.New("修改模型配置需要 expectedRevision"))
 			return
 		}
+		if err := rejectDisallowedCustomChannelsInModelConfig(c, bootstrap, envelope.Config); err != nil {
+			failService(c, err)
+			return
+		}
 		envelope.Config = preserveManagedModelConfig(c, bootstrap, envelope.Config)
 		providerConfig := requestProviderConfig(c, bootstrap)
 		if versioned, supportsVersioning := providerConfig.(VersionedProviderConfig); supportsVersioning && envelope.ExpectedRevision != nil {
@@ -406,4 +410,34 @@ func workspaceForLocalRequest(c *gin.Context, connections beefTVConnections) (wo
 		return workspace.Context{ID: "local"}, nil
 	}
 	return workspace.Context{}, errors.New("本地工作区未初始化")
+}
+
+func rejectDisallowedCustomChannelsInModelConfig(c *gin.Context, bootstrap workspaceBootstrap, raw json.RawMessage) error {
+	gates, ok := bootstrap.(interface{ RequireFeature(string) error })
+	if !ok || gates == nil {
+		return nil
+	}
+	err := gates.RequireFeature(platform.FeatureCustomChannels)
+	if err == nil {
+		return nil
+	}
+	var payload struct {
+		Channels []map[string]any `json:"channels"`
+	}
+	if json.Unmarshal(raw, &payload) != nil {
+		return nil
+	}
+	for _, ch := range payload.Channels {
+		id, _ := ch["id"].(string)
+		credRef, _ := ch["credentialRef"].(string)
+		baseURL, _ := ch["baseUrl"].(string)
+		if beeftv.IsManagedChannel(id, credRef, baseURL) {
+			continue
+		}
+		apiKey, _ := ch["apiKey"].(string)
+		if strings.TrimSpace(baseURL) != "" || strings.TrimSpace(apiKey) != "" {
+			return err
+		}
+	}
+	return nil
 }

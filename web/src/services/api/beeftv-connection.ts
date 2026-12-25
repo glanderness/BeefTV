@@ -55,6 +55,16 @@ export type BeefTVConnectionSummary = {
     walletUrl?: string;
     balance?: "unknown" | "zero" | "available" | string;
     balanceCny?: string;
+    edition?: string;
+    billingUnit?: "credits" | "cny" | string;
+    creditsPerCny?: number;
+    creditsBalance?: number;
+    nextExpiringCredits?: number;
+    nextExpiringAt?: number;
+    expiringSoon?: boolean;
+    creditsExpiryPolicy?: string;
+    allowCustomChannels?: boolean;
+    migratedCredits?: number;
     activeTeamId?: string;
     activeTeamName?: string;
     activeTeamInvalidReason?: string;
@@ -178,6 +188,43 @@ export function reconcileBeefTVTopUp(tradeNo: string, signal?: AbortSignal) {
 
 export function closeBeefTVTopUpWindow(tradeNo: string, signal?: AbortSignal) {
     return http.post<{ closed: boolean }>("/beeftv/connection/topup/close-window", { tradeNo }, { signal });
+}
+
+export type BeefTVPartnerTicketRequest = {
+    partner: string;
+    uid: string;
+    ts: number;
+    nonce: string;
+    sig: string;
+};
+
+export function partnerLoginBeefTV(payload: BeefTVPartnerTicketRequest, signal?: AbortSignal) {
+    connectionEpoch++;
+    return http.post<BeefTVConnectionSummary>("/beeftv/connection/partner-login", payload, { signal, timeout: 20_000 });
+}
+
+export function isBeefTVCreditsMode(summary: BeefTVConnectionSummary | null | undefined): boolean {
+    return summary?.billingUnit === "credits";
+}
+
+export function bizExpiryPolicyLabel(policy?: string): string {
+    switch ((policy || "").trim()) {
+        case "next_month_end":
+        case "":
+            return "次月月底清零";
+        default:
+            return "到期自动清零";
+    }
+}
+
+export function isBizExpiringSoon(summary: BeefTVConnectionSummary | null | undefined, nowMs = Date.now()): boolean {
+    if (!summary || !isBeefTVCreditsMode(summary)) return false;
+    if (!summary.nextExpiringCredits || summary.nextExpiringCredits <= 0) return false;
+    if (summary.expiringSoon) return true;
+    if (summary.nextExpiringAt && summary.nextExpiringAt > 0) {
+        return summary.nextExpiringAt * 1000 - nowMs <= 3 * 24 * 3600 * 1000;
+    }
+    return false;
 }
 
 export function startBeefTVConnection(signal?: AbortSignal) {

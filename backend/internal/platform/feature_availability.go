@@ -58,13 +58,13 @@ func DefaultFeatureAvailability() FeatureAvailability {
 func (s *Service) FeatureAvailability() (*PublicFeatureAvailability, error) {
 	if s != nil && s.localMode {
 		avail := DefaultFeatureAvailability()
-		if s.isWebMode() {
+		if s.isWebMode() || s.isCustomChannelsBlocked() {
 			avail.CustomChannelsEnabled = false
 		}
 		return publicFeatureAvailability(nil, avail), nil
 	}
 	avail, err := s.hostedFeatureAvailability()
-	if err == nil && s.isWebMode() && avail != nil {
+	if err == nil && (s.isWebMode() || s.isCustomChannelsBlocked()) && avail != nil {
 		avail.CustomChannelsEnabled = false
 	}
 	return avail, err
@@ -79,7 +79,7 @@ func (s *Service) hostedFeatureAvailability() (*PublicFeatureAvailability, error
 }
 
 func (s *Service) FeatureEnabled(feature string) (bool, error) {
-	if s.isWebMode() && feature == FeatureCustomChannels {
+	if (s.isWebMode() || s.isCustomChannelsBlocked()) && feature == FeatureCustomChannels {
 		return false, nil
 	}
 	if s != nil && s.localMode {
@@ -128,6 +128,14 @@ func (s *Service) RequireFeature(feature string) error {
 			Code:    kernel.CodeForbidden,
 			Reason:  kernel.ErrorReason("web_mode_disabled"),
 			Message: "网页版仅支持使用 BeefTV 官方算力，不支持自定义渠道",
+		}
+	}
+	if s.isCustomChannelsBlocked() && feature == FeatureCustomChannels {
+		return &kernel.AppError{
+			Status:  kernel.CodeForbidden,
+			Code:    kernel.CodeForbidden,
+			Reason:  kernel.ErrorReason("biz_edition_disabled"),
+			Message: "企业版仅支持使用 BeefTV 官方算力，不支持自定义渠道",
 		}
 	}
 	if s != nil && s.localMode {

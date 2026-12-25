@@ -177,7 +177,7 @@ func (s *Service) currentBalanceSeq() uint64 {
 	return s.balanceSeq
 }
 
-func (s *Service) applyRemoteBalanceIfCurrent(seq uint64, balanceCNY string, quota *int64) bool {
+func (s *Service) applyRemoteBalanceIfCurrent(seq uint64, balanceCNY string, quota *int64, biz ...bizWalletFields) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.state.hasCredential() || s.balanceSeq != seq {
@@ -185,16 +185,20 @@ func (s *Service) applyRemoteBalanceIfCurrent(seq uint64, balanceCNY string, quo
 	}
 	s.balanceSeq++
 	nextBalance, nextCNY := normalizeRemoteBalance(balanceCNY, quota, s.state.Balance, s.state.BalanceCNY)
-	if nextBalance == s.state.Balance && nextCNY == s.state.BalanceCNY {
-		return true
-	}
+	changed := nextBalance != s.state.Balance || nextCNY != s.state.BalanceCNY
 	s.state.Balance = nextBalance
 	s.state.BalanceCNY = nextCNY
-	_ = s.persistState(s.state)
+	if len(biz) > 0 && hasBizWalletFields(biz[0]) {
+		s.applyBizWalletFieldsLocked(biz[0])
+		changed = true
+	}
+	if changed {
+		_ = s.persistState(s.state)
+	}
 	return true
 }
 
-func (s *Service) applyAuthoritativeBalance(balanceCNY string, quota *int64) {
+func (s *Service) applyAuthoritativeBalance(balanceCNY string, quota *int64, biz ...bizWalletFields) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.state.hasCredential() {
@@ -202,12 +206,24 @@ func (s *Service) applyAuthoritativeBalance(balanceCNY string, quota *int64) {
 	}
 	s.balanceSeq++
 	nextBalance, nextCNY := normalizeRemoteBalance(balanceCNY, quota, s.state.Balance, s.state.BalanceCNY)
-	if nextBalance == s.state.Balance && nextCNY == s.state.BalanceCNY {
-		return
-	}
+	changed := nextBalance != s.state.Balance || nextCNY != s.state.BalanceCNY
 	s.state.Balance = nextBalance
 	s.state.BalanceCNY = nextCNY
-	_ = s.persistState(s.state)
+	if len(biz) > 0 && hasBizWalletFields(biz[0]) {
+		s.applyBizWalletFieldsLocked(biz[0])
+		changed = true
+	}
+	if changed {
+		_ = s.persistState(s.state)
+	}
+}
+
+func hasBizWalletFields(fields bizWalletFields) bool {
+	return strings.TrimSpace(fields.BillingUnit) != "" ||
+		fields.CreditsBalance != nil ||
+		fields.NextExpiringCredits != nil ||
+		fields.AllowCustomChannels != nil ||
+		strings.TrimSpace(fields.Edition) != ""
 }
 
 func (s *Service) topupSummaryForContext(ctx context.Context, balanceCNY string, quota *int64) Summary {
@@ -257,6 +273,7 @@ func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connection
 		s.state.QuotaPerUnit = view.QuotaPerUnit
 	}
 	s.state.Balance, s.state.BalanceCNY = normalizeRemoteBalance(view.BalanceCNY, view.Quota, s.state.Balance, s.state.BalanceCNY)
+	s.applyBizWalletFieldsLocked(view.bizWalletFields)
 	if view.Teams != nil {
 		s.state.Teams = normalizeConnectionTeams(view.Teams, s.state.QuotaPerUnit)
 		s.state.TeamsSynced = true
@@ -493,6 +510,7 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 			} `json:"card"`
 			BalanceCNY string `json:"balance_cny"`
 			Quota      *int64 `json:"quota"`
+			bizWalletFields
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -502,7 +520,7 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 		return TopUpInfoView{}, s.mapUpstreamEnvelopeError(raw, "读取充值配置失败")
 	}
 	if !s.IsWebMode() {
-		s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+		s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota, envelope.Data.bizWalletFields)
 	}
 	methods := make([]TopUpMethod, 0, len(envelope.Data.PayMethods))
 	for _, item := range envelope.Data.PayMethods {
@@ -804,6 +822,7 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 			Settled    bool   `json:"settled"`
 			BalanceCNY string `json:"balance_cny"`
 			Quota      *int64 `json:"quota"`
+			bizWalletFields
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -832,7 +851,7 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 		if !s.IsWebMode() {
 			applied := false
 			if strings.TrimSpace(envelope.Data.BalanceCNY) != "" || envelope.Data.Quota != nil {
-				applied = s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+				applied = s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota, envelope.Data.bizWalletFields)
 			}
 			if !applied {
 				_, _ = s.RefreshBalance(ctx)
@@ -876,6 +895,7 @@ func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReco
 			Message    string `json:"message"`
 			BalanceCNY string `json:"balance_cny"`
 			Quota      *int64 `json:"quota"`
+			bizWalletFields
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -885,7 +905,7 @@ func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReco
 		return TopUpReconcileResult{}, s.mapUpstreamEnvelopeError(raw, "查询支付结果失败，请稍后重试")
 	}
 	if !s.IsWebMode() {
-		s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota)
+		s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota, envelope.Data.bizWalletFields)
 	}
 	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
 	settled := envelope.Data.Credited || (envelope.Data.Settled != nil && *envelope.Data.Settled)

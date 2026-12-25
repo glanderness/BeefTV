@@ -14,6 +14,10 @@ import (
 const (
 	ProductionOrigin       = channelurl.BeefTVProductionOrigin
 	LegacyProductionOrigin = channelurl.BeefTVLegacyOrigin
+	BizOrigin              = channelurl.BeefTVBizOrigin
+	EditionEnv             = "BEEFTV_EDITION"
+	OfficialOriginEnv      = "BEEFTV_OFFICIAL_ORIGIN"
+	EditionBiz             = "biz"
 	PreviewLocalHost       = "enterprise.localhost"
 	ClientID               = "beeftv-enterprise-v1"
 	ClientScope            = "inference"
@@ -23,14 +27,25 @@ const (
 	WalletPath             = "/console/topup"
 )
 
-// CanonicalOrigin defaults to BeefTV (beeftv.cn), accepts the legacy beeftv.app
-// production origin for existing connections, or an explicit loopback test origin.
+// IsBizEditionEnv reports whether the desktop process was started in Enterprise/Biz edition.
+func IsBizEditionEnv() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv(EditionEnv)), EditionBiz)
+}
+
+// CanonicalOrigin defaults to BeefTV (beeftv.cn, or biz.beeftv.cn when BEEFTV_EDITION=biz),
+// accepts the legacy beeftv.app production origin for existing connections, or an explicit loopback test origin.
 func CanonicalOrigin(explicit string) (string, error) {
 	candidate := strings.TrimRight(strings.TrimSpace(explicit), "/")
 	if candidate == "" {
 		candidate = strings.TrimRight(strings.TrimSpace(os.Getenv(TestOriginEnv)), "/")
 	}
 	if candidate == "" {
+		candidate = strings.TrimRight(strings.TrimSpace(os.Getenv(OfficialOriginEnv)), "/")
+	}
+	if candidate == "" {
+		if IsBizEditionEnv() {
+			return BizOrigin, nil
+		}
 		return ProductionOrigin, nil
 	}
 	if official, ok := channelurl.CanonicalBeefTVOrigin(candidate); ok {

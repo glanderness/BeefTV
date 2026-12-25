@@ -4,10 +4,10 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { beefTVConnectionLabel } from "@/services/api/beeftv-connection";
+import { beefTVConnectionLabel, bizExpiryPolicyLabel, isBeefTVCreditsMode, isBizExpiringSoon } from "@/services/api/beeftv-connection";
 import type { CloudMediaQuota } from "@/services/api/web-edition";
 
-import { AccountSpacePicker, AccountSpaceWarning, workspaceBalance } from "./account-workspace-space-card";
+import { AccountSpacePicker, AccountSpaceWarning, formatBizExpiryDate, workspaceBalance } from "./account-workspace-space-card";
 
 export function AccountLogin() {
     const { message } = App.useApp();
@@ -74,7 +74,15 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
 
     const email = connection?.account?.email;
     const balance = workspaceBalance(connection);
-    const balanceText = balance.amount ? `¥ ${balance.value}` : balance.value;
+    const isCreditsBalance = "unit" in balance && balance.unit === "credits";
+    const balanceText = balance.amount ? (isCreditsBalance ? balance.value : `¥ ${balance.value}`) : balance.value;
+    const creditsMode = isBeefTVCreditsMode(connection);
+    const expiryDate = creditsMode ? formatBizExpiryDate(connection?.nextExpiringAt) : "";
+    const expiringCredits = typeof connection?.nextExpiringCredits === "number" && connection.nextExpiringCredits > 0
+        ? Math.round(connection.nextExpiringCredits).toLocaleString("zh-CN")
+        : "";
+    const expiringSoon = isBizExpiringSoon(connection);
+    const expiryPolicyText = bizExpiryPolicyLabel(connection?.creditsExpiryPolicy);
     const spaceProps = { connection, busy, onSwitchSpace: switchActiveSpace };
     const actions: MenuProps["items"] = [
         webMode ? {
@@ -149,6 +157,13 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                 </div>
                 <AccountSpacePicker {...spaceProps} />
             </div>
+            {creditsMode && expiringCredits && expiryDate ? (
+                <p role="status" className={expiringSoon ? "account-balance-expiry account-balance-expiry-soon" : "account-balance-expiry"}>
+                    {expiringSoon
+                        ? `即将到期：${expiringCredits} 积分将于 ${expiryDate} 23:59 清零`
+                        : `有效期：${expiryPolicyText}（最近 ${expiringCredits} 积分于 ${expiryDate} 到期）`}
+                </p>
+            ) : null}
             {syncFailed ? <p role="status" className="account-balance-sync">余额同步失败，当前展示上次记录</p> : null}
             <AccountSpaceWarning {...spaceProps} />
         </section>

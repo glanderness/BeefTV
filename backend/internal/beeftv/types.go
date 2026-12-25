@@ -68,9 +68,19 @@ type Summary struct {
 	TokenID         string   `json:"tokenId,omitempty"`
 	Market          string   `json:"market,omitempty"`
 	WalletURL       string   `json:"walletUrl,omitempty"`
-	Balance         string   `json:"balance,omitempty"`
-	BalanceCNY      string   `json:"balanceCny,omitempty"`
-	ActiveTeamID    string   `json:"activeTeamId,omitempty"`
+	Balance                 string             `json:"balance,omitempty"`
+	BalanceCNY              string             `json:"balanceCny,omitempty"`
+	Edition                 string             `json:"edition,omitempty"`
+	BillingUnit             string             `json:"billingUnit,omitempty"`
+	CreditsPerCNY           int                `json:"creditsPerCny,omitempty"`
+	CreditsBalance          *int64             `json:"creditsBalance,omitempty"`
+	NextExpiringCredits     *int64             `json:"nextExpiringCredits,omitempty"`
+	NextExpiringAt          int64              `json:"nextExpiringAt,omitempty"`
+	ExpiringSoon            bool               `json:"expiringSoon,omitempty"`
+	CreditsExpiryPolicy     string             `json:"creditsExpiryPolicy,omitempty"`
+	AllowCustomChannels     *bool              `json:"allowCustomChannels,omitempty"`
+	MigratedCredits         int64              `json:"migratedCredits,omitempty"`
+	ActiveTeamID            string             `json:"activeTeamId,omitempty"`
 	ActiveTeamName  string   `json:"activeTeamName,omitempty"`
 	// ActiveTeamInvalidReason is non-empty when the user previously selected a team space
 	// that is now unavailable (removed / disabled / frozen). The client never silently falls
@@ -162,6 +172,16 @@ type persistedState struct {
 	AssistantDefaultPending bool             `json:"assistantDefaultPending,omitempty"`
 	Balance                 string             `json:"balance,omitempty"`
 	BalanceCNY              string             `json:"balanceCny,omitempty"`
+	Edition                 string             `json:"edition,omitempty"`
+	BillingUnit             string             `json:"billingUnit,omitempty"`
+	CreditsPerCNY           int                `json:"creditsPerCny,omitempty"`
+	CreditsBalance          *int64             `json:"creditsBalance,omitempty"`
+	NextExpiringCredits     *int64             `json:"nextExpiringCredits,omitempty"`
+	NextExpiringAt          int64              `json:"nextExpiringAt,omitempty"`
+	ExpiringSoon            bool               `json:"expiringSoon,omitempty"`
+	CreditsExpiryPolicy     string             `json:"creditsExpiryPolicy,omitempty"`
+	AllowCustomChannels     *bool              `json:"allowCustomChannels,omitempty"`
+	MigratedCredits         int64              `json:"migratedCredits,omitempty"`
 	ActiveTeamID            string             `json:"activeTeamId,omitempty"`
 	ActiveTeamName          string             `json:"activeTeamName,omitempty"`
 	Teams                   []TeamSpaceSummary `json:"teams,omitempty"`

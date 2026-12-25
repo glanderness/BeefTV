@@ -150,6 +150,33 @@ paths:
       responses:
         "200":
           description: 进入 pending 或返回已连接状态
+  /beeftv/connection/partner-login:
+    post:
+      tags: [beeftv]
+      summary: 使用合作方服务端签发的 60 秒一次性票据完成企业版一键登录
+      description: 仅允许本机请求且不支持网页版；向配置的企业版源（如 https://biz.beeftv.cn）换取受管 API Key、自动同步目录并应用积分与自定义渠道策略。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [partner, uid, ts, nonce, sig]
+              properties:
+                partner: { type: string }
+                uid: { type: string }
+                ts: { type: integer, format: int64 }
+                nonce: { type: string }
+                sig: { type: string }
+      responses:
+        "200":
+          description: 信封 data 为最新连接摘要（含 billingUnit、creditsBalance、migratedCredits、allowCustomChannels）
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /beeftv/connection/models:
     post:
       tags: [beeftv]
