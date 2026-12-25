@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { testChannelModelConnection } from "@/lib/model-connection-test";
-import { createModelChannel } from "@/stores/use-config-store";
+import { buildVerifiedModelProfilePatch, defaultConfigModelKeyForCapability, testChannelModelConnection } from "@/lib/model-connection-test";
+import { createModelChannel, resolveModelRequestConfig } from "@/stores/use-config-store";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 
 const channel = createModelChannel({ id: "test", apiKey: "fake", baseUrl: "https://example.invalid", models: ["test-model"] });
@@ -59,5 +59,82 @@ test("reference_to_video-only video models attach a reference test video automat
         models: ["custom-ref-video"],
         modelProfiles: [{ ...configured.modelProfiles[0], model: "custom-ref-video", protocol: "openai-videos" as const, defaultOptions: undefined }],
     };
-    await expect(testChannelModelConnection(missingVideoUrl, "custom-ref-video", "video", "openai-videos", async () => ({}))).rejects.toThrow("defaultOptions.testVideoUrl");
+    await expect(testChannelModelConnection(missingVideoUrl, "custom-ref-video", "video", "openai-videos", async () => ({}))).rejects.toThrow("暂不支持在此直接测试");
+});
+
+test("buildVerifiedModelProfilePatch persists missing protocol so canvas requests resolve third-party channels", () => {
+    const patch = buildVerifiedModelProfilePatch(
+        createModelChannel({
+            id: "toapis",
+            name: "toapis",
+            apiFormat: "openai",
+            baseUrl: "https://toapis.cn",
+            apiKey: "sk-test",
+            models: ["sora-2-pro"],
+        }),
+        "sora-2-pro",
+        "video",
+        "openai-videos",
+    );
+    expect(patch).not.toBeNull();
+    expect(patch?.protocol).toBe("openai-videos");
+    expect(patch?.capability).toBe("video");
+
+    const updatedChannel = createModelChannel({
+        id: "toapis",
+        name: "toapis",
+        apiFormat: "openai",
+        baseUrl: "https://toapis.cn",
+        apiKey: "sk-test",
+        models: ["sora-2-pro"],
+        modelProfiles: [{ model: "sora-2-pro", ...patch! }],
+    });
+    const resolved = resolveModelRequestConfig(
+        {
+            channelMode: "remote",
+            baseUrl: "https://beeftv.cn",
+            apiKey: "",
+            apiFormat: "openai",
+            model: "toapis::sora-2-pro",
+            textModel: "",
+            imageModel: "",
+            videoModel: "toapis::sora-2-pro",
+            audioModel: "",
+            models: ["toapis::sora-2-pro"],
+            channels: [updatedChannel],
+        },
+        "toapis::sora-2-pro",
+    );
+    expect(resolved.interfaceType).toBe("openai-videos");
+    expect(resolved.baseUrl).toBe("https://toapis.cn");
+});
+
+test("buildVerifiedModelProfilePatch preserves existing user capabilityConfig when only protocol is missing", () => {
+    const customCapability = { version: 2 as const, video: { ratios: ["9:16"], defaultRatio: "9:16", resolutions: ["720p"], defaultResolution: "720p", duration: { selection: "enum" as const, values: [8], default: 8 }, operations: ["text2video" as const] } };
+    const patch = buildVerifiedModelProfilePatch(
+        createModelChannel({
+            id: "relay",
+            name: "relay",
+            apiFormat: "openai",
+            baseUrl: "https://relay.example.com",
+            apiKey: "sk-test",
+            models: ["sora-2-pro"],
+            modelProfiles: [{ model: "sora-2-pro", capability: "video", capabilitySource: "user", capabilityConfig: customCapability }],
+        }),
+        "sora-2-pro",
+        "video",
+        "openai-videos",
+    );
+    expect(patch).toEqual({
+        protocol: "openai-videos",
+        capability: "video",
+    });
+});
+
+test("defaultConfigModelKeyForCapability maps primary media capabilities cleanly", () => {
+    expect(defaultConfigModelKeyForCapability("image")).toBe("imageModel");
+    expect(defaultConfigModelKeyForCapability("video")).toBe("videoModel");
+    expect(defaultConfigModelKeyForCapability("text")).toBe("textModel");
+    expect(defaultConfigModelKeyForCapability("audio")).toBe("audioModel");
+    expect(defaultConfigModelKeyForCapability("")).toBeNull();
 });

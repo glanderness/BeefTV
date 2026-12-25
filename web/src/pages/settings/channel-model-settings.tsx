@@ -8,7 +8,7 @@ import { ModelCapabilityTemplateBar } from "@/components/model-capability-templa
 import { ModelEditorModal } from "@/components/model-editor-modal";
 import { ModelProtocolBrowser } from "@/components/model-protocol-browser";
 import { builtinPresetForProtocol } from "@/lib/builtin-service-presets";
-import { testChannelModelConnection } from "@/lib/model-connection-test";
+import { buildVerifiedModelProfilePatch, defaultConfigModelKeyForCapability, testChannelModelConnection } from "@/lib/model-connection-test";
 import { ModelCapabilityEditor } from "@/components/model-capability-editor";
 import { is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
@@ -18,7 +18,8 @@ import { signatureCredentialHint } from "@/lib/service-credentials";
 import { isModelHidden, isModelPinned, withBulkHiddenModels, withToggledPinnedModel } from "@/lib/user-model-preferences";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
 import { normalizeModelCapabilityDraft } from "@/services/api/workspace";
-import { encodeChannelModel, isBuiltinBeefTVChannel, modelOptionName, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
+import { encodeChannelModel, isBuiltinBeefTVChannel, modelOptionName, useConfigStore, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { channelTextProtocols, effectiveTextProtocol, useChannelRequestUrls } from "./use-channel-request-urls";
 import { UrlText } from "./channel-request-addresses";
 import { TextProtocolDetection } from "./text-protocol-detection";
@@ -53,7 +54,8 @@ export function ChannelModelSettings({
     const [interfaceOpen, setInterfaceOpen] = useState(false);
     const [availableProtocols, setAvailableProtocols] = useState<ModelProtocolDefinition[]>(() => runtimeProtocolDefinitions());
     const { receipts, record } = useModelConnectionTests();
-    const userModelPreferences = useConfigStore((state) => state.config.userModelPreferences);
+    const config = useConfigStore((state) => state.config);
+    const userModelPreferences = config.userModelPreferences;
     const testResult = activeModel ? currentModelConnectionReceipt(receipts, channel, activeModel) : undefined;
     const channelRef = useRef(channel);
     channelRef.current = channel;
@@ -209,11 +211,17 @@ export function ChannelModelSettings({
         setTestingModel(model);
         try {
             const detail = await testChannelModelConnection(channel, model, capability, protocol);
-            record(channel, model, { success: true, detail });
+            const liveChannel = channelRef.current;
+            const resolvedCapability = capability || modelProtocolCapability(protocol, availableProtocols) || inferProtocolCapabilityFromModel(model);
+            const verifiedPatch = buildVerifiedModelProfilePatch(liveChannel, model, resolvedCapability, protocol, availableProtocols);
+            if (verifiedPatch) {
+                updateProfile(model, verifiedPatch);
+            }
+            record(channelRef.current, model, { success: true, detail });
             message.success(`模型测试通过：${detail}`);
         } catch (error) {
             const detail = error instanceof Error ? error.message : "模型测试失败";
-            record(channel, model, { success: false, detail });
+            record(channelRef.current, model, { success: false, detail });
             message.error(detail);
         } finally {
             setTestingModel("");
@@ -580,7 +588,55 @@ export function ChannelModelSettings({
                     },
                 ] : []}
             >
-                {(tabs) => <>{!testingModel && testResult ? <Alert className="mx-6 mt-4 shrink-0" type={testResult.success ? "success" : "error"} title={testResult.detail} showIcon /> : null}{tabs}</>}
+                {(tabs) => {
+                    const defaultKey = activeIsTranscriptionOnly ? null : defaultConfigModelKeyForCapability(activeCapability);
+                    const defaultTargetLabel = defaultCapabilityLabel(activeCapability);
+                    const encodedActiveModel = activeModel ? encodeChannelModel(channel.id, activeModel) : "";
+                    const currentDefaultValue = defaultKey ? config[defaultKey] : "";
+                    const isAlreadyDefault = Boolean(encodedActiveModel && currentDefaultValue === encodedActiveModel);
+                    const applyTestedAsDefault = () => {
+                        if (!activeModel || !defaultKey || !encodedActiveModel) return;
+                        const latest = useConfigStore.getState().config;
+                        const nextPrefs = withBulkHiddenModels(latest.userModelPreferences, [encodedActiveModel], false);
+                        useConfigStore.getState().replaceConfig({
+                            ...latest,
+                            [defaultKey]: encodedActiveModel,
+                            userModelPreferences: nextPrefs,
+                        });
+                        if (activeCapability === "image" || activeCapability === "video" || activeCapability === "text" || activeCapability === "audio") {
+                            const prefsStore = useCreationPreferencesStore.getState();
+                            prefsStore.rememberModelProvider(activeCapability, channel.id);
+                            if (activeCapability === "image" || activeCapability === "video") {
+                                prefsStore.clearRememberedModel(activeCapability);
+                            }
+                        }
+                        message.success(`已将 ${activeModel} 设为${defaultTargetLabel}（已在默认模型与画布生效）`);
+                    };
+                    return (
+                        <>
+                            {!testingModel && testResult ? (
+                                <Alert
+                                    className="mx-6 mt-4 shrink-0"
+                                    type={testResult.success ? "success" : "error"}
+                                    title={testResult.success ? `测试通过：${testResult.detail}` : testResult.detail}
+                                    showIcon
+                                    action={!isOfficialChannel && testResult.success && defaultKey ? (
+                                        draft ? (
+                                            <span className="text-xs text-foreground/60">点「完成」并「保存并使用」后可设为{defaultTargetLabel}</span>
+                                        ) : isAlreadyDefault ? (
+                                            <Tag className="mr-0" bordered={false}>已设为{defaultTargetLabel}</Tag>
+                                        ) : (
+                                            <Button size="small" type="primary" onClick={applyTestedAsDefault}>
+                                                设为{defaultTargetLabel}
+                                            </Button>
+                                        )
+                                    ) : null}
+                                />
+                            ) : null}
+                            {tabs}
+                        </>
+                    );
+                }}
             </ModelEditorModal>
         </div>
     );
@@ -617,4 +673,8 @@ function specializedModelBadge(profile?: ModelProfile): string {
 
 function capabilityLabel(value: ModelProfile["capability"]) {
     return { text: "文本", image: "图片", video: "视频", audio: "音频", "": "待配置" }[value] || "待配置";
+}
+
+function defaultCapabilityLabel(value: ModelProfile["capability"]) {
+    return { text: "默认文本模型", image: "默认生图模型", video: "默认视频模型", audio: "默认音频模型", "": "默认模型" }[value] || "默认模型";
 }
