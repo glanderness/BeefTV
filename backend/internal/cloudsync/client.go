@@ -409,31 +409,6 @@ func (c *Client) ImportBlob(ctx context.Context, cred Credential, req ImportBlob
 	return resp, nil
 }
 
-// IsImportFallbackError reports whether an ImportBlob failure means the server
-// either does not yet support server-side import or declined this specific
-// external origin without implying auth, quota, or permission rejection.
-func IsImportFallbackError(err error) bool {
-	if err == nil {
-		return false
-	}
-	var appErr *kernel.AppError
-	if !errors.As(err, &appErr) {
-		return false
-	}
-	reason := strings.TrimSpace(string(appErr.Reason))
-	switch reason {
-	case ReasonImportUnavailable, ReasonImportSourceUnsupported:
-		return true
-	}
-	switch appErr.Status {
-	case http.StatusNotFound:
-		return reason == "" || reason == "not_found"
-	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
-		return reason == "" || reason == "method_not_allowed" || reason == "not_implemented" || reason == string(kernel.ReasonForStatus(appErr.Status))
-	}
-	return false
-}
-
 func (c *Client) PresignDownload(ctx context.Context, cred Credential, sha256s []string) (PresignDownloadResponse, error) {
 	return c.PresignDownloadWithMode(ctx, cred, sha256s, "")
 }

@@ -187,6 +187,39 @@ func newMockCloudSyncServer(t *testing.T) *mockCloudSyncServer {
 			m.mu.Unlock()
 			writeData(http.StatusOK, cloudsync.ConfirmBlobsResponse{Confirmed: confirmed, Missing: missing})
 
+		case path == "/v1/beeftv/sync/blobs/import" && r.Method == http.MethodPost:
+			var req cloudsync.ImportBlobRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			srcSpace := space
+			sha := ""
+			if u, uErr := url.Parse(strings.TrimSpace(req.SourceURL)); uErr == nil {
+				if qSpace := strings.TrimSpace(u.Query().Get("space")); qSpace != "" {
+					srcSpace = qSpace
+				}
+				sha = strings.TrimPrefix(u.Path, "/cos/")
+			}
+			m.mu.Lock()
+			data, ok := m.blobs[srcSpace][sha]
+			if ok {
+				if m.blobs[space] == nil {
+					m.blobs[space] = map[string][]byte{}
+				}
+				copied := make([]byte, len(data))
+				copy(copied, data)
+				m.blobs[space][sha] = copied
+			}
+			m.mu.Unlock()
+			if !ok {
+				writeData(http.StatusNotFound, map[string]any{"code": "source_not_found", "message": "source blob not found"})
+				return
+			}
+			writeData(http.StatusOK, cloudsync.ImportBlobResponse{
+				SHA256:    sha,
+				ObjectKey: "sync/" + sha,
+				SizeBytes: int64(len(data)),
+				MimeType:  "image/png",
+			})
+
 		case path == "/v1/beeftv/sync/blobs/presign-download" && r.Method == http.MethodPost:
 			var req cloudsync.PresignDownloadRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)

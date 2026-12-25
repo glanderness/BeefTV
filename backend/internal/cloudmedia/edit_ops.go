@@ -98,7 +98,7 @@ func (s *Service) ExtractVideoAudioOnly(
 		return nil, err
 	}
 	audioBlob, _ := pickSeparateOutputs(finished.Outputs)
-	if audioBlob == nil || (strings.TrimSpace(audioBlob.ObjectKey) == "" && strings.TrimSpace(audioBlob.DownloadURL) == "") {
+	if audioBlob == nil || strings.TrimSpace(audioBlob.ObjectKey) == "" {
 		return nil, kernel.NewAppError(http.StatusBadGateway, "云端音画分离未返回音频文件")
 	}
 	durMs := src.DurationMs
@@ -107,7 +107,7 @@ func (s *Service) ExtractVideoAudioOnly(
 	}
 	adoptCtx, cancelAdopt := detachedAdoptContext(ctx, cred)
 	defer cancelAdopt()
-	return s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "audio", finished.JobID, audioBlob.ObjectKey, audioBlob.DownloadURL, "extracted-audio.mp3", artifactIdentity, s.artifactLimit(), 0, 0, durMs)
+	return s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "audio", finished.JobID, audioBlob.ObjectKey, "extracted-audio.mp3", artifactIdentity, s.artifactLimit(), 0, 0, durMs)
 }
 
 func (s *Service) SeparateVideoAudio(ctx context.Context, userID, resourceID string, idempotencyKey string) (*localasset.SeparateVideoAudioResult, error) {
@@ -164,11 +164,11 @@ func (s *Service) SeparateVideoAudio(ctx context.Context, userID, resourceID str
 	}
 	adoptCtx, cancelAdopt := detachedAdoptContext(ctx, cred)
 	defer cancelAdopt()
-	audioRes, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "audio", finished.JobID, audioBlob.ObjectKey, audioBlob.DownloadURL, "separated-audio.mp3", audioIDKey, s.artifactLimit(), 0, 0, durMs)
+	audioRes, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "audio", finished.JobID, audioBlob.ObjectKey, "separated-audio.mp3", audioIDKey, s.artifactLimit(), 0, 0, durMs)
 	if err != nil {
 		return nil, err
 	}
-	videoRes, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, videoBlob.ObjectKey, videoBlob.DownloadURL, "separated-muted.mp4", mutedIDKey, s.artifactLimit(), src.Width, src.Height, durMs)
+	videoRes, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, videoBlob.ObjectKey, "separated-muted.mp4", mutedIDKey, s.artifactLimit(), src.Width, src.Height, durMs)
 	if err != nil {
 		return nil, err
 	}
@@ -238,12 +238,12 @@ func (s *Service) AddVideoLabel(ctx context.Context, userID, resourceID string, 
 	if err != nil {
 		return nil, err
 	}
-	if len(finished.Outputs) == 0 || (strings.TrimSpace(finished.Outputs[0].ObjectKey) == "" && strings.TrimSpace(finished.Outputs[0].DownloadURL) == "") {
+	if len(finished.Outputs) == 0 || strings.TrimSpace(finished.Outputs[0].ObjectKey) == "" {
 		return nil, kernel.NewAppError(http.StatusBadGateway, "云端视频标识任务未返回输出文件")
 	}
 	adoptCtx, cancelAdopt := detachedAdoptContext(ctx, cred)
 	defer cancelAdopt()
-	res, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, finished.Outputs[0].ObjectKey, finished.Outputs[0].DownloadURL, "video-labeled.mp4", itemIDKey, s.artifactLimit(), src.Width, src.Height, src.DurationMs)
+	res, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, finished.Outputs[0].ObjectKey, "video-labeled.mp4", itemIDKey, s.artifactLimit(), src.Width, src.Height, src.DurationMs)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +338,7 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 			identity = fmt.Sprintf("%s:segment:%d", baseKey, i)
 		}
 		segDurMs := req.Ranges[i].EndMs - req.Ranges[i].StartMs
-		res, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, blob.ObjectKey, blob.DownloadURL, seg.OutputName+".mp4", identity, s.artifactLimit(), src.Width, src.Height, segDurMs)
+		res, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, blob.ObjectKey, seg.OutputName+".mp4", identity, s.artifactLimit(), src.Width, src.Height, segDurMs)
 		if err != nil {
 			return nil, err
 		}
@@ -409,7 +409,7 @@ func (s *Service) MergeVideos(ctx context.Context, userID string, req localasset
 	if err != nil {
 		return nil, err
 	}
-	if len(finished.Outputs) == 0 || (strings.TrimSpace(finished.Outputs[0].ObjectKey) == "" && strings.TrimSpace(finished.Outputs[0].DownloadURL) == "") {
+	if len(finished.Outputs) == 0 || strings.TrimSpace(finished.Outputs[0].ObjectKey) == "" {
 		return nil, kernel.NewAppError(http.StatusBadGateway, "云端视频合并未返回输出文件")
 	}
 	if totalDurMs <= 0 && finished.ActualMinutes > 0 {
@@ -417,7 +417,7 @@ func (s *Service) MergeVideos(ctx context.Context, userID string, req localasset
 	}
 	adoptCtx, cancelAdopt := detachedAdoptContext(ctx, cred)
 	defer cancelAdopt()
-	res, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, finished.Outputs[0].ObjectKey, finished.Outputs[0].DownloadURL, "merged-video.mp4", itemIDKey, s.artifactLimit(), sources[0].Width, sources[0].Height, totalDurMs)
+	res, err := s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "video", finished.JobID, finished.Outputs[0].ObjectKey, "merged-video.mp4", itemIDKey, s.artifactLimit(), sources[0].Width, sources[0].Height, totalDurMs)
 	if err != nil {
 		return nil, err
 	}

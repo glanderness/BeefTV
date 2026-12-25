@@ -87,10 +87,11 @@ func (f *fakeSpaceStore) PresignDownloadURL(_ context.Context, _, resourceID, _ 
 
 func (f *fakeSpaceStore) BlobHTTPClient() *http.Client { return f.httpClient }
 
-func (f *fakeSpaceStore) AdoptRemoteArtifact(_ context.Context, userID, mediaType, artifactURL, fileName, identity string, _ int64, w, h int, durMs int64) (*model.Resource, error) {
+func (f *fakeSpaceStore) AdoptMPSOutputArtifact(_ context.Context, userID, mediaType, jobID, objectKey, fileName, identity string, _ int64, w, h int, durMs int64) (*model.Resource, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.adoptArtifactLog = append(f.adoptArtifactLog, fileName+"@"+artifactURL)
+	target := "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
+	f.adoptArtifactLog = append(f.adoptArtifactLog, fileName+"@"+target)
 	id := fmt.Sprintf("adopted-%d", len(f.adoptArtifactLog))
 	mime := "video/mp4"
 	if mediaType == "audio" {
@@ -118,27 +119,12 @@ func (f *fakeSpaceStore) AdoptRemoteArtifact(_ context.Context, userID, mediaTyp
 	return &cp, nil
 }
 
-func (f *fakeSpaceStore) AdoptRemoteBlob(_ context.Context, _, artifactURL, fileName string, _ int64) (string, error) {
+func (f *fakeSpaceStore) AdoptMPSOutputBlob(_ context.Context, _, jobID, objectKey, fileName string, _ int64) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.adoptBlobLog = append(f.adoptBlobLog, fileName+"@"+artifactURL)
+	target := "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
+	f.adoptBlobLog = append(f.adoptBlobLog, fileName+"@"+target)
 	return testSHA3, nil
-}
-
-func (f *fakeSpaceStore) AdoptMPSOutputArtifact(ctx context.Context, userID, mediaType, jobID, objectKey, fallbackURL, fileName, identity string, maxBytes int64, w, h int, durMs int64) (*model.Resource, error) {
-	target := fallbackURL
-	if strings.TrimSpace(objectKey) != "" {
-		target = "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
-	}
-	return f.AdoptRemoteArtifact(ctx, userID, mediaType, target, fileName, identity, maxBytes, w, h, durMs)
-}
-
-func (f *fakeSpaceStore) AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectKey, fallbackURL, fileName string, maxBytes int64) (string, error) {
-	target := fallbackURL
-	if strings.TrimSpace(objectKey) != "" {
-		target = "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
-	}
-	return f.AdoptRemoteBlob(ctx, userID, target, fileName, maxBytes)
 }
 
 func (f *fakeSpaceStore) ClaimCloudPlaybackTranscode(_ context.Context, userID, resourceID string) (*model.Resource, bool, error) {

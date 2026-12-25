@@ -31,10 +31,8 @@ type SpaceStore interface {
 	LookupReadyByUploadKey(ctx context.Context, userID, uploadKey string) (*model.Resource, error)
 	PresignDownloadURL(ctx context.Context, userID, resourceID, mode string) (*model.Resource, string, error)
 	BlobHTTPClient() *http.Client
-	AdoptRemoteArtifact(ctx context.Context, userID, mediaType, artifactURL, fileName, identity string, maxBytes int64, fallbackW, fallbackH int, fallbackDurMs int64) (*model.Resource, error)
-	AdoptRemoteBlob(ctx context.Context, userID, artifactURL, fileName string, maxBytes int64) (string, error)
-	AdoptMPSOutputArtifact(ctx context.Context, userID, mediaType, jobID, objectKey, fallbackURL, fileName, identity string, maxBytes int64, fallbackW, fallbackH int, fallbackDurMs int64) (*model.Resource, error)
-	AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectKey, fallbackURL, fileName string, maxBytes int64) (string, error)
+	AdoptMPSOutputArtifact(ctx context.Context, userID, mediaType, jobID, objectKey, fileName, identity string, maxBytes int64, fallbackW, fallbackH int, fallbackDurMs int64) (*model.Resource, error)
+	AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectKey, fileName string, maxBytes int64) (string, error)
 	ClaimCloudPlaybackTranscode(ctx context.Context, userID, resourceID string) (*model.Resource, bool, error)
 	UpdatePlaybackState(ctx context.Context, userID, resourceID, status, playbackSHA256, errText string) (*model.Resource, error)
 	UpdateMediaMetadata(ctx context.Context, userID, resourceID string, width, height int, durationMs int64) (*model.Resource, error)
@@ -308,7 +306,6 @@ func (s *Service) ComposeTimeline(
 		"video",
 		finished.JobID,
 		finished.Outputs[0].ObjectKey,
-		finished.Outputs[0].DownloadURL,
 		"timeline-render.mp4",
 		artifactIdentity,
 		s.artifactLimit(),

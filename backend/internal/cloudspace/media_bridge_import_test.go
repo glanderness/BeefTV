@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -62,32 +61,6 @@ func newImportCloudSpaceTestService(t *testing.T, importHandler func(w http.Resp
 				return
 			}
 			importHandler(w, r, req)
-		case "/v1/beeftv/sync/blobs/presign-upload":
-			var preq cloudsync.PresignUploadRequest
-			_ = json.NewDecoder(r.Body).Decode(&preq)
-			sha := strings.Repeat("a", 64)
-			if len(preq.Items) > 0 && preq.Items[0].SHA256 != "" {
-				sha = preq.Items[0].SHA256
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"success": true,
-				"data": map[string]any{
-					"items": []map[string]any{{
-						"sha256":     sha,
-						"exists":     false,
-						"object_key": "sync/blobs/v1/u1/" + sha[:2] + "/" + sha,
-						"upload_url": artifactSrv.URL + "/cos-put",
-						"method":     "PUT",
-					}},
-				},
-			})
-		case "/v1/beeftv/sync/blobs/confirm":
-			var creq cloudsync.ConfirmBlobsRequest
-			_ = json.NewDecoder(r.Body).Decode(&creq)
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"success": true,
-				"data":    map[string]any{"confirmed": creq.SHA256s},
-			})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -146,7 +119,7 @@ func TestAdoptMPSOutputZeroProxy(t *testing.T) {
 	})
 
 	ctx := testCredCtx(syncURL)
-	res, err := svc.AdoptMPSOutputArtifact(ctx, "u1", "video", "mjob_123", "sync/mps-out/v1/u1/mjob_123/out.mp4", fallbackURL, "out.mp4", "task1:0", 10<<20, 0, 0, 0)
+	res, err := svc.AdoptMPSOutputArtifact(ctx, "u1", "video", "mjob_123", "sync/mps-out/v1/u1/mjob_123/out.mp4", "out.mp4", "task1:0", 10<<20, 0, 0, 0)
 	if err != nil {
 		t.Fatalf("AdoptMPSOutputArtifact failed: %v", err)
 	}
@@ -160,13 +133,25 @@ func TestAdoptMPSOutputZeroProxy(t *testing.T) {
 		t.Fatalf("expected 0 proxy downloads/puts, got dl=%d put=%d", dlHits.Load(), putHits.Load())
 	}
 
-	gotSHA, err := svc.AdoptMPSOutputBlob(ctx, "u1", "mjob_123", "sync/mps-out/v1/u1/mjob_123/pb.mp4", fallbackURL, "pb.mp4", 10<<20)
+	gotSHA, err := svc.AdoptMPSOutputBlob(ctx, "u1", "mjob_123", "sync/mps-out/v1/u1/mjob_123/pb.mp4", "pb.mp4", 10<<20)
 	if err != nil || gotSHA != sha {
 		t.Fatalf("AdoptMPSOutputBlob failed: sha=%q err=%v", gotSHA, err)
 	}
 	if dlHits.Load() != 0 || putHits.Load() != 0 {
 		t.Fatalf("expected 0 proxy downloads/puts after blob adopt, got dl=%d put=%d", dlHits.Load(), putHits.Load())
 	}
+
+	// Empty job_id or object_key must fail directly with zero fallback download/PUT.
+	if _, err := svc.AdoptMPSOutputArtifact(ctx, "u1", "video", "", "sync/mps-out/v1/u1/mjob_123/out.mp4", "out.mp4", "empty-job:0", 10<<20, 0, 0, 0); err == nil {
+		t.Fatalf("expected empty job_id to fail")
+	}
+	if _, err := svc.AdoptMPSOutputBlob(ctx, "u1", "mjob_123", "", "pb.mp4", 10<<20); err == nil {
+		t.Fatalf("expected empty object_key to fail")
+	}
+	if dlHits.Load() != 0 || putHits.Load() != 0 {
+		t.Fatalf("empty job/key must not trigger proxy downloads/puts, got dl=%d put=%d", dlHits.Load(), putHits.Load())
+	}
+	_ = fallbackURL
 }
 
 func TestAdoptRemoteArtifactZeroProxyAndFallbackRules(t *testing.T) {
@@ -224,7 +209,7 @@ func TestAdoptRemoteArtifactZeroProxyAndFallbackRules(t *testing.T) {
 	}
 
 	// 4. HTTP 404 with explicit domain code media_job_not_found MUST NOT fall back to download.
-	svcJobMiss, dlMiss, putMiss, urlMiss, syncMiss := newImportCloudSpaceTestService(t, func(w http.ResponseWriter, _ *http.Request, _ cloudsync.ImportBlobRequest) {
+	svcJobMiss, dlMiss, putMiss, _, syncMiss := newImportCloudSpaceTestService(t, func(w http.ResponseWriter, _ *http.Request, _ cloudsync.ImportBlobRequest) {
 		w.WriteHeader(http.StatusNotFound)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"success": false,
@@ -232,14 +217,14 @@ func TestAdoptRemoteArtifactZeroProxyAndFallbackRules(t *testing.T) {
 			"message": "任务不存在",
 		})
 	})
-	if _, err := svcJobMiss.AdoptMPSOutputArtifact(testCredCtx(syncMiss), "u1", "video", "mjob_404", "sync/mps-out/v1/u1/mjob_404/out.mp4", urlMiss, "out.mp4", "miss:0", 10<<20, 0, 0, 0); err == nil {
+	if _, err := svcJobMiss.AdoptMPSOutputArtifact(testCredCtx(syncMiss), "u1", "video", "mjob_404", "sync/mps-out/v1/u1/mjob_404/out.mp4", "out.mp4", "miss:0", 10<<20, 0, 0, 0); err == nil {
 		t.Fatalf("expected 404 media_job_not_found to return error")
 	}
 	if dlMiss.Load() != 0 || putMiss.Load() != 0 {
 		t.Fatalf("404 media_job_not_found must NOT trigger fallback download/put (dl=%d put=%d)", dlMiss.Load(), putMiss.Load())
 	}
 
-	// 5. Explicit fallback errors trigger legacy download path and complete end-to-end.
+	// 5. Internal-only mode: 422 unsupported, 501 unavailable, and 404 not_found MUST fail directly with zero fallback.
 	for _, tc := range []struct {
 		status int
 		code   string
@@ -248,20 +233,20 @@ func TestAdoptRemoteArtifactZeroProxyAndFallbackRules(t *testing.T) {
 		{http.StatusNotImplemented, cloudsync.ReasonImportUnavailable},
 		{http.StatusNotFound, "not_found"},
 	} {
-		svcFb, dlFb, _, urlFb, syncFb := newImportCloudSpaceTestService(t, func(w http.ResponseWriter, _ *http.Request, _ cloudsync.ImportBlobRequest) {
+		svcNoFb, dlNoFb, putNoFb, urlNoFb, syncNoFb := newImportCloudSpaceTestService(t, func(w http.ResponseWriter, _ *http.Request, _ cloudsync.ImportBlobRequest) {
 			w.WriteHeader(tc.status)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"success": false,
 				"code":    tc.code,
-				"message": "fallback",
+				"message": "no fallback",
 			})
 		})
-		fbRes, fbErr := svcFb.AdoptRemoteArtifact(testCredCtx(syncFb), "u1", "image", urlFb, "gen.png", "fb:0", 10<<20, 0, 0, 0)
-		if fbErr != nil || fbRes == nil {
-			t.Fatalf("expected fallback to succeed for HTTP %d (%s), got res=%+v err=%v", tc.status, tc.code, fbRes, fbErr)
+		resNoFb, errNoFb := svcNoFb.AdoptRemoteArtifact(testCredCtx(syncNoFb), "u1", "image", urlNoFb, "gen.png", "nofb:0", 10<<20, 0, 0, 0)
+		if errNoFb == nil || resNoFb != nil {
+			t.Fatalf("expected direct error with no fallback for HTTP %d (%s), got res=%+v err=%v", tc.status, tc.code, resNoFb, errNoFb)
 		}
-		if dlFb.Load() == 0 {
-			t.Fatalf("expected fallback download for HTTP %d (%s)", tc.status, tc.code)
+		if dlNoFb.Load() != 0 || putNoFb.Load() != 0 {
+			t.Fatalf("expected zero proxy downloads/puts for HTTP %d (%s), got dl=%d put=%d", tc.status, tc.code, dlNoFb.Load(), putNoFb.Load())
 		}
 	}
 
