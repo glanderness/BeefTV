@@ -119,7 +119,22 @@ export function interpolateViewportFlyTo(
 export const CANVAS_MAIN_DOCK_CLEARANCE = 80;
 export const CANVAS_COMPACT_DOCK_CLEARANCE = 124;
 
-function constrainNodePanelPosition(left: number, top: number, viewportSize: { width: number; height: number }, panelWidth: number, panelHeight: number, preferredTop: number, keepBelowNode = false, avoidBottomDock = false) {
+export type NodePanelPositionOptions = {
+    flipAboveOnOverlap?: boolean;
+    aboveTopClearance?: number;
+};
+
+function constrainNodePanelPosition(
+    left: number,
+    top: number,
+    viewportSize: { width: number; height: number },
+    panelWidth: number,
+    panelHeight: number,
+    preferredTop: number,
+    keepBelowNode = false,
+    avoidBottomDock = false,
+    options?: NodePanelPositionOptions,
+) {
     const gap = 16;
     // Narrow canvas viewports wrap `.canvas-bottom-tools` into two rows (<= 920px).
     const bottomReserve = avoidBottomDock
@@ -127,15 +142,53 @@ function constrainNodePanelPosition(left: number, top: number, viewportSize: { w
         : 16;
     const maxLeft = Math.max(gap, viewportSize.width - panelWidth - gap);
     const maxTop = Math.max(gap, viewportSize.height - panelHeight - bottomReserve);
+    const clampedLeft = Math.min(Math.max(left, gap), maxLeft);
+    if (!keepBelowNode) {
+        return {
+            left: clampedLeft,
+            top: Math.min(Math.max(top > maxTop ? preferredTop - panelHeight - gap : top, gap), maxTop),
+            placement: "below" as const,
+        };
+    }
+    if (!avoidBottomDock || top <= maxTop) {
+        return { left: clampedLeft, top, placement: "below" as const };
+    }
+    const clampedBelowTop = Math.max(gap, Math.min(top, maxTop));
+    if (options?.flipAboveOnOverlap) {
+        const nodeBottom = top - gap;
+        const nodeHeight = Math.max(0, nodeBottom - preferredTop);
+        const visibleNodeAboveClamped = clampedBelowTop - preferredTop;
+        // Tall 9:16 nodes can afford a minor bottom overlap, whereas compact or
+        // status/error cards get their center action buttons hidden if the panel
+        // is pushed up inside the card bounds.
+        if (visibleNodeAboveClamped < Math.min(nodeHeight * 0.72, 220)) {
+            const clearance = Math.max(0, options.aboveTopClearance ?? 0);
+            const aboveWithClearance = preferredTop - clearance - panelHeight - gap;
+            if (aboveWithClearance >= gap) {
+                return { left: clampedLeft, top: aboveWithClearance, placement: "above" as const };
+            }
+            const aboveDirect = preferredTop - panelHeight - gap;
+            if (aboveDirect >= gap) {
+                return { left: clampedLeft, top: aboveDirect, placement: "above" as const };
+            }
+        }
+    }
     return {
-        left: Math.min(Math.max(left, gap), maxLeft),
-        top: keepBelowNode
-            ? (avoidBottomDock ? Math.max(gap, Math.min(top, maxTop)) : top)
-            : Math.min(Math.max(top > maxTop ? preferredTop - panelHeight - gap : top, gap), maxTop),
+        left: clampedLeft,
+        top: clampedBelowTop,
+        placement: "below" as const,
     };
 }
 
-export function getAttachedNodePanelPosition(nodeElement: HTMLElement, container: HTMLElement, panelWidth: number, panelHeight: number, keepBelowNode = false, avoidBottomDock = false) {
+export function getAttachedNodePanelPosition(
+    nodeElement: HTMLElement,
+    container: HTMLElement,
+    panelWidth: number,
+    panelHeight: number,
+    keepBelowNode = false,
+    avoidBottomDock = false,
+    options?: NodePanelPositionOptions,
+) {
     const gap = 16;
     const nodeRect = nodeElement.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
@@ -143,21 +196,25 @@ export function getAttachedNodePanelPosition(nodeElement: HTMLElement, container
     const left = nodeRect.left - containerRect.left + nodeRect.width / 2 - panelWidth / 2;
     const preferredTop = nodeRect.top - containerRect.top;
     const top = nodeRect.bottom - containerRect.top + gap;
-    return {
-        ...constrainNodePanelPosition(left, top, viewportSize, panelWidth, panelHeight, preferredTop, keepBelowNode, avoidBottomDock),
-        placement: "below" as const,
-    };
+    return constrainNodePanelPosition(left, top, viewportSize, panelWidth, panelHeight, preferredTop, keepBelowNode, avoidBottomDock, options);
 }
 
-export function getNodePanelPosition(node: CanvasNodeData, viewport: ViewportTransform, viewportSize: { width: number; height: number }, panelWidth: number, panelHeight: number, dragOffset?: Position | null, keepBelowNode = false, avoidBottomDock = false) {
+export function getNodePanelPosition(
+    node: CanvasNodeData,
+    viewport: ViewportTransform,
+    viewportSize: { width: number; height: number },
+    panelWidth: number,
+    panelHeight: number,
+    dragOffset?: Position | null,
+    keepBelowNode = false,
+    avoidBottomDock = false,
+    options?: NodePanelPositionOptions,
+) {
     const gap = 16;
     const offsetX = dragOffset?.x || 0;
     const offsetY = dragOffset?.y || 0;
     const nodeCenterX = viewport.x + (node.position.x + offsetX + node.width / 2) * viewport.k;
     const nodeTop = viewport.y + (node.position.y + offsetY) * viewport.k;
     const nodeBottom = viewport.y + (node.position.y + offsetY + node.height) * viewport.k;
-    return {
-        ...constrainNodePanelPosition(nodeCenterX - panelWidth / 2, nodeBottom + gap, viewportSize, panelWidth, panelHeight, nodeTop, keepBelowNode, avoidBottomDock),
-        placement: "below" as const,
-    };
+    return constrainNodePanelPosition(nodeCenterX - panelWidth / 2, nodeBottom + gap, viewportSize, panelWidth, panelHeight, nodeTop, keepBelowNode, avoidBottomDock, options);
 }
