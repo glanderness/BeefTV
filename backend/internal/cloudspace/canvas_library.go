@@ -185,10 +185,12 @@ func (s *Service) unbindCanvasFromFolder(
 			DeviceName:   s.deviceName,
 		})
 		if putErr == nil {
+			s.invalidateCanvasCache(spaceKey, detail.CanvasID)
 			s.cacheDrawings(spaceKey, detail.CanvasID, putResp.CloudRevision, detail.Drawings)
 			s.emitCanvasChanged(userID, detail.CanvasID, putResp.CloudRevision)
 			return nil
 		}
+		s.invalidateCanvasCache(spaceKey, detail.CanvasID)
 		var conflict *cloudsync.ConflictError
 		if errors.As(putErr, &conflict) && attempt == 0 {
 			continue
@@ -239,7 +241,7 @@ func (s *Service) ListCanvasDrawings(ctx context.Context, userID, canvasID strin
 	if err != nil {
 		return nil, err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanID)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err != nil {
 		if isCloudNotFoundError(err) {
 			return nil, kernel.NotFound("画布不存在或无权访问")
@@ -267,7 +269,7 @@ func (s *Service) GetCanvasDrawing(ctx context.Context, userID, canvasID, drawin
 	if err != nil {
 		return canvas.CanvasDrawingDocument{}, err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanCanvas)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanCanvas)
 	if err != nil {
 		if isCloudNotFoundError(err) {
 			return canvas.CanvasDrawingDocument{}, kernel.NotFound("画布不存在或无权访问")
@@ -277,8 +279,13 @@ func (s *Service) GetCanvasDrawing(ctx context.Context, userID, canvasID, drawin
 	if detail.Deleted {
 		return canvas.CanvasDrawingDocument{}, kernel.NotFound("画布不存在或无权访问")
 	}
-	_ = s.hydrateRemoteResources(spaceKey, cred.TeamID, userID, detail.Resources)
-	s.cacheDrawings(spaceKey, cleanCanvas, detail.CloudRevision, detail.Drawings)
+	if !s.isCanvasHydrated(spaceKey, cleanCanvas, detail.CloudRevision) {
+		hydrateErr := s.hydrateRemoteResources(spaceKey, cred.TeamID, userID, detail.Resources)
+		s.cacheDrawings(spaceKey, cleanCanvas, detail.CloudRevision, detail.Drawings)
+		if hydrateErr == nil {
+			s.markCanvasHydrated(spaceKey, cleanCanvas, detail.CloudRevision)
+		}
+	}
 	for _, ref := range detail.Drawings {
 		if ref.DrawingID == cleanDrawing {
 			return drawingRefToDocument(ref, true, detail.UpdatedAt.Time), nil
@@ -434,12 +441,14 @@ func (s *Service) UpsertCanvasDrawing(ctx context.Context, userID, canvasID, dra
 		DeviceName:   s.deviceName,
 	})
 	if err != nil {
+		s.invalidateCanvasCache(spaceKey, cleanCanvas)
 		var conflict *cloudsync.ConflictError
 		if errors.As(err, &conflict) {
 			return canvas.CanvasDrawingDocument{}, canvasRevisionConflictError()
 		}
 		return canvas.CanvasDrawingDocument{}, err
 	}
+	s.invalidateCanvasCache(spaceKey, cleanCanvas)
 	s.cacheDrawings(spaceKey, cleanCanvas, putResp.CloudRevision, nextDrawings)
 	s.emitCanvasChanged(userID, cleanCanvas, putResp.CloudRevision)
 	return drawingRefToDocument(updatedRef, true, putResp.UpdatedAt.Time), nil
@@ -495,12 +504,14 @@ func (s *Service) DeleteCanvasDrawing(ctx context.Context, userID, canvasID, dra
 		DeviceName:   s.deviceName,
 	})
 	if err != nil {
+		s.invalidateCanvasCache(spaceKey, cleanCanvas)
 		var conflict *cloudsync.ConflictError
 		if errors.As(err, &conflict) {
 			return canvasRevisionConflictError()
 		}
 		return err
 	}
+	s.invalidateCanvasCache(spaceKey, cleanCanvas)
 	s.cacheDrawings(spaceKey, cleanCanvas, putResp.CloudRevision, nextDrawings)
 	s.emitCanvasChanged(userID, cleanCanvas, putResp.CloudRevision)
 	return nil

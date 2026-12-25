@@ -167,11 +167,14 @@ func (s *Service) hydrateRemoteFolder(spaceKey, folderID, folderName string) {
 }
 
 func (s *Service) projectFromDetail(spaceKey, userID, teamID string, detail cloudsync.CloudCanvasDetail, archivedAt *time.Time) (*model.CanvasProject, error) {
-	if err := s.hydrateRemoteResources(spaceKey, teamID, userID, detail.Resources); err != nil {
-		return nil, err
+	if !s.isCanvasHydrated(spaceKey, detail.CanvasID, detail.CloudRevision) {
+		if err := s.hydrateRemoteResources(spaceKey, teamID, userID, detail.Resources); err != nil {
+			return nil, err
+		}
+		s.hydrateRemoteFolder(spaceKey, detail.FolderID, detail.FolderName)
+		s.cacheDrawings(spaceKey, detail.CanvasID, detail.CloudRevision, detail.Drawings)
+		s.markCanvasHydrated(spaceKey, detail.CanvasID, detail.CloudRevision)
 	}
-	s.hydrateRemoteFolder(spaceKey, detail.FolderID, detail.FolderName)
-	s.cacheDrawings(spaceKey, detail.CanvasID, detail.CloudRevision, detail.Drawings)
 
 	normalizedPayload := cloudsync.NormalizeRemotePayloadFolder(detail.PayloadJSON, detail.FolderID, detail.FolderName)
 	folderID, _ := cloudsync.ExtractFolderMetaFromPayload(normalizedPayload, detail.FolderID, detail.FolderName)
@@ -303,7 +306,7 @@ func (s *Service) ListCanvasesPage(ctx context.Context, userID string, page, pag
 			copied := ts
 			archPtr = &copied
 		}
-		detail, getErr := s.client.GetCanvas(ctx, cred, sum.CanvasID)
+		detail, getErr := s.getCanvasCachedAtLeast(ctx, cred, spaceKey, sum.CanvasID, sum.CloudRevision)
 		if getErr == nil && !detail.Deleted {
 			if proj, projErr := s.projectFromDetail(spaceKey, userID, cred.TeamID, detail, archPtr); projErr == nil {
 				return canvas.BuildCanvasLibrarySummary(*proj)
@@ -400,7 +403,7 @@ func (s *Service) GetCanvasProject(ctx context.Context, userID, canvasID string)
 	if err != nil {
 		return nil, err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanID)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err != nil {
 		if isCloudNotFoundError(err) {
 			return nil, gorm.ErrRecordNotFound
@@ -431,7 +434,7 @@ func (s *Service) GetCanvasRevision(ctx context.Context, userID, canvasID string
 	if err != nil {
 		return 0, err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanID)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err != nil {
 		return 0, mapCloudSyncError(err)
 	}
@@ -583,6 +586,7 @@ func (s *Service) PutCanvasProject(ctx context.Context, userID string, project *
 		DeviceName:   s.deviceName,
 	})
 	if err != nil {
+		s.invalidateCanvasCache(spaceKey, project.ID)
 		var conflict *cloudsync.ConflictError
 		if errors.As(err, &conflict) {
 			return canvas.UserDataSummary{}, canvasRevisionConflictError()
@@ -591,12 +595,6 @@ func (s *Service) PutCanvasProject(ctx context.Context, userID string, project *
 	}
 
 	s.cacheDrawings(spaceKey, project.ID, putResp.CloudRevision, drawings)
-	archives, _ := s.loadArchiveMap(spaceKey)
-	var archPtr *time.Time
-	if ts, ok := archives[project.ID]; ok {
-		copied := ts
-		archPtr = &copied
-	}
 	updatedAt := putResp.UpdatedAt.Time
 	if updatedAt.IsZero() {
 		updatedAt = project.UpdatedAt
@@ -604,6 +602,28 @@ func (s *Service) PutCanvasProject(ctx context.Context, userID string, project *
 	createdAt := project.CreatedAt
 	if createdAt.IsZero() {
 		createdAt = updatedAt
+	}
+	folderNameStr := ""
+	if folderNamePtr != nil {
+		folderNameStr = *folderNamePtr
+	}
+	s.putCanvasCache(spaceKey, cloudsync.CloudCanvasDetail{
+		CanvasID:      project.ID,
+		Title:         project.Title,
+		FolderID:      folderID,
+		FolderName:    folderNameStr,
+		CloudRevision: putResp.CloudRevision,
+		PayloadJSON:   wirePayload,
+		Drawings:      drawings,
+		Resources:     refs,
+		CreatedAt:     cloudsync.FlexTime{Time: createdAt},
+		UpdatedAt:     cloudsync.FlexTime{Time: updatedAt},
+	}, true)
+	archives, _ := s.loadArchiveMap(spaceKey)
+	var archPtr *time.Time
+	if ts, ok := archives[project.ID]; ok {
+		copied := ts
+		archPtr = &copied
 	}
 	s.emitCanvasChanged(userID, project.ID, putResp.CloudRevision)
 	return canvas.UserDataSummary{
@@ -626,7 +646,7 @@ func (s *Service) SetCanvasArchived(ctx context.Context, userID, canvasID string
 	if err != nil {
 		return canvas.UserDataSummary{}, nil, err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanID)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err != nil {
 		if isCloudNotFoundError(err) {
 			return canvas.UserDataSummary{}, nil, kernel.NotFound("画布不存在或无权访问")
@@ -689,6 +709,7 @@ func (s *Service) DeleteCanvasProject(ctx context.Context, userID, canvasID stri
 		return gorm.ErrRecordNotFound
 	}
 	if err := s.client.DeleteCanvas(ctx, cred, cleanID, detail.CloudRevision); err != nil {
+		s.invalidateCanvasCache(spaceKey, cleanID)
 		var conflict *cloudsync.ConflictError
 		if errors.As(err, &conflict) {
 			return canvasRevisionConflictError()
@@ -699,6 +720,7 @@ func (s *Service) DeleteCanvasProject(ctx context.Context, userID, canvasID stri
 		_ = s.db.Where("space_key = ? AND canvas_id = ?", spaceKey, cleanID).Delete(&model.WebCloudCanvasArchive{}).Error
 	}
 	s.invalidateCanvasDrawings(spaceKey, cleanID)
+	s.invalidateCanvasCache(spaceKey, cleanID)
 	return nil
 }
 
@@ -707,11 +729,11 @@ func (s *Service) CanvasHistory(ctx context.Context, userID, canvasID string) (c
 	if cleanID == "" {
 		return canvas.CanvasHistoryList{}, kernel.BadAuthRequest("缺少画布 ID")
 	}
-	cred, _, err := s.resolveCred(ctx, userID, "")
+	cred, spaceKey, err := s.resolveCred(ctx, userID, "")
 	if err != nil {
 		return canvas.CanvasHistoryList{}, err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanID)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err != nil {
 		if isCloudNotFoundError(err) {
 			return canvas.CanvasHistoryList{}, kernel.NewAppError(http.StatusNotFound, "画布不存在或无权访问")
@@ -832,12 +854,14 @@ func (s *Service) RestoreCanvasHistory(ctx context.Context, userID, canvasID, sn
 		Summary:             "restore:" + strconv.FormatInt(targetRev, 10),
 	})
 	if err != nil {
+		s.invalidateCanvasCache(spaceKey, cleanID)
 		var conflict *cloudsync.ConflictError
 		if errors.As(err, &conflict) {
 			return canvas.UserDataSummary{}, canvasRevisionConflictError()
 		}
 		return canvas.UserDataSummary{}, mapCloudSyncError(err)
 	}
+	s.invalidateCanvasCache(spaceKey, cleanID)
 	s.cacheDrawings(spaceKey, cleanID, putResp.CloudRevision, revDetail.Drawings)
 	archives, _ := s.loadArchiveMap(spaceKey)
 	var archPtr *time.Time
@@ -910,7 +934,7 @@ func (s *Service) RequireTaskScopeActive(ctx context.Context, userID, canvasOrPr
 	if err != nil {
 		return err
 	}
-	detail, err := s.client.GetCanvas(ctx, cred, cleanID)
+	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err == nil && !detail.Deleted {
 		if s.db != nil {
 			var archCount int64

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"infinite-canvas/backend/internal/kernel"
 )
 
 // Code 是机器可读的错误类型，客户端按它判断分支，不解析文案。
@@ -19,6 +21,8 @@ const (
 	CodeReadOnly           Code = "read_only"
 	CodePermissionDenied   Code = "permission_denied"
 	CodeUnsupported        Code = "unsupported"
+	CodeRateLimited        Code = "rate_limited"
+	CodeUnavailable        Code = "unavailable"
 	CodeInternal           Code = "internal"
 )
 
@@ -80,6 +84,39 @@ func AsError(err error) *Error {
 	if errors.As(err, &opErr) {
 		return opErr
 	}
+	var appErr *kernel.AppError
+	if errors.As(err, &appErr) && appErr != nil {
+		var code Code
+		switch appErr.Status {
+		case http.StatusTooManyRequests:
+			code = CodeRateLimited
+		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			code = CodeUnavailable
+		case http.StatusNotFound:
+			code = CodeNotFound
+		case http.StatusConflict:
+			code = CodeConflict
+		case http.StatusUnauthorized, http.StatusForbidden:
+			code = CodePermissionDenied
+		case http.StatusBadRequest:
+			code = CodeInvalidArgument
+		default:
+			code = CodeInternal
+		}
+		reason := string(appErr.Reason)
+		if reason == "" {
+			if code == CodeRateLimited {
+				reason = "rate_limited"
+			} else if code == CodeUnavailable {
+				reason = "upstream_unavailable"
+			} else {
+				reason = "operation_failed"
+			}
+		}
+		wrapped := newError(code, reason, appErr.Message, nil)
+		wrapped.cause = err
+		return wrapped
+	}
 	wrapped := newError(CodeInternal, "operation_failed", err.Error(), nil)
 	wrapped.cause = err
 	return wrapped
@@ -100,6 +137,10 @@ func HTTPStatus(code Code) int {
 		return http.StatusForbidden
 	case CodePermissionDenied:
 		return http.StatusForbidden
+	case CodeRateLimited:
+		return http.StatusTooManyRequests
+	case CodeUnavailable:
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
 	}

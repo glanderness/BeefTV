@@ -1,6 +1,7 @@
 package assistantturns
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"gorm.io/gorm"
@@ -20,6 +21,13 @@ type RuntimeState struct {
 }
 
 func (s *Service) RuntimeState(userID, turnID string) (*RuntimeState, error) {
+	return s.RuntimeStateContext(context.Background(), userID, turnID)
+}
+
+func (s *Service) RuntimeStateContext(ctx context.Context, userID, turnID string) (*RuntimeState, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	rec, err := s.load(nil, turnID)
 	if err != nil {
 		return nil, err
@@ -36,18 +44,35 @@ func (s *Service) RuntimeState(userID, turnID string) (*RuntimeState, error) {
 			return nil, err
 		}
 	}
-	raw, err := s.canvas.BoundTo(nil).UserCanvasProject(userID, rec.CanvasID)
-	if err != nil {
-		return nil, err
+	var session CanvasSession
+	if db := s.readDB(); db != nil {
+		session = s.canvas.BoundTo(db.WithContext(ctx))
+	} else {
+		session = s.canvas.BoundTo(nil)
 	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, err
+	var revision int64
+	if revReader, ok := session.(interface {
+		UserCanvasProjectRevision(userID, canvasID string) (int64, error)
+	}); ok {
+		revision, err = revReader.UserCanvasProjectRevision(userID, rec.CanvasID)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		raw, getErr := session.UserCanvasProject(userID, rec.CanvasID)
+		if getErr != nil {
+			return nil, getErr
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return nil, err
+		}
+		revision = DocumentRevision(doc)
 	}
 	return &RuntimeState{TurnID: rec.TurnID, CanvasID: rec.CanvasID, DurableSessionID: rec.DurableSessionID, PermissionMode: Mode(rec.PermissionMode),
 		Open:                !revoked && !rec.Undone && rec.effectiveState() == StateOpen,
 		ContinuationRevoked: revoked,
-		Revision:            DocumentRevision(doc)}, nil
+		Revision:            revision}, nil
 }
 
 // Extend authorizes only references already verified by the HTTP boundary.

@@ -458,7 +458,11 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		}
 		raw, err := svc.CanvasService().WithContext(c.Request.Context()).UserCanvasProject(c.GetString("agentUserId"), canvasID)
 		if err != nil {
-			fail(c, http.StatusNotFound, app.BadAuthRequest("画布不存在或不属于当前工作区"))
+			if isNotFoundCanvasErr(err) {
+				fail(c, http.StatusNotFound, app.BadAuthRequest("画布不存在或不属于当前工作区"))
+				return nil, false
+			}
+			failService(c, err)
 			return nil, false
 		}
 		return raw, true

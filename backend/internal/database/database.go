@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -187,8 +188,9 @@ func ConfigurePool(db *gorm.DB) error {
 		return err
 	}
 	if db != nil && db.Dialector != nil && db.Dialector.Name() != "sqlite" {
-		sqlDB.SetMaxOpenConns(25)
-		sqlDB.SetMaxIdleConns(5)
+		maxOpen, maxIdle := postgresPoolLimitsFromEnv()
+		sqlDB.SetMaxOpenConns(maxOpen)
+		sqlDB.SetMaxIdleConns(maxIdle)
 		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 		return nil
 	}
@@ -198,6 +200,34 @@ func ConfigurePool(db *gorm.DB) error {
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
 	return nil
+}
+
+func postgresPoolLimitsFromEnv() (int, int) {
+	maxOpen := 16
+	if raw := strings.TrimSpace(os.Getenv("CANVAS_DB_MAX_OPEN_CONNS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			maxOpen = n
+		}
+	}
+	if maxOpen < 2 {
+		maxOpen = 2
+	}
+	if maxOpen > 100 {
+		maxOpen = 100
+	}
+	maxIdle := 5
+	if raw := strings.TrimSpace(os.Getenv("CANVAS_DB_MAX_IDLE_CONNS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			maxIdle = n
+		}
+	}
+	if maxIdle < 1 {
+		maxIdle = 1
+	}
+	if maxIdle > maxOpen {
+		maxIdle = maxOpen
+	}
+	return maxOpen, maxIdle
 }
 
 func ConfigureReadPool(db *gorm.DB) error {

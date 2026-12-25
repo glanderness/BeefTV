@@ -32,6 +32,7 @@ type Options struct {
 	SessionBridge       cloudsync.AssistantSessionBridge
 	OnCanvasChanged     func(userID, canvasID string, revision int64)
 	DeviceName          string
+	CanvasCacheTTL      time.Duration
 	AllowUnsafeTestURLs bool
 }
 
@@ -54,6 +55,14 @@ type Service struct {
 	drawingMu    sync.Mutex
 	drawingLRU   *list.List
 	drawingItems map[drawingCacheKey]*list.Element
+
+	canvasCacheMu    sync.Mutex
+	canvasCacheTTL   time.Duration
+	canvasCacheLRU   *list.List
+	canvasCacheItems map[canvasCacheKey]*list.Element
+	canvasCacheBytes int
+	canvasCacheGen   map[canvasCacheKey]uint64
+	canvasInflight   map[canvasCacheKey]*canvasFetchCall
 
 	sessionHydrateMu       sync.Mutex
 	sessionHydratedAt      map[sessionHydrateKey]time.Time
@@ -110,6 +119,10 @@ func New(opts Options) *Service {
 	if deviceName == "" {
 		deviceName = "BeefTV Web"
 	}
+	cacheTTL := opts.CanvasCacheTTL
+	if cacheTTL == 0 {
+		cacheTTL = defaultCanvasCacheTTL
+	}
 	return &Service{
 		db:                     opts.DB,
 		beefTV:                 opts.BeefTV,
@@ -121,6 +134,11 @@ func New(opts Options) *Service {
 		onCanvasChanged:        opts.OnCanvasChanged,
 		drawingLRU:             list.New(),
 		drawingItems:           make(map[drawingCacheKey]*list.Element, defaultDrawingCacheEntries),
+		canvasCacheTTL:         cacheTTL,
+		canvasCacheLRU:         list.New(),
+		canvasCacheItems:       make(map[canvasCacheKey]*list.Element, defaultCanvasCacheEntries),
+		canvasCacheGen:         make(map[canvasCacheKey]uint64),
+		canvasInflight:         make(map[canvasCacheKey]*canvasFetchCall),
 		sessionHydratedAt:      make(map[sessionHydrateKey]time.Time),
 		sessionHydrateInflight: make(map[sessionHydrateKey]*sessionHydrateCall),
 		sessionPushHashes:      make(map[sessionPushKey]string),

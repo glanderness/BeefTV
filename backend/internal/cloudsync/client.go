@@ -246,27 +246,68 @@ func (c *Client) doJSONWithClient(ctx context.Context, httpClient *http.Client, 
 	if httpClient == nil {
 		httpClient = c.apiClient
 	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return &kernel.AppError{
-			Status:  http.StatusBadGateway,
-			Code:    http.StatusBadGateway,
-			Reason:  "sync_network_error",
-			Message: "无法连接云同步服务，请检查网络后重试",
-			Cause:   err,
-		}
+	maxAttempts := 1
+	if method == http.MethodGet {
+		maxAttempts = 3
 	}
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAPIResponseBodyBytes+1))
-	if err != nil {
-		return &kernel.AppError{
-			Status:  http.StatusBadGateway,
-			Code:    http.StatusBadGateway,
-			Reason:  "sync_network_error",
-			Message: "读取云同步响应失败，请重试",
-			Cause:   err,
+	var (
+		resp *http.Response
+		raw  []byte
+	)
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		if attempt > 0 {
+			req, err = http.NewRequestWithContext(ctx, method, base+relPath, nil)
+			if err != nil {
+				return fmt.Errorf("构造云同步请求失败: %w", err)
+			}
+			outbound.ApplyDefaultOutboundHeaders(req)
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(cred.APIKey))
+			req.Header.Set("Accept", "application/json")
+			if teamID := strings.TrimSpace(cred.TeamID); teamID != "" {
+				req.Header.Set("X-BeefTV-Team-Id", teamID)
+			}
 		}
+		resp, err = httpClient.Do(req)
+		if err != nil {
+			if attempt+1 < maxAttempts && ctx.Err() == nil {
+				if !sleepWithContext(ctx, getRetryBackoff(attempt, "")) {
+					return &kernel.AppError{Status: http.StatusBadGateway, Code: http.StatusBadGateway, Reason: "sync_network_error", Message: "无法连接云同步服务，请检查网络后重试", Cause: ctx.Err()}
+				}
+				continue
+			}
+			return &kernel.AppError{
+				Status:  http.StatusBadGateway,
+				Code:    http.StatusBadGateway,
+				Reason:  "sync_network_error",
+				Message: "无法连接云同步服务，请检查网络后重试",
+				Cause:   err,
+			}
+		}
+		raw, err = io.ReadAll(io.LimitReader(resp.Body, maxAPIResponseBodyBytes+1))
+		retryAfter := resp.Header.Get("Retry-After")
+		resp.Body.Close()
+		if err != nil {
+			if attempt+1 < maxAttempts && ctx.Err() == nil {
+				if !sleepWithContext(ctx, getRetryBackoff(attempt, retryAfter)) {
+					return &kernel.AppError{Status: http.StatusBadGateway, Code: http.StatusBadGateway, Reason: "sync_network_error", Message: "读取云同步响应失败，请重试", Cause: ctx.Err()}
+				}
+				continue
+			}
+			return &kernel.AppError{
+				Status:  http.StatusBadGateway,
+				Code:    http.StatusBadGateway,
+				Reason:  "sync_network_error",
+				Message: "读取云同步响应失败，请重试",
+				Cause:   err,
+			}
+		}
+		if attempt+1 < maxAttempts && isRetryableSyncGETResponse(resp.StatusCode, raw) && ctx.Err() == nil {
+			if !sleepWithContext(ctx, getRetryBackoff(attempt, retryAfter)) {
+				break
+			}
+			continue
+		}
+		break
 	}
 	if int64(len(raw)) > maxAPIResponseBodyBytes {
 		return kernel.NewAppError(http.StatusBadGateway, "云同步响应体积超出限制")
@@ -346,6 +387,11 @@ func mapRemoteError(status int, env remoteEnvelope, parseErr error) error {
 			msg = "本月云端下载流量已达上限，可升级会员或等待下月 1 日自动重置"
 		}
 		return &kernel.AppError{Status: http.StatusTooManyRequests, Code: http.StatusTooManyRequests, Reason: ReasonDownloadQuotaExceeded, Message: msg}
+	case status == http.StatusTooManyRequests:
+		if msg == "" {
+			msg = "云同步请求过于频繁，请稍后重试"
+		}
+		return &kernel.AppError{Status: http.StatusTooManyRequests, Code: http.StatusTooManyRequests, Reason: "rate_limited", Message: msg}
 	case code == ReasonMemberStorageQuotaExceeded:
 		if msg == "" {
 			msg = "你在当前团队的个人存储上限已满，请联系团队管理员调额"
@@ -368,6 +414,49 @@ func mapRemoteError(status int, env remoteEnvelope, parseErr error) error {
 			reason = kernel.ReasonForStatus(status)
 		}
 		return &kernel.AppError{Status: status, Code: status, Reason: reason, Message: msg}
+	}
+}
+
+func isRetryableSyncGETResponse(status int, raw []byte) bool {
+	if status == http.StatusTooManyRequests {
+		var env remoteEnvelope
+		if json.Unmarshal(raw, &env) == nil && strings.TrimSpace(env.Code.String()) == ReasonDownloadQuotaExceeded {
+			return false
+		}
+		return true
+	}
+	return status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable ||
+		status == http.StatusGatewayTimeout
+}
+
+func getRetryBackoff(attempt int, retryAfterHeader string) time.Duration {
+	if raw := strings.TrimSpace(retryAfterHeader); raw != "" {
+		if secs, err := strconv.Atoi(raw); err == nil && secs > 0 {
+			d := time.Duration(secs) * time.Second
+			if d > 2*time.Second {
+				return 2 * time.Second
+			}
+			return d
+		}
+	}
+	if attempt == 0 {
+		return 250 * time.Millisecond
+	}
+	return 750 * time.Millisecond
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 
