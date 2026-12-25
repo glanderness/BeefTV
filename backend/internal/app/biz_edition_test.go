@@ -108,14 +108,18 @@ func TestBizEditionBlocksCustomChannelsAndBYOKSmuggling(t *testing.T) {
 		t.Fatal("expected resolveManagedBeefTVSecrets to reject smuggled BYOK input in Biz mode")
 	}
 
-	// Clean managed BeefTV task input must pass.
+	// Clean managed BeefTV task input must resolve and pass admission in Biz mode.
 	managedInput := map[string]any{
 		"config": map[string]any{
 			"credentialRef": beeftv.CredentialRef,
 			"channelId":     beeftv.ChannelID,
 		},
 	}
-	if err := svc.requireCustomChannelsForTaskInput(managedInput); err != nil {
-		t.Fatalf("managed BeefTV task input must be allowed in Biz mode, got: %v", err)
+	resolvedManaged, err := svc.resolveManagedBeefTVSecrets(managedInput)
+	if err != nil {
+		t.Fatalf("resolveManagedBeefTVSecrets(managedInput) = %v", err)
+	}
+	if err := svc.requireCustomChannelsForTaskInput(resolvedManaged); err != nil {
+		t.Fatalf("resolved managed BeefTV task input must be allowed in Biz mode, got: %v", err)
 	}
 }

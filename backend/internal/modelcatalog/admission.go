@@ -272,7 +272,6 @@ func RequireTaskCustomChannels(managedOnly bool, input map[string]any, featureNa
 		baseURL := strings.TrimSpace(stringFieldValue(config["baseUrl"]))
 		if !strings.EqualFold(credRef, managedCredentialRef) ||
 			(channelID != "" && channelID != managedChannelID) ||
-			strings.TrimSpace(stringFieldValue(config["apiKey"])) != "" ||
 			strings.TrimSpace(stringFieldValue(config["secretKey"])) != "" ||
 			strings.TrimSpace(stringFieldValue(config["accessKey"])) != "" ||
 			strings.TrimSpace(stringFieldValue(config["accessKeySecret"])) != "" ||

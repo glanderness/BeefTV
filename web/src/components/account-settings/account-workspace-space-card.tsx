@@ -69,7 +69,7 @@ function personalBalance(connection: BeefTVConnectionSummary | null) {
     const value = raw && /^-?\d+(?:\.\d{2})?$/.test(raw) && Number.isFinite(Number(raw))
         ? Number(raw).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : connection?.balance === "zero" ? "0.00" : "";
-    return { label: "可用余额", value: value || "—", amount: Boolean(value), unit: "cny" as const };
+    return { label: "可用余额", value: value || "—", amount: Boolean(value) };
 }
 
 export function formatBizExpiryDate(unixSec?: number): string {
@@ -112,7 +112,7 @@ export function accountSpaceOptions(connection: BeefTVConnectionSummary | null) 
             value: "",
             label: "个人空间",
             title: formatPersonalBalanceMeta(connection?.balanceCny, connection),
-            detail: personal.amount ? (personal.unit === "credits" ? personal.value : "¥" + personal.value) : "",
+            detail: personal.amount ? ("unit" in personal && personal.unit === "credits" ? personal.value : "¥" + personal.value) : "",
             icon: UserRound,
             disabled: false,
         },
