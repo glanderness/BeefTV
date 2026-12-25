@@ -594,7 +594,11 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 		}
 		project, err := canvasData.WithContext(c.Request.Context()).UserCanvasProject(user.ID, c.Param("id"))
 		if err != nil {
-			fail(c, http.StatusNotFound, err)
+			if isNotFoundCanvasErr(err) {
+				fail(c, http.StatusNotFound, err)
+				return
+			}
+			failService(c, err)
 			return
 		}
 		ok(c, gin.H{"project": project})

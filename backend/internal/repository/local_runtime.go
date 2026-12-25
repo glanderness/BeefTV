@@ -12,6 +12,7 @@ import (
 	"infinite-canvas/backend/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -165,16 +166,24 @@ func (r *Repository) CreateTaskWithActiveLimitContext(ctx context.Context, task 
 		if err := enforceActiveTaskLimit(tx, task.UserID, limit); err != nil {
 			return err
 		}
-		if err := tx.Create(task).Error; err != nil {
-			if task.ClientOperationID != nil && isUniqueConstraint(err) {
+		if task.ClientOperationID != nil && strings.TrimSpace(*task.ClientOperationID) != "" {
+			res := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "user_id"}, {Name: "client_operation_id"}},
+				DoNothing: true,
+			}).Create(task)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
 				var existing model.Task
 				if findErr := tx.Where("user_id = ? AND client_operation_id = ?", task.UserID, *task.ClientOperationID).First(&existing).Error; findErr == nil {
 					return &ClientOperationReplay{Task: existing}
 				}
+				return errors.New("task creation conflicted with an existing record")
 			}
-			return err
+			return nil
 		}
-		return nil
+		return tx.Create(task).Error
 	})
 }
 

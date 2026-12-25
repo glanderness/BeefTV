@@ -124,10 +124,12 @@ func (r *Repository) UpdateCanvasBindRecovery(userID, taskID string, marker *str
 }
 
 func insertOwnedAsset(tx *gorm.DB, asset *model.Asset) error {
-	if err := tx.Create(asset).Error; err == nil {
+	res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(asset)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected > 0 {
 		return nil
-	} else if !isUniqueConstraint(err) {
-		return err
 	}
 	var existing model.Asset
 	if lookupErr := tx.First(&existing, "id = ?", asset.ID).Error; lookupErr != nil {
@@ -140,11 +142,7 @@ func insertOwnedAsset(tx *gorm.DB, asset *model.Asset) error {
 }
 
 func insertIgnoringConflict(tx *gorm.DB, value any) error {
-	err := tx.Create(value).Error
-	if err == nil || isUniqueConstraint(err) {
-		return nil
-	}
-	return err
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(value).Error
 }
 
 func upsertByID(tx *gorm.DB, value any, assignments []string) error {

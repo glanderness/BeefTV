@@ -28,6 +28,31 @@ type assistantRuntimeRouteService interface {
 }
 
 // Runtime lifecycle is a host capability, never a model-discoverable operation.
+func isNotFoundCanvasErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true
+	}
+	var appErr *app.AppError
+	return errors.As(err, &appErr) && appErr != nil && appErr.Status == http.StatusNotFound
+}
+
+func isTransientUpstreamError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var appErr *app.AppError
+	if !errors.As(err, &appErr) || appErr == nil {
+		return false
+	}
+	return appErr.Status == http.StatusTooManyRequests ||
+		appErr.Status == http.StatusBadGateway ||
+		appErr.Status == http.StatusServiceUnavailable ||
+		appErr.Status == http.StatusGatewayTimeout
+}
+
 func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host) {
 	registerAssistantRuntimeSkillContextRoutes(r, svc)
 	if host != nil && !isNilService(svc) {
@@ -63,8 +88,12 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			failService(c, err)
 			return
 		}
-		state, err := svc.AssistantTurns().RuntimeState(user.ID, c.Param("turnId"))
+		state, err := svc.AssistantTurns().RuntimeStateContext(c.Request.Context(), user.ID, c.Param("turnId"))
 		if err != nil {
+			if isTransientUpstreamError(err) {
+				failService(c, err)
+				return
+			}
 			fail(c, http.StatusForbidden, app.Forbidden("任务不可恢复"))
 			return
 		}
@@ -183,7 +212,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 				return
 			}
 		}
-		state, err := svc.AssistantTurns().RuntimeState(user.ID, body.TurnID)
+		state, err := svc.AssistantTurns().RuntimeStateContext(c.Request.Context(), user.ID, body.TurnID)
 		if err != nil {
 			failService(c, err)
 			return

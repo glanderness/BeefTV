@@ -114,6 +114,10 @@ func (s assistantCanvasSession) UserCanvasProject(userID, canvasID string) (json
 	return s.canvas.UserCanvasProject(userID, canvasID)
 }
 
+func (s assistantCanvasSession) UserCanvasProjectRevision(userID, canvasID string) (int64, error) {
+	return s.canvas.UserCanvasProjectRevision(userID, canvasID)
+}
+
 func (s assistantCanvasSession) UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error) {
 	summary, err := s.canvas.UpsertUserCanvasProject(userID, raw)
 	if err != nil {
