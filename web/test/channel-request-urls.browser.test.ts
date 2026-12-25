@@ -13,6 +13,16 @@ const fakeConnectionTest = `export async function testChannelModelConnection(cha
     await new Promise((resolve) => setTimeout(resolve, 30));
     if (protocol === "chat-completion") return "已收到文本响应";
     throw new Error("上游返回 404：这个地址没有对应的接口");
+}
+export function defaultConfigModelKeyForCapability(value) {
+    if (value === "text") return "textModel";
+    if (value === "image") return "imageModel";
+    if (value === "video") return "videoModel";
+    if (value === "audio") return "audioModel";
+    return null;
+}
+export function buildVerifiedModelProfilePatch() {
+    return {};
 }`;
 
 const paths: Record<string, string> = { "chat-completion": "/chat/completions", "openai-response": "/responses" };
