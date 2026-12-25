@@ -101,7 +101,7 @@ describe("工具调用翻译成做了什么", () => {
         expect(assistantActionLabel("file_read")).toBe("读取文件");
         expect(assistantActionLabel("task.cancel")).toBe("取消任务");
         expect(assistantActionLabel("canvas.create")).toBe("新建画布");
-        expect(assistantActionLabel("canvas.generation.regenerate")).toBe("原地重做素材");
+        expect(assistantActionLabel("canvas.generation.regenerate")).toBe("重新生成素材");
         expect(assistantActionLabel("business.list")).toBe("调用工作区接口");
         expect(assistantActionLabel("business_call")).toBe("调用工作区接口");
     });

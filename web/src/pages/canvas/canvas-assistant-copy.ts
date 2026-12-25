@@ -116,15 +116,11 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "canvas.node.move":
         case "canvas.nodes.move":
             return "调整节点位置";
-        case "canvas.get":
-        case "canvas.search":
-            return "读取画布";
-        case "canvas.generation.propose":
-            return "准备生成";
-        case "canvas.generation.submit":
-            return "生成素材";
-        case "canvas.generation.regenerate":
-            return "原地重做素材";
+        case "canvas.get": case "canvas.search": return "读取画布";
+        case "canvas.generation.propose": case "canvas_generation_propose": return "准备生成";
+        case "canvas.generation.submit": case "canvas_generation_submit": return "生成素材";
+        case "canvas.generation.regenerate": case "canvas_generation_regenerate": return "重新生成素材";
+        case "canvas.node.bind_asset": case "canvas_node_bind_asset": return "关联素材";
         case "canvas.create":
             return "新建画布";
         case "task.cancel":
@@ -850,10 +846,11 @@ function assistantActionTarget(call: AgentToolCall): string | null {
         case "canvas.nodes.create":
             // 模型重试新建时常会调整标题或数量：之后任何一次新建成功都算这一步已完成。
             return "create";
-        case "canvas.generation.propose":
-            return `propose:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
-        default:
-            return null;
+        case "canvas.generation.propose": case "canvas_generation_propose": return `propose:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
+        case "canvas.generation.submit": case "canvas_generation_submit": return `submit:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
+        case "canvas.generation.regenerate": case "canvas_generation_regenerate": return `regenerate:${Array.isArray(args.nodeIds) ? args.nodeIds.join("|") : ""}`;
+        case "canvas.node.bind_asset": case "canvas_node_bind_asset": return `bind_asset:${String(args.nodeId ?? "")}`;
+        default: return null;
     }
 }
 
@@ -896,16 +893,17 @@ export function assistantUnresolvedFailures(
     context?: { nodes?: CanvasNodeData[]; attachments?: ReadonlyArray<{ nodeId?: string; assetId?: string; resourceId?: string }> },
 ): string[] {
     const list = calls || [];
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { count: number; targets: Set<string> }>();
+    const normTool = (t: string) => t.replace(/\./g, "_");
     list.forEach((call, index) => {
-        if (!call.isError) return;
-        const target = assistantActionTarget(call);
+        const target = call.isError ? assistantActionTarget(call) : null;
         if (!target) return;
+        const callTool = normTool(call.tool);
         const resolved = list.slice(index + 1).some((later) => {
-            if (later.isError || later.tool !== call.tool) return false;
+            if (later.isError || normTool(later.tool) !== callTool) return false;
             if (assistantActionTarget(later) === target) return true;
             // 有依赖关系的节点首次同批 propose 失败后，改用分步生产方案覆盖原全部节点，属于重试成功。
-            if (call.tool === "canvas.generation.propose") {
+            if (callTool === "canvas_generation_propose") {
                 const beforeIds = Array.isArray(call.args?.nodeIds) ? call.args.nodeIds.map(String).filter(Boolean) : [];
                 if (beforeIds.length === 0) return false;
                 const covered = new Set<string>([
@@ -943,9 +941,10 @@ export function assistantUnresolvedFailures(
                 : call.args?.mode === "video" ? "有视频片段查看未完成"
                     : !call.args?.mode || call.args.mode === "frames" ? "有素材的画面查看未完成" : `${assistantActionLabel(call.tool)}没有成功`
             : `${assistantActionLabel(call.tool)}没有成功`;
-        counts.set(label, (counts.get(label) ?? 0) + 1);
+        const entry = counts.get(label) ?? { count: 0, targets: new Set<string>() };
+        entry.count += 1; entry.targets.add(target); counts.set(label, entry);
     });
-    return [...counts.entries()].map(([label, count]) => (count > 1 ? `${label}（${count} 处）` : label));
+    return [...counts.entries()].map(([label, { count, targets }]) => (count > 1 ? `${label}（${count} ${targets.size > 1 ? "处" : "次"}）` : label));
 }
 
 export function assistantScriptInterpreterLabel(interpreter: AssistantScriptProposal["interpreter"]): string {

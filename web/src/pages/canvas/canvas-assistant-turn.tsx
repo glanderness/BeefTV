@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { splitMentionText } from "@/components/canvas/canvas-mention-editable-dom";
 import { assistantAttachmentMentionReferences, isAssistantVisualAttachment } from "@/services/assistant-attachments";
-import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantFailureText, type AgentToolCall, type AssistantAttachment, type AssistantGenerationProposal, type AssistantPlan, type AssistantScriptProposal, type AssistantTurn, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantTurnErrorText, type AgentToolCall, type AssistantAttachment, type AssistantGenerationProposal, type AssistantPlan, type AssistantScriptProposal, type AssistantTurn, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
 import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalConfirmLabel, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantUndoFailureText, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
@@ -484,14 +484,14 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             {turn.error ? (
                 canContinue && onContinue && !undone ? (
                     <div className="canvas-assistant-incomplete" role="status">
-                        <span>{agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断")}</span>
+                        <span>{agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断")}</span>
                         <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button>
                     </div>
                 ) : canContinue ? (
-                    <p className="canvas-assistant-meta" role="status">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断")}</p>
+                    <p className="canvas-assistant-meta" role="status">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断")}</p>
                 ) : (
                     <div className="canvas-assistant-feedback" role="status">
-                        <span className="canvas-assistant-failed">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断")}</span>
+                        <span className="canvas-assistant-failed">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断")}</span>
                     </div>
                 )
             ) : null}

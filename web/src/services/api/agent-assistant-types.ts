@@ -757,9 +757,30 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
             return "画布刚刚在其他窗口更新了，请稍后重试。";
         case "canvas_sync_unavailable":
             return "画布同步暂时不可用，请稍后重试。";
+        case "repeated_tool_denied":
+            return "同一步操作连续没通过检查，已先暂停。请看看相关节点有没有缺素材、报错或还在生成中，处理完再继续。";
         default:
             return fallback;
     }
+}
+
+/**
+ * 仅对已确认来自本地规则/门控的错误码（如 repeated_tool_denied）保留可读拦截原因；
+ * 其他错误一律走静态映射，避免把上游原始响应体展示给用户。
+ */
+export function agentAssistantTurnErrorText(
+    reason: string | undefined,
+    error: string | null | undefined,
+    fallback = "回复中途中断",
+): string {
+    const mapped = agentAssistantFailureText(reason, fallback);
+    if (reason !== "repeated_tool_denied") return mapped;
+    const raw = typeof error === "string" ? error.replace(/\s+/g, " ").trim() : "";
+    if (!raw || !/[\u4e00-\u9fff]/.test(raw) || /^[a-z0-9_.-]+$/i.test(raw)) return mapped;
+    if (/(?:http_\d+|scope_denied|error\s*:|[<>{}]|sk-|bearer\s|token=|password=|\b[a-f0-9]{24,}\b)/i.test(raw)) {
+        return mapped;
+    }
+    return raw.length > 240 ? `${raw.slice(0, 240)}…` : raw;
 }
 
 /** 已收到回合终态的业务失败，不等同于断流后的「执行结果未知」。 */

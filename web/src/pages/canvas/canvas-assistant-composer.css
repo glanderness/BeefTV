@@ -34,7 +34,11 @@
 .canvas-assistant-input textarea,
 .canvas-assistant-input [contenteditable] {
     font-size: 14px !important;
-    padding-inline: 2px !important;
+    padding-inline-start: 2px !important;
+}
+.canvas-assistant-input:not([data-has-expand="true"]) textarea,
+.canvas-assistant-input:not([data-has-expand="true"]) [contenteditable] {
+    padding-inline-end: 2px;
 }
 .canvas-assistant-chips {
     display: flex;
@@ -61,9 +65,56 @@
     cursor: pointer;
 }
 .canvas-assistant-input {
+    position: relative;
+    isolation: isolate;
     border: 0;
     background: transparent;
     padding: 0;
+}
+.canvas-assistant-input[data-expanded="true"] {
+    height: min(var(--assistant-composer-expanded-h, 520px), 62vh, 560px);
+}
+.canvas-assistant-input[data-has-expand="true"]:not([data-expanded="true"])::before {
+    content: "";
+    position: absolute;
+    inset: 0 38px auto 0;
+    z-index: 15;
+    height: 16px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--card, var(--user-surface)) 86%, transparent), transparent);
+}
+.canvas-assistant-input[data-has-expand="true"] textarea,
+.canvas-assistant-input[data-has-expand="true"] [contenteditable] {
+    padding-inline-end: 36px;
+}
+.canvas-assistant-input-expand {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-end: 6px;
+    z-index: 20;
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--card, var(--user-surface)) 92%, transparent);
+    color: var(--foreground);
+    opacity: 0.72;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.canvas-assistant-input-expand:hover {
+    opacity: 1;
+    background: var(--surface-hover);
+    border-color: var(--workspace-border-strong, var(--border));
+    color: var(--foreground);
+}
+.canvas-assistant-input-expand:focus-visible {
+    outline: 2px solid var(--control-focus-ring, var(--ring));
+    outline-offset: 1px;
 }
 .canvas-assistant-composer-bar {
     display: flex;
