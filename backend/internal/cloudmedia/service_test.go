@@ -125,6 +125,22 @@ func (f *fakeSpaceStore) AdoptRemoteBlob(_ context.Context, _, artifactURL, file
 	return testSHA3, nil
 }
 
+func (f *fakeSpaceStore) AdoptMPSOutputArtifact(ctx context.Context, userID, mediaType, jobID, objectKey, fallbackURL, fileName, identity string, maxBytes int64, w, h int, durMs int64) (*model.Resource, error) {
+	target := fallbackURL
+	if strings.TrimSpace(objectKey) != "" {
+		target = "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
+	}
+	return f.AdoptRemoteArtifact(ctx, userID, mediaType, target, fileName, identity, maxBytes, w, h, durMs)
+}
+
+func (f *fakeSpaceStore) AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectKey, fallbackURL, fileName string, maxBytes int64) (string, error) {
+	target := fallbackURL
+	if strings.TrimSpace(objectKey) != "" {
+		target = "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
+	}
+	return f.AdoptRemoteBlob(ctx, userID, target, fileName, maxBytes)
+}
+
 func (f *fakeSpaceStore) ClaimCloudPlaybackTranscode(_ context.Context, userID, resourceID string) (*model.Resource, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -123,11 +123,11 @@ func (s *Service) PreparePlayback(ctx context.Context, userID, resourceID string
 			_, _ = s.space.UpdatePlaybackState(stateCtx, userID, resCopy.ID, model.PlaybackStatusFailed, "", runErr.Error())
 			return
 		}
-		if len(finished.Outputs) == 0 || strings.TrimSpace(finished.Outputs[0].DownloadURL) == "" {
+		if len(finished.Outputs) == 0 || (strings.TrimSpace(finished.Outputs[0].ObjectKey) == "" && strings.TrimSpace(finished.Outputs[0].DownloadURL) == "") {
 			_, _ = s.space.UpdatePlaybackState(stateCtx, userID, resCopy.ID, model.PlaybackStatusFailed, "", "云端转码未返回输出文件")
 			return
 		}
-		pbSHA, adoptErr := s.space.AdoptRemoteBlob(runCtx, userID, finished.Outputs[0].DownloadURL, "playback-h264.mp4", s.artifactLimit())
+		pbSHA, adoptErr := s.space.AdoptMPSOutputBlob(runCtx, userID, finished.JobID, finished.Outputs[0].ObjectKey, finished.Outputs[0].DownloadURL, "playback-h264.mp4", s.artifactLimit())
 		if adoptErr != nil {
 			if runCtx.Err() != nil {
 				_, _ = s.space.UpdatePlaybackState(stateCtx, userID, resCopy.ID, model.PlaybackStatusNone, "", "")

@@ -187,9 +187,160 @@ func (s *Service) AdoptRemoteBlob(ctx context.Context, userID, artifactURL, file
 	return shaHex, nil
 }
 
-// AdoptRemoteArtifact downloads a validated presigned HTTP(S) media artifact into
-// an OS temp file, probes basic MP4/image dimensions with pure Go, uploads it to
-// COS Cloud-Space, and registers web_cloud_resources without touching <dataDir>/resources/.
+func (s *Service) registerImportedBlob(
+	ctx context.Context,
+	userID string,
+	cred cloudsync.Credential,
+	spaceKey, mediaType, fileName, identity string,
+	imported cloudsync.ImportBlobResponse,
+	fallbackW, fallbackH int,
+	fallbackDurMs int64,
+) (*model.Resource, error) {
+	shaHex := strings.ToLower(strings.TrimSpace(imported.SHA256))
+	if !isValidHexSHA256(shaHex) || imported.SizeBytes <= 0 {
+		return nil, kernel.NewAppError(http.StatusBadGateway, "云端直导入返回了无效的素材摘要")
+	}
+	mimeType := strings.TrimSpace(strings.Split(imported.MimeType, ";")[0])
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	kind := localasset.NormalizeKind(mediaType, mimeType)
+	w, h, durMs := imported.Width, imported.Height, imported.DurationMs
+	if w <= 0 && fallbackW > 0 {
+		w = fallbackW
+	}
+	if h <= 0 && fallbackH > 0 {
+		h = fallbackH
+	}
+	if durMs <= 0 && fallbackDurMs > 0 {
+		durMs = fallbackDurMs
+	}
+	_ = fileName
+	var uploadKey *string
+	if cleanIdentity := strings.TrimSpace(identity); cleanIdentity != "" {
+		uploadKey = localasset.NormalizedUploadKey([]string{cleanIdentity})
+	}
+	now := time.Now().UTC()
+	row := model.WebCloudResource{
+		SpaceKey:       spaceKey,
+		ResourceID:     kernel.NewID(),
+		UploaderUserID: strings.TrimSpace(userID),
+		TeamID:         cred.TeamID,
+		Kind:           kind,
+		Status:         model.ResourceStatusReady,
+		SHA256:         shaHex,
+		ObjectKey:      strings.TrimSpace(imported.ObjectKey),
+		MimeType:       mimeType,
+		Size:           imported.SizeBytes,
+		Width:          w,
+		Height:         h,
+		DurationMs:     durMs,
+		UploadKey:      uploadKey,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	if s.db != nil {
+		persisted, _, persistErr := s.persistReadyCloudResource(spaceKey, row, uploadKey)
+		if persistErr != nil {
+			return nil, persistErr
+		}
+		res := persisted.ToModelResource(userID)
+		return &res, nil
+	}
+	res := row.ToModelResource(userID)
+	return &res, nil
+}
+
+// AdoptMPSOutputBlob promotes an owned MPS output object into COS
+// cloud_sync_blobs server-side via POST /v1/beeftv/sync/blobs/import (zero
+// bytes transferred through this server), falling back to AdoptRemoteBlob only
+// during rolling deploys or when server-side import explicitly reports fallback.
+func (s *Service) AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectKey, fallbackURL, fileName string, maxBytes int64) (string, error) {
+	if s == nil {
+		return "", localasset.ResourceMissing()
+	}
+	cleanJobID := strings.TrimSpace(jobID)
+	cleanKey := strings.TrimSpace(objectKey)
+	if cleanJobID != "" && cleanKey != "" {
+		cred, _, err := s.resolveCred(ctx, userID, "")
+		if err != nil {
+			return "", err
+		}
+		imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
+			SourceType: "mps_output",
+			JobID:      cleanJobID,
+			ObjectKey:  cleanKey,
+			FileName:   strings.TrimSpace(fileName),
+		})
+		if importErr == nil {
+			shaHex := strings.ToLower(strings.TrimSpace(imported.SHA256))
+			if !isValidHexSHA256(shaHex) {
+				return "", kernel.NewAppError(http.StatusBadGateway, "云端直导入返回了无效的素材摘要")
+			}
+			return shaHex, nil
+		}
+		if !cloudsync.IsImportFallbackError(importErr) {
+			return "", importErr
+		}
+	}
+	if strings.TrimSpace(fallbackURL) == "" {
+		return "", kernel.NewAppError(http.StatusBadGateway, "云端直导入暂不可用且未返回备用下载地址")
+	}
+	return s.AdoptRemoteBlob(ctx, userID, fallbackURL, fileName, maxBytes)
+}
+
+// AdoptMPSOutputArtifact promotes an owned MPS output object into COS
+// Cloud-Space and registers web_cloud_resources without downloading or
+// re-uploading media bytes through this server.
+func (s *Service) AdoptMPSOutputArtifact(
+	ctx context.Context,
+	userID, mediaType, jobID, objectKey, fallbackURL, fileName, identity string,
+	maxBytes int64,
+	fallbackW, fallbackH int,
+	fallbackDurMs int64,
+) (*model.Resource, error) {
+	if s == nil {
+		return nil, localasset.ResourceMissing()
+	}
+	cleanIdentity := strings.TrimSpace(identity)
+	if cleanIdentity != "" {
+		if uploadKey := localasset.NormalizedUploadKey([]string{cleanIdentity}); uploadKey != nil {
+			if existing, err := s.LookupReadyByUploadKey(ctx, userID, *uploadKey); err == nil && existing != nil {
+				return existing, nil
+			}
+		}
+	}
+	cleanJobID := strings.TrimSpace(jobID)
+	cleanKey := strings.TrimSpace(objectKey)
+	if cleanJobID != "" && cleanKey != "" {
+		cred, spaceKey, err := s.resolveCred(ctx, userID, "")
+		if err != nil {
+			return nil, err
+		}
+		imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
+			SourceType: "mps_output",
+			JobID:      cleanJobID,
+			ObjectKey:  cleanKey,
+			MediaType:  strings.TrimSpace(mediaType),
+			FileName:   strings.TrimSpace(fileName),
+		})
+		if importErr == nil {
+			return s.registerImportedBlob(ctx, userID, cred, spaceKey, mediaType, fileName, cleanIdentity, imported, fallbackW, fallbackH, fallbackDurMs)
+		}
+		if !cloudsync.IsImportFallbackError(importErr) {
+			return nil, importErr
+		}
+	}
+	if strings.TrimSpace(fallbackURL) == "" {
+		return nil, kernel.NewAppError(http.StatusBadGateway, "云端直导入暂不可用且未返回备用下载地址")
+	}
+	return s.adoptRemoteArtifactLegacy(ctx, userID, mediaType, fallbackURL, fileName, cleanIdentity, maxBytes, fallbackW, fallbackH, fallbackDurMs)
+}
+
+// AdoptRemoteArtifact prefers server-side zero-proxy blob import via
+// POST /v1/beeftv/sync/blobs/import (zero bytes through this server), falling
+// back to downloading and uploading only when the server explicitly reports
+// fallback (404/405/501/sync_import_unavailable/sync_import_source_unsupported).
 func (s *Service) AdoptRemoteArtifact(
 	ctx context.Context,
 	userID, mediaType, artifactURL, fileName, identity string,
@@ -208,6 +359,35 @@ func (s *Service) AdoptRemoteArtifact(
 			}
 		}
 	}
+	cleanURL := strings.TrimSpace(artifactURL)
+	if cleanURL != "" {
+		cred, spaceKey, err := s.resolveCred(ctx, userID, "")
+		if err != nil {
+			return nil, err
+		}
+		imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
+			SourceType: "remote_url",
+			SourceURL:  cleanURL,
+			MediaType:  strings.TrimSpace(mediaType),
+			FileName:   strings.TrimSpace(fileName),
+		})
+		if importErr == nil {
+			return s.registerImportedBlob(ctx, userID, cred, spaceKey, mediaType, fileName, cleanIdentity, imported, fallbackW, fallbackH, fallbackDurMs)
+		}
+		if !cloudsync.IsImportFallbackError(importErr) {
+			return nil, importErr
+		}
+	}
+	return s.adoptRemoteArtifactLegacy(ctx, userID, mediaType, artifactURL, fileName, cleanIdentity, maxBytes, fallbackW, fallbackH, fallbackDurMs)
+}
+
+func (s *Service) adoptRemoteArtifactLegacy(
+	ctx context.Context,
+	userID, mediaType, artifactURL, fileName, cleanIdentity string,
+	maxBytes int64,
+	fallbackW, fallbackH int,
+	fallbackDurMs int64,
+) (*model.Resource, error) {
 	tmpPath, written, contentType, cleanup, err := s.downloadRemoteArtifactTemp(ctx, artifactURL, maxBytes)
 	if err != nil {
 		return nil, err
