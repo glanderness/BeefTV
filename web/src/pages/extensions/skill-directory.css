@@ -66,6 +66,29 @@
     flex: none;
 }
 
+.sk-status-tag {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 18px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    color: var(--user-ink-muted);
+    background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.sk-status-tag[data-tone="active"] {
+    background: color-mix(in srgb, var(--user-accent, var(--foreground)) 14%, transparent);
+    color: var(--user-ink);
+}
+
+.sk-status-tag[data-tone="update"] {
+    background: color-mix(in srgb, var(--user-accent, var(--foreground)) 20%, transparent);
+    color: var(--user-ink);
+}
+
 .sk-compact .sk-corner button:not([role="switch"]) {
     width: 32px;
     height: 32px;

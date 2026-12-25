@@ -201,6 +201,7 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
         label: value === "Skill" ? "通用技能" : value, value,
     }));
     const [kind, setKind] = useState(() => options.find(option => option.value === params.get("kind"))?.value ?? "全部类型");
+    const [enabledFilter, setEnabledFilter] = useState<"all" | "enabled" | "disabled">("all");
     const rememberFilters = (type: string, text: string) => {
         if (!saved) return;
         const next = new URLSearchParams(params);
@@ -211,9 +212,13 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
         setParams(next, { replace: true });
     };
     const all = kind === "全部类型";
-    const skills = cards.filter(item => all || kind === "全部技能" || kind === item.kind);
+    const statusFilteredCards = view === "mine"
+        ? cards.filter(item => enabledFilter === "all" || (enabledFilter === "enabled" ? item.enabled === true : item.enabled === false))
+        : cards;
+    const skills = statusFilteredCards.filter(item => all || kind === "全部技能" || kind === item.kind);
     const plugins = mixed && (all || kind === "插件") ? favorites.filter(item => matchesPlugin(item, query)).map(card) : [];
     const noun = saved ? "收藏" : view === "drafts" ? "草稿" : "技能";
+    const hasFilters = Boolean(query) || !all || (view === "mine" && enabledFilter !== "all");
     return (
         <div className="sk-scroll">
             <section className="sk-section sk-directory">
@@ -223,6 +228,13 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
                         search(value);
                         rememberFilters(kind, value);
                     }} />
+                    {view === "mine" && (
+                        <Select aria-label="启用状态" value={enabledFilter} options={[
+                            { label: "全部状态", value: "all" },
+                            { label: "已启用", value: "enabled" },
+                            { label: "未启用", value: "disabled" },
+                        ]} onChange={setEnabledFilter} />
+                    )}
                     <Select aria-label="类型" value={kind} options={options} onChange={value => {
                         setKind(value);
                         rememberFilters(value, query);
@@ -236,7 +248,7 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
                 {(!status || kind === "插件") && !skills.length && !plugins.length && (
                     <div className="sk-blank">
                         <PackageOpen size={76} strokeWidth={1} />
-                        {query || !all ? "没有匹配的" + noun : (
+                        {hasFilters ? "没有匹配的" + noun : (
                             <p>
                                 暂无{noun}，
                                 {saved || view === "mine" ? <button type="button" onClick={() => change("market")}>发现技能</button> :

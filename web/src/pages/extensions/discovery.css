@@ -258,6 +258,9 @@
     padding-inline: 6px;
     margin-top: 8px;
 }
+.sk-card[data-status-tone="muted"] .sk-media {
+    opacity: 0.72;
+}
 .sk-corner {
     position: absolute;
     right: 10px;

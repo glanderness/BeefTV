@@ -11,6 +11,9 @@ export type Card = {
     author: string;
     description: string;
     kind: string;
+    enabled?: boolean;
+    statusLabel?: string;
+    statusTone?: "active" | "muted" | "update";
     localId?: string;
     artwork?: ReactNode;
     brandFallback?: boolean;
@@ -81,6 +84,7 @@ type TileProps = {
     name: string;
     artwork: ReactNode;
     subtitle?: ReactNode;
+    subtitleTone?: "active" | "muted" | "update";
     actions?: ReactNode;
     onOpen: MouseEventHandler<HTMLButtonElement>;
     openLabel?: string;
@@ -88,15 +92,15 @@ type TileProps = {
     children?: ReactNode;
 };
 
-export function ExtensionTile({ name, artwork, subtitle, actions, onOpen, openLabel, featured, children }: TileProps) {
+export function ExtensionTile({ name, artwork, subtitle, subtitleTone, actions, onOpen, openLabel, featured, children }: TileProps) {
     return (
-        <article className={featured ? "sk-card sk-feature" : "sk-card sk-compact"}>
+        <article className={featured ? "sk-card sk-feature" : "sk-card sk-compact"} data-status-tone={subtitleTone}>
             {artwork}
             <div className="sk-copy">
                 <h3>
                     <button type="button" onClick={onOpen} title={name} aria-label={openLabel}>{name}</button>
                 </h3>
-                {subtitle && <span className="sk-tag">{subtitle}</span>}
+                {subtitle && <span className="sk-tag" data-tone={subtitleTone}>{subtitle}</span>}
                 {children}
             </div>
             {actions && <div className="sk-corner">{actions}</div>}
@@ -116,8 +120,13 @@ export function SkillTile({ card, featured, busy }: { card: Card; featured?: boo
             featured={featured}
             artwork={card.artwork ?? <Media card={card} />}
             onOpen={card.open}
-            subtitle={!featured && card.scene}
-            actions={<>{!featured && card.menu}{favorite}</>}
+            subtitle={undefined}
+            subtitleTone={!featured ? card.statusTone : undefined}
+            actions={<>
+                {!featured && card.statusLabel && <span className="sk-status-tag" data-tone={card.statusTone}>{card.statusLabel}</span>}
+                {!featured && card.menu}
+                {favorite}
+            </>}
         />
     );
 }
