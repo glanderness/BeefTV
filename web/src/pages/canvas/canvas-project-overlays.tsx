@@ -316,11 +316,13 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     className={isCanvasNodeMoving ? "invisible" : undefined}
                     panelHeight={dialogNode.type === CanvasNodeType.Text ? 148 : undefined}
                     allowOverflow={dialogNode.type !== CanvasNodeType.Config}
-                    // Media composers follow the LibTV layout: keep the prompt
-                    // panel attached below the node, while clamping above the
-                    // bottom floating dock so tall 9:16 nodes never get covered.
+                    // Media composers follow the LibTV layout below the node when room exists,
+                    // while tall expanded prompt panels flip above shorter/lower nodes instead of
+                    // pushing back onto the node card and burying card action buttons.
                     keepBelowNode={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || Boolean(dialogNode.metadata?.videoReversePrompt?.factIR)}
                     avoidBottomDock={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || dialogNode.type === CanvasNodeType.Text}
+                    flipAboveOnOverlap={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || dialogNode.type === CanvasNodeType.Text}
+                    aboveTopClearance={isCanvasMediaResultNode(dialogNode) && toolbarNode?.id === dialogNode.id && !isMediaGenerating ? 56 : 0}
                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
                 >

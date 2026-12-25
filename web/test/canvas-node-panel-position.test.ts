@@ -119,4 +119,52 @@ describe("canvas media prompt panel placement", () => {
         expect(position.top).toBe(900 - 104 - CANVAS_MAIN_DOCK_CLEARANCE);
         expect(position.top + 104).toBeLessThanOrEqual(900 - CANVAS_MAIN_DOCK_CLEARANCE);
     });
+
+    test("flips an expanded prompt panel above a compact lower node instead of burying card buttons", () => {
+        const audioNode = {
+            id: "audio-1",
+            type: CanvasNodeType.Audio,
+            position: { x: 240, y: 420 },
+            width: 420,
+            height: 180,
+        } as CanvasNodeData;
+        const position = getNodePanelPosition(
+            audioNode,
+            { x: 0, y: 0, k: 1 },
+            { width: 1280, height: 800 },
+            660,
+            260,
+            undefined,
+            true,
+            true,
+            { flipAboveOnOverlap: true, aboveTopClearance: 56 },
+        );
+
+        expect(position.placement).toBe("above");
+        expect(position.top + 260).toBeLessThanOrEqual(audioNode.position.y - 16);
+    });
+
+    test("keeps tall portrait media prompt panels attached below near the bottom dock", () => {
+        const tallNode = {
+            id: "image-tall",
+            type: CanvasNodeType.Image,
+            position: { x: 240, y: 140 },
+            width: 320,
+            height: 520,
+        } as CanvasNodeData;
+        const position = getNodePanelPosition(
+            tallNode,
+            { x: 0, y: 0, k: 1 },
+            { width: 1280, height: 800 },
+            660,
+            220,
+            undefined,
+            true,
+            true,
+            { flipAboveOnOverlap: true },
+        );
+
+        expect(position.placement).toBe("below");
+        expect(position.top).toBe(800 - 220 - CANVAS_MAIN_DOCK_CLEARANCE);
+    });
 });
