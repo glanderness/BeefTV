@@ -35,7 +35,7 @@ var categoryCopies = map[FailureCategory]categoryCopy{
 	CategoryContextTooLong:        {Reason: "输入内容超出模型长度限制", Action: "请缩短提示词或减少参考内容后重试"},
 	CategoryInputInaccessible:     {Reason: "参考素材无法读取", Action: "请检查素材后重试"},
 	CategoryInputTooLarge:         {Reason: "参考素材过大", Action: "请压缩或更换素材后重试"},
-	CategoryModelMissing:          {Reason: "当前模型或接口不可用", Action: "请检查模型名称和渠道配置"},
+	CategoryModelMissing:          {Reason: "当前模型或接口不可用", Action: "请检查节点或「设置 → 默认模型」的渠道，或核对模型名称与接口格式"},
 	CategoryThrottled:             {Reason: "请求过于频繁", Action: "请稍后再试"},
 	CategoryConcurrency:           {Reason: "同时进行的生成已达到并发上限", Action: "请等待已有任务完成后再试"},
 	CategoryProviderUnavailable:   {Reason: "模型服务暂时不可用", Action: "请稍后重试"},

@@ -75,7 +75,7 @@ export const CATEGORY_COPY: Record<GenerationErrorCategory, CategoryCopy> = {
     context_too_long: { reason: "输入内容超出模型长度限制", action: "请缩短提示词或减少参考内容后重试" },
     input_inaccessible: { reason: "参考素材无法读取", action: "请检查素材后重试" },
     input_too_large: { reason: "参考素材过大", action: "请压缩或更换素材后重试" },
-    model_missing: { reason: "当前模型或接口不可用", action: "请检查模型名称和渠道配置" },
+    model_missing: { reason: "当前模型或接口不可用", action: "请检查节点或「设置 → 默认模型」的渠道，或核对模型名称与接口格式" },
     throttled: { reason: "请求过于频繁", action: "请稍后再试" },
     concurrency: { reason: "同时进行的生成已达到并发上限", action: "请等待已有任务完成后再试" },
     provider_unavailable: { reason: "模型服务暂时不可用", action: "请稍后重试" },
