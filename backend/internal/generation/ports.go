@@ -178,20 +178,21 @@ type VideoDownloadCachePort interface {
 }
 
 type Runtime struct {
-	ReferenceStorage  ReferenceStoragePort
-	Resources         ResourcePort
-	Limits            LimitsPort
-	Receipts          ReceiptPort
-	Stages            StagePort
-	Delivery          DeliveryProgressPort
-	DownloadCache     VideoDownloadCachePort
-	ReferenceProgress ReferenceProgressPort
-	Images            ImageSubmissionPort
-	ManagedMedia      beeftv.MediaStatePort
-	Prompt            PromptPort
-	Config            ConfigPort
-	Style             StylePort
-	Probe             MediaProbePort
-	Call              CallMeta
-	Endpoints         Endpoints
+	ReferenceStorage            ReferenceStoragePort
+	Resources                   ResourcePort
+	Limits                      LimitsPort
+	Receipts                    ReceiptPort
+	Stages                      StagePort
+	Delivery                    DeliveryProgressPort
+	DownloadCache               VideoDownloadCachePort
+	ReferenceProgress           ReferenceProgressPort
+	Images                      ImageSubmissionPort
+	ManagedMedia                beeftv.MediaStatePort
+	RequireManagedMediaDelivery bool
+	Prompt                      PromptPort
+	Config                      ConfigPort
+	Style                       StylePort
+	Probe                       MediaProbePort
+	Call                        CallMeta
+	Endpoints                   Endpoints
 }
