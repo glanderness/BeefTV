@@ -63,7 +63,19 @@ export function pauseActiveVoicePlayback(): VoicePlaybackBrief | null {
                 else el?.pause();
             } catch { /* ignore */ }
         }
-    } else if (active.playing && active.pause) {
+        const { pause: _pause, updatedAt: _updatedAt, ...brief } = active;
+        if (el && Number.isFinite(el.currentTime)) {
+            const currentTimeMs = Math.max(0, Math.round(el.currentTime * 1000));
+            return {
+                ...brief,
+                currentTimeMs,
+                formattedTime: formatTimecodeMs(currentTimeMs),
+                playing: false,
+            };
+        }
+        return { ...brief, playing: false };
+    }
+    if (active.playing && active.pause) {
         try { active.pause(); } catch { /* ignore */ }
     }
     const { pause: _pause, updatedAt: _updatedAt, ...brief } = active;

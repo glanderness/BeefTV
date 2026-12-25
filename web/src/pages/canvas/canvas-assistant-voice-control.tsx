@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { Tooltip } from "antd";
 import {
     AudioLines,
-    CornerDownLeft,
     Hand,
     MessageSquareText,
     Mic,
     MicOff,
+    PenLine,
     PhoneOff,
     Trash2,
     X,
@@ -62,10 +62,25 @@ function formatClockTime(timestamp: number): string {
     return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+const PTT_SHORTCUT_LABEL =
+    typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || "")
+        ? "⌥Space"
+        : "Alt+Space";
+
 function clampDragOffset(dx: number, dy: number, rect: DOMRect): { x: number; y: number } {
     if (typeof window === "undefined") return { x: dx, y: dy };
     const halfW = rect.width / 2;
+    const isNarrow = window.innerWidth <= 560;
     const maxAbsX = Math.max(0, window.innerWidth / 2 - halfW - VIEWPORT_MARGIN);
+    if (isNarrow) {
+        const baseTop = 56;
+        const maxUp = Math.max(0, baseTop - VIEWPORT_MARGIN);
+        const maxDown = Math.max(0, window.innerHeight - baseTop - rect.height - VIEWPORT_MARGIN);
+        return {
+            x: Math.round(Math.max(-maxAbsX, Math.min(maxAbsX, dx))),
+            y: Math.round(Math.max(-maxUp, Math.min(maxDown, dy))),
+        };
+    }
     const baseBottom = 76;
     const maxUp = Math.max(0, window.innerHeight - baseBottom - rect.height - VIEWPORT_MARGIN);
     const maxDown = Math.max(0, baseBottom - VIEWPORT_MARGIN);
@@ -405,14 +420,16 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
     );
 
     const showCapsule = active || Boolean(errorText);
-    const pulsing = phase === "connecting" || phase === "thinking" || phase === "working";
+    const pulsing = pttHolding || phase === "connecting" || phase === "thinking" || phase === "working";
     const statusHeadline = errorText
         ? errorText
-        : lastLine
-            ? lastLine
-            : inputMode === "ptt"
-                ? (pttHolding ? "正在收音…" : "⌥Space 对话")
-                : PHASE_LABEL[phase];
+        : pttHolding
+            ? "正在听你说话…"
+            : lastLine
+                ? lastLine
+                : inputMode === "ptt"
+                    ? `${PTT_SHORTCUT_LABEL} 对话`
+                    : PHASE_LABEL[phase];
 
     const orbBars = ORB_BAR_WEIGHTS.map((weight, idx) => {
         const heightPx = active && !muted
@@ -445,7 +462,10 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
                                 <button
                                     type="button"
                                     className="voice-director-popover-clear"
-                                    onClick={() => clearCanvasLog(source.canvasId)}
+                                    onClick={() => {
+                                        clearCanvasLog(source.canvasId);
+                                        setLastLine("");
+                                    }}
                                 >
                                     <Trash2 size={12} aria-hidden="true" />
                                     清空
@@ -464,15 +484,16 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
                                             <span className="voice-director-popover-tag">{entry.actionTag}</span>
                                         ) : null}
                                         <span className="voice-director-popover-text">{entry.text}</span>
-                                        {entry.role !== "assistant" && source.onFillDraft ? (
-                                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title="填入输入框">
+                                        {source.onFillDraft ? (
+                                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title="追加到输入框，不会直接发送">
                                                 <button
                                                     type="button"
                                                     className="voice-director-popover-fill"
                                                     aria-label="填入输入框"
                                                     onClick={() => source.onFillDraft?.(entry.text)}
                                                 >
-                                                    <CornerDownLeft size={12} aria-hidden="true" />
+                                                    <PenLine size={11} aria-hidden="true" />
+                                                    <span>填入</span>
                                                 </button>
                                             </Tooltip>
                                         ) : null}
@@ -482,7 +503,7 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
                         </div>
                         {usage.turns > 0 ? (
                             <div className="voice-director-popover-foot">
-                                {usage.turns} 轮 · 输入 {usage.textInputTokens + usage.audioInputTokens + usage.videoInputTokens}（音 {usage.audioInputTokens} / 图 {usage.videoInputTokens}）· 输出 {usage.textOutputTokens + usage.audioOutputTokens} tokens
+                                内测用量：{usage.turns} 轮 · 输入 {usage.textInputTokens + usage.audioInputTokens + usage.videoInputTokens}（语音 {usage.audioInputTokens} / 画面 {usage.videoInputTokens}）· 输出 {usage.textOutputTokens + usage.audioOutputTokens} tokens
                             </div>
                         ) : null}
                     </div>
@@ -510,13 +531,23 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
                     </span>
 
                     <div className="voice-director-copy" role="status" aria-live="polite">
-                        <span
-                            className="voice-director-caption"
-                            data-tone={errorText ? "error" : undefined}
-                            title={statusHeadline}
-                        >
-                            {statusHeadline}
-                        </span>
+                        {active ? (
+                            <button
+                                type="button"
+                                className="voice-director-caption voice-director-caption-btn"
+                                title="点击展开语音记录"
+                                onClick={() => setLogOpen((open) => !open)}
+                            >
+                                {statusHeadline}
+                            </button>
+                        ) : (
+                            <span
+                                className="voice-director-caption"
+                                data-tone={errorText ? "error" : undefined}
+                            >
+                                {statusHeadline}
+                            </span>
+                        )}
                         {active ? (
                             <span className="voice-director-meta">{formatDurationClock(elapsedMs)}</span>
                         ) : null}
@@ -558,7 +589,7 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
                                     {muted ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
                                 </button>
                             </Tooltip>
-                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title={inputMode === "vad" ? "切换按住说话（⌥Space）" : "切换自由通话"}>
+                            <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title={inputMode === "vad" ? `当前自由通话，点此切换按住说话（${PTT_SHORTCUT_LABEL}）` : "当前按住说话，点此切换自由通话"}>
                                 <button
                                     type="button"
                                     className="voice-director-icon-btn"
@@ -567,7 +598,7 @@ export function useCanvasAssistantVoiceDirector(source: VoiceBridgeSource): {
                                     aria-pressed={inputMode === "ptt"}
                                     onClick={() => switchInputMode(inputMode === "vad" ? "ptt" : "vad")}
                                 >
-                                    {inputMode === "ptt" ? <Hand size={14} aria-hidden="true" /> : <AudioLines size={14} aria-hidden="true" />}
+                                    <Hand size={14} aria-hidden="true" />
                                 </button>
                             </Tooltip>
                             <Tooltip styles={CAPSULE_TOOLTIP_STYLES} title={logOpen ? "收起语音记录" : "语音记录"}>

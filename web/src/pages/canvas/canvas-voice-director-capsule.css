@@ -114,7 +114,19 @@
 }
 
 .voice-director-capsule[data-state="error"] {
+    border-radius: 18px;
+    padding: 8px 10px 8px 12px;
+    max-width: min(560px, calc(100vw - 24px));
     border-color: color-mix(in srgb, var(--destructive) 36%, var(--user-border));
+}
+
+.voice-director-capsule[data-state="error"] .voice-director-copy {
+    max-width: 380px;
+}
+
+.voice-director-capsule[data-state="error"] .voice-director-caption {
+    white-space: normal;
+    line-height: 18px;
 }
 
 .voice-director-orb {
@@ -173,8 +185,22 @@
     align-items: baseline;
     gap: 6px;
     min-width: 0;
-    max-width: 250px;
+    max-width: 260px;
     padding-inline: 2px;
+}
+
+.voice-director-caption-btn {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .voice-director-caption {
@@ -231,11 +257,12 @@
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.voice-director-ptt-pill:hover:not(:disabled) {
+.voice-director-ptt-pill:hover:not(:disabled):not([data-active="true"]) {
     background: var(--user-surface-hover);
 }
 
-.voice-director-ptt-pill[data-active="true"] {
+.voice-director-ptt-pill[data-active="true"],
+.voice-director-ptt-pill[data-active="true"]:hover:not(:disabled) {
     border-color: transparent;
     background: var(--ui-ink);
     color: var(--ui-inverse);
@@ -432,17 +459,22 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
+    gap: 2px;
     height: 22px;
+    padding: 0 6px;
     flex-shrink: 0;
-    border: 0;
+    border: 1px solid transparent;
     border-radius: var(--r-sm);
     background: transparent;
     color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 16px;
+    white-space: nowrap;
     cursor: pointer;
 }
 
 .voice-director-popover-fill:hover {
+    border-color: color-mix(in srgb, var(--user-border) 80%, transparent);
     background: var(--user-surface-hover);
     color: var(--user-ink);
 }
@@ -476,6 +508,47 @@
 .voice-director-popover-clear:hover {
     background: var(--user-surface-hover);
     color: var(--user-ink);
+}
+
+@media (max-width: 560px) {
+    .voice-director-capsule-anchor {
+        top: 56px;
+        bottom: auto;
+        width: calc(100vw - 24px);
+    }
+
+    .voice-director-capsule {
+        flex-wrap: wrap;
+        width: 100%;
+        max-width: 100%;
+        border-radius: 18px;
+        padding: 8px 10px;
+        gap: 6px 8px;
+    }
+
+    .voice-director-copy {
+        flex: 1 1 calc(100% - 48px);
+        max-width: calc(100% - 48px);
+    }
+
+    .voice-director-caption,
+    .voice-director-caption-btn {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .voice-director-controls {
+        margin-left: auto;
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    .voice-director-popover {
+        top: calc(100% + 10px);
+        bottom: auto;
+        width: 100%;
+        max-width: 100%;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

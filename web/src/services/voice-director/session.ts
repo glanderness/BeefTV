@@ -296,8 +296,8 @@ export class VoiceDirectorSession {
             }
             this.stream = stream;
         } catch {
-            this.failAndStop("无法访问麦克风，请检查浏览器或系统权限");
-            throw new Error("无法访问麦克风，请检查浏览器或系统权限");
+            this.failAndStop("无法访问麦克风，请点地址栏图标允许麦克风，或到系统设置 → 隐私与安全性 → 麦克风开启权限");
+            throw new Error("无法访问麦克风，请点地址栏图标允许麦克风，或到系统设置 → 隐私与安全性 → 麦克风开启权限");
         }
 
         if (this.closed) return;
