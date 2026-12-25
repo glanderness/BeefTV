@@ -38,7 +38,10 @@ func New(dataDir string) *Reader {
 	return &Reader{dataDir: abs}
 }
 
-type ownedSession struct{ sessionID, canvasID string }
+type ownedSession struct {
+	sessionID, canvasID string
+	latestAt            time.Time
+}
 
 func (r *Reader) DiagnosticAssistantEvidence(userID string, from, to time.Time, turns []diagnostics.AssistantTurnEvidence) (diagnostics.AssistantEvidenceSnapshot, error) {
 	out := diagnostics.AssistantEvidenceSnapshot{Coverage: diagnostics.CollectorCoverage{Status: "complete", Scope: "window", Limit: maxRecords, From: &from, To: &to}}
@@ -58,7 +61,14 @@ func (r *Reader) DiagnosticAssistantEvidence(userID string, from, to time.Time, 
 	for _, t := range turns {
 		if sessionPattern.MatchString(t.SessionID) && t.CanvasID != "" {
 			allowed[t.ID] = t
-			sessions[t.SessionID] = ownedSession{t.SessionID, t.CanvasID}
+			latest := t.UpdatedAt
+			if latest.Before(t.CreatedAt) {
+				latest = t.CreatedAt
+			}
+			prev, exists := sessions[t.SessionID]
+			if !exists || latest.After(prev.latestAt) {
+				sessions[t.SessionID] = ownedSession{t.SessionID, t.CanvasID, latest}
+			}
 		}
 	}
 	// Old ledgers lack turn/session linkage. Never guess ownership from time.
@@ -87,14 +97,19 @@ func (r *Reader) DiagnosticAssistantEvidence(userID string, from, to time.Time, 
 	for k := range sessions {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	sort.Slice(keys, func(i, j int) bool {
+		if !sessions[keys[i]].latestAt.Equal(sessions[keys[j]].latestAt) {
+			return sessions[keys[i]].latestAt.After(sessions[keys[j]].latestAt)
+		}
+		return keys[i] > keys[j]
+	})
 	for index, key := range keys {
 		if time.Now().After(deadline) {
 			out.Coverage.Status = "partial"
 			out.Coverage.OmittedAtLeast++
 			break
 		}
-		if index >= 32 || len(out.Records) >= maxRecords {
+		if index >= 32 {
 			out.Coverage.Status = "truncated"
 			out.Coverage.OmittedAtLeast++
 			break
@@ -127,12 +142,12 @@ func (r *Reader) DiagnosticAssistantEvidence(userID string, from, to time.Time, 
 			out.Coverage.Reason = readErr.Error() // readSession returns fixed reason codes only.
 		}
 	}
+	sort.SliceStable(out.Records, func(i, j int) bool { return out.Records[i].Timestamp.Before(out.Records[j].Timestamp) })
 	if len(out.Records) > maxRecords {
 		out.Coverage.OmittedAtLeast += int64(len(out.Records) - maxRecords)
-		out.Records = out.Records[:maxRecords]
+		out.Records = out.Records[len(out.Records)-maxRecords:]
 		out.Coverage.Status = "truncated"
 	}
-	sort.SliceStable(out.Records, func(i, j int) bool { return out.Records[i].Timestamp.Before(out.Records[j].Timestamp) })
 	out.Coverage.Records = len(out.Records)
 	if len(keys) == 0 && out.Coverage.Status == "complete" {
 		out.Coverage.Status = "unavailable"

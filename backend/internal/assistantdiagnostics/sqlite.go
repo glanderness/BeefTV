@@ -97,7 +97,7 @@ func readSession(file string, session ownedSession, from, to time.Time, out *dia
  FROM entries e, json_each(e.record,'$.model') m
  WHERE json_extract(m.value,'$.role') IN ('assistant','toolResult')
  AND json_extract(m.value,'$.timestamp') BETWEEN ? AND ?
- ORDER BY e.commit_seq, m.key LIMIT 2001`, args...)
+ ORDER BY e.commit_seq DESC, m.key DESC LIMIT 2001`, args...)
 	if err != nil {
 		return errors.New("runtime_metadata_unavailable")
 	}
@@ -126,15 +126,15 @@ func readSession(file string, session ownedSession, from, to time.Time, out *dia
 			}
 		}
 		out.Records = append(out.Records, record)
-		if len(out.Records) > maxRecords {
-			out.Coverage.Status = "truncated"
-			break
-		}
 	}
 	readErr := rows.Err()
 	rows.Close()
 	if readErr != nil {
 		return errors.New("runtime_metadata_unavailable")
+	}
+	if len(out.Records) > maxRecords {
+		// Record truncation here as well; reader.go keeps the newest maxRecords entries after timestamp sorting.
+		out.Coverage.Status = "truncated"
 	}
 	// Persisted responses do not prove every submitted call produced a response,
 	// and old entries lack an exact business-turn link. Keep that gap explicit.

@@ -2,7 +2,9 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestRuntimeLifecycleRequiresHostAndFencesStoppedTurn(t *testing.T) {
@@ -49,5 +51,45 @@ func TestTerminalLineRequiresMatchingBusinessTurn(t *testing.T) {
 	}
 	if !assistantTerminalLine([]byte(`{"type":"turn_end","turnId":"owned"}`), "owned") {
 		t.Fatal("completion receipt rejected")
+	}
+}
+
+func TestToolPrecheckDenyRecordsTraceEvent(t *testing.T) {
+	env := newAssistantTestEnv(t, nil)
+	const turnID = "deadbeef00112233"
+	env.beginTurn(t, turnID, assistantTurnInput(nil, nil))
+	headers := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken}
+	body := `{"canvasId":"nonexistent-canvas","sessionId":"sess-deny","turnId":"` + turnID + `","toolName":"canvas_generation_regenerate","opName":"canvas.generation.regenerate","callId":"call-deny-1","params":{"canvasId":"nonexistent-canvas","nodeIds":["node-secret-check"]}}`
+	start := time.Now().UTC().Add(-time.Minute)
+	res := env.callWithHeaders(t, http.MethodPost, "/assistant/runtime/tool-precheck", body, headers)
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected 200 for precheck deny, got %d body=%s", res.Code, res.Body.String())
+	}
+	payload := decodeEnvelope(t, res)
+	if payload["decision"] != "deny" || payload["reason"] != "canvas_not_found" {
+		t.Fatalf("unexpected precheck response: %#v", payload)
+	}
+	owner, err := env.service.LocalWorkspaceOwner()
+	if err != nil {
+		t.Fatalf("owner: %v", err)
+	}
+	snap, err := env.service.SupportTrace().Snapshot(owner.ID, start, time.Now().UTC().Add(time.Minute))
+	if err != nil {
+		t.Fatalf("snapshot: %v", err)
+	}
+	found := false
+	for _, ev := range snap.Events {
+		if ev.Name == "assistant.tool_precheck_denied" {
+			found = true
+			if ev.Reason != "canvas_not_found" || ev.CanvasID != "nonexistent-canvas" || ev.TurnID != turnID {
+				t.Fatalf("unexpected trace event: %+v", ev)
+			}
+			if strings.Contains(ev.Reason, "node-secret-check") {
+				t.Fatalf("raw params leaked into trace event: %+v", ev)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected assistant.tool_precheck_denied event, got %d events: %+v", len(snap.Events), snap.Events)
 	}
 }

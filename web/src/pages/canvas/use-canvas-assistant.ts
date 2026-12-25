@@ -20,6 +20,7 @@ import {
 } from "@/stores/use-workspace-multi-project-store";
 import {
     agentAssistantFailureText,
+    agentAssistantTurnErrorText,
     assistantPermissionMode,
     assistantThinkingLevel,
     AgentTurnFailedError,
@@ -424,7 +425,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     proposalsInvalidated: end.proposalsInvalidated,
                     outputs: end.outputs || [],
                     plan: end.plan ?? null,
-                    error: end.error ? agentAssistantFailureText(end.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。") : null,
+                    error: end.error ? agentAssistantTurnErrorText(end.errorReason ?? undefined, end.error, "这一轮没有全部完成，请核对已经落地的改动。") : null,
                     errorReason: end.errorReason,
                     rawStopReason: end.rawStopReason,
                     cancelled: Boolean(end.cancelled),

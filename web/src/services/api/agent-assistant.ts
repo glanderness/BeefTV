@@ -10,7 +10,7 @@ import {
 } from "./agent-assistant-session";
 import {
     ASSISTANT_STATUS_TIMEOUT_MS,
-    agentAssistantFailureText,
+    agentAssistantTurnErrorText,
     assistantThinkingLevel,
     normalizeAssistantProposal,
     type AgentHostStatus,
@@ -243,7 +243,7 @@ export async function getAssistantHistory(canvasId: string, sessionId?: string, 
         turns: data.turns.map((turn) => ({
             ...turn,
             proposals: Array.isArray(turn.proposals) ? turn.proposals.map(normalizeAssistantProposal) : [],
-            error: turn.error ? agentAssistantFailureText(turn.errorReason ?? undefined, "这一轮没有全部完成，请核对已经落地的改动。") : null,
+            error: turn.error ? agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "这一轮没有全部完成，请核对已经落地的改动。") : null,
         })),
     };
 }

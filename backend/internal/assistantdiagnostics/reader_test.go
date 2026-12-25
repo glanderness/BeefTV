@@ -369,3 +369,68 @@ func TestSqliteProjectsSanitizedRawStopReasonAndExpandedFailureCodes(t *testing.
 		t.Fatalf("private text leaked into diagnostic evidence: %s", encoded)
 	}
 }
+
+func TestTruncatesOldestRecordsAfterTimestampSortingSoNewestSessionStays(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	mkSession := func(sessionID, canvasID string, start time.Time, count int, toolName string) diagnostics.AssistantTurnEvidence {
+		t.Helper()
+		turn := diagnostics.AssistantTurnEvidence{ID: "t-" + sessionID[8:16], SessionID: sessionID, CanvasID: canvasID, CreatedAt: start.Add(-time.Minute), UpdatedAt: start.Add(time.Minute)}
+		hash := sha256.Sum256([]byte(canvasID))
+		d := filepath.Join(dir, "sessions", hex.EncodeToString(hash[:])[:24], "durable")
+		if err := os.MkdirAll(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+		sid := strings.TrimPrefix(sessionID, "durable:")
+		body, _ := json.Marshal(map[string]string{"canvasId": canvasID, "sessionId": sessionID, "version": "1.0.4"})
+		if err := os.WriteFile(filepath.Join(d, sid+".json"), body, 0600); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite3", filepath.Join(d, sid+".sqlite"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		for _, stmt := range []string{"CREATE TABLE durable_schema(singleton INTEGER,version INTEGER)", "INSERT INTO durable_schema VALUES(1,1)", "CREATE TABLE entries(id INTEGER,commit_seq INTEGER,record TEXT)"} {
+			if _, err = db.Exec(stmt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range count {
+			ts := start.Add(time.Duration(i) * time.Millisecond).UnixMilli()
+			rec, _ := json.Marshal(map[string]any{"model": []any{
+				map[string]any{"role": "toolResult", "timestamp": ts, "toolName": toolName, "toolCallId": "call_1", "isError": false},
+			}})
+			if _, err = tx.Exec("INSERT INTO entries VALUES(?,?,?)", i+1, i+1, string(rec)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		return turn
+	}
+	// Earlier UUID holds 2000 older records; later UUID holds 5 newest records.
+	older := mkSession("durable:11111111-1111-1111-1111-111111111111", "canvas-old", base, maxRecords, "old_tool")
+	newer := mkSession("durable:ffffffff-ffff-ffff-ffff-ffffffffffff", "canvas-new", base.Add(30*time.Minute), 5, "newest_tool")
+	res, err := New(dir).DiagnosticAssistantEvidence("owner-1", base.Add(-time.Minute), base.Add(time.Hour), []diagnostics.AssistantTurnEvidence{older, newer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Coverage.Status != "truncated" || len(res.Records) != maxRecords {
+		t.Fatalf("expected truncated cap=%d, got status=%s len=%d", maxRecords, res.Coverage.Status, len(res.Records))
+	}
+	foundNewest := 0
+	for _, rec := range res.Records {
+		if rec.Name == "newest_tool" {
+			foundNewest++
+		}
+	}
+	if foundNewest != 5 {
+		t.Fatalf("expected all 5 newest records retained after sorting, got %d", foundNewest)
+	}
+}

@@ -1,5 +1,5 @@
 import { Button, Popover, Select, Tooltip } from "antd";
-import { ArrowUp, ImagePlus, Minimize2, Paperclip, Scan, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, ImagePlus, Maximize2, Minimize2, Paperclip, Scan, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
 
@@ -25,6 +25,8 @@ import "./canvas-assistant-composer.css";
 const LINE_HEIGHT = 21;
 const MIN_LINES = 2;
 const MAX_LINES = 7;
+const MAX_LINES_LAUNCHPAD = 12;
+const INPUT_VERTICAL_PADDING = 8;
 
 const THINKING_SHORT_LABEL: Record<AssistantThinkingLevel, string> = {
     off: "关闭",
@@ -234,6 +236,7 @@ export function CanvasAssistantComposer({
     const regionShortcutLabel = formatShortcutLabel(useShortcutCombo("assistant-region"));
     const isStudio = variant === "studio";
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
+    const [composerExpanded, setComposerExpanded] = useState(false);
     const [editorFocused, setEditorFocused] = useState(false);
     const [execMenuOpen, setExecMenuOpen] = useState(false);
     const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
@@ -273,7 +276,16 @@ export function CanvasAssistantComposer({
         onCaretMove: requestCaretOffset,
     });
     const isNodeDropHighlighted = !disabled && (nodeDropActive || htmlNodeDragOver);
-    const height = Math.min(MAX_LINES * LINE_HEIGHT, Math.max(MIN_LINES * LINE_HEIGHT, contentHeight));
+    const maxLines = studioLaunchpad ? MAX_LINES_LAUNCHPAD : MAX_LINES;
+    const maxDefaultHeight = maxLines * LINE_HEIGHT;
+    const isContentOverflowing = contentHeight > maxDefaultHeight + 2;
+    const showExpandToggle = isContentOverflowing || composerExpanded;
+    const height = Math.min(maxDefaultHeight, Math.max(MIN_LINES * LINE_HEIGHT, contentHeight));
+    useEffect(() => {
+        if (!value.trim() && composerExpanded) {
+            setComposerExpanded(false);
+        }
+    }, [value, composerExpanded]);
     const placeholder = streaming
         ? "补充这次创作的要求…"
         : availablePrompts.length > 0
@@ -532,7 +544,31 @@ export function CanvasAssistantComposer({
 
                     {inputContent}
 
-                    <div ref={inputHostRef} className="canvas-assistant-input" style={{ height: height + 10 }}>
+                    <div
+                        ref={inputHostRef}
+                        className="canvas-assistant-input"
+                        data-expanded={composerExpanded ? "true" : undefined}
+                        data-has-expand={showExpandToggle ? "true" : undefined}
+                        style={
+                            composerExpanded
+                                ? ({ "--assistant-composer-expanded-h": `${Math.max(contentHeight, maxDefaultHeight) + INPUT_VERTICAL_PADDING}px` } as React.CSSProperties)
+                                : { height: height + INPUT_VERTICAL_PADDING }
+                        }
+                    >
+                        {showExpandToggle ? (
+                            <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={composerExpanded ? "收起输入框" : "展开输入框"}>
+                                <button
+                                    type="button"
+                                    data-testid="assistant-composer-expand-btn"
+                                    className="canvas-assistant-input-expand"
+                                    aria-label={composerExpanded ? "收起输入框" : "展开输入框"}
+                                    aria-pressed={composerExpanded}
+                                    onClick={() => setComposerExpanded((prev) => !prev)}
+                                >
+                                    {composerExpanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                                </button>
+                            </Tooltip>
+                        ) : null}
                         <CanvasResourceMentionTextarea
                             value={value}
                             references={references}

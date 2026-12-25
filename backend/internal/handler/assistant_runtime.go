@@ -332,6 +332,24 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			failAssistantProposal(c, err)
 			return
 		}
+		if precheck.Decision == "deny" {
+			if rec := svc.SupportTrace(); rec != nil {
+				traceCanvasID := strings.TrimSpace(req.CanvasID)
+				if traceCanvasID == "" && len(req.Params) > 0 {
+					var p struct{ CanvasID string `json:"canvasId"` }
+					if json.Unmarshal(req.Params, &p) == nil {
+						traceCanvasID = strings.TrimSpace(p.CanvasID)
+					}
+				}
+				rec.Event(c.Request.Context(), "assistant.tool_precheck_denied", supporttrace.Fields{
+					UserID:    user.ID,
+					RequestID: RequestID(c),
+					CanvasID:  traceCanvasID,
+					TurnID:    strings.TrimSpace(req.TurnID),
+					Reason:    strings.TrimSpace(precheck.Reason),
+				})
+			}
+		}
 		ok(c, precheck)
 	})
 	r.GET("/assistant/runtime/turns/:turnId", handle)

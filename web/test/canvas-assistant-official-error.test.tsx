@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { agentAssistantFailureText, type AssistantTurn } from "@/services/api/agent-assistant";
-import { assistantTurnCanContinue, ASSISTANT_CONTINUE_PROMPT } from "@/pages/canvas/canvas-assistant-copy";
+import { agentAssistantFailureText, agentAssistantTurnErrorText, type AssistantTurn } from "@/services/api/agent-assistant";
+import { assistantTurnCanContinue, assistantUnresolvedFailures, ASSISTANT_CONTINUE_PROMPT } from "@/pages/canvas/canvas-assistant-copy";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 const makeTurn = (reason: string): AssistantTurn => ({
     turnId: "current-turn",
@@ -116,4 +116,38 @@ test("stream interruption, truncation, content filter and transport reasons rend
         expect(agentAssistantFailureText(reason)).toContain(expected);
         expect(assistantTurnCanContinue(reason)).toBe(true);
     }
+});
+
+test("repeated_tool_denied surfaces the readable denial reason instead of generic interruption copy and unresolved failures include regenerate/bind_asset", () => {
+    const deniedTurn: AssistantTurn = {
+        ...makeTurn("repeated_tool_denied"),
+        error: "上游参考节点「角色卡」的素材尚未就绪",
+    };
+    const html = renderToStaticMarkup(
+        <CanvasAssistantTurnView
+            turn={deniedTurn}
+            handledProposals={new Set()}
+            onLocate={() => {}}
+            onUndo={() => {}}
+            onRunProposal={() => {}}
+            onDismissProposal={() => {}}
+            onContinue={() => {}}
+        />,
+    );
+    expect(html).toContain("上游参考节点「角色卡」的素材尚未就绪");
+    expect(html).not.toContain("回复中途中断");
+    expect(html).not.toContain(">继续<");
+    expect(assistantTurnCanContinue("repeated_tool_denied")).toBe(false);
+    expect(agentAssistantTurnErrorText("repeated_tool_denied", "tool_denied")).toContain("同一步操作连续没通过检查");
+    expect(agentAssistantTurnErrorText("repeated_tool_denied", "http_500: <html>secret</html>")).toContain("同一步操作连续没通过检查");
+    expect(agentAssistantTurnErrorText("repeated_tool_denied", "scope_denied: 画布参数与当前会话不一致（a ≠ b）")).toContain("同一步操作连续没通过检查");
+    expect(agentAssistantTurnErrorText("repeated_tool_denied", "{\"error\":\"raw\"}")).toContain("同一步操作连续没通过检查");
+    expect(agentAssistantTurnErrorText("model_error", "upstream secret raw body")).toBe("回复中途中断");
+
+    const failures = assistantUnresolvedFailures([
+        { tool: "canvas_generation_regenerate", args: { nodeIds: ["n1"] }, isError: true, error: "blocked" },
+        { tool: "canvas_generation_regenerate", args: { nodeIds: ["n1"] }, isError: true, error: "blocked" },
+        { tool: "canvas.node.bind_asset", args: { nodeId: "n2", assetId: "a1" }, isError: true, error: "node_kind_mismatch" },
+    ]);
+    expect(failures).toEqual(["重新生成素材没有成功（2 次）", "关联素材没有成功"]);
 });
