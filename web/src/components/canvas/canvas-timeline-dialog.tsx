@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useSyncTimelinePlayback } from "@/stores/canvas/use-canvas-playback-store";
 import {
     appendNodeClipToTimeline,
     buildTimelineFromNodes,
@@ -247,6 +248,7 @@ export function CanvasTimelineDialog({
 
     const pxPerMs = (BASE_PX_PER_SECOND / 1_000) * zoomLevel;
     const durationMs = Math.max(1_000, draft.durationMs);
+    useSyncTimelinePlayback({ open, nodeId: node?.id ?? null, nodeTitle: node?.title || "时间线", playheadMs, durationMs, playing: previewPlaying, draft, nodes, selectedClipIds, onPause: () => setPreviewPlaying(false) });
     const [viewportWidth, setViewportWidth] = useState(900);
     const trackWidth = useMemo(() => getTimelineTrackWidth(durationMs, zoomLevel, viewportWidth), [durationMs, zoomLevel, viewportWidth]);
     const clampPlayheadMs = useCallback((ms: number) => Math.min(durationMs, Math.max(0, Math.round(ms))), [durationMs]);

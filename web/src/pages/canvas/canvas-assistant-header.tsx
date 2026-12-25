@@ -5,20 +5,11 @@ import { useNavigate } from "react-router";
 
 import type { AssistantSessionSummary } from "@/services/api/agent-assistant";
 import { useCanvasAssistantVoiceDirector } from "./canvas-assistant-voice-control";
+import type { VoiceBridgeSource } from "./use-canvas-voice-bridge";
 
-export type VoiceDirectorHeaderProps = {
-    nodeCount: number;
-    readOnly?: boolean;
-    busy: boolean;
-    lastTurnId?: string;
-    lastTurnCancelled?: boolean;
-    lastTurnError?: string;
-    hasPendingProposal?: boolean;
-    lastSummary: string;
-    onDispatch: (instruction: string) => void;
-    onSteer: (instruction: string) => void;
-    onCancel: () => void;
-};
+export type VoiceDirectorHeaderProps = Omit<VoiceBridgeSource, "canvasId" | "canvasTitle">;
+
+const EMPTY_HANDLED_PROPOSALS = new Set<string>();
 
 type Props = {
     isPage: boolean;
@@ -84,21 +75,33 @@ export function CanvasAssistantHeader({
     onCloseSidebar,
 }: Props) {
     const navigate = useNavigate();
-    const voice = useCanvasAssistantVoiceDirector({
-        canvasId,
-        canvasTitle,
-        nodeCount: voiceDirector?.nodeCount ?? 0,
-        readOnly: voiceDirector?.readOnly,
-        assistantBusy: Boolean(voiceDirector?.busy),
-        lastTurnId: voiceDirector?.lastTurnId,
-        lastTurnCancelled: voiceDirector?.lastTurnCancelled,
-        lastTurnError: voiceDirector?.lastTurnError,
-        hasPendingProposal: voiceDirector?.hasPendingProposal,
-        lastAssistantSummary: voiceDirector?.lastSummary ?? "",
-        onDispatch: voiceDirector?.onDispatch ?? (() => {}),
-        onSteer: voiceDirector?.onSteer ?? (() => {}),
-        onCancelTask: voiceDirector?.onCancel ?? (() => {}),
-    });
+    const voice = useCanvasAssistantVoiceDirector(
+        voiceDirector
+            ? { ...voiceDirector, canvasId, canvasTitle }
+            : {
+                  canvasId: "",
+                  canvasTitle,
+                  assistant: {
+                      canvasId: "",
+                      status: null,
+                      historyLoaded: false,
+                      historyError: null,
+                      streaming: false,
+                      sessionBusy: false,
+                      compacting: false,
+                      awaitingReceipt: false,
+                      canSupplement: false,
+                      supplementBusy: false,
+                      lifecycleNotice: null,
+                      plan: null,
+                      pendingApprovals: [],
+                      handledProposals: EMPTY_HANDLED_PROPOSALS,
+                      turns: [],
+                      send: async () => {},
+                      stop: async () => {},
+                  },
+              },
+    );
     const sessionItems: MenuProps["items"] = sessions.length
         ? sessions.map((item) => {
               const displayTitle = item.title || "还没有内容的对话";
