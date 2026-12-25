@@ -343,6 +343,9 @@ describe("官方生命周期进度", () => {
         expect(assistantLifecycleText({ phase: "business", stage: "observation_unavailable" })).not.toContain("重新生成");
         expect(assistantLifecycleText({ phase: "business", stage: "saving", saved: 9, total: 3 })).not.toContain("9/3");
         expect(assistantLifecycleText({ phase: "retry" })).toBe("模型暂时没响应，正在再试一次。");
+        expect(assistantLifecycleText({ phase: "queued" })).toBe("正在排队，即将开始处理…");
+        expect(assistantLifecycleText({ phase: "queued", ahead: 2, estimatedWaitSec: 30 })).toBe("当前创作人数较多，前方排队 2 位（预计约 30 秒）…");
+        expect(assistantLifecycleText({ phase: "queued", ahead: 0, estimatedWaitSec: 15 })).toBe("正在排队，即将开始处理…");
         expect(assistantLifecycleText({ phase: "compaction_end" })).toBeNull();
         expect(assistantLifecycleText({ phase: "retry_end" })).toBeNull();
         expect(assistantLifecycleText({ phase: "compaction" })).not.toContain("compaction");

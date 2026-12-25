@@ -20,6 +20,7 @@ export function createSessionRouteHandler({
   durable,
   legacy,
   ops,
+  turnQueue = null,
   getExtensionHost,
   ensureDescriptorsLoaded,
   syncExtensionsIfChanged,
@@ -122,17 +123,40 @@ export function createSessionRouteHandler({
           pendingApprovalCount: pendingApprovals.length,
         });
       }
+      if (turnQueue?.enabled) {
+        for (const item of turnQueue.listQueued(multiTenant ? tenantKey : '')) {
+          sessions.push({
+            canvasId: item.canvasId,
+            sessionId: item.sessionId || null,
+            turnId: item.turnId || null,
+            busy: true,
+            phase: 'queued',
+            lifecycle: item.lifecycle || null,
+            parkedCount: 0,
+            pendingApprovalCount: 0,
+          });
+        }
+      }
       respond(res, 200, { sessions });
       return true;
     }
     if (req.method === 'GET' && url.pathname === '/active') {
       const canvasId = String(url.searchParams.get('canvasId') || '');
       const requestedSessionId = String(url.searchParams.get('sessionId') || '').trim();
+      const respondWithQueueFallback = (activeResult) => {
+        if (!activeResult.busy && turnQueue?.enabled) {
+          const queuedRec = turnQueue.findQueuedForCanvas(canvasId, requestedSessionId, multiTenant ? tenantKey : '');
+          if (queuedRec) {
+            return { sessionId: queuedRec.sessionId, turnId: queuedRec.turnId, busy: true };
+          }
+        }
+        return activeResult;
+      };
       const readDurableActive = async (targetSessionId) => {
         const live = liveEntry(canvasId);
         if (live?.sessionId === targetSessionId) {
           const state = await durable.busyState(canvasId);
-          return { sessionId: live.sessionId, turnId: live.turn.turnId || null, busy: state.busy };
+          return respondWithQueueFallback({ sessionId: live.sessionId, turnId: live.turn.turnId || null, busy: state.busy });
         }
         return durable.withSession(canvasId, targetSessionId, async (entry, isMounted) => {
           const recovery = isMounted
@@ -140,12 +164,12 @@ export function createSessionRouteHandler({
             : await durable.inspectReadOnlyEntry(entry);
           const snap = await durable.historyOf(entry);
           const effectiveActive = recovery.unresumableTurn && snap.active?.requestId === recovery.unresumableTurn.requestId ? null : snap.active;
-          return { sessionId: targetSessionId, turnId: effectiveActive?.turnId || null, busy: Boolean(effectiveActive) };
+          return respondWithQueueFallback({ sessionId: targetSessionId, turnId: effectiveActive?.turnId || null, busy: Boolean(effectiveActive) });
         });
       };
       if (requestedSessionId) {
         if (!isDurableSessionId(requestedSessionId)) {
-          respond(res, 200, { sessionId: requestedSessionId, turnId: null, busy: false });
+          respond(res, 200, respondWithQueueFallback({ sessionId: requestedSessionId, turnId: null, busy: false }));
           return true;
         }
         respond(res, 200, await readDurableActive(requestedSessionId));
@@ -153,7 +177,7 @@ export function createSessionRouteHandler({
       }
       let resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false });
       if (!resolved.sessionId || resolved.kind !== 'durable') {
-        respond(res, 200, { sessionId: resolved.sessionId, turnId: null, busy: false });
+        respond(res, 200, respondWithQueueFallback({ sessionId: resolved.sessionId, turnId: null, busy: false }));
         return true;
       }
       try {
@@ -163,7 +187,7 @@ export function createSessionRouteHandler({
         if (!isCorruptSessionArtifactError(error) && error?.reason !== 'session_not_found') throw error;
         resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false, skipSessionId: resolved.sessionId });
         if (!resolved.sessionId || resolved.kind !== 'durable') {
-          respond(res, 200, { sessionId: resolved.sessionId, turnId: null, busy: false });
+          respond(res, 200, respondWithQueueFallback({ sessionId: resolved.sessionId, turnId: null, busy: false }));
           return true;
         }
         respond(res, 200, await readDurableActive(resolved.sessionId));
@@ -268,6 +292,18 @@ export function createSessionRouteHandler({
         const requestId = typeof body.requestId === 'string' ? body.requestId : '';
         if (!canvasId || !sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(requestId)) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return true; }
         if (!await ownsSession(canvasId, sessionId)) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return true; }
+        if (turnQueue?.enabled) {
+          const cancelledQ = await turnQueue.cancel({
+            canvasId,
+            sessionId,
+            requestId,
+            tenantKey: multiTenant ? tenantKey : '',
+          });
+          if (cancelledQ.cancelled) {
+            respond(res, 202, { accepted: true, state: 'stopped', busy: false });
+            return true;
+          }
+        }
         const result = await durable.cancelRequest(canvasId, sessionId, requestId);
         if (result.state === 'running') {
           const turnId = await durable.fenceStop(result.entry, requestId);
@@ -280,7 +316,19 @@ export function createSessionRouteHandler({
         return true;
       }
       const state = await durable.busyState(canvasId);
-      if (!state.entry) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return true; }
+      const qTenant = multiTenant ? tenantKey : '';
+      let cancelledQueued = false;
+      if (!state.entry) {
+        if (turnQueue?.enabled) {
+          const cancelledQ = await turnQueue.cancel({ canvasId, tenantKey: qTenant });
+          if (cancelledQ.cancelled) {
+            respond(res, 202, { accepted: true, state: 'stopped', busy: false });
+            return true;
+          }
+        }
+        respond(res, 404, { code: 404, reason: 'session_not_found' });
+        return true;
+      }
       if (state.stoppable) {
         const requestId = state.entry.input?.requestId;
         const turnId = await durable.fenceStop(state.entry, requestId);
@@ -289,8 +337,18 @@ export function createSessionRouteHandler({
           await durable.stop(state.entry, requestId);
         }
       }
+      if (turnQueue?.enabled) {
+        while ((await turnQueue.cancel({ canvasId, tenantKey: qTenant })).cancelled) {
+          cancelledQueued = true;
+        }
+      }
       const afterCancel = await durable.busyState(canvasId);
-      respond(res, 202, { accepted: true, busy: afterCancel.busy });
+      const stillQueued = Boolean(turnQueue?.enabled && turnQueue.findQueuedForCanvas(canvasId, '', qTenant));
+      respond(res, 202, {
+        accepted: true,
+        ...(cancelledQueued && !state.stoppable ? { state: 'stopped' } : {}),
+        busy: afterCancel.busy || stillQueued,
+      });
       return true;
     }
     if (req.method === 'POST' && url.pathname === '/steer') {

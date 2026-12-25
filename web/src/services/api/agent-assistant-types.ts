@@ -347,7 +347,7 @@ export type CreateAssistantMandateInput = {
     expiresInMinutes?: number;
 };
 
-export type AssistantActiveSessionPhase = "running" | "gpu_parked" | "approval" | "retrying" | "idle";
+export type AssistantActiveSessionPhase = "running" | "queued" | "gpu_parked" | "approval" | "retrying" | "idle";
 
 export type AssistantActiveSessionSummary = {
     canvasId: string;
@@ -402,10 +402,13 @@ export type AssistantPendingApproval = {
 
 export type AgentLifecycleEvent = {
     type: "lifecycle";
-    phase: "compaction" | "compaction_end" | "retry" | "retry_end" | "tool" | "tool_end" | "business" | "approval";
+    phase: "compaction" | "compaction_end" | "retry" | "retry_end" | "tool" | "tool_end" | "business" | "approval" | "queued";
     stage?: "processing" | "downloading" | "saving" | "saved" | "binding" | "rendering" | "exporting" | "checking" | "observation_unavailable";
     saved?: number;
     total?: number;
+    position?: number;
+    ahead?: number;
+    estimatedWaitSec?: number;
     toolName?: string;
     proposalId?: string;
     parked?: boolean;
@@ -579,6 +582,12 @@ export type AssistantSessionList = {
 
 export type AssistantRequestStatus = "running" | "settled" | "not_found" | "unknown";
 
+export type AssistantTurnQueueInfo = {
+    position: number;
+    ahead: number;
+    estimatedWaitSec?: number;
+};
+
 export type SubmittedAssistantTurn = {
     admitted: true;
     sessionId: string;
@@ -588,7 +597,8 @@ export type SubmittedAssistantTurn = {
     canvasRevision?: number;
     canvasServerAdvanced?: boolean;
     canvasDocument?: Record<string, unknown>;
-    status: "running" | "settled";
+    status: "running" | "queued" | "settled";
+    queue?: AssistantTurnQueueInfo;
     record?: AgentTurnEnd | null;
 };
 
@@ -747,6 +757,16 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
             return "压缩上下文失败，当前对话内容已保留，请稍后再试。";
         case "host_timeout":
             return "助手处理耗时过长，请稍后重新读取对话查看结果。";
+        case "concurrency_limit_reached":
+            return "你同时进行的对话已达上限，请等待其中一个完成或先停掉后再发。";
+        case "queue_full":
+            return "当前创作人数较多，排队已满，请稍后再试。";
+        case "queue_timeout":
+            return "排队等待时间过长，本次发送未开始，请重新发送。";
+        case "host_draining":
+            return "系统正在平滑更新，请稍等几秒后重试。";
+        case "queued_on_other_host":
+            return "任务正在平滑切换排队，请稍等几秒…";
         case "invalid_reference":
             return "引用到的素材无效或当前渠道暂不支持，请重新选择后再试。";
         case "agent_token_cannot_approve":
