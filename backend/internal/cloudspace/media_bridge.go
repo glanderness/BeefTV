@@ -2,18 +2,8 @@ package cloudspace
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,7 +14,6 @@ import (
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
-	"infinite-canvas/backend/internal/playback"
 )
 
 const (
@@ -65,131 +54,155 @@ func (s *Service) BlobHTTPClient() *http.Client {
 	return s.blobHTTPClient
 }
 
-func (s *Service) downloadRemoteArtifactTemp(ctx context.Context, artifactURL string, maxBytes int64) (tmpPath string, written int64, contentType string, cleanup func(), err error) {
-	cleanURL := strings.TrimSpace(artifactURL)
-	validatedURL, err := s.client.ValidateDownloadRedirectURL(ctx, cleanURL)
-	if err != nil {
-		return "", 0, "", nil, err
+func (s *Service) registerImportedBlob(
+	userID string,
+	cred cloudsync.Credential,
+	spaceKey, mediaType, identity string,
+	imported cloudsync.ImportBlobResponse,
+	maxBytes int64,
+	fallbackW, fallbackH int,
+	fallbackDurMs int64,
+) (*model.Resource, error) {
+	shaHex := strings.ToLower(strings.TrimSpace(imported.SHA256))
+	objectKey := strings.TrimSpace(imported.ObjectKey)
+	if !isValidHexSHA256(shaHex) || objectKey == "" || imported.SizeBytes <= 0 {
+		return nil, kernel.NewAppError(http.StatusBadGateway, "云端直导入返回了无效的素材摘要")
 	}
-	if ctx == nil {
-		ctx = context.Background()
+	if maxBytes > 0 && imported.SizeBytes > maxBytes {
+		return nil, kernel.BadAuthRequest("生成产物大小超出允许上限")
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, validatedURL, nil)
-	if err != nil {
-		return "", 0, "", nil, err
+	mimeType := strings.TrimSpace(strings.Split(imported.MimeType, ";")[0])
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
 	}
-	resp, err := s.blobHTTPClient.Do(req)
-	if err != nil {
-		return "", 0, "", nil, err
+	kind := localasset.NormalizeKind(mediaType, mimeType)
+	w, h, durMs := imported.Width, imported.Height, imported.DurationMs
+	if w <= 0 && fallbackW > 0 {
+		w = fallbackW
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", 0, "", nil, fmt.Errorf("下载生成结果失败（HTTP %d）", resp.StatusCode)
+	if h <= 0 && fallbackH > 0 {
+		h = fallbackH
 	}
-	limit := maxBytes
-	if limit <= 0 {
-		limit = maxRemoteArtifactBytes
+	if durMs <= 0 && fallbackDurMs > 0 {
+		durMs = fallbackDurMs
 	}
-	tmp, err := os.CreateTemp("", "beeftv-mps-adopt-*")
-	if err != nil {
-		return "", 0, "", nil, err
+	var uploadKey *string
+	if cleanIdentity := strings.TrimSpace(identity); cleanIdentity != "" {
+		uploadKey = localasset.NormalizedUploadKey([]string{cleanIdentity})
 	}
-	tmpPath = tmp.Name()
-	cleanup = func() {
-		_ = os.Remove(tmpPath)
+	now := time.Now().UTC()
+	row := model.WebCloudResource{
+		SpaceKey:       spaceKey,
+		ResourceID:     kernel.NewID(),
+		UploaderUserID: strings.TrimSpace(userID),
+		TeamID:         cred.TeamID,
+		Kind:           kind,
+		Status:         model.ResourceStatusReady,
+		SHA256:         shaHex,
+		ObjectKey:      objectKey,
+		MimeType:       mimeType,
+		Size:           imported.SizeBytes,
+		Width:          w,
+		Height:         h,
+		DurationMs:     durMs,
+		UploadKey:      uploadKey,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
-	written, copyErr := io.Copy(tmp, io.LimitReader(resp.Body, limit+1))
-	closeErr := tmp.Close()
-	if copyErr != nil {
-		cleanup()
-		return "", 0, "", nil, copyErr
+	if s.db != nil {
+		persisted, _, persistErr := s.persistReadyCloudResource(spaceKey, row, uploadKey)
+		if persistErr != nil {
+			return nil, persistErr
+		}
+		res := persisted.ToModelResource(userID)
+		return &res, nil
 	}
-	if closeErr != nil {
-		cleanup()
-		return "", 0, "", nil, closeErr
-	}
-	if written > limit {
-		cleanup()
-		return "", 0, "", nil, fmt.Errorf("生成产物大小超出允许上限")
-	}
-	return tmpPath, written, resp.Header.Get("Content-Type"), cleanup, nil
+	res := row.ToModelResource(userID)
+	return &res, nil
 }
 
-// AdoptRemoteBlob downloads a validated presigned HTTP(S) media artifact into
-// an OS temp file, uploads/confirms it into COS cloud_sync_blobs without inserting
-// any web_cloud_resources row, and returns its lowercase hex SHA-256.
-func (s *Service) AdoptRemoteBlob(ctx context.Context, userID, artifactURL, fileName string, maxBytes int64) (string, error) {
+// AdoptMPSOutputBlob promotes an owned MPS output object into COS
+// cloud_sync_blobs strictly via server-side internal import
+// (POST /v1/beeftv/sync/blobs/import), with zero media bytes transferred
+// through this server.
+func (s *Service) AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectKey, fileName string, maxBytes int64) (string, error) {
 	if s == nil {
 		return "", localasset.ResourceMissing()
 	}
-	tmpPath, size, contentType, cleanup, err := s.downloadRemoteArtifactTemp(ctx, artifactURL, maxBytes)
-	if err != nil {
-		return "", err
+	cleanJobID := strings.TrimSpace(jobID)
+	cleanKey := strings.TrimSpace(objectKey)
+	if cleanJobID == "" || cleanKey == "" {
+		return "", kernel.NewAppError(http.StatusBadGateway, "云端任务未返回有效的对象路径")
 	}
-	defer cleanup()
-
-	f, err := os.Open(tmpPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	detectedMime := localasset.DetectUploadedMimeType(f, fileName, contentType)
-	if _, seekErr := f.Seek(0, io.SeekStart); seekErr != nil {
-		return "", seekErr
-	}
-	hasher := sha256.New()
-	if _, copyErr := io.Copy(hasher, f); copyErr != nil {
-		return "", copyErr
-	}
-	shaHex := hex.EncodeToString(hasher.Sum(nil))
-	if _, seekErr := f.Seek(0, io.SeekStart); seekErr != nil {
-		return "", seekErr
-	}
-
 	cred, _, err := s.resolveCred(ctx, userID, "")
 	if err != nil {
 		return "", err
 	}
-	presign, err := s.client.PresignUpload(ctx, cred, []cloudsync.PresignUploadItem{{
-		SHA256:    shaHex,
-		SizeBytes: size,
-		MimeType:  detectedMime,
-	}})
-	if err != nil {
-		return "", err
+	imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
+		SourceType: "mps_output",
+		JobID:      cleanJobID,
+		ObjectKey:  cleanKey,
+		FileName:   strings.TrimSpace(fileName),
+	})
+	if importErr != nil {
+		return "", importErr
 	}
-	if len(presign.Items) == 0 {
-		return "", kernel.NewAppError(http.StatusBadGateway, "云端未返回上传预签名信息")
+	shaHex := strings.ToLower(strings.TrimSpace(imported.SHA256))
+	if !isValidHexSHA256(shaHex) || imported.SizeBytes <= 0 {
+		return "", kernel.NewAppError(http.StatusBadGateway, "云端直导入返回了无效的素材摘要")
 	}
-	item := presign.Items[0]
-	if !item.Exists {
-		if upErr := s.client.UploadBlob(ctx, item.UploadURL, item.Headers, f, size, detectedMime); upErr != nil {
-			return "", upErr
-		}
-		confirm, confErr := s.client.ConfirmBlobs(ctx, cred, []string{shaHex})
-		if confErr != nil {
-			return "", confErr
-		}
-		okConfirmed := false
-		for _, h := range confirm.Confirmed {
-			if strings.EqualFold(strings.TrimSpace(h), shaHex) {
-				okConfirmed = true
-				break
-			}
-		}
-		if !okConfirmed {
-			return "", kernel.NewAppError(http.StatusBadGateway, "云端对象存储确认失败")
-		}
+	if maxBytes > 0 && imported.SizeBytes > maxBytes {
+		return "", kernel.BadAuthRequest("生成产物大小超出允许上限")
 	}
 	return shaHex, nil
 }
 
-// AdoptRemoteArtifact downloads a validated presigned HTTP(S) media artifact into
-// an OS temp file, probes basic MP4/image dimensions with pure Go, uploads it to
-// COS Cloud-Space, and registers web_cloud_resources without touching <dataDir>/resources/.
+// AdoptMPSOutputArtifact promotes an owned MPS output object into COS
+// Cloud-Space and registers web_cloud_resources strictly via server-side
+// internal import (POST /v1/beeftv/sync/blobs/import).
+func (s *Service) AdoptMPSOutputArtifact(
+	ctx context.Context,
+	userID, mediaType, jobID, objectKey, fileName, identity string,
+	maxBytes int64,
+	fallbackW, fallbackH int,
+	fallbackDurMs int64,
+) (*model.Resource, error) {
+	if s == nil {
+		return nil, localasset.ResourceMissing()
+	}
+	cleanIdentity := strings.TrimSpace(identity)
+	if cleanIdentity != "" {
+		if uploadKey := localasset.NormalizedUploadKey([]string{cleanIdentity}); uploadKey != nil {
+			if existing, err := s.LookupReadyByUploadKey(ctx, userID, *uploadKey); err == nil && existing != nil {
+				return existing, nil
+			}
+		}
+	}
+	cleanJobID := strings.TrimSpace(jobID)
+	cleanKey := strings.TrimSpace(objectKey)
+	if cleanJobID == "" || cleanKey == "" {
+		return nil, kernel.NewAppError(http.StatusBadGateway, "云端任务未返回有效的对象路径")
+	}
+	cred, spaceKey, err := s.resolveCred(ctx, userID, "")
+	if err != nil {
+		return nil, err
+	}
+	imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
+		SourceType: "mps_output",
+		JobID:      cleanJobID,
+		ObjectKey:  cleanKey,
+		MediaType:  strings.TrimSpace(mediaType),
+		FileName:   strings.TrimSpace(fileName),
+	})
+	if importErr != nil {
+		return nil, importErr
+	}
+	return s.registerImportedBlob(userID, cred, spaceKey, mediaType, cleanIdentity, imported, maxBytes, fallbackW, fallbackH, fallbackDurMs)
+}
+
+// AdoptRemoteArtifact imports a validated remote media artifact strictly via
+// server-side internal import (POST /v1/beeftv/sync/blobs/import), with zero
+// fallback download or re-upload through this server.
 func (s *Service) AdoptRemoteArtifact(
 	ctx context.Context,
 	userID, mediaType, artifactURL, fileName, identity string,
@@ -208,47 +221,28 @@ func (s *Service) AdoptRemoteArtifact(
 			}
 		}
 	}
-	tmpPath, written, contentType, cleanup, err := s.downloadRemoteArtifactTemp(ctx, artifactURL, maxBytes)
+	cleanURL := strings.TrimSpace(artifactURL)
+	if cleanURL == "" {
+		return nil, kernel.BadAuthRequest("生成产物地址无效")
+	}
+	validatedURL, valErr := s.client.ValidateDownloadRedirectURL(ctx, cleanURL)
+	if valErr != nil {
+		return nil, valErr
+	}
+	cred, spaceKey, err := s.resolveCred(ctx, userID, "")
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
-
-	tmp, err := os.Open(tmpPath)
-	if err != nil {
-		return nil, err
+	imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
+		SourceType: "remote_url",
+		SourceURL:  validatedURL,
+		MediaType:  strings.TrimSpace(mediaType),
+		FileName:   strings.TrimSpace(fileName),
+	})
+	if importErr != nil {
+		return nil, importErr
 	}
-	defer tmp.Close()
-
-	mimeType := localasset.DetectUploadedMimeType(tmp, fileName, contentType)
-	kind := localasset.NormalizeKind(mediaType, mimeType)
-	var w, h int
-	var durMs int64
-	if kind == "video" {
-		if _, sErr := tmp.Seek(0, io.SeekStart); sErr == nil {
-			w, h, durMs = playback.ProbeVideoReader(tmp, written)
-		}
-	} else if kind == "image" {
-		if _, sErr := tmp.Seek(0, io.SeekStart); sErr == nil {
-			if cfg, _, decErr := image.DecodeConfig(io.LimitReader(tmp, 64<<10)); decErr == nil {
-				w, h = cfg.Width, cfg.Height
-			}
-		}
-	}
-	if w <= 0 && fallbackW > 0 {
-		w = fallbackW
-	}
-	if h <= 0 && fallbackH > 0 {
-		h = fallbackH
-	}
-	if durMs <= 0 && fallbackDurMs > 0 {
-		durMs = fallbackDurMs
-	}
-	name := strings.TrimSpace(filepath.Base(fileName))
-	if name == "" || name == "." || name == "/" {
-		name = "generated." + localasset.ExtensionFromMimeType(mimeType)
-	}
-	return s.StoreFile(ctx, userID, cleanIdentity, kind, name, mimeType, tmpPath, w, h, durMs)
+	return s.registerImportedBlob(userID, cred, spaceKey, mediaType, cleanIdentity, imported, maxBytes, fallbackW, fallbackH, fallbackDurMs)
 }
 
 // ClaimCloudPlaybackTranscode atomically claims a cloud resource for H.264 playback

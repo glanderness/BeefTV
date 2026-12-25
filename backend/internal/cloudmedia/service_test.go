@@ -87,10 +87,11 @@ func (f *fakeSpaceStore) PresignDownloadURL(_ context.Context, _, resourceID, _ 
 
 func (f *fakeSpaceStore) BlobHTTPClient() *http.Client { return f.httpClient }
 
-func (f *fakeSpaceStore) AdoptRemoteArtifact(_ context.Context, userID, mediaType, artifactURL, fileName, identity string, _ int64, w, h int, durMs int64) (*model.Resource, error) {
+func (f *fakeSpaceStore) AdoptMPSOutputArtifact(_ context.Context, userID, mediaType, jobID, objectKey, fileName, identity string, _ int64, w, h int, durMs int64) (*model.Resource, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.adoptArtifactLog = append(f.adoptArtifactLog, fileName+"@"+artifactURL)
+	target := "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
+	f.adoptArtifactLog = append(f.adoptArtifactLog, fileName+"@"+target)
 	id := fmt.Sprintf("adopted-%d", len(f.adoptArtifactLog))
 	mime := "video/mp4"
 	if mediaType == "audio" {
@@ -118,10 +119,11 @@ func (f *fakeSpaceStore) AdoptRemoteArtifact(_ context.Context, userID, mediaTyp
 	return &cp, nil
 }
 
-func (f *fakeSpaceStore) AdoptRemoteBlob(_ context.Context, _, artifactURL, fileName string, _ int64) (string, error) {
+func (f *fakeSpaceStore) AdoptMPSOutputBlob(_ context.Context, _, jobID, objectKey, fileName string, _ int64) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.adoptBlobLog = append(f.adoptBlobLog, fileName+"@"+artifactURL)
+	target := "mps://" + strings.TrimSpace(jobID) + "/" + strings.TrimPrefix(strings.TrimSpace(objectKey), "/")
+	f.adoptBlobLog = append(f.adoptBlobLog, fileName+"@"+target)
 	return testSHA3, nil
 }
 
@@ -502,5 +504,24 @@ func TestAddVideoLabelRejectsNonDefaultOptions(t *testing.T) {
 		if _, err := svc.AddVideoLabel(context.Background(), "u1", "vid-1", bad, "k"); err == nil {
 			t.Fatalf("expected AddVideoLabel to reject non-default options %+v in cloud mode", bad)
 		}
+	}
+}
+
+func TestWaitForJobSeedsMissingJobID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"data":    map[string]any{"status": JobStatusSucceeded, "progress": 100},
+		})
+	}))
+	defer srv.Close()
+	c := NewClient(srv.Client(), WithAllowUnsafeTestURLs(true), WithPollIntervals(time.Millisecond))
+	job, err := c.WaitForJob(context.Background(), beeftv.Credential{APIKey: "sk-t", BaseURL: srv.URL}, "mjob_seed_9", nil)
+	if err != nil {
+		t.Fatalf("WaitForJob failed: %v", err)
+	}
+	if job.JobID != "mjob_seed_9" {
+		t.Fatalf("expected seeded JobID=mjob_seed_9, got %q", job.JobID)
 	}
 }

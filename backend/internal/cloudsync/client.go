@@ -24,6 +24,7 @@ import (
 
 const (
 	defaultAPITimeout       = 45 * time.Second
+	defaultImportTimeout    = 5 * time.Minute
 	defaultBlobTimeout      = 15 * time.Minute
 	maxAPIResponseBodyBytes = 64 << 20
 	maxCanvasListPages      = 200
@@ -36,6 +37,7 @@ const (
 // desktop proxy, and SHA-256 verification guards.
 type Client struct {
 	apiClient           *http.Client
+	importClient        *http.Client
 	blobClient          *http.Client
 	streamClient        *http.Client
 	allowUnsafeTestURLs bool
@@ -47,6 +49,7 @@ func NewClient(apiClient, blobClient *http.Client) *Client {
 
 func NewClientWithOptions(apiClient, blobClient *http.Client, allowUnsafeTestURLs bool) *Client {
 	c := &Client{allowUnsafeTestURLs: allowUnsafeTestURLs}
+	customAPIClient := apiClient != nil
 	if apiClient == nil {
 		apiClient = outbound.OutboundHTTPClient(defaultAPITimeout)
 		// Never follow redirects on Bearer-authenticated control-plane API calls.
@@ -55,6 +58,22 @@ func NewClientWithOptions(apiClient, blobClient *http.Client, allowUnsafeTestURL
 		}
 	}
 	c.apiClient = apiClient
+	if customAPIClient {
+		cp := *apiClient
+		if cp.Timeout > 0 && cp.Timeout < defaultImportTimeout {
+			cp.Timeout = defaultImportTimeout
+		}
+		cp.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+		c.importClient = &cp
+	} else {
+		importClient := outbound.OutboundHTTPClient(defaultImportTimeout)
+		importClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+		c.importClient = importClient
+	}
 
 	customBlobClient := blobClient != nil
 	if blobClient == nil {
@@ -192,6 +211,10 @@ func (e remoteEnvelope) errorMessage(fallback string) string {
 }
 
 func (c *Client) doJSON(ctx context.Context, cred Credential, method, relPath string, reqBody any, out any) error {
+	return c.doJSONWithClient(ctx, c.apiClient, cred, method, relPath, reqBody, out)
+}
+
+func (c *Client) doJSONWithClient(ctx context.Context, httpClient *http.Client, cred Credential, method, relPath string, reqBody any, out any) error {
 	base, err := normalizeSyncBaseURL(cred.Origin)
 	if err != nil {
 		return err
@@ -220,7 +243,10 @@ func (c *Client) doJSON(ctx context.Context, cred Credential, method, relPath st
 	if reqBody != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.apiClient.Do(req)
+	if httpClient == nil {
+		httpClient = c.apiClient
+	}
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return &kernel.AppError{
 			Status:  http.StatusBadGateway,
@@ -305,7 +331,11 @@ func mapRemoteError(status int, env remoteEnvelope, parseErr error) error {
 		if msg == "" {
 			msg = "云端画布或版本不存在"
 		}
-		return &kernel.AppError{Status: http.StatusNotFound, Code: http.StatusNotFound, Reason: "not_found", Message: msg}
+		reason := kernel.ErrorReason(code)
+		if reason == "" {
+			reason = "not_found"
+		}
+		return &kernel.AppError{Status: http.StatusNotFound, Code: http.StatusNotFound, Reason: reason, Message: msg}
 	case status == http.StatusPaymentRequired || code == ReasonMembershipExpired:
 		if msg == "" {
 			msg = "当前空间会员已到期，支持拉取备份，请续费后再上传新内容"
@@ -361,6 +391,20 @@ func (c *Client) ConfirmBlobs(ctx context.Context, cred Credential, sha256s []st
 	var resp ConfirmBlobsResponse
 	if err := c.doJSON(ctx, cred, http.MethodPost, "/blobs/confirm", ConfirmBlobsRequest{SHA256s: sha256s}, &resp); err != nil {
 		return ConfirmBlobsResponse{}, err
+	}
+	return resp, nil
+}
+
+// ImportBlob requests server-side zero-proxy blob import into the caller's
+// content-addressed cloud-sync COS space (via POST /v1/beeftv/sync/blobs/import).
+func (c *Client) ImportBlob(ctx context.Context, cred Credential, req ImportBlobRequest) (ImportBlobResponse, error) {
+	var resp ImportBlobResponse
+	client := c.importClient
+	if client == nil {
+		client = c.apiClient
+	}
+	if err := c.doJSONWithClient(ctx, client, cred, http.MethodPost, "/blobs/import", req, &resp); err != nil {
+		return ImportBlobResponse{}, err
 	}
 	return resp, nil
 }

@@ -30,6 +30,8 @@ const (
 	ReasonMembershipExpired          = "sync_membership_expired"
 	ReasonTeamCloudNotActivated      = "sync_team_cloud_not_activated"
 	ReasonTeamSeatUnassigned         = "sync_team_seat_unassigned"
+	ReasonImportUnavailable          = "sync_import_unavailable"
+	ReasonImportSourceUnsupported    = "sync_import_source_unsupported"
 )
 
 // CanvasApplier routes all local canvas/drawing/snapshot writes through the
@@ -749,4 +751,24 @@ type PortableSessionImportResult struct {
 type AssistantSessionBridge interface {
 	ExportCanvasSessions(ctx context.Context, canvasID string, limit int) ([]PortableSessionExport, error)
 	ImportCanvasSessions(ctx context.Context, canvasID string, sessions []PortableSessionExport) (PortableSessionImportResult, error)
+}
+
+type ImportBlobRequest struct {
+	SourceType string `json:"source_type"`
+	JobID      string `json:"job_id,omitempty"`
+	ObjectKey  string `json:"object_key,omitempty"`
+	SourceURL  string `json:"source_url,omitempty"`
+	MediaType  string `json:"media_type,omitempty"`
+	FileName   string `json:"file_name,omitempty"`
+}
+
+type ImportBlobResponse struct {
+	SHA256     string `json:"sha256"`
+	ObjectKey  string `json:"object_key"`
+	SizeBytes  int64  `json:"size_bytes"`
+	MimeType   string `json:"mime_type"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
+	DurationMs int64  `json:"duration_ms,omitempty"`
+	Reused     bool   `json:"reused"`
 }
