@@ -214,6 +214,10 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		}
 		state, err := svc.AssistantTurns().RuntimeStateContext(c.Request.Context(), user.ID, body.TurnID)
 		if err != nil {
+			if isNotFoundCanvasErr(err) {
+				fail(c, http.StatusNotFound, err)
+				return
+			}
 			failService(c, err)
 			return
 		}
@@ -365,7 +369,9 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			if rec := svc.SupportTrace(); rec != nil {
 				traceCanvasID := strings.TrimSpace(req.CanvasID)
 				if traceCanvasID == "" && len(req.Params) > 0 {
-					var p struct{ CanvasID string `json:"canvasId"` }
+					var p struct {
+						CanvasID string `json:"canvasId"`
+					}
 					if json.Unmarshal(req.Params, &p) == nil {
 						traceCanvasID = strings.TrimSpace(p.CanvasID)
 					}

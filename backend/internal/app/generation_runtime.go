@@ -244,7 +244,7 @@ func (s *Service) applyGenerationRuntime(ctx context.Context, meta generation.Ca
 		Receipts:                    appReceiptPort{service: s},
 		Images:                      appImagePort{service: s},
 		ManagedMedia:                s.mediaAttempts().ManagedPort(),
-		RequireManagedMediaDelivery: !s.IsLocalMode(),
+		RequireManagedMediaDelivery: !s.IsLocalMode() || (s.beefTV != nil && s.beefTV.IsWebMode()) || s.generationDeliveryMedia != nil,
 		Prompt:                      appPromptPort{service: s},
 		Config:                      appConfigPort{service: s},
 		Style:                       appStylePort{service: s},

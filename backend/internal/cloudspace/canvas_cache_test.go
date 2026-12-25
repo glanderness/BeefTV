@@ -3,6 +3,7 @@ package cloudspace
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/cloudsync"
 )
 
@@ -234,6 +237,43 @@ func TestCanvasCacheAtLeastBypassesStaleRevisionAndPreventsRegression(t *testing
 	got, hit := svc.getCanvasCachedAtRevision("u:1", "c1", 2)
 	if !hit || got.CloudRevision != 2 {
 		t.Fatalf("expected rev 2 preserved, got hit=%v rev=%d", hit, got.CloudRevision)
+	}
+}
+
+func TestGetCanvasRevisionMaps404ToErrRecordNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"message": "not found",
+		})
+	}))
+	defer srv.Close()
+
+	btSvc, err := beeftv.NewWebService(beeftv.WebOptions{Origin: srv.URL, ClientVersion: "test"})
+	if err != nil {
+		t.Fatalf("beeftv.NewWebService: %v", err)
+	}
+	defer btSvc.Close()
+	btSvc.SetWebCredentialResolver(func(_ context.Context, userID, teamID string) (beeftv.Credential, error) {
+		return beeftv.Credential{
+			BaseURL:   srv.URL,
+			APIKey:    "sk-test",
+			AccountID: userID,
+		}, nil
+	})
+
+	client := cloudsync.NewClientWithOptions(srv.Client(), srv.Client(), true)
+	svc := New(Options{
+		BeefTV:              btSvc,
+		Client:              client,
+		AllowUnsafeTestURLs: true,
+	})
+
+	_, err = svc.GetCanvasRevision(context.Background(), "u1", "deleted-canvas")
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("GetCanvasRevision 404 err = %v, want gorm.ErrRecordNotFound", err)
 	}
 }
 

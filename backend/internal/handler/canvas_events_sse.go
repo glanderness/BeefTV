@@ -24,6 +24,10 @@ func canvasEventsSSEHandler(owners workspaceOwners, canvasData *canvas.Service, 
 		scopedCanvas := canvasData.WithContext(c.Request.Context())
 		revision, err := scopedCanvas.UserCanvasProjectRevision(user.ID, canvasID)
 		if err != nil {
+			if isNotFoundCanvasErr(err) {
+				fail(c, http.StatusNotFound, err)
+				return
+			}
 			failService(c, err)
 			return
 		}
