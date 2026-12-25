@@ -34,10 +34,6 @@
     inset-inline-end: var(--sk-gutter);
     gap: 8px;
 }
-.extension-pill.sk-tool {
-    width: 30px;
-    padding: 0;
-}
 .sk-new {
     display: flex;
     gap: 8px;

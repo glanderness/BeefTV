@@ -18,7 +18,7 @@ import { useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Position } from "@/types/canvas";
 
 import type { CanvasOwnerLifetime } from "./canvas-owner-epoch";
-import { BATCH_UPLOAD_COLUMN_GAP, BATCH_UPLOAD_COLUMNS, BATCH_UPLOAD_ROW_GAP } from "./canvas-upload-asset-payload";
+import { BATCH_UPLOAD_COLUMN_GAP, BATCH_UPLOAD_COLUMNS, BATCH_UPLOAD_ROW_GAP, layoutUploadedBatchNodes } from "./canvas-upload-asset-payload";
 import { createOwnedCanvasUploadGuard } from "./canvas-upload-ownership";
 
 export type CanvasUploadTarget = {
@@ -158,6 +158,13 @@ export function useCanvasUploadDnd({
             if (createdId) createdIds.push(createdId);
         }
         if (!createdIds.length || !current()) return false;
+        if (createdIds.length > 1) {
+            const arranged = layoutUploadedBatchNodes(nodesRef.current, createdIds, center);
+            if (arranged !== nodesRef.current) {
+                nodesRef.current = arranged;
+                setNodes(arranged);
+            }
+        }
         let linkedReferenceCount = 0;
         if (uploadTarget?.referenceToNodeId) {
             const linked = linkDirectorReferenceConnections(

@@ -4,6 +4,10 @@
     bottom: 20px;
     z-index: var(--z-dialog-popover);
     width: min(352px, calc(100vw - 24px));
+    max-height: calc(100dvh - 40px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg, 12px);
     background: var(--popover, var(--background));
@@ -11,8 +15,16 @@
     box-shadow: var(--shadow-lg);
     font-size: 12px;
 }
-.workspace-operation-heading { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 12px 14px; font-weight: 600; gap: 12px; }
-.workspace-operation-list { max-height: min(440px, 50dvh); overflow-y: auto; border-top: 1px solid var(--border); }
+.app-user-workspace:not(.app-product-workspace) .workspace-operation-tray {
+    left: 20px;
+    right: auto;
+    bottom: 72px;
+}
+.workspace-operation-heading { display: flex; flex-shrink: 0; width: 100%; align-items: center; gap: 4px; padding: 0 10px 0 0; }
+.workspace-operation-toggle { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; padding: 11px 6px 11px 14px; font-weight: 600; gap: 12px; }
+.workspace-operation-dismiss-all { flex-shrink: 0; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted-foreground); }
+.workspace-operation-dismiss-all:hover { color: var(--foreground); background: var(--muted); }
+.workspace-operation-list { min-height: 0; max-height: min(260px, 34dvh); overflow-y: auto; border-top: 1px solid var(--border); }
 .workspace-operation-item { padding: 14px; }
 .workspace-operation-item + .workspace-operation-item { border-top: 1px solid var(--border); }
 .workspace-operation-title { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
@@ -31,5 +43,8 @@
 .file-operation-spin { animation: file-operation-spin 1.4s linear infinite; flex-shrink: 0; }
 @keyframes file-operation-spin { to { transform: rotate(360deg); } }
 @keyframes file-operation-scan { from { transform: translateX(-100%); } to { transform: translateX(430%); } }
-@media (max-width: 480px) { .workspace-operation-tray { right: 12px; bottom: 12px; } }
+@media (max-width: 480px) {
+    .workspace-operation-tray { right: 12px; bottom: 12px; }
+    .app-user-workspace:not(.app-product-workspace) .workspace-operation-tray { left: 12px; right: auto; bottom: 72px; }
+}
 @media (prefers-reduced-motion: reduce) { .file-operation-spin, .file-operation-bar[data-indeterminate] i { animation: none; } .file-operation-bar i { transition: none; } }

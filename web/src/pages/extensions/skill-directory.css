@@ -2,13 +2,13 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
-@container (min-width: 540px) {
+@container (min-width: 640px) {
     .sk-grid.sk-grid-compact {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@container (min-width: 760px) {
+@container (min-width: 1060px) {
     .sk-grid.sk-grid-compact {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }

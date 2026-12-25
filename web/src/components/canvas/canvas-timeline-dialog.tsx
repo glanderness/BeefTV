@@ -883,6 +883,7 @@ export function CanvasTimelineDialog({
             title={title}
             open={open}
             centered
+            closable={false}
             footer={null}
             width="min(1360px, calc(100vw - 24px))"
             destroyOnHidden

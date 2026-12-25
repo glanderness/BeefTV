@@ -47,8 +47,9 @@ export function ExtensionActions(props: Actions) {
         <div className="sk-top-actions">
             {noun === "插件" && (
                 <Tooltip title={showTooltips ? "插件开发指南" : null} placement="bottom">
-                    <button type="button" aria-label="插件开发指南" className="extension-pill sk-tool" onClick={props.guide}>
-                        <BookOpen size={17} />
+                    <button type="button" aria-label="插件开发指南" className="extension-pill" onClick={props.guide}>
+                        <BookOpen size={15} aria-hidden="true" />
+                        <span>开发指南</span>
                     </button>
                 </Tooltip>
             )}

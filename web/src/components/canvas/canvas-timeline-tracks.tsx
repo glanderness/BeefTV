@@ -501,6 +501,7 @@ export function CanvasTimelineTrackArea({
                     const hidden = track.visible === false;
                     const muted = Boolean(track.muted);
                     const canMute = track.kind === "video" || track.kind === "audio";
+                    const canToggleVisibility = track.kind !== "audio" || hidden;
                     const isSubTrack = track.kind === "subtitle";
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>
@@ -538,21 +539,23 @@ export function CanvasTimelineTrackArea({
                                     {muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
                                 </button>
                             ) : null}
-                            <button
-                                type="button"
-                                data-track-visibility-toggle={track.id}
-                                aria-label={hidden ? `显示轨道 ${track.label}` : `隐藏轨道 ${track.label}`}
-                                aria-pressed={hidden}
-                                title={hidden ? "显示轨道" : "隐藏轨道"}
-                                onClick={() => onToggleTrackVisibility(track.id)}
-                                className="grid size-6 shrink-0 place-items-center rounded transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-                                style={{
-                                    color: hidden ? theme.accent.primary : theme.node.muted,
-                                    background: hidden ? theme.accent.primarySoft : "transparent",
-                                }}
-                            >
-                                {hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                            </button>
+                            {canToggleVisibility ? (
+                                <button
+                                    type="button"
+                                    data-track-visibility-toggle={track.id}
+                                    aria-label={hidden ? `显示轨道 ${track.label}` : `隐藏轨道 ${track.label}`}
+                                    aria-pressed={hidden}
+                                    title={hidden ? "显示轨道" : "隐藏轨道"}
+                                    onClick={() => onToggleTrackVisibility(track.id)}
+                                    className="grid size-6 shrink-0 place-items-center rounded transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                                    style={{
+                                        color: hidden ? theme.accent.primary : theme.node.muted,
+                                        background: hidden ? theme.accent.primarySoft : "transparent",
+                                    }}
+                                >
+                                    {hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                                </button>
+                            ) : null}
                             {track.locked ? <Lock className="size-3 shrink-0 opacity-60" role="img" aria-label="轨道已锁定" /> : null}
                         </div>
                     );

@@ -161,7 +161,7 @@ describe("timeline output presets and native render eligibility", () => {
             nodes: [],
             controller: new AbortController(),
             onProgress: () => {},
-        })).rejects.toThrow("本地 FFmpeg 渲染引擎");
+        })).rejects.toThrow("所有素材已保存到本地资源库");
     });
 
     test("runOwnedTimelineRender forwards options and resolves canonical task outputs resourceId", async () => {

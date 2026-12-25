@@ -36,10 +36,10 @@ export function CanvasTimelineHeader({
             {onRequestAgentEdit ? (
                 <Tooltip title="交给 Agent 粗剪、检查并导出成片">
                     <button type="button" className="timeline-agent" data-testid="timeline-agent-auto-edit"
-                        aria-label="用Agent帮你剪辑" disabled={saving || finalizingExport}
+                        aria-label="用 Agent 帮你剪辑" disabled={saving || finalizingExport}
                         onClick={() => onRequestAgentEdit(TIMELINE_AGENT_EDIT_PROMPT)}>
                         <Sparkles size={15} />
-                        <span>用Agent帮你剪辑</span>
+                        <span>用 Agent 帮你剪辑</span>
                     </button>
                 </Tooltip>
             ) : null}
