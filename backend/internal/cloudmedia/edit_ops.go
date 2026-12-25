@@ -105,7 +105,9 @@ func (s *Service) ExtractVideoAudioOnly(
 	if durMs <= 0 && finished.ActualMinutes > 0 {
 		durMs = int64(finished.ActualMinutes * 60000)
 	}
-	return s.space.AdoptMPSOutputArtifact(ctx, userID, "audio", finished.JobID, audioBlob.ObjectKey, audioBlob.DownloadURL, "extracted-audio.mp3", artifactIdentity, s.artifactLimit(), 0, 0, durMs)
+	adoptCtx, cancelAdopt := detachedAdoptContext(ctx, cred)
+	defer cancelAdopt()
+	return s.space.AdoptMPSOutputArtifact(adoptCtx, userID, "audio", finished.JobID, audioBlob.ObjectKey, audioBlob.DownloadURL, "extracted-audio.mp3", artifactIdentity, s.artifactLimit(), 0, 0, durMs)
 }
 
 func (s *Service) SeparateVideoAudio(ctx context.Context, userID, resourceID string, idempotencyKey string) (*localasset.SeparateVideoAudioResult, error) {

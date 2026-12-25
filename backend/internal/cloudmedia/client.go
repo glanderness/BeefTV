@@ -317,6 +317,9 @@ func (c *Client) WaitForJob(ctx context.Context, cred beeftv.Credential, jobID s
 		consecutiveErrs = 0
 		switch strings.ToLower(strings.TrimSpace(job.Status)) {
 		case JobStatusSucceeded:
+			if strings.TrimSpace(job.JobID) == "" {
+				job.JobID = cleanID
+			}
 			if onProgress != nil {
 				if pErr := onProgress(job.Status, 100); pErr != nil {
 					return nil, pErr

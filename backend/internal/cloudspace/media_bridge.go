@@ -188,17 +188,21 @@ func (s *Service) AdoptRemoteBlob(ctx context.Context, userID, artifactURL, file
 }
 
 func (s *Service) registerImportedBlob(
-	ctx context.Context,
 	userID string,
 	cred cloudsync.Credential,
-	spaceKey, mediaType, fileName, identity string,
+	spaceKey, mediaType, identity string,
 	imported cloudsync.ImportBlobResponse,
+	maxBytes int64,
 	fallbackW, fallbackH int,
 	fallbackDurMs int64,
 ) (*model.Resource, error) {
 	shaHex := strings.ToLower(strings.TrimSpace(imported.SHA256))
-	if !isValidHexSHA256(shaHex) || imported.SizeBytes <= 0 {
+	objectKey := strings.TrimSpace(imported.ObjectKey)
+	if !isValidHexSHA256(shaHex) || objectKey == "" || imported.SizeBytes <= 0 {
 		return nil, kernel.NewAppError(http.StatusBadGateway, "云端直导入返回了无效的素材摘要")
+	}
+	if maxBytes > 0 && imported.SizeBytes > maxBytes {
+		return nil, kernel.BadAuthRequest("生成产物大小超出允许上限")
 	}
 	mimeType := strings.TrimSpace(strings.Split(imported.MimeType, ";")[0])
 	if mimeType == "" {
@@ -215,7 +219,6 @@ func (s *Service) registerImportedBlob(
 	if durMs <= 0 && fallbackDurMs > 0 {
 		durMs = fallbackDurMs
 	}
-	_ = fileName
 	var uploadKey *string
 	if cleanIdentity := strings.TrimSpace(identity); cleanIdentity != "" {
 		uploadKey = localasset.NormalizedUploadKey([]string{cleanIdentity})
@@ -229,7 +232,7 @@ func (s *Service) registerImportedBlob(
 		Kind:           kind,
 		Status:         model.ResourceStatusReady,
 		SHA256:         shaHex,
-		ObjectKey:      strings.TrimSpace(imported.ObjectKey),
+		ObjectKey:      objectKey,
 		MimeType:       mimeType,
 		Size:           imported.SizeBytes,
 		Width:          w,
@@ -274,8 +277,11 @@ func (s *Service) AdoptMPSOutputBlob(ctx context.Context, userID, jobID, objectK
 		})
 		if importErr == nil {
 			shaHex := strings.ToLower(strings.TrimSpace(imported.SHA256))
-			if !isValidHexSHA256(shaHex) {
+			if !isValidHexSHA256(shaHex) || imported.SizeBytes <= 0 {
 				return "", kernel.NewAppError(http.StatusBadGateway, "云端直导入返回了无效的素材摘要")
+			}
+			if maxBytes > 0 && imported.SizeBytes > maxBytes {
+				return "", kernel.BadAuthRequest("生成产物大小超出允许上限")
 			}
 			return shaHex, nil
 		}
@@ -325,7 +331,7 @@ func (s *Service) AdoptMPSOutputArtifact(
 			FileName:   strings.TrimSpace(fileName),
 		})
 		if importErr == nil {
-			return s.registerImportedBlob(ctx, userID, cred, spaceKey, mediaType, fileName, cleanIdentity, imported, fallbackW, fallbackH, fallbackDurMs)
+			return s.registerImportedBlob(userID, cred, spaceKey, mediaType, cleanIdentity, imported, maxBytes, fallbackW, fallbackH, fallbackDurMs)
 		}
 		if !cloudsync.IsImportFallbackError(importErr) {
 			return nil, importErr
@@ -340,7 +346,7 @@ func (s *Service) AdoptMPSOutputArtifact(
 // AdoptRemoteArtifact prefers server-side zero-proxy blob import via
 // POST /v1/beeftv/sync/blobs/import (zero bytes through this server), falling
 // back to downloading and uploading only when the server explicitly reports
-// fallback (404/405/501/sync_import_unavailable/sync_import_source_unsupported).
+// fallback (404 route-missing / 405 / 501 / sync_import_unavailable / sync_import_source_unsupported).
 func (s *Service) AdoptRemoteArtifact(
 	ctx context.Context,
 	userID, mediaType, artifactURL, fileName, identity string,
@@ -361,18 +367,22 @@ func (s *Service) AdoptRemoteArtifact(
 	}
 	cleanURL := strings.TrimSpace(artifactURL)
 	if cleanURL != "" {
+		validatedURL, valErr := s.client.ValidateDownloadRedirectURL(ctx, cleanURL)
+		if valErr != nil {
+			return nil, valErr
+		}
 		cred, spaceKey, err := s.resolveCred(ctx, userID, "")
 		if err != nil {
 			return nil, err
 		}
 		imported, importErr := s.client.ImportBlob(ctx, cred, cloudsync.ImportBlobRequest{
 			SourceType: "remote_url",
-			SourceURL:  cleanURL,
+			SourceURL:  validatedURL,
 			MediaType:  strings.TrimSpace(mediaType),
 			FileName:   strings.TrimSpace(fileName),
 		})
 		if importErr == nil {
-			return s.registerImportedBlob(ctx, userID, cred, spaceKey, mediaType, fileName, cleanIdentity, imported, fallbackW, fallbackH, fallbackDurMs)
+			return s.registerImportedBlob(userID, cred, spaceKey, mediaType, cleanIdentity, imported, maxBytes, fallbackW, fallbackH, fallbackDurMs)
 		}
 		if !cloudsync.IsImportFallbackError(importErr) {
 			return nil, importErr

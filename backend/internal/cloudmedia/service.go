@@ -300,8 +300,10 @@ func (s *Service) ComposeTimeline(
 	if finished.ActualMinutes > 0 && durMs <= 0 {
 		durMs = int64(finished.ActualMinutes * 60000)
 	}
+	adoptCtx, cancelAdopt := detachedAdoptContext(ctx, cred)
+	defer cancelAdopt()
 	return s.space.AdoptMPSOutputArtifact(
-		ctx,
+		adoptCtx,
 		userID,
 		"video",
 		finished.JobID,

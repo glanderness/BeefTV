@@ -59,7 +59,14 @@ func NewClientWithOptions(apiClient, blobClient *http.Client, allowUnsafeTestURL
 	}
 	c.apiClient = apiClient
 	if customAPIClient {
-		c.importClient = apiClient
+		cp := *apiClient
+		if cp.Timeout > 0 && cp.Timeout < defaultImportTimeout {
+			cp.Timeout = defaultImportTimeout
+		}
+		cp.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+		c.importClient = &cp
 	} else {
 		importClient := outbound.OutboundHTTPClient(defaultImportTimeout)
 		importClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
@@ -324,7 +331,11 @@ func mapRemoteError(status int, env remoteEnvelope, parseErr error) error {
 		if msg == "" {
 			msg = "云端画布或版本不存在"
 		}
-		return &kernel.AppError{Status: http.StatusNotFound, Code: http.StatusNotFound, Reason: "not_found", Message: msg}
+		reason := kernel.ErrorReason(code)
+		if reason == "" {
+			reason = "not_found"
+		}
+		return &kernel.AppError{Status: http.StatusNotFound, Code: http.StatusNotFound, Reason: reason, Message: msg}
 	case status == http.StatusPaymentRequired || code == ReasonMembershipExpired:
 		if msg == "" {
 			msg = "当前空间会员已到期，支持拉取备份，请续费后再上传新内容"
@@ -409,13 +420,16 @@ func IsImportFallbackError(err error) bool {
 	if !errors.As(err, &appErr) {
 		return false
 	}
-	switch appErr.Status {
-	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
-		return true
-	}
-	switch string(appErr.Reason) {
+	reason := strings.TrimSpace(string(appErr.Reason))
+	switch reason {
 	case ReasonImportUnavailable, ReasonImportSourceUnsupported:
 		return true
+	}
+	switch appErr.Status {
+	case http.StatusNotFound:
+		return reason == "" || reason == "not_found"
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return reason == "" || reason == "method_not_allowed" || reason == "not_implemented" || reason == string(kernel.ReasonForStatus(appErr.Status))
 	}
 	return false
 }

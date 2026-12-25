@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/cloudsync"
@@ -62,22 +63,30 @@ func newImportCloudSpaceTestService(t *testing.T, importHandler func(w http.Resp
 			}
 			importHandler(w, r, req)
 		case "/v1/beeftv/sync/blobs/presign-upload":
+			var preq cloudsync.PresignUploadRequest
+			_ = json.NewDecoder(r.Body).Decode(&preq)
+			sha := strings.Repeat("a", 64)
+			if len(preq.Items) > 0 && preq.Items[0].SHA256 != "" {
+				sha = preq.Items[0].SHA256
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"success": true,
 				"data": map[string]any{
 					"items": []map[string]any{{
-						"sha256":     strings.Repeat("a", 64),
+						"sha256":     sha,
 						"exists":     false,
-						"object_key": "sync/blobs/v1/u1/aa/" + strings.Repeat("a", 64),
+						"object_key": "sync/blobs/v1/u1/" + sha[:2] + "/" + sha,
 						"upload_url": artifactSrv.URL + "/cos-put",
 						"method":     "PUT",
 					}},
 				},
 			})
 		case "/v1/beeftv/sync/blobs/confirm":
+			var creq cloudsync.ConfirmBlobsRequest
+			_ = json.NewDecoder(r.Body).Decode(&creq)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"success": true,
-				"data":    map[string]any{"confirmed": []string{}},
+				"data":    map[string]any{"confirmed": creq.SHA256s},
 			})
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -209,7 +218,28 @@ func TestAdoptRemoteArtifactZeroProxyAndFallbackRules(t *testing.T) {
 		}
 	}
 
-	// 3. Explicit fallback error (422 sync_import_source_unsupported / 501 / 404) triggers legacy download path.
+	// 3. Oversized imported blob rejected against local maxBytes cap.
+	if _, err := svc.AdoptRemoteArtifact(ctx, "u1", "image", artifactURL, "big.png", "big:0", 1024, 0, 0, 0); err == nil {
+		t.Fatalf("expected oversized imported blob (2048 > 1024) to be rejected")
+	}
+
+	// 4. HTTP 404 with explicit domain code media_job_not_found MUST NOT fall back to download.
+	svcJobMiss, dlMiss, putMiss, urlMiss, syncMiss := newImportCloudSpaceTestService(t, func(w http.ResponseWriter, _ *http.Request, _ cloudsync.ImportBlobRequest) {
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": false,
+			"code":    "media_job_not_found",
+			"message": "任务不存在",
+		})
+	})
+	if _, err := svcJobMiss.AdoptMPSOutputArtifact(testCredCtx(syncMiss), "u1", "video", "mjob_404", "sync/mps-out/v1/u1/mjob_404/out.mp4", urlMiss, "out.mp4", "miss:0", 10<<20, 0, 0, 0); err == nil {
+		t.Fatalf("expected 404 media_job_not_found to return error")
+	}
+	if dlMiss.Load() != 0 || putMiss.Load() != 0 {
+		t.Fatalf("404 media_job_not_found must NOT trigger fallback download/put (dl=%d put=%d)", dlMiss.Load(), putMiss.Load())
+	}
+
+	// 5. Explicit fallback errors trigger legacy download path and complete end-to-end.
 	for _, tc := range []struct {
 		status int
 		code   string
@@ -226,9 +256,36 @@ func TestAdoptRemoteArtifactZeroProxyAndFallbackRules(t *testing.T) {
 				"message": "fallback",
 			})
 		})
-		_, _ = svcFb.AdoptRemoteArtifact(testCredCtx(syncFb), "u1", "image", urlFb, "gen.png", "fb:0", 10<<20, 0, 0, 0)
+		fbRes, fbErr := svcFb.AdoptRemoteArtifact(testCredCtx(syncFb), "u1", "image", urlFb, "gen.png", "fb:0", 10<<20, 0, 0, 0)
+		if fbErr != nil || fbRes == nil {
+			t.Fatalf("expected fallback to succeed for HTTP %d (%s), got res=%+v err=%v", tc.status, tc.code, fbRes, fbErr)
+		}
 		if dlFb.Load() == 0 {
 			t.Fatalf("expected fallback download for HTTP %d (%s)", tc.status, tc.code)
 		}
+	}
+
+	// 6. Custom short-timeout apiClient still uses 5m timeout for ImportBlob.
+	slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(150 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"data": cloudsync.ImportBlobResponse{
+				SHA256:    sha,
+				ObjectKey: "sync/blobs/v1/u1/" + sha[:2] + "/" + sha,
+				SizeBytes: 512,
+				MimeType:  "image/png",
+			},
+		})
+	}))
+	defer slowSrv.Close()
+	shortAPIClient := &http.Client{Timeout: 50 * time.Millisecond}
+	longImportClient := cloudsync.NewClientWithOptions(shortAPIClient, nil, true)
+	if _, err := longImportClient.ImportBlob(context.Background(), cloudsync.Credential{
+		Origin: slowSrv.URL,
+		APIKey: "sk-test",
+	}, cloudsync.ImportBlobRequest{SourceType: "mps_output", JobID: "mjob_1", ObjectKey: "sync/mps-out/v1/u1/mjob_1/out.mp4"}); err != nil {
+		t.Fatalf("ImportBlob should not inherit 50ms apiClient timeout: %v", err)
 	}
 }

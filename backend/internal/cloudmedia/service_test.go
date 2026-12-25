@@ -520,3 +520,22 @@ func TestAddVideoLabelRejectsNonDefaultOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestWaitForJobSeedsMissingJobID(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success": true,
+			"data":    map[string]any{"status": JobStatusSucceeded, "progress": 100},
+		})
+	}))
+	defer srv.Close()
+	c := NewClient(srv.Client(), WithAllowUnsafeTestURLs(true), WithPollIntervals(time.Millisecond))
+	job, err := c.WaitForJob(context.Background(), beeftv.Credential{APIKey: "sk-t", BaseURL: srv.URL}, "mjob_seed_9", nil)
+	if err != nil {
+		t.Fatalf("WaitForJob failed: %v", err)
+	}
+	if job.JobID != "mjob_seed_9" {
+		t.Fatalf("expected seeded JobID=mjob_seed_9, got %q", job.JobID)
+	}
+}
