@@ -108,21 +108,6 @@ func (s *Service) evictCanvasCacheLocked() {
 	}
 }
 
-func (s *Service) getCanvasCachedAtRevision(spaceKey, canvasID string, revision int64) (cloudsync.CloudCanvasDetail, bool) {
-	if s == nil || s.canvasCacheTTL <= 0 || revision < 0 || spaceKey == "" || canvasID == "" {
-		return cloudsync.CloudCanvasDetail{}, false
-	}
-	key := canvasCacheKey{spaceKey: spaceKey, canvasID: canvasID}
-	now := time.Now()
-	s.canvasCacheMu.Lock()
-	defer s.canvasCacheMu.Unlock()
-	entry, ok := s.lookupCanvasCacheLocked(key, now)
-	if !ok || entry.detail.CloudRevision != revision {
-		return cloudsync.CloudCanvasDetail{}, false
-	}
-	return cloneCloudCanvasDetail(entry.detail), true
-}
-
 func (s *Service) bumpCanvasGenLocked(key canvasCacheKey) {
 	if s.canvasCacheGen == nil {
 		s.canvasCacheGen = make(map[canvasCacheKey]uint64)
