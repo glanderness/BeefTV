@@ -436,6 +436,9 @@ func (s *Service) GetCanvasRevision(ctx context.Context, userID, canvasID string
 	}
 	detail, err := s.getCanvasCached(ctx, cred, spaceKey, cleanID)
 	if err != nil {
+		if isCloudNotFoundError(err) {
+			return 0, gorm.ErrRecordNotFound
+		}
 		return 0, mapCloudSyncError(err)
 	}
 	if detail.Deleted {
