@@ -33,19 +33,39 @@ export function WorkspaceOperationProgress() {
     }, [active]);
     useEffect(() => {
         if (!operations.length || active > 0 || hasError) return;
-        const timer = setTimeout(() => setCollapsed(true), 2000);
-        return () => clearTimeout(timer);
-    }, [operations.length, active, hasError]);
+        const collapseTimer = setTimeout(() => setCollapsed(true), 2000);
+        const clearTimer = setTimeout(() => {
+            for (const item of operations) {
+                if (item.phase === "done") remove(item.id);
+            }
+        }, 3500);
+        return () => {
+            clearTimeout(collapseTimer);
+            clearTimeout(clearTimer);
+        };
+    }, [operations, active, hasError, remove]);
     useEffect(() => {
         if (!active) return;
         const timer = setInterval(() => setNow(Date.now()), 1000);
         return () => clearInterval(timer);
     }, [active]);
     if (!operations.length) return null;
+    const clearFinished = () => {
+        for (const item of operations) {
+            if (item.phase === "done" || item.phase === "error") remove(item.id);
+        }
+    };
     return <aside className="workspace-operation-tray" aria-label="文件处理进度" data-canvas-no-zoom>
-        <button className="workspace-operation-heading" type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
-            <span>文件处理{active ? " · " + active + " 项进行中" : " · 已结束"}</span>{collapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </button>
+        <div className="workspace-operation-heading">
+            <button className="workspace-operation-toggle" type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
+                <span>文件处理{active ? " · " + active + " 项进行中" : " · 已结束"}</span>{collapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+            {active === 0 ? (
+                <button className="workspace-operation-dismiss-all" type="button" aria-label="关闭全部进度" title="关闭全部进度" onClick={clearFinished}>
+                    <X size={14} />
+                </button>
+            ) : null}
+        </div>
         {!collapsed ? <div className="workspace-operation-list">{operations.map(item => <section key={item.id} className="workspace-operation-item" data-phase={item.phase}>
             <div className="workspace-operation-title">
                 {item.phase === "error" ? <TriangleAlert size={15} /> : item.phase === "done" ? <Check size={15} /> : <LoaderCircle size={15} className="file-operation-spin" />}

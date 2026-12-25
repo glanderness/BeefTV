@@ -1,5 +1,5 @@
 import { Dropdown, Popover } from "antd";
-import { BookOpen, ChevronDown, ChevronUp, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
+import { BookOpen, ChevronDown, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 
 import { ASSISTANT_STARTER_PROMPTS } from "./canvas-assistant-copy";
@@ -196,7 +196,7 @@ export function CanvasAssistantPageLaunchpad({
                                     >
                                         <Palette size={14} strokeWidth={1.75} />
                                         <span>导演风格</span>
-                                        <ChevronUp size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
+                                        <ChevronDown size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
                                     </button>
                                 </Popover>
                             ) : null}

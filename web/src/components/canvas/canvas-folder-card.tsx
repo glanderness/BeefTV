@@ -191,7 +191,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                 <Dropdown
                     trigger={["click"]}
                     placement="bottomRight"
-                    overlayClassName="project-library-menu"
+                    classNames={{ root: "project-library-menu" }}
                     menu={{
                         onClick: ({ domEvent }) => domEvent.stopPropagation(),
                         items: [

@@ -308,7 +308,7 @@
 .assets-library-page .generation-history-card:hover,
 .assets-library-page .generation-history-card:focus-visible { border-color: var(--ui-focus); outline: none; transform: translateY(-1px); }
 .generation-history-thumb { position: relative; aspect-ratio: 1; background-position: center; background-size: cover; }
-.asset-duration-badge { position: absolute; bottom: 6px; left: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(30,30,30,.72); color: #fff; font-size: 10px; line-height: 16px; }
+.asset-duration-badge { position: absolute; bottom: 6px; left: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(30,30,30,.72); color: #fff; font-size: 11px; line-height: 16px; }
 .asset-duration-badge.is-top-left { top: 6px; bottom: auto; z-index: 2; pointer-events: none; }
 .asset-hover-actions { position: absolute; inset: auto 8px 8px; z-index: 4; display: flex; gap: 4px; opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
 :is(.generation-history-card, .asset-library-card):is(:hover, :focus-within, .has-open-menu) .asset-hover-actions { opacity: 1; pointer-events: auto; }

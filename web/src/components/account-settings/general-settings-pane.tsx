@@ -298,6 +298,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             <Select
                                 className="account-sound-select"
                                 aria-label="提示音样式"
+                                disabled={!soundEnabled}
                                 value={soundPreset}
                                 options={TASK_COMPLETION_SOUND_PRESETS.map((item) => ({
                                     value: item.value,
@@ -317,8 +318,8 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             />
                             <Button
                                 aria-label="试听提示音"
-                                disabled={soundVolume === 0}
-                                title={soundVolume === 0 ? "当前音量为 0%（静音），调高音量后可试听" : undefined}
+                                disabled={!soundEnabled || soundVolume === 0}
+                                title={!soundEnabled ? "开启任务完成提示音后可试听" : soundVolume === 0 ? "当前音量为 0%（静音），调高音量后可试听" : undefined}
                                 icon={<Volume2 size={14} strokeWidth={1.8} aria-hidden="true" />}
                                 onClick={() => playTaskCompletionChime({ force: true, preset: soundPreset, volume: soundVolume })}
                             >
@@ -345,10 +346,11 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                 }}
                             />
                         </div>
-                        <div className="account-sound-volume-row">
+                        <div className="account-sound-volume-row" data-disabled={!soundEnabled || undefined} style={!soundEnabled ? { opacity: 0.45 } : undefined}>
                             <span className="account-sound-volume-label">音量</span>
                             <Slider
                                 className="account-sound-volume-slider"
+                                disabled={!soundEnabled}
                                 min={0}
                                 max={100}
                                 step={5}
@@ -488,27 +490,6 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         </div>
                     </>
                 ) : null}
-                <div className="account-setting-row">
-                    <div>
-                        <div className="general-version">
-                            <h3>版本与更新日志</h3>
-                            {installedVersion && <span>{installedVersion}</span>}
-                        </div>
-                        {updateStatusSummary && <p role="status">{updateStatusSummary}</p>}
-                    </div>
-                    <div className="account-setting-row-actions">
-                        {!webMode && updateEnabled ? (
-                            <Button
-                                type={updateState.status === "ready" ? "primary" : "default"}
-                                loading={updateBusy}
-                                onClick={handleDesktopUpdateAction}
-                            >
-                                {updateActionText}
-                            </Button>
-                        ) : null}
-                        <AppChangelogButton appearance="button" version={installedVersion} label="更新日志" />
-                    </div>
-                </div>
             </section>
             {!webMode ? (
                 <>
@@ -585,6 +566,29 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 </>
             ) : null}
             {!webMode && <CanvasPreviewSettings />}
+            <section className="general-group" aria-label="关于与更新">
+                <div className="account-setting-row">
+                    <div>
+                        <div className="general-version">
+                            <h3>版本与更新日志</h3>
+                            {installedVersion && <span>{installedVersion}</span>}
+                        </div>
+                        {updateStatusSummary && <p role="status">{updateStatusSummary}</p>}
+                    </div>
+                    <div className="account-setting-row-actions">
+                        {!webMode && updateEnabled ? (
+                            <Button
+                                type={updateState.status === "ready" ? "primary" : "default"}
+                                loading={updateBusy}
+                                onClick={handleDesktopUpdateAction}
+                            >
+                                {updateActionText}
+                            </Button>
+                        ) : null}
+                        <AppChangelogButton appearance="button" version={installedVersion} label="更新日志" />
+                    </div>
+                </div>
+            </section>
         </div>
     );
 }

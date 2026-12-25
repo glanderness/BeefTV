@@ -168,7 +168,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 onClick={openBrowserLink}
             >
                 <Tv className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>官方B站账号</span>
+                <span>官方 B 站账号</span>
             </a>
             <button
                 type="button"

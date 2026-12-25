@@ -75,7 +75,7 @@ export function CanvasLibraryFolderTile({
                 <Dropdown
                     trigger={["click"]}
                     placement="bottomRight"
-                    overlayClassName="project-library-menu folder-library-menu"
+                    classNames={{ root: "project-library-menu folder-library-menu" }}
                     menu={{
                         onClick: ({ domEvent }) => domEvent.stopPropagation(),
                         items: [

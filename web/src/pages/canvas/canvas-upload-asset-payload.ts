@@ -14,10 +14,62 @@ import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canv
 export const BATCH_UPLOAD_COLUMNS = 3;
 export const BATCH_UPLOAD_COLUMN_GAP = 380;
 export const BATCH_UPLOAD_ROW_GAP = 300;
+export const BATCH_UPLOAD_NODE_GAP = 48;
 const BATCH_IMAGE_NORMALIZED_WIDTH = 320;
 const BATCH_IMAGE_MIN_HEIGHT = 120;
 const BATCH_IMAGE_MAX_HEIGHT = 680;
 const BATCH_LAYOUT_GAP = 40;
+
+export function layoutUploadedBatchNodes(
+    nodes: CanvasNodeData[],
+    createdIds: string[],
+    center: Position,
+    options: { columns?: number; gap?: number } = {},
+): CanvasNodeData[] {
+    if (createdIds.length <= 1) return nodes;
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const ordered = createdIds
+        .map((id) => byId.get(id))
+        .filter((node): node is CanvasNodeData => Boolean(node));
+    if (ordered.length <= 1) return nodes;
+
+    const columns = Math.max(1, options.columns ?? BATCH_UPLOAD_COLUMNS);
+    const gap = Math.max(0, options.gap ?? BATCH_UPLOAD_NODE_GAP);
+    const sizeOf = (node: CanvasNodeData) => ({
+        width: node.width > 0 ? node.width : 360,
+        height: node.height > 0 ? node.height : 240,
+    });
+
+    const rows: CanvasNodeData[][] = [];
+    for (let i = 0; i < ordered.length; i += columns) {
+        rows.push(ordered.slice(i, i + columns));
+    }
+
+    const rowHeights = rows.map((row) => Math.max(...row.map((node) => sizeOf(node).height)));
+    const totalHeight = rowHeights.reduce((sum, h) => sum + h, 0) + (rows.length - 1) * gap;
+    const nextPositions = new Map<string, Position>();
+    let currentY = center.y - totalHeight / 2;
+
+    rows.forEach((row, rowIndex) => {
+        const rowHeight = rowHeights[rowIndex]!;
+        const rowWidth = row.reduce((sum, node) => sum + sizeOf(node).width, 0) + (row.length - 1) * gap;
+        let currentX = center.x - rowWidth / 2;
+        for (const node of row) {
+            const { width, height } = sizeOf(node);
+            nextPositions.set(node.id, {
+                x: Math.round(currentX),
+                y: Math.round(currentY + (rowHeight - height) / 2),
+            });
+            currentX += width + gap;
+        }
+        currentY += rowHeight + gap;
+    });
+
+    return nodes.map((node) => {
+        const pos = nextPositions.get(node.id);
+        return pos ? { ...node, position: pos } : node;
+    });
+}
 
 const NODE_STATUS_SUCCESS = "success" as const;
 

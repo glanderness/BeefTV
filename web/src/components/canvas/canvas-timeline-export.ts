@@ -72,7 +72,7 @@ export async function executeTimelineRender(params: {
     if (!canUseNativeTimelineRender(projectId, normalized, nodes)) {
         throw new Error(isWebWorkspaceMode()
             ? "时间线云端导出需要先将所有素材上传到云空间"
-            : "时间线导出需要本地 FFmpeg 渲染引擎，请先确认所有素材已保存到本地资源库");
+            : "请先保存画布并确保所有素材已保存到本地资源库后再导出成片");
     }
     const ownedProjectId = projectId!.trim();
     const webMode = isWebWorkspaceMode();

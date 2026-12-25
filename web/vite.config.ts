@@ -18,6 +18,8 @@ const buildCommit = (() => {
     catch { return "unknown"; }
 })();
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET?.trim() || "http://127.0.0.1:8080";
+// Keep the local preview Host paired with the browser Origin for same-origin writes.
+const shouldChangeProxyOrigin = !["127.0.0.1", "localhost", "[::1]"].includes(new URL(apiProxyTarget).hostname);
 const desktopLaunchToken = process.env.VITE_DESKTOP_LAUNCH_TOKEN?.trim();
 const ownerToken = process.env.VITE_OWNER_TOKEN?.trim();
 const apiProxyHeaders = desktopLaunchToken ? { "X-Desktop-Token": desktopLaunchToken } : {};
@@ -101,14 +103,13 @@ export default defineConfig({
         proxy: {
             "/api/ops": {
                 target: apiProxyTarget,
-                changeOrigin: true,
+                changeOrigin: shouldChangeProxyOrigin,
                 xfwd: true,
                 ...(Object.keys(opsProxyHeaders).length > 0 ? { headers: opsProxyHeaders } : {}),
             },
             "/api": {
                 target: apiProxyTarget,
-                // Keep the local preview Host paired with the browser Origin for same-origin writes.
-                changeOrigin: !["127.0.0.1", "localhost", "[::1]"].includes(new URL(apiProxyTarget).hostname),
+                changeOrigin: shouldChangeProxyOrigin,
                 xfwd: true,
                 ...(Object.keys(apiProxyHeaders).length > 0 ? { headers: apiProxyHeaders } : {}),
             },
