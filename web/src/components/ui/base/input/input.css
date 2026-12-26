@@ -213,7 +213,8 @@
         border-bottom-right-radius: 0;
     }
 
-    [data-slot="search-input-group"] > [data-slot="search-input-btn"] {
+    [data-slot="search-input-group"] > [data-search-input-btn="true"] {
+        flex-shrink: 0;
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
     }

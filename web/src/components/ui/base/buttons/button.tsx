@@ -122,6 +122,7 @@ export function Button({
         const anchorProps = props as unknown as AnchorHTMLAttributes<HTMLAnchorElement>;
         return (
             <a
+                {...anchorProps}
                 ref={ref as Ref<HTMLAnchorElement>}
                 {...dataAttrs}
                 href={disabled || isLoading ? undefined : href}
@@ -131,7 +132,6 @@ export function Button({
                 aria-busy={isLoading || undefined}
                 className={classes}
                 onClick={disabled || isLoading ? (e) => e.preventDefault() : (onClick as AnchorHTMLAttributes<HTMLAnchorElement>["onClick"])}
-                {...anchorProps}
             >
                 {content}
             </a>
@@ -140,6 +140,7 @@ export function Button({
 
     return (
         <button
+            {...props}
             ref={ref}
             {...dataAttrs}
             type={htmlType ?? type ?? "button"}
@@ -147,7 +148,6 @@ export function Button({
             aria-busy={isLoading || undefined}
             className={classes}
             onClick={onClick}
-            {...props}
         >
             {content}
         </button>

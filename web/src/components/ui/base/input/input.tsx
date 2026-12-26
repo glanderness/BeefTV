@@ -292,7 +292,7 @@ export function SearchInput({
                 size={size}
                 loading={loading}
                 disabled={disabled}
-                data-slot="search-input-btn"
+                data-search-input-btn="true"
                 onClick={triggerSearch}
             >
                 {enterButton === true ? <Search className="size-3.5" aria-label="搜索" /> : enterButton}
