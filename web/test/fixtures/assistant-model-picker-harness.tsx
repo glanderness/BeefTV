@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme } from "antd";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { CanvasAssistantModelPicker } from "@/pages/canvas/canvas-assistant-model-picker";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
@@ -24,16 +23,16 @@ function Harness() {
     const assistant = useCanvasAssistant({ canvasId: "c1", onCanvasChanged: () => {} });
     const config = useConfigStore((state) => state.config);
     const launchpad = location.pathname === "/launchpad";
-    if (location.pathname === "/defaults") return <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm }}><FeedbackProvider>
+    if (location.pathname === "/defaults") return <><FeedbackProvider>
         <ModelDefaultGrid config={config} onChange={(key, value) => useConfigStore.getState().updateConfig(key, value)} />
-    </FeedbackProvider></ConfigProvider>;
-    return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><FeedbackProvider><BeefTVConnectionProvider>
+    </FeedbackProvider></>;
+    return <><FeedbackProvider><BeefTVConnectionProvider>
         <main style={{ width: "100%", maxWidth: 380, background: dark ? "#141414" : "#fff" }}>
             {location.pathname === "/settings" ? <ChannelSettingsPane onOpenModels={() => {}} /> : null}
             <div className="canvas-assistant-composer-footer" style={launchpad ? { display: "flex", justifyContent: "flex-end", gap: 8 } : undefined}><CanvasAssistantModelPicker studio={launchpad} launchpad={launchpad} busy={busy || assistant.modelBusy} thinkingLevel={thinkingLevel} onThinkingLevelChange={setThinkingLevel} /><button onClick={() => void assistant.send("synthetic", [])}>发送测试消息</button></div>
             <button onClick={() => setBusy(!busy)}>切换忙碌</button><button onClick={() => setDark(!dark)}>切换主题</button>
             <output>{assistant.error || ""}</output>
         </main>
-    </BeefTVConnectionProvider></FeedbackProvider></ConfigProvider>;
+    </BeefTVConnectionProvider></FeedbackProvider></>;
 }
 createRoot(document.getElementById("root")!).render(<Harness />);

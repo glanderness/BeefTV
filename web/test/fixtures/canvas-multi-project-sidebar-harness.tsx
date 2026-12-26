@@ -1,13 +1,11 @@
 import React, { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider } from "antd";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { publishCanvasFocusMode } from "@/components/layout/workspace-sidebar-state";
-import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme } from "@/lib/skin-themes";
 import { isCanvasEditorPath } from "@/lib/workspace-routes";
 import { presentCanvasCloudSyncIndicator } from "@/components/cloud-sync/use-cloud-sync-indicator";
@@ -89,7 +87,6 @@ globalsStyle.textContent += `
 document.head.prepend(globalsStyle);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const workspaceTheme = getWorkspaceAntThemeConfig();
 if (new URLSearchParams(location.search).has("macTitlebar")) {
     document.documentElement.dataset.desktopTitlebar = "mac-inset";
 }
@@ -365,8 +362,8 @@ function Harness() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <ConfigProvider theme={getAntThemeConfig(dark, appearance.activeSkin)}>
-                <ConfigProvider theme={workspaceTheme}>
+            <>
+                <>
                     <FeedbackProvider>
                         <BeefTVConnectionProvider>
                             <MemoryRouter initialEntries={[initialPath]}>
@@ -380,8 +377,8 @@ function Harness() {
                             </MemoryRouter>
                         </BeefTVConnectionProvider>
                     </FeedbackProvider>
-                </ConfigProvider>
-            </ConfigProvider>
+                </>
+            </>
         </QueryClientProvider>
     );
 }

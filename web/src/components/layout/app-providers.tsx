@@ -1,15 +1,12 @@
 import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider } from "antd";
-import zhCN from "antd/locale/zh_CN";
 
 import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
 import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { appPathname } from "@/lib/app-routing";
 import { isIsolatedDevReproPath } from "@/services/workspace-startup-state";
-import { getAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme } from "@/lib/skin-themes";
 import { appQueryClient } from "@/lib/query-client";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -45,18 +42,16 @@ export function AppProviders({ children }: { children: ReactNode }) {
     const isolateDevRepro = import.meta.env.DEV && typeof window !== "undefined" && isIsolatedDevReproPath(appPathname());
 
     return (
-        <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)}>
-            <QueryClientProvider client={appQueryClient}>
-                <FeedbackProvider>
-                    {isolateDevRepro ? (
-                        children
-                    ) : (
-                        <WorkspaceBootstrapHydrator>
-                            <ClientRootBoundary><BeefTVConnectionProvider>{children}</BeefTVConnectionProvider></ClientRootBoundary>
-                        </WorkspaceBootstrapHydrator>
-                    )}
-                </FeedbackProvider>
-            </QueryClientProvider>
-        </ConfigProvider>
+        <QueryClientProvider client={appQueryClient}>
+            <FeedbackProvider>
+                {isolateDevRepro ? (
+                    children
+                ) : (
+                    <WorkspaceBootstrapHydrator>
+                        <ClientRootBoundary><BeefTVConnectionProvider>{children}</BeefTVConnectionProvider></ClientRootBoundary>
+                    </WorkspaceBootstrapHydrator>
+                )}
+            </FeedbackProvider>
+        </QueryClientProvider>
     );
 }

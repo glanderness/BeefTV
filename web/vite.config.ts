@@ -139,8 +139,7 @@ export default defineConfig({
                     minSize: 40 * 1024,
                     groups: [
                         {
-                            // Shared interop helpers must not be emitted into a route entry:
-                            // AntD would import that entry back and execute its bootstrap early.
+                            // Keep shared interop helpers out of route entries so they don't trigger early bootstrap.
                             name: "vendor-babel-runtime",
                             minSize: 0,
                             test: /node_modules[\\/]@babel[\\/]runtime[\\/]/,
@@ -153,17 +152,10 @@ export default defineConfig({
                         },
                         {
                             name: "vendor-icons",
-                            test: /node_modules[\\/](?:lucide-react|@ant-design[\\/]icons)[\\/]/,
+                            test: /node_modules[\\/]lucide-react[\\/]/,
                             priority: 20,
                             entriesAware: true,
                             entriesAwareMergeThreshold: 48 * 1024,
-                        },
-                        {
-                            name: "vendor-antd",
-                            test: /node_modules[\\/](?:antd|@ant-design|@rc-component|rc-[^\\/]+|dayjs)[\\/]/,
-                            priority: 10,
-                            entriesAware: true,
-                            entriesAwareMergeThreshold: 80 * 1024,
                         },
                     ],
                 },

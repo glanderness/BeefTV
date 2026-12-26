@@ -31,7 +31,7 @@ function isElementVisible(el: HTMLElement): boolean {
 
 export function isNestedOverlayBlocking(target: EventTarget | null): boolean {
     // 素材和扩展菜单由 menuOpen 控制，收起动画期间焦点仍可能停留在菜单项。
-    if (target instanceof Element && target.closest("[data-slot='select-dropdown'], [data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) {
+    if (target instanceof Element && target.closest("[data-slot='select-dropdown'], [data-slot='popover'], [data-slot='popconfirm']")) {
         return true;
     }
     // 素材库/项目资产等上层抽屉或弹窗打开时，不得把按键抢给底层时间线。

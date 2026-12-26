@@ -1,4 +1,4 @@
-import ZIndexContext from "antd/es/_util/zindexContext";
+import { OverlayZIndexContext as ZIndexContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -22,8 +22,7 @@ import "./app-drawer.css";
  * AppDrawer / DetailDrawer — Celadon 产品侧栏壳（已完全替代 AntD Drawer，并锁定 ESLint）。
  *
  * 用途：支持 260ms 弹簧滑入/滑出、Escape LIFO 优先于底层弹窗、焦点陷阱、body 滚动锁、
- *   reduced-motion 瞬时收起与 flush 去内边距。Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext`
- *   桥接，确保与并存的 AntD Select/Dropdown/Popover 层级一致（Wave 5 卸载 AntD 时一并移除）。
+ *   reduced-motion 瞬时收起与 flush 去内边距。通过 `OverlayZIndexContext` 维护嵌套层级。
  */
 
 const DRAWER_EXIT_MS = 260;
@@ -109,7 +108,7 @@ export function AppDrawer(props: AppDrawerProps) {
 
     const titleId = useId();
     const inheritedOverlayClass = useContext(OverlayClassContext);
-    // Temporary bridge with remaining AntD popups (Select/Dropdown/Popover) until Wave 5 removes AntD.
+    // Inherit stacking z-index from enclosing Celadon overlays.
     const parentZIndex = useContext(ZIndexContext);
     const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex ? parentZIndex + 100 : 1100;
     const [mounted, setMounted] = useState(open);

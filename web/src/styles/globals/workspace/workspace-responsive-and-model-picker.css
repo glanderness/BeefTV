@@ -111,11 +111,11 @@
 }
 .app-user-workspace .settings-nav-item { color: var(--user-ink-muted) !important; }
 .app-user-workspace .settings-nav-item.is-active { background: var(--user-accent-soft) !important; color: var(--user-accent) !important; }
-.app-user-workspace :where([data-slot="input"], [data-slot="textarea"], [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]), .ant-picker, [data-slot="input-number"]) {
+.app-user-workspace :where([data-slot="input"], [data-slot="textarea"], [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]), [data-slot="input-number"]) {
     border-color: var(--user-border);
     box-shadow: none;
 }
-.app-user-workspace :where([data-slot="input"], [data-slot="textarea"], [data-slot="select"]:not([data-variant="borderless"]):not([data-variant="filled"]), .ant-picker, [data-slot="input-number"]) {
+.app-user-workspace :where([data-slot="input"], [data-slot="textarea"], [data-slot="select"]:not([data-variant="borderless"]):not([data-variant="filled"]), [data-slot="input-number"]) {
     background: var(--user-surface);
     color: var(--user-ink);
 }
@@ -125,8 +125,8 @@
     border: 0;
     box-shadow: none;
 }
-.app-user-workspace :where([data-slot="input"]:hover, [data-slot="textarea"]:hover, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):hover, .ant-picker:hover) { border-color: var(--user-border-strong); }
-.app-user-workspace :where([data-slot="input"]:focus-within, [data-slot="textarea"]:focus-within, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):is(:focus-within, [data-open="true"]), .ant-picker-focused) { border-color: var(--user-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--user-accent) 14%, transparent); }
+.app-user-workspace :where([data-slot="input"]:hover, [data-slot="textarea"]:hover, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):hover) { border-color: var(--user-border-strong); }
+.app-user-workspace :where([data-slot="input"]:focus-within, [data-slot="textarea"]:focus-within, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):is(:focus-within, [data-open="true"])) { border-color: var(--user-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--user-accent) 14%, transparent); }
 .creation-model-picker-surface .creation-model-picker-menu {
     max-height: var(--canvas-model-picker-max-height) !important;
     overflow: hidden !important;

@@ -1,9 +1,7 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { CanvasSubtitleDialog } from "@/components/canvas/canvas-subtitle-dialog";
 import { CanvasTimelineDialog } from "../../src/components/canvas/canvas-timeline-dialog";
-import { getAntThemeConfig } from "@/lib/app-theme";
 import { createBeefTVPluginHost } from "@/lib/plugins/plugin-host-runtime";
 import { applySkinTheme } from "@/lib/skin-themes";
 import { useActiveTheme, useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
@@ -45,11 +43,11 @@ function SubtitleThemeHarness() {
         applySkinTheme("classic", theme);
     }, [theme]);
     return (
-        <ConfigProvider theme={getAntThemeConfig(theme === "dark")}>
+        <>
             <FeedbackProvider>
                 <CanvasSubtitleDialog node={subtitleNode} open projectId="fixture" config={defaultConfig} onClose={() => root.unmount()} onSave={() => {}} />
             </FeedbackProvider>
-        </ConfigProvider>
+        </>
     );
 }
 HTMLAnchorElement.prototype.click = function () { receipt.downloads++; };

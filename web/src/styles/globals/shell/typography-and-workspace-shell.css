@@ -132,52 +132,32 @@
         --workspace-overlay-shadow: 0 30px 84px rgba(0, 0, 0, 0.62), 0 8px 24px rgba(0, 0, 0, 0.34);
     }
 
-    /* 全局轻量通知与消息提示框（层级由 ToastViewport 内联 z-index 保证高于弹窗） */
-    .ant-notification {
-        z-index: var(--z-max);
-    }
-
-    .ant-notification-notice {
-        color: var(--foreground) !important;
-        background: var(--workspace-overlay-bg-strong) !important;
-        border: 1px solid var(--color-border, var(--workspace-overlay-border, rgba(0, 0, 0, 0.12))) !important;
-    }
-
-    .dark .ant-notification-notice,
-    .dark body .ant-notification-notice {
-        color: var(--ui-ink) !important;
-        background: var(--ui-control) !important;
-        border-color: var(--ui-edge) !important;
-    }
-
     body.app-spatial-overlays :where(
-        :is([data-slot="popover-container"], .ant-popover-container):not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
-        .ant-picker-dropdown .ant-picker-panel-container,
+        [data-slot="popover-container"]:not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
         [data-slot="modal-container"],
-        [data-slot="drawer-section"],
-        .ant-notification-notice
+        [data-slot="drawer-section"]
     ) {
         border: 1px solid var(--workspace-overlay-border) !important;
         background: var(--workspace-overlay-bg-strong) !important;
         box-shadow: var(--workspace-overlay-shadow) !important;
     }
 
-    body.app-spatial-overlays :where([data-slot="modal-container"], [data-slot="drawer-section"], .ant-notification-notice) {
+    body.app-spatial-overlays :where([data-slot="modal-container"], [data-slot="drawer-section"]) {
         background: var(--workspace-overlay-bg-strong) !important;
     }
 
-    body.app-spatial-overlays :where(:is([data-slot="popover-container"], .ant-popover-container):not(.workspace-glass-popover-container):not(.app-menu-surface)) {
+    body.app-spatial-overlays :where([data-slot="popover-container"]:not(.workspace-glass-popover-container):not(.app-menu-surface)) {
         border-radius: 8px !important;
     }
 
     /* 其他浮层仅由边框区分层级。 */
-    body.app-spatial-overlays :where(:is([data-slot="popover-container"], .ant-popover-container):not(.workspace-glass-popover-container):not(.app-menu-surface)) {
+    body.app-spatial-overlays :where([data-slot="popover-container"]:not(.workspace-glass-popover-container):not(.app-menu-surface)) {
         box-shadow: none !important;
     }
 
     body.app-spatial-overlays :where(
-        :is([data-slot="popover-content"], .ant-popover-content) > .border-b,
-        :is([data-slot="popover-content"], .ant-popover-content) > .border-y,
+        [data-slot="popover-content"] > .border-b,
+        [data-slot="popover-content"] > .border-y,
         [data-slot="modal-header"],
         [data-slot="modal-footer"],
         [data-slot="drawer-header"]
@@ -185,7 +165,7 @@
         border-color: var(--workspace-overlay-divider) !important;
     }
 
-    body.app-spatial-overlays :where([data-slot="popover-arrow"], .ant-popover-arrow::before) {
+    body.app-spatial-overlays :where([data-slot="popover-arrow"]) {
         border: 1px solid var(--workspace-overlay-border);
         background: var(--workspace-overlay-bg-strong) !important;
     }

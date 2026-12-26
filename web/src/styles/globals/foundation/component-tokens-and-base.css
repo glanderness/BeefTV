@@ -151,8 +151,7 @@
     }
     html,
     body,
-    #root,
-    .ant-app {
+    #root {
         width: 100%;
         height: 100%;
         margin: 0;
@@ -165,6 +164,8 @@
     body {
         background: var(--workspace-page);
         color: var(--foreground);
+        font-size: 14px;
+        line-height: 1.5714285714285714;
     }
     /* 不对 #root 设 position: fixed：Chromium 132（Windows WebView2）在 fixed 根容器内
        同帧卸载节点浮层并挂载 fixed 右键菜单时，会丢失整个 #root 的绘制与命中层导致黑屏。

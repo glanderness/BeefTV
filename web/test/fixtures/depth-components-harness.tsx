@@ -1,6 +1,5 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { ConfigProvider, theme } from "antd";
 import { DepthComponentsPanel, confirmDepthComponents } from "../../src/components/depth-components-panel";
 import type { DepthComponentState } from "../../src/services/desktop-runtime";
 import { Button } from "@/components/ui/base/buttons";
@@ -34,4 +33,4 @@ function Harness() {
         <output>{result}</output>
     </main>;
 }
-createRoot(document.getElementById("root")!).render(<ConfigProvider theme={{ algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { motion: false } }}><FeedbackProvider><Harness /></FeedbackProvider></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<><FeedbackProvider><Harness /></FeedbackProvider></>);

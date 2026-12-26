@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { getAdminAntThemeConfig, getAntThemeConfig } from "../src/lib/app-theme";
 import { canvasThemes } from "../src/lib/canvas-theme";
 import { workspacePalette } from "../src/lib/workspace-palette";
 
@@ -27,12 +26,6 @@ for (const mode of ["dark", "light"] as const) {
         expect(new Set([ui.panel, ui.control, ui.hover, ui.selected, ui.pressed]).size).toBe(5);
     });
     test(mode + " workspace, admin and canvas use the same roles", () => {
-        for (const getTheme of [getAntThemeConfig, getAdminAntThemeConfig]) {
-            const config = getTheme(mode === "dark");
-            expect(config.token).toMatchObject({ colorText: ui.ink, colorPrimary: ui.ink, colorTextLightSolid: ui.inverse, colorBgElevated: ui.control });
-            expect(config.components?.Modal?.contentBg).toBe(ui.panel);
-            expect(config.components?.Tooltip).toMatchObject({ colorBgSpotlight: ui.control, colorTextLightSolid: ui.ink });
-        }
         const theme = canvasThemes[mode];
         expect(theme.mode).toBe(mode);
         expect(theme.toolbar).toMatchObject({ panel: ui.control, item: ui.body, activeBg: ui.selected });

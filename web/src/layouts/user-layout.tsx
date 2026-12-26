@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ConfigProvider } from "antd";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
 import { WorkspaceOperationProgress } from "@/components/layout/workspace-operation-progress";
@@ -15,7 +14,6 @@ import { isEmbeddedRuntime, publishEmbeddedContext } from "@/lib/embedded-runtim
 import { createEmbeddedCanvasNoticeGate, createEmbeddedWorkspaceSyncHandler } from "@/lib/embedded-workspace-sync";
 import { useEmbeddedAskResult } from "@/hooks/use-embedded-ask-result";
 import { isCanvasEditorPath, isSpatialWorkbenchPath, shouldHydrateCanvasLibraryOnResume } from "@/lib/workspace-routes";
-import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { useWorkspaceButtonFeedback } from "@/hooks/use-workspace-button-feedback";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
@@ -36,8 +34,6 @@ import { syncPartnerCatalogFromBackend, syncPluginsFromBackend } from "@/service
 import "@/styles/workspace-product.css";
 import { Button } from "@/components/ui/base/buttons";
 import { useFeedback } from "@/components/ui/product/feedback";
-
-const workspaceTheme = getWorkspaceAntThemeConfig();
 
 export default function UserLayout({ children }: { children: ReactNode }) {
     const { message } = useFeedback();
@@ -266,12 +262,10 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     }, [spatialWorkbench, productWorkspace]);
 
     return (
-        <ConfigProvider theme={productWorkspace ? workspaceTheme : undefined}>
-            <div className={cn("app-user-workspace h-dvh overflow-hidden text-foreground", spatialWorkbench && "app-spatial-workspace", productWorkspace && "app-product-workspace")}>
-                <AppWorkspaceShell>{children}</AppWorkspaceShell>
-                <WorkspaceOperationProgress />
-                <WorkspaceNoticeStack notices={workspaceNotices} />
-            </div>
-        </ConfigProvider>
+        <div className={cn("app-user-workspace h-dvh overflow-hidden text-foreground", spatialWorkbench && "app-spatial-workspace", productWorkspace && "app-product-workspace")}>
+            <AppWorkspaceShell>{children}</AppWorkspaceShell>
+            <WorkspaceOperationProgress />
+            <WorkspaceNoticeStack notices={workspaceNotices} />
+        </div>
     );
 }

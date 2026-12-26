@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme } from "antd";
 import { createReferenceLinkResolver } from "../../src/components/generation-reference-links";
 import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 
@@ -16,4 +15,4 @@ function Harness() {
     return <><button onClick={() => void start()}>生成</button><output>{result}</output></>;
 }
 const dark = new URLSearchParams(location.search).has("dark");
-createRoot(document.getElementById("root")!).render(<ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { motion: false } }}><FeedbackProvider><Harness /></FeedbackProvider></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<><FeedbackProvider><Harness /></FeedbackProvider></>);

@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
-import { getAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { ChannelRequestAddressBlocks, ChannelRequestAddressLines } from "@/pages/settings/channel-request-addresses";
 import { ChannelModelSettings } from "@/pages/settings/channel-model-settings";
@@ -26,7 +24,7 @@ function Harness() {
     const dark = new URLSearchParams(location.search).get("theme") === "dark";
     const [editable, setEditable] = useState(channel);
     applySkinTheme(DEFAULT_CLASSIC_SKIN, dark ? "dark" : "light");
-    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider>
+    return <><FeedbackProvider>
         <main style={{ padding: 20, maxWidth: 720 }}>
             <section data-testid="card" className="rounded-md border border-border p-4">
                 <h3 className="text-sm">{channel.name}</h3>
@@ -44,6 +42,6 @@ function Harness() {
                 <ChannelModelSettings channel={editable} onChange={() => {}} />
             </section>
         </main>
-    </FeedbackProvider></ConfigProvider>;
+    </FeedbackProvider></>;
 }
 createRoot(document.getElementById("root")!).render(<Harness />);
