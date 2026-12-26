@@ -57,15 +57,20 @@ func processStartMatchesHandle(handle windows.Handle, startedAt time.Time) bool 
 	}
 	var creation, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(handle, &creation, &exit, &kernel, &user); err != nil {
-		return true
+		return false
 	}
 	createdAt := time.Unix(0, creation.Nanoseconds())
 	return !createdAt.After(startedAt.Add(2 * time.Second))
 }
 
 func processMatchesStart(pid int, startedAt time.Time) bool {
+	alive, _ := processMatchesStartWithAccess(pid, startedAt)
+	return alive
+}
+
+func processMatchesStartWithAccess(pid int, startedAt time.Time) (alive bool, accessDenied bool) {
 	if pid <= 0 {
-		return false
+		return false, false
 	}
 	access := uint32(syscall.SYNCHRONIZE | processQueryLimitedInformation)
 	handle, err := windows.OpenProcess(access, false, uint32(pid))
@@ -73,54 +78,43 @@ func processMatchesStart(pid int, startedAt time.Time) bool {
 		defer windows.CloseHandle(handle)
 		status, waitErr := windows.WaitForSingleObject(handle, 0)
 		if waitErr != nil || status != uint32(syscall.WAIT_TIMEOUT) {
-			return false
+			return false, false
 		}
-		return processStartMatchesHandle(handle, startedAt)
+		return processStartMatchesHandle(handle, startedAt), false
 	}
 	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 		if startedAt.IsZero() {
-			return ProcessAlive(pid)
+			return ProcessAlive(pid), false
 		}
-		return false
+		return false, false
 	}
 	limited, limitedErr := windows.OpenProcess(processQueryLimitedInformation, false, uint32(pid))
 	if limitedErr != nil {
-		return false
+		return false, errors.Is(limitedErr, windows.ERROR_ACCESS_DENIED)
 	}
 	defer windows.CloseHandle(limited)
 	var exitCode uint32
 	if err := windows.GetExitCodeProcess(limited, &exitCode); err != nil || exitCode != winStillActive {
-		return false
+		return false, false
 	}
-	return processStartMatchesHandle(limited, startedAt)
+	return processStartMatchesHandle(limited, startedAt), false
 }
 
 func processMatchesRuntime(info Info) bool {
-	if processMatchesStart(info.PID, info.StartedAt) {
+	alive, accessDenied := processMatchesStartWithAccess(info.PID, info.StartedAt)
+	if alive {
 		return true
 	}
-	if info.PID <= 0 {
+	if !accessDenied || info.PID <= 0 {
 		return false
 	}
 	// Only fall back to the PID-bound workspace pipe probe when Windows denies
 	// even limited query access (e.g. a medium-integrity CLI checking an
 	// elevated desktop BeefTV instance of the same user).
-	if !isProcessAccessDenied(info.PID) {
-		return false
-	}
-	return workspacePipeAliveForPID(info.PipePath, info.PID)
+	return workspacePipeAliveForPID(info.PipePath, info.PID, info.DataDirHash)
 }
 
-func isProcessAccessDenied(pid int) bool {
-	handle, err := windows.OpenProcess(processQueryLimitedInformation, false, uint32(pid))
-	if err == nil {
-		_ = windows.CloseHandle(handle)
-		return false
-	}
-	return errors.Is(err, windows.ERROR_ACCESS_DENIED)
-}
-
-func workspacePipeAliveForPID(pipePath string, pid int) bool {
+func workspacePipeAliveForPID(pipePath string, pid int, dataDirHash string) bool {
 	if pid <= 0 {
 		return false
 	}
@@ -131,6 +125,11 @@ func workspacePipeAliveForPID(pipePath string, pid int) bool {
 	lower := strings.ToLower(trimmed)
 	if !strings.HasPrefix(lower, windowsWorkspacePipePrefix) {
 		return false
+	}
+	if hash := strings.ToLower(strings.TrimSpace(dataDirHash)); len(hash) >= 12 {
+		if !strings.HasPrefix(lower, windowsWorkspacePipePrefix+hash[:12]+"-") {
+			return false
+		}
 	}
 	if !strings.HasSuffix(lower, "-"+strconv.Itoa(pid)) {
 		return false

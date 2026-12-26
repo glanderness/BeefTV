@@ -46,29 +46,33 @@ func TestWindowsWorkspacePipeAliveForPID(t *testing.T) {
 	if pipe == "" {
 		t.Skip("no default workspace pipe endpoint")
 	}
-	if workspacePipeAliveForPID(pipe, pid) {
+	if workspacePipeAliveForPID(pipe, pid, "") {
 		t.Fatal("non-existent pipe reported alive")
 	}
 	ln, err := localipc.Listen(pipe)
 	if err != nil {
 		t.Fatalf("localipc.Listen(%s): %v", pipe, err)
 	}
-	if !workspacePipeAliveForPID(pipe, pid) {
+	if !workspacePipeAliveForPID(pipe, pid, "") {
 		_ = ln.Close()
 		t.Fatalf("active workspace pipe %s for pid %d reported dead", pipe, pid)
 	}
-	if workspacePipeAliveForPID(pipe, pid+1) {
+	if workspacePipeAliveForPID(pipe, pid+1, "") {
 		_ = ln.Close()
 		t.Fatalf("pipe PID mismatch must not report alive (pid=%s)", strconv.Itoa(pid+1))
 	}
-	if workspacePipeAliveForPID(`\\.\pipe\other-app-`+strconv.Itoa(pid), pid) {
+	if workspacePipeAliveForPID(pipe, pid, "000000000000dead") {
+		_ = ln.Close()
+		t.Fatal("pipe dataDirHash mismatch must not report alive")
+	}
+	if workspacePipeAliveForPID(`\\.\pipe\other-app-`+strconv.Itoa(pid), pid, "") {
 		_ = ln.Close()
 		t.Fatal("foreign pipe prefix must not report alive")
 	}
 	if err := ln.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if workspacePipeAliveForPID(pipe, pid) {
+	if workspacePipeAliveForPID(pipe, pid, "") {
 		t.Fatal("closed workspace pipe reported alive")
 	}
 }

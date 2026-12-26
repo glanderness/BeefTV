@@ -773,6 +773,7 @@ func TestRetryStaleOneClickCredentialsIncludesAntigravity(t *testing.T) {
 
 func TestSyncMigratedIntegrationsUpdatesRecordAndRewritesCLI(t *testing.T) {
 	manager, runner := cliManager(t)
+	runner.present = true
 	newToken, err := manager.WriteToken(agentops.ClientKindCodex, "tok-123")
 	if err != nil {
 		t.Fatal(err)
@@ -790,7 +791,7 @@ func TestSyncMigratedIntegrationsUpdatesRecordAndRewritesCLI(t *testing.T) {
 		{ID: "codex-1", Kind: agentops.ClientKindCodex, Origin: IntegrationOrigin(agentops.ClientKindCodex), Mode: agentops.ClientReadWrite},
 		{ID: "manual-1", Kind: agentops.ClientKindClaude, Origin: "", Mode: agentops.ClientReadWrite},
 	}
-	if err := manager.SyncMigratedIntegrations("/cli/beeftv", active); err != nil {
+	if err := manager.SyncMigratedIntegrations("/cli/beeftv", "/old/dir", active); err != nil {
 		t.Fatalf("SyncMigratedIntegrations failed: %v", err)
 	}
 	record, ok, err := manager.Record(agentops.ClientKindCodex)
@@ -811,5 +812,39 @@ func TestSyncMigratedIntegrationsUpdatesRecordAndRewritesCLI(t *testing.T) {
 	}
 	if !sawAdd {
 		t.Fatalf("expected codex mcp add with migrated dir and token file, got calls: %+v", runner.calls())
+	}
+
+	// If the CLI has no existing entry (or fails to respond), do not destructively remove anything.
+	runnerMissing, missingRun := cliManager(t)
+	if _, err := runnerMissing.WriteToken(agentops.ClientKindCodex, "tok-456"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runnerMissing.SyncMigratedIntegrations("/cli/beeftv", "/old/dir", active); err == nil {
+		t.Fatal("expected warning error when existing CLI entry is not confirmed")
+	}
+	for _, call := range missingRun.calls() {
+		if len(call.args) > 1 && call.args[1] == "remove" {
+			t.Fatalf("must not remove existing config before confirming responsiveness: %+v", missingRun.calls())
+		}
+	}
+
+	// If rewriting the new spec fails after remove, restore the previousDir fallback spec.
+	runnerRollback, rb := cliManager(t)
+	rb.present = true
+	rb.addErr = errors.New("boom")
+	if _, err := runnerRollback.WriteToken(agentops.ClientKindCodex, "tok-789"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runnerRollback.SyncMigratedIntegrations("/cli/beeftv", "/old/dir", active); err == nil {
+		t.Fatal("expected error when add fails")
+	}
+	sawFallback := false
+	for _, call := range rb.calls() {
+		if len(call.args) > 1 && call.args[1] == "add" && strings.Contains(strings.Join(call.args, " "), "BEEFTV_DATA_DIR=/old/dir") {
+			sawFallback = true
+		}
+	}
+	if !sawFallback {
+		t.Fatalf("expected rollback add with previousDir, got calls: %+v", rb.calls())
 	}
 }

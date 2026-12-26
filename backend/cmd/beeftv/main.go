@@ -137,18 +137,47 @@ func validateBaseURL(base string) error {
 // If the workspace was migrated via storage-location.json, a token file strictly
 // inside the old BEEFTV_DATA_DIR is read from the matching relative path under
 // the migrated workspace directory.
+func canonicalizeExistingPrefix(path string) string {
+	clean := filepath.Clean(path)
+	var missing []string
+	cur := clean
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(missing) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, missing[i])
+			}
+			return filepath.Clean(resolved)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return clean
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		missing = append(missing, filepath.Base(cur))
+		cur = parent
+	}
+}
+
 func resolveClientToken() string {
 	if path := strings.TrimSpace(os.Getenv("BEEFTV_CLIENT_TOKEN_FILE")); path != "" {
-		raw, err := os.ReadFile(path)
-		if errors.Is(err, os.ErrNotExist) {
-			if oldDir := strings.TrimSpace(os.Getenv("BEEFTV_DATA_DIR")); oldDir != "" {
-				if newDir, ok := runtimeinfo.ResolveMigratedDataDir(oldDir); ok {
-					if rel, relErr := filepath.Rel(filepath.Clean(oldDir), filepath.Clean(path)); relErr == nil && filepath.IsLocal(rel) {
-						raw, err = os.ReadFile(filepath.Join(newDir, rel))
+		// When BEEFTV_DATA_DIR points to a migrated-from workspace and the token
+		// file is strictly inside it, prefer the migrated copy even if the old
+		// file still exists (e.g. after reconnecting/rotating in the new dir).
+		if oldDir := strings.TrimSpace(os.Getenv("BEEFTV_DATA_DIR")); oldDir != "" {
+			if newDir, ok := runtimeinfo.ResolveMigratedDataDir(oldDir); ok {
+				canonOld := canonicalizeExistingPrefix(oldDir)
+				canonPath := canonicalizeExistingPrefix(path)
+				if rel, relErr := filepath.Rel(canonOld, canonPath); relErr == nil && rel != "." && filepath.IsLocal(rel) {
+					if migratedRaw, migratedErr := os.ReadFile(filepath.Join(newDir, rel)); migratedErr == nil {
+						return strings.TrimSpace(string(migratedRaw))
 					}
 				}
 			}
 		}
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			return ""
 		}
@@ -207,7 +236,7 @@ func (c *client) currentEndpoint() (baseURL, pipePath string) {
 func (c *client) currentToken() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.token == "" && strings.TrimSpace(os.Getenv("BEEFTV_CLIENT_TOKEN_FILE")) != "" {
+	if strings.TrimSpace(os.Getenv("BEEFTV_CLIENT_TOKEN_FILE")) != "" {
 		c.token = resolveClientToken()
 	}
 	return c.token
@@ -223,7 +252,7 @@ func (c *client) currentBaseURL() string {
 func (c *client) do(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
 	base, pipe := c.currentEndpoint()
 	if base == "" {
-		return nil, &cliError{code: exitTransportFailure, reason: "runtime_not_found", msg: "未发现运行中的 BeefTV 工作区。请先打开 BeefTV；若使用自定义目录，请检查 BEEFTV_DATA_DIR；独立服务请显式设置 BEEFTV_BASE_URL"}
+		return nil, &cliError{code: exitTransportFailure, reason: "runtime_not_found", msg: "未发现运行中的 BeefTV 工作区。请先打开 BeefTV（打开后无需重启当前工具，直接重试即可）；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL"}
 	}
 	if pipe != "" {
 		ctx = localipc.WithRequiredEndpoint(ctx, pipe)
@@ -549,13 +578,13 @@ func usage() {
 
 连接哪个工作区：不设 BEEFTV_BASE_URL 时自动连正在运行的 BeefTV 桌面应用，端口是动态的。
 beeftv mcp serve 在桌面端尚未打开时也会先完成 MCP 握手并暴露内置工具目录，打开或重启 BeefTV 后下一次调用自动连接并刷新目录。
-BEEFTV_DATA_DIR 可以指向非默认数据目录；若恰好指向迁移前的旧目录，会按 storage-location.json 自动跟随到当前目录。
+BEEFTV_DATA_DIR 可以指向非默认数据目录；若仍指向迁移前的默认目录或上一版旧目录，会自动跟随到新目录。
 Windows 从用户目录下 .beeftv/runtime 读取对应工作区的运行信息，其他平台读取数据目录里的 runtime.json。
 
-凭据：在侧栏「BeefTV MCP」页新建连接，把它给出的 BEEFTV_CLIENT_ID 与 BEEFTV_CLIENT_TOKEN
+凭据：在「设置 → 外部工具 (MCP)」新建连接，把它给出的 BEEFTV_CLIENT_ID 与 BEEFTV_CLIENT_TOKEN
 填进环境变量即可，不需要桌面令牌。一键接入改用 BEEFTV_CLIENT_TOKEN_FILE 指向 BeefTV 数据目录里的
 凭据文件，令牌不会出现在进程参数里；两者都给时以文件为准，文件不存在或为空按未授权处理。
-新连接默认开放全部业务工具，操作审批由外部 Agent 管理。
+新连接默认开放全部创作工具，操作审批由外部 Agent 管理。
 MCP 默认只直接暴露 17 个高频核心操作，外加 beeftv_discover 与 beeftv_call 两个统一分类入口（工具名统一采用下划线，同时兼容旧的点号调用，按 7 个能力域发现并调用其余操作与全部底层业务接口）；
 需要平铺列出全部工作区操作时加 --all-ops（或设 BEEFTV_MCP_ALL_OPS=1），需要把每个底层接口单独列成工具时加 --all-business-tools（或设 BEEFTV_MCP_ALL_BUSINESS_TOOLS=1）。
 历史只读凭据继续保持只读；CLI 仍支持显式签发只读凭据。
@@ -887,6 +916,14 @@ func (c *client) ensureLocalOwnerToken() {
 	dataDir, err := runtimeinfo.DefaultDataDir()
 	if err != nil || strings.TrimSpace(dataDir) == "" {
 		return
+	}
+	if migrated, ok := runtimeinfo.ResolveMigratedDataDir(dataDir); ok {
+		if raw, migErr := os.ReadFile(filepath.Join(migrated, "agent_owner_token")); migErr == nil {
+			if token := strings.TrimSpace(string(raw)); token != "" {
+				c.ownerToken = token
+				return
+			}
+		}
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, "agent_owner_token"))
 	if err != nil {

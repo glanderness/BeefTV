@@ -43,16 +43,17 @@ type businessArgs struct {
 	} `json:"file"`
 }
 
-func (c *client) businessTools(ctx context.Context) ([]businessTool, error) {
+func (c *client) businessTools(ctx context.Context) ([]businessTool, bool, error) {
 	raw, err := c.do(withSkipMCPActivity(ctx), "GET", "/business/tools", nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var data struct {
-		Tools []businessTool `json:"tools"`
+		Tools    []businessTool `json:"tools"`
+		ReadOnly bool           `json:"readOnly"`
 	}
 	err = json.Unmarshal(raw, &data)
-	return data.Tools, err
+	return data.Tools, data.ReadOnly, err
 }
 func (c *client) callBusiness(ctx context.Context, tool businessTool, args businessArgs) (json.RawMessage, error) {
 	path := tool.Path
@@ -224,7 +225,7 @@ func runBusiness(c *client, args []string) error {
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	tools, err := c.businessTools(context.Background())
+	tools, _, err := c.businessTools(context.Background())
 	if err != nil {
 		return err
 	}

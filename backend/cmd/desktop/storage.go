@@ -238,7 +238,7 @@ func (a *DesktopApp) MigrateStorage(target string) (desktopstorage.Usage, error)
 		return restore(fmt.Errorf("存储目录设置未保存，继续使用原目录: %w", err))
 	}
 	a.installStorageRuntime(target, next)
-	if syncErr := a.syncIntegrationsAfterMigration(target); syncErr != nil {
+	if syncErr := a.syncIntegrationsAfterMigration(source, target); syncErr != nil {
 		log.Printf("存储迁移后同步外部 Agent 连接未全部完成（可在设置 → 外部工具中重新连接）：%v", syncErr)
 	}
 	progress.Phase, progress.Detail = "done", "迁移完成，正在重新载入"
@@ -246,7 +246,7 @@ func (a *DesktopApp) MigrateStorage(target string) (desktopstorage.Usage, error)
 	return usage, nil
 }
 
-func (a *DesktopApp) syncIntegrationsAfterMigration(dataDir string) error {
+func (a *DesktopApp) syncIntegrationsAfterMigration(previousDir, dataDir string) error {
 	a.mu.RLock()
 	fn := a.syncMigratedIntegrationsFn
 	a.mu.RUnlock()
@@ -263,7 +263,7 @@ func (a *DesktopApp) syncIntegrationsAfterMigration(dataDir string) error {
 	}
 	manager := agentconnect.NewDefault(dataDir)
 	manager.CommandTimeout = 10 * time.Second
-	return manager.SyncMigratedIntegrations(cliPath, active)
+	return manager.SyncMigratedIntegrations(cliPath, previousDir, active)
 }
 
 func (a *DesktopApp) setMigrationProgress(progress desktopstorage.Progress) {

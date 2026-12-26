@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,11 +222,22 @@ func TestMCPHotRefreshOnDesktopRestartAndReadOnlyDowngrade(t *testing.T) {
 		t.Fatalf("v2 business call failed: err=%v res=%s", err, toolText(b2))
 	}
 
-	// Simulate a read-only credential returning only read-only ops: write tool must be removed from ListTools.
-	s3 := newBackend("v3-ro",
-		`[{"id":"canvas.get","category":"canvas","summary":"读画布","readOnly":true,"params":{"type":"object"}}]`,
-		`[]`,
-	)
+	// Simulate a read-only credential returning only read-only ops and readOnly:true business catalog:
+	// both direct write tools and write business tools must be hidden.
+	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/ops":
+			_, _ = w.Write([]byte(`{"code":0,"data":{"ops":[{"id":"canvas.get","category":"canvas","summary":"读画布","readOnly":true,"params":{"type":"object"}}]}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/business/tools":
+			_, _ = w.Write([]byte(`{"code":0,"data":{"readOnly":true,"tools":[
+				{"id":"business_get_assets","category":"library","summary":"读取资产","method":"GET","path":"/assets","readOnly":true,"params":{"type":"object","properties":{}}},
+				{"id":"business_post_tasks","category":"generate","summary":"提交生成","method":"POST","path":"/tasks","readOnly":false,"params":{"type":"object","properties":{}}}
+			]}}`))
+		default:
+			_, _ = w.Write([]byte(`{"code":0,"data":{"version":"v3-ro","path":"` + r.URL.Path + `"}}`))
+		}
+	}))
 	defer s3.Close()
 	if err := runtimeinfo.Write(dataDir, s3.URL, "", "v3-ro"); err != nil {
 		t.Fatal(err)
@@ -241,6 +253,63 @@ func TestMCPHotRefreshOnDesktopRestartAndReadOnlyDowngrade(t *testing.T) {
 		if tool.Name == "canvas_nodes_create" {
 			t.Fatalf("write tool canvas_nodes_create should have been removed after read-only sync")
 		}
+	}
+	d3, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_discover", Arguments: map[string]any{}})
+	if err != nil || d3 == nil || d3.IsError {
+		t.Fatalf("beeftv_discover on v3-ro failed: err=%v res=%v", err, d3)
+	}
+	d3Text := toolText(d3)
+	if !strings.Contains(d3Text, "business_get_assets") || strings.Contains(d3Text, "business_post_tasks") {
+		t.Fatalf("server-reported readOnly:true must keep read-only business tools and hide write business tools: res=%s", d3Text)
+	}
+}
+
+func TestMCPImplicitDiscoveryHandshakeDoesNotBlockOnHangingOps(t *testing.T) {
+	home := t.TempDir()
+	dataDir := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	t.Setenv("BEEFTV_DATA_DIR", dataDir)
+	t.Setenv("BEEFTV_BASE_URL", "")
+
+	var opsHits atomic.Int32
+	release := make(chan struct{})
+	hanging := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ops" {
+			opsHits.Add(1)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"ops":[]}}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer hanging.Close()
+	defer close(release)
+	if err := runtimeinfo.Write(dataDir, hanging.URL, "", "v-hanging"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	session := connectDesktopDiscoveryMCP(t, ctx, dataDir)
+	listed, err := session.ListTools(ctx, nil)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("ListTools failed while /ops hangs: %v", err)
+	}
+	if len(listed.Tools) != 19 {
+		t.Fatalf("expected 19 compiled tools offline/before sync, got %d", len(listed.Tools))
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("implicit discovery handshake took too long (%v) with hanging /ops", elapsed)
+	}
+	if opsHits.Load() != 0 {
+		t.Fatalf("expected zero /ops probes before first tool call, got %d", opsHits.Load())
 	}
 }
 
@@ -267,5 +336,44 @@ func TestMCPReadOnlyOfflineHidesWriteTools(t *testing.T) {
 			raw, _ := json.Marshal(tool)
 			t.Fatalf("non-read-only tool leaked in offline --read-only mode: %s", string(raw))
 		}
+	}
+}
+
+func TestMCPLazySyncSurfacesAuthErrorInsteadOfUnknownTool(t *testing.T) {
+	home := t.TempDir()
+	dataDir := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	t.Setenv("BEEFTV_DATA_DIR", dataDir)
+	t.Setenv("BEEFTV_BASE_URL", "")
+
+	unauthorized := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"code":401,"reason":"invalid_client_token","msg":"凭据无效或已吊销"}`))
+	}))
+	defer unauthorized.Close()
+	if err := runtimeinfo.Write(dataDir, unauthorized.URL, "", "v-auth-err"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	session := connectDesktopDiscoveryMCP(t, ctx, dataDir)
+
+	callRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_call", Arguments: map[string]any{"tool": "business_get_projects"}})
+	if err != nil {
+		t.Fatalf("transport error: %v", err)
+	}
+	if !callRes.IsError || !strings.Contains(toolText(callRes), "invalid_client_token") || strings.Contains(toolText(callRes), "unknown_tool") {
+		t.Fatalf("expected invalid_client_token instead of unknown_tool, got %s", toolText(callRes))
+	}
+
+	discRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_discover", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatalf("transport error: %v", err)
+	}
+	if !discRes.IsError || !strings.Contains(toolText(discRes), "invalid_client_token") {
+		t.Fatalf("expected invalid_client_token on discover, got %s", toolText(discRes))
 	}
 }

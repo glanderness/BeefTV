@@ -72,6 +72,17 @@ func TestResolveClientTokenFollowsMigratedWorkspaceOnly(t *testing.T) {
 		t.Fatalf("expected migrated token, got %q", got)
 	}
 
+	// Even when a stale old token file still exists, the migrated file must win.
+	if err := os.MkdirAll(filepath.Join(root, "agent-clients"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, tokenRel), []byte("stale-revoked-token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveClientToken(); got != "migrated-token" {
+		t.Fatalf("migrated token must win over stale old file, got %q", got)
+	}
+
 	// A path escaping BEEFTV_DATA_DIR must never redirect to the migrated dir.
 	t.Setenv("BEEFTV_CLIENT_TOKEN_FILE", filepath.Join(filepath.Dir(root), "outside.token"))
 	if got := resolveClientToken(); got != "" {

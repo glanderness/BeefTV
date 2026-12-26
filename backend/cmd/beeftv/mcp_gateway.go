@@ -77,7 +77,10 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 		InputSchema: discoverSchema,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		desktopRunning, _ := cat.ensureSynced(ctx)
+		desktopRunning, syncErr := cat.ensureSynced(ctx)
+		if desktopRunning && syncErr != nil {
+			return toolError(syncErr), nil
+		}
 		offline := !cat.fixedBase && !desktopRunning
 		deferredByID, _, _, bizByID, _ := cat.snapshotForGateway(includeBusiness && !offline)
 
@@ -99,6 +102,7 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 			payload := buildDiscoverSummary(deferredByID, bizByID)
 			if offline {
 				payload["desktopRunning"] = false
+				payload["hint"] = "当前未打开 BeefTV 桌面端；打开后无需重启当前工具，即可通过 beeftv_call 执行。"
 				payload["note"] = mcpOfflineDiscoverNote
 			}
 			encoded, err := json.Marshal(payload)
@@ -185,6 +189,8 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 		if offline {
 			response["desktopRunning"] = false
 			response["note"] = mcpOfflineDiscoverNote
+		} else if readOnly && len(results) == 0 {
+			response["note"] = "当前为只读模式，已隐藏写操作。"
 		}
 		encoded, err := json.Marshal(response)
 		if err != nil {
@@ -212,7 +218,12 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 				},
 				"required": []string{"name", "data"},
 			},
-			"operationId": map[string]any{"type": "string", "description": "写操作必填的稳定幂等键（8–128 位字母、数字或 :_-），重试同一操作时复用同一个值"},
+			"operationId": map[string]any{"type": "string", "description": func() string {
+				if readOnly {
+					return "当前为只读模式，无需填写"
+				}
+				return "写操作必填的稳定幂等键（8–128 位字母、数字或 :_-），重试同一操作时复用同一个值"
+			}()},
 		},
 		"required":             []string{"tool"},
 		"additionalProperties": false,
@@ -230,12 +241,15 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 		if request == nil || request.Params == nil {
 			return toolError(fmt.Errorf("missing tool arguments")), nil
 		}
-		desktopRunning, _ := cat.ensureSynced(ctx)
+		desktopRunning, syncErr := cat.ensureSynced(ctx)
+		if desktopRunning && syncErr != nil {
+			return toolError(syncErr), nil
+		}
 		if !cat.fixedBase && !desktopRunning {
 			return toolError(&cliError{
 				code:   exitTransportFailure,
 				reason: "runtime_not_found",
-				msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV；若使用自定义目录，请检查 BEEFTV_DATA_DIR；独立服务请显式设置 BEEFTV_BASE_URL",
+				msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV（打开后无需重启当前工具，直接重试即可）；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL",
 			}), nil
 		}
 		_, opByID, opByToolName, bizByID, bizByToolName := cat.snapshotForGateway(includeBusiness)
