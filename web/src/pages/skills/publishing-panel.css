@@ -64,8 +64,8 @@
 }
 .publication-form .ant-form-item { margin: 0 0 14px; }
 .publication-form .ant-form-item-label { padding-bottom: 5px; }
-.publication-form .ant-radio-group { display: flex; }
-.publication-form .ant-radio-button-wrapper {
+.publication-form [data-slot="radio-group"] { display: flex; }
+.publication-form [data-slot="radio-button"] {
     flex: 1;
     height: 38px;
     line-height: 36px;

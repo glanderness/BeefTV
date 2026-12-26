@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Slider } from "antd";
+import { Slider } from "@/components/ui/base/slider";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { motion, useReducedMotion } from "motion/react";
 import { Camera, RotateCcw, Send, X } from "lucide-react";

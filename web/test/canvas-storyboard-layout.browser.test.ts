@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chromium, type Browser } from "playwright";
 import { existsSync } from "node:fs";
+import { compileAppGlobalsStyles } from "./helpers/app-styles";
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
@@ -10,10 +11,15 @@ beforeAll(async () => {
         builder.onLoad({ filter: /src\/components\/model-logo\.tsx$/ }, () => ({ contents: "export function ModelLogo() { return null; }", loader: "js" }));
     } }] });
     if (!build.success) throw new Error(build.logs.join("\n"));
-    const script = await build.outputs[0].text();
+    const script = await build.outputs.find(o => o.path.endsWith(".js"))!.text();
+    const emittedCss = (await Promise.all(build.outputs.filter(o => o.path.endsWith(".css")).map(o => o.text()))).join("\n");
+    const appCss = await compileAppGlobalsStyles();
+    const css = appCss + "\n" + emittedCss;
     server = Bun.serve({ port: 0, fetch(request) {
-        if (new URL(request.url).pathname === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
-        return new Response('<style>.w-full{width:100%}</style><div id="root"></div><script type="module" src="/harness.js"></script>', { headers: { "Content-Type": "text/html" } });
+        const path = new URL(request.url).pathname;
+        if (path === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
+        if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
+        return new Response('<link rel="stylesheet" href="/harness.css"><div id="root"></div><script type="module" src="/harness.js"></script>', { headers: { "Content-Type": "text/html" } });
     } });
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((item): item is string => Boolean(item && existsSync(item)));
     browser = await chromium.launch({ headless: true, executablePath });
@@ -39,19 +45,19 @@ for (const mode of ["light", "dark"]) {
         try {
             await page.goto(server.url + "?" + mode);
             await page.getByRole("dialog").waitFor();
-            await page.locator(".ant-table-tbody tr.ant-table-row").first().waitFor();
+            await page.locator('[data-slot="table-tbody"] tr[data-slot="table-row"]').first().waitFor();
             const checkOpaque = async () => {
-                const colors = await page.locator(".ant-table-thead th.ant-table-cell-fix, .ant-table-row td.ant-table-cell-fix").evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).backgroundColor));
+                const colors = await page.locator('[data-slot="table-head"] th[data-fixed], [data-slot="table-row"] td[data-fixed]').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).backgroundColor));
                 expect(colors.length).toBeGreaterThan(4);
                 for (const color of colors) expect(color).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
             };
             await checkOpaque();
-            await page.locator(".ant-table-tbody tr.ant-table-row").first().getByRole("checkbox").check();
-            await page.locator(".ant-table-tbody tr.ant-table-row").nth(1).hover();
+            await page.locator('[data-slot="table-tbody"] tr[data-slot="table-row"]').first().getByRole("checkbox").check();
+            await page.locator('[data-slot="table-tbody"] tr[data-slot="table-row"]').nth(1).hover();
             await checkOpaque();
-            await page.locator(".ant-table-body").evaluate((body) => { body.scrollLeft = body.scrollWidth; });
+            await page.locator('[data-slot="table-body"]').evaluate((body) => { body.scrollLeft = body.scrollWidth; });
             await checkOpaque();
-            const layout = await page.locator(".ant-table-tbody tr.ant-table-row").first().evaluate((row) => {
+            const layout = await page.locator('[data-slot="table-tbody"] tr[data-slot="table-row"]').first().evaluate((row) => {
                 const cells = [...row.querySelectorAll("td")];
                 const actions = cells.at(-1)!.getBoundingClientRect();
                 const assets = cells.at(-2)!.getBoundingClientRect();

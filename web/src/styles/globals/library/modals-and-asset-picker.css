@@ -25,37 +25,24 @@
     backdrop-filter: none !important;
 }
 
-:where(.ant-tag-success, .ant-tag-warning, .ant-tag-processing, .ant-tag-cyan, .ant-tag-blue, .ant-tag-green, .ant-tag-gold, .ant-tag-orange) {
-    border-color: color-mix(in srgb, var(--foreground) 18%, transparent) !important;
-    background: color-mix(in srgb, var(--foreground) 7%, transparent) !important;
-    color: color-mix(in srgb, var(--foreground) 76%, transparent) !important;
-}
-
-/* 图标 + 文字 Tag 对齐：AntD 6 的 icon 是 svg 直接子节点，需整体内联居中 */
-.ant-tag:has(> svg) {
+[data-slot="tag"]:has(> svg) {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     line-height: 1.5;
 }
 
-.ant-tag > svg {
+[data-slot="tag"] > svg {
     display: inline-flex;
     flex: 0 0 auto;
 }
 
-.ant-tag > .ant-tag-content {
-    display: inline-flex;
-    align-items: center;
-    min-width: 0;
-}
-
 /* 鼠标点击不留下“选中框”；键盘导航仍通过 :focus-visible 保留可发现的焦点提示。 */
-:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), [data-slot="select"]:not([data-disabled="true"]), [data-dropdown-trigger], .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, [data-slot="dropdown-item"], .ant-menu-item, [data-slot="select-option"], .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), [data-slot="select"]:not([data-disabled="true"]), [data-dropdown-trigger], [data-slot="tab"], .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, [data-slot="dropdown-item"], .ant-menu-item, [data-slot="select-option"], [data-slot="radio"], [data-slot="radio-button"], .ant-upload, .ant-collapse-header, [data-slot="slider"], .ant-rate-star, [data-slot="tag"][data-checkable="true"]) {
     cursor: pointer;
 }
 
-:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, [data-slot="select"][data-disabled="true"], .ant-tabs-tab-disabled, .ant-pagination-disabled, [data-slot="dropdown-item"][data-disabled="true"], .ant-menu-item-disabled, [data-slot="select-option"][data-disabled="true"], .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
+:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, [data-slot="select"][data-disabled="true"], [data-slot="tab"]:disabled, .ant-pagination-disabled, [data-slot="dropdown-item"][data-disabled="true"], .ant-menu-item-disabled, [data-slot="select-option"][data-disabled="true"], [data-slot="radio"][data-disabled="true"], [data-slot="radio-button"][data-disabled="true"], .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
     cursor: not-allowed;
 }
 

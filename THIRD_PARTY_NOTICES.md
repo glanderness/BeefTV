@@ -18,7 +18,7 @@ Versions are locked by `web/bun.lock`.
 | License | Direct packages |
 | --- | --- |
 | Apache-2.0 | `class-variance-authority`, `localforage`, `react-aria-components` |
-| ISC | `idb`, `lucide-react` |
+| ISC | `idb`, `lucide-react`, `qrcode.react` |
 | MIT | `@fix-webm-duration/fix` |
 | MIT | `@lobehub/icons`, `@react-three/drei`, `@react-three/fiber`, `@tanstack/react-query`, `@tanstack/react-virtual`, `@vidstack/react`, `antd`, `axios`, `clsx`, `copy-to-clipboard`, `dayjs`, `fflate`, `file-saver`, `json-canonicalize`, `motion`, `nanoid`, `react`, `react-dom`, `react-markdown`, `react-router`, `remark-gfm`, `shiki`, `tailwind-merge`, `tailwindcss`, `three`, `three-stdlib`, `tw-animate-css`, `zustand` |
 

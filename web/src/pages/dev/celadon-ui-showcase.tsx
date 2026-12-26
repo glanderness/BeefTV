@@ -7,10 +7,20 @@ import { Dropdown } from "@/components/ui/base/dropdown";
 import { Input, InputNumber, PasswordInput, SearchInput, TextArea } from "@/components/ui/base/input";
 import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { Popover } from "@/components/ui/base/popover";
+import { Progress } from "@/components/ui/base/progress";
+import { QRCode } from "@/components/ui/base/qr-code";
+import { Radio } from "@/components/ui/base/radio";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AutoComplete, Select } from "@/components/ui/base/select";
+import { Skeleton } from "@/components/ui/base/skeleton";
+import { Slider } from "@/components/ui/base/slider";
+import { Spin } from "@/components/ui/base/spin";
 import { Switch } from "@/components/ui/base/switch";
+import { Table } from "@/components/ui/base/table";
+import { Tabs } from "@/components/ui/base/tabs";
+import { Tag } from "@/components/ui/base/tag";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { AppDrawer, DetailDrawer } from "@/components/ui/product/app-drawer";
 import { AppModal, AppNameModal } from "@/components/ui/product/app-modal";
 import { Callout } from "@/components/ui/product/callout";
@@ -38,6 +48,11 @@ export default function CeladonUiShowcase() {
     const [tagVal, setTagVal] = useState<string[]>(["夜景", "雨声"]);
     const [groupVal, setGroupVal] = useState<string>("hero");
     const [autoVal, setAutoVal] = useState<string>("");
+    const [sliderVal, setSliderVal] = useState<number>(64);
+    const [radioVal, setRadioVal] = useState<string>("new");
+    const [tabKey, setTabKey] = useState<string>("overview");
+    const [selectedTableKeys, setSelectedTableKeys] = useState<Array<string | number>>(["1"]);
+    const screens = useBreakpoint();
 
     const toggleTheme = () => {
         const next = !dark;
@@ -466,6 +481,84 @@ export default function CeladonUiShowcase() {
                                 ]}
                             />
                         </label>
+                    </div>
+                </section>
+
+                <section className="rounded-[var(--r-xl)] border border-[var(--ui-line)] p-5" style={{ background: "var(--ui-panel)" }}>
+                    <h2 className="mt-0 mb-4 text-[var(--fs-heading)] font-medium">数据展示与表单控件（Wave 4A：零 AntD）</h2>
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                        <div className="grid gap-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Tag>默认标签</Tag>
+                                <Tag variant="filled">填充</Tag>
+                                <Tag color="blue" bordered={false}>Blue</Tag>
+                                <Tag color="geekblue">Geekblue</Tag>
+                                <Tag color="success">成功</Tag>
+                                <Tag color="warning">警告</Tag>
+                                <Tag color="error">错误</Tag>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <Spin size="small" />
+                                <Spin size="default" />
+                                <Spin size="large" tip="加载中" />
+                                <span className="text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                                    断点：sm={String(Boolean(screens.sm))} lg={String(Boolean(screens.lg))}
+                                </span>
+                            </div>
+                            <Progress percent={sliderVal} status={sliderVal >= 100 ? "success" : "active"} aria-label="演示进度" />
+                            <Slider
+                                min={0}
+                                max={100}
+                                value={sliderVal}
+                                ariaLabelForHandle="演示滑块"
+                                tooltip={{ formatter: (value) => `${value ?? 0}%` }}
+                                onChange={setSliderVal}
+                            />
+                            <Radio.Group
+                                block
+                                optionType="button"
+                                buttonStyle="solid"
+                                value={radioVal}
+                                onChange={(event) => setRadioVal(String(event.target.value))}
+                                options={[
+                                    { value: "new", label: "发布新技能" },
+                                    { value: "existing", label: "更新已有技能" },
+                                ]}
+                            />
+                        </div>
+                        <div className="grid gap-3">
+                            <Tabs
+                                activeKey={tabKey}
+                                onChange={setTabKey}
+                                items={[
+                                    { key: "overview", label: "概览", children: <Skeleton active paragraph={{ rows: 2 }} /> },
+                                    {
+                                        key: "qr",
+                                        label: "二维码",
+                                        children: <QRCode value="https://beeftv.cn" size={112} bordered={false} />,
+                                    },
+                                ]}
+                            />
+                            <Table
+                                rowKey="id"
+                                size="small"
+                                bordered
+                                sticky
+                                dataSource={[
+                                    { id: "1", shot: 1, title: "雨夜开场", duration: 5 },
+                                    { id: "2", shot: 2, title: "推镜特写", duration: 4 },
+                                ]}
+                                rowSelection={{
+                                    selectedRowKeys: selectedTableKeys,
+                                    onChange: (keys) => setSelectedTableKeys(keys as Array<string | number>),
+                                }}
+                                columns={[
+                                    { title: "镜号", dataIndex: "shot", key: "shot", width: 64, fixed: "left" },
+                                    { title: "镜头描述", dataIndex: "title", key: "title" },
+                                    { title: "时长(s)", dataIndex: "duration", key: "duration", width: 72, fixed: "right" },
+                                ]}
+                            />
+                        </div>
                     </div>
                 </section>
             </div>

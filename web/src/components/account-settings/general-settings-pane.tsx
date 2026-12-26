@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Slider } from "antd";
+import { Slider } from "@/components/ui/base/slider";
 import { Select } from "@/components/ui/base/select";
 import { Check, Volume2 } from "lucide-react";
 

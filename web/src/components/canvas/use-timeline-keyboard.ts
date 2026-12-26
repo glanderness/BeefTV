@@ -20,7 +20,7 @@ function isInteractiveControlTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
         target.closest(
-            "button, a, [role='button'], [role='menuitem'], [role='option'], input[type='range'], input[type='radio'], input[type='checkbox'], [data-slot='select'], [data-slot='segmented-control'], [data-slot='switch'], .ant-slider",
+            "button, a, [role='button'], [role='menuitem'], [role='option'], input[type='range'], input[type='radio'], input[type='checkbox'], [data-slot='select'], [data-slot='segmented-control'], [data-slot='switch'], [data-slot='slider']",
         ),
     );
 }

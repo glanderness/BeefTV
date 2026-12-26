@@ -1,7 +1,7 @@
 import { Dropdown } from "@/components/ui/base/dropdown";
 import { Popover } from "@/components/ui/base/popover";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Tag, Typography } from "antd";
+import { Tag } from "@/components/ui/base/tag";
 import { Callout } from "@/components/ui/product/callout";
 import { ArrowUp, Check, ChevronDown, LoaderCircle, Sparkles, X } from "lucide-react";
 
@@ -648,7 +648,7 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
                     </span>
                     <div className="canvas-prompt-optimizer-header-title">
                         <div className="canvas-prompt-optimizer-header-title-row">
-                            <Typography.Text strong>AI 提示词优化</Typography.Text>
+                            <strong data-slot="typography-text" className="font-semibold">AI 提示词优化</strong>
                             <span className="canvas-prompt-optimizer-mode-badge">{generationMode === "image" ? "图片" : "视频"}</span>
                             <span className="canvas-prompt-optimizer-context" title={targetModel || "未配置模型"}>
                                 · {targetModel || "未配置模型"}

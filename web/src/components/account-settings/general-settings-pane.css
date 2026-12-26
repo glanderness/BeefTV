@@ -206,7 +206,7 @@
     font-weight: 400;
 }
 .account-web-search-actions { justify-content: flex-end; margin-top: 12px; }
-.general-settings .account-concurrency-slider.ant-slider { min-width: 0; }
+.general-settings .account-concurrency-slider[data-slot="slider"] { min-width: 0; }
 .general-settings .account-concurrency-input[data-slot="input-number"] {
     height: 32px;
     border-radius: var(--r-md);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Skeleton } from "antd";
+import { Skeleton } from "@/components/ui/base/skeleton";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import {

@@ -53,8 +53,18 @@
 - `base/popconfirm/` — Popconfirm（基于 `Popover` + `Button` 的轻量确认气泡，支持异步 `onConfirm` 加载态与失败保留打开；样式在 `popconfirm.css` `@layer components`；已替代并锁定 ESLint 禁引 `antd` `Popconfirm`）
 - `base/dropdown/` — Dropdown + `MenuProps` / `DropdownMenuProps` / `MenuItemType`（支持 click/hover/contextMenu 虚拟锚点、分组/分割线/子菜单、`popupRender` 与完整键盘导航；样式在 `dropdown.css` `@layer components`；已替代并锁定 ESLint 禁引 `antd` `Dropdown`，Wave 3A–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，Wave 5 移除）
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
+- `base/skeleton/` — Skeleton（脉冲骨架屏，支持 title/paragraph rows & width、active；已替代并锁定 ESLint 禁引 `antd` `Skeleton`）
+- `base/spin/` — Spin（加载指示器，支持 small/default/large、tip、delay、嵌套容器模式；已替代并锁定 ESLint 禁引 `antd` `Spin`）
+- `base/tag/` — Tag / CheckableTag（高对比语义标签，支持 outlined/filled、color、bordered、closable；已替代并锁定 ESLint 禁引 `antd` `Tag`）
+- `base/slider/` — Slider（基于原生 `<input type="range">` 覆盖层的无障碍滑块，支持 pointer-drag/keyboard `onChangeComplete` 与悬浮气泡；已替代并锁定 ESLint 禁引 `antd` `Slider`）
+- `base/progress/` — Progress（线性进度条，支持 active/success/exception、size、custom format；已替代并锁定 ESLint 禁引 `antd` `Progress`）
+- `base/tabs/` — Tabs（WAI-ARIA 键盘导航、`ResizeObserver` + `useLayoutEffect` 墨条对齐、`forceRender`；已替代并锁定 ESLint 禁引 `antd` `Tabs`）
+- `base/radio/` — Radio / RadioGroup（原生 radio + button/solid/block 模式；已替代并锁定 ESLint 禁引 `antd` `Radio`）
+- `base/qr-code/` — QRCode（基于 `qrcode.react` `QRCodeSVG` 薄封装；已替代并锁定 ESLint 禁引 `antd` `QRCode`）
+- `base/table/` — Table / ColumnsType（sticky 表头、不透明 fixed 左右列、checkbox rowSelection、`table-layout: fixed`；已替代并锁定 ESLint 禁引 `antd` `Table`）
+- `hooks/use-breakpoint.ts` — `useBreakpoint`（`matchMedia` 监听 `xs/sm/md/lg/xl/xxl`；已替代并锁定 ESLint 禁引 `antd` `Grid`）
 - `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（样式在 `feedback.css` `@layer components`；已替代 `antd` `App.useApp()` 轻提示/确认框与静态 `message.*` 并锁定 ESLint）
-- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B / 3A / 3B 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
+- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B / 3A / 3B / 4A 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
 - `product/app-modal/` — 弹窗壳 `AppModal` / `AppNameModal`（样式在 `app-modal.css` `@layer components`，`overlay-scroll-lock.ts` 共享滚动锁 / `OverlayClassContext` / `isTopmostOverlay`；已完全替代并锁定 ESLint 禁引 `antd` `Modal`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接以同步 AntD 弹层层级，Wave 5 随卸载移除）。简短确认用 `variant="confirm"`，多字段用 `variant="form"`，复杂编辑器保留 `flush`。

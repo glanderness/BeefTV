@@ -454,17 +454,17 @@
     border: 0;
 }
 
-.canvas-angle-slider.ant-slider .ant-slider-rail {
-    background: color-mix(in srgb, var(--fg) 16%, transparent) !important;
+.canvas-angle-slider[data-slot="slider"] [data-slot="slider-rail"] {
+    background: color-mix(in srgb, var(--fg) 16%, transparent);
 }
 
-.canvas-angle-slider.ant-slider .ant-slider-track {
-    background: var(--fg) !important;
+.canvas-angle-slider[data-slot="slider"] [data-slot="slider-track"] {
+    background: var(--fg);
 }
 
-.canvas-angle-slider.ant-slider .ant-slider-handle::after {
-    box-shadow: 0 0 0 2px var(--fg) !important;
-    background: var(--bg) !important;
+.canvas-angle-slider[data-slot="slider"] [data-slot="slider-handle"] {
+    border-color: var(--fg);
+    background: var(--bg);
 }
 
 .canvas-angle-stage {

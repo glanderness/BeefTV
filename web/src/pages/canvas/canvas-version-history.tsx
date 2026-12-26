@@ -1,7 +1,8 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
-import { Grid, Spin } from "antd";
+import { Spin } from "@/components/ui/base/spin";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { Check, ChevronDown, Download, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCanvasHistoryEntry, listCanvasHistory, type CanvasHistoryEntry } from "@/services/api/workspace-data";
@@ -29,7 +30,7 @@ export const CANVAS_VERSION_SIDEBAR_WIDTH = 380;
 
 export function useCanvasVersionHistory(projectId: string, onRestore: (snapshotId: string, revision: number) => Promise<void>, projectFromEditor?: CanvasProject, dockable?: boolean) {
     const { message, modal } = useFeedback();
-    const wideViewport = Boolean(Grid.useBreakpoint().lg);
+    const wideViewport = Boolean(useBreakpoint().lg);
     const desktop = dockable ?? wideViewport;
     const contextRef = useRef({ projectId });
     if (contextRef.current.projectId !== projectId) contextRef.current = { projectId };

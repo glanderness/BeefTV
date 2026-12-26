@@ -2,7 +2,6 @@
 // Custom full-screen editors should use a native dialog or role="dialog" + aria-modal.
 const MODAL_HOSTS = [
     "dialog[open]", "[aria-modal='true']", "[role='alertdialog']", "[data-slot='modal-wrap']", "[data-slot='drawer-root'][data-open='true']",
-    ".ant-image-preview-wrap",
 ].join(",");
 
 // Transient controls also protect the selection from deletion. Persistent tools

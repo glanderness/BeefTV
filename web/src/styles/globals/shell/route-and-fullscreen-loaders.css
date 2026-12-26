@@ -139,8 +139,8 @@
         animation: workspace-state-enter var(--motion-panel) var(--ease-product-enter) both;
     }
 
-    .workspace-loading-state .ant-skeleton-title,
-    .workspace-loading-state .ant-skeleton-paragraph > li {
+    .workspace-loading-state [data-slot="skeleton-title"],
+    .workspace-loading-state [data-slot="skeleton-row"] {
         border-radius: 4px;
     }
 

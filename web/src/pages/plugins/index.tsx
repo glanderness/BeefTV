@@ -7,7 +7,7 @@ import { PluginArt } from "../extensions/plugin-cards";
 import { PluginShelf } from "../extensions/plugin-shelf";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { useSearchParams } from "react-router";
-import { Skeleton } from "antd";
+import { Skeleton } from "@/components/ui/base/skeleton";
 import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import { ExternalLink, Settings2, PackageOpen, Trash2 } from "lucide-react";

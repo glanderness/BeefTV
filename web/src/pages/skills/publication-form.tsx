@@ -1,4 +1,5 @@
-import { Form, Radio, type FormInstance } from "antd";
+import { Form, type FormInstance } from "antd";
+import { Radio } from "@/components/ui/base/radio";
 import { Select } from "@/components/ui/base/select";
 import { useRef } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -59,7 +60,7 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                                 }} />
                         </Form.Item>
                         <Form.Item name="publicationTarget" label="投稿目标" rules={[{ required: true, message: "请选择投稿目标" }]}>
-                            <Radio.Group block optionType="button" buttonStyle="solid" options={[
+                            <Radio.Group block disabled={busy} optionType="button" buttonStyle="solid" options={[
                                 { value: "new", label: "发布新技能" }, { value: "existing", label: "更新已有技能" },
                             ]} />
                         </Form.Item>

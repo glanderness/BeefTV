@@ -277,7 +277,7 @@
         padding-top: 2px;
     }
 
-    .canvas-prompt-optimizer-chat-reference .ant-tag {
+    .canvas-prompt-optimizer-chat-reference [data-slot="tag"] {
         max-width: 160px;
         overflow: hidden;
         text-overflow: ellipsis;

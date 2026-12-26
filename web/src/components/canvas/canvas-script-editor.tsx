@@ -1,6 +1,5 @@
-import { Table } from "antd";
+import { Table, type ColumnsType } from "@/components/ui/base/table";
 import { AppModal } from "@/components/ui/product/app-modal";
-import type { ColumnsType } from "antd/es/table";
 import { ChevronDown, ChevronUp, Copy, Film, Image as ImageIcon, Link2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 

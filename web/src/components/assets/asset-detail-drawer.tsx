@@ -1,4 +1,4 @@
-import { Tag } from "antd";
+import { Tag } from "@/components/ui/base/tag";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import copy from "copy-to-clipboard";
 import { ArrowUpRight, Box, Check, CircleAlert, Copy, Download, Maximize2, Pause, Play, Volume2, VolumeX, X } from "lucide-react";

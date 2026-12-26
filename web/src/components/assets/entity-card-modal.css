@@ -96,7 +96,7 @@
 .entity-editor .entity-required { margin-left: 3px; }
 .entity-editor [role="alert"] { color: var(--destructive); }
 .entity-editor .entity-tabs { min-width: 0; overflow: visible; color: inherit; }
-.entity-editor .entity-tabs > .ant-tabs-nav {
+.entity-editor .entity-tabs > [data-slot="tabs-nav"] {
     position: sticky;
     top: 0;
     z-index: 2;
@@ -104,9 +104,9 @@
     background: var(--user-surface, var(--card));
 }
 /* 三个等宽页签始终占满整行，避免窗口缩放时预留溢出菜单宽度。 */
-.entity-editor .entity-tabs .ant-tabs-nav-wrap { flex: 0 0 100%; }
-.entity-editor .entity-tabs .ant-tabs-nav-list { width: 100%; }
-.entity-editor .entity-tabs .ant-tabs-tab {
+.entity-editor .entity-tabs [data-slot="tabs-nav-wrap"] { flex: 0 0 100%; }
+.entity-editor .entity-tabs [data-slot="tabs-nav-list"] { width: 100%; }
+.entity-editor .entity-tabs [data-slot="tab"] {
     flex: 1;
     justify-content: center;
     padding: 4px 0 10px;
@@ -114,13 +114,13 @@
     line-height: 20px;
     color: var(--user-ink-muted, var(--muted-foreground));
 }
-.entity-editor .entity-tabs .ant-tabs-tab:hover,
-.entity-editor .entity-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+.entity-editor .entity-tabs [data-slot="tab"]:hover,
+.entity-editor .entity-tabs [data-slot="tab"][data-active="true"] {
     color: var(--user-ink, var(--foreground));
     text-shadow: none;
 }
-.entity-editor .entity-tabs .ant-tabs-tab-active { font-weight: 600; }
-.entity-editor .entity-tabs .ant-tabs-ink-bar { background: var(--user-ink, var(--foreground)); }
+.entity-editor .entity-tabs [data-slot="tab"][data-active="true"] { font-weight: 600; }
+.entity-editor .entity-tabs [data-slot="tabs-ink-bar"] { background: var(--user-ink, var(--foreground)); }
 .entity-editor .entity-tabs [role="tabpanel"] { padding: 2px 2px 4px; }
 .entity-editor [role="tabpanel"] > .entity-field:first-child { margin-bottom: 18px; }
 .entity-editor [role="tabpanel"] > .entity-field input { height: 40px; }
@@ -383,9 +383,8 @@
     .entity-editor .entity-layout { min-height: 196px; grid-template-rows: minmax(0, 1fr); }
     .entity-editor .entity-form { padding-bottom: 0; }
     .entity-editor .entity-tabs { min-height: 100%; }
-    .entity-editor .entity-tabs .ant-tabs-body-holder,
-    .entity-editor .entity-tabs .ant-tabs-body,
-    .entity-editor .entity-tabs [role="tabpanel"][aria-hidden="false"] {
+    .entity-editor .entity-tabs [data-slot="tabs-body-holder"],
+    .entity-editor .entity-tabs [role="tabpanel"][data-active="true"] {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
     }
@@ -403,7 +402,7 @@
     .entity-editor { --entity-trim: min(6px, (496px - 100dvh) / 4); }
     .entity-editor.app-dialog [data-slot="modal-header"] { padding-block: calc(16px - var(--entity-trim)) calc(18px - var(--entity-trim)); }
     .entity-editor.app-dialog [data-slot="modal-footer"] { padding-block: calc(12px - var(--entity-trim)) calc(14px - var(--entity-trim)); }
-    .entity-editor .entity-tabs > .ant-tabs-nav { margin-bottom: calc(14px - var(--entity-trim)); }
+    .entity-editor .entity-tabs > [data-slot="tabs-nav"] { margin-bottom: calc(14px - var(--entity-trim)); }
     .entity-editor [role="tabpanel"] > .entity-field:first-child { margin-bottom: calc(18px - var(--entity-trim)); }
     .entity-editor .entity-sample,
     .entity-editor .entity-sample .entity-drop { min-height: 56px; }
@@ -417,7 +416,7 @@
     .entity-editor .entity-layout { display: flex; flex-direction: column; height: auto; min-height: 0; gap: 18px; }
     .entity-editor .entity-form { overflow: visible; }
     .entity-editor .entity-tabs { min-height: 336px; }
-    .entity-editor .entity-tabs > .ant-tabs-nav { padding-top: 6px; }
+    .entity-editor .entity-tabs > [data-slot="tabs-nav"] { padding-top: 6px; }
     .entity-editor .entity-stage { flex: none; height: min(36dvh, 280px); }
     .entity-editor .entity-stage[data-empty="true"] { height: 156px; }
     .entity-editor .entity-art { width: 39px; height: 46px; margin-bottom: 6px; }
@@ -441,5 +440,5 @@
     .entity-editor .entity-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-    .entity-editor .entity-tabs .ant-tabs-ink-bar { transition: none; }
+    .entity-editor .entity-tabs [data-slot="tabs-ink-bar"] { transition: none; }
 }
