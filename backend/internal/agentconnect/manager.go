@@ -265,6 +265,52 @@ func (m *Manager) Connect(kind agentops.ClientKind, spec LaunchSpec) error {
 	return nil
 }
 
+// SyncMigratedIntegrations refreshes auxiliary tokenFile records (and best-effort
+// updates detected external Agent CLI registrations) after a workspace data
+// directory migration so previously connected MCP integrations keep working.
+func (m *Manager) SyncMigratedIntegrations(cliPath string, activeClients []agentops.ClientRegistration) error {
+	if !m.Available() {
+		return ErrUnsupported
+	}
+	var errs []error
+	for _, kind := range SupportedKinds() {
+		var matches []agentops.ClientRegistration
+		for _, item := range activeClients {
+			if item.Kind == kind && IsIntegrationOrigin(kind, item.Origin) && !item.Revoked() {
+				matches = append(matches, item)
+			}
+		}
+		if len(matches) != 1 {
+			continue
+		}
+		reg := matches[0]
+		tokenPath := m.TokenPath(kind)
+		if !m.TokenFilePresent(tokenPath) {
+			continue
+		}
+		record, present, _ := m.Record(kind)
+		connectedAt := record.ConnectedAt
+		if !present || connectedAt.IsZero() {
+			connectedAt = time.Now().UTC()
+		}
+		if err := m.SaveRecord(IntegrationRecord{
+			Kind:        string(kind),
+			ClientID:    reg.ID,
+			TokenFile:   tokenPath,
+			ConnectedAt: connectedAt,
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("%s 状态更新失败：%w", displayName(kind), err))
+		}
+		if strings.TrimSpace(cliPath) == "" || !m.Detected(kind) {
+			continue
+		}
+		if err := m.Connect(kind, Launch(cliPath, m.DataDir, tokenPath, reg.Mode, reg.ID)); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // RemoveConfig attempts to remove the beeftv entry. Callers use its error as a
 // user-visible warning after access has already been cut.
 func (m *Manager) RemoveConfig(kind agentops.ClientKind) error {

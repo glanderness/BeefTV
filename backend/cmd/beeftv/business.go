@@ -44,7 +44,7 @@ type businessArgs struct {
 }
 
 func (c *client) businessTools(ctx context.Context) ([]businessTool, error) {
-	raw, err := c.do(ctx, "GET", "/business/tools", nil)
+	raw, err := c.do(withSkipMCPActivity(ctx), "GET", "/business/tools", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func (c *client) callBusiness(ctx context.Context, tool businessTool, args busin
 		req.Header.Set("X-BeefTV-MCP", "1")
 	}
 	req.Header.Set("X-Beeftv-Client", c.clientID)
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.currentToken())
 	if c.ownerToken != "" {
 		req.Header.Set("X-Beeftv-Owner", c.ownerToken)
 	}
@@ -295,45 +295,6 @@ func runOpsCall(c *client, args []string) error {
 		return err
 	}
 	return emitJSON(result)
-}
-func registerBusinessMCP(server *mcp.Server, c *client, tools []businessTool, readOnly bool, aliases map[string]string, stager *mcpMediaStager) {
-	for _, tool := range tools {
-		descriptor := tool
-		if readOnly && !tool.ReadOnly {
-			continue
-		}
-		properties, _ := descriptor.Params["properties"].(map[string]any)
-		_, acceptsFile := properties["file"]
-		if acceptsFile || descriptor.Method == "PUT" && strings.HasPrefix(descriptor.Path, "/resources/uploads/") && strings.Contains(descriptor.Path, "/chunks/") {
-			properties["filePath"] = map[string]any{"type": "string", "description": "Local file read by this external CLI, subject to the external agent's filesystem approval"}
-		}
-		properties["operationId"] = map[string]any{"type": "string", "description": "Stable idempotency key where supported by the business handler"}
-		toolName := mcpToolName(descriptor.ID)
-		if aliases != nil && toolName != descriptor.ID {
-			aliases[descriptor.ID] = toolName
-		}
-		server.AddTool(&mcp.Tool{Name: toolName, Description: descriptor.Summary, InputSchema: descriptor.Params, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: descriptor.ReadOnly}}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			if request == nil || request.Params == nil {
-				return toolError(fmt.Errorf("missing tool arguments")), nil
-			}
-			var args businessArgs
-			raw, err := json.Marshal(request.Params.Arguments)
-			if err == nil {
-				err = json.Unmarshal(raw, &args)
-			}
-			if err != nil {
-				return toolError(err), nil
-			}
-			if err := requireBusinessOperationID(descriptor, args); err != nil {
-				return toolError(err), nil
-			}
-			data, err := c.callBusiness(ctx, descriptor, args)
-			if err != nil {
-				return toolError(err), nil
-			}
-			return &mcp.CallToolResult{Content: businessToolContent(data, stager)}, nil
-		})
-	}
 }
 
 // requireBusinessOperationID matches the workspace operations: every MCP write

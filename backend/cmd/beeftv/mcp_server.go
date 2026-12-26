@@ -1,0 +1,548 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"infinite-canvas/backend/internal/operations"
+	"infinite-canvas/backend/internal/runtimeinfo"
+)
+
+type mcpCatalog struct {
+	client      *client
+	rt          *mcpRuntime
+	server      *mcp.Server
+	readOnly    bool
+	allOps      bool
+	allBusiness bool
+	fixedBase   bool
+
+	syncMu sync.Mutex
+
+	mu                 sync.RWMutex
+	syncedKey          string
+	syncedOnce         bool
+	directOps          map[string]opDescriptor
+	directToolSig      map[string]string
+	deferredOps        map[string]opDescriptor
+	allOpsByID         map[string]opDescriptor
+	allOpsByTool       map[string]opDescriptor
+	bizByID            map[string]businessTool
+	bizByTool          map[string]businessTool
+	bizToolSig         map[string]string
+	aliases            map[string]string
+	gatewayRegistered  bool
+	gatewayHasBusiness bool
+}
+
+func newMCPCatalog(c *client, server *mcp.Server, rt *mcpRuntime, readOnly, allOps, allBusiness bool) *mcpCatalog {
+	return &mcpCatalog{
+		client:        c,
+		rt:            rt,
+		server:        server,
+		readOnly:      readOnly,
+		allOps:        allOps,
+		allBusiness:   allBusiness,
+		fixedBase:     c.fixedBaseURL,
+		directOps:     map[string]opDescriptor{},
+		directToolSig: map[string]string{},
+		deferredOps:   map[string]opDescriptor{},
+		allOpsByID:    map[string]opDescriptor{},
+		allOpsByTool:  map[string]opDescriptor{},
+		bizByID:       map[string]businessTool{},
+		bizByTool:     map[string]businessTool{},
+		bizToolSig:    map[string]string{},
+		aliases:       map[string]string{},
+	}
+}
+
+func runtimeKey(info runtimeinfo.Info) string {
+	return fmt.Sprintf("%d|%s|%s|%s", info.PID, strings.TrimRight(info.BaseURL, "/"), strings.TrimSpace(info.PipePath), strings.TrimSpace(info.Version))
+}
+
+func compiledOfflineOps(readOnly bool) []opDescriptor {
+	reg := operations.NewRegistry(nil, nil)
+	operations.RegisterDefaultOps(reg)
+	descs := reg.List(operations.ExternalCaller(readOnly))
+	out := make([]opDescriptor, 0, len(descs))
+	for _, d := range descs {
+		out = append(out, opDescriptor{
+			ID:                d.ID,
+			Category:          d.Category,
+			Summary:           d.Summary,
+			ReadOnly:          d.ReadOnly,
+			Scope:             string(d.Scope),
+			Params:            d.Params,
+			Replay:            d.Replay,
+			SubmitsGeneration: d.SubmitsGeneration,
+		})
+	}
+	return out
+}
+
+func (cat *mcpCatalog) resolveAlias(name string) (string, bool) {
+	cat.mu.RLock()
+	defer cat.mu.RUnlock()
+	canonical, ok := cat.aliases[name]
+	return canonical, ok
+}
+
+func (cat *mcpCatalog) isSyncedFor(key string) bool {
+	cat.mu.RLock()
+	defer cat.mu.RUnlock()
+	return cat.syncedOnce && cat.syncedKey == key
+}
+
+func (cat *mcpCatalog) toolCount() int {
+	cat.mu.RLock()
+	defer cat.mu.RUnlock()
+	count := len(cat.directToolSig)
+	if cat.allBusiness {
+		count += len(cat.bizToolSig)
+	}
+	if cat.gatewayRegistered {
+		count += 2
+	}
+	return count
+}
+
+func (cat *mcpCatalog) lookupDirectOp(id string) (opDescriptor, bool) {
+	cat.mu.RLock()
+	defer cat.mu.RUnlock()
+	op, ok := cat.directOps[id]
+	return op, ok
+}
+
+func (cat *mcpCatalog) snapshotForGateway(includeBusiness bool) (deferredByID, opByID, opByTool map[string]opDescriptor, bizByID, bizByTool map[string]businessTool) {
+	cat.mu.RLock()
+	defer cat.mu.RUnlock()
+	deferredByID = make(map[string]opDescriptor, len(cat.deferredOps))
+	for k, v := range cat.deferredOps {
+		deferredByID[k] = v
+	}
+	opByID = make(map[string]opDescriptor, len(cat.allOpsByID))
+	for k, v := range cat.allOpsByID {
+		opByID[k] = v
+	}
+	opByTool = make(map[string]opDescriptor, len(cat.allOpsByTool))
+	for k, v := range cat.allOpsByTool {
+		opByTool[k] = v
+	}
+	if includeBusiness {
+		bizByID = make(map[string]businessTool, len(cat.bizByID))
+		for k, v := range cat.bizByID {
+			bizByID[k] = v
+		}
+		bizByTool = make(map[string]businessTool, len(cat.bizByTool))
+		for k, v := range cat.bizByTool {
+			bizByTool[k] = v
+		}
+	} else {
+		bizByID = map[string]businessTool{}
+		bizByTool = map[string]businessTool{}
+	}
+	return deferredByID, opByID, opByTool, bizByID, bizByTool
+}
+
+func (cat *mcpCatalog) applyOfflineCatalog() {
+	cat.applyCatalog(compiledOfflineOps(cat.readOnly), nil, "", false)
+}
+
+// syncLive fetches /ops (and /business/tools unless 404) from the active
+// workspace and reconciles registered MCP tools without polluting MCP activity.
+func (cat *mcpCatalog) syncLive(ctx context.Context, info *runtimeinfo.Info) error {
+	cat.syncMu.Lock()
+	defer cat.syncMu.Unlock()
+
+	key := "fixed"
+	if info != nil {
+		key = runtimeKey(*info)
+		if cat.isSyncedFor(key) {
+			return nil
+		}
+	}
+	ops, err := cat.client.listOpsCtx(ctx, cat.readOnly)
+	if err != nil {
+		return err
+	}
+	business, businessErr := cat.client.businessTools(ctx)
+	if businessErr != nil {
+		var unavailable *cliError
+		if !errors.As(businessErr, &unavailable) || unavailable.code != exitNotFound {
+			return businessErr
+		}
+		business = nil
+	}
+	cat.applyCatalog(ops, business, key, true)
+	return nil
+}
+
+// ensureSynced refreshes the catalog lazily when the local desktop workspace
+// appears, restarts on a new PID/port, or upgrades to a new version.
+func (cat *mcpCatalog) ensureSynced(ctx context.Context) (desktopRunning bool, synced bool) {
+	if cat.fixedBase {
+		return true, true
+	}
+	info, found := runtimeinfo.Discover("")
+	if !found {
+		return false, false
+	}
+	key := runtimeKey(info)
+	if cat.isSyncedFor(key) {
+		return true, true
+	}
+	syncCtx, cancel := context.WithTimeout(ctx, mcpStartupTimeout)
+	defer cancel()
+	if err := cat.syncLive(syncCtx, &info); err != nil {
+		return true, false
+	}
+	return true, true
+}
+
+func opToolSignature(desc string, schema json.RawMessage, ann *mcp.ToolAnnotations) string {
+	annBytes, _ := json.Marshal(ann)
+	return desc + "\x00" + string(schema) + "\x00" + string(annBytes)
+}
+
+func businessToolSignature(desc string, schema map[string]any, readOnly bool) string {
+	schemaBytes, _ := json.Marshal(schema)
+	return desc + "\x00" + string(schemaBytes) + "\x00" + fmt.Sprint(readOnly)
+}
+
+func (cat *mcpCatalog) applyCatalog(ops []opDescriptor, business []businessTool, key string, markSynced bool) {
+	directList := make([]opDescriptor, 0, len(ops))
+	newDirect := map[string]opDescriptor{}
+	newDeferred := map[string]opDescriptor{}
+	newAllByID := map[string]opDescriptor{}
+	newAllByTool := map[string]opDescriptor{}
+	newAliases := map[string]string{}
+
+	for _, op := range ops {
+		if !isDefaultMCPOperation(op.ID) {
+			continue
+		}
+		if cat.readOnly && !op.ReadOnly {
+			continue
+		}
+		toolName := mcpToolName(op.ID)
+		newAllByID[op.ID] = op
+		newAllByTool[toolName] = op
+		if toolName != op.ID {
+			newAliases[op.ID] = toolName
+		}
+		if cat.allOps || operations.IsCoreDirectMCPOp(op.ID) {
+			directList = append(directList, op)
+			newDirect[op.ID] = op
+		} else {
+			newDeferred[op.ID] = op
+		}
+	}
+
+	newBizByID := map[string]businessTool{}
+	newBizByTool := map[string]businessTool{}
+	newBizList := make([]businessTool, 0, len(business))
+	for _, tool := range business {
+		if cat.readOnly && !tool.ReadOnly {
+			continue
+		}
+		toolName := mcpToolName(tool.ID)
+		newBizByID[tool.ID] = tool
+		newBizByTool[toolName] = tool
+		if toolName != tool.ID {
+			newAliases[tool.ID] = toolName
+		}
+		newBizList = append(newBizList, tool)
+	}
+
+	needGateway := false
+	gatewayWithBiz := false
+	if cat.allBusiness && len(newBizList) > 0 {
+		if len(newDeferred) > 0 {
+			needGateway = true
+		}
+	} else if len(newDeferred) > 0 || len(newBizList) > 0 {
+		needGateway = true
+		gatewayWithBiz = true
+	}
+	if needGateway {
+		newAliases[mcpDiscoverLegacyToolName] = mcpDiscoverToolName
+		newAliases[mcpCallLegacyToolName] = mcpCallToolName
+	}
+
+	cat.mu.Lock()
+	oldDirectSig := cat.directToolSig
+	oldBizSig := cat.bizToolSig
+	wasGatewayRegistered := cat.gatewayRegistered
+	wasGatewayWithBiz := cat.gatewayHasBusiness
+
+	cat.directOps = newDirect
+	cat.deferredOps = newDeferred
+	cat.allOpsByID = newAllByID
+	cat.allOpsByTool = newAllByTool
+	cat.bizByID = newBizByID
+	cat.bizByTool = newBizByTool
+	cat.aliases = newAliases
+	if markSynced {
+		cat.syncedKey = key
+		cat.syncedOnce = true
+	}
+	cat.mu.Unlock()
+
+	// Reconcile direct op tools: add only new/changed, remove only dropped.
+	nextDirectSig := make(map[string]string, len(directList))
+	toRemove := make([]string, 0)
+	for _, op := range directList {
+		descriptor := op
+		toolName := mcpToolName(descriptor.ID)
+		desc, schema := mcpOpToolSpec(descriptor)
+		ann := mcpToolAnnotations(descriptor)
+		sig := opToolSignature(desc, schema, ann)
+		nextDirectSig[toolName] = sig
+		if oldSig, exists := oldDirectSig[toolName]; exists && oldSig == sig {
+			continue
+		}
+		cat.registerDirectOpTool(toolName, descriptor, desc, schema, ann)
+	}
+	for oldName := range oldDirectSig {
+		if _, keep := nextDirectSig[oldName]; !keep {
+			toRemove = append(toRemove, oldName)
+		}
+	}
+
+	// Reconcile individual business tools when --all-business-tools is enabled.
+	nextBizSig := map[string]string{}
+	if cat.allBusiness {
+		for _, tool := range newBizList {
+			descriptor := cloneBusinessTool(tool)
+			toolName, schema := prepareBusinessToolSchema(descriptor)
+			sig := businessToolSignature(descriptor.Summary, schema, descriptor.ReadOnly)
+			nextBizSig[toolName] = sig
+			if oldSig, exists := oldBizSig[toolName]; exists && oldSig == sig {
+				continue
+			}
+			cat.registerOneBusinessTool(toolName, descriptor, schema)
+		}
+	}
+	for oldName := range oldBizSig {
+		if _, keep := nextBizSig[oldName]; !keep {
+			toRemove = append(toRemove, oldName)
+		}
+	}
+
+	// Reconcile unified gateway tools.
+	if needGateway && (!wasGatewayRegistered || wasGatewayWithBiz != gatewayWithBiz) {
+		registerUnifiedMCPGatewayDynamic(cat.server, cat, gatewayWithBiz)
+	} else if !needGateway && wasGatewayRegistered {
+		toRemove = append(toRemove, mcpDiscoverToolName, mcpCallToolName)
+	}
+
+	if len(toRemove) > 0 {
+		cat.server.RemoveTools(toRemove...)
+	}
+
+	cat.mu.Lock()
+	cat.directToolSig = nextDirectSig
+	cat.bizToolSig = nextBizSig
+	cat.gatewayRegistered = needGateway
+	cat.gatewayHasBusiness = gatewayWithBiz
+	cat.mu.Unlock()
+}
+
+func (cat *mcpCatalog) registerDirectOpTool(toolName string, initial opDescriptor, desc string, schema json.RawMessage, ann *mcp.ToolAnnotations) {
+	cat.server.AddTool(&mcp.Tool{
+		Name:        toolName,
+		Description: desc,
+		InputSchema: schema,
+		Annotations: ann,
+	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		_, synced := cat.ensureSynced(ctx)
+		descriptor := initial
+		if current, ok := cat.lookupDirectOp(initial.ID); ok {
+			descriptor = current
+		} else if synced {
+			return toolError(&cliError{
+				code:   exitForbidden,
+				reason: "read_only_client",
+				msg:    "当前连接无权执行该操作或该操作已不可用",
+			}), nil
+		}
+		args := map[string]any{}
+		if req.Params != nil && req.Params.Arguments != nil {
+			raw, err := json.Marshal(req.Params.Arguments)
+			if err != nil {
+				return toolError(&cliError{code: exitBadRequest, reason: "invalid_arguments", msg: err.Error()}), nil
+			}
+			if err := json.Unmarshal(raw, &args); err != nil {
+				return toolError(&cliError{code: exitBadRequest, reason: "invalid_arguments", msg: err.Error()}), nil
+			}
+		}
+		requestID := ""
+		if !descriptor.ReadOnly {
+			// 写操作必须由调用方给出稳定幂等键：模型重试同一操作要复用同一个值。
+			value, _ := args["operationId"].(string)
+			requestID = strings.TrimSpace(value)
+			if requestID == "" {
+				return toolError(&cliError{code: exitBadRequest, reason: "missing_operation_id",
+					msg: "写操作必须在参数里提供 operationId，并在重试时复用同一个值"}), nil
+			}
+		}
+		delete(args, "operationId")
+		delete(args, "opId")
+		return cat.rt.callOp(ctx, req, descriptor, requestID, args)
+	})
+}
+
+func (cat *mcpCatalog) registerOneBusinessTool(toolName string, descriptor businessTool, schema map[string]any) {
+	cat.server.AddTool(&mcp.Tool{
+		Name:        toolName,
+		Description: descriptor.Summary,
+		InputSchema: schema,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: descriptor.ReadOnly},
+	}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		cat.ensureSynced(ctx)
+		if request == nil || request.Params == nil {
+			return toolError(fmt.Errorf("missing tool arguments")), nil
+		}
+		var args businessArgs
+		raw, err := json.Marshal(request.Params.Arguments)
+		if err == nil {
+			err = json.Unmarshal(raw, &args)
+		}
+		if err != nil {
+			return toolError(err), nil
+		}
+		if err := requireBusinessOperationID(descriptor, args); err != nil {
+			return toolError(err), nil
+		}
+		data, err := cat.client.callBusiness(ctx, descriptor, args)
+		if err != nil {
+			return toolError(err), nil
+		}
+		return &mcp.CallToolResult{Content: businessToolContent(data, cat.rt.stager)}, nil
+	})
+}
+
+func cloneBusinessTool(tool businessTool) businessTool {
+	if tool.Params == nil {
+		return tool
+	}
+	encoded, err := json.Marshal(tool.Params)
+	if err != nil {
+		return tool
+	}
+	var copied map[string]any
+	if err := json.Unmarshal(encoded, &copied); err != nil {
+		return tool
+	}
+	tool.Params = copied
+	return tool
+}
+
+func prepareBusinessToolSchema(descriptor businessTool) (string, map[string]any) {
+	params := descriptor.Params
+	if params == nil {
+		params = map[string]any{"type": "object", "properties": map[string]any{}}
+	}
+	properties, ok := params["properties"].(map[string]any)
+	if !ok || properties == nil {
+		properties = map[string]any{}
+		params["properties"] = properties
+	}
+	_, acceptsFile := properties["file"]
+	if acceptsFile || descriptor.Method == "PUT" && strings.HasPrefix(descriptor.Path, "/resources/uploads/") && strings.Contains(descriptor.Path, "/chunks/") {
+		properties["filePath"] = map[string]any{"type": "string", "description": "Local file read by this external CLI, subject to the external agent's filesystem approval"}
+	}
+	properties["operationId"] = map[string]any{"type": "string", "description": "Stable idempotency key where supported by the business handler"}
+	return mcpToolName(descriptor.ID), params
+}
+
+func runMCP(c *client, args []string) error {
+	if len(args) == 0 || args[0] != "serve" {
+		return &cliError{code: exitUsage, reason: "missing_subcommand", msg: "mcp 需要 serve"}
+	}
+	fs := flag.NewFlagSet("mcp serve", flag.ContinueOnError)
+	readOnly := fs.Bool("read-only", false, "只暴露只读工具")
+	allOps := fs.Bool("all-ops", os.Getenv("BEEFTV_MCP_ALL_OPS") == "1", "把全部工作区操作平铺为独立工具（默认只直接暴露高频核心工具，其余经 beeftv_discover / beeftv_call 按 7 个能力标签发现与调用）")
+	allBusiness := fs.Bool("all-business-tools", os.Getenv("BEEFTV_MCP_ALL_BUSINESS_TOOLS") == "1", "把每个底层业务接口注册成单独的工具（默认经 beeftv_discover / beeftv_call 发现与调用）")
+	if err := fs.Parse(args[1:]); err != nil {
+		return flagError(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	server := mcp.NewServer(&mcp.Implementation{Name: "beeftv", Version: "1.0.0"}, &mcp.ServerOptions{Instructions: mcpServerInstructions(*readOnly)})
+	rt := newMCPRuntime(c)
+	defer rt.Close()
+
+	cat := newMCPCatalog(c, server, rt, *readOnly, *allOps, *allBusiness)
+	server.AddReceivingMiddleware(mcpToolAliasMiddleware(cat.resolveAlias))
+
+	if c.fixedBaseURL {
+		startupCtx, cancel := context.WithTimeout(ctx, mcpStartupTimeout)
+		err := cat.syncLive(startupCtx, nil)
+		timedOut := errors.Is(startupCtx.Err(), context.DeadlineExceeded)
+		cancel()
+		if timedOut {
+			return &cliError{code: exitTransportFailure, reason: "mcp_startup_timeout", msg: "连接 BeefTV 工作区超过 5 秒，请确认 BeefTV 已启动且工作区可以访问"}
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=%s（BEEFTV_BASE_URL），client=%s\n", cat.toolCount(), c.currentBaseURL(), orNone(c.clientID))
+	} else if info, found := runtimeinfo.Discover(""); found {
+		startupCtx, cancel := context.WithTimeout(ctx, mcpStartupTimeout)
+		err := cat.syncLive(startupCtx, &info)
+		timedOut := errors.Is(startupCtx.Err(), context.DeadlineExceeded)
+		cancel()
+		if err != nil {
+			cat.applyOfflineCatalog()
+			if timedOut {
+				fmt.Fprintf(os.Stderr, "beeftv mcp serve: 连接运行中的 BeefTV 超时，先以离线目录启动（%d 个工具），client=%s\n", cat.toolCount(), orNone(c.clientID))
+			} else {
+				fmt.Fprintf(os.Stderr, "beeftv mcp serve: 暂时无法同步运行中的 BeefTV（%v），先以离线目录启动（%d 个工具），client=%s\n", err, cat.toolCount(), orNone(c.clientID))
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=%s（运行中的桌面工作区），client=%s\n", cat.toolCount(), strings.TrimRight(info.BaseURL, "/"), orNone(c.clientID))
+		}
+	} else {
+		cat.applyOfflineCatalog()
+		fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=待连接（未发现运行中的桌面工作区，打开 BeefTV 后自动连接），client=%s\n", cat.toolCount(), orNone(c.clientID))
+	}
+
+	c.servingMCP = true
+	return server.Run(ctx, &mcp.StdioTransport{})
+}
+
+func isDefaultMCPOperation(id string) bool {
+	return !strings.HasPrefix(id, "conversation.") && !strings.HasPrefix(id, "skill.publish.") && id != "skill.script.run" && id != "canvas.document.patch"
+}
+
+func orNone(value string) string {
+	if value == "" {
+		return "(未登记的本机调用)"
+	}
+	return value
+}
+
+// toolError 把失败以结构化 JSON 返回，模型可以按 code/reason 决定是否重试或澄清。
+func toolError(err error) *mcp.CallToolResult {
+	payload := map[string]any{"reason": "operation_failed", "message": err.Error()}
+	if cliErr, ok := err.(*cliError); ok {
+		payload = cliErr.machineError()
+	}
+	encoded, marshalErr := json.Marshal(payload)
+	if marshalErr != nil {
+		encoded = []byte(`{"reason":"operation_failed"}`)
+	}
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(encoded)}}}
+}

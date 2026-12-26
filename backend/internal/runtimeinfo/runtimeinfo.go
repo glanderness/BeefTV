@@ -122,8 +122,24 @@ func Load(dataDir string) (Info, error) {
 	return info, nil
 }
 
+// ResolveMigratedDataDir follows storage-location.json only when explicitDir
+// matches the default profile root or the recorded previousDir of a migration.
+// Unrelated custom workspaces always return ("", false).
+func ResolveMigratedDataDir(explicitDir string) (string, bool) {
+	if strings.TrimSpace(explicitDir) == "" {
+		return "", false
+	}
+	root, err := desktopstorage.DefaultRoot()
+	if err != nil {
+		return "", false
+	}
+	return desktopstorage.ResolveMigrated(root, explicitDir)
+}
+
 // Discover 找出正在运行的本机工作区地址。
 // dataDir 为空时按 DefaultDataDir 定位。进程已退出（过期文件）返回 false。
+// 当传入或配置的 BEEFTV_DATA_DIR 恰好是迁移前的旧目录（默认根或 previousDir）时，
+// 会跟随 storage-location.json 指向的当前工作区查找运行实例。
 func Discover(dataDir string) (Info, bool) {
 	if strings.TrimSpace(dataDir) == "" {
 		resolved, err := DefaultDataDir()
@@ -132,14 +148,15 @@ func Discover(dataDir string) (Info, bool) {
 		}
 		dataDir = resolved
 	}
-	info, err := Load(dataDir)
-	if err != nil || strings.TrimSpace(info.BaseURL) == "" {
-		return Info{}, false
+	if info, err := Load(dataDir); err == nil && strings.TrimSpace(info.BaseURL) != "" && processMatchesRuntime(info) {
+		return info, true
 	}
-	if !processMatchesStart(info.PID, info.StartedAt) {
-		return Info{}, false
+	if migrated, ok := ResolveMigratedDataDir(dataDir); ok {
+		if info, err := Load(migrated); err == nil && strings.TrimSpace(info.BaseURL) != "" && processMatchesRuntime(info) {
+			return info, true
+		}
 	}
-	return info, true
+	return Info{}, false
 }
 
 // DefaultDataDir 与桌面应用的 defaultDataDir（backend/cmd/desktop/main.go）保持同一套规则：

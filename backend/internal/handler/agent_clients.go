@@ -170,32 +170,8 @@ func clientView(item agentops.ClientRegistration) gin.H {
 	return view
 }
 
-// bundledCLIPath 给出随包 CLI 的绝对路径。
-//
-// 安装版里 CLI 在主程序旁边的 cli 目录里：macOS 是
-// BeefTV.app/Contents/MacOS/cli/beeftv，Windows 是 BeefTV.exe 旁边的 cli\beeftv.exe。
-// 它不能直接放在主程序同一层：macOS 与 Windows 的文件名都不分大小写，beeftv 会和
-// BeefTV / BeefTV.exe 变成同一个文件，把主程序覆盖掉。
-//
-// 缺失时不回退 PATH：Windows 会把 beeftv.exe 解析成桌面主程序 BeefTV.exe。
 func bundledCLIPath() (string, bool) {
-	name := "beeftv"
-	if runtime.GOOS == "windows" {
-		name = "beeftv.exe"
-	}
-	executable, err := os.Executable()
-	if err != nil {
-		return "", false
-	}
-	if resolved, err := filepath.EvalSymlinks(executable); err == nil {
-		executable = resolved
-	}
-	candidate := filepath.Join(filepath.Dir(executable), "cli", name)
-	info, err := os.Stat(candidate)
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
-		return candidate, false
-	}
-	return candidate, true
+	return agentconnect.BundledCLIPath()
 }
 
 // cliInstallCommand 把随包 CLI 接到用户的 PATH 上，方便在终端直接敲 beeftv。

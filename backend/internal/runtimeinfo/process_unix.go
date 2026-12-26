@@ -25,3 +25,7 @@ func ProcessAlive(pid int) bool {
 func processMatchesStart(pid int, _ time.Time) bool {
 	return ProcessAlive(pid)
 }
+
+func processMatchesRuntime(info Info) bool {
+	return processMatchesStart(info.PID, info.StartedAt)
+}

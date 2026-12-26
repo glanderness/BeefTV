@@ -16,6 +16,7 @@ const (
 	mcpDiscoverLegacyToolName = "beeftv.discover"
 	mcpCallToolName           = "beeftv_call"
 	mcpCallLegacyToolName     = "beeftv.call"
+	mcpOfflineDiscoverNote    = "当前未检测到运行中的 BeefTV 桌面端，以上为内置操作目录；打开 BeefTV 后将自动连接并加载底层业务接口"
 )
 
 // mcpToolName 把内部操作 ID（如 canvas.get）转成所有 MCP 客户端与模型接口都接受的
@@ -27,12 +28,12 @@ func mcpToolName(id string) string {
 // mcpToolAliasMiddleware 让 tools/call 兼容历史上按点号发起的工具调用
 // （例如 canvas.get -> canvas_get、beeftv.discover -> beeftv_discover），
 // 只在 tools/list 暴露下划线工具名，不增加重复工具定义占用上下文。
-func mcpToolAliasMiddleware(aliases map[string]string) mcp.Middleware {
+func mcpToolAliasMiddleware(resolve func(name string) (string, bool)) mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			if method == "tools/call" && req != nil {
+			if method == "tools/call" && req != nil && resolve != nil {
 				if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && params != nil {
-					if canonical, found := aliases[params.Name]; found {
+					if canonical, found := resolve(params.Name); found {
 						params.Name = canonical
 					}
 				}
@@ -42,51 +43,13 @@ func mcpToolAliasMiddleware(aliases map[string]string) mcp.Middleware {
 	}
 }
 
-// registerUnifiedMCPGateway 把未直接常驻展开的工作区操作与全部底层业务接口收敛到
-// beeftv_discover（按 7 个能力标签发现）与 beeftv_call（统一执行）两个工具中，
-// 让外部 MCP 客户端常驻工具总数保持在 ~19 个、不破坏 Prompt Cache，同时覆盖 100% 功能。
-func registerUnifiedMCPGateway(
-	server *mcp.Server,
-	rt *mcpRuntime,
-	deferredOps []opDescriptor,
-	allCallableOps []opDescriptor,
-	business []businessTool,
-	readOnly bool,
-	aliases map[string]string,
-) int {
-	c := rt.client
-	opByID := map[string]opDescriptor{}
-	opByToolName := map[string]opDescriptor{}
-	for _, op := range allCallableOps {
-		if readOnly && !op.ReadOnly {
-			continue
-		}
-		opByID[op.ID] = op
-		opByToolName[mcpToolName(op.ID)] = op
-	}
-	deferredByID := map[string]opDescriptor{}
-	for _, op := range deferredOps {
-		if readOnly && !op.ReadOnly {
-			continue
-		}
-		deferredByID[op.ID] = op
-	}
-	bizByID := map[string]businessTool{}
-	bizByToolName := map[string]businessTool{}
-	for _, tool := range business {
-		if readOnly && !tool.ReadOnly {
-			continue
-		}
-		bizByID[tool.ID] = tool
-		bizByToolName[mcpToolName(tool.ID)] = tool
-	}
-	if len(deferredByID) == 0 && len(bizByID) == 0 {
-		return 0
-	}
-	if aliases != nil {
-		aliases[mcpDiscoverLegacyToolName] = mcpDiscoverToolName
-		aliases[mcpCallLegacyToolName] = mcpCallToolName
-	}
+// registerUnifiedMCPGatewayDynamic registers beeftv_discover and beeftv_call
+// reading from cat dynamically so offline startup, lazy connect, desktop
+// restarts, and read-only downgrades all stay accurate without restarting MCP.
+func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, includeBusiness bool) {
+	readOnly := cat.readOnly
+	c := cat.client
+	rt := cat.rt
 
 	discoverSchema := map[string]any{
 		"type": "object",
@@ -114,6 +77,10 @@ func registerUnifiedMCPGateway(
 		InputSchema: discoverSchema,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		desktopRunning, _ := cat.ensureSynced(ctx)
+		offline := !cat.fixedBase && !desktopRunning
+		deferredByID, _, _, bizByID, _ := cat.snapshotForGateway(includeBusiness && !offline)
+
 		var filter struct {
 			Category string `json:"category"`
 			Query    string `json:"query"`
@@ -124,12 +91,16 @@ func registerUnifiedMCPGateway(
 				_ = json.Unmarshal(raw, &filter)
 			}
 		}
-		cat := strings.ToLower(strings.TrimSpace(filter.Category))
+		catName := strings.ToLower(strings.TrimSpace(filter.Category))
 		q := strings.ToLower(strings.TrimSpace(filter.Query))
 
 		// 无筛选参数时返回极精简的 7 个能力命名空间目录，避免一次倒出上百个接口定义撑爆上下文。
-		if cat == "" && q == "" && filter.ReadOnly == nil {
+		if catName == "" && q == "" && filter.ReadOnly == nil {
 			payload := buildDiscoverSummary(deferredByID, bizByID)
+			if offline {
+				payload["desktopRunning"] = false
+				payload["note"] = mcpOfflineDiscoverNote
+			}
 			encoded, err := json.Marshal(payload)
 			if err != nil {
 				return toolError(err), nil
@@ -151,7 +122,7 @@ func registerUnifiedMCPGateway(
 		for _, id := range opIDs {
 			op := deferredByID[id]
 			opCat := normalizedOpCategory(op)
-			if cat != "" && opCat != cat {
+			if catName != "" && opCat != catName {
 				continue
 			}
 			if filter.ReadOnly != nil && op.ReadOnly != *filter.ReadOnly {
@@ -183,7 +154,7 @@ func registerUnifiedMCPGateway(
 		for _, id := range bizIDs {
 			tool := bizByID[id]
 			toolCat := normalizedBusinessCategory(tool)
-			if cat != "" && toolCat != cat {
+			if catName != "" && toolCat != catName {
 				continue
 			}
 			if filter.ReadOnly != nil && tool.ReadOnly != *filter.ReadOnly {
@@ -204,13 +175,18 @@ func registerUnifiedMCPGateway(
 				"params":            tool.Params,
 			})
 		}
-		encoded, err := json.Marshal(map[string]any{
+		response := map[string]any{
 			"mode":     "details",
-			"category": cat,
+			"category": catName,
 			"query":    q,
 			"count":    len(results),
 			"tools":    results,
-		})
+		}
+		if offline {
+			response["desktopRunning"] = false
+			response["note"] = mcpOfflineDiscoverNote
+		}
+		encoded, err := json.Marshal(response)
 		if err != nil {
 			return toolError(err), nil
 		}
@@ -254,6 +230,16 @@ func registerUnifiedMCPGateway(
 		if request == nil || request.Params == nil {
 			return toolError(fmt.Errorf("missing tool arguments")), nil
 		}
+		desktopRunning, _ := cat.ensureSynced(ctx)
+		if !cat.fixedBase && !desktopRunning {
+			return toolError(&cliError{
+				code:   exitTransportFailure,
+				reason: "runtime_not_found",
+				msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV；若使用自定义目录，请检查 BEEFTV_DATA_DIR；独立服务请显式设置 BEEFTV_BASE_URL",
+			}), nil
+		}
+		_, opByID, opByToolName, bizByID, bizByToolName := cat.snapshotForGateway(includeBusiness)
+
 		raw, err := json.Marshal(request.Params.Arguments)
 		if err != nil {
 			return toolError(err), nil
@@ -315,7 +301,6 @@ func registerUnifiedMCPGateway(
 			msg:    "没有这个工具或当前连接权限不允许，请先用 beeftv_discover 查找：" + toolID,
 		}), nil
 	})
-	return 2
 }
 
 func buildDiscoverSummary(deferredByID map[string]opDescriptor, bizByID map[string]businessTool) map[string]any {

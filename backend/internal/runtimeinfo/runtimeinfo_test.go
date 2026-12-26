@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"infinite-canvas/backend/internal/desktopstorage"
 )
 
 func TestMain(m *testing.M) {
@@ -188,6 +190,40 @@ func TestProcessAlive(t *testing.T) {
 	}
 	if ProcessAlive(deadPID(t)) {
 		t.Fatal("已退出的进程不该判定为存活")
+	}
+}
+
+func TestDiscoverFollowsMigratedDefaultWorkspaceOnly(t *testing.T) {
+	configHome := t.TempDir()
+	t.Setenv("HOME", configHome)
+	t.Setenv("USERPROFILE", configHome)
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("APPDATA", configHome)
+
+	root, err := desktopstorage.DefaultRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrated := filepath.Join(t.TempDir(), "moved-ws")
+	if err := os.MkdirAll(migrated, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := desktopstorage.Save(root, migrated, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(migrated, "http://127.0.0.1:53222/api", "", "migrated-v1"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BEEFTV_DATA_DIR", root)
+	info, found := Discover("")
+	if !found || info.Version != "migrated-v1" {
+		t.Fatalf("expected Discover to follow migrated root, got %+v found=%v", info, found)
+	}
+
+	unrelated := t.TempDir()
+	t.Setenv("BEEFTV_DATA_DIR", unrelated)
+	if _, found := Discover(""); found {
+		t.Fatal("unrelated BEEFTV_DATA_DIR must never redirect to migrated workspace")
 	}
 }
 

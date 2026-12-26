@@ -13,22 +13,34 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"infinite-canvas/backend/internal/buildinfo"
 	"infinite-canvas/backend/internal/localipc"
-	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/runtimeinfo"
 )
 
 const mcpStartupTimeout = 5 * time.Second
+
+type skipMCPActivityKey struct{}
+
+func withSkipMCPActivity(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, skipMCPActivityKey{}, true)
+}
+
+func shouldSkipMCPActivity(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	skip, _ := ctx.Value(skipMCPActivityKey{}).(bool)
+	return skip
+}
 
 // resolveBaseURL 决定连哪个工作区，并说明来源（诊断输出用，不含任何凭据）。
 //
@@ -122,9 +134,21 @@ func validateBaseURL(base string) error {
 // resolveClientToken keeps one-click tokens out of process arguments. A token
 // file takes precedence over BEEFTV_CLIENT_TOKEN; when the file is missing or
 // empty the client is unauthenticated instead of falling back to the env var.
+// If the workspace was migrated via storage-location.json, a token file strictly
+// inside the old BEEFTV_DATA_DIR is read from the matching relative path under
+// the migrated workspace directory.
 func resolveClientToken() string {
 	if path := strings.TrimSpace(os.Getenv("BEEFTV_CLIENT_TOKEN_FILE")); path != "" {
 		raw, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			if oldDir := strings.TrimSpace(os.Getenv("BEEFTV_DATA_DIR")); oldDir != "" {
+				if newDir, ok := runtimeinfo.ResolveMigratedDataDir(oldDir); ok {
+					if rel, relErr := filepath.Rel(filepath.Clean(oldDir), filepath.Clean(path)); relErr == nil && filepath.IsLocal(rel) {
+						raw, err = os.ReadFile(filepath.Join(newDir, rel))
+					}
+				}
+			}
+		}
 		if err != nil {
 			return ""
 		}
@@ -180,6 +204,15 @@ func (c *client) currentEndpoint() (baseURL, pipePath string) {
 	return "", ""
 }
 
+func (c *client) currentToken() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.token == "" && strings.TrimSpace(os.Getenv("BEEFTV_CLIENT_TOKEN_FILE")) != "" {
+		c.token = resolveClientToken()
+	}
+	return c.token
+}
+
 // Re-read the runtime before dispatch, including business uploads. A failed
 // write is never replayed: it may already have reached the previous process.
 func (c *client) currentBaseURL() string {
@@ -215,12 +248,12 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 		return nil, &cliError{code: exitUsage, reason: "bad_request", msg: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.servingMCP {
+	if c.servingMCP && !shouldSkipMCPActivity(ctx) {
 		req.Header.Set("X-BeefTV-MCP", "1")
 	}
 	if c.clientID != "" {
 		req.Header.Set("X-Beeftv-Client", c.clientID)
-		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("Authorization", "Bearer "+c.currentToken())
 	}
 	if c.ownerToken != "" {
 		req.Header.Set("X-Beeftv-Owner", c.ownerToken)
@@ -301,7 +334,7 @@ func (c *client) listOps(readOnly bool) ([]opDescriptor, error) {
 }
 
 func (c *client) listOpsCtx(ctx context.Context, readOnly bool) ([]opDescriptor, error) {
-	raw, err := c.do(ctx, http.MethodGet, "/ops", nil)
+	raw, err := c.do(withSkipMCPActivity(ctx), http.MethodGet, "/ops", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -515,8 +548,9 @@ func usage() {
   beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]
 
 连接哪个工作区：不设 BEEFTV_BASE_URL 时自动连正在运行的 BeefTV 桌面应用，端口是动态的。
-BEEFTV_DATA_DIR 可以指向非默认数据目录。Windows 从用户目录下 .beeftv/runtime 读取对应
-工作区的运行信息，其他平台读取数据目录里的 runtime.json。升级后请重新打开 BeefTV。
+beeftv mcp serve 在桌面端尚未打开时也会先完成 MCP 握手并暴露内置工具目录，打开或重启 BeefTV 后下一次调用自动连接并刷新目录。
+BEEFTV_DATA_DIR 可以指向非默认数据目录；若恰好指向迁移前的旧目录，会按 storage-location.json 自动跟随到当前目录。
+Windows 从用户目录下 .beeftv/runtime 读取对应工作区的运行信息，其他平台读取数据目录里的 runtime.json。
 
 凭据：在侧栏「BeefTV MCP」页新建连接，把它给出的 BEEFTV_CLIENT_ID 与 BEEFTV_CLIENT_TOKEN
 填进环境变量即可，不需要桌面令牌。一键接入改用 BEEFTV_CLIENT_TOKEN_FILE 指向 BeefTV 数据目录里的
@@ -988,138 +1022,6 @@ func runUndoExternalWrite(c *client, args []string) error {
 		return err
 	}
 	return printResult(raw, jsonOut)
-}
-
-func runMCP(c *client, args []string) error {
-	if len(args) == 0 || args[0] != "serve" {
-		return &cliError{code: exitUsage, reason: "missing_subcommand", msg: "mcp 需要 serve"}
-	}
-	fs := flag.NewFlagSet("mcp serve", flag.ContinueOnError)
-	readOnly := fs.Bool("read-only", false, "只暴露只读工具")
-	allOps := fs.Bool("all-ops", os.Getenv("BEEFTV_MCP_ALL_OPS") == "1", "把全部工作区操作平铺为独立工具（默认只直接暴露高频核心工具，其余经 beeftv_discover / beeftv_call 按 7 个能力标签发现与调用）")
-	allBusiness := fs.Bool("all-business-tools", os.Getenv("BEEFTV_MCP_ALL_BUSINESS_TOOLS") == "1", "把每个底层业务接口注册成单独的工具（默认经 beeftv_discover / beeftv_call 发现与调用）")
-	if err := fs.Parse(args[1:]); err != nil {
-		return flagError(err)
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	startupCtx, cancel := context.WithTimeout(ctx, mcpStartupTimeout)
-	ops, err := c.listOpsCtx(startupCtx, *readOnly)
-	timedOut := errors.Is(startupCtx.Err(), context.DeadlineExceeded)
-	cancel()
-	if timedOut {
-		return &cliError{code: exitTransportFailure, reason: "mcp_startup_timeout", msg: "连接 BeefTV 工作区超过 5 秒，请确认 BeefTV 已启动且工作区可以访问"}
-	}
-	if err != nil {
-		return err
-	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "beeftv", Version: "1.0.0"}, &mcp.ServerOptions{Instructions: mcpServerInstructions(*readOnly)})
-	rt := newMCPRuntime(c)
-	defer rt.Close()
-	aliases := map[string]string{}
-	filteredOps := make([]opDescriptor, 0, len(ops))
-	for _, op := range ops {
-		if isDefaultMCPOperation(op.ID) {
-			filteredOps = append(filteredOps, op)
-		}
-	}
-	directOps := make([]opDescriptor, 0, len(filteredOps))
-	deferredOps := make([]opDescriptor, 0, len(filteredOps))
-	for _, op := range filteredOps {
-		if *allOps || operations.IsCoreDirectMCPOp(op.ID) {
-			directOps = append(directOps, op)
-		} else {
-			deferredOps = append(deferredOps, op)
-		}
-	}
-	registeredTools := len(directOps)
-	business, businessErr := c.businessTools(ctx)
-	if businessErr != nil {
-		var unavailable *cliError
-		if !errors.As(businessErr, &unavailable) || unavailable.code != exitNotFound {
-			return businessErr
-		}
-		business = nil
-	}
-	if *allBusiness && len(business) > 0 {
-		registerBusinessMCP(server, c, business, *readOnly, aliases, rt.stager)
-		for _, tool := range business {
-			if !*readOnly || tool.ReadOnly {
-				registeredTools++
-			}
-		}
-		if len(deferredOps) > 0 {
-			registeredTools += registerUnifiedMCPGateway(server, rt, deferredOps, filteredOps, nil, *readOnly, aliases)
-		}
-	} else {
-		registeredTools += registerUnifiedMCPGateway(server, rt, deferredOps, filteredOps, business, *readOnly, aliases)
-	}
-	for _, op := range directOps {
-		descriptor := op
-		toolName := mcpToolName(descriptor.ID)
-		if toolName != descriptor.ID {
-			aliases[descriptor.ID] = toolName
-		}
-		desc, schema := mcpOpToolSpec(descriptor)
-		server.AddTool(&mcp.Tool{Name: toolName, Description: desc, InputSchema: schema,
-			Annotations: mcpToolAnnotations(descriptor)},
-			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				args := map[string]any{}
-				if req.Params != nil && req.Params.Arguments != nil {
-					raw, err := json.Marshal(req.Params.Arguments)
-					if err != nil {
-						return toolError(&cliError{code: exitBadRequest, reason: "invalid_arguments", msg: err.Error()}), nil
-					}
-					if err := json.Unmarshal(raw, &args); err != nil {
-						return toolError(&cliError{code: exitBadRequest, reason: "invalid_arguments", msg: err.Error()}), nil
-					}
-				}
-				requestID := ""
-				if !descriptor.ReadOnly {
-					// 写操作必须由调用方给出稳定幂等键：模型重试同一操作要复用同一个值。
-					value, _ := args["operationId"].(string)
-					requestID = strings.TrimSpace(value)
-					if requestID == "" {
-						return toolError(&cliError{code: exitBadRequest, reason: "missing_operation_id",
-							msg: "写操作必须在参数里提供 operationId，并在重试时复用同一个值"}), nil
-					}
-				}
-				delete(args, "operationId")
-				delete(args, "opId")
-				return rt.callOp(ctx, req, descriptor, requestID, args)
-			})
-	}
-	if len(aliases) > 0 {
-		server.AddReceivingMiddleware(mcpToolAliasMiddleware(aliases))
-	}
-	_, baseSource := resolveBaseURL()
-	fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=%s（%s），client=%s\n", registeredTools, c.currentBaseURL(), baseSource, orNone(c.clientID))
-	c.servingMCP = true
-	return server.Run(ctx, &mcp.StdioTransport{})
-}
-
-func isDefaultMCPOperation(id string) bool {
-	return !strings.HasPrefix(id, "conversation.") && !strings.HasPrefix(id, "skill.publish.") && id != "skill.script.run" && id != "canvas.document.patch"
-}
-
-func orNone(value string) string {
-	if value == "" {
-		return "(未登记的本机调用)"
-	}
-	return value
-}
-
-// toolError 把失败以结构化 JSON 返回，模型可以按 code/reason 决定是否重试或澄清。
-func toolError(err error) *mcp.CallToolResult {
-	payload := map[string]any{"reason": "operation_failed", "message": err.Error()}
-	if cliErr, ok := err.(*cliError); ok {
-		payload = cliErr.machineError()
-	}
-	encoded, marshalErr := json.Marshal(payload)
-	if marshalErr != nil {
-		encoded = []byte(`{"reason":"operation_failed"}`)
-	}
-	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(encoded)}}}
 }
 
 func printResult(raw json.RawMessage, jsonOut bool) error {
