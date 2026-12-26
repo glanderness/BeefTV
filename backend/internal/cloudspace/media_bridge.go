@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -119,6 +120,54 @@ func (s *Service) registerImportedBlob(
 	}
 	res := row.ToModelResource(userID)
 	return &res, nil
+}
+
+func isValidUploadedObjectKey(raw string) (string, bool) {
+	key := strings.TrimSpace(raw)
+	if key == "" || len(key) > 255 || strings.HasPrefix(key, "/") || strings.Contains(key, "\\") {
+		return "", false
+	}
+	for i := 0; i < len(key); i++ {
+		if key[i] < 0x20 || key[i] == 0x7f {
+			return "", false
+		}
+	}
+	cleaned := path.Clean(key)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.Contains(cleaned, "/../") || cleaned != key {
+		return "", false
+	}
+	return cleaned, true
+}
+
+// RegisterUploadedBlob registers an object already persisted to the caller's
+// COS Cloud-Space (e.g., by the remote skill-script sandbox) into
+// web_cloud_resources with zero bytes transferred through this server.
+func (s *Service) RegisterUploadedBlob(
+	ctx context.Context,
+	userID, teamID, shaHex, objectKey, mimeType string,
+	sizeBytes, maxBytes int64,
+	identity string,
+) (*model.Resource, error) {
+	if s == nil {
+		return nil, localasset.ResourceMissing()
+	}
+	cleanKey, ok := isValidUploadedObjectKey(objectKey)
+	if !ok {
+		return nil, kernel.BadAuthRequest("云端对象路径无效")
+	}
+	if maxBytes <= 0 {
+		maxBytes = 10 << 20
+	}
+	cred, spaceKey, err := s.resolveCred(ctx, userID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return s.registerImportedBlob(userID, cred, spaceKey, "", identity, cloudsync.ImportBlobResponse{
+		SHA256:    strings.ToLower(strings.TrimSpace(shaHex)),
+		ObjectKey: cleanKey,
+		SizeBytes: sizeBytes,
+		MimeType:  strings.TrimSpace(mimeType),
+	}, maxBytes, 0, 0, 0)
 }
 
 // AdoptMPSOutputBlob promotes an owned MPS output object into COS

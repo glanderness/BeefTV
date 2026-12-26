@@ -230,6 +230,20 @@ func TestWebCSRFAndDisabledOpsMatrix(t *testing.T) {
 	if operations.IsOpDisabledInWebMode("canvas.read") {
 		t.Fatal("canvas.read must remain enabled in web mode")
 	}
+
+	// Verify sandbox flag unlocks ONLY skill.script.run and its confirmation route.
+	prevSB := operations.IsWebSkillScriptSandboxEnabled()
+	operations.SetWebSkillScriptSandboxEnabled(true)
+	t.Cleanup(func() { operations.SetWebSkillScriptSandboxEnabled(prevSB) })
+	if operations.IsOpDisabledInWebMode("skill.script.run") {
+		t.Fatal("skill.script.run must be enabled when sandbox flag is true")
+	}
+	if _, blocked := WebDisabledRouteReason(http.MethodPost, "/api/assistant/turns/t1/script-proposals/p1/run"); blocked {
+		t.Fatal("script proposal confirm route must be enabled when sandbox flag is true")
+	}
+	if !operations.IsOpDisabledInWebMode("skill.github.install") {
+		t.Fatal("skill.github.install must remain disabled even when sandbox flag is true")
+	}
 }
 
 func TestBuildWebAssistantTurnEnvelopeStripsSpoofedAuth(t *testing.T) {

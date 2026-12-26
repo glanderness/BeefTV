@@ -124,7 +124,20 @@ func (s *Service) EnsureSkillPackages() error {
 			return fmt.Errorf("迁移技能 %s 文件包失败: %w", skill.ID, err)
 		}
 		if skill.CurrentVersionID != "" && skill.ContentHash == archive.ContentHash {
-			continue
+			version, vErr := s.repo.SkillVersion(skill.CurrentVersionID)
+			if vErr == nil && version != nil && strings.TrimSpace(version.PackageKey) != "" {
+				archivePath := filepath.Join(s.dataDir, "skill-packages", filepath.FromSlash(version.PackageKey))
+				if _, statErr := os.Stat(archivePath); statErr == nil {
+					continue
+				} else if errors.Is(statErr, os.ErrNotExist) {
+					if err := rewriteSkillArchiveAtPath(archivePath, archive.Files); err != nil {
+						return fmt.Errorf("重建技能 %s 文件包失败: %w", skill.ID, err)
+					}
+					continue
+				} else {
+					return fmt.Errorf("检查技能 %s 文件包失败: %w", skill.ID, statErr)
+				}
+			}
 		}
 		sourceType := "builtin"
 		if skill.Source == skillSourceUser {
@@ -500,31 +513,7 @@ func (s *Service) persistSkillArchive(skillID string, versionID string, archive 
 	}
 	packageKey := path.Join(skillID, versionID+".zip")
 	absolute := filepath.Join(s.dataDir, "skill-packages", filepath.FromSlash(packageKey))
-	if err := os.MkdirAll(filepath.Dir(absolute), 0o750); err != nil {
-		return "", nil, nil, err
-	}
-	data, err := encodeSkillArchive(archive.Files)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(absolute), ".skill-*.zip")
-	if err != nil {
-		return "", nil, nil, err
-	}
-	temporaryPath := temporary.Name()
-	defer os.Remove(temporaryPath)
-	if err := temporary.Chmod(0o600); err != nil {
-		temporary.Close()
-		return "", nil, nil, err
-	}
-	if _, err := temporary.Write(data); err != nil {
-		temporary.Close()
-		return "", nil, nil, err
-	}
-	if err := temporary.Close(); err != nil {
-		return "", nil, nil, err
-	}
-	if err := os.Rename(temporaryPath, absolute); err != nil {
+	if err := rewriteSkillArchiveAtPath(absolute, archive.Files); err != nil {
 		return "", nil, nil, err
 	}
 	version := &model.SkillVersion{ID: versionID, SkillID: skillID, ContentHash: archive.ContentHash, EntryPath: "SKILL.md", PackageKey: packageKey, FileCount: len(archive.Files), TotalBytes: archive.TotalBytes, SourceCommit: sourceCommit, MarketReleaseJSON: marketReleaseJSON}
@@ -536,6 +525,34 @@ func (s *Service) persistSkillArchive(skillID string, versionID string, archive 
 		files = append(files, model.SkillFile{ID: kernel.NewID(), SkillVersionID: versionID, Path: filePath, Kind: skillFileKind(filePath), MimeType: skillFileMime(filePath, content), Size: int64(len(content)), SHA256: hex.EncodeToString(digest[:])})
 	}
 	return packageKey, version, files, nil
+}
+
+func rewriteSkillArchiveAtPath(absolute string, files map[string][]byte) error {
+	if err := os.MkdirAll(filepath.Dir(absolute), 0o750); err != nil {
+		return err
+	}
+	data, err := encodeSkillArchive(files)
+	if err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(absolute), ".skill-*.zip")
+	if err != nil {
+		return err
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err := temporary.Chmod(0o600); err != nil {
+		temporary.Close()
+		return err
+	}
+	if _, err := temporary.Write(data); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temporaryPath, absolute)
 }
 
 func (s *Service) SkillPackageFiles(userID string, skillID string) ([]SkillPackageFileItem, error) {

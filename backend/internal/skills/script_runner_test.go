@@ -318,3 +318,135 @@ process.stdin.on('end', () => {
 		t.Fatalf("expected Cancelled=true after CancelScriptRuns, got %+v", cancelRes)
 	}
 }
+
+type fakeRemoteExecutor struct {
+	gotReq RemoteScriptRequest
+	res    *ScriptRunResult
+	err    error
+}
+
+func (f *fakeRemoteExecutor) ExecuteRemoteScript(_ context.Context, req RemoteScriptRequest) (*ScriptRunResult, error) {
+	f.gotReq = req
+	return f.res, f.err
+}
+
+func TestRemoteScriptExecutorSkipsLookPathAndClampsTimeout(t *testing.T) {
+	s, _ := agentSkillFixture(t)
+	pin := installAgentSkill(t, s, map[string]string{
+		"SKILL.md":         "---\nname: 远端沙箱测试\ndescription: 验证远端执行\n---\n运行 scripts/check.py",
+		"scripts/check.py": "print('remote-ok')\n",
+	})
+	lookCalled := false
+	s = s.WithScriptLookPath(func(string) (string, error) {
+		lookCalled = true
+		return "", errors.New("should not call lookPath")
+	})
+	fake := &fakeRemoteExecutor{
+		res: &ScriptRunResult{ExitCode: 0, Stdout: "remote-ok\n"},
+	}
+	s.SetRemoteScriptExecutor(fake)
+
+	res, err := s.ExecuteSkillScript(context.Background(), "owner", ScriptRunRequest{
+		CanvasID:   "c-remote",
+		Pin:        pin,
+		ScriptPath: "scripts/check.py",
+		Args:       []string{"--ok"},
+		TimeoutSec: 999,
+	}, "")
+	if err != nil {
+		t.Fatalf("ExecuteSkillScript remote failed: %v", err)
+	}
+	if lookCalled {
+		t.Fatal("local LookPath must not be called when remote executor is active")
+	}
+	if fake.gotReq.TimeoutSec != MaxRemoteScriptTimeout {
+		t.Fatalf("expected timeout clamped to %d, got %d", MaxRemoteScriptTimeout, fake.gotReq.TimeoutSec)
+	}
+	if fake.gotReq.Interpreter != "python3" || len(fake.gotReq.Files) == 0 {
+		t.Fatalf("unexpected remote request: %+v", fake.gotReq)
+	}
+	if res == nil || res.ExitCode != 0 || res.Stdout != "remote-ok\n" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+
+	// Nil remote result must error instead of returning (nil, nil).
+	fake.res = nil
+	if _, err := s.ExecuteSkillScript(context.Background(), "owner", ScriptRunRequest{
+		CanvasID:   "c-remote",
+		Pin:        pin,
+		ScriptPath: "scripts/check.py",
+	}, ""); err == nil {
+		t.Fatal("expected error when remote executor returns nil result")
+	}
+
+	// Fail-closed local execution block when remote executor is nil.
+	s2, _ := agentSkillFixture(t)
+	pin2 := installAgentSkill(t, s2, map[string]string{
+		"SKILL.md":       "---\nname: 禁用本地测试\ndescription: fail closed\n---\n说明",
+		"scripts/run.js": "console.log('nope')",
+	})
+	s2.SetDisableLocalScriptExecution(true)
+	if _, err := s2.ValidateScriptRun("owner", ScriptRunRequest{CanvasID: "c", Pin: pin2, ScriptPath: "scripts/run.js"}, ""); err == nil {
+		t.Fatal("expected ValidateScriptRun to fail closed when local execution disabled")
+	}
+	if _, err := s2.ExecuteSkillScript(context.Background(), "owner", ScriptRunRequest{CanvasID: "c", Pin: pin2, ScriptPath: "scripts/run.js"}, ""); err == nil {
+		t.Fatal("expected ExecuteSkillScript to fail closed when local execution disabled")
+	}
+
+	// Duplicate zip entry must be rejected by readVerifiedSkillPackageFiles.
+	dupPin := installAgentSkill(t, s, map[string]string{
+		"SKILL.md":       "---\nname: 重复条目\ndescription: reject dup\n---\n说明",
+		"scripts/dup.py": "print(1)",
+	})
+	dupZip := filepath.Join(s.dataDir, "skill-packages", dupPin.SkillID, dupPin.VersionID+".zip")
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i := 0; i < 2; i++ {
+		w, err := zw.Create("scripts/dup.py")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte("print(1)"))
+	}
+	_ = zw.Close()
+	if err := os.WriteFile(dupZip, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake.res = &ScriptRunResult{ExitCode: 0}
+	if _, err := s.ExecuteSkillScript(context.Background(), "owner", ScriptRunRequest{
+		CanvasID:   "c-dup",
+		Pin:        dupPin,
+		ScriptPath: "scripts/dup.py",
+	}, ""); err == nil {
+		t.Fatal("expected duplicate zip entry to be rejected")
+	}
+
+	// Missing built-in zip on disk must be re-materialized by EnsureSkillPackages.
+	if err := s.EnsureSkillPackages(); err != nil {
+		t.Fatalf("first EnsureSkillPackages: %v", err)
+	}
+	allSkills, err := s.repo.SkillsForPackageEnsure(skillSourceUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sk := range allSkills {
+		if sk.Source == skillSourceUser || sk.SourceType == skillSourceTypePlugin || sk.CurrentVersionID == "" {
+			continue
+		}
+		ver, vErr := s.repo.SkillVersion(sk.CurrentVersionID)
+		if vErr != nil || ver == nil {
+			continue
+		}
+		zp := filepath.Join(s.dataDir, "skill-packages", filepath.FromSlash(ver.PackageKey))
+		if err := os.Remove(zp); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.EnsureSkillPackages(); err != nil {
+			t.Fatalf("second EnsureSkillPackages: %v", err)
+		}
+		if _, err := os.Stat(zp); err != nil {
+			t.Fatalf("expected missing zip %s to be re-materialized: %v", zp, err)
+		}
+		break
+	}
+}
