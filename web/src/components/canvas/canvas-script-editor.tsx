@@ -1,4 +1,4 @@
-import { App, Button, Input, InputNumber, Segmented, Table, Tooltip } from "antd";
+import { App, Button, Input, InputNumber, Table } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { ColumnsType } from "antd/es/table";
 import { ChevronDown, ChevronUp, Copy, Film, Image as ImageIcon, Link2, Plus, Trash2 } from "lucide-react";
@@ -10,6 +10,8 @@ import { createStoryboardRow } from "@/lib/canvas/canvas-project-domain";
 import { applyAssetsToStoryboardRows, collectSelectedBindableAssetNodes } from "@/lib/canvas/canvas-storyboard-assets";
 import { resolveStoryboardVisibleColumns } from "@/lib/canvas/canvas-storyboard-columns";
 import type { CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoInputMode } from "@/types/canvas";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 const EMPTY_STORYBOARD_ROWS: StoryboardRow[] = [];
 
@@ -250,8 +252,8 @@ export function CanvasScriptEditor({
                 </Tooltip>
                 <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-foreground/[0.03] p-1">
                     <Tooltip title={videoInputMode === "keyframe" ? "先做首帧：点击右侧按钮时，会基于已生成的首帧图生成视频" : "直接生成：点击右侧按钮时，直接根据视频提示词和关联资产生成视频"}>
-                        <Segmented<StoryboardVideoInputMode>
-                            size="small"
+                        <SegmentedControl<StoryboardVideoInputMode>
+                            size="sm"
                             disabled={readOnly}
                             value={videoInputMode}
                             options={[

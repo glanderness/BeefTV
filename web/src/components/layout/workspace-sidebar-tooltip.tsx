@@ -1,5 +1,5 @@
-import { Tooltip } from "antd";
 import type { ReactElement, ReactNode } from "react";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export function WorkspaceSidebarTooltip({ children, title }: { children: ReactElement; title: ReactNode }) {
     return (
@@ -7,10 +7,10 @@ export function WorkspaceSidebarTooltip({ children, title }: { children: ReactEl
             title={title}
             placement="top"
             trigger={["hover", "focus"]}
-            mouseEnterDelay={0.15}
-            mouseLeaveDelay={0.1}
-            rootClassName="app-workspace-sidebar-tooltip"
-            classNames={{ container: "app-workspace-sidebar-tooltip-content" }}
+            delay={150}
+            closeDelay={100}
+
+
         >
             {children}
         </Tooltip>

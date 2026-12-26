@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Checkbox, Skeleton } from "antd";
+import { App, Button, Skeleton } from "antd";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import {
@@ -14,6 +14,7 @@ import {
     type StorageCleanupPreview,
     type StorageCleanupResult,
 } from "@/services/api/storage-cleanup";
+import { Checkbox } from "@/components/ui/base/checkbox";
 
 type StorageCleanupDrawerProps = {
     open: boolean;

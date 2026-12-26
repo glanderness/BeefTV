@@ -1,4 +1,4 @@
-import { Alert, App, Button } from "antd";
+import { App, Button } from "antd";
 import {
     Cloud,
     CloudDownload,
@@ -49,6 +49,7 @@ import {
     hydrateLocalCanvasProjectsFromBackend,
     refreshLocalCanvasProjectIfChanged,
 } from "@/services/local-workspace-repository";
+import { Callout } from "@/components/ui/product/callout";
 
 // 用途：画布与工作区云同步弹窗（配额总览、上传/拉取、云端历史版本查看与恢复）。
 // 消费 token 组：--user-surface / --user-surface-muted / --user-border / --user-ink / --user-ink-muted / --status-success / --status-warning / --r-md / --r-lg / --fs-caption / --fs-body。
@@ -702,11 +703,11 @@ export function CloudSyncModal({
         >
             <div className="flex flex-col gap-4 py-1" data-canvas-keyboard-scope>
                 {activeTeamInvalidReason && rawActiveTeamId ? (
-                    <Alert
-                        type="warning"
-                        showIcon
+                    <Callout
+                        tone="warning"
+
                         title={`${teamSpaceInvalidReasonLabel(activeTeamInvalidReason)}，当前已暂停团队共享池扣费`}
-                        description={`请切回个人空间以恢复个人余额扣费与云同步（受影响团队：${beefConnection?.activeTeamName || rawActiveTeamId}）。`}
+
                         action={(
                             <Button
                                 size="small"
@@ -718,13 +719,13 @@ export function CloudSyncModal({
                                 切回个人空间
                             </Button>
                         )}
-                    />
+                    >{`请切回个人空间以恢复个人余额扣费与云同步（受影响团队：${beefConnection?.activeTeamName || rawActiveTeamId}）。`}</Callout>
                 ) : null}
 
                 {loadError ? (
-                    <Alert
-                        type="error"
-                        showIcon
+                    <Callout
+                        tone="error"
+
                         title={loadError}
                         action={<Button size="small" onClick={() => void refreshAll()}>重试</Button>}
                     />

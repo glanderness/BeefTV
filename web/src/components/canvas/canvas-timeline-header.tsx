@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Tooltip } from "antd";
 import { ArrowLeft, Sparkles } from "lucide-react";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export type CanvasTimelineHeaderProps = {
     children: ReactNode;

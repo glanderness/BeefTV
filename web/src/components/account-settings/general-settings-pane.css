@@ -24,14 +24,10 @@
 .general-settings .account-setting-row.general-setting-row-stacked {
     flex-wrap: wrap;
 }
-.general-settings .account-setting-row.general-setting-row-stacked > .ant-segmented {
+.general-settings .account-setting-row.general-setting-row-stacked > [data-slot="segmented-control"] {
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
-}
-.general-settings .account-setting-row.general-setting-row-stacked > .ant-segmented > .ant-segmented-group {
-    width: max-content;
-    min-width: 100%;
 }
 
 .general-settings .account-setting-row h3 {
@@ -55,26 +51,27 @@
     text-wrap: pretty;
 }
 
-.general-settings .account-setting-row > .ant-segmented {
+.general-settings .account-setting-row > [data-slot="segmented-control"] {
+    height: auto;
     padding: 3px;
     background: var(--ui-control);
     font-size: 13px;
     border-radius: var(--r-md);
 }
-.general-settings .ant-segmented .ant-segmented-item {
-    border-radius: var(--r-sm);
-    color: var(--user-ink-muted, var(--muted-foreground));
-}
-.general-settings .ant-segmented .ant-segmented-item-label {
+.general-settings [data-slot="segmented-control"] button[role="radio"] {
+    min-height: 28px;
     padding-inline: 12px;
     line-height: 28px;
-    min-height: 28px;
+    border-radius: var(--r-sm);
+    white-space: nowrap;
 }
-.general-settings .ant-segmented :is(.ant-segmented-item-selected, .ant-segmented-thumb) {
+.general-settings [data-slot="segmented-control"] button[role="radio"][aria-checked="true"] {
     color: var(--foreground);
+}
+.general-settings [data-slot="segmented-control"] > span[aria-hidden="true"] {
     background: var(--user-surface, var(--surface));
 }
-.dark .general-settings .ant-segmented :is(.ant-segmented-item-selected, .ant-segmented-thumb) {
+.dark .general-settings [data-slot="segmented-control"] > span[aria-hidden="true"] {
     background: var(--control-selected-bg);
 }
 
@@ -167,12 +164,6 @@
     height: 32px;
     font-size: 13px;
 }
-.general-settings .ant-switch {
-    --control-switch-checked-bg: var(--foreground);
-    --control-switch-checked-hover-bg: color-mix(in srgb, var(--foreground) 88%, var(--background));
-    --control-switch-checked-handle: var(--background);
-    box-shadow: none;
-}
 .general-settings .account-sound-stack,
 .general-settings .account-concurrency-controls {
     width: min(264px, 100%);
@@ -237,7 +228,7 @@
 @container (max-width: 560px) {
     .general-group { padding-inline: 14px; }
     .general-settings .account-setting-row { flex-wrap: wrap; }
-    .general-settings .account-setting-row:has(> .ant-switch) {
+    .general-settings .account-setting-row:has(> [data-slot="switch"]) {
         flex-wrap: nowrap;
         column-gap: 12px;
     }
@@ -245,14 +236,14 @@
         width: 100%;
     }
     .general-settings .account-web-search-grid { grid-template-columns: minmax(0, 1fr); }
-    .general-settings .account-setting-row > .ant-segmented { max-width: 100%; }
-    .general-settings .ant-segmented .ant-segmented-item-label { padding-inline: 8px; }
+    .general-settings .account-setting-row > [data-slot="segmented-control"] { max-width: 100%; }
+    .general-settings [data-slot="segmented-control"] button[role="radio"] { padding-inline: 8px; }
 }
 @container (max-width: 360px) {
     .general-themes { width: 100%; }
     .general-settings .account-sound-controls { gap: 6px; }
     .general-settings .account-sound-controls .ant-btn { padding-inline: 8px; }
-    .general-settings .ant-segmented .ant-segmented-item-label { padding-inline: 5px; }
+    .general-settings [data-slot="segmented-control"] button[role="radio"] { padding-inline: 5px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

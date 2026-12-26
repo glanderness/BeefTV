@@ -25,18 +25,6 @@
     backdrop-filter: none !important;
 }
 
-/* Tooltip 必须使用同一套浮层背景/前景语义色。Ant Design 会让它继承
-   colorTextLightSolid（实心按钮文字色），深色主题下会形成深底深字。 */
-:where(.ant-tooltip) {
-    --ant-tooltip-arrow-background-color: var(--popover) !important;
-    --ant-tooltip-overlay-color: var(--popover-foreground) !important;
-}
-
-:where(.ant-tooltip-container, .ant-tooltip-inner) {
-    background: var(--popover) !important;
-    color: var(--popover-foreground) !important;
-}
-
 :where(.ant-tag-success, .ant-tag-warning, .ant-tag-processing, .ant-tag-cyan, .ant-tag-blue, .ant-tag-green, .ant-tag-gold, .ant-tag-orange) {
     border-color: color-mix(in srgb, var(--foreground) 18%, transparent) !important;
     background: color-mix(in srgb, var(--foreground) 7%, transparent) !important;
@@ -63,11 +51,11 @@
 }
 
 /* 鼠标点击不留下“选中框”；键盘导航仍通过 :focus-visible 保留可发现的焦点提示。 */
-:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), .ant-btn:not(:disabled), .ant-switch:not(.ant-switch-disabled), .ant-select:not(.ant-select-disabled), .ant-dropdown-trigger, .ant-tabs-tab, .ant-segmented-item, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-dropdown-menu-item, .ant-menu-item, .ant-select-item-option, .ant-checkbox-wrapper, .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), .ant-btn:not(:disabled), .ant-select:not(.ant-select-disabled), .ant-dropdown-trigger, .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-dropdown-menu-item, .ant-menu-item, .ant-select-item-option, .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
     cursor: pointer;
 }
 
-:where(button:disabled, [role="button"][aria-disabled="true"], .ant-btn:disabled, .ant-switch-disabled, .ant-select-disabled, .ant-tabs-tab-disabled, .ant-segmented-item-disabled, .ant-pagination-disabled, .ant-dropdown-menu-item-disabled, .ant-menu-item-disabled, .ant-select-item-option-disabled, .ant-checkbox-wrapper-disabled, .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
+:where(button:disabled, [role="button"][aria-disabled="true"], .ant-btn:disabled, .ant-select-disabled, .ant-tabs-tab-disabled, .ant-pagination-disabled, .ant-dropdown-menu-item-disabled, .ant-menu-item-disabled, .ant-select-item-option-disabled, .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
     cursor: not-allowed;
 }
 

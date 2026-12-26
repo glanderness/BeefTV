@@ -1,10 +1,11 @@
-import { Dropdown, Tooltip, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { Blocks, BookOpen, Ellipsis, GitBranch, History, PanelRight, SquarePen, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import type { AssistantSessionSummary } from "@/services/api/agent-assistant";
 import { useCanvasAssistantVoiceDirector } from "./canvas-assistant-voice-control";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export type VoiceDirectorHeaderProps = {
     nodeCount: number;

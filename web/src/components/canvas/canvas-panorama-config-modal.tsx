@@ -1,10 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Input, Switch } from "antd";
+import { Button, Input } from "antd";
 import { Check, Compass, Copy, Globe, Image as ImageIcon, Plus, Search, Sparkles, X } from "lucide-react";
 
 import { useNodeResourceUrl } from "@/components/canvas/use-node-resource-url";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { Switch } from "@/components/ui/base/switch";
 
 export type PanoramaProjection = "spherical" | "cylindrical";
 export type PanoramaSourceMode = "ai" | "image";
@@ -417,7 +418,7 @@ const PanoramaSetupForm = memo(
                                             <div className="text-[11px] font-semibold text-foreground">智能比例</div>
                                             <div className="text-[9px] leading-tight text-foreground/50">模型不支持时自动裁切</div>
                                         </div>
-                                        <Switch size="small" checked={smartBase} onChange={setSmartBase} />
+                                        <Switch size="sm" checked={smartBase} onChange={setSmartBase} />
                                     </div>
                                     {sourceMode === "ai" && (
                                         <Button size="small" type="text" icon={<Copy className="size-3.5" />} onClick={() => onCopyPrompt?.(composed)} className="h-6 px-2 text-[10px]">

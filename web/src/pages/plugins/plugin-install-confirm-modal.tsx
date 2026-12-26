@@ -1,11 +1,14 @@
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { Alert, Button, Checkbox, Input, Segmented } from "antd";
+import { Button, Input } from "antd";
 import { PluginArt } from "../extensions/plugin-cards";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PluginInstallConfirmRequest } from "@/lib/plugins/plugin-types";
 import type { BackendPlugin, PluginUpdateCheck } from "@/services/api/plugins";
 import "./plugin-install-confirm.css";
+import { Callout } from "@/components/ui/product/callout";
+import { Checkbox } from "@/components/ui/base/checkbox";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 /** 本地文件夹的绝对路径；其余来源是 npm 包名、地址或仓库。 */
 export function isLocalFolderSource(source: string | undefined): boolean {
@@ -106,7 +109,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
         >
             {!draftRequest ? (
                 <div className="plugin-install-content">
-                    <Segmented aria-label="安装来源" value={installMode} onChange={setInstallMode} options={[{ value: "npm", label: "npm 插件包" }, { value: "local", label: "本地目录" }]} />
+                    <SegmentedControl aria-label="安装来源" value={installMode} onChange={setInstallMode} options={[{ value: "npm", label: "npm 插件包" }, { value: "local", label: "本地目录" }]} />
                     <div className="plugin-install-field">
                         <span>{installMode === "npm" ? "插件包" : "目录路径"}</span>
                         <Input
@@ -139,7 +142,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                             <p>插件可读取 BeefTV 数据和本机保存的 API&nbsp;Key，也可调用付费生成服务，费用由你的账户承担。</p>
                         </div>
                     </div>
-                    {error && <Alert type="error" title={error} />}
+                    {error && <Callout tone="error" title={error} />}
                     <Checkbox
                         data-testid="plugin-install-confirm-checkbox"
                         aria-describedby={riskId}

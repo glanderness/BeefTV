@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, ColorPicker, Input, Segmented, Slider } from "antd";
+import { Button, ColorPicker, Input, Slider } from "antd";
 import { CircleDot, Grid2x2, Link2, Moon, Move, Sun, Paintbrush, RotateCcw, Save, Square, Wand2, ZoomIn } from "lucide-react";
 
 import {
@@ -12,10 +12,9 @@ import {
 } from "@/lib/canvas/canvas-appearance";
 import type { CanvasBackgroundMode, CanvasColorTheme, CanvasTheme } from "@/lib/canvas-theme";
 import type { CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 const DARK_PRESETS = ["#000000", "#30272B", "#302D26", "#25302E"];
-
-const SEGMENTED_ROW_CLASS = "mt-1 w-full !rounded-[var(--dock-item-radius-labeled)] !p-0.5 [&_.ant-segmented-group]:!flex [&_.ant-segmented-item]:!min-h-7 [&_.ant-segmented-item]:!flex-1 [&_.ant-segmented-item-label]:!min-h-7 [&_.ant-segmented-item-label]:!text-[var(--fs-tiny)] [&_.ant-segmented-item-label]:!leading-7";
 
 export function CanvasAppearanceControls({
     appearance,
@@ -103,8 +102,10 @@ export function CanvasAppearanceControls({
             <Button block size="small" type="text" className="mt-2" icon={<Save className="size-3.5" />} onClick={saveAsDefault}>保存为默认</Button>
 
             <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">空间网格</div>
-            <Segmented
-                className={SEGMENTED_ROW_CLASS}
+            <SegmentedControl
+                block
+                size="sm"
+                className="mt-1 rounded-[var(--dock-item-radius-labeled)]"
                 value={backgroundMode}
                 onChange={(value) => onBackgroundModeChange(value as CanvasBackgroundMode)}
                 options={[
@@ -115,8 +116,10 @@ export function CanvasAppearanceControls({
             />
 
             <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">滚轮操作</div>
-            <Segmented
-                className={SEGMENTED_ROW_CLASS}
+            <SegmentedControl
+                block
+                size="sm"
+                className="mt-1 rounded-[var(--dock-item-radius-labeled)]"
                 value={wheelBehavior}
                 onChange={(value) => onWheelBehaviorChange(value as CanvasWheelBehavior)}
                 options={[

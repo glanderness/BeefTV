@@ -164,7 +164,7 @@
     margin-right: auto;
 }
 
-.plugin-card-actions .ant-switch {
+.plugin-card-actions [data-slot="switch"] {
     flex: 0 0 auto;
 }
 
@@ -259,7 +259,7 @@
     background: var(--ui-action-hover);
 }
 .plugin-install-content { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
-.plugin-install-content > .ant-segmented { align-self: flex-start; }
+.plugin-install-content > [data-slot="segmented-control"] { align-self: flex-start; }
 .plugin-install-field { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-body); }
 .plugin-install-field .ant-input::placeholder { color: var(--ui-muted); }
 .plugin-install-hint { margin: 0; color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 1.6; }

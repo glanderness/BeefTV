@@ -1,17 +1,12 @@
 import { useState, type ComponentPropsWithRef } from "react";
-import { Button, Popover, Tooltip, type TooltipProps } from "antd";
+import { Button, Popover } from "antd";
 import { Trash2 } from "lucide-react";
+import { Tooltip, type TooltipProps } from "@/components/ui/base/tooltip";
 
-const hintProps: TooltipProps = {
-    arrow: false,
-    mouseEnterDelay: 0.25,
-    mouseLeaveDelay: 0,
+const hintProps: Partial<TooltipProps> = {
+    delay: 250,
+    closeDelay: 0,
     trigger: "hover",
-    destroyOnHidden: true,
-    styles: {
-        root: { pointerEvents: "none" },
-        container: { minHeight: 0, padding: "4px 8px", fontSize: 12, lineHeight: "18px", borderRadius: 6 },
-    },
 };
 
 export function AssetCardAction({ hint, onClick, ...props }: ComponentPropsWithRef<"button"> & { hint: string | null }) {

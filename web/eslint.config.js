@@ -4,6 +4,11 @@ import { hasRegExpLookbehind } from "./webview-compat-syntax.mjs";
 // 这不是风格检查。锁住已退场的 AntD 用法和已知会导致旧 WebView 崩溃的 API。
 // 用 Babel 解析 TS/TSX：typescript-eslint 8 在 TypeScript 7 上会直接拒绝启动。
 const emptyMessage = "列表和面板空态用 @/components/ui/product/empty-state 的 EmptyState，不要再引入 antd Empty。";
+const checkboxMessage = "复选框用 @/components/ui/base/checkbox 的 Checkbox / CheckboxGroup，不要再引入 antd Checkbox。";
+const switchMessage = "开关用 @/components/ui/base/switch 的 Switch，不要再引入 antd Switch。";
+const segmentedMessage = "分段切换用 @/components/ui/base/segmented-control 的 SegmentedControl，不要再引入 antd Segmented。";
+const alertMessage = "语义提示横幅用 @/components/ui/product/callout 的 Callout，不要再引入 antd Alert。";
+const tooltipMessage = "气泡提示用 @/components/ui/base/tooltip 的 Tooltip，不要再引入 antd Tooltip。";
 const confirmMessage = "命令式确认必须走 App.useApp().modal.confirm，静态 Modal.confirm 拿不到主题和 App 上下文。";
 
 const lookbehindMessage = "Safari 15.4–16.3（macOS 12.3–13.2 系统 WKWebView）解析正则后行断言（(?<= / (?<!）会直接报 SyntaxError；请改用捕获前缀或显式边界判断。";
@@ -105,6 +110,21 @@ export default [
                         { name: "antd", importNames: ["Empty"], message: emptyMessage },
                         { name: "antd/es/empty", message: emptyMessage },
                         { name: "antd/lib/empty", message: emptyMessage },
+                        { name: "antd", importNames: ["Checkbox"], message: checkboxMessage },
+                        { name: "antd/es/checkbox", message: checkboxMessage },
+                        { name: "antd/lib/checkbox", message: checkboxMessage },
+                        { name: "antd", importNames: ["Switch"], message: switchMessage },
+                        { name: "antd/es/switch", message: switchMessage },
+                        { name: "antd/lib/switch", message: switchMessage },
+                        { name: "antd", importNames: ["Segmented"], message: segmentedMessage },
+                        { name: "antd/es/segmented", message: segmentedMessage },
+                        { name: "antd/lib/segmented", message: segmentedMessage },
+                        { name: "antd", importNames: ["Alert"], message: alertMessage },
+                        { name: "antd/es/alert", message: alertMessage },
+                        { name: "antd/lib/alert", message: alertMessage },
+                        { name: "antd", importNames: ["Tooltip"], message: tooltipMessage },
+                        { name: "antd/es/tooltip", message: tooltipMessage },
+                        { name: "antd/lib/tooltip", message: tooltipMessage },
                     ],
                 },
             ],

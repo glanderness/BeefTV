@@ -1,4 +1,4 @@
-import { Button, Segmented, Select } from "antd";
+import { Button, Select } from "antd";
 import type { CSSProperties } from "react";
 import { ChevronDown, Image as ImageIcon, LoaderCircle, MessageSquare, Music2, Play, Sparkles, Video } from "lucide-react";
 
@@ -16,6 +16,7 @@ import { buildGenerationConfig as buildNodeConfig, buildCanvasGenerationRequirem
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import type { CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata, CanvasVideoEditOperation, CanvasWorkspaceMode } from "@/types/canvas";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 type CanvasConfigNodePanelProps = {
     config?: AiConfig;
@@ -99,8 +100,8 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                     </span>
                 ) : (
                     <div className="cursor-default" data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-                        <Segmented
-                            size="small"
+                        <SegmentedControl
+                            size="sm"
                             className="canvas-config-mode !rounded-md !p-0.5"
                             value={mode}
                             onChange={(value) => onConfigChange(node.id, { generationMode: value as CanvasGenerationMode })}

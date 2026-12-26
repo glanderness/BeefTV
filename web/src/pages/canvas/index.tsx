@@ -2,7 +2,7 @@ import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getCanvasHydrationHealth, subscribeCanvasHydrationHealth } from "@/services/canvas-hydration-health";
 import { useNavigate, useSearchParams } from "react-router";
-import { Alert, App, Button, Dropdown } from "antd";
+import { App, Button, Dropdown } from "antd";
 import { AppNameModal } from "@/components/ui/product/app-modal";
 import { Archive, ArrowUpDown, Check, CheckSquare, Cloud, Download, FolderClock, FolderInput, FolderMinus, FolderPlus, MoreHorizontal, Plus, Trash2, Upload } from "lucide-react";
 
@@ -55,6 +55,7 @@ import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { previewNodesForWorkspaceProject, resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
+import { Callout } from "@/components/ui/product/callout";
 
 const CanvasDeleteProjectsDialog = lazy(() => import("@/components/canvas/canvas-delete-projects-dialog").then((module) => ({ default: module.CanvasDeleteProjectsDialog })));
 
@@ -703,7 +704,7 @@ export default function CanvasPage() {
                 {exportError ? <p role="alert" className="mb-4 whitespace-pre-wrap break-words text-sm text-destructive">{exportError}</p> : null}
                 {coverError ? (
                     <div className="sticky top-2 z-10 mb-4">
-                        <Alert type="error" title={coverError} showIcon closable={{ closeIcon: true, onClose: () => setCoverError("") }} />
+                        <Callout tone="error" title={coverError} onClose={() => setCoverError("")} />
                     </div>
                 ) : null}
 

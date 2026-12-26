@@ -20,7 +20,7 @@ function isInteractiveControlTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
         target.closest(
-            "button, a, [role='button'], [role='menuitem'], [role='option'], input[type='range'], input[type='radio'], input[type='checkbox'], .ant-select, .ant-segmented, .ant-switch, .ant-slider",
+            "button, a, [role='button'], [role='menuitem'], [role='option'], input[type='range'], input[type='radio'], input[type='checkbox'], .ant-select, [data-slot='segmented-control'], [data-slot='switch'], .ant-slider",
         ),
     );
 }
@@ -37,7 +37,7 @@ export function isNestedOverlayBlocking(target: EventTarget | null): boolean {
     // 素材库/项目资产等上层抽屉或弹窗打开时，不得把按键抢给底层时间线。
     // 弹层打开后焦点可能仍在触发按钮或 body，不能只依赖事件目标。
     const overlays = document.querySelectorAll<HTMLElement>(
-        ".ant-drawer-open, .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog .ant-popover-open",
+        ".ant-drawer-open, [data-slot='confirm-backdrop'], .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog .ant-popover-open",
     );
     if (Array.from(overlays).some(isElementVisible)) return true;
     const modalWraps = document.querySelectorAll<HTMLElement>(".ant-modal-wrap");

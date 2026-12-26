@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, History, Sparkles } from "lucide-react";
-import { Button, Tooltip } from "antd";
+import { Button } from "antd";
 
 import { WorkspaceBrandLink } from "@/components/layout/workspace-brand-link";
 import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebarOpen } from "@/components/layout/workspace-sidebar-state";
@@ -13,6 +13,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasProjectSwitcher, type CanvasTopBarProjectGroup } from "./canvas-project-switcher";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type CanvasTopBarProps = {
     syncStatus?: ReactNode;

@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useRef, useState } from "react";
-import { Button, Checkbox, Input, Segmented, Select, Spin, type RefSelectProps } from "antd";
+import { Button, Input, Select, Spin, type RefSelectProps } from "antd";
 import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw, Search, Settings2, Trash2 } from "lucide-react";
 import type { ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
@@ -9,6 +9,8 @@ import { CAPABILITY_LABELS, serviceModelProfile } from "@/lib/model-service-pres
 import type { ModelCapability, ModelChannel } from "@/stores/use-config-store";
 import { currentModelConnectionReceipt, type ModelConnectionReceipt } from "@/stores/use-model-connection-tests";
 import { ChannelModelSettings } from "./channel-model-settings";
+import { Checkbox } from "@/components/ui/base/checkbox";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 const CAPABILITY_OPTIONS = Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -153,7 +155,7 @@ export function ModelServiceCatalogStep({
                         allowClear
                     />
                     <div className="model-service-filter">
-                        <Segmented
+                        <SegmentedControl
                             value={filter}
                             onChange={(value) => setFilter(String(value))}
                             options={[{ label: "全部", value: "all" }, ...CAPABILITY_OPTIONS]}

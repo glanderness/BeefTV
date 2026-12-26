@@ -1,4 +1,4 @@
-import { Alert, Button, QRCode } from "antd";
+import { Button, QRCode } from "antd";
 import { CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -14,6 +14,7 @@ import {
     type BeefTVMembershipCheckoutResult,
     type BeefTVMembershipOrder,
 } from "@/services/api/beeftv-membership";
+import { Callout } from "@/components/ui/product/callout";
 
 // 用途：桌面端云同步会员单笔订单扫码、倒计时、宽限期轮询与手动查单阶段。
 // 挂载约定：由父组件按 key={result.tradeNo} 挂载，卸载或切换订单时自动中止所有在途请求与定时器。
@@ -333,7 +334,7 @@ export function CloudSyncMembershipQRStage({
                 <div>支付成功后自动开通，不扣减个人算力余额</div>
             </div>
 
-            {checkError ? <Alert type="error" showIcon title={checkError} className="w-full text-left" /> : null}
+            {checkError ? <Callout tone="error" title={checkError} className="w-full text-left" /> : null}
 
             <div className="mt-1 flex items-center gap-2.5">
                 <Button onClick={onBack}>

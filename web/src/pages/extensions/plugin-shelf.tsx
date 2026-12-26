@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Dropdown, Skeleton, Spin } from "antd";
+import { Button, Dropdown, Skeleton, Spin } from "antd";
 import { ArrowRight, ChevronDown, Download, FileText, Maximize2, Minimize2, Search, Settings2, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -11,6 +11,7 @@ import { PluginMarkdown } from "../plugins/plugin-markdown";
 import { MarketCatalog } from "./discovery";
 import { matchesPlugin, usePluginCards } from "./plugin-cards";
 import { Byline, type Card } from "./skill-tile";
+import { Callout } from "@/components/ui/product/callout";
 
 type Props = {
     plugins: RegisteredPlugin[];
@@ -81,7 +82,7 @@ export function PluginShelf({ plugins, onInstall }: Props) {
         if (!remote) {
             if (items.length) return null;
             if (fresh.isPending) return <Skeleton active />;
-            if (fresh.isError) return <Alert type="warning" title="暂时无法读取插件，请检查网络后重试"
+            if (fresh.isError) return <Callout tone="warning" title="暂时无法读取插件，请检查网络后重试"
                 action={<Button onClick={() => void fresh.refetch()}>重试</Button>} />;
             return null;
         }
@@ -199,7 +200,7 @@ function PluginPreview({ item, card, registry, manage, close, install }: {
                     </header>
                     <div className="sk-paper" tabIndex={0}>
                         {readme.isPending ? <Skeleton active /> : readme.isError ?
-                            <Alert type="warning" title="插件说明加载失败" action={<Button onClick={() => void readme.refetch()}>重试</Button>} /> :
+                            <Callout tone="warning" title="插件说明加载失败" action={<Button onClick={() => void readme.refetch()}>重试</Button>} /> :
                             readme.data ? <PluginMarkdown className="plugin-details-document" source={readme.data} /> : "作者暂未提供插件说明"}
                     </div>
                 </section>

@@ -1,7 +1,8 @@
-import { InputNumber, Segmented, Select } from "antd";
+import { InputNumber, Select } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import type { AudioCapabilityConfig, ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { audioFormatOptions, audioVoiceOptions, minimaxSpeechVoiceOptions, seedAudioVoiceOptions } from "@/lib/audio-generation";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 const DEFAULT_AUDIO_CAPABILITY: AudioCapabilityConfig = {
     operations: ["synthesize"],
@@ -65,7 +66,7 @@ export function AudioCapabilityEditor({
 
             <div className="space-y-2 rounded-lg bg-muted/10 p-3">
                 <div className="text-xs font-semibold text-foreground/70">生成模式</div>
-                <Segmented
+                <SegmentedControl
                     block
                     disabled={disabled}
                     value={isMusicOnly ? "generate" : "synthesize"}

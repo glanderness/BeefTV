@@ -1,4 +1,4 @@
-import { App, Button, Input, Segmented, Select } from "antd";
+import { App, Button, Input, Select } from "antd";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -11,6 +11,7 @@ import {
     type WebSearchMode,
     type WebSearchProvider,
 } from "@/services/api/web-search";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
     const { message } = App.useApp();
@@ -137,7 +138,7 @@ export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
                 {!config && error ? (
                     <Button loading={loading} onClick={() => void refresh()}>重试</Button>
                 ) : (
-                    <Segmented
+                    <SegmentedControl
                         className="account-proxy-control"
                         aria-label="联网搜索模式"
                         value={effectiveMode}

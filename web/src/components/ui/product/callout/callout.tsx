@@ -38,11 +38,11 @@ export interface CalloutProps extends Omit<HTMLAttributes<HTMLDivElement>, "titl
     closeLabel?: string;
 }
 
-export function Callout({ tone = "default", title, icon, action, onClose, closeLabel = "关闭", className, children, ...props }: CalloutProps) {
+export function Callout({ tone = "default", title, icon, action, onClose, closeLabel = "关闭", className, children, role, ...props }: CalloutProps) {
     const resolved = tone === "default" ? "info" : tone;
     const Icon = icon ?? calloutIconByTone[resolved];
     return (
-        <div data-slot="callout" data-tone={resolved} className={cn("flex items-start gap-2.5 rounded-lg border border-border bg-surface-secondary px-3.5 py-2.5", className)} {...props}>
+        <div data-slot="callout" data-tone={resolved} role={role ?? (resolved === "error" || resolved === "warning" ? "alert" : "status")} className={cn("flex items-start gap-2.5 rounded-lg border border-border bg-surface-secondary px-3.5 py-2.5", className)} {...props}>
             <Icon
                 aria-hidden
                 strokeWidth={1.75}

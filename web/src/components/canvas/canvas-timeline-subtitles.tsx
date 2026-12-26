@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Popover, Segmented } from "antd";
+import { Popover } from "antd";
 import { ChevronDown, ChevronLeft, ChevronRight, Scissors, SlidersHorizontal } from "lucide-react";
 import { SubtitleTimeInput } from "./subtitle-time-input";
 import { MIN_CLIP_DURATION_MS } from "@/lib/timeline/timeline-view";
@@ -7,6 +7,7 @@ import {
     resolveTimelineSubtitleStyle, TIMELINE_SUBTITLE_POSITIONS, TIMELINE_SUBTITLE_PRESETS, TIMELINE_SUBTITLE_SCALES,
 } from "@/lib/timeline/timeline-subtitle-presets";
 import type { SubtitlePosition, TimelineClip, TimelineSubtitleOutputStyle, TimelineSubtitleScale } from "@/types/timeline";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 type StyleProps = {
     style?: TimelineSubtitleOutputStyle;
@@ -30,10 +31,10 @@ export function TimelineSubtitleStyles({ style, onChange }: StyleProps) {
                     </button>
                 ))}
             </div>
-            <div>位置<Segmented<SubtitlePosition> aria-label="字幕位置" size="small" value={current.position}
+            <div>位置<SegmentedControl<SubtitlePosition> aria-label="字幕位置" size="sm" value={current.position}
                 options={TIMELINE_SUBTITLE_POSITIONS.map(({ label, value }) => ({ label, value }))}
                 onChange={position => onChange({ position })} /></div>
-            <div>字号<Segmented<TimelineSubtitleScale> aria-label="字幕字号" size="small" value={current.scale}
+            <div>字号<SegmentedControl<TimelineSubtitleScale> aria-label="字幕字号" size="sm" value={current.scale}
                 options={TIMELINE_SUBTITLE_SCALES.map(({ label, value }) => ({ label, value }))}
                 onChange={scale => onChange({ scale })} /></div>
         </div>

@@ -38,7 +38,7 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); });
 
 test("画布外观面板里新增滚轮操作，默认自动并可切换为固定平移", async () => {
-    const segmented = page.locator(".ant-segmented").last();
+    const segmented = page.locator('[data-slot="segmented-control"]').last();
     await expect(segmented.getByText("自动", { exact: true }).count()).resolves.toBe(1);
     await expect(segmented.getByText("缩放", { exact: true }).count()).resolves.toBe(1);
     await segmented.getByText("平移", { exact: true }).click();
@@ -57,7 +57,7 @@ async function wheelOnCanvas(deltaY: number) {
 }
 
 test("在面板里切换滚轮操作后，画布的滚轮手感跟着变", async () => {
-    const segmented = page.locator(".ant-segmented").last();
+    const segmented = page.locator('[data-slot="segmented-control"]').last();
     // 鼠标滚轮常见的 120 步长：固定平移后只平移，不缩放。
     await segmented.getByText("平移", { exact: true }).click();
     const panned = await wheelOnCanvas(120);

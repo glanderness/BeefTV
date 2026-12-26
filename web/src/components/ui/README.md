@@ -6,10 +6,11 @@
 
 | 层                   | 目录                       | 内容                                                                                                      |
 | -------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| base                 | `ui/base/`                 | 原语 + 基础件：`badges/`、`buttons/`、`checkbox/`、`kbd/`、`segmented-control/`、`select/`、`switch/`、`tooltip/` |
-| product              | `ui/product/`              | 跨页面模式件：`app-drawer/`、`app-modal/`、`callout/`、`empty-state/` 及表单/占位辅助件 |
+| base                 | `ui/base/`                 | 原语 + 基础件：`badges/`、`buttons/`、`checkbox/`、`input/`、`kbd/`、`segmented-control/`、`select/`、`switch/`、`tooltip/` |
+| product              | `ui/product/`              | 跨页面模式件：`app-drawer/`、`app-modal/`、`callout/`、`empty-state/`、`feedback/` 及表单/占位辅助件 |
 | aceternity（存量特效） | `ui/aceternity/` 及根级特效件 | 存量动效与视觉装饰件（`fx/` 与 `application/` 命名空间尚在规划中，未建目录前不要按规划路径导入）           |
 
+> 动效编排常量统一定义在 `src/lib/motion.ts`（`CELADON_EASE` / `CELADON_DURATION` / `CELADON_SPRING` / `isCeladonMotionReduced`），与 `theme-tokens.css` 同步并遵守 `prefers-reduced-motion` 与 `.no-motion`。
 > 视觉数值以仓库内的主题变量和组件 token 为权威源，组件不得依赖仓库外的私有样式包。
 
 ## 经典主题的颜色
@@ -42,12 +43,14 @@
 
 - `base/kbd/` — Kbd（快捷键提示键帽）
 - `base/badges/` — StatusBadge（状态点徽章；NodeTypeBadge 规划中）
-- `base/buttons/` — IconButton / ToolButton（IconButton 含 ghost/default/outline/solid/danger 变体；ButtonGroup 规划中）
+- `base/buttons/` — Button（主/默认/次级/虚线/幽灵/文字/链接变体、danger、loading、href）/ IconButton / ToolButton（ButtonGroup 规划中）
+- `base/input/` — Input / PasswordInput / SearchInput / TextArea / InputNumber（支持 allowClear、showCount、autoSize、min/max/precision、status）
 - `base/segmented-control/` — SegmentedControl（分段单选，thumb 滑动，泛型 + block/size）
 - `base/checkbox/` — Checkbox + CheckboxGroup（原生 input + 自绘 glyph，checked/indeterminate/bare）
 - `base/select/` — Select（RAC 单选壳，value/options/allowClear；多选/搜索 ComboBox 待建）
 - `base/tooltip/` — Tooltip（RAC 浮层，AntD 8 向 placement 映射，title 空不渲染）
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
+- `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（替代 `App.useApp()` 轻提示/确认框与静态 `message.*`）
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
 - `product/app-modal/` — 命名和重命名用 `AppNameModal`，附加字段放在 children。简短确认用 `AppModal variant="confirm"`，多字段用 `variant="form"`。通过 `App.useApp().modal` 打开的确认框复用相同样式。复杂编辑器保留 `AppModal flush`。

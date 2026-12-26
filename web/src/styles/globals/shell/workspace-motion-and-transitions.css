@@ -174,7 +174,7 @@
 }
 
 :root :is(
-    button[role="tab"], .ant-tabs-tab, .ant-segmented-item,
+    button[role="tab"], .ant-tabs-tab, [data-slot="segmented-control"] button[role="radio"],
     .app-workspace-nav-link, button.account-settings-nav-entry,
     .assets-kind-tab, .assets-filter-item, .extension-nav button,
     .style-center-nav-item, .app-pagination-pages button,

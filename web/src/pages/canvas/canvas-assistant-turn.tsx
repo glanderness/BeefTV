@@ -1,4 +1,4 @@
-import { App, Button, Tooltip } from "antd";
+import { App, Button } from "antd";
 import copy from "copy-to-clipboard";
 import { ArrowUpRight, Check, Copy, Crosshair, GitBranch, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,6 +31,7 @@ import { parseShowcaseUserMessageDisplay } from "@/pages/create/create-showcase-
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type Props = {
     canvasId?: string;

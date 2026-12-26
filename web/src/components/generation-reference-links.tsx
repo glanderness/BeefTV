@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Alert, Button, Input, type App } from "antd";
+import { Button, Input, type App } from "antd";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { startOperation } from "@/stores/use-operation-progress";
 import { isReferenceHTTPSLink, uploadReferenceLinks, type ReferenceLinkRequest, type ResolveReferenceLinks } from "@/services/api/reference-link-replacement";
+import { Callout } from "@/components/ui/product/callout";
 
 type ModalAPI = ReturnType<typeof App.useApp>["modal"];
 
@@ -77,7 +78,7 @@ export function createReferenceLinkResolver(modal: ModalAPI): ResolveReferenceLi
                     okButtonProps: { disabled: true },
                     content: (
                         <>
-                            {uploadError && <Alert type="warning" showIcon title="对象存储上传未完成" description={`${uploadError}。可检查存储设置，或填写可公开读取的 HTTPS 链接继续。`} style={{ marginBottom: 16 }} />}
+                            {uploadError && <Callout tone="warning" title="对象存储上传未完成" style={{ marginBottom: 16 }} >{`${uploadError}。可检查存储设置，或填写可公开读取的 HTTPS 链接继续。`}</Callout>}
                             <ReferenceLinkFields
                                 references={missing}
                                 onChange={(value) => {

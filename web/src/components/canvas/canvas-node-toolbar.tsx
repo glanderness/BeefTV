@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { App, Dropdown, Tooltip } from "antd";
+import { App, Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
 
@@ -20,6 +20,7 @@ import { foldCreatorToolbarTools } from "./canvas-node-agent-actions";
 import { canConvertCanvasVideoDraft } from "@/lib/canvas/canvas-video-draft";
 import { groupToolbarToolsBySection, resolveMediaNodeSettingsTools, resolveVideoToolbarSections, type ToolbarTool } from "./canvas-video-toolbar-tools";
 import { CanvasGridSplitPicker } from "./canvas-grid-split-picker";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type CanvasNodeToolbarProps = {
     node: CanvasNodeData | null;

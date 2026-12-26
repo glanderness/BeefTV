@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Segmented, Select } from "antd";
+import { Button, Input, Select } from "antd";
 import { Film, Link2, Plus, Trash2, Upload } from "lucide-react";
 import { nanoid } from "nanoid";
 
@@ -12,6 +12,7 @@ import {
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { MediaCapability } from "@/lib/media-capabilities";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 type AuxMode = "none" | "glossaries" | "subtitle";
 
@@ -173,8 +174,8 @@ export function CanvasAudioTranslationInlineControls({
                     <div className="text-xs font-medium" style={{ color: theme.node.muted }}>
                         人声对白增强
                     </div>
-                    <Segmented
-                        size="small"
+                    <SegmentedControl
+                        size="sm"
                         block
                         value={dialogueEnhancement}
                         options={enhancementOptions}
@@ -191,8 +192,8 @@ export function CanvasAudioTranslationInlineControls({
                     <span className="text-xs font-medium" style={{ color: theme.node.muted }}>
                         翻译辅助（二选一）
                     </span>
-                    <Segmented
-                        size="small"
+                    <SegmentedControl
+                        size="sm"
                         value={auxMode}
                         options={[
                             { label: "无", value: "none" },

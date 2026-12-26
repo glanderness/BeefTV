@@ -1,10 +1,11 @@
-import { Button, Checkbox, Input } from "antd";
+import { Button, Input } from "antd";
 import { FolderInput, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { formatLibraryDate } from "@/components/canvas/library-card-shell";
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
+import { Checkbox } from "@/components/ui/base/checkbox";
 
 type ImportExistingCanvasesModalProps = {
     open: boolean;

@@ -1,4 +1,4 @@
-import { Checkbox, InputNumber, Segmented, Select } from "antd";
+import { InputNumber, Select } from "antd";
 
 import { Switch } from "@/components/ui/base/switch";
 import type { canvasThemes } from "@/lib/canvas-theme";
@@ -15,6 +15,8 @@ import {
     type SubtitleEraseModel,
     type WatermarkEraseModel,
 } from "@/services/api/video-subtitle-erase";
+import { Checkbox } from "@/components/ui/base/checkbox";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 export type { SmartEraseControlState };
 
@@ -114,7 +116,7 @@ export function VideoSmartEraseControls({
             {eraseTypes.length > 1 ? (
                 <div className="space-y-1.5">
                     <div className="text-xs font-medium">处理类型</div>
-                    <Segmented
+                    <SegmentedControl
                         block
                         value={state.eraseType}
                         options={eraseTypes.map((type) => ({ label: SMART_ERASE_TYPE_LABELS[type] || type, value: type }))}
@@ -138,7 +140,7 @@ export function VideoSmartEraseControls({
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1.5">
                             <div className="text-xs font-medium">消除强度</div>
-                            <Segmented
+                            <SegmentedControl
                                 block
                                 value={state.subtitleModel}
                                 options={subtitleModels.map((model) => ({ label: SUBTITLE_MODEL_LABELS[model] || model, value: model }))}
@@ -173,7 +175,7 @@ export function VideoSmartEraseControls({
                                     </button>
                                 ) : null}
                             </div>
-                            <Segmented
+                            <SegmentedControl
                                 block
                                 disabled={state.subtitleModel === "mega"}
                                 value={state.subtitleModel === "mega" ? "auto" : state.eraseMethod}
@@ -229,9 +231,9 @@ export function VideoSmartEraseControls({
                                 <div className="grid gap-2.5 border-t pt-2.5 sm:grid-cols-3" style={{ borderColor: theme.node.edge }}>
                                     <div className="space-y-1">
                                         <div className="text-xs" style={{ color: theme.node.muted }}>原字幕语种</div>
-                                        <Segmented
+                                        <SegmentedControl
                                             block
-                                            size="small"
+                                            size="sm"
                                             value={state.subtitleLang}
                                             options={subtitleLangs.map((lang) => ({
                                                 label: lang === "zh_en" ? "中英" : lang === "multi" ? "多语种" : lang,
@@ -242,9 +244,9 @@ export function VideoSmartEraseControls({
                                     </div>
                                     <div className="space-y-1">
                                         <div className="text-xs" style={{ color: theme.node.muted }}>导出格式</div>
-                                        <Segmented
+                                        <SegmentedControl
                                             block
-                                            size="small"
+                                            size="sm"
                                             value={state.subtitleFormat}
                                             options={subtitleFormats.map((fmt) => ({
                                                 label: fmt.toUpperCase(),
@@ -321,7 +323,7 @@ export function VideoSmartEraseControls({
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">识别范围</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={state.eraseMethod}
                             options={eraseMethods.map((method) => ({
@@ -342,7 +344,7 @@ export function VideoSmartEraseControls({
 
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">消除模式</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={state.watermarkModel}
                             options={watermarkModels.map((model) => ({ label: WATERMARK_MODEL_LABELS[model] || model, value: model }))}
@@ -361,7 +363,7 @@ export function VideoSmartEraseControls({
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">打码样式</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={state.privacyModel}
                             options={privacyModels.map((model) => ({ label: PRIVACY_MODEL_LABELS[model] || model, value: model }))}

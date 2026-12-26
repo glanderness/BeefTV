@@ -1,4 +1,4 @@
-import { App, Dropdown, Input, Tooltip } from "antd";
+import { App, Dropdown, Input } from "antd";
 import { ArchiveRestore, LoaderCircle, MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
@@ -11,6 +11,7 @@ import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { renameWorkspaceCanvasProject } from "@/services/workspace-project-repository";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { cn } from "@/lib/utils";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type CanvasFolderCardProps = {
     project: CanvasLibrarySummary;
@@ -174,7 +175,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
 
                 <div className="canvas-collection-actions" onClick={(event) => event.stopPropagation()}>
                 {isArchived && onToggleArchive ? (
-                    <Tooltip title="撤销归档" mouseEnterDelay={0.3} placement="top">
+                    <Tooltip title="撤销归档" delay={300} placement="top">
                         <button
                             type="button"
                             className="product-icon-button canvas-collection-restore"

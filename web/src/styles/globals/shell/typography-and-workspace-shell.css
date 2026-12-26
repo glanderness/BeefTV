@@ -176,16 +176,9 @@
         border-color: var(--ui-edge) !important;
     }
 
-    .dark .ant-tooltip .ant-tooltip-inner {
-        color: var(--ui-ink) !important;
-        background: var(--ui-control) !important;
-        border: 1px solid var(--ui-edge) !important;
-    }
-
     body.app-spatial-overlays :where(
         .ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
         .ant-picker-dropdown .ant-picker-panel-container,
-        .ant-tooltip-inner,
         .ant-modal-content,
         .ant-drawer-content,
         .ant-message-notice-content,
@@ -219,7 +212,7 @@
         border-color: var(--workspace-overlay-divider) !important;
     }
 
-    body.app-spatial-overlays :where(.ant-popover-arrow::before, .ant-tooltip-arrow::before) {
+    body.app-spatial-overlays :where(.ant-popover-arrow::before) {
         border: 1px solid var(--workspace-overlay-border);
         background: var(--workspace-overlay-bg-strong) !important;
     }

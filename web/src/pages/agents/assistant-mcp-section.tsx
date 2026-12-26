@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Popconfirm, Radio, Segmented, Select, Switch, Tag } from "antd";
+import { App, Button, Input, InputNumber, Popconfirm, Radio, Select, Tag } from "antd";
 import { Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -42,6 +42,8 @@ import {
     switchMcpDraftTransport,
     type AssistantMcpPreset,
 } from "./assistant-mcp-presets";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Switch } from "@/components/ui/base/switch";
 
 const ASSISTANT_MCP_QUERY_KEY = ["assistant-mcp-servers"] as const;
 
@@ -432,7 +434,7 @@ export function AssistantMcpSection() {
                                             <StatusBadge {...status} />
                                             <div className="agent-mcp-row-actions">
                                                 <Switch
-                                                    size="small"
+                                                    size="sm"
                                                     checked={server.enabled}
                                                     loading={togglingName === server.name}
                                                     aria-label={`启用 ${server.name}`}
@@ -465,7 +467,7 @@ export function AssistantMcpSection() {
             >
                 <div ref={switchRef} className="agent-detail-sections">
                     {!draft.isEdit && (
-                        <Segmented<typeof mode>
+                        <SegmentedControl<typeof mode>
                             block
                             aria-label="添加方式"
                             value={mode}

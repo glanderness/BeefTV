@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Segmented, Select, type InputRef } from "antd";
+import { App, Button, Input, Select, type InputRef } from "antd";
 import { Copy } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -43,6 +43,7 @@ import type { AudioAsset, EntityAsset, EntityCategory, EntityRepresentation, Ent
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 import "./entity-card-modal.css";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 type Props = {
     open: boolean;
@@ -620,7 +621,7 @@ export function EntityCardModal({
             variant="form"
             className="entity-editor"
             title={create ? (
-                <Segmented<EntityCategory>
+                <SegmentedControl<EntityCategory>
                     aria-label="主体卡类型"
                     value={category}
                     disabled={saving || uploading}

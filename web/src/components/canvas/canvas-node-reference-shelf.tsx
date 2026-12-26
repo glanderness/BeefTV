@@ -1,4 +1,4 @@
-import { Popover, Tooltip as AntTooltip } from "antd";
+import { Popover } from "antd";
 import { Fragment, useState, type ComponentProps } from "react";
 import { ArrowLeftRight, AtSign, FileText, ImageIcon, Link2, MapPin, Music2, Package, Pencil, Plus, SlidersHorizontal, UserRound, Video, X } from "lucide-react";
 
@@ -207,9 +207,9 @@ export function ReferenceToolsPopover({
     );
 
     return (
-        <AntTooltip title={open ? null : "智能引用"} trigger={["hover", "focus"]} mouseEnterDelay={0.12}>
+        <Tooltip title={open ? null : "智能引用"} trigger={["hover", "focus"]} delay={120}>
             <span className="inline-flex shrink-0">{picker}</span>
-        </AntTooltip>
+        </Tooltip>
     );
 }
 

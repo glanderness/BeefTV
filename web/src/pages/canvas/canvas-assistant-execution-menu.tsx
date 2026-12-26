@@ -1,4 +1,4 @@
-import { Popover, Tooltip } from "antd";
+import { Popover } from "antd";
 import { Check, ChevronDown, Eye, LockKeyhole, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
@@ -7,6 +7,7 @@ import type { AssistantPermissionMode, AssistantProductionMandate, CreateAssista
 import { bizCreditsPerCny, isBeefTVCreditsMode, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
 import { anchorLaunchpadMenu, dismissLaunchpadMenuOnEscape, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 const MIN_CUSTOM_BUDGET_CNY = 1;
 const MAX_CUSTOM_BUDGET_CNY = 10_000;
@@ -367,7 +368,7 @@ export function CanvasAssistantExecutionMenu({
                 </div>
             }
         >
-            <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad || open ? null : execModeTooltip}>
+            <Tooltip title={studioLaunchpad || open ? null : execModeTooltip}>
                 <button
                     ref={execTrigger}
                     type="button"

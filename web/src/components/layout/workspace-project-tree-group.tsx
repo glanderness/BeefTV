@@ -1,4 +1,4 @@
-import { Dropdown, Tooltip, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import {
     ArrowUpDown,
     Check,
@@ -19,6 +19,7 @@ import { projectCanvasSortModeLabel, type ProjectCanvasSortMode } from "@/lib/ca
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import type { CanvasFolder, CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { projectPhaseRank, type WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 const INITIAL_VISIBLE_CANVASES = 12;
 const SHOW_INLINE_FILTER_THRESHOLD = 14;
@@ -290,7 +291,7 @@ export function WorkspaceProjectTreeGroup({
                                     ) : null}
                                 </span>
                                 <div className="workspace-project-folder-actions">
-                                    <Tooltip title="在此项目新建画布" mouseEnterDelay={0.35} placement="top">
+                                    <Tooltip title="在此项目新建画布" delay={350} placement="top">
                                         <button
                                             type="button"
                                             className="workspace-active-project-action-btn"
@@ -304,7 +305,7 @@ export function WorkspaceProjectTreeGroup({
                                             <Plus size={14.5} strokeWidth={1.9} aria-hidden="true" />
                                         </button>
                                     </Tooltip>
-                                    <Tooltip title={isMenuOpen ? "" : "项目选项"} mouseEnterDelay={0.35} placement="top">
+                                    <Tooltip title={isMenuOpen ? "" : "项目选项"} delay={350} placement="top">
                                         <button
                                             type="button"
                                             className="workspace-active-project-more-btn"

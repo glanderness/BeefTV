@@ -1,4 +1,4 @@
-import { Dropdown, Tooltip, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import {
     Archive,
     ArrowUpRight,
@@ -21,6 +21,7 @@ import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import type { CanvasFolder, CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export type WorkspaceProjectRowProps = {
     project: CanvasProject;
@@ -284,7 +285,7 @@ export function WorkspaceProjectRow({
                             <div className="workspace-active-project-actions">
                                 <Tooltip
                                     title={isLive ? "运行中，完成后可归档" : "归档"}
-                                    mouseEnterDelay={0.35}
+                                    delay={350}
                                     placement="top"
                                 >
                                     <button
@@ -302,7 +303,7 @@ export function WorkspaceProjectRow({
                                 </Tooltip>
                                 <Tooltip
                                     title={isMenuOpen ? "" : "更多选项"}
-                                    mouseEnterDelay={0.35}
+                                    delay={350}
                                     placement="top"
                                 >
                                     <button

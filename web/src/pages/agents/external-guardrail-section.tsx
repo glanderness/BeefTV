@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, InputNumber, Segmented } from "antd";
+import { App, Button, InputNumber } from "antd";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -10,6 +10,7 @@ import {
     type ExternalGuardrailMode,
 } from "@/services/api/agent-guardrails";
 import { ApiError } from "@/services/api/request";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 const GUARDRAILS_QUERY_KEY = ["agent-clients", "guardrails"] as const;
 
@@ -112,7 +113,7 @@ export function ExternalGuardrailSection() {
                                 操作由外部客户端审批
                             </span>
                         </div>
-                        <Segmented<ExternalGuardrailMode>
+                        <SegmentedControl<ExternalGuardrailMode>
                             aria-label="外部工具权限"
                             value={mode}
                             onChange={setMode}

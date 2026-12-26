@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Segmented } from "antd";
+import { Button } from "antd";
 import { AudioLines } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
@@ -17,6 +17,7 @@ import {
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 export type AudioStemSeparationSubmitOptions = {
     modelOption: string;
@@ -163,7 +164,7 @@ export function CanvasAudioStemSeparationDialog({ node, open, onClose, onConfirm
                 <div className="space-y-3">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">输出格式</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={outputFormat}
                             options={formats.map((f) => ({ label: f.label, value: f.value }))}

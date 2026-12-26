@@ -1,9 +1,9 @@
-import { Tooltip } from "antd";
 import { Blocks, BookOpen, Compass, Layers3, Plus, Upload, type LucideIcon } from "lucide-react";
 import type { MouseEventHandler } from "react";
 import { useSearchParams } from "react-router";
 import { useUserStore } from "@/stores/use-user-store";
 import "./extensions.css";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type PillProps = {
     icon: LucideIcon;

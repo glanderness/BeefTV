@@ -540,36 +540,6 @@
         color: var(--control-selected-fg) !important;
     }
 
-    /* AntD Switch 只有一个 handleBg token，无法分别表达开/关滑块颜色。
-       这里是全应用唯一的状态配对层，确保任何容器和 Portal 中都保持对比。 */
-    :where(.ant-switch.ant-switch-checked) {
-        background: var(--control-switch-checked-bg) !important;
-        box-shadow:
-            inset 0 0 0 1px color-mix(in srgb, var(--control-switch-checked-bg) 70%, var(--foreground)),
-            0 0 0 2px color-mix(in srgb, var(--control-switch-checked-bg) 15%, transparent);
-    }
-
-    :where(.ant-switch.ant-switch-checked:not(.ant-switch-disabled)):hover {
-        background: var(--control-switch-checked-hover-bg) !important;
-    }
-
-    :where(.ant-switch.ant-switch-checked) .ant-switch-handle::before {
-        background: var(--control-switch-checked-handle) !important;
-    }
-
-    :where(.ant-switch:not(.ant-switch-checked)) {
-        background: var(--control-switch-off-bg) !important;
-        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent);
-    }
-
-    :where(.ant-switch:not(.ant-switch-checked):not(.ant-switch-disabled)):hover {
-        background: var(--control-switch-off-hover-bg) !important;
-    }
-
-    :where(.ant-switch:not(.ant-switch-checked)) .ant-switch-handle::before {
-        background: var(--control-switch-off-handle) !important;
-    }
-
     /* 自研 Switch（data-state on/off）上下文语义覆盖：插件开关保持绿/中性双态。 */
     :where([data-slot="switch"].plugin-state-switch[data-state="on"]) {
         background: var(--plugin-switch-checked-bg) !important;
@@ -585,11 +555,6 @@
 
     :where([data-slot="switch"].plugin-state-switch[data-state="off"]:not(:disabled)):hover {
         background: var(--plugin-switch-off-hover-bg) !important;
-    }
-
-    :where(.ant-switch):focus-visible {
-        outline: 2px solid var(--control-focus-ring);
-        outline-offset: 2px;
     }
 
     :where(.ant-select-item-option-content) {

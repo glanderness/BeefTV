@@ -1,7 +1,8 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Tag } from "antd";
+import { Button, Tag } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { Checkbox } from "@/components/ui/base/checkbox";
 
 export type SkillMarketInstallConfirmRequest = {
     skillId: string;
