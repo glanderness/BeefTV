@@ -131,7 +131,7 @@ beforeEach(() => {
     g.getComputedStyle = () => ({ visibility: "visible" });
     g.document = {
         get activeElement() { return activeElement; },
-        querySelectorAll: (selector: string) => hasOverlayForTest && selector.includes(".ant-popover") ? [{ getClientRects: () => [{}] }] : [],
+        querySelectorAll: (selector: string) => hasOverlayForTest && selector.includes("[data-slot='popover']") ? [{ getClientRects: () => [{}] }] : [],
     };
     g.window = {
         addEventListener: (type: string, listener: Listener) => {

@@ -1,6 +1,7 @@
+import { Dropdown } from "@/components/ui/base/dropdown";
 import "./canvas-media-editors.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Dropdown, Progress } from "antd";
+import { Progress } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SubtitleStylePanel } from "./canvas-subtitle-style-panel";
 import { Captions, FileDown, FileUp, ListPlus, LoaderCircle, Plus, Scissors, Sparkles, Trash2 } from "lucide-react";

@@ -308,7 +308,7 @@
 .assets-batch-selection button { color: var(--muted-foreground); }
 .assets-batch-bar .assets-batch-primary { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
 .assets-batch-bar button:not(:disabled):hover,
-.assets-batch-bar button.ant-dropdown-open { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 11%, transparent); }
+.assets-batch-bar button[data-dropdown-open="true"] { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 11%, transparent); }
 .assets-batch-bar button:focus-visible { outline: 2px solid var(--control-focus-ring); outline-offset: -2px; }
 .assets-batch-bar button:disabled { opacity: .5; cursor: default; }
 .assets-batch-bar .assets-batch-delete {

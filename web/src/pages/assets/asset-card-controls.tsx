@@ -1,5 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useState, type ComponentPropsWithRef } from "react";
-import { Popover } from "antd";
+
 import { Trash2 } from "lucide-react";
 import { Tooltip, type TooltipProps } from "@/components/ui/base/tooltip";
 import { Button } from "@/components/ui/base/buttons";

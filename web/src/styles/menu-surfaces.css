@@ -6,7 +6,7 @@
 
 /* Standard Ant menus opt in automatically. Custom panels use app-menu-surface
    and app-menu-row. Placement, scrolling and accessible roles stay with the owner. */
-:is(.app-menu-surface, .canvas-node-toolbar-menu-stack, .ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+:is(.app-menu-surface, .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
     --workspace-overlay-bg-strong: var(--ui-control);
     --workspace-overlay-border: var(--ui-edge);
     --workspace-overlay-divider: var(--ui-line);
@@ -24,8 +24,8 @@
 }
 
 .app-menu-surface,
-:root body :is(.ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown),
-.ant-popover .ant-popover-container.app-menu-surface {
+:root body :is([data-slot="dropdown-menu"], .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown),
+:is([data-slot="popover"], .ant-popover) :is([data-slot="popover-container"], .ant-popover-container).app-menu-surface {
     color: var(--foreground);
     padding: var(--menu-inset);
     font-size: var(--menu-font-size);
@@ -36,7 +36,7 @@
 }
 
 .app-menu-surface.app-menu-dark,
-.dark :is(.app-menu-surface:not(.app-menu-light), .canvas-node-toolbar-menu-stack, .ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+.dark :is(.app-menu-surface:not(.app-menu-light), .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
     --workspace-menu-shadow: 0 8px 24px rgb(0 0 0 / 24%), 0 2px 6px rgb(0 0 0 / 12%);
 }
 
@@ -45,20 +45,20 @@
     --foreground: var(--ui-ink);
 }
 
-:root:not(.dark) .project-library-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
+:root:not(.dark) .project-library-menu [data-slot="dropdown-item"][data-danger="true"]:not([data-disabled="true"]) {
     color: var(--destructive-hover);
 }
-:root:not(.dark) .project-library-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled):is(:hover, :focus-visible, .ant-dropdown-menu-item-active) {
+:root:not(.dark) .project-library-menu [data-slot="dropdown-item"][data-danger="true"]:not([data-disabled="true"]):is(:hover, :focus-visible, [data-active="true"]) {
     background-color: var(--workspace-overlay-hover);
     color: var(--destructive-active);
 }
 
-.app-menu-popup > .app-menu-surface.ant-dropdown-menu {
+.app-menu-popup > .app-menu-surface[data-slot="dropdown-menu"] {
     min-width: min(202px, calc(100vw - 24px));
 }
 
-:root body :is(.app-menu-surface, .ant-dropdown-menu, .ant-select-dropdown, .ant-cascader-menus, .ant-mentions-dropdown)
-:is(.app-menu-row, .ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title, .ant-select-item-option, .ant-cascader-menu-item, .ant-mentions-dropdown-menu-item) {
+:root body :is(.app-menu-surface, [data-slot="dropdown-menu"], .ant-select-dropdown, .ant-cascader-menus, .ant-mentions-dropdown)
+:is(.app-menu-row, [data-slot="dropdown-item"], .ant-select-item-option, .ant-cascader-menu-item, .ant-mentions-dropdown-menu-item) {
     min-height: var(--menu-row-height);
     padding: 7px var(--menu-row-inset);
     margin: 0;
@@ -77,7 +77,7 @@
 }
 
 .app-menu-surface .app-menu-row:not(:disabled, [aria-disabled="true"], [data-disabled], [data-tone="danger"]):is(:hover, :focus-visible, [data-focused]),
-.ant-dropdown-menu :is(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title):not(.ant-dropdown-menu-item-danger, .ant-dropdown-menu-item-disabled):is(:hover, .ant-dropdown-menu-item-active),
+[data-slot="dropdown-menu"] [data-slot="dropdown-item"]:not([data-danger="true"], [data-disabled="true"]):is(:hover, [data-active="true"]),
 .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled),
 .ant-cascader-menus .ant-cascader-menu-item:not(.ant-cascader-menu-item-disabled):hover,
 .ant-mentions-dropdown .ant-mentions-dropdown-menu-item-active {
@@ -85,7 +85,7 @@
 }
 
 .app-menu-surface .app-menu-row:is([aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [data-selected]),
-.ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-selected:not(.ant-dropdown-menu-item-disabled),
+[data-slot="dropdown-menu"] [data-slot="dropdown-item"][data-selected="true"]:not([data-disabled="true"]),
 .ant-select-dropdown .ant-select-item-option.ant-select-item-option-selected:not(.ant-select-item-option-disabled),
 .ant-cascader-menus .ant-cascader-menu-item-active {
     background: var(--workspace-overlay-selected);
@@ -93,12 +93,12 @@
     font-weight: 500;
 }
 
-:is(.app-menu-surface, .ant-dropdown-menu) :is([role^="menuitem"], button, .app-menu-row):focus-visible {
+:is(.app-menu-surface, [data-slot="dropdown-menu"]) :is([role^="menuitem"], button, .app-menu-row):focus-visible {
     outline: 2px solid var(--control-focus-ring);
     outline-offset: -2px;
 }
 
-.ant-dropdown-menu :is(svg,span:not(.local-mount-status-dot)).ant-dropdown-menu-item-icon {
+[data-slot="dropdown-menu"] :is([data-slot="dropdown-item-icon"], [data-slot="dropdown-item-icon"] :is(svg,span:not(.local-mount-status-dot))) {
     width: var(--menu-icon);
     height: var(--menu-icon);
     flex: none;
@@ -108,19 +108,19 @@
     margin-inline-end: 8px;
 }
 
-:root body .ant-dropdown-menu .ant-dropdown-menu-item-divider {
+:root body [data-slot="dropdown-menu"] [data-slot="dropdown-divider"] {
     margin: 5px 4px;
     border-color: var(--workspace-overlay-divider);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    :is(.app-menu-popup, .ant-dropdown, .ant-dropdown-menu-submenu-popup, .ant-select-dropdown, .ant-mentions-dropdown)[class*="-leave-active"] {
+    :is(.app-menu-popup, [data-slot="dropdown"], [data-slot="dropdown-submenu"], .ant-select-dropdown, .ant-mentions-dropdown)[class*="-leave-active"] {
         --workspace-popup-duration: 90ms;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(.app-menu-surface, .canvas-node-toolbar-menu-stack, .ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+    :is(.app-menu-surface, .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
         --menu-hover-duration: 0ms;
     }
 }

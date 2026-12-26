@@ -355,7 +355,7 @@
     color: var(--user-ink, var(--foreground));
 }
 
-.workspace-project-row-dropdown .ant-dropdown-menu {
+.workspace-project-row-dropdown [data-slot="dropdown-menu"] {
     min-width: 152px;
     max-height: calc(100dvh - 16px);
     overflow-y: auto;

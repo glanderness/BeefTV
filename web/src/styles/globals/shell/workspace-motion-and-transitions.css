@@ -46,16 +46,18 @@
 }
 
 /* Pointer-down may open a popup before the icon button is released. */
-.icon-button:is(.ant-dropdown-trigger, [aria-haspopup], [aria-expanded]):active {
+.icon-button:is([data-dropdown-trigger], [aria-haspopup], [aria-expanded]):active {
     scale: none;
 }
 
 /* Keep Ant's placement bounds fixed while a menu is visible and fading.
    The active motion classes preserve Trigger's measure-before-show lifecycle. */
 :root body :is(
+    [data-slot="popover"],
+    [data-slot="popconfirm"],
+    [data-slot="dropdown"],
+    [data-slot="dropdown-submenu"],
     .ant-popover,
-    .ant-dropdown,
-    .ant-dropdown-menu-submenu-popup,
     .ant-select-dropdown,
     .ant-picker-dropdown,
     .ant-cascader-dropdown,

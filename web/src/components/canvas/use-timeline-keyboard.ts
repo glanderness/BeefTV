@@ -31,13 +31,13 @@ function isElementVisible(el: HTMLElement): boolean {
 
 export function isNestedOverlayBlocking(target: EventTarget | null): boolean {
     // 素材和扩展菜单由 menuOpen 控制，收起动画期间焦点仍可能停留在菜单项。
-    if (target instanceof Element && target.closest(".ant-select-dropdown, .ant-popover")) {
+    if (target instanceof Element && target.closest(".ant-select-dropdown, [data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) {
         return true;
     }
     // 素材库/项目资产等上层抽屉或弹窗打开时，不得把按键抢给底层时间线。
     // 弹层打开后焦点可能仍在触发按钮或 body，不能只依赖事件目标。
     const overlays = document.querySelectorAll<HTMLElement>(
-        "[data-slot='drawer-root'][data-open='true'], [data-slot='confirm-backdrop'], .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog .ant-popover-open",
+        "[data-slot='drawer-root'][data-open='true'], [data-slot='confirm-backdrop'], .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog [data-popover-open='true']",
     );
     if (Array.from(overlays).some(isElementVisible)) return true;
     const modalWraps = document.querySelectorAll<HTMLElement>("[data-slot='modal-wrap']");

@@ -443,6 +443,7 @@ export function AppModal(props: AppModalProps) {
             data-slot="modal-root"
             data-open={open ? "true" : "false"}
             data-state={state}
+            aria-hidden={!open || undefined}
             data-inline={getContainer === false ? "true" : undefined}
             data-stage-docked={shouldDockToStage ? "true" : undefined}
             className={cn(inheritedOverlayClass, rootClassName)}

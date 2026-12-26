@@ -266,12 +266,6 @@
         max-height: 84dvh;
     }
 
-:where(.ant-popover-inner) {
-        border: 1px solid var(--workspace-border);
-        box-shadow: var(--elevation-overlay) !important;
-        backdrop-filter: blur(22px);
-    }
-
     :where([data-slot="input"], [data-slot="input-number"], .ant-select-content) {
         transition:
             border-color var(--motion-instant) ease-out,

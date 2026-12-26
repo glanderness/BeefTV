@@ -885,10 +885,10 @@ test("窄窗子菜单按 Esc 返回时间线，自动字幕不会超出视口", 
         await upload.waitFor({ state: "hidden" });
         await page.waitForFunction(() => document.activeElement?.matches("[data-timeline-media-menu]"));
         await page.getByRole("button", { name: "自动字幕" }).click();
-        const popover = page.locator(".ant-popover").filter({ hasText: "自动识别字幕" });
+        const popover = page.locator("[data-slot='popover'][data-open='true']").filter({ hasText: "自动识别字幕" });
         await popover.waitFor();
         await page.waitForFunction(() => {
-            const el = document.querySelector(".ant-popover:not(.ant-popover-hidden)");
+            const el = document.querySelector("[data-slot='popover'][data-open='true']");
             if (!el) return false;
             const bounds = el.getBoundingClientRect();
             return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight;
@@ -983,7 +983,7 @@ test("导出下拉菜单可直接只导出剪辑工程，不触发成片渲染",
             Object.assign(window, { go: { main: { DesktopApp: { SaveOwnedMedia: save, SaveOwnedArchive: save } } } });
         });
         await page.getByRole("button", { name: "更多导出方式" }).click();
-        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem']").filter({ hasText: "导出剪辑工程" }).click();
+        await page.locator("[data-slot='dropdown'][data-open='true'] [role='menuitem']").filter({ hasText: "导出剪辑工程" }).click();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.files.length === 1);
         expect((await snapshot(page)).files).toEqual(["测试成片-剪辑工程.zip"]);
         expect((await snapshot(page)).remote).toHaveLength(0);
@@ -1000,13 +1000,13 @@ test("导出下拉菜单打开时不误删或撤销片段", async () => {
         await page.getByRole("region", { name: "片段列表" }).getByRole("button", { name: /第二个素材/ }).click();
         expect(await clips.count()).toBe(2);
         await page.getByRole("button", { name: "更多导出方式" }).click();
-        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem']").filter({ hasText: "导出剪辑工程" }).waitFor();
+        await page.locator("[data-slot='dropdown'][data-open='true'] [role='menuitem']").filter({ hasText: "导出剪辑工程" }).waitFor();
         await page.keyboard.press("Delete");
         expect(await clips.count()).toBe(2);
         await page.keyboard.press("Control+z");
         expect(await clips.count()).toBe(2);
         await page.keyboard.press("Escape");
-        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden)").waitFor({ state: "hidden" });
+        await page.locator("[data-slot='dropdown'][data-open='true']").waitFor({ state: "hidden" });
         await page.keyboard.press("Delete");
         expect(await clips.count()).toBe(1);
     } finally { await page.close(); }

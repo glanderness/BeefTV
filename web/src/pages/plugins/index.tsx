@@ -1,3 +1,4 @@
+import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { ExtensionActions } from "../extensions/extension-header";
 import { DirectorySearch, SkillLibraryNav } from "../extensions/discovery";
@@ -6,7 +7,7 @@ import { PluginArt } from "../extensions/plugin-cards";
 import { PluginShelf } from "../extensions/plugin-shelf";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { useSearchParams } from "react-router";
-import { Select, Popconfirm, Skeleton } from "antd";
+import { Select, Skeleton } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { ExternalLink, Settings2, PackageOpen, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -201,7 +202,6 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             scrollContainerRef.current.scrollTop = 0;
         }
     };
-
 
     const settingsPlugin = settingsPluginId ? registeredPlugins.find((plugin) => plugin.manifest.id === settingsPluginId) : undefined;
     const settingsInstallation = settingsPlugin ? installations.find((item) => item.manifest.id === settingsPlugin.manifest.id) : undefined;

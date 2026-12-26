@@ -90,7 +90,7 @@
 }
 
 /* Account popover: every action gets its own row so icon and label can never collide. */
-.workspace-account-popover .ant-popover-inner {
+.workspace-account-popover [data-slot="popover-container"] {
     width: auto;
     padding: 0 !important;
     border: 0 !important;
@@ -99,7 +99,7 @@
     box-shadow: none !important;
 }
 
-.workspace-account-popover .ant-popover-inner-content {
+.workspace-account-popover [data-slot="popover-content"] {
     padding: 0 !important;
 }
 

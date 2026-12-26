@@ -78,18 +78,21 @@ function mergeTriggerProps(
     childProps: Record<string, unknown>,
     parentRef?: Ref<unknown>,
 ): Record<string, unknown> {
-    const merged: Record<string, unknown> = { ...parentProps, ...childProps };
-    for (const [key, parentValue] of Object.entries(parentProps)) {
-        const childValue = childProps[key];
+    const merged: Record<string, unknown> = { ...parentProps };
+    for (const [key, childValue] of Object.entries(childProps)) {
+        if (childValue === undefined) continue;
+        const parentValue = parentProps[key];
         if (key === "className") {
             merged.className = cn(parentValue as string | undefined, childValue as string | undefined) || undefined;
-        } else if (key === "style" && parentValue && childValue && typeof parentValue === "object" && typeof childValue === "object") {
+        } else if (key === "style" && parentValue && typeof parentValue === "object" && typeof childValue === "object") {
             merged.style = { ...(parentValue as Record<string, unknown>), ...(childValue as Record<string, unknown>) };
         } else if (/^on[A-Z]/.test(key) && typeof parentValue === "function" && typeof childValue === "function") {
             merged[key] = (...args: unknown[]) => {
                 (childValue as (...a: unknown[]) => void)(...args);
                 (parentValue as (...a: unknown[]) => void)(...args);
             };
+        } else {
+            merged[key] = childValue;
         }
     }
     const mergedRef = mergeRefs(parentRef, childProps.ref as Ref<unknown> | undefined);

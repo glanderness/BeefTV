@@ -167,15 +167,14 @@
         max-width: calc(100vw - 24px) !important;
     }
 
-    .canvas-reference-tools-popover .ant-popover-content,
-    .canvas-reference-tools-popover .ant-popover-inner,
-    .canvas-reference-tools-popover .ant-popover-inner-content {
+    .canvas-reference-tools-popover [data-slot="popover-container"],
+    .canvas-reference-tools-popover [data-slot="popover-content"] {
         box-sizing: border-box;
         width: 100% !important;
         max-width: calc(100vw - 24px);
     }
 
-    .canvas-reference-tools-popover .ant-popover-inner-content {
+    .canvas-reference-tools-popover [data-slot="popover-content"] {
         padding: 0 !important;
     }
 
