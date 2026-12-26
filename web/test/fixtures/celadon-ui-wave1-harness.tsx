@@ -130,6 +130,7 @@ function Wave1Demo() {
                 />
                 <PasswordInput aria-label="密码输入框" defaultValue="secret" />
                 <SearchInput aria-label="搜索输入框" onSearch={(val) => setSearchResult(val)} />
+                <SearchInput aria-label="加载搜索框" loading />
                 <span id="search-result">{searchResult}</span>
                 <TextArea
                     aria-label="受控文本域"
@@ -252,6 +253,15 @@ function Wave1Demo() {
                     options={[10, 20, 30]}
                 />
                 <span id="seg-num">{segNum}</span>
+                <SegmentedControl
+                    aria-label="禁用分段"
+                    disabled
+                    value="b"
+                    options={[
+                        { value: "a", label: "关" },
+                        { value: "b", label: "自动" },
+                    ]}
+                />
                 <div className="flex items-center gap-3">
                     <Switch
                         aria-label="测试开关"

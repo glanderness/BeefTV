@@ -133,13 +133,14 @@ export function FeedbackProvider({ children, maxCount = MAX_TOASTS }: { children
         const prev = toastsRef.current;
         const existingIdx = keyStr ? prev.findIndex((item) => item.key === keyStr || item.id === id) : -1;
         let next: ToastItem[];
+        let evicted: ToastItem[] = [];
         if (existingIdx >= 0) {
             next = [...prev];
             next[existingIdx] = nextItem;
         } else {
             const appended = [...prev, nextItem];
             if (appended.length > maxCount) {
-                const evicted = appended.slice(0, appended.length - maxCount);
+                evicted = appended.slice(0, appended.length - maxCount);
                 evicted.forEach((item) => clearTimer(item.id));
                 next = appended.slice(appended.length - maxCount);
             } else {
@@ -148,6 +149,7 @@ export function FeedbackProvider({ children, maxCount = MAX_TOASTS }: { children
         }
         toastsRef.current = next;
         setToasts(next);
+        evicted.forEach((item) => item.onClose?.());
 
         if (duration > 0 && typeof window !== "undefined") {
             const handle = window.setTimeout(() => {

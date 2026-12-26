@@ -46,12 +46,12 @@ export interface InputNumberProps {
 
 function clampAndRound(raw: number, min?: number, max?: number, precision?: number): number {
     let next = raw;
-    if (min !== undefined && next < min) next = min;
-    if (max !== undefined && next > max) next = max;
     if (precision !== undefined) {
         const factor = 10 ** precision;
         next = Math.round(next * factor) / factor;
     }
+    if (min !== undefined && next < min) next = min;
+    if (max !== undefined && next > max) next = max;
     return next;
 }
 

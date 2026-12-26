@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentPropsWithRef, type KeyboardEventHandler, type ReactNode } from "react";
-import { Eye, EyeOff, Search, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Search, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -243,12 +243,19 @@ export interface SearchInputProps extends InputProps {
     loading?: boolean;
 }
 
-export function SearchInput({ onSearch, onPressEnter, prefix, ...props }: SearchInputProps) {
+export function SearchInput({ onSearch, onPressEnter, prefix, suffix, loading = false, ...props }: SearchInputProps) {
     return (
         <div data-slot="search-input" className="w-full min-w-0">
             <Input
                 {...props}
+                aria-busy={loading || undefined}
                 prefix={prefix ?? <Search className="size-3.5" aria-hidden />}
+                suffix={loading ? (
+                    <span className="inline-flex items-center gap-1">
+                        {suffix}
+                        <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden />
+                    </span>
+                ) : suffix}
                 onPressEnter={(event) => {
                     onPressEnter?.(event);
                     onSearch?.(event.currentTarget.value);

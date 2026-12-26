@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { cn } from "@/lib/utils";
+
 /**
  * SegmentedControl — 分段控制器（自研，无依赖）。
  *
@@ -145,17 +147,17 @@ export function SegmentedControl<V extends string | number = string>({
             role="radiogroup"
             data-slot="segmented-control"
             aria-label={ariaLabelProp ?? ariaLabel}
-            className={["relative inline-flex bg-surface-tertiary", SIZE_CLASS[size].track, block ? "flex w-full" : "", disabled ? "opacity-60" : "", className].filter(Boolean).join(" ")}
+            className={cn("relative inline-flex bg-surface-tertiary", SIZE_CLASS[size].track, block && "flex w-full", disabled && "opacity-60", className)}
         >
-            {thumb !== null && !disabled && (
+            {thumb !== null && (
                 <span
                     aria-hidden="true"
-                    className={["pointer-events-none absolute inset-y-0.5 z-0 bg-surface-strong transition-[left,width] duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none", SIZE_CLASS[size].thumb].join(" ")}
+                    className={cn("pointer-events-none absolute inset-y-0.5 z-0 bg-surface-strong transition-[left,width] duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none", SIZE_CLASS[size].thumb)}
                     style={{ left: thumb.left, width: thumb.width }}
                 />
             )}
             {options.map((option, index) => {
-                const selected = index === selectedIndex && !disabled;
+                const selected = index === selectedIndex;
                 return (
                     <button
                         key={String(option.value)}
@@ -174,13 +176,13 @@ export function SegmentedControl<V extends string | number = string>({
                             onChange?.(option.value);
                         }}
                         onKeyDown={(event) => onKeyDown(event, index)}
-                        className={[
+                        className={cn(
                             itemBase,
                             SIZE_CLASS[size].item,
                             SIZE_CLASS[size].thumb,
-                            block ? "flex-1" : "",
+                            block && "flex-1",
                             option.disabled ? "cursor-not-allowed text-muted-foreground/40" : selected ? "cursor-default text-foreground" : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
-                        ].filter(Boolean).join(" ")}
+                        )}
                     >
                         {option.icon}
                         {option.label}

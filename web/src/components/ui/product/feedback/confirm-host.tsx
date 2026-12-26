@@ -53,8 +53,16 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
     const titleId = useId();
     const dialogRef = useRef<HTMLDivElement | null>(null);
     const okRef = useRef<HTMLButtonElement | null>(null);
+    const mountedRef = useRef(true);
     const [pending, setPending] = useState(false);
+    const pendingRef = useRef(false);
+    pendingRef.current = pending;
     const reduced = isCeladonMotionReduced();
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     const isInfoOnly = tone === "info" && options.cancelText === null;
     const showCancel = options.cancelText !== null && !isInfoOnly;
@@ -82,11 +90,12 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
             setPending(true);
             try {
                 await result;
+                if (!mountedRef.current) return;
                 onClose(id);
                 restoreFocus();
             } catch {
                 // Keep dialog open so the caller can show an inline/toast error.
-                setPending(false);
+                if (mountedRef.current) setPending(false);
             }
             return;
         }
@@ -101,7 +110,7 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
             if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
                 event.preventDefault();
                 event.stopPropagation();
-                if (!pending) cancelRef.current();
+                if (!pendingRef.current) cancelRef.current();
                 return;
             }
             if (event.key === "Tab" && dialogRef.current) {
@@ -130,7 +139,7 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
             window.clearTimeout(timer);
             window.removeEventListener("keydown", onKeyDown, true);
         };
-    }, [isTop, pending]);
+    }, [isTop]);
 
     const resolvedIcon = options.icon === null ? null : (options.icon ?? <DefaultToneIcon tone={tone} />);
     const widthStyle = options.width !== undefined
@@ -207,7 +216,7 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
                     ) : null}
                     <Button
                         ref={okRef}
-                        variant="primary"
+                        variant={options.okType === "default" ? "default" : "primary"}
                         danger={isDanger}
                         loading={pending}
                         disabled={options.okButtonProps?.disabled}

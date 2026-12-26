@@ -88,6 +88,10 @@ test("Input / TextArea 清空只触发一次 onChange，Password / Search / Inpu
     await search.press("Enter");
     await expect(page.locator("#search-result").textContent()).resolves.toBe("seedance");
 
+    const loadingSearch = page.getByLabel("加载搜索框", { exact: true });
+    await expect(loadingSearch.getAttribute("loading")).resolves.toBeNull();
+    await expect(loadingSearch.getAttribute("aria-busy")).resolves.toBe("true");
+
     const ctrlTa = page.getByLabel("受控文本域", { exact: true });
     const hBefore = await ctrlTa.evaluate((el) => el.getBoundingClientRect().height);
     await ctrlTa.fill("1\n2\n3\n4\n5");
@@ -226,6 +230,11 @@ test("SegmentedControl / Switch / Checkbox / Callout 在深浅主题与减弱动
     const numGroup = page.getByRole("radiogroup", { name: "数字分段" });
     await numGroup.getByRole("radio", { name: "20" }).click();
     await expect(page.locator("#seg-num").textContent()).resolves.toBe("20");
+
+    const disabledGroup = page.getByRole("radiogroup", { name: "禁用分段" });
+    await expect(disabledGroup.getByRole("radio", { name: "自动" }).getAttribute("aria-checked")).resolves.toBe("true");
+    const disabledThumbWidth = await disabledGroup.locator('span[aria-hidden="true"]').evaluate((el) => el.getBoundingClientRect().width);
+    expect(disabledThumbWidth).toBeGreaterThan(0);
 
     const sw = page.getByRole("switch", { name: "测试开关" });
     await sw.click();

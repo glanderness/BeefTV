@@ -456,7 +456,8 @@
         padding: 3px;
     }
 
-    .canvas-image-settings-popover [data-slot="segmented-control"] :is(button[role="radio"], > span[aria-hidden="true"]) {
+    .canvas-image-settings-popover [data-slot="segmented-control"] > button[role="radio"],
+    .canvas-image-settings-popover [data-slot="segmented-control"] > span[aria-hidden="true"] {
         border-radius: 999px;
     }
 
