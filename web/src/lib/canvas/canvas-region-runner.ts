@@ -6,7 +6,38 @@ export type RegionRunPlan = {
     waves: string[][];
     totalCount: number;
     pendingCount: number;
+    blockedSlotTitles?: string[];
 };
+
+export function isUnfilledTemplateSlotNode(node: CanvasNodeData): boolean {
+    if (!node.metadata?.templateSlot) return false;
+    if (node.metadata.templateSlotKind === "entity" || node.metadata.workflowKind === "character") {
+        return !String(node.metadata.characterAssetId || "").trim();
+    }
+    if (node.type === CanvasNodeType.Text) {
+        return !String(node.metadata.content || node.metadata.prompt || "").trim();
+    }
+    return !String(node.metadata.storageKey || node.metadata.content || node.metadata.providerAsset?.uri || "").trim();
+}
+
+export function collectUnfilledTemplateSlotTitles(
+    targetNodeIds: Iterable<string>,
+    nodes: CanvasNodeData[],
+    connections: CanvasConnection[],
+): string[] {
+    const targetSet = new Set(targetNodeIds);
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const titles: string[] = [];
+    const seen = new Set<string>();
+    for (const conn of connections) {
+        if (!targetSet.has(conn.toNodeId)) continue;
+        const src = nodeById.get(conn.fromNodeId);
+        if (!src || !isUnfilledTemplateSlotNode(src) || seen.has(src.id)) continue;
+        seen.add(src.id);
+        titles.push(src.title || "未命名槽位");
+    }
+    return titles;
+}
 
 export function resolveRegionNodeGenerationMode(node: CanvasNodeData): CanvasGenerationMode | null {
     if (node.type === CanvasNodeType.Image) return "image";
@@ -109,12 +140,14 @@ export function collectRunnableNodesPlan(
 
     const runnableNodeIds = waves.flat();
     const pendingCount = runnable.filter((node) => node.metadata?.status !== "success").length;
+    const blockedSlotTitles = collectUnfilledTemplateSlotTitles(runnableNodeIds, safeNodes, safeConnections);
     return {
         regionId: scopeId,
         runnableNodeIds,
         waves,
         totalCount: runnableNodeIds.length,
         pendingCount,
+        ...(blockedSlotTitles.length > 0 ? { blockedSlotTitles } : {}),
     };
 }
 

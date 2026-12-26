@@ -265,6 +265,7 @@ export type CanvasNodeMetadata = {
     workflowSlot?: { instanceId: string; nodeId: string; role?: string; mediaType?: string; status?: string; error?: string };
     /** Fillable external reference slot generated when inserting a group template. */
     templateSlot?: boolean;
+    templateSlotKind?: "entity";
     templateSlotHint?: string;
     /** Media interaction role. `generator` owns generation controls; `result` is an inspect/process object. */
     nodeRole?: CanvasMediaNodeRole;

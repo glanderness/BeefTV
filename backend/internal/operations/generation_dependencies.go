@@ -109,7 +109,7 @@ type generationDependencyGraph struct {
 	config   map[string]string
 }
 
-var generationDependencyMention = regexp.MustCompile(`@\[(node|asset|external):([^\]]+)\]|@\[(node-[^:\]]+)\]|@(图片|视频|音频|文本|角色|绘图)(\d+)`)
+var generationDependencyMention = regexp.MustCompile(`(?i)@\[(node|asset|external):([^\]]+)\]|@\[(node-[^:\]]+)\]|@(图片|图|视频|音频|文本|角色|场景|道具|绘图|image|video|audio)(\d+)`)
 var generationDependencyNodeMention = regexp.MustCompile(`@\[node:([^\]]+)\]|@\[(node-[^:\]]+)\]`)
 
 func (g generationDependencyGraph) references(target, kind string) []string {
@@ -178,7 +178,8 @@ func (g generationDependencyGraph) references(target, kind string) []string {
 				explicit = true
 			}
 		} else if dependencyMentionBoundary(prompt[match[1]:]) {
-			if id := slots[prompt[match[0]:match[1]]]; id != "" {
+			rawTok := prompt[match[0]:match[1]]
+			if id := slots[normalizeDependencyMentionAlias(rawTok)]; id != "" {
 				selected = append(selected, id)
 				explicit = true
 			}
@@ -233,11 +234,31 @@ func (g generationDependencyGraph) inputs(target, exclude string) []string {
 	return ids
 }
 
+func normalizeDependencyMentionAlias(token string) string {
+	if !strings.HasPrefix(token, "@") {
+		return token
+	}
+	body := token[1:]
+	lower := strings.ToLower(body)
+	switch {
+	case strings.HasPrefix(lower, "image"):
+		return "@图片" + body[5:]
+	case strings.HasPrefix(lower, "video"):
+		return "@视频" + body[5:]
+	case strings.HasPrefix(lower, "audio"):
+		return "@音频" + body[5:]
+	case strings.HasPrefix(body, "图") && !strings.HasPrefix(body, "图片"):
+		return "@图片" + strings.TrimPrefix(body, "图")
+	default:
+		return token
+	}
+}
+
 func (g generationDependencyGraph) label(id string) string {
 	node := g.nodes[id]
 	meta := dependencyMetadata(node)
 	if dependencyString(meta, "workflowKind") == "character" && dependencyString(meta, "characterAssetId") != "" {
-		return "角色"
+		return entityRoleLabelForCategory(dependencyString(meta, "entityCategory"))
 	}
 	switch dependencyString(node, "type") {
 	case "image", "colorgrade":
@@ -272,9 +293,9 @@ func (g generationDependencyGraph) label(id string) string {
 
 func (g generationDependencyGraph) materialized(id string) bool {
 	meta := dependencyMetadata(g.nodes[id])
-	if g.label(id) == "角色" {
+	if lbl := g.label(id); lbl == "角色" || lbl == "场景" || lbl == "道具" {
 		return true
-	} // Character asset versions are hydrated by the existing asset boundary.
+	} // Character/environment/prop asset versions are hydrated by the existing asset boundary.
 	switch dependencyString(g.nodes[id], "type") {
 	case "drawing":
 		return dependencyString(meta, "drawingId") != "" || dependencyString(meta, "drawingPreviewStorageKey") != "" || dependencyString(meta, "drawingPreviewUrl") != "" || dependencyString(meta, "storageKey") != ""

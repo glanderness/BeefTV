@@ -1,5 +1,5 @@
 import { Input, Tabs } from "antd";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { entityVoiceHasBinding } from "@/lib/entity-card";
 import type { EntityCategory, EntityVoiceBinding } from "@/stores/asset-types";
@@ -10,18 +10,24 @@ const visualFields = {
     environment: {
         description: ["description", "场景描述", "例如，街角的便利店，入口左侧是收银台，两排货架一直延伸到后墙", 7],
         direction: ["lighting", "光影与氛围", "例如，雨夜，冷白灯光从店内透出，地面映着霓虹", 4],
+        extras: [["atmosphere", "氛围与色彩", "例如，潮湿阴郁的冷蓝暗调，仅中央有克制的翡翠冷光点亮", 2]] as Field[],
         continuity: ["consistencyPrompt", "固定细节", "例如，收银台靠左，窗边的红色冰柜位置不变", 4],
         alias: "用于搜索和 @ 引用，例如街角小店",
     },
     prop: {
         description: ["description", "道具描述", "例如，掌心大小的黄铜怀表，表盖刻着一朵磨损的玫瑰，连着一条细链", 7],
         direction: ["usage", "使用与状态", "例如，按下表冠弹开表盖，秒针停在十二点", 4],
+        extras: [
+            ["material", "材质与质感", "例如，温润翡翠核心配暗青铜锻造护框，表面带微细划痕", 2],
+            ["sizeScale", "尺寸比例", "例如，单手可握的圆柱体，高约 22 厘米、直径约 8 厘米", 2],
+        ] as Field[],
         continuity: ["consistencyPrompt", "固定细节", "例如，表盘右下角有裂纹，表盖内刻着 1927", 4],
         alias: "用于搜索和 @ 引用，例如旧怀表",
     },
 } satisfies Record<Exclude<EntityCategory, "character">, {
     description: Field;
     direction: Field;
+    extras: Field[];
     continuity: Field;
     alias: string;
 }>;
@@ -32,8 +38,8 @@ const legacyFields: Record<EntityCategory, Field[]> = {
         ["role", "剧情身份", ""], ["clothing", "服装造型", "", 2],
         ["physique", "体型姿态", ""], ["personality", "性格气质", ""], ["props", "标志道具", ""],
     ],
-    environment: [["atmosphere", "氛围与色彩", ""], ["architecture", "建筑与陈设", "", 2]],
-    prop: [["material", "材质与质感", ""], ["sizeScale", "尺寸比例", ""]],
+    environment: [["architecture", "建筑与陈设", "", 2]],
+    prop: [],
 };
 const voiceDetails = [
     ["language", "语言与口音"], ["voiceAge", "声音年龄感"], ["timbre", "音色气质"],
@@ -76,6 +82,8 @@ export function EntityCardFields({
         audio: ReactNode;
     };
 }) {
+    const continuityId = useId();
+    const [expandedExtrasByCategory, setExpandedExtrasByCategory] = useState<Partial<Record<EntityCategory, boolean>>>({});
     const field = ([key, label, placeholder, rows]: Field) => {
         const props = {
             placeholder,
@@ -91,10 +99,42 @@ export function EntityCardFields({
         );
     };
     const visual = category === "character" ? null : visualFields[category];
+    const hasPopulatedExtras = Boolean(visual?.extras.some(([key]) => Boolean(initial[key]?.trim() || definition[key]?.trim())));
+    const extrasOpen = Boolean(visual && (expandedExtrasByCategory[category] || hasPopulatedExtras));
     const existing = legacyFields[category].filter(([key]) => initial[key]?.trim());
+    const continuityField = (item: Field) => {
+        const [key, label, placeholder, rows] = item;
+        const canToggleExtras = Boolean(visual && visual.extras.length > 0 && !hasPopulatedExtras);
+        if (!canToggleExtras) {
+            return field(item);
+        }
+        return (
+            <div className="entity-field" key={key}>
+                <div className="entity-field-header">
+                    <label htmlFor={continuityId}>{label}</label>
+                    <button
+                        type="button"
+                        className="entity-extras-toggle"
+                        aria-expanded={extrasOpen}
+                        onClick={() => setExpandedExtrasByCategory(current => ({ ...current, [category]: !current[category] }))}
+                    >
+                        {extrasOpen ? "收起细项" : "+ 展开细项"}
+                    </button>
+                </div>
+                <Input.TextArea
+                    id={continuityId}
+                    rows={rows}
+                    placeholder={placeholder}
+                    value={definition[key] || ""}
+                    disabled={readOnly}
+                    onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => onChange(key, event.target.value)}
+                />
+            </div>
+        );
+    };
     const settings = (
         <div className="entity-fields">
-            {visual && <>{field(visual.direction)}{field(visual.continuity)}</>}
+            {visual && <>{field(visual.direction)}{continuityField(visual.continuity)}{extrasOpen && visual.extras.map(field)}</>}
             {character && <>
                 {character.audio}
                 <div className="entity-note">

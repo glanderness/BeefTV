@@ -358,6 +358,7 @@ func appendEntityCardProductionReferenceMedia(
 	entityRoleCounts map[string]int,
 	totalCharacterRefs int,
 	limits entityMediaRefLimits,
+	imageBudget int,
 	lookupResource func(resourceID string) (*model.Resource, error),
 	lookupAsset func(userID, assetID string) (*model.Asset, error),
 	audioBindingLines *[]string,
@@ -406,6 +407,9 @@ func appendEntityCardProductionReferenceMedia(
 	if !limits.imageCapDeclared {
 		// When model capability is undeclared, include at most 1 preferred cover per entity.
 		remainingImageSlots = 1
+	}
+	if imageBudget >= 0 && imageBudget < remainingImageSlots {
+		remainingImageSlots = imageBudget
 	}
 
 	hasVoiceKey := voiceKey != ""
@@ -494,13 +498,9 @@ func appendEntityCardProductionReferenceMedia(
 		return nil
 	}
 
-	if target.Kind == "video" && limits.isOmniReferenceVideo && videoBindingLines != nil && (len(injectedImageSlots) > 0 || injectedVoiceSlot > 0) {
-		kindWord := "角色"
-		if entityCategory == "environment" {
-			kindWord = "场景"
-		} else if entityCategory == "prop" {
-			kindWord = "道具"
-		}
+	emitEntityBinding := (target.Kind == "video" && limits.isOmniReferenceVideo) || (target.Kind == "image" && len(injectedImageSlots) > 0)
+	if emitEntityBinding && videoBindingLines != nil && (len(injectedImageSlots) > 0 || injectedVoiceSlot > 0) {
+		kindWord := entityRoleLabelForCategory(entityCategory)
 		label := entityName
 		if label == "" {
 			label = fmt.Sprintf("%s%d", kindWord, roleIndex)

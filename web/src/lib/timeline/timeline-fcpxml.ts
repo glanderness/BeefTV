@@ -80,6 +80,62 @@ export function buildTimelineSrtContent(draft: TimelineProject): string {
         .join("\n\n") + "\n";
 }
 
+function inferFcpxmlAudioRole(trackLabel: string | undefined, clipTitle: string | undefined): "dialogue" | "music" | "effects" {
+    const label = `${trackLabel || ""} ${clipTitle || ""}`.toLowerCase();
+    if (/bgm|music|配乐|背景音|音乐|伴奏/.test(label)) return "music";
+    if (/sfx|foley|音效|拟音|环境音|effect/.test(label)) return "effects";
+    return "dialogue";
+}
+
+function buildFcpxmlTimeMapLines(clip: TimelineClip, startFrames: number, durationFrames: number, fps: number, indent: string): string[] {
+    const speed = clip.speed;
+    if (!speed || !Number.isFinite(speed) || Math.abs(speed - 1) < 0.001) return [];
+    const srcDurFrames = Math.max(1, Math.round(durationFrames * speed));
+    const endValue = framesToFcpxmlTime(startFrames + srcDurFrames, fps);
+    return [
+        `${indent}<timeMap>`,
+        `${indent}    <timept time="0s" value="${framesToFcpxmlTime(startFrames, fps)}" interp="linear"/>`,
+        `${indent}    <timept time="${framesToFcpxmlTime(durationFrames, fps)}" value="${endValue}" interp="linear"/>`,
+        `${indent}</timeMap>`,
+    ];
+}
+
+function buildFcpxmlVolumeLines(volume: number | undefined, fadeInMs: number | undefined, fadeOutMs: number | undefined, startFrames: number, durationFrames: number, fps: number, indent: string): string[] {
+    const db = volumeToDb(volume);
+    const hasFadeIn = Boolean(fadeInMs && fadeInMs > 0);
+    const hasFadeOut = Boolean(fadeOutMs && fadeOutMs > 0);
+    const durFrames = Math.max(1, durationFrames);
+    const inFrames = hasFadeIn ? Math.min(durFrames, msToFcpxmlFrames(fadeInMs || 0, fps)) : 0;
+    const outFrames = hasFadeOut ? Math.min(durFrames, msToFcpxmlFrames(fadeOutMs || 0, fps)) : 0;
+    if (inFrames === 0 && outFrames === 0) {
+        return db ? [`${indent}<adjust-volume amount="${db}"/>`] : [];
+    }
+    const baseDb = db || "0dB";
+    const points: Array<{ timeFrames: number; value: string }> = [];
+    if (inFrames > 0) {
+        points.push({ timeFrames: startFrames, value: "-96dB" });
+        points.push({ timeFrames: startFrames + inFrames, value: baseDb });
+    } else {
+        points.push({ timeFrames: startFrames, value: baseDb });
+    }
+    if (outFrames > 0) {
+        const outStart = startFrames + Math.max(inFrames, durFrames - outFrames);
+        if (outStart > (points[points.length - 1]?.timeFrames ?? startFrames)) {
+            points.push({ timeFrames: outStart, value: baseDb });
+        }
+        points.push({ timeFrames: startFrames + durFrames, value: "-96dB" });
+    }
+    return [
+        `${indent}<adjust-volume amount="${baseDb}">`,
+        `${indent}    <param name="amount">`,
+        `${indent}        <keyframeAnimation>`,
+        ...points.map((pt) => `${indent}            <keyframe time="${framesToFcpxmlTime(pt.timeFrames, fps)}" value="${pt.value}"/>`),
+        `${indent}        </keyframeAnimation>`,
+        `${indent}    </param>`,
+        `${indent}</adjust-volume>`,
+    ];
+}
+
 function volumeToDb(volume?: number): string | null {
     if (volume === undefined || !Number.isFinite(volume) || Math.abs(volume - 1) < 0.01) return null;
     if (volume <= 0.001) return "-96dB";
@@ -212,31 +268,37 @@ export function buildTimelineFcpxml(input: {
         }),
     ];
 
+    const trackLabels = new Map(draft.tracks.map((track) => [track.id, track.label]));
     const audioTrackOrder = Array.from(new Set(audioClips.map((clip) => clip.trackId)));
     const renderAttachedAudio = (entry: SpineEntry): string[] =>
         entry.attachedAudio.flatMap((audioItem) => {
             const lane = -(audioTrackOrder.indexOf(audioItem.clip.trackId) + 1);
             // FCPXML 附着片段 offset 位于父元素局部坐标系：parent.start + (audioTimelineOffset - parent.offset)
             const localOffsetFrames = entry.startFrames + (audioItem.timelineOffsetFrames - entry.offsetFrames);
-            const db = volumeToDb(audioItem.clip.volume);
             const name = escapeXmlAttr(audioItem.clip.title || audioItem.asset.title);
+            const role = inferFcpxmlAudioRole(trackLabels.get(audioItem.clip.trackId), audioItem.clip.title || audioItem.asset.title);
             const startAttr = framesToFcpxmlTime(audioItem.startFrames, fps);
             const durAttr = framesToFcpxmlTime(audioItem.durationFrames, fps);
             const offsetAttr = framesToFcpxmlTime(localOffsetFrames, fps);
-            if (db) {
+            const inner = [
+                ...buildFcpxmlTimeMapLines(audioItem.clip, audioItem.startFrames, audioItem.durationFrames, fps, "                                "),
+                ...buildFcpxmlVolumeLines(audioItem.clip.volume, audioItem.clip.fadeInMs, audioItem.clip.fadeOutMs, audioItem.startFrames, audioItem.durationFrames, fps, "                                "),
+            ];
+            if (inner.length) {
                 return [
-                    `                            <asset-clip ref="${escapeXmlAttr(audioItem.asset.assetId)}" lane="${lane}" offset="${offsetAttr}" name="${name}" start="${startAttr}" duration="${durAttr}" role="dialogue">`,
-                    `                                <adjust-volume amount="${db}"/>`,
+                    `                            <asset-clip ref="${escapeXmlAttr(audioItem.asset.assetId)}" lane="${lane}" offset="${offsetAttr}" name="${name}" start="${startAttr}" duration="${durAttr}" role="${role}">`,
+                    ...inner,
                     `                            </asset-clip>`,
                 ];
             }
             return [
-                `                            <asset-clip ref="${escapeXmlAttr(audioItem.asset.assetId)}" lane="${lane}" offset="${offsetAttr}" name="${name}" start="${startAttr}" duration="${durAttr}" role="dialogue"/>`,
+                `                            <asset-clip ref="${escapeXmlAttr(audioItem.asset.assetId)}" lane="${lane}" offset="${offsetAttr}" name="${name}" start="${startAttr}" duration="${durAttr}" role="${role}"/>`,
             ];
         });
 
     const spineLines: string[] = [];
-    for (const entry of spineEntries) {
+    for (let i = 0; i < spineEntries.length; i += 1) {
+        const entry = spineEntries[i]!;
         const offsetAttr = framesToFcpxmlTime(entry.offsetFrames, fps);
         const durAttr = framesToFcpxmlTime(entry.durationFrames, fps);
         const attached = renderAttachedAudio(entry);
@@ -254,12 +316,29 @@ export function buildTimelineFcpxml(input: {
         }
         const clip = entry.clip!;
         const asset = entry.asset!;
+        if (i > 0 && spineEntries[i - 1]?.kind === "clip" && clip.transitionIn && clip.transitionIn.durationMs > 0) {
+            const prevEntry = spineEntries[i - 1]!;
+            const rawTransFrames = msToFcpxmlFrames(clip.transitionIn.durationMs, fps);
+            const maxAllowed = Math.min(Math.floor(prevEntry.durationFrames / 2), Math.floor(entry.durationFrames / 2));
+            const transFrames = Math.min(rawTransFrames, maxAllowed);
+            if (transFrames >= 2) {
+                const transHalfFrames = Math.max(1, Math.round(transFrames / 2));
+                const transOffsetFrames = Math.max(0, entry.offsetFrames - transHalfFrames);
+                const transName = clip.transitionIn.type === "dip_to_black" ? "Dip to Black" : "Cross Dissolve";
+                spineLines.push(
+                    `                        <transition name="${transName}" offset="${framesToFcpxmlTime(transOffsetFrames, fps)}" duration="${framesToFcpxmlTime(transFrames, fps)}"/>`,
+                );
+            }
+        }
         const muted = mutedTracks.get(clip.trackId) || (clip.volume !== undefined && clip.volume <= 0.001);
-        const db = clip.kind === "video" ? volumeToDb(muted ? 0 : clip.volume) : null;
+        const effVol = muted ? 0 : clip.volume;
         const name = escapeXmlAttr(clip.title || asset.title);
         const startAttr = framesToFcpxmlTime(entry.startFrames, fps);
         const innerLines = [
-            ...(db ? [`                            <adjust-volume amount="${db}"/>`] : []),
+            ...buildFcpxmlTimeMapLines(clip, entry.startFrames, entry.durationFrames, fps, "                            "),
+            ...(clip.kind === "video"
+                ? buildFcpxmlVolumeLines(effVol, clip.fadeInMs, clip.fadeOutMs, entry.startFrames, entry.durationFrames, fps, "                            ")
+                : []),
             ...attached,
         ];
         if (innerLines.length) {

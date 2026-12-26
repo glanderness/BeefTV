@@ -693,6 +693,10 @@ export function useCanvasGenerationOrchestration({
                 message.info(emptyHint);
                 return;
             }
+            if (plan.blockedSlotTitles?.length) {
+                message.warning(`还有待替换卡片没补齐：${plan.blockedSlotTitles.join("、")}，请先拖入或连接对应主体卡/素材后再运行分组`);
+                return;
+            }
             if (plan.totalCount > 1) {
                 const controller = new AbortController();
                 const ok = await confirmCanvasGeneration(

@@ -106,26 +106,21 @@ func buildProductionNodeMentionSlots(input map[string]any, target GenerationTarg
 			}
 		}
 	}
-	if target.Kind == "video" {
-		// Omni-reference video targets prepend a 【角色与参考素材】 block using
-		// @角色N / @场景N / @道具N when entity cards are attached. Match those labels
+	if target.Kind == "video" || target.Kind == "image" {
+		// Omni-reference video and multi-entity image targets prepend a 【角色与参考素材】 block
+		// using @角色N / @场景N / @道具N when entity cards are attached. Match those labels
 		// first so @[node:<entityNodeId>] stays aligned with the emitted header.
 		prompt, _ := input["prompt"].(string)
 		if strings.Contains(prompt, "【角色与参考素材】") {
 			roleCounts := map[string]int{"character": 0, "environment": 0, "prop": 0}
 			for _, id := range target.ReferenceNodeIDs {
 				meta := dependencyMetadata(nodes[id])
-				if dependencyString(meta, "workflowKind") != "character" || strings.TrimSpace(dependencyString(meta, "characterAssetId")) == "" {
+				if !isEntityCardNode(meta) {
 					continue
 				}
 				category := normalizeEntityCategory(dependencyString(meta, "entityCategory"))
 				roleCounts[category]++
-				kindWord := "角色"
-				if category == "environment" {
-					kindWord = "场景"
-				} else if category == "prop" {
-					kindWord = "道具"
-				}
+				kindWord := entityRoleLabelForCategory(category)
 				token := "@" + kindWord + strconv.Itoa(roleCounts[category])
 				if strings.Contains(prompt, token+" 与") {
 					recordSlot(id, token)

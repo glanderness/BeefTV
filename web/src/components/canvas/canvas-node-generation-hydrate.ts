@@ -158,23 +158,60 @@ export async function hydrateNodeGenerationContext(
     );
 
     // 没有可信的能力声明时不知道上游能收几张图：只带每个主体的一张主参考图，补充视图交给用户自己连线，
-    // 避免自动塞进用户没选过的素材把请求撑爆。有声明时才按剩余容量补充多视角参考图。
+    // 避免自动塞进用户没选过的素材把请求撑爆。有声明时才按剩余容量用两轮轮询公平分配多视角参考图。
     const remainingBudget = referenceLimits ? Math.max(0, referenceLimits.maxImages - referenceImages.length) : 0;
-    const selected = details.flatMap((detail) => {
-        const representation = preferredEntityRepresentation(detail.representations);
-        return representation ? [representation] : [];
-    });
-    const usedKeys = new Set(selected.map((item) => item.key));
-    const supplements = details.flatMap((detail) =>
-        detail.representations.filter((item) => {
-            if (usedKeys.has(item.key)) return false;
-            if (detail.category === "character" && !["front", "side", "back", "turnaround_sheet", "primary", "outfit", "expression"].includes(item.role)) {
+    const primaryPerDetail = details.map((detail) => preferredEntityRepresentation(detail.representations));
+    const supplementsPerDetail = details.map((detail, i) => {
+        const used = new Set<string>();
+        const primary = primaryPerDetail[i];
+        if (primary) used.add(primary.key);
+        return detail.representations.filter((item) => {
+            if (used.has(item.key)) return false;
+            if (detail.category === "character" && !["front", "side", "back", "turnaround_sheet", "primary", "outfit", "expression", "expression_sheet"].includes(item.role)) {
                 return false;
             }
-            usedKeys.add(item.key);
+            used.add(item.key);
             return true;
-        }),
-    );
+        });
+    });
+    const entityCandidates = details.map((_, i) => [
+        ...(primaryPerDetail[i] ? [primaryPerDetail[i]!] : []),
+        ...supplementsPerDetail[i]!,
+    ]);
+    const selected: HydratedEntityRepresentation[] = [];
+    if (!referenceLimits) {
+        // Undeclared capability: keep 1 preferred cover per entity.
+        for (const p of primaryPerDetail) if (p) selected.push(p);
+    } else if (remainingBudget > 0) {
+        const budgets = entityCandidates.map(() => 0);
+        let left = remainingBudget;
+        for (let i = 0; i < entityCandidates.length && left > 0; i += 1) {
+            if (entityCandidates[i]!.length > 0) {
+                budgets[i] = 1;
+                left -= 1;
+            }
+        }
+        while (left > 0) {
+            let progressed = false;
+            for (let i = 0; i < entityCandidates.length && left > 0; i += 1) {
+                if (budgets[i]! < entityCandidates[i]!.length) {
+                    budgets[i] = budgets[i]! + 1;
+                    left -= 1;
+                    progressed = true;
+                }
+            }
+            if (!progressed) break;
+        }
+        let maxBudget = 0;
+        for (const b of budgets) if (b > maxBudget) maxBudget = b;
+        for (let round = 0; round < maxBudget; round += 1) {
+            for (let i = 0; i < entityCandidates.length; i += 1) {
+                if (round < budgets[i]! && round < entityCandidates[i]!.length) {
+                    selected.push(entityCandidates[i]![round]!);
+                }
+            }
+        }
+    }
 
     const entityBlocks = details.map((detail) => detail.promptBlock).filter(Boolean);
     const resolvedCharacterVersions = details.map((detail) => ({ assetId: detail.assetId, versionId: detail.versionId }));
@@ -243,9 +280,9 @@ export async function hydrateNodeGenerationContext(
         details.map((detail, index) => [context.characterReferences[index]!.nodeId, detail.category]),
     );
     if (shouldIncludeEntityImages) {
-        const maxEntityImages = mode === "audio" ? 1 : selected.length + Math.max(0, remainingBudget - selected.length);
-        const entityImages = [...selected, ...supplements.slice(0, Math.max(0, remainingBudget - selected.length))]
-            .slice(0, maxEntityImages)
+        const maxEntityImages = mode === "audio" ? 1 : (referenceLimits ? remainingBudget : selected.length);
+        const entityImages = selected
+            .slice(0, Math.max(0, maxEntityImages))
             .map((representation, index) => {
                 const storageKey = representation.storageKey || (representation.resourceId ? resourceStorageKey(representation.resourceId) : undefined);
                 const dataUrl = storageKey ? "" : (representation.url || "");
@@ -273,6 +310,7 @@ export async function hydrateNodeGenerationContext(
     // 角色/主体图可能被普通图片和其他主体的主图隔开；声音样本也可能已作为普通音频连接。
     // 必须从最终发送数组取编号，不能用主体序号推算图片/音频序号。
     const includeAudioBindings = mode === "video" || (mode === "audio" && characterVoiceAudios.length > 0);
+    const includeEntityBindings = includeAudioBindings || (mode === "image" && shouldIncludeEntityImages && referenceImages.length > 0);
     const bindingCategoryCounts = { character: 0, environment: 0, prop: 0 };
     const characterBindings = details.map((detail, index) => {
         const reference = context.characterReferences[index]!;
@@ -308,7 +346,8 @@ export async function hydrateNodeGenerationContext(
         ...context,
         // includeCharacterPrompt=false 时不追加主体视觉/声音文字块，但已发送媒体的身份绑定仍保持完整。
         prompt: [context.prompt.trim(), ...(includeCharacterPrompt ? [...entityBlocks, ...voiceBlocks] : [])].filter(Boolean).join("\n\n"),
-        characterReferenceBindings: includeAudioBindings ? characterBindings : undefined,
+        characterReferenceBindings: includeEntityBindings ? characterBindings : undefined,
+        ...(includeEntityBindings && mode === "image" ? { imageEntityBindingHeader: true } : {}),
         referenceImages,
         referenceAudios,
         resolvedCharacterVersions,
@@ -479,9 +518,16 @@ function supportsOmniVideoReferences(config: AiConfig | undefined, operation?: s
 export function compileNodeGenerationReferences<T extends NodeGenerationContext>(context: T, config: AiConfig, operation?: string): T {
     const omniVideoReferences = supportsOmniVideoReferences(config, operation);
     const compiled = compileBoundMediaReferences(context);
-    return omniVideoReferences && context.characterReferenceBindings?.length
-        ? { ...compiled, prompt: `${renderCharacterReferenceBindings(context.characterReferenceBindings, compiled)}\n\n${compiled.prompt}` }
-        : compiled;
+    if (omniVideoReferences && context.characterReferenceBindings?.length) {
+        return { ...compiled, prompt: `${renderCharacterReferenceBindings(context.characterReferenceBindings, compiled)}\n\n${compiled.prompt}` };
+    }
+    if (context.imageEntityBindingHeader && context.characterReferenceBindings?.length) {
+        const imageBindings = context.characterReferenceBindings.filter((b) => b.imageIds.length > 0);
+        if (imageBindings.length > 0) {
+            return { ...compiled, prompt: `${renderCharacterReferenceBindings(imageBindings, compiled)}\n\n${compiled.prompt}` };
+        }
+    }
+    return compiled;
 }
 
 function compileResolvedVoicePrompt(voice: ResolvedCharacterVoice) {

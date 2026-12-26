@@ -242,3 +242,73 @@ func TestExportDesktopDraftReusedSourcesMaxDurationAndMultiTrackLanes(t *testing
 		t.Fatalf("expected tracks v=1 a=3 t=2, got v=%d a=%d t=%d", vTracks, aTracks, tTracks)
 	}
 }
+
+func TestPreserveSubtitlesAndDraftFadesTransitionsSourceMeta(t *testing.T) {
+	burnFalse := false
+	project := Project{
+		Version:    ProjectVersion,
+		DurationMs: 6000,
+		Tracks: []Track{
+			{ID: "v1", Kind: KindVideo},
+			{ID: "s1", Kind: KindSubtitle},
+		},
+		Clips: []Clip{
+			{ID: "c1", Kind: KindVideo, NodeID: "res-v1", TrackID: "v1", StartMs: 0, DurationMs: 3000, Volume: 1, FadeInMs: 300},
+			{ID: "c2", Kind: KindVideo, NodeID: "res-v2", TrackID: "v1", StartMs: 3000, DurationMs: 3000, Volume: 1, FadeOutMs: 500, TransitionIn: &Transition{Type: TransitionCrossfade, DurationMs: 400}},
+			{ID: "sub1", Kind: KindSubtitle, TrackID: "s1", StartMs: 500, DurationMs: 2000, Text: "保持软字幕"},
+		},
+		Output: &Options{Width: 1920, Height: 1080, FPS: 30, BurnSubtitles: &burnFalse},
+	}
+	sources := []SourceMeta{
+		{ID: "res-v1", Kind: KindVideo, DurationMs: 5000, Width: 1280, Height: 720},
+		{ID: "res-v2", Kind: KindVideo, DurationMs: 4000, Width: 1920, Height: 1080},
+	}
+	plan, err := Compile(project, sources, Options{PreserveSubtitles: true})
+	if err != nil {
+		t.Fatalf("Compile failed: %v", err)
+	}
+	if len(plan.Subtitles) != 1 || plan.Subtitles[0].Text != "保持软字幕" {
+		t.Fatalf("expected subtitles preserved with BurnSubtitles=false & PreserveSubtitles=true, got %#v", plan.Subtitles)
+	}
+	root := t.TempDir()
+	metaMap := map[string]SourceMeta{"res-v1": sources[0], "res-v2": sources[1]}
+	res, err := ExportDesktopDraft(DraftExportRequest{
+		App:        DraftAppJianying,
+		DraftRoot:  root,
+		Title:      "转场淡出软字幕",
+		Plan:       *plan,
+		SourceMeta: metaMap,
+		Open: func(sourceID string) (string, io.ReadCloser, error) {
+			return ".mp4", io.NopCloser(bytes.NewBufferString("mp4-" + sourceID)), nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExportDesktopDraft failed: %v", err)
+	}
+	if res.SubtitleCount != 1 {
+		t.Fatalf("expected SubtitleCount=1, got %d", res.SubtitleCount)
+	}
+	raw, err := os.ReadFile(filepath.Join(res.DraftDir, "draft_content.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var content struct {
+		Materials struct {
+			Videos      []map[string]any `json:"videos"`
+			AudioFades  []map[string]any `json:"audio_fades"`
+			Transitions []map[string]any `json:"transitions"`
+		} `json:"materials"`
+	}
+	if err := json.Unmarshal(raw, &content); err != nil {
+		t.Fatal(err)
+	}
+	if len(content.Materials.AudioFades) != 2 {
+		t.Fatalf("expected 2 audio_fades, got %#v", content.Materials.AudioFades)
+	}
+	if len(content.Materials.Transitions) != 1 || content.Materials.Transitions[0]["name"] != "叠化" {
+		t.Fatalf("expected 1 crossfade transition, got %#v", content.Materials.Transitions)
+	}
+	if int(content.Materials.Videos[0]["width"].(float64)) != 1280 || int(content.Materials.Videos[0]["height"].(float64)) != 720 {
+		t.Fatalf("expected probed dimensions 1280x720, got %#v", content.Materials.Videos[0])
+	}
+}

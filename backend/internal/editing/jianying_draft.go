@@ -27,6 +27,8 @@ type DraftExportRequest struct {
 	Open      DraftMaterialOpener
 	// SourceNames optionally maps opaque sourceID to a friendly display filename.
 	SourceNames map[string]string
+	// SourceMeta optionally supplies probed dimensions and durations keyed by sourceID.
+	SourceMeta map[string]SourceMeta
 }
 
 // DraftExportResult reports what was written into the desktop editor's draft directory.
@@ -294,10 +296,13 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 	texts := []map[string]any{}
 	speeds := []map[string]any{}
 	canvases := []map[string]any{}
+	audioFades := []map[string]any{}
+	transitions := []map[string]any{}
 	videoMatIDBySource := map[string]string{}
 	audioMatIDBySource := map[string]string{}
 
 	videoTrackSegs := []map[string]any{}
+	prevWasGap := true
 	audioTrackOrder := []string{}
 	audioSeenTrack := map[string]bool{}
 	audioByTrack := map[string][]timedDraftSegment{}
@@ -309,7 +314,11 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 	textTotal := 0
 
 	for _, seg := range req.Plan.Segments {
-		if seg.Kind == KindGap || seg.SourceID == "" || seg.DurationMs <= 0 {
+		if seg.Kind == KindGap {
+			prevWasGap = true
+			continue
+		}
+		if seg.SourceID == "" || seg.DurationMs <= 0 {
 			continue
 		}
 		mat, ok := materialBySource[seg.SourceID]
@@ -329,14 +338,27 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			if seg.Kind == KindImage {
 				matType = "photo"
 			}
+			matW, matH := outW, outH
+			matDurMs := maxVideoDurMs[seg.SourceID]
+			if probed, ok := req.SourceMeta[seg.SourceID]; ok {
+				if probed.Width > 0 {
+					matW = probed.Width
+				}
+				if probed.Height > 0 {
+					matH = probed.Height
+				}
+				if probed.DurationMs > matDurMs {
+					matDurMs = probed.DurationMs
+				}
+			}
 			videos = append(videos, map[string]any{
 				"id":            matID,
 				"type":          matType,
 				"path":          mat.LocalAbs,
 				"material_name": mat.Name,
-				"duration":      msToUs(maxVideoDurMs[seg.SourceID]),
-				"width":         outW,
-				"height":        outH,
+				"duration":      msToUs(matDurMs),
+				"width":         matW,
+				"height":        matH,
 				"category_name": "local",
 				"check_flag":    63487,
 			})
@@ -355,6 +377,40 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			"type":  "canvas_color",
 			"color": "",
 		})
+		extraRefs := []string{speedID, canvasID}
+		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && (seg.FadeInMs > 0 || seg.FadeOutMs > 0) {
+			fadeID := newDraftUUID()
+			audioFades = append(audioFades, map[string]any{
+				"id":                fadeID,
+				"type":              "audio_fade",
+				"fade_in_duration":  msToUs(seg.FadeInMs),
+				"fade_out_duration": msToUs(seg.FadeOutMs),
+				"fade_type":         0,
+			})
+			extraRefs = append(extraRefs, fadeID)
+		}
+		if !prevWasGap && seg.TransitionIn != nil && seg.TransitionIn.DurationMs > 0 && len(videoTrackSegs) > 0 {
+			transName := "叠化"
+			if seg.TransitionIn.Type == TransitionDipToBlack {
+				transName = "黑场"
+			}
+			transID := newDraftUUID()
+			transitions = append(transitions, map[string]any{
+				"id":            transID,
+				"type":          "transition",
+				"name":          transName,
+				"duration":      msToUs(seg.TransitionIn.DurationMs),
+				"is_overlap":    seg.TransitionIn.Type == TransitionCrossfade,
+				"category_name": "基础",
+				"effect_id":     "",
+				"resource_id":   "",
+				"path":          "",
+			})
+			prev := videoTrackSegs[len(videoTrackSegs)-1]
+			prevRefs, _ := prev["extra_material_refs"].([]string)
+			prev["extra_material_refs"] = append(prevRefs, transID)
+		}
+		prevWasGap = false
 		vol := seg.Volume
 		if seg.Muted {
 			vol = 0
@@ -369,7 +425,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			"render_index":        0,
 			"visible":             true,
 			"enable_adjust":       true,
-			"extra_material_refs": []string{speedID, canvasID},
+			"extra_material_refs": extraRefs,
 			"clip":                map[string]any{"alpha": 1.0, "rotation": 0.0, "scale": map[string]any{"x": 1.0, "y": 1.0}, "transform": map[string]any{"x": 0.0, "y": 0.0}},
 		})
 	}
@@ -391,12 +447,16 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 		if !exists {
 			matID = newDraftUUID()
 			audioMatIDBySource[clip.SourceID] = matID
+			matDurMs := maxAudioDurMs[clip.SourceID]
+			if probed, ok := req.SourceMeta[clip.SourceID]; ok && probed.DurationMs > matDurMs {
+				matDurMs = probed.DurationMs
+			}
 			audios = append(audios, map[string]any{
 				"id":            matID,
 				"type":          "extract_music",
 				"path":          mat.LocalAbs,
 				"name":          mat.Name,
-				"duration":      msToUs(maxAudioDurMs[clip.SourceID]),
+				"duration":      msToUs(matDurMs),
 				"category_name": "local",
 			})
 		}
@@ -408,6 +468,18 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			"speed":       speedVal,
 			"curve_speed": nil,
 		})
+		audioExtraRefs := []string{speedID}
+		if clip.FadeInMs > 0 || clip.FadeOutMs > 0 {
+			fadeID := newDraftUUID()
+			audioFades = append(audioFades, map[string]any{
+				"id":                fadeID,
+				"type":              "audio_fade",
+				"fade_in_duration":  msToUs(clip.FadeInMs),
+				"fade_out_duration": msToUs(clip.FadeOutMs),
+				"fade_type":         0,
+			})
+			audioExtraRefs = append(audioExtraRefs, fadeID)
+		}
 		vol := clip.Volume
 		if clip.Muted {
 			vol = 0
@@ -432,7 +504,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 				"speed":               speedVal,
 				"render_index":        0,
 				"visible":             true,
-				"extra_material_refs": []string{speedID},
+				"extra_material_refs": audioExtraRefs,
 			},
 		})
 		audioTotal++
@@ -537,11 +609,13 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 		"canvas_config": map[string]any{"width": outW, "height": outH, "ratio": "original"},
 		"platform":      map[string]any{"app_source": appSource, "os": runtime.GOOS},
 		"materials": map[string]any{
-			"videos":   videos,
-			"audios":   audios,
-			"texts":    texts,
-			"speeds":   speeds,
-			"canvases": canvases,
+			"videos":      videos,
+			"audios":      audios,
+			"texts":       texts,
+			"speeds":      speeds,
+			"canvases":    canvases,
+			"audio_fades": audioFades,
+			"transitions": transitions,
 		},
 		"tracks": tracks,
 	}
