@@ -517,3 +517,53 @@ func TestQuoteVideoDynamicRangeHDRSurcharge(t *testing.T) {
 		t.Fatalf("expected token video model HDR rejected fail-closed, got %+v", hdrToken)
 	}
 }
+
+func TestQuoteVideoTokensWithReferenceVideoSeconds(t *testing.T) {
+	table := FromVideoQuote(map[string]any{
+		"mode": "tokens",
+		"rates": map[string]any{
+			"720p": map[string]any{"output": 42.0, "reference_video": 25.0},
+		},
+	})
+	if table == nil {
+		t.Fatal("expected FromVideoQuote to normalize tokens table")
+	}
+	// Normal: 10s out + 10.03s ref -> 20.03 * (25*21600/1e6=0.54) = 10.8162
+	normal := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 10, ReferenceVideos: 1, ReferenceVideoSeconds: 10.03})
+	if normal.Amount == nil || !normal.Approx || math.Abs(*normal.Amount-10.8162) > 0.01 {
+		t.Fatalf("unexpected normal token ref quote: %+v", normal)
+	}
+	if !strings.Contains(normal.Basis, "生成 10 秒 + 参考视频 10.03 秒") || strings.Contains(normal.Basis, "保底") {
+		t.Fatalf("unexpected basis: %q", normal.Basis)
+	}
+	// Short ref floored by no-ref output cost: 10 * (42*21600/1e6=0.9072) = 9.072 > 12 * 0.54 = 6.48
+	shortRef := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 10, ReferenceVideos: 1, ReferenceVideoSeconds: 2})
+	if shortRef.Amount == nil || !shortRef.Approx || math.Abs(*shortRef.Amount-9.072) > 0.01 {
+		t.Fatalf("unexpected floored token ref quote: %+v", shortRef)
+	}
+	wantFloorBasis := "720p ¥0.9072/秒 × 10 秒（无参考视频保底，高于含参考视频 ¥0.54/秒 × 12 秒），按 Token 折算"
+	if shortRef.Basis != wantFloorBasis {
+		t.Fatalf("floor basis = %q, want %q", shortRef.Basis, wantFloorBasis)
+	}
+	// Count > 1 keeps ", 按 Token 折算" after count suffix
+	multi := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 10, ReferenceVideos: 1, ReferenceVideoSeconds: 10.03, Count: 2})
+	if multi.Amount == nil || !multi.Approx || math.Abs(*multi.Amount-21.6324) > 0.01 {
+		t.Fatalf("unexpected multi token ref quote: %+v", multi)
+	}
+	if !strings.HasPrefix(multi.Basis, "每个 ") || !strings.HasSuffix(multi.Basis, "，共 2 个，按 Token 折算") {
+		t.Fatalf("unexpected multi basis: %q", multi.Basis)
+	}
+	// SourceDurationSeconds fallback appends source-duration note
+	fromSrc := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 0, SourceDurationSeconds: 10, ReferenceVideos: 1, ReferenceVideoSeconds: 10.03})
+	if fromSrc.Amount == nil || !fromSrc.Approx || math.Abs(*fromSrc.Amount-10.8162) > 0.01 {
+		t.Fatalf("unexpected source-duration token ref quote: %+v", fromSrc)
+	}
+	if !strings.HasSuffix(fromSrc.Basis, "，按 Token 折算（生成时长随原视频估算）") {
+		t.Fatalf("unexpected source-duration basis: %q", fromSrc.Basis)
+	}
+	// Missing reference duration stays variable unknown
+	noDur := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 10, ReferenceVideos: 1})
+	if noDur.Amount != nil || !noDur.Variable {
+		t.Fatalf("expected variable unknown when ref duration missing, got %+v", noDur)
+	}
+}

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	DefaultVideoShotThreshold       = 0.30
+	DefaultVideoShotThreshold       = 0.15
 	MinVideoShotThreshold           = 0.10
 	MaxVideoShotThreshold           = 0.90
 	DefaultVideoMinShotMs           = int64(1500)
@@ -28,7 +28,9 @@ const (
 	maxRawSceneCuts                 = 4096
 )
 
-var showInfoPTSTimePattern = regexp.MustCompile(`pts_time:([0-9]+(?:\.[0-9]+)?)`)
+var showInfoPTSTimePattern = regexp.MustCompile(`\bpts_time:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)`)
+var showInfoMeanLumaPattern = regexp.MustCompile(`mean:\[([0-9]+(?:\.[0-9]+)?)`)
+var showInfoFmtPattern = regexp.MustCompile(`\bfmt:([a-zA-Z0-9_]+)`)
 
 // VideoShotSplitOptions controls local programmatic video shot breakdown.
 type VideoShotSplitOptions struct {
@@ -274,28 +276,7 @@ func DetectVideoSceneCuts(ctx context.Context, ffmpegBin, srcPath string, durati
 		}
 		return nil, classifyFFmpegFailure(stderr.String(), ffmpegBin, srcPath)
 	}
-	return parseShowInfoCutsMs(stderr.String(), durationMs), nil
-}
-
-func parseShowInfoCutsMs(logText string, durationMs int64) []int64 {
-	matches := showInfoPTSTimePattern.FindAllStringSubmatch(logText, -1)
-	if len(matches) == 0 {
-		return nil
-	}
-	cuts := make([]int64, 0, len(matches))
-	for _, match := range matches {
-		secs, err := strconv.ParseFloat(match[1], 64)
-		if err != nil || math.IsNaN(secs) || math.IsInf(secs, 0) {
-			continue
-		}
-		ms := int64(math.Round(secs * 1000))
-		if ms <= 0 || (durationMs > 0 && ms >= durationMs) {
-			continue
-		}
-		cuts = append(cuts, ms)
-	}
-	slices.Sort(cuts)
-	return slices.Compact(cuts)
+	return ParseShowInfoSceneCuts(stderr.String(), 0, durationMs, 0, true), nil
 }
 
 type limitedBuffer struct {
@@ -398,6 +379,8 @@ func SplitVideoShots(ctx context.Context, srcPath string, outDir string, opts Vi
 			item.Video = clipFile
 		}
 		if normalized.CreateKeyframes {
+			shot.KeyframeTimeMs = selectSharpestKeyframeMs(ctx, ffmpegBin, srcPath, shot, facts)
+			item.KeyframeTimeMs = shot.KeyframeTimeMs
 			framePath := filepath.Join(outDir, fmt.Sprintf("shot-%02d-keyframe.png", shot.ShotNumber))
 			seekMs := shot.KeyframeTimeMs
 			allowTailRescue := shot.ShotNumber == len(shots)

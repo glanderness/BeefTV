@@ -39,7 +39,7 @@ func registerCanvasVideoShotOps(r *Registry) {
 			`"nodeId":{"type":"string","description":"源视频节点 ID"},` +
 			`"expectedRevision":{"type":"integer","minimum":0},` +
 			`"cutsMs":{"type":"array","items":{"type":"integer","minimum":1},"minItems":1,"maxItems":19,"description":"可选，显式毫秒切点数组（例如 [5000,10000,15000]）；省略则自动运行本地 FFmpeg 切点检测并去抖合并闪白噪点"},` +
-			`"sceneThreshold":{"type":"number","minimum":0.1,"maximum":0.9,"description":"自动切点敏感度阈值（0.1–0.9，默认 0.30；动作快切可调低至 0.25）"},` +
+			`"sceneThreshold":{"type":"number","minimum":0.1,"maximum":0.9,"description":"自动切点敏感度阈值（0.1–0.9，默认 0.15；慢节奏或极暗镜头可按需微调）"},` +
 			`"minShotMs":{"type":"integer","minimum":500,"maximum":10000,"description":"最短单镜毫秒数（500–10000，默认 1500），自动合并闪白/雷电引起的连续误切点"},` +
 			`"maxShots":{"type":"integer","minimum":2,"maximum":20,"description":"最多拆分镜头数（2–20，默认 12），超出时自动合并最短相邻镜头"},` +
 			`"createVideoClips":{"type":"boolean","description":"是否把每镜切成独立可播放 MP4 视频节点放上画布（默认 true，供动作迁移/局部替换直接引用）"},` +

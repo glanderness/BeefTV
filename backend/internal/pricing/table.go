@@ -318,6 +318,23 @@ func videoResolution(value string) string {
 	return value
 }
 
+func standardVideoTokensPerSecond(resolution string) (float64, bool) {
+	switch videoResolution(resolution) {
+	case "480p":
+		return 10044, true
+	case "720p":
+		return 21600, true
+	case "1080p":
+		return 48600, true
+	case "2k":
+		return 86400, true
+	case "4k":
+		return 194400, true
+	default:
+		return 0, false
+	}
+}
+
 func validPrice(value *float64) bool {
 	return value == nil || finite(*value) && *value >= 0
 }

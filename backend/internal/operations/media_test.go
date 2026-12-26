@@ -701,7 +701,7 @@ func TestNativeMediaCheckSceneCutsDetectionAndBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fullCheck.SceneDetection == nil || fullCheck.SceneDetection.Threshold != 0.35 || fullCheck.SceneDetection.TimestampKind != "source_time" {
+	if fullCheck.SceneDetection == nil || fullCheck.SceneDetection.Threshold != 0.15 || fullCheck.SceneDetection.TimestampKind != "source_time" {
 		t.Fatalf("unexpected scene detection meta: %+v", fullCheck.SceneDetection)
 	}
 	wantFull := []int64{1000, 2000, 3000}

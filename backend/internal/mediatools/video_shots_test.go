@@ -166,3 +166,73 @@ func TestSplitVideoShotsFFmpegAutoAndExplicit(t *testing.T) {
 		t.Fatalf("expected keyframe-only output, got %+v", explicitRes.Shots[0])
 	}
 }
+
+func TestSelectSharpestKeyframePrefersCrispFrameAndGuardsFlashes(t *testing.T) {
+	ffmpegBin, err := ResolveFFmpeg()
+	if err != nil {
+		t.Skipf("ffmpeg unavailable: %v", err)
+	}
+	if !SupportsH264Encode(ffmpegBin) {
+		t.Skip("h264 encoder unavailable")
+	}
+
+	// Build a 3-second single-shot clip: first 1.0s solid flat gray (smoke wall),
+	// middle 1.2s high-contrast checkerboard (sharp detail), last 0.8s solid flat gray.
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "sharp-mid.mp4")
+	args := []string{
+		"-f", "lavfi", "-i", "color=c=#808080:s=320x180:d=1:r=24",
+		"-f", "lavfi", "-i", "testsrc2=s=320x180:d=1.2:r=24",
+		"-f", "lavfi", "-i", "color=c=#808080:s=320x180:d=0.8:r=24",
+		"-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+		"-map", "[v]",
+	}
+	args = append(args, PreferredH264VideoArgs(ffmpegBin, "ultrafast", "24", "1500k", "2000k")...)
+	args = append(args, srcPath)
+	if err := runFFmpeg(context.Background(), ffmpegBin, args...); err != nil {
+		t.Fatalf("build synthetic sharpness clip: %v", err)
+	}
+	// Verify SplitVideoShots persists the sharpness-selected KeyframeTimeMs on both the shot range and extracted keyframe.
+	// Use explicit cut at 2500ms so shot 1 spans [0..2500]ms cleanly regardless of concat frame rounding.
+	splitRes, err := SplitVideoShots(context.Background(), srcPath, filepath.Join(dir, "shots"), VideoShotSplitOptions{
+		CutsMs:          []int64{2500},
+		CreateKeyframes: true,
+	})
+	if err != nil {
+		t.Fatalf("SplitVideoShots: %v", err)
+	}
+	if len(splitRes.Shots) != 2 || splitRes.Shots[0].Keyframe == nil {
+		t.Fatalf("unexpected SplitVideoShots result: %+v", splitRes.Shots)
+	}
+	if splitRes.Shots[0].KeyframeTimeMs != splitRes.Shots[0].Keyframe.TimeMs {
+		t.Fatalf("stale shot KeyframeTimeMs=%d vs extracted Keyframe.TimeMs=%d", splitRes.Shots[0].KeyframeTimeMs, splitRes.Shots[0].Keyframe.TimeMs)
+	}
+	if splitRes.Shots[0].KeyframeTimeMs < 1000 || splitRes.Shots[0].KeyframeTimeMs > 2200 {
+		t.Fatalf("expected SplitVideoShots keyframe inside crisp middle [1000..2200]ms, got %dms", splitRes.Shots[0].KeyframeTimeMs)
+	}
+
+	// Flash guard drops transient white/black clusters (neighbor within 700ms) across
+	// limited-range yuv420p (235/16) and full-range (250/3), keeps 10-bit yuv420p10le
+	// mid-gray (505/1023) and planar RGB gbrp (mean[0] is G), and preserves standalone
+	// solid black/white scenes (>700ms from neighbors).
+	logText := "[Parsed_showinfo_2] pts_time:1.000 fmt:yuv420p mean:[235 128 128]\n" +
+		"[Parsed_showinfo_2] pts_time:1.500 fmt:yuv420p mean:[250 250 250]\n" +
+		"[Parsed_showinfo_2] pts_time:2.000 fmt:yuv420p mean:[110 105 98]\n" +
+		"[Parsed_showinfo_2] pts_time:2.500 fmt:yuv420p10le mean:[505 514 514]\n" +
+		"[Parsed_showinfo_2] pts_time:3.000 fmt:gbrp mean:[0 255 0]\n" +
+		"[Parsed_showinfo_2] pts_time:3.500 fmt:yuv420p mean:[16 128 128]\n" +
+		"[Parsed_showinfo_2] pts_time:4.000 fmt:yuv420p mean:[3 3 3]\n"
+	guarded := ParseShowInfoSceneCuts(logText, 0, 5000, 0, true)
+	if !reflect.DeepEqual(guarded, []int64{2000, 2500, 3000}) {
+		t.Fatalf("flash-guarded cuts = %v, want [2000 2500 3000]", guarded)
+	}
+	unguarded := ParseShowInfoSceneCuts(logText, 0, 5000, 0, false)
+	if !reflect.DeepEqual(unguarded, []int64{1000, 1500, 2000, 2500, 3000, 3500, 4000}) {
+		t.Fatalf("unguarded cuts = %v, want all 7 timestamps", unguarded)
+	}
+	solidScenes := "[Parsed_showinfo_2] pts_time:2.000 fmt:yuv420p mean:[235 128 128]\n" +
+		"[Parsed_showinfo_2] pts_time:4.000 fmt:yuv420p mean:[16 128 128]\n"
+	if got := ParseShowInfoSceneCuts(solidScenes, 0, 6000, 0, true); !reflect.DeepEqual(got, []int64{2000, 4000}) {
+		t.Fatalf("standalone solid black/white scene cuts must be kept: got %v, want [2000 4000]", got)
+	}
+}
