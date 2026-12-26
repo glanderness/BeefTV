@@ -1,4 +1,16 @@
 /* Editor surfaces follow the active canvas theme supplied by each dialog. */
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-number"]) {
+    background: var(--editor-bg);
+    border-color: var(--editor-line);
+    color: var(--editor-text);
+}
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-number"])::placeholder,
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-number"]) > :is(input, textarea)::placeholder {
+    color: var(--editor-muted);
+}
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-number"])[data-variant="filled"] {
+    background: var(--editor-panel);
+}
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-container,
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-content,
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-header {
