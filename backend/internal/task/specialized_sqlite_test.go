@@ -752,5 +752,12 @@ func TestFailTimelineTaskLogsTaskTypeSpecificLabel(t *testing.T) {
 		if logged != tc.wantLabel {
 			t.Fatalf("%s logged=%q, want %q", tc.taskType, logged, tc.wantLabel)
 		}
+		var saved model.Task
+		if err := db.First(&saved, "id = ?", tc.id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if saved.FailureDiagnostics == nil || saved.ErrorCode != saved.FailureDiagnostics.ProviderCode || saved.ErrorCode == "" {
+			t.Fatalf("%s persisted ErrorCode=%q, want non-empty diagnostics ProviderCode (%+v)", tc.taskType, saved.ErrorCode, saved.FailureDiagnostics)
+		}
 	}
 }

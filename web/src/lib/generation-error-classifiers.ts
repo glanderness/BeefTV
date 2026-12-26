@@ -524,6 +524,11 @@ export function categoryFromProviderMessage(raw: string): GenerationErrorCategor
         || normalized.includes("does not contain any stream")
         || normalized.includes("matches no streams")
         || normalized.includes("音频预处理失败")
+        || normalized.includes("ffmpeg")
+        || normalized.includes("本地剪辑")
+        || normalized.includes("本地成片")
+        || normalized.includes("渲染失败")
+        || normalized.includes("本地媒体引擎")
     ) {
         return "";
     }

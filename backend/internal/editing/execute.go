@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"infinite-canvas/backend/internal/mediatools"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"os"
@@ -101,6 +102,11 @@ func (r *Renderer) Render(ctx context.Context, plan *Plan, progress Progress) (R
 	if hasFilterListing && !mediatools.SupportsH264Encode(ffmpegBin) {
 		return fail(fmt.Errorf("本机媒体编码器缺少 H.264 视频编码支持"))
 	}
+	if hasFilterListing {
+		if err := validatePlanFFmpegFilters(ffmpegBin, *plan); err != nil {
+			return fail(err)
+		}
+	}
 	encodeOpts := EncodeOptions{
 		VideoCodecArgs:    mediatools.PreferredH264VideoArgs(ffmpegBin, "veryfast", "23", "6M", "10M"),
 		ProtocolWhitelist: "file,pipe",
@@ -188,6 +194,50 @@ func (r *Renderer) Render(ctx context.Context, plan *Plan, progress Progress) (R
 		DurationMs:  outputFacts.DurationMs,
 		SubtitleSRT: plan.SubtitleSRT,
 	}, cleanup, nil
+}
+
+func validatePlanFFmpegFilters(ffmpegBin string, plan Plan) error {
+	needsCrossfade := false
+	needsDip := false
+	needsAtempo := false
+	for i, seg := range plan.Segments {
+		if seg.TransitionIn != nil {
+			switch seg.TransitionIn.Type {
+			case TransitionCrossfade:
+				if i > 0 && plan.Segments[i-1].Kind != KindGap {
+					needsCrossfade = true
+				}
+			case TransitionDipToBlack:
+				needsDip = true
+			}
+		}
+		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && math.Abs(EffectiveSpeed(seg.Speed)-1) > 1e-6 {
+			needsAtempo = true
+		}
+	}
+	for _, aud := range plan.Audio {
+		if math.Abs(EffectiveSpeed(aud.Speed)-1) > 1e-6 {
+			needsAtempo = true
+		}
+	}
+	if needsCrossfade {
+		var missing []string
+		for _, flt := range []string{"xfade", "acrossfade", "settb"} {
+			if !mediatools.SupportsFFmpegFilter(ffmpegBin, flt) {
+				missing = append(missing, flt)
+			}
+		}
+		if len(missing) > 0 {
+			return fmt.Errorf("当前本地媒体引擎缺少叠化转场所需滤镜（%s），请更新 BeefTV 到最新版本，或暂时取消「叠化」转场后重试", strings.Join(missing, "/"))
+		}
+	}
+	if needsDip && !mediatools.SupportsFFmpegFilter(ffmpegBin, "fade") {
+		return fmt.Errorf("当前本地媒体引擎缺少黑场过渡所需滤镜（fade），请更新 BeefTV 到最新版本，或暂时取消「黑场过渡」后重试")
+	}
+	if needsAtempo && !mediatools.SupportsFFmpegFilter(ffmpegBin, "atempo") {
+		return fmt.Errorf("当前本地媒体引擎缺少音频变速所需滤镜（atempo），请更新 BeefTV 到最新版本，或将片段倍速调回 1x 后重试")
+	}
+	return nil
 }
 
 func offloadFilterComplexToScript(args []string, workDir, scriptName, scriptFlag string) ([]string, error) {

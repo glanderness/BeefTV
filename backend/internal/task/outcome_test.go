@@ -3,6 +3,7 @@ package task
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -485,6 +486,84 @@ func TestPersistedFailureViewTreatsRecoveryStoppedLikeSubmissionUnknown(t *testi
 	}
 	if SafePersistedFailureMessage("raw upstream error", model.TaskStageRecoveryStopped) != SafePersistedFailureMessage("raw upstream error", "submission_unknown") {
 		t.Fatalf("SafePersistedFailureMessage(recovery_stopped) diverged from submission_unknown")
+	}
+}
+
+func TestLocalRenderTaskFailureIsNeverMisclassifiedAsAIInvalidParams(t *testing.T) {
+	historicalRaw := "ffmpeg 渲染失败：00:c1=tri:c2=tri[abase];[4:a]amix=inputs=2:duration=first[aout];[vbase][5:v]overlay=0:0[vout]\nError : Invalid argument"
+	legacyRow := model.Task{
+		ID:        "eab018df1de1603cad7f214b7640ca6a",
+		Type:      model.TaskTypeTimelineRender,
+		Status:    model.TaskStatusFailed,
+		Provider:  LocalExecutorRenderProvider,
+		Model:     LocalExecutorRenderModel,
+		Stage:     "渲染失败",
+		ErrorCode: "",
+		Error:     historicalRaw,
+		FailureDiagnostics: &model.TaskFailureDiagnostics{
+			Source:          "local_render",
+			Stage:           "encode",
+			ExecutionResult: "failed",
+			ProviderCode:    "ffmpeg_render_failed",
+		},
+	}
+
+	outTask := TaskForOutput(legacyRow)
+	outSummary := SummaryForOutput(legacyRow)
+	for name, got := range map[string]struct{ msg, code string }{
+		"TaskForOutput":    {outTask.Error, outTask.ErrorCode},
+		"SummaryForOutput": {outSummary.Error, outSummary.ErrorCode},
+	} {
+		if got.code != "ffmpeg_render_failed" {
+			t.Fatalf("%s ErrorCode = %q, want ffmpeg_render_failed", name, got.code)
+		}
+		if !strings.Contains(got.msg, "本地剪辑渲染失败") {
+			t.Fatalf("%s Error = %q, want local render explanation", name, got.msg)
+		}
+		if strings.Contains(got.msg, "模型不接受当前参数") || strings.Contains(got.msg, "Invalid argument") {
+			t.Fatalf("%s leaked AI/raw message: %q", name, got.msg)
+		}
+	}
+
+	// Missing-filter preflight error preserves its clean actionable Chinese text.
+	missingFilterMsg := "当前本地媒体引擎缺少叠化转场所需滤镜（xfade/acrossfade/settb），请更新 BeefTV 到最新版本，或暂时取消「叠化」转场后重试"
+	preflightRow := model.Task{
+		ID:        "t-missing-filter",
+		Type:      model.TaskTypeTimelineRender,
+		Status:    model.TaskStatusFailed,
+		Provider:  LocalExecutorRenderProvider,
+		Model:     LocalExecutorRenderModel,
+		Stage:     "渲染失败",
+		ErrorCode: "ffmpeg_missing_filter",
+		Error:     missingFilterMsg,
+		FailureDiagnostics: &model.TaskFailureDiagnostics{
+			Source:       "local_render",
+			Stage:        "encode",
+			ProviderCode: "ffmpeg_missing_filter",
+		},
+	}
+	gotPreflight := TaskForOutput(preflightRow)
+	if gotPreflight.Error != missingFilterMsg || gotPreflight.ErrorCode != "ffmpeg_missing_filter" {
+		t.Fatalf("preflight TaskForOutput = (%q, %q), want (%q, ffmpeg_missing_filter)", gotPreflight.Error, gotPreflight.ErrorCode, missingFilterMsg)
+	}
+
+	// Non-render local_media failure containing "Invalid argument" also never turns into AI invalid_params.
+	localMediaRow := model.Task{
+		ID:        "t-local-media",
+		Type:      model.TaskTypeCanvasMediaTransform,
+		Status:    model.TaskStatusFailed,
+		Provider:  LocalExecutorRenderProvider,
+		Stage:     "处理失败",
+		Error:     "transform failed: Error : Invalid argument",
+		FailureDiagnostics: &model.TaskFailureDiagnostics{
+			Source:       "local_media",
+			Stage:        "process",
+			ProviderCode: "local_media_failed",
+		},
+	}
+	gotLocalMedia := TaskForOutput(localMediaRow)
+	if gotLocalMedia.ErrorCode != "local_media_failed" || strings.Contains(gotLocalMedia.Error, "模型不接受当前参数") {
+		t.Fatalf("local_media TaskForOutput = (%q, %q), want local_media_failed without AI copy", gotLocalMedia.Error, gotLocalMedia.ErrorCode)
 	}
 }
 

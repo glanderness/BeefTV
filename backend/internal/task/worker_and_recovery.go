@@ -436,7 +436,11 @@ func FailTimelineTask(repo *repository.Repository, logInfo func(userID, taskID, 
 	if task.FailureDiagnostics == nil {
 		task.FailureDiagnostics = buildLocalTaskFailureDiagnostics(task, stage, message)
 	}
-	done, err := repo.UpdateTaskTerminalState(task.ID, task.LeaseOwner, model.TaskStatusRunning, model.TaskStatusFailed, stage, message, "", time.Now(), task.FailureDiagnostics)
+	errorCode := ""
+	if task.FailureDiagnostics != nil {
+		errorCode = strings.TrimSpace(task.FailureDiagnostics.ProviderCode)
+	}
+	done, err := repo.UpdateTaskTerminalState(task.ID, task.LeaseOwner, model.TaskStatusRunning, model.TaskStatusFailed, stage, message, errorCode, time.Now(), task.FailureDiagnostics)
 	if err != nil {
 		return fmt.Errorf("写入任务失败态失败: %w", err)
 	}
@@ -785,6 +789,8 @@ func classifyLocalTaskFailure(taskType, stage, message string) (string, string) 
 	switch taskType {
 	case model.TaskTypeTimelineRender:
 		switch {
+		case strings.Contains(lower, "缺少") && strings.Contains(lower, "滤镜"):
+			return "encode", "ffmpeg_missing_filter"
 		case strings.Contains(lower, "卡死") || strings.Contains(lower, "停滞") || strings.Contains(lower, "stall") || strings.Contains(lower, "无进度"):
 			return "stall", "ffmpeg_stalled"
 		case strings.Contains(lower, "超时") || strings.Contains(lower, "timeout") || strings.Contains(lower, "deadline"):

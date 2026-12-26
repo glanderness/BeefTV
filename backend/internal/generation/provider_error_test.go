@@ -852,3 +852,14 @@ func TestBeefTVLimitMessagesEmptyCodeScopeAndLegacyPersistedCopy(t *testing.T) {
 		t.Fatalf("legacy persisted concurrency copy category = %s, want concurrency", legacy.Category)
 	}
 }
+
+func TestClassifyTextDoesNotMisclassifyLocalFFmpegRenderErrorAsInvalidParams(t *testing.T) {
+	raw := "ffmpeg 渲染失败：00:c1=tri:c2=tri[abase];[vbase][5:v]overlay=0:0[vout]\nError : Invalid argument"
+	got := generation.ClassifyText(raw)
+	if got.Category == generation.CategoryInvalidParams {
+		t.Fatalf("ClassifyText(ffmpeg) misclassified as invalid_params: %+v", got)
+	}
+	if strings.Contains(got.UserMessage(), "模型不接受当前参数") {
+		t.Fatalf("ClassifyText(ffmpeg) returned AI model message: %q", got.UserMessage())
+	}
+}

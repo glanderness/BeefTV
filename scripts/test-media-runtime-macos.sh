@@ -32,6 +32,10 @@ decoders_out="$(PATH=/usr/bin:/bin:/usr/sbin:/sbin "$bundled_ffmpeg" -hide_banne
 for dec in ac3 eac3 dca mpeg2video pcm_s16be; do
   grep -q " ${dec} " <<< "$decoders_out" || { echo "Missing ${dec} decoder" >&2; exit 1; }
 done
+filters_out="$(PATH=/usr/bin:/bin:/usr/sbin:/sbin "$bundled_ffmpeg" -hide_banner -filters)"
+for flt in xfade acrossfade settb fade atempo; do
+  grep -q " ${flt} " <<< "$filters_out" || { echo "Missing ${flt} filter" >&2; exit 1; }
+done
 
 PATH=/usr/bin:/bin:/usr/sbin:/sbin "$bundled_ffmpeg" -hide_banner -loglevel error -y \
   -f lavfi -i "testsrc2=size=320x180:rate=24" \
@@ -60,4 +64,4 @@ done
 env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin \
   "$bundle/MacOS/MediaProbe" -test.run '^(TestProbeLocalDoesNotFetchPlaylistURLs|TestScaleImagePreviewEXIFOrientationAndPNG|TestExtractVideoPosterFrameZeroAndBlackFallback)$' -test.v
 env -u CANVAS_FFPROBE_PATH -u CANVAS_FFMPEG_PATH PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-  "$bundle/MacOS/MediaEditing" -test.run '^TestPortraitSubtitleStaysInsideFrame$' -test.v
+  "$bundle/MacOS/MediaEditing" -test.run '^(TestPortraitSubtitleStaysInsideFrame|TestRenderBundledCompatibleCrossfadeVideoToImageAndSubtitles)$' -test.v

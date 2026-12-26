@@ -177,6 +177,8 @@ func categoryFromProviderMessage(raw string) (FailureCategory, bool) {
 		return CategoryInputInaccessible, true
 	case strings.Contains(normalized, "too large") || strings.Contains(normalized, "payload too large") || strings.Contains(normalized, "file size") || strings.Contains(normalized, "过大"):
 		return CategoryInputTooLarge, true
+	case strings.Contains(normalized, "ffmpeg") || strings.Contains(normalized, "本地剪辑") || strings.Contains(normalized, "本地成片") || strings.Contains(normalized, "渲染失败") || strings.Contains(normalized, "本地媒体引擎"):
+		return "", false
 	case strings.Contains(normalized, "invalid") || strings.Contains(normalized, "parameter") || strings.Contains(normalized, "argument") || strings.Contains(normalized, "请检查模型和参数"):
 		return CategoryInvalidParams, true
 	}
