@@ -59,7 +59,7 @@
 1. **480p 低成本试样**：
    - 路线 C：`videoEditOperation: "replace_element"`，要保持原片比例时传 `size: "adaptive"`（**改拍 9:16 竖屏请显式传 `size: "9:16"`，切勿照抄 `adaptive`**）；编辑模式时长在界面会自动沿用源视频，勿传负数 `seconds`；选用 `seedance-2.5` / `seedance-2.5-flash` 需原生声时**必传 `generateAudio: "true"`**（长片可先本地拆镜截前 14.8s 试样验证换角与配音，再跑整段 30–45s）。
    - 路线 A：先出开场高能钩子段与核心高潮动作/喊招段 `480p` 试样。
-   - 按目标模型当前生效的专属提示词技能（如 `beeftv-happywan-prompt`、`beeftv-seedance25-prompt`、`beeftv-kling4-prompt`、`beeftv-wan3-prompt`、`beeftv-h3-prompt`）写作，需要时间线统一烧录字幕时显式写 `no subtitles, no captions, no on-screen text`（中文词写 `无字幕无水印`）。
+   - 按目标模型当前生效的专属提示词技能（如 `beeftv-happywan-prompt`、`beeftv-seedance25-prompt`（2.5 系列）、`seedance-clip-writer`（2.0 系列）、`beeftv-kling4-prompt`、`beeftv-wan3-prompt`、`beeftv-h3-prompt`）写作，需要时间线统一烧录字幕时显式写 `no subtitles, no captions, no on-screen text`（中文词写 `无字幕无水印`）。
 2. **提议波次干净与双验收**：
    - 查 `generation.estimate` 后直接调 `canvas.generation.submit`（新节点）或 `canvas.generation.regenerate`（原地升清或返修已完成节点；外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再提交并 `task.wait`）。
    - 用 `media.overview`、`media.check` 与 `media.review(mode="video")`（未读到音轨补 `mode="audio"`）核对换角彻底度、无外语串声、环境密度无退化、口型清晰与无乱印字。

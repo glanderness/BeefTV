@@ -69,7 +69,7 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 - **两个尾帧操作别混**：`extractEndFrames: true`（拆镜时）是从**原片**抽出每镜尾帧作参考图；`chainEndFrames: true`（`canvas.script.prepare` 准备多镜 I2V 草稿时）是把**下一镜首帧作为上一镜的目标尾帧**，让两镜首尾自然衔接。
 - **试样与多镜草稿准备**：通过 `canvas.script.prepare` 可一次传入 `video.vquality`（如 `"480p"`）、`video.draft`（仅支持草稿模式的模型传 `"true"`）、`video.videoEditOperation`（如 `"reference_to_video"` / `"replace_element"` / `"style_transfer"`）与 `chainEndFrames: true`。
 - 先跑关键 1 段的 **480p 试样**（15s 上限模型先拆镜截 ≤14.8s；`happywan` ≤45s、`seedance-2.5` ≤30s）；调用 `generation.estimate` 核对估价后直接调 `canvas.generation.submit` 生成（外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose`）。
-- 试样通过 `media.overview` / `media.check` / `media.review` 验收后，按上表选择原生 `draft_to_final` 或 `canvas.media.upscale`（2× 升 1080p）保表演升清，有问题原地 `regenerate`；需要多镜拼接时用 `canvas.video.extract_frames` + `canvas.script.prepare` + `asset.entity.upsert` 保持跨镜一致。在支持全能多模态参考的 `reference_to_video` 节点上连入统一主体卡并用 `@[node:<主体卡节点ID>]` 引用时，后端会按模型参考图上限自动展开卡内多视角参考图并注入 `@角色N` / `@场景N` / `@道具N` 绑定说明（纯图文参考视频模型则退化为 `@图片N`）。
+- 试样通过 `media.overview` / `media.check` / `media.review` 验收后，按上表选择原生 `draft_to_final` 或 `canvas.media.upscale`（2× 超分）保表演升清，有问题原地 `regenerate`；需要多镜拼接时用 `canvas.video.extract_frames` + `canvas.script.prepare` + `asset.entity.upsert` 保持跨镜一致。在支持全能多模态参考的 `reference_to_video` 节点上连入统一主体卡并用 `@[node:<主体卡节点ID>]` 引用时，后端会按模型参考图上限自动展开卡内多视角参考图并注入 `@角色N` / `@场景N` / `@道具N` 绑定说明（纯图文参考视频模型则退化为 `@图片N`）。
 - 严格遵守第 3 节音画互斥与实测字幕护栏，最后走 `beeftv-timeline-deliver` 免费本地渲染成片、直接导出剪映 / CapCut 草稿或导出 FCPXML 工程包交付。
 
 ## 随包实操细则（按需用 `skill.file` 读取）
