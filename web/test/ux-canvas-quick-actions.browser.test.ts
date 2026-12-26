@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
+import { compileAppStyles } from "./helpers/app-styles";
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
@@ -24,15 +25,6 @@ function sampleSvgBuffer() {
         </svg>`,
         "utf8",
     );
-}
-
-function loadBuiltTailwindCss() {
-    const distStatic = resolve(import.meta.dir, "../dist/static");
-    if (!existsSync(distStatic)) return "";
-    const cssFiles = readdirSync(distStatic)
-        .filter((name) => name.endsWith(".css") && (name.startsWith("web-") || name.startsWith("project-")))
-        .sort((left, right) => (left.startsWith("web-") ? -1 : right.startsWith("web-") ? 1 : left.localeCompare(right)));
-    return cssFiles.map((name) => readFileSync(resolve(distStatic, name), "utf8")).join("\n");
 }
 
 async function maybeShot(page: Page, name: string) {
@@ -63,9 +55,10 @@ beforeAll(async () => {
     if (!build.success) throw new Error(build.logs.map((item) => item.message).join("\n"));
     const jsAsset = build.outputs.find((item) => item.path.endsWith(".js")) ?? build.outputs[0];
     const script = await jsAsset.text();
-    const cssAsset = build.outputs.find((item) => item.path.endsWith(".css"));
-    const extraCss = cssAsset ? await cssAsset.text() : "";
-    const distCss = loadBuiltTailwindCss();
+    const cssOutputs = await Promise.all(
+        build.outputs.filter((item) => item.path.endsWith(".css")).map((item) => item.text()),
+    );
+    const appCss = await compileAppStyles(cssOutputs);
     const svg = sampleSvgBuffer();
 
     server = Bun.serve({
@@ -73,7 +66,7 @@ beforeAll(async () => {
         fetch(request) {
             const url = new URL(request.url);
             if (url.pathname === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
-            if (url.pathname === "/harness.css") return new Response(`${distCss}\n${extraCss}`, { headers: { "Content-Type": "text/css" } });
+            if (url.pathname === "/harness.css") return new Response(appCss, { headers: { "Content-Type": "text/css" } });
             if (url.pathname.includes("res-video-1")) return new Response(new Uint8Array(0), { status: 204 });
             if (url.pathname.includes("/asset/preview-") || url.pathname.includes("/api/resources/")) {
                 return new Response(svg, { headers: { "Content-Type": "image/svg+xml" } });
