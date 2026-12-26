@@ -5,7 +5,11 @@ description: 当使用 Seedance 2.5（seedance-2.5 / seedance-2.5-flash）在 Be
 
 # BeefTV Seedance 2.5（seedance-2.5 / seedance-2.5-flash）提示词契约
 
-本技能用于在 BeefTV 画布中调用 `seedance-2.5` 与极速版 `seedance-2.5-flash` 时，严格对齐实时能力边界与两阶段成本控制法则（兼容并可联动 `seedance-clip-writer` 的 V9.3 表演/微表情写作功底）。
+> 本文是写给内置助手的操作契约。面向用户解释时，请把 `draft_to_final`、`videoDraftTaskId`、`@[node:...]` 等字段名翻译成人话（界面里的「低价草稿开关」「转 1080P 成片」「@ 选节点」）。
+
+**新手入口（3 步）**：打开画布 → 添加视频节点 → 模型选「Seedance 2.5」或「Seedance 2.5 Flash」。如需要声音或口型，记得打开底栏「有声」开关（两款模型默认都静音）。
+
+本技能用于在 BeefTV 画布中调用 `seedance-2.5` 与极速版 `seedance-2.5-flash` 时，严格对齐实时能力边界与两阶段成本控制法则（兼容并可联动 `seedance-clip-writer` 的表演/微表情写作功底）。
 
 ## 1. 两个版本的关键差异与默认陷坑
 
@@ -16,7 +20,7 @@ description: 当使用 Seedance 2.5（seedance-2.5 / seedance-2.5-flash）在 Be
 | 分辨率 | `480p` / `720p`（默认）/ `1080p` | `480p` / `720p`（默认）/ `1080p` / `2k` / `4k` |
 | 时长范围 | 正整数 `4–30` 秒（勿传负数秒数） | 正整数 `4–30` 秒（勿传负数秒数） |
 | 多模态参考上限 | 最多 `30` 图 / `10` 视频 / `10` 音频 | 最多 `10` 图 / `5` 视频 / `5` 音频 |
-| `480p` 草稿与尾帧 | 支持 `draft: "true"` 低价试样、`returnLastFrame` 及 `draft_to_final` + `videoDraftTaskId` 原生升清正片（也可走 `canvas.media.upscale`） | 不支持草稿模式（支持 `returnLastFrame`） |
+| `480p` 草稿与尾帧 | 支持独立 `draft: "true"` 低价草稿开关、`returnLastFrame` 及 `draft_to_final` + `videoDraftTaskId` 原生升清正片（**与草稿分开二次计费**，也可改走 `canvas.media.upscale` 通用 AI 超分另计费；样片有效期与桌面按钮「转 1080P 成片」以 `model.catalog` 和界面提示为准） | **不支持**草稿开关与 `draft_to_final`（支持 `returnLastFrame`；`480p` 试样后只能走 `canvas.media.upscale` 超分或重配 `1080p` 重新生成） |
 | 联网搜索增强 | 支持（`canvas.node.configure` 字段 `videoWebSearch: "true" \| "false"`） | 不支持 |
 | **原生音频默认值** | **`default: false`**（支持开启） | **`default: false`**（支持开启） |
 
@@ -26,7 +30,7 @@ description: 当使用 Seedance 2.5（seedance-2.5 / seedance-2.5-flash）在 Be
 ## 2. 最优工作流：480p 试样锁表演 → 升清成片
 
 1. **多图参考 + 双锚命名**：在画布连线并通过 `@[node:id]` 引用上游锚点，同时在正文双写编号与对象名（如 `@图片1（林晚定妆）`、`@场景图2（雨夜古巷）`），绝不只写孤立编号。
-2. **首轮 480p 试样过表演**：复杂打戏、多角色调度或情绪反转镜先选 `seedance-2.5` 配 `vquality: "480p"` 生成；审片过关（人物不飘、视线不跑、嘴型幅度自然）后再原地升清或调 `canvas.media.upscale` 输出 `1080p`。
+2. **首轮 480p 试样过表演**：复杂打戏、多角色调度或情绪反转镜先选 `seedance-2.5` 配 `vquality: "480p"` **并显式开启 `draft: "true"`**（需要原声另传 `generateAudio: "true"`）生成低价样片；审片过关（人物不飘、视线不跑、嘴型幅度自然）后再通过 `videoDraftTaskId` + `videoEditOperation: "draft_to_final"`（或桌面端「转 1080P 成片」，二次计费）输出 `1080p`，也可走 `canvas.media.upscale` 通用 AI 超分（另计费）。
 3. **直出高分辨单镜**：构图明确、静态首帧稳固时再选 `seedance-2.5-flash`（支持 `2k`/`4k`）一次性产出高清成片。
 
 ## 3. 提示词结构模板

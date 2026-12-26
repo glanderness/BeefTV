@@ -27,7 +27,7 @@ func registerMediaFactStoryboard(r *Registry) {
 				"nodeId":{"type":"string","description":"目标分镜表 script 节点 ID"},
 				"expectedRevision":{"type":"integer","minimum":1},
 				"factIR":{"type":"object","description":"media.analyze_facts 返回的结构化视频事实 IR"},
-				"targetModel":{"type":"string","description":"可选目标视频模型，用于编译分镜提示词"},
+				"targetModel":{"type":"string","description":"保留字段（当前按通用首帧/视频结构编译提示词）"},
 				"replacementSubject":{"type":"string","description":"可选替换主体描述（借壳重拍/换角时替换原主角）"},
 				"overwritePrompts":{"type":"boolean","description":"是否覆盖已有非占位提示词（默认 false，仅填充空字段或 [原片 ...] 占位）"}
 			},
@@ -119,25 +119,28 @@ func opCanvasScriptApplyFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		sh := humanized.Shots[shotIdx]
 
 		patch := canvas.StoryboardRowPatch{RowID: rowID}
-		if v := cr.ShotSize; v != "" {
+		existingStr := func(key string) string { s, _ := row[key].(string); return strings.TrimSpace(s) }
+		if v := cr.ShotSize; v != "" && (args.OverwritePrompts || existingStr("shotSize") == "") {
 			patch.ShotSize = &v
 		}
-		if v := cr.CameraMovement; v != "" {
+		if v := cr.CameraMovement; v != "" && (args.OverwritePrompts || existingStr("camera") == "") {
 			patch.Camera = &v
 		}
-		if lighting != "" {
+		if lighting != "" && (args.OverwritePrompts || existingStr("lightingAndAtmosphere") == "") {
 			l := lighting
 			patch.LightingAndAtmosphere = &l
 		}
-		if v := cr.AudioNote; v != "" {
+		if v := cr.AudioNote; v != "" && (args.OverwritePrompts || existingStr("audioEffects") == "") {
 			patch.AudioEffects = &v
 		}
-		if cr.TimeRange != "" {
+		if cr.TimeRange != "" && (args.OverwritePrompts || existingStr("timeBeats") == "") {
 			tr := cr.TimeRange
 			patch.TimeBeats = &tr
 		}
-		neg := negative
-		patch.NegativePrompt = &neg
+		if args.OverwritePrompts || existingStr("negativePrompt") == "" {
+			neg := negative
+			patch.NegativePrompt = &neg
+		}
 
 		existingPlot, _ := row["plotDescription"].(string)
 		if args.OverwritePrompts || isEmptyOrPlaceholderShotText(existingPlot) {
@@ -160,8 +163,18 @@ func opCanvasScriptApplyFacts(ctx *Context, raw json.RawMessage) (any, error) {
 			patches = append(patches, patch)
 		}
 	}
-	if len(patches) == 0 {
+	if matchedCount == 0 {
 		return nil, InvalidArg("no_matching_shots", "未能匹配到可回填的分镜行")
+	}
+	if len(patches) == 0 {
+		return map[string]any{
+			"canvasId":    args.CanvasID,
+			"nodeId":      args.NodeID,
+			"revision":    args.ExpectedRevision,
+			"matchedRows": matchedCount,
+			"updated":     []canvas.StoryboardRowIdentity{},
+			"rowCount":    len(rows),
+		}, nil
 	}
 
 	_, update, err := ctx.Domain.UpdateUserCanvasStoryboardRows(ctx.UserID, args.CanvasID, args.NodeID, patches, args.ExpectedRevision)
@@ -208,18 +221,7 @@ func matchFactShotIndexForRow(row map[string]any, rowIdx int, nodeByID map[strin
 		if bestIdx >= 0 {
 			return bestIdx
 		}
-		// Fallback to closest midpoint if slightly offset by rounding.
-		mid := (startSec + endSec) / 2
-		bestIdx = 0
-		bestDist := math.Abs(mid - (shots[0].StartSec+shots[0].EndSec)/2)
-		for i := 1; i < len(shots); i++ {
-			dist := math.Abs(mid - (shots[i].StartSec+shots[i].EndSec)/2)
-			if dist < bestDist {
-				bestDist = dist
-				bestIdx = i
-			}
-		}
-		return bestIdx
+		return -1
 	}
 	if rowIdx >= 0 && rowIdx < len(shots) {
 		return rowIdx

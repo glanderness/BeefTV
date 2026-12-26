@@ -228,8 +228,11 @@ func buildShotsFromBoundaries(cutsMs []int64, durationMs int64, maxShots int) ([
 			kf = max(int64(0), durationMs-1)
 		}
 		shots[i].KeyframeTimeMs = kf
-		endOffset := min(int64(300), shots[i].DurationMs/3)
-		endKf := max(shots[i].StartMs, shots[i].EndMs-endOffset)
+		endOffset := max(int64(1), min(int64(300), shots[i].DurationMs/3))
+		endKf := shots[i].EndMs - endOffset
+		if endKf < shots[i].StartMs {
+			endKf = shots[i].StartMs
+		}
 		maxEndKf := max(int64(0), durationMs-1)
 		if endKf > maxEndKf {
 			endKf = maxEndKf
@@ -429,8 +432,9 @@ func SplitVideoShots(ctx context.Context, srcPath string, outDir string, opts Vi
 		if normalized.ExtractEndFrames {
 			endFramePath := filepath.Join(outDir, fmt.Sprintf("shot-%02d-end-keyframe.png", shot.ShotNumber))
 			endSeekMs := shot.EndKeyframeTimeMs
-			allowTailRescue := true
+			allowTailRescue := shot.ShotNumber == len(shots)
 			if durationMs > 0 && endSeekMs >= max(int64(1), durationMs-tailWindowMs) {
+				allowTailRescue = true
 				maxSafeSeek := max(int64(0), durationMs-frameIntervalMs-5)
 				if endSeekMs > maxSafeSeek {
 					endSeekMs = maxSafeSeek

@@ -74,4 +74,28 @@ func TestResolveGenerationDraftVideoDraftValidationAndClear(t *testing.T) {
 	if val, exists := cleared["videoDraftTaskId"]; !exists || val != nil {
 		t.Fatalf("expected videoDraftTaskId=nil on empty string, got exists=%v val=%v", exists, val)
 	}
+
+	// Reject draft=true with vquality=1080p; accept with vquality=480p.
+	if _, err := resolveGenerationDraft(makeCtx("beeftv::draft-supported"), "video", map[string]json.RawMessage{
+		"model":    json.RawMessage(`"beeftv::draft-supported"`),
+		"draft":    json.RawMessage(`"true"`),
+		"vquality": json.RawMessage(`"1080p"`),
+	}, nil); err == nil || AsError(err).Reason != "invalid_parameter" {
+		t.Fatalf("expected invalid_parameter for draft=true + vquality=1080p, got %v", err)
+	}
+	ok480, err := resolveGenerationDraft(makeCtx("beeftv::draft-supported"), "video", map[string]json.RawMessage{
+		"model":    json.RawMessage(`"beeftv::draft-supported"`),
+		"draft":    json.RawMessage(`"true"`),
+		"vquality": json.RawMessage(`"480p"`),
+	}, nil)
+	if err != nil || ok480["draft"] != "true" || ok480["vquality"] != "480p" {
+		t.Fatalf("expected draft=true + vquality=480p to pass, got patch=%+v err=%v", ok480, err)
+	}
+
+	// Existing base draft=true switching to unsupported model must fail validation in resolveGenerationDraft.
+	if _, err := resolveGenerationDraft(makeCtx("beeftv::draft-unsupported"), "video", map[string]json.RawMessage{
+		"model": json.RawMessage(`"beeftv::draft-unsupported"`),
+	}, map[string]string{"draft": "true"}); err == nil || AsError(err).Reason != "invalid_parameter" {
+		t.Fatalf("expected invalid_parameter when base has draft=true and model does not support draft, got %v", err)
+	}
 }

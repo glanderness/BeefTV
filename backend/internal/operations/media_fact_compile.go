@@ -706,12 +706,23 @@ func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]Medi
 		setting = strings.Join(compactNonEmpty(loc.Name, loc.Details), "：")
 	}
 	actionText := strings.TrimSpace(sh.Action)
+	subjectInjected := false
 	if subject != "" {
-		actionText = strings.ReplaceAll(actionText, "主角", subject)
+		replaced := strings.ReplaceAll(actionText, "主角", subject)
+		if replaced != actionText {
+			actionText = replaced
+			subjectInjected = true
+		}
+	}
+	imgSubject := subject
+	vidSubject := subject
+	if subjectInjected {
+		imgSubject = ""
+		vidSubject = ""
 	}
 	imgParts := compactNonEmpty(
 		strings.TrimSpace(sh.ShotSize),
-		subject,
+		imgSubject,
 		actionText,
 		prefixIf("场景：", setting),
 		prefixIf("特效元素：", cleanNone(sh.VFX)),
@@ -725,6 +736,7 @@ func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]Medi
 	vidParts := compactNonEmpty(
 		strings.TrimSpace(sh.ShotSize),
 		strings.TrimSpace(sh.CameraMovement),
+		vidSubject,
 		actionText,
 		prefixIf("特效：", cleanNone(sh.VFX)),
 	)

@@ -256,7 +256,7 @@ func collectNodeResources(node map[string]any, allowed map[string]bool, assetFor
 
 func isKnownDerivedMediaKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "video_label", "video_frame", "video_shot", "video_shot_keyframe", "separated_audio", "separated_muted_video", "image_grid_split", "proof_reel", "timeline_render":
+	case "video_label", "video_frame", "video_shot", "video_shot_keyframe", "video_shot_end_keyframe", "separated_audio", "separated_muted_video", "image_grid_split", "proof_reel", "timeline_render":
 		return true
 	default:
 		return false

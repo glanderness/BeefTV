@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -326,6 +327,8 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 					for _, av := range mb.AudioRefs {
 						connectOnce(av)
 					}
+				case "text_to_video":
+					// Explicit text_to_video must not attach shot.ImageNodeID as an inbound edge.
 				case "replace_element", "style_transfer":
 					seenConn := map[string]bool{}
 					connectOnce := func(from string) {
@@ -337,8 +340,17 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 					for _, mv := range mb.MotionRefs {
 						connectOnce(mv)
 					}
+					hasNonKeyframeVisual := shot.ImageNodeID != ""
+					if !hasNonKeyframeVisual {
+						for _, ref := range mb.VisualRefs {
+							if !mb.KeyframeSet[ref] {
+								hasNonKeyframeVisual = true
+								break
+							}
+						}
+					}
 					for _, ref := range mb.VisualRefs {
-						if shot.ImageNodeID != "" && mb.KeyframeSet[ref] {
+						if hasNonKeyframeVisual && mb.KeyframeSet[ref] {
 							continue
 						}
 						connectOnce(ref)
@@ -353,9 +365,13 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 		result.Shots = append(result.Shots, shot)
 	}
 	if input.ChainEndFrames && len(result.Shots) > 1 {
-		for i := 0; i < len(result.Shots)-1; i++ {
-			prev := result.Shots[i]
-			curr := result.Shots[i+1]
+		orderedShots := append([]PreparedStoryboardShot(nil), result.Shots...)
+		sort.SliceStable(orderedShots, func(i, j int) bool {
+			return rowShotNumber(findStoryboardRow(rows, orderedShots[i].RowID)) < rowShotNumber(findStoryboardRow(rows, orderedShots[j].RowID))
+		})
+		for i := 0; i < len(orderedShots)-1; i++ {
+			prev := orderedShots[i]
+			curr := orderedShots[i+1]
 			if prev.VideoNodeID == "" || curr.ImageNodeID == "" {
 				continue
 			}
@@ -516,6 +532,50 @@ func collectStoryboardRowMediaBindings(doc, storyboard, row map[string]any, scri
 				} else if canvasNodeType(node) == "audio" && !seenAud[id] {
 					seenAud[id] = true
 					out.AudioRefs = append(out.AudioRefs, id)
+				}
+			}
+		}
+	}
+	if items, ok := row["characters"].([]any); ok {
+		charAssetIDs := map[string]bool{}
+		for _, raw := range items {
+			if character, ok := raw.(map[string]any); ok {
+				if cid, ok := character["characterAssetId"].(string); ok && cid != "" {
+					charAssetIDs[cid] = true
+				}
+			}
+		}
+		if len(charAssetIDs) > 0 {
+			for _, raw := range canvasDocNodes(doc) {
+				if node, ok := raw.(map[string]any); ok {
+					metadata, _ := node["metadata"].(map[string]any)
+					assetID, _ := metadata["characterAssetId"].(string)
+					if metadata["workflowKind"] == "character" && assetID != "" && charAssetIDs[assetID] {
+						if id, _ := node["id"].(string); id != "" {
+							addVis(id)
+						}
+					}
+				}
+			}
+		}
+	}
+	if edges, ok := doc["connections"].([]any); ok {
+		rowHandle := "row:" + rowIDOf(row)
+		for _, raw := range edges {
+			if edge, ok := raw.(map[string]any); ok && edge["toNodeId"] == scriptID && edge["toHandleId"] == rowHandle {
+				fromID, _ := edge["fromNodeId"].(string)
+				node := findCanvasNode(doc, fromID)
+				if node == nil || fromID == "" || fromID == scriptID {
+					continue
+				}
+				if isStoryboardVisualReferenceNode(node) {
+					addVis(fromID)
+				} else if canvasNodeType(node) == "video" && !seenMot[fromID] {
+					seenMot[fromID] = true
+					out.MotionRefs = append(out.MotionRefs, fromID)
+				} else if canvasNodeType(node) == "audio" && !seenAud[fromID] {
+					seenAud[fromID] = true
+					out.AudioRefs = append(out.AudioRefs, fromID)
 				}
 			}
 		}

@@ -168,8 +168,11 @@ func TestPhase1BStoryboardFieldsApplyFactsAndPrepareUpgrades(t *testing.T) {
 	rows := sbNode["metadata"].(map[string]any)["storyboard"].(map[string]any)["rows"].([]any)
 	r1 := rows[0].(map[string]any)
 	r2 := rows[1].(map[string]any)
-	if r1["shotSize"] != "中景" || r1["camera"] != "手持慢推" || r1["audioEffects"] != "低沉嗡鸣" {
-		t.Fatalf("row 1 cinematography fields not applied: %+v", r1)
+	if r1["shotSize"] != "全景" || r1["camera"] != "缓推" {
+		t.Fatalf("overwritePrompts=false must preserve existing shotSize/camera, got %+v", r1)
+	}
+	if r1["audioEffects"] != "低沉嗡鸣" {
+		t.Fatalf("empty audioEffects should be filled from facts, got %+v", r1)
 	}
 	if len(r1["assetBindings"].([]any)) != 3 {
 		t.Fatalf("row 1 assetBindings must be preserved, got %+v", r1["assetBindings"])
@@ -181,11 +184,11 @@ func TestPhase1BStoryboardFieldsApplyFactsAndPrepareUpgrades(t *testing.T) {
 		t.Fatalf("row 2 should match via [原片 00:05-00:10] placeholder: %+v", r2)
 	}
 
-	// 3. Test PrepareUserCanvasStoryboard with chainEndFrames=true on I2V workflow.
+	// 3. Test PrepareUserCanvasStoryboard with chainEndFrames=true and REVERSED RowIDs (must still sort by shotNumber).
 	r1ID := r1["id"].(string)
 	r2ID := r2["id"].(string)
 	chainedSum, chained, err := h.service.CanvasService().PrepareUserCanvasStoryboard(h.userID, h.canvasID, sbID, canvas.StoryboardPreparation{
-		RowIDs:         []string{r1ID, r2ID},
+		RowIDs:         []string{r2ID, r1ID},
 		ChainEndFrames: true,
 		Image:          map[string]any{"model": "test::image-1"},
 		Video:          map[string]any{"model": "test::video-1", "generateAudio": "true", "vquality": "480p", "videoEditOperation": "image_to_video"},
@@ -193,8 +196,9 @@ func TestPhase1BStoryboardFieldsApplyFactsAndPrepareUpgrades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareUserCanvasStoryboard chainEndFrames failed: %v", err)
 	}
-	v1ID := chained.Shots[0].VideoNodeID
-	i2ID := chained.Shots[1].ImageNodeID
+	// chained.Shots follows input RowIDs order: [0] is row 2, [1] is row 1.
+	v1ID := chained.Shots[1].VideoNodeID
+	i2ID := chained.Shots[0].ImageNodeID
 
 	finalRaw, _ := h.service.UserCanvasProject(h.userID, h.canvasID)
 	var finalDoc map[string]any
@@ -263,6 +267,53 @@ func TestPhase1BStoryboardFieldsApplyFactsAndPrepareUpgrades(t *testing.T) {
 	if got := findRowField(checkDoc2, sbID, r1ID, "videoMotionPrompt"); got == "用户手改运镜提示词" || got == "" {
 		t.Fatalf("overwritePrompts=true should replace custom prompt, got %q", got)
 	}
+	if got := findRowField(checkDoc2, sbID, r1ID, "shotSize"); got != "中景" {
+		t.Fatalf("overwritePrompts=true should update shotSize to 中景, got %q", got)
+	}
+	if got := findRowField(checkDoc2, sbID, r1ID, "camera"); got != "手持慢推" {
+		t.Fatalf("overwritePrompts=true should update camera to 手持慢推, got %q", got)
+	}
+
+	// 5. Verify replacementSubject is injected into VideoPrompt even when action lacks literal "主角",
+	// and zero-overlap ranges do not attach unrelated shots.
+	noHeroIR := map[string]any{
+		"version":   1,
+		"mediaMeta": map[string]any{"durationSec": 5, "analyzedSec": 5, "hasAudio": true},
+		"shots": []any{
+			map[string]any{"index": 1, "startSec": 0, "endSec": 5, "shotSize": "近景", "cameraMovement": "固定", "action": "女孩拿起茶杯"},
+		},
+	}
+	resNoHero, err := h.execute(t, caller, "canvas.script.apply_facts", "phase1b-apply-no-hero", map[string]any{
+		"canvasId":           h.canvasID,
+		"nodeId":             sbID,
+		"expectedRevision":   func() int64 { raw, _ := h.service.UserCanvasProject(h.userID, h.canvasID); var d map[string]any; _ = json.Unmarshal(raw, &d); return int64(d["revision"].(float64)) }(),
+		"factIR":             noHeroIR,
+		"replacementSubject": "银甲骑士",
+		"overwritePrompts":   true,
+	})
+	if err != nil {
+		t.Fatalf("apply_facts no-hero failed: %v", err)
+	}
+	if matched := int(resNoHero.Result.(map[string]any)["matchedRows"].(float64)); matched != 1 {
+		t.Fatalf("expected only overlapping row 1 matched (not zero-overlap row 2), got %d", matched)
+	}
+	nhRaw, _ := h.service.UserCanvasProject(h.userID, h.canvasID)
+	var nhDoc map[string]any
+	_ = json.Unmarshal(nhRaw, &nhDoc)
+	if vp := findRowField(nhDoc, sbID, r1ID, "videoMotionPrompt"); !containsSub(vp, "银甲骑士") {
+		t.Fatalf("expected replacementSubject in videoMotionPrompt even without literal 主角, got %q", vp)
+	}
+}
+
+func containsSub(s, sub string) bool {
+	return len(sub) == 0 || (len(s) >= len(sub) && func() bool {
+		for i := 0; i <= len(s)-len(sub); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	}())
 }
 
 func TestPhase1BPrepareMultiRefAndReplaceElement(t *testing.T) {

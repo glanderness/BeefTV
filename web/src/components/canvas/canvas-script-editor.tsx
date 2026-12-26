@@ -13,7 +13,7 @@ import type { CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoIn
 
 const EMPTY_STORYBOARD_ROWS: StoryboardRow[] = [];
 
-// 默认仅展示参与图片/视频生成的 7 个核心列；其余导演级字段按需在列选择器中勾选展开（与后端 Agent 分镜操作 schema 一一对应）。
+// 默认仅展示参与图片/视频生成的 7 个核心列；其余导演级字段按需在列选择器中勾选展开。
 const columnOptions: Array<{ label: string; hint?: string; value: StoryboardColumn; width: number }> = [
     { label: "序号", value: "shotNumber", width: 56 },
     { label: "时长", value: "durationSeconds", width: 84 },
@@ -24,10 +24,16 @@ const columnOptions: Array<{ label: string; hint?: string; value: StoryboardColu
     { label: "关联资产", hint: "角色/场景/道具/参考图/关键帧", value: "assets", width: 165 },
     { label: "景别", hint: "远/全/中/近/特写等构图景别", value: "shotSize", width: 110 },
     { label: "运镜", hint: "推拉摇移跟环绕等镜头运动", value: "camera", width: 140 },
+    { label: "主体动态", hint: "角色或物体的核心动作变化", value: "motion", width: 150 },
+    { label: "时间节拍", hint: "原片时间段或镜内节奏节点", value: "timeBeats", width: 120 },
+    { label: "叙事意图", hint: "这一镜想传达的信息或作用", value: "narrativeIntent", width: 150 },
+    { label: "观众视角", hint: "机位立场或观众代入角度", value: "viewerPOV", width: 140 },
+    { label: "表演调度", hint: "站位、走位与互动关系", value: "performanceBlocking", width: 150 },
+    { label: "情绪", hint: "本镜情绪基调与起伏", value: "emotion", width: 110 },
     { label: "光影氛围", hint: "色调、光源与环境氛围", value: "lightingAndAtmosphere", width: 160 },
     { label: "音效", hint: "拟音、环境声与配乐提示", value: "audioEffects", width: 150 },
-    { label: "接戏状态", hint: "镜尾姿态/道具状态供下镜衔接", value: "continuityOut", width: 160 },
-    { label: "负向约束", hint: "避免出现的元素或穿帮", value: "negativePrompt", width: 160 },
+    { label: "接戏状态", hint: "镜尾姿态/道具状态（和上一镜怎么衔接）", value: "continuityOut", width: 160 },
+    { label: "负向约束", hint: "不希望画面出现的元素或穿帮", value: "negativePrompt", width: 160 },
 ];
 
 export function resolveStoryboardGenerationRowIds(filteredRows: StoryboardRow[], selectedIds: string[]): string[] {
@@ -108,6 +114,12 @@ export function CanvasScriptEditor({
                       row.videoMotionPrompt,
                       row.shotSize,
                       row.camera,
+                      row.motion,
+                      row.timeBeats,
+                      row.narrativeIntent,
+                      row.viewerPOV,
+                      row.performanceBlocking,
+                      row.emotion,
                       row.lightingAndAtmosphere,
                       row.audioEffects,
                       row.continuityOut,
@@ -220,7 +232,7 @@ export function CanvasScriptEditor({
         <AppModal stageDocked title={node?.title || "分镜脚本"} open={open} onCancel={onClose} footer={null} width="min(1480px, calc(100vw - 40px))">
             <div data-agent-quote-source={`分镜脚本「${node?.title || "分镜脚本"}」`} data-agent-quote-kind="text" data-agent-quote-node-id={node?.id || ""}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Input.Search className="w-64" allowClear placeholder="筛选画面、台词或提示词" value={query} onChange={(event) => setQuery(event.target.value)} />
+                <Input.Search className="w-64" allowClear placeholder="筛选画面、台词、提示词或导演字段" value={query} onChange={(event) => setQuery(event.target.value)} />
                 <CheckboxGroup className="script-column-picker" options={columnOptions.map(({ label, value }) => ({ label, value }))} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
                 <span className="min-w-0 flex-1" />
                 {!readOnly && selectedBindableNodes.length > 0 && targetRowIds.length > 0 ? (

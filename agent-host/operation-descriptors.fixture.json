@@ -2730,7 +2730,7 @@
           "type": "string"
         },
         "targetModel": {
-          "description": "可选目标视频模型，用于编译分镜提示词",
+          "description": "保留字段（当前按通用首帧/视频结构编译提示词）",
           "type": "string"
         }
       },
@@ -4786,7 +4786,7 @@
           "type": "integer"
         },
         "extractEndFrames": {
-          "description": "是否为每镜额外提取一张尾帧图片节点（默认 false；桌面端支持，适合首尾帧桥接复刻）",
+          "description": "是否为每镜额外提取一张尾帧图片节点（默认 false；仅桌面端支持，返回 endKeyframeNodeId 供参考，不自动混绑为分镜行 keyframe）",
           "type": "boolean"
         },
         "maxShots": {

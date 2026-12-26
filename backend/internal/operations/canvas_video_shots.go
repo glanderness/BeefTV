@@ -44,7 +44,7 @@ func registerCanvasVideoShotOps(r *Registry) {
 			`"maxShots":{"type":"integer","minimum":2,"maximum":20,"description":"最多拆分镜头数（2–20，默认 12），超出时自动合并最短相邻镜头"},` +
 			`"createVideoClips":{"type":"boolean","description":"是否把每镜切成独立可播放 MP4 视频节点放上画布（默认 true，供动作迁移/局部替换直接引用）"},` +
 			`"createKeyframes":{"type":"boolean","description":"是否为每镜提取一张代表关键帧图片节点放上画布（默认 true）"},` +
-			`"extractEndFrames":{"type":"boolean","description":"是否为每镜额外提取一张尾帧图片节点（默认 false；桌面端支持，适合首尾帧桥接复刻）"},` +
+			`"extractEndFrames":{"type":"boolean","description":"是否为每镜额外提取一张尾帧图片节点（默认 false；仅桌面端支持，返回 endKeyframeNodeId 供参考，不自动混绑为分镜行 keyframe）"},` +
 			`"createStoryboard":{"type":"boolean","description":"是否自动生成已填好时长、时间码与分镜素材绑定的结构化分镜表节点（默认 true）"},` +
 			`"storyboardTitle":{"type":"string","maxLength":80,"description":"可选分镜表标题，默认「<源视频名> · 自动拆镜分镜表」"}` +
 			`},"required":["canvasId","nodeId","expectedRevision"]}`),
