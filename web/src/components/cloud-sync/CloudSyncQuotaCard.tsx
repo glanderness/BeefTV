@@ -364,10 +364,13 @@ export function CloudSyncQuotaCard({
                                 </div>
                                 <div>{[isTeamSpace ? status.space_name : status.username, badgeLabel, `${status.canvas_count} 个画布`].filter(Boolean).join(" · ")}</div>
                                 {status.device_name && <div>当前设备 · {status.device_name}</div>}
-                                {canWrite && membershipFooter.hint}
                             </div>
                         )}
-                        {!canWrite && <div className="sync-error" role="status">{membershipFooter.hint}</div>}
+                        {canWrite ? (
+                            <div className="sync-note">{membershipFooter.hint}</div>
+                        ) : (
+                            <div className="sync-error" role="status">{membershipFooter.hint}</div>
+                        )}
                         {showDownload && <UsageMeter label="本月下载" used={dlUsedBytes} limit={dlLimitBytes} download />}
                         {isTeamSpace && showMember && <UsageMeter label="个人用量" used={memberUsedBytes} limit={memberLimitBytes} />}
                         {confirmPurgeTrash && trashCount > 0 && (

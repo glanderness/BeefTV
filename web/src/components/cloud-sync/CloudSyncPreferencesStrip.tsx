@@ -143,15 +143,19 @@ export function CloudSyncPreferencesStrip({
                         aria-label="拉取偏好" title="拉取偏好" />
                 )}
             </div>
-            <p className="sync-note">请勿在规则或指令中写入密钥；软件密钥、代理与本地路径仅留本机。</p>
+            {(badge || prefs) && (
+                <p className="sync-note">
+                    {[
+                        badge && prefs?.syncState !== "diverged" ? badge.label : "",
+                        prefs ? `${prefs.hasInstructions ? "含自定义工作规则 · " : ""}${prefs.promptCount} 条指令` : "",
+                        prefs?.cloudExists ? [`云端 v${prefs.cloudRevision}`, prefs.lastDeviceName, prefs.cloudUpdatedAt && formatSyncTime(prefs.cloudUpdatedAt)].filter(Boolean).join(" · ") : "",
+                    ].filter(Boolean).join(" · ")}
+                </p>
+            )}
+            <p className="sync-note">请勿在规则或指令中写入密钥；密钥、代理与本地路径仅留本机；画布同步会自动附带你的私人助手会话。</p>
             {expanded && (
                 <div id={detailsId} className="sync-note">
-                    {badge && prefs?.syncState !== "diverged" && <p>{badge.label}</p>}
                     <p>同步外观、画布交互与快捷指令{prefs ? `（${prefs.hasInstructions ? "含自定义工作规则 · " : ""}${prefs.promptCount} 条指令）` : "，包括助手工作规则"}。</p>
-                    <p>画布同步会自动附带你的私人助手会话。</p>
-                    {prefs?.cloudExists && (
-                        <p>{[`云端 v${prefs.cloudRevision}`, prefs.lastDeviceName, prefs.cloudUpdatedAt && formatSyncTime(prefs.cloudUpdatedAt)].filter(Boolean).join(" · ")}</p>
-                    )}
                 </div>
             )}
             {prefs?.syncState === "diverged" && <span className="sync-error">{badge?.label}</span>}
