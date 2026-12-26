@@ -367,9 +367,10 @@ for (const width of [1280, 390])
                 await page.getByText("未启用", { exact: true }).waitFor();
                 expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
+                const drawer = page.locator(".storage-drawer");
                 // Open empty drawer: no delete button yet.
                 await page.getByRole("button", { name: "配置云端素材库", exact: true }).click();
-                expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
+                expect(await drawer.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
                 // Save config while switch is OFF.
                 await page.getByRole("textbox", { name: "S3 端点", exact: true }).fill("https://s3.example.com");
@@ -378,14 +379,14 @@ for (const width of [1280, 390])
                 await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("sk-fixture");
                 await page.getByRole("button", { name: "保存云端素材库配置", exact: true }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
-                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).waitFor();
+                await drawer.getByRole("button", { name: "删除云端素材库配置", exact: true }).waitFor();
                 if (shotDir && width === 1280) {
                     await page.screenshot({ path: `${shotDir}/ref-storage-drawer-${dark ? "dark" : "light"}.png` });
                 }
 
                 // Close drawer: row shows 已保存 · 未启用 and row delete button.
                 await page.locator(".storage-drawer .ant-drawer-close").click();
-                await page.locator(".storage-drawer").waitFor({ state: "hidden" });
+                await drawer.waitFor({ state: "hidden" });
                 await page.getByText("已保存 · 未启用", { exact: true }).waitFor();
                 await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).waitFor();
                 if (shotDir && width === 1280) {
@@ -394,7 +395,7 @@ for (const width of [1280, 390])
 
                 // Reopen drawer -> cancel confirm keeps config -> confirm deletes config.
                 await page.getByRole("button", { name: "配置云端素材库", exact: true }).click();
-                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
+                await drawer.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
                 const confirmDialog = page.locator(".ant-modal-confirm");
                 await confirmDialog.waitFor();
                 await page.getByText("不会删除云端存储桶中已上传的文件", { exact: false }).waitFor();
@@ -413,9 +414,9 @@ for (const width of [1280, 390])
                 }
                 await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
-                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
+                await drawer.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
                 await page.getByRole("button", { name: "确认删除", exact: true }).click();
-                await page.locator(".storage-drawer").waitFor({ state: "hidden" });
+                await drawer.waitFor({ state: "hidden" });
                 await page.getByText("未启用", { exact: true }).waitFor();
                 expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
