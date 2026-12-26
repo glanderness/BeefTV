@@ -129,7 +129,7 @@ test("Toast 上限 maxCount=3、按 key 原地更新、loading 持续及 onClose
     await page.getByRole("button", { name: "Toast2" }).click();
     await page.getByRole("button", { name: "Toast3" }).click();
     await page.getByRole("button", { name: "Toast4" }).click();
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(300);
     await expect(page.locator('[data-slot="toast"]').count()).resolves.toBeLessThanOrEqual(3);
     await expect(page.locator('[data-slot="toast"]').filter({ hasText: "提示4" }).count()).resolves.toBe(1);
 

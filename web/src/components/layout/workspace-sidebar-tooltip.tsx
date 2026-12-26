@@ -9,8 +9,9 @@ export function WorkspaceSidebarTooltip({ children, title }: { children: ReactEl
             trigger={["hover", "focus"]}
             delay={150}
             closeDelay={100}
-
-
+            shouldCloseOnPress={false}
+            className="app-workspace-sidebar-tooltip"
+            contentClassName="app-workspace-sidebar-tooltip-content"
         >
             {children}
         </Tooltip>
