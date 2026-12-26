@@ -109,11 +109,11 @@
     to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-.app-dialog:is(.ant-fade-appear-active, .ant-fade-enter-active, .ant-zoom-appear-active, .ant-zoom-enter-active) {
+.ant-modal.app-dialog:is(.ant-fade-appear-active, .ant-fade-enter-active, .ant-zoom-appear-active, .ant-zoom-enter-active) {
     animation: app-dialog-fade 210ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
-.app-dialog:is(.ant-fade-leave-active, .ant-zoom-leave-active) {
+.ant-modal.app-dialog:is(.ant-fade-leave-active, .ant-zoom-leave-active) {
     animation: app-dialog-fade 130ms cubic-bezier(0.4, 0, 1, 1) reverse both;
 }
 
