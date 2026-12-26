@@ -1,0 +1,87 @@
+@layer components {
+    [data-slot="progress"] {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+    }
+
+    [data-slot="progress-rail"] {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 8px;
+        overflow: hidden;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--ui-ink, var(--foreground)) 10%, transparent);
+    }
+
+    [data-slot="progress"][data-size="small"] [data-slot="progress-rail"] {
+        height: 6px;
+    }
+
+    [data-slot="progress-fill"] {
+        position: relative;
+        height: 100%;
+        border-radius: 9999px;
+        background: var(--ui-ink, var(--foreground));
+        transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-slot="progress"][data-status="success"] [data-slot="progress-fill"] {
+        background: var(--progress-bar-fill-success, var(--status-success));
+    }
+
+    [data-slot="progress"][data-status="exception"] [data-slot="progress-fill"] {
+        background: var(--progress-bar-fill-error, var(--status-error));
+    }
+
+    [data-slot="progress"][data-status="active"] [data-slot="progress-fill"]::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        background: linear-gradient(
+            90deg,
+            transparent 0%,
+            color-mix(in srgb, var(--ui-inverse, var(--background)) 32%, transparent) 50%,
+            transparent 100%
+        );
+        animation: celadon-progress-sheen 1.8s ease-in-out infinite;
+    }
+
+    @keyframes celadon-progress-sheen {
+        0% {
+            transform: translateX(-100%);
+        }
+        100% {
+            transform: translateX(100%);
+        }
+    }
+
+    [data-slot="progress-info"] {
+        flex: 0 0 auto;
+        color: var(--ui-muted, var(--foreground));
+        font-size: var(--fs-caption, 12px);
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-slot="progress-fill"] {
+            transition: none;
+        }
+        [data-slot="progress"][data-status="active"] [data-slot="progress-fill"]::after {
+            animation: none;
+        }
+    }
+
+    .no-motion [data-slot="progress-fill"] {
+        transition: none;
+    }
+
+    .no-motion [data-slot="progress"][data-status="active"] [data-slot="progress-fill"]::after {
+        animation: none;
+    }
+}

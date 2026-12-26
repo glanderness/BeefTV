@@ -1,4 +1,4 @@
-import { Skeleton } from "antd";
+import { Skeleton } from "@/components/ui/base/skeleton";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Bot, ChevronRight, ArrowUpRight, Code2, ExternalLink, FileArchive, FileImage, FileText, Maximize2, Minimize2, Search, Share, Star } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";

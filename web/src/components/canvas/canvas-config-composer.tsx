@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { Image } from "antd";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { FileText, Image as ImageIcon, Music2, Pencil, Sparkles, Video, X } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -376,7 +376,19 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
                 />
                 {mention && candidates.length ? <MentionMenu candidates={candidates} allInputs={inputs} activeIndex={Math.min(activeIndex, candidates.length - 1)} theme={theme} onSelect={insertCandidate} /> : null}
             </div>
-            {safeImagePreview ? <Image src={safeImagePreview} alt="引用图片预览" style={{ display: "none" }} preview={{ visible: true, src: safeImagePreview, onVisibleChange: (visible) => !visible && setImagePreview(null) }} /> : null}
+            {safeImagePreview ? (
+                <AppModal
+                    open
+                    title="引用图片预览"
+                    footer={null}
+                    width="min(92vw, 960px)"
+                    onCancel={() => setImagePreview(null)}
+                >
+                    <div className="flex max-h-[78vh] items-center justify-center overflow-auto">
+                        <img src={safeImagePreview} alt="引用图片预览" className="max-h-[74vh] max-w-full rounded object-contain" />
+                    </div>
+                </AppModal>
+            ) : null}
         </div>
     );
 

@@ -1,4 +1,4 @@
-import { Tabs } from "antd";
+import { Tabs } from "@/components/ui/base/tabs";
 import { useId, useRef, useState, type ReactNode } from "react";
 
 import { entityVoiceHasBinding } from "@/lib/entity-card";

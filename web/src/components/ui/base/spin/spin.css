@@ -1,0 +1,77 @@
+@layer components {
+    [data-slot="spin"] {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        color: var(--ui-muted, var(--foreground));
+        font-size: var(--fs-caption, 12px);
+        line-height: 1.4;
+    }
+
+    [data-slot="spin-indicator"] {
+        display: block;
+        border-radius: 9999px;
+        border-style: solid;
+        border-color: color-mix(in srgb, var(--ui-ink, var(--foreground)) 18%, transparent);
+        border-top-color: currentColor;
+        animation: celadon-spin 0.72s linear infinite;
+    }
+
+    [data-slot="spin"][data-size="small"] [data-slot="spin-indicator"] {
+        width: 14px;
+        height: 14px;
+        border-width: 1.75px;
+    }
+
+    [data-slot="spin"][data-size="default"] [data-slot="spin-indicator"] {
+        width: 20px;
+        height: 20px;
+        border-width: 2px;
+    }
+
+    [data-slot="spin"][data-size="large"] [data-slot="spin-indicator"] {
+        width: 28px;
+        height: 28px;
+        border-width: 2.5px;
+    }
+
+    [data-slot="spin-tip"] {
+        color: var(--ui-muted, var(--foreground));
+        font-size: var(--fs-caption, 12px);
+        line-height: 1.4;
+    }
+
+    [data-slot="spin-nested"] {
+        position: relative;
+        display: block;
+    }
+
+    [data-slot="spin-container"] {
+        transition: opacity var(--motion-fast, 140ms) ease;
+    }
+
+    [data-slot="spin-nested"][data-spinning="true"] > [data-slot="spin-container"] {
+        opacity: 0.45;
+        pointer-events: none;
+        user-select: none;
+    }
+
+    [data-slot="spin-nested"] > [data-slot="spin"] {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        display: flex;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-slot="spin-indicator"] {
+            animation-duration: 2s;
+        }
+    }
+
+    .no-motion [data-slot="spin-indicator"] {
+        animation-duration: 2s;
+    }
+}

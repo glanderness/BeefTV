@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Tabs } from "antd";
+import { Tabs } from "@/components/ui/base/tabs";
 import { BookOpen, Check, Lock, Palette, Unlock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 

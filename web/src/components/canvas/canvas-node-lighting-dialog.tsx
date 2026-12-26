@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { Slider } from "antd";
+import { Slider } from "@/components/ui/base/slider";
 import { motion, useReducedMotion } from "motion/react";
 import { LoaderCircle, RotateCcw, Send, Sun, X } from "lucide-react";
 

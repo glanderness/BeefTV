@@ -779,8 +779,8 @@ test("personal library opens a compact entity editor and preserves optional fiel
         expect(save && save.y + save.height).toBeLessThanOrEqual(640);
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.waitForFunction(() => {
-            const active = document.querySelector(".entity-tabs .ant-tabs-tab-active")?.getBoundingClientRect();
-            const line = document.querySelector(".entity-tabs .ant-tabs-ink-bar")?.getBoundingClientRect();
+            const active = document.querySelector('.entity-tabs [data-slot="tab"][data-active="true"]')?.getBoundingClientRect();
+            const line = document.querySelector('.entity-tabs [data-slot="tabs-ink-bar"]')?.getBoundingClientRect();
             return active && line && Math.abs(active.left - line.left) < 1 && Math.abs(active.width - line.width) < 1;
         });
     } finally {

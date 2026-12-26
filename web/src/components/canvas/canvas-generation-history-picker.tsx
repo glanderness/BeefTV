@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Spin } from "antd";
+import { Spin } from "@/components/ui/base/spin";
 import { FileAudio, FileVideo, Image as ImageIcon } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";

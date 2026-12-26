@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Slider } from "antd";
+import { Slider } from "@/components/ui/base/slider";
 
 import {
     clampCloudSyncConcurrency,

@@ -21,6 +21,18 @@ const popconfirmMessage = "气泡确认框用 @/components/ui/base/popconfirm �
 const dropdownMessage = "下拉菜单用 @/components/ui/base/dropdown 的 Dropdown，不要再引入 antd Dropdown。";
 const selectMessage = "下拉选择用 @/components/ui/base/select 的 Select，不要再引入 antd Select。";
 const autoCompleteMessage = "自动补全用 @/components/ui/base/select 的 AutoComplete，不要再引入 antd AutoComplete。";
+const skeletonMessage = "骨架屏用 @/components/ui/base/skeleton 的 Skeleton，不要再引入 antd Skeleton。";
+const spinMessage = "加载指示器用 @/components/ui/base/spin 的 Spin，不要再引入 antd Spin。";
+const tagMessage = "标签用 @/components/ui/base/tag 的 Tag，不要再引入 antd Tag。";
+const sliderMessage = "滑块用 @/components/ui/base/slider 的 Slider，不要再引入 antd Slider。";
+const progressMessage = "进度条用 @/components/ui/base/progress 的 Progress，不要再引入 antd Progress。";
+const tabsMessage = "页签用 @/components/ui/base/tabs 的 Tabs，不要再引入 antd Tabs。";
+const radioMessage = "单选框用 @/components/ui/base/radio 的 Radio / RadioGroup，不要再引入 antd Radio。";
+const gridMessage = "响应式断点用 @/hooks/use-breakpoint 的 useBreakpoint，不要再引入 antd Grid。";
+const qrCodeMessage = "二维码用 @/components/ui/base/qr-code 的 QRCode，不要再引入 antd QRCode。";
+const imageMessage = "图片预览用 AppModal + 原生 <img>，不要再引入 antd Image。";
+const typographyMessage = "排版请直接使用语义化 HTML（strong / h1-h4 / p）和 --fs-* token，不要再引入 antd Typography。";
+const tableMessage = "表格用 @/components/ui/base/table 的 Table，不要再引入 antd Table。";
 const confirmMessage = "命令式确认必须走 @/components/ui/product/feedback 的 useFeedback().modal.confirm，静态 Modal.confirm 拿不到主题与反馈上下文。";
 
 const lookbehindMessage = "Safari 15.4–16.3（macOS 12.3–13.2 系统 WKWebView）解析正则后行断言（(?<= / (?<!）会直接报 SyntaxError；请改用捕获前缀或显式边界判断。";
@@ -177,6 +189,44 @@ export default [
                         { name: "antd", importNames: ["AutoComplete"], message: autoCompleteMessage },
                         { name: "antd/es/auto-complete", message: autoCompleteMessage },
                         { name: "antd/lib/auto-complete", message: autoCompleteMessage },
+                        { name: "antd", importNames: ["Skeleton"], message: skeletonMessage },
+                        { name: "antd/es/skeleton", message: skeletonMessage },
+                        { name: "antd/lib/skeleton", message: skeletonMessage },
+                        { name: "antd", importNames: ["Spin"], message: spinMessage },
+                        { name: "antd/es/spin", message: spinMessage },
+                        { name: "antd/lib/spin", message: spinMessage },
+                        { name: "antd", importNames: ["Tag"], message: tagMessage },
+                        { name: "antd/es/tag", message: tagMessage },
+                        { name: "antd/lib/tag", message: tagMessage },
+                        { name: "antd", importNames: ["Slider"], message: sliderMessage },
+                        { name: "antd/es/slider", message: sliderMessage },
+                        { name: "antd/lib/slider", message: sliderMessage },
+                        { name: "antd", importNames: ["Progress"], message: progressMessage },
+                        { name: "antd/es/progress", message: progressMessage },
+                        { name: "antd/lib/progress", message: progressMessage },
+                        { name: "antd", importNames: ["Tabs"], message: tabsMessage },
+                        { name: "antd/es/tabs", message: tabsMessage },
+                        { name: "antd/lib/tabs", message: tabsMessage },
+                        { name: "antd", importNames: ["Radio"], message: radioMessage },
+                        { name: "antd/es/radio", message: radioMessage },
+                        { name: "antd/lib/radio", message: radioMessage },
+                        { name: "antd", importNames: ["Grid"], message: gridMessage },
+                        { name: "antd/es/grid", message: gridMessage },
+                        { name: "antd/lib/grid", message: gridMessage },
+                        { name: "antd", importNames: ["QRCode"], message: qrCodeMessage },
+                        { name: "antd/es/qr-code", message: qrCodeMessage },
+                        { name: "antd/lib/qr-code", message: qrCodeMessage },
+                        { name: "antd/es/qrcode", message: qrCodeMessage },
+                        { name: "antd/lib/qrcode", message: qrCodeMessage },
+                        { name: "antd", importNames: ["Image"], message: imageMessage },
+                        { name: "antd/es/image", message: imageMessage },
+                        { name: "antd/lib/image", message: imageMessage },
+                        { name: "antd", importNames: ["Typography"], message: typographyMessage },
+                        { name: "antd/es/typography", message: typographyMessage },
+                        { name: "antd/lib/typography", message: typographyMessage },
+                        { name: "antd", importNames: ["Table"], message: tableMessage },
+                        { name: "antd/es/table", message: tableMessage },
+                        { name: "antd/lib/table", message: tableMessage },
                     ],
                 },
             ],

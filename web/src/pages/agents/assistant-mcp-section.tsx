@@ -1,7 +1,8 @@
 import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useQuery } from "@tanstack/react-query";
-import { Radio, Tag } from "antd";
+import { Radio } from "@/components/ui/base/radio";
+import { Tag } from "@/components/ui/base/tag";
 import { Select } from "@/components/ui/base/select";
 import { Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";

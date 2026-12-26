@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Skeleton } from "antd";
+import { Skeleton } from "@/components/ui/base/skeleton";
 import { Bug, Keyboard, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { getDesktopAppBinding } from "@/services/desktop-runtime";

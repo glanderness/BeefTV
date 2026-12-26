@@ -1,0 +1,153 @@
+@layer components {
+    [data-slot="radio-group"] {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+    }
+
+    [data-slot="radio-group"][data-option-type="button"] {
+        flex-wrap: nowrap;
+        gap: 0;
+        border-radius: var(--r-md, 6px);
+    }
+
+    [data-slot="radio-group"][data-block="true"] {
+        display: flex;
+        width: 100%;
+    }
+
+    [data-slot="radio"] {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--ui-ink, var(--foreground));
+        font-family: inherit;
+        font-size: var(--fs-caption, 13px);
+        line-height: 1.4;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    [data-slot="radio"][data-disabled="true"] {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    [data-slot="radio-input"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
+    [data-slot="radio-indicator"] {
+        position: relative;
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 15px;
+        height: 15px;
+        border-radius: 9999px;
+        border: 1.5px solid var(--ui-edge, var(--border));
+        background: var(--ui-control, var(--background));
+        transition:
+            border-color var(--motion-fast, 120ms) ease,
+            background-color var(--motion-fast, 120ms) ease,
+            box-shadow var(--motion-fast, 120ms) ease;
+    }
+
+    [data-slot="radio"][data-checked="true"] [data-slot="radio-indicator"] {
+        border-color: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="radio"][data-checked="true"] [data-slot="radio-indicator"]::after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+        background: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="radio-input"]:focus-visible + [data-slot="radio-indicator"],
+    [data-slot="radio-button"]:has([data-slot="radio-input"]:focus-visible) {
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ink, var(--foreground)) 20%, transparent);
+    }
+
+    [data-slot="radio-button"] {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--ui-edge, var(--border));
+        background: var(--ui-control, var(--background));
+        color: var(--ui-ink, var(--foreground));
+        font-family: inherit;
+        font-size: var(--fs-caption, 13px);
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        transition:
+            background-color var(--motion-fast, 120ms) ease,
+            border-color var(--motion-fast, 120ms) ease,
+            color var(--motion-fast, 120ms) ease;
+    }
+
+    [data-slot="radio-group"][data-block="true"] [data-slot="radio-button"] {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    [data-slot="radio-button"] + [data-slot="radio-button"] {
+        margin-inline-start: -1px;
+    }
+
+    [data-slot="radio-button"]:first-child {
+        border-start-start-radius: var(--r-md, 6px);
+        border-end-start-radius: var(--r-md, 6px);
+    }
+
+    [data-slot="radio-button"]:last-child {
+        border-start-end-radius: var(--r-md, 6px);
+        border-end-end-radius: var(--r-md, 6px);
+    }
+
+    [data-slot="radio-button"][data-checked="true"] {
+        z-index: 1;
+        border-color: var(--ui-ink, var(--foreground));
+        color: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="radio-group"][data-button-style="solid"] [data-slot="radio-button"][data-checked="true"] {
+        background: var(--ui-ink, var(--foreground));
+        color: var(--ui-inverse, var(--background));
+    }
+
+    [data-slot="radio-button"][data-disabled="true"] {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-slot="radio-indicator"],
+        [data-slot="radio-button"] {
+            transition: none;
+        }
+    }
+
+    .no-motion [data-slot="radio-indicator"],
+    .no-motion [data-slot="radio-button"] {
+        transition: none;
+    }
+}

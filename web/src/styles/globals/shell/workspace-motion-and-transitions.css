@@ -171,7 +171,7 @@
 }
 
 :root :is(
-    button[role="tab"], .ant-tabs-tab, [data-slot="segmented-control"] button[role="radio"],
+    button[role="tab"], [data-slot="tab"], [data-slot="segmented-control"] button[role="radio"],
     .app-workspace-nav-link, button.account-settings-nav-entry,
     .assets-kind-tab, .assets-filter-item, .extension-nav button,
     .style-center-nav-item, .app-pagination-pages button,
@@ -189,7 +189,6 @@
 /* These surfaces mount a new panel for each selection. Other panels keep
    their DOM and use useWorkspaceSwitchFade after the new data is ready. */
 :root:not(.no-motion) :is(
-    .ant-tabs-tabpane-active,
     .skill-market-page section.skill-market-content
 ) {
     animation: workspace-page-enter var(--workspace-switch-duration) ease-out;

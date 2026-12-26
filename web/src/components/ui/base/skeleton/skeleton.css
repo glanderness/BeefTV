@@ -1,0 +1,71 @@
+@layer components {
+    [data-slot="skeleton"] {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        width: 100%;
+    }
+
+    [data-slot="skeleton-title"],
+    [data-slot="skeleton-row"] {
+        display: block;
+        height: 14px;
+        border-radius: var(--r-sm, 4px);
+        background: color-mix(in srgb, var(--ui-ink, var(--foreground)) 8%, transparent);
+    }
+
+    [data-slot="skeleton-title"] {
+        height: 16px;
+        width: 38%;
+    }
+
+    [data-slot="skeleton-paragraph"] {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    [data-slot="skeleton-row"] {
+        width: 100%;
+    }
+
+    [data-slot="skeleton-row"]:last-child:not(:only-child) {
+        width: 61%;
+    }
+
+    [data-slot="skeleton"][data-active="true"] [data-slot="skeleton-title"],
+    [data-slot="skeleton"][data-active="true"] [data-slot="skeleton-row"] {
+        background-image: linear-gradient(
+            90deg,
+            color-mix(in srgb, var(--ui-ink, var(--foreground)) 6%, transparent) 25%,
+            color-mix(in srgb, var(--ui-ink, var(--foreground)) 14%, transparent) 37%,
+            color-mix(in srgb, var(--ui-ink, var(--foreground)) 6%, transparent) 63%
+        );
+        background-size: 400% 100%;
+        animation: celadon-skeleton-pulse 1.4s ease infinite;
+    }
+
+    @keyframes celadon-skeleton-pulse {
+        0% {
+            background-position: 100% 50%;
+        }
+        100% {
+            background-position: 0 50%;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-slot="skeleton"][data-active="true"] [data-slot="skeleton-title"],
+        [data-slot="skeleton"][data-active="true"] [data-slot="skeleton-row"] {
+            animation: none;
+        }
+    }
+
+    .no-motion [data-slot="skeleton"][data-active="true"] [data-slot="skeleton-title"],
+    .no-motion [data-slot="skeleton"][data-active="true"] [data-slot="skeleton-row"] {
+        animation: none;
+    }
+}

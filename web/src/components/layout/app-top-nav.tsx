@@ -145,7 +145,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     };
 
     // ⌘K / Ctrl+K 全局呼出搜索面板，⌘, / Ctrl+, 全局打开设置中心，⌘\ / Ctrl+\ 开关项目侧栏（画布内也生效）。
-    useEffect(() => {
+    useLayoutEffect(() => {
         const handler = (event: KeyboardEvent) => {
             if (event.isComposing) return;
             if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
