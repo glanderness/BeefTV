@@ -1,6 +1,5 @@
 import { AudioLines, Bot, Film, Image, MessageSquareText, ScanEye } from "lucide-react";
-import { Select } from "antd";
-
+import { Select } from "@/components/ui/base/select";
 import { assistantModelOptions, normalizeAssistantModel } from "@/lib/assistant-model";
 import { mediaReviewModelOptions, normalizeMediaReviewModel } from "@/lib/media-review-model";
 import { filterDefaultImageModels, groupModelsByDisplayName } from "@/lib/model-selection";

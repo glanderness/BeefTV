@@ -247,7 +247,7 @@ test("a manually added model keeps the type the user picked, and adding without 
         await page.getByRole("button", { name: "手动添加模型", exact: true }).click();
         await page.getByText("选择你要使用的模型", { exact: true }).waitFor();
         // 类型不再替用户默认成「文本」：目录读不到时，seedance 这类视频模型曾被存成文本。
-        expect((await page.locator(".model-service-manual .ant-select").textContent())?.trim()).toBe("选择类型");
+        expect((await page.locator(".model-service-manual [data-slot='select']").textContent())?.trim()).toBe("选择类型");
         await page.locator('input[aria-label="模型 ID"]').fill("doubao-seedance-2.5");
         // antd 会在两个汉字的按钮文案里插入空格，按文案匹配取不到，直接点这一行的按钮。
         await page.locator(".model-service-manual button").click();
@@ -256,8 +256,8 @@ test("a manually added model keeps the type the user picked, and adding without 
         expect(await page.getByText("已选 0 个").count()).toBe(1);
         await shot(page, "03-manual-type-required");
         // 筛选区也有「视频」两个字，只有下拉弹层里的选项才算选类型。
-        await page.locator(".model-service-manual .ant-select").click();
-        await page.locator(".ant-select-dropdown .ant-select-item-option").filter({ hasText: "视频" }).click();
+        await page.locator(".model-service-manual [data-slot='select']").click();
+        await page.locator("[data-slot='select-dropdown'] [data-slot='select-option']").filter({ hasText: "视频" }).click();
         await page.locator(".model-service-manual button").click();
         // 选完类型下拉仍在展开：截图前先收起来，避免挡住底部按钮。
         await page.keyboard.press("Escape");
@@ -268,7 +268,7 @@ test("a manually added model keeps the type the user picked, and adding without 
         expect(await row.locator(".model-service-kind").textContent()).toBe("视频");
         expect(await page.getByText("已选 1 个").count()).toBe(1);
         // 加完一个模型，类型回到未选：下一个模型要重新选，不会被上一次的视频带走。
-        expect((await page.locator(".model-service-manual .ant-select").textContent())?.trim()).toBe("选择类型");
+        expect((await page.locator(".model-service-manual [data-slot='select']").textContent())?.trim()).toBe("选择类型");
         await shot(page, "03b-manual-model-added");
         // 界面文字正确不等于存对了：再看真正提交给保存的能力。
         await page.getByRole("button", { name: "保存并使用", exact: true }).click();
@@ -409,13 +409,13 @@ test("reduced motion keeps manual and row type pickers selectable, and choosing 
 
         // 在减少动态效果（Windows 常见设置）下，手动输入 ID 的类型下拉仍可在视口内展开并选择。
         await page.locator('input[aria-label="模型 ID"]').fill("doubao-seedance-2-0-mini-260615");
-        await page.locator(".model-service-manual .ant-select").click();
-        const popup = page.locator(".model-service-type-select-popup:not(.ant-select-dropdown-hidden)").last();
+        await page.locator(".model-service-manual [data-slot='select']").click();
+        const popup = page.locator(".model-service-type-select-popup[data-open='true']").last();
         await popup.waitFor();
         const box = (await popup.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.y).toBeGreaterThanOrEqual(0);
-        await popup.locator(".ant-select-item-option").filter({ hasText: "文本" }).click();
+        await popup.locator("[data-slot='select-option']").filter({ hasText: "文本" }).click();
         await page.locator(".model-service-manual button").click();
 
         // 已添加列表里的模型也可以直接点行内类型下拉改成「视频」。
@@ -423,7 +423,7 @@ test("reduced motion keeps manual and row type pickers selectable, and choosing 
         await miniRow.waitFor();
         expect(await miniRow.locator(".model-service-kind").textContent()).toBe("文本");
         await miniRow.locator(".model-service-kind").click();
-        await page.locator(".model-service-type-select-popup:not(.ant-select-dropdown-hidden)").last().locator(".ant-select-item-option").filter({ hasText: "视频" }).click();
+        await page.locator(".model-service-type-select-popup[data-open='true']").last().locator("[data-slot='select-option']").filter({ hasText: "视频" }).click();
         expect(await miniRow.locator(".model-service-kind").textContent()).toBe("视频");
 
         // 点「保存并使用」时若缺接口格式，自动弹出协议配置框；选一次协议即同步给同渠道未配置的同能力视频模型。
@@ -454,15 +454,15 @@ test("nested modal (unified settings -> model service) keeps type dropdowns abov
         expect(modalZ).toBeGreaterThanOrEqual(1200);
 
         await page.locator('input[aria-label="模型 ID"]').fill("custom-video-nested");
-        await page.locator(".model-service-manual .ant-select").click();
-        const manualPopup = page.locator(".model-service-type-select-popup:not(.ant-select-dropdown-hidden)").last();
+        await page.locator(".model-service-manual [data-slot='select']").click();
+        const manualPopup = page.locator(".model-service-type-select-popup[data-open='true']").last();
         await manualPopup.waitFor();
-        const videoOption = manualPopup.locator(".ant-select-item-option").filter({ hasText: "视频" });
+        const videoOption = manualPopup.locator("[data-slot='select-option']").filter({ hasText: "视频" });
         await videoOption.waitFor();
 
         const manualLayerCheck = await videoOption.evaluate((optionEl) => {
             const popupEl = optionEl.closest(".model-service-type-select-popup") as HTMLElement;
-            const selectEl = document.querySelector(".model-service-manual .ant-select") as HTMLElement;
+            const selectEl = document.querySelector(".model-service-manual [data-slot='select']") as HTMLElement;
             const rect = optionEl.getBoundingClientRect();
             const popupRect = popupEl.getBoundingClientRect();
             const selectRect = selectEl.getBoundingClientRect();
@@ -486,9 +486,9 @@ test("nested modal (unified settings -> model service) keeps type dropdowns abov
 
         // 行内类型下拉在双层弹窗下同样浮在顶层并可切换。
         await addedRow.locator(".model-service-kind").click();
-        const rowPopup = page.locator(".model-service-type-select-popup:not(.ant-select-dropdown-hidden)").last();
+        const rowPopup = page.locator(".model-service-type-select-popup[data-open='true']").last();
         await rowPopup.waitFor();
-        const imageOption = rowPopup.locator(".ant-select-item-option").filter({ hasText: "图片" });
+        const imageOption = rowPopup.locator("[data-slot='select-option']").filter({ hasText: "图片" });
         await imageOption.waitFor();
         const rowHit = await imageOption.evaluate((optionEl) => {
             const popupEl = optionEl.closest(".model-service-type-select-popup") as HTMLElement;

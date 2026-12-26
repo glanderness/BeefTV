@@ -67,7 +67,7 @@ for (const [width, dark] of [[1280, false], [390, true]] as const) {
             await page.goto(server.url.toString() + (dark ? "?theme=dark" : ""));
             await page.getByRole("textbox", { name: "模型 ID", exact: true }).fill("seedance-2.5");
             await page.getByRole("combobox", { name: "模型类型", exact: true }).click();
-            await page.locator('.ant-select-item-option[title="视频"]').click();
+            await page.locator('[data-slot="select-option"][title="视频"]').click();
             await page.getByRole("button", { name: /^添\s*加$/ }).click();
             await page.getByRole("button", { name: "保存并使用", exact: true }).click();
             await page.getByText("seedance-2.5 还需要选择接口格式，请打开高级模型设置", { exact: true }).waitFor();

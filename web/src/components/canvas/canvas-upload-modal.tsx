@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { Select, Upload, type UploadFile } from "antd";
+import { Upload, type UploadFile } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ChevronDown, FileImage, FileText, Link2, Music2, UploadCloud, X } from "lucide-react";

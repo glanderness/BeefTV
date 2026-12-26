@@ -257,7 +257,9 @@
     width: 100%;
     min-width: 0;
 }
-
+.media-editor-transcription [data-slot="select"] {
+    max-width: 460px;
+}
 .canvas-subtitle-dialog [data-slot="modal-header"] {
     --editor-header-padding: 16px 20px 12px;
 }

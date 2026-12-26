@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider, Select } from "antd";
+import { ConfigProvider } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { MemoryRouter, useLocation } from "react-router";
 import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";

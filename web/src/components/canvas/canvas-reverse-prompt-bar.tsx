@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Copy, Film, LoaderCircle } from "lucide-react";
 
 import { useCanvasNodeActions } from "@/components/canvas/canvas-node-action-context";

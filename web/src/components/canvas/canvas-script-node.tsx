@@ -1,5 +1,5 @@
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";

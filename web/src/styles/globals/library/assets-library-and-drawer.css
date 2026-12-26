@@ -82,25 +82,22 @@
     gap: 16px 14px;
 }
 .assets-sort-control { display: inline-flex; min-width: 0; align-items: center; gap: 6px; color: color-mix(in srgb, var(--foreground) 50%, transparent); font-size: var(--fs-label); }
-.assets-sort-control .ant-select { min-width: 116px; }
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select,
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select-selector {
+.assets-sort-control [data-slot="select"] { min-width: 116px; }
+.app-user-workspace .assets-library-page .assets-sort-control [data-slot="select"] {
     border: 1px solid var(--user-border);
     border-radius: 10px;
     background: var(--user-surface-muted);
     color: var(--user-ink);
     box-shadow: none;
 }
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select:hover,
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select:hover .ant-select-selector {
+.app-user-workspace .assets-library-page .assets-sort-control [data-slot="select"]:hover {
     border-color: var(--user-border-strong);
     background: var(--user-surface-hover);
 }
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select-selection-item,
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select-content {
+.app-user-workspace .assets-library-page .assets-sort-control [data-slot="select-selection"] {
     color: var(--user-ink);
 }
-.app-user-workspace .assets-library-page .assets-sort-control .ant-select-arrow {
+.app-user-workspace .assets-library-page .assets-sort-control [data-slot="select-suffix"] {
     color: var(--user-ink-muted);
 }
 .assets-library-page .asset-library-card {

@@ -47,14 +47,14 @@
 - `base/input/` — Input / PasswordInput / SearchInput（含 `enterButton`）/ TextArea / InputNumber（支持 `allowClear`、`showCount`、`autoSize`、`min/max/precision`、`variant="borderless"`、`onStep`、`status`；样式在 `input.css` `@layer components`；已替代 `antd` Input 与 InputNumber 并锁定 ESLint）
 - `base/segmented-control/` — SegmentedControl（分段单选，thumb 滑动，泛型 + block/size）
 - `base/checkbox/` — Checkbox + CheckboxGroup（原生 input + 自绘 glyph，checked/indeterminate/bare）
-- `base/select/` — Select（RAC 单选壳，value/options/allowClear；多选/搜索 ComboBox 待建）
+- `base/select/` — Select / AutoComplete（自研零依赖下拉与自动补全原语：单选/多选/标签输入/搜索过滤/分组选项/`optionRender`/`labelRender`；样式在 `select.css` `@layer components`；已替代并锁定 ESLint 禁引 `antd` `Select` 与 `AutoComplete`，Wave 3B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，Wave 5 移除）
 - `base/tooltip/` — Tooltip（零依赖 fixed portal 浮层，AntD 8 向 placement 映射，title 空不渲染）
 - `base/popover/` — Popover（视口感知 12 向翻转定位、click/hover/focus/contextMenu、getPopupContainer、Escape LIFO 栈；样式在 `popover.css` `@layer components`；已替代并锁定 ESLint 禁引 `antd` `Popover`，Wave 3A–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，Wave 5 移除）
 - `base/popconfirm/` — Popconfirm（基于 `Popover` + `Button` 的轻量确认气泡，支持异步 `onConfirm` 加载态与失败保留打开；样式在 `popconfirm.css` `@layer components`；已替代并锁定 ESLint 禁引 `antd` `Popconfirm`）
 - `base/dropdown/` — Dropdown + `MenuProps` / `DropdownMenuProps` / `MenuItemType`（支持 click/hover/contextMenu 虚拟锚点、分组/分割线/子菜单、`popupRender` 与完整键盘导航；样式在 `dropdown.css` `@layer components`；已替代并锁定 ESLint 禁引 `antd` `Dropdown`，Wave 3A–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，Wave 5 移除）
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
 - `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（样式在 `feedback.css` `@layer components`；已替代 `antd` `App.useApp()` 轻提示/确认框与静态 `message.*` 并锁定 ESLint）
-- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B / 3A 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
+- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B / 3A / 3B 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
 - `product/app-modal/` — 弹窗壳 `AppModal` / `AppNameModal`（样式在 `app-modal.css` `@layer components`，`overlay-scroll-lock.ts` 共享滚动锁 / `OverlayClassContext` / `isTopmostOverlay`；已完全替代并锁定 ESLint 禁引 `antd` `Modal`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接以同步 AntD 弹层层级，Wave 5 随卸载移除）。简短确认用 `variant="confirm"`，多字段用 `variant="form"`，复杂编辑器保留 `flush`。

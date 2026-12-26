@@ -484,7 +484,7 @@
 }
 
 .plugin-settings-fields [data-slot="input"],
-.plugin-settings-fields .ant-select {
+.plugin-settings-fields [data-slot="select"] {
     width: 100%;
     margin-top: var(--space-2);
 }

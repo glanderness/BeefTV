@@ -1,6 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Form, Select } from "antd";
+import { Form } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { ArrowLeft, Check, ChevronDown, ExternalLink, KeyRound, Settings2, ShieldCheck } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ModelLogo } from "@/components/model-logo";
@@ -632,7 +633,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                     {advanced && <div className="model-service-advanced-fields">
                         <p className="model-service-advanced-tip">若服务不带 /v1 版本前缀，可在上方服务地址末尾加 <code>#</code>（例如 <code>http://127.0.0.1:8080#</code>）。</p>
                         <Form.Item label="素材服务地址（可选）" help="公网素材域名使用 HTTPS。本机、局域网或 CGNAT 可填写 HTTP，并可带端口。留空时只接受与 API 同主机的素材。"><Input disabled={busy} aria-label="素材服务地址" inputMode="url" placeholder="https://assets.example.com" value={draft.referenceAssetOrigin || ""} onChange={(event) => patch({ referenceAssetOrigin: event.target.value })} /></Form.Item>
-                        {!pluginService && <Form.Item label="目录接口格式" help="默认会自动兼容 OpenAI 与 Gemini 返回格式，通常无需更改。"><Select aria-label="目录接口格式" value={draft.apiFormat} options={[{ value: "openai", label: "OpenAI 兼容" }, { value: "gemini", label: "Gemini 原生" }]} onChange={(apiFormat) => patch({ apiFormat })} /></Form.Item>}
+                        {!pluginService && <Form.Item label="目录接口格式" help="默认会自动兼容 OpenAI 与 Gemini 返回格式，通常无需更改。"><Select disabled={busy} aria-label="目录接口格式" value={draft.apiFormat} options={[{ value: "openai", label: "OpenAI 兼容" }, { value: "gemini", label: "Gemini 原生" }]} onChange={(apiFormat) => patch({ apiFormat })} /></Form.Item>}
                         <Form.Item label={credential.secretKeyRequired ? `${credential.secretKeyLabel} · 必填` : "Secret Key（按需填写）"} help={credential.secretKeyHelp}><PasswordInput disabled={busy} aria-label={credential.secretKeyLabel} autoComplete="new-password" placeholder={credential.secretKeyRequired ? "粘贴 Secret Key" : ""} value={draft.secretKey} onChange={(event) => patch({ secretKey: event.target.value })} /></Form.Item>
                         <ChannelHeadersEditor disabled={busy} value={draft.headers} onChange={(headers) => patch({ headers })} />
                     </div>}

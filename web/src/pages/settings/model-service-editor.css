@@ -98,7 +98,7 @@
 .model-service-cap-dot.is-video { background:var(--palette-node-video); }
 .model-service-cap-dot.is-audio { background:var(--palette-node-audio); }
 .model-service-kind { font-size:12px; color:var(--user-ink-muted, var(--muted-foreground)); white-space:nowrap; }
-.model-service-kind-wrap .ant-select-selector { padding-inline:4px 6px !important; font-size:12px !important; color:var(--user-ink-muted, var(--muted-foreground)) !important; }
+.model-service-kind-wrap [data-slot="select"] { padding-inline:4px 6px; font-size:12px; color:var(--user-ink-muted, var(--muted-foreground)); }
 .model-service-receipt { flex-shrink:0; font-size:12px; line-height:18px; font-family:var(--font-sans); font-weight:500; }
 .model-service-receipt.is-ok { color:var(--palette-status-success); }
 .model-service-receipt.is-fail { color:var(--palette-status-error); }
@@ -116,7 +116,7 @@
 .model-service-manual-label { display:flex; align-items:center; gap:6px; margin-bottom:10px; font-size:12px; line-height:18px; font-weight:500; color:var(--user-ink-muted, var(--muted-foreground)); }
 .model-service-manual { display:grid; grid-template-columns:minmax(0,1fr) 112px auto; gap:8px; }
 .model-service-manual.is-editing { grid-template-columns:minmax(0,1fr) 112px auto auto; }
-.model-service-manual .ant-select-status-error,.model-service-manual .ant-select-status-error .ant-select-selector { border-color:var(--palette-status-error); }
+.model-service-manual [data-slot="select"][data-status="error"] { border-color:var(--palette-status-error); }
 @media(max-width:640px) {
  .model-service-modal [data-slot="modal-container"] { max-height:calc(100dvh - 24px); }
  /* 手机上一行放不下：模型 ID 会被类型下拉挤到只剩半截，拆成两行。 */

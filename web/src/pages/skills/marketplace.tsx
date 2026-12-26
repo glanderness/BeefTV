@@ -1,7 +1,7 @@
 import { Dropdown } from "@/components/ui/base/dropdown";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { drafts, writeDraft, readIds, skillType, type Draft } from "./skill-library";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { WorkspacePage } from "@/components/layout/workspace-page";

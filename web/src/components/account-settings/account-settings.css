@@ -252,7 +252,7 @@
 .account-settings-models-pane .settings-pane-header-actions { flex-wrap: wrap; }
 .account-settings-content .model-default-setting-row { gap: 16px; padding-block: 13px; }
 .account-settings-content .model-default-setting-row + .model-default-setting-row { border-top: 1px solid var(--settings-line); }
-.account-settings-content .model-default-select.ant-select { height: 36px; }
+.account-settings-content .model-default-select[data-slot="select"] { height: 36px; }
 .account-settings-content .model-default-setting-control { width: 52%; }
 .account-empty { padding: 40px 0; text-align: center; }
 

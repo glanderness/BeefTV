@@ -1,5 +1,5 @@
 import { Popover } from "@/components/ui/base/popover";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { ArrowUp, ImagePlus, Maximize2, Minimize2, Paperclip, Scan, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";

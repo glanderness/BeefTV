@@ -270,6 +270,7 @@ const FLOATING_POPUP_SELECTOR = [
     '[data-slot="popover"][data-open="true"]',
     '[data-slot="popconfirm"][data-open="true"]',
     '[data-slot="dropdown"][data-open="true"]',
+    '[data-slot="select-dropdown"][data-open="true"]',
 ].join(", ");
 
 export function isTopmostFloatingPopup(ownEl: HTMLElement | null): boolean {
@@ -290,7 +291,7 @@ export function isTopmostFloatingPopup(ownEl: HTMLElement | null): boolean {
 export function hasHigherOverlayThan(ownZIndex: number): boolean {
     if (typeof document === "undefined") return false;
     const selector = [
-        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+        '[data-slot="select-dropdown"][data-open="true"]',
         ".ant-popover.ant-color-picker:not(.ant-popover-hidden)",
         ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
         ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
@@ -316,7 +317,7 @@ export function isInsideHigherSiblingPortal(target: EventTarget | null, ownEl: H
     if (!(target instanceof Element)) return false;
     if (ownEl?.contains(target)) return true;
     const portal = target.closest<HTMLElement>(
-        ".ant-select-dropdown, .ant-picker-dropdown, .ant-cascader-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='tooltip'], [data-slot='confirm-dialog']",
+        "[data-slot='select-dropdown'], .ant-picker-dropdown, .ant-cascader-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='tooltip'], [data-slot='confirm-dialog']",
     );
     if (!portal || portal === ownEl) return false;
     const z = Number.parseInt(getComputedStyle(portal).zIndex || "0", 10);

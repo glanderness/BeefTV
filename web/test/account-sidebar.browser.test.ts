@@ -1494,12 +1494,12 @@ test("plugin market keeps loading on empty cache, clears curated error after rec
 
         failCuratedRemote = true;
         await page.getByRole("combobox", { name: "安装下载源" }).click();
-        await page.locator(".ant-select-item-option-content").filter({ hasText: /npmjs\.org/ }).click();
+        await page.locator("[data-slot='select-option-content']").filter({ hasText: /npmjs\.org/ }).click();
         await page.getByRole("alert").filter({ hasText: "测试推荐源暂不可用" }).waitFor();
 
         failCuratedRemote = false;
         await page.getByRole("combobox", { name: "安装下载源" }).click();
-        await page.locator(".ant-select-item-option-content").filter({ hasText: /npmmirror/ }).click();
+        await page.locator("[data-slot='select-option-content']").filter({ hasText: /npmmirror/ }).click();
         await page.waitForFunction(() => !document.querySelector('[role="alert"]'));
         expect(await page.locator(".plugin-market").innerText()).toContain("精选演示插件");
 
@@ -1958,7 +1958,7 @@ test("connected account balance pane supports switching accounts and confirming 
         const soundSelect = modal.locator(".account-sound-select");
         await soundSelect.click();
         const presetPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskCompletionSoundPreset === "glass");
-        await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("水晶铃声", { exact: true }).click();
+        await page.locator("[data-slot='select-dropdown'][data-open='true']:visible [data-slot='select-option-content']").getByText("水晶铃声", { exact: true }).click();
         expect((await presetPatchDone).ok()).toBe(true);
         expect(workspacePreferences.taskCompletionSoundPreset).toBe("glass");
         const previewBtn = modal.getByRole("button", { name: "试听提示音" });

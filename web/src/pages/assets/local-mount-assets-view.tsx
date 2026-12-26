@@ -1,7 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { AlertTriangle, Check, FolderPlus, HardDrive, LoaderCircle, Music2, RefreshCw, ShieldCheck, SlidersHorizontal } from "lucide-react";
 

@@ -1,6 +1,6 @@
 import { Popover } from "@/components/ui/base/popover";
 import { useEffect, useRef, useState } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { SlidersHorizontal, X } from "lucide-react";
 import type { TimelineProject, TimelineSubtitlePresetId } from "@/types/timeline";
 import {

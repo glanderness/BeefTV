@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Sparkles } from "lucide-react";
 
 import type { ModelCapabilityConfig } from "@/lib/model-capabilities";

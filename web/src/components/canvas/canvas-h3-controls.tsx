@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import type {
     VideoCapabilityConfig,
     VideoDamageLevel,

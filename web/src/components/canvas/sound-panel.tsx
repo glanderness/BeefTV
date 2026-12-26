@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/base/buttons";
 import { GenerationCostBadge } from "@/components/generation/generation-cost-badge";

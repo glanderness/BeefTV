@@ -391,10 +391,10 @@ test("real Sidebar handles media references, legacy drafts, attachment-only send
     await page.waitForFunction(() => { const audio = document.querySelector<HTMLAudioElement>('audio[aria-label="beat.wav"]'); return audio?.src.startsWith("blob:") && audio.readyState >= 1; });
     expect(mediaRequests.every(item => item.token === "synthetic-desktop-preview")).toBe(true);
     await page.getByRole("combobox", { name: "beat.wav 的用途" }).click();
-    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText("声音参考", { exact: true }).waitFor();
-    const audioPurposes = await (await page.waitForFunction(() => { const labels = [...document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content")].map(item => item.textContent); return labels.length === 3 ? labels : null; })).jsonValue();
+    await page.locator('[data-slot="select-dropdown"][data-open="true"]:visible [data-slot="select-option-content"]').getByText("声音参考", { exact: true }).waitFor();
+    const audioPurposes = await (await page.waitForFunction(() => { const labels = [...document.querySelectorAll("[data-slot='select-dropdown'][data-open='true'] [data-slot='select-option-content']")].map(item => item.textContent); return labels.length === 3 ? labels : null; })).jsonValue();
     expect(audioPurposes).toEqual(["仅分析", "节奏参考", "声音参考"]);
-    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText("声音参考", { exact: true }).click();
+    await page.locator('[data-slot="select-dropdown"][data-open="true"]:visible [data-slot="select-option-content"]').getByText("声音参考", { exact: true }).click();
     await composerFiles(page).setInputFiles({ name: "supplement.mp4", mimeType: "video/mp4", buffer: video });
     await page.getByRole("button", { name: "引用 视频 1 · supplement.mp4" }).waitFor();
     await page.getByRole("button", { name: /^补\s*充$/ }).click({ timeout: 8000 }).catch(async error => { throw new Error(error.message + " UI " + await page.locator('body').innerText()); }); await page.getByText("助手已收到补充要求。", { exact: true }).waitFor({ timeout: 8000 });
@@ -446,14 +446,14 @@ test("asset registration failure remains unsent; explicit upload retry keeps its
     }));
     await page.reload();
     const legacy = page.locator('.canvas-assistant-attachment').filter({ hasText: "range.wav" });
-    await legacy.locator('.ant-select').getByText("首帧", { exact: true }).waitFor({ timeout: 4000 }).catch(async error => { throw new Error(error.message + " UI " + await page.locator("body").innerText()); });
-    expect(await legacy.locator('.ant-select').innerText()).toBe("首帧");
+    await legacy.locator('[data-slot="select"]').getByText("首帧", { exact: true }).waitFor({ timeout: 4000 }).catch(async error => { throw new Error(error.message + " UI " + await page.locator("body").innerText()); });
+    expect(await legacy.locator('[data-slot="select"]').innerText()).toBe("首帧");
     await page.getByRole("combobox", { name: "range.wav 的用途" }).click();
-    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText("声音参考", { exact: true }).waitFor();
-    expect(await (await page.waitForFunction(() => { const labels = [...document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content")].map(item => item.textContent); return labels.length === 3 ? labels : null; })).jsonValue()).toEqual(["仅分析", "节奏参考", "声音参考"]);
+    await page.locator('[data-slot="select-dropdown"][data-open="true"]:visible [data-slot="select-option-content"]').getByText("声音参考", { exact: true }).waitFor();
+    expect(await (await page.waitForFunction(() => { const labels = [...document.querySelectorAll("[data-slot='select-dropdown'][data-open='true'] [data-slot='select-option-content']")].map(item => item.textContent); return labels.length === 3 ? labels : null; })).jsonValue()).toEqual(["仅分析", "节奏参考", "声音参考"]);
     await page.getByRole("combobox", { name: "range.wav 的用途" }).press("Escape");
     await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.attachments.some((item: any) => item.name === "range.wav" && item.purpose === "first-frame"));
-    expect(await legacy.locator('.ant-select').innerText()).toBe("首帧");
+    expect(await legacy.locator('[data-slot="select"]').innerText()).toBe("首帧");
     await page.close();
 }, 15000);
 
@@ -880,13 +880,13 @@ test("real Sidebar attaches arbitrary document files without polluting asset lib
     expect((await page.locator(".canvas-assistant-file-ext").allInnerTexts()).sort()).toEqual(["DOCX", "MD", "XLSX"]);
     expect(await page.getByRole("spinbutton").count()).toBe(0);
     await page.getByRole("combobox", { name: "script-outline.md 的用途" }).click();
-    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("参考资料", { exact: true }).waitFor();
+    await page.locator("[data-slot='select-dropdown'][data-open='true']:visible [data-slot='select-option-content']").getByText("参考资料", { exact: true }).waitFor();
     const filePurposes = await (await page.waitForFunction(() => {
-        const labels = [...document.querySelectorAll(".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content")].map(item => item.textContent);
+        const labels = [...document.querySelectorAll("[data-slot='select-dropdown'][data-open='true'] [data-slot='select-option-content']")].map(item => item.textContent);
         return labels.length === 2 ? labels : null;
     })).jsonValue();
     expect(filePurposes).toEqual(["仅分析", "参考资料"]);
-    await page.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("参考资料", { exact: true }).click();
+    await page.locator("[data-slot='select-dropdown'][data-open='true']:visible [data-slot='select-option-content']").getByText("参考资料", { exact: true }).click();
     await page.waitForFunction(async () => (await (window as any).assistantInputFixture.draft())?.attachments.some((item: any) => item.name === "script-outline.md" && item.purpose === "reference"));
     await page.reload();
     await page.getByRole("combobox", { name: "script-outline.md 的用途" }).waitFor();

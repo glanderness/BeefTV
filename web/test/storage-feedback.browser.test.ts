@@ -11,7 +11,7 @@ for (const width of [1440, 390]) for (const dark of [false, true]) test(`referen
         await page.getByRole("combobox", { name: "图片传输方式" }).click();
         await page.getByText("直接传素材", { exact: true }).click();
         await page.getByRole("combobox", { name: "视频传输方式" }).click();
-        await page.locator(".ant-select-dropdown:visible").getByText("手动填写 HTTPS 链接", { exact: true }).click();
+        await page.locator("[data-slot='select-dropdown'][data-open='true']:visible").getByText("手动填写 HTTPS 链接", { exact: true }).click();
         await page.getByRole("button", { name: "配置云端素材库" }).click();
         await page.getByRole("button", { name: "保存并测试上传" }).click();
         await page.getByText("存储测试通过", { exact: true }).waitFor();
@@ -255,7 +255,7 @@ test("the compact upload dialog retains selected files across a link error and r
         const url = dialog.getByRole("textbox", { name: "在线素材地址" });
         await url.fill("https://cdn.example.com/reference.mp4");
         await dialog.getByRole("combobox", { name: "素材类型" }).click();
-        await page.locator(".ant-select-dropdown:visible").getByText("视频", { exact: true }).click();
+        await page.locator("[data-slot='select-dropdown'][data-open='true']:visible").getByText("视频", { exact: true }).click();
         await url.press("Enter");
         await dialog.getByText("素材链接暂时不可用，请重试。", { exact: true }).waitFor();
         expect(await url.inputValue()).toBe("https://cdn.example.com/reference.mp4");

@@ -131,7 +131,7 @@
 .sk-tools .sk-market-nav {
     flex-basis: max-content;
 }
-.sk-tools > .ant-select {
+.sk-tools > [data-slot="select"] {
     width: 120px;
     height: 36px;
     flex: none;
@@ -459,7 +459,7 @@
     .sk-top-actions, .sk-new {
         gap: 5px;
     }
-    .sk-tools > .ant-select {
+    .sk-tools > [data-slot="select"] {
         width: 110px;
     }
     .sk-tools > [data-slot="input"] {

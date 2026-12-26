@@ -8,7 +8,7 @@ import { PluginShelf } from "../extensions/plugin-shelf";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { useSearchParams } from "react-router";
 import { Dropdown } from "@/components/ui/base/dropdown";
-import { Select, Skeleton } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import { ExternalLink, MoreHorizontal, Settings2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";

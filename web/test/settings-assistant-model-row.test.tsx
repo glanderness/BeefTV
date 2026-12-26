@@ -25,7 +25,7 @@ function assistantSelection(config: AiConfig) {
     const end = markup.indexOf('id="default-multimodal-title"');
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
-    return markup.slice(start, end).match(/class="ant-select-content[^"]*" title="([^"]*)"/)?.[1];
+    return markup.slice(start, end).match(/data-slot="select-selection"[^>]*title="([^"]*)"/)?.[1];
 }
 
 describe("模型配置页的助手模型一行", () => {

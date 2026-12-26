@@ -38,7 +38,7 @@ test("busy import disables both AntD fields and the upload/switch boundaries", (
     const upload = renderToStaticMarkup(<ImportForm busy />);
     expect(upload).toMatch(/<form[^>]*aria-busy="true"/);
     expect(upload).toMatch(/<input[^>]*id="import-check_name"[^>]*disabled/);
-    expect(upload).toContain("ant-select-disabled");
+    expect(upload).toMatch(/data-slot="select"[^>]*data-disabled="true"|data-disabled="true"[^>]*data-slot="select"/);
     expect(upload).toMatch(/<input(?=[^>]*type="file")(?=[^>]*disabled)[^>]*>/);
     const github = renderToStaticMarkup(<ImportForm busy mode="github" localRuntime={false} />);
     expect(github.match(/<button[^>]*role="switch"[^>]*disabled/g)).toHaveLength(2);

@@ -1,5 +1,4 @@
-import { Select } from "antd";
-
+import { Select } from "@/components/ui/base/select";
 import type { canvasThemes } from "@/lib/canvas-theme";
 import type { SeedAudioToolMatch } from "@/lib/seed-audio-tools";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";

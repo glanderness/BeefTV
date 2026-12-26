@@ -391,7 +391,7 @@ for (const width of [1440, 390]) {
                     }
                     const dialogEl = document.querySelector('[role="dialog"]')!;
                     const nodes = Array.from(
-                        dialogEl.querySelectorAll("h3, p, summary span, label, button span, .ant-select-selection-item"),
+                        dialogEl.querySelectorAll("h3, p, summary span, label, button span, [data-slot='select-selection']"),
                     );
                     const details: Array<{ text: string; r: number }> = [];
                     for (const node of nodes) {

@@ -1,5 +1,4 @@
-import { Select } from "antd";
-
+import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import type { canvasThemes } from "@/lib/canvas-theme";
 import {

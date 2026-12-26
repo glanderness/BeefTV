@@ -58,7 +58,7 @@
     [data-slot="dropdown"],
     [data-slot="dropdown-submenu"],
     .ant-popover,
-    .ant-select-dropdown,
+    [data-slot="select-dropdown"],
     .ant-picker-dropdown,
     .ant-cascader-dropdown,
     .ant-mentions-dropdown,
