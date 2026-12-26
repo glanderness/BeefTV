@@ -1,4 +1,4 @@
-import { Popover, Tooltip } from "antd";
+import { Popover } from "antd";
 import { ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, Folder, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -6,6 +6,7 @@ import { GLASS_POPOVER_CLASS_NAMES, GLASS_POPOVER_STYLES } from "@/components/la
 import { projectCanvasSortModeLabel, type ProjectCanvasSortMode } from "@/lib/canvas/canvas-project-groups";
 import type { WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
 import "./canvas-project-switcher.css";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export type CanvasTopBarProjectGroup = {
     folderId: string;

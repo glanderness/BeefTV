@@ -228,7 +228,7 @@
         font-weight: 400;
     }
 
-    .canvas-prompt-optimizer-modes.ant-segmented {
+    .canvas-prompt-optimizer-modes[data-slot="segmented-control"] {
         display: flex;
         width: 100%;
         margin-top: 6px;
@@ -237,28 +237,14 @@
         background: color-mix(in srgb, var(--foreground) 6%, transparent);
     }
 
-    .canvas-prompt-optimizer-modes .ant-segmented-group {
-        display: flex;
-        width: 100%;
-    }
-
-    .canvas-prompt-optimizer-modes .ant-segmented-item {
+    .canvas-prompt-optimizer-modes button[role="radio"] {
         min-width: 0;
         flex: 1 1 0;
-        color: color-mix(in srgb, var(--foreground) 52%, transparent);
-        font-size: var(--fs-micro);
-    }
-
-    .canvas-prompt-optimizer-modes .ant-segmented-item-label {
         overflow: hidden;
         padding-inline: 4px;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-
-    .canvas-prompt-optimizer-modes .ant-segmented-item-selected {
-        color: var(--foreground);
-        box-shadow: 0 1px 4px color-mix(in srgb, var(--foreground) 10%, transparent);
+        font-size: var(--fs-micro);
     }
 
     .canvas-prompt-optimizer-hint {

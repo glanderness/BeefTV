@@ -55,7 +55,7 @@
 .plugin-install-notice svg { margin-top: 2px; }
 .plugin-install-notice strong { font-weight: 600; }
 .plugin-install-dialog .plugin-install-notice p { margin: 4px 0 0; }
-.plugin-install-dialog .ant-checkbox-wrapper { font-size: 13px; align-self: flex-start; }
+.plugin-install-dialog [data-slot="checkbox"] { font-size: 13px; align-self: flex-start; }
 .app-dialog.plugin-install-dialog .ant-modal-footer > .ant-btn {
     height: 36px;
     padding-inline: 18px;

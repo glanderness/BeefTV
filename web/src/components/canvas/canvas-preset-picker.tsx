@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Input, Popover, Tooltip } from "antd";
+import { Input, Popover } from "antd";
 import { LayoutTemplate, Pencil, Plus, Search, Trash2, WandSparkles } from "lucide-react";
 
 import { canvasMenuClass, canvasThemes } from "@/lib/canvas-theme";
@@ -8,6 +8,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { CanvasGenerationMode } from "@/types/canvas";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export type { CanvasPromptPreset };
 
@@ -367,7 +368,7 @@ export function CanvasPresetPicker({
     );
 
     return compact ? (
-        <Tooltip title={actualOpen ? null : triggerLabel} trigger={["hover", "focus"]} mouseEnterDelay={0.12}>
+        <Tooltip title={actualOpen ? null : triggerLabel} trigger={["hover", "focus"]} delay={120}>
             <span className="inline-flex shrink-0">{picker}</span>
         </Tooltip>
     ) : picker;

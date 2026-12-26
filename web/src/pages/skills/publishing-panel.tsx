@@ -1,4 +1,4 @@
-import { Alert, App, Button, Checkbox, Dropdown, Form, Skeleton } from "antd";
+import { App, Button, Dropdown, Form, Skeleton } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { DirectorySearch, SkillLibraryNav, SkillViews } from "../extensions/discovery";
 import { useSearchParams } from "react-router";
@@ -15,6 +15,8 @@ import { PublicationDetailContent } from "./publication-detail-content";
 import { SkillReleaseMarkdown } from "./market-file-preview";
 import { PublicationForm, type PublicationFormValues } from "./publication-form";
 import "./publishing-panel.css";
+import { Callout } from "@/components/ui/product/callout";
+import { Checkbox } from "@/components/ui/base/checkbox";
 
 type PublishingPanelProps = {
     planId?: string;
@@ -166,8 +168,8 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
             </div>
         } />
         <section className="skill-market-content" aria-label="技能投稿">
-            {!loading && remoteError && <Alert type="warning" showIcon title={remoteError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
-            {showListError && <Alert type="error" showIcon title={error} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
+            {!loading && remoteError && <Callout tone="warning" title={remoteError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
+            {showListError && <Callout tone="error" title={error} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
             {!currentRow && (auth.userCode || (!hasRecords && (showListError || remoteError))) && connect}
             {loading && !hasRecords ? <Skeleton active paragraph={{ rows: 4 }} /> : visiblePublications.length ? (
                 <div className="publication-list">
@@ -197,8 +199,8 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
             <PublicationForm form={form} open={creating} editing={Boolean(preparingFrom)} busy={busy}
                 error={error} skills={skills} selectSkill={selectSkill} submit={makePlan} close={closeForm}
                 create={() => { closeForm(); create(); }} />
-        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(currentSubmission) && !creating} title={currentSubmission?.metadata.name || "投稿详情"} onCancel={() => { setError(""); setSelected(""); setParams({ tab: "publish" }); }} footer={currentSubmission ? <div className="skill-publish-footer">{error ? <Alert type="error" showIcon title={error} /> : null}<Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(currentSubmission.submissionId)}`))}>在官网查看稿件</Button></div> : null} width="min(760px, calc(100vw - 32px))">
-            {currentSubmission ? <PublicationDetailContent key={currentSubmission.submissionId} metadata={currentSubmission.metadata} status={currentSubmission.status} notices={currentSubmission.reviewReason ? <Alert type="info" title="历史说明" description={currentSubmission.reviewReason} /> : null}>
+        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(currentSubmission) && !creating} title={currentSubmission?.metadata.name || "投稿详情"} onCancel={() => { setError(""); setSelected(""); setParams({ tab: "publish" }); }} footer={currentSubmission ? <div className="skill-publish-footer">{error ? <Callout tone="error" title={error} /> : null}<Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(currentSubmission.submissionId)}`))}>在官网查看稿件</Button></div> : null} width="min(760px, calc(100vw - 32px))">
+            {currentSubmission ? <PublicationDetailContent key={currentSubmission.submissionId} metadata={currentSubmission.metadata} status={currentSubmission.status} notices={currentSubmission.reviewReason ? <Callout tone="info" title="历史说明" >{currentSubmission.reviewReason}</Callout> : null}>
                 <section className="skill-release-section"><SkillFileDetails files={currentSubmission.files || []} info={[{ label: "投稿编号", value: currentSubmission.submissionId }]} /></section>
             </PublicationDetailContent> : null}
         </AppModal>
@@ -216,11 +218,11 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
                 </div>
             </div> : null}>
             {current ? <PublicationDetailContent key={current.planId} metadata={current.metadata} status={current.status} author={current.preview?.author} notices={<>
-                {error ? <Alert type="error" showIcon title={error} /> : null}
-                {needsPublicationTargetCorrection(current) ? <Alert type="warning" title="请修改信息并明确选择投稿目标，再重新准备。原稿和文件会继续保留。" /> : null}
-                {unsupportedRequirements(current.metadata.requirements).length ? <Alert type="warning" title="这份草稿包含未确认的使用条件，请修改信息后重新准备。纯文字技能无需额外理解能力。" /> : null}
-                {current.preview?.warnings?.map(value => <Alert key={value} type="warning" title={value} />)}
-                {current.reviewReason ? <Alert type="info" title="历史说明" description={current.reviewReason} /> : null}
+                {error ? <Callout tone="error" title={error} /> : null}
+                {needsPublicationTargetCorrection(current) ? <Callout tone="warning" title="请修改信息并明确选择投稿目标，再重新准备。原稿和文件会继续保留。" /> : null}
+                {unsupportedRequirements(current.metadata.requirements).length ? <Callout tone="warning" title="这份草稿包含未确认的使用条件，请修改信息后重新准备。纯文字技能无需额外理解能力。" /> : null}
+                {current.preview?.warnings?.map(value => <Callout key={value} tone="warning" title={value} />)}
+                {current.reviewReason ? <Callout tone="info" title="历史说明" >{current.reviewReason}</Callout> : null}
             </>}>
                 <section className="skill-release-section"><SkillFileDetails preview={needsUpload || needsPublish} files={current.files} info={[{ label: "压缩包 SHA-256", value: current.archiveSha256 }, { label: "本机草稿编号", value: current.planId }, { label: "本机技能编号", value: current.skillId }, { label: "本机版本编号", value: current.versionId }, { label: "市场技能编号", value: current.marketSkillId }, { label: "投稿编号", value: current.submissionId }, { label: "预览摘要", value: current.preview?.previewDigest }]} /></section>
                 <section className="skill-release-section"><details><summary>投稿信息</summary>

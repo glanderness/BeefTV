@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Popover, Select, Switch } from "antd";
+import { Popover, Select } from "antd";
 import { SlidersHorizontal, X } from "lucide-react";
 import type { TimelineProject, TimelineSubtitlePresetId } from "@/types/timeline";
 import {
@@ -15,6 +15,7 @@ import {
 } from "@/lib/timeline/timeline-subtitle-presets";
 import type { TimelineCompanionExport } from "@/services/api/timeline-draft";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { Switch } from "@/components/ui/base/switch";
 
 export function TimelineOutputSettings({ output, onUpdateOutput, companionExport, onChangeCompanionExport, exporting }: {
     companionExport: TimelineCompanionExport;
@@ -104,12 +105,12 @@ export function TimelineOutputSettings({ output, onUpdateOutput, companionExport
             )}
             <div>
                 响度均衡
-                <Switch size="small" aria-label="响度均衡" checked={normalizeLoudness}
+                <Switch size="sm" aria-label="响度均衡" checked={normalizeLoudness}
                     onChange={(checked) => onUpdateOutput({ ...output, normalizeLoudness: checked })} />
             </div>
             <div>
                 烧录字幕
-                <Switch size="small" aria-label="烧录字幕" checked={burnSubtitles}
+                <Switch size="sm" aria-label="烧录字幕" checked={burnSubtitles}
                     onChange={(checked) => onUpdateOutput({ ...output, burnSubtitles: checked })} />
             </div>
             <div title="保存 MP4 成片后，可顺手导出桌面草稿或通用工程包">

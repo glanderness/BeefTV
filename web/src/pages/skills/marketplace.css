@@ -42,7 +42,7 @@
 .skill-release-section { min-width: 0; }
 .skill-release-section > details > summary { cursor: pointer; width: fit-content; font-size: var(--fs-body); line-height: 24px; color: var(--user-ink-muted, var(--muted-foreground)); }
 .skill-release-section > details > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-.skill-release-instructions > .skill-release-markdown, .skill-release-instructions > .ant-alert { margin-top: 16px; }
+.skill-release-instructions > .skill-release-markdown, .skill-release-instructions > [data-slot="callout"] { margin-top: 16px; }
 .skill-release-notes { color: var(--user-ink-muted, var(--muted-foreground)); }
 .skill-release-dialog .skill-file-details { margin: 0; }
 .skill-release-markdown :is(h1, h2, h3, h4, a, pre, strong, th) { color: var(--ui-ink); }

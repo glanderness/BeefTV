@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Alert, Button, Form, Input, Select } from "antd";
+import { Button, Form, Input, Select } from "antd";
 import { ArrowLeft, Check, ChevronDown, ExternalLink, KeyRound, Settings2, ShieldCheck } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ModelLogo } from "@/components/model-logo";
@@ -23,6 +23,7 @@ import { ModelServiceCatalogStep } from "./model-service-catalog-step";
 import { useModelConnectionTests } from "@/stores/use-model-connection-tests";
 import "./model-service-editor.css";
 import { getTransportFailureKind } from "@/services/api/request";
+import { Callout } from "@/components/ui/product/callout";
 
 export function removeManualModelEntry(channel: ModelChannel, catalog: ChannelModelCatalogItem[], id: string) {
     return {
@@ -500,7 +501,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
             <Form.Item label="API Key"><Input.Password prefix={<KeyRound size={15} />} aria-label="API Key" autoComplete="new-password" placeholder={draft.hasApiKey ? "已保存密钥；填写以替换" : "粘贴 fal API Key"} value={draft.apiKey} onChange={event => patch({ apiKey: event.target.value })} /></Form.Item>
             <Form.Item label="服务地址"><Input aria-label="服务地址" value={draft.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></Form.Item>
             <p className="mb-4 text-sm text-foreground/65">已配置 {draft.models.length} 个超分接口</p>
-            {error ? <Alert className="mb-4" type="error" title={error} /> : null}
+            {error ? <Callout className="mb-4" tone="error" title={error} /> : null}
         </Form>
     </AppModal>;
     const initialPresetId = initial ? servicePresetFor(initial) : undefined;
@@ -672,13 +673,13 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         {/* 提示放在滚动区外面：表单长的时候，滚到底部才看到的错误等于没提示。 */}
         {(error || notice || credential.conflict || builtinPluginWarning || partnerSyncWarning) && <div className="model-service-feedback">
             {/* 凭证混用不等到点按钮才说：选完模型就应该看到要拆连接。 */}
-            {(error || credential.conflict) && <Alert type="error" showIcon title={error || credential.conflict} />}
-            {builtinPluginWarning && <Alert type="warning" showIcon title={builtinPluginWarning} />}
-            {partnerSyncWarning && <Alert type="warning" showIcon title={partnerSyncWarning} />}
+            {(error || credential.conflict) && <Callout tone="error" title={error || credential.conflict} />}
+            {builtinPluginWarning && <Callout tone="warning" title={builtinPluginWarning} />}
+            {partnerSyncWarning && <Callout tone="warning" title={partnerSyncWarning} />}
             {notice && (
-                <Alert
-                    type="info"
-                    showIcon
+                <Callout
+                    tone="info"
+
                     title={notice}
                     action={step === 0 && error ? (
                         <Button

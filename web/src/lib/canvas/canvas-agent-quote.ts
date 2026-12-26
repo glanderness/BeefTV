@@ -132,7 +132,7 @@ const QUOTE_EXCLUDED_CHROME_SELECTOR = [
     ".ant-dropdown",
     ".ant-select-dropdown",
     ".ant-popover",
-    ".ant-tooltip",
+    "[data-slot='tooltip']",
     ".ant-menu",
     "[role='menu']",
     "[role='menubar']",

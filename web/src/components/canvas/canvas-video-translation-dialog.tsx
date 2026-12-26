@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Segmented, Select } from "antd";
+import { Button, Input, Select } from "antd";
 import { Languages, Plus, Trash2, Upload } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
@@ -20,6 +20,7 @@ import {
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 export type VideoTranslationGlossary = { source: string; target: string };
 
@@ -225,7 +226,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                     </div>
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">人声对白增强</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={dialogueEnhancement}
                             options={enhancementOptions}
@@ -237,8 +238,8 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                 <div className="space-y-2 rounded-[var(--r-md)] border px-3 py-2.5" style={{ borderColor: theme.node.edge, background: theme.node.panel }}>
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium">翻译辅助（术语表与自定义目标字幕二选一）</span>
-                        <Segmented
-                            size="small"
+                        <SegmentedControl
+                            size="sm"
                             value={auxMode}
                             options={[
                                 { label: "无", value: "none" },
@@ -331,7 +332,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                 <div className="grid gap-3 sm:grid-cols-[1.35fr_1fr]">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">伴随音轨格式</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={outputFormat}
                             options={formats.map((f) => ({ label: f.label, value: f.value }))}

@@ -1,4 +1,4 @@
-import { Alert, Button, Input, InputNumber, Select } from "antd";
+import { Button, Input, InputNumber, Select } from "antd";
 import { Check, ExternalLink } from "lucide-react";
 import type React from "react";
 
@@ -14,6 +14,7 @@ import {
     type MembershipPaymentMethodType,
 } from "@/services/api/beeftv-membership";
 import { formatCloudSyncBytes } from "@/services/api/cloud-sync";
+import { Callout } from "@/components/ui/product/callout";
 
 // 用途：桌面端云同步会员选方案、Studio 团队与席位配置及支付方式选择表单。
 
@@ -322,9 +323,9 @@ export function CloudSyncMembershipPlanForm({
                     支付方式
                 </span>
                 {paymentMethods.length === 0 ? (
-                    <Alert
-                        type="warning"
-                        showIcon
+                    <Callout
+                        tone="warning"
+
                         title="当前站点暂未开通微信或支付宝直连支付，请前往官网会员中心查看。"
                     />
                 ) : (
@@ -358,7 +359,7 @@ export function CloudSyncMembershipPlanForm({
                 )}
             </div>
 
-            {submitError ? <Alert type="error" showIcon title={submitError} /> : null}
+            {submitError ? <Callout tone="error" title={submitError} /> : null}
 
             <div
                 className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"

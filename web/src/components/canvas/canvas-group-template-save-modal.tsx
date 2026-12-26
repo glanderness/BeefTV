@@ -1,5 +1,6 @@
-import { Input, Modal, Switch } from "antd";
+import { Input, Modal } from "antd";
 import { useEffect, useState } from "react";
+import { Switch } from "@/components/ui/base/switch";
 
 type CanvasGroupTemplateSaveModalProps = {
     open: boolean;
@@ -135,7 +136,7 @@ export function CanvasGroupTemplateSaveModal({
                             清空已生成的成品图/视频，保留所有提示词、模型参数、连线与上传参考图，跨项目复用更轻量。
                         </div>
                     </div>
-                    <Switch size="small" checked={clearGeneratedResults} onChange={setClearGeneratedResults} />
+                    <Switch size="sm" checked={clearGeneratedResults} onChange={setClearGeneratedResults} />
                 </div>
             </div>
         </Modal>

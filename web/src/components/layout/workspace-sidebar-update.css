@@ -284,10 +284,6 @@
     overflow-wrap: anywhere;
 }
 
-.app-workspace-sidebar-tooltip .ant-tooltip-arrow::before {
-    background: var(--popover);
-}
-
 .app-workspace-help-action:focus-visible,
 .app-workspace-theme-action:focus-visible {
     outline: 2px solid var(--user-accent, var(--ring));

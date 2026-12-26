@@ -1,7 +1,8 @@
-import { Button, ConfigProvider, Switch } from "antd";
+import { Button, ConfigProvider } from "antd";
 import { RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 
+import { Switch } from "@/components/ui/base/switch";
 import { PluginCard } from "@/pages/plugins/plugin-card";
 import "@/pages/plugins/plugins.css";
 

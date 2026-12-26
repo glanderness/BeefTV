@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, Button, Checkbox, Input, Popconfirm, Segmented, Switch, Tag, Tooltip } from "antd";
+import { App, Button, Input, Popconfirm, Tag } from "antd";
 import { ReferenceMediaTransportFields } from "./reference-media-transport-fields";
 import { ChevronRight, FlaskConical, Search, Settings2, Star } from "lucide-react";
 
@@ -25,6 +25,11 @@ import { UrlText } from "./channel-request-addresses";
 import { TextProtocolDetection } from "./text-protocol-detection";
 import { currentModelConnectionReceipt, useModelConnectionTests } from "@/stores/use-model-connection-tests";
 import "./channel-settings-editor.css";
+import { Callout } from "@/components/ui/product/callout";
+import { CheckboxGroup } from "@/components/ui/base/checkbox";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Switch } from "@/components/ui/base/switch";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type ModelProfile = NonNullable<ModelChannel["modelProfiles"]>[number];
 
@@ -290,8 +295,8 @@ export function ChannelModelSettings({
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/50 px-3 py-1.5 text-[var(--fs-tiny)] text-foreground/60">
                     <div className="flex flex-wrap items-center gap-2">
                         {capabilityTabs.length > 2 ? (
-                            <Segmented
-                                size="small"
+                            <SegmentedControl
+                                size="sm"
                                 value={effectiveFilter}
                                 options={capabilityTabs}
                                 onChange={(val) => setCapabilityFilter(val as "all" | "text" | "image" | "video" | "audio" | "3d" | "tool")}
@@ -366,7 +371,7 @@ export function ChannelModelSettings({
                                             onClick={() => togglePinModel(model)}
                                         />
                                         <Switch
-                                            size="small"
+                                            size="sm"
                                             checked={!hidden}
                                             title={hidden ? "点击启用此模型" : "点击停用此模型（选择器中不显示）"}
                                             aria-label={hidden ? `启用模型 ${model}` : `停用模型 ${model}`}
@@ -417,7 +422,7 @@ export function ChannelModelSettings({
                         children: <div className="space-y-4" inert={Boolean(testingModel)}>
                             <section className="space-y-2">
                                 <div className="text-xs font-medium">模型能力</div>
-                                <Segmented<ModelCapabilityChoice>
+                                <SegmentedControl<ModelCapabilityChoice>
                                     block
                                     options={[{ label: "文本", value: "text" }, { label: "图片", value: "image" }, { label: "视频", value: "video" }, { label: "音频", value: "audio" }]}
                                     value={activeCapability}
@@ -502,9 +507,9 @@ export function ChannelModelSettings({
                         label: "能力与参数",
                         children: <div inert={Boolean(testingModel)}>
                             {isOfficialChannel ? (
-                                <Alert
-                                    type="info"
-                                    showIcon
+                                <Callout
+                                    tone="info"
+
                                     className="mb-3"
                                     title="官方模型参数由服务端同步维护；如需精简常用列表，请在外部模型列表中点选「置顶」或「隐藏」，刷新与重启后不会重置。"
                                 />
@@ -524,7 +529,7 @@ export function ChannelModelSettings({
                                     <p className="mt-0.5 text-xs text-[var(--user-ink-muted)]">
                                         勾选该模型支持的多模态输入后，可在「设置 → 默认模型 → 默认多模态模型」中选作审片与视频反推模型（需使用 OpenAI Chat 兼容文本接口）。
                                     </p>
-                                    <Checkbox.Group
+                                    <CheckboxGroup
                                         className="mt-2"
                                         options={[
                                             { label: "图片 (image)", value: "image" },
@@ -550,7 +555,7 @@ export function ChannelModelSettings({
                                         </div>
                                     </div>
                                     <Switch
-                                        size="small"
+                                        size="sm"
                                         aria-label="支持云端语音转写"
                                         checked={activeHasTranscriptionEndpoint}
                                         onChange={(checked) => {
@@ -615,11 +620,11 @@ export function ChannelModelSettings({
                     return (
                         <>
                             {!testingModel && testResult ? (
-                                <Alert
+                                <Callout
                                     className="mx-6 mt-4 shrink-0"
-                                    type={testResult.success ? "success" : "error"}
+                                    tone={testResult.success ? "success" : "error"}
                                     title={testResult.success ? `测试通过：${testResult.detail}` : testResult.detail}
-                                    showIcon
+
                                     action={!isOfficialChannel && testResult.success && defaultKey ? (
                                         draft ? (
                                             <span className="text-xs text-foreground/60">点「完成」并「保存并使用」后可设为{defaultTargetLabel}</span>

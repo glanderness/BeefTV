@@ -1,4 +1,5 @@
-import { Switch, Tooltip } from "antd";
+import { Switch } from "@/components/ui/base/switch";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type Props = {
     mode: "create" | "edit";
@@ -22,7 +23,7 @@ export function EntityCardVersionLockBar({
                     <Tooltip title="标记为项目专属，跨剧复用时会提示风险">
                         <label>
                             <Switch
-                                size="small"
+                                size="sm"
                                 checked={projectExclusive}
                                 disabled={disabled}
                                 aria-label="本项目专属"
@@ -35,7 +36,7 @@ export function EntityCardVersionLockBar({
                 <Tooltip title={`关闭后，AI 助手不能未经确认自动修改此卡的${scopeLabel}；你本人随时可以直接编辑保存`}>
                     <label>
                         <Switch
-                            size="small"
+                            size="sm"
                             checked={!locked}
                             disabled={disabled}
                             aria-label="允许 AI 助手自动修改"

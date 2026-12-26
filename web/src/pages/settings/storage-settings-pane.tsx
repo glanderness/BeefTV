@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Input, Switch } from "antd";
+import { App, Button, Input } from "antd";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import { createStoragePreview } from "./storage-desktop-preview";
 import { StorageRow } from "./storage-layout";
@@ -24,6 +24,7 @@ import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics
 import { startOperation } from "@/stores/use-operation-progress";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { createTransferSampler } from "@/lib/operation-progress";
+import { Switch } from "@/components/ui/base/switch";
 
 const size = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 

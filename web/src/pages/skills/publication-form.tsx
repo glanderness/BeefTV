@@ -1,9 +1,10 @@
-import { Alert, Button, Form, Input, Radio, Select, type FormInstance } from "antd";
+import { Button, Form, Input, Radio, Select, type FormInstance } from "antd";
 import { useRef } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PublicationTarget, SkillMetadata } from "@/services/api/skill-market";
 import type { Skill } from "@/services/api/skills";
 import { capabilityOptions, requirementLabel, unsupportedRequirements } from "./market-copy";
+import { Callout } from "@/components/ui/product/callout";
 
 export type PublicationFormValues = Omit<SkillMetadata, "skillId"> & PublicationTarget & { localSkillId: string };
 
@@ -30,7 +31,7 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
         <AppModal variant="form" width={640} className="publication-editor" open={open}
             title={editing ? "修改投稿" : "新建投稿"} onCancel={close} closable={!busy} keyboard={!busy} mask={{ closable: false }}
             footer={<>
-                {error ? <Alert type="error" showIcon title={error} /> : available && <span className="publication-hint">仅生成本机草稿，确认后才会上传</span>}
+                {error ? <Callout tone="error" title={error} /> : available && <span className="publication-hint">仅生成本机草稿，确认后才会上传</span>}
                 <Button type="text" disabled={busy} onClick={close}>取消</Button>
                 {available ? <Button type="primary" aria-label="预览文件" loading={busy} onClick={() => form.submit()}>预览文件</Button> :
                     <Button type="primary" onClick={create}>创建技能</Button>}

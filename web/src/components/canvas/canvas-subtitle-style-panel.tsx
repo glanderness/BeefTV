@@ -1,9 +1,10 @@
-import { ColorPicker, InputNumber, Segmented } from "antd";
+import { ColorPicker, InputNumber } from "antd";
 
 import { Switch } from "@/components/ui/base/switch";
 import { DEFAULT_MAX_CHARS_PER_ENTRY, MAX_CHARS_PER_ENTRY_LIMIT, MIN_CHARS_PER_ENTRY } from "@/lib/timeline/srt-resegment";
 import type { SubtitlePosition, SubtitleStyle } from "@/types/timeline";
 import { SubtitleHighlightedText } from "./canvas-subtitle-text";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 const sample = { entryIndex: 1, sourceText: "字幕样例", highlightText: "样例", start: 2, end: 4 };
 const spacingFields = [
@@ -26,7 +27,7 @@ export function SubtitleStylePanel({ style, onChange }: { style: SubtitleStyle; 
             </div>
             <div className="subtitle-style-row">
                 <span>位置</span>
-                <Segmented<SubtitlePosition> aria-label="字幕位置" size="small" value={style.position}
+                <SegmentedControl<SubtitlePosition> aria-label="字幕位置" size="sm" value={style.position}
                     options={[{ label: "顶部", value: "top" }, { label: "居中", value: "center" }, { label: "底部", value: "bottom" }]}
                     onChange={(position) => onChange({ position })} />
             </div>

@@ -1,4 +1,4 @@
-import { Button, Popover, Segmented } from "antd";
+import { Button, Popover } from "antd";
 import { Captions, LoaderCircle, RefreshCw, X } from "lucide-react";
 
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
@@ -12,6 +12,7 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { TimelineSubtitleStyles } from "./canvas-timeline-subtitles";
 import type { AutoSubtitleScope } from "./use-timeline-auto-subtitle";
 import type { TimelineSubtitleOutputStyle } from "@/types/timeline";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 type AutoSubtitlePopoverProps = {
     theme: CanvasTheme;
@@ -89,8 +90,8 @@ export function CanvasTimelineAutoSubtitlePopover({
                     </span>
                 </div>
                 {onScopeChange ? (
-                    <Segmented
-                        size="small"
+                    <SegmentedControl
+                        size="sm"
                         block
                         aria-label="字幕识别范围"
                         disabled={running}

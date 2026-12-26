@@ -1,4 +1,4 @@
-import { Alert, App, Button, Form, Input, Popconfirm, Segmented, Select } from "antd";
+import { App, Button, Form, Input, Popconfirm, Select } from "antd";
 import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -36,6 +36,8 @@ import { canAdoptManagedMediaReview, mergeManagedBeefTVCatalog, withChannels } f
 export { canAdoptManagedMediaReview, mergeManagedBeefTVCatalog, shouldRefreshBeefTVCatalog, withChannels } from "@/lib/managed-beeftv-catalog";
 
 import "./channel-settings-editor.css";
+import { Callout } from "@/components/ui/product/callout";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 type UserChannelConnection = "openai" | "gemini";
 type ChannelSettingsPaneProps = {
@@ -382,7 +384,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
 
     return (
         <Form layout="vertical" requiredMark={false}>
-            {allowCustomChannels ? Object.entries(deleteFailures).map(([id, detail]) => <Alert key={id} type="error" showIcon title={detail} action={<Button onClick={() => void deleteChannel(id)}>重试删除</Button>} />) : null}
+            {allowCustomChannels ? Object.entries(deleteFailures).map(([id, detail]) => <Callout key={id} tone="error" title={detail} action={<Button onClick={() => void deleteChannel(id)}>重试删除</Button>} />) : null}
             {embedded ? (
                 <>
                     {headerActionsTarget ? createPortal(actions, headerActionsTarget) : actions}
@@ -394,7 +396,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                     )}
                 </>
             ) : <PageHeader title={localMode ? "本地模型渠道" : "个人渠道"} actions={actions} />}
-            {partnerSyncWarning ? <Alert className="mb-3" type="warning" showIcon title={partnerSyncWarning} /> : null}
+            {partnerSyncWarning ? <Callout className="mb-3" tone="warning" title={partnerSyncWarning} /> : null}
             {userChannels.length ? (
                 <div className="settings-channel-list space-y-2">
                     {userChannels.map((channel) => {
@@ -516,7 +518,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                         />
                                                     </Form.Item>
                                                     <Form.Item label="目录连接类型" className="mb-0 sm:col-span-1" extra={builtinBeefTV ? undefined : "仅影响模型目录拉取。"}>
-                                                        <Segmented<UserChannelConnection>
+                                                        <SegmentedControl<UserChannelConnection>
                                                             block
                                                             disabled={builtinBeefTV}
                                                             value={channelConnectionMode(channel)}

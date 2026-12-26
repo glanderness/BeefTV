@@ -1,4 +1,4 @@
-import { Button, Popover, Select, Tooltip } from "antd";
+import { Button, Popover, Select } from "antd";
 import { ArrowUp, ImagePlus, Maximize2, Minimize2, Paperclip, Scan, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
@@ -21,6 +21,7 @@ import { CanvasAssistantStudioAdd } from "./canvas-assistant-studio-add";
 import { CanvasAssistantSkillPicker } from "./canvas-assistant-skill-picker";
 import { getLaunchpadMenuContainer, launchpadMenuAlign } from "./canvas-assistant-launchpad-menu";
 import "./canvas-assistant-composer.css";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 const LINE_HEIGHT = 21;
 const MIN_LINES = 2;
@@ -419,7 +420,7 @@ export function CanvasAssistantComposer({
                             {onThinkingLevelChange ? (
                                 <div className="canvas-assistant-settings-row">
                                     <span className="canvas-assistant-settings-label">思考深度</span>
-                                    <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={permissionLocked ? "处理中暂不可切换思考深度" : "调节当前对话的思考深度"}>
+                                    <Tooltip title={permissionLocked ? "处理中暂不可切换思考深度" : "调节当前对话的思考深度"}>
                                         <Select
                                             className="canvas-assistant-thinking"
                                             size="small"
@@ -442,7 +443,7 @@ export function CanvasAssistantComposer({
                         </div>
                     }
                 >
-                    <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={settingsMenuOpen ? null : "思考深度"}>
+                    <Tooltip title={settingsMenuOpen ? null : "思考深度"}>
                         <button
                             type="button"
                             className="canvas-assistant-settings-btn"
@@ -463,7 +464,7 @@ export function CanvasAssistantComposer({
     const contextControls = showContext || (canCompact && onCompact) ? (
         <div className="canvas-assistant-context">
             {showContext && contextUsage ? (
-                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : formatContextTooltip(contextUsage, Boolean(canCompact && onCompact))}>
+                <Tooltip title={studioLaunchpad ? null : formatContextTooltip(contextUsage, Boolean(canCompact && onCompact))}>
                     <span className="inline-flex items-center gap-1.5">
                         <ContextRing percent={contextUsage.percent ?? 0} />
                         <span className={`canvas-assistant-context-usage${(contextUsage.percent ?? 0) >= 80 ? " canvas-assistant-context-usage-high" : ""}`}>
@@ -474,7 +475,7 @@ export function CanvasAssistantComposer({
             ) : null}
             {canCompact && onCompact ? (
                 <Tooltip
-                    styles={PASSIVE_TOOLTIP_STYLES}
+
                     title={studioLaunchpad ? null : ((contextUsage?.percent ?? 0) >= 80 ? "对话空间快满了，点此立即压缩较早内容" : "压缩较早对话内容，释放更多空间")}
                 >
                     <button
@@ -575,7 +576,7 @@ export function CanvasAssistantComposer({
                         }
                     >
                         {showExpandToggle ? (
-                            <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={composerExpanded ? "收起输入框" : "展开输入框"}>
+                            <Tooltip title={composerExpanded ? "收起输入框" : "展开输入框"}>
                                 <button
                                     type="button"
                                     data-testid="assistant-composer-expand-btn"
@@ -650,7 +651,7 @@ export function CanvasAssistantComposer({
                         <div className="canvas-assistant-composer-tools">
                             {studioAdd}
                             {onToggleStageCapture ? (
-                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={`框选画布或画面任意区域问助手（${regionShortcutLabel}）`}>
+                                <Tooltip title={`框选画布或画面任意区域问助手（${regionShortcutLabel}）`}>
                                     <button
                                         type="button"
                                         data-testid="assistant-stage-region-capture-btn"
@@ -667,7 +668,7 @@ export function CanvasAssistantComposer({
                             ) : null}
                             {isStudio ? runtimeControls("execution") : null}
                             {!isStudio && onFiles ? (
-                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="添加文件或素材">
+                                <Tooltip title="添加文件或素材">
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
@@ -680,7 +681,7 @@ export function CanvasAssistantComposer({
                                 </Tooltip>
                             ) : null}
                             {!isStudio && onOpenReferences ? (
-                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="引用画布素材">
+                                <Tooltip title="引用画布素材">
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
@@ -695,7 +696,7 @@ export function CanvasAssistantComposer({
                                 </Tooltip>
                             ) : null}
                             {!isStudio && onOpenSkills ? (
-                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="选择技能">
+                                <Tooltip title="选择技能">
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
@@ -722,12 +723,12 @@ export function CanvasAssistantComposer({
                             {streaming ? (
                                 <>
                                     <Button size="small" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>
-                                    <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : "停止当前处理"}>
+                                    <Tooltip title={studioLaunchpad ? null : "停止当前处理"}>
                                         <Button size="small" shape="circle" aria-label="停止" icon={<Square className="size-3" />} onClick={onStop} />
                                     </Tooltip>
                                 </>
                             ) : (
-                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : "Enter 发送 · Shift + Enter 换行"} placement="topRight">
+                                <Tooltip title={studioLaunchpad ? null : "Enter 发送 · Shift + Enter 换行"} placement="topRight">
                                     <Button
                                         className="canvas-assistant-send"
                                         shape="circle"

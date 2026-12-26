@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Tooltip } from "antd";
 import { Mic, MicOff, PhoneOff, Radio } from "lucide-react";
 
 import { fetchRealtimeVoiceStatus } from "@/services/api/realtime-voice";
 import { VoiceDirectorSession, type VoiceDirectorPhase } from "@/services/voice-director/session";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 const PHASE_LABEL: Record<VoiceDirectorPhase, string> = {
     idle: "语音导演",

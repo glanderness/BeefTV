@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { App, Button, Input, Segmented, Select, Slider, Switch } from "antd";
+import { App, Button, Input, Select, Slider } from "antd";
 import { Check, Volume2 } from "lucide-react";
 
 import { AppChangelogButton, APP_VERSION, formatAppVersionLabel } from "@/components/layout/app-changelog-modal";
@@ -41,6 +41,8 @@ import { AccountWebSearchRow } from "./account-web-search-row";
 import { ConcurrencyRow } from "./concurrency-row";
 import "./account-settings.css";
 import "./general-settings-pane.css";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Switch } from "@/components/ui/base/switch";
 
 const themes = [
     { label: "浅色", value: "light" },
@@ -89,7 +91,7 @@ function CanvasPreviewSettings() {
         <section className="general-group" aria-label="画布预览">
             <div className="account-setting-row">
                 <h3 aria-description="降低预览清晰度可节省显存">画布显存与预览模式</h3>
-                <Segmented<CanvasMemoryMode>
+                <SegmentedControl<CanvasMemoryMode>
                     className="account-appearance-control"
                     aria-label="画布显存与预览模式"
                     value={memoryMode}
@@ -387,7 +389,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         <h3>视频默认生成声音</h3>
                         {failed.has("videoDefaultAudio") && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
                     </div>
-                    <Segmented
+                    <SegmentedControl
                         className="account-appearance-control"
                         aria-label="视频默认生成声音"
                         value={videoDefaultAudio}
@@ -423,7 +425,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             <h3>内置助手默认放行方式</h3>
                             <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>仅作用于新开画布：按实际生成扣费，单画布累计不超过所选上限时自动执行，超出后暂停并弹出确认；已有对话的画布不受影响。</div>
                         </div>
-                        <Segmented
+                        <SegmentedControl
                             aria-label="内置助手默认放行方式"
                             value={assistantDefaultAutoBudgetCny}
                             options={[
@@ -452,7 +454,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                 <h3>关闭主窗口时</h3>
                                 {failed.has("closeWindowBehavior") && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
                             </div>
-                            <Segmented
+                            <SegmentedControl
                                 className="account-appearance-control"
                                 aria-label="关闭主窗口时"
                                 value={closeWindowBehavior}
@@ -520,7 +522,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             {!proxyStatus && proxyError ? (
                                 <Button loading={proxyLoading} onClick={() => void refreshProxy()}>重试</Button>
                             ) : (
-                                <Segmented
+                                <SegmentedControl
                                     className="account-proxy-control"
                                     aria-label="网络代理"
                                     value={proxyStatus?.mode ?? "direct"}

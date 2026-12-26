@@ -1,4 +1,4 @@
-import { App, Dropdown, Tooltip, type MenuProps } from "antd";
+import { App, Dropdown, type MenuProps } from "antd";
 import { Archive, Check, ChevronDown, Clock, FolderKanban, FolderPlus, Layers, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -56,6 +56,7 @@ import {
 import { WorkspaceSidebarApprovalTrigger } from "./workspace-running-capsule";
 import "./workspace-active-projects.css";
 import "./workspace-project-tree.css";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 type InlineRenameTarget = {
     kind: "project" | "folder";
@@ -640,7 +641,7 @@ export function WorkspaceActiveProjects({
                         <div className="workspace-project-group-divider">
                             <span className="workspace-project-group-label">项目</span>
                             <div className="workspace-project-group-controls">
-                                <Tooltip title="新建项目" mouseEnterDelay={0.35} placement="top">
+                                <Tooltip title="新建项目" delay={350} placement="top">
                                     <button
                                         type="button"
                                         className="workspace-project-group-add-btn"
@@ -674,7 +675,7 @@ export function WorkspaceActiveProjects({
                                         <span className="workspace-project-group-count">{projectGroups.length}</span>
                                     </span>
                                     <div className="workspace-project-group-controls">
-                                        <Tooltip title="新建项目" mouseEnterDelay={0.35} placement="top">
+                                        <Tooltip title="新建项目" delay={350} placement="top">
                                             <button
                                                 type="button"
                                                 className="workspace-project-group-add-btn"

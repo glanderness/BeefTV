@@ -1,4 +1,4 @@
-import { AutoComplete, Button, Input, Select, Switch } from "antd";
+import { AutoComplete, Button, Input, Select } from "antd";
 import { ChevronDown, ImageIcon, Plus, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -9,6 +9,7 @@ import type {
     CreativeBibleProp,
 } from "@/services/api/creative-bible";
 import type { EntityAsset } from "@/stores/use-asset-store";
+import { Switch } from "@/components/ui/base/switch";
 
 export type VisualBindingOption = {
     value: string;
@@ -242,7 +243,7 @@ export function ProductionPolicySection({
                             <div className="text-[var(--fs-label)] text-[var(--user-ink-muted)]">提醒优先引用角色卡/场景卡原图，避免拿旧生成图反复套娃导致角色走样</div>
                         </div>
                         <Switch
-                            size="small"
+                            size="sm"
                             disabled={locked}
                             checked={policy.firstHandAnchorsOnly === true}
                             onChange={(checked) => onChange({ firstHandAnchorsOnly: checked })}

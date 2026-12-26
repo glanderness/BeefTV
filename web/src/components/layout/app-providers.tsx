@@ -6,6 +6,7 @@ import zhCN from "antd/locale/zh_CN";
 
 import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
 import { appModalDefaults } from "@/components/ui/product/app-modal";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { appPathname } from "@/lib/app-routing";
 import { isIsolatedDevReproPath } from "@/services/workspace-startup-state";
@@ -48,13 +49,15 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)} modal={appModalDefaults}>
             <App message={{ top: 18, duration: 3, maxCount: 3 }} notification={{ duration: 4.5, maxCount: 3, placement: "topRight" }}>
                 <QueryClientProvider client={appQueryClient}>
-                    {isolateDevRepro ? (
-                        children
-                    ) : (
-                        <WorkspaceBootstrapHydrator>
-                            <ClientRootBoundary><BeefTVConnectionProvider>{children}</BeefTVConnectionProvider></ClientRootBoundary>
-                        </WorkspaceBootstrapHydrator>
-                    )}
+                    <FeedbackProvider>
+                        {isolateDevRepro ? (
+                            children
+                        ) : (
+                            <WorkspaceBootstrapHydrator>
+                                <ClientRootBoundary><BeefTVConnectionProvider>{children}</BeefTVConnectionProvider></ClientRootBoundary>
+                            </WorkspaceBootstrapHydrator>
+                        )}
+                    </FeedbackProvider>
                 </QueryClientProvider>
             </App>
         </ConfigProvider>

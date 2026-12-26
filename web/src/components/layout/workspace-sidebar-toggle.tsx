@@ -1,8 +1,8 @@
-import { Tooltip } from "antd";
 import { PanelLeft } from "lucide-react";
 import { useMemo, type CSSProperties } from "react";
 
 import { countWorkspaceLiveProjects, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 export function WorkspaceSidebarToggle({
     expanded,
@@ -35,7 +35,7 @@ export function WorkspaceSidebarToggle({
         <Tooltip
             title={`${tooltip}（Ctrl/Cmd + \\）`}
             placement={expanded ? "right" : "bottom"}
-            styles={{ root: { pointerEvents: "none" }, container: { pointerEvents: "none" } }}
+
         >
             <button
                 type="button"

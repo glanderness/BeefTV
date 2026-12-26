@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Cloud } from "lucide-react";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import { StorageRow } from "./storage-layout";
-import { Alert, App, Button, Input, Switch } from "antd";
+import { App, Button, Input } from "antd";
 import { getDesktopAppBinding, type ReferenceStorageConfig } from "@/services/desktop-runtime";
+import { Callout } from "@/components/ui/product/callout";
+import { Switch } from "@/components/ui/base/switch";
 
 const fields = [
     ["endpoint", "S3 端点", "例如 https://cos.ap-guangzhou.myqcloud.com 或 R2 S3 地址"],
@@ -161,7 +163,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                             已有云端素材库配置无法读取（如本机密钥已重置），可点击「删除配置」清除旧凭据，或重新填写完整配置与 Secret Key 后保存覆盖。
                         </p>
                     ) : null}
-                    {testResult && <Alert showIcon type={testResult.success ? "success" : "error"} title={testResult.success ? "存储测试通过" : "存储测试未通过"} description={testResult.detail} />}
+                    {testResult && <Callout tone={testResult.success ? "success" : "error"} title={testResult.success ? "存储测试通过" : "存储测试未通过"} >{testResult.detail}</Callout>}
                     <p className="storage-detail-note">腾讯云 COS 请确保存储桶名包含 -APPID、区域与端点一致（如 ap-guangzhou）、存储桶为「公有读私有写」且子账号具备写入与删除权限。</p>
                     {!simulation && <p className="storage-detail-note">测试会上传图片，验证公开读取后删除，可能产生少量请求费用。</p>}
                 </div>

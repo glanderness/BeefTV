@@ -451,12 +451,13 @@
         overflow-y: auto;
     }
 
-    .canvas-image-settings-popover .ant-segmented {
+    .canvas-image-settings-popover [data-slot="segmented-control"] {
         border-radius: 999px;
         padding: 3px;
     }
 
-    .canvas-image-settings-popover .ant-segmented-item {
+    .canvas-image-settings-popover [data-slot="segmented-control"] > button[role="radio"],
+    .canvas-image-settings-popover [data-slot="segmented-control"] > span[aria-hidden="true"] {
         border-radius: 999px;
     }
 

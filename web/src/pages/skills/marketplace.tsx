@@ -1,6 +1,6 @@
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { drafts, writeDraft, readIds, skillType, type Draft } from "./skill-library";
-import { App, Alert, Button, Dropdown, Select, Skeleton, Tooltip } from "antd";
+import { App, Button, Dropdown, Select, Skeleton } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { WorkspacePage } from "@/components/layout/workspace-page";
@@ -40,6 +40,8 @@ import { Switch } from "@/components/ui/base/switch";
 import { skillCategoryLabel } from "./skill-catalog";
 import { skillDisplayAuthor } from "./skill-presentation";
 import "./marketplace.css";
+import { Callout } from "@/components/ui/product/callout";
+import { Tooltip } from "@/components/ui/base/tooltip";
 
 const PluginDirectory = lazy(loadPluginsPage);
 
@@ -670,9 +672,9 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                 />
             ) : (
                 <>
-                    {!chosen && favoriteError && <Alert type="warning" title={favoriteError} closable onClose={() => setFavoriteError("")} />}
-                    {!error && installedError && <Alert type="warning" title={installedError} action={<Button onClick={reload}>重试</Button>} />}
-                    {!loading && !error && marketNotice && <Alert type="warning" title={marketNotice} action={<Button onClick={reload}>重试</Button>} />}
+                    {!chosen && favoriteError && <Callout tone="warning" title={favoriteError} onClose={() => setFavoriteError("")} />}
+                    {!error && installedError && <Callout tone="warning" title={installedError} action={<Button onClick={reload}>重试</Button>} />}
+                    {!loading && !error && marketNotice && <Callout tone="warning" title={marketNotice} action={<Button onClick={reload}>重试</Button>} />}
                     <Catalog
                         mine={mine}
                         hasDrafts={pending.length > 0}
@@ -688,7 +690,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                             setPage(1);
                             setQuery(value);
                         }}
-                        status={loading || (tab === "market" && installedLoading) ? <Skeleton active paragraph={{ rows: 5 }} /> : error ? <Alert type="warning" title={error} action={<Button onClick={reload}>重试</Button>} /> : null}
+                        status={loading || (tab === "market" && installedLoading) ? <Skeleton active paragraph={{ rows: 5 }} /> : error ? <Callout tone="warning" title={error} action={<Button onClick={reload}>重试</Button>} /> : null}
                         pagination={pagination}
                     />
                 </>

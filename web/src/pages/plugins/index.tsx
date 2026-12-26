@@ -6,7 +6,7 @@ import { PluginArt } from "../extensions/plugin-cards";
 import { PluginShelf } from "../extensions/plugin-shelf";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { useSearchParams } from "react-router";
-import { Alert, App, Button, Select, Popconfirm, Skeleton } from "antd";
+import { App, Button, Select, Popconfirm, Skeleton } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { ExternalLink, Settings2, PackageOpen, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -54,6 +54,7 @@ import { PluginPlacementPopover } from "./plugin-placement-popover";
 import { PluginUpdateButton, pluginUpdatePackageSpec } from "./plugin-update-button";
 import { groupInstalledPlugins } from "./plugin-sections";
 import "./plugins.css";
+import { Callout } from "@/components/ui/product/callout";
 
 const categoryLabels: Record<string, string> = {
     provider: "模型渠道",
@@ -443,7 +444,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
         setInstallPendingRequest(request);
         setInstallModalOpen(true);
     };
-    const readFailure = listError && <Alert type="warning" title="插件列表加载失败"
+    const readFailure = listError && <Callout tone="warning" title="插件列表加载失败"
         action={<Button loading={backendPluginsLoading} onClick={() => void reloadBackendPlugins()}>重试</Button>} />;
     return (
         <>

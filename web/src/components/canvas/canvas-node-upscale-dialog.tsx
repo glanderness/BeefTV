@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Segmented } from "antd";
+import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ImagePlus } from "lucide-react";
 
 import { readImageMeta } from "@/lib/image-utils";
 import { MAX_UPSCALE_LONG_EDGE, resolveUpscaleSize, type ImageUpscaleAlgorithm, type ImageUpscaleParams } from "@/lib/canvas/canvas-image-data";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 export type CanvasImageUpscaleParams = ImageUpscaleParams;
 
@@ -70,7 +71,7 @@ export function CanvasNodeUpscaleDialog({ dataUrl, open, onClose, onConfirm }: {
                     <div className="space-y-6 py-2">
                         <div className="space-y-2">
                             <div className="font-medium opacity-75">目标像素</div>
-                            <Segmented
+                            <SegmentedControl
                                 block
                                 value={params.targetLongEdge}
                                 options={targetOptions.map((option) => ({ label: `${option.label} · ${option.value}px`, value: option.value, disabled: Boolean(image && sourceLongEdge >= option.value) }))}
@@ -80,7 +81,7 @@ export function CanvasNodeUpscaleDialog({ dataUrl, open, onClose, onConfirm }: {
                         </div>
                         <div className="space-y-2">
                             <div className="font-medium opacity-75">放大算法</div>
-                            <Segmented
+                            <SegmentedControl
                                 block
                                 value={params.algorithm}
                                 options={algorithms.map((item) => ({

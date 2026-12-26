@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Segmented, Select } from "antd";
+import { Button, Select } from "antd";
 import { Mic } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
@@ -17,6 +17,7 @@ import {
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
 export type VideoDubbingSubmitOptions = {
     modelOption: string;
@@ -233,7 +234,7 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
                 <div className="grid gap-3 sm:grid-cols-[1.35fr_1fr]">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">输出格式</div>
-                        <Segmented
+                        <SegmentedControl
                             block
                             value={outputFormat}
                             options={formats.map((f) => ({ label: f.label, value: f.value }))}

@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { cn } from "@/lib/utils";
+
 /**
  * SegmentedControl — 分段控制器（自研，无依赖）。
  *
@@ -14,9 +16,9 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode }
  * - icon 节点尺寸由调用方控制（与 AntD options.icon 行为一致），用 currentColor 跟随文字色。
  */
 
-export type SegmentedSize = "sm" | "md";
+export type SegmentedSize = "sm" | "md" | "lg";
 
-export interface SegmentedOption<V extends string = string> {
+export interface SegmentedOption<V extends string | number = string> {
     value: V;
     /** 文本标签（icon-only 时省略） */
     label?: ReactNode;
@@ -27,16 +29,18 @@ export interface SegmentedOption<V extends string = string> {
     title?: string;
 }
 
-export interface SegmentedControlProps<V extends string = string> {
+export interface SegmentedControlProps<V extends string | number = string> {
     value?: V;
     onChange?: (value: V) => void;
-    options: Array<SegmentedOption<V>>;
+    options: ReadonlyArray<SegmentedOption<V> | V>;
     size?: SegmentedSize;
     /** 填满父容器宽度（项均分） */
     block?: boolean;
     /** 整体禁用 */
     disabled?: boolean;
     ariaLabel?: string;
+    "aria-label"?: string;
+    id?: string;
     className?: string;
 }
 
@@ -51,9 +55,30 @@ const SIZE_CLASS: Record<SegmentedSize, { track: string; thumb: string; item: st
         thumb: "rounded-md",
         item: "px-3 text-sm",
     },
+    lg: {
+        track: "h-9 rounded-lg p-0.5",
+        thumb: "rounded-md",
+        item: "px-3.5 text-sm",
+    },
 };
 
-export function SegmentedControl<V extends string = string>({ value, onChange, options, size = "md", block = false, disabled = false, ariaLabel, className = "" }: SegmentedControlProps<V>) {
+export function SegmentedControl<V extends string | number = string>({
+    value,
+    onChange,
+    options: rawOptions,
+    size = "md",
+    block = false,
+    disabled = false,
+    ariaLabel,
+    "aria-label": ariaLabelProp,
+    id,
+    className = "",
+}: SegmentedControlProps<V>) {
+    const options: Array<SegmentedOption<V>> = rawOptions.map((opt) =>
+        typeof opt === "object" && opt !== null && "value" in opt
+            ? opt
+            : { value: opt as V, label: String(opt) },
+    );
     const trackRef = useRef<HTMLDivElement | null>(null);
     const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
     const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
@@ -78,7 +103,7 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
         const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
         observer?.observe(track);
         return () => observer?.disconnect();
-    }, [selectedIndex, options, value]);
+    }, [selectedIndex, rawOptions, value]);
 
     const select = (next: V, nextIndex: number) => {
         if (disabled || options[nextIndex]?.disabled) return;
@@ -116,26 +141,33 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
         "relative z-10 inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium outline-none transition-colors duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none " + "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ";
 
     return (
-        <div ref={trackRef} role="radiogroup" aria-label={ariaLabel} className={["relative inline-flex bg-surface-tertiary", SIZE_CLASS[size].track, block ? "flex w-full" : "", disabled ? "opacity-60" : "", className].join(" ")}>
-            {thumb !== null && !disabled && (
+        <div
+            id={id}
+            ref={trackRef}
+            role="radiogroup"
+            data-slot="segmented-control"
+            aria-label={ariaLabelProp ?? ariaLabel}
+            className={cn("relative inline-flex bg-surface-tertiary", SIZE_CLASS[size].track, block && "flex w-full", disabled && "opacity-60", className)}
+        >
+            {thumb !== null && (
                 <span
                     aria-hidden="true"
-                    className={["pointer-events-none absolute inset-y-0.5 z-0 bg-surface-strong transition-[left,width] duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none", SIZE_CLASS[size].thumb].join(" ")}
+                    className={cn("pointer-events-none absolute inset-y-0.5 z-0 bg-surface-strong transition-[left,width] duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none", SIZE_CLASS[size].thumb)}
                     style={{ left: thumb.left, width: thumb.width }}
                 />
             )}
             {options.map((option, index) => {
-                const selected = index === selectedIndex && !disabled;
+                const selected = index === selectedIndex;
                 return (
                     <button
-                        key={option.value}
+                        key={String(option.value)}
                         ref={(element) => {
                             itemRefs.current[index] = element;
                         }}
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        aria-label={option.label ? undefined : (option.title ?? option.value)}
+                        aria-label={option.label ? undefined : (option.title ?? String(option.value))}
                         title={option.title}
                         disabled={disabled || option.disabled}
                         tabIndex={index === focusableIndex ? 0 : -1}
@@ -144,13 +176,13 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
                             onChange?.(option.value);
                         }}
                         onKeyDown={(event) => onKeyDown(event, index)}
-                        className={[
+                        className={cn(
                             itemBase,
                             SIZE_CLASS[size].item,
                             SIZE_CLASS[size].thumb,
-                            block ? "flex-1" : "",
+                            block && "flex-1",
                             option.disabled ? "cursor-not-allowed text-muted-foreground/40" : selected ? "cursor-default text-foreground" : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
-                        ].join(" ")}
+                        )}
                     >
                         {option.icon}
                         {option.label}

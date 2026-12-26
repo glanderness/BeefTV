@@ -6,10 +6,8 @@
 .entity-editor.app-dialog .ant-modal-header { padding: 16px 56px 18px 22px; }
 .entity-editor.app-dialog .ant-modal-body { margin-inline: 22px; }
 .entity-editor.app-dialog .ant-modal-footer { align-items: center; padding: 12px 22px 14px; }
-.entity-editor .ant-segmented-item:not(.ant-segmented-item-selected) { color: var(--user-ink-muted, var(--muted-foreground)); }
-.entity-editor .ant-segmented-item-label,
-.entity-editor .ant-segmented-item-icon { display: flex; align-items: center; }
-.entity-editor .ant-segmented-item-label { padding-inline: 12px; min-height: 30px; }
+.entity-editor [data-slot="segmented-control"] button[role="radio"]:not([aria-checked="true"]) { color: var(--user-ink-muted, var(--muted-foreground)); }
+.entity-editor [data-slot="segmented-control"] button[role="radio"] { padding-inline: 12px; min-height: 30px; }
 .entity-editor .entity-layout {
     display: grid;
     grid-template-columns: minmax(0, 48%) minmax(0, 1fr);
@@ -431,8 +429,8 @@
     .entity-editor .entity-version { flex-basis: 100%; }
     .entity-editor .ant-modal-footer .entity-version[data-entity-version-lock-bar] { flex-basis: 0; }
     .entity-editor .ant-modal-footer .entity-version .ant-btn { padding-inline: 0; }
-    .entity-editor .ant-segmented-item-label { padding-inline: 8px; }
-    .entity-editor .ant-segmented-item-icon { display: none; }
+    .entity-editor [data-slot="segmented-control"] button[role="radio"] { padding-inline: 8px; }
+    .entity-editor [data-slot="segmented-control"] button[role="radio"] > svg { display: none; }
 }
 @media (max-width: 440px) {
     .entity-editor .entity-tabs { min-height: 388px; }

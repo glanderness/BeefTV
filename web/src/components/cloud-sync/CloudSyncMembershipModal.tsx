@@ -1,4 +1,4 @@
-import { Alert, Button, Spin } from "antd";
+import { Button, Spin } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CloudSyncMembershipPlanForm } from "@/components/cloud-sync/CloudSyncMembershipPlanForm";
@@ -20,6 +20,7 @@ import {
     type MembershipBillingCycle,
     type MembershipPaymentMethodType,
 } from "@/services/api/beeftv-membership";
+import { Callout } from "@/components/ui/product/callout";
 
 // 用途：桌面端云同步会员（Pro / Studio / 增购席位）选方案与直购入口弹窗，独立于算力余额。
 
@@ -445,9 +446,9 @@ export function CloudSyncMembershipModal({
                         <Spin />
                     </div>
                 ) : loadError ? (
-                    <Alert
-                        type="error"
-                        showIcon
+                    <Callout
+                        tone="error"
+
                         title={loadError}
                         action={
                             <Button size="small" onClick={() => void loadMembershipInfo()}>
@@ -471,11 +472,11 @@ export function CloudSyncMembershipModal({
                 ) : (
                     <>
                         {recentPendingOrder ? (
-                            <Alert
-                                type="info"
-                                showIcon
+                            <Callout
+                                tone="info"
+
                                 title={`发现近期未确认订单（¥${recentPendingOrder.amount_cny} · ${recentPendingOrder.trade_no}）`}
-                                description="如果你刚刚已完成扫码支付但提前关闭了窗口，可直接点击查单立即生效。"
+
                                 action={
                                     <Button
                                         size="small"
@@ -487,7 +488,7 @@ export function CloudSyncMembershipModal({
                                         查单确认
                                     </Button>
                                 }
-                            />
+                            >如果你刚刚已完成扫码支付但提前关闭了窗口，可直接点击查单立即生效。</Callout>
                         ) : null}
 
                         <CloudSyncMembershipPlanForm

@@ -395,14 +395,14 @@
 
     .app-user-workspace .library-page .library-toolbar .ant-input-affix-wrapper,
     .app-user-workspace .library-page .library-toolbar .ant-select,
-    .app-user-workspace .library-page .library-toolbar .ant-segmented {
+    .app-user-workspace .library-page .library-toolbar [data-slot="segmented-control"] {
         min-height: 38px;
     }
 
     .app-user-workspace .library-page .library-toolbar .ant-btn:focus-visible,
     .app-user-workspace .library-page .library-toolbar .ant-input-affix-wrapper:focus-within,
     .app-user-workspace .library-page .library-toolbar .ant-select-focused .ant-select-selector,
-    .app-user-workspace .library-page .library-toolbar .ant-segmented:focus-within {
+    .app-user-workspace .library-page .library-toolbar [data-slot="segmented-control"]:focus-within {
         outline: 2px solid color-mix(in srgb, var(--workspace-accent) 28%, transparent);
         outline-offset: 2px;
     }

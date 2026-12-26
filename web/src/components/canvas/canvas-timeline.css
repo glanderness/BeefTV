@@ -163,7 +163,7 @@
     font-size: 13px;
     outline: none;
 }
-.timeline-output-settings button:not(.ant-switch) {
+.timeline-output-settings button:not([data-slot="switch"]) {
     display: grid;
     place-items: center;
     width: 26px;
@@ -171,7 +171,7 @@
     color: var(--user-ink-muted);
     border-radius: 6px;
 }
-.timeline-output-settings button:not(.ant-switch):hover { background: var(--user-surface-hover); color: var(--user-ink); }
+.timeline-output-settings button:not([data-slot="switch"]):hover { background: var(--user-surface-hover); color: var(--user-ink); }
 .timeline-output-settings > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .timeline-output-settings .ant-select { width: min(204px, 100vw - 140px); }
 .timeline-output-settings p { margin: -6px 0 0; text-align: right; color: var(--user-ink-muted); font-size: 12px; }
