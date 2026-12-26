@@ -206,7 +206,7 @@ func exportCanvasTimelineDraftWithPorts(
 	if err != nil {
 		return nil, mapTimelineSourceError(err)
 	}
-	plan, err := editing.Compile(project, sources, editing.Options{})
+	plan, err := editing.Compile(project, sources, editing.Options{PreserveSubtitles: true})
 	if err != nil {
 		return nil, InvalidArg("invalid_timeline", err.Error())
 	}
@@ -251,12 +251,19 @@ func exportCanvasTimelineDraftWithPorts(
 		}
 	}
 
+	sourceMeta := make(map[string]editing.SourceMeta, len(sources))
+	for _, sm := range sources {
+		if sm.ID != "" {
+			sourceMeta[sm.ID] = sm
+		}
+	}
 	res, err := editing.ExportDesktopDraft(editing.DraftExportRequest{
 		App:         appKind,
 		DraftRoot:   safeRoot,
 		Title:       draftTitle,
 		Plan:        *plan,
 		SourceNames: sourceNames,
+		SourceMeta:  sourceMeta,
 		Open: func(sourceID string) (string, io.ReadCloser, error) {
 			resID := sourceID
 			if mapped := strings.TrimSpace(resourceIDs[sourceID]); mapped != "" {

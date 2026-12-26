@@ -51,6 +51,7 @@ export type ResolvedCharacterVoice = {
 export type NodeGenerationContext = {
     prompt: string;
     characterReferenceBindings?: CharacterReferenceBinding[];
+    imageEntityBindingHeader?: boolean;
     boundMediaMentions?: BoundMediaMention[];
     imageReferenceTableReferences?: CanvasImageTableReference[];
     referenceImages: ReferenceImage[];

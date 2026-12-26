@@ -9,6 +9,8 @@ export type CanvasGroupTemplateSlot = {
     slotId: string;
     title: string;
     nodeType: CanvasNodeType;
+    slotKind?: "entity";
+    entityCategory?: "character" | "environment" | "prop";
     roleHint?: string;
     offsetX: number;
     offsetY: number;
@@ -110,13 +112,64 @@ function defaultSlotNodeSize(nodeType: CanvasNodeType): { width: number; height:
     }
 }
 
+function inferTemplateSlotEntityHint(category?: string): string {
+    if (category === "environment") return "替换场景卡";
+    if (category === "prop") return "替换道具卡";
+    return "替换角色卡";
+}
+
+function resolveTemplateSlotSpec(srcNode: CanvasNodeData): {
+    nodeType: CanvasNodeType | null;
+    slotKind?: "entity";
+    entityCategory?: "character" | "environment" | "prop";
+} {
+    if (srcNode.metadata?.workflowKind === "character" && srcNode.metadata?.characterAssetId) {
+        const rawCat = String(srcNode.metadata.entityCategory || "").trim().toLowerCase();
+        const entityCategory: "character" | "environment" | "prop" =
+            rawCat === "environment" ? "environment" : rawCat === "prop" ? "prop" : "character";
+        return { nodeType: CanvasNodeType.Text, slotKind: "entity", entityCategory };
+    }
+    return { nodeType: resolveTemplateSlotNodeType(srcNode) };
+}
+
+function remapTemplateNodeReferences(node: CanvasNodeData, idMap: Map<string, string>) {
+    if (!node.metadata || idMap.size === 0) return;
+    const meta = node.metadata as Record<string, unknown>;
+    const rewriteMentions = (text: string): string =>
+        text.replace(/@\[(node):([^\]]+)\]|@\[(node-[^:\]]+)\]/g, (full, _kind, idA, idB) => {
+            const oldId = String(idA || idB || "").trim();
+            const newId = idMap.get(oldId);
+            return newId ? `@[node:${newId}]` : full;
+        });
+    if (typeof meta.prompt === "string" && meta.prompt.includes("@[")) {
+        meta.prompt = rewriteMentions(meta.prompt);
+    }
+    if (typeof meta.composerContent === "string" && meta.composerContent.includes("@[")) {
+        meta.composerContent = rewriteMentions(meta.composerContent);
+    }
+    for (const field of ["videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId", "generatedFromNodeId"]) {
+        const oldVal = meta[field];
+        if (typeof oldVal === "string" && oldVal.trim()) {
+            const mapped = idMap.get(oldVal.trim());
+            if (mapped) meta[field] = mapped;
+        }
+    }
+    if (Array.isArray(meta.videoReferenceOrder)) {
+        const nextOrder = meta.videoReferenceOrder
+            .map((id) => (typeof id === "string" ? idMap.get(id.trim()) : undefined))
+            .filter((id): id is string => Boolean(id));
+        if (nextOrder.length > 0) meta.videoReferenceOrder = nextOrder;
+        else delete meta.videoReferenceOrder;
+    }
+}
+
 function collectExternalInputSlots(
     allNodes: CanvasNodeData[],
     allConnections: CanvasConnection[],
     childIds: Set<string>,
     groupX: number,
     groupY: number,
-): { inputSlots: CanvasGroupTemplateSlot[]; boundaryConnections: CanvasConnection[] } {
+): { inputSlots: CanvasGroupTemplateSlot[]; boundaryConnections: CanvasConnection[]; slotIdByOld: Map<string, string> } {
     const nodeById = new Map(allNodes.map((node) => [node.id, node]));
     const slotIdByOld = new Map<string, string>();
     const inputSlots: CanvasGroupTemplateSlot[] = [];
@@ -127,15 +180,15 @@ function collectExternalInputSlots(
         if (!childIds.has(conn.toNodeId) || childIds.has(conn.fromNodeId)) continue;
         const srcNode = nodeById.get(conn.fromNodeId);
         if (!srcNode) continue;
-        const slotNodeType = resolveTemplateSlotNodeType(srcNode);
-        if (!slotNodeType) continue;
+        const spec = resolveTemplateSlotSpec(srcNode);
+        if (!spec.nodeType) continue;
 
         let slotId = slotIdByOld.get(conn.fromNodeId);
         if (!slotId) {
             slotId = `slot_${inputSlots.length + 1}`;
             slotIdByOld.set(conn.fromNodeId, slotId);
             const title = (srcNode.title || "").trim() || `参考素材 ${inputSlots.length + 1}`;
-            const defaults = defaultSlotNodeSize(slotNodeType);
+            const defaults = defaultSlotNodeSize(spec.nodeType);
             const width = Math.round(srcNode.width > 0 ? srcNode.width : defaults.width);
             const height = Math.round(srcNode.height > 0 ? srcNode.height : defaults.height);
             const offsetX = Math.round(-(width + 96));
@@ -150,8 +203,11 @@ function collectExternalInputSlots(
             inputSlots.push({
                 slotId,
                 title,
-                nodeType: slotNodeType,
-                roleHint: inferTemplateSlotRoleHint(slotNodeType, title),
+                nodeType: spec.nodeType,
+                ...(spec.slotKind ? { slotKind: spec.slotKind, entityCategory: spec.entityCategory } : {}),
+                roleHint: spec.slotKind === "entity"
+                    ? inferTemplateSlotEntityHint(spec.entityCategory)
+                    : inferTemplateSlotRoleHint(spec.nodeType, title),
                 offsetX,
                 offsetY,
                 width,
@@ -163,7 +219,7 @@ function collectExternalInputSlots(
             fromNodeId: slotId,
         });
     }
-    return { inputSlots, boundaryConnections };
+    return { inputSlots, boundaryConnections, slotIdByOld };
 }
 
 function stripGeneratedOutputs(node: CanvasNodeData): CanvasNodeData {
@@ -200,6 +256,12 @@ function stripGeneratedOutputs(node: CanvasNodeData): CanvasNodeData {
     delete nextMeta.previewContent;
     delete nextMeta.previewStorageKey;
     delete nextMeta.resultOrigin;
+    delete nextMeta.generationSubmissionState;
+    delete nextMeta.generationErrorCode;
+    delete nextMeta.boundEntityVersions;
+    delete nextMeta.videoDraftTaskId;
+    delete nextMeta.providerAsset;
+    delete nextMeta.externalAssetReferences;
     return { ...node, metadata: nextMeta as CanvasNodeData["metadata"] };
 }
 
@@ -258,13 +320,18 @@ export function extractGroupTemplateSnapshot(
     const internalConnections = allConnections
         .filter((conn) => childIds.has(conn.fromNodeId) && childIds.has(conn.toNodeId))
         .map(cloneConnection);
-    const { inputSlots, boundaryConnections } = collectExternalInputSlots(
+    const { inputSlots, boundaryConnections, slotIdByOld } = collectExternalInputSlots(
         allNodes,
         allConnections,
         childIds,
         originX,
         originY,
     );
+    if (slotIdByOld.size > 0) {
+        for (const child of normalizedChildren) {
+            remapTemplateNodeReferences(child, slotIdByOld);
+        }
+    }
     const connections = [...internalConnections, ...boundaryConnections];
 
     const runnableCount = collectRunnableRegionPlan(
@@ -337,7 +404,9 @@ export function instantiateGroupTemplate(
     const slotNodeIds: string[] = [];
     for (const slot of template.inputSlots || []) {
         if (!slot.slotId) continue;
-        const nodeType = resolveTemplateSlotNodeTypeName(slot.nodeType) ?? CanvasNodeType.Image;
+        const nodeType = slot.slotKind === "entity"
+            ? CanvasNodeType.Text
+            : (resolveTemplateSlotNodeTypeName(slot.nodeType) ?? CanvasNodeType.Image);
         const newSlotId = makeFreshId("node");
         idMap.set(slot.slotId, newSlotId);
         slotNodeIds.push(newSlotId);
@@ -357,7 +426,16 @@ export function instantiateGroupTemplate(
             metadata: {
                 status: "idle",
                 templateSlot: true,
-                templateSlotHint: slot.roleHint || inferTemplateSlotRoleHint(nodeType, trimmedTitle),
+                ...(slot.slotKind === "entity"
+                    ? {
+                          workflowKind: "character",
+                          entityCategory: slot.entityCategory || "character",
+                          templateSlotKind: "entity",
+                          templateSlotHint: slot.roleHint || inferTemplateSlotEntityHint(slot.entityCategory),
+                      }
+                    : {
+                          templateSlotHint: slot.roleHint || inferTemplateSlotRoleHint(nodeType, trimmedTitle),
+                      }),
             },
         });
     }
@@ -370,6 +448,7 @@ export function instantiateGroupTemplate(
             x: Math.round(originX + child.position.x),
             y: Math.round(originY + child.position.y),
         };
+        remapTemplateNodeReferences(copy, idMap);
         return copy;
     });
 
@@ -474,16 +553,29 @@ export function parseGroupTemplateFile(rawText: string): CanvasGroupTemplate {
         if (!rawSlot || typeof rawSlot !== "object") continue;
         const s = rawSlot as Record<string, unknown>;
         if (typeof s.slotId !== "string" || !s.slotId.trim()) continue;
-        const nodeType = typeof s.nodeType === "string"
-            ? (resolveTemplateSlotNodeTypeName(s.nodeType) ?? CanvasNodeType.Image)
-            : CanvasNodeType.Image;
+        const slotKind = s.slotKind === "entity" ? "entity" : undefined;
+        const rawCat = typeof s.entityCategory === "string" ? s.entityCategory.trim().toLowerCase() : "";
+        const entityCategory: "character" | "environment" | "prop" | undefined =
+            slotKind === "entity"
+                ? (rawCat === "environment" ? "environment" : rawCat === "prop" ? "prop" : "character")
+                : undefined;
+        const nodeType = slotKind === "entity"
+            ? CanvasNodeType.Text
+            : typeof s.nodeType === "string"
+              ? (resolveTemplateSlotNodeTypeName(s.nodeType) ?? CanvasNodeType.Image)
+              : CanvasNodeType.Image;
         const defaults = defaultSlotNodeSize(nodeType);
         const title = typeof s.title === "string" && s.title.trim() ? s.title.trim() : `参考素材 ${validatedSlots.length + 1}`;
         validatedSlots.push({
             slotId: s.slotId.trim(),
             title,
             nodeType,
-            roleHint: typeof s.roleHint === "string" && s.roleHint.trim() ? s.roleHint.trim() : inferTemplateSlotRoleHint(nodeType, title),
+            ...(slotKind ? { slotKind, entityCategory } : {}),
+            roleHint: typeof s.roleHint === "string" && s.roleHint.trim()
+                ? s.roleHint.trim()
+                : slotKind === "entity"
+                  ? inferTemplateSlotEntityHint(entityCategory)
+                  : inferTemplateSlotRoleHint(nodeType, title),
             offsetX: typeof s.offsetX === "number" && Number.isFinite(s.offsetX) ? s.offsetX : -(defaults.width + 96),
             offsetY: typeof s.offsetY === "number" && Number.isFinite(s.offsetY) ? s.offsetY : validatedSlots.length * 280,
             width: typeof s.width === "number" && Number.isFinite(s.width) && s.width > 0 ? s.width : defaults.width,

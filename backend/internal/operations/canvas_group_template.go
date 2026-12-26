@@ -566,8 +566,13 @@ func extractTemplateFromCanvasDoc(doc map[string]any, regionID, titleOverride, d
 		}
 		normConns = append(normConns, cloneMapJSON(m))
 	}
-	inputSlots, boundaryConns := collectExternalInputSlots(nodes, allConns, childIDSet, gx, gy)
+	inputSlots, boundaryConns, slotIDByOld := collectExternalInputSlots(nodes, allConns, childIDSet, gx, gy)
 	normConns = append(normConns, boundaryConns...)
+	if len(slotIDByOld) > 0 {
+		for _, child := range normChildren {
+			remapTemplateNodeReferences(child, slotIDByOld)
+		}
+	}
 
 	title := strings.TrimSpace(titleOverride)
 	if title == "" {
@@ -626,6 +631,12 @@ func stripGeneratedNodeOutputs(node map[string]any) {
 	delete(meta, "videoPreviewUrl")
 	delete(meta, "videoPreviewStorageKey")
 	delete(meta, "resultOrigin")
+	delete(meta, "generationSubmissionState")
+	delete(meta, "generationErrorCode")
+	delete(meta, "boundEntityVersions")
+	delete(meta, "videoDraftTaskId")
+	delete(meta, "providerAsset")
+	delete(meta, "externalAssetReferences")
 }
 
 func isTemplateNodeRunnable(node map[string]any) bool {
@@ -736,6 +747,7 @@ func instantiateTemplateWithSlotsForCanvas(tpl CanvasGroupTemplate, originX, ori
 		c["parentId"] = newGroupID
 		cx, cy := nodePos(child)
 		c["position"] = map[string]any{"x": math.Round(originX + cx), "y": math.Round(originY + cy)}
+		remapTemplateNodeReferences(c, idMap)
 		children = append(children, c)
 	}
 

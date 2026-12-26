@@ -182,12 +182,9 @@ export function buildEntityAssetFromBibleLocation(
     const definition: Record<string, unknown> = { ...(existing?.data.definition || {}) };
     if (loc.description?.trim()) {
         definition.description = loc.description.trim();
-        delete definition.architecture;
-        delete definition.consistencyPrompt;
     }
     if (loc.lighting?.trim()) {
         definition.lighting = loc.lighting.trim();
-        delete definition.atmosphere;
     }
     return assembleSyncedEntityAsset({
         category: "environment",
@@ -209,10 +206,6 @@ export function buildEntityAssetFromBibleProp(
     const definition: Record<string, unknown> = { ...(existing?.data.definition || {}) };
     if (prop.description?.trim()) {
         definition.description = prop.description.trim();
-        delete definition.material;
-        delete definition.sizeScale;
-        delete definition.usage;
-        delete definition.consistencyPrompt;
     }
     return assembleSyncedEntityAsset({
         category: "prop",

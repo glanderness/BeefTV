@@ -6,16 +6,29 @@ import (
 	"strings"
 )
 
-// CanvasGroupTemplateSlot 描述分组模板中来自组外上游的待替换输入槽位（如主角图、场景/巨物图、参考视频）。
+// CanvasGroupTemplateSlot 描述分组模板中来自组外上游的待替换输入槽位（如主角卡、场景/巨物图、参考视频）。
 type CanvasGroupTemplateSlot struct {
-	SlotID   string  `json:"slotId"`
-	Title    string  `json:"title"`
-	NodeType string  `json:"nodeType"`
-	RoleHint string  `json:"roleHint,omitempty"`
-	OffsetX  float64 `json:"offsetX"`
-	OffsetY  float64 `json:"offsetY"`
-	Width    float64 `json:"width"`
-	Height   float64 `json:"height"`
+	SlotID         string  `json:"slotId"`
+	Title          string  `json:"title"`
+	NodeType       string  `json:"nodeType"`
+	SlotKind       string  `json:"slotKind,omitempty"`
+	EntityCategory string  `json:"entityCategory,omitempty"`
+	RoleHint       string  `json:"roleHint,omitempty"`
+	OffsetX        float64 `json:"offsetX"`
+	OffsetY        float64 `json:"offsetY"`
+	Width          float64 `json:"width"`
+	Height         float64 `json:"height"`
+}
+
+func inferTemplateSlotEntityHint(category string) string {
+	switch normalizeEntityCategory(category) {
+	case "environment":
+		return "替换场景卡"
+	case "prop":
+		return "替换道具卡"
+	default:
+		return "替换角色卡"
+	}
 }
 
 func inferTemplateSlotRoleHint(nodeType, title string) string {
@@ -88,6 +101,13 @@ func resolveTemplateSlotNodeType(srcNode map[string]any) string {
 	return resolveTemplateSlotNodeTypeName(nodeType)
 }
 
+func resolveTemplateSlotSpec(srcNode map[string]any) (nodeType, slotKind, entityCategory string) {
+	if meta, ok := srcNode["metadata"].(map[string]any); ok && isEntityCardNode(meta) {
+		return "text", "entity", normalizeEntityCategory(dependencyString(meta, "entityCategory"))
+	}
+	return resolveTemplateSlotNodeType(srcNode), "", ""
+}
+
 func sanitizeTemplateInputSlots(slots []CanvasGroupTemplateSlot) []CanvasGroupTemplateSlot {
 	if len(slots) == 0 {
 		return nil
@@ -101,6 +121,14 @@ func sanitizeTemplateInputSlots(slots []CanvasGroupTemplateSlot) []CanvasGroupTe
 		nodeType := resolveTemplateSlotNodeTypeName(slot.NodeType)
 		if nodeType == "" {
 			nodeType = "image"
+		}
+		slotKind := strings.TrimSpace(slot.SlotKind)
+		entityCategory := ""
+		if slotKind == "entity" {
+			nodeType = "text"
+			entityCategory = normalizeEntityCategory(slot.EntityCategory)
+		} else {
+			slotKind = ""
 		}
 		defW, defH := defaultSlotNodeSize(nodeType)
 		title := strings.TrimSpace(slot.Title)
@@ -124,17 +152,23 @@ func sanitizeTemplateInputSlots(slots []CanvasGroupTemplateSlot) []CanvasGroupTe
 		}
 		roleHint := strings.TrimSpace(slot.RoleHint)
 		if roleHint == "" {
-			roleHint = inferTemplateSlotRoleHint(nodeType, title)
+			if slotKind == "entity" {
+				roleHint = inferTemplateSlotEntityHint(entityCategory)
+			} else {
+				roleHint = inferTemplateSlotRoleHint(nodeType, title)
+			}
 		}
 		out = append(out, CanvasGroupTemplateSlot{
-			SlotID:   slotID,
-			Title:    title,
-			NodeType: nodeType,
-			RoleHint: roleHint,
-			OffsetX:  offsetX,
-			OffsetY:  offsetY,
-			Width:    w,
-			Height:   h,
+			SlotID:         slotID,
+			Title:          title,
+			NodeType:       nodeType,
+			SlotKind:       slotKind,
+			EntityCategory: entityCategory,
+			RoleHint:       roleHint,
+			OffsetX:        offsetX,
+			OffsetY:        offsetY,
+			Width:          w,
+			Height:         h,
 		})
 	}
 	return out
@@ -146,7 +180,7 @@ func collectExternalInputSlots(
 	allConnections []any,
 	childIDSet map[string]struct{},
 	groupX, groupY float64,
-) ([]CanvasGroupTemplateSlot, []map[string]any) {
+) ([]CanvasGroupTemplateSlot, []map[string]any, map[string]string) {
 	nodeByID := make(map[string]map[string]any, len(allNodes))
 	for _, item := range allNodes {
 		m, ok := item.(map[string]any)
@@ -180,7 +214,7 @@ func collectExternalInputSlots(
 		if srcNode == nil {
 			continue
 		}
-		nodeType := resolveTemplateSlotNodeType(srcNode)
+		nodeType, slotKind, entityCategory := resolveTemplateSlotSpec(srcNode)
 		if nodeType == "" {
 			continue
 		}
@@ -212,22 +246,28 @@ func collectExternalInputSlots(
 				}
 			}
 			nextY = offsetY + h + 40
+			roleHint := inferTemplateSlotRoleHint(nodeType, title)
+			if slotKind == "entity" {
+				roleHint = inferTemplateSlotEntityHint(entityCategory)
+			}
 			slots = append(slots, CanvasGroupTemplateSlot{
-				SlotID:   slotID,
-				Title:    title,
-				NodeType: nodeType,
-				RoleHint: inferTemplateSlotRoleHint(nodeType, title),
-				OffsetX:  offsetX,
-				OffsetY:  offsetY,
-				Width:    w,
-				Height:   h,
+				SlotID:         slotID,
+				Title:          title,
+				NodeType:       nodeType,
+				SlotKind:       slotKind,
+				EntityCategory: entityCategory,
+				RoleHint:       roleHint,
+				OffsetX:        offsetX,
+				OffsetY:        offsetY,
+				Width:          w,
+				Height:         h,
 			})
 		}
 		c := cloneMapJSON(m)
 		c["fromNodeId"] = slotID
 		boundaryConns = append(boundaryConns, c)
 	}
-	return slots, boundaryConns
+	return slots, boundaryConns, slotIDByOld
 }
 
 // buildTemplateSlotNodes 在分组左侧创建干净的待替换占位节点，不放进分组框内以免被当成待生成节点误扣费。
@@ -260,6 +300,15 @@ func buildTemplateSlotNodes(slots []CanvasGroupTemplateSlot, originX, originY fl
 			"status":           "idle",
 			"templateSlot":     true,
 			"templateSlotHint": slot.RoleHint,
+		}
+		if slot.SlotKind == "entity" {
+			nodeType = "text"
+			meta["workflowKind"] = "character"
+			meta["entityCategory"] = normalizeEntityCategory(slot.EntityCategory)
+			meta["templateSlotKind"] = "entity"
+			if meta["templateSlotHint"] == "" {
+				meta["templateSlotHint"] = inferTemplateSlotEntityHint(slot.EntityCategory)
+			}
 		}
 		nodes = append(nodes, map[string]any{
 			"id":       newID,

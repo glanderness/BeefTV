@@ -241,6 +241,8 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			plan.Subtitles[i].Text = wrapSubtitleText(plan.Subtitles[i].Text, opts.Width, opts.Height, resolvedStyle)
 		}
 		plan.SubtitleSRT = buildSubtitleSRT(plan.Subtitles)
+	} else if opts.PreserveSubtitles {
+		plan.SubtitleSRT = buildSubtitleSRT(plan.Subtitles)
 	} else {
 		plan.Subtitles = nil
 		plan.SubtitleSRT = ""

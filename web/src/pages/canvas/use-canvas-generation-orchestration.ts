@@ -693,6 +693,10 @@ export function useCanvasGenerationOrchestration({
                 message.info(emptyHint);
                 return;
             }
+            if (plan.blockedSlotTitles?.length) {
+                message.warning(`存在未替换的模板槽位：${plan.blockedSlotTitles.join("、")}，请先填入对应素材或主体卡再运行`);
+                return;
+            }
             if (plan.totalCount > 1) {
                 const controller = new AbortController();
                 const ok = await confirmCanvasGeneration(

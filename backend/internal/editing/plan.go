@@ -117,6 +117,8 @@ type SourceMeta struct {
 	HasAudio   *bool  `json:"hasAudio,omitempty"`
 	HasVideo   *bool  `json:"hasVideo,omitempty"`
 	DurationMs int64  `json:"durationMs,omitempty"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
 }
 
 type Options struct {
@@ -125,6 +127,7 @@ type Options struct {
 	FPS               int                   `json:"fps"`
 	SampleRate        int                   `json:"sampleRate"`
 	BurnSubtitles     *bool                 `json:"burnSubtitles"`
+	PreserveSubtitles bool                  `json:"-"`
 	SubtitleStyle     *SubtitleStyleOptions `json:"subtitleStyle,omitempty"`
 	NormalizeLoudness *bool                 `json:"normalizeLoudness,omitempty"`
 }

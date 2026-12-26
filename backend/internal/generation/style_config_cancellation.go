@@ -71,7 +71,52 @@ func ApplyGenerationStyleProfile(repo *repository.Repository, userID string, tas
 	plan, _ := DecodeStyleExecutionPlan(input.Metadata["styleExecutionPlan"])
 	stylePrompt, _, _ := ResolveGenerationStyleExecution(profile, input.Config.Model, firstNonEmpty(input.Config.InterfaceType, input.Config.APIFormat))
 	input.Prompt = ReconcileGenerationStylePrompt(input.Prompt, plan.Prompt, stylePrompt)
+	appendCreativeBibleRuleDirectives(repo, userID, taskProjectID, input)
 	return nil
+}
+
+func compileCreativeBibleRuleDirectives(bible creativebible.Bible) []string {
+	parts := make([]string, 0, 3)
+	if c := strings.TrimSpace(bible.CameraRules); c != "" {
+		parts = append(parts, "镜头与构图规范："+c)
+	}
+	if t := strings.TrimSpace(bible.Taboos); t != "" {
+		parts = append(parts, "画面红线与禁用项："+t)
+	}
+	if bible.ProductionPolicy != nil {
+		if s := strings.TrimSpace(bible.ProductionPolicy.StagingRules); s != "" {
+			parts = append(parts, "调度规范："+s)
+		}
+	}
+	return parts
+}
+
+func appendCreativeBibleRuleDirectives(repo *repository.Repository, userID, taskProjectID string, input *Input) {
+	if repo == nil || repo.DB() == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(taskProjectID) == "" {
+		return
+	}
+	if strings.TrimSpace(input.Prompt) == "" {
+		return
+	}
+	bible, err := creativebible.GetForCanvas(repo.DB(), userID, taskProjectID)
+	if err != nil || bible.IsEmpty() {
+		return
+	}
+	parts := compileCreativeBibleRuleDirectives(bible)
+	if len(parts) == 0 {
+		return
+	}
+	missing := make([]string, 0, len(parts))
+	content := strings.TrimSpace(input.Prompt)
+	for _, p := range parts {
+		if !strings.Contains(content, p) {
+			missing = append(missing, p)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	input.Prompt = content + "\n\n【导演与红线规范】\n" + strings.Join(missing, "；")
 }
 
 func applyCreativeBibleVisualStyleFallback(repo *repository.Repository, userID string, taskProjectID string, input *Input) error {
@@ -89,6 +134,7 @@ func applyCreativeBibleVisualStyleFallback(repo *repository.Repository, userID s
 				stylePrompt, _, _ := ResolveGenerationStyleExecution(profile, input.Config.Model, firstNonEmpty(input.Config.InterfaceType, input.Config.APIFormat))
 				if stylePrompt != "" {
 					input.Prompt = ReconcileGenerationStylePrompt(input.Prompt, "", stylePrompt)
+					appendCreativeBibleRuleDirectives(repo, userID, taskProjectID, input)
 					return nil
 				}
 			}
@@ -98,13 +144,14 @@ func applyCreativeBibleVisualStyleFallback(repo *repository.Repository, userID s
 	if err != nil || bible.IsEmpty() {
 		return nil
 	}
-	parts := make([]string, 0, 2)
+	parts := make([]string, 0, 5)
 	if v := strings.TrimSpace(bible.VisualStyle); v != "" {
 		parts = append(parts, "画风与质感："+v)
 	}
 	if c := strings.TrimSpace(bible.ColorPalette); c != "" {
 		parts = append(parts, "色彩规范："+c)
 	}
+	parts = append(parts, compileCreativeBibleRuleDirectives(bible)...)
 	if len(parts) == 0 {
 		return nil
 	}

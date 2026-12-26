@@ -215,7 +215,13 @@ func Resolve(userID string, doc map[string]any, project *editing.Project, ports 
 		}
 		for _, id := range []string{clip.NodeID, resourceID, "resource:" + resourceID} {
 			if id != "" && !seen[id] {
-				sources = append(sources, editing.SourceMeta{ID: id, Kind: kind, DurationMs: resource.DurationMs})
+				sources = append(sources, editing.SourceMeta{
+					ID:         id,
+					Kind:       kind,
+					DurationMs: resource.DurationMs,
+					Width:      resource.Width,
+					Height:     resource.Height,
+				})
 				seen[id] = true
 			}
 		}
