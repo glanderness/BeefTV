@@ -15,8 +15,8 @@
 }
 .app-workspace-window-bar { display: none; }
 .app-user-workspace .app-workspace-shell {
-    --workspace-sidebar-duration: 250ms;
-    --workspace-sidebar-motion: var(--workspace-sidebar-duration) cubic-bezier(.22, .72, .26, 1);
+    --workspace-sidebar-duration: 240ms;
+    --workspace-sidebar-motion: var(--workspace-sidebar-duration) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
     --workspace-sidebar-fade-in: 170ms;
     --workspace-sidebar-fade-out: 100ms;
 }
@@ -38,6 +38,7 @@
 @media (min-width: 1024px) {
     .app-user-workspace .app-workspace-sidebar {
         min-width: 0;
+        contain: layout style;
         transition: flex-basis var(--workspace-sidebar-motion), visibility 0s;
     }
     .app-user-workspace .app-workspace-sidebar > .app-workspace-sidebar-nav {

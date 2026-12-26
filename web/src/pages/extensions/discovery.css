@@ -285,6 +285,10 @@
     border-radius: 12px;
     background: transparent;
     scroll-snap-align: start;
+    transition: transform 180ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.sk-rail > .sk-feature:hover {
+    transform: translate3d(0, -1px, 0);
 }
 .sk-feature .sk-media {
     grid-column: 1 / -1;
@@ -292,6 +296,13 @@
     height: auto;
     aspect-ratio: 16 / 9;
     border-radius: 12px;
+    overflow: hidden;
+}
+.sk-feature .sk-media > img {
+    transition: transform 260ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.sk-feature:hover .sk-media > img {
+    transform: scale(1.025);
 }
 .sk-feature .sk-copy {
     padding: 0 0 0 4px;

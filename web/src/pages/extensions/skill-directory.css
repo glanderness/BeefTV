@@ -20,6 +20,15 @@
     height: auto;
     padding: 9px;
     border-radius: 12px;
+    transition: transform 180ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)), border-color 180ms ease, background-color 180ms ease;
+}
+
+.sk-card.sk-compact:hover {
+    transform: translate3d(0, -1px, 0);
+}
+
+.sk-card.sk-compact:active {
+    transform: scale(0.99);
 }
 
 .sk-card.sk-compact .sk-media {
