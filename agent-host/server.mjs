@@ -28,6 +28,7 @@ import { createTurnRouteHandlers } from './turn-routes.mjs';
 import { createSessionRouteHandler } from './session-routes.mjs';
 import { openHostTelemetry } from './durable-telemetry.mjs';
 import { createPgStoragePool, ensurePgSchema } from './durable-pg-storage.mjs';
+import { createTurnConcurrencyQueue, ensureTurnQueueSchema } from './turn-concurrency-queue.mjs';
 import { isHostedMode } from './hosted-egress-guard.mjs';
 import {
   attachEntryEphemeralContext,
@@ -101,6 +102,23 @@ const RAW_PARKED_HEARTBEAT_MS = Number(process.env.BEEFTV_AGENT_PARKED_HEARTBEAT
 const PARKED_HEARTBEAT_MS = Number.isFinite(RAW_PARKED_HEARTBEAT_MS) && RAW_PARKED_HEARTBEAT_MS > 0
   ? Math.trunc(RAW_PARKED_HEARTBEAT_MS)
   : 15_000;
+const envQueueInt = (name, fallback) => {
+  const raw = process.env[name];
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? Math.trunc(num) : fallback;
+};
+// MAX_ACTIVE_GLOBAL / MAX_ACTIVE_PER_TENANT gate admission into active compute slots;
+// parked turns wake without re-queuing and are strictly bounded by MAX_LIVE_GLOBAL / MAX_LIVE_PER_TENANT.
+const MAX_ACTIVE_GLOBAL = envQueueInt('BEEFTV_AGENT_MAX_ACTIVE_GLOBAL', MULTI_TENANT ? 20 : 0);
+const MAX_ACTIVE_PER_TENANT = envQueueInt('BEEFTV_AGENT_MAX_ACTIVE_PER_TENANT', MULTI_TENANT ? 3 : 0);
+const MAX_QUEUED_GLOBAL = envQueueInt('BEEFTV_AGENT_MAX_QUEUED_GLOBAL', MULTI_TENANT ? 60 : 0);
+const MAX_QUEUED_PER_TENANT = envQueueInt('BEEFTV_AGENT_MAX_QUEUED_PER_TENANT', MULTI_TENANT ? 3 : 0);
+const MAX_LIVE_GLOBAL = envQueueInt('BEEFTV_AGENT_MAX_LIVE_GLOBAL', MULTI_TENANT ? 80 : 0);
+const MAX_LIVE_PER_TENANT = envQueueInt('BEEFTV_AGENT_MAX_LIVE_PER_TENANT', MULTI_TENANT && MAX_ACTIVE_PER_TENANT > 0 ? MAX_ACTIVE_PER_TENANT * 2 : 0);
+const QUEUE_MAX_WAIT_MS = envQueueInt('BEEFTV_AGENT_QUEUE_MAX_WAIT_MS', 180_000);
+const QUEUE_ESTIMATED_TURN_SEC = envQueueInt('BEEFTV_AGENT_QUEUE_ESTIMATED_TURN_SEC', 15);
+const QUEUE_ENABLED = MULTI_TENANT || MAX_ACTIVE_GLOBAL > 0 || MAX_ACTIVE_PER_TENANT > 0 || MAX_LIVE_GLOBAL > 0 || MAX_LIVE_PER_TENANT > 0;
 const PROVIDER_ID = 'beeftv';
 
 for (const [name, value] of Object.entries({ BEEFTV_AGENT_HOST_TOKEN: HOST_TOKEN,
@@ -116,7 +134,27 @@ fs.mkdirSync(AGENT_DIR, { recursive: true });
 fs.mkdirSync(WORKSPACE_ROOT, { recursive: true });
 
 const pgPool = STORAGE_MODE === 'postgres' ? createPgStoragePool(DATABASE_URL, { max: PG_POOL_MAX }) : null;
-if (pgPool) await ensurePgSchema(pgPool);
+if (pgPool) {
+  await ensurePgSchema(pgPool);
+  if (QUEUE_ENABLED) await ensureTurnQueueSchema(pgPool);
+}
+const turnQueue = createTurnConcurrencyQueue({
+  pgPool,
+  hostInstanceId: RUN_ID,
+  enabled: QUEUE_ENABLED,
+  maxActiveGlobal: MAX_ACTIVE_GLOBAL,
+  maxActivePerTenant: MAX_ACTIVE_PER_TENANT,
+  maxQueuedGlobal: MAX_QUEUED_GLOBAL,
+  maxQueuedPerTenant: MAX_QUEUED_PER_TENANT,
+  maxLiveGlobal: MAX_LIVE_GLOBAL,
+  maxLivePerTenant: MAX_LIVE_PER_TENANT,
+  maxWaitMs: QUEUE_MAX_WAIT_MS,
+  estimatedTurnSec: QUEUE_ESTIMATED_TURN_SEC,
+  onReapedQueued: (rows) => {
+    const ids = rows.map((r) => `${r.hostInstanceId}:${r.turnId}`).join(', ');
+    console.warn(`agent-host: reaped expired queued turn(s): ${ids}`);
+  },
+});
 
 let providerReason = '';
 let MODEL = null;
@@ -544,6 +582,8 @@ function liveEntry(canvasId) {
   return durable.liveEntry(canvasId);
 }
 async function isLiveEntryBusy(canvasId) {
+  const tenantKey = getRequestContext()?.tenantKey || '';
+  if (turnQueue.findQueuedForCanvas(canvasId, '', tenantKey)) return true;
   return (await durable.busyState(canvasId)).busy;
 }
 // A conversation of this canvas: a durable session created for it, or one of its legacy sessions.
@@ -556,6 +596,10 @@ async function ownsSession(canvasId, sessionId) {
 function emitDurable(entry, event) {
   // History reads restore this progress. It lives in memory only; the official task persists itself.
   updateParkedToolsState(entry, event);
+  if (entry.queueSlotKey && ['snapshot', 'tool_parked', 'tool_unparked', 'tool_execution_end'].includes(event?.type)) {
+    if (Array.isArray(entry.parkedTools) && entry.parkedTools.length > 0) void turnQueue.markParked(entry.queueSlotKey);
+    else void turnQueue.markUnparked(entry.queueSlotKey);
+  }
   const events = durableStreamEvents(event, entry.lifecycle);
   entry.lifecycle = durableLifecycleState(entry.lifecycle, event);
   if (event.type === 'plan') entry.livePlan = event.plan;
@@ -590,6 +634,9 @@ function followDurable(entry, submission) {
         entry.pendingApprovals=[];
         entry.liveToolPreviews=[];
         if (entry.turnProjectionTurnId === observedTurnId) entry.turnProjectionTurnId = null;
+        const slotKey = entry.queueSlotKey;
+        entry.queueSlotKey = null;
+        if (slotKey) void turnQueue.release(slotKey);
       });
     // Observers may disconnect; the official task and its completion persist.
     entry.running.catch(error=>console.error(`agent-host: durable wait ${error.reason || error.message}`));
@@ -628,6 +675,7 @@ const turnRoutes = createTurnRouteHandlers({
   durable,
   legacy: effectiveLegacy,
   ops,
+  turnQueue,
   currentId,
   liveEntry,
   followDurable,
@@ -646,6 +694,7 @@ const handleSessionRoute = createSessionRouteHandler({
   durable,
   legacy: effectiveLegacy,
   ops,
+  turnQueue,
   getExtensionHost,
   ensureDescriptorsLoaded,
   syncExtensionsIfChanged,
@@ -748,6 +797,7 @@ const server = http.createServer(async (req, res) => {
           perTurnToolSteps: MAX_TOOL_STEPS_PER_TURN,
           lifetimeBudget: lifetimeBudget.limit,
         },
+        concurrency: turnQueue.stats(),
       });
       return;
     }
@@ -777,6 +827,8 @@ let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  turnQueue.beginDrain();
+  await turnQueue.dispose().catch(() => {});
   try {
     const released = await durable.disposeAll();
     console.error(`agent-host: 关闭，释放 ${released} 个会话`);

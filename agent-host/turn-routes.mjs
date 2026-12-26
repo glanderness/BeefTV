@@ -29,6 +29,7 @@ export function createTurnRouteHandlers({
   durable,
   legacy,
   ops,
+  turnQueue = null,
   currentId,
   liveEntry,
   followDurable,
@@ -42,6 +43,134 @@ export function createTurnRouteHandlers({
   parkedHeartbeatMs,
   personalizationDataDir = '',
 }) {
+  function sendQueuedTurnEnd(record, { cancelled = false, error = null, errorReason = null } = {}) {
+    const payload = {
+      type: 'turn_end',
+      turnId: record.turnId,
+      requestId: record.requestId,
+      sessionId: record.sessionId,
+      reply: '',
+      toolCalls: [],
+      change: null,
+      proposals: [],
+      scriptProposals: [],
+      error,
+      errorReason,
+      cancelled,
+    };
+    for (const listener of record.listeners) {
+      try { listener(payload); } catch { /* ignore broken listener */ }
+    }
+    record.listeners.clear();
+  }
+
+  async function completeTurnBestEffort(turnId, capturedCtx) {
+    await runWithMergedContext(capturedCtx, () =>
+      ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {}),
+    ).catch(() => {});
+  }
+
+  function transferQueuedListenersToEntry(record, entry) {
+    if (!entry.listeners) entry.listeners = new Set();
+    record.promotedEntry = entry;
+    for (const listener of record.listeners) {
+      entry.listeners.add(listener);
+    }
+    for (const onPromote of record.onPromoteListeners) {
+      try { onPromote(entry); } catch { /* ignore */ }
+    }
+    record.onPromoteListeners.clear();
+    record.listeners.clear();
+    record.markSubmitted?.();
+  }
+
+  async function sendTerminalTurnEnd(res, entry, turnId, resolved) {
+    const finalRecord = resolved
+      || (await durable.historyOf(entry, { includeContext: false }).catch(() => null))?.turns?.find((turn) => turn.turnId === turnId)
+      || null;
+    if (!res.destroyed && !res.writableEnded) {
+      if (finalRecord) {
+        sendLine(res, { ...publicDurableTurn(finalRecord), type: 'turn_end', persistence: entry.persistence, sessionId: entry.sessionId });
+      } else {
+        sendLine(res, { type: 'observer_error', reason: 'turn_not_found' });
+      }
+      res.end();
+    }
+  }
+
+  async function streamQueuedTurnObservation(res, record) {
+    if (record.promotedEntry) {
+      return streamTurnObservation(res, record.promotedEntry, record.turnId, record.promotedEntry.running || record.settledPromise);
+    }
+    res.durableTurn = true;
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    sendLine(res, { type: 'session', sessionId: record.sessionId, turnId: record.turnId });
+    const listener = (payload) => { if (!res.destroyed && !res.writableEnded) sendLine(res, payload); };
+    let promotedEntry = null;
+    let detachEntryHeartbeat = null;
+    let queueHeartbeat = setInterval(() => {
+      if (res.destroyed || res.writableEnded || promotedEntry) return;
+      sendLine(res, {
+        type: 'heartbeat',
+        queued: true,
+        sessionId: record.sessionId,
+        turnId: record.turnId,
+        lifecycle: record.lifecycle,
+        at: Date.now(),
+      });
+    }, parkedHeartbeatMs);
+    queueHeartbeat.unref?.();
+    const stopQueueHeartbeat = () => {
+      if (queueHeartbeat) { clearInterval(queueHeartbeat); queueHeartbeat = null; }
+    };
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      stopQueueHeartbeat();
+      detachEntryHeartbeat?.();
+      record.listeners.delete(listener);
+      record.onPromoteListeners.delete(onPromote);
+      promotedEntry?.listeners?.delete(listener);
+    };
+    const onPromote = (entry) => {
+      promotedEntry = entry;
+      stopQueueHeartbeat();
+      detachEntryHeartbeat = attachParkedStreamHeartbeat(res, entry, {
+        turnId: record.turnId,
+        intervalMs: parkedHeartbeatMs,
+        listener,
+      });
+    };
+    if (record.terminalSent) {
+      stopQueueHeartbeat();
+      sendLine(res, { type: 'observer_error', reason: 'interrupted' });
+      res.end();
+      return;
+    }
+    record.listeners.add(listener);
+    record.onPromoteListeners.add(onPromote);
+    if (record.lifecycle) listener(record.lifecycle);
+    res.once('close', cleanup);
+    try {
+      const resolved = await record.settledPromise;
+      if (!res.destroyed && !res.writableEnded) {
+        if (promotedEntry && !record.terminalSent) {
+          await sendTerminalTurnEnd(res, promotedEntry, record.turnId, resolved);
+        } else {
+          res.end();
+        }
+      }
+    } catch {
+      if (!res.destroyed && !res.writableEnded) {
+        sendLine(res, { type: 'observer_error', reason: 'interrupted' });
+        res.end();
+      }
+    } finally {
+      cleanup();
+    }
+  }
+
   async function admitTurnRequest(req) {
     req._turnAdmissionPending = true;
     req._turnActiveCommitted = false;
@@ -100,21 +229,164 @@ export function createTurnRouteHandlers({
       const contentBody = prepareUserMessageBody(body, personalizationDataDir);
       const content = await attachmentContent(contentBody, turnId, ops.opsRequest);
       content[0].text = `${turnContextPrefix(body)}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId })}\n${content[0].text}`;
-      let result = null;
-      const submission = await durable.submit(
-        entry,
-        { ...body, content, userText, revisionBefore, requestId },
-        {
-          onActiveCommitted: () => { req._turnActiveCommitted = true; },
-          onSubmitted: (sub) => {
-            req._turnActiveCommitted = true;
-            result = followDurable(entry, sub);
-          },
-        },
+      const tenantKey = String(activeCtx.tenantKey || '').trim();
+      const submitPayload = { ...body, content, userText, revisionBefore, requestId };
+      const capturedCtx = {
+        ...(tenantKey ? { tenantKey } : {}),
+        ...(runtimeAuth ? { runtimeAuth } : {}),
+        opsForwardHeaders: mergedOpsHeaders,
+      };
+      const existingQueued = turnQueue?.enabled
+        ? turnQueue.findQueuedByTurn(canvasId, turnId, requestId, tenantKey)
+        : null;
+      if (existingQueued) {
+        req._turnActiveCommitted = true;
+        return {
+          queued: true,
+          queuedRecord: existingQueued,
+          queue: existingQueued.queue,
+          canvasId,
+          entry,
+          turnId: existingQueued.turnId,
+          requestId: existingQueued.requestId,
+        };
+      }
+      const docState = turnQueue?.enabled
+        ? await durable.historyOf(entry, { includeContext: false }).catch(() => null)
+        : null;
+      const isAlreadyKnown = Boolean(
+        docState?.active?.requestId === requestId
+        || (docState?.turns || []).some((t) => t?.requestId === requestId),
       );
+      if (turnQueue?.enabled && !isAlreadyKnown) {
+        const liveBusy = await durable.busyState(canvasId);
+        if (liveBusy?.busy && liveBusy.entry?.input?.requestId !== requestId) {
+          throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
+        }
+        const otherQueued = turnQueue.findQueuedForCanvas(canvasId, '', tenantKey);
+        if (otherQueued && otherQueued.requestId !== requestId) {
+          throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
+        }
+      }
+      let slotKey = '';
+      if (turnQueue?.enabled && !isAlreadyKnown) {
+        const admission = await turnQueue.admit(
+          {
+            tenantKey,
+            canvasId,
+            sessionId: entry.sessionId,
+            turnId,
+            requestId,
+            userText,
+            selectedNodeIds: Array.isArray(body.selectedNodeIds) ? body.selectedNodeIds : [],
+            permissionMode: body.permissionMode,
+          },
+          {
+            runPromoted: async (record) => {
+              let submitted = false;
+              let runPromise = null;
+              try {
+                await runWithMergedContext(capturedCtx, async () => {
+                  attachEntryEphemeralContext(entry, capturedCtx);
+                  const sub = await durable.submit(entry, submitPayload, {
+                    onSubmitted: (s) => {
+                      submitted = true;
+                      entry.queueSlotKey = record.slotKey;
+                      runPromise = followDurable(entry, s);
+                      transferQueuedListenersToEntry(record, entry);
+                    },
+                  });
+                  if (sub && !submitted) {
+                    submitted = true;
+                    entry.queueSlotKey = record.slotKey;
+                    runPromise = followDurable(entry, sub);
+                    transferQueuedListenersToEntry(record, entry);
+                  }
+                });
+                if (runPromise) {
+                  return await runPromise;
+                } else if (!submitted) {
+                  await turnQueue.release(record.slotKey);
+                  const finished = (await durable.historyOf(entry, { includeContext: false }).catch(() => null))?.turns?.find((t) => t?.requestId === requestId) || null;
+                  if (finished) {
+                    const payload = { ...publicDurableTurn(finished), type: 'turn_end', persistence: entry.persistence, sessionId: entry.sessionId };
+                    for (const l of record.listeners) { try { l(payload); } catch {} }
+                    record.listeners.clear();
+                  } else {
+                    sendQueuedTurnEnd(record, { error: 'turn_not_found', errorReason: 'turn_not_found' });
+                  }
+                  record.terminalSent = true;
+                }
+              } catch (error) {
+                if (!submitted) {
+                  await turnQueue.release(record.slotKey);
+                  await completeTurnBestEffort(record.turnId, capturedCtx);
+                  const reason = error?.reason || 'internal_error';
+                  sendQueuedTurnEnd(record, { error: reason, errorReason: reason });
+                  record.terminalSent = true;
+                }
+              }
+            },
+            onCancel: async (record) => {
+              await completeTurnBestEffort(record.turnId, capturedCtx);
+              sendQueuedTurnEnd(record, { cancelled: true });
+            },
+            onTimeout: async (record, reason) => {
+              await completeTurnBestEffort(record.turnId, capturedCtx);
+              sendQueuedTurnEnd(record, {
+                error: reason === 'turn_interrupted' ? '上一轮已中断' : '排队等待时间过长，本次发送未开始，请重新发送。',
+                errorReason: reason,
+                cancelled: false,
+              });
+            },
+          },
+        );
+        if (admission.status === 'queued') {
+          req._turnActiveCommitted = true;
+          return {
+            queued: true,
+            queuedRecord: admission.record,
+            queue: admission.queue,
+            canvasId,
+            entry,
+            turnId,
+            requestId,
+          };
+        }
+        slotKey = admission.slotKey || '';
+      }
+      let result = null;
+      let submission = null;
+      try {
+        submission = await durable.submit(
+          entry,
+          submitPayload,
+          {
+            onActiveCommitted: () => { req._turnActiveCommitted = true; },
+            onSubmitted: (sub) => {
+              req._turnActiveCommitted = true;
+              if (slotKey) entry.queueSlotKey = slotKey;
+              result = followDurable(entry, sub);
+            },
+          },
+        );
+      } catch (error) {
+        if (slotKey && !result) {
+          if (entry.queueSlotKey === slotKey) entry.queueSlotKey = null;
+          await turnQueue.release(slotKey);
+        }
+        throw error;
+      }
       req._turnActiveCommitted = true;
-      if (submission && !result) result = followDurable(entry, submission);
-      return { canvasId, entry, turnId, requestId, submission, result };
+      if (submission && !result) {
+        if (slotKey) entry.queueSlotKey = slotKey;
+        result = followDurable(entry, submission);
+      }
+      if (slotKey && !result) {
+        if (entry.queueSlotKey === slotKey) entry.queueSlotKey = null;
+        await turnQueue.release(slotKey);
+      }
+      return { queued: false, canvasId, entry, turnId, requestId, submission, result };
     });
   }
 
@@ -146,15 +418,7 @@ export function createTurnRouteHandlers({
     res.once('close', cleanup);
     try {
       const resolved = await resultPromise;
-      const record = resolved || (await durable.historyOf(entry, { includeContext: false }).catch(() => null))?.turns?.find((turn) => turn.turnId === turnId) || null;
-      if (!res.destroyed && !res.writableEnded) {
-        if (record) {
-          sendLine(res, { ...publicDurableTurn(record), type: 'turn_end', persistence: entry.persistence, sessionId: entry.sessionId });
-        } else {
-          sendLine(res, { type: 'observer_error', reason: 'turn_not_found' });
-        }
-        res.end();
-      }
+      await sendTerminalTurnEnd(res, entry, turnId, resolved);
     } catch {
       if (!res.destroyed && !res.writableEnded) {
         sendLine(res, { type: 'observer_error', reason: 'interrupted' });
@@ -180,6 +444,10 @@ export function createTurnRouteHandlers({
       }
       if ((value.turns || []).some((turn) => turn?.requestId === requestedRequestId)) {
         value.requestStatus = 'settled';
+        return value;
+      }
+      if (turnQueue?.enabled && turnQueue.findQueuedByTurn(canvasId, '', requestedRequestId, String(getRequestContext()?.tenantKey || '').trim())) {
+        value.requestStatus = 'running';
         return value;
       }
       value.requestStatus = entry ? await durable.lookupRequestStatus(entry, requestedRequestId) : 'unknown';
@@ -213,6 +481,25 @@ export function createTurnRouteHandlers({
       if (ownsProjection && entry.turnProjection?.initialized) value.active.reasoning = entry.turnProjection.reasoning;
       if (ownsProjection && entry.liveToolPreviews?.length > 0 && !value.active.toolPreviews?.length) {
         value.active.toolPreviews = entry.liveToolPreviews;
+      }
+      if (turnQueue?.enabled) {
+        const tenantKey = String(getRequestContext()?.tenantKey || '').trim();
+        const matchingQueued = requestedRequestId
+          ? turnQueue.findQueuedByTurn(canvasId, '', requestedRequestId, tenantKey)
+          : null;
+        const q = matchingQueued || (!value.active ? turnQueue.findQueuedForCanvas(canvasId, entry.sessionId, tenantKey) : null);
+        if (q) {
+          value.active = {
+            turnId: q.turnId,
+            requestId: q.requestId,
+            userText: q.userText,
+            selectedNodeIds: q.selectedNodeIds,
+            permissionMode: q.permissionMode,
+            createdAt: q.createdAt,
+            status: 'running',
+            lifecycle: q.lifecycle,
+          };
+        }
       }
       return attachRequestStatus(entry, value);
     };
@@ -295,7 +582,19 @@ export function createTurnRouteHandlers({
   }
 
   async function handleTurnsRoute(req, res) {
-    const { canvasId, entry, turnId, requestId, submission } = await admitTurnRequest(req);
+    const admitted = await admitTurnRequest(req);
+    const { canvasId, entry, turnId, requestId, submission } = admitted;
+    if (admitted.queued) {
+      respond(res, 200, {
+        admitted: true,
+        sessionId: entry.sessionId,
+        turnId,
+        requestId,
+        status: 'queued',
+        queue: admitted.queue,
+      });
+      return;
+    }
     const settledRecord = (await durable.historyOf(entry, { includeContext: false }).catch(() => null))?.turns?.find((turn) => turn.requestId === requestId) || null;
     if (!submission || settledRecord) {
       const record = settledRecord || (await durable.history(canvasId, entry.sessionId)).turns.find((turn) => turn.requestId === requestId) || null;
@@ -328,9 +627,30 @@ export function createTurnRouteHandlers({
       respond(res, 400, { code: 400, reason: 'invalid_request' });
       return;
     }
+    if (turnQueue?.enabled) {
+      const tenantKey = String(getRequestContext()?.tenantKey || '').trim();
+      const queuedRec = turnQueue.findQueuedByTurn(canvasId, turnId, requestId, tenantKey);
+      if (queuedRec) {
+        await streamQueuedTurnObservation(res, queuedRec);
+        return;
+      }
+    }
+    const checkRemoteLiveQueued = async () => {
+      if (!turnQueue?.enabled || typeof turnQueue.hasRemoteLiveQueued !== 'function') return false;
+      return turnQueue.hasRemoteLiveQueued({
+        tenantKey: String(getRequestContext()?.tenantKey || '').trim(),
+        canvasId,
+        turnId,
+        requestId,
+      }).catch(() => false);
+    };
     const targetSessionId = requestedSessionId || (await currentId(canvasId)) || '';
     const hasTarget = targetSessionId && isDurableSessionId(targetSessionId) && (durable.hasSessionAsync ? await durable.hasSessionAsync(canvasId, targetSessionId) : durable.hasSession(canvasId, targetSessionId));
     if (!hasTarget) {
+      if (await checkRemoteLiveQueued()) {
+        respond(res, 503, { code: 503, reason: 'queued_on_other_host' });
+        return;
+      }
       respond(res, 404, { code: 404, reason: 'turn_not_found' });
       return;
     }
@@ -354,6 +674,10 @@ export function createTurnRouteHandlers({
     const active = snapshot.active;
     const matchesActive = Boolean(active && ((turnId && active.turnId === turnId) || (requestId && active.requestId === requestId)));
     if (!matchesActive || !entry.running) {
+      if (await checkRemoteLiveQueued()) {
+        respond(res, 503, { code: 503, reason: 'queued_on_other_host' });
+        return;
+      }
       respond(res, 404, { code: 404, reason: 'turn_not_found' });
       return;
     }
@@ -361,7 +685,16 @@ export function createTurnRouteHandlers({
   }
 
   async function handleChatRoute(req, res) {
-    const { canvasId, entry, turnId, requestId, submission, result } = await admitTurnRequest(req);
+    const admitted = await admitTurnRequest(req);
+    if (admitted.queued) {
+      if (admitted.queuedRecord) {
+        await streamQueuedTurnObservation(res, admitted.queuedRecord);
+      } else {
+        respond(res, 200, { admitted: true, sessionId: admitted.entry.sessionId, turnId: admitted.turnId, requestId: admitted.requestId, status: 'queued', queue: admitted.queue });
+      }
+      return;
+    }
+    const { canvasId, entry, turnId, requestId, submission, result } = admitted;
     if (!submission) {
       res.durableTurn = true;
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });

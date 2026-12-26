@@ -41,7 +41,18 @@ func writeHostTurnRejection(c *gin.Context, resp *http.Response) {
 	if reason == "" {
 		reason = "host_unreachable"
 	}
-	c.JSON(resp.StatusCode, gin.H{"code": resp.StatusCode, "reason": reason, "msg": "内置创作助手宿主拒绝了这次对话"})
+	msg := "内置创作助手宿主拒绝了这次对话"
+	switch reason {
+	case "concurrency_limit_reached":
+		msg = "你同时进行的对话已达上限，请等待当前对话完成后再试"
+	case "queue_full":
+		msg = "当前创作人数较多，排队已满，请稍后再试"
+	case "queue_timeout":
+		msg = "排队等待时间过长，本次发送未开始，请重新发送"
+	case "host_draining":
+		msg = "系统正在平滑更新，请稍等几秒后重试"
+	}
+	c.JSON(resp.StatusCode, gin.H{"code": resp.StatusCode, "reason": reason, "msg": msg})
 }
 
 func registerAssistantCommandAndObserveRoutes(
@@ -174,6 +185,9 @@ func registerAssistantCommandAndObserveRoutes(
 			reason := strings.TrimSpace(rejection.Reason)
 			if reason == "" {
 				reason = "host_unreachable"
+			}
+			if resp.StatusCode == http.StatusNotFound && reason == "turn_not_found" {
+				settleAssistantTurn(turnID, svc)
 			}
 			c.JSON(resp.StatusCode, gin.H{"code": resp.StatusCode, "reason": reason, "msg": "未能连接助手观测流"})
 			return

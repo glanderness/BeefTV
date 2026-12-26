@@ -531,7 +531,7 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
 };
 
 /** 只显示官方活动和已核对的操作回执，不把工具完成等同于创作质量验收。 */
-export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total"> | string | null | undefined): string | null {
+export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total" | "ahead" | "estimatedWaitSec"> | string | null | undefined): string | null {
     const phase = typeof event === "string" ? event : event?.phase;
     switch (phase) {
         case "business": {
@@ -569,6 +569,13 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
             return "等待你确认继续执行。";
         case "retry":
             return "模型暂时没响应，正在再试一次。";
+        case "queued": {
+            if (!event || typeof event === "string") return "正在排队，即将开始处理…";
+            const ahead = Number.isSafeInteger(event.ahead) && event.ahead! > 0 ? event.ahead! : 0;
+            const eta = Number.isSafeInteger(event.estimatedWaitSec) && event.estimatedWaitSec! > 0
+                ? `（预计约 ${event.estimatedWaitSec} 秒）` : "";
+            return ahead > 0 ? `当前创作人数较多，前方排队 ${ahead} 位${eta}…` : "正在排队，即将开始处理…";
+        }
         default:
             return null;
     }

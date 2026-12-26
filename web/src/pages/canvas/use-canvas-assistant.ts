@@ -515,6 +515,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 text: message,
                 selectedNodeIds: selectedSnapshot,
             };
+            if (submitted.status === "queued") {
+                run.lifecycleNotice = assistantLifecycleText({ phase: "queued", ...submitted.queue });
+            }
             rerenderIfActive(targetCanvas);
             if (submitted.status === "settled") {
                 if (submitted.record) {
