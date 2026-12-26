@@ -1,6 +1,5 @@
 import { createRef, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasNodeContent } from "../../src/components/canvas/canvas-node-content";
 import { canvasThemes } from "../../src/lib/canvas-theme";
@@ -46,4 +45,4 @@ function Harness() {
     </>;
 }
 
-createRoot(document.getElementById("root")!).render(<ConfigProvider><FeedbackProvider><QueryClientProvider client={client}><Harness /></QueryClientProvider></FeedbackProvider></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<><FeedbackProvider><QueryClientProvider client={client}><Harness /></QueryClientProvider></FeedbackProvider></>);

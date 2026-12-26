@@ -1,7 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { AppModal } from "../../src/components/ui/product/app-modal";
-import { getAntThemeConfig } from "../../src/lib/app-theme";
 import { ModelServiceEditor } from "../../src/pages/settings/model-service-editor";
 import { createModelChannel, useConfigStore, type ModelChannel } from "../../src/stores/use-config-store";
 import { FeedbackProvider } from "@/components/ui/product/feedback";
@@ -117,7 +115,7 @@ const editor = (
 );
 
 createRoot(document.getElementById("root")!).render(
-    <ConfigProvider theme={getAntThemeConfig(dark)}>
+    <>
         <FeedbackProvider>
             {nested ? (
                 <AppModal open flush width={1040} footer={null} title="设置">
@@ -126,5 +124,5 @@ createRoot(document.getElementById("root")!).render(
                 </AppModal>
             ) : editor}
         </FeedbackProvider>
-    </ConfigProvider>,
+    </>,
 );

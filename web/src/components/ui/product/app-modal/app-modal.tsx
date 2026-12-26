@@ -1,4 +1,4 @@
-import ZIndexContext from "antd/es/_util/zindexContext";
+import { OverlayZIndexContext as ZIndexContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -26,8 +26,7 @@ import "./app-modal.css";
  * AppModal — Celadon 产品弹窗壳（已完全替代 AntD Modal，并锁定 ESLint）。
  *
  * 用途：提供统一动效、焦点锁定与回归、Escape LIFO 栈、画布左舞台同屏挂载（stageDocked）
- *   以及弹窗级内联错误提示槽。Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，
- *   确保与并存的 AntD Select/Dropdown/Popover 层级一致（Wave 5 卸载 AntD 时一并移除）。
+ *   以及弹窗级内联错误提示槽。通过 `OverlayZIndexContext` 维护嵌套层级。
  */
 
 const dialogWidths = { prompt: 400, confirm: 360, form: 480 };
@@ -145,8 +144,7 @@ export function AppModal(props: AppModalProps) {
 
     const titleId = useId();
     const inheritedOverlayClass = useContext(OverlayClassContext);
-    // Temporary bridge with remaining AntD popups (Select/Dropdown/Popover) until Wave 5 removes AntD:
-    // matches AntD useZIndex("Modal") (level 1 = 1100, nested +100, popup children +50).
+    // Inherit stacking z-index from enclosing Celadon overlays (nested modal/drawer/popup).
     const parentZIndex = useContext(ZIndexContext);
     const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex ? parentZIndex + 100 : 1100;
     const stagePortal = useCanvasStagePortal();

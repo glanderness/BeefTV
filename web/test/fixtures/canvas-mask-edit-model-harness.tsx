@@ -1,4 +1,3 @@
-import { ConfigProvider } from "antd";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -36,7 +35,7 @@ function Harness() {
     const remembered = useCreationPreferencesStore((state) => state.preferences.maskEditModel || "");
 
     return (
-        <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}>
+        <>
             <div style={{ padding: 120 }}>
                 <div style={{ display: "flex", gap: 8, marginBottom: 112 }}>
                     <button type="button" onClick={() => setSessionKey((k) => k + 1)}>
@@ -65,7 +64,7 @@ function Harness() {
                     />
                 </div>
             </div>
-        </ConfigProvider>
+        </>
     );
 }
 

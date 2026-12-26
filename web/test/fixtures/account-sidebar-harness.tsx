@@ -1,7 +1,6 @@
 import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { MemoryRouter, useLocation } from "react-router";
 import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
@@ -11,7 +10,6 @@ import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
 import { WorkspaceSidebarHelp } from "@/components/layout/workspace-sidebar-help";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, DEFAULT_CLASSIC_SKIN, duplicateSkinDefinition, type SkinModeTokens } from "@/lib/skin-themes";
 import { PluginCard } from "@/pages/plugins/plugin-card";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -55,8 +53,6 @@ if (useMacTitlebar) document.documentElement.dataset.desktopTitlebar = "mac-inse
 if (customBrand) {
     useAppearanceStore.getState().setAppearance(normalizePublicAppearance({ brandName: customBrand }));
 }
-
-const workspaceTheme = getWorkspaceAntThemeConfig();
 
 (window as unknown as { __setTestSkin?: (overrides: { light?: Partial<SkinModeTokens>; dark?: Partial<SkinModeTokens> } | null) => void }).__setTestSkin = (overrides) => {
     if (!overrides) {
@@ -109,8 +105,8 @@ function Harness() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <ConfigProvider theme={getAntThemeConfig(dark, appearance.activeSkin)}>
-                <ConfigProvider theme={workspaceTheme}>
+            <>
+                <>
                     <FeedbackProvider>
                         <MemoryRouter initialEntries={startInProject ? ["/canvas/project-menu-root"] : undefined}>
                             {startInProject ? <TestLocation /> : null}
@@ -150,8 +146,8 @@ function Harness() {
                             </BeefTVConnectionProvider>
                         </MemoryRouter>
                     </FeedbackProvider>
-                </ConfigProvider>
-            </ConfigProvider>
+                </>
+            </>
         </QueryClientProvider>
     );
 }

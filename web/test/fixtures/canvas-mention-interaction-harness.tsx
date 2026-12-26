@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { ConfigProvider } from "antd";
 import { AppModal } from "../../src/components/ui/product/app-modal";
 import { CanvasImageSettingsPopover } from "../../src/components/canvas/canvas-image-settings-popover";
 import { CanvasVideoSettingsPopover } from "../../src/components/canvas/canvas-video-settings-popover";
 import { defaultConfig } from "../../src/stores/use-config-store";
-import { getAntThemeConfig } from "../../src/lib/app-theme";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { appQueryClient } from "../../src/lib/query-client";
@@ -138,7 +136,7 @@ function TestApp() {
             <select id="modal-layer" value={modalLayer} onChange={(event) => setModalLayer(Number(event.target.value))}><option value={1200}>1200</option><option value={2400}>2400</option></select>
             <output id="expanded-prompt">{expandedPrompt}</output>
             <output id="parameter-update">{parameterUpdate}</output>
-            <ConfigProvider theme={getAntThemeConfig(true)}>
+            <>
                 <AppModal title="放大提示词" open={expanded} centered={false} zIndex={modalLayer} footer={null} onCancel={() => setExpanded(false)}>
                     <CanvasResourceMentionTextarea aria-label="expanded-editor" value={expandedPrompt} references={mockReferences} includeAssetLibrary onChange={setExpandedPrompt} onSelectReference={(ref) => ref} style={{ height: 140 }} />
                     <div data-testid="image-settings">
@@ -148,7 +146,7 @@ function TestApp() {
                         <CanvasVideoSettingsPopover config={videoConfig} onConfigChange={(key, value) => { setVideoConfig((config) => ({ ...config, [key]: value })); setParameterUpdate(`video:${key}:${value}`); }} />
                     </div>
                 </AppModal>
-            </ConfigProvider>
+            </>
             <div style={{ marginBottom: "16px", display: "flex", gap: "16px", alignItems: "center" }}>
                 <span id="rich-prompt-display">RichPrompt: {richPrompt}</span>
                 <span id="underlying-click-count">UnderlyingClicks: {underlyingClicks}</span>

@@ -1,5 +1,4 @@
 import "../../src/styles/globals/foundation/workspace-palette.css";
-import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,7 +7,6 @@ import { CanvasHistoryStackFrame } from "../../src/components/canvas/canvas-node
 import { CanvasNodeInfoModal } from "../../src/components/canvas/canvas-node-toolbar";
 import { CanvasImageViewerModal } from "../../src/components/canvas/image-viewer/canvas-image-viewer-modal";
 import { CanvasVideoViewer } from "../../src/components/canvas/image-viewer/canvas-video-viewer";
-import { getAntThemeConfig } from "../../src/lib/app-theme";
 import { canvasThemes } from "../../src/lib/canvas-theme";
 import {
     activeImageHistoryIndex,
@@ -518,7 +516,7 @@ function HarnessApp() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <ConfigProvider theme={getAntThemeConfig(colorTheme === "dark")}>
+            <>
                 <FeedbackProvider>
                     <div className="app-user-overlays" />
                     <button type="button" id="outside-trigger" onClick={() => setOpen(true)}>
@@ -619,7 +617,7 @@ function HarnessApp() {
                         }}
                     />
                 </FeedbackProvider>
-            </ConfigProvider>
+            </>
         </QueryClientProvider>
     );
 }

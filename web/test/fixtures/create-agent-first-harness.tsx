@@ -1,5 +1,4 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider, theme as antdTheme } from "antd";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 
@@ -52,7 +51,7 @@ if (isDark) document.documentElement.classList.add("dark");
 
 createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={appQueryClient}>
-        <ConfigProvider theme={{ algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
+        <>
             <FeedbackProvider>
                 <BrowserRouter>
                     <div className="app-user-workspace app-product-workspace" style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
@@ -68,6 +67,6 @@ createRoot(document.getElementById("root")!).render(
                     </div>
                 </BrowserRouter>
             </FeedbackProvider>
-        </ConfigProvider>
+        </>
     </QueryClientProvider>,
 );

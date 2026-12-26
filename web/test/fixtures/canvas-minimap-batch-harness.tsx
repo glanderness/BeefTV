@@ -1,11 +1,9 @@
-import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Minimap } from "../../src/components/canvas/canvas-mini-map";
 import { CanvasImageViewerModal } from "../../src/components/canvas/image-viewer/canvas-image-viewer-modal";
-import { getAntThemeConfig } from "../../src/lib/app-theme";
 import { applyBatchPrimaryImage } from "../../src/lib/canvas/canvas-project-domain";
 import { useActiveTheme } from "../../src/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "../../src/types/canvas";
@@ -110,7 +108,7 @@ function HarnessApp() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <ConfigProvider theme={getAntThemeConfig(colorTheme === "dark")}>
+            <>
                 <FeedbackProvider>
                     <div className="relative h-full w-full" style={{ width: 1280, height: 800 }}>
                         <Minimap
@@ -139,7 +137,7 @@ function HarnessApp() {
                         ) : null}
                     </div>
                 </FeedbackProvider>
-            </ConfigProvider>
+            </>
         </QueryClientProvider>
     );
 }

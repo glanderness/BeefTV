@@ -1,7 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
-import { getAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { useState } from "react";
 import { ChannelSettingsPane } from "@/pages/settings/channel-settings-pane";
@@ -57,7 +55,7 @@ function Harness() {
     const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
     const dark = new URLSearchParams(location.search).get("theme") === "dark";
     applySkinTheme(DEFAULT_CLASSIC_SKIN, dark ? "dark" : "light");
-    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider><BeefTVConnectionProvider>
+    return <><FeedbackProvider><BeefTVConnectionProvider>
         <main style={{ padding: 20, maxWidth: 900 }}>
             <ChannelSettingsPane onOpenModels={() => {}} />
             <output data-testid="channel-count">{live.channels.length}</output>
@@ -77,6 +75,6 @@ function Harness() {
                 <Button onClick={() => setModalOpen(false)}>关闭验证弹窗</Button>
             </AppModal>
         </main>
-    </BeefTVConnectionProvider></FeedbackProvider></ConfigProvider>;
+    </BeefTVConnectionProvider></FeedbackProvider></>;
 }
 void hydrateModelConfig().then(() => createRoot(document.getElementById("root")!).render(<Harness />));

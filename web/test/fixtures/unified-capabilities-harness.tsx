@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme as antdTheme } from "antd";
-
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { ModelPicker } from "@/components/model-picker";
 import { ModelCapabilityTemplateBar } from "@/components/model-capability-template-bar";
@@ -163,7 +161,7 @@ function Harness() {
 
     if (view === "settings") {
         return (
-            <ConfigProvider theme={{ algorithm: themeName === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
+            <>
                 <div className="app-user-workspace min-h-screen p-6" style={{ background: themeName === "dark" ? "#111214" : "#f5f5f7", color: theme.node.text }}>
                     <div className="mx-auto grid max-w-5xl gap-5 md:grid-cols-2">
                         <section style={surfaceStyle}>
@@ -178,7 +176,7 @@ function Harness() {
                         </section>
                     </div>
                 </div>
-            </ConfigProvider>
+            </>
         );
     }
 

@@ -8,7 +8,7 @@ const MODAL_HOSTS = [
 // (e.g. the minimap) only own the key while focus is actually inside them.
 const DELETE_HOSTS = [
     "[data-canvas-keyboard-scope]", "[data-canvas-settings-popover]", "[data-canvas-context-menu]", "[data-connection-create-menu]",
-    "[data-canvas-resource-mention-menu]", "[data-slot='popover']", "[data-slot='popconfirm']", "[data-slot='dropdown']", "[data-slot='dropdown-submenu']", ".ant-popover", "[data-slot='select-dropdown']", ".ant-picker-dropdown",
+    "[data-canvas-resource-mention-menu]", "[data-slot='popover']", "[data-slot='popconfirm']", "[data-slot='dropdown']", "[data-slot='dropdown-submenu']", "[data-slot='select-dropdown']",
     "[role='dialog']:not([data-canvas-minimap])",
 ].join(",");
 
@@ -38,9 +38,7 @@ const HIGHER_OVERLAYS = [
     "[data-slot='popconfirm']",
     "[data-slot='dropdown']",
     "[data-slot='dropdown-submenu']",
-    ".ant-popover",
     "[data-slot='select-dropdown']",
-    ".ant-picker-dropdown",
     "[data-canvas-resource-mention-menu]",
     "[data-canvas-context-menu]",
     "[data-canvas-settings-popover]",

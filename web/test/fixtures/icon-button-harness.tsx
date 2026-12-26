@@ -1,13 +1,9 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
-import zhCN from "antd/locale/zh_CN";
-import "antd/dist/reset.css";
 import "@/styles/globals.css";
 import "@/styles/beeftv-local-overrides.css";
 import "@/styles/workspace-product.css";
 
-import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, cloneSkinDefinition, DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { IconButtonMatrix } from "./icon-button-matrix";
 import { FeedbackProvider } from "@/components/ui/product/feedback";
@@ -43,9 +39,9 @@ function IconButtonHarness() {
     }, [dark, workspace, skin]);
 
     return (
-        <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, skin)}>
+        <>
             <FeedbackProvider>
-                <ConfigProvider theme={workspace ? getWorkspaceAntThemeConfig() : undefined}>
+                <>
                     <main
                         data-testid="fixture-shell"
                         className={`app-user-workspace ${workspace ? "app-product-workspace" : "app-spatial-workspace"}`}
@@ -58,9 +54,9 @@ function IconButtonHarness() {
                     >
                         <IconButtonMatrix />
                     </main>
-                </ConfigProvider>
+                </>
             </FeedbackProvider>
-        </ConfigProvider>
+        </>
     );
 }
 

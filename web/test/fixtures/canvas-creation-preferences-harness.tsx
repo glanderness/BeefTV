@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-panel";
-import { getAntThemeConfig } from "@/lib/app-theme";
 import { buildGenerationConfig, canvasVideoOperationPreference, newCanvasMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
 import { buildCanvasResourceReferences } from "@/lib/canvas/canvas-resource-references";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
@@ -84,4 +82,4 @@ function Harness() {
     </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<ConfigProvider theme={getAntThemeConfig(false)}><FeedbackProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider></FeedbackProvider></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<><FeedbackProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider></FeedbackProvider></>);

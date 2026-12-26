@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider } from "antd";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 
@@ -8,7 +7,6 @@ import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
 import { ModelPicker } from "@/components/model-picker";
 import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
-import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 import { Button } from "@/components/ui/base/buttons";
@@ -42,7 +40,7 @@ const queryClient = new QueryClient({
 });
 
 createRoot(document.getElementById("root")!).render(
-    <ConfigProvider theme={getWorkspaceAntThemeConfig()}>
+    <>
         <FeedbackProvider>
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -54,5 +52,5 @@ createRoot(document.getElementById("root")!).render(
                 </MemoryRouter>
             </QueryClientProvider>
         </FeedbackProvider>
-    </ConfigProvider>,
+    </>,
 );

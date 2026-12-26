@@ -23,10 +23,8 @@
     }
 }
 
-/* Unlayered antd/dist/reset.css sets `button { color: inherit }`, which beats
-   layered `color` utilities on `<button>`. Setting `color` on `.root` unlayered
-   restores IconButton foreground ownership while letting layered
-   `[--icon-button-fg:...]` utilities and `twMerge` manage variant/state colors. */
+/* Set `color` unlayered on `.root` so IconButton keeps foreground ownership
+   while layered `[--icon-button-fg:...]` utilities manage variant/state colors. */
 .root {
     color: var(--icon-button-fg);
 }

@@ -14,8 +14,7 @@ import styles from "./icon-button.module.css";
  *   （`--surface-active`）、常驻浅底 `--icon-button-soft-fill`（`--bg-secondary`）、
  *   图标 `--icon-button-ink`（`--muted-foreground`，danger 用 `--status-error`）、
  *   实心 `--icon-button-solid-fill` / `--icon-button-solid-ink`、焦点环 `ring-ring`。
- *   前景颜色覆盖入口：通过自定义属性 `--icon-button-fg` 覆盖（因全局未分层 `antd/dist/reset.css`
- *   声明了 `button { color: inherit }`，按钮前景色统一由组件根类消费 `--icon-button-fg`）。
+ *   前景颜色覆盖入口：通过自定义属性 `--icon-button-fg` 覆盖（按钮前景色统一由组件根类消费）。
  * 图标契约：`icon` 传 lucide 组件引用，尺寸按 `size` 档位由本组件决定；禁止调用方
  *   传 icon className 改尺寸。必须传 `aria-label`（纯图标无文本）。
  * 对标：dbx ui/button variants（ghost/outline/destructive、icon-xs/sm/lg）；

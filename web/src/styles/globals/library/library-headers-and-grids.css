@@ -69,7 +69,7 @@
     .model-default-option-check { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
     .model-default-option-check.is-selected { background: var(--control-check-bg); color: var(--control-check-fg); }
 
-    .settings-page :where([data-slot="input"], [data-slot="select"], [data-slot="input-number"], .ant-picker) {
+    .settings-page :where([data-slot="input"], [data-slot="select"], [data-slot="input-number"]) {
         min-height: 34px;
         border-radius: var(--r-md) !important;
     }

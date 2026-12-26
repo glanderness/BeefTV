@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider } from "antd";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -68,7 +67,7 @@ function Harness() {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}>
+            <>
                 <FeedbackProvider>
                 <div
                     data-testid="canvas-surface"
@@ -113,7 +112,7 @@ function Harness() {
                     </div>
                 </div>
                 </FeedbackProvider>
-            </ConfigProvider>
+            </>
         </QueryClientProvider>
     );
 }
