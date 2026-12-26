@@ -1,0 +1,100 @@
+@layer components {
+    [data-slot="upload"] {
+        display: block;
+        width: 100%;
+    }
+
+    [data-slot="upload-dragger"] {
+        display: block;
+        width: 100%;
+        padding: 14px 16px;
+        box-sizing: border-box;
+        border: 1px dashed var(--ui-edge, var(--border));
+        border-radius: var(--r-lg, 10px);
+        background: var(--ui-page, var(--background));
+        color: var(--ui-ink, var(--foreground));
+        text-align: center;
+        cursor: pointer;
+        outline: none;
+        transition:
+            border-color var(--motion-fast, 120ms) ease,
+            background-color var(--motion-fast, 120ms) ease;
+    }
+
+    [data-slot="upload-dragger"]:hover:not([data-disabled="true"]),
+    [data-slot="upload-dragger"][data-dragging="true"] {
+        border-color: var(--ui-focus, var(--foreground));
+        background: var(--ui-hover, var(--background));
+    }
+
+    [data-slot="upload-dragger"]:focus-visible {
+        border-color: var(--ui-focus, var(--foreground));
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ink, var(--foreground)) 18%, transparent);
+    }
+
+    [data-slot="upload-dragger"][data-disabled="true"] {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    [data-slot="upload-input"] {
+        display: none;
+    }
+
+    [data-slot="upload-list"] {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 8px 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    [data-slot="upload-list-item"] {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 5px 8px;
+        border-radius: var(--r-sm, 6px);
+        background: var(--ui-control, var(--background));
+        color: var(--ui-body, var(--foreground));
+        font-size: 12px;
+    }
+
+    [data-slot="upload-list-name"] {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    [data-slot="upload-list-remove"] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--ui-muted, var(--foreground));
+        cursor: pointer;
+    }
+
+    [data-slot="upload-list-remove"]:hover:not(:disabled) {
+        background: var(--ui-hover, transparent);
+        color: var(--ui-ink, var(--foreground));
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-slot="upload-dragger"] {
+            transition: none;
+        }
+    }
+
+    .no-motion [data-slot="upload-dragger"] {
+        transition: none;
+    }
+}

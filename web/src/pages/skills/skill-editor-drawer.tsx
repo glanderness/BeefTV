@@ -1,5 +1,5 @@
 import { Dropdown } from "@/components/ui/base/dropdown";
-import { Form } from "antd";
+import { Form } from "@/components/ui/base/form";
 import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SkillGuideModal } from "./skill-guide-modal";
@@ -383,7 +383,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                             <div className="space-y-2">
                                                 {fields.map((field) => (
                                                     <div key={field.key} className="grid grid-cols-[80px_minmax(0,1fr)_32px] gap-2">
-                                                        <Form.Item {...field} name={[field.name, "type"]} className="mb-0" rules={[{ required: true, message: "选择类型" }]}>
+                                                        <Form.Item name={[field.name, "type"]} className="mb-0" rules={[{ required: true, message: "选择类型" }]}>
                                                             <Select
                                                                 disabled={busy}
                                                                 aria-label={`媒体 ${field.name + 1} 类型`}
@@ -394,7 +394,6 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                                             />
                                                         </Form.Item>
                                                         <Form.Item
-                                                            {...field}
                                                             name={[field.name, "showcaseUrl"]}
                                                             className="mb-0"
                                                             rules={[
@@ -405,7 +404,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                                             <Input aria-label={`媒体 ${field.name + 1} 链接`} type="url" inputMode="url" spellCheck={false} placeholder="https://example.com/media" />
                                                         </Form.Item>
                                                         <Button aria-label="移除媒体" title="移除媒体" icon={<Minus className="size-4" />} onClick={() => remove(field.name)} />
-                                                        <Form.Item {...field} name={[field.name, "showcaseUri"]} hidden>
+                                                        <Form.Item name={[field.name, "showcaseUri"]} hidden>
                                                             <Input />
                                                         </Form.Item>
                                                     </div>

@@ -3,7 +3,9 @@ import { Moon, Plus, Search, SlidersHorizontal, Sparkles, Sun } from "lucide-rea
 
 import { Button } from "@/components/ui/base/buttons";
 import { Checkbox, CheckboxGroup } from "@/components/ui/base/checkbox";
+import { ColorPicker } from "@/components/ui/base/color-picker";
 import { Dropdown } from "@/components/ui/base/dropdown";
+import { Form } from "@/components/ui/base/form";
 import { Input, InputNumber, PasswordInput, SearchInput, TextArea } from "@/components/ui/base/input";
 import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { Popover } from "@/components/ui/base/popover";
@@ -20,6 +22,7 @@ import { Table } from "@/components/ui/base/table";
 import { Tabs } from "@/components/ui/base/tabs";
 import { Tag } from "@/components/ui/base/tag";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Upload, type UploadFile } from "@/components/ui/base/upload";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { AppDrawer, DetailDrawer } from "@/components/ui/product/app-drawer";
 import { AppModal, AppNameModal } from "@/components/ui/product/app-modal";
@@ -52,6 +55,9 @@ export default function CeladonUiShowcase() {
     const [radioVal, setRadioVal] = useState<string>("new");
     const [tabKey, setTabKey] = useState<string>("overview");
     const [selectedTableKeys, setSelectedTableKeys] = useState<Array<string | number>>(["1"]);
+    const [pickedColor, setPickedColor] = useState<string>("#2563eb");
+    const [uploadedFiles, setUploadedFiles] = useState<UploadFile[]>([]);
+    const [demoForm] = Form.useForm<{ title: string; link?: string }>();
     const screens = useBreakpoint();
 
     const toggleTheme = () => {
@@ -559,6 +565,42 @@ export default function CeladonUiShowcase() {
                                 ]}
                             />
                         </div>
+                    </div>
+                </section>
+
+                <section className="rounded-[var(--r-xl)] border border-[var(--ui-line)] p-5" style={{ background: "var(--ui-panel)" }}>
+                    <h2 className="mt-0 mb-4 text-[var(--fs-heading)] font-medium">表单、上传与取色（Wave 4B：Form / Upload / ColorPicker）</h2>
+                    <div className="grid gap-5 md:grid-cols-2">
+                        <div className="grid gap-3">
+                            <div className="flex items-center gap-3">
+                                <ColorPicker value={pickedColor} onChange={(_, hex) => setPickedColor(hex)} aria-label="演示取色器" />
+                                <span className="text-[var(--fs-caption)] tabular-nums" style={{ color: "var(--ui-muted)" }}>{pickedColor.toUpperCase()}</span>
+                            </div>
+                            <Upload.Dragger
+                                multiple
+                                accept=".md,.txt,.png"
+                                fileList={uploadedFiles}
+                                beforeUpload={() => false}
+                                onChange={({ fileList }) => setUploadedFiles(fileList)}
+                            >
+                                <div className="text-sm font-medium">拖入或选择演示文件</div>
+                                <p className="m-0 mt-1 text-xs" style={{ color: "var(--ui-muted)" }}>支持 .md / .txt / .png</p>
+                            </Upload.Dragger>
+                        </div>
+                        <Form
+                            form={demoForm}
+                            layout="vertical"
+                            initialValues={{ title: "夜雨镜头" }}
+                            onFinish={(values) => message.success(`表单校验通过：${values.title}`)}
+                        >
+                            <Form.Item name="title" label="镜头名称" rules={[{ required: true, whitespace: true, message: "请填写镜头名称" }]}>
+                                <Input placeholder="例如：雨夜开场" />
+                            </Form.Item>
+                            <Form.Item name="link" label="参考链接（可选）" rules={[{ type: "url", message: "请输入有效链接" }]}>
+                                <Input placeholder="https://example.com" />
+                            </Form.Item>
+                            <Button variant="primary" size="sm" htmlType="submit">校验提交</Button>
+                        </Form>
                     </div>
                 </section>
             </div>

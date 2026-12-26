@@ -96,8 +96,7 @@
         border-radius: var(--r-md);
     }
 
-    .settings-page .ant-form-item-explain-error,
-    .settings-page .ant-form-item-explain-warning {
+    .settings-page [data-slot="form-item"][data-has-error="true"] [data-slot="form-item-explain"] {
         border-radius: var(--r-sm);
         padding: 4px 8px;
         font-size: var(--fs-tiny);

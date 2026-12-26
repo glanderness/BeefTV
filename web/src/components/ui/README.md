@@ -62,9 +62,12 @@
 - `base/radio/` — Radio / RadioGroup（原生 radio + button/solid/block 模式；已替代并锁定 ESLint 禁引 `antd` `Radio`）
 - `base/qr-code/` — QRCode（基于 `qrcode.react` `QRCodeSVG` 薄封装；已替代并锁定 ESLint 禁引 `antd` `QRCode`）
 - `base/table/` — Table / ColumnsType（sticky 表头、不透明 fixed 左右列、checkbox rowSelection、`table-layout: fixed`；已替代并锁定 ESLint 禁引 `antd` `Table`）
+- `base/color-picker/` — ColorPicker（基于 `Popover` 的零依赖 HSVA 色板、色相/透明度滑块、HEX 输入与色板预设；已替代并锁定 ESLint 禁引 `antd` `ColorPicker`）
+- `base/upload/` — Upload / `Upload.Dragger` / `Upload.LIST_IGNORE`（拖拽/点击上传、文件类型过滤与列表移除；已替代并锁定 ESLint 禁引 `antd` `Upload`）
+- `base/form/` — Form / `Form.Item` / `Form.List` / `Form.useForm` / `Form.useWatch`（自研外部 store、异步校验、`scrollToField` 与无障碍 `aria-invalid`/`aria-describedby`；已替代并锁定 ESLint 禁引 `antd` `Form`）
 - `hooks/use-breakpoint.ts` — `useBreakpoint`（`matchMedia` 监听 `xs/sm/md/lg/xl/xxl`；已替代并锁定 ESLint 禁引 `antd` `Grid`）
 - `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（样式在 `feedback.css` `@layer components`；已替代 `antd` `App.useApp()` 轻提示/确认框与静态 `message.*` 并锁定 ESLint）
-- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B / 3A / 3B / 4A 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
+- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B / 3A / 3B / 4A / 4B 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
 - `product/app-modal/` — 弹窗壳 `AppModal` / `AppNameModal`（样式在 `app-modal.css` `@layer components`，`overlay-scroll-lock.ts` 共享滚动锁 / `OverlayClassContext` / `isTopmostOverlay`；已完全替代并锁定 ESLint 禁引 `antd` `Modal`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接以同步 AntD 弹层层级，Wave 5 随卸载移除）。简短确认用 `variant="confirm"`，多字段用 `variant="form"`，复杂编辑器保留 `flush`。

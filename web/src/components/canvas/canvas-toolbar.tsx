@@ -150,13 +150,13 @@ export function CanvasToolbar({
         };
         const closeOutside = (event: PointerEvent) => {
             if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
-            if (event.target instanceof Element && event.target.closest(".ant-color-picker,.ant-popover")) return;
+            if (event.target instanceof Element && event.target.closest('[data-slot="color-picker"],[data-slot="popover"]')) return;
             dismiss();
         };
         const closeOnEscape = (event: KeyboardEvent) => {
             if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || hasCanvasKeyboardHost()) return;
             // Let the nested color picker dismiss its own portal first.
-            if (appearanceOpen && document.querySelector(".ant-popover.ant-color-picker:not(.ant-popover-hidden)")) return;
+            if (appearanceOpen && document.querySelector('[data-slot="color-picker"]')) return;
             event.preventDefault();
             event.stopPropagation();
             const trigger = dockRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');

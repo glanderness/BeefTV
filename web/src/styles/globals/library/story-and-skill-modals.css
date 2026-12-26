@@ -548,8 +548,8 @@
     }
 }
 
-.skill-install-modal .ant-upload-wrapper .ant-upload-drag { border-color: color-mix(in srgb, var(--foreground) 14%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
-.skill-install-modal .ant-upload-wrapper .ant-upload-drag:hover { border-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
+.skill-install-modal [data-slot="upload-dragger"] { border-color: color-mix(in srgb, var(--foreground) 14%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
+.skill-install-modal [data-slot="upload-dragger"]:hover { border-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
 .skill-install-modal .skill-install-form { margin-top: 16px; }
 
 .skill-package-modal [data-slot="modal-container"] { border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent); border-radius: var(--r-xl); background: var(--user-surface, var(--popover)); box-shadow: var(--elevation-panel); }
@@ -640,7 +640,7 @@
 .library-drawer [data-slot="drawer-body"] { padding: 22px 28px 30px; }
 .library-drawer [data-slot="drawer-extra"] [data-slot="button"] { border: 1px solid var(--btn-outline-border); border-radius: var(--r-md); background: transparent; color: var(--foreground); font-weight: 560; box-shadow: none; }
 .library-drawer [data-slot="drawer-extra"] [data-slot="button"]:not(:disabled):hover { border-color: var(--btn-outline-hover-border); background: var(--btn-outline-hover-bg); color: var(--foreground); }
-.library-drawer .ant-form-item-label > label { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: var(--fs-caption); font-weight: 560; }
+.library-drawer [data-slot="form-item-label"] > label { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: var(--fs-caption); font-weight: 560; }
 .library-drawer :where([data-slot="input"], [data-slot="select"]) { border-color: color-mix(in srgb, var(--foreground) 15%, transparent) !important; border-radius: var(--r-md) !important; background: color-mix(in srgb, var(--foreground) 3%, transparent) !important; box-shadow: none !important; }
 .library-drawer :where([data-slot="input"]:hover, [data-slot="select"]:hover) { border-color: color-mix(in srgb, var(--foreground) 26%, transparent) !important; }
 .library-drawer :where([data-slot="input"]:focus-within, [data-slot="select"]:is(:focus-within, [data-open="true"])) { border-color: color-mix(in srgb, var(--workspace-accent) 46%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--workspace-accent) 10%, transparent) !important; }
