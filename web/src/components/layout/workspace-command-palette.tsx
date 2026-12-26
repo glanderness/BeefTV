@@ -297,9 +297,9 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
     if (!rendered) return null;
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="快速切换项目与设置" data-state={open ? "open" : "closing"} className="workspace-palette-backdrop absolute inset-0 z-50 flex items-start justify-center bg-background/55 px-4 pt-28 lg:pt-32">
+        <div role="dialog" aria-modal="true" aria-label="快速切换项目与设置" data-state={open ? "open" : "closing"} className="workspace-palette-backdrop absolute inset-0 z-50 flex items-start justify-center bg-black/28 px-4 pt-28 dark:bg-black/48 lg:pt-32">
             <div className="absolute inset-0" onClick={onClose} />
-            <div className="workspace-palette-panel relative w-full max-w-xl overflow-hidden rounded-xl border border-[var(--workspace-border)] bg-[var(--workspace-surface-strong)] shadow-2xl">
+            <div className="workspace-palette-panel relative w-full max-w-xl overflow-hidden rounded-xl border border-[var(--ui-edge)] bg-[var(--ui-panel)] shadow-[var(--elevation-overlay)]">
                 <div className="p-3 pb-2">
                     <div className="flex h-10 items-center gap-2 rounded-[var(--r-md)] border border-[var(--workspace-border)] bg-foreground/5 px-3 transition-colors hover:border-[var(--workspace-border-strong)] focus-within:border-[var(--workspace-border-strong)] focus-within:bg-foreground/[.06]">
                         <Search className="size-4 shrink-0 text-foreground/45" strokeWidth={1.6} />

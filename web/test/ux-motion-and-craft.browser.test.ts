@@ -155,6 +155,23 @@ test("command palette animates smoothly on open and exit, avoids mask blur, disa
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached", timeout: 1000 });
 
+        // Verify light-mode palette uses an opaque surface (never transparent bleed-through) and a dark scrim.
+        await page.evaluate(() => document.documentElement.classList.remove("dark"));
+        await page.getByRole("button", { name: "打开命令面板" }).click();
+        await dialog.waitFor({ state: "visible" });
+        const lightPalette = await page.evaluate(() => {
+            const bd = document.querySelector(".workspace-palette-backdrop")!;
+            const panel = document.querySelector(".workspace-palette-panel")!;
+            return {
+                backdropBg: getComputedStyle(bd).backgroundColor,
+                panelBg: getComputedStyle(panel).backgroundColor,
+            };
+        });
+        expect(lightPalette.panelBg).toBe("rgb(255, 255, 255)");
+        expect(lightPalette.backdropBg).not.toContain("0.55");
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached", timeout: 1000 });
+
         expect(errors).toEqual([]);
     } finally {
         await page.close();

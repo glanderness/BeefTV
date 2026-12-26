@@ -369,6 +369,13 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                     <StorageRow name="单画布容量上限" value={editingLimit ? <div className="storage-limit">
                         <Input aria-label="单画布容量上限（MB）" autoFocus inputMode="numeric" suffix="MB" value={canvasLimitInput}
                             onChange={(event) => setCanvasLimitInput(event.target.value)} disabled={savingCanvasLimit}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    setEditingLimit(false);
+                                }
+                            }}
                             onPressEnter={() => void applyCanvasLimit(canvasLimitInput)} />
                         <Button size="small" disabled={savingCanvasLimit} onClick={() => void applyCanvasLimit("0")}>不限制</Button>
                         <small>当前生效上限：{currentLimit} · 默认 {DEFAULT_CANVAS_DOCUMENT_LIMIT_MB} MB</small>
