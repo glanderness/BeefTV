@@ -541,8 +541,9 @@ func TestQuoteVideoTokensWithReferenceVideoSeconds(t *testing.T) {
 	if shortRef.Amount == nil || !shortRef.Approx || math.Abs(*shortRef.Amount-9.072) > 0.01 {
 		t.Fatalf("unexpected floored token ref quote: %+v", shortRef)
 	}
-	if !strings.Contains(shortRef.Basis, "不低于无参考视频保底") {
-		t.Fatalf("expected floor explanation in basis: %q", shortRef.Basis)
+	wantFloorBasis := "720p ¥0.9072/秒 × 10 秒（无参考视频保底，高于含参考视频 ¥0.54/秒 × 12 秒），按 Token 折算"
+	if shortRef.Basis != wantFloorBasis {
+		t.Fatalf("floor basis = %q, want %q", shortRef.Basis, wantFloorBasis)
 	}
 	// Count > 1 keeps ", 按 Token 折算" after count suffix
 	multi := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 10, ReferenceVideos: 1, ReferenceVideoSeconds: 10.03, Count: 2})

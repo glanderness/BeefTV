@@ -28,8 +28,9 @@ const (
 	maxRawSceneCuts                 = 4096
 )
 
-var showInfoPTSTimePattern = regexp.MustCompile(`pts_time:([0-9]+(?:\.[0-9]+)?)`)
+var showInfoPTSTimePattern = regexp.MustCompile(`\bpts_time:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)`)
 var showInfoMeanLumaPattern = regexp.MustCompile(`mean:\[([0-9]+(?:\.[0-9]+)?)`)
+var showInfoFmtPattern = regexp.MustCompile(`\bfmt:([a-zA-Z0-9_]+)`)
 
 // VideoShotSplitOptions controls local programmatic video shot breakdown.
 type VideoShotSplitOptions struct {
@@ -275,7 +276,7 @@ func DetectVideoSceneCuts(ctx context.Context, ffmpegBin, srcPath string, durati
 		}
 		return nil, classifyFFmpegFailure(stderr.String(), ffmpegBin, srcPath)
 	}
-	return parseShowInfoCutsWithLumaGuard(stderr.String(), durationMs, threshold <= 0.20), nil
+	return ParseShowInfoSceneCuts(stderr.String(), 0, durationMs, 0, true), nil
 }
 
 type limitedBuffer struct {
@@ -379,6 +380,7 @@ func SplitVideoShots(ctx context.Context, srcPath string, outDir string, opts Vi
 		}
 		if normalized.CreateKeyframes {
 			shot.KeyframeTimeMs = selectSharpestKeyframeMs(ctx, ffmpegBin, srcPath, shot, facts)
+			item.KeyframeTimeMs = shot.KeyframeTimeMs
 			framePath := filepath.Join(outDir, fmt.Sprintf("shot-%02d-keyframe.png", shot.ShotNumber))
 			seekMs := shot.KeyframeTimeMs
 			allowTailRescue := shot.ShotNumber == len(shots)

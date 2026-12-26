@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // selectSharpestKeyframeMs samples 3–5 interior timestamps across a shot and picks
@@ -147,37 +148,123 @@ func scoreImageSharpness(img image.Image) (float64, bool) {
 	return edgeSum / edgeCount, true
 }
 
-func parseShowInfoCutsWithLumaGuard(logText string, durationMs int64, guardFlashes bool) []int64 {
+// ParseShowInfoSceneCuts extracts sorted, deduplicated scene-cut timestamps from FFmpeg
+// showinfo logs within [startMs, endMs] (exclusive of startMs when startMs==0).
+// When guardFlashes is true, YUV frames whose normalized luma falls in blown-out white
+// (>0.90, catching both limited-range 235 and full-range 250) or near-black (<0.08,
+// catching both limited-range 16 and full-range 3) are dropped ONLY when part of a
+// transient flash cluster (another cut within 700ms), preserving intentional solid
+// black/white scene cuts. Bit depth is inferred from fmt: (p10/p12/p14/p16) and planar
+// RGB formats are skipped so their G/R planes are never misread as luma.
+func ParseShowInfoSceneCuts(logText string, startMs, endMs int64, maxCuts int, guardFlashes bool) []int64 {
+	type showInfoCutCandidate struct {
+		ms          int64
+		extremeLuma bool
+	}
 	lines := bytes.Split([]byte(logText), []byte("\n"))
-	cuts := make([]int64, 0, 16)
+	candidates := make([]showInfoCutCandidate, 0, 16)
 	for _, rawLine := range lines {
 		line := string(rawLine)
+		if !strings.Contains(line, "showinfo") {
+			continue
+		}
 		m := showInfoPTSTimePattern.FindStringSubmatch(line)
 		if len(m) < 2 {
 			continue
 		}
-		if guardFlashes {
-			if lm := showInfoMeanLumaPattern.FindStringSubmatch(line); len(lm) >= 2 {
-				if meanY, err := strconv.ParseFloat(lm[1], 64); err == nil && !math.IsNaN(meanY) {
-					if meanY > 240 || meanY < 8 {
-						continue
-					}
-				}
+		secs, err := strconv.ParseFloat(m[1], 64)
+		if err != nil || math.IsNaN(secs) || math.IsInf(secs, 0) || secs < 0 {
+			continue
+		}
+		ms := startMs + int64(math.Round(secs*1000))
+		candidates = append(candidates, showInfoCutCandidate{
+			ms:          ms,
+			extremeLuma: guardFlashes && isShowInfoFlashLine(line),
+		})
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	slices.SortFunc(candidates, func(a, b showInfoCutCandidate) int {
+		if a.ms < b.ms {
+			return -1
+		}
+		if a.ms > b.ms {
+			return 1
+		}
+		if a.extremeLuma == b.extremeLuma {
+			return 0
+		}
+		if a.extremeLuma {
+			return 1
+		}
+		return -1
+	})
+	const flashClusterWindowMs = int64(700)
+	cuts := make([]int64, 0, len(candidates))
+	for i, c := range candidates {
+		if guardFlashes && c.extremeLuma {
+			hasCloseNeighbor := (i > 0 && c.ms-candidates[i-1].ms <= flashClusterWindowMs) ||
+				(i+1 < len(candidates) && candidates[i+1].ms-c.ms <= flashClusterWindowMs)
+			if hasCloseNeighbor {
+				continue
 			}
 		}
-		secs, err := strconv.ParseFloat(m[1], 64)
-		if err != nil || math.IsNaN(secs) || math.IsInf(secs, 0) {
+		if startMs == 0 && c.ms <= 0 {
 			continue
 		}
-		ms := int64(math.Round(secs * 1000))
-		if ms <= 0 || (durationMs > 0 && ms >= durationMs) {
+		if c.ms < startMs || (endMs > 0 && c.ms >= endMs) {
 			continue
 		}
-		cuts = append(cuts, ms)
+		cuts = append(cuts, c.ms)
 	}
 	if len(cuts) == 0 {
 		return nil
 	}
-	slices.Sort(cuts)
-	return slices.Compact(cuts)
+	cuts = slices.Compact(cuts)
+	if maxCuts > 0 && len(cuts) > maxCuts {
+		cuts = cuts[:maxCuts]
+	}
+	return cuts
+}
+
+func isShowInfoFlashLine(line string) bool {
+	if fm := showInfoFmtPattern.FindStringSubmatch(line); len(fm) >= 2 {
+		fmtName := strings.ToLower(fm[1])
+		// Planar/packed RGB formats do not store luma in mean[0].
+		if strings.HasPrefix(fmtName, "gbr") || strings.HasPrefix(fmtName, "rgb") || strings.HasPrefix(fmtName, "bgr") || strings.HasPrefix(fmtName, "argb") || strings.HasPrefix(fmtName, "rgba") {
+			return false
+		}
+		maxVal := showInfoMaxSampleForFormat(fmtName)
+		if lm := showInfoMeanLumaPattern.FindStringSubmatch(line); len(lm) >= 2 {
+			if meanY, err := strconv.ParseFloat(lm[1], 64); err == nil && !math.IsNaN(meanY) {
+				norm := meanY / maxVal
+				return norm > 0.90 || norm < 0.08
+			}
+		}
+		return false
+	}
+	// Fallback when fmt: is omitted (assumes 8-bit luma).
+	if lm := showInfoMeanLumaPattern.FindStringSubmatch(line); len(lm) >= 2 {
+		if meanY, err := strconv.ParseFloat(lm[1], 64); err == nil && !math.IsNaN(meanY) {
+			norm := meanY / 255.0
+			return norm > 0.90 || norm < 0.08
+		}
+	}
+	return false
+}
+
+func showInfoMaxSampleForFormat(fmtName string) float64 {
+	switch {
+	case strings.Contains(fmtName, "p16"):
+		return 65535.0
+	case strings.Contains(fmtName, "p14"):
+		return 16383.0
+	case strings.Contains(fmtName, "p12"):
+		return 4095.0
+	case strings.Contains(fmtName, "p10"):
+		return 1023.0
+	default:
+		return 255.0
+	}
 }

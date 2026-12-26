@@ -852,33 +852,12 @@ var mediaVolumePattern = regexp.MustCompile(`(mean|max)_volume: ([-\d.]+) dB`)
 var mediaLoudnessIntegratedPattern = regexp.MustCompile(`(?m)^\s*I:\s*([-+]?\d+(?:\.\d+)?)\s*LUFS\b`)
 var mediaLoudnessPeakPattern = regexp.MustCompile(`(?m)^\s*Peak:\s*([-+]?\d+(?:\.\d+)?)\s*dBFS\b`)
 var mediaSilencePattern = regexp.MustCompile(`silence_(start|end):\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)`)
-var mediaSceneCutPattern = regexp.MustCompile(`\[(?:Parsed_)?showinfo[^\]]*\][^\r\n]*\bpts_time:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)`)
 
 func parseMediaSceneCuts(log string, startMs, endMs int64, maxCuts int) []int64 {
 	if maxCuts <= 0 {
 		return nil
 	}
-	cuts := make([]int64, 0, 16)
-	for _, match := range mediaSceneCutPattern.FindAllStringSubmatch(log, -1) {
-		seconds, err := strconv.ParseFloat(match[1], 64)
-		if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 {
-			continue
-		}
-		at := startMs + int64(math.Round(seconds*1000))
-		if at < startMs || at > endMs {
-			continue
-		}
-		cuts = append(cuts, at)
-	}
-	if len(cuts) == 0 {
-		return nil
-	}
-	slices.Sort(cuts)
-	cuts = slices.Compact(cuts)
-	if len(cuts) > maxCuts {
-		cuts = cuts[:maxCuts]
-	}
-	return cuts
+	return mediatools.ParseShowInfoSceneCuts(log, startMs, endMs, maxCuts, true)
 }
 
 func parseMediaIntervals(pattern *regexp.Regexp, log string, startMs, endMs int64, round bool) []MediaInterval {

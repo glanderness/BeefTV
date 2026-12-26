@@ -49,6 +49,10 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 			e.Appearance = cleanFactField(e.Appearance)
 			e.CostumeAndProps = cleanFactField(e.CostumeAndProps)
 			if e.Appearance == "" && e.CostumeAndProps == "" {
+				if origID != "" {
+					// Mark filtered local ID explicitly so it never aliases to a different global char_N.
+					entityRemap[origID] = ""
+				}
 				continue
 			}
 			e.Role = normalizeFactEntityRole(e.Role)
@@ -191,7 +195,10 @@ func remapChunkCharIDs(text string, entityRemap map[string]string) string {
 		return text
 	}
 	return chunkCharIDRefRe.ReplaceAllStringFunc(text, func(tok string) string {
-		if mapped, ok := entityRemap[strings.ToLower(tok)]; ok && mapped != "" {
+		if mapped, ok := entityRemap[strings.ToLower(tok)]; ok {
+			if mapped == "" {
+				return "未命名角色"
+			}
 			return mapped
 		}
 		return tok

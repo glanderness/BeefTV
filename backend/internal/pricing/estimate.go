@@ -283,34 +283,38 @@ func quoteVideo(table *Table, target Target, count int) Estimate {
 	}
 	tokens := tokenRate(table, resolution)
 	if target.ReferenceVideos > 0 {
-		if target.ReferenceVideoSeconds > 0 {
+		if target.ReferenceVideoSeconds > 0 && finite(target.ReferenceVideoSeconds) {
 			var inPerSec, outPerSec float64
-			if rate := secondRate(table, resolution); rate != nil && rate.Input > 0 {
+			if rate := secondRate(table, resolution); rate != nil && rate.Input > 0 && finite(rate.Input) {
 				inPerSec, outPerSec = rate.Input, rate.Output
-			} else if tokens != nil && tokens.Input > 0 {
+			} else if tokens != nil && tokens.Input > 0 && finite(tokens.Input) {
 				if tps, ok := standardVideoTokensPerSecond(resolution); ok {
 					inPerSec = tokens.Input * tps / 1e6
 					outPerSec = tokens.Output * tps / 1e6
 				}
 			}
-			if inPerSec > 0 {
+			if inPerSec > 0 && finite(inPerSec) {
 				// Upstream Ark/BytePlus Seedance enforces an anti-arbitrage minimum token floor
 				// (~output * 5/3) on short reference videos so total cost never undercuts
 				// no-reference generation; match that floor in pre-submit estimates.
 				unitCost := inPerSec * (seconds + target.ReferenceVideoSeconds)
 				floored := false
-				if outPerSec > 0 {
+				if outPerSec > 0 && finite(outPerSec) {
 					if noRef := outPerSec * seconds; noRef > unitCost {
 						unitCost = noRef
 						floored = true
 					}
 				}
-				basis := withCount(fmt.Sprintf("%s %s/秒 × %s 秒（生成 %s 秒 + 参考视频 %s 秒）",
-					resolution, yuan(inPerSec),
-					number(round(seconds+target.ReferenceVideoSeconds)),
-					number(seconds), number(target.ReferenceVideoSeconds)), count) + "，按 Token 折算"
+				var basis string
 				if floored {
-					basis += "（不低于无参考视频保底）"
+					basis = withCount(fmt.Sprintf("%s %s/秒 × %s 秒（无参考视频保底，高于含参考视频 %s/秒 × %s 秒）",
+						resolution, yuan(outPerSec), number(seconds),
+						yuan(inPerSec), number(round(seconds+target.ReferenceVideoSeconds))), count) + "，按 Token 折算"
+				} else {
+					basis = withCount(fmt.Sprintf("%s %s/秒 × %s 秒（生成 %s 秒 + 参考视频 %s 秒）",
+						resolution, yuan(inPerSec),
+						number(round(seconds+target.ReferenceVideoSeconds)),
+						number(seconds), number(target.ReferenceVideoSeconds)), count) + "，按 Token 折算"
 				}
 				if fromSource {
 					basis += "（生成时长随原视频估算）"
