@@ -1,4 +1,4 @@
-import { Form, type FormProps } from "antd";
+import { Form, type FormProps } from "@/components/ui/base/form";
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { workspaceControlMetrics as metrics } from "@/lib/workspace-control-metrics";
@@ -14,7 +14,7 @@ const controlVariables = {
     "--workspace-small-font": `${metrics.fontSize.small}px`,
 } as CSSProperties;
 
-/** Product form defaults; AntD still owns field binding, validation and refs. */
+/** Product form defaults; Celadon Form owns field binding, validation and refs. */
 export function WorkspaceForm<Values extends object = Record<string, unknown>>({ className, style, ...props }: Omit<FormProps<Values>, "children"> & { children?: ReactNode }) {
     return <Form<Values>
         layout="vertical"

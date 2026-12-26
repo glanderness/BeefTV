@@ -16,7 +16,7 @@
     flex-direction: column;
     overflow: hidden;
 }
-.model-editor-modal [data-slot="modal-body"] > .ant-form {
+.model-editor-modal [data-slot="modal-body"] > [data-slot="form"] {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -50,10 +50,10 @@
     padding: 20px 24px;
     min-width: 0;
 }
-.model-editor-panel .ant-form-item {
+.model-editor-panel [data-slot="form-item"] {
     margin-bottom: 0;
 }
-.model-editor-connection-fields > .ant-form-item {
+.model-editor-connection-fields > [data-slot="form-item"] {
     grid-column: auto;
     min-width: 0;
 }

@@ -246,7 +246,7 @@ test("the compact upload dialog retains selected files across a link error and r
             transfer.items.add(new File(["不支持"], "其他.xyz", { type: "application/octet-stream" }));
             return transfer;
         });
-        await dialog.locator(".ant-upload-btn").dispatchEvent("drop", { dataTransfer: droppedFiles });
+        await dialog.locator('[data-slot="upload-dragger"]').dispatchEvent("drop", { dataTransfer: droppedFiles });
         await dialog.getByRole("alert").getByText(/不支持「其他.xyz」/).waitFor();
         await dialog.getByRole("button", { name: "添加到画布（2）", exact: true }).waitFor();
         await dialog.getByRole("button", { name: "移除 删掉.md", exact: true }).click();

@@ -43,6 +43,9 @@ const CELADON_PRIMITIVE_CSS = [
     "/src/components/ui/base/tabs/tabs.css",
     "/src/components/ui/base/radio/radio.css",
     "/src/components/ui/base/table/table.css",
+    "/src/components/ui/base/color-picker/color-picker.css",
+    "/src/components/ui/base/upload/upload.css",
+    "/src/components/ui/base/form/form.css",
 ];
 
 // 浏览器集成测试共用：编译真实的 globals.css（经过 Tailwind / PostCSS；仅注入 <style> 或页面样式服务时不计入读源码断言测试，传给 expect/assert 或用于非 Playwright 单元测试时计入）。

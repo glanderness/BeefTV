@@ -567,8 +567,8 @@ test("Escape dismisses each canvas dock panel and restores its trigger", async (
             if (name === "画布外观") {
                 const appearance = page.getByRole("dialog", { name });
                 await appearance.getByRole("button", { name: "自定义" }).click();
-                await appearance.locator(".ant-color-picker-trigger").first().click();
-                const picker = page.locator(".ant-popover.ant-color-picker");
+                await appearance.locator('[data-slot="color-picker-trigger"]').first().click();
+                const picker = page.locator('[data-slot="color-picker"]');
                 await picker.waitFor();
                 await page.keyboard.press("Escape");
                 await picker.waitFor({ state: "hidden" });

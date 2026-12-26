@@ -1,5 +1,5 @@
 import { Popconfirm } from "@/components/ui/base/popconfirm";
-import { Form } from "antd";
+import { Form } from "@/components/ui/base/form";
 import { Select } from "@/components/ui/base/select";
 import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";

@@ -1,5 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Form } from "antd";
+import { Form } from "@/components/ui/base/form";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { FileArchive, FileText, GitBranch } from "lucide-react";

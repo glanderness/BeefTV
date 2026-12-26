@@ -292,7 +292,7 @@ export function hasHigherOverlayThan(ownZIndex: number): boolean {
     if (typeof document === "undefined") return false;
     const selector = [
         '[data-slot="select-dropdown"][data-open="true"]',
-        ".ant-popover.ant-color-picker:not(.ant-popover-hidden)",
+        '[data-slot="color-picker"]',
         ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
         ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
         '[data-slot="confirm-backdrop"]',

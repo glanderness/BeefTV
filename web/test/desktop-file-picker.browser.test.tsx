@@ -28,7 +28,7 @@ beforeAll(async () => {
                         contents: `
                             import React, { useRef, useState } from "react";
                             import { createRoot } from "react-dom/client";
-                            import { Upload } from "antd";
+                            import { Upload } from "@/components/ui/base/upload";
                             import { installDesktopFilePickerGuard, uninstallDesktopFilePickerGuard } from "@/lib/desktop-file-picker";
 
                             declare global {

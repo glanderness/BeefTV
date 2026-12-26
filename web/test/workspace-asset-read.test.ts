@@ -394,7 +394,6 @@ describe("workspace asset canonical reads", () => {
 
     test("assets page and session hydrate through the workspace library API", async () => {
         const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-        const { App } = await import("antd");
         const { createElement } = await import("react");
         const { renderToStaticMarkup } = await import("react-dom/server");
         const { MemoryRouter } = await import("react-router");

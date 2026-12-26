@@ -1,4 +1,4 @@
-import { ColorPicker } from "antd";
+import { ColorPicker } from "@/components/ui/base/color-picker";
 
 import { Switch } from "@/components/ui/base/switch";
 import { DEFAULT_MAX_CHARS_PER_ENTRY, MAX_CHARS_PER_ENTRY_LIMIT, MIN_CHARS_PER_ENTRY } from "@/lib/timeline/srt-resegment";

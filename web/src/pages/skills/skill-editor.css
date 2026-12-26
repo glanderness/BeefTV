@@ -108,7 +108,7 @@
 .sk-copilot:focus-within {
     border-color: var(--control-focus-ring);
 }
-.sk-document:has(.ant-form-item-has-error) {
+.sk-document:has([data-slot="form-item"][data-has-error="true"]) {
     border-color: var(--destructive);
 }
 .sk-format-tools {
@@ -123,7 +123,7 @@
 .sk-format-tools [data-dropdown-trigger] {
     margin-left: auto;
 }
-.sk-document .ant-form-item {
+.sk-document [data-slot="form-item"] {
     margin-bottom: 0;
 }
 .sk-document [data-slot="textarea"],
@@ -137,7 +137,7 @@
     background: transparent;
     box-shadow: none;
 }
-.sk-document .ant-form-item-explain {
+.sk-document [data-slot="form-item-explain"] {
     padding-inline: 16px;
 }
 .sk-edit-preview {
@@ -147,7 +147,7 @@
 .sk-builder.is-wide {
     height: calc(100dvh - 40px);
 }
-.sk-builder.is-wide :is(.sk-fields, .skill-editor-advanced, .skill-editor-form > .ant-form-item) {
+.sk-builder.is-wide :is(.sk-fields, .skill-editor-advanced, .skill-editor-form > [data-slot="form-item"]) {
     display: none;
 }
 .sk-builder.is-wide .sk-document {

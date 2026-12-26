@@ -20,6 +20,9 @@ const CELADON_PRIMITIVE_CSS = [
     "../../src/components/ui/base/tabs/tabs.css",
     "../../src/components/ui/base/radio/radio.css",
     "../../src/components/ui/base/table/table.css",
+    "../../src/components/ui/base/color-picker/color-picker.css",
+    "../../src/components/ui/base/upload/upload.css",
+    "../../src/components/ui/base/form/form.css",
 ];
 
 export async function productCss() {
