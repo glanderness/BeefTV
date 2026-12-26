@@ -9,7 +9,7 @@ const forbiddenClipboard = {
 };
 
 test("canvas paste yields to text editing and real overlays, including active focus", () => {
-    for (const target of [{ tagName: "TEXTAREA" }, { isContentEditable: true }, element("[role='textbox']"), element(".ant-modal-wrap"), element(".ant-popover"), element(".ant-dropdown"), element(".ant-drawer"), element("[role='dialog']"), element("[role='menu']"), element("[data-director-workbench]")]) {
+    for (const target of [{ tagName: "TEXTAREA" }, { isContentEditable: true }, element("[role='textbox']"), element("[data-slot='modal-wrap']"), element(".ant-popover"), element(".ant-dropdown"), element("[data-slot='drawer-root']"), element("[role='dialog']"), element("[role='menu']"), element("[data-director-workbench]")]) {
         expect(ownsCanvasClipboard(target, null)).toBe(false);
         expect(ownsCanvasClipboard(null, target)).toBe(false);
     }

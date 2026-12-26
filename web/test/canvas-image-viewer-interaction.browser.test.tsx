@@ -524,20 +524,20 @@ test("supports Space peek and Arrow keys after clicking filmstrip buttons, side-
     await page.waitForSelector(".canvas-node-info-modal");
     const inspector = page.locator(".canvas-node-info-modal");
     const presentation = await inspector.evaluate((modal) => ({
-        background: getComputedStyle(modal.querySelector(".ant-modal-container")!).backgroundColor,
+        background: getComputedStyle(modal.querySelector("[data-slot='modal-container']")!).backgroundColor,
         sizes: [...new Set(Array.from(modal.querySelectorAll(".inspector-title span, h3, dt, dd, summary, input, form button, .inspector-text")).map((element) => getComputedStyle(element).fontSize))],
     }));
     expect(presentation).toEqual({ background: "rgb(22, 22, 22)", sizes: ["12px"] });
     // Switching to light theme must update the node inspector surface and keep readable dark text.
     await page.evaluate(() => window.__viewerHarness!.setColorTheme("light"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal .ant-modal-container")!).backgroundColor === "rgb(255, 255, 255)");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal [data-slot='modal-container']")!).backgroundColor === "rgb(255, 255, 255)");
     const lightPresentation = await inspector.evaluate((modal) => ({
-        background: getComputedStyle(modal.querySelector(".ant-modal-container")!).backgroundColor,
+        background: getComputedStyle(modal.querySelector("[data-slot='modal-container']")!).backgroundColor,
         textColor: getComputedStyle(modal.querySelector(".inspector-body")!).color,
     }));
     expect(lightPresentation).toEqual({ background: "rgb(255, 255, 255)", textColor: "rgb(16, 16, 16)" });
     await page.evaluate(() => window.__viewerHarness!.setColorTheme("dark"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal .ant-modal-container")!).backgroundColor === "rgb(22, 22, 22)");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal [data-slot='modal-container']")!).backgroundColor === "rgb(22, 22, 22)");
     const details = inspector.locator("details");
     expect(await details.getAttribute("open")).toBeNull();
     await details.locator("summary").click();
@@ -553,7 +553,7 @@ test("supports Space peek and Arrow keys after clicking filmstrip buttons, side-
         category: "environment",
         tags: ["场景: 古石殿"],
     });
-    await page.locator(".canvas-node-info-modal .ant-modal-close").click();
+    await page.locator(".canvas-node-info-modal [data-slot='modal-close']").click();
 
     // (6) Failed first-regeneration node (no current media, 1 saved shot): viewer shows 设为主图 (not 当前主图) and restores it
     await page.evaluate(() => window.__viewerHarness!.loadFailedSingleShotNode());
@@ -632,7 +632,7 @@ test("resolves standalone protected /api/resources URLs without a node, enforces
         hasTagInput: false,
         noticeText: "分享画布为只读，标签无法编辑。",
     });
-    await page.locator(".canvas-node-info-modal .ant-modal-close").click();
+    await page.locator(".canvas-node-info-modal [data-slot='modal-close']").click();
     await page.evaluate(() => window.__viewerHarness!.setReadOnly(false));
 
     // (4) Cold-cache 50-version node: horizontal filmstrip keeps item 0 reachable at left edge and IntersectionObserver only fetches visible slice (< 35, not all 50)

@@ -1,4 +1,5 @@
-import { Drawer, Tag } from "antd";
+import { Tag } from "antd";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import copy from "copy-to-clipboard";
 import { ArrowUpRight, Box, Check, CircleAlert, Copy, Download, Maximize2, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -283,7 +284,7 @@ export function AssetDrawer({
             <AssetMediaDialog asset={asset} onClose={onClose} onDownload={onDownload}>
                 {asset && onCreate && <button type="button" onClick={() => onCreate(asset)}>去创作<ArrowUpRight size={16} /></button>}
             </AssetMediaDialog>
-            <Drawer className="library-drawer asset-detail-drawer" title={null} closable={false} open={Boolean(drawerAsset)} size="large" onClose={onClose}>
+            <AppDrawer className="library-drawer asset-detail-drawer" title={null} closable={false} open={Boolean(drawerAsset)} size="large" onClose={onClose}>
                 {drawerAsset ? (
                     <div className="space-y-4">
                         <div className="asset-archive-header">
@@ -329,7 +330,7 @@ export function AssetDrawer({
                         </div>
                     </div>
                 ) : null}
-            </Drawer>
+            </AppDrawer>
         </>
     );
 }

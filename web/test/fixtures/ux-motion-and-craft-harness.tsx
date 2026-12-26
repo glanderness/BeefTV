@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, Drawer, Select, theme } from "antd";
+import { ConfigProvider, Select, theme } from "antd";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { MemoryRouter } from "react-router";
 
 import { WorkspaceCommandPalette } from "@/components/layout/workspace-command-palette";
@@ -90,6 +91,7 @@ function MotionSection() {
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
     const [nestedModalOpen, setNestedModalOpen] = useState(false);
+    const [drawerModalOpen, setDrawerModalOpen] = useState(false);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const fadeRef = useRef<HTMLDivElement>(null);
 
@@ -171,9 +173,19 @@ function MotionSection() {
                 <p>确认只关闭最上层弹窗</p>
             </AppModal>
 
-            <Drawer title="云端素材库" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+            <AppDrawer title="云端素材库" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
                 <p>素材库配置抽屉内容</p>
-            </Drawer>
+                <Button onClick={() => setDrawerModalOpen(true)}>抽屉内打开弹窗</Button>
+                <AppModal
+                    variant="confirm"
+                    title="抽屉上层弹窗"
+                    open={drawerModalOpen}
+                    onCancel={() => setDrawerModalOpen(false)}
+                    onOk={() => setDrawerModalOpen(false)}
+                >
+                    <p>Escape 应先关闭此弹窗</p>
+                </AppModal>
+            </AppDrawer>
         </div>
     );
 }

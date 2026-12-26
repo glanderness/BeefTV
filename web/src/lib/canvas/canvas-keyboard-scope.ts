@@ -1,7 +1,7 @@
 // Modal editors take keyboard ownership even if their portal leaves focus on body.
 // Custom full-screen editors should use a native dialog or role="dialog" + aria-modal.
 const MODAL_HOSTS = [
-    "dialog[open]", "[aria-modal='true']", "[role='alertdialog']", ".ant-modal-wrap", ".ant-drawer-open",
+    "dialog[open]", "[aria-modal='true']", "[role='alertdialog']", "[data-slot='modal-wrap']", "[data-slot='drawer-root'][data-open='true']",
     ".ant-image-preview-wrap",
 ].join(",");
 

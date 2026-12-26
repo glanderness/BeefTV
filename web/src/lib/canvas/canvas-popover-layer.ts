@@ -18,7 +18,7 @@ export function subscribeCanvasPopoverOpen(popoverId: string, onClose: () => voi
 // actual containing modal, including nested or custom-z-index ones.
 export function canvasPopoverLayer(anchor: HTMLElement | null): number | string {
     const fallback = "var(--z-dialog-popover)";
-    const modal = anchor?.closest<HTMLElement>(".ant-modal-wrap");
+    const modal = anchor?.closest<HTMLElement>("[data-slot='modal-wrap']");
     if (!modal || !anchor) return fallback;
     const modalLayer = Number.parseInt(getComputedStyle(modal).zIndex, 10);
     if (!Number.isFinite(modalLayer)) return fallback;

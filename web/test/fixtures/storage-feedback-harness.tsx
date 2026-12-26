@@ -8,7 +8,7 @@ import type { ReferenceMediaTransport } from "../../src/stores/use-config-store"
 import { CanvasUploadModal } from "../../src/components/canvas/canvas-upload-modal";
 import { createReferenceLinkResolver } from "@/components/generation-reference-links";
 import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
-import { appModalDefaults } from "@/components/ui/product/app-modal";
+import { OverlayClassContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 const params = new URLSearchParams(location.search);
 const workspaceTheme = getWorkspaceAntThemeConfig();
@@ -153,12 +153,12 @@ function Harness() {
 createRoot(document.getElementById("root")!).render(
     <ConfigProvider
         button={{ autoInsertSpace: false }}
-        modal={{ ...appModalDefaults, className: "app-modal-host app-product-overlays" }}
-        drawer={{ className: "app-product-overlays" }}
         theme={{ ...workspaceTheme, algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { ...workspaceTheme.token, motion: false } }}
     >
-        <FeedbackProvider>
-            <Harness />
-        </FeedbackProvider>
+        <OverlayClassContext.Provider value="app-product-overlays">
+            <FeedbackProvider>
+                <Harness />
+            </FeedbackProvider>
+        </OverlayClassContext.Provider>
     </ConfigProvider>,
 );

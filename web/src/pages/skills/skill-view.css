@@ -1,14 +1,14 @@
-.sk-dialog.ant-modal {
+.sk-dialog[data-slot="modal"] {
     padding-bottom: 0;
     max-width: calc(100vw - 24px);
 }
-.sk-dialog .ant-modal-container {
+.sk-dialog [data-slot="modal-container"] {
     border-radius: 18px;
     border: 1px solid var(--border);
     background: linear-gradient(155deg, color-mix(in srgb, var(--foreground) 6%, var(--card)), var(--card) 60%);
     color: var(--foreground);
 }
-.sk-dialog .ant-modal-close {
+.sk-dialog [data-slot="modal-close"] {
     inset: 18px 18px auto auto;
 }
 .sk-detail {
@@ -411,11 +411,11 @@
     animation: sk-open 180ms ease-in reverse both;
 }
 /* Ant waits for animationend before removing the dialog and restoring focus. */
-:root.no-motion .sk-dialog.ant-modal {
+:root.no-motion .sk-dialog[data-slot="modal"] {
     animation-duration: 1ms;
 }
 @media (prefers-reduced-motion: reduce) {
-    .sk-dialog.ant-modal {
+    .sk-dialog[data-slot="modal"] {
         animation-duration: 1ms;
     }
 }

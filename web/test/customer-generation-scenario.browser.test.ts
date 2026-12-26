@@ -177,7 +177,7 @@ test("reference repair marks and locates invalid bindings, cancels safely, then 
         await dialog.getByRole("button", { name: "重新选择", exact: true }).first().click();
         await page.locator("[data-canvas-resource-mention-menu]").waitFor();
         expect(await page.locator("[data-canvas-resource-mention-menu]").count()).toBe(1);
-        expect(await page.evaluate(() => Number(getComputedStyle(document.querySelector('[data-canvas-resource-mention-menu]')!).zIndex) > Number(getComputedStyle(document.querySelector('.ant-modal-wrap')!).zIndex))).toBe(true);
+        expect(await page.evaluate(() => Number(getComputedStyle(document.querySelector('[data-canvas-resource-mention-menu]')!).zIndex) > Number(getComputedStyle(document.querySelector('[data-slot="modal-wrap"]')!).zIndex))).toBe(true);
         await page.locator("[data-canvas-resource-mention-menu]").getByRole("button").filter({ hasText: "image-2" }).click();
         await dialog.getByRole("button", { name: "重新选择", exact: true }).click();
         await page.locator("[data-canvas-resource-mention-menu]").getByRole("button").filter({ hasText: "image-3" }).click();

@@ -431,15 +431,15 @@
 .library-drawer [data-slot="button"][data-variant="primary"] { border: 1px solid transparent; background: var(--btn-solid-bg); color: var(--btn-solid-fg); box-shadow: none; font-weight: 560; }
 .library-drawer [data-slot="button"][data-variant="primary"]:not(:disabled):hover { border-color: transparent; background: var(--btn-solid-hover-bg); color: var(--btn-solid-fg); }
 .library-drawer [data-slot="button"][data-variant="primary"]:not(:disabled):active { background: var(--btn-solid-active-bg); color: var(--btn-solid-fg); }
-.asset-detail-drawer .ant-drawer-header {
+.asset-detail-drawer [data-slot="drawer-header"] {
     display: none;
 }
-.asset-detail-drawer .ant-drawer-title {
+.asset-detail-drawer [data-slot="drawer-title"] {
     color: var(--foreground);
     font-size: var(--fs-body);
     font-weight: 620;
 }
-.asset-detail-drawer .ant-drawer-body {
+.asset-detail-drawer [data-slot="drawer-body"] {
     padding: 18px;
     background: var(--user-surface, var(--card));
     color: var(--foreground);

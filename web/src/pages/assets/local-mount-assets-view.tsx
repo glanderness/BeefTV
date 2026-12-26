@@ -1,7 +1,8 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Drawer, Select } from "antd";
+import { Select } from "antd";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { AlertTriangle, Check, FolderPlus, HardDrive, LoaderCircle, Music2, RefreshCw, ShieldCheck, SlidersHorizontal } from "lucide-react";
 
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -495,7 +496,7 @@ export function LocalMountAssetsView({
                 </div>
             </WorkspacePage>
 
-            <Drawer
+            <AppDrawer
                 className="assets-generation-preview-drawer"
                 open={Boolean(previewItem)}
                 title={previewItem?.name || "素材预览"}
@@ -580,7 +581,7 @@ export function LocalMountAssetsView({
                         </div>
                     </div>
                 ) : null}
-            </Drawer>
+            </AppDrawer>
         </>
     );
 }

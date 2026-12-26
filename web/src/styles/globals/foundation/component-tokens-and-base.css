@@ -204,7 +204,7 @@
         }
 
         .account-settings-content::-webkit-scrollbar-track,
-        .ant-modal-body::-webkit-scrollbar-track {
+        [data-slot="modal-body"]::-webkit-scrollbar-track {
             margin-block: 12px;
         }
 

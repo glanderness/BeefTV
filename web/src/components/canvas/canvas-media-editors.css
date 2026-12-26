@@ -11,16 +11,16 @@
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-number"])[data-variant="filled"] {
     background: var(--editor-panel);
 }
-:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-container,
-:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-content,
-:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-header {
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) [data-slot="modal-container"],
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) [data-slot="modal-container"],
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) [data-slot="modal-header"] {
     background: var(--editor-bg) !important;
     color: var(--editor-text);
 }
-:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-close {
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) [data-slot="modal-close"] {
     color: var(--editor-muted);
 }
-:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-header {
+:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) [data-slot="modal-header"] {
     padding: 20px 24px !important;
     margin: 0;
 }

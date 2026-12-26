@@ -49,7 +49,7 @@
 .publication-version { max-width: 20%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .publication-status { flex: none; margin-left: auto; }
 .publication-row svg { flex: none; }
-.publication-editor .ant-modal-footer [data-slot="callout"] {
+.publication-editor [data-slot="modal-footer"] [data-slot="callout"] {
     width: 100%;
     max-height: 20dvh;
     overflow-y: auto;
@@ -82,10 +82,10 @@
 .publication-form details[open] summary { margin-bottom: 10px; color: var(--user-ink); }
 .publication-hint { color: var(--user-ink-muted); font-size: var(--fs-caption); }
 .publication-editor p.publication-hint { margin-bottom: 14px; }
-.publication-editor .ant-modal-footer .publication-hint { margin-right: auto; align-self: center; }
+.publication-editor [data-slot="modal-footer"] .publication-hint { margin-right: auto; align-self: center; }
 @media (max-width: 580px) {
     .publication-pair { grid-template-columns: minmax(0, 1fr); }
-    .publication-editor .ant-modal-footer .publication-hint { width: 100%; text-align: left; }
+    .publication-editor [data-slot="modal-footer"] .publication-hint { width: 100%; text-align: left; }
 }
 @container (max-width: 460px) {
     .publication-row { gap: 8px; padding: 14px 10px; }

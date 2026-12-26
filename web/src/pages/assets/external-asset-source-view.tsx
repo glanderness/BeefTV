@@ -1,7 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Drawer } from "antd";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { Check, Film, FolderPlus, LibraryBig, LoaderCircle, Music2, RefreshCw, SlidersHorizontal } from "lucide-react";
 
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -313,7 +313,7 @@ export function ExternalAssetSourceView({
                 </div>
             </WorkspacePage>
 
-            <Drawer
+            <AppDrawer
                 className="assets-generation-preview-drawer"
                 open={Boolean(previewItem)}
                 title={previewItem?.title || "外部素材预览"}
@@ -353,7 +353,7 @@ export function ExternalAssetSourceView({
                         </div>
                     </div>
                 ) : null}
-            </Drawer>
+            </AppDrawer>
         </>
     );
 }

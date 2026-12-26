@@ -385,7 +385,7 @@ for (const width of [1280, 390])
                 }
 
                 // Close drawer: row shows 已保存 · 未启用 and row delete button.
-                await page.locator(".storage-drawer .ant-drawer-close").click();
+                await page.locator(".storage-drawer [data-slot='drawer-close']").click();
                 await drawer.waitFor({ state: "hidden" });
                 await page.getByText("已保存 · 未启用", { exact: true }).waitFor();
                 await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).waitFor();
@@ -434,7 +434,7 @@ for (const width of [1280, 390])
                 await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("sk-fixture-2");
                 await page.getByRole("button", { name: "保存云端素材库配置", exact: true }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
-                await page.locator(".storage-drawer .ant-drawer-close").click();
+                await page.locator(".storage-drawer [data-slot='drawer-close']").click();
                 await page.getByText("my-bucket", { exact: true }).waitFor();
                 await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
                 await page.getByRole("button", { name: "确认删除", exact: true }).click();

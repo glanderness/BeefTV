@@ -1,11 +1,11 @@
 /* 角色、场景和道具共享 AppModal 表单壳。宽窗固定预览，窄窗整列滚动。 */
-.entity-editor.app-dialog .ant-modal-container {
+.entity-editor.app-dialog [data-slot="modal-container"] {
     background: var(--user-surface, var(--card));
     color: var(--user-ink, var(--foreground));
 }
-.entity-editor.app-dialog .ant-modal-header { padding: 16px 56px 18px 22px; }
-.entity-editor.app-dialog .ant-modal-body { margin-inline: 22px; }
-.entity-editor.app-dialog .ant-modal-footer { align-items: center; padding: 12px 22px 14px; }
+.entity-editor.app-dialog [data-slot="modal-header"] { padding: 16px 56px 18px 22px; }
+.entity-editor.app-dialog [data-slot="modal-body"] { margin-inline: 22px; }
+.entity-editor.app-dialog [data-slot="modal-footer"] { align-items: center; padding: 12px 22px 14px; }
 .entity-editor [data-slot="segmented-control"] button[role="radio"]:not([aria-checked="true"]) { color: var(--user-ink-muted, var(--muted-foreground)); }
 .entity-editor [data-slot="segmented-control"] button[role="radio"] { padding-inline: 12px; min-height: 30px; }
 .entity-editor .entity-layout {
@@ -378,7 +378,7 @@
 }
 /* 双栏共用底边。内容变多时允许表单自然增高，由右栏滚动。 */
 @media (width >= 768px) {
-    .entity-editor.app-dialog .ant-modal-body { display: flex; flex-direction: column; }
+    .entity-editor.app-dialog [data-slot="modal-body"] { display: flex; flex-direction: column; }
     .entity-editor .entity-layout { min-height: 196px; grid-template-rows: minmax(0, 1fr); }
     .entity-editor .entity-form { padding-bottom: 0; }
     .entity-editor .entity-tabs { min-height: 100%; }
@@ -400,8 +400,8 @@
 /* 矮窗先压缩留白与预览，保留双栏和底部操作区。 */
 @media (width >= 768px) and (height < 496px) {
     .entity-editor { --entity-trim: min(6px, (496px - 100dvh) / 4); }
-    .entity-editor.app-dialog .ant-modal-header { padding-block: calc(16px - var(--entity-trim)) calc(18px - var(--entity-trim)); }
-    .entity-editor.app-dialog .ant-modal-footer { padding-block: calc(12px - var(--entity-trim)) calc(14px - var(--entity-trim)); }
+    .entity-editor.app-dialog [data-slot="modal-header"] { padding-block: calc(16px - var(--entity-trim)) calc(18px - var(--entity-trim)); }
+    .entity-editor.app-dialog [data-slot="modal-footer"] { padding-block: calc(12px - var(--entity-trim)) calc(14px - var(--entity-trim)); }
     .entity-editor .entity-tabs > .ant-tabs-nav { margin-bottom: calc(14px - var(--entity-trim)); }
     .entity-editor [role="tabpanel"] > .entity-field:first-child { margin-bottom: calc(18px - var(--entity-trim)); }
     .entity-editor .entity-sample,
@@ -423,12 +423,12 @@
     .entity-editor .entity-art svg { width: 21px; }
 }
 @media (max-width: 580px) {
-    .entity-editor.app-dialog .ant-modal-header { padding: 14px 44px 14px 14px; }
-    .entity-editor.app-dialog .ant-modal-body { margin-inline: 14px; }
-    .entity-editor.app-dialog .ant-modal-footer { padding: 8px 14px 14px; }
+    .entity-editor.app-dialog [data-slot="modal-header"] { padding: 14px 44px 14px 14px; }
+    .entity-editor.app-dialog [data-slot="modal-body"] { margin-inline: 14px; }
+    .entity-editor.app-dialog [data-slot="modal-footer"] { padding: 8px 14px 14px; }
     .entity-editor .entity-version { flex-basis: 100%; }
-    .entity-editor .ant-modal-footer .entity-version[data-entity-version-lock-bar] { flex-basis: 0; }
-    .entity-editor .ant-modal-footer .entity-version [data-slot="button"] { padding-inline: 0; }
+    .entity-editor [data-slot="modal-footer"] .entity-version[data-entity-version-lock-bar] { flex-basis: 0; }
+    .entity-editor [data-slot="modal-footer"] .entity-version [data-slot="button"] { padding-inline: 0; }
     .entity-editor [data-slot="segmented-control"] button[role="radio"] { padding-inline: 8px; }
     .entity-editor [data-slot="segmented-control"] button[role="radio"] > svg { display: none; }
 }

@@ -100,7 +100,7 @@ test("name and imperative dialogs share typography, keyboard handling and narrow
         await field.fill("  ");
         await field.press("Enter");
         expect(await page.getByText("保存").isDisabled()).toBe(true);
-        const heading = page.locator(".ant-modal-title");
+        const heading = page.locator("[data-slot='modal-title']");
         expect(await heading.evaluate(el => getComputedStyle(el).fontSize)).toBe("16px");
         await field.fill("新项目");
         await field.press("Enter");
@@ -109,8 +109,9 @@ test("name and imperative dialogs share typography, keyboard handling and narrow
         await confirm.waitFor();
         expect(await confirm.evaluate(el => getComputedStyle(el).fontSize)).toBe("16px");
         expect(await page.locator('[data-slot="confirm-actions"] [data-slot="button"][data-danger="true"]').innerText()).toBe("清空");
-        expect(await page.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-        await page.getByText("取消").click();
+        const confirmDialog = page.getByRole("dialog", { name: "清空记录？" });
+        expect(await confirmDialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await confirmDialog.getByText("取消").click();
         expect(calls).toEqual([]);
     } finally { await page.close(); }
 }, 15000);

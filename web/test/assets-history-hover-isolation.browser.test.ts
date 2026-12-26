@@ -471,7 +471,7 @@ test("model details follow the theme and wrap long filenames in narrow windows",
     const page = await openHarness({ width: 375, height: 600 }, "?details");
     try {
         await page.getByRole("button", { name: "查看素材：模型样例" }).click();
-        const body = page.locator(".asset-detail-drawer .ant-drawer-body");
+        const body = page.locator(".asset-detail-drawer [data-slot='drawer-body']");
         await body.getByRole("button", { name: "下载模型" }).waitFor();
         const background = () => body.evaluate(el => getComputedStyle(el).backgroundColor);
         const light = await background();
@@ -657,10 +657,10 @@ test("all entity cards align the reference area and the last visible field on ea
                 await page.setViewportSize({ width: 840, height });
                 const stage = await dialog.locator(".entity-stage").boundingBox();
                 const form = await dialog.locator(".entity-form").boundingBox();
-                const footer = await dialog.locator(".ant-modal-footer").boundingBox();
+                const footer = await dialog.locator("[data-slot='modal-footer']").boundingBox();
                 expect(form!.x).toBeGreaterThan(stage!.x + stage!.width);
                 expect(footer!.y + footer!.height).toBeLessThanOrEqual(height);
-                expect(await dialog.locator(".ant-modal-body, .entity-form").evaluateAll(
+                expect(await dialog.locator("[data-slot='modal-body'], .entity-form").evaluateAll(
                     elements => elements.every(el => el.scrollHeight <= el.clientHeight)
                 )).toBe(true);
             }
@@ -772,7 +772,7 @@ test("personal library opens a compact entity editor and preserves optional fiel
         expect(await field(/^所属项目$/).inputValue()).toBe("夜班");
         expect(await tagItems.allTextContents()).toEqual(["主角", "夜班 记者"]);
         const tagBox = await dialog.locator(".ant-select-multiple").boundingBox();
-        const footer = await dialog.locator(".ant-modal-footer").boundingBox();
+        const footer = await dialog.locator("[data-slot='modal-footer']").boundingBox();
         expect(tagBox && tagBox.y + tagBox.height).toBeLessThanOrEqual(footer!.y);
         expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         const save = await dialog.getByRole("button", { name: "保存修改" }).boundingBox();

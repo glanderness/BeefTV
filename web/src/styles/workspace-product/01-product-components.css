@@ -162,20 +162,20 @@
 .recycle-delete-confirm-actions [data-slot="button"] { min-width: 82px; border-radius: 9px; box-shadow: none; }
 /* Folder dialogs use the same quiet neutral action treatment as the project
    library instead of Ant Design's default blue primary button. */
-.libtv-folder-dialog .ant-modal-content { border: 1px solid color-mix(in srgb, var(--user-ink) 12%, transparent); border-radius: 16px; background: var(--user-surface); box-shadow: 0 24px 80px rgba(0,0,0,.38); }
-.libtv-folder-dialog .ant-modal-header { margin-bottom: 18px; background: transparent; }
-.libtv-folder-dialog .ant-modal-title { color: var(--user-ink); font-size: 20px; font-weight: 600; line-height: 28px; }
-.libtv-folder-dialog .ant-modal-close { color: var(--user-ink-muted); }
-.libtv-folder-dialog .ant-modal-body { padding: 0 0 4px; }
+.libtv-folder-dialog [data-slot="modal-container"] { border: 1px solid color-mix(in srgb, var(--user-ink) 12%, transparent); border-radius: 16px; background: var(--user-surface); box-shadow: 0 24px 80px rgba(0,0,0,.38); }
+.libtv-folder-dialog [data-slot="modal-header"] { margin-bottom: 18px; background: transparent; }
+.libtv-folder-dialog [data-slot="modal-title"] { color: var(--user-ink); font-size: 20px; font-weight: 600; line-height: 28px; }
+.libtv-folder-dialog [data-slot="modal-close"] { color: var(--user-ink-muted); }
+.libtv-folder-dialog [data-slot="modal-body"] { padding: 0 0 4px; }
 .libtv-folder-dialog [data-slot="input"] { height: 46px; border-radius: 12px; border-color: color-mix(in srgb, var(--user-ink) 18%, transparent); background: var(--user-surface-muted); color: var(--user-ink); font-size: 15px; }
 .libtv-folder-dialog [data-slot="input"]:focus, .libtv-folder-dialog [data-slot="input"]:focus-within { border-color: color-mix(in srgb, var(--user-ink) 38%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--user-ink) 8%, transparent); }
-.libtv-folder-dialog .ant-modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; padding-top: 0; }
-.libtv-folder-dialog .ant-modal-footer [data-slot="button"] { height: 40px; min-width: 76px; border-radius: 10px; font-size: 14px; }
-.libtv-folder-dialog .ant-modal-footer [data-slot="button"][data-variant="primary"] { border-color: color-mix(in srgb, var(--user-ink) 16%, transparent) !important; background: var(--user-ink) !important; color: var(--user-surface) !important; box-shadow: none !important; }
-.libtv-folder-dialog .ant-modal-footer [data-slot="button"][data-variant="primary"]:hover { border-color: var(--user-ink) !important; background: color-mix(in srgb, var(--user-ink) 86%, var(--user-surface)) !important; color: var(--user-surface) !important; }
-.libtv-folder-dialog-wrap .ant-modal-footer [data-slot="button"][data-variant="primary"] { border-color: var(--user-ink) !important; background: var(--user-ink) !important; background-image: none !important; color: var(--user-surface) !important; }
-.libtv-folder-dialog .ant-modal-footer [data-slot="button"]:not([data-slot="button"][data-variant="primary"]) { border-color: transparent; background: var(--user-surface-muted); color: var(--user-ink-muted); }
-.libtv-folder-dialog .ant-modal-footer [data-slot="button"]:not([data-slot="button"][data-variant="primary"]):hover { border-color: color-mix(in srgb, var(--user-ink) 14%, transparent); color: var(--user-ink); }
+.libtv-folder-dialog [data-slot="modal-footer"] { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; padding-top: 0; }
+.libtv-folder-dialog [data-slot="modal-footer"] [data-slot="button"] { height: 40px; min-width: 76px; border-radius: 10px; font-size: 14px; }
+.libtv-folder-dialog [data-slot="modal-footer"] [data-slot="button"][data-variant="primary"] { border-color: color-mix(in srgb, var(--user-ink) 16%, transparent) !important; background: var(--user-ink) !important; color: var(--user-surface) !important; box-shadow: none !important; }
+.libtv-folder-dialog [data-slot="modal-footer"] [data-slot="button"][data-variant="primary"]:hover { border-color: var(--user-ink) !important; background: color-mix(in srgb, var(--user-ink) 86%, var(--user-surface)) !important; color: var(--user-surface) !important; }
+.libtv-folder-dialog-wrap [data-slot="modal-footer"] [data-slot="button"][data-variant="primary"] { border-color: var(--user-ink) !important; background: var(--user-ink) !important; background-image: none !important; color: var(--user-surface) !important; }
+.libtv-folder-dialog [data-slot="modal-footer"] [data-slot="button"]:not([data-slot="button"][data-variant="primary"]) { border-color: transparent; background: var(--user-surface-muted); color: var(--user-ink-muted); }
+.libtv-folder-dialog [data-slot="modal-footer"] [data-slot="button"]:not([data-slot="button"][data-variant="primary"]):hover { border-color: color-mix(in srgb, var(--user-ink) 14%, transparent); color: var(--user-ink); }
 @media (max-width: 700px) {
     .recycle-bin-header, .recycle-bin-footer { padding-right: 16px; padding-left: 16px; }
     .recycle-bin-viewport { padding-right: 16px; padding-left: 16px; }

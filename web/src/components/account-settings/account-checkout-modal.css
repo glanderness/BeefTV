@@ -72,7 +72,7 @@
 .account-checkout-reopen { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
 .account-checkout-reopen [data-slot="button"] { font-size: 13px; padding-inline: 8px; }
 .account-checkout-actions { display: flex; gap: 8px; width: 100%; }
-.account-checkout-modal .ant-modal-footer .account-checkout-actions > [data-slot="button"] {
+.account-checkout-modal [data-slot="modal-footer"] .account-checkout-actions > [data-slot="button"] {
     flex: 1;
     height: 40px;
     min-width: 0;

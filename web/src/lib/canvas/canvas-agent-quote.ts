@@ -240,7 +240,7 @@ function resolveAnchorMetadata(el: Element | null, fallbackSource?: QuoteAnchorM
     if (transcript) {
         return { sourceLabel: "助手历史回复", kind: "text" };
     }
-    const dialogTitle = el?.closest<HTMLElement>(".ant-modal-container, .ant-modal-content, [role='dialog']")?.querySelector<HTMLElement>(".ant-modal-title, .viewer-heading")?.textContent?.trim();
+    const dialogTitle = el?.closest<HTMLElement>("[data-slot='modal-container'], [role='dialog']")?.querySelector<HTMLElement>("[data-slot='modal-title'], .viewer-heading")?.textContent?.trim();
     if (dialogTitle) {
         return {
             sourceLabel: dialogTitle,

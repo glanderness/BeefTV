@@ -539,6 +539,10 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
 
         await panel.getByRole("button", { name: "放大编辑提示词" }).click();
         const expanded = page.locator(".canvas-prompt-editor-modal[role=dialog]");
+        await page.waitForFunction(() => {
+            const el = document.querySelector(".canvas-prompt-editor-modal[role=dialog]");
+            return Boolean(el && !el.getAnimations().some((animation) => animation.playState === "running") && getComputedStyle(el).transform === "none");
+        });
         expect(await expanded.getByRole("button", { name: longName, exact: true }).evaluate(element => element.getBoundingClientRect().width)).toBe(200);
         await page.keyboard.press("Escape");
         await expanded.waitFor({ state: "hidden" });
@@ -881,7 +885,7 @@ test("常规与放大生成框都把规格放在智能引用和生成按钮之�
         const dialog = page.getByRole("dialog");
         await dialog.waitFor();
         await dialog.evaluate(async (element) => {
-            const modal = element.closest(".ant-modal") ?? element;
+            const modal = element.closest("[data-slot='modal']") ?? element;
             await Promise.all(modal.getAnimations({ subtree: true }).map((animation) => animation.finished)).catch(() => undefined);
         });
         await verifyOrder(dialog);

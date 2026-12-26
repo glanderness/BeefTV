@@ -35,12 +35,12 @@
     .official-channel-logo { width: 30px; height: 30px; }
 }
 
-.channel-settings-editor .ant-modal {
+.channel-settings-editor [data-slot="modal"] {
     max-width: min(880px, calc(100vw - 24px));
 }
 
-.channel-settings-editor .ant-modal-header,
-.channel-settings-editor .ant-modal-footer {
+.channel-settings-editor [data-slot="modal-header"],
+.channel-settings-editor [data-slot="modal-footer"] {
     padding: 12px 20px;
 }
 
@@ -162,8 +162,8 @@
 }
 
 @media (max-width: 600px) {
-    .channel-settings-editor .ant-modal-header,
-    .channel-settings-editor .ant-modal-footer,
+    .channel-settings-editor [data-slot="modal-header"],
+    .channel-settings-editor [data-slot="modal-footer"],
     .channel-settings-editor .channel-editor-panel {
         padding-inline: 14px;
     }

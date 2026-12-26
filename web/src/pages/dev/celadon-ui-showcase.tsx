@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Moon, Plus, Search, Sparkles, Sun } from "lucide-react";
+import { Moon, Plus, Search, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
 
 import { Button } from "@/components/ui/base/buttons";
 import { Checkbox, CheckboxGroup } from "@/components/ui/base/checkbox";
@@ -7,6 +7,8 @@ import { Input, InputNumber, PasswordInput, SearchInput, TextArea } from "@/comp
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Switch } from "@/components/ui/base/switch";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { AppDrawer, DetailDrawer } from "@/components/ui/product/app-drawer";
+import { AppModal, AppNameModal } from "@/components/ui/product/app-modal";
 import { Callout } from "@/components/ui/product/callout";
 import { useFeedback } from "@/components/ui/product/feedback";
 
@@ -21,6 +23,11 @@ export default function CeladonUiShowcase() {
     const [text, setText] = useState("");
     const [count, setCount] = useState<number | null>(4);
     const [searchResult, setSearchResult] = useState("");
+    const [modalOpen, setModalOpen] = useState(false);
+    const [nameModalOpen, setNameModalOpen] = useState(false);
+    const [draftName, setDraftName] = useState("示例分镜");
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
 
     const toggleTheme = () => {
         const next = !dark;
@@ -47,7 +54,7 @@ export default function CeladonUiShowcase() {
                             Celadon UI 组件陈列台
                         </h1>
                         <p className="mt-1 mb-0 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
-                            仅开发模式可见：集中检查 Wave 1 与 Wave 2A 自研原语的深浅主题、禁用态对比度与交互动效。
+                            仅开发模式可见：集中检查 Wave 1 / 2A / 2B 自研原语的深浅主题、禁用态对比度与交互动效。
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -213,6 +220,72 @@ export default function CeladonUiShowcase() {
                             危险确认框（默认聚焦取消）
                         </Button>
                     </div>
+                </section>
+
+                <section className="rounded-[var(--r-xl)] border border-[var(--ui-line)] p-5" style={{ background: "var(--ui-panel)" }}>
+                    <h2 className="mt-0 mb-4 text-[var(--fs-heading)] font-medium">弹窗与抽屉（Wave 2B：零 AntD）</h2>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <Button size="sm" variant="primary" onClick={() => setModalOpen(true)}>打开 AppModal</Button>
+                        <Button size="sm" variant="default" onClick={() => setNameModalOpen(true)}>打开 AppNameModal</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setDrawerOpen(true)}>打开 AppDrawer</Button>
+                        <Button size="sm" variant="default" onClick={() => setDetailDrawerOpen(true)}>打开 DetailDrawer</Button>
+                    </div>
+                    <AppModal
+                        open={modalOpen}
+                        variant="form"
+                        title="Celadon 弹窗演示"
+                        okText="保存"
+                        cancelText="取消"
+                        onOk={() => {
+                            setModalOpen(false);
+                            message.success("弹窗已提交");
+                        }}
+                        onCancel={() => setModalOpen(false)}
+                    >
+                        <p className="m-0 text-[var(--fs-body)]" style={{ color: "var(--ui-muted)" }}>
+                            支持 Escape LIFO 栈、Tab 焦点锁定、遮罩拖出防误关与 210ms 弹簧入场。
+                        </p>
+                    </AppModal>
+                    <AppNameModal
+                        open={nameModalOpen}
+                        title="重命名分镜"
+                        label="名称"
+                        value={draftName}
+                        onChange={setDraftName}
+                        onSave={() => {
+                            setNameModalOpen(false);
+                            message.success(`已保存：${draftName}`);
+                        }}
+                        onCancel={() => setNameModalOpen(false)}
+                    />
+                    <AppDrawer
+                        open={drawerOpen}
+                        title="Celadon 抽屉演示"
+                        onClose={() => setDrawerOpen(false)}
+                        footer={
+                            <div className="flex justify-end gap-2">
+                                <Button size="sm" onClick={() => setDrawerOpen(false)}>关闭</Button>
+                                <Button size="sm" variant="primary" onClick={() => {
+                                    setDrawerOpen(false);
+                                    message.success("抽屉配置已应用");
+                                }}>应用</Button>
+                            </div>
+                        }
+                    >
+                        <p className="m-0 text-[var(--fs-body)]" style={{ color: "var(--ui-muted)" }}>
+                            260ms 弹簧滑入滑出，关闭动画期间保持可见，按 Escape 优先于底层弹窗。
+                        </p>
+                    </AppDrawer>
+                    <DetailDrawer
+                        open={detailDrawerOpen}
+                        title="详情抽屉演示"
+                        icon={<SlidersHorizontal className="size-4" />}
+                        onClose={() => setDetailDrawerOpen(false)}
+                    >
+                        <p className="m-0 text-[var(--fs-body)]" style={{ color: "var(--ui-muted)" }}>
+                            复用 AppDrawer 的标准详情侧栏壳。
+                        </p>
+                    </DetailDrawer>
                 </section>
             </div>
         </div>

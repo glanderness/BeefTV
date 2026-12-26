@@ -41,51 +41,51 @@
     .app-pagination-btn:disabled { color: color-mix(in srgb, var(--foreground) 30%, transparent); cursor: not-allowed; }
     .app-pagination-ellipsis { display: inline-flex; height: 28px; min-width: 16px; align-items: center; justify-content: center; color: color-mix(in srgb, var(--foreground) 30%, transparent); font-size: var(--fs-body); }
 
-    :where(.ant-modal-content, .ant-drawer-content) {
+    :where([data-slot="modal-container"], [data-slot="drawer-section"]) {
         border: 1px solid var(--border);
         box-shadow: 0 28px 84px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
     }
 
-    :where(.ant-modal) .ant-modal-content {
+    :where([data-slot="modal"]) [data-slot="modal-container"] {
         padding: 0;
         overflow: hidden;
     }
 
-    :where(.ant-modal) .ant-modal-header {
+    :where([data-slot="modal"]) [data-slot="modal-header"] {
         margin: 0;
         border-bottom: 1px solid var(--border);
         padding: 13px 16px 12px;
     }
 
-    :where(.ant-modal) .ant-modal-body {
+    :where([data-slot="modal"]) [data-slot="modal-body"] {
         padding: 14px 16px;
     }
 
-    :where(.ant-modal) .ant-modal-footer {
+    :where([data-slot="modal"]) [data-slot="modal-footer"] {
         margin: 0;
         border-top: 1px solid var(--border);
         padding: 10px 16px;
     }
 
-    :where(.ant-modal) .ant-modal-close {
+    :where([data-slot="modal"]) [data-slot="modal-close"] {
         top: 9px;
         right: 10px;
     }
 
-    .ant-drawer .ant-drawer-header {
+    [data-slot="drawer-root"] [data-slot="drawer-header"] {
         min-height: 48px;
         padding: 10px 14px;
     }
 
-    .ant-drawer .ant-drawer-body {
+    [data-slot="drawer-root"] [data-slot="drawer-body"] {
         padding: 14px;
     }
 
-    .dark :where(.ant-modal-content, .ant-drawer-content) {
+    .dark :where([data-slot="modal-container"], [data-slot="drawer-section"]) {
         box-shadow: 0 32px 96px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
     }
 
-    :where(.ant-modal-mask, .ant-drawer-mask) {
+    :where([data-slot="modal-mask"], [data-slot="drawer-mask"]) {
         background: rgba(0, 0, 0, 0.42);
     }
 }

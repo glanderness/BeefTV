@@ -935,7 +935,7 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         // Hidden AntD modal portal (display: none) and canvas minimap (role="dialog" + data-canvas-minimap) must NOT block Control+\.
         await page.evaluate(() => {
             const hiddenModal = document.createElement("div");
-            hiddenModal.className = "ant-modal-wrap";
+            hiddenModal.dataset.slot = "modal-wrap";
             hiddenModal.id = "test-hidden-antd-modal";
             hiddenModal.style.display = "none";
             hiddenModal.textContent = "hidden";

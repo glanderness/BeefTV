@@ -752,10 +752,10 @@ test("opening sidebar account modal never auto-starts OAuth; explicit login, cha
         await modal.getByRole("button", { name: "通用设置" }).click();
         expect(await modal.innerText()).toContain(version);
         await modal.getByRole("button", { name: /查看更新日志/ }).click();
-        const changelogDialog = page.locator(".app-changelog-modal .ant-modal");
+        const changelogDialog = page.locator(".app-changelog-modal [data-slot='modal']");
         await changelogDialog.waitFor();
         expect(await changelogDialog.innerText()).toContain(version);
-        await changelogDialog.locator(".ant-modal-close").click();
+        await changelogDialog.locator("[data-slot='modal-close']").click();
         await changelogDialog.waitFor({ state: "hidden" });
 
         await modal.getByRole("button", { name: "账号与余额" }).click();
@@ -1340,7 +1340,7 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
             await modal.getByRole("button", { name: label, exact: true }).click();
             await modal.getByRole("heading", { name: label, exact: true }).waitFor();
         }
-        await modal.locator(".ant-modal-close").click();
+        await modal.locator("[data-slot='modal-close']").click();
         await modal.waitFor({ state: "hidden" });
 
         // Help menu consolidates the product links and contact channels.
@@ -1448,10 +1448,10 @@ test("sidebar utility bar stays clean when idle, auto-downloads updates to ready
         const changelogItem = page.getByRole("menuitem", { name: new RegExp(`更新日志.*${version}`) });
         await changelogItem.waitFor({ state: "visible" });
         await changelogItem.click();
-        const changelogDialog = page.locator(".app-changelog-modal .ant-modal");
+        const changelogDialog = page.locator(".app-changelog-modal [data-slot='modal']");
         await changelogDialog.waitFor({ state: "visible" });
         expect(await changelogDialog.innerText()).toContain(version);
-        await changelogDialog.locator(".ant-modal-close").click();
+        await changelogDialog.locator("[data-slot='modal-close']").click();
         await changelogDialog.waitFor({ state: "hidden" });
 
         // Theme toggle tooltip still renders cleanly above the control.
@@ -1784,7 +1784,7 @@ test("topup info failure blocks unverified payment submission until retried; car
         await checkoutDialog.waitFor();
         await page.setViewportSize({ width: 360, height: 740 });
         const mobileFooterOverflow = await checkoutDialog.evaluate((dialog) => {
-            const container = dialog.querySelector(".ant-modal-container") as HTMLElement;
+            const container = dialog.querySelector("[data-slot='modal-container']") as HTMLElement;
             const containerRect = container.getBoundingClientRect();
             const buttons = Array.from(dialog.querySelectorAll('.account-checkout-actions button[data-slot="button"]'));
             return {
@@ -2061,7 +2061,7 @@ test("upgrade shows whats-new dialog with direct jump, and ready update floats a
         }, version);
         await page.goto(new URL("?shell", server.url).toString());
 
-        const whatsNew = page.locator(".app-changelog-modal .ant-modal");
+        const whatsNew = page.locator(".app-changelog-modal [data-slot='modal']");
         if (currentEntry?.featured && currentEntry.highlights?.length) {
             // Featured upgrade opens What's New dialog automatically with clickable direct jump.
             await whatsNew.waitFor({ state: "visible" });
@@ -2075,10 +2075,10 @@ test("upgrade shows whats-new dialog with direct jump, and ready update floats a
                 await settingsModal.waitFor({ state: "visible" });
                 await settingsModal.getByRole("heading", { name: "通用设置", exact: true }).waitFor({ state: "visible" });
                 expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
-                await settingsModal.locator(".ant-modal-close").click();
+                await settingsModal.locator("[data-slot='modal-close']").click();
                 await settingsModal.waitFor({ state: "hidden" });
             } else {
-                await whatsNew.locator(".ant-modal-close").click();
+                await whatsNew.locator("[data-slot='modal-close']").click();
                 await whatsNew.waitFor({ state: "hidden" });
                 expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
             }
@@ -2090,7 +2090,7 @@ test("upgrade shows whats-new dialog with direct jump, and ready update floats a
             await page.getByRole("menuitem", { name: /更新日志/ }).click();
             await whatsNew.waitFor({ state: "visible" });
             expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
-            await whatsNew.locator(".ant-modal-close").click();
+            await whatsNew.locator("[data-slot='modal-close']").click();
             await whatsNew.waitFor({ state: "hidden" });
         }
 

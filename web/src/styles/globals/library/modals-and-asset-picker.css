@@ -91,7 +91,7 @@
 .workspace-modal.app-modal-stage-docked { --workspace-modal-viewport: 100%; }
 .workspace-modal.workspace-modal-compact { width: min(var(--modal-width-compact), calc(var(--workspace-modal-viewport) - var(--space-6))) !important; }
 .workspace-modal.workspace-modal-wide { width: min(var(--modal-width-wide), calc(var(--workspace-modal-viewport) - var(--space-6))) !important; }
-:is(.workspace-modal, .library-modal) .ant-modal-container {
+:is(.workspace-modal, .library-modal) [data-slot="modal-container"] {
     overflow: hidden;
     border: 0 !important;
     border-radius: var(--modal-radius) !important;
@@ -99,9 +99,9 @@
     box-shadow: var(--elevation-overlay) !important;
 }
 .asset-library-picker-modal { margin: 0 auto !important; }
-.asset-library-picker-modal .ant-modal-container { padding: 0 !important; }
-.asset-library-picker-modal .ant-modal-body { padding: 0 !important; }
-.asset-library-picker-modal .ant-modal-close { top: 12px; right: 12px; }
+.asset-library-picker-modal [data-slot="modal-container"] { padding: 0 !important; }
+.asset-library-picker-modal [data-slot="modal-body"] { padding: 0 !important; }
+.asset-library-picker-modal [data-slot="modal-close"] { top: 12px; right: 12px; }
 .asset-picker-shell { display: flex; height: min(640px, calc(100vh - var(--space-12))); min-height: 460px; flex-direction: column; color: var(--foreground); overscroll-behavior: contain; }
 .asset-picker-toolbar { display: grid; min-height: 64px; flex-shrink: 0; grid-template-columns: minmax(132px, 1fr) minmax(240px, 360px) minmax(132px, 1fr); align-items: center; gap: 16px; padding: 10px 52px 10px 18px; }
 .asset-picker-heading { display: flex; min-width: 0; align-items: center; gap: 10px; overflow: hidden; }
@@ -199,16 +199,16 @@
 }
 
 /* 用户端浮层：更像创作工作室的工作面，不保留默认后台表单的硬边和密集分隔。 */
-.library-modal .ant-modal-container {
+.library-modal [data-slot="modal-container"] {
     padding: 0 !important;
 }
-.library-modal .ant-modal-content { border: 0 !important; background: transparent !important; box-shadow: none !important; }
-.library-modal .ant-modal-header { border-bottom: 0; background: transparent; padding: 28px 32px 8px; }
-.library-modal .ant-modal-title { color: var(--foreground); font-size: var(--fs-title); font-weight: 620; line-height: 1.25; }
-.library-modal .ant-modal-body { padding: 12px 32px 26px; }
-.library-modal .ant-modal-footer { border-top: 0; background: transparent; padding: 14px 32px 18px; }
-.library-modal .ant-modal-close { top: 23px; right: 24px; width: 34px; height: 34px; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 42%, transparent); }
-.library-modal .ant-modal-close:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
+.library-modal [data-slot="modal-container"] { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.library-modal [data-slot="modal-header"] { border-bottom: 0; background: transparent; padding: 28px 32px 8px; }
+.library-modal [data-slot="modal-title"] { color: var(--foreground); font-size: var(--fs-title); font-weight: 620; line-height: 1.25; }
+.library-modal [data-slot="modal-body"] { padding: 12px 32px 26px; }
+.library-modal [data-slot="modal-footer"] { border-top: 0; background: transparent; padding: 14px 32px 18px; }
+.library-modal [data-slot="modal-close"] { top: 23px; right: 24px; width: 34px; height: 34px; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 42%, transparent); }
+.library-modal [data-slot="modal-close"]:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
 .library-modal .ant-form-item-label > label { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: var(--fs-caption); font-weight: 560; }
 .library-modal :where([data-slot="input"], [data-slot="textarea"], .ant-select-selector, [data-slot="input-number"], .ant-picker) { min-height: 42px; border-color: color-mix(in srgb, var(--foreground) 15%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--foreground) 3%, transparent); box-shadow: none; }
 .library-modal [data-slot="input"] > input { min-height: 34px; background: transparent; }

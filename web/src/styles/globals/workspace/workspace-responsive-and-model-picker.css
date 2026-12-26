@@ -5,7 +5,7 @@
 .app-user-workspace .creation-message-error,
 .app-user-workspace .creation-message-reasoning-wrap { max-width: 884px; padding-top: 8px; }
 .app-user-workspace .creation-home .creation-thread-composer .creation-mode-tabs { transform: none; margin-bottom: 0; }
-.app-user-workspace .creation-history-drawer .ant-drawer-body { background: var(--user-bg); }
+.app-user-workspace .creation-history-drawer [data-slot="drawer-body"] { background: var(--user-bg); }
 
 @media (max-width: 720px) {
     .app-user-workspace .creation-thread-toolbar,

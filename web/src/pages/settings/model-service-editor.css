@@ -1,7 +1,7 @@
-.model-service-modal .ant-modal-container { display:flex; flex-direction:column; max-height:calc(100dvh - 48px); background:var(--user-surface, var(--surface)); }
-.model-service-modal .ant-modal-body { display:flex; flex-direction:column; min-height:0; }
-.model-service-connection-modal .ant-modal-container { height:660px; }
-.model-service-connection-modal .ant-modal-body,.model-service-connection-modal .model-service-body { flex:1; }
+.model-service-modal [data-slot="modal-container"] { display:flex; flex-direction:column; max-height:calc(100dvh - 48px); background:var(--user-surface, var(--surface)); }
+.model-service-modal [data-slot="modal-body"] { display:flex; flex-direction:column; min-height:0; }
+.model-service-connection-modal [data-slot="modal-container"] { height:660px; }
+.model-service-connection-modal [data-slot="modal-body"],.model-service-connection-modal .model-service-body { flex:1; }
 .model-service-header { padding:20px 24px 16px; }
 .model-service-header h2 { margin:0; font-size:18px; line-height:26px; font-weight:600; color:var(--user-ink, var(--foreground)); }
 .model-service-form-title p,.model-service-catalog-header p { color:var(--user-ink-muted, var(--muted-foreground)); font-size:13px; margin:4px 0 0; line-height:20px; text-wrap:pretty; }
@@ -118,7 +118,7 @@
 .model-service-manual.is-editing { grid-template-columns:minmax(0,1fr) 112px auto auto; }
 .model-service-manual .ant-select-status-error,.model-service-manual .ant-select-status-error .ant-select-selector { border-color:var(--palette-status-error); }
 @media(max-width:640px) {
- .model-service-modal .ant-modal-container { max-height:calc(100dvh - 24px); }
+ .model-service-modal [data-slot="modal-container"] { max-height:calc(100dvh - 24px); }
  /* 手机上一行放不下：模型 ID 会被类型下拉挤到只剩半截，拆成两行。 */
  .model-service-manual { grid-template-columns:120px auto 1fr; }
  .model-service-manual.is-editing { grid-template-columns:120px auto auto 1fr; }
