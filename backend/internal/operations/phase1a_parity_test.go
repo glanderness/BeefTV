@@ -56,10 +56,7 @@ func TestPhase1ACreativeBibleRulesWithStyleboard(t *testing.T) {
 	if err := generation.ApplyGenerationStyleProfile(repository.New(db), h.userID, h.canvasID, &genInput); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"【项目画风】", "冷暗工业风", "【导演与红线规范】", "特写优先锁眼神与道具", "严禁满屏红灯笼泛光", "保持人物左右轴线一致"} {
-		if want == "冷暗工业风" {
-			continue
-		}
+	for _, want := range []string{"【项目画风】", "35mm 胶片颗粒，暗青铜低饱和", "【导演与红线规范】", "特写优先锁眼神与道具", "严禁满屏红灯笼泛光", "保持人物左右轴线一致"} {
 		if !strings.Contains(genInput.Prompt, want) {
 			t.Fatalf("expected %q in compiled prompt:\n%s", want, genInput.Prompt)
 		}
@@ -221,6 +218,10 @@ func TestPhase1AGroupTemplateEntitySlotsAndRefRemap(t *testing.T) {
 	if !strings.Contains(vidMeta["prompt"].(string), "@[node:"+newKfID+"]") {
 		t.Fatalf("expected internal mention remapped to %s, got %q", newKfID, vidMeta["prompt"])
 	}
+	rawOrder, ok := vidMeta["videoReferenceOrder"].([]any)
+	if !ok || len(rawOrder) != 2 || rawOrder[0] != slotIDs[0] || rawOrder[1] != newKfID {
+		t.Fatalf("expected videoReferenceOrder remapped to [%s %s], got %#v", slotIDs[0], newKfID, vidMeta["videoReferenceOrder"])
+	}
 }
 
 func TestPhase1AEntityAllocAndMentionAliases(t *testing.T) {
@@ -264,6 +265,7 @@ func TestPhase1AEntityAllocAndMentionAliases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("configure img-target failed: %v", err)
 	}
-	_ = res
+	if res.Revision <= summary.Revision {
+		t.Fatalf("expected revision to advance after configure, got %d <= %d", res.Revision, summary.Revision)
+	}
 }
-

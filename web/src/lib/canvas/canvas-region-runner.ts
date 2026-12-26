@@ -17,7 +17,7 @@ export function isUnfilledTemplateSlotNode(node: CanvasNodeData): boolean {
     if (node.type === CanvasNodeType.Text) {
         return !String(node.metadata.content || node.metadata.prompt || "").trim();
     }
-    return !String(node.metadata.storageKey || node.metadata.content || "").trim();
+    return !String(node.metadata.storageKey || node.metadata.content || node.metadata.providerAsset?.uri || "").trim();
 }
 
 export function collectUnfilledTemplateSlotTitles(

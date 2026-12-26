@@ -92,6 +92,9 @@ func computeEntityImageBudgetsForTargets(
 			if err != nil {
 				continue
 			}
+			if target.Kind == "audio" && (resolved.voiceSampleRID != "" || resolved.voiceKey != "") {
+				continue
+			}
 			entityIDs = append(entityIDs, id)
 			counts = append(counts, len(resolved.imageCandidates))
 			continue

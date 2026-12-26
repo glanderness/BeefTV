@@ -111,7 +111,7 @@ func videoRefsContainMedia(graph generationDependencyGraph, refs []string, exter
 			return true
 		}
 		switch graph.label(refID) {
-		case "角色", "图片", "绘图", "视频", "音频":
+		case "角色", "场景", "道具", "图片", "绘图", "视频", "音频":
 			return true
 		}
 	}
@@ -244,7 +244,7 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, e
 			continue
 		}
 		switch graph.label(refID) {
-		case "角色":
+		case "角色", "场景", "道具":
 			characterCount++
 		case "图片", "绘图":
 			imageCount++

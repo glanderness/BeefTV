@@ -302,6 +302,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 	audioMatIDBySource := map[string]string{}
 
 	videoTrackSegs := []map[string]any{}
+	prevWasGap := true
 	audioTrackOrder := []string{}
 	audioSeenTrack := map[string]bool{}
 	audioByTrack := map[string][]timedDraftSegment{}
@@ -313,7 +314,11 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 	textTotal := 0
 
 	for _, seg := range req.Plan.Segments {
-		if seg.Kind == KindGap || seg.SourceID == "" || seg.DurationMs <= 0 {
+		if seg.Kind == KindGap {
+			prevWasGap = true
+			continue
+		}
+		if seg.SourceID == "" || seg.DurationMs <= 0 {
 			continue
 		}
 		mat, ok := materialBySource[seg.SourceID]
@@ -373,7 +378,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			"color": "",
 		})
 		extraRefs := []string{speedID, canvasID}
-		if seg.FadeInMs > 0 || seg.FadeOutMs > 0 {
+		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && (seg.FadeInMs > 0 || seg.FadeOutMs > 0) {
 			fadeID := newDraftUUID()
 			audioFades = append(audioFades, map[string]any{
 				"id":                fadeID,
@@ -384,7 +389,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			})
 			extraRefs = append(extraRefs, fadeID)
 		}
-		if seg.TransitionIn != nil && seg.TransitionIn.DurationMs > 0 && len(videoTrackSegs) > 0 {
+		if !prevWasGap && seg.TransitionIn != nil && seg.TransitionIn.DurationMs > 0 && len(videoTrackSegs) > 0 {
 			transName := "叠化"
 			if seg.TransitionIn.Type == TransitionDipToBlack {
 				transName = "黑场"
@@ -405,6 +410,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			prevRefs, _ := prev["extra_material_refs"].([]string)
 			prev["extra_material_refs"] = append(prevRefs, transID)
 		}
+		prevWasGap = false
 		vol := seg.Volume
 		if seg.Muted {
 			vol = 0

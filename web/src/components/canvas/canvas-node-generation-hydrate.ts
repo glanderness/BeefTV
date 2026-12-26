@@ -512,10 +512,16 @@ function supportsOmniVideoReferences(config: AiConfig | undefined, operation?: s
 export function compileNodeGenerationReferences<T extends NodeGenerationContext>(context: T, config: AiConfig, operation?: string): T {
     const omniVideoReferences = supportsOmniVideoReferences(config, operation);
     const compiled = compileBoundMediaReferences(context);
-    const hasImageEntityBindings = Boolean(context.imageEntityBindingHeader && context.characterReferenceBindings?.some((b) => b.imageIds.length > 0));
-    return (omniVideoReferences || hasImageEntityBindings) && context.characterReferenceBindings?.length
-        ? { ...compiled, prompt: `${renderCharacterReferenceBindings(context.characterReferenceBindings, compiled)}\n\n${compiled.prompt}` }
-        : compiled;
+    if (omniVideoReferences && context.characterReferenceBindings?.length) {
+        return { ...compiled, prompt: `${renderCharacterReferenceBindings(context.characterReferenceBindings, compiled)}\n\n${compiled.prompt}` };
+    }
+    if (context.imageEntityBindingHeader && context.characterReferenceBindings?.length) {
+        const imageBindings = context.characterReferenceBindings.filter((b) => b.imageIds.length > 0);
+        if (imageBindings.length > 0) {
+            return { ...compiled, prompt: `${renderCharacterReferenceBindings(imageBindings, compiled)}\n\n${compiled.prompt}` };
+        }
+    }
+    return compiled;
 }
 
 function compileResolvedVoicePrompt(voice: ResolvedCharacterVoice) {

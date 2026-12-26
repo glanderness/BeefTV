@@ -24,13 +24,26 @@ func TestAllocateEntityImageBudgetsRoundRobin(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("allocateEntityImageBudgets undeclared = %v, want %v", got, want)
 	}
-	// CountReferenceModalities counts entityRepresentationCount and voice sample.
+	// CountReferenceModalities counts entityRepresentationCount (int/float64) and custom_sample voice sample.
 	owned := map[string]map[string]any{
-		"ent-1": {"type": "text", "metadata": map[string]any{"workflowKind": "character", "characterAssetId": "a1", "entityRepresentationCount": float64(4), "characterVoiceSampleResourceId": "aud-1"}},
+		"ent-1": {"type": "text", "metadata": map[string]any{
+			"workflowKind":              "character",
+			"characterAssetId":          "a1",
+			"entityRepresentationCount": 4,
+			"characterVoiceStatus":      "ready",
+			"characterVoiceProfile":     map[string]any{"provider": "custom_sample", "name": "样本"},
+		}},
+		"ent-2": {"type": "text", "metadata": map[string]any{
+			"workflowKind":              "character",
+			"characterAssetId":          "a2",
+			"entityRepresentationCount": float64(2),
+			"characterVoiceStatus":      "ready",
+			"characterVoiceProfile":     map[string]any{"provider": "openai_compatible", "name": "预置音色"},
+		}},
 	}
-	imgs, _, auds := countReferenceModalities([]string{"ent-1"}, nil, owned)
-	if imgs != 4 || auds != 1 {
-		t.Fatalf("countReferenceModalities = (%d images, %d audios), want (4, 1)", imgs, auds)
+	imgs, _, auds := countReferenceModalities([]string{"ent-1", "ent-2"}, nil, owned)
+	if imgs != 6 || auds != 1 {
+		t.Fatalf("countReferenceModalities = (%d images, %d audios), want (6, 1)", imgs, auds)
 	}
 	// Dependency mention aliases normalize cleanly.
 	if normalizeDependencyMentionAlias("@Image2") != "@图片2" || normalizeDependencyMentionAlias("@图3") != "@图片3" || normalizeDependencyMentionAlias("@Video1") != "@视频1" || normalizeDependencyMentionAlias("@Audio1") != "@音频1" {

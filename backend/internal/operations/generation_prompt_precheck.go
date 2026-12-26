@@ -497,12 +497,25 @@ func countReferenceModalities(refIDs []string, extAssets []ExternalAssetTargetRe
 		meta := dependencyMetadata(node)
 		if dependencyString(meta, "workflowKind") == "character" && dependencyString(meta, "characterAssetId") != "" {
 			repCount := 1
-			if rawCount, ok := meta["entityRepresentationCount"].(float64); ok && rawCount > 1 {
-				repCount = int(math.Min(8, math.Round(rawCount)))
+			switch raw := meta["entityRepresentationCount"].(type) {
+			case float64:
+				if raw > 1 {
+					repCount = int(math.Min(8, math.Round(raw)))
+				}
+			case int:
+				if raw > 1 {
+					repCount = min(8, raw)
+				}
+			case int64:
+				if raw > 1 {
+					repCount = int(min(int64(8), raw))
+				}
 			}
 			images += repCount
-			if strings.TrimSpace(dependencyString(meta, "characterVoiceSampleResourceId")) != "" || strings.TrimSpace(dependencyString(meta, "voiceSampleResourceId")) != "" {
-				audios++
+			if strings.EqualFold(dependencyString(meta, "characterVoiceStatus"), "ready") {
+				if profile, ok := meta["characterVoiceProfile"].(map[string]any); ok && strings.EqualFold(dependencyString(profile, "provider"), "custom_sample") {
+					audios++
+				}
 			}
 			continue
 		}

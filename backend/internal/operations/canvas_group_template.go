@@ -570,7 +570,7 @@ func extractTemplateFromCanvasDoc(doc map[string]any, regionID, titleOverride, d
 	normConns = append(normConns, boundaryConns...)
 	if len(slotIDByOld) > 0 {
 		for _, child := range normChildren {
-			remapTemplateNodeReferences(child, slotIDByOld)
+			remapTemplateNodeReferences(child, slotIDByOld, false)
 		}
 	}
 
@@ -747,7 +747,7 @@ func instantiateTemplateWithSlotsForCanvas(tpl CanvasGroupTemplate, originX, ori
 		c["parentId"] = newGroupID
 		cx, cy := nodePos(child)
 		c["position"] = map[string]any{"x": math.Round(originX + cx), "y": math.Round(originY + cy)}
-		remapTemplateNodeReferences(c, idMap)
+		remapTemplateNodeReferences(c, idMap, true)
 		children = append(children, c)
 	}
 

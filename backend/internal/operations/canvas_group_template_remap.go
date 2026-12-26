@@ -55,7 +55,8 @@ func remapTemplatePromptMentions(prompt string, idMap map[string]string) string 
 
 // remapTemplateNodeReferences updates embedded node IDs inside a template child node
 // (used both on save to normalize external refs -> slot_N and on insert to remap old/slot IDs -> fresh IDs).
-func remapTemplateNodeReferences(node map[string]any, idMap map[string]string) {
+// When dropUnmapped is false (save time), IDs not present in idMap are preserved intact.
+func remapTemplateNodeReferences(node map[string]any, idMap map[string]string, dropUnmapped bool) {
 	if node == nil || len(idMap) == 0 {
 		return
 	}
@@ -82,8 +83,11 @@ func remapTemplateNodeReferences(node map[string]any, idMap map[string]string) {
 			if !ok {
 				continue
 			}
-			if newID := idMap[strings.TrimSpace(oldID)]; newID != "" {
+			trimmed := strings.TrimSpace(oldID)
+			if newID := idMap[trimmed]; newID != "" {
 				remapped = append(remapped, newID)
+			} else if !dropUnmapped && trimmed != "" {
+				remapped = append(remapped, trimmed)
 			}
 		}
 		if len(remapped) > 0 {

@@ -132,7 +132,7 @@ function resolveTemplateSlotSpec(srcNode: CanvasNodeData): {
     return { nodeType: resolveTemplateSlotNodeType(srcNode) };
 }
 
-function remapTemplateNodeReferences(node: CanvasNodeData, idMap: Map<string, string>) {
+function remapTemplateNodeReferences(node: CanvasNodeData, idMap: Map<string, string>, dropUnmapped: boolean) {
     if (!node.metadata || idMap.size === 0) return;
     const meta = node.metadata as Record<string, unknown>;
     const rewriteMentions = (text: string): string =>
@@ -156,7 +156,13 @@ function remapTemplateNodeReferences(node: CanvasNodeData, idMap: Map<string, st
     }
     if (Array.isArray(meta.videoReferenceOrder)) {
         const nextOrder = meta.videoReferenceOrder
-            .map((id) => (typeof id === "string" ? idMap.get(id.trim()) : undefined))
+            .map((id) => {
+                if (typeof id !== "string") return undefined;
+                const trimmed = id.trim();
+                const mapped = idMap.get(trimmed);
+                if (mapped) return mapped;
+                return !dropUnmapped && trimmed ? trimmed : undefined;
+            })
             .filter((id): id is string => Boolean(id));
         if (nextOrder.length > 0) meta.videoReferenceOrder = nextOrder;
         else delete meta.videoReferenceOrder;
@@ -329,7 +335,7 @@ export function extractGroupTemplateSnapshot(
     );
     if (slotIdByOld.size > 0) {
         for (const child of normalizedChildren) {
-            remapTemplateNodeReferences(child, slotIdByOld);
+            remapTemplateNodeReferences(child, slotIdByOld, false);
         }
     }
     const connections = [...internalConnections, ...boundaryConnections];
@@ -448,7 +454,7 @@ export function instantiateGroupTemplate(
             x: Math.round(originX + child.position.x),
             y: Math.round(originY + child.position.y),
         };
-        remapTemplateNodeReferences(copy, idMap);
+        remapTemplateNodeReferences(copy, idMap, true);
         return copy;
     });
 

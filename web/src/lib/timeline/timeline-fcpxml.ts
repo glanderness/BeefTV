@@ -100,30 +100,30 @@ function buildFcpxmlTimeMapLines(clip: TimelineClip, startFrames: number, durati
     ];
 }
 
-function buildFcpxmlVolumeLines(volume: number | undefined, fadeInMs: number | undefined, fadeOutMs: number | undefined, durationMs: number, fps: number, indent: string): string[] {
+function buildFcpxmlVolumeLines(volume: number | undefined, fadeInMs: number | undefined, fadeOutMs: number | undefined, startFrames: number, durationFrames: number, fps: number, indent: string): string[] {
     const db = volumeToDb(volume);
     const hasFadeIn = Boolean(fadeInMs && fadeInMs > 0);
     const hasFadeOut = Boolean(fadeOutMs && fadeOutMs > 0);
-    if (!hasFadeIn && !hasFadeOut) {
+    const durFrames = Math.max(1, durationFrames);
+    const inFrames = hasFadeIn ? Math.min(durFrames, msToFcpxmlFrames(fadeInMs || 0, fps)) : 0;
+    const outFrames = hasFadeOut ? Math.min(durFrames, msToFcpxmlFrames(fadeOutMs || 0, fps)) : 0;
+    if (inFrames === 0 && outFrames === 0) {
         return db ? [`${indent}<adjust-volume amount="${db}"/>`] : [];
     }
     const baseDb = db || "0dB";
-    const durFrames = Math.max(1, msToFcpxmlFrames(durationMs, fps));
-    const inFrames = Math.min(durFrames, msToFcpxmlFrames(fadeInMs || 0, fps));
-    const outFrames = Math.min(durFrames, msToFcpxmlFrames(fadeOutMs || 0, fps));
     const points: Array<{ timeFrames: number; value: string }> = [];
-    if (hasFadeIn && inFrames > 0) {
-        points.push({ timeFrames: 0, value: "-96dB" });
-        points.push({ timeFrames: inFrames, value: baseDb });
+    if (inFrames > 0) {
+        points.push({ timeFrames: startFrames, value: "-96dB" });
+        points.push({ timeFrames: startFrames + inFrames, value: baseDb });
     } else {
-        points.push({ timeFrames: 0, value: baseDb });
+        points.push({ timeFrames: startFrames, value: baseDb });
     }
-    if (hasFadeOut && outFrames > 0) {
-        const outStart = Math.max(inFrames, durFrames - outFrames);
-        if (outStart > (points[points.length - 1]?.timeFrames ?? 0)) {
+    if (outFrames > 0) {
+        const outStart = startFrames + Math.max(inFrames, durFrames - outFrames);
+        if (outStart > (points[points.length - 1]?.timeFrames ?? startFrames)) {
             points.push({ timeFrames: outStart, value: baseDb });
         }
-        points.push({ timeFrames: durFrames, value: "-96dB" });
+        points.push({ timeFrames: startFrames + durFrames, value: "-96dB" });
     }
     return [
         `${indent}<adjust-volume amount="${baseDb}">`,
@@ -282,7 +282,7 @@ export function buildTimelineFcpxml(input: {
             const offsetAttr = framesToFcpxmlTime(localOffsetFrames, fps);
             const inner = [
                 ...buildFcpxmlTimeMapLines(audioItem.clip, audioItem.startFrames, audioItem.durationFrames, fps, "                                "),
-                ...buildFcpxmlVolumeLines(audioItem.clip.volume, audioItem.clip.fadeInMs, audioItem.clip.fadeOutMs, audioItem.clip.durationMs, fps, "                                "),
+                ...buildFcpxmlVolumeLines(audioItem.clip.volume, audioItem.clip.fadeInMs, audioItem.clip.fadeOutMs, audioItem.startFrames, audioItem.durationFrames, fps, "                                "),
             ];
             if (inner.length) {
                 return [
@@ -316,14 +316,19 @@ export function buildTimelineFcpxml(input: {
         }
         const clip = entry.clip!;
         const asset = entry.asset!;
-        if (i > 0 && clip.transitionIn && clip.transitionIn.durationMs > 0) {
-            const transFrames = Math.max(2, msToFcpxmlFrames(clip.transitionIn.durationMs, fps));
-            const transHalfFrames = Math.max(1, Math.round(transFrames / 2));
-            const transOffsetFrames = Math.max(0, entry.offsetFrames - transHalfFrames);
-            const transName = clip.transitionIn.type === "dip_to_black" ? "Dip to Black" : "Cross Dissolve";
-            spineLines.push(
-                `                        <transition name="${transName}" offset="${framesToFcpxmlTime(transOffsetFrames, fps)}" duration="${framesToFcpxmlTime(transFrames, fps)}"/>`,
-            );
+        if (i > 0 && spineEntries[i - 1]?.kind === "clip" && clip.transitionIn && clip.transitionIn.durationMs > 0) {
+            const prevEntry = spineEntries[i - 1]!;
+            const rawTransFrames = msToFcpxmlFrames(clip.transitionIn.durationMs, fps);
+            const maxAllowed = Math.min(Math.floor(prevEntry.durationFrames / 2), Math.floor(entry.durationFrames / 2));
+            const transFrames = Math.min(rawTransFrames, maxAllowed);
+            if (transFrames >= 2) {
+                const transHalfFrames = Math.max(1, Math.round(transFrames / 2));
+                const transOffsetFrames = Math.max(0, entry.offsetFrames - transHalfFrames);
+                const transName = clip.transitionIn.type === "dip_to_black" ? "Dip to Black" : "Cross Dissolve";
+                spineLines.push(
+                    `                        <transition name="${transName}" offset="${framesToFcpxmlTime(transOffsetFrames, fps)}" duration="${framesToFcpxmlTime(transFrames, fps)}"/>`,
+                );
+            }
         }
         const muted = mutedTracks.get(clip.trackId) || (clip.volume !== undefined && clip.volume <= 0.001);
         const effVol = muted ? 0 : clip.volume;
@@ -332,7 +337,7 @@ export function buildTimelineFcpxml(input: {
         const innerLines = [
             ...buildFcpxmlTimeMapLines(clip, entry.startFrames, entry.durationFrames, fps, "                            "),
             ...(clip.kind === "video"
-                ? buildFcpxmlVolumeLines(effVol, clip.fadeInMs, clip.fadeOutMs, clip.durationMs, fps, "                            ")
+                ? buildFcpxmlVolumeLines(effVol, clip.fadeInMs, clip.fadeOutMs, entry.startFrames, entry.durationFrames, fps, "                            ")
                 : []),
             ...attached,
         ];
