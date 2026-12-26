@@ -261,3 +261,11 @@ describe("canvas clipboard keeps paste while focus sits on canvas controls", () 
         expect(state.deletedNodes).toEqual([]);
     });
 });
+
+test("an actual external paste event has priority over an older in-memory copy", async () => {
+    state.preferCopied = true;
+    paste(new FakeElement("DIV"), "external text");
+    await flush();
+    expect(state.pasteSystem).toBe(1);
+    expect(state.pasteCopied).toBe(0);
+});

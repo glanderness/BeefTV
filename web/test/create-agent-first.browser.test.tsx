@@ -290,10 +290,11 @@ test("launchpad types and erases examples without entering them into the draft",
         expect(await example.count()).toBe(1);
 
         const samples: string[] = [];
-        for (let sample = 0; sample < 34; sample += 1) {
+        for (let sample = 0; sample < 54; sample += 1) {
             samples.push(await example.textContent() || "");
             await page.clock.runFor(210);
         }
+        expect(samples).toContain("今天想创作什么？");
         expect(samples).toContain("用 Wan 3.0");
         expect(samples).toContain("用 Wan 3.0 做一支咖啡品牌广告");
         expect(samples.some((text, index) => index > 0 && text.length > 0 && text.length < samples[index - 1].length)).toBe(true);
@@ -303,7 +304,7 @@ test("launchpad types and erases examples without entering them into the draft",
 
         await editor.focus();
         expect(await example.count()).toBe(0);
-        const hint = page.getByText("描述你的想法，输入 @ 引用素材，/ 选择技能", { exact: true });
+        const hint = page.getByText("输入 @ 引用素材，/ 选择技能", { exact: true });
         expect(await hint.isVisible()).toBe(true);
         await editor.fill("自己的草稿");
         await editor.blur();
@@ -315,8 +316,8 @@ test("launchpad types and erases examples without entering them into the draft",
         await example.waitFor();
 
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await hint.waitFor();
-        expect(await example.count()).toBe(0);
+        await example.waitFor({ state: "detached" });
+        expect(await page.getByText("今天想创作什么？", { exact: true }).isVisible()).toBe(true);
         expect(createdCanvases).toHaveLength(0);
         expect(chatRequests).toHaveLength(0);
     } finally {
@@ -573,13 +574,21 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const shell = page.locator('.canvas-assistant-composer[data-studio-launchpad="true"]');
     const editor = page.getByRole("textbox", { name: "给助手的消息", exact: true });
+    const waveOpacity = () => wave.evaluate(async element => {
+        await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
+        return Number(getComputedStyle(element).opacity);
+    });
+    const initialOpacity = await waveOpacity();
+    const initialBounds = await shell.boundingBox();
     await editor.click();
     await shell.locator(".canvas-assistant-input:focus-within").waitFor();
+    expect(await waveOpacity()).toBeLessThan(initialOpacity);
+    expect(await shell.boundingBox()).toEqual(initialBounds);
     const focusBorder = await shell.evaluate(async (element) => {
         await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
         return getComputedStyle(element).borderTopColor;
     });
-    expect(focusBorder).toBe(Bun.color(workspacePalette.dark.focus, "rgb"));
+    expect(focusBorder).toBe(Bun.color(workspacePalette.dark.edge, "rgb"));
     expect(await shell.evaluate(element => getComputedStyle(element, "::before").backgroundImage)).toBe("none");
     await editor.blur();
     const brand = heading.locator(".canvas-assistant-page-hero-brand").first();

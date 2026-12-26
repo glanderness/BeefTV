@@ -25,6 +25,8 @@ export type Card = {
     favorite?: boolean;
     save?: () => void;
     menu?: ReactNode;
+    managed?: boolean;
+    quick?: { label: string; run: () => void };
 };
 
 export function Media({ card, detail = false }: { card: Card; detail?: boolean }) {
@@ -111,7 +113,7 @@ export function ExtensionTile({ name, artwork, subtitle, subtitleTone, actions, 
 
 export function SkillTile({ card, featured, busy }: { card: Card; featured?: boolean; busy: boolean }) {
     const summary = skillSummary(card.description, card.builtin);
-    const favorite = card.save && (
+    const favorite = !card.managed && card.save && (
         <button type="button" aria-label={card.favorite ? "取消收藏" : "收藏"} aria-pressed={card.favorite} onClick={card.save} disabled={busy}>
             <Star size={16} fill={card.favorite ? "currentColor" : "none"} aria-hidden="true" />
         </button>
@@ -126,6 +128,10 @@ export function SkillTile({ card, featured, busy }: { card: Card; featured?: boo
             subtitleTone={!featured ? card.statusTone : undefined}
             actions={<>
                 {!featured && card.statusLabel && <span className="sk-status-tag" data-tone={card.statusTone}>{card.statusLabel}</span>}
+                {!featured && card.quick && (
+                    <button type="button" className="sk-quick" disabled={busy} onClick={card.quick.run}
+                        aria-label={card.quick.label + card.name}>{card.quick.label}</button>
+                )}
                 {!featured && card.menu}
                 {favorite}
             </>}

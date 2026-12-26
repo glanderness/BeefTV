@@ -82,10 +82,6 @@ describe("canvas agent quote formatting, chips & media region math", () => {
         const idleHtml = renderToStaticMarkup(
             <MediaRegionToggleButton
                 active={false}
-                borderColor="#333"
-                activeBg="#111"
-                hoverBg="#222"
-                textColor="#fff"
                 testId="canvas-image-region-quote"
                 onClick={() => {}}
             />,
@@ -96,10 +92,6 @@ describe("canvas agent quote formatting, chips & media region math", () => {
         const activeHtml = renderToStaticMarkup(
             <MediaRegionToggleButton
                 active
-                borderColor="#333"
-                activeBg="#111"
-                hoverBg="#222"
-                textColor="#fff"
                 testId="canvas-image-region-quote"
                 onClick={() => {}}
             />,

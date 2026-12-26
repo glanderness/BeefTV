@@ -24,6 +24,7 @@ import { getLaunchpadMenuContainer, launchpadMenuAlign } from "./canvas-assistan
 import "./canvas-assistant-composer.css";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Button } from "@/components/ui/base/buttons";
+import "./canvas-assistant-studio.css";
 
 const LINE_HEIGHT = 21;
 const MIN_LINES = 2;
@@ -307,11 +308,10 @@ export function CanvasAssistantComposer({
         host.addEventListener("scroll", syncScrolled, { passive: true, capture: true });
         return () => host.removeEventListener("scroll", syncScrolled, { capture: true });
     }, [composerExpanded, isContentOverflowing]);
+    const shortcutHint = availablePrompts.length > 0 ? "输入 @ 引用素材，/ 选择指令或技能" : "输入 @ 引用素材，/ 选择技能";
     const placeholder = streaming
         ? "补充这次创作的要求…"
-        : availablePrompts.length > 0
-          ? "描述你的想法，输入 @ 引用素材，/ 选择指令或技能"
-          : "描述你的想法，输入 @ 引用素材，/ 选择技能";
+        : studioLaunchpad ? shortcutHint : `描述你的想法，${shortcutHint}`;
     const canSend = !disabled && !compacting && (!streaming || canSupplement) && !supplementBusy && !inputBusy && !sendBlocked && (Boolean(value.trim()) || Boolean(hasAttachments));
     const showContext = Boolean(contextUsage && (contextUsage.estimatedTokens > 0 || canCompact));
     const contextLabel = contextUsage

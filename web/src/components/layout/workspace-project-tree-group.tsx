@@ -327,7 +327,7 @@ export function WorkspaceProjectTreeGroup({
                 </div>
             </Dropdown>
 
-            {expanded ? (
+            {expanded && canvases.length > 0 ? (
                 <div className="workspace-project-folder-children" role="group" aria-label={`${folder.name} 下的画布`}>
                     {canvases.length >= SHOW_INLINE_FILTER_THRESHOLD ? (
                         <div className="workspace-project-folder-filter">
@@ -357,18 +357,6 @@ export function WorkspaceProjectTreeGroup({
                         <div className="workspace-active-projects-list">
                             {visibleCanvases.map((canvas) => renderCanvasRow(canvas))}
                         </div>
-                    ) : canvases.length === 0 ? (
-                        <div className="workspace-project-folder-empty">
-                            <span>暂无画布</span>
-                            <button
-                                type="button"
-                                className="workspace-project-folder-empty-btn"
-                                disabled={isCreatingCanvas}
-                                onClick={onCreateCanvas}
-                            >
-                                新建画布
-                            </button>
-                        </div>
                     ) : (
                         <div className="workspace-project-folder-empty">
                             <span>没有匹配的画布</span>
@@ -384,6 +372,25 @@ export function WorkspaceProjectTreeGroup({
                             {showAll ? "收起部分画布" : `展开全部 ${filteredCanvases.length} 张画布`}
                         </button>
                     ) : null}
+                </div>
+            ) : null}
+            {expanded && canvases.length === 0 ? (
+                <div className="workspace-project-folder-children" role="group" aria-label={`${folder.name} 下的画布`}>
+                    <div className="workspace-project-folder-empty flex items-center justify-between gap-2 px-2 py-1.5 text-xs">
+                        <span>暂无画布</span>
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1 font-medium hover:underline"
+                            disabled={isCreatingCanvas}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onCreateCanvas();
+                            }}
+                        >
+                            <Plus size={12} aria-hidden="true" />
+                            <span>新建画布</span>
+                        </button>
+                    </div>
                 </div>
             ) : null}
         </div>

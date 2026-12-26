@@ -46,6 +46,8 @@ type UseCanvasHistoryOptions = CanvasHistorySnapshot & {
     pageUi: CanvasPageUiStoreHook;
     projectId: string;
     projectLoaded: boolean;
+    nodesRef?: { current: CanvasNodeData[] };
+    connectionsRef?: { current: CanvasConnection[] };
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setChatSessions: Dispatch<SetStateAction<CanvasAssistantSession[]>>;
@@ -61,6 +63,8 @@ export function useCanvasHistory({
     projectLoaded,
     nodes,
     connections,
+    nodesRef,
+    connectionsRef,
     chatSessions,
     activeChatId,
     canvasAppearance,
@@ -80,6 +84,9 @@ export function useCanvasHistory({
     const applyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const applyingHistoryRef = useRef(false);
     const historyPausedRef = useRef(false);
+    // Pending imports stay visible and save normally, but their intermediate
+    // placeholders must not become individual undo steps.
+    const pendingImports = useRef(new Set<string>());
     const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
 
     const createHistorySnapshot = useCallback(
@@ -93,6 +100,41 @@ export function useCanvasHistory({
         historyCommitTimerRef.current = null;
     }, []);
 
+    const commitSnapshot = useCallback((current: CanvasHistorySnapshot) => {
+        const last = lastHistoryRef.current;
+        if (!last) return;
+        const patch = createCanvasHistoryPatch(last, current);
+        lastHistoryRef.current = current;
+        if (!patch) return;
+        historyRef.current.past = [...historyRef.current.past.slice(-49), patch];
+        historyRef.current.future = [];
+        setHistoryState({ canUndo: true, canRedo: false });
+    }, []);
+
+    const beginFileBatch = useCallback(() => {
+        const pending = pendingImports.current;
+        const batch = new Set<string>();
+        return {
+            track(id: string) {
+                batch.add(id);
+                pending.add(id);
+            },
+            finish(live?: Pick<CanvasHistorySnapshot, "nodes" | "connections">) {
+                const last = lastHistoryRef.current;
+                if (pending !== pendingImports.current || !live || !last || historyPausedRef.current) {
+                    batch.forEach(id => pending.delete(id));
+                    return;
+                }
+                clearCommitTimer();
+                // Keep unrelated edits and concurrent imports out of this patch.
+                const before = withoutPendingImports({ ...last, ...live }, pending);
+                batch.forEach(id => pending.delete(id));
+                commitSnapshot(before);
+                commitSnapshot(withoutPendingImports({ ...last, ...live }, pending));
+            },
+        };
+    }, [clearCommitTimer, commitSnapshot]);
+
     const resetHistory = useCallback((snapshot: CanvasHistorySnapshot) => {
         clearCommitTimer();
         if (applyTimerRef.current) {
@@ -103,6 +145,7 @@ export function useCanvasHistory({
         lastHistoryRef.current = snapshot;
         applyingHistoryRef.current = false;
         historyPausedRef.current = false;
+        pendingImports.current = new Set();
         setHistoryState({ canUndo: false, canRedo: false });
     }, [clearCommitTimer]);
 
@@ -110,8 +153,33 @@ export function useCanvasHistory({
         clearCommitTimer();
         applyingHistoryRef.current = true;
         lastHistoryRef.current = snapshot;
-        setNodes(snapshot.nodes);
-        setConnections(snapshot.connections);
+        const pending = new Set(pendingImports.current);
+        if (pending.size) {
+            const restored = new Set(snapshot.nodes.map(node => node.id));
+            const liveNodes = nodesRef?.current ?? nodes;
+            const liveConnections = connectionsRef?.current ?? connections;
+            const nextNodes = [
+                ...snapshot.nodes,
+                ...liveNodes.filter(node => pending.has(node.id)),
+            ];
+            const nextConnections = [
+                ...snapshot.connections,
+                ...liveConnections.filter(({ fromNodeId, toNodeId }) =>
+                    (pending.has(fromNodeId) || pending.has(toNodeId))
+                    && (pending.has(fromNodeId) || restored.has(fromNodeId))
+                    && (pending.has(toNodeId) || restored.has(toNodeId)),
+                ),
+            ];
+            if (nodesRef) nodesRef.current = nextNodes;
+            if (connectionsRef) connectionsRef.current = nextConnections;
+            setNodes(nextNodes);
+            setConnections(nextConnections);
+        } else {
+            if (nodesRef) nodesRef.current = snapshot.nodes;
+            if (connectionsRef) connectionsRef.current = snapshot.connections;
+            setNodes(snapshot.nodes);
+            setConnections(snapshot.connections);
+        }
         setChatSessions(snapshot.chatSessions);
         setActiveChatId(snapshot.activeChatId);
         applyCanvasAppearance(snapshot.canvasAppearance);
@@ -126,7 +194,7 @@ export function useCanvasHistory({
             applyTimerRef.current = null;
             setHistoryState({ canUndo: historyRef.current.past.length > 0, canRedo: historyRef.current.future.length > 0 });
         });
-    }, [pageUi, projectId, applyCanvasAppearance, clearCommitTimer, setActiveChatId, setBackgroundMode, setChatSessions, setConnections, setNodes, setShowImageInfo]);
+    }, [pageUi, projectId, applyCanvasAppearance, clearCommitTimer, connections, connectionsRef, nodes, nodesRef, setActiveChatId, setBackgroundMode, setChatSessions, setConnections, setNodes, setShowImageInfo]);
 
     /**
      * 外部写入（内置助手回合、CLI/MCP 操作）投影到编辑器时，把结果当成新的历史基线。
@@ -144,7 +212,7 @@ export function useCanvasHistory({
             historyCommitTimerRef.current = null;
             const last = lastHistoryRef.current;
             if (last) {
-                const pendingPatch = createCanvasHistoryPatch(last, createHistorySnapshot());
+                const pendingPatch = createCanvasHistoryPatch(last, withoutPendingImports(createHistorySnapshot(), pendingImports.current));
                 if (pendingPatch) historyRef.current.past = [...historyRef.current.past.slice(-49), pendingPatch];
             }
         }
@@ -154,7 +222,7 @@ export function useCanvasHistory({
             applyingHistoryRef.current = false;
             applyTimerRef.current = null;
         }, 300);
-        lastHistoryRef.current = { ...createHistorySnapshot(), nodes: overrides.nodes, connections: overrides.connections };
+        lastHistoryRef.current = withoutPendingImports({ ...createHistorySnapshot(), ...overrides }, pendingImports.current);
         historyRef.current.future = [];
         setHistoryState({ canUndo: historyRef.current.past.length > 0, canRedo: false });
     }, [createHistorySnapshot]);
@@ -185,27 +253,30 @@ export function useCanvasHistory({
 
         clearCommitTimer();
         historyCommitTimerRef.current = setTimeout(() => {
-            const current = createHistorySnapshot();
-            const last = lastHistoryRef.current;
-            if (!last) return;
-            const patch = createCanvasHistoryPatch(last, current);
             historyCommitTimerRef.current = null;
-            lastHistoryRef.current = current;
-            if (!patch) return;
-            historyRef.current.past = [...historyRef.current.past.slice(-49), patch];
-            historyRef.current.future = [];
-            setHistoryState({ canUndo: true, canRedo: false });
+            commitSnapshot(withoutPendingImports(createHistorySnapshot(), pendingImports.current));
         }, 180);
 
         return clearCommitTimer;
-    }, [clearCommitTimer, createHistorySnapshot, projectLoaded]);
+    }, [clearCommitTimer, commitSnapshot, createHistorySnapshot, projectLoaded]);
 
     useEffect(() => () => {
         clearCommitTimer();
         if (applyTimerRef.current) clearTimeout(applyTimerRef.current);
     }, [clearCommitTimer]);
 
-    return { adoptExternalSnapshot, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas };
+    return { adoptExternalSnapshot, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas };
+}
+
+export type BeginFileBatch = ReturnType<typeof useCanvasHistory>["beginFileBatch"];
+
+function withoutPendingImports(snapshot: CanvasHistorySnapshot, pending: Set<string>): CanvasHistorySnapshot {
+    if (!pending.size) return snapshot;
+    return {
+        ...snapshot,
+        nodes: snapshot.nodes.filter(node => !pending.has(node.id)),
+        connections: snapshot.connections.filter(link => !pending.has(link.fromNodeId) && !pending.has(link.toNodeId)),
+    };
 }
 
 function snapshotsShareReferences(before: CanvasHistorySnapshot, after: CanvasHistorySnapshot) {

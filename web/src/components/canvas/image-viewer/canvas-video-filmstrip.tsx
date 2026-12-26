@@ -74,8 +74,7 @@ export function CanvasVideoStepper({
     return (
         <div
             data-testid="canvas-video-stepper"
-            className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full border px-1"
-            style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover }}
+            className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full px-1"
         >
             <button
                 type="button"
@@ -315,8 +314,7 @@ export function CanvasVideoFilmstrip({
             data-testid="canvas-video-filmstrip"
             data-canvas-wheel-scroll
             onWheel={handleWheel}
-            className="thin-scrollbar shrink-0 overflow-x-auto border-t px-4 py-2.5"
-            style={{ background: theme.node.panel, borderColor: theme.toolbar.border }}
+            className="viewer-filmstrip thin-scrollbar shrink-0 overflow-x-auto px-4 py-2.5"
         >
             <div className="mx-auto flex w-max items-center gap-2.5">
                 {videos.map((item, idx) => {

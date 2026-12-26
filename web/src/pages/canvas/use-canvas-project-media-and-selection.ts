@@ -130,7 +130,7 @@ export function useCanvasProjectMediaAndSelection({
     onAssistantDropHoverChange,
 }: MediaAndSelectionParams) {
     const { containerRef, viewport, viewportRef, virtualizationViewport, size } = viewportState;
-    const { focusCanvasNode, getCanvasCenter, screenToCanvas } = viewportController;
+    const { focusCanvasNode, followCanvasNodes, getCanvasCenter, screenToCanvas } = viewportController;
     const { nodes, nodesRef, setNodes, connections, connectionsRef, setConnections, chatSessionsRef, bringNodeToFront, updateNodeFromContent, updateMediaNodeFromContent, updateNodeMetadataFromContent } = document;
     const {
         setDrawingNodeId,
@@ -264,7 +264,13 @@ export function useCanvasProjectMediaAndSelection({
         setSelectedNodeIds(new Set([plan.processor.id]));
         setDialogNodeId(null);
         setToolbarNodeId(null);
-    }, [connectionsRef, message, nodesRef, recoverAIUpscale, selectedNodeIdsRef, setConnections, setDialogNodeId, setNodes, setSelectedNodeIds, setToolbarNodeId]);
+        // The new card can be beyond the right edge, especially with the assistant open.
+        requestAnimationFrame(() => {
+            if (selectedNodeIdsRef.current.has(plan.processor.id)) {
+                followCanvasNodes([plan.processor.id], { padding: 16, maxScale: Math.max(0.65, viewportRef.current.k), durationMs: 240 });
+            }
+        });
+    }, [connectionsRef, followCanvasNodes, message, nodesRef, recoverAIUpscale, selectedNodeIdsRef, setConnections, setDialogNodeId, setNodes, setSelectedNodeIds, setToolbarNodeId, viewportRef]);
 
     useEffect(() => {
         if (!projectLoaded) return;

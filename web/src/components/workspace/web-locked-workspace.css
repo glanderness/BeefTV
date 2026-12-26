@@ -9,6 +9,13 @@
     margin-bottom: 18px;
 }
 
+.web-login-brand-compact > img {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    object-fit: contain;
+}
+
 .web-login-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

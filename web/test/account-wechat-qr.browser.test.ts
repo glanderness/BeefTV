@@ -248,7 +248,7 @@ beforeAll(async () => {
     ];
     const executablePath = chromePaths.find((candidate) => existsSync(candidate));
     browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
-}, 30000);
+}, 60000);
 
 afterAll(async () => {
     await browser?.close();

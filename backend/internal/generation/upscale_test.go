@@ -56,6 +56,11 @@ func upscalePNG(t *testing.T, w, h int) []byte {
 
 func upscaleClip(t *testing.T, width, height int, audio bool) []byte {
 	t.Helper()
+	return upscaleClipFromFilter(t, fmt.Sprintf("testsrc2=size=%dx%d:rate=24:duration=1", width, height), audio)
+}
+
+func upscaleClipFromFilter(t *testing.T, sourceFilter string, audio bool) []byte {
+	t.Helper()
 	bin, err := mediatools.ResolveFFmpeg()
 	if err != nil {
 		t.Skip("native ffmpeg unavailable")
@@ -64,7 +69,7 @@ func upscaleClip(t *testing.T, width, height int, audio bool) []byte {
 		t.Skip("native ffprobe unavailable")
 	}
 	path := filepath.Join(t.TempDir(), "clip.mp4")
-	args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=size=%dx%d:rate=24:duration=1", width, height)}
+	args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", sourceFilter}
 	if audio {
 		args = append(args, "-f", "lavfi", "-i", "sine=frequency=440:duration=1")
 	}
@@ -460,6 +465,23 @@ func TestUpscaleWebPConfigAndPixelLimit(t *testing.T) {
 	}
 	if got := ClassifyError(RequestPreparationError{Cause: panoErr}).UserMessage(); !bytes.Contains([]byte(got), []byte("原图尺寸为 10240×5120，超过 3200 万像素上限")) {
 		t.Fatalf("10240x5120 message = %q, want detected dimensions", got)
+	}
+}
+
+func TestUpscaleVideoDurationValidation(t *testing.T) {
+	for _, ms := range []int64{300_000, 300_001, 3_600_000} {
+		if err := validateUpscaleVideoFacts(mediatools.MediaMetadata{HasVideo: true, FormatName: "mov", DurationMs: ms}); err != nil {
+			t.Errorf("valid MOV duration %d ms rejected: %v", ms, err)
+		}
+	}
+	for _, facts := range []mediatools.MediaMetadata{
+		{HasVideo: true, FormatName: "mp4", DurationMs: 0},
+		{HasVideo: true, FormatName: "mov", DurationMs: -1},
+		{HasVideo: false, FormatName: "mp4", DurationMs: 301_000},
+	} {
+		if err := validateUpscaleVideoFacts(facts); err == nil {
+			t.Errorf("accepted invalid video: %+v", facts)
+		}
 	}
 }
 
@@ -967,14 +989,20 @@ func TestLiveUpscaleCapabilitiesPropagatesUserIDToRuntime(t *testing.T) {
 	}
 
 	// Upgraded upstream advertises 1 GiB max_video_bytes.
-	capsPayload = `{"supported_models":[{"id":"topaz-proteus","label":"Topaz Proteus","media_type":"video","mode":"precision"}],"max_video_seconds":300,"max_video_bytes":1073741824}`
+	capsPayload = `{"supported_models":[{"id":"topaz-proteus","label":"Topaz Proteus","media_type":"video","mode":"precision"}],"max_video_seconds":1800,"max_video_bytes":1073741824}`
 	newCaps := LiveUpscaleCapabilities(ctx, lookup, bind)
+	if newCaps["maxVideoDurationMs"] != 1_800_000 {
+		t.Fatalf("upstream duration was capped: %#v", newCaps["maxVideoDurationMs"])
+	}
 	if newCaps["maxVideoBytes"] != BeefTVMediaToolVideoMaxBytes {
 		t.Fatalf("upgraded maxVideoBytes = %#v, want %d", newCaps["maxVideoBytes"], BeefTVMediaToolVideoMaxBytes)
 	}
 
 	// When capabilities endpoint is unavailable, safely fall back to 200 MiB rather than assuming 1 GiB.
 	unavailCaps := LiveUpscaleCapabilities(ctx, nil, bind)
+	if unavailCaps["maxVideoDurationMs"] != 0 {
+		t.Fatalf("unexpected local duration limit: %#v", unavailCaps["maxVideoDurationMs"])
+	}
 	if unavailCaps["maxVideoBytes"] != BeefTVSeedanceVideoMaxBytes {
 		t.Fatalf("unavailable maxVideoBytes = %#v, want safe fallback %d", unavailCaps["maxVideoBytes"], BeefTVSeedanceVideoMaxBytes)
 	}
@@ -1591,7 +1619,7 @@ func TestProtocolResultAdapterStreamsToFileAndPersistErrorIsNotDownloadError(t *
 
 func TestVideoUpscaleTierUsesProbedDimensionsForEstimateAndSubmit(t *testing.T) {
 	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
-	source := newLocalUpscaleResources(t, "video", upscaleClip(t, 880, 496, false))
+	source := newLocalUpscaleResources(t, "video", upscaleClipFromFilter(t, "color=size=880x496:rate=1:duration=301", false))
 	source.width, source.height, source.durationMs = 320, 180, 15000
 
 	const modelName = "topaz-starlight-fast-2"
@@ -1641,13 +1669,13 @@ func TestVideoUpscaleTierUsesProbedDimensionsForEstimateAndSubmit(t *testing.T) 
 	}
 	src := quote["source"].(map[string]any)
 	output := quote["output"].(map[string]any)
-	if src["width"] != 880 || src["height"] != 496 || src["durationMs"] != int64(1000) ||
+	if src["width"] != 880 || src["height"] != 496 || src["durationMs"] != int64(301_000) ||
 		output["width"] != 1916 || output["height"] != 1080 {
 		t.Fatalf("estimate dimensions or duration do not match the local file and selected tier: %#v", quote)
 	}
 	wantFactor := 1080.0 / 496
 	if estimateBody["upscale_factor"] != wantFactor || estimateBody["width"] != float64(880) ||
-		estimateBody["height"] != float64(496) || estimateBody["duration_seconds"] != float64(1) {
+		estimateBody["height"] != float64(496) || estimateBody["duration_seconds"] != float64(301) {
 		t.Fatalf("estimate provider payload did not use the probed source and selected tier: %#v", estimateBody)
 	}
 	if _, hasURL := estimateBody["video_url"]; hasURL {

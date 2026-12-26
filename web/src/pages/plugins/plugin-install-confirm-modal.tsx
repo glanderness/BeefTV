@@ -110,7 +110,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
         >
             {!draftRequest ? (
                 <div className="plugin-install-content">
-                    <SegmentedControl aria-label="安装来源" value={installMode} onChange={setInstallMode} options={[{ value: "npm", label: "npm 插件包" }, { value: "local", label: "本地目录" }]} />
+                    <SegmentedControl aria-label="安装来源" value={installMode} onChange={(mode) => { setInstallMode(mode as "npm" | "local"); setSourceInput(""); }} options={[{ value: "npm", label: "npm 插件包" }, { value: "local", label: "本地目录" }]} />
                     <div className="plugin-install-field">
                         <span>{installMode === "npm" ? "插件包" : "目录路径"}</span>
                         <Input
@@ -132,7 +132,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                                 <strong>{draftRequest.name || installSourceLabel(draftRequest)}</strong>
                                 {draftRequest.version && <span>版本 {draftRequest.version}</span>}
                             </div>
-                            {!draftRequest.name && <bdi className="plugin-install-source">{draftRequest.source}</bdi>}
+                            <bdi className="plugin-install-source">{draftRequest.source}</bdi>
                         </div>
                     </div>
                     {draftRequest.description && <p className="plugin-install-description">{draftRequest.description}</p>}

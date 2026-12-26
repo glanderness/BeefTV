@@ -80,6 +80,7 @@ export function CanvasLibraryFolderTile({
                         onClick: ({ domEvent }) => domEvent.stopPropagation(),
                         items: [
                             { key: "open", label: "打开", onClick: onOpen },
+                            { type: "divider" },
                             { key: "rename", label: "重命名", onClick: onRename },
                             { key: "cover", label: "更换封面", onClick: () => coverInputRef.current?.click() },
                             { key: "export", label: "导出整个项目", onClick: onExport },

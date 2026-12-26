@@ -1,10 +1,10 @@
+import { Callout } from "@/components/ui/product/callout";
 import { useState } from "react";
 import { Blocks, Cloud, FolderOpen, Layers, NotebookPen, Orbit, Repeat2, ScanEye, ShoppingBag, Store, WandSparkles, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { PluginRecommendation } from "@/services/api/plugins";
 import type { Card } from "./skill-tile";
 import "./plugin-art.css";
-import { useFeedback } from "@/components/ui/product/feedback";
 
 const symbols: Record<string, LucideIcon> = {
     "beeftv-plugin-infistar": Orbit,
@@ -44,7 +44,7 @@ export function matchesPlugin(item: PluginRecommendation, query: string) {
 }
 
 export function usePluginCards(open: (item: PluginRecommendation) => void) {
-    const { message } = useFeedback();
+    const [failed, setFailed] = useState(false);
     const [favorites, setFavorites] = useState(readFavorites);
     const card = (item: PluginRecommendation): Card => {
         const { id, name, category, description, author, packageName, version } = item;
@@ -60,12 +60,14 @@ export function usePluginCards(open: (item: PluginRecommendation) => void) {
                 const value = JSON.stringify(next);
                 scopedLocalStorage.setItem(key, value);
                 if (scopedLocalStorage.getItem(key) !== value) {
-                    message.error("收藏未保存，请检查本机存储空间");
+                    setFailed(true);
                     return;
                 }
+                setFailed(false);
                 setFavorites(next);
             },
         };
     };
-    return { favorites, card };
+    const favoriteWarning = failed && <Callout tone="warning" role="alert" title="收藏未保存，请检查本机存储空间" onClose={() => setFailed(false)} />;
+    return { favorites, card, favoriteWarning };
 }

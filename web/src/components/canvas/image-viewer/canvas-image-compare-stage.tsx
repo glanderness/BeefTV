@@ -35,7 +35,7 @@ type CanvasImageCompareStageProps = {
     onImageError?: (id: string) => void;
     onRetryImage?: (id: string) => void;
     theme: CanvasTheme;
-    stageBackground: string;
+    fillBackdrop?: boolean;
     backdropMode?: CanvasImageBackdropMode;
     regionSelectMode?: boolean;
     regionSourceNodeId?: string;
@@ -46,6 +46,13 @@ type CanvasImageCompareStageProps = {
 
 const MIN_STAGE_ZOOM = 0.25;
 const MAX_STAGE_ZOOM = 12;
+
+function wheelZoomFactor(event: WheelEvent) {
+    // Normalize wheel notches and fine trackpad deltas, limiting each event to one step.
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 32 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 100 : 1;
+    const steps = Math.max(-1, Math.min(1, event.deltaY * unit / 100));
+    return 1.5 ** -steps;
+}
 
 export function CanvasImageCompareStage({
     mode,
@@ -60,7 +67,7 @@ export function CanvasImageCompareStage({
     onImageError,
     onRetryImage,
     theme,
-    stageBackground,
+    fillBackdrop = false,
     backdropMode = "dark",
     regionSelectMode = false,
     regionSourceNodeId,
@@ -68,7 +75,12 @@ export function CanvasImageCompareStage({
     onQuoteMediaRegion,
     onExitRegionSelectMode,
 }: CanvasImageCompareStageProps) {
-    const backdropClass = viewerBackdropClassName(backdropMode);
+    // Automatic transparency hints stay under the pixels. A user-selected backdrop
+    // belongs to the viewport so it also surrounds opaque images and stays still on zoom.
+    const surface = viewerBackdropClassName(backdropMode);
+    const backdropClass = fillBackdrop ? "" : surface;
+    const stageClass = fillBackdrop ? surface : "";
+
     const [splitPercent, setSplitPercent] = useState(50);
     const stageRef = useRef<HTMLDivElement | null>(null);
     const singleImageRef = useRef<HTMLImageElement | null>(null);
@@ -76,7 +88,7 @@ export function CanvasImageCompareStage({
     const panDragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
     const splitDragRef = useRef(false);
 
-    const clampZoom = (next: number) => Math.max(MIN_STAGE_ZOOM, Math.min(MAX_STAGE_ZOOM, Number(next.toFixed(3))));
+    const clampZoom = (next: number) => Math.max(MIN_STAGE_ZOOM, Math.min(MAX_STAGE_ZOOM, next));
     const zoomPanRef = useRef({ zoom, pan, onZoomPanChange, regionSelectMode: Boolean(regionSelectMode) });
     zoomPanRef.current = { zoom, pan, onZoomPanChange, regionSelectMode: Boolean(regionSelectMode) };
 
@@ -89,16 +101,17 @@ export function CanvasImageCompareStage({
             const { zoom: currentZoom, pan: currentPan, onZoomPanChange: commit, regionSelectMode: lockZoom } = zoomPanRef.current;
             if (lockZoom) return;
             const rect = stageEl.getBoundingClientRect();
-            const factor = event.deltaY < 0 ? 1.14 : 1 / 1.14;
-            const nextZoom = clampZoom(currentZoom * factor);
-            if (!rect.width || !rect.height || Math.abs(nextZoom - currentZoom) < 1e-4) return;
+            const nextZoom = clampZoom(currentZoom * wheelZoomFactor(event));
+            if (!rect.width || !rect.height || nextZoom === currentZoom) return;
             const cursorX = event.clientX - (rect.left + rect.width / 2);
             const cursorY = event.clientY - (rect.top + rect.height / 2);
             const ratio = nextZoom / currentZoom;
-            commit(nextZoom, {
+            const nextPan = {
                 x: cursorX - (cursorX - currentPan.x) * ratio,
                 y: cursorY - (cursorY - currentPan.y) * ratio,
-            });
+            };
+            zoomPanRef.current = { ...zoomPanRef.current, zoom: nextZoom, pan: nextPan };
+            commit(nextZoom, nextPan);
         };
         stageEl.addEventListener("wheel", onWheel, { passive: false });
         return () => stageEl.removeEventListener("wheel", onWheel);
@@ -168,7 +181,7 @@ export function CanvasImageCompareStage({
                 ref={stageRef}
                 data-testid="canvas-image-stage-side-by-side"
                 className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-hidden overscroll-contain p-4 select-none"
-                style={{ background: stageBackground, cursor: panDragRef.current ? "grabbing" : "grab" }}
+                style={{ cursor: panDragRef.current ? "grabbing" : "grab" }}
                 onPointerDown={startPan}
                 onPointerMove={movePan}
                 onPointerUp={endPan}
@@ -182,8 +195,7 @@ export function CanvasImageCompareStage({
                 ].map(({ tag, item }) => (
                     <div
                         key={`${tag}:${item.id}`}
-                        className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-[var(--r-lg)] border"
-                        style={{ borderColor: theme.toolbar.border, background: theme.canvas.background }}
+                        className={`relative flex min-h-0 items-center justify-center overflow-hidden rounded-[var(--r-lg)] ${stageClass || "viewer-compare-panel"}`}
                     >
                         <div className="relative flex h-full w-full items-center justify-center p-4" style={transformStyle}>
                             <StageImageSurface
@@ -212,8 +224,8 @@ export function CanvasImageCompareStage({
             <div
                 ref={stageRef}
                 data-testid="canvas-image-stage-slider"
-                className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden overscroll-contain p-6 select-none"
-                style={{ background: stageBackground, cursor: panDragRef.current ? "grabbing" : "grab" }}
+                className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden overscroll-contain p-6 select-none ${stageClass}`}
+                style={{ cursor: panDragRef.current ? "grabbing" : "grab" }}
                 onPointerDown={startPan}
                 onPointerMove={movePan}
                 onPointerUp={endPan}
@@ -245,7 +257,7 @@ export function CanvasImageCompareStage({
                                 onError={() => onImageError?.(rightImage.id)}
                             />
                         ) : !rightImage.failed ? (
-                            <span role="status" style={{ color: theme.node.muted }}>
+                            <span role="status" className="viewer-stage-message" style={{ color: theme.node.muted }}>
                                 正在加载图片…
                             </span>
                         ) : null}
@@ -270,7 +282,7 @@ export function CanvasImageCompareStage({
                                 onError={() => onImageError?.(leftImage.id)}
                             />
                         ) : !leftImage.failed ? (
-                            <span role="status" style={{ color: theme.node.muted }}>
+                            <span role="status" className="viewer-stage-message" style={{ color: theme.node.muted }}>
                                 正在加载图片…
                             </span>
                         ) : null}
@@ -340,8 +352,8 @@ export function CanvasImageCompareStage({
         <div
             ref={stageRef}
             data-testid="canvas-image-stage-single"
-            className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden overscroll-contain p-6 select-none"
-            style={{ background: stageBackground, cursor: panDragRef.current ? "grabbing" : "grab" }}
+            className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden overscroll-contain p-6 select-none ${stageClass}`}
+            style={{ cursor: panDragRef.current ? "grabbing" : "grab" }}
             onPointerDown={startPan}
             onPointerMove={movePan}
             onPointerUp={endPan}
@@ -412,7 +424,7 @@ function StageImageSurface({
                     alt={item.label}
                     draggable={false}
                     data-viewer-backdrop={backdropMode}
-                    className={`max-h-full max-w-full object-contain select-none ring-1 ring-black/10 dark:ring-white/10 ${backdropClass} ${item.failed ? "opacity-35" : ""}`}
+                    className={`max-h-full max-w-full object-contain select-none ${backdropClass} ${item.failed ? "opacity-35" : ""}`}
                     onLoad={(e) => {
                         if (!item.isPreview) {
                             onMeasuredSize?.(item.id, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight);
@@ -421,7 +433,7 @@ function StageImageSurface({
                     onError={() => onImageError?.(item.id)}
                 />
             ) : !item.failed ? (
-                <span role="status" style={{ color: theme.node.muted }}>
+                <span role="status" className="viewer-stage-message" style={{ color: theme.node.muted }}>
                     正在加载图片…
                 </span>
             ) : null}
@@ -443,8 +455,7 @@ function StageFailureCard({
     return (
         <div
             data-testid="canvas-image-stage-error"
-            className="pointer-events-auto flex flex-col items-center gap-2.5 rounded-[var(--r-lg)] border px-5 py-4 text-center shadow-lg"
-            style={{ background: theme.node.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+            className="viewer-stage-message pointer-events-auto flex flex-col items-center gap-2.5 px-5 py-4 text-center"
             onPointerDown={(e) => e.stopPropagation()}
         >
             <span style={{ color: theme.node.muted }}>
@@ -454,8 +465,7 @@ function StageFailureCard({
                 <button
                     type="button"
                     data-testid="canvas-image-stage-retry"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-[var(--r-md)] border px-3"
-                    style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover, color: theme.node.text }}
+                    className="viewer-tool viewer-retry"
                     onClick={() => onRetryImage(itemId)}
                 >
                     <RefreshCw className="size-3.5" />
