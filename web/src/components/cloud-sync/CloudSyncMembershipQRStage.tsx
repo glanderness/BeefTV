@@ -1,4 +1,4 @@
-import { QRCode } from "antd";
+import { QRCode } from "@/components/ui/base/qr-code";
 import { CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 

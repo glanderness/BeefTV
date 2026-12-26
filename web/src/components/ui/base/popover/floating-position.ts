@@ -297,7 +297,6 @@ export function hasHigherOverlayThan(ownZIndex: number): boolean {
         ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
         '[data-slot="confirm-backdrop"]',
         '.workspace-palette-backdrop:not([data-state="closing"])',
-        ".ant-image-preview-wrap",
         '[data-slot="modal-root"][data-open="true"]',
         '[data-slot="drawer-root"][data-open="true"]',
     ].join(", ");
@@ -305,7 +304,7 @@ export function hasHigherOverlayThan(ownZIndex: number): boolean {
         if (el.getClientRects().length === 0) return false;
         const st = getComputedStyle(el);
         if (st.display === "none" || st.visibility === "hidden") return false;
-        if (el.matches('[data-slot="confirm-backdrop"], .workspace-palette-backdrop:not([data-state="closing"]), .ant-image-preview-wrap')) {
+        if (el.matches('[data-slot="confirm-backdrop"], .workspace-palette-backdrop:not([data-state="closing"])')) {
             return true;
         }
         const z = Number.parseInt(st.zIndex || "0", 10);

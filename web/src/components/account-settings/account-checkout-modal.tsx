@@ -1,4 +1,5 @@
-import { QRCode, Spin } from "antd";
+import { QRCode } from "@/components/ui/base/qr-code";
+import { Spin } from "@/components/ui/base/spin";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 

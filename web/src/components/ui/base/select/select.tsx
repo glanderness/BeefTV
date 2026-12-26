@@ -526,6 +526,7 @@ export function Select<V = any, OptionType extends SelectOption<any> = SelectOpt
         if (event.key === "Escape" && controlledOpen === false && isTags && effectiveSearch) {
             event.preventDefault();
             event.stopPropagation();
+            event.nativeEvent.stopPropagation();
             updateSearch("");
             return;
         }

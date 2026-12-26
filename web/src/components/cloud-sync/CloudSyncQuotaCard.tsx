@@ -1,5 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Spin } from "antd";
+import { Spin } from "@/components/ui/base/spin";
 import { AlertTriangle, CheckCircle2, ExternalLink, Trash2, Users } from "lucide-react";
 
 import {

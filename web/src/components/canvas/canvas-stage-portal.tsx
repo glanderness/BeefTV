@@ -1,4 +1,3 @@
-import type { ModalProps } from "antd";
 import { createContext, useContext, type ReactNode } from "react";
 
 export type CanvasStagePortalValue = {
@@ -28,7 +27,9 @@ export function useCanvasStagePortal(): CanvasStagePortalValue {
  * percentages (`100%`, `calc(100% - 24px)`) so modals docked inside the left canvas stage
  * never overflow under the right-side BeefTV Agent sidebar.
  */
-export function normalizeStageDockedModalWidth(width: ModalProps["width"]): ModalProps["width"] {
+export type StageDockedModalWidth = string | number | Record<string, string | number | undefined> | undefined;
+
+export function normalizeStageDockedModalWidth(width: StageDockedModalWidth): StageDockedModalWidth {
     if (typeof width === "number" || width === undefined) return width;
     if (typeof width === "string") {
         const trimmed = width.trim();
@@ -43,5 +44,5 @@ export function normalizeStageDockedModalWidth(width: ModalProps["width"]): Moda
     for (const [k, v] of Object.entries(width)) {
         mapped[k] = typeof v === "string" ? (normalizeStageDockedModalWidth(v) as string) : v;
     }
-    return mapped as ModalProps["width"];
+    return mapped;
 }

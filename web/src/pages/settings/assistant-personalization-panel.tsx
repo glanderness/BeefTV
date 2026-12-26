@@ -1,4 +1,4 @@
-import { Skeleton } from "antd";
+import { Skeleton } from "@/components/ui/base/skeleton";
 import { FolderOpen, LockKeyhole, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Progress } from "antd";
+import { Progress } from "@/components/ui/base/progress";
 import type { ConfirmAPI } from "@/components/ui/product/feedback";
 import { getDesktopAppBinding, type DepthComponentState } from "@/services/desktop-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";

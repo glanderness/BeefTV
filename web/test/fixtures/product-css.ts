@@ -12,6 +12,14 @@ const CELADON_PRIMITIVE_CSS = [
     "../../src/components/ui/base/popconfirm/popconfirm.css",
     "../../src/components/ui/base/dropdown/dropdown.css",
     "../../src/components/ui/base/select/select.css",
+    "../../src/components/ui/base/skeleton/skeleton.css",
+    "../../src/components/ui/base/spin/spin.css",
+    "../../src/components/ui/base/tag/tag.css",
+    "../../src/components/ui/base/slider/slider.css",
+    "../../src/components/ui/base/progress/progress.css",
+    "../../src/components/ui/base/tabs/tabs.css",
+    "../../src/components/ui/base/radio/radio.css",
+    "../../src/components/ui/base/table/table.css",
 ];
 
 export async function productCss() {

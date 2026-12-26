@@ -362,7 +362,7 @@
 .asset-preview-uploading-panel { position: absolute; right: var(--space-3); bottom: var(--space-3); left: var(--space-3); z-index: 1; padding: var(--space-3); border-radius: var(--r-md); background: color-mix(in srgb, var(--background) 92%, transparent); color: var(--foreground); }
 .asset-preview-uploading-copy { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-caption); }
 .asset-preview-uploading-copy strong { font-variant-numeric: tabular-nums; }
-.asset-preview-uploading-panel .ant-progress { margin: var(--space-2) 0 0; }
+.asset-preview-uploading-panel [data-slot="progress"] { margin: var(--space-2) 0 0; }
 
 /* 资产档案抽屉 */
 .asset-archive-header { display: flex; align-items: flex-start; gap: 14px; }

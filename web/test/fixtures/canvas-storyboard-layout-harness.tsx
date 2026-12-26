@@ -33,4 +33,6 @@ function Harness() {
             onVisibleColumnsChange={noop} onGenerateImages={noop} onGenerateVideos={noop} onVideoInputModeChange={noop} />}
     </QueryClientProvider></FeedbackProvider></ConfigProvider>;
 }
+const dark = location.search.includes("dark");
+document.documentElement.classList.toggle("dark", dark);
 createRoot(document.getElementById("root")!).render(<Harness />);

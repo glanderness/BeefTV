@@ -1,4 +1,4 @@
-import { Spin } from "antd";
+import { Spin } from "@/components/ui/base/spin";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CloudSyncMembershipPlanForm } from "@/components/cloud-sync/CloudSyncMembershipPlanForm";

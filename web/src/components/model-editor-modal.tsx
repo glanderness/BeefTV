@@ -1,4 +1,4 @@
-import { Tabs } from "antd";
+import { Tabs } from "@/components/ui/base/tabs";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { ReactNode } from "react";
 import "./model-editor-modal.css";

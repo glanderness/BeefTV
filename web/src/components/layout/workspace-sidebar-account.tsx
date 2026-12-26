@@ -1,5 +1,5 @@
 import { Popover } from "@/components/ui/base/popover";
-import { Grid } from "antd";
+import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Monitor, Settings, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -21,7 +21,7 @@ import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const [localOpen, setLocalOpen] = useState(false);
     const [popoverOpen, setPopoverOpen] = useState(false);
-    const roomBesideSidebar = Grid.useBreakpoint().sm;
+    const roomBesideSidebar = useBreakpoint().sm;
     const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
     const hostMounted = useSettingsModalStore((state) => state.hostMounted);
     const openSettings = useSettingsModalStore((state) => state.openSettings);

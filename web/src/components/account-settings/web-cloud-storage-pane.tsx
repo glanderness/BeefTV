@@ -1,4 +1,4 @@
-import { Skeleton } from "antd";
+import { Skeleton } from "@/components/ui/base/skeleton";
 import { Select } from "@/components/ui/base/select";
 import { useEffect, useState } from "react";
 

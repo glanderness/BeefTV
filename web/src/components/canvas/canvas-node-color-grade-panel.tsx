@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Slider } from "antd";
+import { Slider } from "@/components/ui/base/slider";
 import { motion, useReducedMotion } from "motion/react";
 import { Check, Eye, GitBranchPlus, LoaderCircle, Palette, RotateCcw, X } from "lucide-react";
 

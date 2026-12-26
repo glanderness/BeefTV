@@ -178,7 +178,7 @@ for (const dark of [false, true]) {
         const page = await open({ dark });
         try {
             await page.getByRole("button", { name: "查看模型能力标签" }).click();
-            const tag = page.locator(".ant-tag").first();
+            const tag = page.locator('[data-slot="tag"]').first();
             const contrast = await tag.evaluate(element => {
                 const style = getComputedStyle(element);
                 const context = document.createElement("canvas").getContext("2d")!;

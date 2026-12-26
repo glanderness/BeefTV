@@ -63,7 +63,6 @@ export const HIGHER_PORTAL_OVERLAY_SELECTOR = [
     ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
     '[data-slot="confirm-backdrop"]',
     '.workspace-palette-backdrop:not([data-state="closing"])',
-    ".ant-image-preview-wrap",
 ].join(", ");
 
 export function hasVisibleSelector(selector: string): boolean {
@@ -76,7 +75,6 @@ export function hasVisibleSelector(selector: string): boolean {
 const ALWAYS_ABOVE_OVERLAY_SELECTOR = [
     '[data-slot="confirm-backdrop"]',
     '.workspace-palette-backdrop:not([data-state="closing"])',
-    ".ant-image-preview-wrap",
 ].join(", ");
 
 export function hasVisibleOverlayAboveOrAt(selector: string, ownZIndex: number): boolean {
@@ -95,7 +93,7 @@ export function isInsideSiblingPortal(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
         target.closest(
-            "[data-slot='select-dropdown'], .ant-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-picker-dropdown, .ant-cascader-dropdown, .workspace-palette-backdrop, .ant-image-preview-wrap, [data-slot='tooltip'], [data-slot='confirm-dialog']",
+            "[data-slot='select-dropdown'], .ant-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-picker-dropdown, .ant-cascader-dropdown, .workspace-palette-backdrop, [data-slot='tooltip'], [data-slot='confirm-dialog']",
         ),
     );
 }

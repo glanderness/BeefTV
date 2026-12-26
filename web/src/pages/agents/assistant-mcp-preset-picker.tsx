@@ -1,4 +1,4 @@
-import { Tag } from "antd";
+import { Tag } from "@/components/ui/base/tag";
 import copy from "copy-to-clipboard";
 import { Check, ChevronRight, Copy, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

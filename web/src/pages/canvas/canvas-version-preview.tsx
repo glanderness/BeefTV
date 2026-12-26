@@ -1,5 +1,5 @@
 import { EmptyState } from "@/components/ui/product/empty-state";
-import { Spin } from "antd";
+import { Spin } from "@/components/ui/base/spin";
 import { ArrowLeft, Eye, History, Maximize, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";

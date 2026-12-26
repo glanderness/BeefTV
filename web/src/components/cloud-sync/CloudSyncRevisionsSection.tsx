@@ -1,4 +1,4 @@
-import { Spin } from "antd";
+import { Spin } from "@/components/ui/base/spin";
 import { History, RotateCcw } from "lucide-react";
 
 import { formatSyncTime, stateBadgeStyle } from "./CloudSyncCanvasList";
