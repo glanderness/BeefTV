@@ -5,7 +5,10 @@ import (
 	"sync/atomic"
 )
 
-var webModeEnabled atomic.Bool
+var (
+	webModeEnabled               atomic.Bool
+	webSkillScriptSandboxEnabled atomic.Bool
+)
 
 // SetWebMode locks the operations registry into hosted ProfileWeb mode.
 func SetWebMode(enabled bool) {
@@ -17,6 +20,18 @@ func IsWebMode() bool {
 	return webModeEnabled.Load()
 }
 
+// SetWebSkillScriptSandboxEnabled enables isolated remote sandbox execution
+// for skill.script.run in ProfileWeb. Defaults to false (fail-closed).
+func SetWebSkillScriptSandboxEnabled(enabled bool) {
+	webSkillScriptSandboxEnabled.Store(enabled)
+}
+
+// IsWebSkillScriptSandboxEnabled reports whether ProfileWeb may run skill
+// scripts via the remote isolated sandbox executor.
+func IsWebSkillScriptSandboxEnabled() bool {
+	return webSkillScriptSandboxEnabled.Load()
+}
+
 // IsOpDisabledInWebMode reports whether opID touches local-host disks, proxies,
 // BYOK channel configs, third-party plugins, or arbitrary local scripts.
 func IsOpDisabledInWebMode(opID string) bool {
@@ -26,7 +41,9 @@ func IsOpDisabledInWebMode(opID string) bool {
 		return true
 	case strings.HasPrefix(id, "plugin."):
 		return true
-	case id == "skill.script.run" || id == "skill.market.install" || id == "skill.github.install":
+	case id == "skill.script.run":
+		return !IsWebSkillScriptSandboxEnabled()
+	case id == "skill.market.install" || id == "skill.github.install":
 		return true
 	case id == "workspace.diagnose" || id == "workspace.web_search.configure" || id == "workspace.settings.get" || id == "workspace.settings.update":
 		return true

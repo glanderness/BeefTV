@@ -5,6 +5,8 @@ import (
 	"path"
 	"strings"
 
+	"infinite-canvas/backend/internal/operations"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -53,7 +55,7 @@ func WebDisabledRouteReason(method, rawPath string) (string, bool) {
 		clean == "/api/skills/install/github" ||
 		clean == "/api/skills/market/install" ||
 		(strings.HasPrefix(clean, "/api/skills/") && strings.HasSuffix(clean, "/sync")) ||
-		(strings.HasPrefix(clean, "/api/assistant/turns/") && strings.Contains(clean, "/script-proposals/") && strings.HasSuffix(clean, "/run")):
+		(!operations.IsWebSkillScriptSandboxEnabled() && strings.HasPrefix(clean, "/api/assistant/turns/") && strings.Contains(clean, "/script-proposals/") && strings.HasSuffix(clean, "/run")):
 		return "web_mode_disabled", true
 	case clean == "/api/ops/clients" ||
 		clean == "/api/agent-clients" || strings.HasPrefix(clean, "/api/agent-clients/") ||

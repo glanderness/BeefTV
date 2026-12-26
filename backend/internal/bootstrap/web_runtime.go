@@ -62,12 +62,14 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	}
 	desktopnet.SetDirectOnly(true)
 	operations.SetWebMode(true)
+	operations.SetWebSkillScriptSandboxEnabled(cfg.Web.SkillScriptSandboxEnabled)
 	succeeded := false
 	defer func() {
 		if !succeeded {
 			outbound.SetStrictWebMode(false)
 			desktopnet.SetDirectOnly(false)
 			operations.SetWebMode(false)
+			operations.SetWebSkillScriptSandboxEnabled(false)
 		}
 	}()
 
@@ -120,6 +122,10 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		return nil, err
 	}
 	if err := svc.EnsureBuiltinSkills(); err != nil {
+		cleanupService()
+		return nil, err
+	}
+	if err := svc.SkillsDomain().EnsureSkillPackages(); err != nil {
 		cleanupService()
 		return nil, err
 	}
@@ -214,6 +220,20 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		},
 	})
 	svc.ResourceService().SetCloudMedia(cloudMedia)
+	svc.SkillsDomain().SetDisableLocalScriptExecution(true)
+	if cfg.Web.SkillScriptSandboxEnabled {
+		var sandboxHTTPClient *http.Client
+		if cfg.Web.AllowLoopbackHTTP {
+			sandboxHTTPClient = &http.Client{
+				Timeout: 180 * time.Second,
+				CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+					return http.ErrUseLastResponse
+				},
+			}
+		}
+		svc.SkillsDomain().SetRemoteScriptExecutor(cloudmedia.NewSandboxExecutor(cloudSpace, sandboxHTTPClient, cfg.Web.AllowLoopbackHTTP))
+		log.Printf("web_skill_script_sandbox mode=enabled")
+	}
 	repo.SetCloudTaskAdmission(cloudSpace.RequireTaskScopeActive, cloudSpace.SpaceKeyForContext)
 
 	localKernel := app.NewLocalKernel(svc)

@@ -32,8 +32,36 @@ const (
 	MaxScriptArgBytes       = 4096
 	MaxScriptStdinBytes     = 64 * 1024
 	MaxScriptOutputBytes    = 64 * 1024
+	MaxRemoteScriptTimeout  = 120
+	MaxRemotePackageBytes   = 4 << 20
 	ScriptOutputTruncNotice = "\n...[输出已截断，仅保留前 64 KiB]"
 )
+
+// RemoteScriptFile carries a verified skill package entry to an isolated remote sandbox.
+type RemoteScriptFile struct {
+	Path string
+	Data []byte
+}
+
+// RemoteScriptRequest describes a validated skill script execution dispatched
+// to an isolated remote sandbox (ProfileWeb).
+type RemoteScriptRequest struct {
+	UserID       string
+	CanvasID     string
+	ProposalID   string
+	Interpreter  string
+	ScriptPath   string
+	Files        []RemoteScriptFile
+	Args         []string
+	Stdin        string
+	TimeoutSec   int
+	UseOutputDir bool
+}
+
+// RemoteScriptExecutor runs verified skill scripts in an isolated remote sandbox.
+type RemoteScriptExecutor interface {
+	ExecuteRemoteScript(ctx context.Context, req RemoteScriptRequest) (*ScriptRunResult, error)
+}
 
 type ScriptRunRequest struct {
 	CanvasID              string   `json:"canvasId"`
@@ -224,6 +252,9 @@ func isWindowsStorePythonStub(resolved string) bool {
 }
 
 func (s *Service) ValidateScriptRun(userID string, req ScriptRunRequest, bundledNodePath string) (*ValidatedScriptRun, error) {
+	if s != nil && s.disableLocalExecution && s.remoteExecutor == nil {
+		return nil, &kernel.AppError{Status: 403, Code: 403, Reason: "web_mode_disabled", Message: "当前网页端未启用云端技能脚本沙箱，禁止执行本地脚本"}
+	}
 	pin := req.Pin.Identity()
 	skill, version, files, err := s.agentPackage(userID, pin)
 	if err != nil {
@@ -274,20 +305,37 @@ func (s *Service) ValidateScriptRun(userID string, req ScriptRunRequest, bundled
 	timeoutSec := req.TimeoutSec
 	if timeoutSec <= 0 {
 		timeoutSec = DefaultScriptTimeoutSec
+		if s.remoteExecutor != nil {
+			timeoutSec = 60
+		}
 	}
-	if timeoutSec > MaxScriptTimeoutSec {
-		return nil, &kernel.AppError{Status: 400, Code: 400, Reason: "invalid_script_timeout", Message: fmt.Sprintf("脚本超时时间必须在 1 到 %d 秒之间", MaxScriptTimeoutSec)}
+	maxTimeout := MaxScriptTimeoutSec
+	if s.remoteExecutor != nil {
+		maxTimeout = MaxRemoteScriptTimeout
 	}
-	lookPath := exec.LookPath
-	if s.scriptState != nil && s.scriptState.lookPath != nil {
-		lookPath = s.scriptState.lookPath
+	if timeoutSec > maxTimeout {
+		if s.remoteExecutor != nil {
+			timeoutSec = maxTimeout
+		} else {
+			return nil, &kernel.AppError{Status: 400, Code: 400, Reason: "invalid_script_timeout", Message: fmt.Sprintf("脚本超时时间必须在 1 到 %d 秒之间", MaxScriptTimeoutSec)}
+		}
 	}
-	if bundledNodePath == "" {
-		bundledNodePath = BundledNodePath()
-	}
-	cmdPath, prefixArgs, err := resolveScriptInterpreterWithLookPath(interpKind, bundledNodePath, runtime.GOOS, lookPath)
-	if err != nil {
-		return nil, err
+	var cmdPath string
+	var prefixArgs []string
+	if s.remoteExecutor == nil {
+		lookPath := exec.LookPath
+		if s.scriptState != nil && s.scriptState.lookPath != nil {
+			lookPath = s.scriptState.lookPath
+		}
+		if bundledNodePath == "" {
+			bundledNodePath = BundledNodePath()
+		}
+		cmdPath, prefixArgs, err = resolveScriptInterpreterWithLookPath(interpKind, bundledNodePath, runtime.GOOS, lookPath)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		cmdPath = interpKind
 	}
 	stdinPreview := ""
 	if req.Stdin != "" {
@@ -317,9 +365,46 @@ func (s *Service) ExecuteSkillScript(ctx context.Context, userID string, req Scr
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if s != nil && s.disableLocalExecution && s.remoteExecutor == nil {
+		return nil, &kernel.AppError{Status: 403, Code: 403, Reason: "web_mode_disabled", Message: "当前网页端未启用云端技能脚本沙箱，禁止执行本地脚本"}
+	}
 	validated, err := s.ValidateScriptRun(userID, req, bundledNodePath)
 	if err != nil {
 		return nil, err
+	}
+	if s.remoteExecutor != nil {
+		pkgFiles, readErr := s.readVerifiedSkillPackageFiles(validated.Version, validated.Files, MaxRemotePackageBytes)
+		if readErr != nil {
+			return nil, readErr
+		}
+		runCtx, cancelRun := context.WithCancel(ctx)
+		runID := s.registerActiveScriptRun(req.CanvasID, req.SessionID, req.TurnID, cancelRun)
+		defer func() {
+			s.unregisterActiveScriptRun(runID)
+			cancelRun()
+		}()
+		res, execErr := s.remoteExecutor.ExecuteRemoteScript(runCtx, RemoteScriptRequest{
+			UserID:       userID,
+			CanvasID:     req.CanvasID,
+			ProposalID:   req.ProposalID,
+			Interpreter:  validated.Interpreter,
+			ScriptPath:   validated.ScriptPath,
+			Files:        pkgFiles,
+			Args:         validated.Args,
+			Stdin:        validated.Stdin,
+			TimeoutSec:   validated.TimeoutSec,
+			UseOutputDir: validated.UseOutputDir,
+		})
+		if execErr != nil {
+			if runCtx.Err() != nil {
+				return &ScriptRunResult{ExitCode: -1, Cancelled: true}, nil
+			}
+			return nil, execErr
+		}
+		if res == nil {
+			return nil, kernel.NewAppError(502, "云端沙箱未返回执行结果")
+		}
+		return res, nil
 	}
 	tempDir, err := os.MkdirTemp("", "beeftv-skill-run-*")
 	if err != nil {
@@ -422,6 +507,69 @@ func (s *Service) ExecuteSkillScript(ctx context.Context, userID string, req Scr
 	}, nil
 }
 
+func (s *Service) readVerifiedSkillPackageFiles(version *model.SkillVersion, files []model.SkillFile, maxTotalBytes int64) ([]RemoteScriptFile, error) {
+	if maxTotalBytes <= 0 {
+		maxTotalBytes = MaxRemotePackageBytes
+	}
+	archivePath := filepath.Join(s.dataDir, "skill-packages", filepath.FromSlash(version.PackageKey))
+	reader, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return nil, kernel.WrapAppError(400, "所选技能版本文件不可读取，请重新安装或选择可用版本", err)
+	}
+	defer reader.Close()
+
+	expected := make(map[string]model.SkillFile, len(files))
+	for _, f := range files {
+		expected[f.Path] = f
+	}
+	var total int64
+	out := make([]RemoteScriptFile, 0, len(files))
+	extracted := make(map[string]bool, len(files))
+	for _, entry := range reader.File {
+		if entry.FileInfo().IsDir() {
+			continue
+		}
+		if entry.Mode()&os.ModeSymlink != 0 || !entry.Mode().IsRegular() {
+			return nil, kernel.BadAuthRequest("技能包不能包含软链接或特殊文件")
+		}
+		normPath, err := normalizeSkillPath(entry.Name)
+		if err != nil || normPath != entry.Name {
+			return nil, kernel.BadAuthRequest("技能包文件路径无效")
+		}
+		if extracted[normPath] {
+			return nil, kernel.BadAuthRequest("技能包包含重复文件路径")
+		}
+		meta, ok := expected[normPath]
+		if !ok {
+			return nil, kernel.NewAppError(409, "技能包内容与登记清单不一致，请重新选择")
+		}
+		rc, err := entry.Open()
+		if err != nil {
+			return nil, kernel.WrapAppError(400, "无法读取技能包文件", err)
+		}
+		data, readErr := io.ReadAll(io.LimitReader(rc, maxTotalBytes-total+1))
+		_ = rc.Close()
+		if readErr != nil {
+			return nil, kernel.WrapAppError(400, "无法读取技能包文件", readErr)
+		}
+		total += int64(len(data))
+		if total > maxTotalBytes {
+			return nil, kernel.NewAppError(413, "技能包体积超过云端沙箱 4 MiB 上限")
+		}
+		sum := sha256.Sum256(data)
+		if int64(len(data)) != meta.Size || hex.EncodeToString(sum[:]) != meta.SHA256 {
+			return nil, kernel.NewAppError(409, "技能文件内容校验失败，请重新选择")
+		}
+		out = append(out, RemoteScriptFile{Path: normPath, Data: data})
+		extracted[normPath] = true
+	}
+	if len(extracted) != len(expected) {
+		return nil, kernel.NewAppError(409, "技能包文件缺失，请重新安装或选择可用版本")
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
 func (s *Service) extractVerifiedSkillPackage(version *model.SkillVersion, files []model.SkillFile, destDir string) error {
 	archivePath := filepath.Join(s.dataDir, "skill-packages", filepath.FromSlash(version.PackageKey))
 	reader, err := zip.OpenReader(archivePath)
@@ -447,6 +595,9 @@ func (s *Service) extractVerifiedSkillPackage(version *model.SkillVersion, files
 		normPath, err := normalizeSkillPath(entry.Name)
 		if err != nil || normPath != entry.Name {
 			return kernel.BadAuthRequest("技能包文件路径无效")
+		}
+		if extracted[normPath] {
+			return kernel.BadAuthRequest("技能包包含重复文件路径")
 		}
 		meta, ok := expected[normPath]
 		if !ok {

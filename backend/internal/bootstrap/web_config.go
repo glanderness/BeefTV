@@ -13,18 +13,19 @@ import (
 
 // WebConfig configures ProfileWeb multi-tenant hosted deployment.
 type WebConfig struct {
-	BeefTVOrigin         string
-	WebPublicOrigin      string
-	AllowedOrigins       []string
-	ClientSecret         string
-	SessionKey           []byte
-	SessionTTL           time.Duration
-	MembershipCacheTTL   time.Duration
-	AllowedBeefTVUserIDs []int
-	AgentHostURL         string
-	AgentHostToken       string
-	CookieSecure         *bool
-	AllowLoopbackHTTP    bool
+	BeefTVOrigin              string
+	WebPublicOrigin           string
+	AllowedOrigins            []string
+	ClientSecret              string
+	SessionKey                []byte
+	SessionTTL                time.Duration
+	MembershipCacheTTL        time.Duration
+	AllowedBeefTVUserIDs      []int
+	AgentHostURL              string
+	AgentHostToken            string
+	CookieSecure              *bool
+	AllowLoopbackHTTP         bool
+	SkillScriptSandboxEnabled bool
 }
 
 func (w *WebConfig) Validate(dbDriver, dbURL string) error {
@@ -123,17 +124,21 @@ func LoadWebConfigFromEnv() (*WebConfig, error) {
 		return nil, fmt.Errorf("CANVAS_WEB_ALLOWED_USER_IDS 无效: %w", err)
 	}
 
+	sandboxEnabled := strings.EqualFold(strings.TrimSpace(os.Getenv("BEEFTV_WEB_SANDBOX_ENABLED")), "true") ||
+		strings.TrimSpace(os.Getenv("BEEFTV_WEB_SANDBOX_ENABLED")) == "1"
+
 	return &WebConfig{
-		BeefTVOrigin:         beefOrigin,
-		WebPublicOrigin:      publicOrigin,
-		AllowedOrigins:       allowedOrigins,
-		ClientSecret:         clientSecret,
-		SessionKey:           sessionKey,
-		SessionTTL:           sessionTTL,
-		AllowedBeefTVUserIDs: allowedUserIDs,
-		AgentHostURL:         strings.TrimSpace(os.Getenv("BEEFTV_AGENT_HOST_URL")),
-		AgentHostToken:       agentToken,
-		AllowLoopbackHTTP:    allowLoopback,
+		BeefTVOrigin:              beefOrigin,
+		WebPublicOrigin:           publicOrigin,
+		AllowedOrigins:            allowedOrigins,
+		ClientSecret:              clientSecret,
+		SessionKey:                sessionKey,
+		SessionTTL:                sessionTTL,
+		AllowedBeefTVUserIDs:      allowedUserIDs,
+		AgentHostURL:              strings.TrimSpace(os.Getenv("BEEFTV_AGENT_HOST_URL")),
+		AgentHostToken:            agentToken,
+		AllowLoopbackHTTP:         allowLoopback,
+		SkillScriptSandboxEnabled: sandboxEnabled,
 	}, nil
 }
 
