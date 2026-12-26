@@ -13,7 +13,7 @@ import type { CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoIn
 
 const EMPTY_STORYBOARD_ROWS: StoryboardRow[] = [];
 
-// 仅保留真实参与图片/视频生成的 7 个核心列（与后端 Agent 分镜操作 schema 一一对应）。
+// 默认仅展示参与图片/视频生成的 7 个核心列；其余导演级字段按需在列选择器中勾选展开（与后端 Agent 分镜操作 schema 一一对应）。
 const columnOptions: Array<{ label: string; hint?: string; value: StoryboardColumn; width: number }> = [
     { label: "序号", value: "shotNumber", width: 56 },
     { label: "时长", value: "durationSeconds", width: 84 },
@@ -21,7 +21,13 @@ const columnOptions: Array<{ label: string; hint?: string; value: StoryboardColu
     { label: "台词/旁白", hint: "角色对白或旁白", value: "dialogue", width: 155 },
     { label: "图片提示词", hint: "用于生成分镜图/首帧", value: "imageGenerationPrompt", width: 210 },
     { label: "视频提示词", hint: "用于生成视频动态", value: "videoMotionPrompt", width: 210 },
-    { label: "关联资产", hint: "角色/场景/道具/参考图", value: "assets", width: 165 },
+    { label: "关联资产", hint: "角色/场景/道具/参考图/关键帧", value: "assets", width: 165 },
+    { label: "景别", hint: "远/全/中/近/特写等构图景别", value: "shotSize", width: 110 },
+    { label: "运镜", hint: "推拉摇移跟环绕等镜头运动", value: "camera", width: 140 },
+    { label: "光影氛围", hint: "色调、光源与环境氛围", value: "lightingAndAtmosphere", width: 160 },
+    { label: "音效", hint: "拟音、环境声与配乐提示", value: "audioEffects", width: 150 },
+    { label: "接戏状态", hint: "镜尾姿态/道具状态供下镜衔接", value: "continuityOut", width: 160 },
+    { label: "负向约束", hint: "避免出现的元素或穿帮", value: "negativePrompt", width: 160 },
 ];
 
 export function resolveStoryboardGenerationRowIds(filteredRows: StoryboardRow[], selectedIds: string[]): string[] {
@@ -95,7 +101,19 @@ export function CanvasScriptEditor({
         const keyword = query.trim().toLowerCase();
         return keyword
             ? rows.filter((row) =>
-                  [row.plotDescription, row.dialogue, row.imageGenerationPrompt, row.videoMotionPrompt, ...(row.assetBindings || []).map((binding) => nodeById.get(binding.nodeId)?.title || "")].some((value) =>
+                  [
+                      row.plotDescription,
+                      row.dialogue,
+                      row.imageGenerationPrompt,
+                      row.videoMotionPrompt,
+                      row.shotSize,
+                      row.camera,
+                      row.lightingAndAtmosphere,
+                      row.audioEffects,
+                      row.continuityOut,
+                      row.negativePrompt,
+                      ...(row.assetBindings || []).map((binding) => nodeById.get(binding.nodeId)?.title || ""),
+                  ].some((value) =>
                       String(value || "")
                           .toLowerCase()
                           .includes(keyword),

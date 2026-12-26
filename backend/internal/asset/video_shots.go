@@ -17,13 +17,15 @@ import (
 const videoShotSplitTimeout = 180 * time.Second
 
 type SplitVideoShotResource struct {
-	ShotNumber     int             `json:"shotNumber"`
-	StartMs        int64           `json:"startMs"`
-	EndMs          int64           `json:"endMs"`
-	DurationMs     int64           `json:"durationMs"`
-	KeyframeTimeMs int64           `json:"keyframeTimeMs"`
-	Video          *model.Resource `json:"video,omitempty"`
-	Keyframe       *model.Resource `json:"keyframe,omitempty"`
+	ShotNumber        int             `json:"shotNumber"`
+	StartMs           int64           `json:"startMs"`
+	EndMs             int64           `json:"endMs"`
+	DurationMs        int64           `json:"durationMs"`
+	KeyframeTimeMs    int64           `json:"keyframeTimeMs"`
+	EndKeyframeTimeMs int64           `json:"endKeyframeTimeMs,omitempty"`
+	Video             *model.Resource `json:"video,omitempty"`
+	Keyframe          *model.Resource `json:"keyframe,omitempty"`
+	EndKeyframe       *model.Resource `json:"endKeyframe,omitempty"`
 }
 
 type SplitVideoShotsResult struct {
@@ -73,18 +75,18 @@ func (s *Service) SplitVideoShots(ctx context.Context, userID, resourceID string
 	baseKey := scopedDeriveBaseKey(userID, srcResource, "video-split-shots", videoShotSplitFingerprint(normalized), idempotencyKey)
 	specs := make([]derivedOutputSpec, 0, len(split.Shots)*2)
 	type slotMapping struct {
-		shotIdx  int
-		isVideo  bool
-		specIdx  int
+		shotIdx int
+		kind    string // "video" | "keyframe" | "end_keyframe"
+		specIdx int
 	}
-	mappings := make([]slotMapping, 0, len(split.Shots)*2)
+	mappings := make([]slotMapping, 0, len(split.Shots)*3)
 	for i, shot := range split.Shots {
 		if shot.Video != nil {
 			var identity string
 			if baseKey != "" {
 				identity = fmt.Sprintf("%s:shot:%d:video:%d-%d", baseKey, shot.ShotNumber, shot.StartMs, shot.EndMs)
 			}
-			mappings = append(mappings, slotMapping{shotIdx: i, isVideo: true, specIdx: len(specs)})
+			mappings = append(mappings, slotMapping{shotIdx: i, kind: "video", specIdx: len(specs)})
 			specs = append(specs, derivedOutputSpec{
 				kind:       "video",
 				fileName:   shot.Video.FileName,
@@ -102,7 +104,7 @@ func (s *Service) SplitVideoShots(ctx context.Context, userID, resourceID string
 			if baseKey != "" {
 				identity = fmt.Sprintf("%s:shot:%d:keyframe:%d", baseKey, shot.ShotNumber, shot.Keyframe.TimeMs)
 			}
-			mappings = append(mappings, slotMapping{shotIdx: i, isVideo: false, specIdx: len(specs)})
+			mappings = append(mappings, slotMapping{shotIdx: i, kind: "keyframe", specIdx: len(specs)})
 			specs = append(specs, derivedOutputSpec{
 				kind:     "image",
 				fileName: fmt.Sprintf("shot-%02d-keyframe-%dms.png", shot.ShotNumber, shot.Keyframe.TimeMs),
@@ -111,6 +113,23 @@ func (s *Service) SplitVideoShots(ctx context.Context, userID, resourceID string
 				width:    shot.Keyframe.Width,
 				height:   shot.Keyframe.Height,
 				path:     shot.Keyframe.Path,
+				identity: identity,
+			})
+		}
+		if shot.EndKeyframe != nil {
+			var identity string
+			if baseKey != "" {
+				identity = fmt.Sprintf("%s:shot:%d:end_keyframe:%d", baseKey, shot.ShotNumber, shot.EndKeyframe.TimeMs)
+			}
+			mappings = append(mappings, slotMapping{shotIdx: i, kind: "end_keyframe", specIdx: len(specs)})
+			specs = append(specs, derivedOutputSpec{
+				kind:     "image",
+				fileName: fmt.Sprintf("shot-%02d-end-keyframe-%dms.png", shot.ShotNumber, shot.EndKeyframe.TimeMs),
+				mimeType: shot.EndKeyframe.Mime,
+				size:     shot.EndKeyframe.Size,
+				width:    shot.EndKeyframe.Width,
+				height:   shot.EndKeyframe.Height,
+				path:     shot.EndKeyframe.Path,
 				identity: identity,
 			})
 		}
@@ -130,18 +149,22 @@ func (s *Service) SplitVideoShots(ctx context.Context, userID, resourceID string
 	outShots := make([]SplitVideoShotResource, len(split.Shots))
 	for i, shot := range split.Shots {
 		outShots[i] = SplitVideoShotResource{
-			ShotNumber:     shot.ShotNumber,
-			StartMs:        shot.StartMs,
-			EndMs:          shot.EndMs,
-			DurationMs:     shot.DurationMs,
-			KeyframeTimeMs: shot.KeyframeTimeMs,
+			ShotNumber:        shot.ShotNumber,
+			StartMs:           shot.StartMs,
+			EndMs:             shot.EndMs,
+			DurationMs:        shot.DurationMs,
+			KeyframeTimeMs:    shot.KeyframeTimeMs,
+			EndKeyframeTimeMs: shot.EndKeyframeTimeMs,
 		}
 	}
 	for _, m := range mappings {
 		res := *stored[m.specIdx]
-		if m.isVideo {
+		switch m.kind {
+		case "video":
 			outShots[m.shotIdx].Video = &res
-		} else {
+		case "end_keyframe":
+			outShots[m.shotIdx].EndKeyframe = &res
+		default:
 			outShots[m.shotIdx].Keyframe = &res
 		}
 	}
@@ -160,7 +183,7 @@ func videoShotSplitFingerprint(opts mediatools.VideoShotSplitOptions) string {
 	for i, c := range opts.CutsMs {
 		cutParts[i] = strconv.FormatInt(c, 10)
 	}
-	return fmt.Sprintf("th=%.3f|min=%d|max=%d|v=%t|k=%t|cuts=%s",
+	return fmt.Sprintf("th=%.3f|min=%d|max=%d|v=%t|k=%t|e=%t|cuts=%s",
 		opts.SceneThreshold, opts.MinShotMs, opts.MaxShots,
-		opts.CreateVideoClips, opts.CreateKeyframes, strings.Join(cutParts, ","))
+		opts.CreateVideoClips, opts.CreateKeyframes, opts.ExtractEndFrames, strings.Join(cutParts, ","))
 }

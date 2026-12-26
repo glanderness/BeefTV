@@ -23,7 +23,7 @@ func DefaultNamespaces() []Namespace {
 			Name:         "storyboard",
 			Aliases:      []string{"分镜", "剧本"},
 			Description:  "分镜表准备、首帧/视频草稿与按行增删改",
-			Instructions: "新短片优先一次调用 canvas.script.prepare 提交 script 与可选首帧/视频草稿模板；单镜改动用 canvas.script.row.update 自动同步未手改草稿。",
+			Instructions: "新短片优先一次调用 canvas.script.prepare 提交 script 与可选首帧/视频草稿模板；爆款拆镜后用 canvas.script.apply_facts 把 MediaFactIR 回填进分镜表（保留原片动态与关键帧绑定）；单镜改动用 canvas.script.row.update 自动同步未手改草稿。",
 		},
 		{
 			Name:         "generate",

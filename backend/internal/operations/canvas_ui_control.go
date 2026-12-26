@@ -492,7 +492,7 @@ func friendlyActivityWriteSummary(opName, rawSummary string) string {
 		return "调整节点位置"
 	case "canvas.node.delete":
 		return "删除画布节点"
-	case "canvas.script.prepare", "canvas.script.rows.append", "canvas.script.row.update", "canvas.script.row.remove":
+	case "canvas.script.prepare", "canvas.script.rows.append", "canvas.script.row.update", "canvas.script.row.remove", "canvas.script.apply_facts":
 		return "更新分镜脚本"
 	case "canvas.timeline.update", "canvas.timeline.deliver":
 		return "编排画布时间线"

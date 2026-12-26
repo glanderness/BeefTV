@@ -44,6 +44,7 @@ func registerCanvasVideoShotOps(r *Registry) {
 			`"maxShots":{"type":"integer","minimum":2,"maximum":20,"description":"最多拆分镜头数（2–20，默认 12），超出时自动合并最短相邻镜头"},` +
 			`"createVideoClips":{"type":"boolean","description":"是否把每镜切成独立可播放 MP4 视频节点放上画布（默认 true，供动作迁移/局部替换直接引用）"},` +
 			`"createKeyframes":{"type":"boolean","description":"是否为每镜提取一张代表关键帧图片节点放上画布（默认 true）"},` +
+			`"extractEndFrames":{"type":"boolean","description":"是否为每镜额外提取一张尾帧图片节点（默认 false；桌面端支持，适合首尾帧桥接复刻）"},` +
 			`"createStoryboard":{"type":"boolean","description":"是否自动生成已填好时长、时间码与分镜素材绑定的结构化分镜表节点（默认 true）"},` +
 			`"storyboardTitle":{"type":"string","maxLength":80,"description":"可选分镜表标题，默认「<源视频名> · 自动拆镜分镜表」"}` +
 			`},"required":["canvasId","nodeId","expectedRevision"]}`),
@@ -62,6 +63,7 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 		MaxShots         *int     `json:"maxShots"`
 		CreateVideoClips *bool    `json:"createVideoClips"`
 		CreateKeyframes  *bool    `json:"createKeyframes"`
+		ExtractEndFrames *bool    `json:"extractEndFrames"`
 		CreateStoryboard *bool    `json:"createStoryboard"`
 		StoryboardTitle  string   `json:"storyboardTitle"`
 	}
@@ -91,22 +93,27 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 	createVideoClips := args.CreateVideoClips == nil || *args.CreateVideoClips
 	createKeyframes := args.CreateKeyframes == nil || *args.CreateKeyframes
+	extractEndFrames := args.ExtractEndFrames != nil && *args.ExtractEndFrames
 	if IsWebMode() {
 		if args.CreateKeyframes == nil {
 			createKeyframes = false
 		} else if *args.CreateKeyframes {
 			return nil, Unsupported("web_browser_frames_only", "网页版拆镜暂不支持服务端抽帧，请将 createKeyframes 设为 false")
 		}
+		if extractEndFrames {
+			return nil, Unsupported("web_browser_frames_only", "网页版拆镜暂不支持服务端抽帧，请将 extractEndFrames 设为 false")
+		}
 	}
 	createStoryboard := args.CreateStoryboard == nil || *args.CreateStoryboard
-	if !createVideoClips && !createKeyframes && !createStoryboard {
-		return nil, InvalidArg("invalid_params", "createVideoClips、createKeyframes、createStoryboard 至少开启一项")
+	if !createVideoClips && !createKeyframes && !extractEndFrames && !createStoryboard {
+		return nil, InvalidArg("invalid_params", "createVideoClips、createKeyframes、extractEndFrames、createStoryboard 至少开启一项")
 	}
 
 	rawOpts := mediatools.VideoShotSplitOptions{
 		CutsMs:           args.CutsMs,
 		CreateVideoClips: createVideoClips,
 		CreateKeyframes:  createKeyframes,
+		ExtractEndFrames: extractEndFrames,
 	}
 	if args.SceneThreshold != nil {
 		rawOpts.SceneThreshold = *args.SceneThreshold
@@ -171,8 +178,9 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 	curY := srcY + srcH + canvasShotSplitGap
 	videoRowMaxH := 0.0
 	kfRowMaxH := 0.0
+	endKfRowMaxH := 0.0
 
-	// Compute column widths so video clip & keyframe for each shot align vertically.
+	// Compute column widths so video clip & keyframes for each shot align vertically.
 	colWidths := make([]float64, len(split.Shots))
 	for i, shot := range split.Shots {
 		colW := 360.0
@@ -194,6 +202,15 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 				kfRowMaxH = h
 			}
 		}
+		if shot.EndKeyframe != nil {
+			w, h := derivedMediaNodeSize("image", *shot.EndKeyframe)
+			if w > colW {
+				colW = w
+			}
+			if h > endKfRowMaxH {
+				endKfRowMaxH = h
+			}
+		}
 		colWidths[i] = colW
 	}
 
@@ -211,6 +228,10 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 	kfRowY := curY
 	if createKeyframes && kfRowMaxH > 0 {
 		curY += kfRowMaxH + canvasShotSplitGap
+	}
+	endKfRowY := curY
+	if extractEndFrames && endKfRowMaxH > 0 {
+		curY += endKfRowMaxH + canvasShotSplitGap
 	}
 
 	for i, shot := range split.Shots {
@@ -263,6 +284,27 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 			entry["keyframeNodeId"] = nodeID
 			entry["keyframeTitle"] = title
 			entry["keyframeResourceId"] = shot.Keyframe.ID
+			bindings = append(bindings, canvas.StoryboardAssetBinding{NodeID: nodeID, Role: "keyframe"})
+		}
+
+		if extractEndFrames && shot.EndKeyframe != nil {
+			doc["nodes"] = nodes
+			title := canvasDeliveryTitle(doc, fmt.Sprintf("%s · 镜%d尾帧（%s）", baseTitle, shot.ShotNumber, rangeLabel))
+			w, h := derivedMediaNodeSize("image", *shot.EndKeyframe)
+			nodeID := newDerivedNodeID("shotekf")
+			node := buildDerivedMediaNode(nodeID, "image", title, colX[i], endKfRowY, w, h, *shot.EndKeyframe, args.NodeID, map[string]any{
+				"derivedKind":     "video_shot_end_keyframe",
+				"shotNumber":      shot.ShotNumber,
+				"extractedTimeMs": shot.EndKeyframeTimeMs,
+				"sourceStartMs":   shot.StartMs,
+				"sourceEndMs":     shot.EndMs,
+			})
+			nodes = append(nodes, node)
+			createdNodeIDs = append(createdNodeIDs, nodeID)
+			entry["endKeyframeNodeId"] = nodeID
+			entry["endKeyframeTitle"] = title
+			entry["endKeyframeResourceId"] = shot.EndKeyframe.ID
+			entry["endKeyframeTimeMs"] = shot.EndKeyframeTimeMs
 		}
 
 		if createStoryboard {

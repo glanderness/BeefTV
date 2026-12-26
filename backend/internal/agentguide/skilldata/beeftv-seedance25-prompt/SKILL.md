@@ -16,7 +16,7 @@ description: 当使用 Seedance 2.5（seedance-2.5 / seedance-2.5-flash）在 Be
 | 分辨率 | `480p` / `720p`（默认）/ `1080p` | `480p` / `720p`（默认）/ `1080p` / `2k` / `4k` |
 | 时长范围 | 正整数 `4–30` 秒（勿传负数秒数） | 正整数 `4–30` 秒（勿传负数秒数） |
 | 多模态参考上限 | 最多 `30` 图 / `10` 视频 / `10` 音频 | 最多 `10` 图 / `5` 视频 / `5` 音频 |
-| `480p` 草稿与尾帧 | 支持 480p 试样、`returnLastFrame` 及界面端样片转高清（`draft_to_final` 仅界面端可用，Agent 升清走 `canvas.media.upscale` 或重配 `vquality: "1080p"`） | 不支持草稿模式（支持 `returnLastFrame`） |
+| `480p` 草稿与尾帧 | 支持 `draft: "true"` 低价试样、`returnLastFrame` 及 `draft_to_final` + `videoDraftTaskId` 原生升清正片（也可走 `canvas.media.upscale`） | 不支持草稿模式（支持 `returnLastFrame`） |
 | 联网搜索增强 | 支持（`canvas.node.configure` 字段 `videoWebSearch: "true" \| "false"`） | 不支持 |
 | **原生音频默认值** | **`default: false`**（支持开启） | **`default: false`**（支持开启） |
 

@@ -607,6 +607,9 @@ func validateVideoControlsForModel(domain Domain, modelKey string, patch map[str
 			return InvalidArg("invalid_parameter", "当前视频模型不支持随机种子设置")
 		}
 	}
+	if draftVal, ok := patch["draft"].(string); ok && strings.EqualFold(strings.TrimSpace(draftVal), "true") && !videoCap.Draft.Supported {
+		return InvalidArg("invalid_parameter", "当前视频模型不支持草稿试样模式")
+	}
 	if midTime, exists := patch["videoMiddleFrameTime"]; exists && midTime != nil {
 		if videoCap.MiddleFrame != nil && !*videoCap.MiddleFrame {
 			return InvalidArg("invalid_parameter", "当前视频模型不支持中间关键帧")

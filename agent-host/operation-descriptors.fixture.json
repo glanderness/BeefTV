@@ -1484,6 +1484,14 @@
                 "null"
               ]
             },
+            "draft": {
+              "description": "先生成低价试样（支持草稿模式的视频模型生效）",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            },
             "generateAudio": {
               "description": "生成视频音频",
               "enum": [
@@ -1629,6 +1637,13 @@
                 "false"
               ],
               "type": "string"
+            },
+            "videoDraftTaskId": {
+              "description": "源样片任务 ID（用于 draft_to_final 升清正片，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "videoDynamicRange": {
               "description": "动态范围（sdr/hdr，不区分大小写）",
@@ -2027,6 +2042,14 @@
                       "null"
                     ]
                   },
+                  "draft": {
+                    "description": "先生成低价试样（支持草稿模式的视频模型生效）",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "type": "string"
+                  },
                   "generateAudio": {
                     "description": "生成视频音频",
                     "enum": [
@@ -2172,6 +2195,13 @@
                       "false"
                     ],
                     "type": "string"
+                  },
+                  "videoDraftTaskId": {
+                    "description": "源样片任务 ID（用于 draft_to_final 升清正片，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "videoDynamicRange": {
                     "description": "动态范围（sdr/hdr，不区分大小写）",
@@ -2664,6 +2694,62 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.script.apply_facts",
+    "category": "storyboard",
+    "summary": "把 media.analyze_facts 返回的 MediaFactIR 回填到现有分镜表（保留已有素材绑定与节点，自动写入景别/运镜/光影/音效/时间节拍与首帧/视频提示词）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "factIR": {
+          "description": "media.analyze_facts 返回的结构化视频事实 IR",
+          "type": "object"
+        },
+        "nodeId": {
+          "description": "目标分镜表 script 节点 ID",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "overwritePrompts": {
+          "description": "是否覆盖已有非占位提示词（默认 false，仅填充空字段或 [原片 ...] 占位）",
+          "type": "boolean"
+        },
+        "replacementSubject": {
+          "description": "可选替换主体描述（借壳重拍/换角时替换原主角）",
+          "type": "string"
+        },
+        "targetModel": {
+          "description": "可选目标视频模型，用于编译分镜提示词",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId",
+        "expectedRevision",
+        "factIR",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "canvas.script.prepare",
     "category": "storyboard",
     "summary": "准备分镜脚本与可选首帧/视频草稿（不开始生成）",
@@ -2674,6 +2760,10 @@
       "properties": {
         "canvasId": {
           "type": "string"
+        },
+        "chainEndFrames": {
+          "description": "是否把下一镜首帧自动绑为上一镜尾帧（默认 false，适合 I2V 连续桥接）",
+          "type": "boolean"
         },
         "expectedRevision": {
           "minimum": 1,
@@ -2741,6 +2831,7 @@
                             "weapon",
                             "style",
                             "motion",
+                            "keyframe",
                             "audio"
                           ],
                           "type": "string"
@@ -2753,19 +2844,67 @@
                     },
                     "type": "array"
                   },
+                  "audioEffects": {
+                    "type": "string"
+                  },
+                  "camera": {
+                    "type": "string"
+                  },
+                  "continuityOut": {
+                    "type": "string"
+                  },
                   "dialogue": {
                     "type": "string"
                   },
                   "durationSeconds": {
                     "type": "number"
                   },
+                  "emotion": {
+                    "type": "string"
+                  },
                   "imageGenerationPrompt": {
+                    "type": "string"
+                  },
+                  "lightingAndAtmosphere": {
+                    "type": "string"
+                  },
+                  "motion": {
+                    "type": "string"
+                  },
+                  "mustHave": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "narrativeIntent": {
+                    "type": "string"
+                  },
+                  "negativePrompt": {
+                    "type": "string"
+                  },
+                  "optionalDetails": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "performanceBlocking": {
                     "type": "string"
                   },
                   "plotDescription": {
                     "type": "string"
                   },
+                  "shotSize": {
+                    "type": "string"
+                  },
+                  "timeBeats": {
+                    "type": "string"
+                  },
                   "videoMotionPrompt": {
+                    "type": "string"
+                  },
+                  "viewerPOV": {
                     "type": "string"
                   }
                 },
@@ -2787,6 +2926,13 @@
         },
         "video": {
           "properties": {
+            "draft": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            },
             "generateAudio": {
               "enum": [
                 "true",
@@ -2803,6 +2949,19 @@
             "title": {
               "description": "标题模板，{n} 为镜号，如「镜 {n} 视频」；省略默认「镜头 {n} · 视频」",
               "maxLength": 40,
+              "type": "string"
+            },
+            "videoEditOperation": {
+              "enum": [
+                "text_to_video",
+                "image_to_video",
+                "reference_to_video",
+                "replace_element",
+                "style_transfer"
+              ],
+              "type": "string"
+            },
+            "vquality": {
               "type": "string"
             }
           },
@@ -2908,6 +3067,7 @@
                         "weapon",
                         "style",
                         "motion",
+                        "keyframe",
                         "audio"
                       ],
                       "type": "string"
@@ -2920,11 +3080,23 @@
                 },
                 "type": "array"
               },
+              "audioEffects": {
+                "type": "string"
+              },
+              "camera": {
+                "type": "string"
+              },
+              "continuityOut": {
+                "type": "string"
+              },
               "dialogue": {
                 "type": "string"
               },
               "durationSeconds": {
                 "type": "number"
+              },
+              "emotion": {
+                "type": "string"
               },
               "imageGenerationPrompt": {
                 "type": "string"
@@ -2933,10 +3105,43 @@
                 "description": "绑定图片节点；空串解绑",
                 "type": "string"
               },
+              "lightingAndAtmosphere": {
+                "type": "string"
+              },
+              "motion": {
+                "type": "string"
+              },
+              "mustHave": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "narrativeIntent": {
+                "type": "string"
+              },
+              "negativePrompt": {
+                "type": "string"
+              },
+              "optionalDetails": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "performanceBlocking": {
+                "type": "string"
+              },
               "plotDescription": {
                 "type": "string"
               },
               "rowId": {
+                "type": "string"
+              },
+              "shotSize": {
+                "type": "string"
+              },
+              "timeBeats": {
                 "type": "string"
               },
               "videoMotionPrompt": {
@@ -2944,6 +3149,9 @@
               },
               "videoNodeId": {
                 "description": "绑定视频节点；空串解绑",
+                "type": "string"
+              },
+              "viewerPOV": {
                 "type": "string"
               }
             },
@@ -3010,6 +3218,7 @@
                         "weapon",
                         "style",
                         "motion",
+                        "keyframe",
                         "audio"
                       ],
                       "type": "string"
@@ -3022,19 +3231,67 @@
                 },
                 "type": "array"
               },
+              "audioEffects": {
+                "type": "string"
+              },
+              "camera": {
+                "type": "string"
+              },
+              "continuityOut": {
+                "type": "string"
+              },
               "dialogue": {
                 "type": "string"
               },
               "durationSeconds": {
                 "type": "number"
               },
+              "emotion": {
+                "type": "string"
+              },
               "imageGenerationPrompt": {
+                "type": "string"
+              },
+              "lightingAndAtmosphere": {
+                "type": "string"
+              },
+              "motion": {
+                "type": "string"
+              },
+              "mustHave": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "narrativeIntent": {
+                "type": "string"
+              },
+              "negativePrompt": {
+                "type": "string"
+              },
+              "optionalDetails": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "performanceBlocking": {
                 "type": "string"
               },
               "plotDescription": {
                 "type": "string"
               },
+              "shotSize": {
+                "type": "string"
+              },
+              "timeBeats": {
+                "type": "string"
+              },
               "videoMotionPrompt": {
+                "type": "string"
+              },
+              "viewerPOV": {
                 "type": "string"
               }
             },
@@ -4527,6 +4784,10 @@
         "expectedRevision": {
           "minimum": 0,
           "type": "integer"
+        },
+        "extractEndFrames": {
+          "description": "是否为每镜额外提取一张尾帧图片节点（默认 false；桌面端支持，适合首尾帧桥接复刻）",
+          "type": "boolean"
         },
         "maxShots": {
           "description": "最多拆分镜头数（2–20，默认 12），超出时自动合并最短相邻镜头",

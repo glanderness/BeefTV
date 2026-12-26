@@ -47,12 +47,16 @@ type CompiledPromptPart struct {
 
 type CompiledStoryboardRow struct {
 	ShotNumber        int     `json:"shotNumber"`
+	StartSec          float64 `json:"startSec"`
+	EndSec            float64 `json:"endSec"`
 	TimeRange         string  `json:"timeRange"`
 	DurationSec       float64 `json:"durationSec"`
 	ShotSize          string  `json:"shotSize"`
 	CameraMovement    string  `json:"cameraMovement"`
 	VisualDescription string  `json:"visualDescription"`
 	AudioNote         string  `json:"audioNote"`
+	ImagePrompt       string  `json:"imagePrompt,omitempty"`
+	VideoPrompt       string  `json:"videoPrompt,omitempty"`
 }
 
 type CompileFactsResult struct {
@@ -186,7 +190,7 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 			Text:         compileStyleDNA(ir, opts.IncludeAudio, opts.IncludeNegative),
 		}
 	case FactOutputStoryboardTable:
-		rows, md := compileStoryboardTable(ir)
+		rows, md := compileStoryboardTable(ir, opts)
 		return CompileFactsResult{
 			OutputMode:     mode,
 			TargetFamily:   family,
@@ -647,8 +651,14 @@ func humanizeFactIRShots(ir MediaFactIR) MediaFactIR {
 	return out
 }
 
-func compileStoryboardTable(ir MediaFactIR) ([]CompiledStoryboardRow, string) {
+func compileStoryboardTable(ir MediaFactIR, opts compileFactsOptions) ([]CompiledStoryboardRow, string) {
 	rows := make([]CompiledStoryboardRow, 0, len(ir.Shots))
+	locMap := make(map[string]MediaFactLocation, len(ir.Locations))
+	for _, loc := range ir.Locations {
+		if id := strings.ToLower(strings.TrimSpace(loc.ID)); id != "" {
+			locMap[id] = loc
+		}
+	}
 	var b strings.Builder
 	b.WriteString("| 镜号 | 时间段 | 时长 | 景别 | 运镜 | 画面与动作描述 | 声音与音效 |\n")
 	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
@@ -657,14 +667,19 @@ func compileStoryboardTable(ir MediaFactIR) ([]CompiledStoryboardRow, string) {
 		tr := fmt.Sprintf("%.1f–%.1fs", sh.StartSec, sh.EndSec)
 		visual := strings.Join(compactNonEmpty(sh.Action, prefixIf("特效：", cleanNone(sh.VFX))), "；")
 		audio := cleanNone(sh.AudioCue)
+		imgPrompt, vidPrompt := compileShotPrompts(ir, sh, locMap, opts)
 		row := CompiledStoryboardRow{
 			ShotNumber:        i + 1,
+			StartSec:          round2(sh.StartSec),
+			EndSec:            round2(sh.EndSec),
 			TimeRange:         tr,
 			DurationSec:       dur,
 			ShotSize:          strings.TrimSpace(sh.ShotSize),
 			CameraMovement:    strings.TrimSpace(sh.CameraMovement),
 			VisualDescription: visual,
 			AudioNote:         audio,
+			ImagePrompt:       imgPrompt,
+			VideoPrompt:       vidPrompt,
 		}
 		rows = append(rows, row)
 		fmt.Fprintf(&b, "| %d | %s | %.1fs | %s | %s | %s | %s |\n",
@@ -676,6 +691,51 @@ func compileStoryboardTable(ir MediaFactIR) ([]CompiledStoryboardRow, string) {
 		)
 	}
 	return rows, strings.TrimSpace(b.String())
+}
+
+func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]MediaFactLocation, opts compileFactsOptions) (string, string) {
+	subject := strings.TrimSpace(opts.ReplacementSubject)
+	var setting string
+	if locID := strings.ToLower(strings.TrimSpace(sh.LocationID)); locID != "" {
+		if loc, ok := locMap[locID]; ok {
+			setting = strings.Join(compactNonEmpty(loc.Name, loc.Details), "：")
+		}
+	}
+	if setting == "" && len(ir.Locations) > 0 {
+		loc := ir.Locations[0]
+		setting = strings.Join(compactNonEmpty(loc.Name, loc.Details), "：")
+	}
+	actionText := strings.TrimSpace(sh.Action)
+	if subject != "" {
+		actionText = strings.ReplaceAll(actionText, "主角", subject)
+	}
+	imgParts := compactNonEmpty(
+		strings.TrimSpace(sh.ShotSize),
+		subject,
+		actionText,
+		prefixIf("场景：", setting),
+		prefixIf("特效元素：", cleanNone(sh.VFX)),
+		ir.StyleDNA.VisualStyle,
+		ir.StyleDNA.ColorPalette,
+		ir.StyleDNA.Lighting,
+	)
+	if opts.IncludeNegative {
+		imgParts = append(imgParts, "静态定格构图，无文字，无字幕，无水印")
+	}
+	vidParts := compactNonEmpty(
+		strings.TrimSpace(sh.ShotSize),
+		strings.TrimSpace(sh.CameraMovement),
+		actionText,
+		prefixIf("特效：", cleanNone(sh.VFX)),
+	)
+	if opts.IncludeAudio {
+		vidParts = append(vidParts, prefixIf("音效：", cleanNone(sh.AudioCue)))
+	}
+	vidParts = append(vidParts, compactNonEmpty(ir.StyleDNA.VisualStyle, ir.StyleDNA.Lighting)...)
+	if opts.IncludeNegative {
+		vidParts = append(vidParts, "无文字，无字幕，无水印")
+	}
+	return strings.Join(imgParts, "；"), strings.Join(vidParts, "；")
 }
 
 func joinCompiledParts(parts []CompiledPromptPart) string {

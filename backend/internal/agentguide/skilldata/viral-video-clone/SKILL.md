@@ -9,7 +9,7 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 
 爆款复刻采用 **弹性三层积木**：**用户当句意图永远优先于固定流程**。能用单块积木直接解决的，不强行走全套拆镜仪式；只需守住 **3 条物理护栏**（见第 3 节）。
 
-- **第 1 层｜原子积木（按需单用）**：`media.analyze_facts`（一次看清听真原片）→ `media.compile_facts`（零成本切换 HappyWan / Seedance 2.5 / 2.0 / 风格 DNA / 分镜表，无需重看视频）、`canvas.video.split_shots`（本地免费拆镜）、`canvas.video.separate_audio`（本地免费拆出无声视频）、`canvas.media.upscale`（过关试样保表演升清）。
+- **第 1 层｜原子积木（按需单用）**：`media.analyze_facts`（一次看清听真原片）→ `media.compile_facts`（零成本切换 HappyWan / Seedance 2.5 / 2.0 / 风格 DNA / 分镜表，无需重看视频）、`canvas.video.split_shots`（本地免费拆镜，可选 `extractEndFrames: true` 顺便抽出尾帧，关键帧自动以 `role: "keyframe"` 绑定分镜行）、`canvas.script.apply_facts`（把 `MediaFactIR` 一键回填到分镜表，保留已有 `motion`/`keyframe` 绑定与节点）、`canvas.video.separate_audio`（本地免费拆出无声视频）、`canvas.media.upscale`（过关试样保表演升清）。
 - **第 2 层｜三条复刻路线（按诉求选型）**：路线 C 直接换主角/商品（还原度最高）、路线 B 风格/动作迁移、路线 A 借壳重拍。
 - **第 3 层｜可填空爆款分组模板（批量/长片复用）**：把跑通的多镜链路连同组外上游参考槽位存成模板（`canvas.group_template.manage`），下次只需替换 `[待替换]` 槽位即可整批重跑。
 
@@ -55,6 +55,7 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 ## 6. 480p 试样验收 → 保表演升清 → 交付
 
 - 先跑关键 1 段的 **480p 试样**（`replace_element` 配 `videoEditOperation: "replace_element"` 与 `size: "adaptive"`，时长沿用源视频正整数秒 `5 秒` 等，勿传负数 `seconds`；长片可先本地拆镜截前 14.8s 试样）；调用 `generation.estimate` 核对估价后直接调 `canvas.generation.submit` 生成（外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose`）。
+- **试样与多镜草稿准备**：通过 `canvas.script.prepare` 可一次传入 `video.vquality`（如 `"480p"`）、`video.draft`（`"true"` 开启低价草稿模式）、`video.videoEditOperation`（如 `"reference_to_video"` / `"replace_element"` / `"style_transfer"`）与 `chainEndFrames: true`（将下一镜首帧自动连为上一镜尾帧）；过关样片通过 `canvas.node.configure` 写入 `videoDraftTaskId` 与 `videoEditOperation: "draft_to_final"` 即可升清正片。
 - 试样通过 `media.overview` / `media.check` / `media.review` 验收后，过关优先走 `canvas.media.upscale`（2× 升 1080p）原地保表演升清，有问题原地 `regenerate`；需要多镜拼接时用 `canvas.video.extract_frames` + `canvas.script.prepare` + `asset.entity.upsert` 保持跨镜一致。在支持全能多模态参考的 `reference_to_video` 节点上连入统一主体卡并用 `@[node:<主体卡节点ID>]` 引用时，后端会按模型参考图上限自动展开卡内多视角参考图并注入 `@角色N` / `@场景N` / `@道具N` 绑定说明（纯图文参考视频模型则退化为 `@图片N`）。
 - 严格遵守第 3 节音画互斥与实测字幕护栏，最后走 `beeftv-timeline-deliver` 免费本地渲染成片、直接导出剪映 / CapCut 草稿或导出 FCPXML 工程包交付。
 
