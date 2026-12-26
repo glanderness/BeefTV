@@ -2,17 +2,17 @@
    Monochrome product surfaces & shared modals / asset picker
    页面级黑白主题收口：焦点用边框表达，浮层使用单一表面，避免渐变、米色和蓝紫光圈在不同页面漂移。
    ------------------------------------------------------------------------- */
-:where(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-select-multiple .ant-select-selection-search-input) {
+:where([data-slot="input"], [data-slot="input-number"], .ant-select-selector, .ant-select-multiple .ant-select-selection-search-input) {
     box-shadow: none !important;
 }
 
-:where(.ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused, .ant-input-number-focused, .ant-select-focused .ant-select-selector) {
+:where([data-slot="input"]:focus-within, [data-slot="input-number"]:focus-within, .ant-select-focused .ant-select-selector) {
     border-color: var(--control-focus-ring) !important;
     box-shadow: none !important;
     outline: none !important;
 }
 
-:where(.ant-input:hover, .ant-input-affix-wrapper:hover, .ant-input-number:hover, .ant-select:not(.ant-select-disabled):hover .ant-select-selector) {
+:where([data-slot="input"]:hover, [data-slot="input-number"]:hover, .ant-select:not(.ant-select-disabled):hover .ant-select-selector) {
     border-color: color-mix(in srgb, var(--foreground) 42%, var(--border)) !important;
 }
 
@@ -51,15 +51,15 @@
 }
 
 /* 鼠标点击不留下“选中框”；键盘导航仍通过 :focus-visible 保留可发现的焦点提示。 */
-:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), .ant-btn:not(:disabled), .ant-select:not(.ant-select-disabled), .ant-dropdown-trigger, .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-dropdown-menu-item, .ant-menu-item, .ant-select-item-option, .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), .ant-select:not(.ant-select-disabled), .ant-dropdown-trigger, .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-dropdown-menu-item, .ant-menu-item, .ant-select-item-option, .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
     cursor: pointer;
 }
 
-:where(button:disabled, [role="button"][aria-disabled="true"], .ant-btn:disabled, .ant-select-disabled, .ant-tabs-tab-disabled, .ant-pagination-disabled, .ant-dropdown-menu-item-disabled, .ant-menu-item-disabled, .ant-select-item-option-disabled, .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
+:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, .ant-select-disabled, .ant-tabs-tab-disabled, .ant-pagination-disabled, .ant-dropdown-menu-item-disabled, .ant-menu-item-disabled, .ant-select-item-option-disabled, .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
     cursor: not-allowed;
 }
 
-:where(button, [role="button"], a, .ant-btn):focus:not(:focus-visible) {
+:where(button, [role="button"], a, [data-slot="button"]):focus:not(:focus-visible) {
     outline: none !important;
     box-shadow: none !important;
 }
@@ -175,7 +175,7 @@
 .asset-picker-footer-error { max-width: 240px; color: var(--destructive); font-size: var(--fs-micro); line-height: 1.45; }
 .asset-picker-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 .asset-picker-categories button:focus-visible, .asset-picker-upload:focus-visible { outline: 2px solid var(--control-focus-ring); outline-offset: -2px; }
-.asset-picker-actions .ant-btn { box-shadow: none; }
+.asset-picker-actions [data-slot="button"] { box-shadow: none; }
 .asset-picker-actions svg { width: 14px; height: 14px; }
 
 @media (max-width: 680px) {
@@ -210,23 +210,10 @@
 .library-modal .ant-modal-close { top: 23px; right: 24px; width: 34px; height: 34px; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 42%, transparent); }
 .library-modal .ant-modal-close:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
 .library-modal .ant-form-item-label > label { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: var(--fs-caption); font-weight: 560; }
-.library-modal :where(.ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-input-number, .ant-picker) { min-height: 42px; border-color: color-mix(in srgb, var(--foreground) 15%, transparent) !important; border-radius: var(--r-md) !important; background: color-mix(in srgb, var(--foreground) 3%, transparent) !important; box-shadow: none !important; }
-.library-modal .ant-input-affix-wrapper .ant-input { min-height: 34px; background: transparent !important; }
-.library-modal :where(.ant-input:hover, .ant-input-affix-wrapper:hover, .ant-select-selector:hover) { border-color: color-mix(in srgb, var(--foreground) 26%, transparent) !important; }
+.library-modal :where([data-slot="input"], [data-slot="textarea"], .ant-select-selector, [data-slot="input-number"], .ant-picker) { min-height: 42px; border-color: color-mix(in srgb, var(--foreground) 15%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--foreground) 3%, transparent); box-shadow: none; }
+.library-modal [data-slot="input"] > input { min-height: 34px; background: transparent; }
+.library-modal :where([data-slot="input"]:hover, [data-slot="textarea"]:hover, .ant-select-selector:hover) { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
 /* 聚焦态：--workspace-accent 暗色下是 #f5f5f5，直接描边会形成刺眼白圈，降到半透明。 */
-.library-modal :where(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused .ant-select-selector) { border-color: var(--control-focus-ring) !important; box-shadow: none !important; }
-.library-modal .ant-btn-primary { border: 1px solid transparent; border-radius: var(--r-md); background: var(--btn-solid-bg); color: var(--btn-solid-fg); box-shadow: none; font-weight: 560; }
-.library-modal .ant-btn-primary:not(:disabled):hover { border-color: transparent; background: var(--btn-solid-hover-bg); color: var(--btn-solid-fg); }
-.library-modal .ant-btn-primary:not(:disabled):active { background: var(--btn-solid-active-bg); color: var(--btn-solid-fg); }
-.library-modal .ant-btn-default { border-color: var(--btn-outline-border); border-radius: var(--r-md); background: transparent; }
-
-button.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):not([aria-pressed="true"]) {
-    background: var(--btn-solid-bg) !important;
-    color: var(--btn-solid-fg) !important;
-}
-button.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):not([aria-pressed="true"]):hover {
-    background: var(--btn-solid-hover-bg) !important;
-}
-button.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):not(:disabled):not([aria-pressed="true"]):active {
-    background: var(--btn-solid-active-bg) !important;
-}
+.library-modal :where([data-slot="input"]:focus-within, [data-slot="textarea"]:focus-within, .ant-select-focused .ant-select-selector) { border-color: var(--control-focus-ring); box-shadow: none; }
+.library-modal [data-slot="button"][data-variant="primary"] { border-radius: var(--r-md); font-weight: 560; }
+.library-modal [data-slot="button"][data-variant="default"] { border-color: var(--btn-outline-border); border-radius: var(--r-md); background: transparent; }

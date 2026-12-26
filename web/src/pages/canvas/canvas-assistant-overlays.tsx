@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { ArrowRight, Sparkles, X } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer";
@@ -11,6 +10,7 @@ import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
 import type { CanvasNodeData } from "@/types/canvas";
 import { LaunchpadShowcaseTheaterModalBridge, type useLaunchpadShowcase } from "../create/use-launchpad-showcase";
+import { Button } from "@/components/ui/base/buttons";
 
 const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then(({ AssetPickerModal }) => ({ default: AssetPickerModal })));
 const AssistantSkillEditor = lazy(() => import("@/pages/skills/skill-editor-drawer").then(({ SkillEditorDrawer }) => ({ default: SkillEditorDrawer })));
@@ -68,9 +68,9 @@ export function CanvasAssistantStatusNotice({
         <div className="canvas-assistant-notice" role="status">
             <span>{notice.text}</span>
             {notice.action === "model-settings" ? (
-                <Button size="small" onClick={onOpenModelSettings}>{notice.actionLabel}</Button>
+                <Button size="sm" onClick={onOpenModelSettings}>{notice.actionLabel}</Button>
             ) : notice.action === "retry" ? (
-                <Button size="small" loading={statusBusy} onClick={onRestartHost}>{notice.actionLabel}</Button>
+                <Button size="sm" loading={statusBusy} onClick={onRestartHost}>{notice.actionLabel}</Button>
             ) : null}
         </div>
     );
@@ -98,9 +98,9 @@ export function CanvasAssistantErrorCard({
         <div className="canvas-assistant-card">
             <span>{error}</span>
             <div className="canvas-assistant-card-actions">
-                {canRetry ? <Button size="small" onClick={onRetry}>重试</Button> : null}
-                {!canRetry && !historyError ? <Button size="small" loading={historyLoading} onClick={onReloadHistory}>重新读取</Button> : null}
-                <Button size="small" type="text" onClick={onDismiss}>知道了</Button>
+                {canRetry ? <Button size="sm" onClick={onRetry}>重试</Button> : null}
+                {!canRetry && !historyError ? <Button size="sm" loading={historyLoading} onClick={onReloadHistory}>重新读取</Button> : null}
+                <Button size="sm" variant="text" onClick={onDismiss}>知道了</Button>
             </div>
         </div>
     );
@@ -184,9 +184,9 @@ export function CanvasAssistantOverlays({
                     width={420}
                     onCancel={onCancelTemplate}
                     footer={[
-                        <Button key="cancel" type="text" autoInsertSpace={false} onClick={onCancelTemplate}>取消</Button>,
+                        <Button key="cancel" variant="text" onClick={onCancelTemplate}>取消</Button>,
                         <Button key="replace" onClick={() => onConfirmTemplate("replace")}>替换草稿</Button>,
-                        <Button key="append" type="primary" onClick={() => onConfirmTemplate("append")}>保留原文并追加</Button>,
+                        <Button key="append" variant="primary" onClick={() => onConfirmTemplate("append")}>保留原文并追加</Button>,
                     ]}
                 >
                     输入框已有内容。请选择追加模板，或替换当前草稿。

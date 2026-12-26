@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import { CloudDownload, CloudUpload, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -11,6 +10,8 @@ import {
     type CloudSyncPreferencesStatus,
 } from "@/services/api/cloud-sync";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 // 用途：云同步弹窗内的个人安全偏好与助手指令同步条（仅外观、画布交互、AGENTS.md 与快捷指令；绝不上传密钥/代理/本地路径）。
 
@@ -27,7 +28,7 @@ export function CloudSyncPreferencesStrip({
     refreshKey = 0,
     initialStatus = null,
 }: CloudSyncPreferencesStripProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [prefs, setPrefs] = useState<CloudSyncPreferencesStatus | null>(initialStatus);
     const [loading, setLoading] = useState(false);
     const [busyAction, setBusyAction] = useState<"push" | "pull" | null>(null);
@@ -170,7 +171,7 @@ export function CloudSyncPreferencesStrip({
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                     <Button
-                        size="small"
+                        size="sm"
                         icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
                         loading={busyAction === "push"}
                         disabled={isBusy || loading}
@@ -179,7 +180,7 @@ export function CloudSyncPreferencesStrip({
                         上传偏好
                     </Button>
                     <Button
-                        size="small"
+                        size="sm"
                         icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
                         loading={busyAction === "pull"}
                         disabled={isBusy || loading || !prefs?.cloudExists}

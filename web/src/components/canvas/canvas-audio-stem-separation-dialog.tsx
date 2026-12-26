@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "antd";
 import { AudioLines } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
@@ -18,6 +17,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
 
 export type AudioStemSeparationSubmitOptions = {
     modelOption: string;
@@ -121,8 +121,8 @@ export function CanvasAudioStemSeparationDialog({ node, open, onClose, onConfirm
                         <GenerationCostBadge target={costTarget} className="text-xs font-medium" style={{ color: theme.node.muted }} />
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="text" autoInsertSpace={false} onClick={onClose} disabled={submitting}>取消</Button>
-                        <Button type="primary" loading={submitting} disabled={!tool} onClick={() => void handleSubmit()}>
+                        <Button variant="text" onClick={onClose} disabled={submitting}>取消</Button>
+                        <Button variant="primary" loading={submitting} disabled={!tool} onClick={() => void handleSubmit()}>
                             开始分轨
                         </Button>
                     </div>

@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import "antd/dist/reset.css";
 import "@/styles/globals.css";
@@ -10,6 +10,7 @@ import "@/styles/workspace-product.css";
 import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, cloneSkinDefinition, DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { IconButtonMatrix } from "./icon-button-matrix";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const customSkin = cloneSkinDefinition(DEFAULT_CLASSIC_SKIN);
 customSkin.id = "icon-button-custom";
@@ -43,7 +44,7 @@ function IconButtonHarness() {
 
     return (
         <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, skin)}>
-            <App>
+            <FeedbackProvider>
                 <ConfigProvider theme={workspace ? getWorkspaceAntThemeConfig() : undefined}>
                     <main
                         data-testid="fixture-shell"
@@ -58,7 +59,7 @@ function IconButtonHarness() {
                         <IconButtonMatrix />
                     </main>
                 </ConfigProvider>
-            </App>
+            </FeedbackProvider>
         </ConfigProvider>
     );
 }

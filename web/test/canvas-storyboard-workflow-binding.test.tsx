@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { App as AntdApp } from "antd";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasNodeContextMenu } from "@/components/canvas/canvas-context-menu";
@@ -23,6 +22,7 @@ import {
     updateStoryboardAssetBindingRole,
 } from "@/lib/canvas/canvas-storyboard-assets";
 import { CanvasNodeType, type CanvasNodeData, type StoryboardAssetBinding } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 function makeNode(
     id: string,
@@ -211,7 +211,7 @@ describe("CanvasScriptEditor generation targeting and context menu storyboard bi
         expect(storyboardEditorVideoButtonLabel("keyframe", 1, 2)).toBe("确认首帧并生成 (1)");
 
         const closedHtml = renderToStaticMarkup(
-            <AntdApp>
+            <FeedbackProvider>
                 <CanvasScriptEditor
                     node={scriptNode}
                     nodes={[scriptNode, videoNode]}
@@ -224,9 +224,9 @@ describe("CanvasScriptEditor generation targeting and context menu storyboard bi
                     onGenerateVideos={() => undefined}
                     onVideoInputModeChange={() => undefined}
                 />
-            </AntdApp>,
+            </FeedbackProvider>,
         );
-        expect(closedHtml).toContain("ant-app");
+        expect(closedHtml).toBe("");
     });
 
     test("CanvasNodeContextMenu exposes 关联至分镜镜头 and 提取音频为节点", () => {

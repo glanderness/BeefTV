@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { useAppProps } from "antd/es/app/context";
 import { confirmDepthComponents } from "@/components/depth-components-panel";
 import { nanoid } from "nanoid";
 
@@ -52,6 +51,7 @@ import type { StartCanvasUploadStatus } from "./use-canvas-upload";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { createCanvasMediaOperation } from "./canvas-media-operation";
 import { runCanvasVideoSplitShots } from "./canvas-video-split-shots";
+import { type FeedbackContextValue } from "@/components/ui/product/feedback";
 
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
@@ -73,8 +73,8 @@ export type UseCanvasVideoToolsOptions = {
     bindGenerationTask?: (targetNodeId: string, task: GenerationTask) => void;
     beginMediaOperation: () => ReturnType<typeof createCanvasMediaOperation>;
     persistMediaNodes: (mediaNodes: CanvasNodeData[], mediaConnections?: CanvasConnection[], options?: { signal?: AbortSignal }) => Promise<Map<string, string>>;
-    message: useAppProps["message"];
-    modal: useAppProps["modal"];
+    message: FeedbackContextValue["message"];
+    modal: FeedbackContextValue["modal"];
 };
 
 export function useCanvasVideoTools({

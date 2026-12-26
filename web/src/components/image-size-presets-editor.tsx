@@ -1,5 +1,4 @@
 import { useId, useState } from "react";
-import { Button, Input } from "antd";
 import { Check, Plus } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
 import "./image-size-picker.css";
@@ -7,6 +6,8 @@ import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { ALL_IMAGE_RESOLUTIONS, IMAGE_RATIOS, IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetFromPixels, imageResolutionUsesQuality, imageSizeConfigWithPresets, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import type { ImageResolutionTier } from "@/lib/image-resolution-tiers";
 import { DECLARED_IMAGE_MAX_PIXELS, validateDeclaredImageSize } from "@/services/api/image-validation";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 export function ImageSizePresetsEditor({ profile, disabled, onChange }: { profile: ImageCapabilityConfig; disabled?: boolean; onChange: (size: ImageCapabilityConfig["size"]) => void }) {
     const presets = imageSizePresets(profile);

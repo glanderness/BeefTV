@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ImagePlus } from "lucide-react";
 
 import { readImageMeta } from "@/lib/image-utils";
 import { MAX_UPSCALE_LONG_EDGE, resolveUpscaleSize, type ImageUpscaleAlgorithm, type ImageUpscaleParams } from "@/lib/canvas/canvas-image-data";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
 
 export type CanvasImageUpscaleParams = ImageUpscaleParams;
 
@@ -105,7 +105,7 @@ export function CanvasNodeUpscaleDialog({ dataUrl, open, onClose, onConfirm }: {
                     </div>
                 </div>
                 <div className="flex justify-end">
-                    <Button type="primary" size="large" icon={<ImagePlus className="size-4" />} disabled={!canUpscale} onClick={() => onConfirm(params)}>
+                    <Button variant="primary" size="lg" icon={<ImagePlus className="size-4" />} disabled={!canUpscale} onClick={() => onConfirm(params)}>
                         生成放大图
                     </Button>
                 </div>

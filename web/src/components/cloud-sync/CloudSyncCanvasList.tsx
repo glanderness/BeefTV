@@ -1,10 +1,10 @@
-import { Button } from "antd";
 import { CloudDownload, CloudUpload, Folder, History, Trash2 } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { cloudSyncStateMeta, type CloudSyncCanvasItem } from "@/services/api/cloud-sync";
 
 import type { CloudSyncProjectGroup } from "./cloud-sync-project-groups";
+import { Button } from "@/components/ui/base/buttons";
 
 export function formatSyncTime(raw?: string): string {
     if (!raw) return "—";
@@ -113,7 +113,7 @@ function CloudSyncCanvasRow({
             <div className="flex flex-wrap items-center gap-1.5">
                 {item.localExists ? (
                     <Button
-                        size="small"
+                        size="sm"
                         icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
                         disabled={!canWrite || Boolean(busyKey)}
                         loading={busyKey === `push:${item.canvasId}`}
@@ -124,7 +124,7 @@ function CloudSyncCanvasRow({
                 ) : null}
                 {item.cloudExists ? (
                     <Button
-                        size="small"
+                        size="sm"
                         icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
                         disabled={Boolean(busyKey)}
                         loading={busyKey === `pull:${item.canvasId}`}
@@ -135,8 +135,8 @@ function CloudSyncCanvasRow({
                 ) : null}
                 {item.cloudExists ? (
                     <Button
-                        size="small"
-                        type={activeRevisionCanvasId === item.canvasId ? "primary" : "default"}
+                        size="sm"
+                        variant={activeRevisionCanvasId === item.canvasId ? "primary" : "default"}
                         icon={<History className="size-3.5" aria-hidden="true" />}
                         disabled={Boolean(busyKey)}
                         onClick={() => onToggleRevisions(item.canvasId)}
@@ -148,7 +148,7 @@ function CloudSyncCanvasRow({
                     confirmingDelete ? (
                         <>
                             <Button
-                                size="small"
+                                size="sm"
                                 danger
                                 loading={deleting}
                                 disabled={Boolean(busyKey) && !deleting}
@@ -156,14 +156,14 @@ function CloudSyncCanvasRow({
                             >
                                 确认移除云端
                             </Button>
-                            <Button size="small" disabled={deleting} onClick={onCancelDeleteCanvas}>
+                            <Button size="sm" disabled={deleting} onClick={onCancelDeleteCanvas}>
                                 取消
                             </Button>
                         </>
                     ) : (
                         <Button
-                            size="small"
-                            type="text"
+                            size="sm"
+                            variant="text"
                             icon={<Trash2 className="size-3.5" aria-hidden="true" />}
                             aria-label={`移除 ${item.title || "画布"} 的云端副本`}
                             disabled={!canWrite || Boolean(busyKey)}
@@ -265,7 +265,7 @@ export function CloudSyncCanvasList({
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         {group.pushableCanvasIds.length > 0 ? (
                                             <Button
-                                                size="small"
+                                                size="sm"
                                                 icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
                                                 disabled={!canWrite || Boolean(busyKey)}
                                                 loading={busyKey === `push-project:${group.folderId}`}
@@ -276,7 +276,7 @@ export function CloudSyncCanvasList({
                                         ) : null}
                                         {group.pullableCanvasIds.length > 0 ? (
                                             <Button
-                                                size="small"
+                                                size="sm"
                                                 icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
                                                 disabled={Boolean(busyKey)}
                                                 loading={busyKey === `pull-project:${group.folderId}`}

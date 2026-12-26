@@ -1,4 +1,4 @@
-import { App, Button, Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { CreditCard, Ellipsis, LogOut, Repeat2, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -8,9 +8,11 @@ import { beefTVConnectionLabel, bizExpiryPolicyLabel, isBeefTVCreditsMode, isBiz
 import type { CloudMediaQuota } from "@/services/api/web-edition";
 
 import { AccountSpacePicker, AccountSpaceWarning, formatBizExpiryDate, workspaceBalance } from "./account-workspace-space-card";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function AccountLogin() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { connection, busy, connect, cancel } = useBeefTVConnection();
     const pending = connection?.state === "pending" || connection?.state === "connecting";
     const uri = connection?.verificationUri;
@@ -37,10 +39,10 @@ export function AccountLogin() {
                 {pending ? (
                     <>
                         {uri ? <Button onClick={() => void copyAddress()}>复制授权地址</Button> : null}
-                        <Button type="text" loading={busy} onClick={() => void cancel()}>取消本次登录</Button>
+                        <Button variant="text" loading={busy} onClick={() => void cancel()}>取消本次登录</Button>
                     </>
                 ) : (
-                    <Button type="primary" loading={busy} onClick={() => void connect()}>登录</Button>
+                    <Button variant="primary" loading={busy} onClick={() => void connect()}>登录</Button>
                 )}
             </div>
         </section>
@@ -130,7 +132,7 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                 >
                     <Button
                         ref={menuTrigger}
-                        type="text"
+                        variant="text"
                         aria-expanded={menuOpen}
                         aria-controls={menuOpen ? menuId : undefined}
                         aria-label="账号操作"
@@ -144,7 +146,7 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                     {connection?.activeTeamId ? <span className="account-balance-label">{balance.label}</span> : null}
                     <Button
                         className="account-balance-link"
-                        type="text"
+                        variant="text"
                         aria-label={`余额与用量，${balance.label} ${balanceText}`}
                         title="查看用量"
                         disabled={busy}

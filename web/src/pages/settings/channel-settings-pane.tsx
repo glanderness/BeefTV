@@ -1,4 +1,4 @@
-import { App, Button, Form, Input, Popconfirm, Select } from "antd";
+import { Form, Popconfirm, Select } from "antd";
 import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -38,6 +38,9 @@ export { canAdoptManagedMediaReview, mergeManagedBeefTVCatalog, shouldRefreshBee
 import "./channel-settings-editor.css";
 import { Callout } from "@/components/ui/product/callout";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, PasswordInput } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UserChannelConnection = "openai" | "gemini";
 type ChannelSettingsPaneProps = {
@@ -48,7 +51,7 @@ type ChannelSettingsPaneProps = {
 };
 
 export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded = false, headerActionsTarget }: ChannelSettingsPaneProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const config = useConfigStore((state) => state.config);
     const replaceConfig = useConfigStore((state) => state.replaceConfig);
     const localMode = workspaceCapabilities().local;
@@ -374,7 +377,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                 <span className="settings-action-label">拉取全部渠道模型</span>
             </Button>
             {allowCustomChannels ? (
-                <Button type="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} aria-label="添加模型服务" title={newPartnerTitle ? `添加模型服务 · ${newPartnerTitle}` : "添加模型服务"} onClick={event => openServiceEditor(event.currentTarget, null)}>
+                <Button variant="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} aria-label="添加模型服务" title={newPartnerTitle ? `添加模型服务 · ${newPartnerTitle}` : "添加模型服务"} onClick={event => openServiceEditor(event.currentTarget, null)}>
                     <span className="settings-action-label">添加模型服务</span>
                     {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
                 </Button>
@@ -391,7 +394,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                     {(syncing || catalogSyncFailed) && (
                         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--user-ink-muted)]">
                             <span role="status">{syncing ? "正在同步模型…" : "模型同步失败"}</span>
-                            {catalogSyncFailed && <Button size="small" type="link" loading={beefBusy} onClick={() => void retryCatalog()}>重试同步</Button>}
+                            {catalogSyncFailed && <Button size="sm" variant="link" loading={beefBusy} onClick={() => void retryCatalog()}>重试同步</Button>}
                         </div>
                     )}
                 </>
@@ -428,7 +431,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                         {!builtinBeefTV && !topazUpscale ? (
                                         <Button
                                             className="h-10 sm:h-8"
-                                            size="small"
+                                            size="sm"
                                             icon={<RefreshCw className="size-3.5" />}
                                             loading={loadingChannelIds.includes(channel.id)}
                                             disabled={loadingChannelIds.includes("all")}
@@ -439,7 +442,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                         ) : null}
                                         {builtinBeefTV || allowCustomChannels ? (
                                             <Button
-                                                size="small"
+                                                size="sm"
                                                 icon={<Pencil className="size-3.5" />}
                                                 onClick={(event) => {
                                                     cancelCatalog(channel.id);
@@ -471,8 +474,8 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                         title="删除渠道"
                                                         className="size-10 p-0 sm:size-8"
                                                         aria-label={`删除渠道 ${channel.name || "未命名渠道"}`}
-                                                        size="small"
-                                                        type="text"
+                                                        size="sm"
+                                                        variant="text"
                                                         danger
                                                         icon={<Trash2 className="size-3.5" />}
                                                     />
@@ -494,7 +497,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                     <Button loading={loadingChannelIds.includes(channel.id)} onClick={() => void refreshChannelModels(channel)}>
                                                         拉取模型
                                                     </Button>
-                                                    <Button type="primary" onClick={closeChannelEditor}>完成</Button>
+                                                    <Button variant="primary" onClick={closeChannelEditor}>完成</Button>
                                                 </div>
                                             </div>
                                         }
@@ -548,7 +551,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                     ) : (
                                                         <>
                                                             <Form.Item label="API Key" htmlFor={`channel-${channel.id}-api-key`} className="mb-0 sm:col-span-1">
-                                                                <Input.Password
+                                                                <PasswordInput
                                                                     id={`channel-${channel.id}-api-key`}
                                                                     autoComplete="new-password"
                                                                     value={channel.apiKey}
@@ -558,7 +561,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                                 />
                                                             </Form.Item>
                                                             <Form.Item label="Secret Key（可选）" htmlFor={`channel-${channel.id}-secret-key`} className="mb-0 sm:col-span-1" extra="即梦等 AK/SK 协议需要；其他协议留空。">
-                                                                <Input.Password
+                                                                <PasswordInput
                                                                     id={`channel-${channel.id}-secret-key`}
                                                                     autoComplete="new-password"
                                                                     value={channel.secretKey || ""}

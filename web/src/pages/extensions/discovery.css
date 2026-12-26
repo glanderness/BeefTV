@@ -120,16 +120,16 @@
     height: 36px;
     flex: none;
 }
-.sk-tools > .ant-input-affix-wrapper {
+.sk-tools > [data-slot="input"] {
     max-width: 264px;
     flex: 0 1 23%;
     height: 36px;
     border-radius: 10px;
 }
-.sk-market-tools > .ant-input-affix-wrapper {
+.sk-market-tools > [data-slot="input"] {
     flex: 1 1 176px;
 }
-.sk-tools .ant-input::placeholder {
+.sk-tools [data-slot="input"]::placeholder {
     color: var(--ui-muted);
 }
 .sk-blank {
@@ -383,7 +383,7 @@
     .sk-tools nav, .sk-tools .sk-market-nav {
         flex-basis: 100%;
     }
-    .sk-tools > .ant-input-affix-wrapper {
+    .sk-tools > [data-slot="input"] {
         flex: 1;
         max-width: none;
     }
@@ -407,7 +407,7 @@
     .sk-tools > .ant-select {
         width: 110px;
     }
-    .sk-tools > .ant-input-affix-wrapper {
+    .sk-tools > [data-slot="input"] {
         min-width: 92px;
     }
 }

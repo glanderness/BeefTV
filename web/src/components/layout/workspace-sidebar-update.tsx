@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Popover } from "antd";
+import { Popover } from "antd";
 import { useReducedMotion } from "motion/react";
 import { LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 
@@ -24,6 +24,7 @@ import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
 
 import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 import "./workspace-sidebar-update.css";
+import { Button } from "@/components/ui/base/buttons";
 
 type UpdateStatusLine = { title: string; detail: string; percent: number | null; tone: "active" | "paused" };
 
@@ -218,8 +219,8 @@ export function WorkspaceSidebarUpdate({ collapsed }: { collapsed: boolean }) {
                     onCancel={() => setSaveWarningOpen(false)}
                     width={480}
                     footer={[
-                        <Button key="cancel" type="text" autoInsertSpace={false} onClick={() => setSaveWarningOpen(false)}>返回处理</Button>,
-                        <Button key="retry" type="primary" onClick={() => { setSaveWarningOpen(false); void updater.install(); }}>重试保存</Button>,
+                        <Button key="cancel" variant="text" onClick={() => setSaveWarningOpen(false)}>返回处理</Button>,
+                        <Button key="retry" variant="primary" onClick={() => { setSaveWarningOpen(false); void updater.install(); }}>重试保存</Button>,
                         <Button key="force" danger onClick={() => { setSaveWarningOpen(false); void updater.forceInstall(); }}>仍然更新</Button>,
                     ]}
                 >

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, Dropdown, InputNumber, Progress, Select, type MenuProps } from "antd";
+import { Dropdown, Progress, Select, type MenuProps } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Archive, ChevronDown, Clapperboard, FolderOutput, Trash2, X } from "lucide-react";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
@@ -31,6 +31,8 @@ import { MIN_CLIP_DURATION_MS, formatTimelineTime, getTimelineClipTitle } from "
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineClipFitMode, TimelineProject, TimelineTransitionType } from "@/types/timeline";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber } from "@/components/ui/base/input";
 
 const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const DEFAULT_TRANSITION_MS = 500;
@@ -161,7 +163,7 @@ export function CanvasTimelineInspector({
         }] : []),
     ];
     const exportButton = (
-        <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={exportDisabled} onClick={onExport} className="timeline-export-main">
+        <Button size="sm" variant="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={exportDisabled} onClick={onExport} className="timeline-export-main">
             导出成片
         </Button>
     );
@@ -173,7 +175,7 @@ export function CanvasTimelineInspector({
                     <div className="min-w-0 flex-1">
                         <Progress percent={exportPercent} size="small" format={() => exportDetail} />
                     </div>
-                    <Button size="small" disabled={finalizingExport} onClick={onAbortExport}>
+                    <Button size="sm" disabled={finalizingExport} onClick={onAbortExport}>
                         取消导出
                     </Button>
                 </div>
@@ -187,12 +189,12 @@ export function CanvasTimelineInspector({
                     <span style={{ color: theme.node.muted }}>拖动任意选中片段可整体平移，按 Delete / Backspace 批量删除</span>
                     <div className="ml-auto flex flex-wrap items-center gap-1.5">
                         {onDeleteSelected ? (
-                            <Button size="small" danger icon={<Trash2 className="size-3.5" />} onClick={onDeleteSelected}>
+                            <Button size="sm" danger icon={<Trash2 className="size-3.5" />} onClick={onDeleteSelected}>
                                 批量删除
                             </Button>
                         ) : null}
                         {onClearSelection ? (
-                            <Button size="small" onClick={onClearSelection}>
+                            <Button size="sm" onClick={onClearSelection}>
                                 取消选中
                             </Button>
                         ) : null}
@@ -245,7 +247,7 @@ export function CanvasTimelineInspector({
                 ) : null}
                 <div className="timeline-actions ml-auto flex items-center gap-2">
                     <Tooltip title="保存时间线并同步字幕与样式到对应画布视频节点">
-                        <Button size="small" loading={saving} disabled={saving || exporting || !canSave} onClick={onSave}>
+                        <Button size="sm" loading={saving} disabled={saving || exporting || !canSave} onClick={onSave}>
                             保存
                         </Button>
                     </Tooltip>
@@ -264,8 +266,8 @@ export function CanvasTimelineInspector({
                                 menu={{ items: exportMenuItems, style: { maxWidth: "calc(100vw - 32px)", maxHeight: "70dvh", overflowY: "auto", whiteSpace: "normal" } }}
                             >
                                 <Button
-                                    size="small"
-                                    type="primary"
+                                    size="sm"
+                                    variant="primary"
                                     className="timeline-export-caret"
                                     aria-label="更多导出方式"
                                     aria-haspopup="menu"
@@ -415,7 +417,7 @@ export function TimelineMediaProperties({
                 <span className="timeline-property">
                     <span className="font-medium" style={{ color: theme.node.muted }}>起点</span>
                     <InputNumber
-                        size="small"
+                        size="sm"
                         min={msToSec(selectedMediaMinStartMs)}
                         max={msToSec(selectedMediaMaxStartMs)}
                         step={0.1}
@@ -433,7 +435,7 @@ export function TimelineMediaProperties({
                 <span className="timeline-property">
                     <span className="font-medium" style={{ color: theme.node.muted }}>时长</span>
                     <InputNumber
-                        size="small"
+                        size="sm"
                         min={msToSec(MIN_CLIP_DURATION_MS)}
                         max={msToSec(selectedMediaMaxDurationMs)}
                         step={0.1}
@@ -474,7 +476,7 @@ export function TimelineMediaProperties({
                                 onBlur={() => onCommitMediaNumberGesture()}
                             />
                             <InputNumber
-                                size="small"
+                                size="sm"
                                 min={0}
                                 max={200}
                                 step={5}
@@ -488,7 +490,7 @@ export function TimelineMediaProperties({
                         <span className="timeline-property">
                             <span className="font-medium" style={{ color: theme.node.muted }}>淡入</span>
                             <InputNumber
-                                size="small"
+                                size="sm"
                                 min={0}
                                 max={3}
                                 step={0.1}
@@ -503,7 +505,7 @@ export function TimelineMediaProperties({
                         <span className="timeline-property">
                             <span className="font-medium" style={{ color: theme.node.muted }}>淡出</span>
                             <InputNumber
-                                size="small"
+                                size="sm"
                                 min={0}
                                 max={3}
                                 step={0.1}
@@ -552,7 +554,7 @@ export function TimelineMediaProperties({
                         />
                         {transitionType !== "none" && maxTransitionMs > 0 ? (
                             <InputNumber
-                                size="small"
+                                size="sm"
                                 min={msToSec(minTransitionInputMs)}
                                 max={msToSec(maxTransitionMs)}
                                 step={0.1}

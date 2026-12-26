@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Select } from "antd";
+import { Select } from "antd";
 import { Film, Link2, Plus, Trash2, Upload } from "lucide-react";
 import { nanoid } from "nanoid";
 
@@ -13,6 +13,8 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { MediaCapability } from "@/lib/media-capabilities";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 type AuxMode = "none" | "glossaries" | "subtitle";
 
@@ -209,7 +211,7 @@ export function CanvasAudioTranslationInlineControls({
                         {glossaries.map((entry, idx) => (
                             <div key={glossaryRowKeys[idx] ?? `glossary-row-${idx}`} className="flex items-center gap-1.5">
                                 <Input
-                                    size="small"
+                                    size="sm"
                                     maxLength={50}
                                     placeholder="原文术语（≤50字）"
                                     value={entry.source}
@@ -223,7 +225,7 @@ export function CanvasAudioTranslationInlineControls({
                                     }
                                 />
                                 <Input
-                                    size="small"
+                                    size="sm"
                                     maxLength={50}
                                     placeholder="目标译文（≤50字）"
                                     value={entry.target}
@@ -237,8 +239,8 @@ export function CanvasAudioTranslationInlineControls({
                                     }
                                 />
                                 <Button
-                                    size="small"
-                                    type="text"
+                                    size="sm"
+                                    variant="text"
                                     aria-label="删除术语"
                                     icon={<Trash2 className="size-3" />}
                                     disabled={glossaries.length <= 1}
@@ -253,8 +255,8 @@ export function CanvasAudioTranslationInlineControls({
                         ))}
                         <div className="flex items-center justify-between gap-2">
                             <Button
-                                size="small"
-                                type="dashed"
+                                size="sm"
+                                variant="dashed"
                                 disabled={glossaries.length >= 20}
                                 icon={<Plus className="size-3" />}
                                 onClick={() => {
@@ -278,7 +280,7 @@ export function CanvasAudioTranslationInlineControls({
                     <div className="space-y-1.5 pt-0.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
                             <span style={{ color: theme.node.muted }}>目标语言 UTF-8 SRT（单段 ≤15 秒）</span>
-                            <Button size="small" icon={<Upload className="size-3" />} onClick={() => srtInputRef.current?.click()}>
+                            <Button size="sm" icon={<Upload className="size-3" />} onClick={() => srtInputRef.current?.click()}>
                                 导入 .srt
                             </Button>
                             <input

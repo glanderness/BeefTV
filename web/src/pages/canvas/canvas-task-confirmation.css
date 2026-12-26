@@ -1,62 +1,57 @@
-.canvas-task-confirmation .ant-modal-container,
-.canvas-task-confirmation .ant-modal-content {
-    padding: 24px !important;
-    border: 0 !important;
-    border-radius: 16px !important;
-    background: var(--popover) !important;
+.canvas-task-confirmation[data-slot="confirm-dialog"] {
+    padding: 24px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--popover);
     color: var(--foreground);
-    box-shadow: 0 20px 64px rgb(0 0 0 / 28%) !important;
+    box-shadow: 0 20px 64px rgb(0 0 0 / 28%);
 }
 
-.canvas-task-confirmation .ant-modal-body {
-    padding: 0 !important;
-}
-
-.canvas-task-confirmation .ant-modal-confirm-paragraph {
+.canvas-task-confirmation [data-slot="confirm-header"] {
     max-width: 100%;
     row-gap: 10px;
 }
 
-.canvas-task-confirmation .ant-modal-confirm-title {
-    color: var(--foreground) !important;
-    font-size: 16px !important;
-    font-weight: 600 !important;
-    line-height: 24px !important;
+.canvas-task-confirmation [data-slot="confirm-title"] {
+    color: var(--foreground);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
 }
 
-.canvas-task-confirmation .ant-modal-confirm-content {
-    margin-inline-start: 0 !important;
-    color: var(--muted-foreground) !important;
-    font-size: var(--fs-body) !important;
-    line-height: 22px !important;
+.canvas-task-confirmation [data-slot="confirm-body"] {
+    margin-inline-start: 0;
+    color: var(--muted-foreground);
+    font-size: var(--fs-body);
+    line-height: 22px;
 }
 
-.canvas-task-confirmation .ant-modal-confirm-btns {
+.canvas-task-confirmation [data-slot="confirm-actions"] {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 24px !important;
+    margin-top: 24px;
 }
 
-.canvas-task-confirmation .ant-modal-confirm-btns .ant-btn {
+.canvas-task-confirmation [data-slot="confirm-actions"] [data-slot="button"] {
     height: 36px;
     padding-inline: 16px;
-    margin: 0 !important;
-    border: 0 !important;
+    margin: 0;
+    border: 0;
     border-radius: 8px;
-    background: var(--muted) !important;
-    color: var(--muted-foreground) !important;
+    background: var(--muted);
+    color: var(--muted-foreground);
     font-size: var(--fs-body);
     font-weight: 500;
-    box-shadow: none !important;
+    box-shadow: none;
 }
 
-.canvas-task-confirmation .ant-modal-confirm-btns .ant-btn-primary {
-    background: var(--secondary) !important;
-    color: var(--foreground) !important;
+.canvas-task-confirmation [data-slot="confirm-actions"] [data-slot="button"][data-variant="primary"] {
+    background: var(--secondary);
+    color: var(--foreground);
 }
 
-.canvas-task-confirmation .ant-modal-confirm-btns .ant-btn:hover {
-    background: var(--accent) !important;
-    color: var(--foreground) !important;
+.canvas-task-confirmation [data-slot="confirm-actions"] [data-slot="button"]:hover {
+    background: var(--accent);
+    color: var(--foreground);
 }

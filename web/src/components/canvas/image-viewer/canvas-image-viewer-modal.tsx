@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { App } from "antd";
 import { Columns2, Eye, RotateCcw, SplitSquareHorizontal, Star, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -28,6 +27,7 @@ import { CanvasImageInfoSidebar, type SupplementedMediaMetrics } from "./canvas-
 import { MediaRegionToggleButton, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
 import { MediaExportMenu } from "./media-export-menu";
 import { CanvasMediaViewer } from "./canvas-media-viewer";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export type CanvasImageViewerModalProps = {
     open: boolean;
@@ -64,7 +64,7 @@ export function CanvasImageViewerModal({
     onOpenNodeInfo,
     onQuoteMediaRegion,
 }: CanvasImageViewerModalProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const themeName = useActiveTheme();
     const theme = canvasThemes[themeName];
     const config = useEffectiveConfig();

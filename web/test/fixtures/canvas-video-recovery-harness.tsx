@@ -1,6 +1,5 @@
 import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import "../../src/styles/globals.css";
 import { CanvasNodeContent } from "../../src/components/canvas/canvas-node-content";
 import { CanvasVideoViewer } from "../../src/components/canvas/image-viewer/canvas-video-viewer";
@@ -12,6 +11,7 @@ import { AssetVideoPreview } from "../../src/pages/assets";
 import { CanvasAssistantAttachmentThumbnails } from "../../src/pages/canvas/canvas-assistant-attachments";
 import { setDirectMediaAssetsEnabled } from "../../src/services/media-asset-url";
 import { CanvasAssistantVideoOutputs } from "../../src/pages/canvas/canvas-assistant-outputs";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 function Harness() {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -22,9 +22,9 @@ function Harness() {
     const withSubtitles = params.get("subtitles") === "1";
     const staleSilent = params.get("staleSilent") === "1";
     const src = params.get("silentVideo") === "1" ? "/api/resources/silent-video/file" : "/api/resources/video/file";
-    if (surface === "viewer") return <App><CanvasVideoViewer node={{ id: "video", title: "视频预览", type: CanvasNodeType.Video, width: 320, height: 240, position: { x: 0, y: 0 }, metadata: { content: "/api/resources/video/file", storageKey: "resource:video", status: "success", mimeType: "video/mp4" } }} onClose={() => {}} /></App>;
-    if (surface === "storyboard") return <App><AssetPreviewModal node={{ id: "video", title: "视频预览", type: CanvasNodeType.Video, width: 320, height: 240, position: { x: 0, y: 0 }, metadata: { content: "/api/resources/video/file", status: "success", mimeType: "video/mp4" } }} onClose={() => {}} /></App>;
-    if (surface === "assistantOutput") return <App><CanvasAssistantVideoOutputs outputs={[{ taskId: "video-task", kind: "video", sourceRevision: 1 }]} /></App>;
+    if (surface === "viewer") return <FeedbackProvider><CanvasVideoViewer node={{ id: "video", title: "视频预览", type: CanvasNodeType.Video, width: 320, height: 240, position: { x: 0, y: 0 }, metadata: { content: "/api/resources/video/file", storageKey: "resource:video", status: "success", mimeType: "video/mp4" } }} onClose={() => {}} /></FeedbackProvider>;
+    if (surface === "storyboard") return <FeedbackProvider><AssetPreviewModal node={{ id: "video", title: "视频预览", type: CanvasNodeType.Video, width: 320, height: 240, position: { x: 0, y: 0 }, metadata: { content: "/api/resources/video/file", status: "success", mimeType: "video/mp4" } }} onClose={() => {}} /></FeedbackProvider>;
+    if (surface === "assistantOutput") return <FeedbackProvider><CanvasAssistantVideoOutputs outputs={[{ taskId: "video-task", kind: "video", sourceRevision: 1 }]} /></FeedbackProvider>;
     if (surface === "attachment") return <CanvasAssistantAttachmentThumbnails attachments={[{ resourceId: "video", kind: "video", name: "视频", mimeType: "video/mp4", bytes: 100, purpose: "analysis" }]} />;
     if (surface === "drawer") return <AssetVideoPreview storageKey="resource:video" url="/api/resources/video/file" title="视频" className="" />;
     if (surface === "thumbnail") return <AssetMediaPreview alt="视频" asset={{ id: "video", kind: "video", title: "视频", coverUrl: "", tags: [], createdAt: "", updatedAt: "", data: { storageKey: "resource:video", url: "/api/resources/video/file", width: 64, height: 48, bytes: 100, mimeType: "video/mp4" } }} />;

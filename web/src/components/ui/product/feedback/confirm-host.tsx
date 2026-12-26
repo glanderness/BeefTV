@@ -1,18 +1,24 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Info, X, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
-import { Button } from "@/components/ui/base/buttons";
+import { Button, type ButtonProps } from "@/components/ui/base/buttons";
 import { CELADON_DURATION, CELADON_EASE, isCeladonMotionReduced } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import "./feedback.css";
 
 export type ConfirmTone = "confirm" | "warning" | "info" | "error";
 
 export type ConfirmButtonProps = {
     danger?: boolean;
     disabled?: boolean;
+    loading?: boolean;
+    type?: ButtonProps["variant"];
+    variant?: ButtonProps["variant"];
+    autoInsertSpace?: boolean;
     className?: string;
+    style?: CSSProperties;
 };
 
 export type ConfirmOptions = {
@@ -29,6 +35,12 @@ export type ConfirmOptions = {
     width?: number | string;
     centered?: boolean;
     className?: string;
+    kind?: string;
+    section?: string;
+    footer?: ReactNode | null;
+    autoFocusButton?: "ok" | "cancel" | null;
+    focusable?: { autoFocusButton?: "ok" | "cancel" | null; focusTriggerAfterClose?: boolean };
+    afterClose?: () => void;
     onOk?: () => unknown;
     onCancel?: () => unknown;
 };
@@ -41,18 +53,19 @@ export type ConfirmInstance = {
 };
 
 function DefaultToneIcon({ tone }: { tone: ConfirmTone }) {
-    if (tone === "error") return <XCircle className="size-5 shrink-0 text-status-error" aria-hidden />;
-    if (tone === "warning" || tone === "confirm") return <AlertTriangle className="size-5 shrink-0 text-status-warning" aria-hidden />;
-    return <Info className="size-5 shrink-0 text-muted-foreground" aria-hidden />;
+    if (tone === "error") return <XCircle data-slot="confirm-icon" data-tone={tone} className="size-5" aria-hidden />;
+    if (tone === "warning" || tone === "confirm") return <AlertTriangle data-slot="confirm-icon" data-tone={tone} className="size-5" aria-hidden />;
+    return <Info data-slot="confirm-icon" data-tone={tone} className="size-5" aria-hidden />;
 }
 
 const FOCUSABLE_SELECTOR = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInstance; isTop: boolean; onClose: (id: string) => void }) {
-    const { id, tone, options, triggerEl } = instance;
+    const { id, tone, options } = instance;
     const titleId = useId();
     const dialogRef = useRef<HTMLDivElement | null>(null);
     const okRef = useRef<HTMLButtonElement | null>(null);
+    const cancelRef = useRef<HTMLButtonElement | null>(null);
     const mountedRef = useRef(true);
     const [pending, setPending] = useState(false);
     const pendingRef = useRef(false);
@@ -64,24 +77,21 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
         return () => { mountedRef.current = false; };
     }, []);
 
-    const isInfoOnly = tone === "info" && options.cancelText === null;
-    const showCancel = options.cancelText !== null && !isInfoOnly;
+    const showCancel = tone === "confirm" ? options.cancelText !== null : Boolean(options.cancelText);
     const isDanger = Boolean(options.okButtonProps?.danger || options.okType === "danger" || tone === "error");
-
-    const restoreFocus = () => {
-        if (triggerEl && triggerEl.isConnected) {
-            queueMicrotask(() => triggerEl.focus({ preventScroll: true }));
-        }
-    };
+    const autoFocusTarget = options.focusable?.autoFocusButton !== undefined
+        ? options.focusable.autoFocusButton
+        : options.autoFocusButton !== undefined
+            ? options.autoFocusButton
+            : "ok";
 
     const handleCancel = () => {
         if (pending) return;
         options.onCancel?.();
         onClose(id);
-        restoreFocus();
     };
-    const cancelRef = useRef(handleCancel);
-    cancelRef.current = handleCancel;
+    const cancelRefFn = useRef(handleCancel);
+    cancelRefFn.current = handleCancel;
 
     const handleOk = async () => {
         if (pending) return;
@@ -92,7 +102,6 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
                 await result;
                 if (!mountedRef.current) return;
                 onClose(id);
-                restoreFocus();
             } catch {
                 // Keep dialog open so the caller can show an inline/toast error.
                 if (mountedRef.current) setPending(false);
@@ -100,17 +109,24 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
             return;
         }
         onClose(id);
-        restoreFocus();
     };
 
     useEffect(() => {
         if (!isTop) return;
-        const timer = window.setTimeout(() => okRef.current?.focus({ preventScroll: true }), 0);
+        const timer = window.setTimeout(() => {
+            if (autoFocusTarget === null) {
+                dialogRef.current?.focus({ preventScroll: true });
+            } else if (autoFocusTarget === "cancel") {
+                (cancelRef.current ?? okRef.current ?? dialogRef.current)?.focus({ preventScroll: true });
+            } else {
+                (okRef.current ?? cancelRef.current ?? dialogRef.current)?.focus({ preventScroll: true });
+            }
+        }, 0);
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
                 event.preventDefault();
                 event.stopPropagation();
-                if (!pendingRef.current) cancelRef.current();
+                if (!pendingRef.current) cancelRefFn.current();
                 return;
             }
             if (event.key === "Tab" && dialogRef.current) {
@@ -139,21 +155,28 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
             window.clearTimeout(timer);
             window.removeEventListener("keydown", onKeyDown, true);
         };
-    }, [isTop]);
+    }, [autoFocusTarget, isTop]);
 
     const resolvedIcon = options.icon === null ? null : (options.icon ?? <DefaultToneIcon tone={tone} />);
     const widthStyle = options.width !== undefined
         ? { width: typeof options.width === "number" ? `min(${options.width}px, calc(100vw - 32px))` : options.width }
         : { width: "min(380px, calc(100vw - 32px))" };
 
+    const okVariant: ButtonProps["variant"] = options.okButtonProps?.variant
+        ?? options.okButtonProps?.type
+        ?? (options.okType === "default" ? "default" : "primary");
+    const cancelVariant: ButtonProps["variant"] = options.cancelButtonProps?.variant
+        ?? options.cancelButtonProps?.type
+        ?? "ghost";
+
     return (
         <motion.div
             data-slot="confirm-backdrop"
-            className="fixed inset-0 z-[calc(var(--z-loader)+100)] flex items-center justify-center bg-black/40 p-4"
+            style={{ position: "fixed", inset: 0, zIndex: "calc(var(--z-loader, 1200) + 100)" }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={reduced ? { duration: 0.01 } : { duration: 0.16, ease: CELADON_EASE.out }}
+            exit={reduced ? undefined : { opacity: 0 }}
+            transition={reduced ? { duration: 0 } : { duration: 0.16, ease: CELADON_EASE.out }}
             onClick={(event) => {
                 if (event.target === event.currentTarget && (options.maskClosable ?? false)) {
                     handleCancel();
@@ -163,6 +186,7 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
             <motion.div
                 ref={dialogRef}
                 role="dialog"
+                tabIndex={-1}
                 aria-modal="true"
                 aria-labelledby={options.title ? titleId : undefined}
                 data-slot="confirm-dialog"
@@ -170,62 +194,68 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
                 style={widthStyle}
                 initial={reduced ? { opacity: 1 } : { opacity: 0, y: 8, scale: 0.975 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}
-                transition={reduced ? { duration: 0.01 } : { duration: CELADON_DURATION.overlayIn, ease: CELADON_EASE.out }}
-                className={cn(
-                    "relative flex flex-col rounded-[var(--r-2xl)] border border-[var(--ui-line)] bg-[var(--card)] p-5 text-foreground shadow-[var(--elevation-overlay)]",
-                    options.className,
-                )}
+                exit={reduced ? undefined : { opacity: 0, y: 6, scale: 0.98 }}
+                transition={reduced ? { duration: 0 } : { duration: CELADON_DURATION.overlayIn, ease: CELADON_EASE.out }}
+                className={cn(options.className)}
             >
                 {options.closable ? (
                     <button
                         type="button"
+                        data-slot="confirm-close"
                         aria-label="关闭"
                         disabled={pending}
                         onClick={handleCancel}
-                        className="absolute top-4 right-4 flex size-7 cursor-pointer items-center justify-center rounded-[var(--r-md)] text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                     >
                         <X className="size-4" aria-hidden />
                     </button>
                 ) : null}
-                <div className="flex items-start gap-3">
-                    {resolvedIcon ? <div className="mt-0.5">{resolvedIcon}</div> : null}
-                    <div className="min-w-0 flex-1">
+                <div data-slot="confirm-header">
+                    {resolvedIcon ? <div>{resolvedIcon}</div> : null}
+                    <div data-slot="confirm-main">
                         {options.title ? (
-                            <h2 id={titleId} className="m-0 pr-6 text-heading font-medium leading-6 text-foreground">
+                            <h2 id={titleId} data-slot="confirm-title">
                                 {options.title}
                             </h2>
                         ) : null}
                         {options.content ? (
-                            <div className={cn("max-h-[60dvh] overflow-y-auto text-body leading-[22px] text-muted-foreground break-words", options.title && "mt-2")}>
+                            <div data-slot="confirm-body">
                                 {options.content}
                             </div>
                         ) : null}
                     </div>
                 </div>
-                <div className="mt-5 flex flex-wrap justify-end gap-2">
-                    {showCancel ? (
+                {options.footer === null ? null : options.footer !== undefined ? (
+                    <div data-slot="confirm-actions">{options.footer}</div>
+                ) : (
+                    <div data-slot="confirm-actions">
+                        {showCancel ? (
+                            <Button
+                                ref={cancelRef}
+                                variant={cancelVariant}
+                                danger={options.cancelButtonProps?.danger}
+                                loading={options.cancelButtonProps?.loading}
+                                disabled={pending || options.cancelButtonProps?.disabled}
+                                className={options.cancelButtonProps?.className}
+                                style={options.cancelButtonProps?.style}
+                                onClick={handleCancel}
+                            >
+                                {options.cancelText ?? "取消"}
+                            </Button>
+                        ) : null}
                         <Button
-                            variant="ghost"
-                            disabled={pending || options.cancelButtonProps?.disabled}
-                            className={options.cancelButtonProps?.className}
-                            onClick={handleCancel}
+                            ref={okRef}
+                            variant={okVariant}
+                            danger={isDanger}
+                            loading={pending || options.okButtonProps?.loading}
+                            disabled={options.okButtonProps?.disabled}
+                            className={options.okButtonProps?.className}
+                            style={options.okButtonProps?.style}
+                            onClick={() => void handleOk()}
                         >
-                            {options.cancelText ?? "取消"}
+                            {options.okText ?? "确定"}
                         </Button>
-                    ) : null}
-                    <Button
-                        ref={okRef}
-                        variant={options.okType === "default" ? "default" : "primary"}
-                        danger={isDanger}
-                        loading={pending}
-                        disabled={options.okButtonProps?.disabled}
-                        className={options.okButtonProps?.className}
-                        onClick={() => void handleOk()}
-                    >
-                        {options.okText ?? "确定"}
-                    </Button>
-                </div>
+                    </div>
+                )}
             </motion.div>
         </motion.div>
     );

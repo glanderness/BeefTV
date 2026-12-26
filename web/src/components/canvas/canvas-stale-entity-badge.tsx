@@ -1,8 +1,9 @@
-import { Button, Popover } from "antd";
+import { Popover } from "antd";
 import { AlertCircle } from "lucide-react";
 import { useState } from "react";
 
 import type { StaleEntityVersionNotice } from "@/lib/entity-card";
+import { Button } from "@/components/ui/base/buttons";
 
 export function StaleEntityBadge({
     items,
@@ -38,7 +39,7 @@ export function StaleEntityBadge({
                         <div className="flex items-center justify-end gap-1.5">
                             {onDismiss ? (
                                 <Button
-                                    size="small"
+                                    size="sm"
                                     onClick={() => {
                                         onDismiss();
                                         setOpen(false);
@@ -49,8 +50,8 @@ export function StaleEntityBadge({
                             ) : null}
                             {onRegenerate ? (
                                 <Button
-                                    size="small"
-                                    type="primary"
+                                    size="sm"
+                                    variant="primary"
                                     onClick={() => {
                                         onRegenerate();
                                         setOpen(false);

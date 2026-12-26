@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Input } from "antd";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/base/input";
 
 type ExpandableSearchProps = {
     value: string;

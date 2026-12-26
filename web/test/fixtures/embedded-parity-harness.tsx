@@ -1,10 +1,11 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
-import { Button, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 
 import { CanvasProjectSelectionToolbar } from "@/pages/canvas/canvas-project-selection-toolbar";
 import { WorkspaceNoticeStack, type WorkspaceNoticeItem } from "@/components/layout/workspace-notice";
 import { embeddedCanvasNoticeText } from "@/lib/embedded-workspace-sync";
+import { Button } from "@/components/ui/base/buttons";
 
 window.__BEEFTV_HARNESS__ = { embedded: true, apiBase: "/beeftv/app/api", basePath: "/beeftv/app", parentOrigin: window.location.origin };
 
@@ -12,7 +13,7 @@ function NoticeDemo({ count }: { count: number }) {
     const [open, setOpen] = useState(true);
     if (!open) return null;
     const notices: WorkspaceNoticeItem[] = [
-        { id: "demo", tone: "info", title: embeddedCanvasNoticeText("canvas-created", "雨夜街道") || "", action: <Button size="small" autoInsertSpace={false}>打开</Button>, onClose: () => setOpen(false) },
+        { id: "demo", tone: "info", title: embeddedCanvasNoticeText("canvas-created", "雨夜街道") || "", action: <Button size="sm">打开</Button>, onClose: () => setOpen(false) },
     ];
     if (count > 1) notices.push({ id: "ask", tone: "warning", title: "右侧正在发送，稍后再点", onClose: () => setOpen(false) });
     return <WorkspaceNoticeStack notices={notices} />;

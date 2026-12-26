@@ -131,7 +131,7 @@
     align-items: center;
     gap: 2px;
 }
-.image-size-preset-bulk-actions .ant-btn {
+.image-size-preset-bulk-actions [data-slot="button"] {
     min-height: 24px;
     padding-inline: 4px;
 }
@@ -296,7 +296,7 @@
     font-size: var(--fs-caption);
     font-weight: 500;
 }
-.generation-settings-typography :is(.image-size-label, .image-size-hint, .image-size-error, button, input, textarea, label, .ant-btn, .ant-btn span) {
+.generation-settings-typography :is(.image-size-label, .image-size-hint, .image-size-error, button, input, textarea, label, [data-slot="button"], [data-slot="button"] span) {
     font-family: inherit;
     font-size: inherit;
     font-weight: inherit;

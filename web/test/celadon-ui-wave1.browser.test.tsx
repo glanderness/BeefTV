@@ -57,7 +57,7 @@ test("Button 覆盖全部变体、danger、loading 与 href 禁用阻断", async
     await expect(loadingBtn.getAttribute("aria-busy")).resolves.toBe("true");
     await expect(loadingBtn.isDisabled()).resolves.toBe(true);
 
-    await sec.getByRole("button", { name: "Primary" }).click();
+    await sec.getByRole("button", { name: "Primary", exact: true }).click();
     await expect(page.evaluate(() => window.__wave1!.buttonClicks)).resolves.toBe(1);
 
     const disabledHref = sec.getByText("DisabledHref").locator("..");
@@ -257,5 +257,76 @@ test("SegmentedControl / Switch / Checkbox / Callout 在深浅主题与减弱动
         dark: document.documentElement.classList.contains("dark"),
         noMotion: document.documentElement.classList.contains("no-motion"),
     }))).resolves.toEqual({ dark: false, noMotion: true });
+    expect(pageErrors).toEqual([]);
+});
+
+test("Wave 2A: DisabledPrimary 深色对比度、SearchInput enterButton、InputNumber borderless 与 Confirm 扩展选项", async () => {
+    // 切回深色以验证主按钮禁用态色板契约（等待 React 提交 className 更新与一帧样式计算）
+    const isDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+    if (!isDark) await page.getByRole("button", { name: /切换主题/ }).click();
+    await page.waitForFunction(() => {
+        const el = document.querySelector("#btn-disabled-primary");
+        return Boolean(el && document.documentElement.classList.contains("dark") && getComputedStyle(el).backgroundColor === "rgb(49, 49, 49)");
+    }, { timeout: 2000 });
+    const disabledStyle = await page.locator("#btn-disabled-primary").evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { bg: cs.backgroundColor, color: cs.color, opacity: cs.opacity };
+    });
+    expect(disabledStyle).toEqual({
+        bg: "rgb(49, 49, 49)",
+        color: "rgb(163, 163, 163)",
+        opacity: "1",
+    });
+
+    await page.getByRole("button", { name: "执行搜索" }).click();
+    await expect(page.locator("#search-result").textContent()).resolves.toBe("btn:celadon");
+
+    const borderless = page.getByLabel("无边框数字输入", { exact: true }).locator("..");
+    await expect(borderless.getAttribute("data-variant")).resolves.toBe("borderless");
+
+    await page.locator("#btn-cancel-focus-confirm").click();
+    const cancelDialog = page.locator('[data-slot="confirm-dialog"]').last();
+    await cancelDialog.waitFor({ timeout: 2000 });
+    await page.waitForTimeout(40);
+    await expect(page.evaluate(() => document.activeElement?.textContent?.trim())).resolves.toBe("保留");
+    await cancelDialog.getByRole("button", { name: "保留" }).click();
+    await cancelDialog.waitFor({ state: "detached", timeout: 2000 });
+    await expect(page.evaluate(() => window.__wave1!.afterCloseCancelCount)).resolves.toBe(1);
+
+    await page.locator("#btn-destroy-confirm").click();
+    const destroyDialog = page.locator('[data-slot="confirm-dialog"]').last();
+    await destroyDialog.waitFor({ timeout: 2000 });
+    await expect(destroyDialog.locator('[data-slot="confirm-actions"]').count()).resolves.toBe(0);
+    await destroyDialog.waitFor({ state: "detached", timeout: 2000 });
+    await expect(page.evaluate(() => window.__wave1!.afterCloseDestroyCount)).resolves.toBe(1);
+
+    // 回归：InputNumber controlled-with-undefined 往返（null -> undefined 不得跳回旧值且仅触发一次 onChange(null)）
+    const optNum = page.getByLabel("可选数字输入", { exact: true });
+    await optNum.focus();
+    await optNum.fill("5");
+    await expect(optNum.inputValue()).resolves.toBe("5");
+    await optNum.fill("");
+    await optNum.press("Enter");
+    await optNum.blur();
+    await expect(optNum.inputValue()).resolves.toBe("");
+    const optChanges = await page.evaluate(() => window.__wave1!.optNumChanges);
+    expect(optChanges.filter((v) => v === null)).toHaveLength(1);
+
+    // 回归：modal.error 默认不渲染「取消」按钮，而 modal.confirm 保留双按钮
+    await page.locator("#btn-error-no-cancel").click();
+    const errDialog = page.locator('[data-slot="confirm-dialog"]').last();
+    await errDialog.waitFor({ timeout: 2000 });
+    await expect(errDialog.getByRole("button", { name: "知道了" }).isVisible()).resolves.toBe(true);
+    await expect(errDialog.getByRole("button", { name: "取消" }).count()).resolves.toBe(0);
+    await errDialog.getByRole("button", { name: "知道了" }).click();
+    await errDialog.waitFor({ state: "detached", timeout: 2000 });
+
+    await page.locator("#btn-cancel-focus-confirm").click();
+    const confirmDialog = page.locator('[data-slot="confirm-dialog"]').last();
+    await confirmDialog.waitFor({ timeout: 2000 });
+    await expect(confirmDialog.getByRole("button", { name: "确认删除" }).isVisible()).resolves.toBe(true);
+    await expect(confirmDialog.getByRole("button", { name: "保留" }).isVisible()).resolves.toBe(true);
+    await confirmDialog.getByRole("button", { name: "保留" }).click();
+    await confirmDialog.waitFor({ state: "detached", timeout: 2000 });
     expect(pageErrors).toEqual([]);
 });

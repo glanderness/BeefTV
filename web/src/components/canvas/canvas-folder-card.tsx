@@ -1,4 +1,4 @@
-import { App, Dropdown, Input } from "antd";
+import { Dropdown } from "antd";
 import { ArchiveRestore, LoaderCircle, MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
@@ -12,6 +12,8 @@ import { renameWorkspaceCanvasProject } from "@/services/workspace-project-repos
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { cn } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasFolderCardProps = {
     project: CanvasLibrarySummary;
@@ -32,7 +34,7 @@ type CanvasFolderCardProps = {
 
 /** 画布库中的文件夹封面：单一卡片表面承载预览和信息，避免相邻卡片互相侵入。 */
 export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDuplicate, onDownloadMedia, onExport, onToggleArchive, onDelete, onOpenInNewWindow, onClick, onCoverError, onPrefetch, opening = false, organizeMode = false }: CanvasFolderCardProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
     const editingId = useCanvasUiStore((state) => state.editingProjectId);
     const editingTitle = useCanvasUiStore((state) => state.editingProjectTitle);

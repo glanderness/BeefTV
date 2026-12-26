@@ -1,5 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { App, Popover } from "antd";
+import { Popover } from "antd";
 import { Check, ChevronDown, Layers, List, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
@@ -18,6 +18,7 @@ import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import "./workspace-active-projects.css";
 import "./workspace-approval-triage.css";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export const GLASS_POPOVER_CLASS_NAMES = {
     container: "workspace-glass-popover-container",
@@ -118,7 +119,7 @@ function formatApprovalPrice(
 }
 
 export function useApprovalFeedbackActions() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const decideApprovalInPlace = useWorkspaceMultiProjectStore((state) => state.decideApprovalInPlace);
     const decideAllApprovalsInPlace = useWorkspaceMultiProjectStore((state) => state.decideAllApprovalsInPlace);

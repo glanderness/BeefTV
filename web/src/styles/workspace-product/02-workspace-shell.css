@@ -346,14 +346,14 @@
     margin-block: 14px;
 }
 
-.app-product-workspace .story-launcher-input.ant-input {
+.app-product-workspace .story-launcher-input[data-slot="textarea"] {
     min-height: 64px;
     padding: 14px 16px;
     background: var(--user-surface-muted) !important;
     transition: background var(--product-state) var(--product-ease), box-shadow var(--product-state) var(--product-ease);
 }
 
-.app-product-workspace .story-launcher-input.ant-input:focus {
+.app-product-workspace .story-launcher-input[data-slot="textarea"]:focus {
     background: var(--user-surface) !important;
     box-shadow: 0 0 0 3px var(--product-focus-ring) !important;
 }
@@ -489,27 +489,27 @@
 @media (max-width: 720px) { .creation-floating-prompt { top: 8px; width: calc(100% - 24px); min-height: 60px; gap: 10px; padding: 8px 9px 8px 16px; border-radius: 19px; } .creation-floating-prompt input { font-size: 14px; } .creation-floating-prompt button { width: 40px; height: 40px; flex-basis: 40px; } .creation-model-picker-surface .creation-model-picker-menu:is(.is-brand-list, .is-model-list) { width: calc(100vw - 24px) !important; } .creation-model-picker-surface .creation-model-picker-menu.is-model-list .canvas-model-picker-two-pane { grid-template-columns: minmax(100px, 0.4fr) minmax(0, 1fr); min-height: 0; } .creation-model-picker-surface .creation-model-picker-menu.is-model-list .canvas-model-picker-brand-rail { display: grid; } .app-user-workspace .creation-chat-composer.is-thread .creation-chat-dock .creation-mode-tabs { height: 30px; } .app-user-workspace .creation-chat-composer.is-thread .creation-chat-dock .creation-mode-button { height: 26px; min-height: 26px; padding: 0 6px; font-size: 10px; } }
 
 /* Shared controls: one size system and one state vocabulary. */
-.app-product-workspace :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number),
-.app-product-overlays :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number) {
+.app-product-workspace :where([data-slot="button"], [data-slot="input"], .ant-select-selector, .ant-picker, [data-slot="input-number"]),
+.app-product-overlays :where([data-slot="button"], [data-slot="input"], .ant-select-selector, .ant-picker, [data-slot="input-number"]) {
     transition: background var(--product-state) var(--product-ease), color var(--product-state) var(--product-ease), border-color var(--product-state) var(--product-ease), box-shadow var(--product-state) var(--product-ease), transform var(--product-fast) var(--product-ease) !important;
 }
 
-.app-product-workspace :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number),
-.app-product-overlays :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number) {
+.app-product-workspace :where([data-slot="button"], [data-slot="input"], .ant-select-selector, .ant-picker, [data-slot="input-number"]),
+.app-product-overlays :where([data-slot="button"], [data-slot="input"], .ant-select-selector, .ant-picker, [data-slot="input-number"]) {
     border-radius: var(--user-radius-control);
 }
 
-.app-product-workspace .ant-btn:not(:disabled):active,
-.app-product-overlays .ant-btn:not(:disabled):active { opacity: .82; }
+.app-product-workspace [data-slot="button"]:not(:disabled):active,
+.app-product-overlays [data-slot="button"]:not(:disabled):active { opacity: .82; }
 
-.app-product-workspace :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number):focus-visible,
-.app-product-overlays :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number):focus-visible {
+.app-product-workspace :where([data-slot="button"], [data-slot="input"], .ant-select-selector, .ant-picker, [data-slot="input-number"]):focus-visible,
+.app-product-overlays :where([data-slot="button"], [data-slot="input"], .ant-select-selector, .ant-picker, [data-slot="input-number"]):focus-visible {
     outline: 2px solid var(--product-focus-ring);
     outline-offset: 2px;
 }
 
-.app-product-workspace .ant-btn-default:not(:disabled):not(.ant-btn-dangerous):not([aria-pressed="true"]):hover,
-.app-product-overlays .ant-btn-default:not(:disabled):not(.ant-btn-dangerous):not([aria-pressed="true"]):hover {
+.app-product-workspace [data-slot="button"][data-variant="default"]:not(:disabled):not([data-slot="button"][data-danger="true"]):not([aria-pressed="true"]):hover,
+.app-product-overlays [data-slot="button"][data-variant="default"]:not(:disabled):not([data-slot="button"][data-danger="true"]):not([aria-pressed="true"]):hover {
     color: var(--user-ink) !important;
     background: var(--user-surface-hover) !important;
 }
@@ -518,8 +518,8 @@
    Do not animate portal positioning nodes here: that breaks dismissal/placement. */
 
 /* Icon actions use one compact interaction language across the user workspace. */
-.app-product-workspace button:has(> svg):not(:has(> span)):not(.icon-button):not(.ant-btn-icon-only):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn),
-.app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not(.ant-btn-icon-only):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn) {
+.app-product-workspace button:has(> svg):not(:has(> span)):not(.icon-button):not([data-slot="button"][data-icon-only="true"]):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn),
+.app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not([data-slot="button"][data-icon-only="true"]):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn) {
     transition: color var(--product-state) var(--product-ease), background-color var(--product-state) var(--product-ease), border-color var(--product-state) var(--product-ease), transform var(--product-fast) var(--product-ease), box-shadow var(--product-state) var(--product-ease) !important;
 }
 .app-product-workspace button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):hover,

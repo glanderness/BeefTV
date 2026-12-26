@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 
 import { createCanvasOwnerLifetime } from "../../src/pages/canvas/canvas-owner-epoch";
 import { persistOwnedCanvasUploadNode } from "../../src/pages/canvas/canvas-upload-ownership";
 import { setActiveUserScope } from "../../src/lib/user-scope";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
+import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 
 type HarnessWindow = Window & {
     __uploadSettingsHarness?: {
@@ -28,7 +28,7 @@ function watchToasts() {
         for (const mutation of mutations) {
             for (const node of mutation.addedNodes) {
                 if (!(node instanceof HTMLElement)) continue;
-                if (node.classList.contains("ant-message-notice") || node.querySelector?.(".ant-message-notice")) {
+                if (node.matches?.('[data-slot="toast"]') || node.querySelector?.('[data-slot="toast"]')) {
                     recordToast(node);
                 }
             }
@@ -52,7 +52,7 @@ function mediaNode(assetId?: string): CanvasNodeData {
 }
 
 function Harness() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const lifetime = useMemo(() => createCanvasOwnerLifetime(), []);
     const canvasIdRef = useRef("canvas-a");
     const [persistState, setPersistState] = useState("idle");
@@ -110,4 +110,4 @@ function Harness() {
 }
 
 watchToasts();
-createRoot(document.getElementById("root")!).render(<App><Harness /></App>);
+createRoot(document.getElementById("root")!).render(<FeedbackProvider><Harness /></FeedbackProvider>);

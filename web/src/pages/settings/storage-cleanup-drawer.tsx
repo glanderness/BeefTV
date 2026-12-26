@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Skeleton } from "antd";
+import { Skeleton } from "antd";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import {
@@ -15,6 +15,8 @@ import {
     type StorageCleanupResult,
 } from "@/services/api/storage-cleanup";
 import { Checkbox } from "@/components/ui/base/checkbox";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type StorageCleanupDrawerProps = {
     open: boolean;
@@ -33,7 +35,7 @@ export function StorageCleanupDrawer({
     scan = getStorageCleanupPreview,
     clean = runStorageCleanup,
 }: StorageCleanupDrawerProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [preview, setPreview] = useState<StorageCleanupPreview | null>(null);
     const [selectedKeys, setSelectedKeys] = useState<StorageCleanupCategoryKey[]>([]);
     const [scanning, setScanning] = useState(false);
@@ -167,7 +169,7 @@ export function StorageCleanupDrawer({
                         关闭
                     </Button>
                     <Button
-                        type="primary"
+                        variant="primary"
                         loading={cleaning}
                         disabled={!canClean}
                         onClick={() => void handleCleanup()}
@@ -182,8 +184,8 @@ export function StorageCleanupDrawer({
                     <div className="storage-detail-heading">
                         <h3>可释放空间</h3>
                         <Button
-                            size="small"
-                            type="text"
+                            size="sm"
+                            variant="text"
                             icon={<RefreshCw size={14} />}
                             loading={scanning}
                             disabled={cleaning}

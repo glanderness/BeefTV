@@ -1,8 +1,8 @@
-import { App } from "antd";
 import { ChevronDown, Copy, Download } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { canvasMenuClass, type CanvasTheme } from "@/lib/canvas-theme";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Props = {
     theme: CanvasTheme;
@@ -16,7 +16,7 @@ type ExportFeedback = {
 };
 
 export function MediaExportMenu({ theme, onDownload, onCopy }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [feedback, setFeedback] = useState<ExportFeedback | null>(null);

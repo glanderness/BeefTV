@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Box, ChevronDown, FolderOpen, Images, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
@@ -11,6 +10,7 @@ import { navigateToSettings, navigateWorkspacePath } from "@/lib/settings-naviga
 import { compareAppVersions, normalizeAppVersion, type ChangelogModalMode, type PendingReleasePreview } from "@/stores/use-changelog-modal-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import "./app-changelog-dialog.css";
+import { Button } from "@/components/ui/base/buttons";
 
 export type AppChangelogDialogProps = {
     open: boolean;
@@ -166,7 +166,7 @@ export function AppChangelogDialog({
                         <Button onClick={handleClose}>稍后更新</Button>
                         {onRestartUpdate ? (
                             <Button
-                                type="primary"
+                                variant="primary"
                                 loading={restartBusy}
                                 onClick={() => {
                                     handleClose();
@@ -178,7 +178,7 @@ export function AppChangelogDialog({
                         ) : null}
                     </>
                 ) : (
-                    <Button type="primary" onClick={handleClose}>
+                    <Button variant="primary" onClick={handleClose}>
                         {isWhatsNew ? "开始使用" : "知道了"}
                     </Button>
                 )}

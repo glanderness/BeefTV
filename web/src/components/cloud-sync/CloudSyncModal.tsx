@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import {
     Cloud,
     CloudDownload,
@@ -50,6 +49,8 @@ import {
     refreshLocalCanvasProjectIfChanged,
 } from "@/services/local-workspace-repository";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 // 用途：画布与工作区云同步弹窗（配额总览、上传/拉取、云端历史版本查看与恢复）。
 // 消费 token 组：--user-surface / --user-surface-muted / --user-border / --user-ink / --user-ink-muted / --status-success / --status-warning / --r-md / --r-lg / --fs-caption / --fs-body。
@@ -70,7 +71,7 @@ export function CloudSyncModal({
     onClose,
     onCanvasUpdated,
 }: CloudSyncModalProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const beefConnectionCtx = useOptionalBeefTVConnection();
     const beefConnection = beefConnectionCtx?.connection;
     const accountKey = useCloudSyncAccountKey();
@@ -687,8 +688,8 @@ export function CloudSyncModal({
                         <span>云同步</span>
                     </span>
                     <Button
-                        size="small"
-                        type="text"
+                        size="sm"
+                        variant="text"
                         icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
                         loading={loading}
                         onClick={() => {
@@ -710,8 +711,8 @@ export function CloudSyncModal({
 
                         action={(
                             <Button
-                                size="small"
-                                type="primary"
+                                size="sm"
+                                variant="primary"
                                 loading={busyKey === "switch-space"}
                                 disabled={Boolean(busyKey)}
                                 onClick={() => void handleSelectTeamId("")}
@@ -727,7 +728,7 @@ export function CloudSyncModal({
                         tone="error"
 
                         title={loadError}
-                        action={<Button size="small" onClick={() => void refreshAll()}>重试</Button>}
+                        action={<Button size="sm" onClick={() => void refreshAll()}>重试</Button>}
                     />
                 ) : null}
 
@@ -810,8 +811,8 @@ export function CloudSyncModal({
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Button
-                                    type="primary"
-                                    size="small"
+                                    variant="primary"
+                                    size="sm"
                                     icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
                                     disabled={!canWrite || Boolean(busyKey)}
                                     loading={busyKey === `push:${canvasId}`}
@@ -820,7 +821,7 @@ export function CloudSyncModal({
                                     上传到云端
                                 </Button>
                                 <Button
-                                    size="small"
+                                    size="sm"
                                     icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
                                     disabled={!currentCanvas?.cloudExists || Boolean(busyKey)}
                                     loading={busyKey === `pull:${canvasId}`}
@@ -832,7 +833,7 @@ export function CloudSyncModal({
                                     currentConfirmingDelete ? (
                                         <>
                                             <Button
-                                                size="small"
+                                                size="sm"
                                                 danger
                                                 loading={currentDeleting}
                                                 disabled={Boolean(busyKey) && !currentDeleting}
@@ -840,14 +841,14 @@ export function CloudSyncModal({
                                             >
                                                 确认移除云端
                                             </Button>
-                                            <Button size="small" disabled={currentDeleting} onClick={() => setConfirmDeleteCanvasId(null)}>
+                                            <Button size="sm" disabled={currentDeleting} onClick={() => setConfirmDeleteCanvasId(null)}>
                                                 取消
                                             </Button>
                                         </>
                                     ) : (
                                         <Button
-                                            size="small"
-                                            type="text"
+                                            size="sm"
+                                            variant="text"
                                             icon={<Trash2 className="size-3.5" aria-hidden="true" />}
                                             aria-label="移除当前画布的云端副本"
                                             disabled={!canWrite || Boolean(busyKey)}

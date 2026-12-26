@@ -1,4 +1,4 @@
-import { App, Button, Dropdown, Form, Skeleton } from "antd";
+import { Dropdown, Form, Skeleton } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { DirectorySearch, SkillLibraryNav, SkillViews } from "../extensions/discovery";
 import { useSearchParams } from "react-router";
@@ -17,6 +17,8 @@ import { PublicationForm, type PublicationFormValues } from "./publication-form"
 import "./publishing-panel.css";
 import { Callout } from "@/components/ui/product/callout";
 import { Checkbox } from "@/components/ui/base/checkbox";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type PublishingPanelProps = {
     planId?: string;
@@ -32,7 +34,7 @@ export async function openSkillWebsite(url: string) {
 }
 
 export function SkillPublishingPanel({ planId, change, hasDrafts, create }: PublishingPanelProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [params, setParams] = useSearchParams();
     const [plans, setPlans] = useState<PublishPlan[]>([]);
     const [submissions, setSubmissions] = useState<MarketSubmission[]>([]);
@@ -144,12 +146,12 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
     const connect = !auth.connected && (auth.userCode ? (
         <div className="skill-publish-authorization">
             <span>在官网核对确认码 <strong>{auth.userCode}</strong></span>
-            <Button size="small" disabled={busy || loading} onClick={reload}>我已授权</Button>
+            <Button size="sm" disabled={busy || loading} onClick={reload}>我已授权</Button>
         </div>
-    ) : <Button type="text" loading={busy} disabled={loading} onClick={() => void connectAuthorization()}>连接账号</Button>);
+    ) : <Button variant="text" loading={busy} disabled={loading} onClick={() => void connectAuthorization()}>连接账号</Button>);
     const hasRecords = publications.length > 0;
     const showListError = !creating && !currentRow && Boolean(error);
-    const newButton = <Button type="primary" shape="round" icon={<Plus size={15} />} onClick={newDraft} disabled={busy || loading}>新建投稿</Button>;
+    const newButton = <Button variant="primary" shape="round" icon={<Plus size={15} />} onClick={newDraft} disabled={busy || loading}>新建投稿</Button>;
     return <>
         <div className="sk-tools sk-submission">
             <SkillLibraryNav view="publish" change={change} />
@@ -168,8 +170,8 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
             </div>
         } />
         <section className="skill-market-content" aria-label="技能投稿">
-            {!loading && remoteError && <Callout tone="warning" title={remoteError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
-            {showListError && <Callout tone="error" title={error} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
+            {!loading && remoteError && <Callout tone="warning" title={remoteError} className="mb-4" action={<Button size="sm" onClick={reload}>重试</Button>} />}
+            {showListError && <Callout tone="error" title={error} className="mb-4" action={<Button size="sm" onClick={reload}>重试</Button>} />}
             {!currentRow && (auth.userCode || (!hasRecords && (showListError || remoteError))) && connect}
             {loading && !hasRecords ? <Skeleton active paragraph={{ rows: 4 }} /> : visiblePublications.length ? (
                 <div className="publication-list">
@@ -211,8 +213,8 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
                 <div className="skill-market-actions">
                     {!current.submissionId && current.status === "awaiting_upload_confirmation" ? <Button disabled={busy} onClick={() => void reprepare(current)}>修改信息</Button> : null}
                     {current.submissionId ? <><Button loading={busy} onClick={() => void run(async () => replace(await refreshPublication(current.planId)))}>刷新状态</Button><Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(current.submissionId!)}`))}>官网编辑</Button></> : null}
-                    {needsUpload ? <Button type="primary" disabled={!confirmed || !auth.connected || needsPublicationTargetCorrection(current) || unsupportedRequirements(current.metadata.requirements).length > 0} aria-label="上传私有草稿" loading={busy && auth.connected} onClick={() => void run(async () => { replace(await uploadPublication(current)); message.success("私有草稿已上传，请核对预览后确认发布"); })}>上传私有草稿</Button> : null}
-                    {needsPublish ? <Button type="primary" disabled={!auth.connected || !canSubmitPublication(current, confirmed)} aria-label="确认发布" loading={busy && auth.connected} onClick={() => {
+                    {needsUpload ? <Button variant="primary" disabled={!confirmed || !auth.connected || needsPublicationTargetCorrection(current) || unsupportedRequirements(current.metadata.requirements).length > 0} aria-label="上传私有草稿" loading={busy && auth.connected} onClick={() => void run(async () => { replace(await uploadPublication(current)); message.success("私有草稿已上传，请核对预览后确认发布"); })}>上传私有草稿</Button> : null}
+                    {needsPublish ? <Button variant="primary" disabled={!auth.connected || !canSubmitPublication(current, confirmed)} aria-label="确认发布" loading={busy && auth.connected} onClick={() => {
                         void run(async () => { replace(await submitPublication(current)); message.success("已发布到技能市场"); });
                     }}>确认发布</Button> : null}
                 </div>

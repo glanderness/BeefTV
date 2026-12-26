@@ -43,14 +43,15 @@
 
 - `base/kbd/` — Kbd（快捷键提示键帽）
 - `base/badges/` — StatusBadge（状态点徽章；NodeTypeBadge 规划中）
-- `base/buttons/` — Button（主/默认/次级/虚线/幽灵/文字/链接变体、danger、loading、href）/ IconButton / ToolButton（ButtonGroup 规划中）
-- `base/input/` — Input / PasswordInput / SearchInput / TextArea / InputNumber（支持 allowClear、showCount、autoSize、min/max/precision、status）
+- `base/buttons/` — Button（主/默认/次级/虚线/幽灵/文字/链接变体、danger、loading、href；样式在 `button.css` `@layer components`，主按钮禁用态保持 `--ui-selected`/`--ui-muted` 不透明对比度）/ IconButton / ToolButton（已替代 `antd` Button 并锁定 ESLint）
+- `base/input/` — Input / PasswordInput / SearchInput（含 `enterButton`）/ TextArea / InputNumber（支持 `allowClear`、`showCount`、`autoSize`、`min/max/precision`、`variant="borderless"`、`onStep`、`status`；样式在 `input.css` `@layer components`；已替代 `antd` Input 与 InputNumber 并锁定 ESLint）
 - `base/segmented-control/` — SegmentedControl（分段单选，thumb 滑动，泛型 + block/size）
 - `base/checkbox/` — Checkbox + CheckboxGroup（原生 input + 自绘 glyph，checked/indeterminate/bare）
 - `base/select/` — Select（RAC 单选壳，value/options/allowClear；多选/搜索 ComboBox 待建）
-- `base/tooltip/` — Tooltip（RAC 浮层，AntD 8 向 placement 映射，title 空不渲染）
+- `base/tooltip/` — Tooltip（零依赖 fixed portal 浮层，AntD 8 向 placement 映射，title 空不渲染）
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
-- `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（替代 `App.useApp()` 轻提示/确认框与静态 `message.*`）
+- `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（样式在 `feedback.css` `@layer components`；已替代 `antd` `App.useApp()` 轻提示/确认框与静态 `message.*` 并锁定 ESLint）
+- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 + Wave 2A 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
 - `product/app-modal/` — 命名和重命名用 `AppNameModal`，附加字段放在 children。简短确认用 `AppModal variant="confirm"`，多字段用 `variant="form"`。通过 `App.useApp().modal` 打开的确认框复用相同样式。复杂编辑器保留 `AppModal flush`。

@@ -1,4 +1,4 @@
-import { Button, Drawer, Tag } from "antd";
+import { Drawer, Tag } from "antd";
 import copy from "copy-to-clipboard";
 import { ArrowUpRight, Box, Check, CircleAlert, Copy, Download, Maximize2, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -14,6 +14,7 @@ import { formatImageRatio } from "@/lib/image-display-format";
 import { formatBytes } from "@/lib/image-utils";
 import type { Asset, AssetKind } from "@/stores/use-asset-store";
 import "./asset-media-dialog.css";
+import { Button } from "@/components/ui/base/buttons";
 
 export type LibraryAsset = Asset;
 
@@ -208,7 +209,7 @@ function AssetAudioPreview({ asset }: { asset: Extract<LibraryAsset, { kind: "au
     if (playback.failed) return (
         <div className="grid justify-items-center gap-3 text-sm" role="alert">
             <span>音频加载失败</span>
-            <Button size="small" aria-label="重试" onClick={playback.retry}>重试</Button>
+            <Button size="sm" aria-label="重试" onClick={playback.retry}>重试</Button>
         </div>
     );
     if (!playback.url) return <span>{playback.loading ? "正在加载音频…" : "原始音频暂不可用"}</span>;
@@ -255,7 +256,7 @@ export function AssetVideoPreview({ storageKey, url, title, className }: { stora
             {error ? (
                 <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-black px-4 text-center text-sm text-white/80">
                     <span>视频加载失败，请检查资源服务后重试。</span>
-                    <Button size="small" onClick={playback.retry}>重试</Button>
+                    <Button size="sm" onClick={playback.retry}>重试</Button>
                 </div>
             ) : null}
         </div>
@@ -287,7 +288,7 @@ export function AssetDrawer({
                     <div className="space-y-4">
                         <div className="asset-archive-header">
                             <h2 className="asset-archive-title min-w-0">{drawerAsset.title}</h2>
-                            <Button type="text" className="asset-detail-close" icon={<X className="size-4" />} aria-label="关闭资产详情" onClick={onClose} />
+                            <Button variant="text" className="asset-detail-close" icon={<X className="size-4" />} aria-label="关闭资产详情" onClick={onClose} />
                         </div>
                         <div className="asset-archive-preview">
                             <div className="asset-archive-preview-model">

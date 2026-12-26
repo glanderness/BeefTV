@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/styles/assets-reference-baseline.css";
@@ -13,6 +12,7 @@ import { acquireCanvasVideoPreview, captureCanvasVideoPosterBlobUrl, setCanvasVi
 import { setDirectMediaAssetsEnabled } from "../../src/services/media-asset-url";
 import type { Asset } from "../../src/stores/use-asset-store";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const poster = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="orange"/></svg>')}`;
 const portraitPoster = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="orange"/></svg>')}`;
@@ -119,7 +119,7 @@ function Harness() {
             data: { url: "/api/resources/video-0-0/file", storageKey: "resource:video-0-0", width: 160, height: 90, bytes: 2048, mimeType: "video/mp4" },
             metadata: { taskId: "task-video-1" },
         };
-        return <App>
+        return <FeedbackProvider>
             <GenerationHistorySurface
                 assets={[videoAsset]}
                 generatedTotal={1}
@@ -130,7 +130,7 @@ function Harness() {
                 onDownload={() => {}}
                 onDelete={async () => false}
             />
-        </App>;
+        </FeedbackProvider>;
     }
     return <>
         <button onClick={() => setVisible(value => !value)}>切换列表</button>

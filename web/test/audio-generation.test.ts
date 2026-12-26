@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, spyOn, test } from "bun:test";
-import { App } from "antd";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import * as feedbackModule from "@/components/ui/product/feedback";
 import { buildNodeGenerationContext, hydrateNodeGenerationContext, resolveCanvasNodeGenerationPreview } from "@/components/canvas/canvas-node-generation";
 import { buildNodeConfig } from "@/components/canvas/canvas-node-prompt-panel";
 import { audioSettingsSummary, audioSpeechProfile, normalizeAudioFormatValue, normalizeAudioSpeedValue, normalizeAudioVoiceValue, resolveAudioSpeechSettings } from "@/lib/audio-generation";
@@ -334,17 +334,28 @@ describe("audio reference cloning compatibility and connections", () => {
             consumerCalls.push(input);
         });
         const errorToasts: string[] = [];
-        const appSpy = spyOn(App, "useApp").mockReturnValue({
-            message: {
-                loading: () => {},
-                destroy: () => {},
-                error: (text: string) => { errorToasts.push(String(text)); },
-                info: () => {},
-                warning: () => {},
-            },
-            modal: { confirm: () => ({ destroy() {} }) },
-            notification: {},
-        } as unknown as ReturnType<typeof App.useApp>);
+        const noopToast = () => () => {};
+        const messageStub = {
+            loading: noopToast,
+            destroy: () => {},
+            error: (text: unknown) => { errorToasts.push(String(text)); return noopToast(); },
+            info: noopToast,
+            warning: noopToast,
+            success: noopToast,
+            open: noopToast,
+        };
+        const modalStub = {
+            confirm: () => ({ destroy() {}, update() {} }),
+            warning: () => ({ destroy() {}, update() {} }),
+            info: () => ({ destroy() {}, update() {} }),
+            error: () => ({ destroy() {}, update() {} }),
+        };
+        const appSpy = spyOn(feedbackModule, "useFeedback").mockReturnValue({
+            message: messageStub,
+            toast: messageStub,
+            modal: modalStub,
+            confirm: modalStub.confirm,
+        });
 
         const configSpy = spyOn(configStore, "useEffectiveConfig").mockReturnValue(config);
         const pageUi = createCanvasPageUiStore();

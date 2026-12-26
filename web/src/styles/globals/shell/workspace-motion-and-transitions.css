@@ -88,6 +88,8 @@
 }
 
 .workspace-palette-panel {
+    background: var(--ui-panel);
+    isolation: isolate;
     animation: workspace-palette-card-in 200ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
@@ -99,7 +101,7 @@
     :root:not(.no-motion) :is(.app-workspace-nav-link, .extension-pill):active {
         transform: scale(0.982);
     }
-    :root:not(.no-motion) .ant-btn-primary:not(:disabled):active {
+    :root:not(.no-motion) [data-slot="button"][data-variant="primary"]:not(:disabled):active {
         transform: scale(0.982);
     }
 }
@@ -116,7 +118,7 @@
 @media (prefers-reduced-motion: reduce) {
     .workspace-state,
     .app-workspace-route-stage { animation: none; }
-    :where(.ant-btn:not(:disabled)):active { transform: none; }
+    :where([data-slot="button"]:not(:disabled)):active { transform: none; }
     .canvas-node-panel-placement-change { animation: none; }
 }
 

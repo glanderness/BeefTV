@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, InputNumber } from "antd";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -11,11 +10,14 @@ import {
 } from "@/services/api/agent-guardrails";
 import { ApiError } from "@/services/api/request";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const GUARDRAILS_QUERY_KEY = ["agent-clients", "guardrails"] as const;
 
 export function ExternalGuardrailSection() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [mode, setMode] = useState<ExternalGuardrailMode>("allow");
     const [maxPerCallCny, setMaxPerCallCny] = useState<number>(0);
     const [dailyBudgetCny, setDailyBudgetCny] = useState<number>(0);
@@ -44,7 +46,7 @@ export function ExternalGuardrailSection() {
             <section className="agent-external-mcp" aria-label="付费生成限制">
                 <p role="status" className="agent-external-mcp-empty">
                     {query.isPending ? "正在读取付费生成限制…" : "无法读取付费生成限制"}
-                    {query.isError && <Button type="link" onClick={() => void query.refetch()}>重试</Button>}
+                    {query.isError && <Button variant="link" onClick={() => void query.refetch()}>重试</Button>}
                 </p>
             </section>
         );
@@ -93,8 +95,8 @@ export function ExternalGuardrailSection() {
                         今日预估 ¥{todaySpent.toFixed(2)}
                     </span>
                     <Button
-                        size="small"
-                        type={dirty ? "primary" : "default"}
+                        size="sm"
+                        variant={dirty ? "primary" : "default"}
                         disabled={!dirty}
                         loading={saving}
                         onClick={() => void handleSave()}

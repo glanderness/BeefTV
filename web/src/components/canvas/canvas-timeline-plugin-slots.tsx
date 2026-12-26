@@ -1,10 +1,11 @@
-import { App, Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { Blocks, Check, Keyboard } from "lucide-react";
 import { Component, useRef, useState, type ReactNode } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PluginTimelineContext } from "@/lib/plugins/plugin-types";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 class TimelinePluginSlotBoundary extends Component<
     { pluginId: string; children: ReactNode },
@@ -57,7 +58,7 @@ export function CanvasTimelineHeaderActions({
     onShowShortcuts: (shown: boolean) => void;
     onMenuOpenChange?: (shown: boolean) => void;
 }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const trigger = useRef<HTMLButtonElement>(null);
     const pluginActions = usePluginSlot("timeline.toolbar");
     const pluginExports = usePluginSlot("timeline.export");

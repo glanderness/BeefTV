@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 
 import {
@@ -23,6 +22,7 @@ import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-s
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Position } from "@/types/canvas";
 
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasDirectorOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -110,7 +110,7 @@ export function useCanvasDirector({
     setConnections,
     setDirectorNodeId,
 }: UseCanvasDirectorOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { mountedRef } = useCanvasOwnerLifetime(projectId);
     const projectIdRef = useRef(projectId);
     projectIdRef.current = projectId;

@@ -1,7 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 
 import { useCanvasNodeEditor } from "@/pages/canvas/use-canvas-node-editor";
 import { getActiveUserScope, setActiveUserScope } from "@/lib/user-scope";
@@ -9,6 +8,7 @@ import * as desktopMediaSave from "@/services/desktop-media-save";
 import * as assetSync from "@/services/project-asset-sync";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { createCanvasPageUiStore } from "../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 
 function deferred<T = void>() {
@@ -58,9 +58,9 @@ function mountEditor(canvasId = "canvas-a") {
     }
     renderToStaticMarkup(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <App>
+            <FeedbackProvider>
                 <Harness />
-            </App>
+            </FeedbackProvider>
         </QueryClientProvider>,
     );
     return { editor, nodesRef, writes };

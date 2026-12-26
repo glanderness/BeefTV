@@ -24,10 +24,9 @@ mock.module("@/lib/canvas/canvas-generation-config", () => ({
     supportsCanvasVideoReferenceModes: () => true,
     resolvedCanvasGenerationRequirements: (config: any, node: any, capability: string, input: any) => ({ capability, input, videoSeconds: config.videoSeconds, videoOperation: node?.metadata?.videoEditOperation }) }));
 mock.module("react", () => ({ ...react, default: react.default, useCallback: (fn: any) => fn, useRef: (value: any) => ({ current: value }) }));
-mock.module("antd", () => ({ App: { useApp: () => ({ modal: { confirm: (input: any) => { confirmations.push(input); return { destroy: () => input.afterClose() }; } }, message: {
-    error: (x: string) => errors.push(x), info() {}, warning() {},
-    loading: ({ key }: any) => loading.add(key), destroy: (key: string) => loading.delete(key),
-} }) } }));
+const toastStub = { error: (x: string) => { errors.push(x); return () => {}; }, info: () => () => {}, warning: () => () => {}, success: () => () => {}, open: () => () => {}, loading: ({ key }: any) => { loading.add(key); return () => {}; }, destroy: (key: string) => loading.delete(key) };
+const confirmStub = (input: any) => { confirmations.push(input); return { destroy: () => input.afterClose(), update() {} }; };
+mock.module("@/components/ui/product/feedback", () => ({ useFeedback: () => ({ modal: { confirm: confirmStub, warning: confirmStub, info: confirmStub, error: confirmStub }, confirm: confirmStub, message: toastStub, toast: toastStub }) }));
 // Keep the real trace helpers used by transitive task/operation imports.
 mock.module("@/services/diagnostics/client-diagnostics", () => ({ ...clientDiagnostics, recordDiagnosticEvent: (event: any) => diagnostics.push(event) }));
 mock.module("@/stores/use-config-store", () => ({

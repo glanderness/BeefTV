@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
@@ -33,6 +33,7 @@ import rawTokensCss from "@/styles/theme-tokens.css?raw";
 import rawTailwindThemeCss from "@/styles/tailwind-theme.css?raw";
 import { inlineLocalCssImports } from "../helpers/app-style-source";
 import "@/styles/workspace-product.css";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const globalsStyle = document.createElement("style");
 globalsStyle.dataset.globalsBase = "true";
@@ -366,7 +367,7 @@ function Harness() {
         <QueryClientProvider client={queryClient}>
             <ConfigProvider theme={getAntThemeConfig(dark, appearance.activeSkin)}>
                 <ConfigProvider theme={workspaceTheme}>
-                    <App>
+                    <FeedbackProvider>
                         <BeefTVConnectionProvider>
                             <MemoryRouter initialEntries={[initialPath]}>
                                 <WorkspaceFixtureLayout>
@@ -378,7 +379,7 @@ function Harness() {
                                 </WorkspaceFixtureLayout>
                             </MemoryRouter>
                         </BeefTVConnectionProvider>
-                    </App>
+                    </FeedbackProvider>
                 </ConfigProvider>
             </ConfigProvider>
         </QueryClientProvider>

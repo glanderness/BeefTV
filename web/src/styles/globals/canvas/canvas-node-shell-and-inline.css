@@ -439,7 +439,7 @@
         padding: 9px 11px 4px;
     }
 
-    .canvas-prompt-optimizer-sender-input.ant-input {
+    .canvas-prompt-optimizer-sender-input[data-slot="textarea"] {
         min-height: 36px;
         border: 0;
         background: transparent;
@@ -452,12 +452,12 @@
         resize: none;
     }
 
-    .canvas-prompt-optimizer-sender-input.ant-input:focus {
+    .canvas-prompt-optimizer-sender-input[data-slot="textarea"]:focus {
         border: 0;
         box-shadow: none;
     }
 
-    .canvas-prompt-optimizer-sender-input.ant-input::placeholder {
+    .canvas-prompt-optimizer-sender-input[data-slot="textarea"]::placeholder {
         color: color-mix(in srgb, var(--foreground) 38%, transparent);
     }
 
@@ -469,7 +469,7 @@
         opacity: .72;
     }
 
-    .canvas-prompt-optimizer-composer-input.ant-input {
+    .canvas-prompt-optimizer-composer-input[data-slot="textarea"] {
         min-height: 54px;
         resize: none;
         border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent) !important;
@@ -482,11 +482,11 @@
         line-height: 20px;
     }
 
-    .canvas-prompt-optimizer-composer-input.ant-input:hover {
+    .canvas-prompt-optimizer-composer-input[data-slot="textarea"]:hover {
         border-color: color-mix(in srgb, var(--foreground) 23%, transparent) !important;
     }
 
-    .canvas-prompt-optimizer-composer-input.ant-input:focus {
+    .canvas-prompt-optimizer-composer-input[data-slot="textarea"]:focus {
         border-color: color-mix(in srgb, var(--workspace-accent) 58%, transparent) !important;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--workspace-accent) 12%, transparent) !important;
     }

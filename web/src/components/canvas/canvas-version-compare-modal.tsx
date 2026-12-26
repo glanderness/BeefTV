@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Check, Star } from "lucide-react";
 
@@ -7,6 +6,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
 
 export function CanvasVersionCompareModal({ open, versions, onClose, onSetPrimary, onFocus }: { open: boolean; versions: CanvasNodeData[]; onClose: () => void; onSetPrimary: (nodeId: string) => void; onFocus: (nodeId: string) => void }) {
     const theme = canvasThemes[useActiveTheme()];
@@ -35,7 +35,7 @@ export function CanvasVersionCompareModal({ open, versions, onClose, onSetPrimar
                             <Info label="模型" value={node.metadata?.model || "默认模型"} />
                             <Info label="尺寸" value={node.metadata?.size || "默认尺寸"} />
                             <div><div className="whitespace-nowrap opacity-45">提示词</div><div className="mt-1 line-clamp-5 whitespace-pre-wrap break-words leading-5">{node.metadata?.composerContent || node.metadata?.prompt || "未填写"}</div></div>
-                            <Button block size="small" className="whitespace-nowrap" type={node.metadata?.versionPrimary ? "default" : "primary"} disabled={node.metadata?.versionPrimary} icon={<Star className="size-3.5" />} onClick={() => onSetPrimary(node.id)}>{node.metadata?.versionPrimary ? "当前主版本" : "设为主版本"}</Button>
+                            <Button block size="sm" className="whitespace-nowrap" variant={node.metadata?.versionPrimary ? "default" : "primary"} disabled={node.metadata?.versionPrimary} icon={<Star className="size-3.5" />} onClick={() => onSetPrimary(node.id)}>{node.metadata?.versionPrimary ? "当前主版本" : "设为主版本"}</Button>
                         </div>
                     </article>
                     );

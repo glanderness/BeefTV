@@ -1,10 +1,11 @@
-import { Button, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 
 import { Switch } from "@/components/ui/base/switch";
 import { PluginCard } from "@/pages/plugins/plugin-card";
 import "@/pages/plugins/plugins.css";
+import { Button } from "@/components/ui/base/buttons";
 
 function Harness() {
     const cardWidth = Number(new URLSearchParams(location.search).get("cardWidth") || "0");

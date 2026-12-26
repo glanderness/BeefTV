@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import type { useAppProps } from "antd/es/app/context";
 import { nanoid } from "nanoid";
 
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
@@ -39,6 +38,7 @@ import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Canvas
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import { canvasGenerationFailureMetadata } from "./canvas-generation-failure";
 import type { createCanvasMediaOperation } from "./canvas-media-operation";
+import { type FeedbackContextValue } from "@/components/ui/product/feedback";
 
 const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
@@ -82,7 +82,7 @@ export type UseCanvasImageToolsOptions = {
     bindGenerationTask: (targetNodeId: string, task: GenerationTask) => void;
     beginMediaOperation: () => ReturnType<typeof createCanvasMediaOperation>;
     persistMediaNodes: (mediaNodes: CanvasNodeData[], mediaConnections?: CanvasConnection[], options?: { signal?: AbortSignal }) => Promise<Map<string, string>>;
-    message: useAppProps["message"];
+    message: FeedbackContextValue["message"];
 };
 
 export function useCanvasImageTools({

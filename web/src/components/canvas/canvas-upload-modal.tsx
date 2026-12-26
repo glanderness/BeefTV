@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { App, Button, Input, Select, Upload, type UploadFile } from "antd";
+import { Select, Upload, type UploadFile } from "antd";
 import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ChevronDown, FileImage, FileText, Link2, Music2, UploadCloud, X } from "lucide-react";
@@ -8,6 +8,9 @@ import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
 import { isScriptDocumentFile } from "@/lib/canvas/script-document-import";
 
 import { CANVAS_UPLOAD_ACCEPT, isTextUploadFile, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const mediaTypes = [
     { value: "image", label: "图片" },
@@ -25,7 +28,7 @@ type CanvasUploadModalProps = {
 };
 
 export function CanvasUploadModal({ open, onClose, onUpload, onImportUrl }: CanvasUploadModalProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const linkPanelId = useId();
     const hintId = `${linkPanelId}-hint`;
     const [fileList, setFileList] = useState<UploadFile[]>([]);
@@ -105,8 +108,8 @@ export function CanvasUploadModal({ open, onClose, onUpload, onImportUrl }: Canv
             mask={{ closable: !addingLink }}
             onCancel={onClose}
             footer={<>
-                <Button type="text" disabled={addingLink} onClick={onClose}>取消</Button>
-                <Button type="primary" disabled={!fileList.length || addingLink} onClick={() => void submitFiles()}>
+                <Button variant="text" disabled={addingLink} onClick={onClose}>取消</Button>
+                <Button variant="primary" disabled={!fileList.length || addingLink} onClick={() => void submitFiles()}>
                     添加到画布{fileList.length ? `（${fileList.length}）` : ""}
                 </Button>
             </>}

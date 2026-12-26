@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Tabs } from "antd";
+import { Tabs } from "antd";
 import { BookOpen, Check, Lock, Palette, Unlock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -40,6 +40,9 @@ import { saveUnifiedEntityCardAsset } from "@/services/workspace-asset-repositor
 import type { EntityAsset, EntityCategory } from "@/stores/use-asset-store";
 import { channelModelProfile, decodeChannelModel, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Props = {
     open: boolean;
@@ -229,7 +232,7 @@ function canvasEntityFallbackAsset(node: CanvasNodeData): { entity: EntityAsset;
 }
 
 export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes, onSaved }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const aiConfig = useConfigStore((state) => state.config);
     const [loading, setLoading] = useState(false);
@@ -545,7 +548,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                         <Button onClick={onClose} disabled={saving}>取消</Button>
-                        <Button type="primary" loading={saving} disabled={loading || saving || draft.locked || !isDirty} onClick={() => void handleSave()}>
+                        <Button variant="primary" loading={saving} disabled={loading || saving || draft.locked || !isDirty} onClick={() => void handleSave()}>
                             {draft.locked ? "已锁定（请先解锁）" : "保存设定"}
                         </Button>
                     </div>
@@ -571,7 +574,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                                 </span>
                             ) : null}
                         </div>
-                        <Button size="small" loading={saving} disabled={loading} icon={draft.locked ? <Unlock size={13} /> : <Lock size={13} />} onClick={() => void handleToggleLock()}>
+                        <Button size="sm" loading={saving} disabled={loading} icon={draft.locked ? <Unlock size={13} /> : <Lock size={13} />} onClick={() => void handleToggleLock()}>
                             {draft.locked ? "解锁修改" : "锁定定稿"}
                         </Button>
                     </div>
@@ -595,7 +598,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
 
                 {loadError ? (
                     <div role="alert" className="agent-mcp-error-box">
-                        {loadError} <Button size="small" type="link" onClick={() => void load()}>重试</Button>
+                        {loadError} <Button size="sm" variant="link" onClick={() => void load()}>重试</Button>
                     </div>
                 ) : null}
 
@@ -618,7 +621,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                                                     ? "画风与质感（当前由画布画风卡生效，移除后启用）"
                                                     : "画风与质感（自动带入手动与助手的生图 / 生视频）"}
                                             </span>
-                                            <Input.TextArea rows={3} placeholder="例如：实拍电影质感、35mm 胶片颗粒、潮湿反光地面、高对比冷暖光" value={draft.visualStyle} onChange={(e) => setDraft((prev) => ({ ...prev, visualStyle: e.target.value }))} />
+                                            <TextArea rows={3} placeholder="例如：实拍电影质感、35mm 胶片颗粒、潮湿反光地面、高对比冷暖光" value={draft.visualStyle} onChange={(e) => setDraft((prev) => ({ ...prev, visualStyle: e.target.value }))} />
                                         </label>
                                         <label className="agent-mcp-field">
                                             <span>
@@ -630,15 +633,15 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                                         </label>
                                         <label className="agent-mcp-field">
                                             <span>故事基调与世界观（供助手参考）</span>
-                                            <Input.TextArea rows={2} placeholder="写明时代背景、叙事基调与核心冲突" value={draft.logline} onChange={(e) => setDraft((prev) => ({ ...prev, logline: e.target.value }))} />
+                                            <TextArea rows={2} placeholder="写明时代背景、叙事基调与核心冲突" value={draft.logline} onChange={(e) => setDraft((prev) => ({ ...prev, logline: e.target.value }))} />
                                         </label>
                                         <label className="agent-mcp-field">
                                             <span>镜头语言与节奏（供助手参考）</span>
-                                            <Input.TextArea rows={2} placeholder="例如：多用特写与慢推镜，避免剧烈晃动和快速跳切" value={draft.cameraRules} onChange={(e) => setDraft((prev) => ({ ...prev, cameraRules: e.target.value }))} />
+                                            <TextArea rows={2} placeholder="例如：多用特写与慢推镜，避免剧烈晃动和快速跳切" value={draft.cameraRules} onChange={(e) => setDraft((prev) => ({ ...prev, cameraRules: e.target.value }))} />
                                         </label>
                                         <label className="agent-mcp-field">
                                             <span>创作禁忌（助手创作时遵守）</span>
-                                            <Input.TextArea rows={2} placeholder="例如：禁止字幕水印、禁止二次元大眼、主角不可更换发型" value={draft.taboos} onChange={(e) => setDraft((prev) => ({ ...prev, taboos: e.target.value }))} />
+                                            <TextArea rows={2} placeholder="例如：禁止字幕水印、禁止二次元大眼、主角不可更换发型" value={draft.taboos} onChange={(e) => setDraft((prev) => ({ ...prev, taboos: e.target.value }))} />
                                         </label>
                                         <ProductionPolicySection
                                             policy={draft.productionPolicy}

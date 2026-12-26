@@ -1,5 +1,4 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Button } from "antd";
 import { ChevronLeft, ChevronRight, FolderDown, Sparkles, Upload, Volume2, VolumeX, X } from "lucide-react";
 import { type ChangeEvent, type DragEvent, useEffect, useId, useRef, useState } from "react";
 
@@ -11,6 +10,7 @@ import {
     type CreateShowcaseCase,
     type ShowcaseReplacementHint,
 } from "./create-showcase-cases";
+import { Button } from "@/components/ui/base/buttons";
 
 type ShowcaseModalActionPayload = {
     item: CreateShowcaseCase;
@@ -323,8 +323,8 @@ export function ShowcaseTheaterContent({
 
                 <div className="showcase-theater-actions">
                     <Button
-                        type="primary"
-                        size="large"
+                        variant="primary"
+                        size="lg"
                         disabled={importingTemplateBundle}
                         icon={<Sparkles size={15} aria-hidden="true" />}
                         onClick={() => onTrySameStyle(buildPayload())}
@@ -332,7 +332,7 @@ export function ShowcaseTheaterContent({
                         {item.mode === "prompt_direct" ? "立即直出试拍" : "试拍同款"}
                     </Button>
                     <Button
-                        size="large"
+                        size="lg"
                         disabled={importingTemplateBundle}
                         onClick={() => onFillComposer(buildPayload())}
                     >
@@ -340,7 +340,7 @@ export function ShowcaseTheaterContent({
                     </Button>
                     {canOpenInCanvas ? (
                         <Button
-                            size="large"
+                            size="lg"
                             className="showcase-theater-import-btn"
                             loading={importingTemplateBundle}
                             icon={<FolderDown size={15} aria-hidden="true" />}

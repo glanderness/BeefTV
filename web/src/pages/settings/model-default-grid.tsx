@@ -1,5 +1,5 @@
 import { AudioLines, Bot, Film, Image, MessageSquareText, ScanEye } from "lucide-react";
-import { Button, Select } from "antd";
+import { Select } from "antd";
 
 import { assistantModelOptions, normalizeAssistantModel } from "@/lib/assistant-model";
 import { mediaReviewModelOptions, normalizeMediaReviewModel } from "@/lib/media-review-model";
@@ -13,6 +13,7 @@ import {
     type ModelCapability,
 } from "@/stores/use-config-store";
 import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
+import { Button } from "@/components/ui/base/buttons";
 
 export type DefaultModelKey = "imageModel" | "videoModel" | "textModel" | "audioModel" | "assistantModel" | "mediaReviewModel";
 
@@ -120,7 +121,7 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
                                 )}
                                 onChange={(model) => onChange(row.modelKey, model)}
                             />
-                            {!options.length && localMode && onOpenChannels ? <Button type="link" size="small" onClick={onOpenChannels}>添加模型渠道</Button> : null}
+                            {!options.length && localMode && onOpenChannels ? <Button variant="link" size="sm" onClick={onOpenChannels}>添加模型渠道</Button> : null}
                         </div>
                     </section>
                 );

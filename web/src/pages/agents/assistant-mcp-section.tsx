@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Popconfirm, Radio, Select, Tag } from "antd";
+import { Popconfirm, Radio, Select, Tag } from "antd";
 import { Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -44,6 +44,9 @@ import {
 } from "./assistant-mcp-presets";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Switch } from "@/components/ui/base/switch";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, InputNumber, TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const ASSISTANT_MCP_QUERY_KEY = ["assistant-mcp-servers"] as const;
 
@@ -153,7 +156,7 @@ function serverStatusBadge(server: AssistantMcpServerView, runtimeAvailable: boo
 }
 
 export function AssistantMcpSection() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [mode, setMode] = useState<"preset" | "form" | "json">("preset");
     const switchRef = useWorkspaceSwitchFade(mode);
@@ -374,11 +377,11 @@ export function AssistantMcpSection() {
                 <h2 id="assistant-external-mcp-heading">助手可用的 MCP 服务</h2>
                 <div className="agent-external-mcp-actions">
                     {servers.length > 0 && runtimeAvailable && (
-                        <Button size="small" icon={<RefreshCw size={13} />} loading={reloading} onClick={() => void handleReload()}>
+                        <Button size="sm" icon={<RefreshCw size={13} />} loading={reloading} onClick={() => void handleReload()}>
                             重新连接
                         </Button>
                     )}
-                    <Button size="small" icon={<Plus size={14} />} onClick={openCreate}>
+                    <Button size="sm" icon={<Plus size={14} />} onClick={openCreate}>
                         添加 MCP
                     </Button>
                 </div>
@@ -386,7 +389,7 @@ export function AssistantMcpSection() {
 
             {query.error ? (
                 <div role="alert" className="mt-3 text-sm">
-                    无法读取外部 MCP 列表。<Button type="link" onClick={() => void query.refetch()}>重试</Button>
+                    无法读取外部 MCP 列表。<Button variant="link" onClick={() => void query.refetch()}>重试</Button>
                 </div>
             ) : (
                 <TableSurface>
@@ -441,8 +444,8 @@ export function AssistantMcpSection() {
                                                     onChange={(checked) => void handleToggle(server, checked)}
                                                 />
                                                 <Button
-                                                    size="small"
-                                                    autoInsertSpace={false}
+                                                    size="sm"
+
                                                     onClick={() => openEdit(server)}
                                                 >
                                                     管理
@@ -486,7 +489,7 @@ export function AssistantMcpSection() {
                         <div className="agent-mcp-form">
                             <label className="agent-mcp-field">
                                 <span>粘贴标准 mcpServers JSON</span>
-                                <Input.TextArea
+                                <TextArea
                                     rows={10}
                                     value={jsonText}
                                     onChange={(e) => setJsonText(e.target.value)}
@@ -494,7 +497,7 @@ export function AssistantMcpSection() {
                                 />
                             </label>
                             <div className="agent-mcp-drawer-footer">
-                                <Button type="primary" loading={saving} onClick={() => void handleImportJson()}>
+                                <Button variant="primary" loading={saving} onClick={() => void handleImportJson()}>
                                     导入并保存
                                 </Button>
                             </div>
@@ -550,7 +553,7 @@ export function AssistantMcpSection() {
                                             <span className="agent-mcp-field-hint">
                                                 每行填写一个经你核对的只读工具原名；列表外工具一律弹窗确认。
                                             </span>
-                                            <Input.TextArea
+                                            <TextArea
                                                 rows={4}
                                                 value={draft.readOnlyToolsText}
                                                 placeholder={"例如：\ndrive_v1_fileComment_list\ndocx_v1_document_rawContent"}
@@ -623,7 +626,7 @@ export function AssistantMcpSection() {
                                     </label>
                                     <label className="agent-mcp-field">
                                         <span>命令参数（每行一个参数）</span>
-                                        <Input.TextArea
+                                        <TextArea
                                             rows={3}
                                             value={draft.argsText}
                                             placeholder={"-y\n@modelcontextprotocol/server-fetch"}
@@ -727,7 +730,7 @@ export function AssistantMcpSection() {
                                         </>
                                     )}
                                 </div>
-                                <Button type="primary" loading={saving} onClick={() => void handleSaveForm()}>
+                                <Button variant="primary" loading={saving} onClick={() => void handleSaveForm()}>
                                     保存
                                 </Button>
                             </div>

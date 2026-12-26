@@ -1,5 +1,4 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Input } from "antd";
 import { Check, ChevronDown, Eye, Search } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -7,6 +6,7 @@ import {
     showcaseSourceLabel,
     type CreateShowcaseCase,
 } from "@/pages/create/create-showcase-cases";
+import { Input } from "@/components/ui/base/input";
 
 type Props = {
     templates: readonly CreateShowcaseCase[];
@@ -43,7 +43,7 @@ export function CanvasAssistantTemplatePicker({ templates, activeId, onSelect, o
             <Input
                 autoFocus
                 allowClear
-                size="small"
+                size="sm"
                 prefix={<Search size={15} aria-hidden="true" />}
                 aria-label="搜索模版"
                 placeholder="搜索模版"

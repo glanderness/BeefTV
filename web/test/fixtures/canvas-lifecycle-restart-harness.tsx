@@ -1,7 +1,6 @@
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router";
-import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCanvasGeneration } from "../../src/pages/canvas/use-canvas-generation";
 import { useCanvasGenerationExecutor } from "../../src/pages/canvas/use-canvas-generation-executor";
@@ -21,6 +20,7 @@ import { syncLocalCanvasProjectToBackend } from "../../src/services/local-worksp
 import { refreshLocalCanvasProjectIfChanged } from "../../src/services/local-workspace-repository";
 import type { CanvasNodeData, CanvasConnection, CanvasAssistantSession } from "../../src/types/canvas";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 
 const noop = () => {};
@@ -167,4 +167,4 @@ function MountController() {
         {mounted ? <Harness /> : <div data-testid="unmounted">Left canvas</div>}
     </>;
 }
-createRoot(document.getElementById("root")!).render(<StrictMode><MemoryRouter><QueryClientProvider client={new QueryClient()}><App><MountController /></App></QueryClientProvider></MemoryRouter></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><MemoryRouter><QueryClientProvider client={new QueryClient()}><FeedbackProvider><MountController /></FeedbackProvider></QueryClientProvider></MemoryRouter></StrictMode>);

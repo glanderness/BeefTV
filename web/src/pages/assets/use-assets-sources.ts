@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
@@ -19,6 +18,7 @@ import { workspaceCapabilities } from "@/services/workspace-mode";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export type AssetsSourceTab = "history" | "personal" | "mount" | "external";
 
@@ -113,7 +113,7 @@ export function useConnectedAssetsSources({
     onSelectMount: (mountId: string) => void;
     queryClient: QueryClient;
 }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const pluginCenterEnabled = useUserStore((state) => state.features.pluginCenterEnabled);
     const rawExternalEntries = usePluginSlot("assets.source");
     const pluginSurfaceVisibility = usePluginStore((state) => state.surfaceVisibility);

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider, theme } from "antd";
+import { ConfigProvider, theme } from "antd";
 import { StorageSettingsPane } from "../../src/pages/settings/storage-settings-pane";
 import { ReferenceStoragePane } from "../../src/pages/settings/reference-storage-pane";
 import { ReferenceMediaTransportFields } from "../../src/pages/settings/reference-media-transport-fields";
@@ -9,9 +9,11 @@ import { CanvasUploadModal } from "../../src/components/canvas/canvas-upload-mod
 import { createReferenceLinkResolver } from "@/components/generation-reference-links";
 import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { appModalDefaults } from "@/components/ui/product/app-modal";
+import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 const params = new URLSearchParams(location.search);
 const workspaceTheme = getWorkspaceAntThemeConfig();
 document.documentElement.classList.toggle("dark",params.has("dark"));
+document.documentElement.classList.add("no-motion");
 document.getElementById("root")!.className = "app-user-workspace app-product-workspace";
 document.body.style.background="var(--background)";
 document.body.style.color="var(--foreground)";
@@ -115,7 +117,7 @@ function Harness() {
     const [open, setOpen] = useState(false);
     const [result, setResult] = useState("");
     const failedImport = useRef(false);
-    const { modal } = App.useApp();
+    const { modal } = useFeedback();
     const generate = async () => {
         try {
             const resolve = createReferenceLinkResolver(modal);
@@ -155,8 +157,8 @@ createRoot(document.getElementById("root")!).render(
         drawer={{ className: "app-product-overlays" }}
         theme={{ ...workspaceTheme, algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { ...workspaceTheme.token, motion: false } }}
     >
-        <App>
+        <FeedbackProvider>
             <Harness />
-        </App>
+        </FeedbackProvider>
     </ConfigProvider>,
 );

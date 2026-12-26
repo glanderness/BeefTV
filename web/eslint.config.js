@@ -9,7 +9,12 @@ const switchMessage = "开关用 @/components/ui/base/switch 的 Switch，不要
 const segmentedMessage = "分段切换用 @/components/ui/base/segmented-control 的 SegmentedControl，不要再引入 antd Segmented。";
 const alertMessage = "语义提示横幅用 @/components/ui/product/callout 的 Callout，不要再引入 antd Alert。";
 const tooltipMessage = "气泡提示用 @/components/ui/base/tooltip 的 Tooltip，不要再引入 antd Tooltip。";
-const confirmMessage = "命令式确认必须走 App.useApp().modal.confirm，静态 Modal.confirm 拿不到主题和 App 上下文。";
+const appMessage = "全局轻提示与确认框用 @/components/ui/product/feedback 的 FeedbackProvider / useFeedback / feedback，不要再引入 antd App。";
+const messageToastMessage = "轻提示用 @/components/ui/product/feedback 的 useFeedback().message 或 feedback.message，不要再引入 antd message。";
+const buttonMessage = "按钮用 @/components/ui/base/buttons 的 Button，不要再引入 antd Button。";
+const inputMessage = "输入框用 @/components/ui/base/input 的 Input / PasswordInput / SearchInput / TextArea，不要再引入 antd Input。";
+const inputNumberMessage = "数字输入框用 @/components/ui/base/input 的 InputNumber，不要再引入 antd InputNumber。";
+const confirmMessage = "命令式确认必须走 @/components/ui/product/feedback 的 useFeedback().modal.confirm，静态 Modal.confirm 拿不到主题与反馈上下文。";
 
 const lookbehindMessage = "Safari 15.4–16.3（macOS 12.3–13.2 系统 WKWebView）解析正则后行断言（(?<= / (?<!）会直接报 SyntaxError；请改用捕获前缀或显式边界判断。";
 
@@ -125,6 +130,25 @@ export default [
                         { name: "antd", importNames: ["Tooltip"], message: tooltipMessage },
                         { name: "antd/es/tooltip", message: tooltipMessage },
                         { name: "antd/lib/tooltip", message: tooltipMessage },
+                        { name: "antd", importNames: ["App"], message: appMessage },
+                        { name: "antd/es/app", message: appMessage },
+                        { name: "antd/lib/app", message: appMessage },
+                        { name: "antd/es/app/context", message: appMessage },
+                        { name: "antd/lib/app/context", message: appMessage },
+                        { name: "antd", importNames: ["message"], message: messageToastMessage },
+                        { name: "antd/es/message", message: messageToastMessage },
+                        { name: "antd/lib/message", message: messageToastMessage },
+                        { name: "antd/es/message/interface", message: messageToastMessage },
+                        { name: "antd/lib/message/interface", message: messageToastMessage },
+                        { name: "antd", importNames: ["Button"], message: buttonMessage },
+                        { name: "antd/es/button", message: buttonMessage },
+                        { name: "antd/lib/button", message: buttonMessage },
+                        { name: "antd", importNames: ["Input"], message: inputMessage },
+                        { name: "antd/es/input", message: inputMessage },
+                        { name: "antd/lib/input", message: inputMessage },
+                        { name: "antd", importNames: ["InputNumber"], message: inputNumberMessage },
+                        { name: "antd/es/input-number", message: inputNumberMessage },
+                        { name: "antd/lib/input-number", message: inputNumberMessage },
                     ],
                 },
             ],

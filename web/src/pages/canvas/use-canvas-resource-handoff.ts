@@ -1,6 +1,5 @@
 import { createElement, useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button } from "antd";
 import type { SetURLSearchParams } from "react-router";
 
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
@@ -31,6 +30,8 @@ import { readOwnedCanvasNodes, runOwnedCanvasEnsureQueue, runOwnedCanvasPageComm
 import { applyArchivedCanvasNodeAssets, CANVAS_HANDOFF_PERSIST_FAILED_MESSAGE, commitOwnedCanvasAssetHandoff, rebaseCreatedCanvasNodes } from "./canvas-resource-handoff-commit";
 import { canvasGenerationFailureMetadata, canvasGenerationTaskNodes, canvasTaskFailureMetadata } from "./canvas-generation-failure";
 import { linkedFolderPresentation, planCanvasHandoffEffect, resolveCanvasAssetHandoffPlan } from "./canvas-resource-handoff-plan";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const NODE_STATUS_SUCCESS = "success" as const;
 
@@ -67,7 +68,7 @@ export function useCanvasResourceHandoff({
     startGenerationRequest,
     finishGenerationRequest,
 }: UseCanvasResourceHandoffOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const assetHandoffRef = useRef("");
     const handoffOwnershipRef = useRef<string | null>(null);
     const failedAttemptRef = useRef("");
@@ -276,7 +277,7 @@ export function useCanvasResourceHandoff({
                         message.error({
                             key: `canvas-handoff:${projectId}`,
                             content: createElement("span", null, CANVAS_HANDOFF_PERSIST_FAILED_MESSAGE, " ",
-                                createElement(Button, { type: "link", size: "small", onClick: requestHandoffRetry }, "重试")),
+                                createElement(Button, { variant: "link", size: "sm", onClick: requestHandoffRetry }, "重试")),
                             duration: 0,
                         });
                     },

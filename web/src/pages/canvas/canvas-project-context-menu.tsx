@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useMemo } from "react";
 
 import { CanvasNodeContextMenu } from "@/components/canvas/canvas-context-menu";
@@ -10,6 +9,7 @@ import { isCanvasNodeSizeModified } from "@/lib/canvas/canvas-node-size";
 import { applyAssetsToStoryboardRows, collectSelectedBindableAssetNodes } from "@/lib/canvas/canvas-storyboard-assets";
 import type { EntityCategory } from "@/stores/asset-types";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId, type CanvasWorkspaceMode, type ContextMenuState, type Position, type StoryboardRow } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasAssetCategory = NonNullable<NonNullable<CanvasNodeData["metadata"]>["assetCategory"]>;
 
@@ -85,7 +85,7 @@ type CanvasProjectContextMenuProps = {
 };
 
 export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props }: CanvasProjectContextMenuProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const downloadableNodes = useMemo(
         () => (props.nodes && props.selectedNodeIds ? collectDownloadableMediaNodes(props.nodes, props.selectedNodeIds) : []),
         [props.nodes, props.selectedNodeIds],

@@ -1,4 +1,4 @@
-import { Button, QRCode, Spin } from "antd";
+import { QRCode, Spin } from "antd";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 
@@ -7,6 +7,7 @@ import "./account-checkout-modal.css";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { BeefTVTopUpCheckoutResult, BeefTVTopUpEmbedForm } from "@/services/api/beeftv-connection";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { Button } from "@/components/ui/base/buttons";
 
 export type PaymentMethodKey = "wxpay" | "alipay" | "card";
 export type PaymentMethodIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -326,13 +327,13 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
             onCancel={onDismiss}
             footer={showingWaitingOrder ? (
                 <div className="account-checkout-actions">
-                    <Button type="text" disabled={submitting} onClick={onDismiss}>稍后查看</Button>
-                    <Button type="primary" loading={checkingOrder} disabled={submitting} onClick={() => onReconcile(pendingOrder.tradeNo)}>我已完成支付</Button>
+                    <Button variant="text" disabled={submitting} onClick={onDismiss}>稍后查看</Button>
+                    <Button variant="primary" loading={checkingOrder} disabled={submitting} onClick={() => onReconcile(pendingOrder.tradeNo)}>我已完成支付</Button>
                 </div>
             ) : (
                 <div className="account-checkout-actions">
-                    <Button type="text" disabled={submitting} onClick={onDismiss}>返回修改</Button>
-                    <Button type="primary" loading={submitting} disabled={!rechargeReady || !validAmount} onClick={() => onPay()}>立即支付</Button>
+                    <Button variant="text" disabled={submitting} onClick={onDismiss}>返回修改</Button>
+                    <Button variant="primary" loading={submitting} disabled={!rechargeReady || !validAmount} onClick={() => onPay()}>立即支付</Button>
                 </div>
             )}
         >
@@ -367,23 +368,23 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
                     <div className="account-checkout-reopen">
                         {showingInAppWindow ? (
                             <>
-                                <Button type="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>
+                                <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>
                                     重新打开支付窗口
                                 </Button>
-                                <Button type="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
+                                <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
                                     在系统浏览器中打开
                                 </Button>
                             </>
                         ) : pendingOrder.checkoutMode === "inline_qr" ? (
-                            <Button type="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
+                            <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
                                 {webMode ? "在新窗口打开支付页" : "在系统浏览器中打开"}
                             </Button>
                         ) : webMode && pendingOrder.checkoutUrl ? (
-                            <Button type="text" onClick={() => window.open(pendingOrder.checkoutUrl!, "_blank", "noopener,noreferrer")}>
+                            <Button variant="text" onClick={() => window.open(pendingOrder.checkoutUrl!, "_blank", "noopener,noreferrer")}>
                                 打开支付页
                             </Button>
                         ) : (
-                            <Button type="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>
+                            <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>
                                 重新打开支付页
                             </Button>
                         )}

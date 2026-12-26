@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { App, Button, Dropdown, Input, Popover, Tag, Typography } from "antd";
+import { Dropdown, Popover, Tag, Typography } from "antd";
 import { Callout } from "@/components/ui/product/callout";
 import { ArrowUp, Check, ChevronDown, LoaderCircle, Sparkles, X } from "lucide-react";
 
@@ -9,6 +9,9 @@ import type { PromptOptimizationMode, PromptOptimizationResult, PromptOptimizerP
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
 import type { AiConfig } from "@/stores/use-config-store";
 import { ReferenceSelection, ResultList } from "./canvas-prompt-optimizer-sections";
+import { Button } from "@/components/ui/base/buttons";
+import { TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasPromptOptimizerDrawerProps = {
     open: boolean;
@@ -100,7 +103,7 @@ function getInitialPanelPosition(panelSize: PanelSize): PanelPosition {
 }
 
 export function CanvasPromptOptimizerDrawer({ open, children, prompt, generationMode, targetModel, targetProtocol, config, optimizerModel, references, provider, onClose, onApply }: CanvasPromptOptimizerDrawerProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const abortRef = useRef<AbortController | null>(null);
     const chatRef = useRef<HTMLDivElement | null>(null);
     const contentRef = useRef<HTMLDivElement | null>(null);
@@ -569,11 +572,11 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
                     </div>
                     <div className="canvas-prompt-optimizer-result-heading">
                         <span>我建议这样写</span>
-                        <Button type="primary" size="small" icon={<Check className="size-3.5" />} onClick={applyPrompt} disabled={!selectedPrompt.trim()} aria-label="采用优化后的提示词">
+                        <Button variant="primary" size="sm" icon={<Check className="size-3.5" />} onClick={applyPrompt} disabled={!selectedPrompt.trim()} aria-label="采用优化后的提示词">
                             采用
                         </Button>
                     </div>
-                    <Input.TextArea
+                    <TextArea
                         className="canvas-prompt-optimizer-textarea canvas-prompt-optimizer-result-textarea"
                         value={selectedPrompt}
                         onChange={(event) => setSelectedPrompt(event.target.value)}
@@ -682,7 +685,7 @@ export function CanvasPromptOptimizerDrawer({ open, children, prompt, generation
             <div className="canvas-prompt-optimizer-composer">
                 <div className={`canvas-prompt-optimizer-sender${working ? " is-disabled" : ""}`}>
                     <div className="canvas-prompt-optimizer-sender-content">
-                        <Input.TextArea
+                        <TextArea
                             variant="borderless"
                             className="canvas-prompt-optimizer-sender-input"
                             style={{ padding: 0, outline: "none", boxShadow: "none" }}

@@ -55,7 +55,7 @@ for (const mode of ["light", "dark"]) {
                 const cells = [...row.querySelectorAll("td")];
                 const actions = cells.at(-1)!.getBoundingClientRect();
                 const assets = cells.at(-2)!.getBoundingClientRect();
-                const input = row.querySelector(".ant-input-number")!;
+                const input = row.querySelector('[data-slot="input-number"]')!;
                 const duration = input.closest("td")!.getBoundingClientRect();
                 const field = input.getBoundingClientRect();
                 return { assetsRight: assets.right, actionsLeft: actions.left, fieldWidth: field.width, durationWidth: duration.width };

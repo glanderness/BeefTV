@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Input, Popconfirm, Tag } from "antd";
+import { Popconfirm, Tag } from "antd";
 import { ReferenceMediaTransportFields } from "./reference-media-transport-fields";
 import { ChevronRight, FlaskConical, Search, Settings2, Star } from "lucide-react";
 
@@ -30,6 +30,9 @@ import { CheckboxGroup } from "@/components/ui/base/checkbox";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Switch } from "@/components/ui/base/switch";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type ModelProfile = NonNullable<ModelChannel["modelProfiles"]>[number];
 
@@ -46,7 +49,7 @@ export function ChannelModelSettings({
     compact?: boolean;
     focusModel?: { model: string; token: number } | null;
 }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [search, setSearch] = useState("");
     const [capabilityFilter, setCapabilityFilter] = useState<"all" | "text" | "image" | "video" | "audio" | "3d" | "tool">("all");
     const [testingModel, setTestingModel] = useState("");
@@ -312,12 +315,12 @@ export function ChannelModelSettings({
                     {!draft && visibleRows.length > 0 ? (
                         <div className="flex items-center gap-2">
                             {visibleHiddenCount > 0 ? (
-                                <Button type="link" size="small" className="h-auto p-0 text-xs" onClick={() => setModelsEnabled(visibleRows.map((row) => row.model), true)}>
+                                <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setModelsEnabled(visibleRows.map((row) => row.model), true)}>
                                     全部启用
                                 </Button>
                             ) : null}
                             {visibleEnabledCount > 0 ? (
-                                <Button type="link" size="small" className="h-auto p-0 text-xs" onClick={() => setModelsEnabled(visibleRows.map((row) => row.model), false)}>
+                                <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setModelsEnabled(visibleRows.map((row) => row.model), false)}>
                                     全部停用
                                 </Button>
                             ) : null}
@@ -361,8 +364,8 @@ export function ChannelModelSettings({
                                 {!draft ? (
                                     <>
                                         <Button
-                                            type="text"
-                                            size="small"
+                                            variant="text"
+                                            size="sm"
                                             disabled={hidden}
                                             title={hidden ? "启用后可置顶常用" : pinned ? "取消置顶常用" : "置顶到常用模型"}
                                             aria-label={pinned ? `取消置顶 ${model}` : `置顶 ${model}`}
@@ -379,7 +382,7 @@ export function ChannelModelSettings({
                                         />
                                     </>
                                 ) : null}
-                                <Button type={compact ? "default" : "text"} size="small" aria-label={compact ? `配置模型 ${model}` : undefined} icon={<ChevronRight className="size-4" />} iconPlacement="end" onClick={() => { setEditorTab("protocol"); setInterfaceOpen(false); setActiveModel(model); }}>
+                                <Button variant={compact ? "default" : "text"} size="sm" aria-label={compact ? `配置模型 ${model}` : undefined} icon={<ChevronRight className="size-4" />} iconPosition="end" onClick={() => { setEditorTab("protocol"); setInterfaceOpen(false); setActiveModel(model); }}>
                                     {compact ? "配置" : "配置使用"}
                                 </Button>
                             </div>
@@ -449,7 +452,7 @@ export function ChannelModelSettings({
                                             </div>
                                             {activeRequestUrl ? <div className="mt-1 text-[var(--fs-tiny)] text-foreground/45 [overflow-wrap:anywhere]">请求地址：<span className="font-mono"><UrlText url={activeRequestUrl} /></span></div> : null}
                                         </div>
-                                        <Button size="small" onClick={() => setInterfaceOpen(true)}>更改</Button>
+                                        <Button size="sm" onClick={() => setInterfaceOpen(true)}>更改</Button>
                                     </div>
                                 ) : (
                                     <>
@@ -631,7 +634,7 @@ export function ChannelModelSettings({
                                         ) : isAlreadyDefault ? (
                                             <Tag className="mr-0" bordered={false}>已设为{defaultTargetLabel}</Tag>
                                         ) : (
-                                            <Button size="small" type="primary" onClick={applyTestedAsDefault}>
+                                            <Button size="sm" variant="primary" onClick={applyTestedAsDefault}>
                                                 设为{defaultTargetLabel}
                                             </Button>
                                         )

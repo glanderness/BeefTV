@@ -57,12 +57,12 @@
 }
 .canvas-timeline-toolbar > * { flex-shrink: 0; }
 .canvas-timeline-toolbar > button { min-height: 30px; }
-.canvas-timeline-dialog :is(.canvas-timeline-toolbar, .timeline-inspector) .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+.canvas-timeline-dialog :is(.canvas-timeline-toolbar, .timeline-inspector) [data-slot="button"]:not([data-slot="button"][data-variant="primary"]):not([data-slot="button"][data-danger="true"]) {
     background: transparent;
     border-color: transparent;
     border-radius: 8px;
 }
-.canvas-timeline-dialog :is(.canvas-timeline-toolbar, .timeline-inspector) .ant-btn:enabled:is(:hover,[aria-pressed=true]):not(.ant-btn-dangerous) {
+.canvas-timeline-dialog :is(.canvas-timeline-toolbar, .timeline-inspector) [data-slot="button"]:enabled:is(:hover,[aria-pressed=true]):not([data-slot="button"][data-danger="true"]) {
     background: var(--tl-hover);
     color: var(--editor-text);
 }
@@ -90,7 +90,7 @@
     align-items: center;
 }
 .timeline-track-tools > i { width: 1px; height: 16px; margin-inline: 6px; background: var(--tl-line); }
-.timeline-track-tools button:not(.ant-btn), .timeline-output-trigger {
+.timeline-track-tools button:not([data-slot="button"]), .timeline-output-trigger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -104,19 +104,19 @@
     transition: color .15s, background-color .15s;
 }
 .timeline-output-trigger { padding-inline: 9px; }
-.timeline-track-tools button:not(.ant-btn):is(:hover,[aria-pressed=true]),
+.timeline-track-tools button:not([data-slot="button"]):is(:hover,[aria-pressed=true]),
 .timeline-output-trigger:enabled:is(:hover,[aria-expanded=true]) {
     color: var(--editor-text);
     background: var(--tl-hover);
 }
 .timeline-track-tools button.timeline-edit-tool { border: 0; }
-.timeline-track-tools button[aria-pressed=true]:not(.ant-btn) { background: color-mix(in srgb, var(--editor-text) 12%, transparent); }
+.timeline-track-tools button[aria-pressed=true]:not([data-slot="button"]) { background: color-mix(in srgb, var(--editor-text) 12%, transparent); }
 .timeline-track-tools button[aria-pressed=true] svg { stroke-width: 2.5; }
 .timeline-track-tools button:focus-visible, .timeline-output-trigger:focus-visible {
     outline: 2px solid var(--editor-text);
     outline-offset: -2px;
 }
-.canvas-timeline-toolbar .ant-btn.timeline-edit-tool {
+.canvas-timeline-toolbar [data-slot="button"].timeline-edit-tool {
     --tl-edit-width: calc(38px + 4em + var(--tl-count-width, 0ch));
 }
 .canvas-timeline-toolbar button.timeline-edit-tool {
@@ -127,7 +127,7 @@
     gap: 0;
     border-radius: 8px;
 }
-.timeline-edit-tool :is(.ant-btn-icon, svg) { flex: none; }
+.timeline-edit-tool svg { flex: none; }
 .timeline-tool-label {
     min-width: 0;
     overflow: hidden;
@@ -350,7 +350,7 @@
 }
 .timeline-play:focus-visible span { outline: 2px solid white; }
 .canvas-timeline-dialog .media-editor-footer { border: 0; padding: 10px var(--tl-inset) 16px; gap: 6px 12px; }
-.canvas-timeline-dialog .media-editor-footer .ant-btn { border-radius: 9px; height: 32px; }
+.canvas-timeline-dialog .media-editor-footer [data-slot="button"] { border-radius: 9px; height: 32px; }
 .canvas-timeline-dialog .timeline-inspector {
     flex: none;
     max-height: 28dvh;
@@ -362,15 +362,15 @@
 }
 .timeline-actions { flex-wrap: wrap; justify-content: flex-end; }
 .timeline-export-split { display: inline-flex; align-items: stretch; }
-.canvas-timeline-dialog .timeline-actions .timeline-export-split .ant-btn { border-radius: 0; }
+.canvas-timeline-dialog .timeline-actions .timeline-export-split [data-slot="button"] { border-radius: 0; }
 .canvas-timeline-dialog .timeline-actions .timeline-export-split .timeline-export-main { border-start-end-radius: 0; border-end-end-radius: 0; border-start-start-radius: 9px; border-end-start-radius: 9px; padding-inline: 10px; }
 .canvas-timeline-dialog .timeline-actions .timeline-export-split .timeline-export-caret { width: 28px; min-width: 28px; padding: 0; border-start-start-radius: 0; border-end-start-radius: 0; border-start-end-radius: 9px; border-end-end-radius: 9px; border-left: 1px solid rgb(255 255 255 / 24%); }
-.canvas-timeline-dialog .timeline-actions .timeline-export-split .ant-btn:focus-visible { position: relative; z-index: 1; }
-.canvas-timeline-dialog .timeline-actions .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+.canvas-timeline-dialog .timeline-actions .timeline-export-split [data-slot="button"]:focus-visible { position: relative; z-index: 1; }
+.canvas-timeline-dialog .timeline-actions [data-slot="button"]:not([data-slot="button"][data-variant="primary"]):not([data-slot="button"][data-danger="true"]) {
     border-color: transparent;
     background-color: var(--tl-soft);
 }
-.canvas-timeline-dialog .timeline-actions .ant-btn:enabled:hover:not(.ant-btn-primary) { background-color: var(--tl-hover); }
+.canvas-timeline-dialog .timeline-actions [data-slot="button"]:enabled:hover:not([data-slot="button"][data-variant="primary"]) { background-color: var(--tl-hover); }
 .timeline-editor-tracks [data-timeline-ruler], .timeline-track-labels > div:first-child {
     position: sticky;
     top: 0;
@@ -378,7 +378,7 @@
 }
 .timeline-track-labels > div:first-child { background: inherit; }
 
-.canvas-timeline-dialog .canvas-timeline-toolbar .ant-btn-dangerous:is(:not(:hover), :disabled) { color: var(--editor-muted); }
+.canvas-timeline-dialog .canvas-timeline-toolbar [data-slot="button"][data-danger="true"]:is(:not(:hover), :disabled) { color: var(--editor-muted); }
 .canvas-timeline-preview-monitor [data-timeline-output-frame] { border-radius: 10px; overflow: hidden; }
 .timeline-transport input::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; }
 .timeline-transport input::-webkit-slider-thumb { margin-top: -6px; }
@@ -418,12 +418,12 @@
     .timeline-track-tools { margin-left: 0; flex-basis: 100%; }
     .timeline-inspector .ml-auto { flex-wrap: wrap; }
     .canvas-timeline-dialog .media-editor-footer { max-height: 25dvh; overflow-y: auto; }
-    .canvas-timeline-dialog .timeline-actions .ant-btn { font-size: 12px; padding-inline: 6px; height: 28px; }
+    .canvas-timeline-dialog .timeline-actions [data-slot="button"] { font-size: 12px; padding-inline: 6px; height: 28px; }
 }
 /* 窄窗下把名称放在图标上方，保持轨道和两行工具的位置。 */
 @media (max-width: 530px) {
     .canvas-timeline-dialog .canvas-timeline-toolbar { overflow: visible; }
-    .canvas-timeline-toolbar .ant-btn.timeline-edit-tool, .timeline-track-tools { --tl-edit-width: 30px; }
+    .canvas-timeline-toolbar [data-slot="button"].timeline-edit-tool, .timeline-track-tools { --tl-edit-width: 30px; }
     .timeline-track-tools > span:first-child .timeline-tool-label { left: 0; right: auto; }
     .timeline-tool-label {
         position: absolute;
@@ -441,7 +441,7 @@
     .timeline-tool-label::after { content: ""; display: inline-block; width: 6px; }
 }
 @media (max-width: 370px) {
-    .canvas-timeline-dialog .canvas-timeline-preview .canvas-timeline-toolbar :is(.timeline-edit-tool, .ant-btn-icon-only) {
+    .canvas-timeline-dialog .canvas-timeline-preview .canvas-timeline-toolbar :is(.timeline-edit-tool, [data-slot="button"][data-icon-only="true"]) {
         min-width: 26px;
         width: 26px;
         padding-inline: 0;
@@ -454,10 +454,10 @@
     .timeline-header-actions span { display: none; }
     .timeline-inspector > div:first-child { gap: 4px; }
     .timeline-inspector .ml-auto { margin-left: 0; }
-    .timeline-inspector .ant-btn { padding-inline: 5px; }
-    .timeline-inspector .ant-btn .ant-btn-icon { display: none; }
+    .timeline-inspector [data-slot="button"] { padding-inline: 5px; }
+    .timeline-inspector [data-slot="button"] > svg { display: none; }
     .timeline-inspector .ant-select.w-28 { width: 96px; }
-    .canvas-timeline-dialog .timeline-actions .ant-btn:not(.ant-btn-icon-only) .ant-btn-icon { display: none; }
+    .canvas-timeline-dialog .timeline-actions [data-slot="button"]:not([data-icon-only="true"]) > svg { display: none; }
     .canvas-timeline-dialog .timeline-actions { justify-content: flex-end; }
     .canvas-timeline-dialog .canvas-timeline-toolbar { gap: 2px; }
     .canvas-timeline-preview .timeline-track-tools { justify-content: space-between; width: 100%; }

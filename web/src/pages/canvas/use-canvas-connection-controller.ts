@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 import { latchCanvasConnectionApproach, type CanvasConnectionApproach } from "@/lib/canvas/canvas-connection-tilt";
 
@@ -19,6 +18,7 @@ import { canNodeAcceptInputConnection, canNodeOutputConnection } from "@/lib/can
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type ConnectionHandle, type Position, type ViewportTransform } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasConnectionControllerOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -222,7 +222,7 @@ export function useCanvasConnectionController({
     onConnectedNodeCreated,
     onReplaceReference,
 }: UseCanvasConnectionControllerOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [connectingParams, setConnectingParams] = useState<ConnectionHandle | null>(null);
     const [connectionTargetNodeId, setConnectionTargetNodeId] = useState<string | null>(null);
     const [connectionApproach, setConnectionApproach] = useState<CanvasConnectionApproach>(null);

@@ -12,7 +12,8 @@ const screenshotDir = process.env.DIAG_UI_VERIFY_DIR || "";
 const HARNESS_ENTRY = `
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import zhCN from "antd/locale/zh_CN";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
@@ -104,9 +105,9 @@ function Root() {
         return (
             <ConfigProvider locale={zhCN} theme={baseTheme}>
                 <ConfigProvider theme={workspaceTheme}>
-                    <App>
+                    <FeedbackProvider>
                         <RouterProvider router={router} />
-                    </App>
+                    </FeedbackProvider>
                 </ConfigProvider>
             </ConfigProvider>
         );
@@ -129,9 +130,9 @@ function Root() {
     return (
         <ConfigProvider locale={zhCN} theme={baseTheme}>
             <ConfigProvider theme={workspaceTheme}>
-                <App>
+                <FeedbackProvider>
                     <PanelHost />
-                </App>
+                </FeedbackProvider>
             </ConfigProvider>
         </ConfigProvider>
     );

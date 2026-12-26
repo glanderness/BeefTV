@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { App } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import { PanelLeftOpen, Plus } from "lucide-react";
 
@@ -31,12 +30,13 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 import { resolveActiveCanvasId, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const WorkspaceCommandPalette = lazy(() => import("@/components/layout/workspace-command-palette").then((module) => ({ default: module.WorkspaceCommandPalette })));
 const mobileSidebarQuery = "(width < 1024px)";
 
 export function AppWorkspaceShell({ children }: { children: ReactNode }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { pathname, search } = useLocation();
     const navigate = useNavigate();
     const [mobileViewport, setMobileViewport] = useState(() => window.matchMedia(mobileSidebarQuery).matches);

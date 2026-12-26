@@ -1,0 +1,346 @@
+/* Celadon Button 原语样式（零 !important，全部走语义 token，@layer components 确保 Tailwind 工具类与页面 CSS 可无痛覆盖）。 */
+@layer components {
+    :root {
+        --celadon-control-h-xs: 24px;
+        --celadon-control-h-sm: 30px;
+        --celadon-control-h-md: 36px;
+        --celadon-control-h-lg: 42px;
+        --celadon-control-r-sm: var(--r-sm, 5px);
+        --celadon-control-r-md: var(--r-md, 6px);
+        --celadon-control-r-lg: var(--r-lg, 8px);
+        --celadon-btn-weight: 500;
+        --celadon-btn-default-bg: transparent;
+        --celadon-btn-default-border: var(--ui-edge, var(--border));
+        --celadon-btn-default-hover-bg: var(--ui-hover, var(--surface-hover));
+        --celadon-btn-default-active-bg: var(--ui-pressed, var(--surface-active));
+        --celadon-btn-primary-bg: var(--btn-solid-bg, var(--ui-ink));
+        --celadon-btn-primary-hover: var(--btn-solid-hover-bg, var(--ui-action-hover));
+        --celadon-btn-primary-active: var(--btn-solid-active-bg, var(--ui-action-pressed));
+        --celadon-btn-primary-fg: var(--btn-solid-fg, var(--ui-inverse));
+    }
+
+    .app-product-workspace,
+    .app-product-overlays {
+        --celadon-control-h-sm: 30px;
+        --celadon-control-h-md: 38px;
+        --celadon-control-h-lg: 44px;
+        --celadon-control-r-sm: 8px;
+        --celadon-control-r-md: 12px;
+        --celadon-control-r-lg: 14px;
+        --celadon-btn-weight: 550;
+        --celadon-btn-default-bg: var(--user-surface-muted, var(--ui-control));
+        --celadon-btn-default-border: transparent;
+        --celadon-btn-default-hover-bg: var(--user-surface-hover, var(--ui-hover));
+        --celadon-btn-default-active-bg: var(--user-control-pressed, var(--ui-pressed));
+        --celadon-btn-primary-bg: var(--btn-solid-bg, var(--user-action-bg, var(--ui-ink)));
+        --celadon-btn-primary-hover: var(--btn-solid-hover-bg, var(--user-action-bg-hover, var(--ui-action-hover)));
+        --celadon-btn-primary-active: var(--btn-solid-active-bg, var(--user-action-bg-active, var(--ui-action-pressed)));
+        --celadon-btn-primary-fg: var(--btn-solid-fg, var(--user-action-foreground, var(--ui-inverse)));
+    }
+
+    @keyframes celadon-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    [data-slot="button"] {
+        box-sizing: border-box;
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: var(--celadon-control-h-md);
+        padding-block: 0;
+        padding-inline: 14px;
+        border: 1px solid var(--celadon-btn-default-border);
+        border-radius: var(--celadon-control-r-md);
+        background: var(--celadon-btn-default-bg);
+        color: var(--ui-ink, var(--foreground));
+        font-family: inherit;
+        font-size: var(--fs-caption, 13px);
+        font-weight: var(--celadon-btn-weight);
+        line-height: 1;
+        text-decoration: none;
+        white-space: nowrap;
+        user-select: none;
+        vertical-align: middle;
+        outline: none;
+        cursor: pointer;
+        transition:
+            background-color var(--motion-dur-instant-calc, 80ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+            border-color var(--motion-dur-instant-calc, 80ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+            color var(--motion-dur-instant-calc, 80ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+            transform var(--motion-dur-instant-calc, 80ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+            opacity var(--motion-dur-instant-calc, 80ms) var(--motion-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    }
+
+    [data-slot="button"] svg {
+        pointer-events: none;
+        flex-shrink: 0;
+    }
+
+    [data-slot="button"] [data-slot="button-spinner"] {
+        width: 14px;
+        height: 14px;
+        animation: celadon-spin 0.8s linear infinite;
+    }
+
+    [data-slot="button"]:focus-visible {
+        outline: 2px solid var(--ui-focus, var(--ring));
+        outline-offset: 1px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        :root:not(.no-motion) [data-slot="button"]:not(:disabled):not([aria-disabled="true"]):active {
+            transform: scale(0.98);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-slot="button"] {
+            transition: none;
+        }
+        [data-slot="button"] [data-slot="button-spinner"] {
+            animation: none;
+        }
+    }
+
+    .no-motion [data-slot="button"] {
+        transition: none;
+    }
+
+    .no-motion [data-slot="button"] [data-slot="button-spinner"] {
+        animation: none;
+    }
+
+    /* Sizes */
+    [data-slot="button"][data-size="xs"] {
+        height: var(--celadon-control-h-xs);
+        padding-inline: 8px;
+        gap: 4px;
+        border-radius: var(--celadon-control-r-sm);
+        font-size: var(--fs-label, 12px);
+    }
+
+    [data-slot="button"][data-size="sm"] {
+        height: var(--celadon-control-h-sm);
+        padding-inline: 10px;
+        gap: 6px;
+        border-radius: var(--celadon-control-r-sm);
+        font-size: var(--fs-label, 12px);
+    }
+
+    [data-slot="button"][data-size="md"] {
+        height: var(--celadon-control-h-md);
+        padding-inline: 14px;
+        gap: 6px;
+        border-radius: var(--celadon-control-r-md);
+        font-size: var(--fs-caption, 13px);
+    }
+
+    [data-slot="button"][data-size="lg"] {
+        height: var(--celadon-control-h-lg);
+        padding-inline: 16px;
+        gap: 8px;
+        border-radius: var(--celadon-control-r-lg);
+        font-size: var(--fs-body, 14px);
+    }
+
+    /* Shapes & modifiers */
+    [data-slot="button"][data-shape="round"] {
+        border-radius: 9999px;
+    }
+
+    [data-slot="button"][data-shape="circle"] {
+        width: var(--celadon-control-h-md);
+        padding-inline: 0;
+        border-radius: 9999px;
+    }
+
+    [data-slot="button"][data-shape="circle"][data-size="xs"] {
+        width: var(--celadon-control-h-xs);
+    }
+
+    [data-slot="button"][data-shape="circle"][data-size="sm"] {
+        width: var(--celadon-control-h-sm);
+    }
+
+    [data-slot="button"][data-shape="circle"][data-size="lg"] {
+        width: var(--celadon-control-h-lg);
+    }
+
+    [data-slot="button"][data-icon-only="true"] {
+        width: var(--celadon-control-h-md);
+        padding-inline: 0;
+    }
+
+    [data-slot="button"][data-icon-only="true"][data-size="xs"] {
+        width: var(--celadon-control-h-xs);
+    }
+
+    [data-slot="button"][data-icon-only="true"][data-size="sm"] {
+        width: var(--celadon-control-h-sm);
+    }
+
+    [data-slot="button"][data-icon-only="true"][data-size="lg"] {
+        width: var(--celadon-control-h-lg);
+    }
+
+    [data-slot="button"][data-block="true"] {
+        width: 100%;
+    }
+
+    /* Variants */
+    [data-slot="button"][data-variant="default"]:not(:disabled):not([aria-disabled="true"]):hover {
+        border-color: var(--ui-edge, var(--border));
+        background: var(--celadon-btn-default-hover-bg);
+    }
+
+    [data-slot="button"][data-variant="default"]:not(:disabled):not([aria-disabled="true"]):active {
+        background: var(--celadon-btn-default-active-bg);
+    }
+
+    [data-slot="button"][data-variant="primary"] {
+        border-color: transparent;
+        background: var(--celadon-btn-primary-bg);
+        color: var(--celadon-btn-primary-fg);
+    }
+
+    [data-slot="button"][data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):hover {
+        background: var(--celadon-btn-primary-hover);
+        color: var(--celadon-btn-primary-fg);
+    }
+
+    [data-slot="button"][data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):active {
+        background: var(--celadon-btn-primary-active);
+        color: var(--celadon-btn-primary-fg);
+    }
+
+    [data-slot="button"][data-variant="secondary"] {
+        border-color: transparent;
+        background: var(--ui-control, var(--bg-secondary));
+        color: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="button"][data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):hover {
+        background: var(--ui-hover, var(--surface-hover));
+    }
+
+    [data-slot="button"][data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):active {
+        background: var(--ui-pressed, var(--surface-active));
+    }
+
+    [data-slot="button"][data-variant="dashed"] {
+        border-style: dashed;
+        border-color: var(--ui-edge, var(--border));
+        background: transparent;
+        color: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="button"][data-variant="dashed"]:not(:disabled):not([aria-disabled="true"]):hover {
+        border-color: var(--ui-focus, var(--foreground));
+        background: var(--ui-hover, var(--surface-hover));
+    }
+
+    [data-slot="button"][data-variant="dashed"]:not(:disabled):not([aria-disabled="true"]):active {
+        background: var(--ui-pressed, var(--surface-active));
+    }
+
+    [data-slot="button"][data-variant="ghost"],
+    [data-slot="button"][data-variant="text"] {
+        border-color: transparent;
+        background: transparent;
+        color: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="button"][data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):hover,
+    [data-slot="button"][data-variant="text"]:not(:disabled):not([aria-disabled="true"]):hover {
+        background: var(--ui-hover, var(--surface-hover));
+    }
+
+    [data-slot="button"][data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):active,
+    [data-slot="button"][data-variant="text"]:not(:disabled):not([aria-disabled="true"]):active {
+        background: var(--ui-pressed, var(--surface-active));
+    }
+
+    [data-slot="button"][data-variant="link"] {
+        height: auto;
+        padding-inline: 0;
+        border-color: transparent;
+        background: transparent;
+        color: var(--ui-ink, var(--foreground));
+        text-underline-offset: 4px;
+    }
+
+    [data-slot="button"][data-variant="link"]:not(:disabled):not([aria-disabled="true"]):hover {
+        text-decoration: underline;
+    }
+
+    [data-slot="button"][data-variant="link"]:not(:disabled):not([aria-disabled="true"]):active {
+        opacity: 0.75;
+    }
+
+    /* Danger variants */
+    [data-slot="button"][data-danger="true"][data-variant="primary"] {
+        border-color: transparent;
+        background: var(--destructive, var(--status-error));
+        color: var(--ui-inverse);
+    }
+
+    [data-slot="button"][data-danger="true"][data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):hover {
+        opacity: 0.9;
+    }
+
+    [data-slot="button"][data-danger="true"][data-variant="primary"]:not(:disabled):not([aria-disabled="true"]):active {
+        opacity: 0.8;
+    }
+
+    [data-slot="button"][data-danger="true"]:not([data-variant="primary"]) {
+        color: var(--status-error);
+    }
+
+    [data-slot="button"][data-danger="true"][data-variant="default"],
+    [data-slot="button"][data-danger="true"][data-variant="dashed"] {
+        border-color: color-mix(in srgb, var(--status-error) 45%, transparent);
+    }
+
+    [data-slot="button"][data-danger="true"][data-variant="secondary"] {
+        background: color-mix(in srgb, var(--status-error) 12%, transparent);
+    }
+
+    [data-slot="button"][data-danger="true"]:not([data-variant="primary"]):not([data-variant="link"]):not(:disabled):not([aria-disabled="true"]):hover {
+        border-color: var(--status-error);
+        background: color-mix(in srgb, var(--status-error) 10%, transparent);
+    }
+
+    [data-slot="button"][data-danger="true"][data-variant="secondary"]:not(:disabled):not([aria-disabled="true"]):hover {
+        background: color-mix(in srgb, var(--status-error) 18%, transparent);
+    }
+
+    [data-slot="button"][data-danger="true"][data-variant="ghost"]:not(:disabled):not([aria-disabled="true"]):hover,
+    [data-slot="button"][data-danger="true"][data-variant="text"]:not(:disabled):not([aria-disabled="true"]):hover {
+        border-color: transparent;
+    }
+
+    /* Disabled — primary keeps opaque palette contrast (--ui-selected / --ui-muted, opacity: 1) */
+    [data-slot="button"]:is(:disabled, [aria-disabled="true"]) {
+        opacity: 0.45;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    [data-slot="button"][data-variant="primary"]:not([data-danger="true"]):is(:disabled, [aria-disabled="true"]) {
+        border-color: transparent;
+        background: var(--ui-selected);
+        color: var(--ui-muted);
+        opacity: 1;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    [data-slot="button"][data-loading="true"]:is(:disabled, [aria-disabled="true"]) {
+        cursor: wait;
+    }
+}

@@ -1,6 +1,5 @@
 import { AlertTriangle } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { Button, Input } from "antd";
 import { PluginArt } from "../extensions/plugin-cards";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PluginInstallConfirmRequest } from "@/lib/plugins/plugin-types";
@@ -9,6 +8,8 @@ import "./plugin-install-confirm.css";
 import { Callout } from "@/components/ui/product/callout";
 import { Checkbox } from "@/components/ui/base/checkbox";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 /** 本地文件夹的绝对路径；其余来源是 npm 包名、地址或仓库。 */
 export function isLocalFolderSource(source: string | undefined): boolean {
@@ -87,7 +88,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
             centered
             footer={<>
                 {draftRequest && !initialRequest && (
-                    <Button className="plugin-install-back" type="text" disabled={loading} onClick={() => {
+                    <Button className="plugin-install-back" variant="text" disabled={loading} onClick={() => {
                         setDraftRequest(null);
                         setError("");
                         setRiskAccepted(false);
@@ -95,13 +96,13 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                         返回修改
                     </Button>
                 )}
-                <Button type="text" autoInsertSpace={false} onClick={onCancel} disabled={loading}>取消</Button>
+                <Button variant="text" onClick={onCancel} disabled={loading}>取消</Button>
                 {draftRequest ? (
-                    <Button data-testid="plugin-install-submit" type="primary" loading={loading} disabled={!canConfirm} onClick={() => void confirm()}>
+                    <Button data-testid="plugin-install-submit" variant="primary" loading={loading} disabled={!canConfirm} onClick={() => void confirm()}>
                         {loading ? action + "中…" : "确认" + action}
                     </Button>
                 ) : (
-                    <Button type="primary" disabled={!sourceInput.trim()} onClick={next}>下一步</Button>
+                    <Button variant="primary" disabled={!sourceInput.trim()} onClick={next}>下一步</Button>
                 )}
             </>}
             destroyOnHidden

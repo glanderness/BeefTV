@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, Button, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { getAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { ChannelRequestAddressBlocks, ChannelRequestAddressLines } from "@/pages/settings/channel-request-addresses";
 import { ChannelModelSettings } from "@/pages/settings/channel-model-settings";
 import { createModelChannel } from "@/stores/use-config-store";
 import "@/pages/settings/model-service-editor.css";
+import { Button } from "@/components/ui/base/buttons";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const channel = createModelChannel({
     id: "gateway",
@@ -24,7 +26,7 @@ function Harness() {
     const dark = new URLSearchParams(location.search).get("theme") === "dark";
     const [editable, setEditable] = useState(channel);
     applySkinTheme(DEFAULT_CLASSIC_SKIN, dark ? "dark" : "light");
-    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><App>
+    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider>
         <main style={{ padding: 20, maxWidth: 720 }}>
             <section data-testid="card" className="rounded-md border border-border p-4">
                 <h3 className="text-sm">{channel.name}</h3>
@@ -42,6 +44,6 @@ function Harness() {
                 <ChannelModelSettings channel={editable} onChange={() => {}} />
             </section>
         </main>
-    </App></ConfigProvider>;
+    </FeedbackProvider></ConfigProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Harness />);

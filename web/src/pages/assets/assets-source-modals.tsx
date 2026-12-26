@@ -1,7 +1,7 @@
-import { Input } from "antd";
 
 import { AppModal, AppNameModal, submitDialogOnEnter } from "@/components/ui/product/app-modal";
 import type { AssetsSourceModalState } from "./use-assets-sources";
+import { Input } from "@/components/ui/base/input";
 
 export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | null }) {
     if (!state) return null;

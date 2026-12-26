@@ -1,4 +1,4 @@
-import { App, Button, Dropdown, Select } from "antd";
+import { Dropdown, Select } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -36,6 +36,8 @@ import type {
     StoryboardVideoInputMode,
 } from "@/types/canvas";
 import type { TaskStatus } from "@/services/api/task-center";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export { CanvasScriptEditor } from "./canvas-script-editor";
 
@@ -155,7 +157,7 @@ export function CanvasScriptNodeContent({
               : "";
     const [batchDetailsOpen, setBatchDetailsOpen] = useState(false);
     const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const scriptFileInputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
         if (typeof node.metadata?.composerContent === "string") setPrompt(node.metadata.composerContent);

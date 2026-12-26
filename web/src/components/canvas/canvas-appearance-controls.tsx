@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, ColorPicker, Input, Slider } from "antd";
+import { ColorPicker, Slider } from "antd";
 import { CircleDot, Grid2x2, Link2, Moon, Move, Sun, Paintbrush, RotateCcw, Save, Square, Wand2, ZoomIn } from "lucide-react";
 
 import {
@@ -13,6 +13,8 @@ import {
 import type { CanvasBackgroundMode, CanvasColorTheme, CanvasTheme } from "@/lib/canvas-theme";
 import type { CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 const DARK_PRESETS = ["#000000", "#30272B", "#302D26", "#25302E"];
 
@@ -96,10 +98,10 @@ export function CanvasAppearanceControls({
                     <SliderField label="明亮度" value={draft.custom.backgroundBrightness} min={-30} max={30} suffix="%" onChange={(backgroundBrightness) => updateCustom({ backgroundBrightness })} />
                     <ColorField label="网格颜色" value={draft.custom.gridColor} theme={theme} onChange={(gridColor) => updateCustom({ gridColor })} />
                     <SliderField label="网格强度" value={draft.custom.gridOpacity} min={0} max={100} suffix="%" onChange={(gridOpacity) => updateCustom({ gridOpacity })} />
-                    <Button block size="small" type="text" icon={<RotateCcw className="size-3.5" />} onClick={resetCustom}>从继承主题重新开始</Button>
+                    <Button block size="sm" variant="text" icon={<RotateCcw className="size-3.5" />} onClick={resetCustom}>从继承主题重新开始</Button>
                 </div>
             ) : null}
-            <Button block size="small" type="text" className="mt-2" icon={<Save className="size-3.5" />} onClick={saveAsDefault}>保存为默认</Button>
+            <Button block size="sm" variant="text" className="mt-2" icon={<Save className="size-3.5" />} onClick={saveAsDefault}>保存为默认</Button>
 
             <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">空间网格</div>
             <SegmentedControl
@@ -160,7 +162,7 @@ function ColorField({ label, value, theme, onChange }: { label: string; value: s
         <label className="grid grid-cols-[72px_28px_minmax(0,1fr)] items-center gap-1.5 text-[var(--fs-tiny)] font-medium">
             <span>{label}</span>
             <ColorPicker disabledAlpha size="small" value={value} onChange={(color) => onChange(color.toHexString().toUpperCase())} />
-            <Input size="small" value={textValue} aria-label={`${label}色码`} style={{ color: theme.node.text }} onFocus={() => setEditing(true)} onChange={(event) => {
+            <Input size="sm" value={textValue} aria-label={`${label}色码`} style={{ color: theme.node.text }} onFocus={() => setEditing(true)} onChange={(event) => {
                 const next = event.target.value;
                 setTextValue(next);
                 const normalized = normalizeHexColor(next);

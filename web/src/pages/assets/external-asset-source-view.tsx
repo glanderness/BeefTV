@@ -1,7 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { App, Button, Drawer } from "antd";
+import { Drawer } from "antd";
 import { Check, Film, FolderPlus, LibraryBig, LoaderCircle, Music2, RefreshCw, SlidersHorizontal } from "lucide-react";
 
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { AssetsSourceSwitcher } from "./assets-source-switcher";
 import "@/styles/assets-reference-baseline.css";
 import "@/styles/local-mounts.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type ExternalAssetSourceViewProps = {
     sourceId: string;
@@ -47,7 +49,7 @@ export function ExternalAssetSourceView({
     onSelectMount,
     onSelectExternalSource,
 }: ExternalAssetSourceViewProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const external = useExternalAssetSources(true);
 
@@ -341,7 +343,7 @@ export function ExternalAssetSourceView({
 
                         <div className="local-mount-preview-actions">
                             <Button
-                                type="primary"
+                                variant="primary"
                                 icon={importedIds.has(previewItem.id) ? <Check className="size-4" /> : <FolderPlus className="size-4" />}
                                 loading={importingIds.has(previewItem.id)}
                                 onClick={() => void handleImport(previewItem)}

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Select, type App } from "antd";
+import { Select } from "antd";
+import type { ConfirmAPI } from "@/components/ui/product/feedback";
 
 import type { SeedAudioToolMatch } from "@/lib/seed-audio-tools";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
-type ModalAPI = ReturnType<typeof App.useApp>["modal"];
+type ModalAPI = ConfirmAPI;
 
 export type DepthCaptureChoice =
     | { kind: "cloud"; tool: SeedAudioToolMatch }

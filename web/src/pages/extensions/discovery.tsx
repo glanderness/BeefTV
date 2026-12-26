@@ -1,7 +1,7 @@
 import { useNavigate, useSearchParams } from "react-router";
 import { useUserStore } from "@/stores/use-user-store";
 import { matchesPlugin, usePluginCards } from "./plugin-cards";
-import { Input, Select } from "antd";
+import { Select } from "antd";
 import { ExtensionGrid, SkillTile, type Card } from "./skill-tile";
 import { kinds } from "../skills/skill-library";
 import { scenes } from "./discovery-data";
@@ -17,6 +17,7 @@ import { workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 
 import "./discovery.css";
 import "./skill-directory.css";
+import { Input } from "@/components/ui/base/input";
 
 export function Rail({ title, children }: { title: string; children: ReactNode }) {
     const ref = useRef<HTMLDivElement>(null);

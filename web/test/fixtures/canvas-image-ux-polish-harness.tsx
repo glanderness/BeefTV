@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider, theme as antdTheme } from "antd";
+import { ConfigProvider, theme as antdTheme } from "antd";
 
 import "@/components/canvas/canvas-angle-scene.css";
 import "@/lib/canvas/tool-registry/definitions";
@@ -20,6 +20,7 @@ import { setDirectMediaAssetsEnabled } from "@/services/media-asset-url";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 setDirectMediaAssetsEnabled(true);
 
@@ -125,7 +126,7 @@ function ShowcaseApp() {
 
     return (
         <ConfigProvider theme={{ algorithm: themeName === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
-            <App>
+            <FeedbackProvider>
                 <div
                     className={themeName === "dark" ? "dark" : ""}
                     style={{
@@ -320,7 +321,7 @@ function ShowcaseApp() {
                         </CanvasNodeActionContext.Provider>
                     </CanvasNodeGraphContext.Provider>
                 </div>
-            </App>
+            </FeedbackProvider>
         </ConfigProvider>
     );
 }

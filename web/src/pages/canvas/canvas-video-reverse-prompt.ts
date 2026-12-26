@@ -1,5 +1,4 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { useAppProps } from "antd/es/app/context";
 import { nanoid } from "nanoid";
 
 import type { VideoReversePromptSubmitOptions } from "@/components/canvas/canvas-video-reverse-prompt-dialog";
@@ -14,6 +13,7 @@ import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-s
 import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import type { createCanvasMediaOperation } from "./canvas-media-operation";
+import { type FeedbackContextValue } from "@/components/ui/product/feedback";
 
 export type RunCanvasVideoReversePromptDeps = {
     projectId: string;
@@ -25,7 +25,7 @@ export type RunCanvasVideoReversePromptDeps = {
     prepareUpscaleResource: (node: CanvasNodeData) => Promise<string>;
     beginMediaOperation: () => ReturnType<typeof createCanvasMediaOperation>;
     persistMediaNodes: (mediaNodes: CanvasNodeData[], mediaConnections?: CanvasConnection[], options?: { signal?: AbortSignal }) => Promise<Map<string, string>>;
-    message: useAppProps["message"];
+    message: FeedbackContextValue["message"];
 };
 
 export async function runCanvasVideoReversePrompt(

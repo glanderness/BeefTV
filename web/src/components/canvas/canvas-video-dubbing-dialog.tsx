@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Select } from "antd";
+import { Select } from "antd";
 import { Mic } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
@@ -18,6 +18,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
 
 export type VideoDubbingSubmitOptions = {
     modelOption: string;
@@ -143,8 +144,8 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
                         <GenerationCostBadge target={costTarget} className="text-xs font-medium" style={{ color: theme.node.muted }} />
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="text" autoInsertSpace={false} onClick={onClose} disabled={submitting}>取消</Button>
-                        <Button type="primary" loading={submitting} disabled={!canSubmit} onClick={() => void handleSubmit()}>
+                        <Button variant="text" onClick={onClose} disabled={submitting}>取消</Button>
+                        <Button variant="primary" loading={submitting} disabled={!canSubmit} onClick={() => void handleSubmit()}>
                             开始配音
                         </Button>
                     </div>

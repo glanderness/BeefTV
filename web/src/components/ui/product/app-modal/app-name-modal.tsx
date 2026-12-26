@@ -1,6 +1,6 @@
-import { Input } from "antd";
 import type { KeyboardEvent, ReactNode } from "react";
 import { AppModal } from "./app-modal";
+import { Input } from "@/components/ui/base/input";
 
 /** 无动画时关闭会同步把焦点还给触发按钮，阻止同一次回车再次点击它。 */
 export function submitDialogOnEnter(submit: () => void) {

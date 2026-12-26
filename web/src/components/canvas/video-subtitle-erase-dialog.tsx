@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Button, Select } from "antd";
+import { Select } from "antd";
 import { Eraser, LoaderCircle, Pause, Play } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
@@ -31,6 +31,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import { SMART_ERASE_TYPE_LABELS, VideoSmartEraseControls, type SmartEraseControlState } from "./video-smart-erase-controls";
+import { Button } from "@/components/ui/base/buttons";
 
 type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -708,8 +709,8 @@ export function CanvasVideoSubtitleEraseDialog({
                     {videoUrl ? (
                         <div className="mt-2.5 flex items-center gap-2.5 text-xs" style={{ color: theme.node.muted }}>
                             <Button
-                                size="small"
-                                type="text"
+                                size="sm"
+                                variant="text"
                                 aria-label={playing ? "暂停预览" : "播放预览"}
                                 icon={playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
                                 onClick={() => {
@@ -829,7 +830,7 @@ export function CanvasVideoSubtitleEraseDialog({
                         取消
                     </Button>
                     <Button
-                        type="primary"
+                        variant="primary"
                         icon={<Eraser className="size-3.5" />}
                         loading={submitting}
                         disabled={(!isCustomSelected && !officialConnected) || !resourceId || !quoteReady}

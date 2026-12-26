@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 
 import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
@@ -47,19 +47,17 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
     return (
         <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)} modal={appModalDefaults}>
-            <App message={{ top: 18, duration: 3, maxCount: 3 }} notification={{ duration: 4.5, maxCount: 3, placement: "topRight" }}>
-                <QueryClientProvider client={appQueryClient}>
-                    <FeedbackProvider>
-                        {isolateDevRepro ? (
-                            children
-                        ) : (
-                            <WorkspaceBootstrapHydrator>
-                                <ClientRootBoundary><BeefTVConnectionProvider>{children}</BeefTVConnectionProvider></ClientRootBoundary>
-                            </WorkspaceBootstrapHydrator>
-                        )}
-                    </FeedbackProvider>
-                </QueryClientProvider>
-            </App>
+            <QueryClientProvider client={appQueryClient}>
+                <FeedbackProvider>
+                    {isolateDevRepro ? (
+                        children
+                    ) : (
+                        <WorkspaceBootstrapHydrator>
+                            <ClientRootBoundary><BeefTVConnectionProvider>{children}</BeefTVConnectionProvider></ClientRootBoundary>
+                        </WorkspaceBootstrapHydrator>
+                    )}
+                </FeedbackProvider>
+            </QueryClientProvider>
         </ConfigProvider>
     );
 }

@@ -111,20 +111,20 @@
 }
 .app-user-workspace .settings-nav-item { color: var(--user-ink-muted) !important; }
 .app-user-workspace .settings-nav-item.is-active { background: var(--user-accent-soft) !important; color: var(--user-accent) !important; }
-.app-user-workspace :where(.ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number) {
-    border-color: var(--user-border) !important;
-    background: var(--user-surface) !important;
-    color: var(--user-ink) !important;
-    box-shadow: none !important;
+.app-user-workspace :where([data-slot="input"], [data-slot="textarea"], .ant-select-selector, .ant-picker, [data-slot="input-number"]) {
+    border-color: var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    box-shadow: none;
 }
-.app-user-workspace :where(.ant-input::placeholder, .ant-select-selection-placeholder) { color: var(--user-ink-soft) !important; }
-.app-user-workspace .ant-input-affix-wrapper > .ant-input {
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
+.app-user-workspace :where([data-slot="input"]::placeholder, [data-slot="input"] > input::placeholder, [data-slot="textarea"]::placeholder, [data-slot="textarea"] > textarea::placeholder, .ant-select-selection-placeholder) { color: var(--user-ink-soft); }
+.app-user-workspace [data-slot="input"] > input {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
 }
-.app-user-workspace :where(.ant-input:hover, .ant-input-affix-wrapper:hover, .ant-select-selector:hover, .ant-picker:hover) { border-color: var(--user-border-strong) !important; }
-.app-user-workspace :where(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused .ant-select-selector, .ant-picker-focused) { border-color: var(--user-accent) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--user-accent) 14%, transparent) !important; }
+.app-user-workspace :where([data-slot="input"]:hover, [data-slot="textarea"]:hover, .ant-select-selector:hover, .ant-picker:hover) { border-color: var(--user-border-strong); }
+.app-user-workspace :where([data-slot="input"]:focus-within, [data-slot="textarea"]:focus-within, .ant-select-focused .ant-select-selector, .ant-picker-focused) { border-color: var(--user-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--user-accent) 14%, transparent); }
 .creation-model-picker-surface .creation-model-picker-menu {
     max-height: var(--canvas-model-picker-max-height) !important;
     overflow: hidden !important;
@@ -169,19 +169,19 @@
     background: transparent;
 }
 .app-user-workspace.settings-page .model-default-option:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
-.app-user-workspace.settings-page .ant-btn-primary {
-    border-color: var(--btn-outline-border) !important;
-    background: transparent !important;
-    color: var(--foreground) !important;
-    box-shadow: none !important;
+.app-user-workspace.settings-page [data-slot="button"][data-variant="primary"] {
+    border-color: var(--btn-outline-border);
+    background: transparent;
+    color: var(--foreground);
+    box-shadow: none;
 }
-.app-user-workspace.settings-page .ant-btn-primary:not(:disabled):hover {
-    border-color: var(--btn-outline-hover-border) !important;
-    background: var(--btn-outline-hover-bg) !important;
-    color: var(--foreground) !important;
+.app-user-workspace.settings-page [data-slot="button"][data-variant="primary"]:not(:disabled):hover {
+    border-color: var(--btn-outline-hover-border);
+    background: var(--btn-outline-hover-bg);
+    color: var(--foreground);
 }
-.app-user-workspace.settings-page .ant-btn-primary:not(:disabled):active {
-    background: var(--btn-outline-active-bg) !important;
+.app-user-workspace.settings-page [data-slot="button"][data-variant="primary"]:not(:disabled):active {
+    background: var(--btn-outline-active-bg);
 }
 .creation-model-picker-surface .canvas-model-picker-secondary-head > span { display: grid; gap: 2px; }
 .creation-model-picker-surface .canvas-model-picker-secondary-head strong { color: var(--foreground); font-size: 13px; }

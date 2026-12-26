@@ -1,9 +1,9 @@
 import React from "react";
-import { App } from "antd";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { CanvasFolderBrowserModal } from "../../src/components/canvas/canvas-folder-browser-modal";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const folder: CanvasNodeData = {
     id: "folder",
@@ -31,7 +31,7 @@ Object.assign(window, { folderProbe: { events: () => [...events] } });
 
 function Harness() {
     return (
-        <App>
+        <FeedbackProvider>
             <CanvasFolderBrowserModal
                 folder={folder}
                 childNodes={children}
@@ -42,7 +42,7 @@ function Harness() {
                 onUnpackFolder={(id) => events.push(`unpack:${id}`)}
                 onDeleteNode={(id) => events.push(`delete:${id}`)}
             />
-        </App>
+        </FeedbackProvider>
     );
 }
 

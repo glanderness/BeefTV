@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { message } from "antd";
 import { motion } from "motion/react";
 import { AlertTriangle, ChevronLeft, ChevronRight, FolderOpen, HardDrive, ImageIcon, LoaderCircle, Music2, Plus, RefreshCw, Video } from "lucide-react";
 
@@ -24,6 +23,7 @@ import {
     type LocalMountView,
 } from "@/services/api/local-mounts";
 import type { Asset } from "@/stores/use-asset-store";
+import { feedback } from "@/components/ui/product/feedback";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 type TrayAsset = Extract<Asset, { kind: "image" | "video" | "audio" | "text" }>;
@@ -120,7 +120,7 @@ export function CanvasLocalMountTray({
     const handleInsertItem = async (item: LocalMountItem) => {
         if (!mountId || insertingItemId) return;
         if (mountMeta && !mountMeta.online) {
-            message.warning("该目录当前离线，请重新连接后再插入画布");
+            feedback.message.warning("该目录当前离线，请重新连接后再插入画布");
             return;
         }
         setInsertingItemId(item.itemId);
@@ -132,7 +132,7 @@ export function CanvasLocalMountTray({
                 onInsertAsset(materializedLocalMountToAsset(materialized));
             }
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "读取本地目录素材失败");
+            feedback.message.error(error instanceof Error ? error.message : "读取本地目录素材失败");
         } finally {
             setInsertingItemId(null);
         }

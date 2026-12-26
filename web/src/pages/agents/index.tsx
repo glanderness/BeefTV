@@ -3,7 +3,7 @@ import ClaudeMark from "@lobehub/icons/es/Claude/components/Color";
 import CodexMark from "@lobehub/icons/es/Codex/components/Mono";
 import CursorMark from "@lobehub/icons/es/Cursor/components/Mono";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Popconfirm } from "antd";
+import { Popconfirm } from "antd";
 import { Copy, KeyRound, Plus, Plug, Terminal } from "lucide-react";
 import { useState } from "react";
 
@@ -21,6 +21,8 @@ import { AssistantMcpSection } from "./assistant-mcp-section";
 import { ExternalGuardrailSection } from "./external-guardrail-section";
 import { RecentMCPCalls } from "./recent-mcp-calls";
 import { AgentConnectPanel } from "./agent-connect-panel";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const clientMarks = { codex: CodexMark, claude: ClaudeMark, "claude-desktop": ClaudeMark, antigravity: AntigravityMark, cursor: CursorMark, other: Plug, cli: Terminal };
 
@@ -39,7 +41,7 @@ function clientStatus(clients: AgentClient[], integration?: AgentIntegration) {
 }
 
 export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const copyText = useCopyText();
     const [selected, setSelected] = useState<AgentClientKind | "cli">("cli");
     const [open, setOpen] = useState(false);
@@ -126,7 +128,7 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
     }
 
     const cliAction = cli?.available && !unsupported && !denied ? (
-        <Button type="text" icon={<Terminal size={16} />} onClick={() => showDrawer("cli")}>命令行工具</Button>
+        <Button variant="text" icon={<Terminal size={16} />} onClick={() => showDrawer("cli")}>命令行工具</Button>
     ) : null;
 
     return (
@@ -146,7 +148,7 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
                                 <span>{denied
                                     ? "当前窗口没有管理权限，请在 BeefTV 桌面端打开 MCP 设置。"
                                     : "无法读取客户端连接状态，请检查本地服务。"}</span>
-                                <Button size="small" loading={clientsQuery.isFetching} onClick={() => void retryClients()}>重试</Button>
+                                <Button size="sm" loading={clientsQuery.isFetching} onClick={() => void retryClients()}>重试</Button>
                             </div>
                         )}
                         {!denied && (!clientsQuery.error || clientsQuery.data) && (
@@ -165,7 +167,7 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
                                             <li key={kind} data-agent-client-kind={kind} className="agent-list-columns agent-list-row">
                                                 <span className="agent-client-name">{name}</span>
                                                 <StatusBadge {...status} />
-                                                <Button size="small" type="default" autoInsertSpace={false} aria-label={`${action} ${name}`} aria-haspopup="dialog"
+                                                <Button size="sm" variant="default" aria-label={`${action} ${name}`} aria-haspopup="dialog"
                                                     disabled={!clientsQuery.data || Boolean(clientsQuery.error) || (!managed && !cli?.available)}
                                                     onClick={() => showDrawer(kind, !integration && !managed)}>{action}</Button>
                                             </li>
@@ -214,10 +216,10 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
                                         <Popconfirm title={`断开 ${integration.name}？`}
                                             description="将移除 BeefTV 写入的连接和使用说明。" okText="断开" cancelText="取消"
                                             okButtonProps={{ danger: true }} onConfirm={() => disconnectIntegration(integration)}>
-                                            <Button size="small" autoInsertSpace={false} aria-label="断开桌面接入" disabled={busy} loading={integrationBusy === integration.kind}>断开</Button>
+                                            <Button size="sm" aria-label="断开桌面接入" disabled={busy} loading={integrationBusy === integration.kind}>断开</Button>
                                         </Popconfirm>
                                     ) : (
-                                        <Button size="small" autoInsertSpace={false} type="primary" disabled={!integration.detected || blocked || busy}
+                                        <Button size="sm" variant="primary" disabled={!integration.detected || blocked || busy}
                                             loading={integrationBusy === integration.kind} onClick={() => void connectIntegration(integration)}>接入</Button>
                                     )}
                                 </div>
@@ -227,7 +229,7 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
                         <section className="agent-detail-card" aria-labelledby="agent-manual-heading">
                             <div className="agent-section-heading">
                                 <h2 id="agent-manual-heading">手动连接</h2>
-                                <Button size="small" icon={<Plus size={14} />} disabled={busy || blocked} onClick={() => setConfiguring(true)}>新增连接</Button>
+                                <Button size="sm" icon={<Plus size={14} />} disabled={busy || blocked} onClick={() => setConfiguring(true)}>新增连接</Button>
                             </div>
                             {current.manual.length ? (
                                 <table className="agent-registration-table" aria-labelledby="agent-manual-heading">
@@ -248,7 +250,7 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
                                                 <td>
                                                     <Popconfirm title="断开这个连接？" description="断开后，这个凭证将无法再访问画布。" okText="断开" cancelText="取消"
                                                         okButtonProps={{ danger: true }} onConfirm={() => disconnect(client.id)}>
-                                                        <Button size="small" autoInsertSpace={false} aria-label={`断开手动连接 ${agentClientDisplayLabel(client)}`}
+                                                        <Button size="sm" aria-label={`断开手动连接 ${agentClientDisplayLabel(client)}`}
                                                             disabled={busy} loading={revoking === client.id}>断开</Button>
                                                     </Popconfirm>
                                                 </td>

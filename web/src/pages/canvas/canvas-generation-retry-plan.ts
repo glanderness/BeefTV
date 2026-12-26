@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { App } from "antd";
+import type { ConfirmAPI, ToastAPI } from "@/components/ui/product/feedback";
 
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import type { hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
@@ -72,7 +72,7 @@ export type HydratedCanvasContext = Awaited<ReturnType<typeof hydrateNodeGenerat
 
 export type RetryGateDeps = {
     node: CanvasNodeData;
-    modal: ReturnType<typeof App.useApp>["modal"];
+    modal: ConfirmAPI;
     readOnly: boolean;
     onEditGenerationInput?: (node: CanvasNodeData) => void;
     pageUi?: CanvasPageUiStoreHook;
@@ -625,7 +625,7 @@ export async function executeStoredVideoReplay(params: {
     bindGenerationTask: (targetNodeId: string, task: GenerationTask) => void;
     applyGenerationTaskResult: (targetNodeId: string, task: GenerationTask) => Promise<void>;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
-    message: ReturnType<typeof App.useApp>["message"];
+    message: ToastAPI;
 }): Promise<{ handled: true } | { handled: false; fallbackError: unknown }> {
     const { node, taskId, signal, projectId, projectIdRef, retryingVideos, bindGenerationTask, applyGenerationTaskResult, setNodes, message } = params;
     if (retryingVideos.current.has(taskId)) return { handled: true };

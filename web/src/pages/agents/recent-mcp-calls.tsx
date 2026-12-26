@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "antd";
 
 import { TableSurface } from "@/components/layout/workspace-page";
 import { listRecentMCPCalls, type MCPCall } from "@/services/api/agent-clients";
 
 import { agentClientKindLabel } from "./agent-client-presentation";
+import { Button } from "@/components/ui/base/buttons";
 
 const timestamp = new Intl.DateTimeFormat("zh-CN", {
     month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
@@ -51,7 +51,7 @@ export function RecentMCPCalls({ clientError, onRetry }: { clientError: boolean;
                         })}</tbody>
                     </table>
                 ) : !query.error && <p role="status">{query.isPending ? "正在读取调用记录…" : "暂无 MCP 工具调用记录"}</p>}
-                {query.error && <p role="alert">调用记录更新失败。<Button size="small" type="link" loading={query.isFetching} onClick={() => void onRetry()}>重试</Button></p>}
+                {query.error && <p role="alert">调用记录更新失败。<Button size="sm" variant="link" loading={query.isFetching} onClick={() => void onRetry()}>重试</Button></p>}
             </TableSurface>
         </section>
     );

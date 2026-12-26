@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { App, Button, Input, Select } from "antd";
+import { Select } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Image, Save, Sparkles } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { createStyleProfileSnapshot, styleProfileValidationMessage, type StyleProfileSnapshot } from "@/lib/canvas/style-profile";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type StyleProfileEditorModalProps = {
     open: boolean;
@@ -17,7 +20,7 @@ type StyleProfileEditorModalProps = {
 };
 
 export function StyleProfileEditorModal({ open, initialProfile, saving = false, saveError, onClose, onSave }: StyleProfileEditorModalProps) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [draft, setDraft] = useState<StyleProfileSnapshot | null>(initialProfile);
     const [baseline, setBaseline] = useState("");
 
@@ -124,7 +127,7 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                                 />
                             </Field>
                             <Field label="核心画风描述（生图 / 生视频自动带入）">
-                                <Input.TextArea
+                                <TextArea
                                     value={draft.prompt}
                                     autoSize={{ minRows: 5, maxRows: 10 }}
                                     placeholder="写清视觉媒介、色彩光影与成片质感，例如：35mm 胶片电影实拍，潮湿雨夜霓虹冷蓝与钠灯暖黄高对比，真实皮肤纹理与自然颗粒"
@@ -175,7 +178,7 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                     <div className="flex shrink-0 flex-wrap justify-end gap-2">
                         <Button onClick={requestClose}>取消</Button>
                         <Button icon={<Save className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(false)}>保存到我的风格</Button>
-                        <Button type="primary" icon={<Sparkles className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(true)}>保存并应用</Button>
+                        <Button variant="primary" icon={<Sparkles className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(true)}>保存并应用</Button>
                     </div>
                 </footer>
             </div>

@@ -66,24 +66,22 @@
     grid-template-columns: minmax(0, 1fr) 140px;
     gap: 16px;
 }
-.sk-builder .sk-fields :is(.ant-input-affix-wrapper, .ant-select) {
+.sk-builder .sk-fields :is([data-slot="input"], .ant-select) {
     height: 38px;
 }
-.sk-builder .ant-input-textarea-show-count {
+.sk-builder div[data-slot="textarea"] {
     position: relative;
 }
-.sk-builder .ant-input-suffix {
+.sk-builder div[data-slot="textarea"] > [data-slot="textarea-count"] {
     position: absolute;
     right: 0;
     top: -26px;
     bottom: auto;
+    padding: 0;
     font-size: var(--fs-caption);
     line-height: 18px;
     font-variant-numeric: tabular-nums;
     color: var(--user-ink-muted);
-}
-.sk-builder .ant-input-suffix .ant-input-data-count {
-    position: static;
 }
 .sk-editor-title {
     margin-bottom: 8px;
@@ -119,7 +117,7 @@
     background: var(--user-surface-muted);
     border-bottom: 1px solid var(--ui-line);
 }
-.sk-format-tools .ant-btn {
+.sk-format-tools [data-slot="button"] {
     color: var(--user-ink-muted);
 }
 .sk-format-tools .ant-dropdown-trigger {
@@ -128,7 +126,7 @@
 .sk-document .ant-form-item {
     margin-bottom: 0;
 }
-.sk-document textarea.ant-input,
+.sk-document [data-slot="textarea"],
 .sk-edit-preview {
     min-height: var(--editor-height);
     padding: 14px 16px;
@@ -190,7 +188,7 @@
     margin-bottom: 18px;
     padding: 8px 12px 12px;
 }
-.sk-copilot textarea.ant-input {
+.sk-copilot [data-slot="textarea"] {
     padding-inline: 0;
 }
 .sk-copilot > div {

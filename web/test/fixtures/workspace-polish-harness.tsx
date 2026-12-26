@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider, theme } from "antd";
+import { ConfigProvider, theme } from "antd";
 import { AppChangelogDialog } from "@/components/layout/app-changelog-dialog";
 import { ExpandableSearch } from "@/components/layout/expandable-search";
 import "@/styles/workspace-product.css";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 function Harness() {
     const [value, setValue] = useState("");
@@ -11,7 +12,7 @@ function Harness() {
     const [notesOpen, setNotesOpen] = useState(false);
     const [restart, setRestart] = useState(false);
     const pending = new URLSearchParams(location.search).has("pending");
-    return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><App>
+    return <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}><FeedbackProvider>
         <main style={{ padding: 20, width: "100%", boxSizing: "border-box", background: dark ? "#141414" : "#fff" }}>
             <ExpandableSearch value={value} onChange={setValue} placeholder="搜索项目" />
             <output>{value}</output>
@@ -26,6 +27,6 @@ function Harness() {
                 onRestartUpdate={() => setRestart(true)}
             />
         </main>
-    </App></ConfigProvider>;
+    </FeedbackProvider></ConfigProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Harness />);

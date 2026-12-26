@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Button, Select } from "antd";
+import { Select } from "antd";
 import { Sparkles } from "lucide-react";
 
 import type { ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { matchRecommendedTemplate, templatesForCapability } from "@/lib/model-capability-templates";
 import type { ModelCapability } from "@/stores/use-config-store";
+import { Button } from "@/components/ui/base/buttons";
 
 export function ModelCapabilityTemplateBar({
     capability,
@@ -50,7 +51,7 @@ export function ModelCapabilityTemplateBar({
                     onChange={setSelectedId}
                 />
                 <Button
-                    size="small"
+                    size="sm"
                     disabled={disabled || !selectedTemplate}
                     onClick={() => {
                         if (selectedTemplate) onApply(selectedTemplate.build());

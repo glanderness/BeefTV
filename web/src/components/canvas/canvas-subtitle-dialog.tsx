@@ -1,6 +1,6 @@
 import "./canvas-media-editors.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { App, Button, Dropdown, Input, Progress } from "antd";
+import { Dropdown, Progress } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SubtitleStylePanel } from "./canvas-subtitle-style-panel";
 import { Captions, FileDown, FileUp, ListPlus, LoaderCircle, Plus, Scissors, Sparkles, Trash2 } from "lucide-react";
@@ -24,6 +24,9 @@ import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { SubtitleHighlightedText } from "./canvas-subtitle-text";
 import { SubtitleTimeInput } from "./subtitle-time-input";
 import { CanvasTranscriptionControls } from "./canvas-transcription-controls";
+import { Button } from "@/components/ui/base/buttons";
+import { TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasSubtitleDialogProps = {
     node: CanvasNodeData;
@@ -35,7 +38,7 @@ type CanvasSubtitleDialogProps = {
 };
 
 export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, onSave }: CanvasSubtitleDialogProps) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const activeTheme = useActiveTheme();
     const theme = canvasThemes[activeTheme];
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
@@ -447,7 +450,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                                     </button>
                                 </div>
                             </div>
-                            <Input.TextArea disabled={busy} value={entry.text} autoSize={{ minRows: 1, maxRows: 3 }} placeholder="字幕文本" className="mt-2" onChange={(event) => updateEntry(idx, { text: event.target.value })} />
+                            <TextArea disabled={busy} value={entry.text} autoSize={{ minRows: 1, maxRows: 3 }} placeholder="字幕文本" className="mt-2" onChange={(event) => updateEntry(idx, { text: event.target.value })} />
                             {highlight ? (
                                 <div className="mt-1.5 text-xs" style={{ color: theme.accent.primary }}>
                                     重点：{highlight.highlightText}
@@ -521,20 +524,20 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         <div className="flex flex-wrap items-center gap-1.5">
                             {cloudSubs.originText ? (
                                 <>
-                                    <Button size="small" disabled={busy} onClick={() => applyCloudSubtitleText(cloudSubs.originText!, "原文字幕")}>
+                                    <Button size="sm" disabled={busy} onClick={() => applyCloudSubtitleText(cloudSubs.originText!, "原文字幕")}>
                                         载入原文
                                     </Button>
-                                    <Button size="small" icon={<FileDown className="size-3.5" />} onClick={() => downloadCloudSubtitleFile(cloudSubs.originText!, "origin", cloudExt)}>
+                                    <Button size="sm" icon={<FileDown className="size-3.5" />} onClick={() => downloadCloudSubtitleFile(cloudSubs.originText!, "origin", cloudExt)}>
                                         {`下载原文 .${cloudExt}`}
                                     </Button>
                                 </>
                             ) : null}
                             {cloudSubs.translatedText ? (
                                 <>
-                                    <Button size="small" type="primary" disabled={busy} onClick={() => applyCloudSubtitleText(cloudSubs.translatedText!, "译文字幕")}>
+                                    <Button size="sm" variant="primary" disabled={busy} onClick={() => applyCloudSubtitleText(cloudSubs.translatedText!, "译文字幕")}>
                                         载入译文
                                     </Button>
-                                    <Button size="small" icon={<FileDown className="size-3.5" />} onClick={() => downloadCloudSubtitleFile(cloudSubs.translatedText!, cloudSubs.targetLang || "translated", cloudExt)}>
+                                    <Button size="sm" icon={<FileDown className="size-3.5" />} onClick={() => downloadCloudSubtitleFile(cloudSubs.translatedText!, cloudSubs.targetLang || "translated", cloudExt)}>
                                         {`下载译文 .${cloudExt}`}
                                     </Button>
                                 </>
@@ -611,21 +614,21 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                             ],
                         }}
                     >
-                        <Button size="small" disabled={busy} icon={<FileUp className="size-3.5" />}>
+                        <Button size="sm" disabled={busy} icon={<FileUp className="size-3.5" />}>
                             导入字幕
                         </Button>
                     </Dropdown>
-                    <Button size="small" icon={<FileDown className="size-3.5" />} disabled={!entries.length} onClick={exportSrt}>
+                    <Button size="sm" icon={<FileDown className="size-3.5" />} disabled={!entries.length} onClick={exportSrt}>
                         导出 SRT
                     </Button>
-                    <Button size="small" icon={<Scissors className="size-3.5" />} disabled={!entries.length || busy} onClick={resegmentAll}>
+                    <Button size="sm" icon={<Scissors className="size-3.5" />} disabled={!entries.length || busy} onClick={resegmentAll}>
                         自动切分
                     </Button>
-                    <Button size="small" icon={<Plus className="size-3.5" />} disabled={busy} onClick={addEntry}>
+                    <Button size="sm" icon={<Plus className="size-3.5" />} disabled={busy} onClick={addEntry}>
                         新增字幕
                     </Button>
                     <Button
-                        size="small"
+                        size="sm"
                         danger
                         icon={<Trash2 className="size-3.5" />}
                         disabled={!entries.length || busy}
@@ -654,8 +657,8 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         清空全部
                     </Button>
                     <Button
-                        size="small"
-                        type={running ? "default" : "primary"}
+                        size="sm"
+                        variant={running ? "default" : "primary"}
                         icon={running ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
                         disabled={!entries.length || transcriptionRunning}
                         onClick={running ? cancelAiHighlight : () => void runAiHighlight()}
@@ -697,7 +700,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         <Button disabled={busy} onClick={onClose}>
                             取消
                         </Button>
-                        <Button type="primary" disabled={busy} onClick={handleSave}>
+                        <Button variant="primary" disabled={busy} onClick={handleSave}>
                             保存
                         </Button>
                     </div>

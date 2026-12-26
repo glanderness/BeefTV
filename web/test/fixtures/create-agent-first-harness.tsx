@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { App, ConfigProvider, theme as antdTheme } from "antd";
+import { ConfigProvider, theme as antdTheme } from "antd";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 
@@ -12,6 +12,7 @@ import { hydrateModelConfig } from "@/services/model-config-repository";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useConfigStore } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 configureApiRuntime(`${window.location.origin}/api`, "synthetic-desktop-preview");
 const { config } = await hydrateModelConfig();
@@ -52,7 +53,7 @@ if (isDark) document.documentElement.classList.add("dark");
 createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={appQueryClient}>
         <ConfigProvider theme={{ algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
-            <App>
+            <FeedbackProvider>
                 <BrowserRouter>
                     <div className="app-user-workspace app-product-workspace" style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
                         <Routes>
@@ -66,7 +67,7 @@ createRoot(document.getElementById("root")!).render(
                         </Routes>
                     </div>
                 </BrowserRouter>
-            </App>
+            </FeedbackProvider>
         </ConfigProvider>
     </QueryClientProvider>,
 );

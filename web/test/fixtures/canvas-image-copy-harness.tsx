@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { CanvasNodeContextMenu } from "../../src/components/canvas/canvas-context-menu";
 import { useCanvasNodeMediaShareActions } from "../../src/pages/canvas/use-canvas-node-media-share-actions";
 import { CanvasNodeType } from "../../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 function Harness() {
     const [open, setOpen] = useState(true);
@@ -32,4 +32,4 @@ function Harness() {
             onCopyMediaUrl={noop} onUploadToArkPrivateAsset={noop} onToggleFrame={noop} />}
     </>;
 }
-createRoot(document.getElementById("root")!).render(<App><Harness /></App>);
+createRoot(document.getElementById("root")!).render(<FeedbackProvider><Harness /></FeedbackProvider>);

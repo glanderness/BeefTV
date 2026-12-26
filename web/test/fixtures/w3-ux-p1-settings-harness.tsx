@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { MemoryRouter } from "react-router";
 
 import { CanvasPresetPicker, type CanvasPromptPreset } from "@/components/canvas/canvas-preset-picker";
@@ -9,6 +9,7 @@ import { DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { PromptPreferencesPane } from "@/pages/settings/prompt-preferences-pane";
 import { StorageSettingsPane } from "@/pages/settings/storage-settings-pane";
 import { hasActiveDesktopEditorSaves, prepareDesktopEditorsForUpdate } from "@/services/desktop-update-preparation";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 declare global {
     interface Window {
@@ -33,7 +34,7 @@ function Harness() {
     return (
         <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}>
             <ConfigProvider theme={workspaceTheme}>
-                <App>
+                <FeedbackProvider>
                     <MemoryRouter>
                         <main className="app-user-workspace app-product-workspace p-6 text-foreground">
                             {view === "preset" ? (
@@ -61,7 +62,7 @@ function Harness() {
                             )}
                         </main>
                     </MemoryRouter>
-                </App>
+                </FeedbackProvider>
             </ConfigProvider>
         </ConfigProvider>
     );

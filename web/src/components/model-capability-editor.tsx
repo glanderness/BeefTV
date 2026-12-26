@@ -1,6 +1,6 @@
 import { ImageSizePresetsEditor } from "./image-size-presets-editor";
 import { imageSizeConfigWithPresets, imageSizePresets } from "@/lib/image-size-presets";
-import { Button, Input, InputNumber, Select } from "antd";
+import { Select } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import type { ReactNode } from "react";
@@ -9,6 +9,8 @@ import { defaultImageCapabilityConfig, defaultModelCapabilityConfig, imageRespon
 import { useRuntimeProtocolCatalogVersion, type ModelProtocol } from "@/lib/model-protocols";
 import { VIDEO_RESOLUTION_CAPABILITY_OPTIONS } from "@/lib/video-generation-options";
 import { VIDEO_EDIT_OPERATION_LABELS } from "@/lib/video-edit-operations";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, InputNumber } from "@/components/ui/base/input";
 
 const ratioOptions = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"];
 const ratioOptionLabel = (item: string) => (item === "adaptive" ? "自适应 (adaptive)" : item);
@@ -375,7 +377,7 @@ function VideoPromptLimitFields({ references, defaults, disabled, onChange }: {
     return <div className="space-y-2">
         <NumberField label="提示词最大字符数" value={usesUtf16 ? references.promptMaxUtf16Units || 0 : references.promptMaxChars} min={0} disabled={disabled} onChange={(value) => onChange(usesUtf16 ? { promptMaxChars: 0, promptMaxUtf16Units: value ?? 0 } : { promptMaxChars: value ?? 0, promptMaxUtf16Units: 0 })} />
         <p className="text-[var(--fs-label)] leading-relaxed text-foreground/60">设为 0 时由服务商校验。{usesUtf16 ? "此通道按 UTF-16 计数，常见表情占 2 个字符。" : ""}</p>
-        <Button size="small" disabled={disabled} onClick={() => onChange({ promptMaxChars: defaults.promptMaxChars, promptMaxUtf16Units: defaults.promptMaxUtf16Units || 0 })}>恢复默认限制</Button>
+        <Button size="sm" disabled={disabled} onClick={() => onChange({ promptMaxChars: defaults.promptMaxChars, promptMaxUtf16Units: defaults.promptMaxUtf16Units || 0 })}>恢复默认限制</Button>
     </div>;
 }
 

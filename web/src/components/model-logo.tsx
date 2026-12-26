@@ -1,11 +1,12 @@
 import { createElement, memo, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Button, Input } from "antd";
 import { Cpu, Search, X } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { cn } from "@/lib/utils";
 import ll2Logo from "../../../assets/readme/partner-ll2.png";
 import { YSDUI_CHANNEL_ICON, YSDUI_CHANNEL_NAME, renderYsduiLogoSvg } from "../../../plugin-packages/beeftv-plugin-ysdui/client/index.js";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 type LobeIconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number | string }>;
 type LobeIconModule = { default: LobeIconComponent };
@@ -224,7 +225,7 @@ export function ModelIconPicker({ value, onChange }: { value?: string; onChange?
                         <div className="flex items-center gap-2">
                             {value ? (
                                 <Button
-                                    size="small"
+                                    size="sm"
                                     onClick={() => {
                                         onChange?.("");
                                         setOpen(false);
@@ -233,7 +234,7 @@ export function ModelIconPicker({ value, onChange }: { value?: string; onChange?
                                     清除 Logo
                                 </Button>
                             ) : null}
-                            <Button type="primary" size="small" onClick={() => setOpen(false)}>
+                            <Button variant="primary" size="sm" onClick={() => setOpen(false)}>
                                 完成
                             </Button>
                         </div>

@@ -11,8 +11,8 @@ export function useWorkspaceButtonFeedback(enabled: boolean) {
             const button = event.target.closest<HTMLElement>('button, [role="button"]');
             if (
                 !button
-                || button.matches(':disabled, [aria-disabled="true"], .ant-btn-loading, .canvas-assistant-resize, [data-canvas-drag-handle], [data-node-handle]')
-                || !button.closest(".app-user-workspace, .ant-popover, .ant-dropdown, .ant-modal, .ant-drawer")
+                || button.matches(':disabled, [aria-disabled="true"], [data-loading="true"], [aria-busy="true"], .canvas-assistant-resize, [data-canvas-drag-handle], [data-node-handle]')
+                || !button.closest('.app-user-workspace, .ant-popover, .ant-dropdown, .ant-modal, .ant-drawer, [data-slot="confirm-dialog"]')
             ) return;
             if (typeof button.animate === "function") {
                 // 弹层会在点击时和入场结束后各测量一次按钮。保持外框不动，只让内部图标缩放。

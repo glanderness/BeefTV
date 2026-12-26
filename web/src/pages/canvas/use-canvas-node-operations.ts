@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 import copyToClipboard from "copy-to-clipboard";
 import { nanoid } from "nanoid";
 
@@ -26,6 +25,7 @@ import { hasCancellableCanvasNodeTask } from "@/lib/canvas/canvas-node-task-stat
 import { cancelGenerationTask } from "@/services/api/task-center";
 import { canvasTaskConfirmation } from "./canvas-task-confirmation";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasClipboard = {
     nodes: CanvasNodeData[];
@@ -67,7 +67,7 @@ export function useCanvasNodeOperations({
     onNodeCreated,
     onNodesDeleted,
 }: UseCanvasNodeOperationsOptions) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const deletionContext = useRef({ projectId });
     if (deletionContext.current.projectId !== projectId) deletionContext.current = { projectId };
     const mounted = useRef(true);

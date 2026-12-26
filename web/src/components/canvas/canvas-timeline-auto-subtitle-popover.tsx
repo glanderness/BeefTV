@@ -1,4 +1,4 @@
-import { Button, Popover } from "antd";
+import { Popover } from "antd";
 import { Captions, LoaderCircle, RefreshCw, X } from "lucide-react";
 
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
@@ -13,6 +13,7 @@ import { TimelineSubtitleStyles } from "./canvas-timeline-subtitles";
 import type { AutoSubtitleScope } from "./use-timeline-auto-subtitle";
 import type { TimelineSubtitleOutputStyle } from "@/types/timeline";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
 
 type AutoSubtitlePopoverProps = {
     theme: CanvasTheme;
@@ -122,11 +123,11 @@ export function CanvasTimelineAutoSubtitlePopover({
                             options={buildTranscriptionPickerOptions(models, localWhisperConfigured)}
                         />
                     </div>
-                    <Button size="small" type="text" aria-label="刷新转写模型" title="刷新转写模型" icon={<RefreshCw size={14} />} loading={loadingModels} disabled={running} onClick={onRefreshModels} />
+                    <Button size="sm" variant="text" aria-label="刷新转写模型" title="刷新转写模型" icon={<RefreshCw size={14} />} loading={loadingModels} disabled={running} onClick={onRefreshModels} />
                 </div>
                 {modeHint && <span className="text-[12px] leading-[18px]" style={{ color: theme.node.muted }}>{modeHint}</span>}
                 {!isWebWorkspaceMode() && localWhisperConfigured === false && !model ? (
-                    <Button size="small" type="link" className="self-start h-auto px-0 text-[12px]" onClick={() => navigateToSettings({ section: "general" })}>
+                    <Button size="sm" variant="link" className="self-start h-auto px-0 text-[12px]" onClick={() => navigateToSettings({ section: "general" })}>
                         前往设置本地 Whisper 服务
                     </Button>
                 ) : null}
@@ -137,7 +138,7 @@ export function CanvasTimelineAutoSubtitlePopover({
                 <div className="flex items-center gap-2">
                     <Button
                         className="flex-1"
-                        type="primary"
+                        variant="primary"
                         loading={running}
                         disabled={targetsCount === 0 || loadingModels || localWhisperMissing}
                         onClick={onRun}
@@ -145,7 +146,7 @@ export function CanvasTimelineAutoSubtitlePopover({
                         {running ? "识别中…" : "开始识别字幕"}
                     </Button>
                     {running ? (
-                        <Button size="small" onClick={onCancel}>
+                        <Button size="sm" onClick={onCancel}>
                             取消
                         </Button>
                     ) : null}
@@ -171,7 +172,7 @@ export function CanvasTimelineAutoSubtitlePopover({
             content={content}
             onOpenChange={(nextOpen) => { onOpenChange(nextOpen); if (nextOpen) onOpen?.(); }}
         >
-            <Button size="small" className="timeline-edit-tool" aria-label="自动字幕" aria-expanded={open} aria-busy={running}
+            <Button size="sm" className="timeline-edit-tool" aria-label="自动字幕" aria-expanded={open} aria-busy={running}
                 icon={running ? <LoaderCircle size={14} className="motion-safe:animate-spin" /> : <Captions size={14} />}>
                 <span className="timeline-tool-label">自动字幕</span>
             </Button>

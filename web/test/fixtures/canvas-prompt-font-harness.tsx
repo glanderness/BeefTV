@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { useRef, useState } from "react";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-panel";
@@ -21,6 +21,7 @@ import { useThemeStore } from "@/stores/use-theme-store";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import { buildReferenceGraph } from "./canvas-reference-graph";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const params = new URLSearchParams(location.search);
 const dark = params.get("theme") === "dark";
@@ -120,7 +121,7 @@ function ReferenceShelfHarness() {
     const [node, setNode] = useState(promptNode);
     const [references, setReferences] = useState(shelfReferences);
     return (
-        <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><App><QueryClientProvider client={client}>
+        <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider><QueryClientProvider client={client}>
             <div style={{ margin: "12px", maxWidth: "780px" }}>
                 <output hidden data-testid="prompt-value">{node.metadata?.prompt}</output>
                 <CanvasNodePromptPanel
@@ -131,7 +132,7 @@ function ReferenceShelfHarness() {
                     onReorderReferences={(_, ids) => setReferences(current => ids.flatMap(id => current.filter(item => item.nodeId === id)))}
                 />
             </div>
-        </QueryClientProvider></App></ConfigProvider>
+        </QueryClientProvider></FeedbackProvider></ConfigProvider>
     );
 }
 
@@ -140,7 +141,7 @@ function Harness() {
     const [composed, setComposed] = useState("使用已连接的素材，生成温暖的场景。");
     const [nodeDeleted, setNodeDeleted] = useState(false);
     const [editorOpen, setEditorOpen] = useState(false);
-    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><App><QueryClientProvider client={client}>
+    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider><QueryClientProvider client={client}>
         <main style={{ padding: 12, maxWidth: 680, margin: "auto" }}>
             {params.has("keyboard-delete") ? <CanvasDeleteKeyboard node={node} onDelete={() => setNodeDeleted(true)} /> : null}
             {params.has("modal-delete") && <>
@@ -158,7 +159,7 @@ function Harness() {
             </section>
             <output hidden data-testid="prompt-value">{node.metadata?.prompt}</output>
         </main>
-    </QueryClientProvider></App></ConfigProvider>;
+    </QueryClientProvider></FeedbackProvider></ConfigProvider>;
 }
 
 const noop = () => {};
@@ -222,7 +223,7 @@ function PickConnectHarness() {
         onNodeClick: handleSelectedNodeClick, onNodeDragEnd: pointerChrome.handleNodeDragEnd, onDeselect: pointerChrome.handleCanvasDeselect,
     });
     const isNodeMoving = isCanvasPointerMoving(controller.isNodeDragging, controller.dragPreview);
-    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><App><QueryClientProvider client={client}>
+    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider><QueryClientProvider client={client}>
         <div ref={containerRef}>
             {[target, image].map(node => (
                 <CanvasNode key={node.id} data={node} scale={1} isSelected={selectedNodeIds.has(node.id)} isRelated={false} isFocusRelated={false} isConnectionTarget={false} onMouseDown={controller.handleNodeMouseDown} onHoverStart={noop} onHoverEnd={noop} onConnectStart={noop} onResize={noop} onTitleChange={noop} onContentChange={noop} onContextMenu={noop} />
@@ -234,7 +235,7 @@ function PickConnectHarness() {
             ) : null}
             <output hidden data-testid="pick-result">{JSON.stringify({ prompt: target.metadata?.composerContent, position: target.position, edges: connections })}</output>
         </div>
-    </QueryClientProvider></App></ConfigProvider>;
+    </QueryClientProvider></FeedbackProvider></ConfigProvider>;
 }
 
 createRoot(document.getElementById("root")!).render(params.has("reference-shelf") ? <ReferenceShelfHarness /> : params.has("pick-connect") ? <PickConnectHarness /> : <Harness />);

@@ -1,6 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
-import { message } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronDown, Crosshair, ImageIcon, Images, LoaderCircle, Plus, RefreshCw, Search, X } from "lucide-react";
@@ -32,6 +31,7 @@ import { listLocalMounts, LOCAL_MOUNTS_QUERY_KEY } from "@/services/api/local-mo
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { Asset, ImageAsset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { feedback } from "@/components/ui/product/feedback";
 
 export const CANVAS_IMAGE_ASSET_DND_TYPE = "application/x-infinite-canvas-image-asset";
 
@@ -472,7 +472,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                                     onDeleteTemplate={async (id) => {
                                         await deleteCanvasGroupTemplate(id);
                                         await queryClient?.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
-                                        message.success("已删除分组模板");
+                                        feedback.message.success("已删除分组模板");
                                     }}
                                 />
                             </div>
@@ -532,7 +532,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                                                     try {
                                                         onInsertExternalAsset(externalAssetToInsertPayload(item.external));
                                                     } catch (error) {
-                                                        message.error(error instanceof Error ? error.message : "外部素材暂不可用");
+                                                        feedback.message.error(error instanceof Error ? error.message : "外部素材暂不可用");
                                                     }
                                                 }}
                                                 icon={<Plus className="size-3.5" />}

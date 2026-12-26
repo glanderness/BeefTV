@@ -245,7 +245,7 @@
 .agents-page .agent-client-name { font-size: 14px; font-weight: 500; }
 .agents-page .agent-list-row [data-slot="status-badge"] { justify-self: start; }
 .agents-page .agent-action-heading { text-align: center; }
-.agents-page .agent-list-row .ant-btn { width: 100%; font-size: 12px; }
+.agents-page .agent-list-row [data-slot="button"] { width: 100%; font-size: 12px; }
 @container (max-width: 560px) {
     .agents-page .agent-list-head { display: none; }
     .agents-page .agent-list-row {
@@ -257,7 +257,7 @@
     .agents-page .agent-list-row:first-child { border-top: 0; }
     .agents-page .agent-client-name { grid-area: name; }
     .agents-page .agent-list-row [data-slot="status-badge"] { grid-area: status; }
-    .agents-page .agent-list-row .ant-btn { grid-area: action; }
+    .agents-page .agent-list-row [data-slot="button"] { grid-area: action; }
 }
 
 /* The portal can sit outside the workspace token scope. */
@@ -288,7 +288,7 @@
 .agent-client-drawer .agent-section-heading { padding: 12px 16px; border-bottom: 1px solid var(--agent-section-border); }
 .agent-client-drawer .agent-detail-sections h2,
 .agent-client-drawer .agent-registration-name { margin: 0; font-size: 14px; font-weight: 500; line-height: 22px; color: var(--user-ink); }
-.agent-client-drawer .agent-detail-sections .ant-btn { flex: none; }
+.agent-client-drawer .agent-detail-sections [data-slot="button"] { flex: none; }
 .agent-registration-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
 .agent-registration-table :is(th, td) { padding: 9px 4px; vertical-align: middle; overflow-wrap: anywhere; }
 .agent-registration-table :is(th, td):first-child { width: 30%; padding-left: 16px; }
@@ -325,9 +325,9 @@
 .storage-value small { display: block; font-size: 12px; line-height: 18px; margin-top: 2px; }
 .storage-action, .storage-buttons, .storage-limit { display: flex; align-items: center; gap: 8px; }
 .storage-action, .storage-buttons { justify-content: flex-end; }
-.storage-action .ant-btn { min-width: 56px; }
+.storage-action [data-slot="button"] { min-width: 56px; }
 .storage-limit { flex-wrap: wrap; }
-.storage-limit .ant-input-affix-wrapper { max-width: 112px; }
+.storage-limit [data-slot="input"] { max-width: 112px; }
 .storage-limit small, .storage-limit p { flex-basis: 100%; }
 .storage-error { color: var(--destructive); overflow-wrap: anywhere; white-space: pre-line; }
 .storage-list > .storage-error { padding: 8px 20px 12px; }
@@ -345,8 +345,8 @@
 .storage-detail-note { font-size: 12px; line-height: 19px; }
 .storage-detail-path { font-size: 13px; line-height: 20px; }
 .storage-detail-card > * + * { margin-top: 6px; }
-.storage-drawer :is(.ant-input-affix-wrapper, input.ant-input:not(.ant-input-affix-wrapper input)) { height: 38px; }
-.storage-drawer .ant-input-affix-wrapper > input { background: transparent; }
+.storage-drawer [data-slot="input"] { height: 38px; }
+.storage-drawer [data-slot="input"] > input { background: transparent; }
 .storage-cleanup-total { margin: 4px 0 0; font-size: 24px; font-weight: 600; line-height: 32px; font-variant-numeric: tabular-nums; color: var(--user-ink); }
 .storage-cleanup-stats { font-variant-numeric: tabular-nums; }
 .storage-cleanup-list { display: grid; gap: 10px; }
@@ -425,7 +425,7 @@
 .agents-page .agent-mcp-target { font-size: 12px; line-height: 18px; color: var(--user-ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agents-page .agent-mcp-error { font-size: 12px; line-height: 18px; color: var(--destructive); overflow-wrap: anywhere; }
 .agents-page .agent-mcp-row-actions { display: flex; align-items: center; gap: 10px; }
-.agents-page .agent-mcp-row-actions .ant-btn { width: auto; }
+.agents-page .agent-mcp-row-actions [data-slot="button"] { width: auto; }
 .agent-mcp-drawer .agent-mcp-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .agent-mcp-drawer .agent-mcp-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--user-ink); }
 .agent-mcp-drawer .agent-mcp-field-hint { font-size: 12px; line-height: 18px; font-weight: 400; color: var(--user-ink-muted); overflow-wrap: anywhere; }

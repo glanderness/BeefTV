@@ -1,7 +1,8 @@
-import { Button, Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { ArrowUpRight, Ellipsis, RefreshCw, Unplug } from "lucide-react";
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import type { BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
+import { Button } from "@/components/ui/base/buttons";
 
 export function BeefTVConnectionActions({
     connection,
@@ -29,12 +30,12 @@ export function BeefTVConnectionActions({
     const state = connection?.state || "disconnected";
     const buttonClass = "h-10 sm:h-8";
     if (state === "connecting") {
-        return <Button className={buttonClass} size="small" loading disabled>正在连接</Button>;
+        return <Button className={buttonClass} size="sm" loading disabled>正在连接</Button>;
     }
     if (state === "pending") {
         return (
             <>
-                <Button className={buttonClass} size="small" loading={busy} onClick={onCancel}>
+                <Button className={buttonClass} size="sm" loading={busy} onClick={onCancel}>
                     取消
                 </Button>
             </>
@@ -50,7 +51,7 @@ export function BeefTVConnectionActions({
         return (
             <>
                 {state === "catalog_failed" && (
-                    <Button className={buttonClass} size="small" type="primary" loading={busy} onClick={onRetry}>
+                    <Button className={buttonClass} size="sm" variant="primary" loading={busy} onClick={onRetry}>
                         重新连接
                     </Button>
                 )}
@@ -60,13 +61,13 @@ export function BeefTVConnectionActions({
     }
     if (state === "expired" || state === "revoked" || state === "rejected" || state === "store_error" || state === "connection_error" || state === "cancelled") {
         return (
-            <Button className={buttonClass} size="small" type="primary" loading={busy} onClick={onRetry}>
+            <Button className={buttonClass} size="sm" variant="primary" loading={busy} onClick={onRetry}>
                 重新连接
             </Button>
         );
     }
     return (
-        <Button className={buttonClass} size="small" type="primary" loading={busy} onClick={onConnect}>
+        <Button className={buttonClass} size="sm" variant="primary" loading={busy} onClick={onConnect}>
             连接 BeefTV
         </Button>
     );
@@ -108,7 +109,7 @@ function ChannelMenu({ items, busy }: { items: MenuProps["items"]; busy: boolean
         >
             <Button
                 ref={trigger}
-                type="text"
+                variant="text"
                 aria-label="更多渠道操作"
                 aria-haspopup="menu"
                 aria-expanded={open}

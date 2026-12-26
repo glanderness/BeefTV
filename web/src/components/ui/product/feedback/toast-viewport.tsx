@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { CELADON_EASE, isCeladonMotionReduced } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import "./feedback.css";
 
 export type ToastTone = "success" | "error" | "warning" | "info" | "loading";
 
@@ -18,11 +19,11 @@ export type ToastItem = {
 };
 
 function ToastIcon({ tone }: { tone: ToastTone }) {
-    if (tone === "success") return <CheckCircle2 className="size-4 shrink-0 text-status-success" aria-hidden />;
-    if (tone === "error") return <XCircle className="size-4 shrink-0 text-status-error" aria-hidden />;
-    if (tone === "warning") return <AlertTriangle className="size-4 shrink-0 text-status-warning" aria-hidden />;
-    if (tone === "loading") return <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />;
-    return <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+    if (tone === "success") return <CheckCircle2 data-slot="toast-icon" data-tone={tone} className="size-4" aria-hidden />;
+    if (tone === "error") return <XCircle data-slot="toast-icon" data-tone={tone} className="size-4" aria-hidden />;
+    if (tone === "warning") return <AlertTriangle data-slot="toast-icon" data-tone={tone} className="size-4" aria-hidden />;
+    if (tone === "loading") return <Loader2 data-slot="toast-icon" data-tone={tone} data-slot-spin="true" className="size-4 animate-spin" aria-hidden />;
+    return <Info data-slot="toast-icon" data-tone={tone} className="size-4" aria-hidden />;
 }
 
 export function ToastViewport({ items, onDismiss }: { items: ToastItem[]; onDismiss: (id: string) => void }) {
@@ -32,7 +33,7 @@ export function ToastViewport({ items, onDismiss }: { items: ToastItem[]; onDism
     return createPortal(
         <div
             data-slot="toast-viewport"
-            className="pointer-events-none fixed inset-x-0 top-4 z-[var(--z-max)] flex flex-col items-center gap-2 px-4"
+            style={{ position: "fixed", top: 18, left: 0, right: 0, zIndex: "var(--z-max, 2000)", pointerEvents: "none" }}
         >
             <AnimatePresence initial={false}>
                 {items.map((item) => (
@@ -41,6 +42,7 @@ export function ToastViewport({ items, onDismiss }: { items: ToastItem[]; onDism
                         layout={!reduced}
                         data-slot="toast"
                         data-tone={item.tone}
+                        data-dismissible={item.tone !== "loading" ? "true" : undefined}
                         role={item.tone === "error" ? "alert" : "status"}
                         aria-live={item.tone === "error" ? "assertive" : "polite"}
                         initial={reduced ? { opacity: 1 } : { opacity: 0, y: -10, scale: 0.96 }}
@@ -48,14 +50,10 @@ export function ToastViewport({ items, onDismiss }: { items: ToastItem[]; onDism
                         exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.96 }}
                         transition={reduced ? { duration: 0.01 } : { duration: 0.18, ease: CELADON_EASE.out }}
                         onClick={() => { if (item.tone !== "loading") onDismiss(item.id); }}
-                        className={cn(
-                            "pointer-events-auto flex max-w-[min(460px,calc(100vw-32px))] items-center gap-2 rounded-full border border-border bg-surface-strong px-3.5 py-2 text-caption font-medium text-foreground shadow-[var(--elevation-overlay)]",
-                            item.tone !== "loading" && "cursor-pointer",
-                            item.className,
-                        )}
+                        className={cn(item.className)}
                     >
                         <ToastIcon tone={item.tone} />
-                        <span className="min-w-0 break-words leading-snug">{item.content}</span>
+                        <span data-slot="toast-content">{item.content}</span>
                     </motion.div>
                 ))}
             </AnimatePresence>

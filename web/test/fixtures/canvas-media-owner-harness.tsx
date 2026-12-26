@@ -1,10 +1,10 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { useCanvasMediaTools } from "../../src/pages/canvas/use-canvas-media-tools";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
 import { setActiveUserScope } from "../../src/lib/user-scope";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const fixture: any = { calls: [], persisted: 0, bound: 0, done: false, error: null, release: null };
@@ -97,4 +97,4 @@ function Harness() {
 }
 const root = createRoot(document.getElementById("root")!);
 fixture.unmount = () => root.unmount();
-root.render(<App><Harness /></App>);
+root.render(<FeedbackProvider><Harness /></FeedbackProvider>);

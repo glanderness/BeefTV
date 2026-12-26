@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
@@ -11,6 +10,8 @@ import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { SettingsModalSection } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { channelValidationError, focusInvalidChannelField, isChannelReady } from "./channel-settings-pane";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type ConfigSectionKey = "general" | "shortcuts" | "channels" | "prompts" | "storage" | "diagnostics" | "account" | "mcp";
 
@@ -48,7 +49,7 @@ export default function SettingsPage() {
 }
 
 function SettingsPageContent() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const requestedSection = searchParams.get("section");
@@ -119,7 +120,7 @@ function SettingsPageContent() {
                 <div className="settings-topbar shrink-0">
                     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                         <Button icon={<ArrowLeft className="size-4" />} onClick={() => navigate(-1)}>返回创作</Button>
-                        <Button type="primary" onClick={finishConfig}>保存并返回</Button>
+                        <Button variant="primary" onClick={finishConfig}>保存并返回</Button>
                     </div>
                 </div>
             ) : null}

@@ -2,7 +2,6 @@ import { ImageRatioGrid } from "./image-ratio-grid";
 import { ImageCustomDimensionsControl } from "./image-declared-controls";
 import { useState } from "react";
 import "./image-size-picker.css";
-import { Input, Button } from "antd";
 import { imageCapabilityAllowsEmptyPrompt, type ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { ALL_IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetFromPixels, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageResolutionUsesQuality, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import { buildImageResolutionOptions, type ImageResolutionOption, type ImageResolutionTier } from "@/lib/image-resolution-tiers";
@@ -15,6 +14,8 @@ import {
     validateDeclaredImageSizeWithSuggestion,
     type DeclaredImageSizeSuggestion,
 } from "@/services/api/image-validation";
+import { Input } from "@/components/ui/base/input";
+import { Button } from "@/components/ui/base/buttons";
 
 export function ImageSizePicker({
     profile,

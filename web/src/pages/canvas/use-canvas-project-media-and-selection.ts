@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, type MutableRefObject } from "react";
 import type { SetURLSearchParams } from "react-router";
-import type { App } from "antd";
+import type { ToastAPI } from "@/components/ui/product/feedback";
 
 import { batchSourceRestriction } from "@/lib/canvas/canvas-batch-connection";
 import { resolveRenderedCanvasConnections } from "@/lib/canvas/canvas-connection-policy";
@@ -82,7 +82,7 @@ type MediaAndSelectionParams = {
     keepConnectedNodeVisible: (node: CanvasNodeData, sourceNodeId?: string, options?: { bottomInset?: number; includeSource?: boolean }) => void;
     getCanvasVisibleBounds: (insets?: { left?: number; right?: number; top?: number; bottom?: number }) => { left: number; top: number; right: number; bottom: number };
     cleanupCanvasFiles: (extra?: unknown) => void;
-    message: ReturnType<typeof App.useApp>["message"];
+    message: ToastAPI;
     onRequestAssistantDraft?: (text: string, nodeIds?: string[], options?: { autoSend?: boolean }) => void;
     onDropNodesToAssistant?: (nodeIds: string[]) => void;
     onAssistantDropHoverChange?: (hovering: boolean) => void;

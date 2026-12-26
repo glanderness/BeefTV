@@ -153,13 +153,13 @@
     background: var(--foreground);
 }
 
-.general-settings .ant-btn-default,
+.general-settings [data-slot="button"][data-variant="default"],
 .general-settings .ant-select.account-sound-select {
     border-radius: var(--r-md);
     background-color: var(--general-fill);
     box-shadow: inset 0 0 0 1px var(--general-divider);
 }
-.general-settings :is(.ant-btn, .account-sound-select, .general-whisper-controls > input) {
+.general-settings :is([data-slot="button"], .account-sound-select, .general-whisper-controls > input) {
     min-height: 32px;
     height: 32px;
     font-size: 13px;
@@ -177,7 +177,7 @@
     align-items: center;
     gap: 8px;
 }
-.account-web-search-toggle.ant-btn {
+.account-web-search-toggle[data-slot="button"] {
     gap: 4px;
     padding-inline: 6px;
     color: var(--user-ink-muted);
@@ -199,7 +199,7 @@
     line-height: 18px;
     color: var(--user-ink-muted);
 }
-.account-web-search-field > :is(.ant-select, .ant-input, .ant-input-affix-wrapper) {
+.account-web-search-field > :is(.ant-select, [data-slot="input"]) {
     height: 32px;
     border-radius: var(--r-md);
     font-size: 13px;
@@ -207,7 +207,7 @@
 }
 .account-web-search-actions { justify-content: flex-end; margin-top: 12px; }
 .general-settings .account-concurrency-slider.ant-slider { min-width: 0; }
-.general-settings .account-concurrency-input.ant-input-number {
+.general-settings .account-concurrency-input[data-slot="input-number"] {
     height: 32px;
     border-radius: var(--r-md);
 }
@@ -242,7 +242,7 @@
 @container (max-width: 360px) {
     .general-themes { width: 100%; }
     .general-settings .account-sound-controls { gap: 6px; }
-    .general-settings .account-sound-controls .ant-btn { padding-inline: 8px; }
+    .general-settings .account-sound-controls [data-slot="button"] { padding-inline: 8px; }
     .general-settings [data-slot="segmented-control"] button[role="radio"] { padding-inline: 5px; }
 }
 

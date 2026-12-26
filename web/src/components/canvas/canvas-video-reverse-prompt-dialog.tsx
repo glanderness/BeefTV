@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Select } from "antd";
+import { Select } from "antd";
 import { Sparkles, WandSparkles } from "lucide-react";
 
 import { Switch } from "@/components/ui/base/switch";
@@ -18,6 +18,8 @@ import type { FactOutputMode } from "@/services/api/operations";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { modelOptionName, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 export type VideoReversePromptSubmitOptions = {
     outputMode: FactOutputMode;
@@ -138,11 +140,11 @@ export function CanvasVideoReversePromptDialog({
                         ) : null}
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="text" autoInsertSpace={false} onClick={onClose}>
+                        <Button variant="text" onClick={onClose}>
                             取消
                         </Button>
                         <Button
-                            type="primary"
+                            variant="primary"
                             icon={<Sparkles className="size-3.5" />}
                             disabled={!hasVideoReviewModel}
                             onClick={handleSubmit}

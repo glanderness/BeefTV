@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Input, Popover } from "antd";
+import { Popover } from "antd";
 import { LayoutTemplate, Pencil, Plus, Search, Trash2, WandSparkles } from "lucide-react";
 
 import { canvasMenuClass, canvasThemes } from "@/lib/canvas-theme";
@@ -9,6 +9,7 @@ import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-s
 import type { CanvasGenerationMode } from "@/types/canvas";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Input } from "@/components/ui/base/input";
 
 export type { CanvasPromptPreset };
 
@@ -152,7 +153,7 @@ export function CanvasPresetPicker({
                 variant="borderless"
                 autoFocus={!isSavingNew && !editingPresetId}
                 allowClear
-                size="small"
+                size="sm"
                 prefix={<Search className="size-3.5" />}
                 placeholder="搜索预设或已加入技能"
                 value={query}
@@ -165,7 +166,7 @@ export function CanvasPresetPicker({
                         style={{ background: theme.accent.primarySoft }}
                     >
                         <Input
-                            size="small"
+                            size="sm"
                             autoFocus
                             maxLength={40}
                             aria-label="预设名称"
@@ -233,7 +234,7 @@ export function CanvasPresetPicker({
                                     style={{ background: theme.accent.primarySoft }}
                                 >
                                     <Input
-                                        size="small"
+                                        size="sm"
                                         autoFocus
                                         maxLength={40}
                                         aria-label={`编辑预设名称 ${preset.name}`}

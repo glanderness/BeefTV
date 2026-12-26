@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { App } from "antd";
 import { CanvasConfigNodePanel } from "@/components/canvas/canvas-config-node-panel";
 import { CanvasCharacterReferenceNodeContent } from "@/components/canvas/canvas-character-reference-node";
 import { CanvasScriptNodeContent } from "@/components/canvas/canvas-script-node";
@@ -28,6 +27,7 @@ import type { useCanvasUpload } from "./use-canvas-upload";
 import type { useCanvasSelectionController } from "./use-canvas-selection-controller";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createCanvasMediaOperation } from "./canvas-media-operation";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const EMPTY_RESOURCE_REFERENCES: CanvasResourceReference[] = [];
 function visibleGenerationBatch(node: CanvasNodeData) {
@@ -68,7 +68,7 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
     onCreateDirectorV2, onExportDirectorDrafts,
     onNodeMouseDown: handleNodeMouseDown,
 }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { nodesRef, connectionsRef, connections } = document;
     const { setScriptEditorNodeId } = dialogs;
     const { configInputsById, mentionReferencesByNodeId } = renderModel;

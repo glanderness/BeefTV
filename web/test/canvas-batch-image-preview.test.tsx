@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { App as AntdApp } from "antd";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasNode } from "@/components/canvas/canvas-node";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
 import { CanvasProjectContextMenu } from "@/pages/canvas/canvas-project-context-menu";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const noop = () => {};
 
@@ -193,7 +193,7 @@ describe("multi-image batch node enlargement affordances", () => {
     test("disables preview actions in context menu for loading or all-failed empty batch roots, and enables them once a child image is ready", () => {
         const renderContextMenu = (node: CanvasNodeData, nodes: CanvasNodeData[]) =>
             renderToStaticMarkup(
-                <AntdApp>
+                <FeedbackProvider>
                     <CanvasProjectContextMenu
                         menu={{ type: "node", x: 120, y: 120, nodeId: node.id }}
                         node={node}
@@ -235,7 +235,7 @@ describe("multi-image batch node enlargement affordances", () => {
                         onCopySelection={noop}
                         onDeleteSelection={noop}
                     />
-                </AntdApp>,
+                </FeedbackProvider>,
             );
 
         const isMenuButtonDisabled = (html: string, label: string) => {

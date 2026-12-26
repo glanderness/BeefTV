@@ -1,7 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
-import { App, Button, Grid, Spin } from "antd";
+import { Grid, Spin } from "antd";
 import { Check, ChevronDown, Download, RefreshCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCanvasHistoryEntry, listCanvasHistory, type CanvasHistoryEntry } from "@/services/api/workspace-data";
@@ -12,6 +12,8 @@ import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { canvasSyncProgressKey, useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import "./canvas-version-history.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export type CanvasVersionPreviewState = {
     key: string;
@@ -26,7 +28,7 @@ export type CanvasVersionPreviewState = {
 export const CANVAS_VERSION_SIDEBAR_WIDTH = 380;
 
 export function useCanvasVersionHistory(projectId: string, onRestore: (snapshotId: string, revision: number) => Promise<void>, projectFromEditor?: CanvasProject, dockable?: boolean) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const wideViewport = Boolean(Grid.useBreakpoint().lg);
     const desktop = dockable ?? wideViewport;
     const contextRef = useRef({ projectId });
@@ -260,8 +262,8 @@ export function CanvasVersionHistory({ history, modalAbove = false }: { history:
         <div className="canvas-version-panel" data-canvas-no-zoom data-canvas-wheel-scroll>
             <header className="canvas-version-header">
                 <h2>版本记录</h2>
-                <Button type="text" size="small" aria-label="刷新版本记录" icon={<RefreshCw size={16} />} disabled={restoring || loading} onClick={history.refresh} />
-                <Button type="text" size="small" aria-label="关闭版本记录" icon={<X size={16} />} disabled={restoring} onClick={history.close} />
+                <Button variant="text" size="sm" aria-label="刷新版本记录" icon={<RefreshCw size={16} />} disabled={restoring || loading} onClick={history.refresh} />
+                <Button variant="text" size="sm" aria-label="关闭版本记录" icon={<X size={16} />} disabled={restoring} onClick={history.close} />
             </header>
             <div className="canvas-version-tabs" role="tablist" aria-label="版本来源" onKeyDown={event => {
                 if (restoring || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -348,10 +350,10 @@ export function CanvasVersionHistory({ history, modalAbove = false }: { history:
                         ) : null}
                         {(preview.project?.nodes || []).some((node) => node.type === "drawing") ? <p className="canvas-version-hint">绘图仅保留已上传的预览，不含本机历史笔画。</p> : null}
                         <div className="canvas-version-actions">
-                            {preview.kind === "cloud" ? <Button block type="primary" loading={restoring} disabled={!preview.project || currentRevision === undefined || loading} onClick={history.restore}>
+                            {preview.kind === "cloud" ? <Button block variant="primary" loading={restoring} disabled={!preview.project || currentRevision === undefined || loading} onClick={history.restore}>
                                     恢复此版本
                             </Button> : null}
-                            <Button block type={preview.kind === "draft" ? "primary" : "default"} icon={<Download size={14} />} loading={exporting} disabled={!preview.project || restoring} onClick={() => void history.download()}>
+                            <Button block variant={preview.kind === "draft" ? "primary" : "default"} icon={<Download size={14} />} loading={exporting} disabled={!preview.project || restoring} onClick={() => void history.download()}>
                                 {preview.kind === "draft" ? "下载草稿" : "下载此版本"}
                             </Button>
                         </div>

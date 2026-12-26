@@ -103,7 +103,7 @@ test("one click submits once without a dialog and subsequent clicks query the or
     expect(creates[0]).toMatchObject({ channelId: "beeftv", scale: 4 });
     expect(creates[0].clientOperationId).toBeTruthy();
     await page.getByRole("button", { name: "继续 / 查询批次", exact: true }).click();
-    await page.waitForFunction(() => !document.querySelector(".ant-btn-loading"));
+    await page.waitForFunction(() => !document.querySelector('[data-loading="true"]'));
     expect(creates).toHaveLength(1);
     expect(JSON.parse(await page.locator("#snapshot").innerText()).error).toBe("");
 }, 15_000);

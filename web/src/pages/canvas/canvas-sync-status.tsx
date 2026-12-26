@@ -1,4 +1,4 @@
-import { App, Button, Popover } from "antd";
+import { Popover } from "antd";
 import { CheckCircle2, CircleAlert, LoaderCircle, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { appHref } from "@/lib/app-routing";
@@ -12,6 +12,8 @@ import { highlightAssistantNodes } from "./canvas-assistant-highlight";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { canvasSyncProgressKey, useSyncProgressStore, type SyncProjectProgress } from "@/stores/use-sync-progress-store";
 import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export type CanvasSyncStatusView = {
     label: string;
@@ -72,7 +74,7 @@ function syncStatusIcon(tone: CanvasSyncStatusView["tone"]) {
 }
 
 export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: string; onOpenVersions?: () => void }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const progress = useSyncProgressStore((state) => state.syncingProjects[canvasSyncProgressKey(projectId)]);
     const localOnly = workspaceCapabilities().local;
     const webMode = isWebWorkspaceMode();
@@ -210,7 +212,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                             <div className="flex flex-wrap gap-2">
                                 {latestExternalWrite.changedNodeIds?.length ? (
                                     <Button
-                                        size="small"
+                                        size="sm"
                                         onClick={() => {
                                             if (typeof document !== "undefined") {
                                                 highlightAssistantNodes(document.body, latestExternalWrite.changedNodeIds);
@@ -221,7 +223,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                                     </Button>
                                 ) : null}
                                 <Button
-                                    size="small"
+                                    size="sm"
                                     danger
                                     icon={<Undo2 className="size-3.5" />}
                                     loading={undoingOpId === latestExternalWrite.opId}
@@ -234,8 +236,8 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                     }
                 >
                     <Button
-                        size="small"
-                        type="text"
+                        size="sm"
+                        variant="text"
                         data-canvas-external-write-op={latestExternalWrite.opId}
                         aria-label={`外部改动：${latestExternalWrite.clientLabel} ${latestExternalWrite.summary}`}
                         icon={<Undo2 className="size-3.5" />}
@@ -268,8 +270,8 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                             <div className="flex flex-wrap gap-2">
                                 {view.action === "retry-save" ? (
                                     <Button
-                                        size="small"
-                                        type="primary"
+                                        size="sm"
+                                        variant="primary"
                                         loading={busy}
                                         onClick={() => void run(async () => {
                                             await syncLocalCanvasProjectToBackend(projectId);
@@ -282,7 +284,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                                 ) : null}
                                 {webMode ? (
                                     <Button
-                                        size="small"
+                                        size="sm"
                                         loading={busy}
                                         onClick={() => void run(async () => {
                                             const updated = await refreshLocalCanvasProjectIfChanged(projectId);
@@ -294,7 +296,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                                     </Button>
                                 ) : null}
                                 <Button
-                                    size="small"
+                                    size="sm"
                                     disabled={busy}
                                     onClick={() =>
                                         void run(async () => {
@@ -320,7 +322,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                                 </Button>
                                 {onOpenVersions ? (
                                     <Button
-                                        size="small"
+                                        size="sm"
                                         onClick={() => {
                                             setStatusOpen(false);
                                             onOpenVersions();
@@ -334,8 +336,8 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                     }
                 >
                     <Button
-                        type="text"
-                        size="small"
+                        variant="text"
+                        size="sm"
                         danger={view.tone === "failed"}
                         aria-label={`画布保存状态：${label}`}
                         icon={syncStatusIcon(view.tone)}

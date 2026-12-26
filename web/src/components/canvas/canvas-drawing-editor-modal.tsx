@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { App } from "antd";
 import { Check, Maximize2, X } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -15,6 +14,7 @@ import {
 } from "@/lib/canvas/canvas-drawing-storage";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const CanvasDrawingSketchEditor = lazy(() =>
     import("@/components/canvas/canvas-drawing-sketch-editor").then((module) => ({ default: module.CanvasDrawingSketchEditor })),
@@ -39,7 +39,7 @@ type CanvasDrawingEditorModalProps = {
 };
 
 export function CanvasDrawingEditorModal({ open, projectId, node, onClose, onSaved }: CanvasDrawingEditorModalProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const colorScheme = useActiveTheme();
     const initialEngine = drawingEngineForNode(node);
     const currentRef = useRef<CanvasDrawingSnapshot | null>(null);

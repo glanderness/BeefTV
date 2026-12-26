@@ -32,10 +32,17 @@ export async function compileAppGlobalsStyles() {
     return (await postcss([tailwind({ base: webRoot })]).process(readAppGlobalsSource(), { from: globalsPath })).css;
 }
 
+const CELADON_PRIMITIVE_CSS = [
+    "/src/components/ui/base/buttons/button.css",
+    "/src/components/ui/base/input/input.css",
+    "/src/components/ui/product/feedback/feedback.css",
+];
+
 // 组件浏览器测试共用：从源码编译工作台样式，不依赖构建产物（CI 的网页检查不跑 build）。
 // extraCss 是测试入口自己打包出来的样式，拼在最后。
 export async function compileAppStyles(extraCss: string[] = []) {
     const webRoot = import.meta.dir + "/../..";
     const compiled = await compileAppGlobalsStyles();
-    return [compiled, readFileSync(webRoot + "/src/styles/beeftv-local-overrides.css", "utf8"), readAppWorkspaceProductSource(), ...extraCss].join("\n");
+    const celadonCss = CELADON_PRIMITIVE_CSS.map((rel) => readFileSync(webRoot + rel, "utf8"));
+    return [compiled, readFileSync(webRoot + "/src/styles/beeftv-local-overrides.css", "utf8"), ...celadonCss, readAppWorkspaceProductSource(), ...extraCss].join("\n");
 }

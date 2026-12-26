@@ -67,7 +67,7 @@ for (const width of [1440, 390]) for (const dark of [false, true]) test(`storage
         const secret = page.locator('input[aria-label="Secret Access Key"]');
         await secret.waitFor({ state: "visible" });
         const geometry = () => secret.evaluate(input => {
-            const wrapper = input.closest(".ant-input-affix-wrapper")!;
+            const wrapper = input.closest('[data-slot="input"]')!;
             const ordinary = document.querySelector('input[aria-label="存储桶公网地址"]')!;
             return {
                 password: wrapper.getBoundingClientRect().height,
@@ -84,7 +84,7 @@ for (const width of [1440, 390]) for (const dark of [false, true]) test(`storage
         bounds = await geometry();
         expect(bounds.password).toBe(bounds.ordinary);
         // CI 的无头浏览器里眼睛图标可能量不出尺寸；这里只验证切换明文后的高度，直接触发点击。
-        await page.locator(".ant-input-password-icon").dispatchEvent("click");
+        await page.locator('[data-slot="password-toggle"]').dispatchEvent("click");
         expect(await secret.getAttribute("type")).toBe("text");
         bounds = await geometry();
         expect(bounds.password).toBe(bounds.ordinary);
@@ -396,12 +396,12 @@ for (const width of [1280, 390])
                 // Reopen drawer -> cancel confirm keeps config -> confirm deletes config.
                 await page.getByRole("button", { name: "配置云端素材库", exact: true }).click();
                 await drawer.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
-                const confirmDialog = page.locator(".ant-modal-confirm");
+                const confirmDialog = page.locator('[data-slot="confirm-dialog"]');
                 await confirmDialog.waitFor();
                 await page.getByText("不会删除云端存储桶中已上传的文件", { exact: false }).waitFor();
                 const okHitInsideConfirm = await page.evaluate(() => {
-                    const modalBox = document.querySelector(".ant-modal-confirm");
-                    const okBtn = Array.from(document.querySelectorAll(".ant-modal-confirm button")).find((b) => b.textContent?.includes("确认删除"));
+                    const modalBox = document.querySelector('[data-slot="confirm-dialog"]');
+                    const okBtn = Array.from(document.querySelectorAll('[data-slot="confirm-dialog"] button')).find((b) => b.textContent?.includes("确认删除"));
                     if (!modalBox || !okBtn) return false;
                     const rect = okBtn.getBoundingClientRect();
                     if (rect.width <= 0 || rect.height <= 0) return false;

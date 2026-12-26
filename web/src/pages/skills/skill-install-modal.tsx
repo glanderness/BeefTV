@@ -1,5 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { App, Button, Form } from "antd";
+import { Form } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { FileArchive, FileText, GitBranch } from "lucide-react";
@@ -10,6 +10,8 @@ import { installGitHubSkill, installSkillUpload, type Skill } from "@/services/a
 import { skillFailureMessage } from "./skill-feedback";
 import { SkillInstallForm, type InstallFormValues, type InstallMode } from "./skill-install-form";
 import "./skill-install.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const modeOptions = [
     { value: "markdown", label: <span className="inline-flex items-center gap-1.5"><FileText className="size-3.5" />Markdown</span> },
@@ -18,7 +20,7 @@ const modeOptions = [
 ];
 
 export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }: { open: boolean; onClose: () => void; onInstalled: (skill: Skill) => void; onManualCreate?: () => void }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [form] = Form.useForm<InstallFormValues>();
     const [mode, setMode] = useState<InstallMode>("markdown");
     const switchRef = useWorkspaceSwitchFade(mode);
@@ -87,10 +89,10 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
             onCancel={() => { if (!submitting.current) onClose(); }}
             footer={(
                 <div className="flex w-full flex-wrap items-center justify-between gap-3">
-                    {onManualCreate ? <Button type="text" disabled={installing} onClick={() => { if (!submitting.current) onManualCreate(); }}>从空白创建</Button> : <span />}
+                    {onManualCreate ? <Button variant="text" disabled={installing} onClick={() => { if (!submitting.current) onManualCreate(); }}>从空白创建</Button> : <span />}
                     <div className="ml-auto flex gap-2">
-                        <Button type="text" autoInsertSpace={false} disabled={installing} onClick={() => { if (!submitting.current) onClose(); }}>取消</Button>
-                        <Button type="primary" aria-label="安装技能" aria-busy={installing} form={formId} htmlType="submit" loading={installing} disabled={installing}
+                        <Button variant="text" disabled={installing} onClick={() => { if (!submitting.current) onClose(); }}>取消</Button>
+                        <Button variant="primary" aria-label="安装技能" aria-busy={installing} form={formId} htmlType="submit" loading={installing} disabled={installing}
                             onClick={(event) => { event.preventDefault(); if (!submitting.current) form.submit(); }}>安装技能</Button>
                     </div>
                 </div>

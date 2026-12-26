@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button, Dropdown, Skeleton, Spin } from "antd";
+import { Dropdown, Skeleton, Spin } from "antd";
 import { ArrowRight, ChevronDown, Download, FileText, Maximize2, Minimize2, Search, Settings2, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -12,6 +12,7 @@ import { MarketCatalog } from "./discovery";
 import { matchesPlugin, usePluginCards } from "./plugin-cards";
 import { Byline, type Card } from "./skill-tile";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
 
 type Props = {
     plugins: RegisteredPlugin[];

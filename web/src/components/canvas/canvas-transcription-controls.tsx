@@ -1,6 +1,5 @@
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "antd";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import {
     buildTranscriptionPickerOptions,
@@ -25,6 +24,7 @@ import {
     type LocalExecutorIntentState,
 } from "@/services/local-executor-session";
 import type { SrtEntry } from "@/types/timeline";
+import { Button } from "@/components/ui/base/buttons";
 
 export function CanvasTranscriptionControls({
     projectId,
@@ -176,10 +176,10 @@ export function CanvasTranscriptionControls({
         <div className="media-editor-transcription flex flex-col gap-2" style={{ borderColor: "var(--workspace-border)" }}>
             <div className="flex flex-wrap items-center gap-2">
                 <div className="min-w-[200px] flex-1"><CanvasCatalogModelPicker label="转写模型" capability="audio" preferenceKey="transcription" value={model} onChange={handleModelChange} disabled={disabled || loading} options={buildTranscriptionPickerOptions(models, localWhisperConfigured)} /></div>
-                <Button size="small" disabled={disabled} loading={loading} onClick={() => void refresh()}>
+                <Button size="sm" disabled={disabled} loading={loading} onClick={() => void refresh()}>
                     刷新转写模型
                 </Button>
-                <Button size="small" disabled={disabled || !hasSource || loading || localWhisperMissing} loading={running} onClick={() => void transcribe()}>
+                <Button size="sm" disabled={disabled || !hasSource || loading || localWhisperMissing} loading={running} onClick={() => void transcribe()}>
                     自动转写字幕
                 </Button>
             </div>
@@ -190,7 +190,7 @@ export function CanvasTranscriptionControls({
                         : describeTranscriptionMode({ model, modelsCount: models.length, localWhisperConfigured, surface: "subtitle-dialog" })}
                 </span>
                 {!isWebWorkspaceMode() && localWhisperConfigured === false && !model ? (
-                    <Button size="small" type="link" className="h-auto px-0 text-xs" onClick={() => navigateToSettings({ section: "general" })}>
+                    <Button size="sm" variant="link" className="h-auto px-0 text-xs" onClick={() => navigateToSettings({ section: "general" })}>
                         去配置本地 Whisper
                     </Button>
                 ) : null}

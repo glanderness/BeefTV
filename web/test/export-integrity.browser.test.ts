@@ -165,7 +165,7 @@ test("automatic canvas creation failure leaves the opening screen and shows a re
             const seen: string[] = [];
             Object.assign(window, { creationMessages: seen });
             new MutationObserver(() => {
-                for (const node of document.querySelectorAll(".ant-message-notice-content")) {
+                for (const node of document.querySelectorAll('[data-slot="toast"]')) {
                     const text = node.textContent || "";
                     if (text && !seen.includes(text)) seen.push(text);
                 }

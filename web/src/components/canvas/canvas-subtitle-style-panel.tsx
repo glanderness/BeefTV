@@ -1,10 +1,11 @@
-import { ColorPicker, InputNumber } from "antd";
+import { ColorPicker } from "antd";
 
 import { Switch } from "@/components/ui/base/switch";
 import { DEFAULT_MAX_CHARS_PER_ENTRY, MAX_CHARS_PER_ENTRY_LIMIT, MIN_CHARS_PER_ENTRY } from "@/lib/timeline/srt-resegment";
 import type { SubtitlePosition, SubtitleStyle } from "@/types/timeline";
 import { SubtitleHighlightedText } from "./canvas-subtitle-text";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { InputNumber } from "@/components/ui/base/input";
 
 const sample = { entryIndex: 1, sourceText: "字幕样例", highlightText: "样例", start: 2, end: 4 };
 const spacingFields = [
@@ -22,7 +23,7 @@ export function SubtitleStylePanel({ style, onChange }: { style: SubtitleStyle; 
                 </span>
             </div>
             <div className="subtitle-style-pair">
-                <label>字号<InputNumber aria-label="字幕字号" size="small" min={12} max={40} value={style.fontSize} onChange={(value) => onChange({ fontSize: value ?? style.fontSize })} /></label>
+                <label>字号<InputNumber aria-label="字幕字号" size="sm" min={12} max={40} value={style.fontSize} onChange={(value) => onChange({ fontSize: value ?? style.fontSize })} /></label>
                 <label>文字色<ColorPicker aria-label="字幕文字色" size="small" value={style.color} onChange={(value) => onChange({ color: value.toHexString() })} /></label>
             </div>
             <div className="subtitle-style-row">
@@ -33,7 +34,7 @@ export function SubtitleStylePanel({ style, onChange }: { style: SubtitleStyle; 
             </div>
             <label className="subtitle-style-row">
                 单条上限（字）
-                <InputNumber aria-label="单条字幕字数上限" size="small" min={MIN_CHARS_PER_ENTRY} max={MAX_CHARS_PER_ENTRY_LIMIT}
+                <InputNumber aria-label="单条字幕字数上限" size="sm" min={MIN_CHARS_PER_ENTRY} max={MAX_CHARS_PER_ENTRY_LIMIT}
                     className="subtitle-character-limit" precision={0} value={style.maxCharsPerEntry} onChange={(value) => onChange({ maxCharsPerEntry: value ?? DEFAULT_MAX_CHARS_PER_ENTRY })} />
             </label>
             <div className="subtitle-style-row subtitle-highlight-heading">
@@ -47,7 +48,7 @@ export function SubtitleStylePanel({ style, onChange }: { style: SubtitleStyle; 
                 </div>
                 <div className="subtitle-style-spacing" role="group" aria-label="高亮边距与圆角">
                     {spacingFields.map(([key, label]) => (
-                        <label key={key}>{label}<InputNumber aria-label={label} size="small" precision={0} min={0} max={24} value={style[key]} onChange={(value) => onChange({ [key]: value ?? 0 })} /></label>
+                        <label key={key}>{label}<InputNumber aria-label={label} size="sm" precision={0} min={0} max={24} value={style[key]} onChange={(value) => onChange({ [key]: value ?? 0 })} /></label>
                     ))}
                 </div>
             </>}

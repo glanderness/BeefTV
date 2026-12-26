@@ -1,7 +1,7 @@
-import { Input } from "antd";
 import { Search } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import "./choice-browser.css";
+import { Input } from "@/components/ui/base/input";
 
 export type BrowserChoice = {
     value: string;

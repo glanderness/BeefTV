@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 
 import * as runtimeMode from "@/lib/runtime-mode";
 import { apiClient } from "@/services/api/request";
@@ -10,6 +9,7 @@ import * as imageStorage from "@/services/image-storage";
 import { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import { useCanvasUpload } from "@/pages/canvas/use-canvas-upload";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -148,9 +148,9 @@ describe("resource upload timeout budget and desktop blob rollback", () => {
 
             renderToStaticMarkup(
                 <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                    <App>
+                    <FeedbackProvider>
                         <Harness />
-                    </App>
+                    </FeedbackProvider>
                 </QueryClientProvider>,
             );
 

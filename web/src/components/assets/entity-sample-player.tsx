@@ -1,6 +1,6 @@
-import { Button } from "antd";
 import { Pause, Play } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
+import { Button } from "@/components/ui/base/buttons";
 
 type Props = {
     audioRef: RefObject<HTMLAudioElement | null>;
@@ -56,7 +56,7 @@ export function EntitySamplePlayer({ audioRef, url, onPlay, onError }: Props) {
                 onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
                 onDurationChange={({ currentTarget }) => setDuration(Number.isFinite(currentTarget.duration) ? currentTarget.duration : 0)}
             />
-            <Button type="text" shape="circle" aria-label={playing ? "暂停参考音频" : "播放参考音频"}
+            <Button variant="text" shape="circle" aria-label={playing ? "暂停参考音频" : "播放参考音频"}
                 icon={playing ? <Pause size={16} /> : <Play size={16} />}
                 onClick={() => {
                     const el = audioRef.current;

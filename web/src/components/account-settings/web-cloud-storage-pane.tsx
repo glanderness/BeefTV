@@ -1,4 +1,4 @@
-import { App, Button, Skeleton } from "antd";
+import { Skeleton } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { useEffect, useState } from "react";
 
@@ -6,6 +6,8 @@ import { useCanvasMemoryMode, type CanvasMemoryMode } from "@/lib/canvas/canvas-
 import { getWebCloudSpaceStatus, type WebCloudSpaceStatus } from "@/services/api/web-edition";
 import { clearWebMediaCache } from "@/services/web-media-cache";
 import { clearVideoPreviewCache } from "@/services/api/resources";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const MEMORY_MODE_OPTIONS: { value: CanvasMemoryMode; label: string }[] = [
     { value: "normal", label: "正常（自动按缩放清晰度加载）" },
@@ -29,7 +31,7 @@ function usageRatio(used?: number, limit?: number): number {
 }
 
 export function WebCloudStoragePane() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [status, setStatus] = useState<WebCloudSpaceStatus | null>(null);
     const [loading, setLoading] = useState(true);
     const [clearingCache, setClearingCache] = useState(false);
@@ -79,7 +81,7 @@ export function WebCloudStoragePane() {
                         <h3>{status?.team_id ? "团队共享云空间" : "个人云空间"}</h3>
                     </div>
                     <Button
-                        size="small"
+                        size="sm"
                         onClick={() => window.open("https://beeftv.cn/console/membership", "_blank", "noopener,noreferrer")}
                     >
                         管理回收站与空间

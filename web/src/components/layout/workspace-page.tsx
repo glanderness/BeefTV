@@ -1,9 +1,10 @@
-import { Button, Select } from "antd";
+import { Select } from "antd";
 import { ChevronLeft, ChevronRight, ListFilter, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/base/buttons";
 
 export function WorkspacePage({ children, className, grid = false, fluid = false, scroll = true, sectionPage = true }: { children: ReactNode; className?: string; grid?: boolean; fluid?: boolean; scroll?: boolean; sectionPage?: boolean }) {
     return (
@@ -64,7 +65,7 @@ export function ListToolbar({
                 {filters ? (
                     <>
                         {!filtersAlwaysVisible ? (
-                            <Button type="default" className="admin-filter-toggle" aria-expanded={filtersOpen} icon={<ListFilter className="size-3.5" />} onClick={() => setFiltersOpen((open) => !open)}>
+                            <Button variant="default" className="admin-filter-toggle" aria-expanded={filtersOpen} icon={<ListFilter className="size-3.5" />} onClick={() => setFiltersOpen((open) => !open)}>
                                 筛选{active ? <span className="admin-filter-active-dot" aria-label="有已应用筛选" /> : null}
                             </Button>
                         ) : null}
@@ -75,7 +76,7 @@ export function ListToolbar({
             </div>
             <div className="admin-list-toolbar-actions flex shrink-0 flex-wrap items-center gap-2">
                 {active && onReset ? (
-                    <Button type="text" icon={<RotateCcw className="size-3.5" />} onClick={onReset}>
+                    <Button variant="text" icon={<RotateCcw className="size-3.5" />} onClick={onReset}>
                         重置
                     </Button>
                 ) : null}

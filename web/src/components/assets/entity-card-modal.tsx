@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Select, type InputRef } from "antd";
+import { Select } from "antd";
 import { Copy } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -44,6 +44,9 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 import "./entity-card-modal.css";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, type InputRef } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Props = {
     open: boolean;
@@ -100,7 +103,7 @@ export function EntityCardModal({
     onClose,
     onSaved,
 }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const storeAssets = useAssetStore((state) => state.assets);
     const personalLibraryAssets = usePersonalAssetLibrary(open);
@@ -595,7 +598,7 @@ export function EntityCardModal({
                 </label>
             </div>
             {foldersQuery.isError && (
-                <div role="alert">文件夹加载失败 <Button type="link" onClick={() => void foldersQuery.refetch()}>重试</Button></div>
+                <div role="alert">文件夹加载失败 <Button variant="link" onClick={() => void foldersQuery.refetch()}>重试</Button></div>
             )}
             <label className="entity-field">
                 标签
@@ -638,10 +641,10 @@ export function EntityCardModal({
                     <span className="min-w-0 flex-1">{saveError.message}</span>
                     {saveError.conflict && (
                         <div className="flex shrink-0 items-center gap-1.5">
-                            <Button size="small" disabled={saving} onClick={() => void handleReloadLatest()}>
+                            <Button size="sm" disabled={saving} onClick={() => void handleReloadLatest()}>
                                 放弃修改并刷新
                             </Button>
-                            <Button size="small" danger disabled={saving} onClick={() => void handleSave({ forceOverwrite: true })}>
+                            <Button size="sm" danger disabled={saving} onClick={() => void handleSave({ forceOverwrite: true })}>
                                 用当前修改覆盖
                             </Button>
                         </div>
@@ -651,15 +654,15 @@ export function EntityCardModal({
             footer={
                 <>
                     {!create && (
-                        <Button type="text" icon={<Copy size={14} />} disabled={saving || uploading} onClick={handleDuplicateAsNewLook}>
+                        <Button variant="text" icon={<Copy size={14} />} disabled={saving || uploading} onClick={handleDuplicateAsNewLook}>
                             复制为新造型
                         </Button>
                     )}
                     {!create && referencedShotCount > 0 && (
                         <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
                     )}
-                    <Button type="text" disabled={saving} onClick={onClose}>取消</Button>
-                    <Button type="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
+                    <Button variant="text" disabled={saving} onClick={onClose}>取消</Button>
+                    <Button variant="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
                         {uploading ? "上传中…" : create ? `创建${meta.label}` : "保存修改"}
                     </Button>
                 </>

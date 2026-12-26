@@ -1,5 +1,5 @@
 import { CornerDownRight, FolderPlus, MoreHorizontal, Plus, SlidersHorizontal, X } from "lucide-react";
-import { Button, Dropdown, Input, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { Fragment, useEffect } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -23,6 +23,8 @@ import { ExternalAssetSourceView } from "./external-asset-source-view";
 import { LocalMountAssetsView } from "./local-mount-assets-view";
 import { useAssetsPageController } from "./use-assets-page-controller";
 import "@/styles/assets-reference-baseline.css";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 export { AssetDrawer, AssetVideoPreview };
 
@@ -516,7 +518,7 @@ function AssetFolderRow({ c, item, isChild = false }: {
             {editing ? (
                 <Input
                     autoFocus
-                    size="small"
+                    size="sm"
                     className="assets-folder-inline-input"
                     value={c.folderName}
                     maxLength={40}

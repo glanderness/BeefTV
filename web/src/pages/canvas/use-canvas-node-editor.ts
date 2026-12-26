@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { extractNodeFromCanvasFolder, FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode, unpackCanvasFolder } from "@/lib/canvas/canvas-frame";
@@ -25,6 +24,7 @@ import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type 
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createOwnedCanvasUploadGuard, persistOwnedCanvasUploadNode } from "./canvas-upload-ownership";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasNodeEditorOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -46,7 +46,7 @@ export function useCanvasNodeEditor({
     setNodes,
     openProjectAssets,
 }: UseCanvasNodeEditorOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const canvasIdRef = useRef(canvasId);
     canvasIdRef.current = canvasId;

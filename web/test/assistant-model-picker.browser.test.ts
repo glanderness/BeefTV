@@ -101,7 +101,7 @@ test("connected account can disconnect and expose the authorization action again
         expect(await more.evaluate(el => el === document.activeElement)).toBe(true);
         await more.click();
         await page.getByRole("menuitem", { name: "断开连接", exact: true }).click();
-        const connect = page.locator("button:not(.ant-btn-loading)").filter({ hasText: /^连接 BeefTV$/ });
+        const connect = page.locator('button:not([data-loading="true"])').filter({ hasText: /^连接 BeefTV$/ });
         await connect.waitFor({ timeout: 5000 });
         expect(disconnectCalls).toBe(1);
         expect(connectionState).toBe("disconnected");

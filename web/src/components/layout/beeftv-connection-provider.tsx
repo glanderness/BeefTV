@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appHref, appPathname } from "@/lib/app-routing";
@@ -21,6 +20,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { acceptExternalModelConfig, getModelConfigPersistenceState, withoutModelConfigAutosave } from "@/services/model-config-repository";
 import { normalizeConfigSnapshot, useConfigStore } from "@/stores/use-config-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const BeefTVConnectionContext = createContext<ReturnType<typeof useConnectionState> | null>(null);
 const LIFECYCLE_SYNC_THROTTLE_MS = 5_000;
@@ -71,7 +71,7 @@ function pollIntervalForSummary(summary: BeefTVConnectionSummary | null | undefi
 }
 
 function useConnectionState() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [connection, setConnection] = useState<BeefTVConnectionSummary | null>(null);
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(true);

@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import { Copy, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -6,9 +5,11 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { createAgentClient, type AgentClientKind, type AgentClientRegistration } from "@/services/api/agent-clients";
 
 import { agentClientKindLabel, agentClientSetupBlock } from "./agent-client-presentation";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function AgentConnectPanel({ kind, onClose, onConfigured, verifiedClientIds, onBusyChange }: { kind: AgentClientKind | null; onClose: () => void; onConfigured: () => void; verifiedClientIds: string[]; onBusyChange: (busy: boolean) => void }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const copyText = useCopyText();
     const [submitting, setSubmitting] = useState(false);
     const [registration, setRegistration] = useState<AgentClientRegistration | null>(null);
@@ -47,7 +48,7 @@ export function AgentConnectPanel({ kind, onClose, onConfigured, verifiedClientI
                     <pre className="max-h-64 overflow-auto rounded-md bg-surface-active px-3.5 py-3 text-xs leading-5 font-mono whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/85">{setup.text}</pre>
                     <div className="flex items-center justify-between gap-3">
                         <p className="min-w-0 text-xs leading-5 text-muted-foreground">这段内容只显示一次，关掉后需要重新连接。</p>
-                        <Button size="small" icon={<Copy className="size-3.5" />} onClick={() => copyText(setup.text)}>复制</Button>
+                        <Button size="sm" icon={<Copy className="size-3.5" />} onClick={() => copyText(setup.text)}>复制</Button>
                     </div>
                 </div>
             ) : registration ? (
@@ -59,8 +60,8 @@ export function AgentConnectPanel({ kind, onClose, onConfigured, verifiedClientI
                 </div>
             )}
             <div className="mt-4 flex justify-end gap-2">
-                <Button autoInsertSpace={false} disabled={submitting} onClick={onClose}>{registration ? "完成" : "取消"}</Button>
-                {!registration && <Button type="primary" loading={submitting} onClick={() => void connect()}>生成连接配置</Button>}
+                <Button disabled={submitting} onClick={onClose}>{registration ? "完成" : "取消"}</Button>
+                {!registration && <Button variant="primary" loading={submitting} onClick={() => void connect()}>生成连接配置</Button>}
             </div>
         </div>
     );

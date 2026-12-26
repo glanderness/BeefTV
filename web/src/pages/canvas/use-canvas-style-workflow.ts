@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 
 import type { CanvasStylePreset } from "@/lib/canvas/canvas-style-catalog";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
@@ -9,6 +8,7 @@ import { updateProject as updateDomainProject } from "@/services/api/projects";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata, type Position } from "@/types/canvas";
 import { getActiveUserScope } from "@/lib/user-scope";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasStyleWorkflowOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -22,7 +22,7 @@ type UseCanvasStyleWorkflowOptions = {
 };
 
 export function useCanvasStyleWorkflow({pageUi,  canvasId, domainProjectId, nodesRef, selectedNodeIdsRef, getCanvasCenter, setNodes, setStylePickerOpen }: UseCanvasStyleWorkflowOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const liveContext = useRef({ canvasId, domainProjectId, mounted: true });
     liveContext.current = { canvasId, domainProjectId, mounted: liveContext.current.mounted };

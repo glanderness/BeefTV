@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { Button, Image } from "antd";
+import { Image } from "antd";
 import { FileText, Image as ImageIcon, Music2, Pencil, Sparkles, Video, X } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -33,6 +33,7 @@ import { VideoReferenceModeSwitch } from "./canvas-node-reference-shelf";
 import { CanvasPromptFontControl } from "./canvas-prompt-font-control";
 import { useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { DEFAULT_PROMPT_FONT_SIZE, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { Button } from "@/components/ui/base/buttons";
 
 type CanvasConfigComposerProps = {
     config?: AiConfig;
@@ -246,7 +247,7 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     <CanvasPromptFontControl />
-                    <Button size="small" type="text" className="!h-7 !w-7 !min-w-7 !p-0" icon={<X className="size-3.5" />} onClick={onClose} />
+                    <Button size="sm" variant="text" className="!h-7 !w-7 !min-w-7 !p-0" icon={<X className="size-3.5" />} onClick={onClose} />
                 </div>
             </div>
             {generationMode === "video" && onMetadataChange && !simpleMode ? (() => {

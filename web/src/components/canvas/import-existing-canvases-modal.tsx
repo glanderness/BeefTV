@@ -1,4 +1,3 @@
-import { Button, Input } from "antd";
 import { FolderInput, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -6,6 +5,8 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { formatLibraryDate } from "@/components/canvas/library-card-shell";
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { Checkbox } from "@/components/ui/base/checkbox";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 type ImportExistingCanvasesModalProps = {
     open: boolean;
@@ -87,9 +88,9 @@ export function ImportExistingCanvasesModal({
                         {effectiveSelectedIds.length > 0 ? `已选 ${effectiveSelectedIds.length} 张画布` : `共 ${canvases.length} 张未分组画布可选`}
                     </span>
                     <div className="flex items-center gap-2">
-                        <Button type="text" autoInsertSpace={false} disabled={moving} onClick={onCancel}>取消</Button>
+                        <Button variant="text" disabled={moving} onClick={onCancel}>取消</Button>
                         <Button
-                            type="primary"
+                            variant="primary"
                             loading={moving}
                             disabled={effectiveSelectedIds.length === 0}
                             onClick={() => void onConfirm(effectiveSelectedIds)}
@@ -112,7 +113,7 @@ export function ImportExistingCanvasesModal({
                         onChange={(event) => setKeyword(event.target.value)}
                     />
                     {filtered.length > 0 ? (
-                        <Button size="small" disabled={moving} onClick={toggleAllFiltered}>
+                        <Button size="sm" disabled={moving} onClick={toggleAllFiltered}>
                             {allFilteredSelected ? "取消全选" : "全选当前"}
                         </Button>
                     ) : null}

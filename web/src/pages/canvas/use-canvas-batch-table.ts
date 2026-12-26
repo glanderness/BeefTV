@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
@@ -11,6 +10,7 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { modelDisplayName, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasBatchRow, type CanvasBatchTableData, type CanvasConnection, type CanvasGenerationBatchMode, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Options = {
     pageUi: CanvasPageUiStoreHook;
@@ -56,7 +56,7 @@ function batchSubmissionSignature(table: CanvasBatchTableData, rows: CanvasBatch
 }
 
 export function useCanvasBatchTable({pageUi,  projectId, nodesRef, connectionsRef, setNodes, setConnections, enqueueGenerationBatch }: Options) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const effectiveConfig = useEffectiveConfig();
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
     const batchLifetime = useRef(new AbortController());

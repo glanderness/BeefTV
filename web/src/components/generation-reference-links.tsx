@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Button, Input, type App } from "antd";
+import type { ConfirmAPI } from "@/components/ui/product/feedback";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { startOperation } from "@/stores/use-operation-progress";
 import { isReferenceHTTPSLink, uploadReferenceLinks, type ReferenceLinkRequest, type ResolveReferenceLinks } from "@/services/api/reference-link-replacement";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
-type ModalAPI = ReturnType<typeof App.useApp>["modal"];
+type ModalAPI = ConfirmAPI;
 
 export function ReferenceLinkFields({ references, onChange }: { references: ReferenceLinkRequest[]; onChange: (links: Record<string, string>) => void }) {
     const [links, setLinks] = useState<Record<string, string>>({});

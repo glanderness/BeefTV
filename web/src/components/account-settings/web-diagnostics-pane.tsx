@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -7,9 +6,11 @@ import { probeBrowserStorage } from "@/services/diagnostics/browser-environment"
 import { getClientDiagnosticSnapshot, getDiagnosticRuntime } from "@/services/diagnostics/client-diagnostics";
 import { getWebCloudSpaceStatus, type WebCloudSpaceStatus } from "@/services/api/web-edition";
 import { EnvironmentCheckList } from "./environment-check-list";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function WebDiagnosticsPane() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [checks, setChecks] = useState<EnvironmentCheck[]>([]);
     const [cloudStatus, setCloudStatus] = useState<WebCloudSpaceStatus | null>(null);
     const [busy, setBusy] = useState(false);
@@ -75,7 +76,7 @@ export function WebDiagnosticsPane() {
                     <p>含浏览器自检与近 24 小时日志，不含凭据和素材。</p>
                 </div>
                 <Button
-                    type="primary"
+                    variant="primary"
                     icon={<Download className="size-4" />}
                     loading={exporting}
                     onClick={() => void handleExportBrowserDiagnostics()}
@@ -94,7 +95,7 @@ export function WebDiagnosticsPane() {
                                 : "验证浏览器缓存、画布渲染与云直传通道"}
                         </p>
                     </div>
-                    <Button size="small" loading={busy} onClick={() => void runChecks()}>
+                    <Button size="sm" loading={busy} onClick={() => void runChecks()}>
                         重新检查
                     </Button>
                 </div>

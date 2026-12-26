@@ -1,3 +1,4 @@
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -459,7 +460,7 @@ describe("workspace asset canonical reads", () => {
                     createElement(
                         MemoryRouter,
                         { initialEntries: ["/assets"] },
-                        createElement(App, null, createElement(AssetsPage)),
+                        createElement(FeedbackProvider, null, createElement(AssetsPage)),
                     ),
                 ),
             );

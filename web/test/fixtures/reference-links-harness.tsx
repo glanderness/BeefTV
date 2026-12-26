@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider, theme } from "antd";
+import { ConfigProvider, theme } from "antd";
 import { createReferenceLinkResolver } from "../../src/components/generation-reference-links";
+import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 
 function Harness() {
-    const { modal } = App.useApp();
+    const { modal } = useFeedback();
     const [result, setResult] = useState("idle");
     const start = async () => {
         const resolver = createReferenceLinkResolver(modal);
@@ -15,4 +16,4 @@ function Harness() {
     return <><button onClick={() => void start()}>生成</button><output>{result}</output></>;
 }
 const dark = new URLSearchParams(location.search).has("dark");
-createRoot(document.getElementById("root")!).render(<ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { motion: false } }}><App><Harness /></App></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { motion: false } }}><FeedbackProvider><Harness /></FeedbackProvider></ConfigProvider>);

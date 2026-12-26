@@ -1,12 +1,12 @@
-import { App } from "antd";
 import { CanvasDeleteConfirmation } from "./canvas-delete-confirmation";
 
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { deleteWorkspaceCanvasProjects } from "@/services/workspace-project-repository";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function CanvasDeleteProjectsDialog() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const ids = useCanvasUiStore((state) => state.deleteProjectIds);
     const setDeleteIds = useCanvasUiStore((state) => state.setDeleteProjectIds);
     const removeSelectedIds = useCanvasUiStore((state) => state.removeSelectedProjectIds);

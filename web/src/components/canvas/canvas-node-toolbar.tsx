@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { App, Dropdown } from "antd";
+import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
 
@@ -21,6 +21,7 @@ import { canConvertCanvasVideoDraft } from "@/lib/canvas/canvas-video-draft";
 import { groupToolbarToolsBySection, resolveMediaNodeSettingsTools, resolveVideoToolbarSections, type ToolbarTool } from "./canvas-video-toolbar-tools";
 import { CanvasGridSplitPicker } from "./canvas-grid-split-picker";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasNodeToolbarProps = {
     node: CanvasNodeData | null;
@@ -144,7 +145,7 @@ export function CanvasNodeToolbar({
     const [containerWidth, setContainerWidth] = useState(1000);
     const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null);
     const toolbarRef = useRef<HTMLDivElement>(null);
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const copyText = useCopyText();
     const themeName = useActiveTheme();
     const theme = canvasThemes[themeName];

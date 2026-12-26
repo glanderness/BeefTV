@@ -1,4 +1,3 @@
-import { App } from "antd";
 import copyToClipboard from "copy-to-clipboard";
 import { useCallback, useRef, useState } from "react";
 
@@ -9,6 +8,7 @@ import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { copyImageToSystemClipboard } from "@/services/image-clipboard";
 import { copyVideoToSystemClipboard } from "@/services/video-clipboard";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasNodeMediaShareActionsParams = {
     projectId: string;
@@ -25,7 +25,7 @@ export function useCanvasNodeMediaShareActions({
     releaseCopiedNodesPastePriority,
     handleConfigNodeChange,
 }: UseCanvasNodeMediaShareActionsParams) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [arkPrivateAssetUploadNodeId, setArkPrivateAssetUploadNodeId] = useState<string | null>(null);
     const copyingNodeContentRef = useRef(false);
 

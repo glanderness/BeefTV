@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { useState } from "react";
 
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
@@ -11,6 +10,7 @@ import {
     isBeefTVCreditsMode,
     type BeefTVConnectionSummary,
 } from "@/services/api/beeftv-connection";
+import { Button } from "@/components/ui/base/buttons";
 
 const KIND_LABELS: Record<string, string> = {
     image: "图片生成",
@@ -234,9 +234,9 @@ export function CanvasAssistantApprovalCard({
             ) : null}
             <div className="canvas-assistant-card-actions">
                 <Button
-                    size="small"
-                    type="primary"
-                    autoInsertSpace={false}
+                    size="sm"
+                    variant="primary"
+
                     loading={busy}
                     disabled={disabled}
                     onClick={() => onApproveOnce(approval.proposalId)}
@@ -245,8 +245,8 @@ export function CanvasAssistantApprovalCard({
                 </Button>
                 {!isSingleCallApproval ? (
                     <Button
-                        size="small"
-                        autoInsertSpace={false}
+                        size="sm"
+
                         loading={busy}
                         disabled={disabled || (unquotedCount > 0 && !allowUnquoted)}
                         onClick={handleApproveMandate}
@@ -255,8 +255,8 @@ export function CanvasAssistantApprovalCard({
                     </Button>
                 ) : null}
                 <Button
-                    size="small"
-                    autoInsertSpace={false}
+                    size="sm"
+
                     disabled={busy || disabled}
                     onClick={() => onReject(approval.proposalId)}
                 >

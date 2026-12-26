@@ -28,7 +28,7 @@
     flex-wrap: wrap;
     gap: 6px;
 }
-.official-channel-actions .ant-btn-icon-only { width: 32px; height: 32px; }
+.official-channel-actions [data-slot="button"][data-icon-only="true"] { width: 32px; height: 32px; }
 @container (max-width: 480px) {
     .official-channel-actions { grid-column: 2 / -1; justify-content: flex-start; }
     .official-channel-info { grid-column: 2 / -1; }
@@ -109,7 +109,7 @@
     font-weight: 600;
 }
 
-.channel-editor-model-toolbar .ant-input-affix-wrapper {
+.channel-editor-model-toolbar [data-slot="input"] {
     width: min(224px, 100%);
 }
 
@@ -145,7 +145,7 @@
     border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
-.channel-editor-model-row .ant-btn {
+.channel-editor-model-row [data-slot="button"] {
     flex: none;
 }
 
@@ -168,7 +168,7 @@
         padding-inline: 14px;
     }
 
-    .channel-editor-model-toolbar .ant-input-affix-wrapper {
+    .channel-editor-model-toolbar [data-slot="input"] {
         width: 100%;
     }
 }

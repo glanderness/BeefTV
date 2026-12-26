@@ -1,4 +1,4 @@
-import { Button, Popover, Select } from "antd";
+import { Popover, Select } from "antd";
 import { ArrowUp, ImagePlus, Maximize2, Minimize2, Paperclip, Scan, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
@@ -22,6 +22,7 @@ import { CanvasAssistantSkillPicker } from "./canvas-assistant-skill-picker";
 import { getLaunchpadMenuContainer, launchpadMenuAlign } from "./canvas-assistant-launchpad-menu";
 import "./canvas-assistant-composer.css";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
 
 const LINE_HEIGHT = 21;
 const MIN_LINES = 2;
@@ -722,9 +723,9 @@ export function CanvasAssistantComposer({
                             ) : null}
                             {streaming ? (
                                 <>
-                                    <Button size="small" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>
+                                    <Button size="sm" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>
                                     <Tooltip title={studioLaunchpad ? null : "停止当前处理"}>
-                                        <Button size="small" shape="circle" aria-label="停止" icon={<Square className="size-3" />} onClick={onStop} />
+                                        <Button size="sm" shape="circle" aria-label="停止" icon={<Square className="size-3" />} onClick={onStop} />
                                     </Tooltip>
                                 </>
                             ) : (
@@ -732,7 +733,7 @@ export function CanvasAssistantComposer({
                                     <Button
                                         className="canvas-assistant-send"
                                         shape="circle"
-                                        type="primary"
+                                        variant="primary"
                                         aria-label="发送"
                                         disabled={!canSend}
                                         icon={<ArrowUp className="size-4" aria-hidden="true" />}

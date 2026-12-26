@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Button, Form, Input, Select } from "antd";
+import { Form, Select } from "antd";
 import { ArrowLeft, Check, ChevronDown, ExternalLink, KeyRound, Settings2, ShieldCheck } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ModelLogo } from "@/components/model-logo";
@@ -24,6 +24,8 @@ import { useModelConnectionTests } from "@/stores/use-model-connection-tests";
 import "./model-service-editor.css";
 import { getTransportFailureKind } from "@/services/api/request";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, PasswordInput } from "@/components/ui/base/input";
 
 export function removeManualModelEntry(channel: ModelChannel, catalog: ChannelModelCatalogItem[], id: string) {
     return {
@@ -497,9 +499,9 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         okButtonProps={{ htmlType: "submit", form: topazFormId }} okText="保存" cancelButtonProps={{ disabled: saving }} confirmLoading={saving} closable={!saving} keyboard={!saving} mask={{ closable: false }} onCancel={onClose}>
         <Form id={topazFormId} data-model-service-editor layout="vertical" requiredMark={false} disabled={saving} className="pt-2" onFinish={() => void save()}>
             <p className="mb-4 text-sm text-foreground/65">从图片或视频节点上方的「AI超分」使用。</p>
-            <Form.Item label="渠道名称"><Input aria-label="渠道名称" value={draft.name} onChange={event => patch({ name: event.target.value })} /></Form.Item>
-            <Form.Item label="API Key"><Input.Password prefix={<KeyRound size={15} />} aria-label="API Key" autoComplete="new-password" placeholder={draft.hasApiKey ? "已保存密钥；填写以替换" : "粘贴 fal API Key"} value={draft.apiKey} onChange={event => patch({ apiKey: event.target.value })} /></Form.Item>
-            <Form.Item label="服务地址"><Input aria-label="服务地址" value={draft.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></Form.Item>
+            <Form.Item label="渠道名称"><Input disabled={saving} aria-label="渠道名称" value={draft.name} onChange={event => patch({ name: event.target.value })} /></Form.Item>
+            <Form.Item label="API Key"><PasswordInput disabled={saving} prefix={<KeyRound size={15} />} aria-label="API Key" autoComplete="new-password" placeholder={draft.hasApiKey ? "已保存密钥；填写以替换" : "粘贴 fal API Key"} value={draft.apiKey} onChange={event => patch({ apiKey: event.target.value })} /></Form.Item>
+            <Form.Item label="服务地址"><Input disabled={saving} aria-label="服务地址" value={draft.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></Form.Item>
             <p className="mb-4 text-sm text-foreground/65">已配置 {draft.models.length} 个超分接口</p>
             {error ? <Callout className="mb-4" tone="error" title={error} /> : null}
         </Form>
@@ -615,6 +617,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                         help={urlSanitizedHint ? "已自动整理为基础地址，可直接读取模型。" : "自动移除地址末尾的 /chat/completions 或 /models。"}
                     >
                         <Input
+                            disabled={busy}
                             aria-label="服务地址"
                             inputMode="url"
                             placeholder="https://api.example.com/v1"
@@ -623,15 +626,15 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                             onBlur={() => { sanitizeDraftConnection(draft); }}
                         />
                     </Form.Item>
-                    <Form.Item className={activeKeysUrl ? "model-service-key-item" : undefined} label={activeKeysUrl ? <span className="model-service-key-label"><span>{credential.apiKeyLabel}</span><a href={activeKeysUrl} target="_blank" rel="noopener noreferrer" className="model-service-key-link" onClick={openPartnerKeysPage}>获取 API Key<ExternalLink size={12} aria-hidden /></a></span> : credential.apiKeyLabel} help={credential.apiKeyHelp}><Input.Password prefix={<KeyRound size={15} aria-hidden />} aria-label={credential.apiKeyLabel} autoComplete="new-password" placeholder={credential.apiKeyPlaceholder} value={draft.apiKey} onChange={(event) => patch({ apiKey: event.target.value })} /></Form.Item>
-                    <Form.Item label={<span className="model-service-optional-label"><span>连接名称</span><small>选填</small></span>}><Input aria-label="连接名称" placeholder={suggestedName || "例如：我的创作账号"} value={draft.name} onChange={(event) => patch({ name: event.target.value })} /></Form.Item>
+                    <Form.Item className={activeKeysUrl ? "model-service-key-item" : undefined} label={activeKeysUrl ? <span className="model-service-key-label"><span>{credential.apiKeyLabel}</span><a href={activeKeysUrl} target="_blank" rel="noopener noreferrer" className="model-service-key-link" onClick={openPartnerKeysPage}>获取 API Key<ExternalLink size={12} aria-hidden /></a></span> : credential.apiKeyLabel} help={credential.apiKeyHelp}><PasswordInput disabled={busy} prefix={<KeyRound size={15} aria-hidden />} aria-label={credential.apiKeyLabel} autoComplete="new-password" placeholder={credential.apiKeyPlaceholder} value={draft.apiKey} onChange={(event) => patch({ apiKey: event.target.value })} /></Form.Item>
+                    <Form.Item label={<span className="model-service-optional-label"><span>连接名称</span><small>选填</small></span>}><Input disabled={busy} aria-label="连接名称" placeholder={suggestedName || "例如：我的创作账号"} value={draft.name} onChange={(event) => patch({ name: event.target.value })} /></Form.Item>
                     <button type="button" className="model-service-advanced" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}><Settings2 size={15} aria-hidden />高级设置<ChevronDown size={14} aria-hidden /></button>
                     {advanced && <div className="model-service-advanced-fields">
                         <p className="model-service-advanced-tip">若服务不带 /v1 版本前缀，可在上方服务地址末尾加 <code>#</code>（例如 <code>http://127.0.0.1:8080#</code>）。</p>
-                        <Form.Item label="素材服务地址（可选）" help="公网素材域名使用 HTTPS。本机、局域网或 CGNAT 可填写 HTTP，并可带端口。留空时只接受与 API 同主机的素材。"><Input aria-label="素材服务地址" inputMode="url" placeholder="https://assets.example.com" value={draft.referenceAssetOrigin || ""} onChange={(event) => patch({ referenceAssetOrigin: event.target.value })} /></Form.Item>
+                        <Form.Item label="素材服务地址（可选）" help="公网素材域名使用 HTTPS。本机、局域网或 CGNAT 可填写 HTTP，并可带端口。留空时只接受与 API 同主机的素材。"><Input disabled={busy} aria-label="素材服务地址" inputMode="url" placeholder="https://assets.example.com" value={draft.referenceAssetOrigin || ""} onChange={(event) => patch({ referenceAssetOrigin: event.target.value })} /></Form.Item>
                         {!pluginService && <Form.Item label="目录接口格式" help="默认会自动兼容 OpenAI 与 Gemini 返回格式，通常无需更改。"><Select aria-label="目录接口格式" value={draft.apiFormat} options={[{ value: "openai", label: "OpenAI 兼容" }, { value: "gemini", label: "Gemini 原生" }]} onChange={(apiFormat) => patch({ apiFormat })} /></Form.Item>}
-                        <Form.Item label={credential.secretKeyRequired ? `${credential.secretKeyLabel} · 必填` : "Secret Key（按需填写）"} help={credential.secretKeyHelp}><Input.Password aria-label={credential.secretKeyLabel} autoComplete="new-password" placeholder={credential.secretKeyRequired ? "粘贴 Secret Key" : ""} value={draft.secretKey} onChange={(event) => patch({ secretKey: event.target.value })} /></Form.Item>
-                        <ChannelHeadersEditor value={draft.headers} onChange={(headers) => patch({ headers })} />
+                        <Form.Item label={credential.secretKeyRequired ? `${credential.secretKeyLabel} · 必填` : "Secret Key（按需填写）"} help={credential.secretKeyHelp}><PasswordInput disabled={busy} aria-label={credential.secretKeyLabel} autoComplete="new-password" placeholder={credential.secretKeyRequired ? "粘贴 Secret Key" : ""} value={draft.secretKey} onChange={(event) => patch({ secretKey: event.target.value })} /></Form.Item>
+                        <ChannelHeadersEditor disabled={busy} value={draft.headers} onChange={(headers) => patch({ headers })} />
                     </div>}
                     {!pluginService && <ChannelRequestAddressBlocks channel={draft} />}
                     <div className="model-service-note"><ShieldCheck size={16} aria-hidden /><p>密钥保存在这台设备上。生成费用由服务商结算。</p></div>
@@ -683,7 +686,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                     title={notice}
                     action={step === 0 && error ? (
                         <Button
-                            size="small"
+                            size="sm"
                             disabled={busy}
                             onClick={() => {
                                 const cleaned = sanitizeDraftConnection(draft);
@@ -739,7 +742,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                                 一键保存并启用
                             </Button>
                         )}
-                        <Button type="primary" loading={busy} disabled={protocolLoading} onClick={() => void fetchModels()}>
+                        <Button variant="primary" loading={busy} disabled={protocolLoading} onClick={() => void fetchModels()}>
                             读取模型
                         </Button>
                     </>
@@ -748,7 +751,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                         <Button disabled={busy} icon={<ArrowLeft size={15} aria-hidden />} onClick={() => { setStep(0); setError(""); }}>
                             连接信息
                         </Button>
-                        <Button type="primary" loading={busy} disabled={!draft.models.length || protocolLoading} icon={<Check size={15} aria-hidden />} onClick={() => void save()}>
+                        <Button variant="primary" loading={busy} disabled={!draft.models.length || protocolLoading} icon={<Check size={15} aria-hidden />} onClick={() => void save()}>
                             保存并使用
                         </Button>
                     </>

@@ -1,5 +1,4 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Button, Input } from "antd";
 import { ArrowLeft, Check, ChevronDown, Eye, Plus, Search, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -7,6 +6,8 @@ import { contextSkillHint } from "./canvas-assistant-copy";
 import { skillCategoryLabel, skillOrigin } from "@/pages/skills/skill-catalog";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 type Props = {
     skills: Skill[];
@@ -43,7 +44,7 @@ export function CanvasAssistantSkillPicker({ skills, suggestedId, selected, load
             <h3>{preview.skillName}</h3>
             {preview.description ? <p>{preview.description}</p> : null}
             {preview.version ? <small>版本 {preview.version}</small> : null}
-            <Button size="small" type="primary" onClick={() => onToggle(preview)}>{selected.some(item => item.skillId === preview.skillId) ? "移除技能" : "添加技能"}</Button>
+            <Button size="sm" variant="primary" onClick={() => onToggle(preview)}>{selected.some(item => item.skillId === preview.skillId) ? "移除技能" : "添加技能"}</Button>
         </div>;
     }
 
@@ -53,7 +54,7 @@ export function CanvasAssistantSkillPicker({ skills, suggestedId, selected, load
                 <Input
                     autoFocus
                     allowClear
-                    size="small"
+                    size="sm"
                     prefix={<Search size={15} aria-hidden="true" />}
                     aria-label="搜索已安装技能"
                     placeholder="搜索技能"
@@ -81,7 +82,7 @@ export function CanvasAssistantSkillPicker({ skills, suggestedId, selected, load
             </div> : null}
             <div ref={listRef} className={searchable ? "canvas-assistant-studio-skill-list" : undefined}>
             {loading ? <span role="status">正在读取技能…</span> : error ? (
-                <><span role="status">{error}</span><Button size="small" onClick={onRetry}>重新读取</Button></>
+                <><span role="status">{error}</span><Button size="sm" onClick={onRetry}>重新读取</Button></>
             ) : visibleSkills.length ? (
                 visibleSkills.map(skill => {
                     const active = selected.some(item => item.skillId === skill.skillId);
@@ -100,8 +101,8 @@ export function CanvasAssistantSkillPicker({ skills, suggestedId, selected, load
             ) : <span>{keyword || origin || category ? "没有匹配的技能" : "还没有已安装的技能。"}</span>}
             </div>
             <div className={searchable ? "canvas-assistant-studio-skill-actions" : undefined}>
-                <Button type={searchable ? "text" : "default"} size="small" icon={searchable ? <Upload size={15} aria-hidden="true" /> : undefined} disabled={!onInstall} onClick={onInstall}>{searchable ? "上传本地技能文件" : "安装技能"}</Button>
-                {searchable && onCreate ? <Button type="text" size="small" icon={<Plus size={15} aria-hidden="true" />} onClick={onCreate}>新建技能</Button> : null}
+                <Button variant={searchable ? "text" : "default"} size="sm" icon={searchable ? <Upload size={15} aria-hidden="true" /> : undefined} disabled={!onInstall} onClick={onInstall}>{searchable ? "上传本地技能文件" : "安装技能"}</Button>
+                {searchable && onCreate ? <Button variant="text" size="sm" icon={<Plus size={15} aria-hidden="true" />} onClick={onCreate}>新建技能</Button> : null}
             </div>
         </div>
     );

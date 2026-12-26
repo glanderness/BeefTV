@@ -1,8 +1,8 @@
-import { App } from "antd";
 import copy from "copy-to-clipboard";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function useCopyText() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
 
     return (value: string, successText = "已复制") => {
         void Promise.resolve(copy(value))

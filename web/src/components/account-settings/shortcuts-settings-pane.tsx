@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -15,6 +14,7 @@ import {
     type ShortcutActionId,
     type ShortcutGroup,
 } from "@/stores/use-shortcuts-store";
+import { Button } from "@/components/ui/base/buttons";
 
 const GROUP_ORDER: readonly ShortcutGroup[] = ["assistant", "canvas", "timeline"];
 
@@ -66,7 +66,7 @@ export function ShortcutsSettingsPane() {
                     <h3>自定义快捷键</h3>
                     <p>点击任意快捷键键帽即可录制新组合，修改后立即在画布、AI 助手与时间线生效。</p>
                 </div>
-                <Button size="small" disabled={customizedCount === 0} onClick={() => { resetAll(); setRecordingId(null); setFeedback(""); }}>
+                <Button size="sm" disabled={customizedCount === 0} onClick={() => { resetAll(); setRecordingId(null); setFeedback(""); }}>
                     恢复全部默认
                 </Button>
             </div>

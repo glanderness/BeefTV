@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 
@@ -9,6 +8,7 @@ import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { createWorkspaceCanvasProject } from "@/services/workspace-project-repository";
 import { buildShowcaseCanvasTitle, type CreateShowcaseCase } from "./create-showcase-cases";
 import { buildShowcasePlaybookRegionCanvas } from "./showcase-canvas-seed";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const TEMPLATE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,79}$/;
 const OFFICIAL_TEMPLATE_CDN_BASE = "https://cdn.beeftv.cn/static/showcase/templates";
@@ -117,7 +117,7 @@ export async function importShowcaseTemplateBundle(
 
 export function useImportShowcaseTemplateBundle() {
     const navigate = useNavigate();
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const mountedRef = useRef(true);
     const activeAbortRef = useRef<AbortController | null>(null);
 

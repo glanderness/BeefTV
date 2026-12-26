@@ -1,5 +1,4 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 
 import {
     buildNodeGenerationContext,
@@ -71,6 +70,7 @@ import {
     type RetryGateDeps,
     type StructuredImageEditInput,
 } from "./canvas-generation-retry-plan";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasGenerationRetryOptions = {
     pageUi?: CanvasPageUiStoreHook;
@@ -109,7 +109,7 @@ export function useCanvasGenerationRetry({
     applyGenerationTaskResult,
     regenerateImageBatch,
 }: UseCanvasGenerationRetryOptions) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const effectiveConfig = useEffectiveConfig();
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
     const projectIdRef = useRef(projectId);

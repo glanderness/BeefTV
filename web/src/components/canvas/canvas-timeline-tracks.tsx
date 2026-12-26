@@ -1,4 +1,4 @@
-import { Button, Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import {
     ArrowLeftToLine,
@@ -35,6 +35,7 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatTimelineTime, getTimelineClipTitle } from "@/lib/timeline/timeline-view";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
+import { Button } from "@/components/ui/base/buttons";
 
 export { CanvasTimelineInspector } from "./canvas-timeline-inspector";
 
@@ -173,16 +174,16 @@ export function CanvasTimelineToolbar({
                 {formatTimelineTime(playheadMs)}
             </button>
             <Tooltip title="撤销（⌘/Ctrl + Z）">
-                <Button size="small" aria-label="撤销" disabled={!canUndo} icon={<Undo2 className="size-3.5" />} onClick={onUndo} />
+                <Button size="sm" aria-label="撤销" disabled={!canUndo} icon={<Undo2 className="size-3.5" />} onClick={onUndo} />
             </Tooltip>
             <Tooltip title="重做（⇧ + ⌘/Ctrl + Z）">
-                <Button size="small" aria-label="重做" disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
+                <Button size="sm" aria-label="重做" disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
             </Tooltip>
             <span aria-hidden="true" className="timeline-toolbar-divider" />
             <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "timeline-media-popup" }} onOpenChange={onMenuOpenChange}
                 align={{ overflow: { shiftX: true, adjustY: true } }}
                 menu={{ items: addMenuItems, style: { maxHeight: "min(440px, 100dvh - 160px)", overflowY: "auto" } }}>
-                <Button data-timeline-media-menu className="timeline-edit-tool" aria-label={addLabel} size="small" icon={<Plus size={14} />}>
+                <Button data-timeline-media-menu className="timeline-edit-tool" aria-label={addLabel} size="sm" icon={<Plus size={14} />}>
                     <span className="timeline-tool-label">{addLabel}</span>
                 </Button>
             </Dropdown>
@@ -198,20 +199,20 @@ export function CanvasTimelineToolbar({
                 }}
             />
             <Tooltip delay={750} title="在播放头处分割（Ctrl / ⌘ + B）">
-                <Button size="small" className="timeline-edit-tool" aria-label="分割" icon={<Scissors size={14} />} disabled={!hasClips} onClick={onSplitClipAtPlayhead}>
+                <Button size="sm" className="timeline-edit-tool" aria-label="分割" icon={<Scissors size={14} />} disabled={!hasClips} onClick={onSplitClipAtPlayhead}>
                     <span className="timeline-tool-label">分割</span>
                 </Button>
             </Tooltip>
             {onAddManualSubtitle ? (
                 <Tooltip delay={750} title="也可双击字幕轨添加">
-                    <Button size="small" className="timeline-edit-tool" aria-label="添加字幕" icon={<MessageSquarePlus size={14} />} onClick={onAddManualSubtitle}>
+                    <Button size="sm" className="timeline-edit-tool" aria-label="添加字幕" icon={<MessageSquarePlus size={14} />} onClick={onAddManualSubtitle}>
                         <span className="timeline-tool-label">添加字幕</span>
                     </Button>
                 </Tooltip>
             ) : null}
             {autoSubtitleTrigger}
             <Tooltip delay={750} title="删除选中片段（Delete / Backspace）">
-                <Button size="small" type="text" className="timeline-edit-tool" aria-label={deleteLabel} danger icon={<Trash2 size={14} />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
+                <Button size="sm" variant="text" className="timeline-edit-tool" aria-label={deleteLabel} danger icon={<Trash2 size={14} />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
                     <span className="timeline-tool-label">{deleteLabel}</span>
                 </Button>
             </Tooltip>

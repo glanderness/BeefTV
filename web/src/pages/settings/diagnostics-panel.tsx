@@ -1,4 +1,3 @@
-import { App, Button, Input } from "antd";
 import { Copy, Download, FolderOpen, X } from "lucide-react";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 
@@ -10,6 +9,9 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { getDesktopAppBinding, getDesktopBootSnapshot, subscribeDesktopBootSnapshot } from "@/services/desktop-runtime";
 import { updateDesktopBootSnapshot } from "@/services/workspace-startup-state";
 import { EnvironmentChecks } from "./environment-checks";
+import { Button } from "@/components/ui/base/buttons";
+import { TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type DiagnosticsPanelProps = {
     taskId?: string;
@@ -28,7 +30,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
     const { taskId, projectId, embedded } = props;
     const open = embedded || props.open;
     const descriptionId = useId();
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const copyText = useCopyText();
     const [description, setDescription] = useState("");
     const [preview, setPreview] = useState<DiagnosticPreview | null>(null);
@@ -174,7 +176,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                     </h3>
                     <Button
                         className="w-full shrink-0 sm:w-auto"
-                        type="primary"
+                        variant="primary"
                         icon={<Download className="size-4" />}
                         loading={exporting}
                         onClick={() => void handleExport()}
@@ -187,7 +189,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                     <label className="mb-2 block text-sm font-medium text-foreground" htmlFor={descriptionId}>
                         问题描述 <span className="ml-1 font-normal text-foreground/70">可选</span>
                     </label>
-                    <Input.TextArea
+                    <TextArea
                         id={descriptionId}
                         rows={2}
                         maxLength={1000}
@@ -209,11 +211,11 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                         ) : null}
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                             {revealBundle ? (
-                                <Button size="small" icon={<FolderOpen className="size-3.5" />} onClick={() => void handleRevealBundle()}>
+                                <Button size="sm" icon={<FolderOpen className="size-3.5" />} onClick={() => void handleRevealBundle()}>
                                     在文件夹中显示
                                 </Button>
                             ) : null}
-                            <Button size="small" icon={<Copy className="size-3.5" />} onClick={handleCopyBundleId}>
+                            <Button size="sm" icon={<Copy className="size-3.5" />} onClick={handleCopyBundleId}>
                                 复制诊断编号
                             </Button>
                         </div>
@@ -283,7 +285,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
             title={
                 <div className="flex items-center justify-between gap-2">
                     <span>问题诊断</span>
-                    <Button type="text" aria-label="关闭问题诊断" disabled={exporting} icon={<X className="size-4" />} onClick={props.onClose} />
+                    <Button variant="text" aria-label="关闭问题诊断" disabled={exporting} icon={<X className="size-4" />} onClick={props.onClose} />
                 </div>
             }
         >

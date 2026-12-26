@@ -3,7 +3,6 @@ import { preserveUntouchedStoredNodes } from "@/lib/canvas/canvas-document-patch
 import { canvasDocumentMatchesFields, sameCanvasDocumentValue } from "@/lib/canvas/canvas-document-equality";
 import { rebaseCanvasDocumentThreeWay } from "@/lib/canvas/canvas-document-rebase";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { App } from "antd";
 import { useNavigate } from "react-router";
 
 import { canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
@@ -27,6 +26,7 @@ import { backfillCanvasTaskOutcomes } from "@/services/canvas-task-outcome-backf
 import { registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
 import { queryGenerationTask } from "@/services/api/task-center";
 import { persistCanvasNodeFailure } from "@/lib/canvas/canvas-node-failure-state";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const CANVAS_VIEWPORT_SAVE_DELAY_MS = 2000;
 
@@ -210,7 +210,7 @@ export function useCanvasProjectLifecycle({
     adoptExternalSnapshot,
     cleanupCanvasFiles,
 }: UseCanvasProjectLifecycleOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const hydrated = useCanvasStore((state) => state.hydrated);
     const sessionHydrated = useUserStore((state) => state.hydrated);

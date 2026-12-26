@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { App, Button, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
 import { WorkspaceOperationProgress } from "@/components/layout/workspace-operation-progress";
@@ -34,11 +34,13 @@ import {
 } from "@/lib/builtin-service-presets";
 import { syncPartnerCatalogFromBackend, syncPluginsFromBackend } from "@/services/plugin-sync";
 import "@/styles/workspace-product.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const workspaceTheme = getWorkspaceAntThemeConfig();
 
 export default function UserLayout({ children }: { children: ReactNode }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { pathname, search } = useLocation();
     const navigate = useNavigate();
     const [canvasNoticeGate] = useState(() => createEmbeddedCanvasNoticeGate());
@@ -242,7 +244,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                     id,
                     tone: "info",
                     title: notice.text,
-                    action: <Button size="small" autoInsertSpace={false} onClick={() => { dismissWorkspaceNotice(id); notice.onOpen(); }}>打开</Button>,
+                    action: <Button size="sm" onClick={() => { dismissWorkspaceNotice(id); notice.onOpen(); }}>打开</Button>,
                     onClose: () => dismissWorkspaceNotice(id),
                 }));
             },

@@ -6,7 +6,7 @@ import { PluginArt } from "../extensions/plugin-cards";
 import { PluginShelf } from "../extensions/plugin-shelf";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { useSearchParams } from "react-router";
-import { App, Button, Select, Popconfirm, Skeleton } from "antd";
+import { Select, Popconfirm, Skeleton } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import { ExternalLink, Settings2, PackageOpen, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -55,6 +55,8 @@ import { PluginUpdateButton, pluginUpdatePackageSpec } from "./plugin-update-but
 import { groupInstalledPlugins } from "./plugin-sections";
 import "./plugins.css";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const categoryLabels: Record<string, string> = {
     provider: "模型渠道",
@@ -83,7 +85,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
         const sourceId = scopedExternalAssetSourceId(source.pluginId, source.payload.id);
         return "/assets?tab=external&sourceId=" + encodeURIComponent(sourceId);
     };
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const user = useUserStore((state) => state.user);
     const features = useUserStore((state) => state.features);

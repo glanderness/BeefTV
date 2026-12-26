@@ -1,4 +1,4 @@
-import { App, Button, Input, InputNumber, Table } from "antd";
+import { Table } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { ColumnsType } from "antd/es/table";
 import { ChevronDown, ChevronUp, Copy, Film, Image as ImageIcon, Link2, Plus, Trash2 } from "lucide-react";
@@ -12,6 +12,9 @@ import { resolveStoryboardVisibleColumns } from "@/lib/canvas/canvas-storyboard-
 import type { CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoInputMode } from "@/types/canvas";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber, SearchInput, TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const EMPTY_STORYBOARD_ROWS: StoryboardRow[] = [];
 
@@ -94,7 +97,7 @@ export function CanvasScriptEditor({
     onGenerateVideos: (rowIds: string[]) => void;
     onVideoInputModeChange: (mode: StoryboardVideoInputMode) => void;
 }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [query, setQuery] = useState("");
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const rows = node?.metadata?.storyboard?.rows || EMPTY_STORYBOARD_ROWS;
@@ -196,7 +199,7 @@ export function CanvasScriptEditor({
                         onChange={readOnly ? undefined : (assetBindings) => updateRow(row.id, { assetBindings })}
                     />
                 ) : (
-                    <Input.TextArea
+                    <TextArea
                         autoSize={{ minRows: 1, maxRows: 4 }}
                         readOnly={readOnly}
                         value={String(row[option.value] || "")}
@@ -234,7 +237,7 @@ export function CanvasScriptEditor({
         <AppModal stageDocked title={node?.title || "分镜脚本"} open={open} onCancel={onClose} footer={null} width="min(1480px, calc(100vw - 40px))">
             <div data-agent-quote-source={`分镜脚本「${node?.title || "分镜脚本"}」`} data-agent-quote-kind="text" data-agent-quote-node-id={node?.id || ""}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Input.Search className="w-64" allowClear placeholder="筛选画面、台词、提示词或导演字段" value={query} onChange={(event) => setQuery(event.target.value)} />
+                <SearchInput className="w-64" allowClear placeholder="筛选画面、台词、提示词或导演字段" value={query} onChange={(event) => setQuery(event.target.value)} />
                 <CheckboxGroup className="script-column-picker" options={columnOptions.map(({ label, value }) => ({ label, value }))} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
                 <span className="min-w-0 flex-1" />
                 {!readOnly && selectedBindableNodes.length > 0 && targetRowIds.length > 0 ? (
@@ -263,7 +266,7 @@ export function CanvasScriptEditor({
                             onChange={onVideoInputModeChange}
                         />
                     </Tooltip>
-                    <Button type="primary" size="small" icon={<Film className="size-3.5" />} disabled={readOnly || !targetRowIds.length} onClick={() => onGenerateVideos(targetRowIds)}>
+                    <Button variant="primary" size="sm" icon={<Film className="size-3.5" />} disabled={readOnly || !targetRowIds.length} onClick={() => onGenerateVideos(targetRowIds)}>
                         {storyboardEditorVideoButtonLabel(videoInputMode, selectedIds.length, filteredRows.length)}
                     </Button>
                 </div>

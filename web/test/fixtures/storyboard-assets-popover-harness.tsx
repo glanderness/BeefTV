@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -7,6 +7,7 @@ import { CanvasScriptNodeContent } from "@/components/canvas/canvas-script-node"
 import { StoryboardAssetsCell } from "@/components/canvas/storyboard-assets-cell";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
 import { CanvasNodeType, type CanvasNodeData, type StoryboardAssetBinding, type StoryboardRow } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -68,7 +69,7 @@ function Harness() {
     return (
         <QueryClientProvider client={queryClient}>
             <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}>
-                <App>
+                <FeedbackProvider>
                 <div
                     data-testid="canvas-surface"
                     onClick={() => setCanvasClicks((count) => count + 1)}
@@ -111,7 +112,7 @@ function Harness() {
                         />
                     </div>
                 </div>
-                </App>
+                </FeedbackProvider>
             </ConfigProvider>
         </QueryClientProvider>
     );

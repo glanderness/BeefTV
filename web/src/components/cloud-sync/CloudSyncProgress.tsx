@@ -1,8 +1,8 @@
-import { Button } from "antd";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { formatCloudSyncBytes, getCloudSyncProgress, type CloudSyncProgress as Progress } from "@/services/api/cloud-sync";
+import { Button } from "@/components/ui/base/buttons";
 
 const POLL_MS = 600;
 
@@ -63,7 +63,7 @@ export function CloudSyncProgress({ busy, onCancel }: { busy: boolean; onCancel?
                     <span className="truncate">{describeCloudSyncProgress(progress)}</span>
                 </div>
                 {onCancel ? (
-                    <Button size="small" type="text" onClick={onCancel}>
+                    <Button size="sm" variant="text" onClick={onCancel}>
                         取消
                     </Button>
                 ) : null}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { App, Select } from "antd";
+import { Select } from "antd";
 import { Copy, Film, LoaderCircle } from "lucide-react";
 
 import { useCanvasNodeActions } from "@/components/canvas/canvas-node-action-context";
@@ -14,6 +14,7 @@ import { generationErrorMessage } from "@/lib/generation-error";
 import { compileMediaFacts, type FactOutputMode } from "@/services/api/operations";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData, CanvasVideoReversePromptState } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasReversePromptBarProps = {
     node: CanvasNodeData;
@@ -27,7 +28,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     const config = useEffectiveConfig();
     const { updateNode, spawnReversePromptVideoNodes } = useCanvasNodeActions();
     const copyText = useCopyText();
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [compiling, setCompiling] = useState(false);
     const seqRef = useRef(0);
     const abortRef = useRef<AbortController | null>(null);

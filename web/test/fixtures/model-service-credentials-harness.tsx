@@ -1,9 +1,10 @@
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { AppModal } from "../../src/components/ui/product/app-modal";
 import { getAntThemeConfig } from "../../src/lib/app-theme";
 import { ModelServiceEditor } from "../../src/pages/settings/model-service-editor";
 import { createModelChannel, useConfigStore, type ModelChannel } from "../../src/stores/use-config-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 // 场景用 query 切换，避免为每种凭证类型重复一份构建。
 const params = new URLSearchParams(location.search);
@@ -117,13 +118,13 @@ const editor = (
 
 createRoot(document.getElementById("root")!).render(
     <ConfigProvider theme={getAntThemeConfig(dark)}>
-        <App>
+        <FeedbackProvider>
             {nested ? (
                 <AppModal open flush width={1040} footer={null} title="设置">
                     <div style={{ padding: 24 }}>统一设置中心外层弹窗</div>
                     {editor}
                 </AppModal>
             ) : editor}
-        </App>
+        </FeedbackProvider>
     </ConfigProvider>,
 );

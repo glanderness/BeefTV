@@ -1,5 +1,5 @@
 import "../../src/styles/globals/foundation/workspace-palette.css";
-import { App as AntApp, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,6 +23,7 @@ import { primeResourceImagePreviewForTests } from "../../src/services/resource-b
 import type { Asset } from "../../src/stores/use-asset-store";
 import { useActiveTheme, useCanvasThemeStore } from "../../src/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "../../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -518,7 +519,7 @@ function HarnessApp() {
     return (
         <QueryClientProvider client={queryClient}>
             <ConfigProvider theme={getAntThemeConfig(colorTheme === "dark")}>
-                <AntApp>
+                <FeedbackProvider>
                     <div className="app-user-overlays" />
                     <button type="button" id="outside-trigger" onClick={() => setOpen(true)}>
                         打开预览
@@ -617,7 +618,7 @@ function HarnessApp() {
                             });
                         }}
                     />
-                </AntApp>
+                </FeedbackProvider>
             </ConfigProvider>
         </QueryClientProvider>
     );

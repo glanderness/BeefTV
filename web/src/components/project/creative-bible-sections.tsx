@@ -1,4 +1,4 @@
-import { AutoComplete, Button, Input, Select } from "antd";
+import { AutoComplete, Select } from "antd";
 import { ChevronDown, ImageIcon, Plus, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -10,6 +10,8 @@ import type {
 } from "@/services/api/creative-bible";
 import type { EntityAsset } from "@/stores/use-asset-store";
 import { Switch } from "@/components/ui/base/switch";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, TextArea } from "@/components/ui/base/input";
 
 export type VisualBindingOption = {
     value: string;
@@ -97,8 +99,8 @@ export function ReferenceVisualBindingField({
                         </div>
                     </div>
                     <Button
-                        type="text"
-                        size="small"
+                        variant="text"
+                        size="sm"
                         aria-label={`清除${label}`}
                         icon={<X size={13} />}
                         onClick={() => handleSelect(undefined)}
@@ -176,7 +178,7 @@ export function ProductionPolicySection({
                             为本项目固定推荐模型与拍摄约定，供助手和创作者统一遵守，减少跨镜头画风变化。
                         </span>
                         {active && !locked ? (
-                            <Button size="small" onClick={onClear}>清空锁定</Button>
+                            <Button size="sm" onClick={onClear}>清空锁定</Button>
                         ) : null}
                     </div>
                     <div className="grid gap-2.5 sm:grid-cols-2">
@@ -251,7 +253,7 @@ export function ProductionPolicySection({
                     </div>
                     <label className="grid gap-1">
                         <span className="text-xs font-medium text-[var(--user-ink-muted)]">机位站位与方向约定</span>
-                        <Input.TextArea
+                        <TextArea
                             rows={2}
                             placeholder="例如：双人对话保持视角连贯，女主固定在画面左侧、男主在右侧"
                             value={policy.stagingRules || ""}
@@ -261,7 +263,7 @@ export function ProductionPolicySection({
                     <label className="grid gap-1">
                         <span className="text-xs font-medium text-[var(--user-ink-muted)]">其他模型与制作备注（可选）</span>
                         <Input
-                            size="small"
+                            size="sm"
                             placeholder="例如：特写补光统一走 Seedream 5.0，特效镜头允许切用备用视频模型"
                             value={policy.auxiliaryNotes || ""}
                             onChange={(e) => onChange({ auxiliaryNotes: e.target.value })}
@@ -312,7 +314,7 @@ export function CreativeBibleCharactersTab({
                             onChange={(assetId) => { if (assetId) onImport(assetId); }}
                         />
                     ) : null}
-                    <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>新增角色</Button>
+                    <Button size="sm" icon={<Plus size={14} />} onClick={onAdd}>新增角色</Button>
                 </div>
             </div>
             {characters.length === 0 ? (
@@ -327,7 +329,7 @@ export function CreativeBibleCharactersTab({
                         </span>
                         <Input placeholder="角色名（必填）" value={char.name} onChange={(e) => onUpdate(char.id, { name: e.target.value })} />
                         <Button
-                            size="small"
+                            size="sm"
                             disabled={!char.name.trim()}
                             loading={syncingEntryId === char.id}
                             icon={<RefreshCw size={12} />}
@@ -336,11 +338,11 @@ export function CreativeBibleCharactersTab({
                         >
                             {entityCards.some((item) => item.id === char.referenceAssetId && !item.id.startsWith("canvas-entity:")) ? "同步更新角色卡" : "存为新角色卡"}
                         </Button>
-                        <Button type="text" size="small" danger aria-label={`删除角色 ${char.name || "未命名"}`} icon={<Trash2 size={14} />} onClick={() => onRemove(char.id)} />
+                        <Button variant="text" size="sm" danger aria-label={`删除角色 ${char.name || "未命名"}`} icon={<Trash2 size={14} />} onClick={() => onRemove(char.id)} />
                     </div>
                     <label className="grid gap-1">
                         <span className="text-xs font-medium text-[var(--user-ink-muted)]">核心外观与画风锚点</span>
-                        <Input.TextArea
+                        <TextArea
                             rows={2}
                             placeholder="跨镜头不变的五官、发型、年龄与画风特征（服装按单镜头提示词自由变化）"
                             value={char.appearance || ""}
@@ -409,7 +411,7 @@ export function CreativeBibleLocationsTab({
                             onChange={(assetId) => { if (assetId) onImport(assetId); }}
                         />
                     ) : null}
-                    <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>新增场景</Button>
+                    <Button size="sm" icon={<Plus size={14} />} onClick={onAdd}>新增场景</Button>
                 </div>
             </div>
             {locations.length === 0 ? (
@@ -424,7 +426,7 @@ export function CreativeBibleLocationsTab({
                         </span>
                         <Input placeholder="场景名称（必填）" value={loc.name} onChange={(e) => onUpdate(loc.id, { name: e.target.value })} />
                         <Button
-                            size="small"
+                            size="sm"
                             disabled={!loc.name.trim()}
                             loading={syncingEntryId === loc.id}
                             icon={<RefreshCw size={12} />}
@@ -433,11 +435,11 @@ export function CreativeBibleLocationsTab({
                         >
                             {entityCards.some((item) => item.id === loc.referenceAssetId && !item.id.startsWith("canvas-entity:")) ? "同步更新场景卡" : "存为新场景卡"}
                         </Button>
-                        <Button type="text" size="small" danger aria-label={`删除场景 ${loc.name || "未命名"}`} icon={<Trash2 size={14} />} onClick={() => onRemove(loc.id)} />
+                        <Button variant="text" size="sm" danger aria-label={`删除场景 ${loc.name || "未命名"}`} icon={<Trash2 size={14} />} onClick={() => onRemove(loc.id)} />
                     </div>
                     <label className="grid gap-1">
                         <span className="text-xs font-medium text-[var(--user-ink-muted)]">空间与陈设</span>
-                        <Input.TextArea rows={2} placeholder="建筑风格、核心道具、材质质感与空间布局" value={loc.description || ""} onChange={(e) => onUpdate(loc.id, { description: e.target.value })} />
+                        <TextArea rows={2} placeholder="建筑风格、核心道具、材质质感与空间布局" value={loc.description || ""} onChange={(e) => onUpdate(loc.id, { description: e.target.value })} />
                     </label>
                     <label className="grid gap-1">
                         <span className="text-xs font-medium text-[var(--user-ink-muted)]">光影与氛围</span>
@@ -497,7 +499,7 @@ export function CreativeBiblePropsTab({
                             onChange={(assetId) => { if (assetId) onImport(assetId); }}
                         />
                     ) : null}
-                    <Button size="small" icon={<Plus size={14} />} onClick={onAdd}>新增道具</Button>
+                    <Button size="sm" icon={<Plus size={14} />} onClick={onAdd}>新增道具</Button>
                 </div>
             </div>
             {propsList.length === 0 ? (
@@ -512,7 +514,7 @@ export function CreativeBiblePropsTab({
                         </span>
                         <Input placeholder="道具名称（必填）" value={prop.name} onChange={(e) => onUpdate(prop.id, { name: e.target.value })} />
                         <Button
-                            size="small"
+                            size="sm"
                             disabled={!prop.name.trim()}
                             loading={syncingEntryId === prop.id}
                             icon={<RefreshCw size={12} />}
@@ -521,11 +523,11 @@ export function CreativeBiblePropsTab({
                         >
                             {entityCards.some((item) => item.id === prop.referenceAssetId && !item.id.startsWith("canvas-entity:")) ? "同步更新道具卡" : "存为新道具卡"}
                         </Button>
-                        <Button type="text" size="small" danger aria-label={`删除道具 ${prop.name || "未命名"}`} icon={<Trash2 size={14} />} onClick={() => onRemove(prop.id)} />
+                        <Button variant="text" size="sm" danger aria-label={`删除道具 ${prop.name || "未命名"}`} icon={<Trash2 size={14} />} onClick={() => onRemove(prop.id)} />
                     </div>
                     <label className="grid gap-1">
                         <span className="text-xs font-medium text-[var(--user-ink-muted)]">外观与材质特征</span>
-                        <Input.TextArea rows={2} placeholder="造型、材质、尺寸比例与标志细节" value={prop.description || ""} onChange={(e) => onUpdate(prop.id, { description: e.target.value })} />
+                        <TextArea rows={2} placeholder="造型、材质、尺寸比例与标志细节" value={prop.description || ""} onChange={(e) => onUpdate(prop.id, { description: e.target.value })} />
                     </label>
                     <ReferenceVisualBindingField
                         label="关联道具卡 / 道具图"
