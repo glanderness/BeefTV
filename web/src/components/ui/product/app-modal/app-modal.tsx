@@ -156,7 +156,6 @@ export function AppModal(props: AppModalProps) {
     const wasOpenRef = useRef(false);
     const openerRef = useRef<HTMLElement | null>(null);
     const modalRootRef = useRef<HTMLDivElement | null>(null);
-    const modalWrapRef = useRef<HTMLDivElement | null>(null);
     const modalRef = useRef<HTMLDivElement | null>(null);
     const mouseDownOnWrapRef = useRef(false);
     const onCancelRef = useRef(onCancel);
@@ -459,7 +458,6 @@ export function AppModal(props: AppModalProps) {
                 />
             ) : null}
             <div
-                ref={modalWrapRef}
                 data-slot="modal-wrap"
                 data-centered={centered ? "true" : undefined}
                 className={cn(wrapClassName, classNames?.wrapper)}

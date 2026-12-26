@@ -54,6 +54,6 @@
 - 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
-- `product/app-modal/` — 弹窗壳 `AppModal` / `AppNameModal`（样式在 `app-modal.css` `@layer components`，`overlay-scroll-lock.ts` 共享滚动锁 / `OverlayClassContext` / `isTopmostModalWrap`；已完全替代并锁定 ESLint 禁引 `antd` `Modal`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接以同步 AntD 弹层层级，Wave 5 随卸载移除）。简短确认用 `variant="confirm"`，多字段用 `variant="form"`，复杂编辑器保留 `flush`。
+- `product/app-modal/` — 弹窗壳 `AppModal` / `AppNameModal`（样式在 `app-modal.css` `@layer components`，`overlay-scroll-lock.ts` 共享滚动锁 / `OverlayClassContext` / `isTopmostOverlay`；已完全替代并锁定 ESLint 禁引 `antd` `Modal`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接以同步 AntD 弹层层级，Wave 5 随卸载移除）。简短确认用 `variant="confirm"`，多字段用 `variant="form"`，复杂编辑器保留 `flush`。
 - `product/app-drawer/` — 侧栏壳 `AppDrawer` / `DetailDrawer`（样式在 `app-drawer.css` `@layer components`，260ms 弹簧滑入滑出、Escape 优先于底层弹窗；已完全替代并锁定 ESLint 禁引 `antd` `Drawer`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，Wave 5 移除）。
 - `product/media-placeholder.tsx`、`product/workspace-form.tsx` — 媒体占位与工作区表单辅助单文件组件
