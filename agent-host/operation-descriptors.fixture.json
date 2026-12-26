@@ -4810,7 +4810,7 @@
           "type": "string"
         },
         "sceneThreshold": {
-          "description": "自动切点敏感度阈值（0.1–0.9，默认 0.30；动作快切可调低至 0.25）",
+          "description": "自动切点敏感度阈值（0.1–0.9，默认 0.15；慢节奏或极暗镜头可按需微调）",
           "maximum": 0.9,
           "minimum": 0.1,
           "type": "number"
@@ -5814,7 +5814,7 @@
           "type": "number",
           "minimum": 0.1,
           "maximum": 0.9,
-          "description": "切点检测敏感度阈值（0.1–0.9，默认 0.35）"
+          "description": "切点检测敏感度阈值（0.1–0.9，默认 0.15）"
         },
         "silenceNoiseDb": {
           "type": "number",

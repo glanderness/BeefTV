@@ -166,3 +166,52 @@ func TestSplitVideoShotsFFmpegAutoAndExplicit(t *testing.T) {
 		t.Fatalf("expected keyframe-only output, got %+v", explicitRes.Shots[0])
 	}
 }
+
+func TestSelectSharpestKeyframePrefersCrispFrameAndGuardsFlashes(t *testing.T) {
+	ffmpegBin, err := ResolveFFmpeg()
+	if err != nil {
+		t.Skipf("ffmpeg unavailable: %v", err)
+	}
+	if !SupportsH264Encode(ffmpegBin) {
+		t.Skip("h264 encoder unavailable")
+	}
+
+	// Build a 3-second single-shot clip: first 1.0s solid flat gray (smoke wall),
+	// middle 1.2s high-contrast checkerboard (sharp detail), last 0.8s solid flat gray.
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "sharp-mid.mp4")
+	args := []string{
+		"-f", "lavfi", "-i", "color=c=#808080:s=320x180:d=1:r=24",
+		"-f", "lavfi", "-i", "testsrc2=s=320x180:d=1.2:r=24",
+		"-f", "lavfi", "-i", "color=c=#808080:s=320x180:d=0.8:r=24",
+		"-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+		"-map", "[v]",
+	}
+	args = append(args, PreferredH264VideoArgs(ffmpegBin, "ultrafast", "24", "1500k", "2000k")...)
+	args = append(args, srcPath)
+	if err := runFFmpeg(context.Background(), ffmpegBin, args...); err != nil {
+		t.Fatalf("build synthetic sharpness clip: %v", err)
+	}
+	facts, err := ProbeLocal(context.Background(), srcPath)
+	if err != nil {
+		t.Fatalf("probe synthetic clip: %v", err)
+	}
+	shot := VideoShotRange{ShotNumber: 1, StartMs: 0, EndMs: 3000, DurationMs: 3000, KeyframeTimeMs: 300}
+	picked := selectSharpestKeyframeMs(context.Background(), ffmpegBin, srcPath, shot, facts)
+	if picked < 1000 || picked > 2200 {
+		t.Fatalf("expected sharpest keyframe inside crisp middle [1000..2200]ms, got %dms", picked)
+	}
+
+	// Flash guard drops blown-out white frames (>240) and pure black frames (<8) when threshold <= 0.20.
+	logText := "[Parsed_showinfo_2] pts_time:1.500 mean:[250 250 250]\n" +
+		"[Parsed_showinfo_2] pts_time:2.500 mean:[110 105 98]\n" +
+		"[Parsed_showinfo_2] pts_time:3.500 mean:[3 3 3]\n"
+	guarded := parseShowInfoCutsWithLumaGuard(logText, 5000, true)
+	if !reflect.DeepEqual(guarded, []int64{2500}) {
+		t.Fatalf("flash-guarded cuts = %v, want [2500]", guarded)
+	}
+	unguarded := parseShowInfoCutsWithLumaGuard(logText, 5000, false)
+	if !reflect.DeepEqual(unguarded, []int64{1500, 2500, 3500}) {
+		t.Fatalf("unguarded cuts = %v, want [1500 2500 3500]", unguarded)
+	}
+}

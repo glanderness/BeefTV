@@ -119,6 +119,46 @@ func TestMergeChunkFactIRsOffsetsShotsAndDeduplicates(t *testing.T) {
 	}
 }
 
+func TestMergeChunkFactIRsReconcilesCrossChunkEntityIDCollisions(t *testing.T) {
+	// Reproduces the exact 3-chunk collision observed on Blender CHARGE:
+	// chunk 1 defines char_2=机械臂, char_3=人形机器人, char_4=小型无人机
+	// chunk 2 defines char_2=人形机器人, char_3=小型无人机 (shifted IDs!)
+	c1 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "male", Appearance: "络腮胡老年男性", CostumeAndProps: "黑色针织帽"},
+			{ID: "char_2", Role: "supporting", ApparentGender: "non-human", Appearance: "白色多关节机械臂夹持式五指手", CostumeAndProps: "金属光泽机械爪"},
+			{ID: "char_3", Role: "supporting", ApparentGender: "non-human", Appearance: "人形机器人白色浅灰外壳装甲单只红色发光眼", CostumeAndProps: "黑色机械关节管线"},
+			{ID: "char_4", Role: "supporting", ApparentGender: "non-human", Appearance: "小型履带侦察无人机圆形镜面", CostumeAndProps: "金属底盘"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 5, Action: "char_1 操控 char_2 抓取能源"},
+		},
+	}
+	c2 := &MediaFactIR{
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "male", Appearance: "络腮胡老年男性", CostumeAndProps: "黑色针织帽"},
+			{ID: "char_2", Role: "supporting", ApparentGender: "non-human", Appearance: "人形机器人白色浅灰外壳装甲单只红色发光眼", CostumeAndProps: "黑色机械关节管线"},
+			{ID: "char_3", Role: "supporting", ApparentGender: "non-human", Appearance: "小型履带侦察无人机圆形镜面", CostumeAndProps: "金属底盘"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 5, Action: "人形机器人（char_2）现身逼近，远处可见 char_3 移动"},
+		},
+	}
+	merged := mergeChunkFactIRs([]mergedChunkInput{
+		{offsetSec: 0, lengthSec: 15, ir: c1},
+		{offsetSec: 15, lengthSec: 15, ir: c2},
+	}, MediaFactMeta{DurationSec: 30, AnalyzedSec: 30, HasAudio: true})
+
+	if len(merged.Entities) != 4 {
+		t.Fatalf("expected exactly 4 reconciled global entities, got %d: %+v", len(merged.Entities), merged.Entities)
+	}
+	// Chunk 2's shot must rewrite char_2 -> char_3 (robot) and char_3 -> char_4 (drone)!
+	gotAction := merged.Shots[1].Action
+	if !strings.Contains(gotAction, "char_3") || !strings.Contains(gotAction, "char_4") || strings.Contains(gotAction, "char_2") {
+		t.Fatalf("expected chunk 2 shot IDs remapped char_2->char_3 and char_3->char_4, got %q", gotAction)
+	}
+}
+
 func TestCompileMediaFactIRModesAndModelDialects(t *testing.T) {
 	ir := MediaFactIR{
 		Version:   1,

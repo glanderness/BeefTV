@@ -13,12 +13,24 @@
 ## 2. 路线 A / 路线 B 深度视听拆解（严禁盲拆/聋拆）
 
 1. **客观检测与自动拆镜（免费本地 FFmpeg）**：
-   - 调用 `media.check(expectedVersion=..., detectScenes=true)`（动作快切设 `sceneThreshold: 0.25–0.3`）取得 `sceneCutsMs`、`silenceIntervals`、`blackIntervals` 与响度。
-   - 对 10 秒以上多镜原片，优先直接调用 **`canvas.video.split_shots`**（本地免费，自动去抖闪白连帧，一键切出子视频、代表关键帧并生成初始分镜表）；补抽单帧用 `canvas.video.extract_frames`；去硬字幕或水印作干净参考用 `canvas.video.smart_erase`（先 `estimateOnly: true` 询价）。
+   - 调用 `media.check(expectedVersion=..., detectScenes=true)`（默认灵敏度 `sceneThreshold: 0.15`，自动过滤闪白/爆光假切点并按画面清晰度挑选每镜代表帧）取得 `sceneCutsMs`、`silenceIntervals`、`blackIntervals` 与响度。
+   - 对 10 秒以上多镜原片，优先直接调用 **`canvas.video.split_shots`**（本地免费，默认 `sceneThreshold: 0.15`，自动去闪白连帧并挑最清晰关键帧，一键切出子视频、代表关键帧并生成初始分镜表）；补抽单帧用 `canvas.video.extract_frames`；去硬字幕或水印作干净参考用 `canvas.video.smart_erase`（先 `estimateOnly: true` 询价）。
+   - 多段长片跑 `media.analyze_facts` 时会自动对齐跨段角色 ID，避免同一角色在不同分段中被拆成两个编号。
 2. **逐字台词提取（`media.transcribe`，本地默认免费）**：提取带时间码的 `segments` 与 `srt`，标出前 3 秒钩子句、喊招/情绪爆点、冲突转折与结尾 CTA。
 3. **动态看片（分段 `media.review(mode="video")`，每段 ≤15 秒）**：记录连续动作、机位运镜、快切密度、特效演进、人物表情口型，以及 **空间三层环境密度**——前景（遮挡/飞溅/武器/尘石侵入物）、中景（对手/怪兽群/群演/载具及互动对抗）、背景（建筑地标/地形/天象氛围）。
-4. **真听原声（`media.review(mode="audio")`）**：若 `media.transcribe` 未配置/为空，或 `media.review(mode="video")` 未读到内嵌音轨，必须分段补调 `media.review(mode="audio")` 听 WAV 音轨。**未听过音轨前，严禁断言「原片无台词 / 无对白」**。
-5. **交付《原片拆解》+「保留 / 替换清单 + 参考素材职责映射表」**：默认对齐原片完整时长与环境密度，严禁擅自把 30 秒缩水成 15 秒或把群战变成单人空场地摆拍缩水。
+4. **音画分离与纯音效判定**：
+   - 若 **目标语种 ≠ 原片人声语种**，或 **新角色性别/年龄/声线与原片说话人不一致**，喂入参考视频前必须先跑免费本地 `canvas.video.separate_audio` 拆出无声视频。
+   - 若经 `media.review(mode="audio")` 确认原片是**纯音效/纯环境声/纯配乐且无人声对白**，保留或剥离原声按目标风格决定（需重新设计全套拟音/配乐时剥离；保留冲击节奏时可保留）。
+5. **跨画幅改拍与多模型选型速查**（实时可用性与价格以下单前 `model.catalog` / `generation.estimate` 为准）：
+
+| 场景定位 | 推荐模型与档位 | 参考能力与限制 | 选型要点 |
+| --- | --- | --- | --- |
+| **综合成片质量首选（R2V）** | `seedance-2.5-flash` `1080p` | 支持参考视频 ≤30s，需显式 `generateAudio: "true"` | 运镜复刻、动作物理连贯与道具一致性最稳；预算更紧可改用 `720p`（近景纹理依然锐利，注意复核跨镜道具连续性） |
+| **高定首尾帧桥接（FL2V）** | `kling-4.5-preview` `1080p` | **仅支持图文/首尾帧**（`maxVideos: 0`），原生声音常开 | 当已有高质量目标风格首帧与尾帧时，空间透视与大场面光束调度很强；严禁传入参考视频 |
+| **长镜头 / 元素替换 / 跨画幅** | `happywan` / `happywan-prime` `720p` | 支持参考视频 ≤45s；`replace_element` 与 `style_transfer` 主力 | `happywan` 性价比更高、`happywan-prime` 景别层次更丰富；跨比例改拍（如 `21:9` / `16:9` → `9:16`）直接指定目标比例即可原生重构构图无黑边（仅 `replace_element` 传 `size: "adaptive"` 时锁原片比例） |
+| **超低成本 R2V 草稿/预演** | `minimax-h3-beeftv` `768p` | 支持参考视频 ≤15s 且无额外参考视频时长费，原生声音常开 | 适合快速验证节奏与机位走位（实测 `768p` 性价比与自然度均优于同模型 `1080p`，正式成片仍建议切更高档主力模型） |
+
+6. **交付《原片拆解》+「保留 / 替换清单 + 参考素材职责映射表」**：默认对齐原片完整时长与环境密度，严禁擅自把 30 秒缩水成 15 秒或把群战变成单人空场地摆拍缩水。
 
 ## 3. 路线 A 统一主体卡锚点、四视图拆格与多图连续出片
 
