@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3359,
-  "maxToolsChars": 36966,
-  "maxHeaderPlusToolsChars": 40311,
+  "maxToolsChars": 37021,
+  "maxHeaderPlusToolsChars": 40366,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -40,7 +40,7 @@
     "skill_script_run": 677,
     "web_fetch": 390,
     "web_search": 356,
-    "canvas_timeline_deliver": 2744,
+    "canvas_timeline_deliver": 2799,
     "plan_update": 487,
     "skill_load": 229,
     "tool_search": 646,
@@ -213,6 +213,11 @@
       "reason": "Phase 1B 分镜表打通：新增 canvas.script.apply_facts，补齐分镜行 14 个导演字段、canvas.script.prepare 480p 试样/尾帧串联/编辑模式参数及 canvas.node.configure draft/videoDraftTaskId 字段",
       "maxToolsChars": 36966,
       "maxHeaderPlusToolsChars": 40311
+    },
+    {
+      "reason": "canvas_timeline_deliver 新增 fitMode (contain/cover) 画面填充模式参数",
+      "maxToolsChars": 37021,
+      "maxHeaderPlusToolsChars": 40366
     }
   ]
 }

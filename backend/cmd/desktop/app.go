@@ -427,6 +427,7 @@ func (a *DesktopApp) startup(ctx context.Context) {
 	a.wailsCtx = ctx
 	a.mu.Unlock()
 	installPlatformCloseIntegration(a)
+	localizeDarwinMainMenu()
 	if err := prepareDesktopApp(a); err != nil {
 		log.Printf("启动本地后端失败: %v", err)
 		if ctx != nil && ctx.Value("logger") != nil {

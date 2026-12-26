@@ -22,6 +22,7 @@ import { useNavigate } from "react-router";
 
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
+import { workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
@@ -57,6 +58,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
     const navigate = useNavigate();
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
+    const [rendered, setRendered] = useState(open);
     const inputRef = useRef<HTMLInputElement>(null);
     const pluginCommandEntries = usePluginSlot("app.command");
     const pluginCenterEnabled = useUserStore((state) => state.features.pluginCenterEnabled);
@@ -92,9 +94,17 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             })
             .map(({ project, activity }) => {
                 const folderName = project.folderId ? folderNameById.get(project.folderId) : undefined;
-                const subtitle = folderName
-                    ? (activity.subtitle ? `${folderName} · ${activity.subtitle}` : folderName)
-                    : (activity.subtitle || "画布");
+                const nodeCount = project.summaryNodeCount ?? project.nodes.length;
+                const updatedDate = new Date(project.updatedAt);
+                const updatedLabel = Number.isNaN(updatedDate.getTime())
+                    ? ""
+                    : updatedDate.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+                const subtitle = [
+                    folderName || "画布",
+                    activity.subtitle,
+                    `${nodeCount} 个节点`,
+                    updatedLabel,
+                ].filter(Boolean).join(" · ");
                 return {
                     id: `project:${project.id}`,
                     title: resolveCanvasProjectDisplayTitle(project, localProjects),
@@ -239,10 +249,16 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
 
     useEffect(() => {
         if (open) {
+            setRendered(true);
             setQuery("");
-            window.setTimeout(() => inputRef.current?.focus(), 20);
+            const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
+            return () => window.clearTimeout(focusTimer);
         }
-    }, [open]);
+        if (!rendered) return;
+        const delay = workspaceMotionReduced() ? 0 : 135;
+        const timer = window.setTimeout(() => setRendered(false), delay);
+        return () => window.clearTimeout(timer);
+    }, [open, rendered]);
 
     useEffect(() => {
         setHighlight(0);
@@ -251,8 +267,11 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
     useEffect(() => {
         if (!open) return;
         const handler = (event: KeyboardEvent) => {
+            if (event.isComposing) return;
             if (event.key === "Escape") {
+                if (event.defaultPrevented) return;
                 event.preventDefault();
+                event.stopPropagation();
                 onClose();
                 return;
             }
@@ -271,16 +290,16 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
                 activateEntry(filtered[highlight]);
             }
         };
-        window.addEventListener("keydown", handler);
-        return () => window.removeEventListener("keydown", handler);
+        window.addEventListener("keydown", handler, true);
+        return () => window.removeEventListener("keydown", handler, true);
     }, [activateEntry, filtered, highlight, onClose, open]);
 
-    if (!open) return null;
+    if (!rendered) return null;
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="快速切换项目与设置" className="absolute inset-0 z-50 flex items-start justify-center bg-background/40 px-4 pt-28 backdrop-blur-sm lg:pt-32">
+        <div role="dialog" aria-modal="true" aria-label="快速切换项目与设置" data-state={open ? "open" : "closing"} className="workspace-palette-backdrop absolute inset-0 z-50 flex items-start justify-center bg-black/28 px-4 pt-28 dark:bg-black/48 lg:pt-32">
             <div className="absolute inset-0" onClick={onClose} />
-            <div className="relative w-full max-w-xl overflow-hidden rounded-xl border border-[var(--workspace-border)] bg-[var(--workspace-surface-strong)] shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="workspace-palette-panel relative w-full max-w-xl overflow-hidden rounded-xl border border-[var(--ui-edge)] bg-[var(--ui-panel)] shadow-[var(--elevation-overlay)]">
                 <div className="p-3 pb-2">
                     <div className="flex h-10 items-center gap-2 rounded-[var(--r-md)] border border-[var(--workspace-border)] bg-foreground/5 px-3 transition-colors hover:border-[var(--workspace-border-strong)] focus-within:border-[var(--workspace-border-strong)] focus-within:bg-foreground/[.06]">
                         <Search className="size-4 shrink-0 text-foreground/45" strokeWidth={1.6} />

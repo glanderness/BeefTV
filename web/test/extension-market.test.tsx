@@ -23,10 +23,11 @@ test("plugin search covers package, author, keywords and usage", () => {
 test("the two markets use the same featured and compact cards", () => {
     for (const noun of ["插件", "技能"] as const) {
         const entry = { ...item, kind: noun, scene: item.category, artwork: <PluginArt id={item.id} />, open() {}, save() {} };
-        const html = renderToStaticMarkup(<MarketCatalog noun={noun} hot={[entry]} cards={[entry]} busy={false} status={null}
+        const extra = { ...entry, id: "extra-1", name: "更多条目" };
+        const html = renderToStaticMarkup(<MarketCatalog noun={noun} hot={[entry]} cards={[entry, extra]} busy={false} status={null}
             categories={["全部", item.category]} category="全部" onCategory={() => {}} query="" search={() => {}} />);
         expect(html).toContain("热门推荐");
-        expect(html).toContain("全部" + noun);
+        expect(html).toContain("更多" + noun);
         expect(html.match(/class="extension-pill"/g)).toHaveLength(2);
         expect(html).toContain('aria-pressed="true"><svg');
         expect(html).toContain('aria-pressed="false"><svg');
@@ -34,6 +35,7 @@ test("the two markets use the same featured and compact cards", () => {
         expect(html.match(/aria-label="收藏"/g)).toHaveLength(2);
         expect(html).toContain("sk-feature");
         expect(html).toContain("sk-compact");
+        expect(html).toContain("sk-desc");
     }
 });
 
@@ -89,7 +91,7 @@ test("library views reuse compact market tiles without dropping management or fa
         expect(html).toContain("sk-card sk-compact");
         expect(html).toContain(view === "drafts" ? "删除草稿" : "管理技能");
         expect(html.includes('aria-label="取消收藏"')).toBe(view !== "drafts");
-        expect(html).not.toContain(item.description);
+        expect(html).toContain(item.description);
         expect(html.includes("技能管理")).toBe(view !== "saved");
     }
 });
@@ -116,9 +118,9 @@ test("skill market keeps official recommendations and one continuous grid, with 
     </MemoryRouter>);
     const market = render(false);
     expect(market).toContain("热门推荐");
-    expect(market.indexOf("热门推荐")).toBeLessThan(market.indexOf("全部技能"));
+    expect(market.indexOf("热门推荐")).toBeLessThan(market.indexOf("更多技能"));
     expect(market.match(/class="sk-card-group"/g)).toHaveLength(1);
-    expect(market.match(/sk-card sk-compact/g)).toHaveLength(2);
+    expect(market.match(/sk-card sk-compact/g)).toHaveLength(1);
     expect(market).not.toContain("社区技能 · skills.sh");
     const mine = render(true);
     expect(mine).not.toContain("内置示例");
@@ -135,4 +137,21 @@ test("only official covers fall back to the brand in tiles and details", () => {
         expect(media({ cover: "/my-image.webp" })).toContain("/my-image.webp");
         expect(media({ brandFallback: true, cover: "/cover.webp" })).not.toContain("sk-brand-cover");
     }
+});
+
+test("builtin skill tiles render creator-facing summaries instead of agent routing instructions", () => {
+    const entry = {
+        ...item,
+        id: "14811816970252",
+        builtin: "14811816970252",
+        name: "剧本资产视频一条龙创作",
+        kind: "Skill",
+        scene: "完整工作流",
+        description: "当用户希望在 BeefTV 中把一句创意或现有剧本从头制作成完整短片时使用。",
+        open() {},
+    };
+    const html = renderToStaticMarkup(<Catalog mine={false} view="market" change={() => {}} cards={[entry]} hot={[]}
+        query="" search={() => {}} busy={false} status={null} pagination={null} create={() => {}} />);
+    expect(html).toContain("从创意或剧本出发，完成分镜、角色定妆、音视频生成和剪辑交付。");
+    expect(html).not.toContain("当用户希望");
 });

@@ -404,7 +404,7 @@
     line-height: 16px;
 }
 .assets-personal-grid:not(.show-names) .asset-collection-date { display: none; }
-.assets-personal-grid:not(.show-names) .asset-collection-body:not(:has(.asset-inline-title)) { display: none; }
+.assets-personal-grid:not(.show-names) .asset-collection-body h2 { -webkit-line-clamp: 1; }
 .assets-personal-grid:not(.show-names) .asset-collection-body:has(.asset-inline-title) {
     position: absolute;
     bottom: 0;

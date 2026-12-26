@@ -164,7 +164,7 @@ export function AssistantPersonalizationPanel() {
             title: "清空助手个性化说明？",
             content: webMode
                 ? "将清空云端同步的个性化说明，网页版与桌面端后续创作助手均按默认方式回复。"
-                : "将清空本地 assistant/AGENTS.md，后续创作助手仅按默认方式回复。",
+                : "将清空已保存的助手工作规则，后续创作助手仅按默认方式回复。",
             okText: "清空",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -345,11 +345,11 @@ export function AssistantPersonalizationPanel() {
                 </div>
                 {instructionsError && <p role="alert" className="text-sm text-destructive">{instructionsError}</p>}
                 {snapshot?.instructionsError ? (
-                    <Callout tone="warning" title="当前 AGENTS.md 无法直接读取">
+                    <Callout tone="warning" title="当前助手工作规则无法直接读取">
                         {snapshot.instructionsError}。请点击「打开配置文件夹」替换为普通文本文件后再刷新。
                     </Callout>
                 ) : snapshot?.instructionsTruncated ? (
-                    <Callout tone="warning" title="本地 AGENTS.md 超过 16 KB 上限，已切换为只读预览">
+                    <Callout tone="warning" title="本地助手工作规则超过 16 KB 上限，已切换为只读预览">
                         为避免误覆盖文件尾部内容，当前禁止在界面直接保存。请点击「打开配置文件夹」将文件精简至 16 KB 以内后点击「刷新」。
                     </Callout>
                 ) : null}

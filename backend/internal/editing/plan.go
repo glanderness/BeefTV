@@ -33,6 +33,8 @@ const (
 	MaxTransitionMs           = 2000
 	TransitionCrossfade       = "crossfade"
 	TransitionDipToBlack      = "dip_to_black"
+	FitModeContain            = "contain"
+	FitModeCover              = "cover"
 	KindVideo                 = "video"
 	KindImage                 = "image"
 	KindAudio                 = "audio"
@@ -78,6 +80,7 @@ type Clip struct {
 	FadeInMs           int64        `json:"fadeInMs"`
 	FadeOutMs          int64        `json:"fadeOutMs"`
 	Speed              float64      `json:"speed,omitempty"`
+	FitMode            string       `json:"fitMode,omitempty"`
 	TransitionIn       *Transition  `json:"transitionIn,omitempty"`
 	Text               string       `json:"text"`
 	DirectMedia        *DirectMedia `json:"directMedia"`
@@ -164,6 +167,7 @@ type Segment struct {
 	FadeInMs      int64       `json:"fadeInMs,omitempty"`
 	FadeOutMs     int64       `json:"fadeOutMs,omitempty"`
 	Speed         float64     `json:"speed,omitempty"`
+	FitMode       string      `json:"fitMode,omitempty"`
 	TransitionIn  *Transition `json:"transitionIn,omitempty"`
 	Muted         bool        `json:"muted,omitempty"`
 	HasAudio      bool        `json:"hasAudio"`

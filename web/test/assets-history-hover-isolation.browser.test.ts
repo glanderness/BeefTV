@@ -422,15 +422,20 @@ test("personal grid matches history tiles and keeps selection and rename availab
         expect(await personal.locator(".assets-personal-day").allTextContents()).toEqual(["2026-11-16", "2026-11-15"]);
         const history = await page.locator("#assets-history-scope .generation-history-card").first().boundingBox();
         const tile = await first.boundingBox();
+        const cover = await first.locator(".assets-cover").boundingBox();
         expect(tile?.width).toBe(history?.width);
-        expect(tile?.height).toBe(history?.height);
+        expect(Math.abs((cover?.height ?? 0) - (history?.height ?? 0))).toBeLessThanOrEqual(2);
+        expect((tile?.height ?? 0)).toBeGreaterThan(history?.height ?? 0);
+        expect((tile?.height ?? 0) - (history?.height ?? 0)).toBeLessThanOrEqual(36);
         expect((await cards.nth(1).boundingBox())!.x - tile!.x - tile!.width).toBe(12);
         await first.locator(".assets-cover-link").focus();
         await first.locator(".assets-select-check").check();
         expect(await personal.getByRole("toolbar", { name: "批量操作" }).isVisible()).toBe(true);
         await personal.getByRole("button", { name: "取消选择" }).click();
         await first.hover();
-        expect(await first.locator("h2").isVisible()).toBe(false);
+        expect(await first.locator("h2").isVisible()).toBe(true);
+        expect(await first.locator("h2").textContent()).toBe("树林");
+        expect(await first.locator(".asset-collection-date").isVisible()).toBe(false);
         const actions = first.getByRole("group", { name: "素材操作" });
         expect(await actions.getByRole("button").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label"))))
             .toEqual(["去创作 树林", "永久删除 树林", "更多素材操作"]);

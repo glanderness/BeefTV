@@ -14,7 +14,13 @@ export function fadeWorkspaceContent(element: Element | null) {
     if (!element?.animate) return;
     running.get(element)?.cancel();
     if (workspaceMotionReduced()) return;
-    const animation = element.animate([{ opacity: 0.2 }, { opacity: 1 }], workspaceFadeTiming);
+    const animation = element.animate(
+        [
+            { opacity: 0.76, transform: "translate3d(0, 4px, 0)" },
+            { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        ],
+        workspaceFadeTiming,
+    );
     running.set(element, animation);
     return animation;
 }

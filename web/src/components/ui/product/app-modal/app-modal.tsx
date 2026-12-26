@@ -1,5 +1,5 @@
 import { Modal, type ModalProps } from "antd";
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import "./app-modal.css";
 
 // App.useApp().modal 直接创建的确认框也通过 ConfigProvider 共享按钮与弹窗样式。
@@ -57,6 +57,7 @@ export function AppModal({
     getContainer,
     className,
     focusable,
+    closable,
     onCancel,
     footer,
     ...props
@@ -81,6 +82,65 @@ export function AppModal({
               onCancel(event);
           }
         : undefined;
+    const handleCancelRef = useRef(handleCancel);
+    handleCancelRef.current = handleCancel;
+    const resolvedClosable: ModalProps["closable"] =
+        closable === false
+            ? false
+            : closable && typeof closable === "object"
+                ? { "aria-label": "关闭", ...closable }
+                : { "aria-label": "关闭" };
+    const hasCancelHandler = Boolean(onCancel);
+    const modalWrapRef = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+        if (!open || props.keyboard === false || !hasCancelHandler || typeof window === "undefined") return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+            // Let higher-layer floating overlays (dropdowns, popovers, drawers, command palette, image previews) consume Escape first.
+            const overlaySelector = [
+                ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+                ".ant-dropdown:not(.ant-dropdown-hidden)",
+                ".ant-popover:not(.ant-popover-hidden)",
+                ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
+                ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
+                ".ant-drawer-open",
+                '.workspace-palette-backdrop:not([data-state="closing"])',
+                ".ant-image-preview-wrap",
+            ].join(", ");
+            if (Array.from(document.querySelectorAll<HTMLElement>(overlaySelector)).some((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")) {
+                return;
+            }
+            const visibleWraps = Array.from(document.querySelectorAll<HTMLElement>(".ant-modal-wrap")).filter((el) => {
+                const style = getComputedStyle(el);
+                return style.display !== "none" && style.visibility !== "hidden" && el.getClientRects().length > 0;
+            });
+            if (!visibleWraps.length) return;
+            const topmost = visibleWraps.reduce((best, current) => {
+                const bestZ = Number.parseInt(getComputedStyle(best).zIndex || "0", 10) || 0;
+                const curZ = Number.parseInt(getComputedStyle(current).zIndex || "0", 10) || 0;
+                return curZ >= bestZ ? current : best;
+            });
+            const ownWrap = modalWrapRef.current;
+            if (!ownWrap || topmost !== ownWrap) return;
+            if (shouldDockToStage) {
+                const active = document.activeElement;
+                if (
+                    active &&
+                    active !== document.body &&
+                    active !== document.documentElement &&
+                    stagePortal.container &&
+                    !stagePortal.container.contains(active)
+                ) {
+                    return;
+                }
+            }
+            event.preventDefault();
+            handleCancelRef.current?.(event as unknown as Parameters<NonNullable<ModalProps["onCancel"]>>[0]);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [open, props.keyboard, hasCancelHandler, shouldDockToStage, stagePortal.container]);
+
     const opener = useRef<HTMLElement | null>(null);
     const restoreFocus = Boolean(variant && props.mask !== false && focusable?.focusTriggerAfterClose !== false && props.focusTriggerAfterClose !== false);
     // Read before committing the dialog so autofocus and the focus trap cannot
@@ -182,7 +242,21 @@ export function AppModal({
             cancelButtonProps={{ ...(variant && { type: "text" }), ...props.cancelButtonProps }}
             footer={resolvedFooter}
             {...props}
+            closable={resolvedClosable}
             onCancel={handleCancel}
+            modalRender={(node) => {
+                const rendered = props.modalRender ? props.modalRender(node) : node;
+                return (
+                    <span
+                        style={{ display: "contents" }}
+                        ref={(el) => {
+                            modalWrapRef.current = el?.closest(".ant-modal-wrap") as HTMLElement | null;
+                        }}
+                    >
+                        {rendered}
+                    </span>
+                );
+            }}
             focusable={shouldDockToStage ? { trap: false, ...focusable } : focusable}
             width={resolvedWidth}
             style={resolvedStyle}

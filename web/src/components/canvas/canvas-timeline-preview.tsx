@@ -89,13 +89,14 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
     }, [clip.kind, fallback, hasSource, key, storageKey]);
 
     const url = resolved?.key === key ? resolved.url : "";
+    const fitClass = clip.fitMode === "cover" ? "object-cover" : "object-contain";
     return (
         <div className="absolute inset-0 grid place-items-center bg-black" style={{ opacity }}>
             {url && clip.kind === "video" ? (
                 <video
                     key={key}
                     ref={videoRef}
-                    className="block h-full w-full object-contain"
+                    className={`block h-full w-full ${fitClass}`}
                     style={{ opacity: mediaOpacity }}
                     src={url}
                     playsInline
@@ -105,7 +106,7 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
                     onError={() => syncVideo(false)}
                 />
             ) : url ? (
-                <img className="block h-full w-full object-contain" style={{ opacity: mediaOpacity }} src={url} alt={outgoing ? "" : clip.title || "图片片段"} data-timeline-image-preview />
+                <img className={`block h-full w-full ${fitClass}`} style={{ opacity: mediaOpacity }} src={url} alt={outgoing ? "" : clip.title || "图片片段"} data-timeline-image-preview />
             ) : !outgoing ? (
                 <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
                     {getTimelinePreviewPlaceholder({ hasClip: true, hasSource, hasVideoUrl: false, failed: resolved?.key === key })}

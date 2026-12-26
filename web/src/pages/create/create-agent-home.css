@@ -496,6 +496,13 @@
     background: var(--ui-muted);
 }
 
+.studio-composer-notice-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
 .studio-composer-notice-action {
     display: inline-flex;
     align-items: center;
@@ -511,6 +518,36 @@
     line-height: 18px;
     cursor: pointer;
     transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.studio-composer-notice-action.is-primary {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--foreground);
+    color: var(--background);
+}
+
+.studio-composer-notice-action.is-primary:hover:not(:disabled) {
+    background: var(--foreground);
+    opacity: 0.88;
+}
+
+.studio-composer-notice-secondary {
+    flex-shrink: 0;
+    padding: 2px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 12px;
+    line-height: 18px;
+    cursor: pointer;
+    transition: color 140ms ease;
+}
+
+.studio-composer-notice-secondary:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .studio-composer-notice-action:hover:not(:disabled) {

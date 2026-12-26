@@ -61,7 +61,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
             if (test) {
                 await binding.TestReferenceStorage!();
                 setTestResult({ success: true, detail: simulation ? "仅模拟测试结果，未连接存储服务" : "上传、公开读取和测试文件清理均已通过" });
-            } else message.success("对象存储配置已保存");
+            } else message.success("云端素材库配置已保存");
         } catch (error) {
             const detail = error instanceof Error ? error.message : String(error);
             if (test) setTestResult({ success: false, detail });
@@ -82,7 +82,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
             setLoadError(false);
             setSecret("");
             setOpen(false);
-            message.success("对象存储配置已删除");
+            message.success("云端素材库配置已删除");
         } catch (error) {
             message.error(error instanceof Error ? error.message : String(error));
         } finally {
@@ -94,7 +94,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
         confirmingClearRef.current = true;
         setConfirmingClear(true);
         modal.confirm({
-            title: "删除参考素材对象存储配置？",
+            title: "删除云端素材库配置？",
             content: "将清除本地保存的端点、存储桶及访问密钥并关闭自动上传。不会删除云端存储桶中已上传的文件。",
             okText: "确认删除",
             cancelText: "取消",
@@ -108,24 +108,24 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
     };
     return (
         <>
-            <StorageRow name="参考素材对象存储" value={loading ? "读取中…" : loadError ? "配置读取失败" : saved.enabled ? saved.bucket || "已启用" : hasSavedConfig ? "已保存 · 未启用" : "未启用"}
+            <StorageRow name="云端素材库" value={loading ? "读取中…" : loadError ? "配置读取失败" : saved.enabled ? saved.bucket || "已启用" : hasSavedConfig ? "已保存 · 未启用" : "未启用"}
                 action={<>
                     {!loading && hasSavedConfig && canClear && (
-                        <Button size="small" danger type="text" aria-label="删除参考素材对象存储配置" disabled={busy} onClick={confirmClear}>删除</Button>
+                        <Button size="small" danger type="text" aria-label="删除云端素材库配置" disabled={busy} onClick={confirmClear}>删除</Button>
                     )}
-                    <Button size="small" aria-label="配置参考素材对象存储" onClick={() => setOpen(true)}>配置</Button>
+                    <Button size="small" aria-label="配置云端素材库" onClick={() => setOpen(true)}>配置</Button>
                 </>} />
-            <DetailDrawer rootClassName="storage-drawer" icon={<Cloud size={22} />} title="参考素材对象存储" open={open} busy={busy} keyboard={!busy && !confirmingClear} focusable={{ trap: !confirmingClear }} onClose={() => {
+            <DetailDrawer rootClassName="storage-drawer" icon={<Cloud size={22} />} title="云端素材库" open={open} busy={busy} keyboard={!busy && !confirmingClear} focusable={{ trap: !confirmingClear }} onClose={() => {
                 setOpen(false);
                 setConfig(saved);
                 setSecret("");
                 setTestResult(null);
             }} footer={<div className="storage-buttons">
                 {!loading && hasSavedConfig && canClear && (
-                    <Button danger className="mr-auto" aria-label="删除对象存储配置" disabled={busy || loading} onClick={confirmClear}>删除配置</Button>
+                    <Button danger className="mr-auto" aria-label="删除云端素材库配置" disabled={busy || loading} onClick={confirmClear}>删除配置</Button>
                 )}
                 {binding.TestReferenceStorage && <Button onClick={() => void save(true)} loading={busy} disabled={loading || !config.enabled}>保存并测试上传</Button>}
-                {binding.SaveReferenceStorage && <Button type="primary" aria-label="保存对象存储配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>}
+                {binding.SaveReferenceStorage && <Button type="primary" aria-label="保存云端素材库配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>}
             </div>}>
                 <div className="storage-detail-sections">
                     {simulation && <p role="note">桌面模拟 · 请勿输入真实密钥</p>}
@@ -137,7 +137,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                         <p className="storage-detail-note">仅在渠道需要公网地址时上传。原始素材保留在本机，存储和流量由服务商计费。</p>
                     </section>
                     <section className="storage-fields">
-                        <h3>S3 兼容存储</h3>
+                        <h3>自定义渠道托管（S3 / OSS / COS）</h3>
                         {fields.map(([key, label, placeholder]) => (
                             <label key={key} className="block min-w-0 space-y-2 text-sm">
                                 <span>{label}</span>
@@ -158,7 +158,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                     </section>
                     {loadError ? (
                         <p role="alert" className="text-sm text-destructive">
-                            已有对象存储配置无法读取（如本机密钥已重置），可点击「删除配置」清除旧凭据，或重新填写完整配置与 Secret Key 后保存覆盖。
+                            已有云端素材库配置无法读取（如本机密钥已重置），可点击「删除配置」清除旧凭据，或重新填写完整配置与 Secret Key 后保存覆盖。
                         </p>
                     ) : null}
                     {testResult && <Alert showIcon type={testResult.success ? "success" : "error"} title={testResult.success ? "存储测试通过" : "存储测试未通过"} description={testResult.detail} />}

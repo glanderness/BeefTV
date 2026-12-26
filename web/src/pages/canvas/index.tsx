@@ -779,7 +779,7 @@ export default function CanvasPage() {
                                 ? <Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button>
                                 : archivedView
                                     ? (!keyword ? <Button onClick={() => setArchivedView(false)}>返回全部项目</Button> : undefined)
-                                    : (!keyword && effectiveFolderFilter === "all" ? <Button type="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>新建项目</Button> : undefined)
+                                    : (!keyword && effectiveFolderFilter === "all" ? <Button type="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>开始创作</Button> : undefined)
                         }
                     />
                 )}

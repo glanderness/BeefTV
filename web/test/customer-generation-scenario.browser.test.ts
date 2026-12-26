@@ -181,7 +181,7 @@ test("reference repair marks and locates invalid bindings, cancels safely, then 
         await page.locator("[data-canvas-resource-mention-menu]").getByRole("button").filter({ hasText: "image-2" }).click();
         await dialog.getByRole("button", { name: "重新选择", exact: true }).click();
         await page.locator("[data-canvas-resource-mention-menu]").getByRole("button").filter({ hasText: "image-3" }).click();
-        await dialog.getByRole("button", { name: "Close", exact: true }).click();
+        await dialog.getByRole("button", { name: "关闭", exact: true }).click();
         await dialog.waitFor({ state: "hidden" });
         expect(await page.locator("[data-canvas-resource-mention-menu]").count()).toBe(0);
         await page.getByRole("button", { name: "生成", exact: true }).click();

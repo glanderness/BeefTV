@@ -369,6 +369,13 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                     <StorageRow name="单画布容量上限" value={editingLimit ? <div className="storage-limit">
                         <Input aria-label="单画布容量上限（MB）" autoFocus inputMode="numeric" suffix="MB" value={canvasLimitInput}
                             onChange={(event) => setCanvasLimitInput(event.target.value)} disabled={savingCanvasLimit}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    setEditingLimit(false);
+                                }
+                            }}
                             onPressEnter={() => void applyCanvasLimit(canvasLimitInput)} />
                         <Button size="small" disabled={savingCanvasLimit} onClick={() => void applyCanvasLimit("0")}>不限制</Button>
                         <small>当前生效上限：{currentLimit} · 默认 {DEFAULT_CANVAS_DOCUMENT_LIMIT_MB} MB</small>
@@ -383,10 +390,10 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                     }}>编辑</Button>} />
                     <ReferenceStoragePane binding={binding} simulation={Boolean(preview)} />
                     {binding?.DepthComponentStatus && <DepthComponentsPanel binding={binding} render={(details, status) => <>
-                        <StorageRow name="深度捕捉组件" value={status} action={
-                            <Button size="small" aria-label="管理深度捕捉组件" onClick={() => setDepthOpen(true)}>管理</Button>
+                        <StorageRow name="3D 场景增强组件" value={status} action={
+                            <Button size="small" aria-label="管理 3D 场景增强组件" onClick={() => setDepthOpen(true)}>管理</Button>
                         } />
-                        <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="深度捕捉组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
+                        <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="3D 场景增强组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
                     </>} />}
                 </div>
             </section>

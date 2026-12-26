@@ -124,8 +124,12 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		if hasCrossfade {
 			xfadeNorm = fmt.Sprintf(",format=yuv420p,settb=1/%d,setpts=PTS-STARTPTS", fps)
 		}
-		filters = append(filters, fmt.Sprintf("[%d:v]setpts=%s,fps=%d,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f:end_frame=%d%s%s[v%d]",
-			2*i, ptsExpr, fps, width, height, width, height, duration, duration, segmentEndFrame(renderDurMs, fps), videoFades(videoFadeInMs[i], videoFadeOutMs[i], renderDurMs), xfadeNorm, i))
+		scaleFilter := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2", width, height, width, height)
+		if seg.FitMode == FitModeCover {
+			scaleFilter = fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d:(iw-%d)/2:(ih-%d)/2", width, height, width, height, width, height)
+		}
+		filters = append(filters, fmt.Sprintf("[%d:v]setpts=%s,fps=%d,%s,setsar=1,tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f:end_frame=%d%s%s[v%d]",
+			2*i, ptsExpr, fps, scaleFilter, duration, duration, segmentEndFrame(renderDurMs, fps), videoFades(videoFadeInMs[i], videoFadeOutMs[i], renderDurMs), xfadeNorm, i))
 		tempo := ""
 		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted {
 			tempo = atempoFilterChain(speed)

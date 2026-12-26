@@ -3,6 +3,7 @@ import { workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 import { Sparkles, Star } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
+import { skillSummary } from "@/pages/skills/skill-presentation";
 
 export type Card = {
     id: string;
@@ -109,6 +110,7 @@ export function ExtensionTile({ name, artwork, subtitle, subtitleTone, actions, 
 }
 
 export function SkillTile({ card, featured, busy }: { card: Card; featured?: boolean; busy: boolean }) {
+    const summary = skillSummary(card.description, card.builtin);
     const favorite = card.save && (
         <button type="button" aria-label={card.favorite ? "取消收藏" : "收藏"} aria-pressed={card.favorite} onClick={card.save} disabled={busy}>
             <Star size={16} fill={card.favorite ? "currentColor" : "none"} aria-hidden="true" />
@@ -127,6 +129,8 @@ export function SkillTile({ card, featured, busy }: { card: Card; featured?: boo
                 {!featured && card.menu}
                 {favorite}
             </>}
-        />
+        >
+            {summary ? <p className="sk-desc" title={summary}>{summary}</p> : null}
+        </ExtensionTile>
     );
 }

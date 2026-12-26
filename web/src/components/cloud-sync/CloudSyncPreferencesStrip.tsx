@@ -151,9 +151,9 @@ export function CloudSyncPreferencesStrip({
                         ) : null}
                     </div>
                     <p className="mt-1 text-xs" style={{ color: "var(--user-ink-muted)" }}>
-                        仅同步外观、画布交互、AGENTS.md 与快捷指令（
-                        {prefs ? `${prefs.hasInstructions ? "含 AGENTS.md · " : ""}${prefs.promptCount} 条指令，` : ""}
-                        请勿在文档中写密钥）；软件密钥、代理与本地路径仅留本机。画布同步会自动附带你的私人助手会话。
+                        仅同步外观、画布交互、助手工作规则与快捷指令（
+                        {prefs ? `${prefs.hasInstructions ? "含自定义工作规则 · " : ""}${prefs.promptCount} 条指令，` : ""}
+                        请勿在规则中写密钥）；软件密钥、代理与本地路径仅留本机。画布同步会自动附带你的私人助手会话。
                     </p>
                     {prefs?.cloudExists ? (
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>

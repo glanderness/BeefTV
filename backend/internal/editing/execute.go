@@ -200,7 +200,11 @@ func validatePlanFFmpegFilters(ffmpegBin string, plan Plan) error {
 	needsCrossfade := false
 	needsDip := false
 	needsAtempo := false
+	needsCrop := false
 	for i, seg := range plan.Segments {
+		if seg.FitMode == FitModeCover {
+			needsCrop = true
+		}
 		if seg.TransitionIn != nil {
 			switch seg.TransitionIn.Type {
 			case TransitionCrossfade:
@@ -236,6 +240,9 @@ func validatePlanFFmpegFilters(ffmpegBin string, plan Plan) error {
 	}
 	if needsAtempo && !mediatools.SupportsFFmpegFilter(ffmpegBin, "atempo") {
 		return fmt.Errorf("当前本地媒体引擎缺少音频变速所需滤镜（atempo），请更新 BeefTV 到最新版本，或将片段倍速调回 1x 后重试")
+	}
+	if needsCrop && !mediatools.SupportsFFmpegFilter(ffmpegBin, "crop") {
+		return fmt.Errorf("当前本地媒体引擎缺少画面裁切所需滤镜（crop），请更新 BeefTV 到最新版本，或暂时将画面填充调回「适应（留黑边）」后重试")
 	}
 	return nil
 }

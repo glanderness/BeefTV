@@ -29,7 +29,7 @@ describe("CloudSyncPreferencesStrip", () => {
         expect(html).toContain('data-testid="cloud-sync-preferences-strip"');
         expect(html).toContain("个人偏好与助手指令");
         expect(html).toContain("云端有新版本");
-        expect(html).toContain("含 AGENTS.md");
+        expect(html).toContain("含自定义工作规则");
         expect(html).toContain("5 条指令");
         expect(html).toContain("密钥、代理与本地路径仅留本机");
         expect(html).toContain("画布同步会自动附带你的私人助手会话");

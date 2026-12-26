@@ -505,9 +505,17 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                                             const state = pluginStates[id];
                                             const path = openPath(plugin, enabled);
                                             const error = installation?.lastError || backendPluginById.get(id)?.error;
-                                            const status = !localRuntime && !state?.platformAvailable && state?.blockedReason ? state.blockedReason : enabled ? "已启用" : "已停用";
+                                            const rawBlockedReason = state?.blockedReason?.trim() || "";
+                                            const localBlockedReason = rawBlockedReason.includes("管理员")
+                                                ? (rawBlockedReason.includes("系统插件") ? "随应用内置" : "已停用")
+                                                : rawBlockedReason;
+                                            const status = !localRuntime && !state?.platformAvailable && rawBlockedReason ? rawBlockedReason : enabled ? "已启用" : "已停用";
+                                            const switchBlockedTitle = !allowToggle(plugin)
+                                                ? (localRuntime ? (localBlockedReason || "随应用内置") : rawBlockedReason)
+                                                : undefined;
                                             const hasUpdate = updateCheck?.updates.some(item => item.id === id);
                                             const retiredNotice = retiredPluginNotice(id);
+                                            const description = plugin.manifest.description?.trim();
                                             return (
                                                 <ExtensionTile
                                                     key={id}
@@ -532,10 +540,11 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                                                         )}
                                                         <Switch size="sm" disabled={!allowToggle(plugin)} checked={enabled}
                                                             aria-label={`${name}，当前${enabled ? "已启用，点击停用" : "已停用，点击启用"}`}
-                                                            title={!allowToggle(plugin) ? state?.blockedReason : undefined}
+                                                            title={switchBlockedTitle}
                                                             onChange={checked => void togglePlugin(plugin, checked)} />
                                                     </>}
                                                 >
+                                                    {description && <p className="sk-desc" title={description}>{description}</p>}
                                                     {error && <span className="plugin-error" role="alert">{error}</span>}
                                                     {retiredNotice && <span className="plugin-note" role="note">{retiredNotice.guidance}</span>}
                                                 </ExtensionTile>
