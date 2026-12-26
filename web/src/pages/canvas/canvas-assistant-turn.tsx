@@ -16,7 +16,7 @@ import type { CanvasNodeData } from "@/types/canvas";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
 import { MANAGED_BEEFTV_CREDENTIAL_REF, modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
-import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
+import { isBeefTVAuthenticated, isBeefTVCreditsMode } from "@/services/api/beeftv-connection";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
 import { CanvasAssistantAttachments, CanvasAssistantAttachmentThumbnails } from "./canvas-assistant-attachments";
 import { AssistantFileDeliverableCard, CanvasAssistantFileOutputs, CanvasAssistantVideoOutputs, downloadAssistantProject } from "./canvas-assistant-outputs";
@@ -267,7 +267,9 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
         const estimateAmount = estimateSummary?.amount;
         const estimateUnknown = estimateSummary?.unknown ?? 0;
         const estimateBadge = awaitingConfirmation && estimateUnknown === 0 && typeof estimateAmount === "number" && Number.isFinite(estimateAmount) && estimateAmount > 0
-            ? `约 ¥${estimateAmount < 0.1 ? Number(estimateAmount.toFixed(4)).toString() : estimateAmount.toFixed(2)}`
+            ? isBeefTVCreditsMode(beefConnection)
+                ? `约 ${formatMandateCny(estimateAmount, beefConnection)}`
+                : `约 ¥${estimateAmount < 0.1 ? Number(estimateAmount.toFixed(4)).toString() : estimateAmount.toFixed(2)}`
             : null;
         const lowResSampleAction = awaitingConfirmation && onRequestLowResSample
             ? resolveProposalLowResSampleAction(proposal, config, nodes)
@@ -420,7 +422,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                         maxUnquotedCount: 0,
                                     })}
                                 >
-                                    {`预算内自动放行（上限 ${formatMandateCny(suggestedCap)}）`}
+                                    {`预算内自动放行（上限 ${formatMandateCny(suggestedCap, beefConnection)}）`}
                                 </Button>
                             );
                         })() : null}

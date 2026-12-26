@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import type { CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { formatBeefTVBudgetAmount, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 
 export type LaunchpadComposerRect = {
     left: number;
@@ -15,14 +17,11 @@ export type LaunchpadMorphOptions = {
     stageEl?: HTMLElement | null;
     promptPreview?: string;
     mandateAmountCny?: number;
+    connection?: BeefTVConnectionSummary | null;
     onFinish?: () => void;
 };
 
 const CONSUMED_MORPH_KEYS = new Set<string>();
-
-function formatMorphBudgetAmount(amount: number): string {
-    return Number.isInteger(amount) ? String(amount) : String(Number(amount.toFixed(2)));
-}
 
 function prefersReducedMotion(): boolean {
     if (typeof document !== "undefined" && document.documentElement?.classList?.contains("no-motion")) {
@@ -67,6 +66,7 @@ export function runLaunchpadToCanvasMorph({
     stageEl,
     promptPreview,
     mandateAmountCny,
+    connection,
     onFinish,
 }: LaunchpadMorphOptions): () => void {
     if (
@@ -153,7 +153,7 @@ export function runLaunchpadToCanvasMorph({
     statusPill.appendChild(dot);
     const pillLabel = document.createElement("span");
     pillLabel.textContent = mandateAmountCny && mandateAmountCny > 0
-        ? `自动放行 · 余 ¥${formatMorphBudgetAmount(mandateAmountCny)}`
+        ? `自动放行 · 余 ${formatBeefTVBudgetAmount(mandateAmountCny, connection)}`
         : "正在进入导演工作台";
     statusPill.appendChild(pillLabel);
     footer.appendChild(statusPill);
@@ -350,6 +350,7 @@ export function useLaunchpadHandoffMorph({
     streaming,
     turnCount,
 }: UseLaunchpadHandoffMorphOptions) {
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const mandateFallbackRef = useRef<CreateAssistantMandateInput | null>(null);
     const textFallbackRef = useRef<string>("");
     const playedInMountRef = useRef(false);
@@ -369,10 +370,15 @@ export function useLaunchpadHandoffMorph({
         textFallbackRef.current = "";
     }
 
-    const previewRef = useRef({ text: "", mandateAmountCny: undefined as number | undefined });
+    const previewRef = useRef({
+        text: "",
+        mandateAmountCny: undefined as number | undefined,
+        connection: null as BeefTVConnectionSummary | null,
+    });
     previewRef.current = {
         text: pendingRequestText || textFallbackRef.current || pendingUserText || "",
         mandateAmountCny: pendingRequestMandate?.maxAmountCny ?? mandateFallbackRef.current?.maxAmountCny ?? activeMandate?.maxAmountCny,
+        connection: beefConnection,
     };
 
     const morphKey = handoffSourceRect
@@ -389,6 +395,7 @@ export function useLaunchpadHandoffMorph({
             stageEl,
             promptPreview: previewRef.current.text,
             mandateAmountCny: previewRef.current.mandateAmountCny,
+            connection: previewRef.current.connection,
             onFinish: () => {
                 playedInMountRef.current = true;
                 if (CONSUMED_MORPH_KEYS.size > 64) CONSUMED_MORPH_KEYS.clear();

@@ -605,6 +605,9 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
 }
+.canvas-assistant-budget-presets[data-billing-unit="credits"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .canvas-assistant-budget-preset {
     min-height: 28px;
     padding: 4px 2px;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import { ProjectPreview } from "@/components/canvas/canvas-project-card";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { previewNodesForWorkspaceProject, resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import {
@@ -36,6 +37,7 @@ export function WorkspaceRunningPopoverContent({
     title?: string;
 }) {
     const navigate = useNavigate();
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const localProjects = useCanvasStore((state) => state.projects);
     const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => state.sessionsByCanvas);
     const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => state.activeTasksByCanvas);
@@ -47,7 +49,7 @@ export function WorkspaceRunningPopoverContent({
     const [batchMenuOpen, setBatchMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
-    const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals), [pendingApprovals]);
+    const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals, beefConnection), [pendingApprovals, beefConnection]);
     const anyApprovalBusy = useMemo(
         () => pendingApprovals.some((item) => Boolean(decidingProposalIds[item.proposalId])),
         [decidingProposalIds, pendingApprovals],

@@ -203,8 +203,35 @@ export function partnerLoginBeefTV(payload: BeefTVPartnerTicketRequest, signal?:
     return http.post<BeefTVConnectionSummary>("/beeftv/connection/partner-login", payload, { signal, timeout: 20_000 });
 }
 
+const DEFAULT_BIZ_CREDITS_PER_CNY = 100;
+
 export function isBeefTVCreditsMode(summary: BeefTVConnectionSummary | null | undefined): boolean {
     return summary?.billingUnit === "credits";
+}
+
+export function canManageCustomChannels(
+    customChannelsEnabled: boolean,
+    summary?: BeefTVConnectionSummary | null,
+): boolean {
+    return customChannelsEnabled && summary?.allowCustomChannels !== false;
+}
+
+export function bizCreditsPerCny(summary: BeefTVConnectionSummary | null | undefined): number {
+    const rate = summary?.creditsPerCny;
+    return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_BIZ_CREDITS_PER_CNY;
+}
+
+export function formatBeefTVBudgetAmount(amountCny: number, summary?: BeefTVConnectionSummary | null): string {
+    if (isBeefTVCreditsMode(summary)) {
+        if (!Number.isFinite(amountCny) || amountCny <= 0) return "0 积分";
+        const credits = Math.max(1, Math.round(amountCny * bizCreditsPerCny(summary)));
+        return `${credits.toLocaleString("zh-CN")} 积分`;
+    }
+    if (!Number.isFinite(amountCny) || amountCny <= 0) return "¥0";
+    if (Math.abs(amountCny - Math.round(amountCny)) < 0.005) {
+        return `¥${Math.round(amountCny)}`;
+    }
+    return `¥${amountCny.toFixed(2)}`;
 }
 
 export function bizExpiryPolicyLabel(policy?: string): string {

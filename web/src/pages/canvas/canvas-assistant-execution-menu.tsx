@@ -1,14 +1,38 @@
 import { Popover, Tooltip } from "antd";
 import { Check, ChevronDown, Eye, LockKeyhole, ShieldCheck } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import type { AssistantPermissionMode, AssistantProductionMandate, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { bizCreditsPerCny, isBeefTVCreditsMode, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
 import { anchorLaunchpadMenu, dismissLaunchpadMenuOnEscape, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
 
 const MIN_CUSTOM_BUDGET_CNY = 1;
 const MAX_CUSTOM_BUDGET_CNY = 10_000;
 const MANDATE_PRESET_AMOUNTS = [20, 50, 100, 200] as const;
+
+export function parseCustomBudgetCny(
+    rawText: string,
+    connection?: BeefTVConnectionSummary | null,
+): { ok: true; amountCny: number } | { ok: false; error: string } {
+    const creditsMode = isBeefTVCreditsMode(connection);
+    const creditsPerCny = bizCreditsPerCny(connection);
+    const minCustomBudget = creditsMode ? MIN_CUSTOM_BUDGET_CNY * creditsPerCny : MIN_CUSTOM_BUDGET_CNY;
+    const maxCustomBudget = creditsMode ? MAX_CUSTOM_BUDGET_CNY * creditsPerCny : MAX_CUSTOM_BUDGET_CNY;
+    const parsed = Number(rawText.trim());
+    if (!Number.isFinite(parsed) || (creditsMode && !Number.isInteger(parsed)) || parsed < minCustomBudget || parsed > maxCustomBudget) {
+        return {
+            ok: false,
+            error: creditsMode
+                ? `请输入 ${minCustomBudget}–${maxCustomBudget} 之间的整数积分`
+                : `请输入 ${MIN_CUSTOM_BUDGET_CNY}–${MAX_CUSTOM_BUDGET_CNY} 之间的金额`,
+        };
+    }
+    const amountCny = creditsMode ? parsed / creditsPerCny : parsed;
+    const scale = creditsMode ? 10_000 : 100;
+    return { ok: true, amountCny: Math.round(amountCny * scale) / scale };
+}
 
 const EDIT_SCOPE_OPTIONS = [
     { value: "canvas", label: "当前画布" },
@@ -77,9 +101,19 @@ export function CanvasAssistantExecutionMenu({
 }: Props) {
     const execTrigger = useRef<HTMLButtonElement>(null);
     const execPanel = useAssistantMenuPanel(open && !disabled, execTrigger, studioLaunchpad);
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
+    const creditsMode = isBeefTVCreditsMode(beefConnection);
+    const creditsPerCny = bizCreditsPerCny(beefConnection);
+    const minCustomBudget = creditsMode ? MIN_CUSTOM_BUDGET_CNY * creditsPerCny : MIN_CUSTOM_BUDGET_CNY;
+    const maxCustomBudget = creditsMode ? MAX_CUSTOM_BUDGET_CNY * creditsPerCny : MAX_CUSTOM_BUDGET_CNY;
     const [budgetSectionOpen, setBudgetSectionOpen] = useState(false);
     const [customBudgetText, setCustomBudgetText] = useState("");
     const [customBudgetError, setCustomBudgetError] = useState("");
+
+    useEffect(() => {
+        setCustomBudgetText("");
+        setCustomBudgetError("");
+    }, [creditsMode, creditsPerCny]);
 
     const dismissExecOnEscape = (event: KeyboardEvent) =>
         dismissLaunchpadMenuOnEscape(event, () => onOpenChange(false), execTrigger.current);
@@ -96,9 +130,9 @@ export function CanvasAssistantExecutionMenu({
     const execModeLabel = isReadOnlyMode
         ? "仅查看"
         : mandateActive && activeMandate
-            ? `自动放行 · 余 ${formatMandateCny(activeMandate.remainingCny)}`
+            ? `自动放行 · 余 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}`
             : hasPendingMandate && pendingMandateDraft
-                ? `自动放行 · ${formatMandateCny(pendingMandateDraft.maxAmountCny)}`
+                ? `自动放行 · ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
                 : "生成前确认";
 
     const execModeTooltip = isReadOnlyMode
@@ -138,14 +172,13 @@ export function CanvasAssistantExecutionMenu({
 
     const applyCustomBudget = () => {
         if (execMutationDisabled) return;
-        const parsed = Number(customBudgetText.trim());
-        if (!Number.isFinite(parsed) || parsed < MIN_CUSTOM_BUDGET_CNY || parsed > MAX_CUSTOM_BUDGET_CNY) {
-            setCustomBudgetError(`请输入 ${MIN_CUSTOM_BUDGET_CNY}–${MAX_CUSTOM_BUDGET_CNY} 之间的金额`);
+        const result = parseCustomBudgetCny(customBudgetText, beefConnection);
+        if (!result.ok) {
+            setCustomBudgetError(result.error);
             return;
         }
-        const rounded = Math.round(parsed * 100) / 100;
         setCustomBudgetText("");
-        applyBudgetAmount(rounded);
+        applyBudgetAmount(result.amountCny);
     };
 
     const selectAskBeforeSpend = () => {
@@ -177,6 +210,9 @@ export function CanvasAssistantExecutionMenu({
                 onOpenChange(willOpen);
                 if (willOpen) {
                     setBudgetSectionOpen(mandateActive || hasPendingMandate);
+                    setCustomBudgetError("");
+                } else {
+                    setCustomBudgetText("");
                     setCustomBudgetError("");
                 }
             }}
@@ -226,13 +262,13 @@ export function CanvasAssistantExecutionMenu({
                                 <div className="canvas-assistant-budget-panel">
                                     {mandateActive && activeMandate ? (
                                         <span className="canvas-assistant-budget-summary">
-                                            上限 {formatMandateCny(activeMandate.maxAmountCny)} · 已用 {formatMandateCny(activeMandate.spentAmountCny)} · 预留 {formatMandateCny(activeMandate.reservedAmountCny)}
+                                            上限 {formatMandateCny(activeMandate.maxAmountCny, beefConnection)} · 已用 {formatMandateCny(activeMandate.spentAmountCny, beefConnection)} · 预留 {formatMandateCny(activeMandate.reservedAmountCny, beefConnection)}
                                             {activeMandate.maxUnquotedCount > 0 ? ` · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次` : null}
                                         </span>
                                     ) : hasPendingMandate && pendingMandateDraft ? (
-                                        <span className="canvas-assistant-budget-summary">按实际生成扣费，本画布累计不超 {formatMandateCny(pendingMandateDraft.maxAmountCny)} 无需逐次确认，超额自动暂停询问</span>
+                                        <span className="canvas-assistant-budget-summary">按实际生成扣费，本画布累计不超 {formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)} 无需逐次确认，超额自动暂停询问</span>
                                     ) : null}
-                                    <div className="canvas-assistant-budget-presets">
+                                    <div className="canvas-assistant-budget-presets" data-billing-unit={creditsMode ? "credits" : undefined}>
                                         {MANDATE_PRESET_AMOUNTS.map((amount) => {
                                             const selected = (mandateActive && activeMandate?.maxAmountCny === amount)
                                                 || (hasPendingMandate && pendingMandateDraft?.maxAmountCny === amount);
@@ -245,7 +281,7 @@ export function CanvasAssistantExecutionMenu({
                                                     disabled={execMutationDisabled}
                                                     onClick={() => applyBudgetAmount(amount)}
                                                 >
-                                                    {formatMandateCny(amount)}
+                                                    {formatMandateCny(amount, beefConnection)}
                                                 </button>
                                             );
                                         })}
@@ -253,12 +289,12 @@ export function CanvasAssistantExecutionMenu({
                                     <div className="canvas-assistant-budget-custom">
                                         <input
                                             type="number"
-                                            min={MIN_CUSTOM_BUDGET_CNY}
-                                            max={MAX_CUSTOM_BUDGET_CNY}
+                                            min={minCustomBudget}
+                                            max={maxCustomBudget}
                                             step="1"
-                                            inputMode="decimal"
-                                            aria-label="自定义预算金额"
-                                            placeholder="自定义 ¥1–10000"
+                                            inputMode={creditsMode ? "numeric" : "decimal"}
+                                            aria-label={creditsMode ? "自定义预算积分" : "自定义预算金额"}
+                                            placeholder={creditsMode ? "自定义积分" : "自定义 ¥1–10000"}
                                             value={customBudgetText}
                                             disabled={execMutationDisabled}
                                             onChange={(event) => {
