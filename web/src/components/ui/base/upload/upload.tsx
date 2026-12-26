@@ -81,10 +81,13 @@ function UploadDragger(rawProps: UploadProps) {
     const isControlled = Object.prototype.hasOwnProperty.call(rawProps, "fileList");
     const [uncontrolledList, setUncontrolledList] = useState<UploadFile[]>(defaultFileList);
     const currentList = isControlled ? (controlledFileList ?? []) : uncontrolledList;
+    const currentListRef = useRef<UploadFile[]>(currentList);
+    currentListRef.current = currentList;
     const [dragging, setDragging] = useState(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
 
     const commitList = (nextList: UploadFile[], lastFile: UploadFile) => {
+        currentListRef.current = nextList;
         if (!isControlled) setUncontrolledList(nextList);
         onChange?.({ file: lastFile, fileList: nextList });
     };
@@ -94,13 +97,17 @@ function UploadDragger(rawProps: UploadProps) {
         const accepted: UploadFile[] = [];
         for (const file of batch) {
             if (beforeUpload) {
-                const verdict = await beforeUpload(file, batch);
-                if (verdict === UPLOAD_LIST_IGNORE) continue;
+                try {
+                    const verdict = await beforeUpload(file, batch);
+                    if (verdict === UPLOAD_LIST_IGNORE) continue;
+                } catch {
+                    continue;
+                }
             }
             accepted.push(toUploadFile(file));
         }
         if (accepted.length === 0) return;
-        let nextList = [...currentList, ...accepted];
+        let nextList = [...currentListRef.current, ...accepted];
         if (maxCount !== undefined && maxCount > 0) {
             nextList = nextList.slice(-maxCount);
         }
@@ -155,7 +162,10 @@ function UploadDragger(rawProps: UploadProps) {
                     event.preventDefault();
                     if (!disabled) setDragging(true);
                 }}
-                onDragLeave={() => setDragging(false)}
+                onDragLeave={(event) => {
+                    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                    setDragging(false);
+                }}
                 onDrop={handleDrop}
             >
                 <input

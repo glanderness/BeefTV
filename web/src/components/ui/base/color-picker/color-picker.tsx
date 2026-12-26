@@ -125,8 +125,9 @@ export function ColorPicker(rawProps: ColorPickerProps) {
         });
     }, [currentHex]);
 
-    const emitHex = (nextHex: string, nextHsva?: Hsva) => {
-        if (nextHsva) setHsva(nextHsva);
+    const emitHex = (rawHex: string, nextHsva?: Hsva) => {
+        const nextHex = disabledAlpha && rawHex.length === 9 ? rawHex.slice(0, 7) : rawHex;
+        if (nextHsva) setHsva(disabledAlpha ? { ...nextHsva, a: 1 } : nextHsva);
         setHexDraft(nextHex);
         if (!isControlled) setUncontrolledHex(nextHex);
         onChange?.(createColorValue(nextHex), nextHex);
@@ -145,6 +146,7 @@ export function ColorPicker(rawProps: ColorPickerProps) {
     const handlePanelPointerDown = (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === "mouse" && event.button !== 0) return;
         event.preventDefault();
+        panelRef.current?.focus({ preventScroll: true });
         draggingRef.current = true;
         event.currentTarget.setPointerCapture?.(event.pointerId);
         updateFromPanel(event.clientX, event.clientY);
@@ -270,7 +272,10 @@ export function ColorPicker(rawProps: ColorPickerProps) {
                         data-slot="color-picker-preset"
                         aria-label={`选择颜色 ${swatch}`}
                         style={{ backgroundColor: swatch }}
-                        onClick={() => emitHex(swatch.toLowerCase(), hexToHsva(swatch))}
+                        onClick={() => {
+                            const next = hexToHsva(swatch);
+                            emitHex(swatch.toLowerCase(), next.s === 0 ? { ...next, h: hsva.h } : next);
+                        }}
                     />
                 ))}
             </div>
@@ -293,7 +298,7 @@ export function ColorPicker(rawProps: ColorPickerProps) {
                 data-size={size}
                 disabled={disabled}
                 aria-label={ariaLabel ?? "选择颜色"}
-                aria-expanded={open}
+                aria-expanded={disabled ? false : open}
                 className={cn(className)}
                 style={style}
             >

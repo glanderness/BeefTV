@@ -77,7 +77,9 @@ export function setIn<T>(obj: T, path: InternalNamePath, value: unknown): T {
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return Boolean(value && typeof value === "object" && !Array.isArray(value));
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
 }
 
 function deepClone<T>(value: T): T {
@@ -272,6 +274,37 @@ export class FormStore<Values extends object = Record<string, unknown>> {
         this.callbacks.onValuesChange?.(changed, deepClone(this.values) as Values);
     };
 
+    updateListFromUserInput = (
+        listPath: NamePath,
+        nextItems: unknown[],
+        indexMap?: Map<number, number>,
+    ) => {
+        const path = normalizeNamePath(listPath);
+        const prefix = `${namePathKey(path)}.`;
+        this.values = setIn(this.values, path, nextItems);
+        this.errors.delete(namePathKey(path));
+        const remapped = new Map<string, string[]>();
+        for (const [key, errs] of this.errors.entries()) {
+            if (!key.startsWith(prefix)) {
+                remapped.set(key, errs);
+                continue;
+            }
+            if (!indexMap) continue;
+            const tail = key.slice(prefix.length);
+            const dot = tail.indexOf(".");
+            const idxStr = dot === -1 ? tail : tail.slice(0, dot);
+            const rest = dot === -1 ? "" : tail.slice(dot);
+            const oldIdx = Number(idxStr);
+            if (!Number.isInteger(oldIdx) || !indexMap.has(oldIdx)) continue;
+            const newIdx = indexMap.get(oldIdx)!;
+            remapped.set(`${prefix}${newIdx}${rest}`, errs);
+        }
+        this.errors = remapped;
+        this.notify();
+        const changed = setIn({}, path, nextItems) as Partial<Values>;
+        this.callbacks.onValuesChange?.(changed, deepClone(this.values) as Values);
+    };
+
     setFieldsValue = (partial: Partial<Values>) => {
         this.values = mergeShallowDeep(this.values, partial as Record<string, unknown>);
         this.notify();
@@ -361,12 +394,16 @@ export class FormStore<Values extends object = Record<string, unknown>> {
         const key = namePathKey(path);
         const field = this.fields.get(key);
         const controlId = field?.getControlId();
-        const el = (controlId ? document.getElementById(controlId) : null)
-            ?? document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape ? CSS.escape(key) : key}"]`);
+        const controlEl = controlId ? document.getElementById(controlId) : null;
+        const wrapperEl = document.querySelector<HTMLElement>(`[data-field-key="${CSS.escape ? CSS.escape(key) : key}"]`);
+        const isHiddenControl = controlEl
+            ? controlEl.offsetParent === null && getComputedStyle(controlEl).display === "none"
+            : true;
+        const el = !isHiddenControl && controlEl ? controlEl : wrapperEl ?? controlEl;
         if (!el) return;
         el.scrollIntoView?.({ block: options?.block ?? "center" });
-        if (options?.focus) {
-            focusElement(el, { preventScroll: true });
+        if (options?.focus && !isHiddenControl && controlEl) {
+            focusElement(controlEl, { preventScroll: true });
         }
     };
 
@@ -400,6 +437,7 @@ export type FormInstance<Values extends object = Record<string, unknown>> = Pick
     | "getVersion"
     | "registerField"
     | "updateFromUserInput"
+    | "updateListFromUserInput"
     | "setCallbacks"
     | "initInitialValues"
 >;

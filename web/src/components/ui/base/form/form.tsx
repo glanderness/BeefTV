@@ -13,10 +13,11 @@ import {
     type ReactElement,
     type ReactNode,
 } from "react";
+import { Input, InputNumber, PasswordInput, SearchInput, TextArea } from "@/components/ui/base/input";
+import { AutoComplete, Select } from "@/components/ui/base/select";
 import { cn } from "@/lib/utils";
 import {
     createFormInstance,
-    getIn,
     namePathKey,
     normalizeNamePath,
     type FormInstance,
@@ -119,6 +120,19 @@ export function useWatch<T = any>(
     );
     if (!store) return undefined;
     return store.getFieldValue(name) as T | undefined;
+}
+
+const TEXT_CONTROL_TYPES = new Set<unknown>([Input, PasswordInput, SearchInput, TextArea]);
+const STATUS_CONTROL_TYPES = new Set<unknown>([Input, PasswordInput, SearchInput, TextArea, InputNumber, Select, AutoComplete]);
+
+function isTextControlElement(element: ReactElement<Record<string, unknown>>): boolean {
+    if (TEXT_CONTROL_TYPES.has(element.type)) return true;
+    if (element.type === "textarea") return true;
+    if (element.type === "input") {
+        const inputType = String(element.props?.type ?? "text").toLowerCase();
+        return inputType !== "file" && inputType !== "checkbox" && inputType !== "radio";
+    }
+    return false;
 }
 
 function extractEventValue(args: unknown[], valuePropName: string): unknown {
@@ -253,11 +267,17 @@ function FormItem({
     if (isValidElement(children)) {
         const element = children as ReactElement<Record<string, unknown>>;
         const childProps = element.props ?? {};
-        const isDomTag = typeof element.type === "string";
         const injected: Record<string, unknown> = {};
 
         if (fullPath && store) {
-            injected[valuePropName] = store.getFieldValue(fullPath);
+            const rawValue = store.getFieldValue(fullPath);
+            if (valuePropName === "checked") {
+                injected.checked = Boolean(rawValue);
+            } else if (valuePropName === "value" && isTextControlElement(element)) {
+                injected.value = rawValue ?? "";
+            } else {
+                injected[valuePropName] = rawValue;
+            }
             injected.onChange = (...args: unknown[]) => {
                 const nextValue = getValueFromEvent
                     ? getValueFromEvent(...args)
@@ -276,7 +296,7 @@ function FormItem({
         }
         if (hasError) {
             injected["aria-invalid"] = "true";
-            if (!isDomTag && childProps.status === undefined) {
+            if (STATUS_CONTROL_TYPES.has(element.type) && childProps.status === undefined) {
                 injected.status = "error";
             }
         }
@@ -342,7 +362,7 @@ function FormList({ name, children }: FormListProps) {
     const listPath = parentPrefix
         ? [...parentPrefix, ...normalizeNamePath(name)]
         : normalizeNamePath(name);
-    const rawValue = store ? getIn(store.getFieldsValue(true), listPath) : undefined;
+    const rawValue = store ? store.getFieldValue(listPath) : undefined;
     const items = Array.isArray(rawValue) ? rawValue : [];
 
     while (keysRef.current.length < items.length) {
@@ -361,14 +381,21 @@ function FormList({ name, children }: FormListProps) {
         if (!store) return;
         const next = [...items];
         const newKey = keyCounterRef.current++;
+        const indexMap = new Map<number, number>();
         if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= next.length) {
             next.splice(insertIndex, 0, defaultValue);
             keysRef.current.splice(insertIndex, 0, newKey);
+            for (let i = 0; i < items.length; i += 1) {
+                indexMap.set(i, i >= insertIndex ? i + 1 : i);
+            }
         } else {
             next.push(defaultValue);
             keysRef.current.push(newKey);
+            for (let i = 0; i < items.length; i += 1) {
+                indexMap.set(i, i);
+            }
         }
-        store.updateFromUserInput(listPath, next);
+        store.updateListFromUserInput(listPath, next, indexMap);
     };
 
     const remove = (index: number | number[]) => {
@@ -376,7 +403,14 @@ function FormList({ name, children }: FormListProps) {
         const removeSet = new Set(Array.isArray(index) ? index : [index]);
         const next = items.filter((_, idx) => !removeSet.has(idx));
         keysRef.current = keysRef.current.filter((_, idx) => !removeSet.has(idx));
-        store.updateFromUserInput(listPath, next);
+        const indexMap = new Map<number, number>();
+        let nextIdx = 0;
+        for (let i = 0; i < items.length; i += 1) {
+            if (!removeSet.has(i)) {
+                indexMap.set(i, nextIdx++);
+            }
+        }
+        store.updateListFromUserInput(listPath, next, indexMap);
     };
 
     return (

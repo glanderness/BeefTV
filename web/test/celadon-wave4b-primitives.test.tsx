@@ -149,4 +149,49 @@ describe("Celadon Wave 4B primitives", () => {
         store.resetFields();
         expect(store.getFieldValue("url")).toBe("ftp://bad");
     });
+
+    test("FormStore preserves File/Blob instances, shifts Form.List errors cleanly, and keeps unset text inputs controlled", async () => {
+        const sampleFile = new File(["hello"], "coffee.zip", { type: "application/zip" });
+        const store = createFormInstance<{
+            files: Array<{ originFileObj: File }>;
+            media: Array<{ url: string }>;
+        }>();
+        store.updateFromUserInput("files", [{ originFileObj: sampleFile }]);
+        const snapshot = store.getFieldsValue(true);
+        expect(snapshot.files[0]!.originFileObj).toBeInstanceOf(File);
+        expect(snapshot.files[0]!.originFileObj.name).toBe("coffee.zip");
+
+        const validated = await store.validateFields();
+        expect(validated.files[0]!.originFileObj).toBeInstanceOf(File);
+        expect(validated.files[0]!.originFileObj.name).toBe("coffee.zip");
+
+        store.setFields([
+            { name: ["media", 0, "url"], errors: ["row 0 err"] },
+            { name: ["media", 1, "url"], errors: ["row 1 err"] },
+        ]);
+        const removeRow0Map = new Map<number, number>([[1, 0]]);
+        store.updateListFromUserInput("media", [{ url: "b" }], removeRow0Map);
+        expect(store.getFieldErrors(["media", 0, "url"])).toEqual(["row 1 err"]);
+        expect(store.getFieldErrors(["media", 1, "url"])).toEqual([]);
+
+        const insertAt0Map = new Map<number, number>([[0, 1]]);
+        store.updateListFromUserInput("media", [{ url: "new" }, { url: "b" }], insertAt0Map);
+        expect(store.getFieldErrors(["media", 0, "url"])).toEqual([]);
+        expect(store.getFieldErrors(["media", 1, "url"])).toEqual(["row 1 err"]);
+
+        function UnsetTextForm() {
+            const [form] = Form.useForm<{ title?: string; agree?: boolean }>();
+            return createElement(
+                Form,
+                { form, name: "unset" },
+                createElement(
+                    Form.Item,
+                    { name: "title", label: "标题" },
+                    createElement("input", { type: "text" }),
+                ),
+            );
+        }
+        const html = renderToStaticMarkup(createElement(UnsetTextForm));
+        expect(html).toContain('value=""');
+    });
 });
