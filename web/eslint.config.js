@@ -33,6 +33,9 @@ const qrCodeMessage = "二维码用 @/components/ui/base/qr-code 的 QRCode，�
 const imageMessage = "图片预览用 AppModal + 原生 <img>，不要再引入 antd Image。";
 const typographyMessage = "排版请直接使用语义化 HTML（strong / h1-h4 / p）和 --fs-* token，不要再引入 antd Typography。";
 const tableMessage = "表格用 @/components/ui/base/table 的 Table，不要再引入 antd Table。";
+const formMessage = "表单用 @/components/ui/base/form 的 Form，不要再引入 antd Form。";
+const uploadMessage = "文件上传用 @/components/ui/base/upload 的 Upload，不要再引入 antd Upload。";
+const colorPickerMessage = "颜色选择器用 @/components/ui/base/color-picker 的 ColorPicker，不要再引入 antd ColorPicker。";
 const confirmMessage = "命令式确认必须走 @/components/ui/product/feedback 的 useFeedback().modal.confirm，静态 Modal.confirm 拿不到主题与反馈上下文。";
 
 const lookbehindMessage = "Safari 15.4–16.3（macOS 12.3–13.2 系统 WKWebView）解析正则后行断言（(?<= / (?<!）会直接报 SyntaxError；请改用捕获前缀或显式边界判断。";
@@ -227,6 +230,15 @@ export default [
                         { name: "antd", importNames: ["Table"], message: tableMessage },
                         { name: "antd/es/table", message: tableMessage },
                         { name: "antd/lib/table", message: tableMessage },
+                        { name: "antd", importNames: ["Form"], message: formMessage },
+                        { name: "antd/es/form", message: formMessage },
+                        { name: "antd/lib/form", message: formMessage },
+                        { name: "antd", importNames: ["Upload"], message: uploadMessage },
+                        { name: "antd/es/upload", message: uploadMessage },
+                        { name: "antd/lib/upload", message: uploadMessage },
+                        { name: "antd", importNames: ["ColorPicker"], message: colorPickerMessage },
+                        { name: "antd/es/color-picker", message: colorPickerMessage },
+                        { name: "antd/lib/color-picker", message: colorPickerMessage },
                     ],
                 },
             ],

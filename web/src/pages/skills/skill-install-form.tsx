@@ -1,4 +1,5 @@
-import { Form, Upload, type FormProps, type UploadFile } from "antd";
+import { Form, type FormProps } from "@/components/ui/base/form";
+import { Upload, type UploadFile } from "@/components/ui/base/upload";
 import { Select } from "@/components/ui/base/select";
 import { GitBranch, UploadCloud } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";

@@ -24,6 +24,7 @@ import { executeWorkspaceOperation } from "@/services/api/operations";
 import { http } from "@/services/api/request";
 import { getCanonicalModelConfig, mutateModelConfig } from "@/services/model-config-repository";
 import { createModelChannel, normalizeConfigSnapshot, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
+import { feedback } from "@/components/ui/product/feedback";
 import { usePluginStore } from "@/stores/use-plugin-store";
 
 /** The host install confirmation listens for this event; plugins never install directly. */
@@ -159,7 +160,7 @@ export function clearActivePluginHost(pluginId: string): void {
 
 export function createBeefTVPluginHost(pluginId: string, manifest?: PluginManifest | PluginManifestV2): BeefTVPluginHost {
     const notify = (msg: string, level: "info" | "success" | "warning" | "error" = "info") => {
-        void import("antd").then(({ message }) => message[level](msg));
+        feedback.message[level](msg);
     };
     const installation = () => usePluginStore.getState().installations.find((item) => item.manifest.id === pluginId);
     const resolvedManifest = manifest ?? defaultManifestFor(pluginId);

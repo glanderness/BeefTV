@@ -1,5 +1,5 @@
 import { Dropdown } from "@/components/ui/base/dropdown";
-import { Form } from "antd";
+import { Form } from "@/components/ui/base/form";
 import { Skeleton } from "@/components/ui/base/skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { DirectorySearch, SkillLibraryNav, SkillViews } from "../extensions/discovery";

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Form } from "antd";
+import { Form } from "../src/components/ui/base/form";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SkillInstallForm, type InstallFormValues, type InstallMode } from "../src/pages/skills/skill-install-form";
 

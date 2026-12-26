@@ -90,7 +90,7 @@ describe("canvas custom appearance", () => {
     test("keeps color-picker popups inside the appearance interaction boundary", async () => {
         const toolbarSource = await Bun.file(new URL("../src/components/canvas/canvas-toolbar.tsx", import.meta.url)).text();
         const controlsSource = await Bun.file(new URL("../src/components/canvas/canvas-appearance-controls.tsx", import.meta.url)).text();
-        expect(toolbarSource).toContain('closest(".ant-color-picker,.ant-popover")');
+        expect(toolbarSource).toContain('closest(\'[data-slot="color-picker"],[data-slot="popover"]\')');
         expect(controlsSource).toContain("if (normalized) onChange(normalized)");
     });
 

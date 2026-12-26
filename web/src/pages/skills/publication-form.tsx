@@ -1,4 +1,4 @@
-import { Form, type FormInstance } from "antd";
+import { Form, type FormInstance } from "@/components/ui/base/form";
 import { Radio } from "@/components/ui/base/radio";
 import { Select } from "@/components/ui/base/select";
 import { useRef } from "react";

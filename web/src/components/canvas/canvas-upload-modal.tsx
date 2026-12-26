@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { Upload, type UploadFile } from "antd";
+import { Upload, type UploadFile } from "@/components/ui/base/upload";
 import { Select } from "@/components/ui/base/select";
 import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement";
 import { AppModal } from "@/components/ui/product/app-modal";

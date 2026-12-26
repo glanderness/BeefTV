@@ -17,7 +17,7 @@
     gap: 16px;
 }
 
-.skill-install-form.workspace-controls-form .ant-form-item {
+.skill-install-form.workspace-controls-form [data-slot="form-item"] {
     margin: 0;
     min-width: 0;
 }
@@ -33,19 +33,19 @@
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
-.skill-install-options .ant-form-item-row {
+.skill-install-options [data-slot="form-item-row"] {
     display: flex;
     flex-flow: row wrap;
     align-items: center;
     gap: 10px;
 }
 
-.skill-install-options .ant-form-item-row > .ant-form-item-label {
+.skill-install-options [data-slot="form-item-row"] > [data-slot="form-item-label"] {
     flex: none;
     padding-bottom: 0;
 }
 
-.skill-install-options .ant-form-item-row > .ant-form-item-control {
+.skill-install-options [data-slot="form-item-row"] > [data-slot="form-item-control"] {
     display: flex;
     flex: 1;
     flex-flow: row-reverse wrap;
@@ -54,12 +54,12 @@
     gap: 6px;
 }
 
-.skill-install-options .ant-form-item-extra {
+.skill-install-options [data-slot="form-item-extra"] {
     min-height: 0;
     font-size: var(--fs-caption);
 }
 
-.skill-install-form .ant-upload-wrapper .ant-upload-drag .ant-upload-btn {
+.skill-install-form [data-slot="upload-dragger"] {
     padding: 24px 8px;
 }
 

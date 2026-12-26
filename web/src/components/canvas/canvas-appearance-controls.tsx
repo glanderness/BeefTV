@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ColorPicker } from "antd";
+import { ColorPicker } from "@/components/ui/base/color-picker";
 import { Slider } from "@/components/ui/base/slider";
 import { CircleDot, Grid2x2, Link2, Moon, Move, Sun, Paintbrush, RotateCcw, Save, Square, Wand2, ZoomIn } from "lucide-react";
 
