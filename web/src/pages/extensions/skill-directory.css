@@ -60,6 +60,17 @@
     white-space: nowrap;
 }
 
+.sk-desc {
+    max-width: 100%;
+    margin: 0;
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    line-height: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sk-compact .sk-corner {
     position: relative;
     inset: auto;

@@ -88,6 +88,7 @@ export type TimelineDirectMedia = {
 };
 
 export type TimelineTransitionType = "crossfade" | "dip_to_black";
+export type TimelineClipFitMode = "contain" | "cover";
 
 export type TimelineTransition = {
     type: TimelineTransitionType;
@@ -112,6 +113,8 @@ export type TimelineClip = {
     fadeOutMs?: number;
     /** 片段播放倍速（仅视频/音频片段，范围 0.25..4.0，默认 1） */
     speed?: number;
+    /** 画面填充模式（仅视频/图片片段）：contain 留黑边适应，cover 裁切铺满 */
+    fitMode?: TimelineClipFitMode;
     /** 片段入场转场（仅视频/图片片段） */
     transitionIn?: TimelineTransition;
     /** 字幕片段：对应源视频节点 subtitleEntries 的下标（-1 表示未关联） */

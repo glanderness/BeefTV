@@ -127,6 +127,8 @@ export function SkillTile({ card, featured, busy }: { card: Card; featured?: boo
                 {!featured && card.menu}
                 {favorite}
             </>}
-        />
+        >
+            {card.description ? <p className="sk-desc" title={card.description}>{card.description}</p> : null}
+        </ExtensionTile>
     );
 }

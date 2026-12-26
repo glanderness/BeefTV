@@ -1,8 +1,51 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { ViewportTransform } from "@/types/canvas";
+import { getCanvasNodesBounds, viewportForBounds, type CanvasViewportSize } from "@/lib/canvas/canvas-viewport";
+import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
 
-export function useCanvasViewportState(projectId: string, projectLoaded: boolean) {
+function visibleBoundsRatio(
+    bounds: { left: number; top: number; right: number; bottom: number },
+    viewport: ViewportTransform,
+    size: CanvasViewportSize,
+): number {
+    const sx1 = bounds.left * viewport.k + viewport.x;
+    const sy1 = bounds.top * viewport.k + viewport.y;
+    const sx2 = bounds.right * viewport.k + viewport.x;
+    const sy2 = bounds.bottom * viewport.k + viewport.y;
+    const area = Math.max(1, (sx2 - sx1) * (sy2 - sy1));
+    const ix1 = Math.max(0, sx1);
+    const iy1 = Math.max(0, sy1);
+    const ix2 = Math.min(size.width, sx2);
+    const iy2 = Math.min(size.height, sy2);
+    if (ix2 <= ix1 || iy2 <= iy1) return 0;
+    return ((ix2 - ix1) * (iy2 - iy1)) / area;
+}
+
+export function resolveInitialCanvasViewport(
+    current: ViewportTransform,
+    nodes: readonly CanvasNodeData[],
+    size: CanvasViewportSize,
+): ViewportTransform | null {
+    if (size.width <= 0 || size.height <= 0) return null;
+    const isDefaultOrigin = current.x === 0 && current.y === 0 && current.k === 1;
+    if (!nodes.length) {
+        return isDefaultOrigin ? { x: size.width / 2, y: size.height / 2, k: 1 } : null;
+    }
+    const bounds = getCanvasNodesBounds(nodes as CanvasNodeData[]);
+    if (!bounds) return null;
+    if (isDefaultOrigin || visibleBoundsRatio(bounds, current, size) < 0.25) {
+        return viewportForBounds(bounds, size, { padding: 80, maxScale: 1 });
+    }
+    return null;
+}
+
+export function useCanvasViewportState(
+    projectId: string,
+    projectLoaded: boolean,
+    getNodes?: () => readonly CanvasNodeData[],
+) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const getNodesRef = useRef(getNodes);
+    getNodesRef.current = getNodes;
     const didInitialCenter = useRef(false);
     const [viewport, setCommittedViewport] = useState<ViewportTransform>({ x: 0, y: 0, k: 1 });
     const viewportRef = useRef(viewport);
@@ -19,14 +62,18 @@ export function useCanvasViewportState(projectId: string, projectLoaded: boolean
         const element = containerRef.current;
         const updateSize = () => {
             const rect = element.getBoundingClientRect();
-            setSize(current => current.width === rect.width && current.height === rect.height ? current : { width: rect.width, height: rect.height });
-            if (didInitialCenter.current) return;
+            const nextSize = { width: rect.width, height: rect.height };
+            setSize(current => current.width === nextSize.width && current.height === nextSize.height ? current : nextSize);
+            if (didInitialCenter.current || nextSize.width <= 0 || nextSize.height <= 0) return;
             didInitialCenter.current = true;
-            const current = viewportRef.current;
-            if (current.x === 0 && current.y === 0 && current.k === 1) {
-                const centered = { x: rect.width / 2, y: rect.height / 2, k: 1 };
-                viewportRef.current = centered;
-                setViewport(centered);
+            const target = resolveInitialCanvasViewport(
+                viewportRef.current,
+                getNodesRef.current?.() ?? [],
+                nextSize,
+            );
+            if (target) {
+                viewportRef.current = target;
+                setViewport(target);
             }
         };
         updateSize();

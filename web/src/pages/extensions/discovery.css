@@ -295,6 +295,11 @@
 }
 .sk-feature .sk-copy {
     padding: 0 0 0 4px;
+    min-width: 0;
+}
+.sk-feature .sk-desc {
+    color: var(--user-ink-muted);
+    opacity: 0.9;
 }
 .sk-feature h3 {
     font-size: 14px;

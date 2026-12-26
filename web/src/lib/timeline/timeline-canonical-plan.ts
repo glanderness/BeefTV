@@ -1,6 +1,6 @@
 /** Versioned semantic timeline plan compiled by Go internal/editing. */
 
-import type { TimelineClip, TimelineSubtitleOutputStyle, TimelineTrack, TimelineTransition, TimelineTransitionType } from "@/types/timeline";
+import type { TimelineClip, TimelineClipFitMode, TimelineSubtitleOutputStyle, TimelineTrack, TimelineTransition, TimelineTransitionType } from "@/types/timeline";
 
 export const CANONICAL_PLAN_VERSION = 1;
 export const MAX_TRANSITION_MS = 2000;
@@ -26,6 +26,7 @@ export type CanonicalSegment = {
     fadeInMs?: number;
     fadeOutMs?: number;
     speed?: number;
+    fitMode?: TimelineClipFitMode;
     transitionIn?: TimelineTransition;
     muted?: boolean;
     hasAudio: boolean;

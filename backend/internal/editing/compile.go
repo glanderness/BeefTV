@@ -87,6 +87,10 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 		if err != nil {
 			return plan, fmt.Errorf("%w：%s", err, clipLabel(clip))
 		}
+		fitMode, err := normalizeClipFitMode(clip)
+		if err != nil {
+			return plan, fmt.Errorf("%w：%s", err, clipLabel(clip))
+		}
 		transitionIn, err := normalizeClipTransition(clip)
 		if err != nil {
 			return plan, fmt.Errorf("%w：%s", err, clipLabel(clip))
@@ -131,6 +135,7 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 				return plan, fmt.Errorf("%w：%s", ErrInvalidClip, clip.ID)
 			}
 			clip.Speed = planSpeedField(speed)
+			clip.FitMode = fitMode
 			clip.TransitionIn = transitionIn
 			visual = append(visual, clip)
 		case KindSubtitle:
@@ -208,6 +213,7 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			FadeInMs:      clip.FadeInMs,
 			FadeOutMs:     clip.FadeOutMs,
 			Speed:         clip.Speed,
+			FitMode:       clip.FitMode,
 			TransitionIn:  clip.TransitionIn,
 			Muted:         trackMuted,
 			HasAudio:      hasAudio,
@@ -412,6 +418,24 @@ func normalizeClipSpeed(clip Clip) (float64, error) {
 		return 0, ErrInvalidSpeed
 	}
 	return clip.Speed, nil
+}
+
+func normalizeClipFitMode(clip Clip) (string, error) {
+	mode := strings.TrimSpace(clip.FitMode)
+	if mode == "" {
+		return "", nil
+	}
+	if clip.Kind != KindVideo && clip.Kind != KindImage {
+		return "", ErrInvalidFitMode
+	}
+	switch mode {
+	case FitModeContain:
+		return "", nil
+	case FitModeCover:
+		return FitModeCover, nil
+	default:
+		return "", ErrInvalidFitMode
+	}
 }
 
 func normalizeClipTransition(clip Clip) (*Transition, error) {

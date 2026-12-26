@@ -83,7 +83,9 @@ function InfiniteCanvasPage() {
     const [projectLoaded, setProjectLoaded] = useState(false);
     const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
     const cloudSyncAvailable = useCloudSyncAvailable();
-    const viewportState = useCanvasViewportState(projectId, projectLoaded);
+    const document = useCanvasDocumentState(projectId);
+    const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
+    const viewportState = useCanvasViewportState(projectId, projectLoaded, () => nodesRef.current);
     const { containerRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
     const config = useConfigStore((state) => state.config);
@@ -108,8 +110,6 @@ function InfiniteCanvasPage() {
     // 画布工作区首屏默认标题展示为“未命名工作区”，项目库仍保留“未命名项目”。
     const displayWorkspaceTitle = formatCanvasTopBarTitle(resolvedProjectTitle);
     const directorOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
-    const document = useCanvasDocumentState(projectId);
-    const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
     // 选中、悬停和面板属于这个页面实例。切画布时这些 id 不属于新画布，
     // 不清空会同时污染选中高亮和创作助手请求的归属校验（后端按画布校验选中对象）。
     const [pageUi] = useState(createCanvasPageUiStore);

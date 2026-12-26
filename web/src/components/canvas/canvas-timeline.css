@@ -295,9 +295,9 @@
     justify-content: space-between;
     gap: 6px;
 }
-.timeline-volume, .timeline-transition { grid-column: 1 / -1; }
+.timeline-volume, .timeline-fit-mode, .timeline-transition { grid-column: 1 / -1; }
 .timeline-volume input[type=range] { min-width: 0; flex: 1; }
-.timeline-transition { flex-wrap: wrap; justify-content: flex-start; }
+.timeline-fit-mode, .timeline-transition { flex-wrap: wrap; justify-content: flex-start; }
 .timeline-transition .ant-select { flex: 1; min-width: 98px; }
 @container (min-width: 352px) {
     .timeline-volume { grid-column: auto; }

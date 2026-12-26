@@ -22,5 +22,6 @@ var (
 	ErrInvalidOutput        = errors.New("输出尺寸、帧率或采样率无效")
 	ErrInvalidDuration      = errors.New("时间线或片段时长无效")
 	ErrInvalidSpeed         = errors.New("片段倍速必须在 0.25 到 4.0 之间且仅支持视频或音频片段")
+	ErrInvalidFitMode       = errors.New("片段画面填充模式无效，仅支持 contain 或 cover")
 	ErrInvalidTransition    = errors.New("转场类型或时长无效")
 )

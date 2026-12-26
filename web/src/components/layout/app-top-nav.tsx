@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { App } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
-import { PanelLeftOpen, Plus } from "lucide-react";
+import { PanelLeftOpen, Plus, Settings, UserRound } from "lucide-react";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { AppChangelogHost } from "@/components/layout/app-changelog-modal";
 import { DesktopUpdateReadyToastHost, requestDesktopUpdateRestart } from "@/components/layout/desktop-update-ready-toast";
 import { WorkspaceArchiveToastHost } from "@/components/layout/workspace-archive-toast";
@@ -24,8 +25,10 @@ import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 import { isMacDesktopInsetTitlebarActive, observeDesktopFullscreen, subscribeDesktopTitlebar } from "@/lib/desktop-shell";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
+import { navigateToSettings } from "@/lib/settings-navigation";
 import { cn } from "@/lib/utils";
 import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
+import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -53,6 +56,8 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     paletteOpenRef.current = paletteOpen;
     const appearance = useAppearanceStore((state) => state.appearance);
     const settingsOpen = useSettingsModalStore((state) => state.open);
+    const beefConnection = useOptionalBeefTVConnection();
+    const isAuthenticated = isBeefTVAuthenticated(beefConnection?.connection);
     useDesktopUpdateBootstrap();
 
     useEffect(() => subscribeCanvasSidebarOpen(setCanvasSidebarOpen), []);
@@ -321,19 +326,44 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                     />
                                     <span className="app-workspace-mobile-brand-name truncate">{appearance.brandName}</span>
                                 </Link>
-                                {!isEmbeddedRuntime() ? (
-                                    <Link
-                                        to="/"
-                                        onClick={handleNavClick}
-                                        className="app-workspace-mobile-bar-btn"
-                                        aria-label="新建创作"
-                                        title="新建创作"
+                                <div className="app-workspace-mobile-actions">
+                                    <button
+                                        type="button"
+                                        className="app-workspace-mobile-account-btn"
+                                        aria-label={isAuthenticated ? "账号与余额" : "登录 BeefTV"}
+                                        title={isAuthenticated ? "账号与余额" : "登录 BeefTV"}
+                                        onClick={() => {
+                                            if (isAuthenticated || !beefConnection) {
+                                                navigateToSettings({ section: "account" });
+                                            } else {
+                                                void beefConnection.connect();
+                                            }
+                                        }}
                                     >
-                                        <Plus className="size-4" strokeWidth={1.9} />
-                                    </Link>
-                                ) : (
-                                    <span className="size-[34px] shrink-0" aria-hidden="true" />
-                                )}
+                                        <UserRound className="size-3.5" strokeWidth={1.8} aria-hidden="true" />
+                                        <span>{isAuthenticated ? "账号" : "登录"}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="app-workspace-mobile-bar-btn"
+                                        aria-label="打开设置"
+                                        title="打开设置"
+                                        onClick={() => useSettingsModalStore.getState().openSettings()}
+                                    >
+                                        <Settings className="size-4" strokeWidth={1.7} aria-hidden="true" />
+                                    </button>
+                                    {!isEmbeddedRuntime() ? (
+                                        <Link
+                                            to="/"
+                                            onClick={handleNavClick}
+                                            className="app-workspace-mobile-bar-btn"
+                                            aria-label="开始创作"
+                                            title="开始创作"
+                                        >
+                                            <Plus className="size-4" strokeWidth={1.9} aria-hidden="true" />
+                                        </Link>
+                                    ) : null}
+                                </div>
                             </div>
                         ) : null}
                         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">

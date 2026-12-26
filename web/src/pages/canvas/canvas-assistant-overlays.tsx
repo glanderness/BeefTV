@@ -4,6 +4,8 @@ import { lazy, Suspense } from "react";
 import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
@@ -26,15 +28,29 @@ export function CanvasAssistantStatusNotice({
     onOpenModelSettings: () => void;
     onRestartHost: () => void;
 }) {
+    const beefConnection = useOptionalBeefTVConnection();
+    const authenticated = isBeefTVAuthenticated(beefConnection?.connection);
+    const onSignIn = beefConnection ? () => void beefConnection.connect() : undefined;
     if (!notice) return null;
     if (variant === "studio") {
+        const showPrimarySignIn = notice.action === "model-settings" && !authenticated && Boolean(onSignIn);
         return (
             <div className="studio-composer-notice" role="status">
                 <span className="studio-composer-notice-copy">
                     <span className="studio-composer-notice-dot" aria-hidden="true" />
-                    <span>{notice.text}</span>
+                    <span>{showPrimarySignIn ? "登录后即可直接使用官方算力开始创作" : notice.text}</span>
                 </span>
-                {notice.action === "model-settings" ? (
+                {showPrimarySignIn ? (
+                    <span className="studio-composer-notice-actions">
+                        <button type="button" className="studio-composer-notice-action is-primary" onClick={onSignIn}>
+                            <span>立即登录 BeefTV</span>
+                            <ArrowRight size={13} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="studio-composer-notice-secondary" onClick={onOpenModelSettings}>
+                            或配置自定义 API
+                        </button>
+                    </span>
+                ) : notice.action === "model-settings" ? (
                     <button type="button" className="studio-composer-notice-action" onClick={onOpenModelSettings}>
                         <span>{notice.actionLabel}</span>
                         <ArrowRight size={13} aria-hidden="true" />

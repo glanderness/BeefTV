@@ -486,3 +486,67 @@ esac
 		})
 	}
 }
+
+func TestFitModeContainVsCoverRealFFmpeg(t *testing.T) {
+	ffmpeg, err := ResolveFFmpegBinary()
+	if err != nil {
+		t.Skipf("ffmpeg unavailable: %v", err)
+	}
+	dir := t.TempDir()
+	srcImg := filepath.Join(dir, "red-3x2.png")
+	ctx := context.Background()
+	gen := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=300x200:d=1", "-frames:v", "1", srcImg)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Fatalf("generate test image: %v\n%s", err, out)
+	}
+
+	sampleCorner := func(fitMode string) (r, g, b byte) {
+		c := clip("c1", KindImage, "v", 0, 500, "resource:img")
+		c.FitMode = fitMode
+		opts := DefaultOptions()
+		opts.Width, opts.Height, opts.FPS = 320, 180, 10
+		burn := false
+		opts.BurnSubtitles = &burn
+		plan, err := Compile(Project{
+			Version: ProjectVersion,
+			Tracks:  []Track{{ID: "v", Kind: KindVideo}},
+			Clips:   []Clip{c},
+		}, nil, opts)
+		if err != nil {
+			t.Fatalf("Compile(%q): %v", fitMode, err)
+		}
+		target := filepath.Join(dir, "out-"+fitMode+".mp4")
+		args := BuildFFmpegArgs(*plan, map[string]string{"img": srcImg}, target)
+		cmd := exec.CommandContext(ctx, ffmpeg, args...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg(%q): %v\n%s", fitMode, err, out)
+		}
+		pixCmd := exec.CommandContext(ctx, ffmpeg, "-v", "error", "-i", target, "-frames:v", "1", "-vf", "crop=4:4:4:4", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+		pix, err := pixCmd.CombinedOutput()
+		if err != nil || len(pix) < 3 {
+			t.Fatalf("sample pixel(%q): err=%v len=%d out=%s", fitMode, err, len(pix), string(pix))
+		}
+		return pix[0], pix[1], pix[2]
+	}
+
+	cr, cg, cb := sampleCorner(FitModeContain)
+	if cr > 40 || cg > 40 || cb > 40 {
+		t.Fatalf("contain corner expected black letterbox bar, got rgb(%d,%d,%d)", cr, cg, cb)
+	}
+	vr, vg, vb := sampleCorner(FitModeCover)
+	if vr < 180 || vg > 60 || vb > 60 {
+		t.Fatalf("cover corner expected filled red frame, got rgb(%d,%d,%d)", vr, vg, vb)
+	}
+
+	// Reject invalid fitMode or audio fitMode cleanly.
+	bad := clip("bad", KindImage, "v", 0, 500, "resource:img")
+	bad.FitMode = "stretch"
+	if _, err := Compile(Project{Version: ProjectVersion, Tracks: []Track{{ID: "v", Kind: KindVideo}}, Clips: []Clip{bad}}, nil, DefaultOptions()); !errors.Is(err, ErrInvalidFitMode) {
+		t.Fatalf("expected ErrInvalidFitMode for invalid mode, got %v", err)
+	}
+	aud := clip("a1", KindAudio, "a", 0, 500, "resource:aud")
+	aud.FitMode = FitModeCover
+	if _, err := Compile(Project{Version: ProjectVersion, Tracks: []Track{{ID: "a", Kind: KindAudio}}, Clips: []Clip{aud}}, nil, DefaultOptions()); !errors.Is(err, ErrInvalidFitMode) {
+		t.Fatalf("expected ErrInvalidFitMode for audio clip, got %v", err)
+	}
+}

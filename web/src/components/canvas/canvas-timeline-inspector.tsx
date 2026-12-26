@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, Dropdown, InputNumber, Progress, Select, type MenuProps } from "antd";
+import { Button, Dropdown, InputNumber, Progress, Segmented, Select, type MenuProps } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Archive, ChevronDown, Clapperboard, FolderOutput, Trash2, X } from "lucide-react";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
@@ -29,7 +29,7 @@ import {
 } from "@/lib/timeline/timeline-canonical-plan";
 import { MIN_CLIP_DURATION_MS, formatTimelineTime, getTimelineClipTitle } from "@/lib/timeline/timeline-view";
 import type { CanvasNodeData } from "@/types/canvas";
-import type { TimelineClip, TimelineProject, TimelineTransitionType } from "@/types/timeline";
+import type { TimelineClip, TimelineClipFitMode, TimelineProject, TimelineTransitionType } from "@/types/timeline";
 
 const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const DEFAULT_TRANSITION_MS = 500;
@@ -517,7 +517,21 @@ export function TimelineMediaProperties({
                     </>
                 ) : null}
                 {isVisualClip ? (
-                    <span className="timeline-property timeline-transition">
+                    <>
+                        <span className="timeline-property timeline-fit-mode">
+                            <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>画面填充</span>
+                            <Segmented<TimelineClipFitMode>
+                                size="small"
+                                aria-label="画面填充"
+                                value={selectedMediaClip.fitMode === "cover" ? "cover" : "contain"}
+                                options={[
+                                    { value: "contain", label: "适应（留黑边）" },
+                                    { value: "cover", label: "铺满（裁切）" },
+                                ]}
+                                onChange={(val) => onUpdateSelectedMediaNumbers({ fitMode: val === "cover" ? "cover" : undefined })}
+                            />
+                        </span>
+                        <span className="timeline-property timeline-transition">
                         <span className="font-medium" style={{ color: theme.node.muted }}>入场转场</span>
                         <Select
                             size="small"
@@ -562,6 +576,7 @@ export function TimelineMediaProperties({
                             </button>
                         ) : null}
                     </span>
+                    </>
                 ) : null}
             </div>
         </section>

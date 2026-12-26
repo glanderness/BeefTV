@@ -92,9 +92,17 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             })
             .map(({ project, activity }) => {
                 const folderName = project.folderId ? folderNameById.get(project.folderId) : undefined;
-                const subtitle = folderName
-                    ? (activity.subtitle ? `${folderName} · ${activity.subtitle}` : folderName)
-                    : (activity.subtitle || "画布");
+                const nodeCount = project.summaryNodeCount ?? project.nodes.length;
+                const updatedDate = new Date(project.updatedAt);
+                const updatedLabel = Number.isNaN(updatedDate.getTime())
+                    ? ""
+                    : updatedDate.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+                const subtitle = [
+                    folderName || "画布",
+                    activity.subtitle,
+                    `${nodeCount} 个节点`,
+                    updatedLabel,
+                ].filter(Boolean).join(" · ");
                 return {
                     id: `project:${project.id}`,
                     title: resolveCanvasProjectDisplayTitle(project, localProjects),
@@ -188,10 +196,10 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             ),
             settingsEntry(
                 "settings:mcp",
-                "设置 · MCP",
+                "设置 · 外部工具连接（MCP）",
                 "mcp",
                 Plug,
-                ["mcp", "agents", "codex", "claude", "cursor", "cli", "命令行", "外部工具"],
+                ["mcp", "agents", "codex", "claude", "cursor", "cli", "命令行", "外部工具", "外部工具连接"],
             ),
             settingsEntry(
                 "settings:diagnostics",

@@ -12,7 +12,7 @@ for (const width of [1440, 390]) for (const dark of [false, true]) test(`referen
         await page.getByText("直接传素材", { exact: true }).click();
         await page.getByRole("combobox", { name: "视频传输方式" }).click();
         await page.locator(".ant-select-dropdown:visible").getByText("手动填写 HTTPS 链接", { exact: true }).click();
-        await page.getByRole("button", { name: "配置参考素材对象存储" }).click();
+        await page.getByRole("button", { name: "配置云端素材库" }).click();
         await page.getByRole("button", { name: "保存并测试上传" }).click();
         await page.getByText("存储测试通过", { exact: true }).waitFor();
         await page.getByText("上传、公开读取和测试文件清理均已通过", { exact: true }).waitFor();
@@ -28,7 +28,7 @@ test("failed storage check keeps an actionable HTTP status", async () => {
     const page = await browser.newPage();
     try {
         await page.goto(server.url + "?transport&auto&test-error");
-        await page.getByRole("button", { name: "配置参考素材对象存储" }).click();
+        await page.getByRole("button", { name: "配置云端素材库" }).click();
         await page.getByRole("button", { name: "保存并测试上传" }).click();
         await page.getByText("存储测试未通过", { exact: true }).waitFor();
         await page.getByText(/HTTP 403/).waitFor();
@@ -63,7 +63,7 @@ for (const width of [1440, 390]) for (const dark of [false, true]) test(`storage
     try {
         await page.goto(server.url + (dark ? "?dark" : ""));
         await page.getByRole("region", { name: "本地存储", exact: true }).waitFor();
-        await page.getByRole("button", { name: "配置参考素材对象存储" }).click();
+        await page.getByRole("button", { name: "配置云端素材库" }).click();
         const secret = page.locator('input[aria-label="Secret Access Key"]');
         await secret.waitFor({ state: "visible" });
         const geometry = () => secret.evaluate(input => {
@@ -220,10 +220,10 @@ for (const width of [1440, 390])
                 await page.getByRole("button", { name: "添加链接", exact: true }).click();
                 await page.getByText("image:https://cdn.example.com/image.png", { exact: true }).waitFor();
                 await page.getByRole("region", { name: "本地存储", exact: true }).waitFor();
-                await page.getByRole("button", { name: "配置参考素材对象存储" }).click();
+                await page.getByRole("button", { name: "配置云端素材库" }).click();
                 await page.getByRole("textbox", { name: "S3 端点", exact: true }).fill("https://s3.example.com");
                 await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("fixture-secret");
-                await page.getByRole("button", { name: "保存对象存储配置" }).click();
+                await page.getByRole("button", { name: "保存云端素材库配置" }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
                 expect(await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).inputValue()).toBe("");
                 expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
@@ -365,20 +365,20 @@ for (const width of [1280, 390])
             try {
                 await page.goto(String(server.url) + (dark ? "?dark" : ""));
                 await page.getByText("未启用", { exact: true }).waitFor();
-                expect(await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).count()).toBe(0);
+                expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
                 // Open empty drawer: no delete button yet.
-                await page.getByRole("button", { name: "配置参考素材对象存储", exact: true }).click();
-                expect(await page.getByRole("button", { name: "删除对象存储配置", exact: true }).count()).toBe(0);
+                await page.getByRole("button", { name: "配置云端素材库", exact: true }).click();
+                expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
                 // Save config while switch is OFF.
                 await page.getByRole("textbox", { name: "S3 端点", exact: true }).fill("https://s3.example.com");
                 await page.getByRole("textbox", { name: "存储桶名称", exact: true }).fill("my-bucket");
                 await page.getByRole("textbox", { name: "Access Key ID", exact: true }).fill("ak-fixture");
                 await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("sk-fixture");
-                await page.getByRole("button", { name: "保存对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "保存云端素材库配置", exact: true }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
-                await page.getByRole("button", { name: "删除对象存储配置", exact: true }).waitFor();
+                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).waitFor();
                 if (shotDir && width === 1280) {
                     await page.screenshot({ path: `${shotDir}/ref-storage-drawer-${dark ? "dark" : "light"}.png` });
                 }
@@ -387,14 +387,14 @@ for (const width of [1280, 390])
                 await page.locator(".storage-drawer .ant-drawer-close").click();
                 await page.locator(".storage-drawer").waitFor({ state: "hidden" });
                 await page.getByText("已保存 · 未启用", { exact: true }).waitFor();
-                await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).waitFor();
+                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).waitFor();
                 if (shotDir && width === 1280) {
                     await page.screenshot({ path: `${shotDir}/ref-storage-row-${dark ? "dark" : "light"}.png`, fullPage: true });
                 }
 
                 // Reopen drawer -> cancel confirm keeps config -> confirm deletes config.
-                await page.getByRole("button", { name: "配置参考素材对象存储", exact: true }).click();
-                await page.getByRole("button", { name: "删除对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "配置云端素材库", exact: true }).click();
+                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
                 const confirmDialog = page.locator(".ant-modal-confirm");
                 await confirmDialog.waitFor();
                 await page.getByText("不会删除云端存储桶中已上传的文件", { exact: false }).waitFor();
@@ -413,14 +413,14 @@ for (const width of [1280, 390])
                 }
                 await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
-                await page.getByRole("button", { name: "删除对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
                 await page.getByRole("button", { name: "确认删除", exact: true }).click();
                 await page.locator(".storage-drawer").waitFor({ state: "hidden" });
                 await page.getByText("未启用", { exact: true }).waitFor();
-                expect(await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).count()).toBe(0);
+                expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
                 // Reopen drawer verifies fields and secret are completely cleared.
-                await page.getByRole("button", { name: "配置参考素材对象存储", exact: true }).click();
+                await page.getByRole("button", { name: "配置云端素材库", exact: true }).click();
                 expect(await page.getByRole("textbox", { name: "S3 端点", exact: true }).inputValue()).toBe("");
                 expect(await page.getByRole("textbox", { name: "存储桶名称", exact: true }).inputValue()).toBe("");
                 await page.getByPlaceholder("请输入访问密钥").waitFor();
@@ -431,14 +431,14 @@ for (const width of [1280, 390])
                 await page.getByRole("textbox", { name: "存储桶名称", exact: true }).fill("my-bucket");
                 await page.getByRole("textbox", { name: "Access Key ID", exact: true }).fill("ak-fixture-2");
                 await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("sk-fixture-2");
-                await page.getByRole("button", { name: "保存对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "保存云端素材库配置", exact: true }).click();
                 await page.getByPlaceholder("已保存，留空保持").waitFor();
                 await page.locator(".storage-drawer .ant-drawer-close").click();
                 await page.getByText("my-bucket", { exact: true }).waitFor();
-                await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).click();
                 await page.getByRole("button", { name: "确认删除", exact: true }).click();
                 await page.getByText("未启用", { exact: true }).waitFor();
-                expect(await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).count()).toBe(0);
+                expect(await page.getByRole("button", { name: "删除云端素材库配置", exact: true }).count()).toBe(0);
 
                 expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
                 expect(errors).toEqual([]);

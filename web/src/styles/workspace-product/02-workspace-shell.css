@@ -219,6 +219,33 @@
     color: var(--user-ink);
     text-decoration: none;
 }
+.app-user-workspace.app-product-workspace .app-workspace-mobile-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+.app-user-workspace.app-product-workspace .app-workspace-mobile-account-btn {
+    display: inline-flex;
+    height: 30px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 10px;
+    border: 1px solid var(--user-border);
+    border-radius: 999px;
+    background: var(--user-surface);
+    color: var(--user-ink);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+.app-user-workspace.app-product-workspace .app-workspace-mobile-account-btn:hover {
+    background: var(--user-surface-hover);
+    border-color: var(--user-border-strong);
+}
 .app-user-workspace.app-product-workspace .app-workspace-mobile-brand-name {
     font-size: 15px;
     font-style: italic;

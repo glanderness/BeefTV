@@ -142,6 +142,9 @@ const categoryIcons = new Map<string, LucideIcon>([
 ]);
 
 export function MarketCatalog({ noun, hot, cards, query, search, busy, status, categories, category, onCategory, searchControl, pagination }: MarketProps) {
+    const dedupHot = hot.length > 0 && !query.trim() && category === "全部";
+    const hotIds = dedupHot ? new Set(hot.map(card => card.id)) : null;
+    const directoryCards = hotIds ? cards.filter(card => !hotIds.has(card.id)) : cards;
     return (
         <div className="sk-scroll">
             {!!hot.length && (
@@ -150,7 +153,7 @@ export function MarketCatalog({ noun, hot, cards, query, search, busy, status, c
                 </Rail>
             )}
             <section className="sk-section sk-directory">
-                <h2>全部{noun}</h2>
+                <h2>{dedupHot ? `更多${noun}` : `全部${noun}`}</h2>
                 <div className="sk-tools sk-market-tools">
                     <nav className="sk-market-nav" aria-label={noun + "分类"}>
                         {categories.map(label => (
@@ -163,8 +166,10 @@ export function MarketCatalog({ noun, hot, cards, query, search, busy, status, c
                     </nav>
                     {searchControl ?? <DirectorySearch label={"搜索" + noun} query={query} search={search} />}
                 </div>
-                {status || (cards.length ? (
-                    <CardGrid key={category} cards={cards} busy={busy} />
+                {status || (directoryCards.length ? (
+                    <CardGrid key={category} cards={directoryCards} busy={busy} />
+                ) : dedupHot ? (
+                    <p className="text-xs text-[var(--user-ink-muted)] py-4">以上为当前全部推荐</p>
                 ) : <div className="sk-blank"><PackageOpen size={76} strokeWidth={1} />没有匹配的{noun}</div>)}
                 {pagination}
             </section>

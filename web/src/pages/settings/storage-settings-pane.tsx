@@ -383,10 +383,10 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                     }}>编辑</Button>} />
                     <ReferenceStoragePane binding={binding} simulation={Boolean(preview)} />
                     {binding?.DepthComponentStatus && <DepthComponentsPanel binding={binding} render={(details, status) => <>
-                        <StorageRow name="深度捕捉组件" value={status} action={
-                            <Button size="small" aria-label="管理深度捕捉组件" onClick={() => setDepthOpen(true)}>管理</Button>
+                        <StorageRow name="3D 场景增强组件" value={status} action={
+                            <Button size="small" aria-label="管理 3D 场景增强组件" onClick={() => setDepthOpen(true)}>管理</Button>
                         } />
-                        <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="深度捕捉组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
+                        <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="3D 场景增强组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
                     </>} />}
                 </div>
             </section>

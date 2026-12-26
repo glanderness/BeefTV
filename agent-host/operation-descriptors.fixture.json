@@ -3574,6 +3574,13 @@
                   "fadeOutMs": {
                     "type": "integer"
                   },
+                  "fitMode": {
+                    "enum": [
+                      "contain",
+                      "cover"
+                    ],
+                    "type": "string"
+                  },
                   "id": {
                     "type": "string"
                   },
@@ -4037,6 +4044,13 @@
                   },
                   "fadeOutMs": {
                     "type": "integer"
+                  },
+                  "fitMode": {
+                    "enum": [
+                      "contain",
+                      "cover"
+                    ],
+                    "type": "string"
                   },
                   "id": {
                     "type": "string"
