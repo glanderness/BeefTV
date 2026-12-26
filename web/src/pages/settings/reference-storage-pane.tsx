@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Cloud } from "lucide-react";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import { StorageRow } from "./storage-layout";
@@ -13,15 +13,21 @@ const fields = [
     ["publicBaseURL", "存储桶公网地址", "例如 https://media.example.com 或存储桶公网默认域名"],
 ] as const;
 
+const EMPTY_CONFIG: ReferenceStorageConfig = {
+    enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false,
+};
+
 export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulation = false }: { simulation?: boolean; binding?: ReturnType<typeof getDesktopAppBinding> }) {
-    const { message } = App.useApp();
-    const [config, setConfig] = useState<ReferenceStorageConfig>({ enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false });
+    const { message, modal } = App.useApp();
+    const [config, setConfig] = useState<ReferenceStorageConfig>(EMPTY_CONFIG);
     const [open, setOpen] = useState(false);
     const [saved, setSaved] = useState(config);
     const [secret, setSecret] = useState("");
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
+    const [confirmingClear, setConfirmingClear] = useState(false);
+    const confirmingClearRef = useRef(false);
     const [testResult, setTestResult] = useState<{ success: boolean; detail: string } | null>(null);
     useEffect(() => {
         let active = true;
@@ -40,7 +46,9 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
             active = false;
         };
     }, [binding]);
-    if (!binding?.SaveReferenceStorage) return null;
+    if (!binding?.SaveReferenceStorage && !binding?.ClearReferenceStorage) return null;
+    const hasSavedConfig = loadError || saved.enabled || Boolean(saved.endpoint || saved.bucket || saved.accessKeyId || saved.publicBaseURL || saved.hasSecret);
+    const canClear = Boolean(binding.ClearReferenceStorage || binding.SaveReferenceStorage);
     const save = async (test = false) => {
         setBusy(true);
         setTestResult(null);
@@ -62,18 +70,62 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
             setBusy(false);
         }
     };
+    const clearConfig = async () => {
+        setBusy(true);
+        setTestResult(null);
+        try {
+            const value = binding.ClearReferenceStorage
+                ? await binding.ClearReferenceStorage()
+                : await binding.SaveReferenceStorage!({ ...EMPTY_CONFIG, secretAccessKey: "" });
+            setConfig(value);
+            setSaved(value);
+            setLoadError(false);
+            setSecret("");
+            setOpen(false);
+            message.success("对象存储配置已删除");
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : String(error));
+        } finally {
+            setBusy(false);
+        }
+    };
+    const confirmClear = () => {
+        if (busy || confirmingClearRef.current) return;
+        confirmingClearRef.current = true;
+        setConfirmingClear(true);
+        modal.confirm({
+            title: "删除参考素材对象存储配置？",
+            content: "将清除本地保存的端点、存储桶及访问密钥并关闭自动上传。不会删除云端存储桶中已上传的文件。",
+            okText: "确认删除",
+            cancelText: "取消",
+            okButtonProps: { danger: true },
+            onOk: clearConfig,
+            afterClose: () => {
+                confirmingClearRef.current = false;
+                setConfirmingClear(false);
+            },
+        });
+    };
     return (
         <>
-            <StorageRow name="参考素材对象存储" value={loading ? "读取中…" : loadError ? "配置读取失败" : saved.enabled ? saved.bucket || "已启用" : "未启用"}
-                action={<Button size="small" aria-label="配置参考素材对象存储" onClick={() => setOpen(true)}>配置</Button>} />
-            <DetailDrawer rootClassName="storage-drawer" icon={<Cloud size={22} />} title="参考素材对象存储" open={open} busy={busy} onClose={() => {
+            <StorageRow name="参考素材对象存储" value={loading ? "读取中…" : loadError ? "配置读取失败" : saved.enabled ? saved.bucket || "已启用" : hasSavedConfig ? "已保存 · 未启用" : "未启用"}
+                action={<>
+                    {!loading && hasSavedConfig && canClear && (
+                        <Button size="small" danger type="text" aria-label="删除参考素材对象存储配置" disabled={busy} onClick={confirmClear}>删除</Button>
+                    )}
+                    <Button size="small" aria-label="配置参考素材对象存储" onClick={() => setOpen(true)}>配置</Button>
+                </>} />
+            <DetailDrawer rootClassName="storage-drawer" icon={<Cloud size={22} />} title="参考素材对象存储" open={open} busy={busy} keyboard={!busy && !confirmingClear} focusable={{ trap: !confirmingClear }} onClose={() => {
                 setOpen(false);
                 setConfig(saved);
                 setSecret("");
                 setTestResult(null);
             }} footer={<div className="storage-buttons">
+                {!loading && hasSavedConfig && canClear && (
+                    <Button danger className="mr-auto" aria-label="删除对象存储配置" disabled={busy || loading} onClick={confirmClear}>删除配置</Button>
+                )}
                 {binding.TestReferenceStorage && <Button onClick={() => void save(true)} loading={busy} disabled={loading || !config.enabled}>保存并测试上传</Button>}
-                <Button type="primary" aria-label="保存对象存储配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>
+                {binding.SaveReferenceStorage && <Button type="primary" aria-label="保存对象存储配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>}
             </div>}>
                 <div className="storage-detail-sections">
                     {simulation && <p role="note">桌面模拟 · 请勿输入真实密钥</p>}
@@ -106,7 +158,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                     </section>
                     {loadError ? (
                         <p role="alert" className="text-sm text-destructive">
-                            已有对象存储配置无法读取（如本机密钥已重置），可直接保存关闭对象存储，或重新填写完整配置与 Secret Key 后保存覆盖。
+                            已有对象存储配置无法读取（如本机密钥已重置），可点击「删除配置」清除旧凭据，或重新填写完整配置与 Secret Key 后保存覆盖。
                         </p>
                     ) : null}
                     {testResult && <Alert showIcon type={testResult.success ? "success" : "error"} title={testResult.success ? "存储测试通过" : "存储测试未通过"} description={testResult.detail} />}

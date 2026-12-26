@@ -61,6 +61,7 @@ export type DesktopRuntimeBinding = {
     PauseDepthComponentDownload?: () => Promise<DepthComponentState>;
     ReferenceStorageSettings?: () => Promise<ReferenceStorageConfig>;
     SaveReferenceStorage?: (config: ReferenceStorageConfig & { secretAccessKey: string }) => Promise<ReferenceStorageConfig>;
+    ClearReferenceStorage?: () => Promise<ReferenceStorageConfig>;
     UploadReferenceMedia?: (ids: string[]) => Promise<Record<string, string>>;
     ReferenceUploadStatus?: () => Promise<{ label: string; phase: "preparing" | "transferring" | "processing"; loadedBytes: number; totalBytes: number; bytesPerSecond: number; startedAt: number; updatedAt: number }>;
     TestReferenceStorage?: () => Promise<void>;

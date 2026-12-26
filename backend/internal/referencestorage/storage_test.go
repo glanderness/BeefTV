@@ -213,7 +213,21 @@ func TestSaveRecoversFromUndecryptableConfigWhenDisabledOrSecretProvided(t *test
 	if err != nil || restored.Enabled {
 		t.Fatalf("expected readable disabled config after recovery, got %+v, err=%v", restored, err)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "reference-storage.json")); !os.IsNotExist(err) {
+		t.Fatalf("expected blank disabled recovery save to remove reference-storage.json, got %v", err)
+	}
 	// Simulate another key reset and recover by supplying a new SecretAccessKey while Enabled.
+	if _, err := Save(dir, Config{
+		Enabled:         true,
+		Endpoint:        "https://1.1.1.1",
+		Bucket:          "fixture",
+		Region:          "auto",
+		AccessKeyID:     "access-1",
+		SecretAccessKey: "secret-1",
+		PublicBaseURL:   "https://1.1.1.1",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(filepath.Join(dir, ".settings-key")); err != nil {
 		t.Fatal(err)
 	}
@@ -327,5 +341,89 @@ func TestUploadRejectionParsesAllowlistedS3CodesWithoutLeakingXML(t *testing.T) 
 				t.Fatalf("error %q leaked %q", msg, tc.wantNotContain)
 			}
 		})
+	}
+}
+
+func TestClearRemovesEncryptedFileAndIsIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "reference-storage.json")
+	saved, err := Save(dir, Config{
+		Enabled:         false,
+		Endpoint:        "https://s3.example.com",
+		Bucket:          "fixture-bucket",
+		Region:          "ap-guangzhou",
+		AccessKeyID:     "fixture-access",
+		SecretAccessKey: "fixture-secret",
+		PublicBaseURL:   "https://cdn.example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.HasSecret || saved.Enabled {
+		t.Fatalf("unexpected saved config: %+v", saved)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("expected encrypted file on disk: %v", err)
+	}
+	cleared, err := Clear(dir)
+	if err != nil {
+		t.Fatalf("Clear failed: %v", err)
+	}
+	if cleared.Enabled || cleared.HasSecret || cleared.Region != "auto" || cleared.Endpoint != "" || cleared.Bucket != "" || cleared.AccessKeyID != "" || cleared.PublicBaseURL != "" {
+		t.Fatalf("unexpected cleared config: %+v", cleared)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected reference-storage.json removed, got %v", err)
+	}
+	loaded, err := Load(dir)
+	if err != nil || loaded.Enabled || loaded.SecretAccessKey != "" || loaded.Region != "auto" {
+		t.Fatalf("unexpected loaded config after Clear: %+v, err=%v", loaded, err)
+	}
+	// Idempotent second clear.
+	if _, err := Clear(dir); err != nil {
+		t.Fatalf("second Clear should succeed: %v", err)
+	}
+}
+
+func TestClearRemovesCorruptedConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "reference-storage.json")
+	if err := os.WriteFile(path, []byte("{corrupted"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err == nil {
+		t.Fatal("expected Load to fail on corrupted file")
+	}
+	if _, err := Clear(dir); err != nil {
+		t.Fatalf("Clear failed on corrupted file: %v", err)
+	}
+	loaded, err := Load(dir)
+	if err != nil || loaded.Enabled || loaded.Region != "auto" {
+		t.Fatalf("expected default config after clearing corrupted file, got %+v, err=%v", loaded, err)
+	}
+}
+
+func TestSaveAllBlankDisabledClearsCredentials(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "reference-storage.json")
+	if _, err := Save(dir, Config{
+		Endpoint:        "https://s3.example.com",
+		Bucket:          "fixture-bucket",
+		Region:          "auto",
+		AccessKeyID:     "fixture-access",
+		SecretAccessKey: "fixture-secret",
+		PublicBaseURL:   "https://cdn.example.com",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := Save(dir, Config{Enabled: false, Region: "auto"})
+	if err != nil {
+		t.Fatalf("Save blank disabled config failed: %v", err)
+	}
+	if cleared.HasSecret || cleared.Enabled {
+		t.Fatalf("expected cleared credentials, got %+v", cleared)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected reference-storage.json removed after blank disabled save, got %v", err)
 	}
 }

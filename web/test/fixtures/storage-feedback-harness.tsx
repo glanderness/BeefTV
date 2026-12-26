@@ -8,6 +8,7 @@ import type { ReferenceMediaTransport } from "../../src/stores/use-config-store"
 import { CanvasUploadModal } from "../../src/components/canvas/canvas-upload-modal";
 import { createReferenceLinkResolver } from "@/components/generation-reference-links";
 import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
+import { appModalDefaults } from "@/components/ui/product/app-modal";
 const params = new URLSearchParams(location.search);
 const workspaceTheme = getWorkspaceAntThemeConfig();
 document.documentElement.classList.toggle("dark",params.has("dark"));
@@ -81,7 +82,22 @@ window.go = {
             ReferenceStorageSettings: async () => ({ ...config, enabled: params.has("auto") }),
             SaveReferenceStorage: async (value) => {
                 const { secretAccessKey, ...publicValue } = value;
+                if (
+                    !publicValue.enabled &&
+                    !publicValue.endpoint.trim() &&
+                    !publicValue.bucket.trim() &&
+                    !publicValue.accessKeyId.trim() &&
+                    !publicValue.publicBaseURL.trim() &&
+                    !secretAccessKey.trim()
+                ) {
+                    Object.assign(config, { enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false });
+                    return { ...config };
+                }
                 Object.assign(config, publicValue, { hasSecret: Boolean(secretAccessKey) || config.hasSecret });
+                return { ...config };
+            },
+            ClearReferenceStorage: async () => {
+                Object.assign(config, { enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false });
                 return { ...config };
             },
             UploadReferenceMedia: async (ids) => {
@@ -133,7 +149,12 @@ function Harness() {
     );
 }
 createRoot(document.getElementById("root")!).render(
-    <ConfigProvider theme={{ ...workspaceTheme, algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { ...workspaceTheme.token, motion: false } }}>
+    <ConfigProvider
+        button={{ autoInsertSpace: false }}
+        modal={{ ...appModalDefaults, className: "app-modal-host app-product-overlays" }}
+        drawer={{ className: "app-product-overlays" }}
+        theme={{ ...workspaceTheme, algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { ...workspaceTheme.token, motion: false } }}
+    >
         <App>
             <Harness />
         </App>

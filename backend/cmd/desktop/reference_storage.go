@@ -33,6 +33,17 @@ func (a *DesktopApp) SaveReferenceStorage(config referencestorage.Config) (refer
 	return referencestorage.Save(dir, config)
 }
 
+func (a *DesktopApp) ClearReferenceStorage() (referencestorage.PublicConfig, error) {
+	if !a.migrationMu.TryLock() {
+		return referencestorage.PublicConfig{}, errors.New("工作区正在迁移或上传，请稍后删除")
+	}
+	defer a.migrationMu.Unlock()
+	a.mu.RLock()
+	dir := a.dataDir
+	a.mu.RUnlock()
+	return referencestorage.Clear(dir)
+}
+
 func (a *DesktopApp) UploadReferenceMedia(ids []string) (map[string]string, error) {
 	if len(ids) == 0 || len(ids) > 20 {
 		return nil, errors.New("参考素材数量无效")
