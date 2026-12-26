@@ -74,17 +74,20 @@
         border-radius: var(--r-md) !important;
     }
 
-    .settings-page :where([data-slot="input"], [data-slot="select"]) {
+    .settings-page :where([data-slot="input"], [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"])) {
         border-color: color-mix(in srgb, var(--foreground) 14%, transparent) !important;
-        background: color-mix(in srgb, var(--foreground) 2.5%, transparent) !important;
         box-shadow: none !important;
     }
 
-    .settings-page :where([data-slot="input"]:hover, [data-slot="select"]:hover) {
+    .settings-page :where([data-slot="input"], [data-slot="select"]:not([data-variant="borderless"]):not([data-variant="filled"])) {
+        background: color-mix(in srgb, var(--foreground) 2.5%, transparent) !important;
+    }
+
+    .settings-page :where([data-slot="input"]:hover, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):hover) {
         border-color: color-mix(in srgb, var(--foreground) 24%, transparent) !important;
     }
 
-    .settings-page :where([data-slot="input"]:focus-within, [data-slot="select"]:is(:focus-within, [data-open="true"])) {
+    .settings-page :where([data-slot="input"]:focus-within, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):is(:focus-within, [data-open="true"])) {
         border-color: color-mix(in srgb, var(--workspace-accent) 46%, transparent) !important;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--workspace-accent) 10%, transparent) !important;
     }

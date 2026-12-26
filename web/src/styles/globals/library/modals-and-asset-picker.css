@@ -6,13 +6,13 @@
     box-shadow: none !important;
 }
 
-:where([data-slot="input"]:focus-within, [data-slot="input-number"]:focus-within, [data-slot="select"]:is(:focus-within, [data-open="true"])) {
+:where([data-slot="input"]:focus-within, [data-slot="input-number"]:focus-within, [data-slot="select"]:not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):is(:focus-within, [data-open="true"])) {
     border-color: var(--control-focus-ring) !important;
     box-shadow: none !important;
     outline: none !important;
 }
 
-:where([data-slot="input"]:hover, [data-slot="input-number"]:hover, [data-slot="select"]:not([data-disabled="true"]):hover) {
+:where([data-slot="input"]:hover, [data-slot="input-number"]:hover, [data-slot="select"]:not([data-disabled="true"]):not([data-variant="borderless"]):not([data-status="error"]):not([data-status="warning"]):hover) {
     border-color: color-mix(in srgb, var(--foreground) 42%, var(--border)) !important;
 }
 

@@ -241,7 +241,8 @@ export function Select<V = any, OptionType extends SelectOption<any> = SelectOpt
                 type: "option",
                 key: `tag-create-${trimmed}`,
                 option: { value: trimmed, label: trimmed },
-                index: -1,
+                index: optIndex,
+                synthetic: true,
             });
         }
         return items;
@@ -489,9 +490,25 @@ export function Select<V = any, OptionType extends SelectOption<any> = SelectOpt
         }
         if (event.key === "Enter") {
             if (isComposingRef.current || event.nativeEvent.isComposing) return;
+            if (isDropdownOpen) {
+                const active = selectableItems[activeIndex];
+                if (active && !active.synthetic) {
+                    event.preventDefault();
+                    if (!active.option.disabled) commitOption(active.option);
+                    return;
+                }
+            }
             if (isTags && effectiveSearch.trim()) {
                 event.preventDefault();
-                commitTags(tokenSeparators.length ? splitBySeparators(effectiveSearch, tokenSeparators) : [effectiveSearch]);
+                const parts = tokenSeparators.length ? splitBySeparators(effectiveSearch, tokenSeparators) : [effectiveSearch];
+                const allowed = parts.filter((part) => {
+                    const trimmed = part.trim();
+                    if (!trimmed) return false;
+                    const existing = allOptions.find((opt) => String(opt.value) === trimmed);
+                    return !existing?.disabled;
+                });
+                if (allowed.length) commitTags(allowed);
+                else updateSearch("");
                 return;
             }
             if (isDropdownOpen) {
@@ -504,6 +521,12 @@ export function Select<V = any, OptionType extends SelectOption<any> = SelectOpt
                 event.preventDefault();
                 setOpenState(true);
             }
+            return;
+        }
+        if (event.key === "Escape" && controlledOpen === false && isTags && effectiveSearch) {
+            event.preventDefault();
+            event.stopPropagation();
+            updateSearch("");
             return;
         }
         if (event.key === " " && !isSearchable) {
@@ -556,8 +579,8 @@ export function Select<V = any, OptionType extends SelectOption<any> = SelectOpt
         const next = event.relatedTarget as Node | null;
         if (next && (rootRef.current?.contains(next) || dropdownRef.current?.contains(next))) return;
         setIsFocused(false);
-        if (isTags && effectiveSearch.trim()) {
-            commitTags(tokenSeparators.length ? splitBySeparators(effectiveSearch, tokenSeparators) : [effectiveSearch]);
+        if (isSearchable && effectiveSearch) {
+            updateSearch("");
         }
         onBlur?.(event);
     };
@@ -737,6 +760,8 @@ export function Select<V = any, OptionType extends SelectOption<any> = SelectOpt
                             disabled={disabled}
                             value={effectiveSearch}
                             autoComplete="off"
+                            onCompositionStart={() => { isComposingRef.current = true; }}
+                            onCompositionEnd={() => { isComposingRef.current = false; }}
                             onChange={(e) => {
                                 updateSearch(e.target.value);
                                 if (!isDropdownOpen && controlledOpen !== false) setOpenState(true);

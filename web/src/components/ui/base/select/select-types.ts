@@ -109,6 +109,7 @@ export type FlatSelectItem = {
     key: string;
     option: SelectOption<any>;
     index: number;
+    synthetic?: boolean;
 };
 
 export function normalizeSelectSize(size: SelectSize | undefined): "sm" | "md" | "lg" {

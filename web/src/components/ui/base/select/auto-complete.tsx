@@ -10,6 +10,7 @@ import {
     useRef,
     useState,
     type CSSProperties,
+    type FocusEvent,
     type KeyboardEvent,
     type ReactNode,
 } from "react";
@@ -24,7 +25,7 @@ import {
     isTopmostFloatingPopup,
     resolvePopupContainer,
 } from "../popover/floating-position";
-import type { SelectOption, SelectSize } from "./select";
+import { normalizeSelectSize, type SelectOption, type SelectSize } from "./select-types";
 import "./select.css";
 
 /**
@@ -54,12 +55,6 @@ export interface AutoCompleteProps<OptionType extends SelectOption<string> = Sel
     "aria-label"?: string;
 }
 
-function normalizeSize(size: SelectSize | undefined): "sm" | "md" | "lg" {
-    if (size === "small" || size === "sm") return "sm";
-    if (size === "large" || size === "lg") return "lg";
-    return "md";
-}
-
 export function AutoComplete<OptionType extends SelectOption<string> = SelectOption<string>>({
     value,
     defaultValue = "",
@@ -87,9 +82,10 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
     const rootRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
     const dropdownRef = useRef<HTMLDivElement | null>(null);
+    const isComposingRef = useRef(false);
     const parentZIndex = useContext(ZIndexContext);
     const popupZIndex = parentZIndex ? parentZIndex + 50 : 1050;
-    const resolvedSize = normalizeSize(size);
+    const resolvedSize = normalizeSelectSize(size);
 
     const setValue = useCallback((next: string) => {
         if (!isControlled) setUncontrolledValue(next);
@@ -109,6 +105,13 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
     }, [currentValue, filterOption, options]);
 
     const isPopupVisible = !disabled && open && filteredOptions.length > 0;
+
+    useEffect(() => {
+        if (!isPopupVisible || activeIndex < 0) return;
+        const listEl = dropdownRef.current?.querySelector<HTMLElement>('[data-slot="select-list"]');
+        const activeEl = listEl?.querySelector<HTMLElement>(`[data-option-index="${activeIndex}"]`);
+        activeEl?.scrollIntoView({ block: "nearest" });
+    }, [activeIndex, isPopupVisible]);
 
     useLayoutEffect(() => {
         if (!isPopupVisible) return;
@@ -132,9 +135,13 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
     useLayoutEffect(() => {
         if (!isPopupVisible || !portalContainer) return;
         updatePosition();
+        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updatePosition) : null;
+        if (observer && rootRef.current) observer.observe(rootRef.current);
+        if (observer && dropdownRef.current) observer.observe(dropdownRef.current);
         window.addEventListener("scroll", updatePosition, true);
         window.addEventListener("resize", updatePosition);
         return () => {
+            observer?.disconnect();
             window.removeEventListener("scroll", updatePosition, true);
             window.removeEventListener("resize", updatePosition);
         };
@@ -149,6 +156,7 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
             if (dropdownRef.current?.contains(target)) return;
             if (isInsideHigherSiblingPortal(target, dropdownRef.current, popupZIndex)) return;
             setOpen(false);
+            setActiveIndex(-1);
         };
         document.addEventListener("pointerdown", handlePointerDown, true);
         return () => document.removeEventListener("pointerdown", handlePointerDown, true);
@@ -163,6 +171,7 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
             event.preventDefault();
             event.stopPropagation();
             setOpen(false);
+            setActiveIndex(-1);
             inputRef.current?.focus();
         };
         window.addEventListener("keydown", handleKeyDown);
@@ -177,26 +186,48 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
         setActiveIndex(-1);
     };
 
+    const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+        const next = event.relatedTarget as Node | null;
+        if (next && (rootRef.current?.contains(next) || dropdownRef.current?.contains(next))) return;
+        setOpen(false);
+        setActiveIndex(-1);
+    };
+
+    const moveActive = (delta: 1 | -1) => {
+        if (!filteredOptions.length) return;
+        let next = activeIndex;
+        for (let step = 0; step < filteredOptions.length; step += 1) {
+            next = (next + delta + filteredOptions.length) % filteredOptions.length;
+            if (!filteredOptions[next].disabled) {
+                setActiveIndex(next);
+                return;
+            }
+        }
+    };
+
     const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === "ArrowDown") {
             event.preventDefault();
             if (!open) {
                 setOpen(true);
-                setActiveIndex(0);
-            } else if (filteredOptions.length) {
-                setActiveIndex((prev) => (prev + 1) % filteredOptions.length);
+                const firstEnabled = filteredOptions.findIndex((opt) => !opt.disabled);
+                setActiveIndex(firstEnabled);
+            } else {
+                moveActive(1);
             }
         } else if (event.key === "ArrowUp") {
             event.preventDefault();
-            if (open && filteredOptions.length) {
-                setActiveIndex((prev) => (prev - 1 + filteredOptions.length) % filteredOptions.length);
-            }
+            if (open) moveActive(-1);
         } else if (event.key === "Enter" && isPopupVisible && activeIndex >= 0) {
+            if (isComposingRef.current || event.nativeEvent.isComposing) return;
             const target = filteredOptions[activeIndex];
             if (target && !target.disabled) {
                 event.preventDefault();
                 pickOption(target);
             }
+        } else if (event.key === "Tab") {
+            setOpen(false);
+            setActiveIndex(-1);
         }
     };
 
@@ -209,6 +240,7 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
             data-disabled={disabled ? "true" : undefined}
             className={cn(className)}
             style={style}
+            onBlur={handleBlur}
         >
             <input
                 ref={inputRef}
@@ -223,6 +255,8 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
                 disabled={disabled}
                 placeholder={placeholder}
                 value={currentValue}
+                onCompositionStart={() => { isComposingRef.current = true; }}
+                onCompositionEnd={() => { isComposingRef.current = false; }}
                 onFocus={() => { if (!disabled) setOpen(true); }}
                 onClick={() => { if (!disabled) setOpen(true); }}
                 onChange={(e) => {
@@ -266,6 +300,7 @@ export function AutoComplete<OptionType extends SelectOption<string> = SelectOpt
                                           key={opt.value}
                                           role="option"
                                           data-slot="select-option"
+                                          data-option-index={idx}
                                           data-selected={currentValue === opt.value ? "true" : undefined}
                                           data-active={idx === activeIndex ? "true" : undefined}
                                           data-disabled={opt.disabled ? "true" : undefined}
