@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3359,
-  "maxToolsChars": 33993,
-  "maxHeaderPlusToolsChars": 37338,
+  "maxToolsChars": 36966,
+  "maxHeaderPlusToolsChars": 40311,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -13,19 +13,20 @@
     "canvas_generation_submit": 508,
     "canvas_get": 653,
     "canvas_group_template_manage": 1054,
-    "canvas_node_configure": 4695,
+    "canvas_node_configure": 4884,
     "canvas_node_move": 353,
     "canvas_node_update": 423,
-    "canvas_nodes_configure": 4840,
+    "canvas_nodes_configure": 5029,
     "canvas_nodes_create": 676,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 576,
     "canvas_project_export": 221,
     "canvas_region_manage": 1014,
-    "canvas_script_prepare": 1618,
+    "canvas_script_apply_facts": 735,
+    "canvas_script_prepare": 2443,
     "canvas_script_row_remove": 312,
-    "canvas_script_row_update": 934,
-    "canvas_script_rows_append": 763,
+    "canvas_script_row_update": 1451,
+    "canvas_script_rows_append": 1280,
     "canvas_search": 309,
     "canvas_showcase_catalog": 419,
     "canvas_style_set": 629,
@@ -207,6 +208,11 @@
       "reason": "新增剪映专业版/CapCut 桌面草稿导出工具 canvas_timeline_draft_targets 与 canvas_timeline_export_draft",
       "maxToolsChars": 33993,
       "maxHeaderPlusToolsChars": 37338
+    },
+    {
+      "reason": "Phase 1B 分镜表打通：新增 canvas.script.apply_facts，补齐分镜行 14 个导演字段、canvas.script.prepare 480p 试样/尾帧串联/编辑模式参数及 canvas.node.configure draft/videoDraftTaskId 字段",
+      "maxToolsChars": 36966,
+      "maxHeaderPlusToolsChars": 40311
     }
   ]
 }
