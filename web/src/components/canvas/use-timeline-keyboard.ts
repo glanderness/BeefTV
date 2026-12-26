@@ -40,7 +40,7 @@ export function isNestedOverlayBlocking(target: EventTarget | null): boolean {
         "[data-slot='drawer-root'][data-open='true'], [data-slot='confirm-backdrop'], .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog [data-popover-open='true']",
     );
     if (Array.from(overlays).some(isElementVisible)) return true;
-    const modalWraps = document.querySelectorAll<HTMLElement>("[data-slot='modal-wrap']");
+    const modalWraps = document.querySelectorAll<HTMLElement>("[data-slot='modal-root'][data-open='true'] > [data-slot='modal-wrap']");
     return Array.from(modalWraps).some(
         (wrap) => !wrap.querySelector(".canvas-timeline-dialog") && isElementVisible(wrap),
     );

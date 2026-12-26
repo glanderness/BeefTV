@@ -14,9 +14,11 @@ const DELETE_HOSTS = [
 ].join(",");
 
 function hasVisibleKeyboardHost(selector: string) {
-    // Ant can retain closed portals (including nested portals with hidden ancestors).
+    // Ant and Celadon overlays can retain closed/closing portals during exit fade.
     return Array.from(document.querySelectorAll<HTMLElement>(selector)).some(host =>
-        host.getClientRects().length > 0 && getComputedStyle(host).visibility === "visible"
+        !(typeof host.closest === "function" && host.closest("[aria-hidden='true'], [data-state='closing']"))
+        && host.getClientRects().length > 0
+        && getComputedStyle(host).visibility === "visible"
     );
 }
 
