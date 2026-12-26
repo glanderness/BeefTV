@@ -1,5 +1,7 @@
+import { Dropdown } from "@/components/ui/base/dropdown";
+import { Popover } from "@/components/ui/base/popover";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Dropdown, Popover, Tag, Typography } from "antd";
+import { Tag, Typography } from "antd";
 import { Callout } from "@/components/ui/product/callout";
 import { ArrowUp, Check, ChevronDown, LoaderCircle, Sparkles, X } from "lucide-react";
 

@@ -1,5 +1,5 @@
+import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { useState } from "react";
-import { Popconfirm } from "antd";
 
 import { testChannelModelConnection } from "@/lib/model-connection-test";
 import type { ModelProtocol, ModelProtocolDefinition } from "@/lib/model-protocols";

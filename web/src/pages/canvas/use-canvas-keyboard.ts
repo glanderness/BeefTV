@@ -171,7 +171,7 @@ export function useCanvasKeyboard({
             }
             const focusCombo = getActiveShortcut("focus");
             if ((!isTextEditingTarget || allowsWhileTyping(focusCombo)) && matchesShortcutEvent(event, focusCombo)) {
-                if (target?.closest("[data-slot='modal-wrap'], .ant-dropdown, .ant-popover")) return;
+                if (target?.closest("[data-slot='modal-wrap'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) toggleFocusMode();
@@ -179,7 +179,7 @@ export function useCanvasKeyboard({
             }
             const searchCombo = getActiveShortcut("search");
             if ((!isTextEditingTarget || allowsWhileTyping(searchCombo)) && matchesShortcutEvent(event, searchCombo)) {
-                if (target?.closest("[data-slot='modal-wrap'], .ant-dropdown, .ant-popover")) return;
+                if (target?.closest("[data-slot='modal-wrap'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) onOpenSearch();
@@ -188,7 +188,7 @@ export function useCanvasKeyboard({
             // 助手开合在输入框里也要能用（面板自己的输入框就是输入框）。
             const assistantCombo = getActiveShortcut("assistant");
             if (onToggleAssistant && (!isTextEditingTarget || allowsWhileTyping(assistantCombo)) && matchesShortcutEvent(event, assistantCombo)) {
-                if (target?.closest("[data-slot='modal-wrap'], .ant-dropdown, .ant-popover")) return;
+                if (target?.closest("[data-slot='modal-wrap'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) onToggleAssistant?.();
@@ -199,7 +199,7 @@ export function useCanvasKeyboard({
             // 焦点停在控件按钮上就被吞掉。
             if (!isClipboardShortcut && target?.closest("[data-canvas-no-zoom]")) return;
             if (matchesShortcutEvent(event, getActiveShortcut("auto-arrange"))) {
-                if (target?.closest("[data-slot='modal-wrap'], .ant-dropdown, .ant-popover")) return;
+                if (target?.closest("[data-slot='modal-wrap'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) return;
                 event.preventDefault();
                 if (!event.repeat) autoArrangeCanvasNodes();
                 return;
@@ -302,7 +302,7 @@ export function useCanvasKeyboard({
             }
             if (event.key === "Escape") {
                 // 沉浸专注：无选中且无弹窗/下拉/右键菜单时，Esc 退出专注；否则保留原有取消选择行为。
-                const hasFocusOverlay = Boolean(document.querySelector("[data-slot='modal-wrap'], .ant-dropdown, .ant-select-dropdown, .ant-popover, [data-canvas-context-menu]"));
+                const hasFocusOverlay = Boolean(document.querySelector("[data-slot='modal-wrap'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-select-dropdown, [data-slot='popover'], [data-slot='popconfirm'], .ant-popover, [data-canvas-context-menu]"));
                 if (focusMode && !selectedNodeIdsRef.current.size && !hasFocusOverlay) {
                     event.stopPropagation();
                     exitFocusMode();

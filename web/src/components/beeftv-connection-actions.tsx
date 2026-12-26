@@ -1,4 +1,4 @@
-import { Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { ArrowUpRight, Ellipsis, RefreshCw, Unplug } from "lucide-react";
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import type { BeefTVConnectionSummary } from "@/services/api/beeftv-connection";

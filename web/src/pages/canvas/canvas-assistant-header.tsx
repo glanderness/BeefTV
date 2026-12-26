@@ -1,4 +1,4 @@
-import { Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { Blocks, BookOpen, Ellipsis, GitBranch, History, PanelRight, SquarePen, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";

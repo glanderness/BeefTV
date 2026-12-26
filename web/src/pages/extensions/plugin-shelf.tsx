@@ -1,5 +1,6 @@
+import { Dropdown } from "@/components/ui/base/dropdown";
 import { useQuery } from "@tanstack/react-query";
-import { Dropdown, Skeleton, Spin } from "antd";
+import { Skeleton, Spin } from "antd";
 import { ArrowRight, ChevronDown, Download, FileText, Maximize2, Minimize2, Search, Settings2, Star, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";

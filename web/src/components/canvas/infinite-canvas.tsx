@@ -32,8 +32,8 @@ type InfiniteCanvasProps = {
     lodDomHidden?: boolean;
 };
 
-const CANVAS_WHEEL_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-canvas-wheel-scroll],[data-slot='modal'],.ant-popover,.ant-dropdown,.ant-select-dropdown,.ant-picker-dropdown";
-const CANVAS_POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-connection-create-menu],[data-slot='modal'],.ant-popover,.ant-dropdown,.ant-select-dropdown,.ant-picker-dropdown";
+const CANVAS_WHEEL_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-canvas-wheel-scroll],[data-slot='modal'],[data-slot='popover'],[data-slot='popconfirm'],[data-slot='dropdown'],[data-slot='dropdown-submenu'],.ant-popover,.ant-select-dropdown,.ant-picker-dropdown";
+const CANVAS_POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-connection-create-menu],[data-slot='modal'],[data-slot='popover'],[data-slot='popconfirm'],[data-slot='dropdown'],[data-slot='dropdown-submenu'],.ant-popover,.ant-select-dropdown,.ant-picker-dropdown";
 const WHEEL_ZOOM_DELTA = 72;
 const TRACKPAD_PINCH_ZOOM_DELTA = 24;
 

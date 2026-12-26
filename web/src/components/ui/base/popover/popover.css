@@ -1,0 +1,109 @@
+@layer components {
+    :is([data-slot="popover"], [data-slot="popconfirm"]) {
+        position: fixed;
+        box-sizing: border-box;
+        outline: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        animation: workspace-popup-fade var(--workspace-popup-duration, 140ms) ease-out backwards;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-open="false"] {
+        display: none;
+        pointer-events: none;
+    }
+
+    [data-slot="popover-container"] {
+        position: relative;
+        box-sizing: border-box;
+        background: var(--ui-control, var(--popover));
+        color: var(--ui-ink, var(--popover-foreground));
+        border: 1px solid var(--ui-line, var(--border));
+        border-radius: var(--r-xl, 12px);
+        box-shadow: var(--elevation-overlay);
+        padding: 12px;
+        font-family: var(--font-sans);
+        font-size: var(--fs-body, 14px);
+        line-height: 20px;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    [data-slot="popover-title"] {
+        margin-bottom: 6px;
+        color: var(--ui-ink, var(--foreground));
+        font-size: var(--fs-body, 14px);
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    [data-slot="popover-content"] {
+        color: var(--ui-ink, var(--foreground));
+    }
+
+    [data-slot="popover-arrow"] {
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        background: var(--ui-control, var(--popover));
+        border: 1px solid var(--ui-line, var(--border));
+        transform: rotate(45deg);
+        pointer-events: none;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement^="top"] > [data-slot="popover-arrow"] {
+        bottom: -4px;
+        left: calc(50% - 4px);
+        border-top: 0;
+        border-left: 0;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement="topLeft"] > [data-slot="popover-arrow"] {
+        left: 16px;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement="topRight"] > [data-slot="popover-arrow"] {
+        left: auto;
+        right: 16px;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement^="bottom"] > [data-slot="popover-arrow"] {
+        top: -4px;
+        left: calc(50% - 4px);
+        border-bottom: 0;
+        border-right: 0;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement="bottomLeft"] > [data-slot="popover-arrow"] {
+        left: 16px;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement="bottomRight"] > [data-slot="popover-arrow"] {
+        left: auto;
+        right: 16px;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement^="left"] > [data-slot="popover-arrow"] {
+        right: -4px;
+        top: calc(50% - 4px);
+        border-bottom: 0;
+        border-left: 0;
+    }
+
+    :is([data-slot="popover"], [data-slot="popconfirm"])[data-placement^="right"] > [data-slot="popover-arrow"] {
+        left: -4px;
+        top: calc(50% - 4px);
+        border-top: 0;
+        border-right: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        :is([data-slot="popover"], [data-slot="popconfirm"]) {
+            animation: none;
+        }
+    }
+
+    .no-motion :is([data-slot="popover"], [data-slot="popconfirm"]) {
+        animation: none;
+    }
+}

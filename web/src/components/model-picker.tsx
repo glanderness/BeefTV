@@ -1,6 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AlertCircle, Check, ChevronDown, Star } from "lucide-react";
-import { Popover } from "antd";
 
 import { audioModelBundleSubtitle } from "@/lib/audio-mode-bundle";
 import { canvasMenuClass, canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
@@ -492,7 +492,6 @@ function pickerModelOptionLabel(config: AiConfig, model: string, showConfiguredM
     const channel = resolveModelChannel(config, model);
     return isOfficialModelChannel(channel) ? displayName : `${displayName}（${channel.name}）`;
 }
-
 
 export function ModelIcon({ config, model, icon }: { config?: AiConfig; model?: string; icon?: string }) {
     return <ModelLogo icon={icon || (config && model ? modelIcon(config, model) : "")} size={14} className="opacity-80" />;

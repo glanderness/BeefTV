@@ -9,7 +9,7 @@ const MODAL_HOSTS = [
 // (e.g. the minimap) only own the key while focus is actually inside them.
 const DELETE_HOSTS = [
     "[data-canvas-keyboard-scope]", "[data-canvas-settings-popover]", "[data-canvas-context-menu]", "[data-connection-create-menu]",
-    "[data-canvas-resource-mention-menu]", ".ant-popover", ".ant-dropdown", ".ant-select-dropdown", ".ant-picker-dropdown",
+    "[data-canvas-resource-mention-menu]", "[data-slot='popover']", "[data-slot='popconfirm']", "[data-slot='dropdown']", "[data-slot='dropdown-submenu']", ".ant-popover", ".ant-select-dropdown", ".ant-picker-dropdown",
     "[role='dialog']:not([data-canvas-minimap])",
 ].join(",");
 
@@ -33,8 +33,11 @@ export function hasDeleteOverlay() {
 
 const HIGHER_OVERLAYS = [
     MODAL_HOSTS,
+    "[data-slot='popover']",
+    "[data-slot='popconfirm']",
+    "[data-slot='dropdown']",
+    "[data-slot='dropdown-submenu']",
     ".ant-popover",
-    ".ant-dropdown",
     ".ant-select-dropdown",
     ".ant-picker-dropdown",
     "[data-canvas-resource-mention-menu]",

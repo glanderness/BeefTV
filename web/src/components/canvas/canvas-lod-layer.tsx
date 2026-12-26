@@ -26,7 +26,7 @@ type CanvasLodLayerProps = {
 };
 
 // Mirrors InfiniteCanvas: floating UI and explicit no-zoom controls keep their events.
-const POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-connection-create-menu],[data-connection-id],[data-slot='modal'],.ant-popover,.ant-dropdown,.ant-select-dropdown,.ant-picker-dropdown";
+const POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-connection-create-menu],[data-connection-id],[data-slot='modal'],[data-slot='popover'],[data-slot='popconfirm'],[data-slot='dropdown'],[data-slot='dropdown-submenu'],.ant-popover,.ant-select-dropdown,.ant-picker-dropdown";
 const NODE_RADIUS = 12;
 const LOD_BACKING_RELEASE_MS = 30_000;
 

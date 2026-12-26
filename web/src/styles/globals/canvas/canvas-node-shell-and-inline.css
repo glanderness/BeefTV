@@ -98,7 +98,7 @@
     }
 
     .canvas-prompt-optimizer-popover-content,
-    .canvas-prompt-optimizer-popover .ant-popover-inner {
+    .canvas-prompt-optimizer-popover [data-slot="popover-container"] {
         width: 100%;
         height: 100%;
         padding: 0 !important;
@@ -106,7 +106,7 @@
         animation: none !important;
     }
 
-    .canvas-prompt-optimizer-popover .ant-popover-inner {
+    .canvas-prompt-optimizer-popover [data-slot="popover-container"] {
         overflow: hidden;
         background: transparent !important;
         transition: none !important;
@@ -586,7 +586,7 @@
         display: none;
     }
 
-    .canvas-prompt-optimizer-mode-dropdown .ant-dropdown-menu {
+    .canvas-prompt-optimizer-mode-dropdown [data-slot="dropdown-menu"] {
         width: min(278px, calc(100vw - 32px));
         min-width: 0;
     }

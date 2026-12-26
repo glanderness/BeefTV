@@ -1,4 +1,5 @@
-import { Popover, Select } from "antd";
+import { Popover } from "@/components/ui/base/popover";
+import { Select } from "antd";
 import { File, FileCode, FileSpreadsheet, FileText, Film, Image, Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CachedResourceImage } from "@/components/cached-resource-image";

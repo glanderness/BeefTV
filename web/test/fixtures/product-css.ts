@@ -8,6 +8,9 @@ const CELADON_PRIMITIVE_CSS = [
     "../../src/components/ui/product/feedback/feedback.css",
     "../../src/components/ui/product/app-modal/app-modal.css",
     "../../src/components/ui/product/app-drawer/app-drawer.css",
+    "../../src/components/ui/base/popover/popover.css",
+    "../../src/components/ui/base/popconfirm/popconfirm.css",
+    "../../src/components/ui/base/dropdown/dropdown.css",
 ];
 
 export async function productCss() {

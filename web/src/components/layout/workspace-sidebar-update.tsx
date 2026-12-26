@@ -1,5 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useEffect, useState } from "react";
-import { Popover } from "antd";
+
 import { useReducedMotion } from "motion/react";
 import { LoaderCircle, RefreshCw, RotateCcw } from "lucide-react";
 

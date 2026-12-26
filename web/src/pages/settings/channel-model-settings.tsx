@@ -1,5 +1,6 @@
+import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Popconfirm, Tag } from "antd";
+import { Tag } from "antd";
 import { ReferenceMediaTransportFields } from "./reference-media-transport-fields";
 import { ChevronRight, FlaskConical, Search, Settings2, Star } from "lucide-react";
 

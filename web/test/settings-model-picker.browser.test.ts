@@ -214,7 +214,7 @@ test("删除渠道与自动保存同时触发时，只有保存未确认才显�
                 return route.fulfill({ json: { code: 0, data: { saved: acknowledge, revision: acknowledge ? 1 : 0 } } });
             });
             await page.getByRole("button", { name: "删除渠道 工作室渠道" }).click();
-            await page.locator(".ant-popconfirm button").filter({ hasText: /^删\s?除$/ }).click();
+            await page.locator("[data-slot='popconfirm'][data-open='true'] button").filter({ hasText: /^删\s?除$/ }).click();
             const retry = page.getByRole("button", { name: "重试删除" });
             if (failFirst) {
                 await retry.waitFor({ timeout: 3000 });
@@ -241,7 +241,7 @@ for (const reduced of [false, true]) {
                     const trigger = page.getByRole("button", { name: "删除渠道 工作室渠道" });
                     if (screenshotBase) await page.screenshot({ path: `${screenshotBase}-before.png` });
                     await trigger.click();
-                    const ok = page.locator(".ant-popconfirm button").filter({ hasText: /^删\s?除$/ });
+                    const ok = page.locator("[data-slot='popconfirm'][data-open='true'] button").filter({ hasText: /^删\s?除$/ });
                     await ok.waitFor();
                     // The popconfirm is visible before its enter motion accepts pointer events.
                     // Wait for hit testing, then use an actual pointer click at the button centre.
@@ -254,7 +254,7 @@ for (const reduced of [false, true]) {
                     const viewport = page.viewportSize()!;
                     const checkedBounds = async () => {
                         const box = (await ok.boundingBox())!;
-                        const popupBox = (await page.locator(".ant-popconfirm").boundingBox())!;
+                        const popupBox = (await page.locator("[data-slot='popconfirm'][data-open='true']").boundingBox())!;
                         expect(popupBox.x).toBeGreaterThanOrEqual(0);
                         expect(popupBox.y).toBeGreaterThanOrEqual(0);
                         expect(popupBox.x + popupBox.width).toBeLessThanOrEqual(viewport.width + 1);
@@ -277,7 +277,7 @@ for (const reduced of [false, true]) {
                 } catch (error) {
                     if (screenshotBase) {
                         await page.screenshot({ path: `${screenshotBase}-failure.png` });
-                        console.error(await page.locator(".ant-popconfirm").evaluateAll(elements => elements.map(element => {
+                        console.error(await page.locator("[data-slot='popconfirm'][data-open='true']").evaluateAll(elements => elements.map(element => {
                             const rect = element.getBoundingClientRect();
                             const style = getComputedStyle(element);
                             return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, opacity: style.opacity, transform: style.transform, transitionProperty: style.transitionProperty };

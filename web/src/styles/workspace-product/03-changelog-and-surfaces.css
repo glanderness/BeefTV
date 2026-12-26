@@ -3,8 +3,10 @@
     .app-product-overlays * { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
     /* Placement must measure unscaled coordinates; keep motion-end events. */
     .app-product-overlays .ant-select-dropdown,
-    .app-product-overlays .ant-popover,
-    .app-product-overlays .ant-dropdown,
+    .app-product-overlays [data-slot="popover"],
+    .app-product-overlays [data-slot="popconfirm"],
+    .app-product-overlays [data-slot="dropdown"],
+    .app-product-overlays [data-slot="dropdown-submenu"],
     .app-product-overlays .model-default-select-popup,
     .app-product-overlays .model-channel-delete-confirm { transition-property: opacity !important; transform: none !important; }
     .app-product-workspace .product-collection-card:hover,
@@ -374,7 +376,7 @@
 }
 
 .asset-inline-title { width:100%; min-width:0; padding:0; border:0; border-radius:0; outline:none; background:transparent; color:inherit; font:inherit; font-weight:600; box-shadow:0 1px 0 #888; }
-.asset-actions-menu .ant-dropdown-menu-title-content { min-width:0; }
+.asset-actions-menu [data-slot="dropdown-item-label"] { min-width:0; }
 
 @media (prefers-reduced-motion: reduce) {
     .assets-collection-layout,

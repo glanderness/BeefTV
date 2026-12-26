@@ -1,4 +1,4 @@
-import { Popover } from "antd";
+import { Popover } from "@/components/ui/base/popover";
 import { MapPin } from "lucide-react";
 
 import { Switch } from "@/components/ui/base/switch";

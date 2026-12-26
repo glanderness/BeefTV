@@ -1,9 +1,10 @@
+import { Popconfirm } from "@/components/ui/base/popconfirm";
 import AntigravityMark from "@lobehub/icons/es/Antigravity/components/Color";
 import ClaudeMark from "@lobehub/icons/es/Claude/components/Color";
 import CodexMark from "@lobehub/icons/es/Codex/components/Mono";
 import CursorMark from "@lobehub/icons/es/Cursor/components/Mono";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Popconfirm } from "antd";
+
 import { Copy, KeyRound, Plus, Plug, Terminal } from "lucide-react";
 import { useState } from "react";
 

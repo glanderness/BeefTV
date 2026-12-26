@@ -1,5 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Popover } from "antd";
+
 import { Check, ChevronDown, Layers, List, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";

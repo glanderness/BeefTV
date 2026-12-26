@@ -1,5 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Popover } from "antd";
+
 import { Check, ChevronRight } from "lucide-react";
 import { canvasMenuClass, type CanvasTheme } from "@/lib/canvas-theme";
 import type { DisplayModelGroup } from "@/lib/model-selection";

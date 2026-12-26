@@ -372,7 +372,7 @@
 .assets-empty-secondary button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .assets-empty-secondary button:hover { color: var(--user-ink-muted); }
 .assets-header-compact-actions { display: inline-flex; align-items: center; gap: 6px; }
-.asset-delete-confirm-popover .ant-popover-container { width: min(252px, calc(100vw - 24px)); padding: 14px; border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); border-radius: 10px; background: var(--popover); box-shadow: 0 14px 36px rgba(0, 0, 0, .34); }
+.asset-delete-confirm-popover [data-slot="popover-container"] { width: min(252px, calc(100vw - 24px)); padding: 14px; border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); border-radius: 10px; background: var(--popover); box-shadow: 0 14px 36px rgba(0, 0, 0, .34); }
 .asset-delete-confirm-content { overflow-wrap: anywhere; color: var(--popover-foreground); font-size: 13px; line-height: 1.5; }
 .asset-delete-confirm-content p { max-height: 40dvh; margin: 0; overflow: auto; }
 .asset-delete-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }

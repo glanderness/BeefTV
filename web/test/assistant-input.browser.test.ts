@@ -299,7 +299,7 @@ test("real Sidebar handles media references, legacy drafts, attachment-only send
     const preview = await portrait.elementHandle();
     await page.waitForFunction(button => button?.querySelector("img")?.naturalWidth === 64, preview);
     await portrait.hover();
-    const hoverImage = page.locator('.ant-popover:visible img[alt="portrait.jpg"]');
+    const hoverImage = page.locator('[data-slot="popover"][data-open="true"]:visible img[alt="portrait.jpg"]');
     await hoverImage.waitFor();
     expect((await hoverImage.boundingBox())!.y).toBeLessThan((await portrait.boundingBox())!.y);
     expect(await hoverImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(64);

@@ -1,6 +1,6 @@
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Dropdown } from "antd";
-import type { MenuProps } from "antd";
+
 import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
 
 import { useGenerationCostEstimateState } from "@/components/generation/generation-cost-badge";
@@ -810,7 +810,7 @@ function NodeDockMenuButton({
                 onKeyDown={(event) => {
                     if (event.key === "ArrowDown" && open) {
                         event.preventDefault();
-                        document.querySelector<HTMLElement>(".ant-dropdown:not(.ant-dropdown-hidden) .canvas-node-toolbar-menu [role='menuitem']:not([aria-disabled='true'])")?.focus();
+                        document.querySelector<HTMLElement>("[data-slot='dropdown'][data-open='true'] .canvas-node-toolbar-menu [role='menuitem']:not([aria-disabled='true'])")?.focus();
                     }
                     if (event.key === "Escape" && open) {
                         event.preventDefault();
