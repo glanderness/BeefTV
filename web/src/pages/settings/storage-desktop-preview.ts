@@ -15,9 +15,10 @@ export function createStoragePreview(mode: "1" | "unavailable") {
     const defaultDirectory = "/Demo/Downloads/BeefTV";
     const defaults = { directory: defaultDirectory, defaultDirectory, available: true };
     let downloads: DesktopAutoDownloadSettings = { ...defaults, available: mode !== "unavailable" };
-    let reference: ReferenceStorageConfig = {
+    const emptyReference: ReferenceStorageConfig = {
         enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false,
     };
+    let reference: ReferenceStorageConfig = { ...emptyReference };
     const ready = mode === "1";
     let depth: DepthComponentState = {
         status: ready ? "ready" : "not_installed", variant: "cpu", dataDir: "/Demo/Components",
@@ -47,7 +48,22 @@ export function createStoragePreview(mode: "1" | "unavailable") {
         OpenAutoDownloadDirectory: async () => {},
         ReferenceStorageSettings: async () => reference,
         SaveReferenceStorage: async ({ secretAccessKey, ...config }) => {
+            if (
+                !config.enabled &&
+                !config.endpoint.trim() &&
+                !config.bucket.trim() &&
+                !config.accessKeyId.trim() &&
+                !config.publicBaseURL.trim() &&
+                !secretAccessKey.trim()
+            ) {
+                reference = { ...emptyReference };
+                return reference;
+            }
             reference = { ...config, hasSecret: Boolean(secretAccessKey || reference.hasSecret) };
+            return reference;
+        },
+        ClearReferenceStorage: async () => {
+            reference = { ...emptyReference };
             return reference;
         },
         TestReferenceStorage: async () => {},

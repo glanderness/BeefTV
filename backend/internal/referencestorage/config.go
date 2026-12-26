@@ -60,7 +60,26 @@ func Load(dir string) (Config, error) {
 	return config, err
 }
 
+func isEmptyDisabledConfig(c Config) bool {
+	return !c.Enabled &&
+		strings.TrimSpace(c.Endpoint) == "" &&
+		strings.TrimSpace(c.Bucket) == "" &&
+		strings.TrimSpace(c.AccessKeyID) == "" &&
+		strings.TrimSpace(c.SecretAccessKey) == "" &&
+		strings.TrimSpace(c.PublicBaseURL) == ""
+}
+
+func Clear(dir string) (PublicConfig, error) {
+	if err := os.Remove(filepath.Join(dir, "reference-storage.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return PublicConfig{}, err
+	}
+	return Config{Region: "auto"}.Public(), nil
+}
+
 func Save(dir string, config Config) (PublicConfig, error) {
+	if isEmptyDisabledConfig(config) {
+		return Clear(dir)
+	}
 	previous, err := Load(dir)
 	if err != nil {
 		if config.Enabled && strings.TrimSpace(config.SecretAccessKey) == "" {

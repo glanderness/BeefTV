@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"infinite-canvas/backend/internal/desktopstorage"
+	"infinite-canvas/backend/internal/referencestorage"
 	"infinite-canvas/backend/internal/workspace"
 	"io"
 	"mime/multipart"
@@ -320,5 +321,44 @@ func TestMigrateStorageInvokesIntegrationSyncWithoutBlockingSuccess(t *testing.T
 	}
 	if syncedDir != target {
 		t.Fatalf("expected integration sync for %q, got %q", target, syncedDir)
+	}
+}
+
+func TestDesktopClearReferenceStorage(t *testing.T) {
+	dir := t.TempDir()
+	app := newDesktopApp(dir)
+	saved, err := app.SaveReferenceStorage(referencestorage.Config{
+		Enabled:         false,
+		Endpoint:        "https://s3.example.com",
+		Bucket:          "fixture-bucket",
+		Region:          "auto",
+		AccessKeyID:     "fixture-access",
+		SecretAccessKey: "fixture-secret",
+		PublicBaseURL:   "https://cdn.example.com",
+	})
+	if err != nil {
+		t.Fatalf("SaveReferenceStorage failed: %v", err)
+	}
+	if !saved.HasSecret || saved.Enabled {
+		t.Fatalf("unexpected saved config: %+v", saved)
+	}
+
+	// Refuse clearing while a migration/upload holds migrationMu.
+	app.migrationMu.Lock()
+	if _, err := app.ClearReferenceStorage(); err == nil {
+		app.migrationMu.Unlock()
+		t.Fatal("expected ClearReferenceStorage to fail while migrationMu is locked")
+	}
+	app.migrationMu.Unlock()
+
+	cleared, err := app.ClearReferenceStorage()
+	if err != nil {
+		t.Fatalf("ClearReferenceStorage failed: %v", err)
+	}
+	if cleared.Enabled || cleared.HasSecret || cleared.Bucket != "" || cleared.Region != "auto" {
+		t.Fatalf("unexpected cleared config: %+v", cleared)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "reference-storage.json")); !os.IsNotExist(err) {
+		t.Fatalf("expected reference-storage.json deleted, got %v", err)
 	}
 }

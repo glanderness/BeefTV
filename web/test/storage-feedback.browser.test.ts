@@ -354,3 +354,95 @@ for (const width of [1440, 390])
                 await page.close();
             }
         }, 30000);
+
+for (const width of [1280, 390])
+    for (const dark of [false, true])
+        test(`reference object storage clear entries work from drawer and row ${width}px dark=${dark}`, async () => {
+            const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+            const errors: string[] = [];
+            page.on("pageerror", (error) => errors.push(error.message));
+            const shotDir = process.env.BEEFTV_TEST_SHOT_DIR;
+            try {
+                await page.goto(String(server.url) + (dark ? "?dark" : ""));
+                await page.getByText("未启用", { exact: true }).waitFor();
+                expect(await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).count()).toBe(0);
+
+                // Open empty drawer: no delete button yet.
+                await page.getByRole("button", { name: "配置参考素材对象存储", exact: true }).click();
+                expect(await page.getByRole("button", { name: "删除对象存储配置", exact: true }).count()).toBe(0);
+
+                // Save config while switch is OFF.
+                await page.getByRole("textbox", { name: "S3 端点", exact: true }).fill("https://s3.example.com");
+                await page.getByRole("textbox", { name: "存储桶名称", exact: true }).fill("my-bucket");
+                await page.getByRole("textbox", { name: "Access Key ID", exact: true }).fill("ak-fixture");
+                await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("sk-fixture");
+                await page.getByRole("button", { name: "保存对象存储配置", exact: true }).click();
+                await page.getByPlaceholder("已保存，留空保持").waitFor();
+                await page.getByRole("button", { name: "删除对象存储配置", exact: true }).waitFor();
+                if (shotDir && width === 1280) {
+                    await page.screenshot({ path: `${shotDir}/ref-storage-drawer-${dark ? "dark" : "light"}.png` });
+                }
+
+                // Close drawer: row shows 已保存 · 未启用 and row delete button.
+                await page.locator(".storage-drawer .ant-drawer-close").click();
+                await page.locator(".storage-drawer").waitFor({ state: "hidden" });
+                await page.getByText("已保存 · 未启用", { exact: true }).waitFor();
+                await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).waitFor();
+                if (shotDir && width === 1280) {
+                    await page.screenshot({ path: `${shotDir}/ref-storage-row-${dark ? "dark" : "light"}.png`, fullPage: true });
+                }
+
+                // Reopen drawer -> cancel confirm keeps config -> confirm deletes config.
+                await page.getByRole("button", { name: "配置参考素材对象存储", exact: true }).click();
+                await page.getByRole("button", { name: "删除对象存储配置", exact: true }).click();
+                const confirmDialog = page.locator(".ant-modal-confirm");
+                await confirmDialog.waitFor();
+                await page.getByText("不会删除云端存储桶中已上传的文件", { exact: false }).waitFor();
+                const okHitInsideConfirm = await page.evaluate(() => {
+                    const modalBox = document.querySelector(".ant-modal-confirm");
+                    const okBtn = Array.from(document.querySelectorAll(".ant-modal-confirm button")).find((b) => b.textContent?.includes("确认删除"));
+                    if (!modalBox || !okBtn) return false;
+                    const rect = okBtn.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0) return false;
+                    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    return Boolean(hit && modalBox.contains(hit));
+                });
+                expect(okHitInsideConfirm).toBe(true);
+                if (shotDir && width === 1280 && !dark) {
+                    await page.screenshot({ path: `${shotDir}/ref-storage-confirm-light.png` });
+                }
+                await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
+                await page.getByPlaceholder("已保存，留空保持").waitFor();
+                await page.getByRole("button", { name: "删除对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "确认删除", exact: true }).click();
+                await page.locator(".storage-drawer").waitFor({ state: "hidden" });
+                await page.getByText("未启用", { exact: true }).waitFor();
+                expect(await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).count()).toBe(0);
+
+                // Reopen drawer verifies fields and secret are completely cleared.
+                await page.getByRole("button", { name: "配置参考素材对象存储", exact: true }).click();
+                expect(await page.getByRole("textbox", { name: "S3 端点", exact: true }).inputValue()).toBe("");
+                expect(await page.getByRole("textbox", { name: "存储桶名称", exact: true }).inputValue()).toBe("");
+                await page.getByPlaceholder("请输入访问密钥").waitFor();
+
+                // Enable + save, close, then delete directly from the settings row.
+                await page.getByRole("switch", { name: "生成时上传参考素材", exact: true }).click();
+                await page.getByRole("textbox", { name: "S3 端点", exact: true }).fill("https://s3.example.com");
+                await page.getByRole("textbox", { name: "存储桶名称", exact: true }).fill("my-bucket");
+                await page.getByRole("textbox", { name: "Access Key ID", exact: true }).fill("ak-fixture-2");
+                await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("sk-fixture-2");
+                await page.getByRole("button", { name: "保存对象存储配置", exact: true }).click();
+                await page.getByPlaceholder("已保存，留空保持").waitFor();
+                await page.locator(".storage-drawer .ant-drawer-close").click();
+                await page.getByText("my-bucket", { exact: true }).waitFor();
+                await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).click();
+                await page.getByRole("button", { name: "确认删除", exact: true }).click();
+                await page.getByText("未启用", { exact: true }).waitFor();
+                expect(await page.getByRole("button", { name: "删除参考素材对象存储配置", exact: true }).count()).toBe(0);
+
+                expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+                expect(errors).toEqual([]);
+            } finally {
+                await page.close();
+            }
+        }, 30000);

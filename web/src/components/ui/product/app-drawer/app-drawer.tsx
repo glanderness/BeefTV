@@ -28,12 +28,14 @@ type DetailDrawerProps = {
     open: boolean;
     onClose: () => void;
     busy?: boolean;
+    keyboard?: boolean;
+    focusable?: AppDrawerProps["focusable"];
     rootClassName?: string;
     children: ReactNode;
     footer?: ReactNode;
 };
 
-export function DetailDrawer({ title, icon, open, onClose, busy = false, rootClassName = "", children, footer }: DetailDrawerProps) {
+export function DetailDrawer({ title, icon, open, onClose, busy = false, keyboard, focusable, rootClassName = "", children, footer }: DetailDrawerProps) {
     return (
         <AppDrawer
             rootClassName={`workspace-detail-drawer ${rootClassName}`}
@@ -44,7 +46,8 @@ export function DetailDrawer({ title, icon, open, onClose, busy = false, rootCla
             closable={{ placement: "end", disabled: busy }}
             closeIcon={<X size={18} aria-hidden />}
             mask={{ closable: !busy }}
-            keyboard={!busy}
+            keyboard={(keyboard ?? true) && !busy}
+            focusable={focusable}
             size="min(420px, 100vw)"
             footer={footer}
         >
