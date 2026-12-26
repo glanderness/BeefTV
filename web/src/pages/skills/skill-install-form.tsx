@@ -30,7 +30,7 @@ export function SkillInstallForm({ form, id, initialValues, onFinish, mode, inst
         className="skill-install-form" disabled={installing} aria-busy={installing} onFinish={onFinish}>
         {mode === "github" ? (
             <Form.Item name="url" label="GitHub 地址" rules={[{ required: true, message: "请填写 GitHub 仓库地址" }, { type: "url", message: "请输入有效链接" }]}>
-                <Input type="url" inputMode="url" spellCheck={false} prefix={<GitBranch className="size-4 text-foreground/35" />} placeholder="https://github.com/owner/repository" />
+                <Input disabled={installing} type="url" inputMode="url" spellCheck={false} prefix={<GitBranch className="size-4 text-foreground/35" />} placeholder="https://github.com/owner/repository" />
             </Form.Item>
         ) : (
             <Form.Item name="files" valuePropName="fileList" getValueFromEvent={({ fileList }: { fileList: UploadFile[] }) => fileList.slice(-1)}
@@ -54,11 +54,11 @@ export function SkillInstallForm({ form, id, initialValues, onFinish, mode, inst
         )}
         <div className="skill-install-fields">
             {mode === "github" ? <>
-                <Form.Item name="ref" label="分支或标签"><Input spellCheck={false} placeholder="默认分支" /></Form.Item>
-                <Form.Item name="subdir" label="技能子目录"><Input spellCheck={false} placeholder="单个技能可留空" /></Form.Item>
+                <Form.Item name="ref" label="分支或标签"><Input disabled={installing} spellCheck={false} placeholder="默认分支" /></Form.Item>
+                <Form.Item name="subdir" label="技能子目录"><Input disabled={installing} spellCheck={false} placeholder="单个技能可留空" /></Form.Item>
             </> : <>
-                <Form.Item name="name" label="覆盖名称"><Input maxLength={80} autoComplete="off" placeholder="自动读取名称" /></Form.Item>
-                <Form.Item name="description" label="覆盖简介"><Input maxLength={1024} autoComplete="off" placeholder="自动读取简介" /></Form.Item>
+                <Form.Item name="name" label="覆盖名称"><Input disabled={installing} maxLength={80} autoComplete="off" placeholder="自动读取名称" /></Form.Item>
+                <Form.Item name="description" label="覆盖简介"><Input disabled={installing} maxLength={1024} autoComplete="off" placeholder="自动读取简介" /></Form.Item>
             </>}
             <Form.Item name="tag" label="技能分类" rules={[{ required: true, message: "请选择技能分类" }]}>
                 <Select options={fallbackSkillCategories} />

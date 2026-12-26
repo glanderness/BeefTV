@@ -78,7 +78,7 @@ export const feedback: FeedbackContextValue = {
     get confirm() { return activeFeedback.confirm; },
 };
 
-const FeedbackContext = createContext<FeedbackContextValue | null>(null);
+export const FeedbackContext = createContext<FeedbackContextValue | null>(null);
 
 export function useFeedback(): FeedbackContextValue {
     return useContext(FeedbackContext) ?? activeFeedback;

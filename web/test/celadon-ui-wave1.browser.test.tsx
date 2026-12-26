@@ -299,5 +299,34 @@ test("Wave 2A: DisabledPrimary 深色对比度、SearchInput enterButton、Input
     await expect(destroyDialog.locator('[data-slot="confirm-actions"]').count()).resolves.toBe(0);
     await destroyDialog.waitFor({ state: "detached", timeout: 2000 });
     await expect(page.evaluate(() => window.__wave1!.afterCloseDestroyCount)).resolves.toBe(1);
+
+    // 回归：InputNumber controlled-with-undefined 往返（null -> undefined 不得跳回旧值且仅触发一次 onChange(null)）
+    const optNum = page.getByLabel("可选数字输入", { exact: true });
+    await optNum.focus();
+    await optNum.fill("5");
+    await expect(optNum.inputValue()).resolves.toBe("5");
+    await optNum.fill("");
+    await optNum.press("Enter");
+    await optNum.blur();
+    await expect(optNum.inputValue()).resolves.toBe("");
+    const optChanges = await page.evaluate(() => window.__wave1!.optNumChanges);
+    expect(optChanges.filter((v) => v === null)).toHaveLength(1);
+
+    // 回归：modal.error 默认不渲染「取消」按钮，而 modal.confirm 保留双按钮
+    await page.locator("#btn-error-no-cancel").click();
+    const errDialog = page.locator('[data-slot="confirm-dialog"]').last();
+    await errDialog.waitFor({ timeout: 2000 });
+    await expect(errDialog.getByRole("button", { name: "知道了" }).isVisible()).resolves.toBe(true);
+    await expect(errDialog.getByRole("button", { name: "取消" }).count()).resolves.toBe(0);
+    await errDialog.getByRole("button", { name: "知道了" }).click();
+    await errDialog.waitFor({ state: "detached", timeout: 2000 });
+
+    await page.locator("#btn-cancel-focus-confirm").click();
+    const confirmDialog = page.locator('[data-slot="confirm-dialog"]').last();
+    await confirmDialog.waitFor({ timeout: 2000 });
+    await expect(confirmDialog.getByRole("button", { name: "确认删除" }).isVisible()).resolves.toBe(true);
+    await expect(confirmDialog.getByRole("button", { name: "保留" }).isVisible()).resolves.toBe(true);
+    await confirmDialog.getByRole("button", { name: "保留" }).click();
+    await confirmDialog.waitFor({ state: "detached", timeout: 2000 });
     expect(pageErrors).toEqual([]);
 });

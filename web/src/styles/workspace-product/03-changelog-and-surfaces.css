@@ -345,7 +345,7 @@
 .storage-detail-note { font-size: 12px; line-height: 19px; }
 .storage-detail-path { font-size: 13px; line-height: 20px; }
 .storage-detail-card > * + * { margin-top: 6px; }
-.storage-drawer :is([data-slot="input"], input[data-slot="input"]:not([data-slot="input"] > input)) { height: 38px; }
+.storage-drawer [data-slot="input"] { height: 38px; }
 .storage-drawer [data-slot="input"] > input { background: transparent; }
 .storage-cleanup-total { margin: 4px 0 0; font-size: 24px; font-weight: 600; line-height: 32px; font-variant-numeric: tabular-nums; color: var(--user-ink); }
 .storage-cleanup-stats { font-variant-numeric: tabular-nums; }

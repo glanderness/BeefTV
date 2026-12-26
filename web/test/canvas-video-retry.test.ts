@@ -1,6 +1,7 @@
 import { expect, test, mock, spyOn } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import * as feedbackModule from "../src/components/ui/product/feedback";
 import * as canvasProjectGeneration from "../src/lib/canvas/canvas-project-generation";
 import { generationInputFingerprint, generationPromptFingerprint } from "../src/lib/generation-error";
 import * as modelCapabilities from "../src/lib/model-capabilities";
@@ -179,16 +180,19 @@ test("edited prompt on a moderation-failed video skips stored task replay and un
     });
 
     const confirmCalls: Array<{ title?: unknown; content?: unknown }> = [];
-    const useAppSpy = spyOn(App, "useApp").mockReturnValue({
-        message: {} as ReturnType<typeof App.useApp>["message"],
-        notification: {} as ReturnType<typeof App.useApp>["notification"],
-        modal: {
-            confirm: (config: { title?: unknown; content?: unknown; onCancel?: () => void }) => {
-                confirmCalls.push({ title: config.title, content: config.content });
-                config.onCancel?.();
-                return { destroy: () => {}, update: () => {} };
-            },
-        } as unknown as ReturnType<typeof App.useApp>["modal"],
+    const noopToast = () => () => {};
+    const messageStub = { loading: noopToast, destroy: () => {}, error: noopToast, warning: noopToast, info: noopToast, success: noopToast, open: noopToast };
+    const confirmStub = (config: { title?: unknown; content?: unknown; onCancel?: () => void }) => {
+        confirmCalls.push({ title: config.title, content: config.content });
+        config.onCancel?.();
+        return { destroy: () => {}, update: () => {} };
+    };
+    const modalStub = { confirm: confirmStub, warning: confirmStub, info: confirmStub, error: confirmStub };
+    const useAppSpy = spyOn(feedbackModule, "useFeedback").mockReturnValue({
+        message: messageStub,
+        toast: messageStub,
+        modal: modalStub,
+        confirm: confirmStub,
     });
 
     const configSource: CanvasNodeData = {
@@ -351,17 +355,20 @@ test("creative retry detects removed/reordered refs, ignores upstream text, catc
 
     let confirmAction: "ok" | "cancel" = "ok";
     const confirmCalls: Array<{ title?: unknown; cancelText?: unknown }> = [];
-    const useAppSpy = spyOn(App, "useApp").mockReturnValue({
-        message: { error: () => {}, warning: () => {}, info: () => {} } as unknown as ReturnType<typeof App.useApp>["message"],
-        notification: {} as ReturnType<typeof App.useApp>["notification"],
-        modal: {
-            confirm: (config: { title?: unknown; cancelText?: unknown; onOk?: () => void; onCancel?: () => void }) => {
-                confirmCalls.push({ title: config.title, cancelText: config.cancelText });
-                if (confirmAction === "ok") config.onOk?.();
-                else config.onCancel?.();
-                return { destroy: () => {}, update: () => {} };
-            },
-        } as unknown as ReturnType<typeof App.useApp>["modal"],
+    const noopToast = () => () => {};
+    const messageStub = { loading: noopToast, destroy: () => {}, error: noopToast, warning: noopToast, info: noopToast, success: noopToast, open: noopToast };
+    const confirmStub = (config: { title?: unknown; cancelText?: unknown; onOk?: () => void; onCancel?: () => void }) => {
+        confirmCalls.push({ title: config.title, cancelText: config.cancelText });
+        if (confirmAction === "ok") config.onOk?.();
+        else config.onCancel?.();
+        return { destroy: () => {}, update: () => {} };
+    };
+    const modalStub = { confirm: confirmStub, warning: confirmStub, info: confirmStub, error: confirmStub };
+    const useAppSpy = spyOn(feedbackModule, "useFeedback").mockReturnValue({
+        message: messageStub,
+        toast: messageStub,
+        modal: modalStub,
+        confirm: confirmStub,
     });
 
     const imgA: CanvasNodeData = {
@@ -652,17 +659,20 @@ test("audio submittedReferences & retry baseline, charge warning preservation, a
 
     let confirmAction: "ok" | "cancel" = "ok";
     const confirmCalls: Array<{ title?: unknown; content?: unknown; cancelText?: unknown }> = [];
-    const useAppSpy = spyOn(App, "useApp").mockReturnValue({
-        message: { error: () => {}, warning: () => {}, info: () => {} } as unknown as ReturnType<typeof App.useApp>["message"],
-        notification: {} as ReturnType<typeof App.useApp>["notification"],
-        modal: {
-            confirm: (config: { title?: unknown; content?: unknown; cancelText?: unknown; onOk?: () => void; onCancel?: () => void }) => {
-                confirmCalls.push({ title: config.title, content: config.content, cancelText: config.cancelText });
-                if (confirmAction === "ok") config.onOk?.();
-                else config.onCancel?.();
-                return { destroy: () => {}, update: () => {} };
-            },
-        } as unknown as ReturnType<typeof App.useApp>["modal"],
+    const noopToast = () => () => {};
+    const messageStub = { loading: noopToast, destroy: () => {}, error: noopToast, warning: noopToast, info: noopToast, success: noopToast, open: noopToast };
+    const confirmStub = (config: { title?: unknown; content?: unknown; cancelText?: unknown; onOk?: () => void; onCancel?: () => void }) => {
+        confirmCalls.push({ title: config.title, content: config.content, cancelText: config.cancelText });
+        if (confirmAction === "ok") config.onOk?.();
+        else config.onCancel?.();
+        return { destroy: () => {}, update: () => {} };
+    };
+    const modalStub = { confirm: confirmStub, warning: confirmStub, info: confirmStub, error: confirmStub };
+    const useAppSpy = spyOn(feedbackModule, "useFeedback").mockReturnValue({
+        message: messageStub,
+        toast: messageStub,
+        modal: modalStub,
+        confirm: confirmStub,
     });
 
     const upstreamAudio: CanvasNodeData = {
@@ -1040,17 +1050,20 @@ test("partitionRetryableBatchItems excludes confirm and pending-cancel items, an
     });
     let confirmDecision: "cancel" | "ok" = "cancel";
     const confirmDialogs: Array<{ title?: unknown; content?: unknown }> = [];
-    const useAppSpy = spyOn(App, "useApp").mockReturnValue({
-        message: { error: () => {}, warning: () => {}, info: () => {} } as unknown as ReturnType<typeof App.useApp>["message"],
-        notification: {} as ReturnType<typeof App.useApp>["notification"],
-        modal: {
-            confirm: (config: { title?: unknown; content?: unknown; onOk?: () => void; onCancel?: () => void }) => {
-                confirmDialogs.push({ title: config.title, content: config.content });
-                if (confirmDecision === "ok") config.onOk?.();
-                else config.onCancel?.();
-                return { destroy: () => {}, update: () => {} };
-            },
-        } as unknown as ReturnType<typeof App.useApp>["modal"],
+    const noopToast = () => () => {};
+    const messageStub = { loading: noopToast, destroy: () => {}, error: noopToast, warning: noopToast, info: noopToast, success: noopToast, open: noopToast };
+    const confirmStub = (config: { title?: unknown; content?: unknown; onOk?: () => void; onCancel?: () => void }) => {
+        confirmDialogs.push({ title: config.title, content: config.content });
+        if (confirmDecision === "ok") config.onOk?.();
+        else config.onCancel?.();
+        return { destroy: () => {}, update: () => {} };
+    };
+    const modalStub = { confirm: confirmStub, warning: confirmStub, info: confirmStub, error: confirmStub };
+    const useAppSpy = spyOn(feedbackModule, "useFeedback").mockReturnValue({
+        message: messageStub,
+        toast: messageStub,
+        modal: modalStub,
+        confirm: confirmStub,
     });
 
     const nodesRef = { current: [requestedCancelNode, uncertainCancelNode] };

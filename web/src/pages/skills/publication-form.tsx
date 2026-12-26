@@ -66,16 +66,16 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                     {target === "existing" && <Form.Item name="marketSkillId" label="市场技能编号"
                         rules={[{ required: true, whitespace: true, message: "请填写你已发布的市场技能编号" },
                             { validator: (_, value) => value && value === form.getFieldValue("localSkillId") ? Promise.reject(new Error("请填写市场编号，不能使用本机编号")) : Promise.resolve() }]}>
-                        <Input placeholder="从官网已发布技能的链接中复制编号" />
+                        <Input disabled={busy} placeholder="从官网已发布技能的链接中复制编号" />
                     </Form.Item>}
                     <Form.Item name="name" label="公开名称" rules={[{ required: true, whitespace: true, message: "请填写公开名称" }]}>
-                        <Input placeholder="在技能市场展示的名称" maxLength={80} />
+                        <Input disabled={busy} placeholder="在技能市场展示的名称" maxLength={80} />
                     </Form.Item>
                     <Form.Item name="description" label="技能简介" rules={[{ required: true, whitespace: true, message: "请填写技能简介" }]}>
-                        <TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={1024} placeholder="适合什么场景，需要什么输入，能生成什么" />
+                        <TextArea disabled={busy} autoSize={{ minRows: 2, maxRows: 4 }} maxLength={1024} placeholder="适合什么场景，需要什么输入，能生成什么" />
                     </Form.Item>
                     <div className="publication-pair">
-                        <Form.Item name="versionLabel" label="版本" rules={[{ required: true, whitespace: true, message: "请填写版本" }]}><Input maxLength={64} /></Form.Item>
+                        <Form.Item name="versionLabel" label="版本" rules={[{ required: true, whitespace: true, message: "请填写版本" }]}><Input disabled={busy} maxLength={64} /></Form.Item>
                         <Form.Item name="license" label="许可证" rules={[{ required: true, message: "请选择你有权采用的许可证" }]}>
                             <Select placeholder="选择许可证" options={["MIT", "Apache-2.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0"].map(value => ({ value, label: value }))} />
                         </Form.Item>
@@ -83,13 +83,13 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                     <details ref={extra} open={editing || Boolean(form.getFieldValue("sourceUrl") || form.getFieldValue("requirementNotes") || requirements.length)}>
                         <summary>来源与使用条件</summary>
                         <Form.Item name="sourceUrl" label="来源链接" extra="改写他人技能时，请选择「发布新技能」并注明来源。" rules={[{ type: "url", message: "请填写完整链接" }]}>
-                            <Input placeholder="https://" />
+                            <Input disabled={busy} placeholder="https://" />
                         </Form.Item>
                         <Form.Item name="requirements" label="所需工具与模型" rules={[{ validator: (_, value: string[] = []) => unsupportedRequirements(value).length ? Promise.reject(new Error("请移除未确认的能力，纯文字技能可留空")) : Promise.resolve() }]}>
                             <Select mode="multiple" allowClear placeholder="纯文字技能可留空" options={[...capabilityOptions, ...unsupportedRequirements(requirements).map(value => ({ value, label: requirementLabel(value) }))]} />
                         </Form.Item>
                         <Form.Item name="requirementNotes" label="模型、素材和费用说明">
-                            <TextArea rows={2} maxLength={1000} placeholder="例如，生成视频时按所选模型计费" />
+                            <TextArea disabled={busy} rows={2} maxLength={1000} placeholder="例如，生成视频时按所选模型计费" />
                         </Form.Item>
                     </details>
                 </Form>}

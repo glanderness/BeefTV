@@ -11,7 +11,9 @@ const react = await import("react");
 const clientDiagnostics = await import("@/services/diagnostics/client-diagnostics");
 mock.module("@/lib/canvas/canvas-generation-config", () => ({ canvasVideoOperationPreference: () => undefined, normalizeAudioConfigForEffectiveModel: (_config: any, generationConfig: any, effectiveModelOption: string) => ({ ...generationConfig, model: effectiveModelOption, audioModel: effectiveModelOption, audioInstructions: "" }), supportsCanvasVideoReferenceModes: () => false, resolvedCanvasGenerationRequirements: (config: any, node: any, capability: string, input: any) => ({ capability, input, videoSeconds: config.videoSeconds, videoOperation: node?.metadata?.videoEditOperation }) }));
 mock.module("react", () => ({ ...react, default: react.default, useCallback: (fn: any) => fn, useRef: (value: any) => ({ current: value }) }));
-mock.module("antd", () => ({ App: { useApp: () => ({ modal: { confirm: (input: any) => { confirmations.push(input); return { destroy() {} }; } }, message: { loading: () => {}, destroy: () => {}, error: (x: string) => { throw Error(x); }, info: () => {}, warning: () => {} } }) } }));
+const toastStub = { loading: () => () => {}, destroy: () => {}, error: (x: string) => { throw Error(x); }, info: () => () => {}, warning: () => () => {}, success: () => () => {}, open: () => () => {} };
+const confirmStub = (input: any) => { confirmations.push(input); return { destroy() {}, update() {} }; };
+mock.module("@/components/ui/product/feedback", () => ({ useFeedback: () => ({ modal: { confirm: confirmStub, warning: confirmStub, info: confirmStub, error: confirmStub }, confirm: confirmStub, message: toastStub, toast: toastStub }) }));
 // Only suppress event recording; task/operation dependencies retain real trace helpers.
 mock.module("@/services/diagnostics/client-diagnostics", () => ({ ...clientDiagnostics, recordDiagnosticEvent: () => {} }));
 mock.module("@/stores/use-config-store", () => ({

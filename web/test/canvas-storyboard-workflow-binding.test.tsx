@@ -226,7 +226,7 @@ describe("CanvasScriptEditor generation targeting and context menu storyboard bi
                 />
             </FeedbackProvider>,
         );
-        expect(closedHtml).toContain("ant-app");
+        expect(closedHtml).toBe("");
     });
 
     test("CanvasNodeContextMenu exposes 关联至分镜镜头 and 提取音频为节点", () => {

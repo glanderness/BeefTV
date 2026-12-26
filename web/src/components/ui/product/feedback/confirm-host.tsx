@@ -77,8 +77,7 @@ function ConfirmDialogCard({ instance, isTop, onClose }: { instance: ConfirmInst
         return () => { mountedRef.current = false; };
     }, []);
 
-    const isInfoOnly = tone === "info" && options.cancelText === null;
-    const showCancel = options.cancelText !== null && !isInfoOnly;
+    const showCancel = tone === "confirm" ? options.cancelText !== null : Boolean(options.cancelText);
     const isDanger = Boolean(options.okButtonProps?.danger || options.okType === "danger" || tone === "error");
     const autoFocusTarget = options.focusable?.autoFocusButton !== undefined
         ? options.focusable.autoFocusButton

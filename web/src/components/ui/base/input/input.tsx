@@ -114,6 +114,7 @@ export function Input({
                 data-variant={variant}
                 data-status={status}
                 data-input-kind={dataInputKind}
+                {...props}
                 value={value}
                 defaultValue={defaultValue}
                 disabled={disabled}
@@ -122,7 +123,6 @@ export function Input({
                 onKeyDown={handleKeyDown}
                 style={style}
                 className={cn(className, inputClassName)}
-                {...props}
             />
         );
     }
@@ -143,6 +143,7 @@ export function Input({
             {prefix ? <span data-slot="input-prefix">{prefix}</span> : null}
             <input
                 ref={assignRef}
+                {...props}
                 value={value}
                 defaultValue={defaultValue}
                 disabled={disabled}
@@ -150,7 +151,6 @@ export function Input({
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}
                 className={inputClassName}
-                {...props}
             />
             {clearEnabled && currentValue.length > 0 && !disabled ? (
                 <button

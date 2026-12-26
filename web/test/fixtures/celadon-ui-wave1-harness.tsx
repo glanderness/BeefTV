@@ -23,6 +23,7 @@ declare global {
             toastCloseCount: number;
             afterCloseCancelCount: number;
             afterCloseDestroyCount: number;
+            optNumChanges: Array<number | null>;
             confirmRejected?: () => void;
             confirmResolved?: () => void;
             openConfirmStack: () => void;
@@ -39,6 +40,7 @@ function Wave1Demo() {
     const [ctrlInput, setCtrlInput] = useState("hello");
     const [ctrlTextarea, setCtrlTextarea] = useState("line1\nline2");
     const [numVal, setNumVal] = useState<number | null>(1.5);
+    const [optNumVal, setOptNumVal] = useState<number | undefined>(undefined);
     const [segStr, setSegStr] = useState<"a" | "b" | "c">("a");
     const [segNum, setSegNum] = useState<number>(10);
     const [sw, setSw] = useState(false);
@@ -66,6 +68,7 @@ function Wave1Demo() {
             toastCloseCount: 0,
             afterCloseCancelCount: 0,
             afterCloseDestroyCount: 0,
+            optNumChanges: [],
             openConfirmStack: () => {},
             fireImperativeToast: () => {},
         };
@@ -173,6 +176,16 @@ function Wave1Demo() {
                     max={15}
                     defaultValue={3}
                 />
+                <InputNumber
+                    aria-label="可选数字输入"
+                    min={0}
+                    max={60}
+                    value={optNumVal}
+                    onChange={(v) => {
+                        window.__wave1!.optNumChanges.push(v);
+                        setOptNumVal(v ?? undefined);
+                    }}
+                />
                 <span id="num-val">{numVal === null ? "null" : String(numVal)}</span>
             </section>
 
@@ -228,6 +241,16 @@ function Wave1Demo() {
                     })}
                 >
                     打开取消聚焦确认
+                </Button>
+                <Button
+                    id="btn-error-no-cancel"
+                    onClick={() => modal.error({
+                        title: "错误提示",
+                        content: "详情",
+                        okText: "知道了",
+                    })}
+                >
+                    打开错误弹窗
                 </Button>
                 <Button
                     id="btn-destroy-confirm"

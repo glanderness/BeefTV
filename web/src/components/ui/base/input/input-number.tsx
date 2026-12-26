@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type CSSProperties, type FocusEventHandler, type KeyboardEventHandler, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type FocusEventHandler, type KeyboardEventHandler, type ReactNode, type Ref } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import type { InputSize, InputStatus, InputVariant } from "./input";
@@ -111,11 +111,14 @@ export function InputNumber<T extends number = number>({
     onPressEnter,
     ref,
 }: InputNumberProps<T>) {
-    const controlled = valueProp !== undefined;
+    const controlledRef = useRef(valueProp !== undefined);
+    if (valueProp !== undefined) controlledRef.current = true;
+    const controlled = controlledRef.current;
     const [innerValue, setInnerValue] = useState<number | null>(defaultValue);
-    const value = controlled ? valueProp : innerValue;
+    const value: number | null = controlled ? (valueProp ?? null) : innerValue;
     const [draft, setDraft] = useState(() => formatNumber(value, precision, formatter));
     const [focused, setFocused] = useState(false);
+    const emittedNullRef = useRef(false);
 
     useLayoutEffect(() => {
         if (!focused) setDraft(formatNumber(value, precision, formatter));
@@ -142,8 +145,9 @@ export function InputNumber<T extends number = number>({
         const dec = Math.max(precision ?? 0, (String(step).split(".")[1]?.length ?? 0), (String(base).split(".")[1]?.length ?? 0));
         const factor = 10 ** dec;
         const raw = Math.round((base + dir * step) * factor) / factor;
+        emittedNullRef.current = false;
         const resolved = commitNumeric(raw);
-        if (resolved !== null) {
+        if (resolved !== null && resolved !== value) {
             onStep?.(resolved as T, { offset: step, type: dir === 1 ? "up" : "down" });
         }
     };
@@ -153,10 +157,12 @@ export function InputNumber<T extends number = number>({
         setDraft(text);
         const parsed = parseRaw(text);
         if (text.trim() === "") {
-            if (!controlled) setInnerValue(null);
+            setInnerValue(null);
+            emittedNullRef.current = true;
             onChange?.(null);
             return;
         }
+        emittedNullRef.current = false;
         if (parsed !== null && !text.endsWith(".")) {
             if (!controlled) setInnerValue(parsed as T);
             onChange?.(parsed as T);
@@ -165,6 +171,7 @@ export function InputNumber<T extends number = number>({
 
     const handleFocus: FocusEventHandler<HTMLInputElement> = (event) => {
         setFocused(true);
+        emittedNullRef.current = false;
         onFocus?.(event);
     };
 
@@ -172,7 +179,9 @@ export function InputNumber<T extends number = number>({
         setFocused(false);
         const trimmed = draft.trim();
         if (trimmed === "") {
-            if (value !== null) commitNumeric(null);
+            if (value !== null && !emittedNullRef.current) commitNumeric(null);
+            else setDraft(formatNumber(value, precision, formatter));
+            emittedNullRef.current = false;
         } else {
             const parsed = parseRaw(trimmed);
             if (parsed !== null) commitNumeric(parsed);
@@ -190,8 +199,11 @@ export function InputNumber<T extends number = number>({
             stepBy(-1);
         } else if (event.key === "Enter") {
             const parsed = parseRaw(draft);
-            if (draft.trim() === "") commitNumeric(null);
-            else if (parsed !== null) commitNumeric(parsed);
+            if (draft.trim() === "") {
+                if (value !== null && !emittedNullRef.current) commitNumeric(null);
+            } else if (parsed !== null) {
+                commitNumeric(parsed);
+            }
             if (onPressEnter && !event.nativeEvent.isComposing) onPressEnter(event);
         }
         onKeyDown?.(event);
