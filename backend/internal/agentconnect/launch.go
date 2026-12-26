@@ -1,10 +1,36 @@
 package agentconnect
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"infinite-canvas/backend/internal/agentops"
 )
+
+// BundledCLIPath returns the absolute path to the bundled beeftv CLI next to
+// the desktop executable (under cli/). It never falls back to PATH because on
+// Windows a PATH lookup could resolve to the desktop GUI binary BeefTV.exe.
+func BundledCLIPath() (string, bool) {
+	name := "beeftv"
+	if runtime.GOOS == "windows" {
+		name = "beeftv.exe"
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return "", false
+	}
+	if resolved, err := filepath.EvalSymlinks(executable); err == nil {
+		executable = resolved
+	}
+	candidate := filepath.Join(filepath.Dir(executable), "cli", name)
+	info, err := os.Stat(candidate)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
+		return candidate, false
+	}
+	return candidate, true
+}
 
 // ServerName is the MCP server entry this product owns in an agent's config.
 const ServerName = "beeftv"

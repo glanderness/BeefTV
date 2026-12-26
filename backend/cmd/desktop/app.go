@@ -92,6 +92,7 @@ type DesktopApp struct {
 	gracefulReloadWait         time.Duration
 	crashExportBootstrapWait   time.Duration
 	crashExportPostSettleDelay time.Duration
+	syncMigratedIntegrationsFn func(dataDir string) error
 }
 
 // Wails reflects every field type reachable from a bound object. Keeping the

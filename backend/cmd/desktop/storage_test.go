@@ -292,3 +292,33 @@ func TestMultiHopMigrationPersistsAcrossDefaultDataDirRestarts(t *testing.T) {
 		t.Fatal("expected isolated --data-dir launch to refuse MigrateStorage")
 	}
 }
+
+func TestMigrateStorageInvokesIntegrationSyncWithoutBlockingSuccess(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "profile")
+	target := filepath.Join(t.TempDir(), "selected")
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target = filepath.Join(parent, "selected")
+	app := newDesktopApp(root)
+	app.storageRoot = root
+	var syncedDir string
+	app.syncMigratedIntegrationsFn = func(dataDir string) error {
+		syncedDir = dataDir
+		return nil
+	}
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+	if _, err := migrateStorageWhenIdle(t, app, target); err != nil {
+		t.Fatalf("MigrateStorage failed: %v", err)
+	}
+	if syncedDir != target {
+		t.Fatalf("expected integration sync for %q, got %q", target, syncedDir)
+	}
+}

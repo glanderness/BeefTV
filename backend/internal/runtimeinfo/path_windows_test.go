@@ -72,6 +72,9 @@ func TestWindowsCanonicalWorkspaceIdentity(t *testing.T) {
 			t.Fatalf("Windows normalization differs for %q: %q, %v", equivalent, got, err)
 		}
 	}
+	if canonicalizeWindowsPath(filepath.Join(dataDir, "nonexistent", "nested")) != filepath.Clean(filepath.Join(canonicalizeWindowsPath(dataDir), "nonexistent", "nested")) {
+		t.Fatal("canonicalizeWindowsPath lost trailing non-existent segments")
+	}
 	if path == testPath(t, otherDir) {
 		t.Fatal("distinct workspaces share a descriptor")
 	}

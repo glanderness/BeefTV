@@ -61,6 +61,44 @@ func Resolve(root string) (string, error) {
 	return dataDir, nil
 }
 
+// ResolveMigrated returns the active migrated workspace directory only when
+// candidateDir explicitly matches either root or the recorded previousDir in
+// root/storage-location.json. Unrelated explicit directories never redirect.
+func ResolveMigrated(root, candidateDir string) (string, bool) {
+	root = filepath.Clean(strings.TrimSpace(root))
+	candidateDir = filepath.Clean(strings.TrimSpace(candidateDir))
+	if root == "" || root == "." || !filepath.IsAbs(root) {
+		return "", false
+	}
+	if candidateDir == "" || candidateDir == "." || !filepath.IsAbs(candidateDir) {
+		return "", false
+	}
+	body, err := readLocationFile(filepath.Join(root, locationFile))
+	if err != nil {
+		return "", false
+	}
+	var location Location
+	if err := json.Unmarshal(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")), &location); err != nil {
+		return "", false
+	}
+	dataDir := filepath.Clean(strings.TrimSpace(location.DataDir))
+	if dataDir == "" || dataDir == "." || !filepath.IsAbs(dataDir) || filepath.Dir(dataDir) == dataDir {
+		return "", false
+	}
+	if SameLocation(candidateDir, dataDir) {
+		return "", false
+	}
+	matchesRoot := SameLocation(candidateDir, root)
+	matchesPrevious := strings.TrimSpace(location.PreviousDir) != "" && SameLocation(candidateDir, location.PreviousDir)
+	if !matchesRoot && !matchesPrevious {
+		return "", false
+	}
+	if info, err := os.Stat(dataDir); err != nil || !info.IsDir() {
+		return "", false
+	}
+	return dataDir, true
+}
+
 func SameLocation(left, right string) bool {
 	left = filepath.Clean(strings.TrimSpace(left))
 	right = filepath.Clean(strings.TrimSpace(right))

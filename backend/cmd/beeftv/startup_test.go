@@ -47,18 +47,18 @@ func TestMCPProcessHelper(t *testing.T) {
 }
 
 func TestMCPFailureKeepsStdoutPure(t *testing.T) {
-	t.Setenv("BEEFTV_BASE_URL", "")
-	t.Setenv("BEEFTV_DATA_DIR", t.TempDir())
-	for _, args := range [][]string{{"mcp", "serve"}, {"mcp", "serve", "--json"}} {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		cmd := exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestMCPProcessHelper$", "--"}, args...)...)
-		cmd.Env = append(os.Environ(), "BEEFTV_TEST_PROCESS=1")
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		err := cmd.Run()
-		cancel()
-		if err == nil || stdout.Len() != 0 || stderr.Len() == 0 {
-			t.Fatalf("args=%v err=%v stdout=%q stderr=%q", args, err, stdout.String(), stderr.String())
+	for _, baseURL := range []string{"http://example.com", "http://127.0.0.1:1"} {
+		for _, args := range [][]string{{"mcp", "serve"}, {"mcp", "serve", "--json"}} {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			cmd := exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestMCPProcessHelper$", "--"}, args...)...)
+			cmd.Env = append(os.Environ(), "BEEFTV_TEST_PROCESS=1", "BEEFTV_BASE_URL="+baseURL)
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+			cancel()
+			if err == nil || stdout.Len() != 0 || stderr.Len() == 0 {
+				t.Fatalf("baseURL=%s args=%v err=%v stdout=%q stderr=%q", baseURL, args, err, stdout.String(), stderr.String())
+			}
 		}
 	}
 }

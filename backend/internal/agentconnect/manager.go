@@ -265,6 +265,97 @@ func (m *Manager) Connect(kind agentops.ClientKind, spec LaunchSpec) error {
 	return nil
 }
 
+// SyncMigratedIntegrations refreshes auxiliary tokenFile records (and safely
+// updates already-configured external Agent CLI registrations) after a workspace
+// data directory migration so previously connected MCP integrations keep working.
+// If updating the external CLI fails after removal, it best-effort restores the
+// previousDir launch spec so the existing entry keeps working via migration redirection.
+func (m *Manager) SyncMigratedIntegrations(cliPath, previousDir string, activeClients []agentops.ClientRegistration) error {
+	if !m.Available() {
+		return ErrUnsupported
+	}
+	var errs []error
+	for _, kind := range SupportedKinds() {
+		var matches []agentops.ClientRegistration
+		for _, item := range activeClients {
+			if item.Kind == kind && IsIntegrationOrigin(kind, item.Origin) && !item.Revoked() {
+				matches = append(matches, item)
+			}
+		}
+		if len(matches) != 1 {
+			continue
+		}
+		reg := matches[0]
+		tokenPath := m.TokenPath(kind)
+		if !m.TokenFilePresent(tokenPath) {
+			continue
+		}
+		record, present, recordErr := m.Record(kind)
+		if recordErr != nil {
+			errs = append(errs, fmt.Errorf("%s 读取旧连接记录失败，保留外部配置不变：%w", displayName(kind), recordErr))
+			continue
+		}
+		connectedAt := record.ConnectedAt
+		if !present || connectedAt.IsZero() {
+			connectedAt = time.Now().UTC()
+		}
+		if err := m.SaveRecord(IntegrationRecord{
+			Kind:        string(kind),
+			ClientID:    reg.ID,
+			TokenFile:   tokenPath,
+			ConnectedAt: connectedAt,
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("%s 状态更新失败：%w", displayName(kind), err))
+			continue
+		}
+		if strings.TrimSpace(cliPath) == "" || !m.Detected(kind) {
+			continue
+		}
+		newSpec := Launch(cliPath, m.DataDir, tokenPath, reg.Mode, reg.ID)
+		var fallbackSpec *LaunchSpec
+		if prev := strings.TrimSpace(previousDir); prev != "" {
+			prevToken := filepath.Join(prev, "agent-clients", string(kind)+".token")
+			spec := Launch(cliPath, prev, prevToken, reg.Mode, reg.ID)
+			fallbackSpec = &spec
+		}
+		if err := m.refreshMigratedConfig(kind, newSpec, fallbackSpec); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (m *Manager) refreshMigratedConfig(kind agentops.ClientKind, newSpec LaunchSpec, fallbackSpec *LaunchSpec) error {
+	if err := m.Validate(kind, newSpec); err != nil {
+		return err
+	}
+	cli := m.executable(kind)
+	if cli == "" {
+		return ErrAgentNotFound
+	}
+	// Only rewrite an already-responsive, already-configured entry so a slow or
+	// missing CLI never causes us to delete a working registration.
+	if err := m.verifyConnect(kind, cli); err != nil {
+		return fmt.Errorf("%s 现有配置未确认响应，已保留原配置（可通过重连手动刷新）：%w", displayName(kind), err)
+	}
+	_ = m.run(cli, removeArgs(kind))
+	if err := m.run(cli, addArgs(kind, newSpec)); err != nil {
+		if fallbackSpec != nil {
+			_ = m.run(cli, removeArgs(kind))
+			_ = m.run(cli, addArgs(kind, *fallbackSpec))
+		}
+		return fmt.Errorf("更新 %s 配置失败，已尽力保留原配置：%w", displayName(kind), err)
+	}
+	if err := m.verifyConnect(kind, cli); err != nil {
+		_ = m.run(cli, removeArgs(kind))
+		if fallbackSpec != nil {
+			_ = m.run(cli, addArgs(kind, *fallbackSpec))
+		}
+		return fmt.Errorf("%s 新配置未生效，已尽力恢复原配置：%w", displayName(kind), err)
+	}
+	return nil
+}
+
 // RemoveConfig attempts to remove the beeftv entry. Callers use its error as a
 // user-visible warning after access has already been cut.
 func (m *Manager) RemoveConfig(kind agentops.ClientKind) error {

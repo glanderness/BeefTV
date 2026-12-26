@@ -232,3 +232,30 @@ func indexString(s, sub string) int {
 	}
 	return -1
 }
+
+func TestResolveMigratedFollowsOnlyRootOrPreviousDir(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "profile")
+	prev := filepath.Join(t.TempDir(), "prev")
+	current := filepath.Join(t.TempDir(), "current")
+	unrelated := filepath.Join(t.TempDir(), "unrelated")
+	for _, dir := range []string{root, prev, current, unrelated} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Save(root, current, prev); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := ResolveMigrated(root, root); !ok || !SameLocation(got, current) {
+		t.Fatalf("expected root to redirect to current, got (%q, %v)", got, ok)
+	}
+	if got, ok := ResolveMigrated(root, prev); !ok || !SameLocation(got, current) {
+		t.Fatalf("expected previousDir to redirect to current, got (%q, %v)", got, ok)
+	}
+	if got, ok := ResolveMigrated(root, current); ok || got != "" {
+		t.Fatalf("current dir should not self-redirect, got (%q, %v)", got, ok)
+	}
+	if got, ok := ResolveMigrated(root, unrelated); ok || got != "" {
+		t.Fatalf("unrelated dir must never redirect, got (%q, %v)", got, ok)
+	}
+}

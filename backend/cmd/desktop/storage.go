@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"infinite-canvas/backend/internal/agentconnect"
+	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/bootstrap"
 	"infinite-canvas/backend/internal/desktopstorage"
 	"infinite-canvas/backend/internal/runtimeinfo"
@@ -235,9 +238,32 @@ func (a *DesktopApp) MigrateStorage(target string) (desktopstorage.Usage, error)
 		return restore(fmt.Errorf("存储目录设置未保存，继续使用原目录: %w", err))
 	}
 	a.installStorageRuntime(target, next)
+	if syncErr := a.syncIntegrationsAfterMigration(source, target); syncErr != nil {
+		log.Printf("存储迁移后同步外部 Agent 连接未全部完成（可在设置 → 外部工具中重新连接）：%v", syncErr)
+	}
 	progress.Phase, progress.Detail = "done", "迁移完成，正在重新载入"
 	a.setMigrationProgress(progress)
 	return usage, nil
+}
+
+func (a *DesktopApp) syncIntegrationsAfterMigration(previousDir, dataDir string) error {
+	a.mu.RLock()
+	fn := a.syncMigratedIntegrationsFn
+	a.mu.RUnlock()
+	if fn != nil {
+		return fn(dataDir)
+	}
+	active, err := agentops.NewClientRegistry(dataDir).ListLive()
+	if err != nil {
+		return err
+	}
+	cliPath, available := agentconnect.BundledCLIPath()
+	if !available {
+		cliPath = ""
+	}
+	manager := agentconnect.NewDefault(dataDir)
+	manager.CommandTimeout = 10 * time.Second
+	return manager.SyncMigratedIntegrations(cliPath, previousDir, active)
 }
 
 func (a *DesktopApp) setMigrationProgress(progress desktopstorage.Progress) {
