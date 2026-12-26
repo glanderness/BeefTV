@@ -26,6 +26,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
      3. `media_review`（单镜检查 / 跨镜定妆对照 / 新旧视频对比）：
         - **视频 + 角色定妆图对照**：`{"canvasId": "<c>", "nodeId": "<shot>", "expectedVersion": "<shot.ver>", "startMs": 0, "endMs": 8000, "mode": "video", "label": "镜头2", "compareWith": [{"nodeId": "<hero>", "resourceId": "<可选副图ID>", "expectedVersion": "<hero.ver>", "mode": "image", "label": "主角定妆图"}], "question": "对照定妆图检查镜头2主角长相、服装与道具是否漂移，并检查动作和音轨穿帮"}`
         - **新版视频 + 旧版视频同屏对比**：`{"canvasId": "<c>", "nodeId": "<v2>", "expectedVersion": "<v2.ver>", "startMs": 0, "endMs": 8000, "mode": "video", "label": "新版v2", "compareWith": [{"nodeId": "<v1>", "expectedVersion": "<v1.ver>", "mode": "video", "startMs": 0, "endMs": 8000, "label": "旧版v1"}], "question": "分别列出两版优缺点与具体秒数，并判断新版是否明显更稳定"}`（若旧版在素材库，把 `compareWith[0].nodeId` 换为 `assetId`）
+        - **长片复刻对照原片（如 40s 成片按 ≤15s 分段核对 `0–15s` / `15–30s` / `30–40s`）**：每段分别把 `nodeId` 设为复刻成片、`compareWith[0].nodeId` 设为原片，两边传相同的 `startMs`/`endMs`（每段 ≤15000ms），`question` 要求逐镜核对机位、切镜拍点、动作走位及尾段世界观是否漏回原片；若返回未读到音轨，同区间补调 `mode="audio"`。
    - **按相对秒数逐秒核实再判误报**：审片观察里的时间点均从各自切片的 `startMs` 起算（原素材位置 = 对应 `source.startMs` + 审片秒数 × 1000）。当独立审片模型报出具体秒数的缺陷时，如需质疑或判定为误报，必须先用 `media_inspect(mode="frames")` 查看**换算后的那一秒**确认后再下结论，严禁未看对应秒数就凭印象驳回。
    - **自身具备多模态能力时**（例如 Antigravity 支持 `read_file` 打开 `localFilePath` 的 `.mp4`/`.wav`，或客户端支持直接消费 MCP `ImageContent` / `AudioContent`）：仍建议先调 `media_overview`（取 `version`）+ 免费 `media_check`（拿客观数值），再用 `media_inspect` 读取并自行审片，无需额外触发工作区 `media_review`；若本机 `read_file` 因编码或体积失败，再回退调用 `media_review`。
    - **未配置审片模型时**：如果 `media_overview` 返回 `mediaReviewAvailable: false` 或 `media_review` 返回 `media_review_unavailable`，先调 `model_catalog`（传 `{"capability": "text"}`）直接筛选 `reviewModalities` 包含目标模态（`"video"` / `"audio"` / `"image"`）的多模态模型（看 `channels[].id` 与 `models[].modelKey` 拼成 `<channelId>::<modelId>`；列表紧凑模式与单模型 `model_catalog({"model": "<channelId>::<modelId>"})` 均会返回 `reviewModalities`，纯文本模型无此字段；若目录均无 `reviewModalities` 标明音视频能力，请引导用户在设置页确认选择；纯图片视觉模型无法完成 `mode="video"`/`"audio"` 审片，并向用户提示调用会产生模型费用），再调 `beeftv_call(tool="workspace.settings.get")` 查看当前默认模型。经用户确认后用 `beeftv_call(tool="workspace.settings.update", args={"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}, operationId="<稳定幂等键>")` 局部更新（**`operationId` 放在 `beeftv_call` 顶层；`defaultModels` 按字段局部合并，不会清空其他默认模型；保存后立即生效，无需重启**），或用 `beeftv_call(tool="canvas.ui.control", args={"canvasId":"<canvasId>","action":"open_settings","settingsSection":"models"})` 打开「设置 → 模型与渠道」引导用户选择「默认审片模型」。
@@ -36,6 +37,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 每轮审片先记录**实际看到的画面和听到的声音事实**（附时间点），再对照需求与分镜下结论，避免脑补：
 
 - **主体与跨镜一致**：主角长相、毛色/发色、服装细节、核心道具数量与左右手关系是否与参考图或相邻镜头一致。
+- **爆款复刻 / 对标重拍分镜硬门槛**：验收以原片为模板的复刻成片时，必须对照原片视频逐段核对机位、切镜拍点与动作走位，严禁仅看少量静态抽帧或仅凭单帧美观度就给“自由发挥、未跟原片分镜”的版本判优；具备直接看视频能力的助手须亲自看完动态成片与音轨再定排名。
 - **物理与构图完整**：有无多手多脚、道具凭空复制、主体被裁切、背景文字乱码或明显闪烁畸变。
 - **接镜连贯性（高潮优先/多镜短片）**：相邻镜头的切点处，光线方向、色温、景别和动势是否顺接。
 - **声音与字幕**：原声/旁白/音乐电平是否平衡、有无突兀截断或爆音；烧录字幕有无错字、遮挡主体或异常换行。
@@ -66,7 +68,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 | **画面画出生硬卡通特效（如 Mini 锯齿闪电）** | 把现象名词（“一道雷光/闪电”）改写为受光面变化（“窗面与镜片掠过一瞬淡冷反光”） |
 | **吞掉开头 2–3 字（如 Wan 3.0 I2V）** | 开口前留 0.5–0.8s 动作落位缓冲，缩短台词至 ≤4 字/秒，或改用 12s `reference_to_video` |
 | **静默镜开口 / 画外音带动画内嘴** | 正向显式写明“全程无台词，人物双唇轻闭不张合 / 非说话者闭唇”，避免在超长镜头里硬赌静默 |
-| **偷加 BGM / 悬疑低音** | 在开头与声音段双向写明 `无背景音乐（无BGM），仅保留现场环境底噪与动作实声`；追求极致干声对白优先切主力 Seedance 2.0 Fast |
+| **偷加 BGM / 悬疑低音** | 在开头与声音段双向写明 `无背景音乐（无BGM），仅保留现场环境底噪与动作实声`；追求干声对白优先检查主力 `seedance-2.5*`（显式开声）或 `Seedance 2.0 Fast` |
 | **招牌/古匾文字乱码或字序颠倒** | 非必要招牌写明“焦外虚化成色块、无任何可读文字”；必须清晰的横匾写明“从左到右横排书写‘……’”，含 6 字以上精细汉字升级 Fast/Wan3 |
 | **脱卸贴身饰品克隆双份** | 去掉“摘下戒指/耳钉”动作，改写为佩戴状态下的轻叩或抚摸 |
 | **跨镜换脸 / 越轴左右跳位** | 核查是否误连上一镜生成图（立即改回设定集一手母图）；补齐左屏/右屏站位与主光方位约束 |
