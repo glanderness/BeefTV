@@ -214,7 +214,7 @@ export function Table<T extends object>({
                                         ) : null}
                                         {columns.map((col, colIndex) => {
                                             const side = resolveFixedSide(col.fixed);
-                                            const rawValue = col.dataIndex
+                                            const rawValue = col.dataIndex !== undefined
                                                 ? (record as Record<string, unknown>)[String(col.dataIndex)]
                                                 : undefined;
                                             const cellStyle: CSSProperties = {

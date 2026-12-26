@@ -61,6 +61,7 @@ export function Spin({
         <div
             data-slot="spin-nested"
             data-spinning={visible ? "true" : undefined}
+            aria-busy={visible || undefined}
             className={cn(className)}
             style={style}
         >

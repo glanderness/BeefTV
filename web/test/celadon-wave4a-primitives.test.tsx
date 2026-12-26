@@ -124,4 +124,17 @@ describe("Celadon Wave 4A primitives SSR & structure", () => {
         expect(html).toContain('type="checkbox"');
         expect(html).toContain('data-selected="true"');
     });
+
+    test("Tag.CheckableTag is keyboard focusable and Radio.Group forwards Form.Item a11y props", () => {
+        const tagHtml = renderToStaticMarkup(<Tag.CheckableTag checked={false}>筛选</Tag.CheckableTag>);
+        expect(tagHtml).toContain('role="checkbox"');
+        expect(tagHtml).toContain('tabindex="0"');
+
+        const radioHtml = renderToStaticMarkup(
+            <Radio.Group id="pub-target" aria-required="true" aria-invalid="true" options={["a", "b"]} />,
+        );
+        expect(radioHtml).toContain('id="pub-target"');
+        expect(radioHtml).toContain('aria-required="true"');
+        expect(radioHtml).toContain('aria-invalid="true"');
+    });
 });

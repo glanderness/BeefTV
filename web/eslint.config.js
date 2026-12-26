@@ -216,6 +216,8 @@ export default [
                         { name: "antd", importNames: ["QRCode"], message: qrCodeMessage },
                         { name: "antd/es/qr-code", message: qrCodeMessage },
                         { name: "antd/lib/qr-code", message: qrCodeMessage },
+                        { name: "antd/es/qrcode", message: qrCodeMessage },
+                        { name: "antd/lib/qrcode", message: qrCodeMessage },
                         { name: "antd", importNames: ["Image"], message: imageMessage },
                         { name: "antd/es/image", message: imageMessage },
                         { name: "antd/lib/image", message: imageMessage },

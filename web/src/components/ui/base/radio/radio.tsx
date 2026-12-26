@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import "./radio.css";
 
@@ -12,7 +12,7 @@ export interface RadioOption<T = string | number> {
     disabled?: boolean;
 }
 
-export interface RadioGroupProps<T = string | number> {
+export interface RadioGroupProps<T = string | number> extends Omit<HTMLAttributes<HTMLDivElement>, "defaultValue" | "onChange"> {
     value?: T;
     defaultValue?: T;
     onChange?: (event: RadioChangeEvent<T>) => void;
@@ -105,6 +105,7 @@ export function RadioGroup<T = string | number>(rawProps: RadioGroupProps<T>) {
         className,
         style,
         children,
+        ...rest
     } = rawProps;
 
     const generatedName = useId();
@@ -146,6 +147,7 @@ export function RadioGroup<T = string | number>(rawProps: RadioGroupProps<T>) {
             }}
         >
             <div
+                {...rest}
                 role="radiogroup"
                 data-slot="radio-group"
                 data-option-type={optionType}

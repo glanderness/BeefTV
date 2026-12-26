@@ -98,7 +98,18 @@
         box-shadow: inset 1px 0 0 var(--ui-edge, var(--border));
     }
 
-    [data-slot="table-selection-cell"] {
+    [data-slot="table-wrapper"][data-size="small"] [data-slot="table-head"] th,
+    [data-slot="table-wrapper"][data-size="small"] [data-slot="table-row"] td {
+        padding: 5px 8px;
+    }
+
+    [data-slot="table-wrapper"][data-size="large"] [data-slot="table-head"] th,
+    [data-slot="table-wrapper"][data-size="large"] [data-slot="table-row"] td {
+        padding: 12px 14px;
+    }
+
+    [data-slot="table-head"] th[data-slot="table-selection-cell"],
+    [data-slot="table-row"] td[data-slot="table-selection-cell"] {
         text-align: center;
         vertical-align: middle;
     }

@@ -75,9 +75,11 @@ export function Slider(rawProps: SliderProps) {
         };
         window.addEventListener("pointerup", finishDrag);
         window.addEventListener("pointercancel", finishDrag);
+        window.addEventListener("blur", finishDrag);
         return () => {
             window.removeEventListener("pointerup", finishDrag);
             window.removeEventListener("pointercancel", finishDrag);
+            window.removeEventListener("blur", finishDrag);
         };
     }, [dragging]);
 
@@ -117,8 +119,8 @@ export function Slider(rawProps: SliderProps) {
                 aria-label={resolvedAriaLabel}
                 aria-valuenow={currentValue}
                 aria-valuetext={resolvedAriaValueText}
-                onPointerDown={() => {
-                    if (disabled) return;
+                onPointerDown={(event) => {
+                    if (disabled || (event.pointerType === "mouse" && event.button !== 0)) return;
                     pointerDownRef.current = true;
                     dragDirtyRef.current = false;
                     setDragging(true);

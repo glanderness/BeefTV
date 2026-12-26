@@ -27,11 +27,12 @@ export interface CheckableTagProps extends Omit<HTMLAttributes<HTMLSpanElement>,
 
 const PRESET_COLORS = new Set(["blue", "geekblue", "success", "green", "warning", "orange", "gold", "error", "red"]);
 
-function CheckableTag({ checked, onChange, className, style, children, onClick, ...rest }: CheckableTagProps) {
+function CheckableTag({ checked, onChange, className, style, children, onClick, onKeyDown, ...rest }: CheckableTagProps) {
     return (
         <span
             {...rest}
             role="checkbox"
+            tabIndex={0}
             aria-checked={checked}
             data-slot="tag"
             data-checkable="true"
@@ -41,6 +42,14 @@ function CheckableTag({ checked, onChange, className, style, children, onClick, 
             onClick={(event) => {
                 onClick?.(event);
                 if (!event.defaultPrevented) {
+                    onChange?.(!checked);
+                }
+            }}
+            onKeyDown={(event) => {
+                onKeyDown?.(event);
+                if (event.defaultPrevented) return;
+                if (event.key === " " || event.key === "Enter") {
+                    event.preventDefault();
                     onChange?.(!checked);
                 }
             }}

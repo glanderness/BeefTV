@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export interface QRCodeProps {
     value: string;
     size?: number;
-    type?: "svg" | "canvas";
+    type?: "svg";
     bordered?: boolean;
     bgColor?: string;
     color?: string;

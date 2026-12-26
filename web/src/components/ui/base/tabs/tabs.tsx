@@ -67,10 +67,8 @@ export function Tabs(rawProps: TabsProps) {
             setInkStyle((prev) => (prev.ready ? { left: 0, width: 0, ready: false } : prev));
             return;
         }
-        const listRect = list.getBoundingClientRect();
-        const buttonRect = activeButton.getBoundingClientRect();
-        const nextLeft = buttonRect.left - listRect.left;
-        const nextWidth = buttonRect.width;
+        const nextLeft = activeButton.offsetLeft;
+        const nextWidth = activeButton.offsetWidth;
         setInkStyle((prev) => {
             if (prev.ready && Math.abs(prev.left - nextLeft) < 0.25 && Math.abs(prev.width - nextWidth) < 0.25) {
                 return prev;
@@ -149,7 +147,7 @@ export function Tabs(rawProps: TabsProps) {
                                     role="tab"
                                     id={`${baseId}-tab-${item.key}`}
                                     aria-selected={isActive}
-                                    aria-controls={`${baseId}-panel-${item.key}`}
+                                    aria-controls={isActive || item.forceRender ? `${baseId}-panel-${item.key}` : undefined}
                                     tabIndex={isActive ? 0 : -1}
                                     disabled={item.disabled}
                                     data-slot="tab"
