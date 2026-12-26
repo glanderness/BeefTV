@@ -30,8 +30,7 @@
     animation: workspace-popup-fade var(--workspace-popup-duration) ease-out both;
 }
 
-.canvas-node-toolbar-menu .ant-dropdown-menu-item,
-.canvas-node-toolbar-menu .ant-dropdown-menu-submenu-title {
+.canvas-node-toolbar-menu [data-slot="dropdown-item"] {
     align-items: center;
 }
 

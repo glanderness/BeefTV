@@ -1,4 +1,5 @@
-import { Dropdown, Form, Skeleton } from "antd";
+import { Dropdown } from "@/components/ui/base/dropdown";
+import { Form, Skeleton } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { DirectorySearch, SkillLibraryNav, SkillViews } from "../extensions/discovery";
 import { useSearchParams } from "react-router";

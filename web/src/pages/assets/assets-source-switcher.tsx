@@ -1,6 +1,7 @@
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { useContext } from "react";
 import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
-import { Dropdown, type MenuProps } from "antd";
+
 import { ChevronDown, FolderOpen, FolderPlus, HardDrive, History, LibraryBig, PencilLine, RefreshCw, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";

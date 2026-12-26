@@ -1,4 +1,5 @@
-import { Grid, Popover } from "antd";
+import { Popover } from "@/components/ui/base/popover";
+import { Grid } from "antd";
 import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Monitor, Settings, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 

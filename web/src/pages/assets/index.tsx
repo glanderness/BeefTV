@@ -1,5 +1,6 @@
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { CornerDownRight, FolderPlus, MoreHorizontal, Plus, SlidersHorizontal, X } from "lucide-react";
-import { Dropdown, type MenuProps } from "antd";
+
 import { Fragment, useEffect } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";

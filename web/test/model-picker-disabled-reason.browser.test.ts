@@ -101,7 +101,7 @@ test("dark canvas under light app keeps high-contrast model labels and disabled 
         await page.locator(".canvas-composer-model-picker").click();
         const enabledOption = page.locator('button[role="option"]', { hasText: "Seedream 5.0 Pro" });
         await enabledOption.waitFor({ state: "visible" });
-        expect(await page.locator(".canvas-model-picker-popover .ant-popover-container").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(Bun.color(workspacePalette.dark.control, "rgb"));
+        expect(await page.locator(".canvas-model-picker-popover [data-slot='popover-container']").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(Bun.color(workspacePalette.dark.control, "rgb"));
         const enabledColor = await enabledOption.evaluate((el) => window.getComputedStyle(el).color);
         expect(enabledColor).toBe(Bun.color(workspacePalette.dark.ink, "rgb"));
 

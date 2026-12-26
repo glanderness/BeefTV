@@ -205,7 +205,7 @@ test("launchpad lists chat models in server catalog order without upscale option
             "wand-vega-vl-1.0-pro", "deepseek-v4-pro", "glm-5.3-flash", "qwen3.8-omni-flash", longName,
             "deepseek-v4.1-flash", "wand-vega-vl-1.0-flash", "minimax-m4", "gpt-6-astra",
         ]);
-        const popup = page.locator(".ant-popover").filter({ has: dropdown });
+        const popup = page.locator("[data-slot='popover'][data-open='true']").filter({ has: dropdown });
         for (const width of [390, 280]) {
             await page.setViewportSize({ width, height: 700 });
             await page.waitForFunction(element => {

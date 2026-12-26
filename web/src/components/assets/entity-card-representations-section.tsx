@@ -1,4 +1,4 @@
-import { Popover } from "antd";
+import { Popover } from "@/components/ui/base/popover";
 import { ChevronLeft, ChevronRight, Image as ImageIcon, MapPin, Package, PanelsTopLeft, Star, Upload, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 

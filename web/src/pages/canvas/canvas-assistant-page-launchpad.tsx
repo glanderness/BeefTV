@@ -1,4 +1,5 @@
-import { Dropdown, Popover } from "antd";
+import { Dropdown } from "@/components/ui/base/dropdown";
+import { Popover } from "@/components/ui/base/popover";
 import { BookOpen, ChevronDown, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 

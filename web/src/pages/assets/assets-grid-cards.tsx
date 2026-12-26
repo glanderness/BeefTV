@@ -1,5 +1,6 @@
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { useRef, useState, type ReactNode } from "react";
-import { Dropdown, type MenuProps } from "antd";
+
 import { Box, CheckCheck, ChevronDown, Copy, Download, FileText, FileX2, FolderOpen, Lock, MapPin, MoreHorizontal, Package, PencilLine, ShieldCheck, Sparkles, UserRound, Volume2 } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";

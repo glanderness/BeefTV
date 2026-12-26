@@ -1,4 +1,5 @@
-import { Popover, Select } from "antd";
+import { Popover } from "@/components/ui/base/popover";
+import { Select } from "antd";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ModelProviderMenu } from "@/components/model-provider-menu";

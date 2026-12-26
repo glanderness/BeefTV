@@ -16,6 +16,9 @@ const inputMessage = "输入框用 @/components/ui/base/input 的 Input / Passwo
 const inputNumberMessage = "数字输入框用 @/components/ui/base/input 的 InputNumber，不要再引入 antd InputNumber。";
 const modalMessage = "弹窗用 @/components/ui/product/app-modal 的 AppModal / AppNameModal，不要再引入 antd Modal。";
 const drawerMessage = "抽屉用 @/components/ui/product/app-drawer 的 AppDrawer / DetailDrawer，不要再引入 antd Drawer。";
+const popoverMessage = "气泡浮层用 @/components/ui/base/popover 的 Popover，不要再引入 antd Popover。";
+const popconfirmMessage = "气泡确认框用 @/components/ui/base/popconfirm 的 Popconfirm，不要再引入 antd Popconfirm。";
+const dropdownMessage = "下拉菜单用 @/components/ui/base/dropdown 的 Dropdown，不要再引入 antd Dropdown。";
 const confirmMessage = "命令式确认必须走 @/components/ui/product/feedback 的 useFeedback().modal.confirm，静态 Modal.confirm 拿不到主题与反馈上下文。";
 
 const lookbehindMessage = "Safari 15.4–16.3（macOS 12.3–13.2 系统 WKWebView）解析正则后行断言（(?<= / (?<!）会直接报 SyntaxError；请改用捕获前缀或显式边界判断。";
@@ -157,6 +160,15 @@ export default [
                         { name: "antd", importNames: ["Drawer"], message: drawerMessage },
                         { name: "antd/es/drawer", message: drawerMessage },
                         { name: "antd/lib/drawer", message: drawerMessage },
+                        { name: "antd", importNames: ["Popover"], message: popoverMessage },
+                        { name: "antd/es/popover", message: popoverMessage },
+                        { name: "antd/lib/popover", message: popoverMessage },
+                        { name: "antd", importNames: ["Popconfirm"], message: popconfirmMessage },
+                        { name: "antd/es/popconfirm", message: popconfirmMessage },
+                        { name: "antd/lib/popconfirm", message: popconfirmMessage },
+                        { name: "antd", importNames: ["Dropdown"], message: dropdownMessage },
+                        { name: "antd/es/dropdown", message: dropdownMessage },
+                        { name: "antd/lib/dropdown", message: dropdownMessage },
                     ],
                 },
             ],

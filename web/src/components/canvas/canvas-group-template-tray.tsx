@@ -1,4 +1,4 @@
-import { Popconfirm } from "antd";
+import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { Download, Layers3, Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 

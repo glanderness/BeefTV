@@ -263,7 +263,7 @@
     flex: none;
 }
 /* Leave the popup in its anchor's coordinate space as it fades in. */
-:is(.ant-dropdown, .ant-popover):is(.canvas-assistant-launchpad-menu-fade-appear, .canvas-assistant-launchpad-menu-fade-enter) {
+:is([data-slot="dropdown"], [data-slot="popover"]):is(.canvas-assistant-launchpad-menu-fade-appear, .canvas-assistant-launchpad-menu-fade-enter) {
     opacity: 0;
 }
 .canvas-assistant-launchpad-menu-anchor .canvas-assistant-model-effort-menu {

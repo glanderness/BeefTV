@@ -328,7 +328,7 @@
     box-sizing: border-box;
 }
 
-.app-workspace-update-popover .ant-popover-container {
+.app-workspace-update-popover [data-slot="popover-container"] {
     width: 208px;
     max-width: calc(100vw - 24px);
     padding: 4px;

@@ -1,5 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Popover } from "antd";
+
 import { ChevronDown, ChevronLeft, ChevronRight, Scissors, SlidersHorizontal } from "lucide-react";
 import { SubtitleTimeInput } from "./subtitle-time-input";
 import { MIN_CLIP_DURATION_MS } from "@/lib/timeline/timeline-view";

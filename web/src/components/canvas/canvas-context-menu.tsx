@@ -207,7 +207,7 @@ export function CanvasNodeContextMenu({
     useEffect(() => {
         const close = (event: PointerEvent) => {
             const target = event.target;
-            if (target instanceof Element && target.closest(".ant-popover")) return;
+            if (target instanceof Element && target.closest("[data-slot='popover'], [data-slot='popconfirm'], .ant-popover")) return;
             onClose();
         };
         const closeOnEscape = (event: KeyboardEvent) => {

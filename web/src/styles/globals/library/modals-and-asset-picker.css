@@ -16,7 +16,7 @@
     border-color: color-mix(in srgb, var(--foreground) 42%, var(--border)) !important;
 }
 
-:where(.ant-popover-inner, .ant-picker-dropdown .ant-picker-panel-container) {
+:where(.ant-picker-dropdown .ant-picker-panel-container) {
     border: 1px solid var(--border) !important;
     border-radius: var(--r-md) !important;
     background: var(--popover) !important;
@@ -51,11 +51,11 @@
 }
 
 /* 鼠标点击不留下“选中框”；键盘导航仍通过 :focus-visible 保留可发现的焦点提示。 */
-:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), .ant-select:not(.ant-select-disabled), .ant-dropdown-trigger, .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-dropdown-menu-item, .ant-menu-item, .ant-select-item-option, .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), .ant-select:not(.ant-select-disabled), [data-dropdown-trigger], .ant-tabs-tab, .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, [data-slot="dropdown-item"], .ant-menu-item, .ant-select-item-option, .ant-radio-wrapper, .ant-upload, .ant-collapse-header, .ant-slider, .ant-rate-star, .ant-tag-checkable) {
     cursor: pointer;
 }
 
-:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, .ant-select-disabled, .ant-tabs-tab-disabled, .ant-pagination-disabled, .ant-dropdown-menu-item-disabled, .ant-menu-item-disabled, .ant-select-item-option-disabled, .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
+:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, .ant-select-disabled, .ant-tabs-tab-disabled, .ant-pagination-disabled, [data-slot="dropdown-item"][data-disabled="true"], .ant-menu-item-disabled, .ant-select-item-option-disabled, .ant-radio-wrapper-disabled, .ant-upload-disabled, .ant-collapse-header[aria-disabled="true"]) {
     cursor: not-allowed;
 }
 
@@ -113,7 +113,7 @@
 .asset-picker-title-trigger:hover strong { color: var(--foreground); }
 .asset-picker-title-trigger:focus-visible { outline: 2px solid var(--control-focus-ring); outline-offset: -2px; }
 .asset-picker-title-trigger svg { width: 14px; height: 14px; color: color-mix(in srgb, var(--foreground) 48%, transparent); }
-.asset-picker-source-dropdown .ant-dropdown-menu { min-width: 148px; }
+.asset-picker-source-dropdown [data-slot="dropdown-menu"] { min-width: 148px; }
 .asset-picker-source-menu-label { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
 .asset-picker-source-menu-label em { color: color-mix(in srgb, currentColor 58%, transparent); font-size: var(--fs-micro); font-style: normal; }
 .asset-picker-search { display: flex; height: 38px; min-width: 0; align-items: center; gap: 9px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--foreground) 6%, transparent); padding: 0 12px; transition: background-color var(--motion-state) ease, box-shadow var(--motion-state) ease; }

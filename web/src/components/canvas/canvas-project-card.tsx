@@ -1,7 +1,7 @@
+import { Dropdown } from "@/components/ui/base/dropdown";
 import { Check, Clapperboard, Download, FileText, Frame, HardDriveUpload, Image as ImageIcon, MoreHorizontal, Music2, Pencil, Plus, Settings2, Sparkles, Trash2, Video, Workflow, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Dropdown } from "antd";
 
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";

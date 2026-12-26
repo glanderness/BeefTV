@@ -1,4 +1,4 @@
-import { Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { ChevronLeft, ChevronRight, FolderUp, ImagePlus, Images, LayoutTemplate, Plus, Sparkles, Upload } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { anchorLaunchpadMenu, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";

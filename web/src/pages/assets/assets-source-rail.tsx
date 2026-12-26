@@ -1,6 +1,7 @@
+import { Dropdown } from "@/components/ui/base/dropdown";
 import { useContext, type ReactNode } from "react";
 import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
-import { Dropdown } from "antd";
+
 import { FolderOpen, HardDrive, History, LibraryBig, MoreHorizontal, PencilLine, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";

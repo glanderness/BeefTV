@@ -1,0 +1,54 @@
+@layer components {
+    [data-slot="popconfirm"] {
+        max-width: min(320px, calc(100vw - 16px));
+    }
+
+    [data-slot="popconfirm-inner"] {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 196px;
+    }
+
+    [data-slot="popconfirm-message"] {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    [data-slot="popconfirm-icon"] {
+        display: inline-flex;
+        flex-shrink: 0;
+        margin-top: 2px;
+        color: var(--status-warning);
+    }
+
+    [data-slot="popconfirm-text"] {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow-wrap: anywhere;
+    }
+
+    [data-slot="popconfirm-title"] {
+        color: var(--ui-ink, var(--foreground));
+        font-size: var(--fs-body, 14px);
+        font-weight: 500;
+        line-height: 20px;
+    }
+
+    [data-slot="popconfirm-description"] {
+        color: var(--ui-muted, var(--muted-foreground));
+        font-size: var(--fs-caption, 12px);
+        line-height: 18px;
+    }
+
+    [data-slot="popconfirm-buttons"] {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+}

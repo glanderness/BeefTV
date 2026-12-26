@@ -1,0 +1,138 @@
+@layer components {
+    :is([data-slot="dropdown"], [data-slot="dropdown-submenu"]) {
+        position: fixed;
+        box-sizing: border-box;
+        outline: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        animation: workspace-popup-fade var(--workspace-popup-duration, 140ms) ease-out backwards;
+    }
+
+    [data-slot="dropdown"][data-open="false"] {
+        display: none;
+        pointer-events: none;
+    }
+
+    [data-slot="dropdown-menu"] {
+        box-sizing: border-box;
+        min-width: 112px;
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+        background: var(--ui-control, var(--popover));
+        color: var(--ui-ink, var(--popover-foreground));
+        border: 1px solid var(--ui-line, var(--border));
+        border-radius: var(--r-xl, 12px);
+        box-shadow: var(--elevation-overlay);
+        font-family: var(--font-sans);
+        font-size: var(--fs-body, 14px);
+        line-height: 20px;
+        outline: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    [data-slot="dropdown-item"] {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 32px;
+        padding: 6px 10px;
+        border: 0;
+        border-radius: var(--r-md, 8px);
+        background: transparent;
+        color: var(--ui-ink, var(--foreground));
+        font-size: 13px;
+        line-height: 19px;
+        text-align: left;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+        transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    [data-slot="dropdown-item"]:hover:not([data-disabled="true"]),
+    [data-slot="dropdown-item"]:focus-visible:not([data-disabled="true"]),
+    [data-slot="dropdown-item"][data-active="true"]:not([data-disabled="true"]) {
+        background: var(--ui-hover, var(--surface-hover));
+    }
+
+    [data-slot="dropdown-item"][data-selected="true"]:not([data-disabled="true"]) {
+        background: var(--ui-selected, var(--surface-hover));
+        font-weight: 500;
+    }
+
+    [data-slot="dropdown-item"][data-danger="true"]:not([data-disabled="true"]) {
+        color: var(--destructive);
+    }
+
+    [data-slot="dropdown-item"][data-danger="true"]:hover:not([data-disabled="true"]),
+    [data-slot="dropdown-item"][data-danger="true"]:focus-visible:not([data-disabled="true"]) {
+        background: color-mix(in srgb, var(--destructive) 12%, transparent);
+    }
+
+    [data-slot="dropdown-item"][data-disabled="true"] {
+        color: var(--ui-muted, var(--muted-foreground));
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    [data-slot="dropdown-item-icon"] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    [data-slot="dropdown-item-label"] {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    [data-slot="dropdown-item-extra"] {
+        flex-shrink: 0;
+        color: var(--ui-muted, var(--muted-foreground));
+        font-size: var(--fs-caption, 12px);
+    }
+
+    [data-slot="dropdown-item-chevron"] {
+        display: inline-flex;
+        flex-shrink: 0;
+        color: var(--ui-muted, var(--muted-foreground));
+    }
+
+    [data-slot="dropdown-divider"] {
+        height: 1px;
+        margin: 4px 6px;
+        background: var(--ui-line, var(--border));
+        border: 0;
+    }
+
+    [data-slot="dropdown-divider"][data-dashed="true"] {
+        height: 0;
+        background: transparent;
+        border-top: 1px dashed var(--ui-line, var(--border));
+    }
+
+    [data-slot="dropdown-group-label"] {
+        padding: 6px 10px 4px;
+        color: var(--ui-muted, var(--muted-foreground));
+        font-size: var(--fs-caption, 12px);
+        line-height: 16px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        :is([data-slot="dropdown"], [data-slot="dropdown-submenu"]) {
+            animation: none;
+        }
+    }
+
+    .no-motion :is([data-slot="dropdown"], [data-slot="dropdown-submenu"]) {
+        animation: none;
+    }
+}

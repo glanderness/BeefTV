@@ -198,7 +198,7 @@
         transform: scale(0.94);
     }
 
-    .canvas-library-actions-menu.ant-dropdown-menu {
+    .canvas-library-actions-menu[data-slot="dropdown-menu"] {
         min-width: 176px;
     }
 
@@ -212,7 +212,7 @@
     @media (prefers-reduced-motion: reduce) {
         html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"],
         .canvas-library-header-action[data-slot="button"] > svg,
-        .canvas-library-actions-menu-item.ant-dropdown-menu-item {
+        .canvas-library-actions-menu-item[data-slot="dropdown-item"] {
             transition: none !important;
         }
 
@@ -222,7 +222,7 @@
         .canvas-library-header-action[data-slot="button"]:not(:disabled):hover > svg,
         .canvas-library-header-action[data-slot="button"]:not(:disabled):active > svg,
         .canvas-library-header-action.is-icon.is-open[data-slot="button"] > svg,
-        .canvas-library-actions-menu-item.ant-dropdown-menu-item:active {
+        .canvas-library-actions-menu-item[data-slot="dropdown-item"]:active {
             transform: none;
         }
     }
@@ -312,8 +312,8 @@
     .project-library-page .project-library-subtitle,
     .project-library-page .project-library-progress,
     .project-library-page .project-library-stats { display: none; }
-    .project-library-menu .ant-dropdown-menu { min-width: 150px; }
-    .folder-library-menu .ant-dropdown-menu { min-width: 140px; }
+    .project-library-menu [data-slot="dropdown-menu"] { min-width: 150px; }
+    .folder-library-menu [data-slot="dropdown-menu"] { min-width: 140px; }
     .project-library-heading { display: flex; min-width: 0; align-items: center; gap: 7px; }
     .project-library-heading strong { min-width: 0; overflow: hidden; font-size: var(--fs-heading-lg); font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
     .project-library-heading em { flex: 0 0 auto; border-radius: var(--r-xs); background: color-mix(in srgb, var(--foreground) 7%, transparent); padding: 3px 5px; color: color-mix(in srgb, var(--foreground) 44%, transparent); font-size: var(--fs-micro); font-style: normal; }

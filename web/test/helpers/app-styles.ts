@@ -31,6 +31,9 @@ const CELADON_PRIMITIVE_CSS = [
     "/src/components/ui/product/feedback/feedback.css",
     "/src/components/ui/product/app-modal/app-modal.css",
     "/src/components/ui/product/app-drawer/app-drawer.css",
+    "/src/components/ui/base/popover/popover.css",
+    "/src/components/ui/base/popconfirm/popconfirm.css",
+    "/src/components/ui/base/dropdown/dropdown.css",
 ];
 
 // 浏览器集成测试共用：编译真实的 globals.css（经过 Tailwind / PostCSS；仅注入 <style> 或页面样式服务时不计入读源码断言测试，传给 expect/assert 或用于非 Playwright 单元测试时计入）。

@@ -1,4 +1,5 @@
-import { Form, Popconfirm, Select } from "antd";
+import { Popconfirm } from "@/components/ui/base/popconfirm";
+import { Form, Select } from "antd";
 import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -670,7 +671,6 @@ function ChannelStatus({ channel, persistence, connection }: { channel: ModelCha
     );
 }
 
-
 export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence: ModelConfigPersistenceState, connection?: BeefTVConnectionSummary | null) {
     if (isBuiltinBeefTVChannel(channel)) {
         if (connection?.state === "connected") return beefTVConnectionLabel(connection);
@@ -685,7 +685,6 @@ export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence
     return "可直接使用（未测连通）";
 }
 
-
 export function modelConfigChannelPresentation(channel: ModelChannel) {
     const builtin = isBuiltinBeefTVChannel(channel);
     return {
@@ -694,7 +693,6 @@ export function modelConfigChannelPresentation(channel: ModelChannel) {
         adapterLabel: builtin ? "应用内置适配" : "",
     };
 }
-
 
 function uniqueModels(models: string[]) {
     return Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));

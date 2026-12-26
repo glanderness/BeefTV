@@ -1,4 +1,4 @@
-import { Popover } from "antd";
+import { Popover } from "@/components/ui/base/popover";
 import { Captions, LoaderCircle, RefreshCw, X } from "lucide-react";
 
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";

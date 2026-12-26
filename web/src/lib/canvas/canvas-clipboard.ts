@@ -2,7 +2,7 @@ import { isTextEditableTarget } from "../backspace-navigation-guard";
 
 // 只有真正的浮层才接管剪贴板。画布内的普通控件（缩放、工具栏按钮等）被点击后
 // 焦点会留在按钮上，但 Ctrl/Cmd+V 仍应把内容贴到画布。
-const CLIPBOARD_OVERLAY_SELECTOR = "[data-director-workbench], [data-slot='modal-wrap'], [data-slot='drawer-root'], .ant-popover, .ant-dropdown, .ant-select-dropdown, [role='dialog'], [role='menu']";
+const CLIPBOARD_OVERLAY_SELECTOR = "[data-director-workbench], [data-slot='modal-wrap'], [data-slot='drawer-root'], [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-popover, .ant-select-dropdown, [role='dialog'], [role='menu']";
 
 export const CANVAS_NODES_CLIPBOARD_PREFIX = "open-ai-canvas-nodes:";
 export const CANVAS_NODES_JSON_CLIPBOARD_PREFIX = "open-ai-canvas-nodes-json:";

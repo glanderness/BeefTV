@@ -328,7 +328,7 @@ test("asset menus stay anchored from the first visible frame through final align
                 (button as HTMLButtonElement).click();
                 do {
                     await new Promise(requestAnimationFrame);
-                    const popup = document.querySelector<HTMLElement>(".ant-dropdown:not(.ant-dropdown-hidden)");
+                    const popup = document.querySelector<HTMLElement>("[data-slot='dropdown'][data-open='true']");
                     if (!popup || !popup.offsetWidth || Number(getComputedStyle(popup).opacity) === 0) continue;
                     if (!firstVisibleAt) firstVisibleAt = performance.now();
                     const rect = popup.getBoundingClientRect();
@@ -352,7 +352,7 @@ test("asset menus stay anchored from the first visible frame through final align
                 expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.5);
             }
             await trigger.click();
-            await page.locator(".ant-dropdown:visible").waitFor({ state: "hidden", timeout: 2000 });
+            await page.locator("[data-slot='dropdown'][data-open='true']:visible").waitFor({ state: "hidden", timeout: 2000 });
         }
     } finally {
         await page.close();

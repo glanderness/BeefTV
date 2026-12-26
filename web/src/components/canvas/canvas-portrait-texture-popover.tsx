@@ -1,4 +1,4 @@
-import { Popover } from "antd";
+import { Popover } from "@/components/ui/base/popover";
 import { SlidersHorizontal } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";

@@ -1,5 +1,6 @@
+import { Popover } from "@/components/ui/base/popover";
 import { useMemo, useState } from "react";
-import { Popover } from "antd";
+
 import { LayoutTemplate, Pencil, Plus, Search, Trash2, WandSparkles } from "lucide-react";
 
 import { canvasMenuClass, canvasThemes } from "@/lib/canvas-theme";

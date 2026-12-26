@@ -55,6 +55,10 @@ export const HIGHER_PORTAL_OVERLAY_SELECTOR = [
     ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
     ".ant-dropdown:not(.ant-dropdown-hidden)",
     ".ant-popover:not(.ant-popover-hidden)",
+    '[data-slot="popover"][data-open="true"]',
+    '[data-slot="popconfirm"][data-open="true"]',
+    '[data-slot="dropdown"][data-open="true"]',
+    '[data-slot="dropdown-submenu"]',
     ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
     ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
     '[data-slot="confirm-backdrop"]',
@@ -91,7 +95,7 @@ export function isInsideSiblingPortal(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
         target.closest(
-            ".ant-select-dropdown, .ant-dropdown, .ant-popover, .ant-picker-dropdown, .ant-cascader-dropdown, .workspace-palette-backdrop, .ant-image-preview-wrap, [data-slot='tooltip'], [data-slot='confirm-dialog']",
+            ".ant-select-dropdown, .ant-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-picker-dropdown, .ant-cascader-dropdown, .workspace-palette-backdrop, .ant-image-preview-wrap, [data-slot='tooltip'], [data-slot='confirm-dialog']",
         ),
     );
 }

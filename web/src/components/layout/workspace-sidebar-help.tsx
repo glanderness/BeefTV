@@ -1,4 +1,4 @@
-import { Popover } from "antd";
+import { Popover } from "@/components/ui/base/popover";
 import { BookOpen, CircleHelp, Compass, Globe, QrCode, ScrollText, Stethoscope, Star, Tv } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 

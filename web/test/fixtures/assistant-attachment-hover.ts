@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import type { Locator, Page } from "playwright";
 
 export async function verifyAssistantAttachmentHover(page: Page, thumbnail: Locator, name: string) {
-    const poster = page.locator(".ant-popover:visible").getByAltText(name, { exact: true });
+    const poster = page.locator("[data-slot='popover'][data-open='true']:visible").getByAltText(name, { exact: true });
     const player = page.getByLabel(`预览 ${name}`, { exact: true }).and(page.locator("video"));
     expect(await thumbnail.locator("svg").count()).toBe(0);
     await thumbnail.hover();
@@ -14,7 +14,7 @@ export async function verifyAssistantAttachmentHover(page: Page, thumbnail: Loca
     await poster.waitFor();
     expect((await poster.boundingBox())!.y).toBeLessThan((await thumbnail.boundingBox())!.y);
     expect(await poster.evaluate(element => {
-        const { backgroundColor, borderTopWidth, boxShadow, padding } = getComputedStyle(element.closest(".ant-popover-container")!);
+        const { backgroundColor, borderTopWidth, boxShadow, padding } = getComputedStyle(element.closest("[data-slot='popover-container']")!);
         return { backgroundColor, borderTopWidth, boxShadow, padding };
     })).toEqual({ backgroundColor: "rgba(0, 0, 0, 0)", borderTopWidth: "0px", boxShadow: "none", padding: "0px" });
 

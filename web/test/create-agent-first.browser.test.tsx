@@ -491,9 +491,9 @@ test("creation menus stay aligned from their first visible frame", async () => {
         await page.goto(`${server.url}create?composerPreview=1`);
         await page.evaluate(() => document.body.classList.add("app-spatial-overlays"));
         const menus = [
-            { trigger: page.getByRole("button", { name: "执行模式", exact: true }), selector: ".ant-popover:has([aria-label='执行模式'])", edge: "left" as const },
-            { trigger: page.getByRole("button", { name: "添加素材或技能", exact: true }), selector: ".ant-dropdown:has([role='menu'])", edge: "left" as const },
-            { trigger: page.getByRole("button", { name: "模型与思考强度", exact: true }), selector: ".ant-popover:has(.canvas-assistant-model-effort-menu)", edge: "right" as const },
+            { trigger: page.getByRole("button", { name: "执行模式", exact: true }), selector: "[data-slot='popover'][data-open='true']:has([aria-label='执行模式'])", edge: "left" as const },
+            { trigger: page.getByRole("button", { name: "添加素材或技能", exact: true }), selector: "[data-slot='dropdown'][data-open='true']:has([role='menu'])", edge: "left" as const },
+            { trigger: page.getByRole("button", { name: "模型与思考强度", exact: true }), selector: "[data-slot='popover'][data-open='true']:has(.canvas-assistant-model-effort-menu)", edge: "right" as const },
         ];
         for (const width of [1440, 390, 280]) {
             await page.setViewportSize({ width, height: 840 });

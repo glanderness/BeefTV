@@ -1,4 +1,4 @@
-import { Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import {
     ArrowLeftToLine,

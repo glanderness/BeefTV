@@ -120,7 +120,7 @@
 .sk-format-tools [data-slot="button"] {
     color: var(--user-ink-muted);
 }
-.sk-format-tools .ant-dropdown-trigger {
+.sk-format-tools [data-dropdown-trigger] {
     margin-left: auto;
 }
 .sk-document .ant-form-item {
@@ -221,7 +221,7 @@
     .sk-format-tools .sk-reference-label {
         display: none;
     }
-    .sk-format-tools .ant-dropdown-trigger {
+    .sk-format-tools [data-dropdown-trigger] {
         padding-inline: 6px;
     }
 }

@@ -105,7 +105,7 @@
         box-shadow: none;
     }
 
-    .workspace-account-popover .ant-popover-inner {
+    .workspace-account-popover [data-slot="popover-container"] {
         border-color: color-mix(in srgb, var(--foreground) 7%, transparent) !important;
         box-shadow: var(--elevation-overlay) !important;
     }
@@ -151,7 +151,7 @@
     }
 
     body.app-spatial-overlays :where(
-        .ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
+        :is([data-slot="popover-container"], .ant-popover-container):not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
         .ant-picker-dropdown .ant-picker-panel-container,
         [data-slot="modal-container"],
         [data-slot="drawer-section"],
@@ -166,18 +166,18 @@
         background: var(--workspace-overlay-bg-strong) !important;
     }
 
-    body.app-spatial-overlays :where(.ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface)) {
+    body.app-spatial-overlays :where(:is([data-slot="popover-container"], .ant-popover-container):not(.workspace-glass-popover-container):not(.app-menu-surface)) {
         border-radius: 8px !important;
     }
 
     /* 其他浮层仅由边框区分层级。 */
-    body.app-spatial-overlays :where(.ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface)) {
+    body.app-spatial-overlays :where(:is([data-slot="popover-container"], .ant-popover-container):not(.workspace-glass-popover-container):not(.app-menu-surface)) {
         box-shadow: none !important;
     }
 
     body.app-spatial-overlays :where(
-        .ant-popover-content > .border-b,
-        .ant-popover-content > .border-y,
+        :is([data-slot="popover-content"], .ant-popover-content) > .border-b,
+        :is([data-slot="popover-content"], .ant-popover-content) > .border-y,
         [data-slot="modal-header"],
         [data-slot="modal-footer"],
         [data-slot="drawer-header"]
@@ -185,7 +185,7 @@
         border-color: var(--workspace-overlay-divider) !important;
     }
 
-    body.app-spatial-overlays :where(.ant-popover-arrow::before) {
+    body.app-spatial-overlays :where([data-slot="popover-arrow"], .ant-popover-arrow::before) {
         border: 1px solid var(--workspace-overlay-border);
         background: var(--workspace-overlay-bg-strong) !important;
     }

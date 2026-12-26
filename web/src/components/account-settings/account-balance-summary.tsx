@@ -1,4 +1,4 @@
-import { Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { CreditCard, Ellipsis, LogOut, Repeat2, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 

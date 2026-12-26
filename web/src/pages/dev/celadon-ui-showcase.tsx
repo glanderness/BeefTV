@@ -3,7 +3,10 @@ import { Moon, Plus, Search, SlidersHorizontal, Sparkles, Sun } from "lucide-rea
 
 import { Button } from "@/components/ui/base/buttons";
 import { Checkbox, CheckboxGroup } from "@/components/ui/base/checkbox";
+import { Dropdown } from "@/components/ui/base/dropdown";
 import { Input, InputNumber, PasswordInput, SearchInput, TextArea } from "@/components/ui/base/input";
+import { Popconfirm } from "@/components/ui/base/popconfirm";
+import { Popover } from "@/components/ui/base/popover";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Switch } from "@/components/ui/base/switch";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -54,7 +57,7 @@ export default function CeladonUiShowcase() {
                             Celadon UI 组件陈列台
                         </h1>
                         <p className="mt-1 mb-0 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
-                            仅开发模式可见：集中检查 Wave 1 / 2A / 2B 自研原语的深浅主题、禁用态对比度与交互动效。
+                            仅开发模式可见：集中检查 Wave 1 / 2A / 2B / 3A 自研原语的深浅主题、禁用态对比度与交互动效。
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -286,6 +289,79 @@ export default function CeladonUiShowcase() {
                             复用 AppDrawer 的标准详情侧栏壳。
                         </p>
                     </DetailDrawer>
+                </section>
+
+                <section className="rounded-[var(--r-xl)] border border-[var(--ui-line)] p-5" style={{ background: "var(--ui-panel)" }}>
+                    <h2 className="mt-0 mb-4 text-[var(--fs-heading)] font-medium">浮层与菜单（Wave 3A：Popover / Popconfirm / Dropdown）</h2>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Popover
+                            trigger="click"
+                            title="点击气泡浮层"
+                            content={<p className="m-0 max-w-60 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>帧 1 视口定位，支持 Escape 收起与容器相对挂载。</p>}
+                        >
+                            <Button size="sm" variant="default">点击 Popover</Button>
+                        </Popover>
+                        <Popover
+                            trigger="hover"
+                            placement="bottom"
+                            content={<span className="text-[var(--fs-caption)]">悬停延迟 100ms 展开，移入浮层保持显示。</span>}
+                        >
+                            <Button size="sm" variant="secondary">悬停 Popover</Button>
+                        </Popover>
+                        <Popconfirm
+                            title="确认清理这张草稿？"
+                            description="模拟 600ms 异步请求加载态。"
+                            okText="确认清理"
+                            cancelText="取消"
+                            okType="danger"
+                            onConfirm={() => new Promise((resolve) => window.setTimeout(() => {
+                                message.success("已模拟异步清理");
+                                resolve(undefined);
+                            }, 600))}
+                        >
+                            <Button size="sm" danger>异步 Popconfirm</Button>
+                        </Popconfirm>
+                        <Dropdown
+                            trigger={["click"]}
+                            menu={{
+                                items: [
+                                    { key: "open", label: "打开节点" },
+                                    {
+                                        key: "export",
+                                        label: "导出为",
+                                        children: [
+                                            { key: "png", label: "PNG 图片" },
+                                            { key: "mp4", label: "MP4 视频" },
+                                        ],
+                                    },
+                                    { type: "divider" },
+                                    { key: "delete", label: "删除", danger: true },
+                                ],
+                                onClick: ({ key }) => message.info(`已选择菜单项：${key}`),
+                            }}
+                        >
+                            <Button size="sm" variant="default">点击 Dropdown（含子菜单）</Button>
+                        </Dropdown>
+                        <Dropdown
+                            trigger={["contextMenu"]}
+                            menu={{
+                                items: [
+                                    { key: "rename", label: "重命名" },
+                                    { key: "duplicate", label: "创建副本" },
+                                    { type: "divider" },
+                                    { key: "remove", label: "移除", danger: true },
+                                ],
+                                onClick: ({ key }) => message.info(`右键操作：${key}`),
+                            }}
+                        >
+                            <div
+                                className="inline-flex h-8 cursor-context-menu items-center rounded-[var(--r-md)] border border-dashed border-[var(--ui-line)] px-3 text-[var(--fs-caption)]"
+                                style={{ color: "var(--ui-muted)" }}
+                            >
+                                在此右键打开菜单
+                            </div>
+                        </Dropdown>
+                    </div>
                 </section>
             </div>
         </div>

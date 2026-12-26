@@ -130,7 +130,7 @@ test("image toolbar separates 基础编辑 (裁切/标注/调色), fixes light-m
 
         // Open 图片工具 menu and verify 裁切 / 标注 are no longer duplicated inside it
         await page.getByRole("button", { name: "图片工具" }).click();
-        const toolsMenu = page.locator(".ant-dropdown", { has: page.getByRole("menuitem", { name: "智能抠图" }) });
+        const toolsMenu = page.locator("[data-slot='dropdown'][data-open='true']", { has: page.getByRole("menuitem", { name: "智能抠图" }) });
         await toolsMenu.getByRole("menuitem", { name: "智能抠图" }).waitFor();
         expect(await toolsMenu.getByRole("menuitem", { name: "裁切" }).count()).toBe(0);
         expect(await toolsMenu.getByRole("menuitem", { name: "标注" }).count()).toBe(0);

@@ -30,7 +30,7 @@ export function useCanvasContextMenu({
 
             event.preventDefault();
             event.stopPropagation();
-            if (target?.closest("[data-canvas-no-zoom],[data-slot='modal'],.ant-popover,.ant-dropdown")) {
+            if (target?.closest("[data-canvas-no-zoom],[data-slot='modal'],[data-slot='popover'],[data-slot='popconfirm'],[data-slot='dropdown'],[data-slot='dropdown-submenu'],.ant-popover")) {
                 pageUi.getState().setContextMenu(null);
                 return;
             }

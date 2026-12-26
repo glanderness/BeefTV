@@ -1,6 +1,6 @@
+import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Dropdown } from "antd";
-import type { MenuProps } from "antd";
+
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Check, ChevronDown, FolderOpen, HardDrive, LoaderCircle, Puzzle, Search, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
