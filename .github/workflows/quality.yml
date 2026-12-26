@@ -294,6 +294,11 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-v1-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: true
+          cache-dependency-path: backend/go.sum
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
