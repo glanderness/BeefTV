@@ -664,7 +664,7 @@ describe("canvas node toolbar model", () => {
         expect(wide.videoPostProductionTools.map((tool) => [tool.id, tool.label])).toEqual([["subtitles", "字幕"], ["timeline", "剪辑"]]);
         expect(wide.inlineKeyframeTools.map((t) => t.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
         expect(wide.videoProcessingTools.slice(0, 7).map((tool) => tool.label)).toEqual([
-            "视频裁剪", "画面裁切", "音视频分离", "视频配音", "视频翻译", "声音分离", "视频去字幕",
+            "视频裁剪", "画面裁切", "音视频分离", "视频配音", "视频翻译", "人声分离", "视频去字幕",
         ]);
 
         // Exact boundary check: requiredWidth - 1 folds, requiredWidth stays inline.
@@ -704,8 +704,7 @@ describe("canvas node toolbar model", () => {
         expect(compact.videoPostProductionTools).toEqual(wide.videoPostProductionTools);
         compact.videoPostProductionTools.forEach((tool) => tool.onClick());
         expect(postProductionCalls).toEqual(["subtitles:video", "timeline:video"]);
-        expect(compact.inlineKeyframeTools).toEqual([]);
-        expect(compact.videoProcessingTools.slice(0, 3).map((tool) => tool.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
+        expect(compact.inlineKeyframeTools.map((tool) => tool.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
         for (const sections of [wide, compact]) {
             expect(sections.videoProcessingTools.some((tool) => tool.id === "subtitles" || tool.id === "timeline")).toBe(false);
         }
@@ -716,8 +715,8 @@ describe("canvas node toolbar model", () => {
         foldedAudio?.onClick();
         expect(extractedNode).toBe(node);
 
-        compact.videoProcessingTools.find((t) => t.id === "keyframe-last")?.onClick();
-        expect(presets).toEqual(["last"]);
+        compact.inlineKeyframeTools.forEach((tool) => tool.onClick());
+        expect(presets).toEqual(["current", "first", "last"]);
     });
 
     test("video processing menu exposes splitVideoShots when handler is wired", async () => {

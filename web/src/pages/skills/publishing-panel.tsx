@@ -154,7 +154,8 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
             {(hasRecords || query) && <DirectorySearch label="搜索投稿" query={query} search={setQuery} />}
             {(hasRecords || showListError || remoteError) && newButton}
         </div>
-        <SkillViews view="publish" change={change} hasDrafts={hasDrafts} settings={
+        <div className="sk-line">
+            <h2 className="sk-subheading">投稿管理</h2>
             <div className="publication-actions">
                 {hasRecords && !auth.userCode && connect}
                 <Dropdown trigger={["click"]} menu={{ items: [
@@ -163,8 +164,9 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
                     { key: "website", label: "在官网查看投稿", onClick: () => void run(() => openSkillWebsite(`${website}/mine`)) },
                     ...(auth.connected ? [{ type: "divider" as const }, { key: "disconnect", label: "断开账号", onClick: () => void run(async () => { await disconnectMarketAuthorization(); setAuth({ connected: false }); setSubmissions([]); }) }] : []),
                 ] }}><button type="button" className="assets-header-compact-button" aria-label="投稿账号与更多操作" title="投稿账号与更多操作" disabled={busy}><CircleUserRound size={17} /></button></Dropdown>
+                <SkillViews view="publish" change={change} hasDrafts={hasDrafts} />
             </div>
-        } />
+        </div>
         <section className="skill-market-content" aria-label="技能投稿">
             {!loading && remoteError && <Alert type="warning" showIcon title={remoteError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
             {showListError && <Alert type="error" showIcon title={error} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}

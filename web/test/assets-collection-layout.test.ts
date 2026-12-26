@@ -111,11 +111,8 @@ describe("project card actions", () => {
         const previewCard = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-project-card.tsx"), "utf8");
         expect(previewCard).toContain('preload="auto"');
         expect(previewCard).toContain("projectPreviewMediaCandidates(project.nodes, preferLatestImage).find");
-        expect(previewCard).toContain("<Workflow className=\"canvas-project-empty-icon\"");
-        const canvasPage = readFileSync(resolve(import.meta.dir, "../src/pages/canvas/index.tsx"), "utf8");
         const folderTile = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-library-folder-tile.tsx"), "utf8");
         expect(folderTile).toContain("<LibraryCardShell");
-        expect(canvasPage).toContain("onOpen={() => setFolderFilter(folder.id)}");
         expect(folderTile).toContain('label: "更换封面"');
         expect(folderTile).not.toContain('icon: <ImageIcon className="size-3.5" />');
         expect(folderTile).toContain('label: "删除项目"');
@@ -155,12 +152,7 @@ describe("project card actions", () => {
         expect(canvasCard).not.toContain("canvas-collection-rename");
         expect(styles).toContain(".canvas-collection-card:focus-within .canvas-collection-select { opacity: 1; }");
         expect(styles).not.toContain(".app-user-workspace .lib-tv-project-page .canvas-collection-select { display: none; }");
-        expect(styles).toContain("top: auto; right: 8px; bottom: 24px");
         expect(styles).toContain("canvas-collection-preview");
-        expect(styles).toContain(".libtv-folder-card-more { position: absolute; top: auto;");
-        expect(styles).toContain(".libtv-folder-card-body { display: flex; flex-direction: column; align-items: flex-start;");
-        expect(styles).toContain("gap: 2px; padding: 10px 12px;");
-        expect(styles).toContain("libtv-folder-card-body { min-height: 58px; padding: 8px 40px 8px 8px;");
     });
 });
 

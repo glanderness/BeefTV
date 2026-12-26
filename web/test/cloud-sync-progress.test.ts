@@ -4,6 +4,14 @@ import { describeCloudSyncProgress } from "../src/components/cloud-sync/CloudSyn
 import { clampCloudSyncConcurrency, normalizeCloudSyncConcurrency } from "../src/services/api/workspace-settings";
 
 describe("云同步传输进度文案", () => {
+    test("窄窗保留传输方向与进度", () => {
+        const text = describeCloudSyncProgress({
+            active: true, direction: "push", completedBlobs: 1, totalBlobs: 3,
+            completedBytes: 700000000, totalBytes: 2000000000,
+        }, true);
+        expect(text).toBe("正在上传素材 · 35%");
+    });
+
     test("上传显示已传文件数、字节数与百分比", () => {
         const text = describeCloudSyncProgress({ active: true, direction: "push", completedBlobs: 3, totalBlobs: 6, completedBytes: 28.4 * 1024 * 1024, totalBytes: 43.2 * 1024 * 1024 });
         expect(text).toBe("正在上传素材 3 / 6 · 28 MB / 43 MB (65%)");

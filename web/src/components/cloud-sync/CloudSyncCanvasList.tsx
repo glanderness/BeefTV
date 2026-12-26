@@ -1,6 +1,6 @@
-import { Button } from "antd";
-import { CloudDownload, CloudUpload, Folder, History, Trash2 } from "lucide-react";
-import type { CSSProperties } from "react";
+import { Button, Dropdown, type MenuProps } from "antd";
+import { Check, ChevronRight, CloudDownload, CloudUpload, Folder, History, MoreHorizontal, Trash2, TriangleAlert } from "lucide-react";
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cloudSyncStateMeta, type CloudSyncCanvasItem } from "@/services/api/cloud-sync";
 
@@ -19,24 +19,14 @@ export function formatSyncTime(raw?: string): string {
 }
 
 export function stateBadgeStyle(tone: "success" | "info" | "warning" | "neutral"): CSSProperties {
-    switch (tone) {
-        case "success":
-            return { color: "var(--status-success)", background: "var(--user-surface-muted)" };
-        case "warning":
-            return { color: "var(--status-warning)", background: "var(--user-surface-muted)" };
-        case "info":
-            return {
-                color: "var(--user-ink)",
-                background: "var(--user-surface-muted)",
-                border: "1px solid var(--user-border)",
-            };
-        default:
-            return { color: "var(--user-ink-muted)", background: "var(--user-surface-muted)" };
-    }
+    if (tone === "warning") return { color: "var(--status-warning)" };
+    if (tone === "success") return { color: "var(--status-success)" };
+    return { color: tone === "info" ? "var(--user-ink)" : "var(--user-ink-muted)" };
 }
 
 type CloudSyncCanvasRowProps = {
-    item: CloudSyncCanvasItem;
+    item: Partial<CloudSyncCanvasItem> & Pick<CloudSyncCanvasItem, "canvasId" | "localExists">;
+    children?: ReactNode;
     isCurrent?: boolean;
     canWrite?: boolean;
     busyKey: string | null;
@@ -50,7 +40,8 @@ type CloudSyncCanvasRowProps = {
     onConfirmDeleteCanvas: (canvasId: string) => void;
 };
 
-function CloudSyncCanvasRow({
+export function CloudSyncCanvasRow({
+    children,
     item,
     isCurrent = false,
     canWrite = true,
@@ -64,114 +55,90 @@ function CloudSyncCanvasRow({
     onCancelDeleteCanvas,
     onConfirmDeleteCanvas,
 }: CloudSyncCanvasRowProps) {
-    const badge = cloudSyncStateMeta(item.syncState);
-    const deleting = busyKey === `delete:${item.canvasId}`;
-    const confirmingDelete = confirmDeleteCanvasId === item.canvasId;
+    const { canvasId, localExists, cloudExists, syncState } = item;
+    const title = item.title || "未命名画布";
+    const rowRef = useRef<HTMLDivElement>(null);
+    const returnToMenu = () => requestAnimationFrame(() => rowRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus());
+    const expanded = activeRevisionCanvasId === canvasId && cloudExists;
+    const deleting = busyKey === `delete:${canvasId}`;
+    const confirming = confirmDeleteCanvasId === canvasId && cloudExists && canWrite;
+    const cancelDelete = () => {
+        onCancelDeleteCanvas();
+        returnToMenu();
+    };
+    const toggleHistory = () => {
+        onToggleRevisions(canvasId);
+        if (expanded) returnToMenu();
+    };
+    const synced = localExists && cloudExists && syncState === "synced" && !item.lastError;
+    const conflict = syncState === "diverged";
+    const preferPull = cloudExists && (!localExists || syncState === "behind" || !canWrite);
+    const status = cloudSyncStateMeta(syncState ?? "local_only").label;
+    const otherSpace = item.syncedElsewhere && syncState === "local_only";
+    const timestamp = isCurrent ? item.lastSyncedAt : item.cloudUpdatedAt;
+    const detail = [
+        title, status, otherSpace && "已在其他空间同步", item.folderName,
+        localExists && item.localRevision && `本地 v${item.localRevision}`,
+        cloudExists && `云端 v${item.cloudRevision}`, timestamp && formatSyncTime(timestamp), item.lastDeviceName,
+    ].filter(Boolean).join(" · ");
+    const upload = () => onPushCanvas(canvasId);
+    const pull = () => onPullCanvas(canvasId);
+    const menu: MenuProps["items"] = [
+        localExists && canWrite ? { key: "upload", icon: <CloudUpload size={15} />, label: "上传", onClick: upload } : null,
+        { key: "pull", icon: <CloudDownload size={15} />, label: "拉取", onClick: pull },
+        { key: "history", icon: <History size={15} />, label: expanded ? "收起历史" : "版本历史", onClick: toggleHistory },
+        canWrite ? { type: "divider" } : null,
+        canWrite ? { key: "remove", danger: true, icon: <Trash2 size={15} />, label: "移除云端副本", onClick: () => onRequestDeleteCanvas(canvasId) } : null,
+    ];
+    const working = busyKey === `push:${canvasId}` || busyKey === `pull:${canvasId}`;
+    const action = preferPull ? "拉取" : "上传";
+    const moreLabel = synced || conflict ? `${status}，更多操作` : "更多操作";
 
     return (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-            <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-sm font-medium" style={{ color: "var(--user-ink)" }} title={item.title}>
-                        {item.title || "未命名画布"}
-                    </span>
-                    {isCurrent ? (
-                        <span
-                            className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
-                            style={stateBadgeStyle("info")}
-                        >
-                            当前
-                        </span>
-                    ) : null}
-                    <span
-                        className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
-                        style={stateBadgeStyle(badge.tone)}
-                    >
-                        {badge.label}
-                    </span>
-                    {item.syncedElsewhere && item.syncState === "local_only" ? (
-                        <span
-                            className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px]"
-                            style={stateBadgeStyle("neutral")}
-                        >
-                            已在其他空间同步
-                        </span>
-                    ) : null}
+        <div className={isCurrent ? "sync-current" : "sync-entry"}>
+            <div className="sync-row" ref={rowRef}>
+                <div className="sync-info">
+                    <span className="sync-title truncate" title={detail}>{title}</span>
+                    {otherSpace && <span className="sync-note">已在其他空间同步</span>}
+                    {conflict && <span className="sync-error">{status}</span>}
+                    {item.lastError && <span className="sync-error" role="alert">{item.lastError}</span>}
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
-                    {item.localExists && item.localRevision > 0 ? <span>本地 v{item.localRevision}</span> : null}
-                    {item.cloudExists ? <span>云端 v{item.cloudRevision}</span> : null}
-                    {item.lastDeviceName ? <span>{item.lastDeviceName}</span> : null}
-                    {item.cloudUpdatedAt ? <span>{formatSyncTime(item.cloudUpdatedAt)}</span> : null}
-                </div>
-                {item.lastError ? (
-                    <p className="mt-1 text-xs" role="alert" style={{ color: "var(--status-warning)" }}>
-                        同步异常：{item.lastError}
-                    </p>
-                ) : null}
+                {confirming ? (
+                    <div className="sync-actions sync-confirm">
+                        <Button size="small" danger loading={deleting} disabled={!canWrite || Boolean(busyKey)}
+                            onClick={() => onConfirmDeleteCanvas(canvasId)}>确认移除云端</Button>
+                        <Button autoFocus size="small" disabled={deleting} onClick={cancelDelete}>取消</Button>
+                    </div>
+                ) : (
+                    <div className="sync-actions">
+                        {expanded && cloudExists && (
+                            <Button autoFocus size="small" type="text" aria-label="收起历史" title="收起历史" disabled={Boolean(busyKey)}
+                                icon={<History size={16} />} onClick={toggleHistory} />
+                        )}
+                        {cloudExists && (
+                            <Dropdown trigger={["click"]} placement="bottomRight" disabled={Boolean(busyKey)}
+                                menu={{
+                                    items: menu,
+                                    // Enter 选中菜单项后焦点会移到新按钮，避免同一次按键再次点击它。
+                                    onClick: ({ domEvent }) => domEvent.preventDefault(),
+                                }} autoFocus>
+                                <Button size="small" type="text" aria-haspopup="menu" aria-label={`${title}，${moreLabel}`}
+                                    className={synced || conflict ? "sync-status-button" : "sync-more"}
+                                    title={moreLabel} loading={Boolean((synced || conflict) && working)}
+                                    icon={synced ? <Check size={18} /> : conflict ? <TriangleAlert size={16} /> : <MoreHorizontal size={16} />} />
+                            </Dropdown>
+                        )}
+                        {!synced && !conflict && (localExists || cloudExists) && (
+                            <Button size="small" type="text" aria-label={`${action}「${title}」`}
+                                title={`${status} · ${action}`} loading={working}
+                                disabled={Boolean(busyKey) || (!canWrite && !preferPull)}
+                                icon={preferPull ? <CloudDownload size={17} /> : <CloudUpload size={17} />}
+                                onClick={preferPull ? pull : upload} />
+                        )}
+                    </div>
+                )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-                {item.localExists ? (
-                    <Button
-                        size="small"
-                        icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
-                        disabled={!canWrite || Boolean(busyKey)}
-                        loading={busyKey === `push:${item.canvasId}`}
-                        onClick={() => onPushCanvas(item.canvasId)}
-                    >
-                        上传
-                    </Button>
-                ) : null}
-                {item.cloudExists ? (
-                    <Button
-                        size="small"
-                        icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
-                        disabled={Boolean(busyKey)}
-                        loading={busyKey === `pull:${item.canvasId}`}
-                        onClick={() => onPullCanvas(item.canvasId)}
-                    >
-                        拉取
-                    </Button>
-                ) : null}
-                {item.cloudExists ? (
-                    <Button
-                        size="small"
-                        type={activeRevisionCanvasId === item.canvasId ? "primary" : "default"}
-                        icon={<History className="size-3.5" aria-hidden="true" />}
-                        disabled={Boolean(busyKey)}
-                        onClick={() => onToggleRevisions(item.canvasId)}
-                    >
-                        历史
-                    </Button>
-                ) : null}
-                {item.cloudExists ? (
-                    confirmingDelete ? (
-                        <>
-                            <Button
-                                size="small"
-                                danger
-                                loading={deleting}
-                                disabled={Boolean(busyKey) && !deleting}
-                                onClick={() => onConfirmDeleteCanvas(item.canvasId)}
-                            >
-                                确认移除云端
-                            </Button>
-                            <Button size="small" disabled={deleting} onClick={onCancelDeleteCanvas}>
-                                取消
-                            </Button>
-                        </>
-                    ) : (
-                        <Button
-                            size="small"
-                            type="text"
-                            icon={<Trash2 className="size-3.5" aria-hidden="true" />}
-                            aria-label={`移除 ${item.title || "画布"} 的云端副本`}
-                            disabled={!canWrite || Boolean(busyKey)}
-                            onClick={() => onRequestDeleteCanvas(item.canvasId)}
-                        />
-                    )
-                ) : null}
-            </div>
+            {expanded && children}
         </div>
     );
 }
@@ -180,36 +147,24 @@ type CloudSyncCanvasListProps = {
     projectGroups: CloudSyncProjectGroup[];
     ungrouped: CloudSyncCanvasItem[];
     currentCanvasId?: string;
-    canWrite?: boolean;
+    canWrite: boolean;
     busyKey: string | null;
-    activeRevisionCanvasId: string | null;
-    confirmDeleteCanvasId: string | null;
-    onPushCanvas: (canvasId: string) => void;
-    onPullCanvas: (canvasId: string) => void;
+    renderRow: (item: CloudSyncCanvasItem) => ReactNode;
+    onCollapse?: (rows: CloudSyncCanvasItem[]) => void;
     onPushProject: (group: CloudSyncProjectGroup) => void;
     onPullProject: (group: CloudSyncProjectGroup) => void;
-    onToggleRevisions: (canvasId: string) => void;
-    onRequestDeleteCanvas: (canvasId: string) => void;
-    onCancelDeleteCanvas: () => void;
-    onConfirmDeleteCanvas: (canvasId: string) => void;
 };
 
 export function CloudSyncCanvasList({
     projectGroups,
     ungrouped,
     currentCanvasId,
-    canWrite = true,
+    canWrite,
     busyKey,
-    activeRevisionCanvasId,
-    confirmDeleteCanvasId,
-    onPushCanvas,
-    onPullCanvas,
+    renderRow,
+    onCollapse,
     onPushProject,
     onPullProject,
-    onToggleRevisions,
-    onRequestDeleteCanvas,
-    onCancelDeleteCanvas,
-    onConfirmDeleteCanvas,
 }: CloudSyncCanvasListProps) {
     if (projectGroups.length === 0 && ungrouped.length === 0) {
         return (
@@ -223,126 +178,78 @@ export function CloudSyncCanvasList({
     }
 
     return (
-        <div className="flex flex-col gap-4">
-            {projectGroups.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                    <div className="text-xs font-medium" style={{ color: "var(--user-ink-muted)" }}>
-                        项目（{projectGroups.length}）
-                    </div>
-                    <div className="flex flex-col gap-3">
-                        {projectGroups.map((group) => (
-                            <div
-                                key={group.folderId}
-                                className="overflow-hidden rounded-lg border"
-                                style={{
-                                    background: "var(--user-surface)",
-                                    borderColor: "var(--user-border)",
-                                }}
-                            >
-                                <div
-                                    className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2.5"
-                                    style={{
-                                        background: "var(--user-surface-muted)",
-                                        borderColor: "var(--user-border)",
-                                    }}
-                                >
-                                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                                        <Folder className="size-4 shrink-0" style={{ color: "var(--user-ink-muted)" }} aria-hidden="true" />
-                                        <span
-                                            className="truncate text-sm font-medium"
-                                            style={{ color: "var(--user-ink)" }}
-                                            title={group.folderName}
-                                        >
-                                            {group.folderName}
-                                        </span>
-                                        <span
-                                            className="shrink-0 text-xs tabular-nums"
-                                            style={{ color: "var(--user-ink-muted)" }}
-                                        >
-                                            {group.canvases.length} 个画布
-                                        </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                        {group.pushableCanvasIds.length > 0 ? (
-                                            <Button
-                                                size="small"
-                                                icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
-                                                disabled={!canWrite || Boolean(busyKey)}
-                                                loading={busyKey === `push-project:${group.folderId}`}
-                                                onClick={() => onPushProject(group)}
-                                            >
-                                                上传项目 ({group.pushableCanvasIds.length})
-                                            </Button>
-                                        ) : null}
-                                        {group.pullableCanvasIds.length > 0 ? (
-                                            <Button
-                                                size="small"
-                                                icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
-                                                disabled={Boolean(busyKey)}
-                                                loading={busyKey === `pull-project:${group.folderId}`}
-                                                onClick={() => onPullProject(group)}
-                                            >
-                                                拉取项目 ({group.pullableCanvasIds.length})
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                </div>
-                                <div className="flex flex-col divide-y" style={{ borderColor: "var(--user-border)" }}>
-                                    {group.canvases.map((item) => (
-                                        <CloudSyncCanvasRow
-                                            key={item.canvasId}
-                                            item={item}
-                                            isCurrent={Boolean(currentCanvasId && item.canvasId === currentCanvasId)}
-                                            canWrite={canWrite}
-                                            busyKey={busyKey}
-                                            activeRevisionCanvasId={activeRevisionCanvasId}
-                                            confirmDeleteCanvasId={confirmDeleteCanvasId}
-                                            onPushCanvas={onPushCanvas}
-                                            onPullCanvas={onPullCanvas}
-                                            onToggleRevisions={onToggleRevisions}
-                                            onRequestDeleteCanvas={onRequestDeleteCanvas}
-                                            onCancelDeleteCanvas={onCancelDeleteCanvas}
-                                            onConfirmDeleteCanvas={onConfirmDeleteCanvas}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            ) : null}
+        <div className="sync-directory">
+            {projectGroups.length > 0 && (
+                <section>
+                    <h3>项目</h3>
+                    {projectGroups.map(group => (
+                        <SyncProject key={group.folderId} group={group} currentCanvasId={currentCanvasId}
+                            busyKey={busyKey} canWrite={canWrite} renderRow={renderRow}
+                            onCollapse={onCollapse} onPushProject={onPushProject} onPullProject={onPullProject} />
+                    ))}
+                </section>
+            )}
+            {ungrouped.length > 0 && (
+                <section>
+                    <h3>{projectGroups.length ? "未分组" : "画布"}</h3>
+                    {ungrouped.map(renderRow)}
+                </section>
+            )}
+        </div>
+    );
+}
 
-            {ungrouped.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                    <div className="text-xs font-medium" style={{ color: "var(--user-ink-muted)" }}>
-                        未分组画布（{ungrouped.length}）
-                    </div>
-                    <div
-                        className="flex flex-col divide-y rounded-lg border"
-                        style={{
-                            background: "var(--user-surface)",
-                            borderColor: "var(--user-border)",
-                        }}
-                    >
-                        {ungrouped.map((item) => (
-                            <CloudSyncCanvasRow
-                                key={item.canvasId}
-                                item={item}
-                                canWrite={canWrite}
-                                busyKey={busyKey}
-                                activeRevisionCanvasId={activeRevisionCanvasId}
-                                confirmDeleteCanvasId={confirmDeleteCanvasId}
-                                onPushCanvas={onPushCanvas}
-                                onPullCanvas={onPullCanvas}
-                                onToggleRevisions={onToggleRevisions}
-                                onRequestDeleteCanvas={onRequestDeleteCanvas}
-                                onCancelDeleteCanvas={onCancelDeleteCanvas}
-                                onConfirmDeleteCanvas={onConfirmDeleteCanvas}
-                            />
-                        ))}
-                    </div>
+function SyncProject({
+    group, currentCanvasId, busyKey, canWrite, renderRow, onCollapse, onPushProject, onPullProject,
+}: Omit<CloudSyncCanvasListProps, "projectGroups" | "ungrouped"> & { group: CloudSyncProjectGroup }) {
+    const [expanded, setExpanded] = useState(true);
+    const listId = useId();
+    const rows = group.canvases.filter(item => item.canvasId !== currentCanvasId);
+    const scope = (ids: string[]) => `${ids.length} 个画布${currentCanvasId && ids.includes(currentCanvasId) ? "，含当前" : ""}`;
+    const uploadLabel = `上传项目（${scope(group.pushableCanvasIds)}）`;
+    const pullLabel = `拉取项目（${scope(group.pullableCanvasIds)}）`;
+    const name = (
+        <>
+            <Folder size={16} aria-hidden="true" />
+            <span className="sync-title truncate" title={group.folderName}>{group.folderName}</span>
+        </>
+    );
+
+    return (
+        <div className="sync-group">
+            <div className="sync-row sync-folder">
+                {rows.length ? (
+                    <button type="button" className="sync-folder-name" aria-expanded={expanded}
+                        aria-controls={listId} onClick={() => {
+                            if (expanded) onCollapse?.(rows);
+                            setExpanded(!expanded);
+                        }}>
+                        {name}
+                        <ChevronRight className="sync-folder-chevron" size={14} aria-hidden="true" />
+                    </button>
+                ) : (
+                    <div className="sync-folder-name">{name}</div>
+                )}
+                <div className="sync-actions">
+                    {group.pushableCanvasIds.length > 0 && (
+                        <Button size="small" type="text" icon={<CloudUpload size={17} />}
+                            title={uploadLabel} aria-label={uploadLabel}
+                            disabled={!canWrite || Boolean(busyKey)}
+                            loading={busyKey === `push-project:${group.folderId}`}
+                            onClick={() => onPushProject(group)} />
+                    )}
+                    {group.pullableCanvasIds.length > 0 && (
+                        <Button size="small" type="text" icon={<CloudDownload size={17} />}
+                            title={pullLabel} aria-label={pullLabel}
+                            disabled={Boolean(busyKey)}
+                            loading={busyKey === `pull-project:${group.folderId}`}
+                            onClick={() => onPullProject(group)} />
+                    )}
                 </div>
-            ) : null}
+            </div>
+            <div id={listId} hidden={!expanded}>
+                {expanded && rows.map(renderRow)}
+            </div>
         </div>
     );
 }

@@ -3,7 +3,7 @@ import { App } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import { PanelLeftOpen, Plus } from "lucide-react";
 
-import { BrandLogoFrame } from "@/components/brand/brand-logo";
+import { BrandLockup, BrandLogoFrame } from "@/components/brand/brand-logo";
 import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
 import { AppChangelogHost } from "@/components/layout/app-changelog-modal";
 import { DesktopUpdateReadyToastHost, requestDesktopUpdateRestart } from "@/components/layout/desktop-update-ready-toast";
@@ -313,13 +313,15 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                     className="app-workspace-mobile-brand"
                                     aria-label={`${appearance.brandName} 创作台`}
                                 >
-                                    <BrandLogoFrame
-                                        className="app-workspace-brand-mark grid size-6 shrink-0 place-items-center rounded-[var(--r-sm)]"
-                                        logoClassName="size-4 object-contain"
-                                        alt=""
-                                        fallback={<span className="app-workspace-brand-placeholder" aria-hidden>B</span>}
-                                    />
-                                    <span className="app-workspace-mobile-brand-name truncate">{appearance.brandName}</span>
+                                    <BrandLockup width={94}>
+                                        <BrandLogoFrame
+                                            className="app-workspace-brand-mark grid size-6 shrink-0 place-items-center rounded-[var(--r-sm)]"
+                                            logoClassName="size-4 object-contain"
+                                            alt=""
+                                            fallback={<span className="app-workspace-brand-placeholder" aria-hidden>B</span>}
+                                        />
+                                        <span className="app-workspace-mobile-brand-name truncate">{appearance.brandName}</span>
+                                    </BrandLockup>
                                 </Link>
                                 {!isEmbeddedRuntime() ? (
                                     <Link

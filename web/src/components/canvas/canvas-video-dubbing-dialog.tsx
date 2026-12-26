@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Segmented, Select } from "antd";
-import { Mic } from "lucide-react";
+import { Select } from "antd";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
-import { GenerationCostBadge } from "@/components/generation/generation-cost-badge";
-import { AppModal } from "@/components/ui/product/app-modal/app-modal";
-import { audioPitchLabel, audioSampleRateLabel, audioVolumeLabel } from "@/lib/audio-generation";
+import { SoundPanel } from "./sound-panel";
+import { audioPitchLabel, audioVolumeLabel } from "@/lib/audio-generation";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { mediaToolCostTarget } from "@/lib/generation-cost-estimate";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
@@ -29,15 +27,17 @@ export type VideoDubbingSubmitOptions = {
     volume: string;
 };
 
-type CanvasVideoDubbingDialogProps = {
+type VideoDubbingPanelProps = {
     node: CanvasNodeData;
     allNodes: CanvasNodeData[];
-    open: boolean;
+    active: boolean;
+    submitting: boolean;
+    setSubmitting: (value: boolean) => void;
     onClose: () => void;
     onConfirm: (node: CanvasNodeData, options: VideoDubbingSubmitOptions) => Promise<void> | void;
 };
 
-export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConfirm }: CanvasVideoDubbingDialogProps) {
+export function VideoDubbingPanel({ node, allNodes, active, submitting, setSubmitting, onClose, onConfirm }: VideoDubbingPanelProps) {
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
     const protocolCatalogVersion = useRuntimeProtocolCatalogVersion();
@@ -66,10 +66,8 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
     const [speed, setSpeed] = useState("1");
     const [pitch, setPitch] = useState("0");
     const [volume, setVolume] = useState("1");
-    const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
-        if (!open) return;
         const initialTool = tools[0] || null;
         const initialFormats = allowedFormatsFromCapability(initialTool?.capability);
         const initialRates = allowedSampleRatesFromCapability(initialTool?.capability);
@@ -81,24 +79,23 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
         setSpeed("1");
         setPitch("0");
         setVolume("1");
-        setSubmitting(false);
-    }, [open, node.id]);
+    }, [node.id]);
 
     useEffect(() => {
-        if (!open || !tool) return;
+        if (!tool) return;
         if (!formats.some((item) => item.value === outputFormat)) {
             setOutputFormat(formats[0]?.value || "mp3");
         }
         if (outputFormat !== "ogg_opus" && !sampleRates.some((item) => String(item) === sampleRate)) {
             setSampleRate(sampleRates.includes(44100) ? "44100" : String(sampleRates[sampleRates.length - 1] || 44100));
         }
-    }, [formats, open, outputFormat, sampleRate, sampleRates, tool]);
+    }, [formats, outputFormat, sampleRate, sampleRates, tool]);
 
     const effectiveSampleRate = outputFormat === "ogg_opus" ? "48000" : sampleRate;
     const canSubmit = Boolean(tool && prompt.trim().length > 0 && !submitting);
     const costTarget = useMemo(
-        () => mediaToolCostTarget({ modelKey: open && tool?.isManagedBeefTV ? tool.modelOption : undefined, kind: "audio", durationMs: node.metadata?.durationMs }),
-        [node.metadata?.durationMs, open, tool?.isManagedBeefTV, tool?.modelOption],
+        () => mediaToolCostTarget({ modelKey: active && tool?.isManagedBeefTV ? tool.modelOption : undefined, kind: "audio", durationMs: node.metadata?.durationMs }),
+        [node.metadata?.durationMs, active, tool?.isManagedBeefTV, tool?.modelOption],
     );
 
     const handleSubmit = async () => {
@@ -108,7 +105,7 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
             await onConfirm(node, {
                 modelOption: tool.modelOption,
                 prompt: prompt.trim(),
-                referenceAudioNodeIds: refAudioIds.slice(0, 6),
+                referenceAudioNodeIds: refAudioIds.filter((id) => readyAudioNodes.some((audio) => audio.id === id)).slice(0, 6),
                 outputFormat,
                 sampleRate: effectiveSampleRate,
                 speed,
@@ -121,144 +118,82 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
         }
     };
 
+    if (!active) return null;
     return (
-        <AppModal
-            stageDocked
-            variant="form"
-            open={open}
-            onCancel={() => {
-                if (!submitting) onClose();
-            }}
-            title={
-                <span className="inline-flex items-center gap-2">
-                    <Mic className="size-4" />
-                    <span>视频配音</span>
-                </span>
-            }
-            width={560}
-            footer={
-                <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                        <GenerationCostBadge target={costTarget} className="text-xs font-medium" style={{ color: theme.node.muted }} />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button type="text" autoInsertSpace={false} onClick={onClose} disabled={submitting}>取消</Button>
-                        <Button type="primary" loading={submitting} disabled={!canSubmit} onClick={() => void handleSubmit()}>
-                            开始配音
-                        </Button>
-                    </div>
-                </div>
-            }
+        <SoundPanel
+            formats={formats} outputFormat={outputFormat} setOutputFormat={setOutputFormat}
+            sampleRates={sampleRates} sampleRate={effectiveSampleRate} setSampleRate={setSampleRate}
+            costTarget={costTarget} submitting={submitting} onClose={onClose} onSubmit={handleSubmit}
+            action="开始配音" disabled={!canSubmit}
         >
-            <div className="space-y-4">
-                <div className="space-y-1">
-                    <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                        结合视频画面节奏生成口型同步对白、音色与情绪配音，生成独立音频节点
-                    </p>
-                    <p className="text-[11px] leading-relaxed" style={{ color: theme.node.muted }}>
-                        提示：原视频若有强动作音效容易盖过人声，建议先用「声音分离」拆出背景音，或在时间线单独叠加配音轨。
-                    </p>
-                </div>
-                <CanvasMediaToolModelField
-                    tools={tools}
-                    selectedModelOption={tool?.modelOption || ""}
-                    onSelectModelOption={setSelectedModelOption}
-                    toolLabel="视频配音"
-                    theme={theme}
+            <CanvasMediaToolModelField
+                tools={tools}
+                selectedModelOption={tool?.modelOption || ""}
+                onSelectModelOption={setSelectedModelOption}
+                toolLabel="视频配音"
+                theme={theme}
+                promptLabel="台词与声音指令"
+            />
+
+            <div className="space-y-1">
+                <textarea
+                    data-canvas-keyboard-scope
+                    aria-label="台词与声音指令"
+                    rows={2}
+                    maxLength={maxPromptChars}
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    placeholder="输入台词，可指定角色、音色和情绪"
+                    className="thin-scrollbar block w-full resize-none rounded-[var(--r-md)] border bg-transparent px-3 py-2 text-sm leading-5 focus-visible:ring-1 focus-visible:ring-current outline-none"
+                    style={{ borderColor: theme.node.stroke, color: theme.node.text }}
                 />
+                {prompt.length >= maxPromptChars * 0.8 && (
+                    <div className="text-right tabular-nums" style={{ color: theme.node.muted }}>{prompt.length} / {maxPromptChars}</div>
+                )}
+            </div>
 
-                <div className="space-y-1.5">
+            {readyAudioNodes.length > 0 && (
+                <Select
+                    aria-label="参考音色"
+                    mode="multiple"
+                    maxTagCount="responsive"
+                    maxCount={6}
+                    allowClear
+                    className="w-full"
+                    placeholder="参考音色（可选，最多 6 个）"
+                    value={refAudioIds}
+                    onChange={(values) => setRefAudioIds(values.slice(0, 6))}
+                    options={readyAudioNodes.map((audioNode) => ({
+                        value: audioNode.id,
+                        label: audioNode.title || "音频节点",
+                    }))}
+                />
+            )}
+
+            <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium">台词与声音指令（必填）</span>
-                        <span style={{ color: theme.node.muted }}>{prompt.length} / {maxPromptChars}</span>
+                        <span style={{ color: theme.node.muted }}>语速</span>
+                        <span className="tabular-nums">{speed}x</span>
                     </div>
-                    <textarea
-                        data-canvas-keyboard-scope
-                        rows={4}
-                        maxLength={maxPromptChars}
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        placeholder="写明完整台词及说话人音色、情绪、语速与氛围；如有多个参考音频，请在指令中说明各自对应角色"
-                        className="thin-scrollbar w-full resize-none rounded-[var(--r-md)] border bg-transparent px-3 py-2 text-sm leading-5 outline-none"
-                        style={{ borderColor: theme.node.stroke, color: theme.node.text }}
-                    />
+                    <input aria-label="语速" type="range" min={0.5} max={2} step={0.05} className="min-w-0 w-full accent-current" value={speed} onChange={(e) => setSpeed(e.target.value)} />
                 </div>
-
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium">参考音色音频（可选，最多 6 个画布音频节点）</span>
-                        <span style={{ color: theme.node.muted }}>{refAudioIds.length} / 6</span>
+                        <span style={{ color: theme.node.muted }}>声调</span>
+                        <span className="tabular-nums">{audioPitchLabel(pitch)}</span>
                     </div>
-                    <Select
-                        mode="multiple"
-                        maxCount={6}
-                        allowClear
-                        className="w-full"
-                        placeholder={readyAudioNodes.length ? "选择画布中的音频节点作为参考音色" : "画布暂无可用音频节点（不选则按指令自动设计音色）"}
-                        disabled={!readyAudioNodes.length}
-                        value={refAudioIds}
-                        onChange={(values) => setRefAudioIds(values.slice(0, 6))}
-                        options={readyAudioNodes.map((audioNode) => ({
-                            value: audioNode.id,
-                            label: audioNode.title || "音频节点",
-                        }))}
-                    />
+                    <input aria-label="声调" type="range" min={-12} max={12} step={1} className="min-w-0 w-full accent-current" value={pitch} onChange={(e) => setPitch(e.target.value)} />
                 </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                            <span style={{ color: theme.node.muted }}>语速</span>
-                            <span className="tabular-nums">{speed}x</span>
-                        </div>
-                        <input aria-label="语速" type="range" min={0.5} max={2} step={0.05} className="w-full accent-current" value={speed} onChange={(e) => setSpeed(e.target.value)} />
+                <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                        <span style={{ color: theme.node.muted }}>音量</span>
+                        <span className="tabular-nums">{audioVolumeLabel(volume)}</span>
                     </div>
-                    <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                            <span style={{ color: theme.node.muted }}>声调</span>
-                            <span className="tabular-nums">{audioPitchLabel(pitch)}</span>
-                        </div>
-                        <input aria-label="声调" type="range" min={-12} max={12} step={1} className="w-full accent-current" value={pitch} onChange={(e) => setPitch(e.target.value)} />
-                    </div>
-                    <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                            <span style={{ color: theme.node.muted }}>音量</span>
-                            <span className="tabular-nums">{audioVolumeLabel(volume)}</span>
-                        </div>
-                        <input aria-label="音量" type="range" min={0.5} max={2} step={0.05} className="w-full accent-current" value={volume} onChange={(e) => setVolume(e.target.value)} />
-                    </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-[1.35fr_1fr]">
-                    <div className="space-y-1.5">
-                        <div className="text-xs font-medium">输出格式</div>
-                        <Segmented
-                            block
-                            value={outputFormat}
-                            options={formats.map((f) => ({ label: f.label, value: f.value }))}
-                            onChange={(val) => {
-                                const next = String(val);
-                                setOutputFormat(next);
-                                if (next === "ogg_opus") setSampleRate("48000");
-                            }}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium">采样率</span>
-                            {outputFormat === "ogg_opus" ? <span style={{ color: theme.node.muted }}>固定 48 kHz</span> : null}
-                        </div>
-                        <Select
-                            className="w-full"
-                            disabled={outputFormat === "ogg_opus"}
-                            value={effectiveSampleRate}
-                            onChange={(val) => setSampleRate(String(val))}
-                            options={sampleRates.map((sr) => ({ value: String(sr), label: audioSampleRateLabel(sr) }))}
-                        />
-                    </div>
+                    <input aria-label="音量" type="range" min={0.5} max={2} step={0.05} className="min-w-0 w-full accent-current" value={volume} onChange={(e) => setVolume(e.target.value)} />
                 </div>
             </div>
-        </AppModal>
+        </SoundPanel>
     );
 }

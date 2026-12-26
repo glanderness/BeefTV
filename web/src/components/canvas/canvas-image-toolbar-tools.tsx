@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Brush, Camera, Clapperboard, Copy, FileText, Globe2, Grid2x2, Layers, Lock, LockOpen, Maximize2, Palette, PencilLine, Crop, Scissors, SlidersHorizontal, Smile, Sun, Upload, UserRound, Scaling } from "lucide-react";
+import { Brush, Camera, Copy, FileText, Globe2, Grid2x2, Layers, Lock, LockOpen, Maximize2, Palette, PencilLine, Crop, Scissors, SlidersHorizontal, Smile, Sun, Upload, UserRound, Scaling } from "lucide-react";
 
 import type { CanvasNodeData } from "@/types/canvas";
 import type { NodeToolbarGroup } from "@/lib/canvas/tool-registry";
 import type { CanvasWorkflowContribution } from "@/lib/canvas/workflow-capability";
 
-type ImageNodeActionToolId = "copyPrompt" | "reversePrompt" | "replace" | "resize" | "annotation" | "colorGrade" | "maskEdit" | "emotion" | "portraitTexture" | "crop" | "split" | "matting" | "layerSplit" | "upscale" | "superResolve" | "angle" | "lighting" | "directorStage" | "panorama" | "view" | "saveAsCharacter";
+type ImageNodeActionToolId = "copyPrompt" | "reversePrompt" | "replace" | "resize" | "annotation" | "colorGrade" | "maskEdit" | "emotion" | "portraitTexture" | "crop" | "split" | "matting" | "layerSplit" | "upscale" | "superResolve" | "angle" | "lighting" | "panorama" | "view" | "saveAsCharacter";
 
 type ImageToolHandlers = {
     onUpload: (node: CanvasNodeData) => void;
@@ -22,7 +22,6 @@ type ImageToolHandlers = {
     onSuperResolve: (node: CanvasNodeData) => void;
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
-    onDirectorStage?: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
     onCopyPrompt: (node: CanvasNodeData) => void;
@@ -200,16 +199,6 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         run: (node, handlers) => handlers.onAngle(node),
     },
     {
-        id: "directorStage",
-        label: "进 3D 导演片场",
-        section: "视角",
-        description: "用该图一键重建 3D 片场并安排角色走位与运镜",
-        icon: () => <Clapperboard className="size-3.5" />,
-        group: "viewpoint",
-        order: 25,
-        run: (node, handlers) => handlers.onDirectorStage?.(node),
-    },
-    {
         id: "lighting",
         workflow: { mode: "recipe", outputType: "image" },
         label: "打光",
@@ -254,7 +243,7 @@ const imageToolDefinitions: ImageToolDefinition[] = [
 
 export function buildImageToolbarTools(node: CanvasNodeData, handlers: ImageToolHandlers) {
     return imageToolDefinitions
-        .filter((tool) => (tool.id !== "layerSplit" || handlers.onLayerSplit) && (tool.id !== "matting" || handlers.onMatting) && (tool.id !== "colorGrade" || handlers.onColorGrade) && (tool.id !== "directorStage" || handlers.onDirectorStage) && (tool.id !== "saveAsCharacter" || handlers.onSaveAsCharacter))
+        .filter((tool) => (tool.id !== "layerSplit" || handlers.onLayerSplit) && (tool.id !== "matting" || handlers.onMatting) && (tool.id !== "colorGrade" || handlers.onColorGrade) && (tool.id !== "saveAsCharacter" || handlers.onSaveAsCharacter))
         .map((tool) => ({
         id: tool.id,
         label: resolveToolText(tool.label, node),

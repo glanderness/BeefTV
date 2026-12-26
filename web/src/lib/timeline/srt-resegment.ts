@@ -1,5 +1,5 @@
 import type { SrtEntry } from "@/types/timeline";
-import { serializeSrtEntries } from "./srt-parser";
+
 
 export const DEFAULT_MAX_CHARS_PER_ENTRY = 35;
 export const MIN_CHARS_PER_ENTRY = 20;
@@ -44,88 +44,49 @@ export function findBestBreakPoint(text: string, targetLen: number): number {
         }
     }
 
-    // 优先级 4：硬切
-    return targetLen;
+    // 硬切也不能切开一个表情或组合字符。
+    if (typeof Intl.Segmenter === "function") {
+        const boundary = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text).containing(targetLen);
+        if (boundary) return boundary.index || boundary.segment.length;
+    }
+    return /[\uDC00-\uDFFF]/.test(text[targetLen]) ? (targetLen === 1 ? 2 : targetLen - 1) : targetLen;
 }
 
-/**
- * 对已切分好的段列表应用最小时长约束（MIN_SEGMENT_DURATION_MS）。
- * 逐段检查：若某段时长不足，将其 endMs 向后推，同时把下一段的 startMs 相应推移。
- * 最后一段的 endMs 始终等于原始 entry.endMs，不做调整。
- * 若总时长本身不足以满足所有段的最小时长，接受违规（不崩溃，不重排）。
- */
-function enforceMinDuration(segments: SrtEntry[], originalEndMs: number): SrtEntry[] {
-    if (segments.length <= 1) {
-        return segments;
+/** 按字数分配时长，预留后续片段的时间，避免把末段挤成零时长。 */
+export function splitLongEntry(entry: SrtEntry, maxChars: number, minimumMs = 1): SrtEntry[] {
+    const duration = entry.endMs - entry.startMs;
+    if (maxChars < 1 || entry.text.length <= maxChars || duration < 2 * minimumMs) return [entry];
+    const parts: string[] = [];
+    let rest = entry.text.trim();
+    while (rest.length > maxChars && (parts.length + 2) * minimumMs <= duration) {
+        const cut = findBestBreakPoint(rest, maxChars);
+        if (cut <= 0 || cut >= rest.length) break;
+        parts.push(rest.slice(0, cut).trimEnd());
+        rest = rest.slice(cut).trimStart();
     }
-    const result = segments.map((s) => ({ ...s }));
-    for (let i = 0; i < result.length - 1; i++) {
-        const dur = result[i].endMs - result[i].startMs;
-        if (dur < MIN_SEGMENT_DURATION_MS) {
-            const needed = MIN_SEGMENT_DURATION_MS - dur;
-            // 最多能推到下一段结束（即 originalEndMs 对于最后两段），但不超过 originalEndMs
-            const cap = Math.min(result[i + 1].endMs, originalEndMs);
-            const newEnd = Math.min(result[i].endMs + needed, cap);
-            result[i].endMs = newEnd;
-            result[i + 1].startMs = newEnd;
-        }
-    }
-    // 确保末段 endMs 不变
-    result[result.length - 1].endMs = originalEndMs;
-    return result;
-}
-
-/**
- * 把一个超长 entry 切成若干不超过 maxChars 的子 entry，递归切分。
- * 时间按字符数等比分配，最终应用 MIN_SEGMENT_DURATION_MS 下限。
- */
-export function splitLongEntry(entry: SrtEntry, maxChars: number): SrtEntry[] {
-    if (entry.text.length <= maxChars) {
-        return [entry];
-    }
-
-    const cut = findBestBreakPoint(entry.text, maxChars);
-    let frontText = entry.text.slice(0, cut).replace(/\s+$/, "");
-    let backText = entry.text.slice(cut).replace(/^\s+/, "");
-
-    if (frontText.length === 0 || backText.length === 0) {
-        // 退化情况：空白裁剪后一侧为空，回退到硬切
-        frontText = entry.text.slice(0, maxChars);
-        backText = entry.text.slice(maxChars);
-    }
-
-    const totalLen = frontText.length + backText.length;
-    const durationMs = entry.endMs - entry.startMs;
-    const frontDuration = Math.round((durationMs * frontText.length) / totalLen);
-    const splitPointMs = entry.startMs + frontDuration;
-
-    const frontEntry: SrtEntry = {
-        index: entry.index,
-        startMs: entry.startMs,
-        endMs: splitPointMs,
-        text: frontText,
-    };
-    const backEntry: SrtEntry = {
-        index: entry.index,
-        startMs: splitPointMs,
-        endMs: entry.endMs,
-        text: backText,
-    };
-
-    const frontSegments = frontText.length > maxChars ? splitLongEntry(frontEntry, maxChars) : [frontEntry];
-    const backSegments = backText.length > maxChars ? splitLongEntry(backEntry, maxChars) : [backEntry];
-
-    const segments = [...frontSegments, ...backSegments];
-    return enforceMinDuration(segments, entry.endMs);
+    if (!parts.length) return [entry];
+    parts.push(rest);
+    const totalChars = parts.reduce((sum, text) => sum + text.length, 0);
+    const minimum = Math.min(MIN_SEGMENT_DURATION_MS, Math.floor(duration / parts.length));
+    let cursor = entry.startMs;
+    let used = 0;
+    return parts.map((text, index) => {
+        used += text.length;
+        const startMs = cursor;
+        const target = entry.startMs + Math.round(duration * used / totalChars);
+        const latest = entry.endMs - minimum * (parts.length - index - 1);
+        cursor = Math.min(latest, Math.max(startMs + minimum, target));
+        return { ...entry, text, startMs, endMs: cursor };
+    });
 }
 
 /**
  * 遍历 entries，对每条超长的调用 splitLongEntry，最后重新编号 index 为 1..N。
  */
-export function resegmentSrtEntries(entries: SrtEntry[], maxChars: number): SrtEntry[] {
+export function resegmentSrtEntries(entries: SrtEntry[], maxChars: number, minimumMs = 1): SrtEntry[] {
     const split: SrtEntry[] = [];
     for (const entry of entries) {
-        split.push(...splitLongEntry(entry, maxChars));
+        split.push(...splitLongEntry(entry, maxChars, minimumMs));
     }
     return split.map((entry, idx) => ({ ...entry, index: idx + 1 }));
 }

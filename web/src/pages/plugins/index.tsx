@@ -1,14 +1,14 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { ExtensionActions } from "../extensions/extension-header";
-import { DirectorySearch, SkillLibraryNav } from "../extensions/discovery";
+import { CatalogEmpty, CatalogLoading, DirectorySearch, SkillLibraryNav } from "../extensions/discovery";
 import { ExtensionGrid, ExtensionTile } from "../extensions/skill-tile";
 import { PluginArt } from "../extensions/plugin-cards";
 import { PluginShelf } from "../extensions/plugin-shelf";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { useSearchParams } from "react-router";
-import { Alert, App, Button, Select, Popconfirm, Skeleton } from "antd";
+import { Alert, App, Button, Dropdown, Select, Popconfirm } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { ExternalLink, Settings2, PackageOpen, Trash2 } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Settings2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 
@@ -82,7 +82,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
         const sourceId = scopedExternalAssetSourceId(source.pluginId, source.payload.id);
         return "/assets?tab=external&sourceId=" + encodeURIComponent(sourceId);
     };
-    const { message } = App.useApp();
+    const { message, modal } = App.useApp();
     const navigate = useNavigate();
     const user = useUserStore((state) => state.user);
     const features = useUserStore((state) => state.features);
@@ -100,6 +100,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
     const appSettingsEntries = usePluginSlot("app.settings");
     const [backendPlugins, setBackendPlugins] = useState<BackendPlugin[]>([]);
     const [backendPluginsLoading, setBackendPluginsLoading] = useState(true);
+    const [actionError, setActionError] = useState("");
     const [listError, setListError] = useState(false);
     const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
     const [detailsPluginId, setDetailsPluginId] = useState<string | null>(null);
@@ -107,6 +108,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
     const [guideModalOpen, setGuideModalOpen] = useState(false);
     const [installModalOpen, setInstallModalOpen] = useState(false);
     const [installPendingRequest, setInstallPendingRequest] = useState<PluginInstallConfirmRequest | null>(null);
+    const [toggling, setToggling] = useState<string[]>([]);
     const [installing, setInstalling] = useState(false);
     const [updatingPluginId, setUpdatingPluginId] = useState<string | null>(null);
     const [updateCheck, setUpdateCheck] = useState<PluginUpdateCheck>();
@@ -147,7 +149,9 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
     };
 
     useEffect(() => {
-        void reloadBackendPlugins();
+        // Let a cancelled mount (including the StrictMode probe) exit before starting a registry sync.
+        const timer = window.setTimeout(() => void reloadBackendPlugins(), 0);
+        return () => window.clearTimeout(timer);
     }, [localRuntime, user?.id]);
 
     const remotePlugins = useMemo(() => backendPlugins.map(toRegisteredPlugin), [backendPlugins]);
@@ -217,23 +221,26 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
     const isPluginEnabled = (plugin: RegisteredPlugin, installation = installations.find((item) => item.manifest.id === plugin.manifest.id)) => pluginStates[plugin.manifest.id]?.effectiveEnabled ?? Boolean(installation?.enabled);
 
     const togglePlugin = async (plugin: RegisteredPlugin, enabled: boolean) => {
+        const { id, name } = plugin.manifest;
+        if (toggling.includes(id)) return;
+        setActionError("");
+        setToggling(ids => [...ids, id]);
         try {
-            const remote = backendPluginById.get(plugin.manifest.id);
-            const isClientBundled = !remote && plugin.source === "bundled";
-            if ((localRuntime || isClientBundled) && !remote && !(plugin.manifest.id in pluginStates)) {
-                setEnabled(plugin.manifest.id, enabled);
-                message.success(`${plugin.manifest.name}${enabled ? "已启用" : "已停用"}`);
-                return;
+            const remote = backendPluginById.get(id);
+            if ((localRuntime || plugin.source === "bundled") && !remote && !(id in pluginStates)) {
+                setEnabled(id, enabled);
+            } else {
+                const state = await setPluginActivation(id, enabled, remote?.management.activationScope);
+                if (state.effectiveEnabled !== enabled) {
+                    setActionError(`${name}：${state.blockedReason || (state.effectiveEnabled ? "仍处于启用状态" : "仍处于停用状态")}`);
+                    return;
+                }
             }
-            await setPluginActivation(plugin.manifest.id, enabled, remote?.management.activationScope);
-            message.success(`${plugin.manifest.name}${enabled ? "已启用" : "已停用"}`);
+            message.success(`${name}${enabled ? "已启用" : "已停用"}`);
         } catch (error) {
-            if (!backendPluginById.has(plugin.manifest.id) && (localRuntime || plugin.source === "bundled")) {
-                setEnabled(plugin.manifest.id, enabled);
-                message.success(`${plugin.manifest.name}${enabled ? "已启用" : "已停用"}`);
-                return;
-            }
-            message.error(error instanceof Error ? error.message : "更新插件状态失败");
+            setActionError(`${name}：${error instanceof Error ? error.message : "更新插件状态失败"}`);
+        } finally {
+            setToggling(ids => ids.filter(value => value !== id));
         }
     };
 
@@ -245,8 +252,8 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             setInstallModalOpen(false);
             setInstallPendingRequest(null);
             message.success(`已安装插件「${installed.manifest.name}」`);
-            await reloadBackendPlugins();
             if (discover) setParams({ tab: "installed-plugins" });
+            else await reloadBackendPlugins();
         } catch (error) {
             const notice = isLocalFolderSource(request.source) ? undefined : retiredPluginNotice(request.source);
             const detail = error instanceof Error && error.message.trim() ? error.message.trim() : "请检查网络或包地址后重试";
@@ -257,6 +264,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
     };
 
     const updateInstalledPlugin = async (pluginId: string) => {
+        setActionError("");
         setUpdatingPluginId(pluginId);
         try {
             const updated = await updatePluginPackage(pluginId);
@@ -267,12 +275,10 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                     : `插件「${updated.manifest.name}」已更新到 v${updated.manifest.version}`,
             );
             await reloadBackendPlugins();
-            return true;
         } catch (error) {
             const remote = backendPluginById.get(pluginId);
             const notice = isLocalFolderSource(remote?.packageSpec) ? undefined : retiredPluginNotice(pluginId);
-            message.error(notice ? `${notice.label}：${notice.guidance}` : (error instanceof Error ? error.message : "更新插件失败"));
-            return false;
+            throw new Error(notice ? `${notice.label}：${notice.guidance}` : (error instanceof Error ? error.message : "更新插件失败"));
         } finally {
             setUpdatingPluginId(null);
         }
@@ -281,7 +287,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
     // 文件夹里是用户自己的代码，官方内置插件走 SHA-256 校验过的官方源，两者直接更新；其他来源弹确认框。
     const handleUpdatePlugin = (plugin: BackendPlugin) => {
         if (isLocalFolderSource(plugin.packageSpec) || plugin.source === "official") {
-            void updateInstalledPlugin(plugin.manifest.id);
+            void updateInstalledPlugin(plugin.manifest.id).catch(error => setActionError(error.message));
             return;
         }
         setInstallPendingRequest(pluginUpdateRequest(plugin, updateCheck));
@@ -290,20 +296,19 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
 
     const handleUpdateConfirm = async (request: PluginInstallConfirmRequest) => {
         const target = backendPlugins.find((plugin) => plugin.packageSpec === request.source || plugin.manifest.id === request.source);
-        if (!target) {
-            message.error("这个插件已经不在了，刷新后再试");
-            return;
-        }
+        if (!target) throw new Error("这个插件已经不在了，刷新后再试");
         setInstalling(true);
-        const updated = await updateInstalledPlugin(target.manifest.id);
-        setInstalling(false);
-        if (updated) {
+        try {
+            await updateInstalledPlugin(target.manifest.id);
             setInstallModalOpen(false);
             setInstallPendingRequest(null);
+        } finally {
+            setInstalling(false);
         }
     };
 
     const handleUninstallPlugin = async (plugin: RegisteredPlugin) => {
+        setActionError("");
         try {
             if (!localRuntime || backendPluginById.has(plugin.manifest.id)) {
                 await uninstallPlugin(plugin.manifest.id);
@@ -314,7 +319,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             message.success(`已卸载插件「${plugin.manifest.name}」`);
             await reloadBackendPlugins();
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "卸载插件失败");
+            setActionError(error instanceof Error ? error.message : "卸载插件失败");
         }
     };
 
@@ -331,16 +336,19 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
         if (!enabled) return null;
         return plugin.manifest.id === market?.pluginId ? "/skills?tab=plugins" : entryPathFor(plugin);
     };
+    const canUninstall = (remote?: BackendPlugin) => remote && !["bundled", "system", "official"].includes(remote.source);
+    const actionWarning = actionError && <Alert type="warning" title={actionError} role="alert" closable onClose={() => setActionError("")} />;
     const pluginActions = (plugin: RegisteredPlugin) => {
         const { id, name } = plugin.manifest;
         const remote = backendPluginById.get(id);
         const path = openPath(plugin);
         const placement = isPluginEnabled(plugin) && getPluginConfigurableSurfaces(id).length > 0;
-        const uninstall = remote && !["bundled", "system", "official"].includes(remote.source);
+        const uninstall = canUninstall(remote);
         const update = pluginUpdatePackageSpec(id, remote, updateCheck);
         if (!path && !placement && !uninstall && !update && !canConfigurePlugin(plugin)) return null;
         return (
             <div className="flex flex-wrap items-center justify-end gap-2">
+                {actionWarning}
                 {uninstall && (
                     <Popconfirm title={`卸载「${name}」？`} okText="卸载" cancelText="取消" okButtonProps={{ danger: true, autoInsertSpace: false }} cancelButtonProps={{ autoInsertSpace: false }}
                         onConfirm={() => handleUninstallPlugin(plugin)}>
@@ -454,6 +462,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                 showTooltips={!guideModalOpen && !installModalOpen}
             />
             {readFailure}
+            {!detailsPlugin && actionWarning}
             {discover ? market ? <PluginShelf plugins={registeredPlugins} onInstall={requestInstall} /> : listError ? null : (
                 <div className="sk-blank" role="status">
                     {backendPluginsLoading ? "正在加载插件市场…" : <>
@@ -524,24 +533,30 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                                                     subtitle={<span title={status}>{PLUGIN_ORIGIN_LABELS[pluginOrigin(plugin)]} · {retiredNotice ? retiredNotice.label : status}{!retiredNotice && hasUpdate && " · 可更新"}</span>}
                                                     openLabel={`查看${name}详情`}
                                                     onOpen={event => {
+                                                        setActionError("");
                                                         setDetailsRestoreFocus(event.detail === 0);
                                                         setDetailsPluginId(id);
                                                         if (event.detail !== 0) event.currentTarget.blur();
                                                     }}
                                                     actions={<>
-                                                        {path ? (
-                                                            <button type="button" aria-label={`打开${name}`} title="打开" onClick={() => navigate(path)}>
-                                                                <ExternalLink size={16} />
-                                                            </button>
-                                                        ) : canConfigurePlugin(plugin) && (
-                                                            <button type="button" aria-haspopup="dialog" aria-label={`设置${name}`} title="设置" onClick={() => setSettingsPluginId(id)}>
-                                                                <Settings2 size={16} />
-                                                            </button>
-                                                        )}
-                                                        <Switch size="sm" disabled={!allowToggle(plugin)} checked={enabled}
+                                                        <Switch size="sm" loading={toggling.includes(id)} disabled={!allowToggle(plugin)} checked={enabled}
                                                             aria-label={`${name}，当前${enabled ? "已启用，点击停用" : "已停用，点击启用"}`}
                                                             title={switchBlockedTitle}
                                                             onChange={checked => void togglePlugin(plugin, checked)} />
+                                                        <Dropdown disabled={toggling.includes(id)} trigger={["click"]} placement="bottomRight" menu={{ items: [
+                                                            path ? { key: "open", label: "打开", onClick: () => navigate(path) } : null,
+                                                            canConfigurePlugin(plugin) ? { key: "settings", label: "设置", onClick: () => setSettingsPluginId(id) } : null,
+                                                            { key: "details", label: "插件详情", onClick: () => { setActionError(""); setDetailsRestoreFocus(true); setDetailsPluginId(id); } },
+                                                            canUninstall(backendPluginById.get(id)) ? {
+                                                                key: "remove", label: "卸载插件", danger: true,
+                                                                onClick: () => modal.confirm({
+                                                                    title: `卸载「${name}」？`, okText: "卸载", cancelText: "取消",
+                                                                    okButtonProps: { danger: true }, onOk: () => handleUninstallPlugin(plugin),
+                                                                }),
+                                                            } : null,
+                                                        ] }}>
+                                                            <button type="button" aria-label={`管理${name}`}><MoreHorizontal size={16} /></button>
+                                                        </Dropdown>
                                                     </>}
                                                 >
                                                     {description && <p className="sk-desc" title={description}>{description}</p>}
@@ -553,15 +568,11 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                                     </ExtensionGrid>
                                 </section>
                             ))
-                        ) : listError ? null : backendPluginsLoading ? <Skeleton active /> : (
-                            <div className="sk-blank" role="status">
-                                <PackageOpen size={76} strokeWidth={1} />
-                                {visibleRegisteredPlugins.length ? (
-                                    <p>没有匹配的插件，<button type="button" onClick={() => setSearch("")}>清空搜索</button></p>
-                                ) : (
-                                    <p>暂无已安装插件{market && <>，<button type="button" onClick={() => setParams({ tab: "plugins" })}>发现插件</button></>}</p>
-                                )}
-                            </div>
+                        ) : listError ? null : backendPluginsLoading ? <CatalogLoading /> : (
+                            <CatalogEmpty title={visibleRegisteredPlugins.length ? "没有匹配的插件" : "暂无已安装插件"}>
+                                {visibleRegisteredPlugins.length ? <button type="button" onClick={() => setSearch("")}>清空搜索</button>
+                                    : market && <button type="button" onClick={() => setParams({ tab: "plugins" })}>发现插件</button>}
+                            </CatalogEmpty>
                         )}
                     </section>
                 </div>

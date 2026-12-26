@@ -106,7 +106,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
         >
             {!draftRequest ? (
                 <div className="plugin-install-content">
-                    <Segmented aria-label="安装来源" value={installMode} onChange={setInstallMode} options={[{ value: "npm", label: "npm 插件包" }, { value: "local", label: "本地目录" }]} />
+                    <Segmented aria-label="安装来源" value={installMode} onChange={(mode: typeof installMode) => { setInstallMode(mode); setSourceInput(""); }} options={[{ value: "npm", label: "npm 插件包" }, { value: "local", label: "本地目录" }]} />
                     <div className="plugin-install-field">
                         <span>{installMode === "npm" ? "插件包" : "目录路径"}</span>
                         <Input
@@ -128,7 +128,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                                 <strong>{draftRequest.name || installSourceLabel(draftRequest)}</strong>
                                 {draftRequest.version && <span>版本 {draftRequest.version}</span>}
                             </div>
-                            {!draftRequest.name && <bdi className="plugin-install-source">{draftRequest.source}</bdi>}
+                            <bdi className="plugin-install-source">{draftRequest.source}</bdi>
                         </div>
                     </div>
                     {draftRequest.description && <p className="plugin-install-description">{draftRequest.description}</p>}
@@ -139,7 +139,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                             <p>插件可读取 BeefTV 数据和本机保存的 API&nbsp;Key，也可调用付费生成服务，费用由你的账户承担。</p>
                         </div>
                     </div>
-                    {error && <Alert type="error" title={error} />}
+                    {error && <Alert type="error" title={error} role="alert" />}
                     <Checkbox
                         data-testid="plugin-install-confirm-checkbox"
                         aria-describedby={riskId}

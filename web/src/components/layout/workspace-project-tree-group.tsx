@@ -326,7 +326,7 @@ export function WorkspaceProjectTreeGroup({
                 </div>
             </Dropdown>
 
-            {expanded ? (
+            {expanded && canvases.length > 0 ? (
                 <div className="workspace-project-folder-children" role="group" aria-label={`${folder.name} 下的画布`}>
                     {canvases.length >= SHOW_INLINE_FILTER_THRESHOLD ? (
                         <div className="workspace-project-folder-filter">
@@ -355,18 +355,6 @@ export function WorkspaceProjectTreeGroup({
                     {visibleCanvases.length > 0 ? (
                         <div className="workspace-active-projects-list">
                             {visibleCanvases.map((canvas) => renderCanvasRow(canvas))}
-                        </div>
-                    ) : canvases.length === 0 ? (
-                        <div className="workspace-project-folder-empty">
-                            <span>暂无画布</span>
-                            <button
-                                type="button"
-                                className="workspace-project-folder-empty-btn"
-                                disabled={isCreatingCanvas}
-                                onClick={onCreateCanvas}
-                            >
-                                新建画布
-                            </button>
                         </div>
                     ) : (
                         <div className="workspace-project-folder-empty">

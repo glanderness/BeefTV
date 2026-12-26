@@ -51,6 +51,7 @@ import { useCanvasAssistantProposal } from "./use-canvas-assistant-proposal";
 import { useCanvasConnectedNodeVisibility } from "./use-canvas-connected-node-visibility";
 import { useCanvasDocumentState } from "./use-canvas-document-state";
 import { useCanvasGenerationOrchestration } from "./use-canvas-generation-orchestration";
+import { CANVAS_UPLOAD_ACCEPT } from "@/lib/canvas/canvas-file-upload";
 import { useCanvasHistory } from "./use-canvas-history";
 import { useCanvasPreferences } from "./use-canvas-preferences";
 import { useCanvasProjectActions } from "./use-canvas-project-actions";
@@ -167,7 +168,7 @@ function InfiniteCanvasPage() {
     const activeTasks = activeTaskQuery.tasks;
     const selectedNodeIdsRef = useRef(selectedNodeIds);
 
-    const { adoptExternalSnapshot, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
+    const { adoptExternalSnapshot, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
         pageUi,
         projectId,
         projectLoaded,
@@ -326,6 +327,13 @@ function InfiniteCanvasPage() {
         openAssistant();
         setPendingComposerRequest({ id: ++composerRequestSeqRef.current, text: "", nodeIds, insertNodeTokens: true });
     }, [internalAssistantEnabled, openAssistant, readOnly]);
+    const askNodeAssistant = useCallback((node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => {
+        if (prompt) {
+            requestAssistantDraft(prompt, [node.id], options);
+            return;
+        }
+        requestAssistantNodeDrop([node.id]);
+    }, [requestAssistantDraft, requestAssistantNodeDrop]);
     const consumePendingComposerRequest = useCallback((requestId: number) => {
         setPendingComposerRequest((current) => {
             if (current?.id !== requestId) return current;
@@ -459,6 +467,8 @@ function InfiniteCanvasPage() {
         connectionsRef,
         selectedNodeIdsRef,
         getCanvasCenter,
+        beginFileBatch,
+        onMediaPasted: viewportController.followCanvasNodes,
         screenToCanvas,
         setNodes,
         setConnections,
@@ -678,6 +688,7 @@ function InfiniteCanvasPage() {
         );
     if (!projectLoaded) return <CanvasRefreshShell />;
 
+    const modalAbove = cloudSyncOpen || uploads.uploadModalOpen || Boolean(dialogs.subtitleNodeId || mediaTools.subtitleEraseNodeId || mediaTools.soundDialog);
     const assistantPanelOpen = rightPanel === "assistant" && !focusMode && !versions.preview;
     const floatingRightToggleVisible = Boolean(
         internalAssistantEnabled && !focusMode && !versions.preview && !assistantPanelOpen && !versions.open,
@@ -788,6 +799,7 @@ function InfiniteCanvasPage() {
                                 mediaSelection={mediaSelection}
                                 actions={actions}
                                 askSelectedNodes={askSelectedNodes}
+                                onAskNodeAssistant={readOnly || !internalAssistantEnabled ? undefined : askNodeAssistant}
                                 agentSpotlightEdgeIds={agentFollow.activeEdgeIds}
                                 agentSpotlight={agentFollow.stageSpotlight}
                                 outlineOpen={outlineOpen}
@@ -796,7 +808,7 @@ function InfiniteCanvasPage() {
                             />
 
                             <CanvasUploadModal open={uploads.uploadModalOpen} onClose={uploads.closeUploadModal} onUpload={uploads.handleUploadFiles} onImportUrl={uploads.handleImportUrl} />
-                            <input ref={uploads.imageInputRef} type="file" accept="image/*,video/*,.mp4,.mov,.m4v,audio/mpeg,audio/wav,audio/x-wav,.mp3,.wav,.txt,.md,.markdown" multiple className="hidden" onChange={uploads.handleImageInputChange} />
+                            <input ref={uploads.imageInputRef} type="file" accept={CANVAS_UPLOAD_ACCEPT} multiple className="hidden" onChange={uploads.handleImageInputChange} />
 
                             <CanvasProjectEditorDialogs
                                 projectId={projectId}
@@ -901,7 +913,7 @@ function InfiniteCanvasPage() {
                         nodes={nodes}
                         canvasTitle={displayWorkspaceTitle}
                         dockable={assistantDockable}
-                        modalAbove={uploads.uploadModalOpen}
+                        modalAbove={modalAbove}
                         readOnly={readOnly}
                         handoffFromLaunchpad={Boolean(navState.fromLaunchpad && navState.launchpadSubmission)}
                         handoffKey={location.key}
@@ -921,7 +933,7 @@ function InfiniteCanvasPage() {
                         onSetBatchPrimary={readOnly ? undefined : mediaSelection.nodeEditor.setBatchPrimary}
                     />
                 ) : null}
-                <CanvasVersionHistory history={versions} modalAbove={uploads.uploadModalOpen} />
+                <CanvasVersionHistory history={versions} modalAbove={modalAbove} />
                 {floatingRightToggleVisible ? <CanvasGlobalRightToggle expanded={false} onToggle={toggleAssistant} /> : null}
             </main>
             <CloudSyncModal

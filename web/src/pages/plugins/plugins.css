@@ -579,7 +579,48 @@
     .plugin-card { transition: none; }
 }
 
-.plugin-preview .sk-summary > p { max-height: none; overflow: visible; }
-@media (max-width: 760px), (max-height: 560px) {
-    .plugin-preview.sk-dialog .ant-modal-close { inset: 5px 10px auto auto; }
+.plugin-preview .sk-detail:not(.sk-full) {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    height: auto;
+    max-height: calc(100dvh - 48px);
+    overflow: auto;
+}
+.plugin-overview { flex: none; display: grid; gap: 16px; }
+.plugin-overview-heading {
+    display: grid;
+    grid-template-columns: 50px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    padding-right: 40px;
+}
+.plugin-overview-heading .plugin-art { align-self: center; width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; }
+.plugin-preview .sk-title { flex-wrap: wrap; gap: 2px 10px; }
+.plugin-preview .sk-title h1 { width: 100%; font-size: 19px; line-height: 26px; text-wrap: balance; overflow-wrap: anywhere; }
+.plugin-preview .sk-title .sk-byline { max-width: 100%; }
+.plugin-overview p { margin: 0; color: var(--user-ink-muted); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.plugin-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.plugin-preview .sk-actions { gap: 8px; margin: 0 0 0 auto; }
+.plugin-preview .sk-primary { min-width: 0; }
+.plugin-preview .sk-detail:not(.sk-full) .sk-files {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-height: min(120px, 32dvh);
+    max-height: min(46dvh, 440px);
+}
+.plugin-preview .sk-paper { padding: 16px 20px; }
+.plugin-preview .sk-full { grid-template-rows: auto minmax(0, 1fr); padding-top: 18px; gap: 14px; }
+.plugin-preview .sk-full .plugin-toolbar { padding-right: 52px; flex-wrap: nowrap; }
+.plugin-toolbar > span { margin-right: auto; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.plugin-expand { justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px; color: var(--user-ink-muted); }
+.plugin-expand:hover { color: var(--user-ink); background: var(--user-surface-hover); }
+@media (max-width: 560px) {
+    .plugin-preview .sk-detail:not(.sk-full) { padding: 18px 16px; }
+    .plugin-overview-heading { grid-template-columns: 42px minmax(0, 1fr); gap: 10px; }
+    .plugin-preview .sk-title h1 { font-size: 17px; line-height: 23px; }
+    .plugin-preview .sk-actions { gap: 6px; }
+    .plugin-preview .sk-paper { padding: 14px; }
 }

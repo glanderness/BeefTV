@@ -1,6 +1,6 @@
-import { App, Button, Input, Skeleton } from "antd";
+import { Button, Input, Skeleton } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Bot, Code2, ExternalLink, FileArchive, FileImage, FileText, Maximize2, Minimize2, Search, Share, Star } from "lucide-react";
+import { Bot, ChevronRight, ArrowUpRight, Code2, ExternalLink, FileArchive, FileImage, FileText, Maximize2, Minimize2, Search, Share, Star } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -9,6 +9,7 @@ import { skillFailureMessage } from "./skill-feedback";
 import { skillSummary } from "./skill-presentation";
 import { getSkillFile, listSkillFiles, skillFileRawURL, type Skill, type SkillPackageFile, type SkillPackageFileContent } from "@/services/api/skills";
 import { getMarketFile, type MarketRelease } from "@/services/api/skill-market";
+import { builtinPrompt } from "../extensions/skill-stories";
 import { Media, Byline, type Card } from "../extensions/skill-tile";
 import { SkillReleaseMarkdown } from "./market-file-preview";
 import { requirementLabel } from "./market-copy";
@@ -21,7 +22,7 @@ type DetailProps = {
     release?: MarketRelease;
     busy: boolean;
     close: () => void;
-    favoriteError?: string;
+    actionError?: string;
     install: ReactNode;
     warning: string;
     shareBuiltin?: boolean;
@@ -29,9 +30,11 @@ type DetailProps = {
     launch: (skill: Skill, prompt?: string) => void;
 };
 
-export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, close, favoriteError, install, warning, prompt, launch }: DetailProps) {
-    const { message } = App.useApp();
+export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, close, actionError, install, warning, prompt, launch }: DetailProps) {
+    const [copyStatus, setCopyStatus] = useState("");
     const [full, setFull] = useState(false);
+    const [docs, setDocs] = useState(false);
+    const example = prompt || builtinPrompt(card.builtin);
     const [sharing, setSharing] = useState(false);
     const [link, setLink] = useState("");
     const [open, setOpen] = useState(true);
@@ -41,7 +44,7 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
         <AppModal
             open={open}
             flush
-            width="min(1200px, calc(100vw - 32px))"
+            width={docs ? "min(1200px, calc(100vw - 32px))" : "min(960px, calc(100vw - 32px))"}
             footer={null}
             aria-label={card.name}
             className="sk-dialog"
@@ -50,7 +53,7 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
             afterClose={close}
             styles={{ mask: { backdropFilter: "blur(7px)" } }}
         >
-            <div className={"sk-detail" + (full ? " sk-full" : "")}>
+            <div className={full ? "sk-detail sk-full" : docs ? "sk-detail sk-docs" : "sk-detail sk-overview"}>
                 <div className="sk-intro">
                     <Media card={card} detail={!full} />
                     <div className="sk-summary">
@@ -72,27 +75,33 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
                             {skill && (
                                 <button type="button" className="sk-primary" disabled={busy} onClick={() => launch(skill, prompt)}>
                                     <Bot size={15} />
-                                    {skill.isAdded ? "去使用技能" : "启用并使用"}
+                                    {skill.isAdded ? "使用技能" : "启用并使用"}
                                 </button>
                             )}
                             {install}
                             {(release || shareBuiltin) && (
-                                <button type="button" onClick={() => setSharing(true)}>
+                                <button type="button" aria-label="分享" title="分享" onClick={() => { setCopyStatus(""); setSharing(true); }}>
                                     <Share size={15} />
-                                    分享
                                 </button>
                             )}
                             {card.save && (
-                                <button type="button" disabled={busy} aria-pressed={card.favorite} onClick={card.save}>
+                                <button type="button" disabled={busy} aria-label={card.favorite ? "取消收藏" : "收藏"} title={card.favorite ? "取消收藏" : "收藏"} aria-pressed={card.favorite} onClick={card.save}>
                                     <Star size={15} fill={card.favorite ? "currentColor" : "none"} />
-                                    {card.favorite ? "已收藏" : "收藏"}
                                 </button>
                             )}
                         </div>
-                        {favoriteError && <p role="alert">{favoriteError}</p>}
+                        {actionError && <p role="alert">{actionError}</p>}
                     </div>
                 </div>
-                <FilePanel {...{ skill, release, full, setFull }} />
+                {!full && <div className="sk-extras">
+                    {example && skill && <button type="button" className="sk-prompt" disabled={busy} onClick={() => launch(skill, example)}>
+                        <strong>{skill.isAdded ? "使用示例" : "启用并试用"}</strong><span>{example}</span><ArrowUpRight size={16} />
+                    </button>}
+                    <button type="button" className="sk-doc-toggle" aria-expanded={docs} onClick={() => setDocs(!docs)}>
+                        <ChevronRight size={15} />技能文档与参考文件
+                    </button>
+                </div>}
+                {docs && <FilePanel {...{ skill, release, full, setFull }} />}
             </div>
             <AppModal variant="form" open={sharing} title="分享技能" onCancel={() => setSharing(false)} footer={null}>
                 <p>{card.name}</p>
@@ -101,18 +110,21 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
                         readOnly
                         value={link}
                         enterButton="复制链接"
-                        onSearch={() =>
-                            void navigator.clipboard.writeText(link).then(
-                                () => message.success("已复制"),
-                                () => message.error("请手动复制链接"),
-                            )
-                        }
+                        onSearch={async () => {
+                            try {
+                                await navigator.clipboard.writeText(link);
+                                setCopyStatus("已复制");
+                            } catch {
+                                setCopyStatus("请手动复制链接");
+                            }
+                        }}
                     />
                 ) : (
                     <Button className="mt-4" onClick={() => setLink(window.location.href)}>
                         生成分享链接
                     </Button>
                 )}
+                {copyStatus && <p role="status">{copyStatus}</p>}
                 <p className="mt-2 text-xs">此链接仅在有权访问当前 BeefTV 服务的环境中可用。</p>
             </AppModal>
         </AppModal>

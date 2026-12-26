@@ -1,0 +1,252 @@
+/* Shared composer surface for the creative workspace and canvas Agent. */
+.canvas-assistant-composer[data-variant="studio"] {
+    --canvas-editor-placeholder-color: var(--user-ink-muted, var(--muted-foreground));
+    --canvas-editor-placeholder-opacity: 0.92;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--assistant-composer-inset);
+    gap: 8px;
+    border: 1px solid var(--workspace-border, var(--border));
+    border-radius: var(--assistant-composer-radius);
+    background: var(--user-surface, var(--surface));
+    box-shadow: none;
+    transition: border-color 160ms ease;
+}
+
+.dark .canvas-assistant-composer[data-variant="studio"] {
+    --canvas-editor-placeholder-opacity: 0.76;
+    border-color: var(--ui-edge);
+    background: var(--ui-panel);
+}
+
+.canvas-assistant-composer[data-variant="studio"]:focus-within {
+    border-color: var(--control-focus-ring, var(--ring));
+}
+
+.dark .canvas-assistant-composer[data-variant="studio"]:is(:has(.canvas-assistant-input:focus-within), [data-node-drop-active="true"]) {
+    border-color: var(--assistant-editor-focus, var(--ui-focus));
+}
+
+.dark .canvas-assistant-composer[data-variant="studio"][data-node-drop-active="true"] {
+    background: var(--ui-hover);
+}
+
+.canvas-assistant-composer[data-variant="studio"][data-studio-launchpad] {
+    --assistant-editor-focus: var(--ui-edge);
+    --canvas-editor-placeholder-opacity: 1;
+    background: var(--ui-panel);
+    border-color: var(--ui-line);
+    box-shadow: var(--elevation-card);
+}
+
+.dark .canvas-assistant-composer[data-studio-launchpad] {
+    background: color-mix(in srgb, var(--ui-panel) 40%, var(--ui-control));
+}
+
+.canvas-assistant-composer[data-studio-launchpad]:hover {
+    border-color: color-mix(in srgb, var(--ui-line), var(--ui-edge));
+}
+
+.canvas-assistant-composer[data-variant="studio"][data-studio-launchpad]:focus-within {
+    border-color: var(--assistant-editor-focus);
+    box-shadow: var(--elevation-card-hover);
+}
+
+.canvas-assistant-composer[data-variant="studio"] > .canvas-assistant-composer-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 7px;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-input {
+    position: relative;
+    min-height: var(--assistant-composer-input-min, 52px);
+}
+
+.canvas-assistant-studio-add {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-hover, var(--muted));
+    color: var(--user-ink-muted, var(--muted-foreground));
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.canvas-assistant-studio-add[data-active="true"] {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
+}
+
+.canvas-assistant-studio-add:is(:hover:not(:disabled), [aria-expanded="true"]) {
+    background: var(--surface-active, var(--surface-hover, var(--muted)));
+    color: var(--foreground);
+}
+
+.canvas-assistant-studio-add:focus-visible {
+    outline: 2px solid var(--control-focus-ring, var(--ring));
+    outline-offset: 2px;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-bar {
+    gap: 8px 16px;
+    padding-top: 2px;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-tools {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-context {
+    margin: 0;
+    padding: 2px 2px 0;
+    background: transparent;
+    opacity: 0.66;
+    transition: opacity 140ms ease;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-context:hover {
+    opacity: 1;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-actions {
+    gap: 8px;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.canvas-assistant-studio-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn {
+    height: 28px;
+    padding: 0 5px;
+    border-radius: 8px;
+}
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn[data-active="true"] {
+    padding: 0 8px;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+}
+
+.canvas-assistant-panel .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:disabled,
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:disabled {
+    opacity: 1;
+    border-color: color-mix(in srgb, var(--user-ink) 18%, transparent);
+    background: color-mix(in srgb, var(--user-ink) 8%, transparent);
+    color: color-mix(in srgb, var(--user-ink) 56%, transparent);
+}
+
+.dark .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:not(:disabled) {
+    --user-action-bg: var(--ui-ink);
+    --user-action-bg-hover: var(--ui-action-hover);
+    --user-action-bg-active: var(--ui-action-pressed);
+    --user-action-foreground: var(--ui-inverse);
+    border-color: transparent;
+    background: var(--user-action-bg);
+    color: var(--user-action-foreground);
+}
+
+/* Launchpad controls stay quiet until hovered or expanded. */
+[data-studio-launchpad] .canvas-assistant-model-effort-trigger {
+    gap: 5px;
+    border-radius: var(--r-md);
+    color: var(--ui-body);
+}
+
+[data-studio-launchpad] :is(.canvas-assistant-model-effort-trigger, .canvas-assistant-studio-add):where(:not(:hover, [aria-expanded="true"], [data-active="true"])) {
+    background: transparent;
+}
+
+[data-studio-launchpad] .launchpad-chevron {
+    flex: none;
+    color: var(--ui-muted);
+}
+
+[data-studio-launchpad] button[aria-expanded="true"] > .launchpad-chevron {
+    transform: rotate(180deg);
+}
+
+[data-studio-launchpad] .canvas-assistant-send.ant-btn:disabled {
+    --user-action-bg: var(--ui-hover);
+    --user-action-foreground: var(--ui-muted);
+    background: var(--user-action-bg);
+    color: var(--user-action-foreground);
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root:not(.no-motion) .canvas-assistant-composer[data-studio-launchpad] {
+        transition: border-color 180ms ease, box-shadow 220ms ease;
+    }
+
+    :root:not(.no-motion) [data-studio-launchpad] .launchpad-chevron {
+        transition: transform 160ms ease;
+    }
+}
+
+@container assistant-panel (min-width: 350px) and (max-width: 540px) {
+    .canvas-assistant-composer[data-studio-launchpad] .canvas-assistant-composer-bar {
+        flex-wrap: nowrap;
+        column-gap: 4px;
+    }
+
+    .canvas-assistant-composer[data-studio-launchpad] .canvas-assistant-composer-tools {
+        flex: none;
+        column-gap: 2px;
+    }
+
+    [data-studio-launchpad] .canvas-assistant-studio-controls > .canvas-assistant-launchpad-menu-anchor {
+        min-width: 0;
+        flex-shrink: 1;
+    }
+
+    [data-studio-launchpad] .canvas-assistant-model-effort-trigger {
+        padding-inline: 4px;
+    }
+}
+
+@container assistant-panel (width < 350px) {
+    [data-studio-launchpad] .canvas-assistant-model-effort-trigger {
+        max-width: calc(100cqi - 106px);
+    }
+}
+
+@container assistant-panel (350px <= width < 385px) {
+    [data-studio-launchpad] .launchpad-chevron {
+        display: none;
+    }
+}
+
+/* 提示沿输入框底缘展开，延用同一组边距和圆角。 */
+.canvas-assistant-composer-notice-lip {
+    grid-column: 1 / -1;
+    margin: 4px calc(-1 * var(--assistant-composer-inset)) calc(-1 * var(--assistant-composer-inset));
+    padding: 10px var(--assistant-composer-inset);
+    border-top: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+    border-radius: 0 0 calc(var(--assistant-composer-radius) - 1px) calc(var(--assistant-composer-radius) - 1px);
+    background: color-mix(in srgb, var(--foreground) 2.6%, transparent);
+}
+
+.dark .canvas-assistant-composer-notice-lip {
+    border-top-color: rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.025);
+}

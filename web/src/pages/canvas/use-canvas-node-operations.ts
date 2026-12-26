@@ -28,6 +28,7 @@ import { canvasTaskConfirmation } from "./canvas-task-confirmation";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
 type CanvasClipboard = {
+    marker: string;
     nodes: CanvasNodeData[];
     connections: CanvasConnection[];
 };
@@ -90,19 +91,15 @@ export function useCanvasNodeOperations({
     const effectiveConfig = useEffectiveConfig();
     const clipboardRef = useRef<CanvasClipboard | null>(null);
     const preferCopiedNodesRef = useRef(false);
-    const markerWritePendingRef = useRef(false);
     const markerWriteSequenceRef = useRef(0);
-    const internalMarkerWriteRef = useRef(false);
     const [hasCopiedNodes, setHasCopiedNodes] = useState(false);
 
     const releaseCopiedNodesPastePriority = useCallback(() => {
-        if (internalMarkerWriteRef.current) return;
         markerWriteSequenceRef.current += 1;
-        markerWritePendingRef.current = false;
         preferCopiedNodesRef.current = false;
     }, []);
 
-    const shouldPreferCopiedNodes = useCallback(() => markerWritePendingRef.current || preferCopiedNodesRef.current, []);
+    const shouldPreferCopiedNodes = useCallback(() => preferCopiedNodesRef.current, []);
 
     useEffect(() => {
         window.addEventListener("copy", releaseCopiedNodesPastePriority);
@@ -591,7 +588,8 @@ export function useCanvasNodeOperations({
             .map((node) => ({ ...node, position: { ...node.position }, metadata: node.metadata ? { ...node.metadata, frame: node.metadata.frame ? { ...node.metadata.frame } : undefined } : undefined }));
         if (!copiedNodes.length) return;
         const copiedConnections = connectionsRef.current.filter((connection) => copyIds.has(connection.fromNodeId) && copyIds.has(connection.toNodeId)).map((connection) => ({ ...connection }));
-        clipboardRef.current = { nodes: copiedNodes, connections: copiedConnections };
+        const marker = `${CANVAS_NODES_CLIPBOARD_PREFIX}${Date.now()}:${copiedNodes.length}`;
+        clipboardRef.current = { marker, nodes: copiedNodes, connections: copiedConnections };
         try {
             sessionStorage.setItem(CANVAS_NODES_CLIPBOARD_STORAGE_KEY, JSON.stringify(clipboardRef.current));
         } catch {
@@ -599,24 +597,16 @@ export function useCanvasNodeOperations({
         }
         setHasCopiedNodes(true);
         // 写入完成前或写入失败时优先内部节点，避免快速粘贴读到系统残留图片。
-        const marker = `${CANVAS_NODES_CLIPBOARD_PREFIX}${Date.now()}:${copiedNodes.length}`;
         const sequence = markerWriteSequenceRef.current + 1;
         markerWriteSequenceRef.current = sequence;
-        markerWritePendingRef.current = true;
         preferCopiedNodesRef.current = true;
-        try {
-            internalMarkerWriteRef.current = true;
-            copyToClipboard(marker, { format: "text/plain" });
-            internalMarkerWriteRef.current = false;
-            if (markerWriteSequenceRef.current !== sequence) return;
-            markerWritePendingRef.current = false;
-            preferCopiedNodesRef.current = true;
-        } catch {
-            internalMarkerWriteRef.current = false;
-            if (markerWriteSequenceRef.current !== sequence) return;
-            markerWritePendingRef.current = false;
-            preferCopiedNodesRef.current = true;
-        }
+        void copyToClipboard(marker, { format: "text/plain" }).then(written => {
+            // Once the marker is published, let the next paste event decide.
+            // A screenshot can replace the clipboard without blurring the app.
+            if (markerWriteSequenceRef.current === sequence) preferCopiedNodesRef.current = !written;
+        }).catch(() => {
+            // Preserve the in-memory fallback only while this window owns the copy.
+        });
     }, [connectionsRef, nodesRef, projectId]);
 
     const copySelectedNodes = useCallback(() => {
@@ -715,14 +705,13 @@ export function useCanvasNodeOperations({
         const isLegacyJSON = value.startsWith(CANVAS_NODES_JSON_CLIPBOARD_PREFIX);
         if (!isMarker && !isLegacyJSON) return false;
         try {
+            if (isMarker && clipboardRef.current?.marker === value) return true;
             const serialized = isLegacyJSON ? value.slice(CANVAS_NODES_JSON_CLIPBOARD_PREFIX.length) : sessionStorage.getItem(CANVAS_NODES_CLIPBOARD_STORAGE_KEY);
             if (!serialized) return false;
             const parsed = JSON.parse(serialized) as Partial<CanvasClipboard>;
-            if (!parsed.nodes?.length) return false;
-            clipboardRef.current = { nodes: parsed.nodes, connections: parsed.connections || [] };
+            if ((isMarker && parsed.marker !== value) || !Array.isArray(parsed.nodes) || !parsed.nodes.length) return false;
+            clipboardRef.current = { marker: value, nodes: parsed.nodes, connections: parsed.connections || [] };
             setHasCopiedNodes(true);
-            preferCopiedNodesRef.current = true;
-            markerWritePendingRef.current = false;
             return true;
         } catch {
             return false;

@@ -1,4 +1,4 @@
-import { PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -17,7 +17,7 @@ type Props = {
     titleDetails?: ReactNode;
     controls?: ReactNode;
     actions?: ReactNode;
-    sidebar?: ReactNode;
+    sidebar: ReactNode;
     sidebarOpen: boolean;
     onToggleSidebar: () => void;
     onClose: () => void;
@@ -74,44 +74,39 @@ export function CanvasMediaViewer({ kind, testIdPrefix, title, theme, titleDetai
             data-stage-docked={dockedToStage ? "true" : undefined}
             data-testid={`${testIdPrefix}-viewer-modal`}
             className={`${dockedToStage ? "pointer-events-auto absolute" : "fixed"} inset-0 flex flex-col outline-none`}
-            style={{ background: theme.canvas.background, color: theme.node.text }}
+            data-viewer-theme={theme.mode}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
         >
-            <header
-                className="media-viewer-header flex h-12 shrink-0 items-center justify-between gap-3 border-b pl-4"
-                style={{
-                    background: theme.node.panel,
-                    borderColor: theme.toolbar.border,
-                    paddingRight: "calc(16px + var(--workspace-right-toggle-reserve, 0px))",
-                }}
-            >
-                <div className="flex min-w-0 items-center gap-2.5">
+            <header className="media-viewer-header">
+                <div className="viewer-title">
                     <span title={title} className="viewer-heading truncate">{title}</span>
                     {titleDetails}
                 </div>
                 {controls}
-                <div className="flex shrink-0 items-center gap-1.5">
-                    {actions}
-                    <button type="button" data-testid={`${testIdPrefix}-toggle-sidebar`} aria-pressed={sidebarOpen}
+                <div className="viewer-actions">
+                    <button
+                        type="button"
+                        data-testid={`${testIdPrefix}-toggle-sidebar`}
+                        aria-expanded={sidebarOpen}
                         aria-label={sidebarOpen ? "收起生成信息栏" : "展开生成信息栏"}
                         title={sidebarOpen ? "收起生成信息" : "展开生成信息"}
-                        className="grid size-8 place-items-center rounded-[var(--r-md)] border"
-                        style={{ borderColor: theme.toolbar.border, background: sidebarOpen ? theme.toolbar.activeBg : theme.toolbar.itemHover }}
+                        className="viewer-tool"
                         onClick={onToggleSidebar}
                     >
-                        {sidebarOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+                        {sidebarOpen ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />}
                     </button>
+                    {actions}
                     <button type="button" data-testid={`${testIdPrefix}-viewer-close`} aria-label={`关闭${kind}预览`}
-                        className="grid size-8 place-items-center rounded-[var(--r-md)] hover:bg-black/6 dark:hover:bg-white/8"
+                        className="viewer-tool" title="关闭预览 (Esc)"
                         onClick={onClose}
                     >
                         <X className="size-4" />
                     </button>
                 </div>
             </header>
-            <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <div className="media-viewer-body">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
                 {sidebarOpen ? sidebar : null}
             </div>

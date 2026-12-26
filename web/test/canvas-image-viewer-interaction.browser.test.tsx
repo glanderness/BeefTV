@@ -20,7 +20,6 @@ function svgResponse(width: number, height: number, fill: string, label: string)
 }
 
 async function downloadViewedImage() {
-    await page.getByRole("button", { name: "下载与复制图片" }).click();
     const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.getByRole("button", { name: "下载原图" }).click(),
@@ -409,31 +408,37 @@ test("supports Space peek and Arrow keys after clicking filmstrip buttons, side-
     const downloadB = await downloadViewedImage();
     expect(downloadB.fileName).toBe("测试分镜图.svg");
     expect(downloadB.payload).toContain("V2");
-    // Pressing Escape while the export menu is open must dismiss only the menu, not the whole viewer.
     // Also verify the fullscreen viewer stacks above canvas overlays (--z-canvas-overlay-active=150, --z-popover=200)
     // while remaining below AntD modals (1000) so Node Info opens on top of the viewer.
     const viewerZIndex = await page.getByTestId("canvas-image-viewer-modal").evaluate((el) => Number(getComputedStyle(el).zIndex));
     expect(viewerZIndex).toBeGreaterThan(200);
     expect(viewerZIndex).toBeLessThan(1000);
-    await page.getByRole("button", { name: "下载与复制图片" }).click();
-    await page.getByRole("button", { name: "下载原图" }).waitFor({ state: "visible" });
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "下载原图" }).waitFor({ state: "hidden" });
-    expect(await page.getByTestId("canvas-image-viewer-modal").isVisible()).toBe(true);
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.getByRole("button", { name: "下载与复制图片" }).click();
-    await page.getByRole("button", { name: "复制图片", exact: true }).click();
-    await page.getByText("图片已复制", { exact: true }).waitFor();
-    const copiedSize = await page.evaluate(async () => {
-        const [item] = await navigator.clipboard.read();
-        const bitmap = await createImageBitmap(await item!.getType("image/png"));
-        const size = [bitmap.width, bitmap.height];
-        bitmap.close();
-        return size;
-    });
-    expect(copiedSize).toEqual([900, 1600]);
+    expect(await page.getByRole("button", { name: "复制图片", exact: true }).count()).toBe(0);
+    const toggle = page.getByTestId("canvas-image-toggle-sidebar");
+    const sidebar = page.getByTestId("canvas-image-info-sidebar");
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(() => Array.from(document.querySelectorAll(".viewer-reveal-label")).every(el => el.getBoundingClientRect().width === 0));
+    expect(await toggle.evaluate(el => el.matches("header .viewer-actions > :first-child"))).toBe(true);
+    const togglePosition = await toggle.boundingBox();
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    expect(await sidebar.count()).toBe(0);
+    expect(await toggle.boundingBox()).toEqual(togglePosition);
+    expect(await toggle.evaluate(el => el === document.activeElement)).toBe(true);
+    await page.keyboard.press("Enter");
+    expect(await sidebar.isVisible()).toBe(true);
+    expect(await toggle.boundingBox()).toEqual(togglePosition);
+    expect(await toggle.evaluate(el => el === document.activeElement)).toBe(true);
+    await page.getByTestId("canvas-image-backdrop-light").click();
+    expect(await page.locator("[data-testid='canvas-image-stage-side-by-side'] > .media-alpha-stage-light").count()).toBe(2);
     await page.getByTestId("canvas-image-mode-single").click();
     await page.getByTestId("canvas-image-filmstrip-item-1").click();
+
+    const stage = page.getByTestId("canvas-image-stage-single");
+    expect(await stage.evaluate(el => el.classList.contains("media-alpha-stage-light"))).toBe(true);
+    await page.getByTestId("canvas-image-backdrop-dark").click();
+    expect(await stage.evaluate(el => el.classList.contains("media-alpha-stage-dark"))).toBe(true);
+    await page.getByTestId("canvas-image-filmstrip-item-1").focus();
 
     // (1) Hold Space while filmstrip button is focused -> peeks primary (v0), release Space -> returns to v2 without clicking button
     const nonPrimaryAlt = await page.locator("[data-testid='canvas-image-stage-single'] img").getAttribute("alt");
@@ -455,6 +460,7 @@ test("supports Space peek and Arrow keys after clicking filmstrip buttons, side-
     const box = (await sideStage.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, -200);
+    await page.waitForFunction(() => document.querySelector(".viewer-zoom span")?.textContent === "150%", undefined, { timeout: 2000 });
     const transforms = await sideStage.evaluate((el) =>
         Array.from(el.querySelectorAll<HTMLElement>(":scope > div > div:first-child")).map((inner) => inner.style.transform),
     );
@@ -696,28 +702,32 @@ test("resolves standalone protected /api/resources URLs without a node, enforces
     // (7) Video fullscreen viewer downloads using the shared node-name builder with real MIME extension.
     await page.evaluate(() => window.__viewerHarness!.openVideoViewer());
     await page.waitForSelector("[data-testid='canvas-video-viewer-modal']", { timeout: 5000 });
+    const videoInfo = page.getByTestId("canvas-video-info-sidebar");
+    expect(await videoInfo.textContent()).toContain("1920 × 1080 px");
+    expect(await videoInfo.textContent()).not.toContain("未记录");
+    expect(await videoInfo.getByTestId("canvas-video-prompt-box").count()).toBe(0);
+    await page.getByTestId("canvas-video-toggle-sidebar").click();
+    expect(await videoInfo.count()).toBe(0);
+    await page.getByTestId("canvas-video-toggle-sidebar").click();
+    expect(await videoInfo.isVisible()).toBe(true);
     const [videoDownload] = await Promise.all([
         page.waitForEvent("download"),
         page.getByRole("button", { name: "下载视频" }).click(),
     ]);
     expect(videoDownload.suggestedFilename()).toBe("镜头1.v2.mov");
 
-    // (8) Legacy 2048-capped 4K node self-heals pixel dimensions from backend resource metadata AND export menu survives WebKit null-relatedTarget blur with inline feedback.
+    // (8) Legacy 2048-capped nodes recover real dimensions and download the original directly with inline feedback.
     await page.evaluate(() => window.__viewerHarness!.loadLegacy2048Capped4KNode());
     await page.waitForSelector("[data-testid='canvas-image-viewer-modal']", { timeout: 5000 });
     await page.waitForFunction(() => {
         const text = document.querySelector("[data-testid='canvas-image-info-sidebar']")?.textContent || "";
         return text.includes("4096 × 2048 px");
     }, undefined, { timeout: 5000 });
-    const triggerBtn = page.getByRole("button", { name: "下载与复制图片" });
-    await triggerBtn.click();
-    // Simulate WebKit/WKWebView blur (relatedTarget === null) on trigger before click completes on menu button.
-    await triggerBtn.evaluate((el) => el.dispatchEvent(new FocusEvent("blur", { bubbles: true, relatedTarget: null })));
-    const downloadMenuItem = page.getByTestId("canvas-image-download");
-    await downloadMenuItem.waitFor({ state: "visible", timeout: 2000 });
+    const directDownload = page.getByTestId("canvas-image-download");
+    expect(await directDownload.getAttribute("aria-haspopup")).toBeNull();
     const [legacyDownload] = await Promise.all([
         page.waitForEvent("download"),
-        downloadMenuItem.click(),
+        directDownload.click(),
     ]);
     expect(legacyDownload.suggestedFilename()).toBe("旧版4K图.svg");
     await page.waitForSelector("[data-testid='media-export-feedback']", { timeout: 3000 });

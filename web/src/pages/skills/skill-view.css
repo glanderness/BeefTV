@@ -343,7 +343,7 @@
     .sk-detail {
         display: flex;
         flex-direction: column;
-        padding: 42px 14px 14px;
+        padding: 56px 14px 14px;
         overflow: auto;
         gap: 14px;
         height: calc(100dvh - 28px);
@@ -428,4 +428,39 @@
         opacity: 1;
         transform: none;
     }
+}
+
+.sk-overview {
+    height: auto;
+    max-height: calc(100dvh - 48px);
+    overflow: auto;
+    grid-template-rows: auto auto;
+}
+.sk-overview .sk-media { max-height: min(34vh, 290px); }
+.sk-overview .sk-intro { min-height: min(28vh, 230px); }
+.sk-docs { grid-template-rows: minmax(0, 0.78fr) auto minmax(0, 1fr); }
+.sk-extras { display: grid; gap: 12px; }
+.sk-prompt, .sk-doc-toggle {
+    font-size: 13px;
+    color: var(--user-ink-muted);
+    gap: 8px;
+    text-align: left;
+}
+.sk-prompt {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--user-surface-muted);
+}
+.sk-prompt strong { color: var(--user-ink); white-space: nowrap; font-weight: 500; }
+.sk-prompt svg { margin-left: auto; flex: none; }
+.sk-prompt:hover { background: var(--user-surface-hover); }
+.sk-doc-toggle { justify-self: start; min-height: 30px; }
+.sk-doc-toggle:hover, .sk-prompt:hover { color: var(--user-ink); }
+.sk-doc-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.sk-actions button[aria-label] { width: 36px; padding: 0; }
+.sk-actions button[aria-label]:hover { background: var(--user-surface-hover); }
+@media (max-width: 760px), (max-height: 560px) {
+    .sk-overview .sk-intro { min-height: auto; }
+    .sk-prompt { flex-wrap: wrap; }
+    .sk-prompt span { order: 1; width: 100%; }
 }

@@ -389,6 +389,7 @@ export function CanvasAssistantExecutionMenu({
                         <ShieldCheck size={12} aria-hidden="true" />
                     )}
                     <span>{execModeLabel}</span>
+                    {studioLaunchpad ? <ChevronDown className="launchpad-chevron" size={13} aria-hidden="true" /> : null}
                 </button>
             </Tooltip>
         </Popover>

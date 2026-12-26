@@ -53,6 +53,7 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "mediaSelection"
     | "actions"
     | "askSelectedNodes"
+    | "onAskNodeAssistant"
     | "outlineOpen"
     | "onOutlineOpenChange"
 > & {
@@ -80,6 +81,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         mediaSelection,
         actions,
         askSelectedNodes,
+        onAskNodeAssistant,
         outlineOpen,
         onOutlineOpenChange,
         primaryToolbar,
@@ -435,7 +437,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onVideoRetake={!readOnly && toolbarNode?.type === CanvasNodeType.Video && generation.canRetakeVideo(toolbarNode) ? openVideoRetakePanel : undefined}
                 onAngle={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setLightingNodeId(null); setEmotionNodeId(null); setAngleNodeId((current) => (current === node.id ? null : node.id)); }}
                 onLighting={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setAngleNodeId(null); setEmotionNodeId(null); setLightingNodeId((current) => (current === node.id ? null : node.id)); }}
-                onDirectorStage={readOnly ? undefined : (node) => actions.createDirectorShot(node)}
                 onPanorama={openPanoramaConfig}
                 onViewImage={(node) => setPreviewNodeId(node.id)}
                 onExtractVideoFrames={extractVideoFrameAt}
@@ -459,6 +460,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onToggleFreeResize={(node) => toggleNodeFreeResize(node.id)}
                 onToggleLocked={(node) => toggleNodeLocked(node.id)}
                 onQuickReference={readOnly ? undefined : (node) => openQuickConnectionMenu(node, "source")}
+                onAskAssistant={onAskNodeAssistant}
                 onDelete={(node) => deleteNodes(new Set([node.id]))}
             />
 

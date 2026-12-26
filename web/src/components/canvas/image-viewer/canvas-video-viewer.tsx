@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -26,7 +25,7 @@ import {
     collectPlayableCanvasVideoNodes,
     isVideoViewerArrowShortcutIgnoredTarget,
 } from "./canvas-video-filmstrip";
-import { MediaExportMenu } from "./media-export-menu";
+import { MediaDownloadButton } from "./media-download-button";
 
 const VideoPlayer = lazy(() => import("@/components/video-player").then((module) => ({ default: module.VideoPlayer })));
 
@@ -40,7 +39,6 @@ type Props = {
 };
 
 export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenNodeInfo, onQuoteMediaRegion }: Props) {
-    const { message } = App.useApp();
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
     const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -125,7 +123,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
         { label: "像素尺寸", value: width && height ? `${width} × ${height} px` : "未记录" },
         { label: "视频时长", value: durationMs > 0 ? formatDuration(durationMs) : "未记录" },
         ...(typeof metadata?.hasAudio === "boolean" ? [{ label: "音轨", value: metadata.hasAudio ? "有" : "无" }] : []),
-        { label: "文件大小", value: fileDetails || "未记录" },
+        { label: "文件", value: fileDetails || "未记录" },
         { label: "生成时间", value: formatDateTimeExact(metadata?.taskCompletedAt || metadata?.taskCreatedAt) },
     ];
 
@@ -140,11 +138,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
             fileName,
         });
         if (result === "saved") {
-            if (isWailsNativeShell()) {
-                message.success("已保存视频");
-                return "已保存视频";
-            }
-            return "已开始下载";
+            return isWailsNativeShell() ? "已保存视频" : "已开始下载";
         }
     };
 
@@ -173,10 +167,6 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                     {onQuoteMediaRegion ? (
                         <MediaRegionToggleButton
                             active={regionSelectMode}
-                            borderColor={theme.toolbar.border}
-                            activeBg={theme.toolbar.activeBg}
-                            hoverBg={theme.toolbar.itemHover}
-                            textColor={theme.node.text}
                             testId="canvas-video-region-quote"
                             onClick={() => {
                                 setRegionSelectMode((prev) => {
@@ -190,7 +180,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                             }}
                         />
                     ) : null}
-                    <MediaExportMenu theme={theme} onDownload={downloadOriginal} />
+                    <MediaDownloadButton kind="video" onDownload={downloadOriginal} />
                 </>
             }
             sidebar={<CanvasMediaInfoSidebar
@@ -214,7 +204,6 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                         title="上一条视频 (←)"
                         disabled={!canPrev}
                         className="media-viewer-stage-nav prev"
-                        style={{ borderColor: theme.toolbar.border, background: theme.node.panel, color: theme.node.text }}
                         onClick={goPrev}
                     >
                         <ChevronLeft className="size-4" />
@@ -225,7 +214,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                     {playback.error ? (
                         <div role="status" className="text-center">
                             <p>视频暂时无法播放</p>
-                            <button type="button" className="mt-2 rounded-[var(--r-md)] border px-3 py-1" onClick={playback.retry}>重试</button>
+                            <button type="button" className="viewer-tool viewer-retry" onClick={playback.retry}>重试</button>
                         </div>
                     ) : playback.url ? (
                         <Suspense fallback={loading}>
@@ -267,7 +256,6 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                         title="下一条视频 (→)"
                         disabled={!canNext}
                         className="media-viewer-stage-nav next"
-                        style={{ borderColor: theme.toolbar.border, background: theme.node.panel, color: theme.node.text }}
                         onClick={goNext}
                     >
                         <ChevronRight className="size-4" />

@@ -1,16 +1,16 @@
-import { useCallback, useRef, useState, type ChangeEvent, type Dispatch, type DragEvent, type SetStateAction } from "react";
+import { useCallback, useMemo, useRef, useState, type ChangeEvent, type Dispatch, type DragEvent, type SetStateAction } from "react";
 import type { MessageInstance } from "antd/es/message/interface";
 
 import { CANVAS_IMAGE_ASSET_DND_TYPE } from "@/components/canvas/canvas-asset-tray";
 import { CANVAS_PROJECT_CHAPTER_DND_TYPE, type CanvasProjectChapterPayload } from "@/components/canvas/canvas-project-sidebar";
 import { isCanvasNodeClipboardMarker, readCanvasClipboard } from "@/lib/canvas/canvas-clipboard";
 import { GROUP_TEMPLATE_FILE_EXT, instantiateGroupTemplate, parseGroupTemplateFile } from "@/lib/canvas/canvas-group-template";
-import { buildSettledUploadNodeMetadata, clearReplacedGenerationTaskMetadata, createFileUploadAttemptId, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+import { buildSettledUploadNodeMetadata, clearReplacedGenerationTaskMetadata, createFileUploadAttemptId, canvasImportType } from "@/lib/canvas/canvas-file-upload";
 import { appQueryClient } from "@/lib/query-client";
 import { CANVAS_GROUP_TEMPLATES_QUERY_KEY, saveCanvasGroupTemplate } from "@/services/api/canvas-group-templates";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
-import { extractScriptDocumentText, isScriptDocumentFile, resolveScriptOrUploadNodeType } from "@/lib/canvas/script-document-import";
+import { extractScriptDocumentText, isScriptDocumentFile } from "@/lib/canvas/script-document-import";
 import { createClientId } from "@/lib/client-id";
 import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -18,8 +18,12 @@ import { useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Position } from "@/types/canvas";
 
 import type { CanvasOwnerLifetime } from "./canvas-owner-epoch";
-import { BATCH_UPLOAD_COLUMN_GAP, BATCH_UPLOAD_COLUMNS, BATCH_UPLOAD_ROW_GAP, layoutUploadedBatchNodes } from "./canvas-upload-asset-payload";
+import type { BeginFileBatch } from "./use-canvas-history";
+import { createPastedMediaLayout } from "./canvas-upload-asset-payload";
 import { createOwnedCanvasUploadGuard } from "./canvas-upload-ownership";
+
+type FileBatchLayout = ReturnType<typeof createPastedMediaLayout>;
+export type FileNodePlacement = Position | { center: Position; place?: (node: CanvasNodeData) => ReturnType<FileBatchLayout["place"]> };
 
 export type CanvasUploadTarget = {
     nodeId?: string;
@@ -38,12 +42,14 @@ type UseCanvasUploadDndOptions = {
     selectedNodeIdsRef: { current: Set<string> };
     uploadTargetRef: { current: CanvasUploadTarget | null };
     getCanvasCenter: () => Position;
+    beginFileBatch?: BeginFileBatch;
+    onMediaPasted?: (nodeIds: string[]) => void;
     screenToCanvas: (clientX: number, clientY: number) => Position;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     selectInsertedNode: (nodeId: string, dialog: "open" | "close" | "preserve") => void;
     persistMediaNode: (node: CanvasNodeData, signal?: AbortSignal) => Promise<boolean>;
-    createFileNode: (file: File, position: Position, replaceId?: string) => Promise<string | null>;
+    createFileNode: (file: File, position: FileNodePlacement, replaceId?: string) => Promise<string | null>;
     createImageAssetNode: (asset: ImageAsset, position?: Position) => Promise<void>;
     createTextNodeFromClipboard: (text: string, position?: Position) => boolean;
     handleProjectChapterInsert: (chapter: CanvasProjectChapterPayload, position?: Position) => Promise<void>;
@@ -111,6 +117,8 @@ export function useCanvasUploadDnd({
     selectedNodeIdsRef,
     uploadTargetRef,
     getCanvasCenter,
+    beginFileBatch,
+    onMediaPasted,
     screenToCanvas,
     setNodes,
     setConnections,
@@ -124,9 +132,10 @@ export function useCanvasUploadDnd({
     message,
 }: UseCanvasUploadDndOptions) {
     const fileDragDepthRef = useRef(0);
+    const reservations = useMemo(() => new Set<FileBatchLayout["area"]>(), [canvasId]);
     const [fileDropActive, setFileDropActive] = useState(false);
 
-    const handleUploadFiles = useCallback(async (files: File[]) => {
+    const handleUploadFiles = useCallback(async (files: File[], pastePosition?: Position, unreadable = 0) => {
         const guard = createOwnedCanvasUploadGuard({
             lifetime,
             canvasId,
@@ -134,67 +143,73 @@ export function useCanvasUploadDnd({
             mounted: () => mountedRef.current,
         });
         const current = () => guard.alive();
-        const uploadTarget = uploadTargetRef.current;
-        const supportedFiles = files.filter((file) => uploadTarget?.referenceToNodeId
-            ? uploadNodeType(file) === CanvasNodeType.Image
-            : Boolean(resolveScriptOrUploadNodeType(file, uploadNodeType(file))));
+        const uploadTarget = pastePosition ? { position: pastePosition } : uploadTargetRef.current;
+        const supportedFiles = files.flatMap(file => {
+            const type = canvasImportType(file);
+            return type && (!uploadTarget?.referenceToNodeId || type === CanvasNodeType.Image) ? [{ file, type }] : [];
+        });
         if (!supportedFiles.length) {
             message.warning(uploadTarget?.referenceToNodeId ? "请选择图片作为导演台参考素材" : "请选择图片、视频、音频或剧本/文档文件 (.docx/.txt/.md)");
             return false;
         }
         const center = uploadTarget?.position || getCanvasCenter();
-        const columns = Math.min(BATCH_UPLOAD_COLUMNS, supportedFiles.length);
-        const originX = center.x - ((columns - 1) * BATCH_UPLOAD_COLUMN_GAP) / 2;
+        const skipped = files.length - supportedFiles.length + unreadable;
+        const layout = supportedFiles.length > 1
+            ? createPastedMediaLayout(center, supportedFiles.map(item => item.type), [...nodesRef.current, ...reservations])
+            : undefined;
+        const batch = layout ? beginFileBatch?.() : undefined;
+        if (layout) reservations.add(layout.area);
+        const placement = {
+            center,
+            place: layout && ((node: CanvasNodeData) => {
+                batch?.track(node.id);
+                return layout.place(node);
+            }),
+        };
         const createdIds: string[] = [];
-        for (let index = 0; index < supportedFiles.length; index += 1) {
-            if (!current()) return false;
-            const file = supportedFiles[index];
-            const position = {
-                x: originX + (index % columns) * BATCH_UPLOAD_COLUMN_GAP,
-                y: center.y + Math.floor(index / columns) * BATCH_UPLOAD_ROW_GAP,
-            };
-            const createdId = await createFileNode(file, position);
-            if (!current()) return false;
-            if (createdId) createdIds.push(createdId);
-        }
-        if (!createdIds.length || !current()) return false;
-        if (createdIds.length > 1) {
-            const arranged = layoutUploadedBatchNodes(nodesRef.current, createdIds, center);
-            if (arranged !== nodesRef.current) {
-                nodesRef.current = arranged;
-                setNodes(arranged);
-            }
-        }
         let linkedReferenceCount = 0;
-        if (uploadTarget?.referenceToNodeId) {
-            const linked = linkDirectorReferenceConnections(
-                nodesRef.current,
-                connectionsRef.current,
-                createdIds,
-                uploadTarget.referenceToNodeId,
-                () => `director-reference-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            );
-            linkedReferenceCount = linked.linkedSourceIds.length;
-            if (linked.connections !== connectionsRef.current) {
-                connectionsRef.current = linked.connections;
-                setConnections(linked.connections);
+        try {
+            for (const { file } of supportedFiles) {
+                if (!current()) return false;
+                const createdId = await createFileNode(file, placement);
+                if (createdId) createdIds.push(createdId);
             }
+            if (!createdIds.length || !current()) return false;
+            if (uploadTarget?.referenceToNodeId) {
+                const linked = linkDirectorReferenceConnections(
+                    nodesRef.current,
+                    connectionsRef.current,
+                    createdIds,
+                    uploadTarget.referenceToNodeId,
+                    () => `director-reference-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                );
+                linkedReferenceCount = linked.linkedSourceIds.length;
+                if (linked.connections !== connectionsRef.current) {
+                    connectionsRef.current = linked.connections;
+                    setConnections(linked.connections);
+                }
+            }
+        } finally {
+            if (layout) reservations.delete(layout.area);
+            batch?.finish(current() ? { nodes: nodesRef.current, connections: connectionsRef.current } : undefined);
         }
         if (!current()) return false;
         pageUi.getState().setSelectedNodeIds(new Set(createdIds));
         pageUi.getState().setSelectedConnectionId(null);
         pageUi.getState().setDialogNodeId(null);
+        if (pastePosition || supportedFiles.length > 1) onMediaPasted?.(createdIds);
         const failedCount = supportedFiles.length - createdIds.length;
         if (uploadTarget?.referenceToNodeId) {
             if (linkedReferenceCount) message.success(`已添加并连接 ${linkedReferenceCount} 张参考图`);
             else message.warning("参考图已上传到画布，但导演节点已不存在；可手动连接素材节点");
-        } else if (failedCount) {
-            message.warning(`已添加 ${createdIds.length} 个文件，${failedCount} 个上传失败`);
+        } else if (failedCount || skipped) {
+            const details = [failedCount && `${failedCount} 个上传失败`, skipped && `${skipped} 个无法读取或不支持`].filter(Boolean);
+            message.warning(`已添加 ${createdIds.length} 个文件，${details.join("，")}`);
         } else {
             message.success(`已添加 ${createdIds.length} 个文件到画布`);
         }
         return true;
-    }, [canvasId, canvasIdRef, connectionsRef, createFileNode, getCanvasCenter, lifetime, message, mountedRef, nodesRef, pageUi, setConnections, setNodes, uploadTargetRef]);
+    }, [beginFileBatch, reservations, canvasId, canvasIdRef, connectionsRef, createFileNode, getCanvasCenter, lifetime, message, mountedRef, nodesRef, onMediaPasted, pageUi, setConnections, uploadTargetRef]);
 
     const handleImportUrl = useCallback(async (url: string, kind: "image" | "video" | "audio") => {
         if (!isReferenceHTTPSLink(url)) throw new Error("请填写不含账号密码的 HTTPS 素材网址");
@@ -259,7 +274,7 @@ export function useCanvasUploadDnd({
 
     const replaceNodeMedia = useCallback(async (nodeId: string, file: File) => {
         const currentNode = nodesRef.current.find((node) => node.id === nodeId);
-        const fileNodeType = resolveScriptOrUploadNodeType(file, uploadNodeType(file));
+        const fileNodeType = canvasImportType(file);
         if (!currentNode || !fileNodeType) return false;
         if (currentNode.type === CanvasNodeType.Script && isScriptDocumentFile(file)) {
             onCancelNodeGeneration?.(nodeId);
@@ -291,7 +306,7 @@ export function useCanvasUploadDnd({
         return Boolean(await createFileNode(file, currentNode.position, nodeId));
     }, [createFileNode, nodesRef, onCancelNodeGeneration, setNodes]);
 
-    const pasteSystemClipboard = useCallback(async (position?: Position, clipboardEvent?: ClipboardEvent | null) => {
+    const pasteSystemClipboard = useCallback(async (position?: Position, clipboardEvent?: ClipboardEvent | null, pasteMarker?: (value: string) => boolean) => {
         const selected = nodesRef.current.filter((node) => selectedNodeIdsRef.current.has(node.id));
         const replaceId = selected.length === 1 && selected[0].type === CanvasNodeType.Image ? selected[0].id : null;
         const pastePosition = position || getCanvasCenter();
@@ -315,26 +330,34 @@ export function useCanvasUploadDnd({
 
         try {
             const content = await readCanvasClipboard(clipboardEvent, navigator.clipboard);
-            if (!guard.alive()) return false;
-            if (typeof content !== "string") return await pasteImageFile(content);
-            if (isCanvasNodeClipboardMarker(content)) return false;
+            if (!guard.alive()) return true;
+            if (typeof content !== "string") {
+                const { files, unreadable } = content;
+                if (!files.length && unreadable) message.warning(`${unreadable} 个文件无法读取，请尝试拖入画布`);
+                if (!files.length) return true;
+                if (!unreadable && files.length === 1 && canvasImportType(files[0]) === CanvasNodeType.Image) return await pasteImageFile(files[0]);
+                await handleUploadFiles(files, pastePosition, unreadable);
+                return true;
+            }
+            if (isCanvasNodeClipboardMarker(content)) return pasteMarker?.(content) ?? false;
             if (createTextNodeFromClipboard(content, pastePosition)) {
                 message.success("已从剪切板添加文本");
                 return true;
             }
         } catch {
-            if (guard.alive()) message.warning("粘贴未完成，请重试");
+            if (guard.alive()) message.warning("粘贴未完成，请使用快捷键重试或直接拖入文件");
+            return true;
         }
         return false;
-    }, [canvasId, canvasIdRef, createFileNode, createTextNodeFromClipboard, getCanvasCenter, lifetime, message, mountedRef, nodesRef, replaceNodeMedia, selectedNodeIdsRef]);
+    }, [canvasId, canvasIdRef, createFileNode, createTextNodeFromClipboard, getCanvasCenter, handleUploadFiles, lifetime, message, mountedRef, nodesRef, replaceNodeMedia, selectedNodeIdsRef]);
 
     const handleImageInputChange = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(event.target.files || []);
         const file = files[0];
         const target = uploadTargetRef.current;
         try {
-            const fileNodeType = file ? resolveScriptOrUploadNodeType(file, uploadNodeType(file)) : null;
-            if (!file || !fileNodeType) return;
+            const fileNodeType = file ? canvasImportType(file) : null;
+            if (!file) return;
             if (target?.nodeId) {
                 const targetNode = nodesRef.current.find((node) => node.id === target.nodeId);
                 const compatible = targetNode && (targetNode.type === fileNodeType || (targetNode.type === CanvasNodeType.Script && isScriptDocumentFile(file))
@@ -407,15 +430,14 @@ export function useCanvasUploadDnd({
             })();
             return;
         }
-        const files = droppedFiles.filter((item) => resolveScriptOrUploadNodeType(item, uploadNodeType(item)));
-        if (!files.length) return;
-        if (files.length > 1) {
-            void handleUploadFiles(files);
+        if (!droppedFiles.length) return;
+        const position = screenToCanvas(event.clientX, event.clientY);
+        if (droppedFiles.length > 1) {
+            void handleUploadFiles(droppedFiles, position);
             return;
         }
-        const file = files[0];
-        const fileNodeType = resolveScriptOrUploadNodeType(file, uploadNodeType(file));
-        const position = screenToCanvas(event.clientX, event.clientY);
+        const file = droppedFiles[0];
+        const fileNodeType = canvasImportType(file);
         const target = [...nodesRef.current].reverse().find((node) => {
             const compatible = node.type === fileNodeType || (node.type === CanvasNodeType.Script && isScriptDocumentFile(file));
             return compatible && position.x >= node.position.x && position.x <= node.position.x + node.width && position.y >= node.position.y && position.y <= node.position.y + node.height;
@@ -426,8 +448,8 @@ export function useCanvasUploadDnd({
             });
             return;
         }
-        void createFileNode(file, position);
-    }, [createFileNode, createImageAssetNode, handleProjectChapterInsert, handleUploadFiles, message, nodesRef, pageUi, replaceNodeMedia, screenToCanvas, setConnections, setNodes]);
+        void handleUploadFiles(droppedFiles, position);
+    }, [createImageAssetNode, handleProjectChapterInsert, handleUploadFiles, message, nodesRef, pageUi, replaceNodeMedia, screenToCanvas, setConnections, setNodes]);
 
     const handleFileDragEnter = useCallback((event: DragEvent<HTMLDivElement>) => {
         if (isBatchTableDragEvent(event)) {

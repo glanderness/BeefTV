@@ -4,6 +4,7 @@ import { App } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Pencil, Play, Video } from "lucide-react";
 
+import { useGroupTitleEditor } from "./use-canvas-title-input";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CometCard } from "@/components/ui/aceternity/comet-card";
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
@@ -65,10 +66,9 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const collapsed = Boolean(data.metadata?.frame?.collapsed);
     const folder = isCanvasFolderNode(data);
     const linkedFolder = Boolean(data.metadata?.folder?.assetFolderId);
-    const [editing, setEditing] = useState(false);
+    const { editing, startEditing, editorProps } = useGroupTitleEditor(data, renameSeq, readOnly || collapsed, onTitleChange);
     const [hovered, setHovered] = useState(false);
     const [resizing, setResizing] = useState(false);
-    const [title, setTitle] = useState(data.title);
     const resizeRef = useRef({
         active: false,
         corner: "bottom-right" as ResizeCorner,
@@ -83,21 +83,6 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
         childBounds: null as { left: number; top: number; right: number; bottom: number } | null,
         onResize,
     });
-
-    useEffect(() => setTitle(data.title), [data.title]);
-    useEffect(() => {
-        if (renameSeq > 0 && !readOnly && !collapsed) {
-            setTitle(data.title);
-            setEditing(true);
-        }
-    }, [collapsed, data.title, readOnly, renameSeq]);
-
-    const commitTitle = () => {
-        const next = title.trim() || (linkedFolder ? "未命名文件夹" : "未命名分组");
-        setTitle(next);
-        setEditing(false);
-        onTitleChange(data.id, next);
-    };
 
     const childBounds = useMemo(() => {
         if (!childNodes.length) return null;
@@ -226,28 +211,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             </button>
                             {editing ? (
                                 <input
-                                    autoFocus
-                                    data-agent-quick-quote="off"
+                                    {...editorProps}
                                     aria-label={linkedFolder ? "文件夹名称" : "分组名称"}
                                     className="h-7 min-w-[120px] max-w-[280px] rounded border bg-transparent px-2 text-sm font-semibold outline-none"
                                     style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
-                                    value={title}
-                                    onFocus={(event) => event.currentTarget.select()}
-                                    onChange={(event) => setTitle(event.target.value)}
-                                    onBlur={commitTitle}
-                                    onMouseDown={(event) => event.stopPropagation()}
-                                    onKeyDown={(event) => {
-                                        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                                        if (event.key === "Enter") {
-                                            event.preventDefault();
-                                            commitTitle();
-                                        }
-                                        if (event.key === "Escape") {
-                                            event.preventDefault();
-                                            setTitle(data.title);
-                                            setEditing(false);
-                                        }
-                                    }}
                                 />
                             ) : readOnly ? (
                                 <span
@@ -266,8 +233,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                     onMouseDown={(event) => event.stopPropagation()}
                                     onClick={(event) => {
                                         event.stopPropagation();
-                                        setTitle(data.title);
-                                        setEditing(true);
+                                        startEditing();
                                     }}
                                 >
                                     <span className="min-w-0 truncate">{compactFrameTitle}</span>

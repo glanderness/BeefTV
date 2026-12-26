@@ -9,6 +9,7 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { ChannelSettingsPane } from "@/pages/settings/channel-settings-pane";
 import { ModelDefaultGrid } from "@/pages/settings/model-default-grid";
 import "@/pages/canvas/canvas-assistant-composer.css";
+import "@/pages/canvas/canvas-assistant-studio.css";
 import "@/pages/canvas/canvas-assistant-sidebar.css";
 import "@/pages/create/create-agent-home.css";
 import "@/styles/globals/shell/workspace-motion-and-transitions.css";

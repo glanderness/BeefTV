@@ -25,13 +25,20 @@ test("connects every selected readable image or video and places the processor t
     expect(plan.processor.metadata?.status).toBe("idle");
 });
 
-test("restores a large legacy processor to the compact size in place", () => {
+test("restores a large legacy processor to the default size in place", () => {
     const source = media("image", CanvasNodeType.Image, 0);
     const { processor } = planUpscaleProcessingNode([source], [], source, new Set(), () => "edge");
     const legacy = { ...processor, width: 720, height: 405 };
     const [restoredSource, restoredProcessor] = resetInterruptedGeneration([source, legacy]);
     expect(restoredSource.id).toBe(source.id);
     expect(restoredProcessor).toEqual(processor);
+});
+
+test("grows a compact processor in place only when it will not cover a neighbor", () => {
+    const compact = { ...media("processor", CanvasNodeType.Upscale, 0), width: 420, height: 128 };
+    const neighbor = media("output", CanvasNodeType.Image, 516);
+    expect(resetInterruptedGeneration([compact])).toEqual([{ ...compact, width: 720, height: 224 }]);
+    expect(resetInterruptedGeneration([compact, neighbor])).toEqual([compact, neighbor]);
 });
 
 test("uses only the clicked source when it is not part of the selection", () => {

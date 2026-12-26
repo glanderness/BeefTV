@@ -99,8 +99,24 @@
     margin: 0 0 20px;
     min-height: 36px;
 }
-.sk-directory h2 {
-    margin-bottom: 26px;
+.sk-market-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+    width: 100%;
+}
+.sk-market-heading h2 {
+    white-space: nowrap;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.sk-market-heading h2 span {
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
 }
 .sk-tools nav {
     gap: 8px;
@@ -126,26 +142,63 @@
     height: 36px;
     border-radius: 10px;
 }
-.sk-market-tools > .ant-input-affix-wrapper {
-    flex: 1 1 176px;
+.sk-market-tools {
+    row-gap: 14px;
+    margin-bottom: 14px;
+}
+.sk-market-heading > .ant-input-affix-wrapper {
+    width: min(264px, 52%);
+    height: 34px;
+    border-radius: 10px;
 }
 .sk-tools .ant-input::placeholder {
     color: var(--ui-muted);
 }
+.sk-scroll:has(.sk-blank), .sk-directory:has(.sk-blank), .sk-results:has(.sk-blank) {
+    display: flex;
+    flex-direction: column;
+}
+.sk-directory:has(.sk-blank), .sk-results:has(.sk-blank) {
+    flex: 1;
+    min-height: auto;
+}
 .sk-blank {
-    height: 56vh;
+    flex: 1;
     display: grid;
     place-content: center;
     justify-items: center;
-    gap: 30px;
-    color: var(--muted-foreground);
+    gap: 14px;
+    padding: 32px 0;
+    font-size: 14px;
+    color: var(--user-ink);
 }
-.sk-blank svg {
-    opacity: 0.5;
-}
+.sk-blank svg { color: var(--user-ink-muted); }
+.sk-empty-actions { display: flex; gap: 12px; }
 .sk-blank button {
-    text-decoration: underline;
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    border-radius: var(--r-full);
+    padding: 8px 14px;
 }
+.sk-blank button:first-child { background: var(--user-surface-muted); color: var(--user-ink); }
+.sk-blank button:hover { background: var(--user-surface-hover); }
+.sk-loading .sk-card { pointer-events: none; }
+.sk-loading .sk-media, .sk-loading .sk-copy::before, .sk-loading .sk-copy::after {
+    background: var(--user-surface-muted);
+}
+.sk-loading .sk-copy::before, .sk-loading .sk-copy::after {
+    content: "";
+    width: 58%;
+    height: 13px;
+    border-radius: 5px;
+}
+.sk-loading .sk-copy::after { width: 30%; height: 10px; margin-top: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+    :root:not(.no-motion) .sk-loading .sk-card { animation: sk-pulse 1s ease-in-out infinite alternate; }
+    :root:not(.no-motion) :is(.sk-corner, .sk-actions) button[aria-pressed]:active svg { transform: scale(0.78); }
+    :root:not(.no-motion) :is(.sk-corner, .sk-actions) button[aria-pressed] svg { transition: transform 140ms ease-out; }
+}
+@keyframes sk-pulse { to { opacity: 0.5; } }
 .sk-card {
     height: 210px;
     min-width: 0;
@@ -531,4 +584,41 @@
     .plugin-community-search, .plugin-community-search > button {
         transition: border-color 160ms ease, background-color 160ms ease, opacity 160ms ease;
     }
+}
+
+.sk-community-start, .sk-community-start .sk-directory {
+    display: flex;
+    flex-direction: column;
+}
+.sk-community-start .sk-directory, .sk-community-start .sk-tools {
+    flex: 1;
+    min-height: auto;
+}
+.sk-community-start .sk-market-tools {
+    position: static;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    margin: 0;
+}
+.sk-community-start .sk-tools .sk-market-nav { flex: none; }
+.sk-community-start .sk-market-heading {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 18px;
+    padding-block: 32px;
+}
+.sk-community-start .plugin-community-search {
+    width: 100%;
+    max-width: 480px;
+    height: 44px;
+    padding-inline: 16px 9px;
+    flex: none;
+}
+.sk-suggestions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.sk-suggestions .extension-pill { font-size: 12px; padding-inline: 12px; }
+@container (max-width: 520px) {
+    .sk-market-heading:has(.plugin-community-search) { flex-wrap: wrap; }
+    .plugin-community-search { max-width: none; }
 }

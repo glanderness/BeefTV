@@ -11,6 +11,7 @@ import { archiveWorkspaceProjectWithToast } from "@/components/layout/workspace-
 import { ExpandableSearch } from "@/components/layout/expandable-search";
 import { WorkspaceLoadingState, WorkspaceState } from "@/components/layout/workspace-state";
 
+import { LibraryClock } from "@/components/canvas/library-card-shell";
 import { CanvasFolderCard } from "@/components/canvas/canvas-folder-card";
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
@@ -265,8 +266,8 @@ export default function CanvasPage() {
             isLive: liveProjectIds.has(project.id),
         });
     }, [liveProjectIds]);
+    const query = keyword.trim().toLowerCase();
     const filteredProjects = useMemo(() => {
-        const query = keyword.trim().toLowerCase();
         if (archivedView) {
             const values = query
                 ? archivedProjects.filter((project) => project.title.toLowerCase().includes(query))
@@ -284,13 +285,17 @@ export default function CanvasPage() {
         }
         values.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
         return values;
-    }, [activeFolder, activeFolderSortMode, activeProjects, archivedProjects, archivedView, effectiveFolderFilter, keyword, localProjects]);
+    }, [activeFolder, activeFolderSortMode, activeProjects, archivedProjects, archivedView, effectiveFolderFilter, query, localProjects]);
     const visibleProjects = filteredProjects.slice(0, loadedProjectCount);
     const hasMore = visibleProjects.length < filteredProjects.length;
     // Folder tiles belong to the root library only. Once a folder is opened,
     // the grid represents that folder's contents; rendering the active folder
     // tile again makes an empty folder look like it contains itself.
     const visibleFolders = !archivedView && effectiveFolderFilter === "all" ? folders : [];
+    const searching = query.length > 0;
+    const matchingFolders = searching ? visibleFolders.filter((folder) => folder.name.toLowerCase().includes(query)) : visibleFolders;
+    const itemCount = filteredProjects.length + matchingFolders.length;
+    const showGrid = itemCount > 0 || (!archivedView && !searching);
     const ungroupedActiveProjects = useMemo(
         () => activeProjects.filter((project) => !project.folderId),
         [activeProjects],
@@ -488,6 +493,9 @@ export default function CanvasPage() {
         <WorkspacePage className="studio-collection-page lib-tv-project-page">
             <PageHeader
                 title={archivedView ? "已归档" : activeFolder?.name || "全部项目"}
+                meta={hydrated && !canvasHealth.error ? (
+                    <span className="libtv-project-count" title={searching ? "当前层级的搜索结果" : "当前层级的项目和画布"}>{itemCount}</span>
+                ) : undefined}
                 leading={archivedView ? (
                     <button type="button" className="libtv-project-breadcrumb-button" onClick={() => setArchivedView(false)}>全部项目 /</button>
                 ) : activeFolder ? (
@@ -495,6 +503,32 @@ export default function CanvasPage() {
                 ) : undefined}
                 actions={(
                     <div className="libtv-project-actions">
+                    {!archivedView && !activeFolder ? (
+                        <Button
+                            type="primary"
+                            className="libtv-project-new"
+                            aria-label="新建项目"
+                            disabled={!hydrated}
+                            onMouseDown={(event) => {
+                                // Keep the search input from collapsing between pointer down and click.
+                                if (event.currentTarget.parentElement?.querySelector(".workspace-expandable-search:focus-within")) event.preventDefault();
+                            }}
+                            onClick={() => {
+                                void createCanvasLibraryFolder("未命名项目").then((newId) => {
+                                    setFolderName("未命名项目");
+                                    setEditingFolderId(newId);
+                                    setFolderDialogOpen(true);
+                                }).catch((error) => {
+                                    message.error(error instanceof Error ? error.message : "项目没有保存成功");
+                                });
+                            }}
+                        >
+                            <span className="libtv-project-new-content">
+                                <FolderPlus size={16} aria-hidden="true" />
+                                <span className="libtv-project-new-label">新建项目</span>
+                            </span>
+                        </Button>
+                    ) : null}
                     <ExpandableSearch value={keyword} placeholder={archivedView ? "搜索已归档项目" : "搜索项目"} onChange={setKeyword} />
                     {archivedView ? (
                         <Button
@@ -508,6 +542,7 @@ export default function CanvasPage() {
                     ) : null}
                     {!archivedView && organizeMode ? (
                         <Button
+                            className="libtv-project-done"
                             icon={<CheckSquare className="size-3.5" />}
                             type="primary"
                             disabled={!hydrated}
@@ -548,20 +583,10 @@ export default function CanvasPage() {
                             <Button icon={<ArrowUpDown />}>{projectCanvasSortModeLabel(activeFolderSortMode)}</Button>
                         </Dropdown>
                     ) : null}
-                    {!archivedView && !activeFolder ? (
-                        <Button icon={<FolderPlus />} disabled={!hydrated} onClick={() => {
-                            void createCanvasLibraryFolder("未命名项目").then((newId) => {
-                                setFolderName("未命名项目");
-                                setEditingFolderId(newId);
-                                setFolderDialogOpen(true);
-                            }).catch((error) => {
-                                message.error(error instanceof Error ? error.message : "项目没有保存成功");
-                            });
-                        }}>新建项目</Button>
-                    ) : null}
                     <Dropdown
                         trigger={["click"]}
                         placement="bottomRight"
+                        overlayClassName="project-library-menu"
                         menu={{
                             items: [
                                 ...(!archivedView && !organizeMode && visibleProjects.length > 0
@@ -602,6 +627,7 @@ export default function CanvasPage() {
                                     disabled: !hydrated,
                                     onClick: () => inputRef.current?.click(),
                                 },
+                                { type: "divider" },
                                 {
                                     key: "legacy",
                                     icon: <FolderClock className="size-3.5" />,
@@ -707,83 +733,83 @@ export default function CanvasPage() {
                     </div>
                 ) : null}
 
-                {canvasHealth.error ? <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm"><span>{canvasHealth.error}</span><Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button></div> : null}
+                {canvasHealth.error && (showGrid || !hydrated) ? <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm"><span>{canvasHealth.error}</span><Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button></div> : null}
                 {!hydrated ? (
                     <WorkspaceLoadingState label="正在恢复画布" detail="读取本地工作区画布" />
-                ) : visibleProjects.length || (!archivedView && !keyword) ? (
-                    <CollectionGrid className="canvas-collection-grid">
-                        {!archivedView ? (
-                            <div className="libtv-create-project-entry">
-                                <article className="libtv-create-project-card" role="button" tabIndex={0} onClick={createAndEnter} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); createAndEnter(); } }}>
-                                    <div className="libtv-create-project-icon"><Plus /></div>
-                                    <strong>{activeFolder ? "新建画布" : "开始创作"}</strong>
-                                </article>
-                                <p className="libtv-create-project-subtitle">{activeFolder ? "在此项目新建画布" : "创建新的空白画布"}</p>
-                            </div>
-                        ) : null}
-                        {visibleFolders.map((folder) => <CanvasLibraryFolderTile key={folder.id} folder={folder} canvasCount={folderCanvasCount.get(folder.id) ?? 0} onOpen={() => setFolderFilter(folder.id)} onRename={() => { setFolderName(folder.name); setEditingFolderId(folder.id); setFolderDialogOpen(true); } } onExport={() => void exportFolderProjects(folder)} onDelete={() => setDeletingFolder({ id: folder.id, name: folder.name })}
-                            onDropCanvases={(ids) => { void moveCanvasIdsIntoFolder(ids, folder.id); }}
-                            onCoverError={(error) => setCoverError(error && `「${folder.name}」：${error}`)} onCoverChange={(dataUrl) => {
-                            void persistCanvasFolderCover(folder.id, dataUrl).then(() => {
-                                message.success("项目封面已更新");
-                            }).catch((error) => {
-                                message.error(error instanceof Error ? error.message : "封面没有保存成功");
-                            });
-                        }} />)}
-                        {visibleProjects.map((project) => (
-                            <CanvasFolderCard
-                                key={project.id}
-                                project={project}
-                                organizeMode={organizeMode}
-                                onCoverError={(error) => setCoverError(error && `「${project.title}」：${error}`)}
-                                folders={folders}
-                                onMoveToFolder={(folderId) => {
-                                    void moveCanvasIdsIntoFolder([project.id], folderId);
-                                }}
-                                onDuplicate={() => duplicateCanvasProject(project)}
-                                onDownloadMedia={() => { void downloadWorkspaceProjectMedia(project); }}
-                                onExport={() => exportWorkspaceProject(project)}
-                                onToggleArchive={() => toggleProjectArchive(project)}
-                                onDelete={() => {
-                                    setDeleteIds([project.id]);
-                                }}
-                                onOpenInNewWindow={() => {
-                                    void openWorkspaceWindowWithFeedback(
-                                        { path: `/canvas/${encodeURIComponent(project.id)}`, title: project.title },
-                                        message,
-                                    );
-                                }}
-                                onClick={() => enterProject(project.id)}
-                                onPrefetch={preloadProject}
-                            />
-                        ))}
-                    </CollectionGrid>
+                ) : showGrid ? (
+                    <LibraryClock>
+                        <CollectionGrid className="canvas-collection-grid">
+                            {!archivedView && !searching ? (
+                                <button type="button" className="libtv-create-project-card" onClick={createAndEnter}>
+                                    <Plus aria-hidden="true" />
+                                    <strong>新建画布</strong>
+                                </button>
+                            ) : null}
+                            {matchingFolders.map((folder) => (
+                                <CanvasLibraryFolderTile
+                                    key={folder.id}
+                                    folder={folder}
+                                    canvasCount={folderCanvasCount.get(folder.id) ?? 0}
+                                    onOpen={() => { setKeyword(""); setFolderFilter(folder.id); }}
+                                    onRename={() => { setFolderName(folder.name); setEditingFolderId(folder.id); setFolderDialogOpen(true); }}
+                                    onExport={() => void exportFolderProjects(folder)}
+                                    onDelete={() => setDeletingFolder({ id: folder.id, name: folder.name })}
+                                    onDropCanvases={(ids) => { void moveCanvasIdsIntoFolder(ids, folder.id); }}
+                                    onCoverError={(error) => setCoverError(error && `「${folder.name}」：${error}`)}
+                                    onCoverChange={(dataUrl) => {
+                                        void persistCanvasFolderCover(folder.id, dataUrl).then(() => {
+                                            message.success("项目封面已更新");
+                                        }).catch((error) => {
+                                            message.error(error instanceof Error ? error.message : "封面没有保存成功");
+                                        });
+                                    }}
+                                />
+                            ))}
+                            {visibleProjects.map((project) => (
+                                <CanvasFolderCard
+                                    key={project.id}
+                                    project={project}
+                                    organizeMode={organizeMode}
+                                    onCoverError={(error) => setCoverError(error && `「${project.title}」：${error}`)}
+                                    folders={folders}
+                                    onMoveToFolder={(folderId) => {
+                                        void moveCanvasIdsIntoFolder([project.id], folderId);
+                                    }}
+                                    onDuplicate={() => duplicateCanvasProject(project)}
+                                    onDownloadMedia={() => { void downloadWorkspaceProjectMedia(project); }}
+                                    onExport={() => exportWorkspaceProject(project)}
+                                    onToggleArchive={() => toggleProjectArchive(project)}
+                                    onDelete={() => {
+                                        setDeleteIds([project.id]);
+                                    }}
+                                    onOpenInNewWindow={() => {
+                                        void openWorkspaceWindowWithFeedback(
+                                            { path: `/canvas/${encodeURIComponent(project.id)}`, title: project.title },
+                                            message,
+                                        );
+                                    }}
+                                    onClick={() => enterProject(project.id)}
+                                    onPrefetch={preloadProject}
+                                />
+                            ))}
+                        </CollectionGrid>
+                    </LibraryClock>
                 ) : (
                     <WorkspaceState
+                        className="project-library-empty"
                         icon="canvas"
-                        title={
-                            canvasHealth.error
-                                ? "项目暂时无法加载"
-                                : archivedView
-                                    ? (keyword ? "没有匹配的已归档项目" : "暂无已归档项目")
-                                    : (keyword || effectiveFolderFilter !== "all" ? "没有匹配的项目" : "让第一个想法落在画布上")
-                        }
-                        description={
-                            canvasHealth.error
-                                || (archivedView
-                                    ? (keyword ? "换一个名称试试。" : "在左侧栏或项目卡片中归档的项目会收纳在这里，画布与对话记录都会完整保留。")
-                                    : (keyword || effectiveFolderFilter !== "all" ? "换一个名称或重置筛选条件。" : "图片、分镜和灵感，都可以在这里自由组织。"))
-                        }
-                        action={
-                            canvasHealth.error
-                                ? <Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button>
-                                : archivedView
-                                    ? (!keyword ? <Button onClick={() => setArchivedView(false)}>返回全部项目</Button> : undefined)
-                                    : (!keyword && effectiveFolderFilter === "all" ? <Button type="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>开始创作</Button> : undefined)
-                        }
+                        title={canvasHealth.error ? "项目暂时无法加载" : searching ? (archivedView ? "没有匹配的已归档项目" : activeFolder ? "没有匹配的画布" : "没有匹配的项目或画布") : "暂无已归档项目"}
+                        description={canvasHealth.error || (!searching ? "归档后，画布与对话记录都会保留。" : undefined)}
+                        action={canvasHealth.error ? (
+                            <Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button>
+                        ) : searching ? (
+                            <Button onClick={() => setKeyword("")}>清空搜索</Button>
+                        ) : (
+                            <Button onClick={() => setArchivedView(false)}>返回全部项目</Button>
+                        )}
                     />
                 )}
-                {hydrated && visibleProjects.length && hasMore ? (
+                {hydrated && visibleProjects.length > 0 && hasMore ? (
                     <div ref={loadMoreRef} className="library-load-more" aria-live="polite">
                         继续下滑加载更多
                     </div>

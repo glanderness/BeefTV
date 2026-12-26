@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { CANVAS_GRID_SPLIT_MAX, CANVAS_GRID_SPLIT_PRESETS, clampGridSplitSize, isValidGridSplit } from "@/lib/canvas/canvas-grid-split";
@@ -19,6 +19,45 @@ export function CanvasGridSplitPicker({ onPick }: { onPick: (params: ImageSplitP
     const [hoverRows, setHoverRows] = useState(2);
     const [hoverCols, setHoverCols] = useState(2);
 
+    const panelRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        const panel = panelRef.current;
+        const menu = panel?.parentElement;
+        const row = menu?.querySelector(".canvas-grid-split-menu-item");
+        if (!panel || !menu || !row) return;
+
+        // The list scrolls independently. Keep the picker outside it, anchored to the row.
+        const align = () => {
+            const bounds = menu.getBoundingClientRect();
+            const gap = 4;
+            const edge = 6;
+            const right = bounds.right + gap;
+            const rightSpace = window.innerWidth - right - edge;
+            const leftSpace = bounds.left - gap - edge;
+            const minWidth = 150;
+            const useLeft = rightSpace < minWidth && leftSpace >= minWidth;
+            const available = useLeft ? leftSpace : rightSpace;
+            panel.style.maxWidth = `${Math.max(minWidth, available)}px`;
+            const { width, height } = panel.getBoundingClientRect();
+            const x = useLeft ? bounds.left - gap - width : Math.min(right, window.innerWidth - width - edge);
+            const bottom = Math.max(height + edge, Math.min(row.getBoundingClientRect().bottom, window.innerHeight - edge));
+            panel.style.left = `${x - bounds.left}px`;
+            panel.style.bottom = `${bounds.bottom - bottom}px`;
+        };
+        align();
+        const observer = new ResizeObserver(align);
+        observer.observe(panel);
+        observer.observe(menu);
+        menu.addEventListener("scroll", align, true);
+        window.addEventListener("resize", align);
+        return () => {
+            observer.disconnect();
+            menu.removeEventListener("scroll", align, true);
+            window.removeEventListener("resize", align);
+        };
+    }, []);
+
     const pick = (rows: number, columns: number) => {
         const params = { rows: clampGridSplitSize(rows), columns: clampGridSplitSize(columns) };
         if (!isValidGridSplit(params)) return;
@@ -27,6 +66,7 @@ export function CanvasGridSplitPicker({ onPick }: { onPick: (params: ImageSplitP
 
     return (
         <div
+            ref={panelRef}
             className="canvas-grid-split-picker app-menu-surface"
             data-canvas-no-zoom
             role="dialog"

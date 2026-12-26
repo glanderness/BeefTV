@@ -13,7 +13,7 @@ import {
     X,
 } from "lucide-react";
 
-import { BrandLogo } from "@/components/brand/brand-logo";
+import { BrandLockup, BrandLogo } from "@/components/brand/brand-logo";
 import type { LocalUser, WebMembershipSummary } from "@/stores/use-user-store";
 import {
     BEEFTV_CONSOLE_MEMBERSHIP_URL,
@@ -71,13 +71,15 @@ export function WebLockedWorkspaceShell({
             <aside className="web-guest-sidebar" aria-label="BeefTV 工作区导航">
                 <div>
                     <div className="flex items-center gap-2.5 px-2 py-1">
-                        <BrandLogo
-                            theme="dark"
-                            className="size-6 shrink-0"
-                            fallback={<span className="font-bold text-white">B</span>}
-                            alt="BeefTV"
-                        />
-                        <span className="text-[15px] font-semibold tracking-tight text-white">BeefTV</span>
+                        <BrandLockup theme="dark" width={98}>
+                            <BrandLogo
+                                theme="dark"
+                                className="size-6 shrink-0"
+                                fallback={<span className="font-bold text-white">B</span>}
+                                alt="BeefTV"
+                            />
+                            <span className="text-[15px] font-semibold tracking-tight text-white">BeefTV</span>
+                        </BrandLockup>
                         <span className="web-auth-brand-badge">Web</span>
                     </div>
 
@@ -263,7 +265,6 @@ export function WebLockedWorkspaceShell({
                         <div className="web-auth-brand-row web-login-brand-compact">
                             <BrandLogo
                                 theme="dark"
-                                className="size-7 shrink-0"
                                 fallback={<span className="font-bold text-white">B</span>}
                                 alt="BeefTV"
                             />

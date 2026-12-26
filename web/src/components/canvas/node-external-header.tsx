@@ -1,9 +1,11 @@
-import { useEffect, useRef, type ChangeEvent, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, type ChangeEvent, type CSSProperties, type MouseEvent } from "react";
 import { BookOpenCheck, Clapperboard, FileText, GripVertical, Image as ImageIcon, Lock, Move3d, Music2, Pencil, Settings2, Video } from "lucide-react";
 
 import { CANVAS_VIEWPORT_PREVIEW_EVENT } from "@/lib/canvas/canvas-live-viewport";
 import type { canvasThemes } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId } from "@/types/canvas";
+
+import { useCanvasTitleInput } from "./use-canvas-title-input";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
@@ -23,21 +25,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
     onCancel: () => void;
 }) {
     const headerRef = useRef<HTMLDivElement>(null);
-    const titleInputRef = useRef<HTMLInputElement>(null);
-    const canceledRef = useRef(false);
     const isImage = node.type === CanvasNodeType.Image;
-    useEffect(() => {
-        if (!editing) return;
-        canceledRef.current = false;
-        const commitOutsideInput = (event: PointerEvent) => {
-            const input = titleInputRef.current;
-            if (!input || !(event.target instanceof Node) || input.contains(event.target)) return;
-            // 画布手势可能阻止鼠标默认失焦，主动触发同一条 onBlur 保存路径。
-            input.blur();
-        };
-        window.addEventListener("pointerdown", commitOutsideInput, true);
-        return () => window.removeEventListener("pointerdown", commitOutsideInput, true);
-    }, [editing]);
     useEffect(() => {
         const header = headerRef.current;
         if (!editing || !isImage || !header) {
@@ -83,28 +71,9 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
     const isDirectorNode = node.type === CanvasNodeType.Director || Boolean(node.metadata?.directorSceneId);
     const Icon = isDirectorNode ? Move3d : nodeTypeIcon(node.type);
     const editorProps = {
-        ref: titleInputRef,
-        autoFocus: true,
+        ...useCanvasTitleInput(editing, onCommit, onCancel),
         value: draft,
-        "data-canvas-no-zoom": "",
         onChange: (event: ChangeEvent<HTMLInputElement>) => onDraftChange(event.target.value),
-        onFocus: (event: FocusEvent<HTMLInputElement>) => {
-            canceledRef.current = false;
-            event.currentTarget.select();
-        },
-        onBlur: () => { if (!canceledRef.current) onCommit(); },
-        onDoubleClick: (event: MouseEvent<HTMLInputElement>) => event.stopPropagation(),
-        onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-            if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (event.key === "Escape") {
-                canceledRef.current = true;
-                onCancel();
-            } else {
-                event.currentTarget.blur();
-            }
-        },
         "aria-label": "节点名称",
     };
 

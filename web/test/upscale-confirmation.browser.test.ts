@@ -290,7 +290,7 @@ test("the model controls stay inside one processor card at both zoom levels", as
     await panel.getByLabel("输出清晰度").waitFor();
     expect(await page.getByText("配置参数提升画质").count()).toBe(0);
     expect(estimates).toHaveLength(0);
-    for (const expectedWidth of [210, 420]) {
+    for (const expectedWidth of [360, 720]) {
         const frame = (await card.boundingBox())!;
         const controls = (await panel.boundingBox())!;
         expect(frame.width).toBeCloseTo(expectedWidth);
@@ -298,7 +298,9 @@ test("the model controls stay inside one processor card at both zoom levels", as
         expect(controls.y).toBeGreaterThanOrEqual(frame.y - 1);
         expect(controls.x + controls.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
         expect(controls.y + controls.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
-        if (expectedWidth === 210) await page.getByRole("button", { name: "测试缩放画布" }).click();
+        const select = (await panel.locator(".ant-select").first().boundingBox())!;
+        expect(select.height).toBeGreaterThanOrEqual(expectedWidth === 360 ? 20 : 40);
+        if (expectedWidth === 360) await page.getByRole("button", { name: "测试缩放画布" }).click();
     }
     await panel.getByLabel("视频超分模型").click();
     await page.locator(".ant-select-item-option").filter({ hasText: "Seedance2" }).waitFor();

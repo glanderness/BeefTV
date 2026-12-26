@@ -12,11 +12,12 @@ function progressRatio(p: Progress): number {
     return 0;
 }
 
-export function describeCloudSyncProgress(p: Progress): string {
+export function describeCloudSyncProgress(p: Progress, compact = false): string {
     const verb = p.direction === "pull" ? "正在拉取素材" : "正在上传素材";
     const blobs = `${Math.min(p.completedBlobs, p.totalBlobs)} / ${p.totalBlobs}`;
     const bytes = `${formatCloudSyncBytes(Math.min(p.completedBytes, p.totalBytes))} / ${formatCloudSyncBytes(p.totalBytes)}`;
     const pct = Math.min(100, Math.floor(progressRatio(p) * 100));
+    if (compact) return `${verb} · ${pct}%`;
     return `${verb} ${blobs} · ${bytes} (${pct}%)`;
 }
 
@@ -29,27 +30,27 @@ export function CloudSyncProgress({ busy, onCancel }: { busy: boolean; onCancel?
             setProgress(null);
             return;
         }
-        let stopped = false;
+        let timer: number | undefined;
         const controller = new AbortController();
         const tick = async () => {
             try {
                 const next = await getCloudSyncProgress(controller.signal);
-                if (!stopped) setProgress(next);
+                if (!controller.signal.aborted) setProgress(next);
             } catch {
                 /* 进度只是辅助信息，读取失败时静默等待下一次 */
             }
+            if (!controller.signal.aborted) timer = window.setTimeout(tick, POLL_MS);
         };
         void tick();
-        const timer = window.setInterval(() => void tick(), POLL_MS);
         return () => {
-            stopped = true;
             controller.abort();
-            window.clearInterval(timer);
+            window.clearTimeout(timer);
         };
     }, [busy]);
 
     if (!busy || !progress?.active || progress.totalBlobs <= 0) return null;
     const ratio = progressRatio(progress);
+    const description = describeCloudSyncProgress(progress);
     return (
         <div
             role="status"
@@ -59,8 +60,9 @@ export function CloudSyncProgress({ busy, onCancel }: { busy: boolean; onCancel?
         >
             <div className="flex items-center justify-between gap-2 text-xs tabular-nums" style={{ color: "var(--user-ink)" }}>
                 <div className="flex min-w-0 items-center gap-2">
-                    <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                    <span className="truncate">{describeCloudSyncProgress(progress)}</span>
+                    <Loader2 className="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                    <span className="sync-progress-full">{description}</span>
+                    <span className="sync-progress-short" title={description}>{describeCloudSyncProgress(progress, true)}</span>
                 </div>
                 {onCancel ? (
                     <Button size="small" type="text" onClick={onCancel}>
@@ -70,8 +72,8 @@ export function CloudSyncProgress({ busy, onCancel }: { busy: boolean; onCancel?
             </div>
             <div className="h-1 w-full overflow-hidden rounded-full" style={{ background: "var(--user-border)" }}>
                 <div
-                    className="h-full rounded-full"
-                    style={{ width: `${ratio * 100}%`, background: "var(--user-ink)", transition: "width 240ms ease-out" }}
+                    className="h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none"
+                    style={{ width: `${ratio * 100}%`, background: "var(--user-ink)" }}
                 />
             </div>
         </div>

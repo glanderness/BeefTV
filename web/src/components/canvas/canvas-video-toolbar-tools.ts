@@ -17,7 +17,7 @@ export type ToolbarTool = {
 };
 
 // Conservative horizontal footprint (including 20px outer margin) for the core
-// video dock items (AI超分 + 关键帧截取 + 视频二创 + 视频处理 + 视频后期 + 视频设置 + 3 utility icons).
+// video dock items (问助手 + 关键帧截取 + 视频二创 + 视频处理 + 视频后期 + 视频设置 + 3 utility icons).
 export const VIDEO_TOOLBAR_BASE_WIDTH = 796;
 const DRAFT_TO_FINAL_BUTTON_WIDTH = 176;
 
@@ -37,14 +37,11 @@ export type VideoToolbarSections = {
     inlineKeyframeTools: ToolbarTool[];
 };
 
-export const VIDEO_PROCESSING_LOCAL_SECTION = "本地剪辑与拆解（免费）";
+export const VIDEO_PROCESSING_LOCAL_SECTION = "本地处理";
 export const VIDEO_PROCESSING_WEB_SECTION = "云端剪辑与拆解";
-export const VIDEO_PROCESSING_CLOUD_SECTION = "云端 AI 加工";
+export const VIDEO_PROCESSING_CLOUD_SECTION = "云端处理";
 
 const VIDEO_PROCESSING_LOCAL_IDS = new Set([
-    "keyframe-current",
-    "keyframe-first",
-    "keyframe-last",
     "trimRegenerate",
     "splitVideoShots",
     "cropVideo",
@@ -52,6 +49,7 @@ const VIDEO_PROCESSING_LOCAL_IDS = new Set([
 ]);
 
 const VIDEO_PROCESSING_CLOUD_IDS = new Set([
+    "ai-upscale",
     "videoDubbing",
     "videoTranslation",
     "videoStemSeparation",
@@ -66,6 +64,7 @@ const VIDEO_PROCESSING_IDS = [
     "splitVideoShots",
     "cropVideo",
     "extractAudio",
+    "ai-upscale",
     "videoDubbing",
     "videoTranslation",
     "videoStemSeparation",
@@ -124,10 +123,6 @@ export function resolveMediaNodeSettingsTools(tools: ToolbarTool[], media: "imag
     return selectTools(tools, [replace, aspectRatio, "node-lock", "info"]);
 }
 
-/**
- * Include draft conversion in the width so keyframe extraction folds into
- *「视频处理」before the dock runs out of space.
- */
 export function resolveVideoToolbarSections(input: VideoToolbarInput): VideoToolbarSections {
     const requiredWidth = VIDEO_TOOLBAR_BASE_WIDTH + (input.canDraftToFinal ? DRAFT_TO_FINAL_BUTTON_WIDTH : 0);
     const videoCompact = input.containerWidth < requiredWidth;
@@ -148,7 +143,7 @@ export function resolveVideoToolbarSections(input: VideoToolbarInput): VideoTool
         requiredWidth,
         videoSettingsTools,
         videoPostProductionTools,
-        videoProcessingTools: videoCompact ? [...keyframeTools.map(assignVideoProcessingSection), ...videoProcessingTools] : videoProcessingTools,
-        inlineKeyframeTools: videoCompact ? [] : keyframeTools,
+        videoProcessingTools,
+        inlineKeyframeTools: keyframeTools,
     };
 }

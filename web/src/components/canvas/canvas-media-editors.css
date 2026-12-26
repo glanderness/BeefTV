@@ -9,7 +9,7 @@
     color: var(--editor-muted);
 }
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-header {
-    padding: 20px 24px !important;
+    padding: var(--editor-header-padding, 20px 24px) !important;
     margin: 0;
 }
 .media-editor-body {
@@ -18,7 +18,6 @@
     color: var(--editor-text) !important;
 }
 .media-editor-toolbar,
-.media-editor-transcription,
 .media-editor-footer {
     padding: 12px 20px;
     background: var(--editor-bg) !important;
@@ -28,12 +27,6 @@
     gap: 8px;
     border-bottom: 1px solid var(--editor-line);
 }
-.media-editor-transcription {
-    margin: 0 20px 4px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: var(--editor-panel) !important;
-}
 .media-editor-footer {
     flex-shrink: 0;
     border-top: 1px solid var(--editor-line);
@@ -42,11 +35,12 @@
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - 96px);
+    container-type: inline-size;
 }
 .subtitle-editor-workspace {
-    --subtitle-preview-max-height: clamp(160px, calc(100dvh - 310px), 360px);
+    --subtitle-preview-max-height: clamp(160px, calc(100dvh - 272px), 360px);
     display: grid;
-    grid-template-columns: minmax(220px, 0.8fr) minmax(260px, 1.35fr) 288px;
+    grid-template-columns: minmax(280px, 0.8fr) minmax(260px, 1.35fr) 288px;
     grid-auto-rows: max-content;
     gap: 12px;
     min-height: 0;
@@ -54,7 +48,8 @@
     padding: 12px 20px;
 }
 .subtitle-editor-body .media-editor-footer {
-    padding-block: 10px;
+    padding-block: 4px 14px;
+    border: 0;
 }
 .media-editor-pane {
     display: flex;
@@ -93,7 +88,8 @@
 }
 .subtitle-preview-space {
     display: grid;
-    justify-items: center;
+    flex: 1;
+    place-items: center;
 }
 .subtitle-preview-frame {
     position: relative;
@@ -152,6 +148,8 @@
     color: var(--editor-text);
 }
 .subtitle-editor-entry {
+    display: grid;
+    gap: 8px;
     background: var(--editor-entry-bg) !important;
     border-color: var(--editor-entry-border) !important;
 }
@@ -170,7 +168,8 @@
     padding: 14px 20px;
     background: var(--editor-bg) !important;
 }
-:is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+.canvas-timeline-dialog .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous),
+.canvas-subtitle-dialog .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(.ant-btn-text) {
     background: var(--editor-button-bg);
     border-color: var(--editor-button-line);
     color: var(--editor-text);
@@ -179,18 +178,20 @@
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-btn:disabled {
     opacity: 0.4;
 }
-@media (max-width: 1000px) {
+@container (max-width: 910px) {
     .subtitle-editor-workspace {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
     }
     .subtitle-editor-style {
         grid-column: 1 / -1;
     }
+}
+@media (max-width: 1000px) {
     .canvas-timeline-dialog .media-editor-footer > .ml-auto {
         flex-wrap: wrap;
     }
 }
-@media (max-width: 640px) {
+@container (max-width: 640px) {
     .subtitle-editor-workspace {
         grid-template-columns: minmax(0, 1fr);
         padding: 12px;
@@ -201,13 +202,12 @@
     .subtitle-editor-list {
         min-height: 180px;
     }
+}
+@media (max-width: 640px) {
     .media-editor-toolbar,
     .media-editor-footer {
         padding: 8px 12px;
         gap: 6px;
-    }
-    .media-editor-transcription {
-        margin-inline: 12px;
     }
     .timeline-editor-tracks {
         margin-inline: 12px;
@@ -232,7 +232,7 @@
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 6px;
-    flex: 1 1 128px;
+    flex: 1 1 124px;
     min-width: 0;
 }
 .subtitle-editor-timing .ant-input-number,
@@ -241,12 +241,124 @@
     width: 100%;
     min-width: 0;
 }
-.media-editor-transcription .ant-select {
-    max-width: 460px;
+
+.canvas-subtitle-dialog .ant-modal-header {
+    --editor-header-padding: 16px 20px 12px;
 }
-.media-editor-transcription > div {
-    justify-content: flex-start;
+.subtitle-tools {
+    display: grid;
+    gap: 6px;
+    flex: none;
+    padding: 0 20px;
+    min-width: 0;
 }
-.media-editor-transcription .ant-btn:last-child {
-    margin-left: auto;
+.subtitle-tools-row, .subtitle-transcription, .subtitle-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.subtitle-tools-row {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+.subtitle-transcription {
+    flex: 1 1 256px;
+    max-width: 304px;
+    gap: 8px;
+}
+.subtitle-model {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+}
+.subtitle-tools .ant-btn, .subtitle-model .canvas-composer-model-picker {
+    height: 32px;
+    font-size: 13px;
+    border-radius: 8px;
+    gap: 6px;
+    padding-inline: 9px;
+    box-shadow: none;
+}
+.subtitle-tools .ant-btn-text, .subtitle-editor-body .media-editor-footer .ant-btn-text {
+    color: var(--editor-text);
+}
+.subtitle-tools .ant-btn-text:disabled {
+    color: var(--editor-muted);
+    opacity: 0.58;
+}
+.subtitle-tools .ant-btn-text:not(:disabled):hover,
+.subtitle-model .canvas-composer-model-picker:hover {
+    background: color-mix(in srgb, var(--editor-text) 8%, transparent);
+}
+.subtitle-tools .ant-btn-dangerous:not(:disabled):hover {
+    color: var(--status-error);
+}
+.subtitle-model:has(:focus-visible) {
+    border-radius: 8px;
+    outline: 2px solid var(--editor-text);
+    outline-offset: 2px;
+}
+.subtitle-actions {
+    /* 为单个展开的按钮预留宽度，避免悬停时挤压左侧模型选择器。 */
+    min-width: min(100%, 328px);
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    --subtitle-tool-width: calc(40px + 7em);
+}
+.subtitle-action-divider {
+    width: 1px;
+    height: 16px;
+    background: var(--editor-line);
+    margin: 0 5px;
+}
+.subtitle-actions button.ant-btn {
+    width: 32px;
+    padding-inline: 8px;
+    gap: 0;
+    flex: none;
+}
+.subtitle-actions .ant-btn-icon { flex: none; }
+.subtitle-tool-label {
+    overflow: hidden;
+    white-space: nowrap;
+    min-width: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+.subtitle-tool-label::before { content: ""; display: inline-block; width: 6px; }
+.subtitle-actions:not(:has(button:hover)) button.ant-btn:focus-visible {
+    width: var(--subtitle-tool-width);
+}
+.subtitle-actions:not(:has(button:hover)) button:focus-visible .subtitle-tool-label { opacity: 1; }
+@media (hover: hover) {
+    .subtitle-actions button.ant-btn:hover { width: var(--subtitle-tool-width); }
+    .subtitle-actions button:hover .subtitle-tool-label { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    /* 与剪辑时间线同步伸缩，切换相邻按钮时保持工具栏宽度稳定。 */
+    .subtitle-actions button.ant-btn {
+        transition: width 160ms ease 80ms, background-color 140ms, color 140ms;
+    }
+    .subtitle-tool-label { transition: opacity 100ms ease; }
+    .subtitle-actions button:is(:hover, :focus-visible) .subtitle-tool-label { transition-delay: 115ms; }
+}
+@container (max-width: 680px) {
+    .subtitle-tools { padding-inline: 12px; }
+    .subtitle-actions { width: 100%; justify-content: space-between; }
+}
+@container (max-width: 370px) {
+    .subtitle-actions { --subtitle-tool-width: 32px; }
+    .subtitle-tool-label {
+        position: absolute;
+        bottom: calc(100% + 4px);
+        right: 0;
+        width: max-content;
+        padding-inline-end: 6px;
+        background: var(--editor-panel);
+        color: var(--editor-text);
+        line-height: 28px;
+        border-radius: 6px;
+    }
+    .subtitle-actions button:nth-of-type(-n+2) .subtitle-tool-label { left: 0; right: auto; }
 }
