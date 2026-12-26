@@ -21,6 +21,7 @@ export const STORYBOARD_ASSET_ROLE_LABELS: Record<StoryboardAssetRole, string> =
     weapon: "武器",
     style: "风格",
     motion: "动态",
+    keyframe: "关键帧",
     audio: "音频",
 };
 
@@ -31,11 +32,12 @@ export const STORYBOARD_ASSET_ROLE_OPTIONS: ReadonlyArray<{ value: StoryboardAss
     { value: "wardrobe", label: "服装" },
     { value: "style", label: "风格" },
     { value: "motion", label: "动态" },
+    { value: "keyframe", label: "关键帧" },
     { value: "audio", label: "音频" },
 ];
 
 const OUTPUT_WORKFLOW_KINDS = new Set(["shot", "action_board", "final"]);
-const STORYBOARD_ASSET_ROLES = new Set<StoryboardAssetRole>(["character", "environment", "wardrobe", "prop", "weapon", "style", "motion", "audio"]);
+const STORYBOARD_ASSET_ROLES = new Set<StoryboardAssetRole>(["character", "environment", "wardrobe", "prop", "weapon", "style", "motion", "keyframe", "audio"]);
 
 export function buildStoryboardAssetCatalog(nodes: CanvasNodeData[]): StoryboardAssetCatalogItem[] {
     return nodes.flatMap((node): StoryboardAssetCatalogItem[] => {
@@ -60,6 +62,7 @@ export function defaultStoryboardRolePriority(role: StoryboardAssetRole): number
     if (role === "character") return 100;
     if (role === "environment") return 90;
     if (role === "prop" || role === "weapon" || role === "wardrobe") return 80;
+    if (role === "keyframe") return 75;
     if (role === "motion" || role === "audio") return 70;
     return 60;
 }

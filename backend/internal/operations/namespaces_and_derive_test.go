@@ -485,8 +485,8 @@ func TestCanvasDigestAndVideoDeriveOperations(t *testing.T) {
 		t.Fatalf("expected integer rounded durationSeconds=4 on storyboard row, got %v", firstRow["durationSeconds"])
 	}
 	firstBindings := firstRow["assetBindings"].([]any)
-	if len(firstBindings) != 1 || firstBindings[0].(map[string]any)["role"] != "motion" {
-		t.Fatalf("expected shot video clip bound as motion on storyboard row, got %+v", firstBindings)
+	if len(firstBindings) != 2 || firstBindings[0].(map[string]any)["role"] != "motion" || firstBindings[1].(map[string]any)["role"] != "keyframe" {
+		t.Fatalf("expected shot video clip (motion) and keyframe bound on storyboard row, got %+v", firstBindings)
 	}
 	if len(shotsRes["createdNodeIds"].([]string)) != 7 { // 3 video clips + 3 keyframes + 1 storyboard
 		t.Fatalf("expected 7 createdNodeIds, got %+v", shotsRes["createdNodeIds"])

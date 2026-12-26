@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -20,6 +21,7 @@ type StoryboardPreparation struct {
 	ImageTitle       string
 	VideoTitle       string
 	ReferenceNodeIDs []string
+	ChainEndFrames   bool
 }
 
 type StoryboardDraft struct {
@@ -53,8 +55,11 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 	if (input.Script == nil && len(input.RowIDs) < 1) || (input.Script == nil && len(input.Image) == 0 && len(input.Video) == 0) {
 		return fail("请选择至少 1 个分镜及图片或视频参数")
 	}
-	if len(input.Image) == 0 && len(input.ReferenceNodeIDs) > 0 {
-		return fail("角色或风格参考用于首帧图片；视频沿用各分镜自己的首帧")
+	explicitVideoOp, _ := input.Video["videoEditOperation"].(string)
+	explicitVideoOp = strings.TrimSpace(explicitVideoOp)
+	isMultiRefVideoOp := explicitVideoOp == "reference_to_video" || explicitVideoOp == "replace_element" || explicitVideoOp == "style_transfer"
+	if len(input.Image) == 0 && len(input.ReferenceNodeIDs) > 0 && !isMultiRefVideoOp {
+		return fail("角色或风格参考用于首帧图片；视频沿用各分镜自己的首帧（多参/换角/风格迁移请显式传 video.videoEditOperation）")
 	}
 	var doc, storyboard map[string]any
 	var rows []any
@@ -114,6 +119,7 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 	}
 	seen := map[string]bool{}
 	rowReferences := map[string][]string{}
+	rowMediaBindings := map[string]storyboardRowMediaBindings{}
 	for _, id := range input.RowIDs {
 		row := findStoryboardRow(rows, id)
 		if row == nil || seen[id] {
@@ -125,6 +131,7 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 			return fail(refErr.Error())
 		}
 		rowReferences[id] = refs
+		rowMediaBindings[id] = collectStoryboardRowMediaBindings(doc, storyboard, row, nodeID, input.ReferenceNodeIDs)
 		if len(input.Video) > 0 {
 			seconds, ok := row["durationSeconds"].(float64)
 			if !ok || math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < StoryboardMinShotSeconds || seconds > StoryboardMaxShotSeconds {
@@ -160,7 +167,7 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				if node := findCanvasNode(doc, id); node == nil || canvasNodeType(node) != "image" {
 					return fail("分镜首帧节点已不存在，请先修正绑定")
 				}
-			} else if len(refs) > 0 {
+			} else if len(refs) > 0 && !isMultiRefVideoOp {
 				return fail("此分镜已有角色或素材参考，请先准备首帧图片再制作视频")
 			}
 		}
@@ -265,10 +272,17 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 			if kind == "video" {
 				seconds, _ := row["durationSeconds"].(float64)
 				metadata["seconds"] = strconv.FormatFloat(seconds, 'f', -1, 64)
-				metadata["videoEditOperation"] = "text_to_video"
-				if shot.ImageNodeID != "" {
-					metadata["videoEditOperation"] = "image_to_video"
-					metadata["videoStartFrameNodeId"] = shot.ImageNodeID
+				if explicitVideoOp != "" {
+					metadata["videoEditOperation"] = explicitVideoOp
+					if explicitVideoOp == "image_to_video" && shot.ImageNodeID != "" {
+						metadata["videoStartFrameNodeId"] = shot.ImageNodeID
+					}
+				} else {
+					metadata["videoEditOperation"] = "text_to_video"
+					if shot.ImageNodeID != "" {
+						metadata["videoEditOperation"] = "image_to_video"
+						metadata["videoStartFrameNodeId"] = shot.ImageNodeID
+					}
 				}
 			} else {
 				// Each row owns one first frame, even when the global count is higher.
@@ -288,12 +302,90 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				}
 			} else {
 				shot.VideoNodeID = createdID
-				if shot.ImageNodeID != "" {
-					connect(shot.ImageNodeID, createdID, id)
+				mb := rowMediaBindings[id]
+				switch explicitVideoOp {
+				case "reference_to_video":
+					seenConn := map[string]bool{}
+					connectOnce := func(from string) {
+						if from != "" && from != createdID && !seenConn[from] {
+							seenConn[from] = true
+							connect(from, createdID, id)
+						}
+					}
+					if shot.ImageNodeID != "" {
+						connectOnce(shot.ImageNodeID)
+					}
+					for _, ref := range mb.VisualRefs {
+						if shot.ImageNodeID != "" && mb.KeyframeSet[ref] {
+							continue
+						}
+						connectOnce(ref)
+					}
+					for _, mv := range mb.MotionRefs {
+						connectOnce(mv)
+					}
+					for _, av := range mb.AudioRefs {
+						connectOnce(av)
+					}
+				case "text_to_video":
+					// Explicit text_to_video must not attach shot.ImageNodeID as an inbound edge.
+				case "replace_element", "style_transfer":
+					seenConn := map[string]bool{}
+					connectOnce := func(from string) {
+						if from != "" && from != createdID && !seenConn[from] {
+							seenConn[from] = true
+							connect(from, createdID, id)
+						}
+					}
+					for _, mv := range mb.MotionRefs {
+						connectOnce(mv)
+					}
+					hasNonKeyframeVisual := shot.ImageNodeID != ""
+					if !hasNonKeyframeVisual {
+						for _, ref := range mb.VisualRefs {
+							if !mb.KeyframeSet[ref] {
+								hasNonKeyframeVisual = true
+								break
+							}
+						}
+					}
+					for _, ref := range mb.VisualRefs {
+						if hasNonKeyframeVisual && mb.KeyframeSet[ref] {
+							continue
+						}
+						connectOnce(ref)
+					}
+				default:
+					if shot.ImageNodeID != "" {
+						connect(shot.ImageNodeID, createdID, id)
+					}
 				}
 			}
 		}
 		result.Shots = append(result.Shots, shot)
+	}
+	if input.ChainEndFrames && len(result.Shots) > 1 {
+		orderedShots := append([]PreparedStoryboardShot(nil), result.Shots...)
+		sort.SliceStable(orderedShots, func(i, j int) bool {
+			return rowShotNumber(findStoryboardRow(rows, orderedShots[i].RowID)) < rowShotNumber(findStoryboardRow(rows, orderedShots[j].RowID))
+		})
+		for i := 0; i < len(orderedShots)-1; i++ {
+			prev := orderedShots[i]
+			curr := orderedShots[i+1]
+			if prev.VideoNodeID == "" || curr.ImageNodeID == "" {
+				continue
+			}
+			prevNode := findCanvasNode(doc, prev.VideoNodeID)
+			if prevNode == nil {
+				continue
+			}
+			prevMeta, _ := prevNode["metadata"].(map[string]any)
+			if prevMeta == nil || prevMeta["videoEditOperation"] != "image_to_video" {
+				continue
+			}
+			prevMeta["videoEndFrameNodeId"] = curr.ImageNodeID
+			connect(curr.ImageNodeID, prev.VideoNodeID, prev.RowID)
+		}
 	}
 	summary, err := s.saveStoryboardRows(userID, canvasID, doc, storyboard, rows, expectedRevision)
 	if err != nil {
@@ -373,6 +465,122 @@ func collectStoryboardRowVisualReferences(doc, storyboard, row map[string]any, s
 		}
 	}
 	return visualRefs, nil
+}
+
+type storyboardRowMediaBindings struct {
+	VisualRefs  []string
+	MotionRefs  []string
+	AudioRefs   []string
+	KeyframeSet map[string]bool
+}
+
+func collectStoryboardRowMediaBindings(doc, storyboard, row map[string]any, scriptID string, explicit []string) storyboardRowMediaBindings {
+	out := storyboardRowMediaBindings{KeyframeSet: map[string]bool{}}
+	seenVis, seenMot, seenAud := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	addVis := func(id string) {
+		if id != "" && id != scriptID && !seenVis[id] {
+			seenVis[id] = true
+			out.VisualRefs = append(out.VisualRefs, id)
+		}
+	}
+	for _, id := range explicit {
+		if isStoryboardVisualReferenceNode(findCanvasNode(doc, id)) {
+			addVis(id)
+		}
+	}
+	if items, ok := storyboard["referenceNodeIds"].([]any); ok {
+		for _, raw := range items {
+			if id, ok := raw.(string); ok && isStoryboardVisualReferenceNode(findCanvasNode(doc, id)) {
+				addVis(id)
+			}
+		}
+	}
+	if items, ok := row["assetBindings"].([]any); ok {
+		for _, raw := range items {
+			b, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			id, _ := b["nodeId"].(string)
+			role, _ := b["role"].(string)
+			node := findCanvasNode(doc, id)
+			if node == nil || id == "" || id == scriptID {
+				continue
+			}
+			switch role {
+			case "motion":
+				if !seenMot[id] && canvasNodeType(node) == "video" {
+					seenMot[id] = true
+					out.MotionRefs = append(out.MotionRefs, id)
+				}
+			case "audio":
+				if !seenAud[id] && canvasNodeType(node) == "audio" {
+					seenAud[id] = true
+					out.AudioRefs = append(out.AudioRefs, id)
+				}
+			case "keyframe":
+				out.KeyframeSet[id] = true
+				if isStoryboardVisualReferenceNode(node) {
+					addVis(id)
+				}
+			default:
+				if isStoryboardVisualReferenceNode(node) {
+					addVis(id)
+				} else if canvasNodeType(node) == "video" && !seenMot[id] {
+					seenMot[id] = true
+					out.MotionRefs = append(out.MotionRefs, id)
+				} else if canvasNodeType(node) == "audio" && !seenAud[id] {
+					seenAud[id] = true
+					out.AudioRefs = append(out.AudioRefs, id)
+				}
+			}
+		}
+	}
+	if items, ok := row["characters"].([]any); ok {
+		charAssetIDs := map[string]bool{}
+		for _, raw := range items {
+			if character, ok := raw.(map[string]any); ok {
+				if cid, ok := character["characterAssetId"].(string); ok && cid != "" {
+					charAssetIDs[cid] = true
+				}
+			}
+		}
+		if len(charAssetIDs) > 0 {
+			for _, raw := range canvasDocNodes(doc) {
+				if node, ok := raw.(map[string]any); ok {
+					metadata, _ := node["metadata"].(map[string]any)
+					assetID, _ := metadata["characterAssetId"].(string)
+					if metadata["workflowKind"] == "character" && assetID != "" && charAssetIDs[assetID] {
+						if id, _ := node["id"].(string); id != "" {
+							addVis(id)
+						}
+					}
+				}
+			}
+		}
+	}
+	if edges, ok := doc["connections"].([]any); ok {
+		rowHandle := "row:" + rowIDOf(row)
+		for _, raw := range edges {
+			if edge, ok := raw.(map[string]any); ok && edge["toNodeId"] == scriptID && edge["toHandleId"] == rowHandle {
+				fromID, _ := edge["fromNodeId"].(string)
+				node := findCanvasNode(doc, fromID)
+				if node == nil || fromID == "" || fromID == scriptID {
+					continue
+				}
+				if isStoryboardVisualReferenceNode(node) {
+					addVis(fromID)
+				} else if canvasNodeType(node) == "video" && !seenMot[fromID] {
+					seenMot[fromID] = true
+					out.MotionRefs = append(out.MotionRefs, fromID)
+				} else if canvasNodeType(node) == "audio" && !seenAud[fromID] {
+					seenAud[fromID] = true
+					out.AudioRefs = append(out.AudioRefs, fromID)
+				}
+			}
+		}
+	}
+	return out
 }
 
 var storyboardSizePattern = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)[x:]([0-9]+(?:\.[0-9]+)?)`)

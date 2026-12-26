@@ -54,7 +54,7 @@ description: 仅限使用可灵 Kling 4.5 Preview（kling-4.5-preview）在 Beef
 - **`canvas.media.upscale`**：通用超分，不改内容，费用另计。
 - **重配 `vquality: "1080p"` 重新生成**：新任务，画面会变，按 `1080p` 计费。
 
-样片完成后，点击画布上该视频节点，节点顶部操作栏会出现「转 1080P 成片」按钮（14 天内有效，锁定原样片构图与表演直接升清 1080p）。注：一键样片转正片目前仅在桌面画布界面触发；助手只能做通用超分（`canvas.media.upscale`），不能替代官方「转 1080P 成片」——要原生 1080p 正片，请让用户在桌面画布点按钮。
+样片完成后，点击画布上该视频节点，节点顶部操作栏会出现「转 1080P 成片」按钮（14 天内有效，锁定原样片构图与表演直接升清 1080p）；助手也可通过 `canvas.node.configure` 写入 `videoDraftTaskId` 与 `videoEditOperation: "draft_to_final"` 准备升清草稿并提交（通用超分仍可用 `canvas.media.upscale`）。
 
 样片转正片时不要重复传 `prompt` / 首尾帧 / `duration`；提示词、首尾帧、时长保留，**画幅比例沿用样片，分辨率升到 1080p**。
 

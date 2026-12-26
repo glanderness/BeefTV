@@ -16,6 +16,7 @@ var validStoryboardAssetRoles = map[string]bool{
 	"weapon":      true,
 	"style":       true,
 	"motion":      true,
+	"keyframe":    true,
 	"audio":       true,
 }
 
@@ -96,6 +97,8 @@ func defaultStoryboardRolePriority(role string) int {
 		return 90
 	case "prop", "weapon", "wardrobe":
 		return 80
+	case "keyframe":
+		return 75
 	case "motion", "audio":
 		return 70
 	default:

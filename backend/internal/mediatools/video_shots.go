@@ -38,22 +38,25 @@ type VideoShotSplitOptions struct {
 	MaxShots         int     `json:"maxShots,omitempty"`
 	CreateVideoClips bool    `json:"createVideoClips"`
 	CreateKeyframes  bool    `json:"createKeyframes"`
+	ExtractEndFrames bool    `json:"extractEndFrames,omitempty"`
 }
 
 // VideoShotRange describes one contiguous shot segment in source milliseconds.
 type VideoShotRange struct {
-	ShotNumber     int   `json:"shotNumber"`
-	StartMs        int64 `json:"startMs"`
-	EndMs          int64 `json:"endMs"`
-	DurationMs     int64 `json:"durationMs"`
-	KeyframeTimeMs int64 `json:"keyframeTimeMs"`
+	ShotNumber        int   `json:"shotNumber"`
+	StartMs           int64 `json:"startMs"`
+	EndMs             int64 `json:"endMs"`
+	DurationMs        int64 `json:"durationMs"`
+	KeyframeTimeMs    int64 `json:"keyframeTimeMs"`
+	EndKeyframeTimeMs int64 `json:"endKeyframeTimeMs,omitempty"`
 }
 
-// SplitVideoShotOutput holds the locally derived video sub-clip and/or keyframe for one shot.
+// SplitVideoShotOutput holds the locally derived video sub-clip and/or keyframes for one shot.
 type SplitVideoShotOutput struct {
 	VideoShotRange
-	Video    *DerivedMediaFile
-	Keyframe *ExtractedFrame
+	Video       *DerivedMediaFile
+	Keyframe    *ExtractedFrame
+	EndKeyframe *ExtractedFrame
 }
 
 // SplitVideoShotsResult is returned by SplitVideoShots.
@@ -225,6 +228,16 @@ func buildShotsFromBoundaries(cutsMs []int64, durationMs int64, maxShots int) ([
 			kf = max(int64(0), durationMs-1)
 		}
 		shots[i].KeyframeTimeMs = kf
+		endOffset := max(int64(1), min(int64(300), shots[i].DurationMs/3))
+		endKf := shots[i].EndMs - endOffset
+		if endKf < shots[i].StartMs {
+			endKf = shots[i].StartMs
+		}
+		maxEndKf := max(int64(0), durationMs-1)
+		if endKf > maxEndKf {
+			endKf = maxEndKf
+		}
+		shots[i].EndKeyframeTimeMs = endKf
 		if i > 0 {
 			finalCuts = append(finalCuts, shots[i].StartMs)
 		}
@@ -329,7 +342,7 @@ func SplitVideoShots(ctx context.Context, srcPath string, outDir string, opts Vi
 	if durationMs > MaxVideoShotBreakdownDurationMs {
 		return nil, fmt.Errorf("自动拆镜单次仅支持不超过 5 分钟的视频")
 	}
-	needsFFmpeg := len(normalized.CutsMs) == 0 || normalized.CreateVideoClips || normalized.CreateKeyframes
+	needsFFmpeg := len(normalized.CutsMs) == 0 || normalized.CreateVideoClips || normalized.CreateKeyframes || normalized.ExtractEndFrames
 	var ffmpegBin string
 	if needsFFmpeg {
 		ffmpegBin, err = ResolveFFmpeg()
@@ -362,7 +375,7 @@ func SplitVideoShots(ctx context.Context, srcPath string, outDir string, opts Vi
 	if len(shots) == 0 {
 		return nil, fmt.Errorf("%w：未能生成有效分镜区间", ErrInvalidMedia)
 	}
-	if normalized.CreateVideoClips || normalized.CreateKeyframes {
+	if normalized.CreateVideoClips || normalized.CreateKeyframes || normalized.ExtractEndFrames {
 		if err := os.MkdirAll(outDir, 0o750); err != nil {
 			return nil, fmt.Errorf("%w：创建临时目录失败", ErrMediaProcessFailed)
 		}
@@ -410,6 +423,38 @@ func SplitVideoShots(ctx context.Context, srcPath string, outDir string, opts Vi
 			item.Keyframe = &ExtractedFrame{
 				TimeMs: shot.KeyframeTimeMs,
 				Path:   framePath,
+				Mime:   "image/png",
+				Size:   size,
+				Width:  w,
+				Height: h,
+			}
+		}
+		if normalized.ExtractEndFrames {
+			endFramePath := filepath.Join(outDir, fmt.Sprintf("shot-%02d-end-keyframe.png", shot.ShotNumber))
+			endSeekMs := shot.EndKeyframeTimeMs
+			allowTailRescue := shot.ShotNumber == len(shots)
+			if durationMs > 0 && endSeekMs >= max(int64(1), durationMs-tailWindowMs) {
+				allowTailRescue = true
+				maxSafeSeek := max(int64(0), durationMs-frameIntervalMs-5)
+				if endSeekMs > maxSafeSeek {
+					endSeekMs = maxSafeSeek
+				}
+			}
+			target := frameTarget{
+				timeMs:          shot.EndKeyframeTimeMs,
+				seekMs:          endSeekMs,
+				allowTailRescue: allowTailRescue,
+			}
+			if frameErr := extractSingleFrame(ctx, ffmpegBin, srcPath, endFramePath, target, facts); frameErr != nil {
+				return nil, frameErr
+			}
+			w, h, size, inspectErr := inspectPNGFile(endFramePath)
+			if inspectErr != nil {
+				return nil, fmt.Errorf("%w：提取的分镜尾帧无效", ErrInvalidMedia)
+			}
+			item.EndKeyframe = &ExtractedFrame{
+				TimeMs: shot.EndKeyframeTimeMs,
+				Path:   endFramePath,
 				Mime:   "image/png",
 				Size:   size,
 				Width:  w,

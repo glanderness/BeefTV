@@ -235,7 +235,7 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Description: "模型声明的扩展参数键值对象（如 thinking_level、complexity、prompt_extend、prompt_extend_mode、enable_thinking、consistent_edit、negative_prompt、seed；null 清除）", Clearable: true,
 		}
 	case "video":
-		names = append(names, "size", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
+		names = append(names, "size", "seconds", "vquality", "generateAudio", "draft", "videoDraftTaskId", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
 		fields["count"] = PatchField{
 			Path: "metadata.count", Kind: patchKindNumber, Label: "生成数量", Order: 30,
 			Description: "生成数量（1..8 整数）", IntegerOnly: true,
@@ -292,8 +292,11 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Description: draftFieldDescription(name), MaxRunes: maxRunes,
 		}
 		switch name {
-		case "generateAudio", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
+		case "generateAudio", "draft", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
 			field.Enum = []string{"true", "false"}
+		case "videoDraftTaskId":
+			field.Clearable = true
+			field.ClearOnEmpty = true
 		case "videoDynamicRange":
 			field.Enum = []string{"sdr", "hdr"}
 			field.CaseInsensitive = true
@@ -351,6 +354,10 @@ func draftFieldDescription(name string) string {
 		return "Seedream 水印"
 	case "generateAudio":
 		return "生成视频音频"
+	case "draft":
+		return "先生成低价试样（支持草稿模式的视频模型生效）"
+	case "videoDraftTaskId":
+		return "源样片任务 ID（用于 draft_to_final 升清正片，空串清除）"
 	case "watermark":
 		return "添加水印"
 	case "returnLastFrame":

@@ -206,6 +206,12 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 					patch["videoDynamicRange"] = "sdr"
 				}
 			}
+			if _, hasExplicitDraft := raw["draft"]; !hasExplicitDraft && strings.EqualFold(strings.TrimSpace(base["draft"]), "true") {
+				if vc := modelVideoCapability(ctx.Domain, effectiveModel); vc != nil && !vc.Draft.Supported {
+					patch["draft"] = "false"
+					merged = mergeParameters(base, stringParameters(patch))
+				}
+			}
 		} else if _, hasRes := patch["vquality"]; hasRes {
 			if _, hasExplicitDR := raw["videoDynamicRange"]; !hasExplicitDR && strings.EqualFold(strings.TrimSpace(base["videoDynamicRange"]), "hdr") {
 				if !modelSupportsHDRAtResolution(ctx.Domain, effectiveModel, merged["vquality"]) {
@@ -605,6 +611,14 @@ func validateVideoControlsForModel(domain Domain, modelKey string, patch map[str
 	if seedVal, exists := patch["seed"]; exists && seedVal != nil && videoCap.Controls != nil {
 		if videoCap.Controls.Seed == nil || !*videoCap.Controls.Seed {
 			return InvalidArg("invalid_parameter", "当前视频模型不支持随机种子设置")
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(merged["draft"]), "true") {
+		if !videoCap.Draft.Supported {
+			return InvalidArg("invalid_parameter", "当前视频模型不支持草稿试样模式")
+		}
+		if vq := strings.TrimSpace(merged["vquality"]); vq != "" && !modelcatalog.IsAutomaticVideoResolution(vq) && !strings.EqualFold(vq, "480p") {
+			return InvalidArg("invalid_parameter", "草稿试样模式仅支持 480p 分辨率，请先将 vquality 设为 480p 或关闭 draft")
 		}
 	}
 	if midTime, exists := patch["videoMiddleFrameTime"]; exists && midTime != nil {

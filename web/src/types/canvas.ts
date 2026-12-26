@@ -137,7 +137,7 @@ export type StoryboardColumn =
     | "continuityOut"
     | "negativePrompt";
 
-export type StoryboardAssetRole = "character" | "environment" | "wardrobe" | "prop" | "weapon" | "style" | "motion" | "audio";
+export type StoryboardAssetRole = "character" | "environment" | "wardrobe" | "prop" | "weapon" | "style" | "motion" | "keyframe" | "audio";
 
 export type StoryboardAssetBinding = {
     nodeId: string;

@@ -21,8 +21,9 @@ func registerStoryboardPreparation(r *Registry) {
 			"rows":  map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "object", "description": "行ID与镜号由服务端分配", "properties": storyboardRowFieldSchemas}},
 		}, "description": "新建分镜（省略 image/video 只建分镜）"},
 		"referenceNodeIds": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"chainEndFrames":   map[string]any{"type": "boolean", "description": "是否把下一镜首帧自动绑为上一镜尾帧（默认 false，适合 I2V 连续桥接）"},
 		"image":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes, "description": "标题模板，{n} 为镜号，如「镜 {n} 首帧」；省略默认「镜头 {n} · 首帧」"}}, "required": []string{"model"}},
-		"video":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "generateAudio": map[string]any{"type": "string", "enum": []string{"true", "false"}}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes, "description": "标题模板，{n} 为镜号，如「镜 {n} 视频」；省略默认「镜头 {n} · 视频」"}}, "required": []string{"model", "generateAudio"}},
+		"video":            map[string]any{"type": "object", "properties": map[string]any{"model": map[string]any{"type": "string"}, "size": map[string]any{"type": "string"}, "vquality": map[string]any{"type": "string"}, "draft": map[string]any{"type": "string", "enum": []string{"true", "false"}}, "videoEditOperation": map[string]any{"type": "string", "enum": []string{"text_to_video", "image_to_video", "reference_to_video", "replace_element", "style_transfer"}}, "generateAudio": map[string]any{"type": "string", "enum": []string{"true", "false"}}, "title": map[string]any{"type": "string", "maxLength": storyboardTitleTemplateMaxRunes, "description": "标题模板，{n} 为镜号，如「镜 {n} 视频」；省略默认「镜头 {n} · 视频」"}}, "required": []string{"model", "generateAudio"}},
 	}
 	params, _ := json.Marshal(map[string]any{"type": "object", "additionalProperties": false, "properties": properties,
 		"required": []string{"canvasId", "expectedRevision"}})
@@ -36,6 +37,7 @@ func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
 		ExpectedRevision int64                      `json:"expectedRevision"`
 		RowIDs           []string                   `json:"rowIds"`
 		ReferenceNodeIDs []string                   `json:"referenceNodeIds"`
+		ChainEndFrames   bool                       `json:"chainEndFrames"`
 		Image            map[string]json.RawMessage `json:"image"`
 		Video            map[string]json.RawMessage `json:"video"`
 		Script           *canvas.StoryboardDraft    `json:"script"`
@@ -49,7 +51,7 @@ func opStoryboardPrepare(ctx *Context, raw json.RawMessage) (any, error) {
 	if args.Script != nil && (args.NodeID != "" || len(args.RowIDs) > 0 || strings.TrimSpace(args.Script.Title) == "" || len(args.Script.Rows) < 1) {
 		return nil, InvalidArg("invalid_params", "新分镜需要名称和至少 1 行正文，不能同时指定已有分镜")
 	}
-	input := canvas.StoryboardPreparation{Script: args.Script, RowIDs: args.RowIDs, ReferenceNodeIDs: args.ReferenceNodeIDs}
+	input := canvas.StoryboardPreparation{Script: args.Script, RowIDs: args.RowIDs, ReferenceNodeIDs: args.ReferenceNodeIDs, ChainEndFrames: args.ChainEndFrames}
 	for _, item := range []struct {
 		kind   string
 		raw    map[string]json.RawMessage
