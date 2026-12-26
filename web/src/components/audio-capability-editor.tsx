@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import type { AudioCapabilityConfig, ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { audioFormatOptions, audioVoiceOptions, minimaxSpeechVoiceOptions, seedAudioVoiceOptions } from "@/lib/audio-generation";

@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import type { ReferenceMediaTransport } from "@/stores/use-config-store";
 
 export function ReferenceMediaTransportFields({ value, onChange }: { value?: ReferenceMediaTransport; onChange: (value: ReferenceMediaTransport) => void }) {

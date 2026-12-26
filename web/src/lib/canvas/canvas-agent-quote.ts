@@ -131,7 +131,7 @@ const QUOTE_EXCLUDED_CHROME_SELECTOR = [
     ".canvas-project-sidebar",
     "[data-slot='dropdown']",
     "[data-slot='dropdown-submenu']",
-    ".ant-select-dropdown",
+    "[data-slot='select-dropdown']",
     "[data-slot='popover']",
     "[data-slot='popconfirm']",
     ".ant-popover",

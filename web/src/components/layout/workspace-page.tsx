@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { ChevronLeft, ChevronRight, ListFilter, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";

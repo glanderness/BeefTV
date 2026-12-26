@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { Select, Slider } from "antd";
+import { Slider } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Check, Volume2 } from "lucide-react";
 
 import { AppChangelogButton, APP_VERSION, formatAppVersionLabel } from "@/components/layout/app-changelog-modal";

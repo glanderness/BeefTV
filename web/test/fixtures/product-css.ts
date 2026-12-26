@@ -11,6 +11,7 @@ const CELADON_PRIMITIVE_CSS = [
     "../../src/components/ui/base/popover/popover.css",
     "../../src/components/ui/base/popconfirm/popconfirm.css",
     "../../src/components/ui/base/dropdown/dropdown.css",
+    "../../src/components/ui/base/select/select.css",
 ];
 
 export async function productCss() {

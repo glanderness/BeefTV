@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, Select, theme } from "antd";
+import { ConfigProvider, theme } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { MemoryRouter } from "react-router";
 

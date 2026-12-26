@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Mic } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";

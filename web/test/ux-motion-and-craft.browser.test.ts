@@ -221,8 +221,8 @@ test("AppModal uses Chinese close label, spring fade without mask blur, nested S
             .toContain("app-dialog-fade");
 
         // Open nested AntD Select dropdown; Escape must close dropdown first without closing the modal.
-        await primaryDialog.locator(".ant-select").click();
-        const dropdown = page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)");
+        await primaryDialog.locator("[data-slot='select']").click();
+        const dropdown = page.locator("[data-slot='select-dropdown'][data-open='true']");
         await dropdown.waitFor({ state: "visible" });
         await page.keyboard.press("Escape");
         await dropdown.waitFor({ state: "hidden" });

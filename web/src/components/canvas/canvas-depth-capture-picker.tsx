@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import type { ConfirmAPI } from "@/components/ui/product/feedback";
 
 import type { SeedAudioToolMatch } from "@/lib/seed-audio-tools";

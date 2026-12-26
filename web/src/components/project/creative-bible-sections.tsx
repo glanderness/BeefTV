@@ -1,4 +1,4 @@
-import { AutoComplete, Select } from "antd";
+import { AutoComplete, Select } from "@/components/ui/base/select";
 import { ChevronDown, ImageIcon, Plus, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 

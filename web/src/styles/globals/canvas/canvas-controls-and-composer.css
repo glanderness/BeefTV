@@ -1,26 +1,25 @@
 @layer utilities {
-    .canvas-control-select.ant-select .ant-select-content,
+    .canvas-control-select[data-slot="select"],
     .canvas-control-number[data-slot="input-number"] {
         border-color: rgba(120, 113, 108, 0.32) !important;
         box-shadow: none !important;
     }
 
-    .canvas-compact-control.canvas-control-select.ant-select {
+    .canvas-compact-control.canvas-control-select[data-slot="select"] {
         height: 100%;
     }
 
-    .canvas-compact-control.canvas-control-select.ant-select .ant-select-content,
+    .canvas-compact-control.canvas-control-select[data-slot="select"],
     .canvas-compact-control.canvas-control-number[data-slot="input-number"] {
         height: 100% !important;
     }
 
-    .canvas-compact-control.canvas-control-select.ant-select .ant-select-content > :first-child {
+    .canvas-compact-control.canvas-control-select[data-slot="select"] [data-slot="select-body"] > :first-child {
         align-items: center;
         display: flex;
     }
 
-    .canvas-compact-control.canvas-control-select.ant-select .ant-select-content,
-    .canvas-compact-control.canvas-control-select.ant-select .ant-select-input,
+    .canvas-compact-control.canvas-control-select[data-slot="select"] :is([data-slot="select-selection"], [data-slot="select-search-input"]),
     .canvas-compact-control.canvas-control-number[data-slot="input-number"] [data-slot="input-number"] > input {
         height: 100% !important;
         line-height: 1 !important;
@@ -351,11 +350,8 @@
         box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3) !important;
     }
 
-    .agent-text-model-select .ant-select-content {
-        padding-inline: 6px !important;
-    }
-
-    .agent-text-model-select .ant-select-content {
+    .agent-text-model-select[data-slot="select"] {
+        padding-inline: 6px;
         min-width: 0;
     }
 
@@ -396,17 +392,17 @@
         }
     }
 
-    .canvas-control-select.ant-select-focused .ant-select-content,
+    .canvas-control-select[data-slot="select"]:is(:focus-within, [data-open="true"]),
     .canvas-control-number[data-slot="input-number"]:focus-within {
         border-color: #a8a29e !important;
     }
 
-    .dark .canvas-control-select.ant-select .ant-select-content,
+    .dark .canvas-control-select[data-slot="select"],
     .dark .canvas-control-number[data-slot="input-number"] {
         border-color: rgba(214, 211, 209, 0.2) !important;
     }
 
-    .dark .canvas-control-select.ant-select-focused .ant-select-content,
+    .dark .canvas-control-select[data-slot="select"]:is(:focus-within, [data-open="true"]),
     .dark .canvas-control-number[data-slot="input-number"]:focus-within {
         border-color: #78716c !important;
     }

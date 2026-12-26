@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Switch } from "@/components/ui/base/switch";

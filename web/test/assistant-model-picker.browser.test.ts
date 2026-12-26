@@ -69,14 +69,14 @@ test("default multimodal selection and explicit off persist without changing the
         const row = page.locator('section[aria-labelledby="default-multimodal-title"]');
         const picker = row.getByRole("combobox", { name: "默认多模态模型" });
         await picker.click();
-        await page.locator('.ant-select-item-option-content').filter({ hasText: /^wand-vega-vl-1.0-flash/ }).click();
+        await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^wand-vega-vl-1.0-flash/ }).click();
         await page.waitForTimeout(100);
         expect(saved.mediaReviewModel).toBe("beeftv::wand-vega-vl-1.0-flash");
         expect(saved.assistantModel).toBe("beeftv::claude-opus-5-5");
         await page.reload();
         expect(await row.innerText()).toContain("wand-vega-vl-1.0-flash");
         await picker.click();
-        await page.locator('.ant-select-item-option-content').filter({ hasText: /^不使用独立多模态模型$/ }).click();
+        await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^不使用独立多模态模型$/ }).click();
         await page.waitForTimeout(100);
         expect(saved.mediaReviewModel).toBe("");
         await page.reload();
@@ -117,7 +117,7 @@ test("settings retries failed connected catalog read and retains authorization d
     await retry.waitFor(); await retry.click();
     await retry.waitFor({ state: "hidden" });
     await page.getByRole("combobox", { name: "助手模型" }).click();
-    expect(await page.locator('.ant-select-item-option-selected').innerText()).toContain("gpt-6-astra");
+    expect(await page.locator('[data-slot="select-option"][data-selected="true"]').innerText()).toContain("gpt-6-astra");
     await page.close();
 }, 30000);
 
@@ -148,12 +148,12 @@ test("picker keyboard selection persists, respects busy and fits both themes at 
     await page.goto(server.url.toString());
     const picker = page.getByRole("combobox", { name: "助手模型" });
     await picker.focus(); await picker.press("ArrowDown");
-    expect(await page.locator('.ant-select-item-option-content').allTextContents()).toEqual(ids);
+    expect(await page.locator('[data-slot="select-option-content"]').allTextContents()).toEqual(ids);
     await picker.press("ArrowUp"); await picker.press("Enter");
     await page.waitForTimeout(100);
     expect(saved.assistantModel).toBe("beeftv::gpt-6-astra");
     await picker.click();
-    await page.locator('.ant-select-item-option-content').filter({ hasText: /^qwen3.8-flash$/ }).click();
+    await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^qwen3.8-flash$/ }).click();
     await page.waitForTimeout(100);
     expect(saved.assistantModel).toBe("beeftv::qwen3.8-flash");
     await page.reload(); await page.getByRole("button", { name: "切换忙碌" }).click();
@@ -269,10 +269,10 @@ test("models-only local default is selectable and survives reload", async () => 
     for (let i = 0; i < 2; i++) {
         await picker.click();
         expect(await picker.isDisabled()).toBe(false);
-        const option = page.locator('.ant-select-item-option-content');
+        const option = page.locator('[data-slot="select-option-content"]');
         expect(await option.allTextContents()).toEqual(["deepseek-v4-flash:free"]);
         await option.click();
-        await page.waitForFunction(() => !document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden)'));
+        await page.waitForFunction(() => !document.querySelector('[data-slot="select-dropdown"][data-open="true"]'));
         await page.getByRole("button", { name: "切换主题" }).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.reload();
@@ -286,7 +286,7 @@ test("next turn waits for saved selection; failed save cannot dispatch", async (
     const page = await browser.newPage(); await page.goto(server.url.toString());
     holdSave = true;
     await page.getByRole("combobox", { name: "助手模型" }).click();
-    await page.locator('.ant-select-item-option-content').filter({ hasText: /^glm-5.3$/ }).click();
+    await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^glm-5.3$/ }).click();
     await page.getByRole("button", { name: "发送测试消息" }).click();
     await page.waitForTimeout(100); expect(submitted).toEqual([]);
     expect(await page.getByRole("combobox", { name: "助手模型" }).isDisabled()).toBe(true);
@@ -294,7 +294,7 @@ test("next turn waits for saved selection; failed save cannot dispatch", async (
     await page.waitForTimeout(500); expect({ submitted, error: await page.locator('output').textContent(), saved: saved.assistantModel }).toEqual({ submitted: ["beeftv::glm-5.3"], error: "", saved: "beeftv::glm-5.3" });
     failSave = true;
     await page.getByRole("combobox", { name: "助手模型" }).click();
-    await page.locator('.ant-select-item-option-content').filter({ hasText: /^gpt-6-astra$/ }).click();
+    await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^gpt-6-astra$/ }).click();
     await page.getByRole("button", { name: "发送测试消息" }).click();
     await page.waitForFunction(() => document.querySelector('output')?.textContent?.includes('没保存成功'));
     expect(submitted).toHaveLength(1); await page.close();

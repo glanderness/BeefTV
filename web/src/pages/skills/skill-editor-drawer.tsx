@@ -1,5 +1,6 @@
 import { Dropdown } from "@/components/ui/base/dropdown";
-import { Form, Select } from "antd";
+import { Form } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SkillGuideModal } from "./skill-guide-modal";
 import { SkillReleaseMarkdown } from "./market-file-preview";
@@ -363,7 +364,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                             <summary>更多设置</summary>
                             <div className="skill-editor-advanced-content">
                                 <Form.Item name="tag" label="分类" rules={[{ required: true, message: "请选择技能分类" }]}>
-                                    <Select options={fallbackSkillCategories.map(({ value, label }) => ({ value, label }))} />
+                                    <Select disabled={busy} options={fallbackSkillCategories.map(({ value, label }) => ({ value, label }))} />
                                 </Form.Item>
                                 <Form.Item name="markdownUrl" label="来源链接" rules={[{ type: "url", message: "请输入有效的 HTTP(S) 链接" }]}>
                                     <Input type="url" inputMode="url" spellCheck={false} placeholder="https://" />
@@ -384,6 +385,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                                     <div key={field.key} className="grid grid-cols-[80px_minmax(0,1fr)_32px] gap-2">
                                                         <Form.Item {...field} name={[field.name, "type"]} className="mb-0" rules={[{ required: true, message: "选择类型" }]}>
                                                             <Select
+                                                                disabled={busy}
                                                                 aria-label={`媒体 ${field.name + 1} 类型`}
                                                                 options={[
                                                                     { value: "image", label: "图片" },

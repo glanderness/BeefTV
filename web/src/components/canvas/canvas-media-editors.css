@@ -253,7 +253,7 @@
     width: 100%;
     min-width: 0;
 }
-.media-editor-transcription .ant-select {
+.media-editor-transcription [data-slot="select"] {
     max-width: 460px;
 }
 .media-editor-transcription > div {

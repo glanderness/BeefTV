@@ -1,4 +1,5 @@
-import { Form, Radio, Select, type FormInstance } from "antd";
+import { Form, Radio, type FormInstance } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { useRef } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PublicationTarget, SkillMetadata } from "@/services/api/skill-market";
@@ -77,7 +78,7 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                     <div className="publication-pair">
                         <Form.Item name="versionLabel" label="版本" rules={[{ required: true, whitespace: true, message: "请填写版本" }]}><Input disabled={busy} maxLength={64} /></Form.Item>
                         <Form.Item name="license" label="许可证" rules={[{ required: true, message: "请选择你有权采用的许可证" }]}>
-                            <Select placeholder="选择许可证" options={["MIT", "Apache-2.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0"].map(value => ({ value, label: value }))} />
+                            <Select disabled={busy} placeholder="选择许可证" options={["MIT", "Apache-2.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0"].map(value => ({ value, label: value }))} />
                         </Form.Item>
                     </div>
                     <details ref={extra} open={editing || Boolean(form.getFieldValue("sourceUrl") || form.getFieldValue("requirementNotes") || requirements.length)}>
@@ -86,7 +87,7 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                             <Input disabled={busy} placeholder="https://" />
                         </Form.Item>
                         <Form.Item name="requirements" label="所需工具与模型" rules={[{ validator: (_, value: string[] = []) => unsupportedRequirements(value).length ? Promise.reject(new Error("请移除未确认的能力，纯文字技能可留空")) : Promise.resolve() }]}>
-                            <Select mode="multiple" allowClear placeholder="纯文字技能可留空" options={[...capabilityOptions, ...unsupportedRequirements(requirements).map(value => ({ value, label: requirementLabel(value) }))]} />
+                            <Select disabled={busy} mode="multiple" allowClear placeholder="纯文字技能可留空" options={[...capabilityOptions, ...unsupportedRequirements(requirements).map(value => ({ value, label: requirementLabel(value) }))]} />
                         </Form.Item>
                         <Form.Item name="requirementNotes" label="模型、素材和费用说明">
                             <TextArea disabled={busy} rows={2} maxLength={1000} placeholder="例如，生成视频时按所选模型计费" />

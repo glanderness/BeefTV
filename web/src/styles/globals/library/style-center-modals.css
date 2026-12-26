@@ -266,7 +266,7 @@
         max-height: 84dvh;
     }
 
-    :where([data-slot="input"], [data-slot="input-number"], .ant-select-content) {
+    :where([data-slot="input"], [data-slot="input-number"], [data-slot="select"]) {
         transition:
             border-color var(--motion-instant) ease-out,
             background-color var(--motion-instant) ease-out,

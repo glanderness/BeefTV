@@ -648,7 +648,7 @@ export type PluginCenterSectionProps = {
     Button: typeof import("@/components/ui/base/buttons").Button;
     DetailsModal: ComponentType<import("@/components/ui/product/app-modal").AppModalProps>;
     Markdown: ComponentType<{ source: string; className?: string }>;
-    RegistrySelect: typeof import("antd").Select;
+    RegistrySelect: typeof import("@/components/ui/base/select").Select;
     pluginId: string;
     installedPlugins?: RegisteredPlugin[];
     pluginStates?: Record<string, unknown>;

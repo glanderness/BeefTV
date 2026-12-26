@@ -1,4 +1,4 @@
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { AlertTriangle, Check, ChevronDown, UserRound, Users } from "lucide-react";
 
 import {
