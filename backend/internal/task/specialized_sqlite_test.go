@@ -756,8 +756,12 @@ func TestFailTimelineTaskLogsTaskTypeSpecificLabel(t *testing.T) {
 		if err := db.First(&saved, "id = ?", tc.id).Error; err != nil {
 			t.Fatal(err)
 		}
-		if saved.FailureDiagnostics == nil || saved.ErrorCode != saved.FailureDiagnostics.ProviderCode || saved.ErrorCode == "" {
-			t.Fatalf("%s persisted ErrorCode=%q, want non-empty diagnostics ProviderCode (%+v)", tc.taskType, saved.ErrorCode, saved.FailureDiagnostics)
+		if tc.taskType == model.TaskTypeTimelineRender {
+			if saved.FailureDiagnostics == nil || saved.ErrorCode != saved.FailureDiagnostics.ProviderCode || saved.ErrorCode == "" {
+				t.Fatalf("%s persisted ErrorCode=%q, want non-empty diagnostics ProviderCode (%+v)", tc.taskType, saved.ErrorCode, saved.FailureDiagnostics)
+			}
+		} else if saved.ErrorCode != "" {
+			t.Fatalf("%s persisted ErrorCode=%q, want empty error_code to preserve category classification", tc.taskType, saved.ErrorCode)
 		}
 	}
 }

@@ -437,7 +437,10 @@ func FailTimelineTask(repo *repository.Repository, logInfo func(userID, taskID, 
 		task.FailureDiagnostics = buildLocalTaskFailureDiagnostics(task, stage, message)
 	}
 	errorCode := ""
-	if task.FailureDiagnostics != nil {
+	if task.Type == model.TaskTypeTimelineRender &&
+		task.FailureDiagnostics != nil &&
+		task.FailureDiagnostics.Source == "local_render" &&
+		strings.TrimSpace(task.ProviderRequestID) == "" {
 		errorCode = strings.TrimSpace(task.FailureDiagnostics.ProviderCode)
 	}
 	done, err := repo.UpdateTaskTerminalState(task.ID, task.LeaseOwner, model.TaskStatusRunning, model.TaskStatusFailed, stage, message, errorCode, time.Now(), task.FailureDiagnostics)

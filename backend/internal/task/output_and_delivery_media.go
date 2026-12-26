@@ -239,7 +239,8 @@ func taskFailureView(task model.Task) (string, string) {
 		return localRenderFailureView(task)
 	}
 	errorText, errorCode := PersistedFailureView(task.Error, task.Stage, task.ErrorCode)
-	isLocalMedia := task.Provider == LocalExecutorRenderProvider || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source == "local_media")
+	hasRemoteSource := strings.TrimSpace(task.ProviderRequestID) != "" || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source != "" && task.FailureDiagnostics.Source != "local_media")
+	isLocalMedia := !hasRemoteSource && (task.Provider == LocalExecutorRenderProvider || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source == "local_media"))
 	if isLocalMedia && task.Status == model.TaskStatusFailed && errorCode == string(generation.CategoryInvalidParams) && strings.Contains(errorText, "模型不接受当前参数") {
 		diagCode := "local_media_failed"
 		if task.FailureDiagnostics != nil && strings.TrimSpace(task.FailureDiagnostics.ProviderCode) != "" {
@@ -251,6 +252,12 @@ func taskFailureView(task model.Task) (string, string) {
 }
 
 func isLocalRenderFailureTask(task model.Task) bool {
+	if strings.TrimSpace(task.ProviderRequestID) != "" {
+		return false
+	}
+	if task.FailureDiagnostics != nil && task.FailureDiagnostics.Source != "" && task.FailureDiagnostics.Source != "local_render" {
+		return false
+	}
 	return task.Type == model.TaskTypeTimelineRender || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source == "local_render")
 }
 
@@ -299,7 +306,7 @@ func isUserFacingLocalRenderMessage(raw string) bool {
 	if strings.HasPrefix(lower, "ffmpeg 渲染失败") || strings.HasPrefix(lower, "ffmpeg 渲染超时") {
 		return false
 	}
-	for _, marker := range []string{"avfiltergraph", "error : invalid argument", "filter_complex", "[vbase]", "[abase]", "[aout]", "[vout]", "模型不接受当前参数"} {
+	for _, marker := range []string{"avfiltergraph", "error : invalid argument", ": invalid argument", "error opening input", "invalid data found", "filter_complex", "[vbase]", "[abase]", "[aout]", "[vout]", "模型不接受当前参数"} {
 		if strings.Contains(lower, marker) {
 			return false
 		}

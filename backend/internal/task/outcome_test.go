@@ -565,6 +565,69 @@ func TestLocalRenderTaskFailureIsNeverMisclassifiedAsAIInvalidParams(t *testing.
 	if gotLocalMedia.ErrorCode != "local_media_failed" || strings.Contains(gotLocalMedia.Error, "模型不接受当前参数") {
 		t.Fatalf("local_media TaskForOutput = (%q, %q), want local_media_failed without AI copy", gotLocalMedia.Error, gotLocalMedia.ErrorCode)
 	}
+
+	// Cloud timeline render failures (upstream_response or accepted ProviderRequestID) must NOT be rewritten as local non-AI renders.
+	cloudRenderRow := model.Task{
+		ID:       "t-cloud-render",
+		Type:     model.TaskTypeTimelineRender,
+		Status:   model.TaskStatusFailed,
+		Provider: LocalExecutorRenderProvider,
+		Stage:    "渲染失败",
+		Error:    "upstream compose error: Invalid argument",
+		FailureDiagnostics: &model.TaskFailureDiagnostics{
+			Source: "upstream_response",
+			Stage:  "cloud_render",
+		},
+	}
+	gotCloudRender := TaskForOutput(cloudRenderRow)
+	if strings.Contains(gotCloudRender.Error, "本地剪辑渲染失败") || strings.Contains(gotCloudRender.Error, "未调用云端 AI 模型") {
+		t.Fatalf("cloud render misclassified as local render: %q", gotCloudRender.Error)
+	}
+	cloudAcceptedRow := model.Task{
+		ID:                "t-cloud-render-accepted",
+		Type:              model.TaskTypeTimelineRender,
+		Status:            model.TaskStatusFailed,
+		Provider:          LocalExecutorRenderProvider,
+		ProviderRequestID: "mps-job-123",
+		Stage:             "渲染失败",
+		Error:             "upstream compose timeout",
+	}
+	gotCloudAccepted := TaskForOutput(cloudAcceptedRow)
+	if strings.Contains(gotCloudAccepted.Error, "本地剪辑渲染失败") || strings.Contains(gotCloudAccepted.Error, "未调用云端 AI 模型") {
+		t.Fatalf("accepted cloud render misclassified as local render: %q", gotCloudAccepted.Error)
+	}
+
+	// Cloud transcription failures must NOT be rewritten as local_media.
+	cloudTransRow := model.Task{
+		ID:       "t-cloud-trans",
+		Type:     model.TaskTypeTimelineTranscription,
+		Status:   model.TaskStatusFailed,
+		Provider: LocalExecutorRenderProvider,
+		Stage:    "转写失败",
+		Error:    "Invalid argument",
+		FailureDiagnostics: &model.TaskFailureDiagnostics{
+			Source: "upstream_response",
+			Stage:  "cloud_transcription",
+		},
+	}
+	gotCloudTrans := TaskForOutput(cloudTransRow)
+	if strings.Contains(gotCloudTrans.Error, "本地媒体处理失败") {
+		t.Fatalf("cloud transcription misclassified as local_media: %q", gotCloudTrans.Error)
+	}
+
+	// Raw ffmpeg stderr containing CJK filenames must NOT leak verbatim.
+	cjkRawRow := model.Task{
+		ID:       "t-cjk-raw",
+		Type:     model.TaskTypeTimelineRender,
+		Status:   model.TaskStatusFailed,
+		Provider: LocalExecutorRenderProvider,
+		Stage:    "渲染失败",
+		Error:    "Error opening input /Users/张三/clip.mp4: Invalid argument",
+	}
+	gotCJKRaw := TaskForOutput(cjkRawRow)
+	if !strings.Contains(gotCJKRaw.Error, "本地剪辑渲染失败") || strings.Contains(gotCJKRaw.Error, "张三") {
+		t.Fatalf("raw ffmpeg CJK path leaked verbatim: %q", gotCJKRaw.Error)
+	}
 }
 
 func TestRequestNotSentNeverOverridesSubmissionOrReceiptGuards(t *testing.T) {
