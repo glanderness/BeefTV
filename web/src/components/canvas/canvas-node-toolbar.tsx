@@ -478,7 +478,7 @@ export function CanvasNodeToolbar({
                 if (!event.currentTarget.contains(event.relatedTarget) && !openMenuId) onLeave();
             }}
         >
-            <div role="toolbar" aria-label="节点快捷工具" className={`flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl ${iconVideo ? "[&>button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 400 ? 0 : undefined }}>
+            <div role="toolbar" aria-label="节点快捷工具" className={`flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl ${iconVideo || (isImage && containerWidth < 400) ? "[&>button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 400 ? 0 : undefined }}>
                 {agentQuickTools.length > 0 ? (
                     <NodeDockMenuButton
                         menuId="agent-ask"
