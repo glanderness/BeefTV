@@ -4,6 +4,7 @@ import { Check, ChevronDown, Layers, List, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import {
     buildCapOptions,
     describeAssistantApproval,
@@ -11,6 +12,7 @@ import {
     resolveSuggestedCap,
 } from "@/pages/canvas/canvas-assistant-approval-card";
 import type { AssistantPendingApproval, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import type { BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -35,7 +37,10 @@ export const GLASS_POPOVER_STYLES = {
 
 export type ApprovalViewMode = "stack" | "list";
 
-export function summarizeApprovalsBatch(items: readonly AssistantPendingApproval[]) {
+export function summarizeApprovalsBatch(
+    items: readonly AssistantPendingApproval[],
+    connection?: BeefTVConnectionSummary | null,
+) {
     let totalQuotedCny = 0;
     let totalUnquotedCount = 0;
     for (const item of items) {
@@ -46,7 +51,7 @@ export function summarizeApprovalsBatch(items: readonly AssistantPendingApproval
             totalUnquotedCount += item.unquotedCount;
         }
     }
-    const baseCost = totalQuotedCny > 0 ? formatMandateCny(totalQuotedCny) : "";
+    const baseCost = totalQuotedCny > 0 ? formatMandateCny(totalQuotedCny, connection) : "";
     const compactCost = baseCost
         ? `${baseCost}${totalUnquotedCount > 0 ? "+" : ""}`
         : totalUnquotedCount > 0
@@ -100,10 +105,13 @@ export function useBatchDropdownDismiss(
     }, [enabled, menuRef, open, setOpen]);
 }
 
-function formatApprovalPrice(item: AssistantPendingApproval): string | null {
-    const info = describeAssistantApproval(item);
+function formatApprovalPrice(
+    item: AssistantPendingApproval,
+    connection?: BeefTVConnectionSummary | null,
+): string | null {
+    const info = describeAssistantApproval(item, connection);
     if (info.hasQuotedAmount && typeof item.estimatedCny === "number") {
-        const base = formatMandateCny(item.estimatedCny);
+        const base = formatMandateCny(item.estimatedCny, connection);
         return info.unquotedCount > 0 ? `${base}+` : base;
     }
     return info.badgeText;
@@ -111,6 +119,7 @@ function formatApprovalPrice(item: AssistantPendingApproval): string | null {
 
 export function useApprovalFeedbackActions() {
     const { message } = App.useApp();
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const decideApprovalInPlace = useWorkspaceMultiProjectStore((state) => state.decideApprovalInPlace);
     const decideAllApprovalsInPlace = useWorkspaceMultiProjectStore((state) => state.decideAllApprovalsInPlace);
 
@@ -137,7 +146,7 @@ export function useApprovalFeedbackActions() {
         message.success(
             decision === "approve"
                 ? createMandate
-                    ? `已开启预算内自动放行（上限 ${formatMandateCny(createMandate.maxAmountCny)}），后台继续执行`
+                    ? `已开启预算内自动放行（上限 ${formatMandateCny(createMandate.maxAmountCny, beefConnection)}），后台继续执行`
                     : "已放行，后台继续执行"
                 : "已拒绝本次请求",
         );
@@ -183,7 +192,8 @@ export function ApprovalAutoBudgetRow({
     onSelectCap?: (cap: number) => void;
     onApproveMandate: (mandate: CreateAssistantMandateInput) => void;
 }) {
-    const info = describeAssistantApproval(approval);
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
+    const info = describeAssistantApproval(approval, beefConnection);
     if (info.isSingleCallApproval) return null;
     const suggestedCap = resolveSuggestedCap(approval.suggestedCapCny);
     const activeCap = selectedCap ?? suggestedCap;
@@ -200,7 +210,7 @@ export function ApprovalAutoBudgetRow({
                         disabled={disabled}
                         onClick={() => onSelectCap?.(cap)}
                     >
-                        {formatMandateCny(cap)}
+                        {formatMandateCny(cap, beefConnection)}
                     </button>
                 ))}
             </div>
@@ -215,7 +225,7 @@ export function ApprovalAutoBudgetRow({
                     })
                 }
             >
-                {`预算内自动放行（${formatMandateCny(activeCap)}）`}
+                {`预算内自动放行（${formatMandateCny(activeCap, beefConnection)}）`}
             </button>
         </div>
     );
@@ -279,13 +289,14 @@ export function ApprovalBorderlessRows({
     onOpenCanvas: (canvasId: string) => void;
     onDecideOne: (proposalId: string, decision: "approve" | "reject") => void;
 }) {
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     return (
         <div className="workspace-approval-list-rows">
             {items.map((item, idx) => {
                 const busy = Boolean(decidingProposalIds[item.proposalId]);
-                const info = describeAssistantApproval(item);
+                const info = describeAssistantApproval(item, beefConnection);
                 const kindLabel = info.kindLabels[0] || info.statusHeading;
-                const priceText = formatApprovalPrice(item);
+                const priceText = formatApprovalPrice(item, beefConnection);
                 const projectTitle = projectTitleOf(item.canvasId);
                 return (
                     <div
@@ -353,6 +364,7 @@ export function WorkspaceApprovalTriageContent({
     initialViewMode?: ApprovalViewMode;
 }) {
     const navigate = useNavigate();
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const localProjects = useCanvasStore((state) => state.projects);
     const pendingApprovals = useWorkspaceMultiProjectStore((state) => state.pendingApprovals);
     const decidingProposalIds = useWorkspaceMultiProjectStore((state) => state.decidingProposalIds);
@@ -368,7 +380,7 @@ export function WorkspaceApprovalTriageContent({
     const count = pendingApprovals.length;
     const safeIndex = count > 0 ? focusIndex % count : 0;
     const switchRef = useWorkspaceSwitchFade(viewMode === "list" ? viewMode : `stack:${safeIndex}`);
-    const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals), [pendingApprovals]);
+    const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals, beefConnection), [pendingApprovals, beefConnection]);
     const anyBusy = useMemo(
         () => pendingApprovals.some((item) => Boolean(decidingProposalIds[item.proposalId])),
         [decidingProposalIds, pendingApprovals],
@@ -514,9 +526,9 @@ export function WorkspaceApprovalTriageContent({
 
     const focused = pendingApprovals[safeIndex];
     const focusedBusy = Boolean(decidingProposalIds[focused.proposalId]);
-    const info = describeAssistantApproval(focused);
+    const info = describeAssistantApproval(focused, beefConnection);
     const kindLabel = info.kindLabels.join(" / ") || info.statusHeading;
-    const priceText = formatApprovalPrice(focused);
+    const priceText = formatApprovalPrice(focused, beefConnection);
     const projectTitle = projectTitleOf(focused.canvasId);
     const suggestedCap = resolveSuggestedCap(focused.suggestedCapCny);
     const selectedCap = selectedCapByProposal[focused.proposalId] ?? suggestedCap;

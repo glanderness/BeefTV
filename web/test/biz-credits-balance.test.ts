@@ -5,7 +5,17 @@ import {
     formatPersonalBalanceMeta,
     workspaceBalance,
 } from "../src/components/account-settings/account-workspace-space-card";
-import { bizExpiryPolicyLabel, isBeefTVCreditsMode, isBizExpiringSoon } from "../src/services/api/beeftv-connection";
+import {
+    bizCreditsPerCny,
+    bizExpiryPolicyLabel,
+    canManageCustomChannels,
+    formatBeefTVBudgetAmount,
+    isBeefTVCreditsMode,
+    isBizExpiringSoon,
+} from "../src/services/api/beeftv-connection";
+import { describeAssistantApproval, formatMandateCny } from "../src/pages/canvas/canvas-assistant-approval-card";
+import { parseCustomBudgetCny } from "../src/pages/canvas/canvas-assistant-execution-menu";
+import { summarizeApprovalsBatch } from "../src/components/layout/workspace-approval-triage";
 import { isManagedGatewayEndpoint, BEEFTV_OFFICIAL_HOSTS } from "../src/lib/channel-url";
 
 describe("BeefTV Biz credits balance formatting and host recognition", () => {
@@ -53,5 +63,90 @@ describe("BeefTV Biz credits balance formatting and host recognition", () => {
         expect(bal.value).toBe("15.50");
         expect(bal.amount).toBe(true);
         expect(formatPersonalBalanceMeta(summary.balanceCny, summary)).toBe("个人余额 ¥15.50");
+    });
+
+    test("formats assistant budget tiers and approval summaries in credits for Biz mode while keeping CNY for standard mode", () => {
+        const creditsSummary = {
+            state: "connected",
+            billingUnit: "credits",
+            creditsPerCny: 100,
+        };
+        const customRateSummary = {
+            state: "connected",
+            billingUnit: "credits",
+            creditsPerCny: 50,
+        };
+        const standardSummary = {
+            state: "connected",
+            balance: "available",
+            balanceCny: "100.00",
+        };
+
+        expect(bizCreditsPerCny(creditsSummary)).toBe(100);
+        expect(bizCreditsPerCny(customRateSummary)).toBe(50);
+        expect(bizCreditsPerCny({ state: "connected", billingUnit: "credits" })).toBe(100);
+
+        expect(formatBeefTVBudgetAmount(0, creditsSummary)).toBe("0 积分");
+        expect(formatBeefTVBudgetAmount(0.3, creditsSummary)).toBe("30 积分");
+        expect(formatBeefTVBudgetAmount(20, creditsSummary)).toBe("2,000 积分");
+        expect(formatBeefTVBudgetAmount(50, creditsSummary)).toBe("5,000 积分");
+        expect(formatBeefTVBudgetAmount(100, creditsSummary)).toBe("10,000 积分");
+        expect(formatBeefTVBudgetAmount(200, creditsSummary)).toBe("20,000 积分");
+        expect(formatMandateCny(100, customRateSummary)).toBe("5,000 积分");
+
+        expect(formatBeefTVBudgetAmount(0, standardSummary)).toBe("¥0");
+        expect(formatBeefTVBudgetAmount(0.3, standardSummary)).toBe("¥0.30");
+        expect(formatBeefTVBudgetAmount(100, standardSummary)).toBe("¥100");
+        expect(formatMandateCny(50)).toBe("¥50");
+
+        const approval = {
+            proposalId: "p-1",
+            toolName: "canvas_generation_submit",
+            estimatedCny: 3.5,
+            suggestedCapCny: 50,
+            kinds: ["image"],
+        };
+        expect(describeAssistantApproval(approval, creditsSummary).badgeText).toBe("约 350 积分");
+        expect(describeAssistantApproval(approval, standardSummary).badgeText).toBe("约 ¥3.50");
+        expect(summarizeApprovalsBatch([approval], creditsSummary).costSummary).toBe("约 350 积分");
+        expect(summarizeApprovalsBatch([approval], standardSummary).costSummary).toBe("约 ¥3.50");
+    });
+
+    test("disables custom channel management when either feature flag or Biz connection disallows it", () => {
+        expect(canManageCustomChannels(true, { state: "connected" })).toBe(true);
+        expect(canManageCustomChannels(true, { state: "connected", allowCustomChannels: true })).toBe(true);
+        expect(canManageCustomChannels(true, { state: "connected", allowCustomChannels: false })).toBe(false);
+        expect(canManageCustomChannels(false, { state: "connected", allowCustomChannels: true })).toBe(false);
+        expect(canManageCustomChannels(false, null)).toBe(false);
+    });
+
+    test("round-trips custom credits budget inputs accurately across custom creditsPerCny rates", () => {
+        const rate100 = { state: "connected", billingUnit: "credits", creditsPerCny: 100 };
+        const rate200 = { state: "connected", billingUnit: "credits", creditsPerCny: 200 };
+        const rate300 = { state: "connected", billingUnit: "credits", creditsPerCny: 300 };
+        const rate1000 = { state: "connected", billingUnit: "credits", creditsPerCny: 1000 };
+        const standard = { state: "connected", balance: "available", balanceCny: "100.00" };
+
+        const r1 = parseCustomBudgetCny("500", rate100);
+        expect(r1.ok).toBe(true);
+        if (r1.ok) expect(formatMandateCny(r1.amountCny, rate100)).toBe("500 积分");
+
+        const r2 = parseCustomBudgetCny("201", rate200);
+        expect(r2.ok).toBe(true);
+        if (r2.ok) expect(formatMandateCny(r2.amountCny, rate200)).toBe("201 积分");
+
+        const r3 = parseCustomBudgetCny("350", rate300);
+        expect(r3.ok).toBe(true);
+        if (r3.ok) expect(formatMandateCny(r3.amountCny, rate300)).toBe("350 积分");
+
+        const r4 = parseCustomBudgetCny("1505", rate1000);
+        expect(r4.ok).toBe(true);
+        if (r4.ok) expect(formatMandateCny(r4.amountCny, rate1000)).toBe("1,505 积分");
+
+        expect(parseCustomBudgetCny("150.5", rate100).ok).toBe(false);
+        expect(parseCustomBudgetCny("50", rate100).ok).toBe(false);
+
+        const std = parseCustomBudgetCny("50.5", standard);
+        expect(std).toEqual({ ok: true, amountCny: 50.5 });
     });
 });

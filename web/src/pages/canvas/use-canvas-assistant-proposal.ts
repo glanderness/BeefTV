@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { confirmAssistantProduction, confirmAssistantProposalRunnable, createAssistantMandate, type AssistantGenerationProposal, type AssistantProductionMandate, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { formatBeefTVBudgetAmount } from "@/services/api/beeftv-connection";
 import { ApiError } from "@/services/api/request";
 import { armAssistantContinuation, registerAssistantSubmission } from "@/services/api/assistant-continuation";
 import { hasUnconfirmedCanvasEdits, refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
@@ -211,6 +213,9 @@ export function useCanvasAssistantProposal({
     onContinuationArmed,
     onMandateUpdated,
 }: UseCanvasAssistantProposalOptions) {
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
+    const beefConnectionRef = useRef(beefConnection);
+    beefConnectionRef.current = beefConnection;
     const claimsRef = useRef(new Set<string>());
     const attemptedProductionsRef = useRef(new Set<string>());
     const [assistantProposalFeedback, setAssistantProposalFeedback] = useState<Record<string, string>>({});
@@ -272,7 +277,7 @@ export function useCanvasAssistantProposal({
                     setAssistantProposalFeedback(current => ({
                         ...current,
                         [proposalId]: confirmed.mandate
-                            ? `已启用本片预算包（上限 ¥${confirmed.mandate.maxAmountCny}），正在按方案制作，后续镜头将在额度内自动推进。`
+                            ? `已启用本片预算包（上限 ${formatBeefTVBudgetAmount(confirmed.mandate.maxAmountCny, beefConnectionRef.current)}），正在按方案制作，后续镜头将在额度内自动推进。`
                             : "正在按已确认方案制作，素材保存后会自动继续。",
                     }));
                 })().catch(error => {

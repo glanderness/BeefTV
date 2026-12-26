@@ -21,6 +21,18 @@
     padding-block: 14px;
     gap: 12px 24px;
 }
+.general-settings .account-setting-row.general-setting-row-stacked {
+    flex-wrap: wrap;
+}
+.general-settings .account-setting-row.general-setting-row-stacked > .ant-segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.general-settings .account-setting-row.general-setting-row-stacked > .ant-segmented > .ant-segmented-group {
+    width: max-content;
+    min-width: 100%;
+}
 
 .general-settings .account-setting-row h3 {
     font-size: 14px;

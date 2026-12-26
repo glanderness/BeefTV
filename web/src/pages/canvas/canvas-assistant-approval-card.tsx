@@ -1,10 +1,16 @@
 import { Button } from "antd";
 import { useState } from "react";
 
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import type {
     AssistantPendingApproval,
     CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
+import {
+    formatBeefTVBudgetAmount,
+    isBeefTVCreditsMode,
+    type BeefTVConnectionSummary,
+} from "@/services/api/beeftv-connection";
 
 const KIND_LABELS: Record<string, string> = {
     image: "图片生成",
@@ -27,11 +33,14 @@ const SINGLE_CALL_APPROVAL_KINDS = new Set([
     "external_mcp",
 ]);
 
-export function describeAssistantApproval(approval: AssistantPendingApproval) {
+export function describeAssistantApproval(
+    approval: AssistantPendingApproval,
+    connection?: BeefTVConnectionSummary | null,
+) {
     const hasQuotedAmount = typeof approval.estimatedCny === "number" && Number.isFinite(approval.estimatedCny) && approval.estimatedCny > 0;
     const unquotedCount = typeof approval.unquotedCount === "number" && approval.unquotedCount > 0 ? approval.unquotedCount : 0;
     const badgeText = hasQuotedAmount
-        ? `约 ${formatMandateCny(approval.estimatedCny!)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`
+        ? `约 ${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`
         : unquotedCount > 0
             ? `${unquotedCount} 项无报价`
             : null;
@@ -72,15 +81,8 @@ export function describeAssistantApproval(approval: AssistantPendingApproval) {
     };
 }
 
-export function formatMandateCny(amount: number): string {
-    if (!Number.isFinite(amount) || amount <= 0) return "¥0";
-    if (amount >= 100 && Math.abs(amount - Math.round(amount)) < 0.005) {
-        return `¥${Math.round(amount)}`;
-    }
-    if (Math.abs(amount - Math.round(amount)) < 0.005) {
-        return `¥${Math.round(amount)}`;
-    }
-    return `¥${amount.toFixed(2)}`;
+export function formatMandateCny(amount: number, connection?: BeefTVConnectionSummary | null): string {
+    return formatBeefTVBudgetAmount(amount, connection);
 }
 
 export function resolveSuggestedCap(suggestedCapCny?: number): number {
@@ -114,6 +116,8 @@ export function CanvasAssistantApprovalCard({
     onApproveMandate,
     onReject,
 }: ApprovalCardProps) {
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
+    const creditsMode = isBeefTVCreditsMode(beefConnection);
     const initialCap = resolveSuggestedCap(approval.suggestedCapCny);
     const [selectedCap, setSelectedCap] = useState<number>(initialCap);
     const [allowUnquoted, setAllowUnquoted] = useState(false);
@@ -123,7 +127,7 @@ export function CanvasAssistantApprovalCard({
     const unquotedCount = typeof approval.unquotedCount === "number" && approval.unquotedCount > 0 ? approval.unquotedCount : 0;
     const optedInUnquotedLimit = Math.max(4, unquotedCount);
     const badgeText = hasQuotedAmount
-        ? `约 ${formatMandateCny(approval.estimatedCny!)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`
+        ? `约 ${formatMandateCny(approval.estimatedCny!, beefConnection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`
         : unquotedCount > 0
             ? `${unquotedCount} 项无报价`
             : null;
@@ -206,7 +210,7 @@ export function CanvasAssistantApprovalCard({
                                 disabled={busy || disabled}
                                 onClick={() => setSelectedCap(cap)}
                             >
-                                {formatMandateCny(cap)}
+                                {formatMandateCny(cap, beefConnection)}
                             </button>
                         ))}
                     </div>
@@ -217,7 +221,9 @@ export function CanvasAssistantApprovalCard({
                             disabled={busy || disabled}
                             onChange={(event) => setAllowUnquoted(event.target.checked)}
                         />
-                        <span>{`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次，独立于 ¥ 上限计数）`}</span>
+                        <span>{creditsMode
+                            ? `同时允许无报价调用（限 ${optedInUnquotedLimit} 次，独立于积分上限计数）`
+                            : `同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次，独立于 ¥ 上限计数）`}</span>
                     </label>
                 </>
             ) : null}
@@ -245,7 +251,7 @@ export function CanvasAssistantApprovalCard({
                         disabled={disabled || (unquotedCount > 0 && !allowUnquoted)}
                         onClick={handleApproveMandate}
                     >
-                        {`预算内自动放行（上限 ${formatMandateCny(selectedCap)}）`}
+                        {`预算内自动放行（上限 ${formatMandateCny(selectedCap, beefConnection)}）`}
                     </Button>
                 ) : null}
                 <Button

@@ -31,6 +31,8 @@ import {
     type CloseWindowBehavior,
     type VideoDefaultAudioPreference,
 } from "@/services/api/workspace-settings";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { formatBeefTVBudgetAmount, isBeefTVCreditsMode } from "@/services/api/beeftv-connection";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useThemeStore, type ThemePreference } from "@/stores/use-theme-store";
@@ -118,6 +120,8 @@ function CanvasPreviewSettings() {
 
 export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const webMode = isWebWorkspaceMode();
+    const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
+    const creditsMode = isBeefTVCreditsMode(beefConnection);
     const { message } = App.useApp();
     const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
     const setAllowPluginSidebarByDefault = useCreatorModeStore((state) => state.setAllowPluginSidebarByDefault);
@@ -414,7 +418,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     />
                 </div>
                 {!webMode ? (
-                    <div className="account-setting-row">
+                    <div className={creditsMode ? "account-setting-row general-setting-row-stacked" : "account-setting-row"}>
                         <div>
                             <h3>内置助手默认放行方式</h3>
                             <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>仅作用于新开画布：按实际生成扣费，单画布累计不超过所选上限时自动执行，超出后暂停并弹出确认；已有对话的画布不受影响。</div>
@@ -426,11 +430,11 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                 { label: "生成前确认", value: 0 },
                                 ...([20, 50, 100, 200].includes(assistantDefaultAutoBudgetCny) || assistantDefaultAutoBudgetCny <= 0
                                     ? []
-                                    : [{ label: `¥${assistantDefaultAutoBudgetCny}`, value: assistantDefaultAutoBudgetCny }]),
-                                { label: "¥20", value: 20 },
-                                { label: "¥50", value: 50 },
-                                { label: "¥100", value: 100 },
-                                { label: "¥200", value: 200 },
+                                    : [{ label: formatBeefTVBudgetAmount(assistantDefaultAutoBudgetCny, beefConnection), value: assistantDefaultAutoBudgetCny }]),
+                                { label: formatBeefTVBudgetAmount(20, beefConnection), value: 20 },
+                                { label: formatBeefTVBudgetAmount(50, beefConnection), value: 50 },
+                                { label: formatBeefTVBudgetAmount(100, beefConnection), value: 100 },
+                                { label: formatBeefTVBudgetAmount(200, beefConnection), value: 200 },
                             ]}
                             onChange={(value) => {
                                 const next = normalizeAssistantDefaultAutoBudgetCny(Number(value));
