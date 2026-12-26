@@ -22,14 +22,17 @@
    - 若 `media.transcribe` 未配置/为空，或 `media.review(mode="video")` 未读到内嵌音轨，必须分段补调 `media.review(mode="audio")` 听 WAV 音轨；**未听过音轨前，严禁断言「原片无台词 / 无对白」**。
    - 若 **目标语种 ≠ 原片人声语种**，或 **新角色性别/年龄/声线与原片说话人不一致**，喂入 `happywan`、`happywan-prime`、`seedance-*` 或 `minimax-h3-beeftv` 参考视频前，必须先跑免费本地 `canvas.video.separate_audio` 拆出无声视频（网页版建议切桌面版或改用云端 `seed-audio-1.5-stem-separation`）。想保留原片打斗/环境音效只换人声（含男转女），先用 `seed-audio-1.5-stem-separation` 抽独立 SFX 轨并在时间线叠回。
    - 若经 `media.review(mode="audio")` 确认原片是**纯音效/纯环境声且无 BGM 无人声对白**，保留或剥离原声按目标风格决定；若含原片旧 BGM 且打算另配新 BGM，须先剥轨避免撞音画互斥。
-5. **跨画幅改拍与多模型选型速查**（实时可用性、默认声音开关与价格以下单前 `model.catalog` / `generation.estimate` 为准）：
+5. **跨画幅改拍与多模型选型速查**（实时可用性、默认声音开关与价格以下单前 `model.catalog` / `generation.estimate` 为准；**下表复刻结论严格限定 ≤45 秒短片实测，`>45s` 长剧/多集长片跨段衔接尚待实测**）：
 
 | 场景定位 | 推荐模型与档位 | 参考能力、声音与限制 | 选型要点 |
 | --- | --- | --- | --- |
-| **综合成片质量首选（R2V）** | `seedance-2.5-flash` `1080p` | 支持参考视频 ≤30s；**默认静音，需显式 `generateAudio: "true"`**；不支持原生 `draft_to_final` | 运镜复刻、动作物理连贯与道具一致性最稳；预算更紧可改用 `720p`（近景纹理依然锐利，注意复核跨镜道具连续性） |
-| **高定首尾帧桥接（FL2V）** | `kling-4.5-preview` `1080p` | **仅支持图文/首尾帧**（`maxVideos: 0`），原生声音常开；支持 14 天内原生 `draft_to_final` | 当已有高质量目标风格首帧与尾帧时，空间透视与大场面光束调度很强；严禁传入参考视频 |
-| **长镜头 / 元素替换 / 跨画幅** | `happywan` / `happywan-prime` `720p` | 支持参考视频 ≤45s；`replace_element` 与 `style_transfer` 主力；默认带声（换语种/性别须先拆音） | `happywan` 性价比更高、`happywan-prime` 景别层次更丰富；跨比例改拍（如 `21:9` / `16:9` → `9:16`）**务必显式传 `size: "9:16"`**（切勿照抄 `size: "adaptive"`，后者会锁原片比例） |
-| **超低成本 R2V 草稿/预演** | `minimax-h3-beeftv` `768p` | 支持参考视频 ≤**14.8s** 且无额外参考视频时长费；原生声音常开；**不支持原生 `draft_to_final`** | 适合低成本快速验证节奏与机位走位（实测 `768p` 性价比与自然度均优于同模型 `1080p`）；路线 A 新世界观定稿不喂原片子视频，正式成片建议切主力模型重拍 |
+| **≤45s 高保真逐镜复刻首选（防尾段回漏）** | `happywan` `720p` 单条整段直出（不拆段，输出时长 = 原片时长，最长 45s；`reference_to_video` 全能参考 / `style_transfer` 风格迁移） | 支持参考视频 ≤45s；`replace_element` 与 `style_transfer` 主力；默认带声（换语种/性别须先拆音） | 整条共享同一上下文，≤45s 强动作换世界观时 1:1 分镜还原度高且本轮实测尾段未见原片背景/特效回漏；代价是 **45s 单条排队+渲染实测可达约 1–2 小时**，下单前须告知用户等待预期。`720p` 为默认及本次实测档（`1080p` 直出本轮未测，可能更慢更贵；如需 `1080p`+ 建议先 `720p` 再超分或先查估价）；`happywan-prime` 景别层次更丰富但价格更高。**`>45s` 长剧仍需拆段，待实测** |
+| **极速高清 / 强跟拍主力（R2V 全能参考）** | `seedance-2.5-flash` `1080p` | 支持参考视频 ≤30s；**默认静音，需显式 `generateAudio: "true"`**；不支持原生 `draft_to_final` | ≤45s 拆 2–3 段并行几分钟出片、原生 `1080p` 锐度出色且 1:1 跟拍扎实；注意复核跨段道具/背景细节。预算更紧可改用 `720p` |
+| **时效优先的拆段参考方案** | `happywan` `720p` 拆 2–3 段并行 | 支持参考视频 ≤45s；默认带声（换语种/性别须先拆音） | 并行耗时约为单条 45s 的 **1/5**（费用相近），但后段易丢失前段世界观上下文漏回原片背景/特效，仅在赶时间且后段场景差异小时选用 |
+| **借创意重拍 / 高定首尾帧桥接（FL2V）** | `kling-4.5-preview` `1080p` | **仅支持图文/首尾帧**（`maxVideos: 0`），原生声音常开；支持 14 天内原生 `draft_to_final` | 画面锐度与音效爆发力强，适合**借创意重拍**或已有目标风格首尾帧的大场面调度；**不会逐镜跟随原片快切动作，严禁传入参考视频，也不可替代视频参考路线做 1:1 复刻** |
+| **超低成本草稿 / 非逐镜预演** | `minimax-h3-beeftv` `768p` | 支持参考视频 ≤**14.8s** 且无额外参考视频时长费；原生声音常开；**不支持原生 `draft_to_final`** | 成本极低、世界观稳定（实测 `768p` 性价比与自然度均优于同模型 `1080p`），适合看故事氛围/节奏草稿；但自由发挥慢镜居多、**不适合逐镜爆款复刻**，正式成片建议切主力模型重拍 |
+
+- **跨画幅提醒**：使用 `happywan` / `happywan-prime` 或 `seedance-2.5*` 改拍比例（如 `21:9` / `16:9` → `9:16`）时，**务必显式传 `size: "9:16"`**（切勿照抄 `size: "adaptive"`，后者会锁原片比例）。
 
 6. **交付《原片拆解》+「保留 / 替换清单 + 参考素材职责映射表」**：默认对齐原片完整时长与环境密度，严禁擅自把 30 秒缩水成 15 秒或把群战变成单人空场地摆拍缩水。
 
@@ -47,7 +50,7 @@
    - **② 共享场景主体卡（`category="environment"`）**：锁全片地标、地形与光影主色调。若有多角度需求，可用 `ai-drama-reference-art` 出 3×3 九宫格，再调 `canvas.image.split_grid(rows=3, columns=3, trimBorderPx=12)` 拆格后挑选最关键的 1–3 张入卡（不要盲目塞满 9 张，以免挤占其他主体卡的参考图名额）。
    - **③ 共享对手 / 群像主体卡（`category="character"`）**：锁压迫感、体形轮廓与数量密度。
    - **④ 跨镜高频核心道具卡（`category="prop"`）**：当某个关键道具在多段镜头里反复出现（如能量核心、信物、商品主包装），单独建道具卡锁死几何形态与材质，防止跨段变形变色。
-3. 复用 `canvas.video.split_shots` 初始分镜表精修，或调用 `canvas.script.prepare` / `canvas.script.rows.append` 新建（用 `assetBindings: [{ nodeId, role }]` 绑定主体卡，如 `role: "character"` / `"environment"` / `"prop"`）。**注意：路线 A 切出的原片子视频与关键帧仅作节奏参考，严禁连给新世界观视频节点。**
+3. 复用 `canvas.video.split_shots` 初始分镜表精修，或调用 `canvas.script.prepare` / `canvas.script.rows.append` 新建（用 `assetBindings: [{ nodeId, role }]` 绑定主体卡，如 `role: "character"` / `"environment"` / `"prop"`）。**注意：路线 A（不喂原片、只借节奏结构重拍）切出的原片子视频与关键帧仅作节奏参考，严禁连给新世界观视频节点**（若走喂原片参考视频的 ≤45s 1:1 逐镜换世界观/风格迁移，请改用 `reference_to_video` 全能参考或 `style_transfer` 风格迁移直接连入原片视频，不适用此禁令）。
 4. **多图 `reference_to_video` 替代孤立首帧 I2V**：
    - 每段按目标模型输出时长上限分段（如 `happywan` 最长 45s，常用 10–15s 一段；纯多图生成不受“参考视频 ≤14.8s”约束，下单前先核对 `model.catalog` 的参考图总张数上限，避免 4 张主体卡展开多视角后被截断）。
    - 同时连入主角角色卡 + 共享场景卡 + 共享对手卡（+ 核心道具卡），在提示词里用 **`@[node:<主体卡节点ID>]`** 引用。在支持全能多模态参考的 `reference_to_video` 视频模型上，后端会按模型参考图上限自动展开主体卡内的多视角图片，并注入 `@角色N` / `@场景N` / `@道具N` 绑定说明（纯图文参考视频模型则退化为 `@图片N`）。
@@ -63,6 +66,7 @@
 2. **提议波次干净与双验收**：
    - 查 `generation.estimate` 后直接调 `canvas.generation.submit`（新节点）或 `canvas.generation.regenerate`（原地升清或返修已完成节点；外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再提交并 `task.wait`）。
    - 用 `media.overview`、`media.check` 与 `media.review(mode="video")`（未读到音轨补 `mode="audio"`）核对换角彻底度、无外语串声、环境密度无退化、口型清晰与无乱印字。
+   - **复刻成片验收硬门槛**：横向比稿或验收以原片为模板的复刻成片时，必须对照原片视频逐段核对「分镜机位、切镜拍点与动作走位还原度」，将其设为硬门槛；严禁只看少量静态抽帧就打总分排名，也不得让未跟原片分镜、自由发挥慢镜的版本仅靠“少穿帮”反超。具备直接看视频能力的助手须亲自看完动态成片与音轨后再定结论。
 3. **保表演升清与出海处理**：
    - `480p` 表演与构图达标后：**支持原生升清的模型**（`seedance-2.5`、`kling-4.5-preview` 14 天内）**优先走原生 `draft_to_final`** 锁定原构图/表演转 `1080p`（两次计费）；**不支持原生 `draft_to_final` 的模型**（`seedance-2.5-flash`、`happywan*`、`minimax-h3-beeftv`）走 `canvas.media.upscale`（视频默认 `FlashVSR+` 2× 超分：480p→960p / 720p→1440p / 768p→1536p，另计费；图片默认 `SeedVR2` 2×），或换高清档/主力模型重新生成。
    - 清原片角标水印用 `canvas.video.smart_erase(eraseType="watermark", eraseMethod="custom", watermarkModel="basic")`（先 `estimateOnly: true` 询价）；出海多语种译配（保持原说话人音色）走 `seed-audio-1.5-video-translation`（30 语种，空 prompt），若需换音色/男转女则先 `seed-audio-1.5-stem-separation` 保留原 SFX 再叠新配音。
