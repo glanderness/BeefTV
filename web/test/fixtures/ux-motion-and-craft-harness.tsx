@@ -91,6 +91,7 @@ function MotionSection() {
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
     const [nestedModalOpen, setNestedModalOpen] = useState(false);
+    const [drawerModalOpen, setDrawerModalOpen] = useState(false);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const fadeRef = useRef<HTMLDivElement>(null);
 
@@ -174,6 +175,16 @@ function MotionSection() {
 
             <AppDrawer title="云端素材库" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
                 <p>素材库配置抽屉内容</p>
+                <Button onClick={() => setDrawerModalOpen(true)}>抽屉内打开弹窗</Button>
+                <AppModal
+                    variant="confirm"
+                    title="抽屉上层弹窗"
+                    open={drawerModalOpen}
+                    onCancel={() => setDrawerModalOpen(false)}
+                    onOk={() => setDrawerModalOpen(false)}
+                >
+                    <p>Escape 应先关闭此弹窗</p>
+                </AppModal>
             </AppDrawer>
         </div>
     );

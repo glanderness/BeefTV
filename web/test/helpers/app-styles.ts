@@ -25,13 +25,6 @@ export function readAppWorkspaceProductSource() {
     return readStyleSheet("../src/styles/workspace-product.css");
 }
 
-// 浏览器集成测试共用：编译真实的 globals.css（经过 Tailwind / PostCSS；仅注入 <style> 或页面样式服务时不计入读源码断言测试，传给 expect/assert 或用于非 Playwright 单元测试时计入）。
-export async function compileAppGlobalsStyles() {
-    const webRoot = import.meta.dir + "/../..";
-    const globalsPath = webRoot + "/src/styles/globals.css";
-    return (await postcss([tailwind({ base: webRoot })]).process(readAppGlobalsSource(), { from: globalsPath })).css;
-}
-
 const CELADON_PRIMITIVE_CSS = [
     "/src/components/ui/base/buttons/button.css",
     "/src/components/ui/base/input/input.css",
@@ -40,11 +33,19 @@ const CELADON_PRIMITIVE_CSS = [
     "/src/components/ui/product/app-drawer/app-drawer.css",
 ];
 
+// 浏览器集成测试共用：编译真实的 globals.css（经过 Tailwind / PostCSS；仅注入 <style> 或页面样式服务时不计入读源码断言测试，传给 expect/assert 或用于非 Playwright 单元测试时计入）。
+export async function compileAppGlobalsStyles() {
+    const webRoot = import.meta.dir + "/../..";
+    const globalsPath = webRoot + "/src/styles/globals.css";
+    const compiled = (await postcss([tailwind({ base: webRoot })]).process(readAppGlobalsSource(), { from: globalsPath })).css;
+    const celadonCss = CELADON_PRIMITIVE_CSS.map((rel) => readFileSync(webRoot + rel, "utf8"));
+    return [compiled, ...celadonCss].join("\n");
+}
+
 // 组件浏览器测试共用：从源码编译工作台样式，不依赖构建产物（CI 的网页检查不跑 build）。
 // extraCss 是测试入口自己打包出来的样式，拼在最后。
 export async function compileAppStyles(extraCss: string[] = []) {
     const webRoot = import.meta.dir + "/../..";
     const compiled = await compileAppGlobalsStyles();
-    const celadonCss = CELADON_PRIMITIVE_CSS.map((rel) => readFileSync(webRoot + rel, "utf8"));
-    return [compiled, readFileSync(webRoot + "/src/styles/beeftv-local-overrides.css", "utf8"), ...celadonCss, readAppWorkspaceProductSource(), ...extraCss].join("\n");
+    return [compiled, readFileSync(webRoot + "/src/styles/beeftv-local-overrides.css", "utf8"), readAppWorkspaceProductSource(), ...extraCss].join("\n");
 }

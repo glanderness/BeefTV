@@ -259,6 +259,21 @@ test("AppModal uses Chinese close label, spring fade without mask blur, nested S
         await drawer.waitFor({ state: "hidden" });
         expect(await primaryDialog.isVisible()).toBe(true);
 
+        // Regression guard: opening an AppModal nested inside an AppDrawer (zIndex 1200 > 1100)
+        // must route Escape to the AppModal FIRST without closing the Drawer underneath.
+        await page.keyboard.press("Escape");
+        await primaryDialog.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "打开抽屉" }).click();
+        await drawer.waitFor({ state: "visible" });
+        await drawer.getByRole("button", { name: "抽屉内打开弹窗" }).click();
+        const drawerModal = page.getByRole("dialog", { name: "抽屉上层弹窗" });
+        await drawerModal.waitFor({ state: "visible" });
+        await page.keyboard.press("Escape");
+        await drawerModal.waitFor({ state: "hidden" });
+        expect(await drawer.isVisible()).toBe(true);
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+
         expect(errors).toEqual([]);
     } finally {
         await page.close();

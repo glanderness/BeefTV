@@ -6,19 +6,21 @@ type ButtonVariant = NonNullable<ButtonVariants["variant"]>;
 
 export const OverlayClassContext = createContext<string>("");
 
-export function isTopmostModalWrap(ownWrap: HTMLElement | null): boolean {
-    if (!ownWrap || typeof document === "undefined") return false;
-    const visibleWraps = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="modal-wrap"]')).filter((el) => {
+export function isTopmostOverlay(ownRoot: HTMLElement | null): boolean {
+    if (!ownRoot || typeof document === "undefined") return false;
+    const visibleRoots = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-slot="modal-root"][data-open="true"], [data-slot="drawer-root"][data-open="true"]'),
+    ).filter((el) => {
         const st = getComputedStyle(el);
         return st.display !== "none" && st.visibility !== "hidden" && el.getClientRects().length > 0;
     });
-    if (!visibleWraps.length) return false;
-    const topmost = visibleWraps.reduce((best, current) => {
+    if (!visibleRoots.length) return false;
+    const topmost = visibleRoots.reduce((best, current) => {
         const bestZ = Number.parseInt(getComputedStyle(best).zIndex || "0", 10) || 0;
         const curZ = Number.parseInt(getComputedStyle(current).zIndex || "0", 10) || 0;
         return curZ >= bestZ ? current : best;
     });
-    return topmost === ownWrap;
+    return topmost === ownRoot;
 }
 
 let bodyLockCount = 0;
@@ -89,7 +91,7 @@ export function isInsideSiblingPortal(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
         target.closest(
-            ".ant-select-dropdown, .ant-dropdown, .ant-popover, .ant-picker-dropdown, .ant-cascader-dropdown, [data-slot='tooltip'], [data-slot='confirm-dialog']",
+            ".ant-select-dropdown, .ant-dropdown, .ant-popover, .ant-picker-dropdown, .ant-cascader-dropdown, .workspace-palette-backdrop, .ant-image-preview-wrap, [data-slot='tooltip'], [data-slot='confirm-dialog']",
         ),
     );
 }

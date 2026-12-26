@@ -14,7 +14,7 @@ import {
     hasVisibleOverlayAboveOrAt,
     isInsideSiblingPortal,
     isOverlayMotionReduced,
-    isTopmostModalWrap,
+    isTopmostOverlay,
     mapOverlayButtonProps,
     resolveMaskClosable,
     resolvePortalTarget,
@@ -148,13 +148,14 @@ export function AppModal(props: AppModalProps) {
     // Temporary bridge with remaining AntD popups (Select/Dropdown/Popover) until Wave 5 removes AntD:
     // matches AntD useZIndex("Modal") (level 1 = 1100, nested +100, popup children +50).
     const parentZIndex = useContext(ZIndexContext);
-    const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex !== undefined ? parentZIndex + 100 : 1100;
+    const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex ? parentZIndex + 100 : 1100;
     const stagePortal = useCanvasStagePortal();
     const shouldDockToStage = Boolean(stageDocked && stagePortal.docked && stagePortal.container && getContainer === undefined);
     const [mounted, setMounted] = useState(open);
     const [closing, setClosing] = useState(false);
     const wasOpenRef = useRef(false);
     const openerRef = useRef<HTMLElement | null>(null);
+    const modalRootRef = useRef<HTMLDivElement | null>(null);
     const modalWrapRef = useRef<HTMLDivElement | null>(null);
     const modalRef = useRef<HTMLDivElement | null>(null);
     const mouseDownOnWrapRef = useRef(false);
@@ -180,9 +181,11 @@ export function AppModal(props: AppModalProps) {
     // Mount / exit animation lifecycle with single-fire afterClose & afterOpenChange
     useEffect(() => {
         if (open) {
+            const firstOpen = !wasOpenRef.current;
             wasOpenRef.current = true;
             setMounted(true);
             setClosing(false);
+            if (!firstOpen) return;
             const raf = window.requestAnimationFrame(() => afterOpenChangeRef.current?.(true));
             return () => window.cancelAnimationFrame(raf);
         }
@@ -239,8 +242,8 @@ export function AppModal(props: AppModalProps) {
                 if (!modalEl) return;
                 const active = document.activeElement;
                 if (active && isInsideSiblingPortal(active)) return;
-                // Only trap for topmost visible modal
-                if (!isTopmostModalWrap(modalWrapRef.current)) return;
+                // Only trap for topmost visible modal/drawer overlay
+                if (!isTopmostOverlay(modalRootRef.current)) return;
 
                 const focusables = getFocusableElements(modalEl);
                 if (focusables.length === 0) {
@@ -263,13 +266,10 @@ export function AppModal(props: AppModalProps) {
             }
 
             if (event.key !== "Escape" || keyboard === false || !onCancelRef.current || event.defaultPrevented || event.isComposing) return;
-            if (
-                hasVisibleOverlayAboveOrAt(HIGHER_PORTAL_OVERLAY_SELECTOR, zIndex) ||
-                hasVisibleOverlayAboveOrAt('[data-slot="drawer-root"][data-open="true"]', zIndex)
-            ) {
+            if (hasVisibleOverlayAboveOrAt(HIGHER_PORTAL_OVERLAY_SELECTOR, zIndex)) {
                 return;
             }
-            if (!isTopmostModalWrap(modalWrapRef.current)) return;
+            if (!isTopmostOverlay(modalRootRef.current)) return;
             if (shouldDockToStage) {
                 const active = document.activeElement;
                 if (
@@ -440,6 +440,7 @@ export function AppModal(props: AppModalProps) {
 
     const dialogContent = (
         <div
+            ref={modalRootRef}
             data-slot="modal-root"
             data-open={open ? "true" : "false"}
             data-state={state}

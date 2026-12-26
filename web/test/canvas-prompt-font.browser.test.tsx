@@ -539,6 +539,10 @@ test("节点模型栏随选中名称伸缩，长名保留完整提示", async ()
 
         await panel.getByRole("button", { name: "放大编辑提示词" }).click();
         const expanded = page.locator(".canvas-prompt-editor-modal[role=dialog]");
+        await page.waitForFunction(() => {
+            const el = document.querySelector(".canvas-prompt-editor-modal[role=dialog]");
+            return Boolean(el && !el.getAnimations().some((animation) => animation.playState === "running") && getComputedStyle(el).transform === "none");
+        });
         expect(await expanded.getByRole("button", { name: longName, exact: true }).evaluate(element => element.getBoundingClientRect().width)).toBe(200);
         await page.keyboard.press("Escape");
         await expanded.waitFor({ state: "hidden" });

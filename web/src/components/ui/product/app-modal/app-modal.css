@@ -11,6 +11,10 @@
         inset: 0;
     }
 
+    [data-slot="modal-root"][data-state="closing"] > * {
+        pointer-events: none;
+    }
+
     [data-slot="modal-mask"] {
         position: fixed;
         inset: 0;
@@ -49,16 +53,22 @@
     [data-slot="modal"] {
         position: relative;
         margin: 0 auto;
+        min-width: 0;
         max-width: calc(100vw - 32px);
         max-height: calc(100dvh - 32px);
         color: var(--ui-ink, var(--foreground));
         font-family: var(--font-sans);
         outline: none;
         pointer-events: auto;
+        box-sizing: border-box;
+    }
+
+    [data-slot="modal-wrap"][data-centered="true"] > [data-slot="modal"] {
+        margin: auto;
     }
 
     [data-slot="modal-wrap"]:not([data-centered="true"]) > [data-slot="modal"] {
-        margin-top: 84px;
+        margin: 84px auto 24px;
     }
 
     [data-slot="modal-container"] {

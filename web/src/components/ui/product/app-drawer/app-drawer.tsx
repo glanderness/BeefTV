@@ -12,6 +12,7 @@ import {
     hasVisibleOverlayAboveOrAt,
     isInsideSiblingPortal,
     isOverlayMotionReduced,
+    isTopmostOverlay,
     resolveMaskClosable,
     resolvePortalTarget,
 } from "../app-modal/overlay-scroll-lock";
@@ -110,11 +111,12 @@ export function AppDrawer(props: AppDrawerProps) {
     const inheritedOverlayClass = useContext(OverlayClassContext);
     // Temporary bridge with remaining AntD popups (Select/Dropdown/Popover) until Wave 5 removes AntD.
     const parentZIndex = useContext(ZIndexContext);
-    const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex !== undefined ? parentZIndex + 100 : 1100;
+    const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex ? parentZIndex + 100 : 1100;
     const [mounted, setMounted] = useState(open);
     const [visible, setVisible] = useState(false);
     const [closing, setClosing] = useState(false);
     const wasOpenRef = useRef(false);
+    const rootRef = useRef<HTMLDivElement | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const sectionRef = useRef<HTMLDivElement | null>(null);
     const onCloseRef = useRef(onClose);
@@ -182,9 +184,7 @@ export function AppDrawer(props: AppDrawerProps) {
                 if (!sectionEl) return;
                 const active = document.activeElement;
                 if (active && isInsideSiblingPortal(active)) return;
-                const openDrawers = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="drawer-root"][data-open="true"]'));
-                const ownRoot = sectionEl.closest<HTMLElement>('[data-slot="drawer-root"]');
-                if (!ownRoot || openDrawers[openDrawers.length - 1] !== ownRoot) return;
+                if (!isTopmostOverlay(rootRef.current)) return;
                 const focusables = getFocusableElements(sectionEl);
                 if (focusables.length === 0) {
                     event.preventDefault();
@@ -207,11 +207,7 @@ export function AppDrawer(props: AppDrawerProps) {
 
             if (event.key !== "Escape" || !keyboard || !onCloseRef.current || event.defaultPrevented || event.isComposing) return;
             if (hasVisibleOverlayAboveOrAt(HIGHER_PORTAL_OVERLAY_SELECTOR, zIndex)) return;
-            const openDrawers = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="drawer-root"][data-open="true"]'));
-            if (!openDrawers.length) return;
-            const topmost = openDrawers[openDrawers.length - 1];
-            const ownRoot = sectionRef.current?.closest<HTMLElement>('[data-slot="drawer-root"]');
-            if (!ownRoot || topmost !== ownRoot) return;
+            if (!isTopmostOverlay(rootRef.current)) return;
             event.preventDefault();
             event.stopPropagation();
             onCloseRef.current?.(event);
@@ -254,6 +250,7 @@ export function AppDrawer(props: AppDrawerProps) {
 
     const drawerContent = (
         <div
+            ref={rootRef}
             data-slot="drawer-root"
             data-open={open ? "true" : "false"}
             data-placement={placement}
