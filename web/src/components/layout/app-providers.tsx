@@ -5,7 +5,6 @@ import { ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 
 import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
-import { appModalDefaults } from "@/components/ui/product/app-modal";
 import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { appPathname } from "@/lib/app-routing";
@@ -46,7 +45,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     const isolateDevRepro = import.meta.env.DEV && typeof window !== "undefined" && isIsolatedDevReproPath(appPathname());
 
     return (
-        <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)} modal={appModalDefaults}>
+        <ConfigProvider locale={zhCN} theme={getAntThemeConfig(dark, appearance.activeSkin)}>
             <QueryClientProvider client={appQueryClient}>
                 <FeedbackProvider>
                     {isolateDevRepro ? (

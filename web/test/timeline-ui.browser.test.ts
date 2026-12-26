@@ -223,11 +223,11 @@ test("CanvasSubtitleDialog 跟随画布深浅主题切换，浅色下保持暗�
     const page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
     try {
         await page.goto(`${server.url}?mode=subtitle-theme`);
-        await page.waitForSelector(".canvas-subtitle-dialog .ant-modal-container");
+        await page.waitForSelector(".canvas-subtitle-dialog [data-slot='modal-container']");
         const readThemeState = () => page.evaluate(() => {
             const modal = document.querySelector(".canvas-subtitle-dialog")!;
             return {
-                bg: getComputedStyle(modal.querySelector(".ant-modal-container")!).backgroundColor,
+                bg: getComputedStyle(modal.querySelector("[data-slot='modal-container']")!).backgroundColor,
                 paneBg: getComputedStyle(modal.querySelector(".media-editor-pane")!).backgroundColor,
                 bodyColor: getComputedStyle(modal.querySelector(".media-editor-body")!).color,
                 sampleBg: getComputedStyle(modal.querySelector(".subtitle-style-sample")!).backgroundColor,
@@ -235,7 +235,7 @@ test("CanvasSubtitleDialog 跟随画布深浅主题切换，浅色下保持暗�
             };
         });
         await page.evaluate(() => (window as any).timelineFixture.setTheme("dark"));
-        await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-subtitle-dialog .ant-modal-container")!).backgroundColor === "rgb(22, 22, 22)");
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-subtitle-dialog [data-slot='modal-container']")!).backgroundColor === "rgb(22, 22, 22)");
         expect(await readThemeState()).toMatchObject({
             bg: "rgb(22, 22, 22)",
             paneBg: "rgb(16, 16, 16)",
@@ -247,7 +247,7 @@ test("CanvasSubtitleDialog 跟随画布深浅主题切换，浅色下保持暗�
         await page.waitForFunction(() => {
             const modal = document.querySelector(".canvas-subtitle-dialog");
             if (!modal) return false;
-            return getComputedStyle(modal.querySelector(".ant-modal-container")!).backgroundColor === "rgb(255, 255, 255)"
+            return getComputedStyle(modal.querySelector("[data-slot='modal-container']")!).backgroundColor === "rgb(255, 255, 255)"
                 && getComputedStyle(modal.querySelector("textarea")!).backgroundColor === "rgb(255, 255, 255)";
         });
         expect(await readThemeState()).toEqual({

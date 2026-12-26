@@ -153,8 +153,8 @@
     body.app-spatial-overlays :where(
         .ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
         .ant-picker-dropdown .ant-picker-panel-container,
-        .ant-modal-content,
-        .ant-drawer-content,
+        [data-slot="modal-container"],
+        [data-slot="drawer-section"],
         .ant-notification-notice
     ) {
         border: 1px solid var(--workspace-overlay-border) !important;
@@ -162,7 +162,7 @@
         box-shadow: var(--workspace-overlay-shadow) !important;
     }
 
-    body.app-spatial-overlays :where(.ant-modal-content, .ant-drawer-content, .ant-notification-notice) {
+    body.app-spatial-overlays :where([data-slot="modal-container"], [data-slot="drawer-section"], .ant-notification-notice) {
         background: var(--workspace-overlay-bg-strong) !important;
     }
 
@@ -178,9 +178,9 @@
     body.app-spatial-overlays :where(
         .ant-popover-content > .border-b,
         .ant-popover-content > .border-y,
-        .ant-modal-header,
-        .ant-modal-footer,
-        .ant-drawer-header
+        [data-slot="modal-header"],
+        [data-slot="modal-footer"],
+        [data-slot="drawer-header"]
     ) {
         border-color: var(--workspace-overlay-divider) !important;
     }
@@ -190,7 +190,7 @@
         background: var(--workspace-overlay-bg-strong) !important;
     }
 
-    body.app-spatial-overlays :where(.ant-modal-mask, .ant-drawer-mask) {
+    body.app-spatial-overlays :where([data-slot="modal-mask"], [data-slot="drawer-mask"]) {
         background: rgba(0, 0, 0, 0.48) !important;
     }
 

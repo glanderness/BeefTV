@@ -6,6 +6,8 @@ const CELADON_PRIMITIVE_CSS = [
     "../../src/components/ui/base/buttons/button.css",
     "../../src/components/ui/base/input/input.css",
     "../../src/components/ui/product/feedback/feedback.css",
+    "../../src/components/ui/product/app-modal/app-modal.css",
+    "../../src/components/ui/product/app-drawer/app-drawer.css",
 ];
 
 export async function productCss() {

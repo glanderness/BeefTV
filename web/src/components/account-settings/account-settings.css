@@ -1,4 +1,4 @@
-.account-settings-modal .ant-modal-container {
+.account-settings-modal [data-slot="modal-container"] {
     overflow: hidden;
     background: var(--user-surface, var(--surface));
 }

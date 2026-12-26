@@ -363,7 +363,7 @@
 .generation-history-preview-meta { display: grid; gap: 4px; }
 .generation-history-preview-meta strong { font-size: 15px; font-weight: 500; }
 .generation-history-preview-meta span { color: color-mix(in srgb, var(--foreground) 50%, transparent); font-size: 12px; }
-.assets-generation-preview-drawer .ant-drawer-content-wrapper { width: 440px !important; }
+.assets-generation-preview-drawer [data-slot="drawer-panel"] { width: 440px !important; }
 .generation-history-end { margin: 24px 0 0; text-align: center; color: var(--ui-muted); font-size: 12px; }
 .generation-history-more { margin: 24px 0 0; display: flex; justify-content: center; }
 .generation-history-more button { min-height: 36px; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent); border-radius: 999px; background: transparent; color: color-mix(in srgb, var(--foreground) 72%, transparent); font-size: 12px; }

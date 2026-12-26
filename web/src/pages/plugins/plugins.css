@@ -175,13 +175,13 @@
 .plugin-details-wrap { display: flex; align-items: center; justify-content: center; padding: 16px; overflow: hidden; }
 .plugin-details-wrap::before { display: none; }
 .plugin-details-wrap .plugin-details-modal { flex: 0 1 760px; min-width: 0; max-width: 100%; margin: 0; }
-.plugin-details-modal .ant-modal-container { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); background: var(--user-surface, var(--background)); }
-.plugin-details-modal .ant-modal-header { flex-shrink: 0; margin: 0; padding: 24px 60px 12px 28px; border: 0; background: transparent; }
-.plugin-details-modal .ant-modal-title { font-size: var(--fs-title); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
-.plugin-details-modal .ant-modal-close { top: 20px; right: 20px; }
-.plugin-details-modal .ant-modal-footer { flex-shrink: 0; margin: 0; padding: 16px 28px 20px; border-top: 1px solid var(--user-border); }
-.plugin-details-modal .ant-modal-body { flex: 1 1 auto; min-height: 0; scrollbar-width: none; }
-.plugin-details-modal .ant-modal-body::-webkit-scrollbar { display: none; }
+.plugin-details-modal [data-slot="modal-container"] { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); background: var(--user-surface, var(--background)); }
+.plugin-details-modal [data-slot="modal-header"] { flex-shrink: 0; margin: 0; padding: 24px 60px 12px 28px; border: 0; background: transparent; }
+.plugin-details-modal [data-slot="modal-title"] { font-size: var(--fs-title); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.plugin-details-modal [data-slot="modal-close"] { top: 20px; right: 20px; }
+.plugin-details-modal [data-slot="modal-footer"] { flex-shrink: 0; margin: 0; padding: 16px 28px 20px; border-top: 1px solid var(--user-border); }
+.plugin-details-modal [data-slot="modal-body"] { flex: 1 1 auto; min-height: 0; scrollbar-width: none; }
+.plugin-details-modal [data-slot="modal-body"]::-webkit-scrollbar { display: none; }
 .plugin-details-content { padding: 0 28px 8px; color: var(--foreground); font-size: var(--fs-body); overflow-wrap: anywhere; }
 .plugin-details-content:focus-visible { outline: 1px solid var(--user-border-strong); outline-offset: -1px; }
 .plugin-profile-heading {
@@ -248,14 +248,14 @@
 .plugin-details-sections dt { color: var(--ui-muted); }
 .plugin-details-sections dd { margin: 0; }
 .plugin-details-permissions { list-style: disc inside; }
-.app-dialog.plugin-profile .ant-modal-footer [data-slot="button"] { height: 36px; border-radius: var(--r-full); }
-.app-dialog.plugin-profile .ant-modal-footer [data-slot="button"][data-variant="default"]:only-child:not([data-slot="button"][data-danger="true"], :disabled) {
+.app-dialog.plugin-profile [data-slot="modal-footer"] [data-slot="button"] { height: 36px; border-radius: var(--r-full); }
+.app-dialog.plugin-profile [data-slot="modal-footer"] [data-slot="button"][data-variant="default"]:only-child:not([data-slot="button"][data-danger="true"], :disabled) {
     padding-inline: 20px;
     background: var(--ui-ink);
     color: var(--ui-inverse);
     border-color: transparent;
 }
-.app-dialog.plugin-profile .ant-modal-footer [data-slot="button"][data-variant="default"]:only-child:not([data-slot="button"][data-danger="true"], :disabled):hover {
+.app-dialog.plugin-profile [data-slot="modal-footer"] [data-slot="button"][data-variant="default"]:only-child:not([data-slot="button"][data-danger="true"], :disabled):hover {
     background: var(--ui-action-hover);
 }
 .plugin-install-content { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
@@ -284,8 +284,8 @@
 .plugin-details-modal .plugin-details-document h1 { font-size: var(--fs-heading-lg); }
 .plugin-details-modal .plugin-details-document h2 { padding-top: 0; border-top: 0; font-size: var(--fs-heading); }
 @media (max-width: 640px) {
-    .plugin-details-modal .ant-modal-header { padding: 20px 52px 16px 20px; }
-    .plugin-details-modal .ant-modal-title { font-size: var(--fs-heading-lg); }
+    .plugin-details-modal [data-slot="modal-header"] { padding: 20px 52px 16px 20px; }
+    .plugin-details-modal [data-slot="modal-title"] { font-size: var(--fs-heading-lg); }
     .plugin-details-content { padding-inline: 20px; }
 }
 
@@ -581,5 +581,5 @@
 
 .plugin-preview .sk-summary > p { max-height: none; overflow: visible; }
 @media (max-width: 760px), (max-height: 560px) {
-    .plugin-preview.sk-dialog .ant-modal-close { inset: 5px 10px auto auto; }
+    .plugin-preview.sk-dialog [data-slot="modal-close"] { inset: 5px 10px auto auto; }
 }

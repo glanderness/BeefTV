@@ -1,5 +1,5 @@
-import { Modal } from "antd";
 import { useEffect, useState } from "react";
+import { AppModal } from "@/components/ui/product/app-modal";
 import { Switch } from "@/components/ui/base/switch";
 import { Input, TextArea } from "@/components/ui/base/input";
 
@@ -60,7 +60,7 @@ export function CanvasGroupTemplateSaveModal({
     };
 
     return (
-        <Modal
+        <AppModal
             open={open}
             title="存为分组模板"
             okText="保存到模板库"
@@ -140,6 +140,6 @@ export function CanvasGroupTemplateSaveModal({
                     <Switch size="sm" checked={clearGeneratedResults} onChange={setClearGeneratedResults} />
                 </div>
             </div>
-        </Modal>
+        </AppModal>
     );
 }

@@ -47,7 +47,7 @@ type PillState = {
 
 function resolveQuickQuoteMinTop(anchorEl: Element): number {
     const insideFloatingOverlay = Boolean(
-        anchorEl.closest(".ant-modal-container, .ant-modal-content, .ant-drawer-content") &&
+        anchorEl.closest("[data-slot='modal-container'], [data-slot='drawer-section']") &&
             !anchorEl.closest(".app-modal-stage-docked"),
     );
     if (insideFloatingOverlay) return 12;
@@ -131,7 +131,7 @@ export function CanvasAgentQuickQuote({
         const onCompositionEnd = () => { composingRef.current = false; };
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing || composingRef.current) return;
-            if (document.querySelector(".account-settings-modal, .ant-modal-confirm, [role='alertdialog'], [data-shortcut-recording='true']")) return;
+            if (document.querySelector(".account-settings-modal, [data-slot='confirm-dialog'], [role='alertdialog'], [data-shortcut-recording='true']")) return;
             const editingText = isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement);
             const regionCombo = getActiveShortcut("assistant-region");
             const quoteCombo = getActiveShortcut("assistant-quote");

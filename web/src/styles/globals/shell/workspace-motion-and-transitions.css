@@ -73,11 +73,6 @@
     }
 }
 
-/* Smooth glide curve for AntD drawers and GPU-cheap dimming masks. */
-.ant-drawer .ant-drawer-content-wrapper {
-    transition: transform 260ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)), opacity 200ms ease-out;
-}
-
 .workspace-palette-backdrop {
     animation: workspace-palette-mask-in 160ms ease-out both;
 }
@@ -107,12 +102,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ant-drawer .ant-drawer-content-wrapper { transition-duration: 0ms; }
     .workspace-palette-backdrop,
     .workspace-palette-panel { animation: none; }
 }
 
-.no-motion .ant-drawer .ant-drawer-content-wrapper { transition-duration: 0ms; }
 .no-motion :is(.workspace-palette-backdrop, .workspace-palette-panel) { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -100,7 +100,7 @@ test("name and imperative dialogs share typography, keyboard handling and narrow
         await field.fill("  ");
         await field.press("Enter");
         expect(await page.getByText("保存").isDisabled()).toBe(true);
-        const heading = page.locator(".ant-modal-title");
+        const heading = page.locator("[data-slot='modal-title']");
         expect(await heading.evaluate(el => getComputedStyle(el).fontSize)).toBe("16px");
         await field.fill("新项目");
         await field.press("Enter");

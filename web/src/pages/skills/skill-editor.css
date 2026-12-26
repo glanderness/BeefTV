@@ -1,8 +1,8 @@
-.sk-editor.ant-modal {
+.sk-editor[data-slot="modal"] {
     max-width: calc(100% - 24px);
     padding-bottom: 0;
 }
-.sk-editor .ant-modal-container {
+.sk-editor [data-slot="modal-container"] {
     background: var(--card);
     border: 1px solid var(--ui-line);
     border-radius: var(--r-2xl);

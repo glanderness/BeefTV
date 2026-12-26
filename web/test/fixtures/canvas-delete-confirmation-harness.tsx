@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AppNameModal, appModalDefaults } from "../../src/components/ui/product/app-modal";
+import { AppNameModal } from "../../src/components/ui/product/app-modal";
 import { RecycleBinDialog } from "../../src/components/canvas/recycle-bin-dialog";
 import { useCanvasHistoryStore } from "../../src/stores/canvas/use-canvas-history-store";
 import { createRoot } from "react-dom/client";
@@ -33,7 +33,7 @@ function DialogExamples() {
 function Harness() {
     const ids = useCanvasUiStore(state => state.deleteProjectIds);
     const motion = new URLSearchParams(window.location.search).has("motion");
-    return <ConfigProvider theme={{ token: { motion } }} modal={appModalDefaults}><FeedbackProvider><DialogExamples /><button onClick={() => useCanvasUiStore.getState().setDeleteProjectIds(["c1"])}>删除单个</button>
+    return <ConfigProvider theme={{ token: { motion } }}><FeedbackProvider><DialogExamples /><button onClick={() => useCanvasUiStore.getState().setDeleteProjectIds(["c1"])}>删除单个</button>
         <button onClick={() => useCanvasUiStore.getState().setDeleteProjectIds(["c1", "c2"])}>批量删除</button>
         {ids.length ? <CanvasDeleteProjectsDialog /> : null}</FeedbackProvider></ConfigProvider>;
 }

@@ -1208,10 +1208,10 @@ test("切换画布会清掉残留的待挂载技能与设定集抽屉状态，�
     await page.waitForFunction(() => new URL(window.location.href).searchParams.get("canvasId") === "canvas-hist-2", undefined, { timeout: 5000 });
 
     await page.getByRole("button", { name: "创作设定集" }).click();
-    await page.locator(".ant-drawer-open").waitFor({ timeout: 5000 });
+    await page.locator("[data-slot='drawer-root'][data-open='true']").waitFor({ timeout: 5000 });
     await page.goBack();
     await page.waitForFunction(() => new URL(window.location.href).searchParams.get("canvasId") === "canvas-hist-1", undefined, { timeout: 5000 });
-    await page.waitForFunction(() => document.querySelectorAll(".ant-drawer-open").length === 0, undefined, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelectorAll("[data-slot='drawer-root'][data-open='true']").length === 0, undefined, { timeout: 5000 });
 
     expect(pageErrors).toEqual([]);
     await context.close();

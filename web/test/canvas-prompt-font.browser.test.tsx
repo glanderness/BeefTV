@@ -881,7 +881,7 @@ test("常规与放大生成框都把规格放在智能引用和生成按钮之�
         const dialog = page.getByRole("dialog");
         await dialog.waitFor();
         await dialog.evaluate(async (element) => {
-            const modal = element.closest(".ant-modal") ?? element;
+            const modal = element.closest("[data-slot='modal']") ?? element;
             await Promise.all(modal.getAnimations({ subtree: true }).map((animation) => animation.finished)).catch(() => undefined);
         });
         await verifyOrder(dialog);

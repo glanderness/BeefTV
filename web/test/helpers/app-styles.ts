@@ -36,6 +36,8 @@ const CELADON_PRIMITIVE_CSS = [
     "/src/components/ui/base/buttons/button.css",
     "/src/components/ui/base/input/input.css",
     "/src/components/ui/product/feedback/feedback.css",
+    "/src/components/ui/product/app-modal/app-modal.css",
+    "/src/components/ui/product/app-drawer/app-drawer.css",
 ];
 
 // 组件浏览器测试共用：从源码编译工作台样式，不依赖构建产物（CI 的网页检查不跑 build）。

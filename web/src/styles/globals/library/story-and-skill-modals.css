@@ -555,9 +555,9 @@
 .skill-install-modal .ant-upload-wrapper .ant-upload-drag:hover { border-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
 .skill-install-modal .skill-install-form { margin-top: 16px; }
 
-.skill-package-modal .ant-modal-container { border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent); border-radius: var(--r-xl); background: var(--user-surface, var(--popover)); box-shadow: var(--elevation-panel); }
-.skill-package-modal .ant-modal-close { top: 17px; inset-inline-end: 18px; z-index: 3; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 45%, transparent); }
-.skill-package-modal .ant-modal-close:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
+.skill-package-modal [data-slot="modal-container"] { border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent); border-radius: var(--r-xl); background: var(--user-surface, var(--popover)); box-shadow: var(--elevation-panel); }
+.skill-package-modal [data-slot="modal-close"] { top: 17px; inset-inline-end: 18px; z-index: 3; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 45%, transparent); }
+.skill-package-modal [data-slot="modal-close"]:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
 .skill-package-shell { display: flex; height: 100%; min-height: 0; flex-direction: column; }
 .skill-package-header { display: flex; flex: 0 0 auto; align-items: flex-start; gap: 24px; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent); padding: 24px 68px 24px 28px; }
 .skill-package-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -621,7 +621,7 @@
 
 @media (max-width: 860px) {
     .skill-package-modal { width: 96vw !important; max-width: 96vw; }
-    .skill-package-modal .ant-modal-container { height: 90vh !important; }
+    .skill-package-modal [data-slot="modal-container"] { height: 90vh !important; }
     .skill-package-header { min-height: 0; align-items: flex-start; flex-direction: column; gap: 12px; padding: 18px 54px 16px 18px; }
     .skill-package-actions { justify-content: flex-start; }
     .skill-package-workspace { grid-template-columns: minmax(180px, 34%) minmax(0, 1fr); }
@@ -635,14 +635,14 @@
     .skill-package-actions [data-slot="button"] > span { display: none; }
 }
 
-.library-drawer .ant-drawer-content { overflow: hidden; border: 0 !important; background: var(--popover); box-shadow: var(--elevation-panel) !important; }
-.library-drawer .ant-drawer-header { min-height: 70px; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); background: transparent; padding: 22px 28px 15px; }
-.library-drawer .ant-drawer-title { color: var(--foreground); font-size: var(--fs-heading-lg); font-weight: 620; }
-.library-drawer .ant-drawer-close { width: 34px; height: 34px; margin-inline-end: 6px; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 42%, transparent); }
-.library-drawer .ant-drawer-close:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
-.library-drawer .ant-drawer-body { padding: 22px 28px 30px; }
-.library-drawer .ant-drawer-extra [data-slot="button"] { border: 1px solid var(--btn-outline-border); border-radius: var(--r-md); background: transparent; color: var(--foreground); font-weight: 560; box-shadow: none; }
-.library-drawer .ant-drawer-extra [data-slot="button"]:not(:disabled):hover { border-color: var(--btn-outline-hover-border); background: var(--btn-outline-hover-bg); color: var(--foreground); }
+.library-drawer [data-slot="drawer-section"] { overflow: hidden; border: 0 !important; background: var(--popover); box-shadow: var(--elevation-panel) !important; }
+.library-drawer [data-slot="drawer-header"] { min-height: 70px; border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); background: transparent; padding: 22px 28px 15px; }
+.library-drawer [data-slot="drawer-title"] { color: var(--foreground); font-size: var(--fs-heading-lg); font-weight: 620; }
+.library-drawer [data-slot="drawer-close"] { width: 34px; height: 34px; margin-inline-end: 6px; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 42%, transparent); }
+.library-drawer [data-slot="drawer-close"]:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
+.library-drawer [data-slot="drawer-body"] { padding: 22px 28px 30px; }
+.library-drawer [data-slot="drawer-extra"] [data-slot="button"] { border: 1px solid var(--btn-outline-border); border-radius: var(--r-md); background: transparent; color: var(--foreground); font-weight: 560; box-shadow: none; }
+.library-drawer [data-slot="drawer-extra"] [data-slot="button"]:not(:disabled):hover { border-color: var(--btn-outline-hover-border); background: var(--btn-outline-hover-bg); color: var(--foreground); }
 .library-drawer .ant-form-item-label > label { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: var(--fs-caption); font-weight: 560; }
 .library-drawer :where([data-slot="input"], .ant-select-selector) { border-color: color-mix(in srgb, var(--foreground) 15%, transparent) !important; border-radius: var(--r-md) !important; background: color-mix(in srgb, var(--foreground) 3%, transparent) !important; box-shadow: none !important; }
 .library-drawer :where([data-slot="input"]:hover, .ant-select-selector:hover) { border-color: color-mix(in srgb, var(--foreground) 26%, transparent) !important; }
@@ -651,9 +651,9 @@
 .library-drawer .asset-drawer-content { border-color: color-mix(in srgb, var(--foreground) 10%, transparent) !important; background: color-mix(in srgb, var(--foreground) 3%, transparent); }
 
 @media (max-width: 680px) {
-    .library-modal .ant-modal-header { padding: 22px 20px 8px; }
-    .library-modal .ant-modal-body { padding: 10px 20px 20px; }
-    .library-modal .ant-modal-footer { padding-inline: 20px; }
-    .library-drawer .ant-drawer-header { padding: 18px 18px 13px; }
-    .library-drawer .ant-drawer-body { padding: 18px; }
+    .library-modal [data-slot="modal-header"] { padding: 22px 20px 8px; }
+    .library-modal [data-slot="modal-body"] { padding: 10px 20px 20px; }
+    .library-modal [data-slot="modal-footer"] { padding-inline: 20px; }
+    .library-drawer [data-slot="drawer-header"] { padding: 18px 18px 13px; }
+    .library-drawer [data-slot="drawer-body"] { padding: 18px; }
 }

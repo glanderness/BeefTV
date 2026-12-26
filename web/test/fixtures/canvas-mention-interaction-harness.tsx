@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ConfigProvider, Modal } from "antd";
+import { ConfigProvider } from "antd";
+import { AppModal } from "../../src/components/ui/product/app-modal";
 import { CanvasImageSettingsPopover } from "../../src/components/canvas/canvas-image-settings-popover";
 import { CanvasVideoSettingsPopover } from "../../src/components/canvas/canvas-video-settings-popover";
 import { defaultConfig } from "../../src/stores/use-config-store";
@@ -138,7 +139,7 @@ function TestApp() {
             <output id="expanded-prompt">{expandedPrompt}</output>
             <output id="parameter-update">{parameterUpdate}</output>
             <ConfigProvider theme={getAntThemeConfig(true)}>
-                <Modal title="放大提示词" open={expanded} zIndex={modalLayer} footer={null} onCancel={() => setExpanded(false)}>
+                <AppModal title="放大提示词" open={expanded} centered={false} zIndex={modalLayer} footer={null} onCancel={() => setExpanded(false)}>
                     <CanvasResourceMentionTextarea aria-label="expanded-editor" value={expandedPrompt} references={mockReferences} includeAssetLibrary onChange={setExpandedPrompt} onSelectReference={(ref) => ref} style={{ height: 140 }} />
                     <div data-testid="image-settings">
                         <CanvasImageSettingsPopover config={imageConfig} onConfigChange={(key, value) => { setImageConfig((config) => ({ ...config, [key]: value })); setParameterUpdate(`image:${key}:${value}`); }} />
@@ -146,7 +147,7 @@ function TestApp() {
                     <div data-testid="video-settings">
                         <CanvasVideoSettingsPopover config={videoConfig} onConfigChange={(key, value) => { setVideoConfig((config) => ({ ...config, [key]: value })); setParameterUpdate(`video:${key}:${value}`); }} />
                     </div>
-                </Modal>
+                </AppModal>
             </ConfigProvider>
             <div style={{ marginBottom: "16px", display: "flex", gap: "16px", alignItems: "center" }}>
                 <span id="rich-prompt-display">RichPrompt: {richPrompt}</span>

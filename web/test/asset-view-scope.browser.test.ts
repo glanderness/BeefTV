@@ -635,7 +635,7 @@ test("picker working lock blocks Escape during confirm and resets on external un
     await dialog.waitFor();
     await dialog.getByText("A-PRIVATE-SECRET").click();
     await dialog.getByRole("button", { name: /确认选用/ }).click();
-    await page.waitForFunction(() => document.querySelectorAll(".ant-modal-wrap").length > 0);
+    await page.waitForFunction(() => document.querySelectorAll("[data-slot='modal-wrap']").length > 0);
     await page.keyboard.press("Escape");
     expect(await dialog.isVisible()).toBe(true);
 

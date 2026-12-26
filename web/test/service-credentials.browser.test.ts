@@ -123,7 +123,7 @@ test("vendor shortcuts are discoverable and async address details do not shift t
         expect(await page.getByRole("textbox", { name: "服务地址" }).inputValue()).toBe("https://api.deepseek.com");
         await more.click();
         expect(await deepSeek.count()).toBe(0);
-        const frame = page.locator(".model-service-modal .ant-modal-container");
+        const frame = page.locator(".model-service-modal [data-slot='modal-container']");
         const before = await frame.boundingBox();
         for (const name of ["Google Gemini", "火山方舟"]) {
             await sidebar.getByRole("button", { name, exact: true }).click();
@@ -395,7 +395,7 @@ test("the model-level protocol panel says where each of the two keys goes", asyn
         await page.waitForTimeout(600);
         await hint.scrollIntoViewIfNeeded();
         await page.waitForTimeout(300);
-        const box = await page.locator(".ant-modal").last().boundingBox();
+        const box = await page.locator("[data-slot='modal']").last().boundingBox();
         if (!box) throw new Error("没有找到模型配置弹层");
         await page.screenshot({ path: `${shotDirectory}/07-model-protocol-credential-hint.png`, clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 900) } });
     } finally { await page.close(); }
@@ -450,7 +450,7 @@ test("nested modal (unified settings -> model service) keeps type dropdowns abov
         await page.waitForTimeout(350);
 
         // 验证确实是双层嵌套弹窗（内层 z-index >= 1200），复现统一设置中心里的真实层级。
-        const modalZ = await page.locator(".model-service-modal .ant-modal-wrap").evaluate((el) => Number.parseInt(getComputedStyle(el).zIndex, 10));
+        const modalZ = await page.locator(".model-service-modal [data-slot='modal-wrap']").evaluate((el) => Number.parseInt(getComputedStyle(el).zIndex, 10));
         expect(modalZ).toBeGreaterThanOrEqual(1200);
 
         await page.locator('input[aria-label="模型 ID"]').fill("custom-video-nested");
@@ -576,7 +576,7 @@ test("pasting a full endpoint auto-sanitizes, fetches catalog, supports inline p
         await darkPage.setViewportSize({ width: 390, height: 780 });
         await darkPage.waitForTimeout(150);
         const overflow = await darkPage.evaluate(() => {
-            const modal = document.querySelector(".model-service-modal .ant-modal-container") as HTMLElement;
+            const modal = document.querySelector(".model-service-modal [data-slot='modal-container']") as HTMLElement;
             return modal ? modal.scrollWidth - modal.clientWidth : 0;
         });
         expect(overflow).toBeLessThanOrEqual(1);

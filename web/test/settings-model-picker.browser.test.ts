@@ -45,7 +45,7 @@ async function openOverlayPicker(page: Page, surface: "侧栏" | "弹窗") {
     await page.getByRole("button", { name: `打开验证${surface}` }).click();
     const kind = surface === "侧栏" ? "drawer" : "modal";
     await page.locator(`[data-testid="overlay-motion-state"][data-${kind}-settled="true"]`).waitFor({ state: "attached" });
-    const select = page.locator(`.ant-${kind} .model-default-select`).first();
+    const select = page.locator(`[data-slot='${kind === "drawer" ? "drawer-section" : "modal"}'] .model-default-select`).first();
     await select.click();
     const popup = page.locator(".model-default-select-popup-image:not(.ant-select-dropdown-hidden)");
     await popup.waitFor();
@@ -110,7 +110,7 @@ test("设置弹窗里的模型下拉在淡入时保持贴合", async () => {
     try {
         await page.getByRole("button", { name: "打开验证弹窗" }).click();
         await page.locator('[data-testid="overlay-motion-state"][data-modal-settled="true"]').waitFor({ state: "attached" });
-        const select = page.locator(".ant-modal .model-default-select").first();
+        const select = page.locator("[data-slot='modal'] .model-default-select").first();
         const [frames] = await Promise.all([
             page.evaluate(async () => {
                 const readings: { left: number; top: number; width: number; opacity: number }[] = [];
@@ -297,11 +297,11 @@ for (const reduced of [false, true]) {
             const initialOverflow = await page.evaluate(() => getComputedStyle(document.body).overflow);
             await page.getByRole("button", { name: "打开验证侧栏", exact: true }).click();
             await page.getByRole("button", { name: "关闭验证侧栏", exact: true }).click();
-            await page.locator(".ant-drawer").waitFor({ state: "detached", timeout: 3000 });
+            await page.locator("[data-slot='drawer-root']").waitFor({ state: "detached", timeout: 3000 });
             await page.getByRole("button", { name: "打开验证弹窗", exact: true }).click();
             await page.getByRole("button", { name: "关闭验证弹窗", exact: true }).click();
-            await page.locator(".ant-modal-root").waitFor({ state: "detached", timeout: 3000 });
-            expect(await page.evaluate(() => document.querySelectorAll(".ant-drawer-mask, .ant-modal-mask").length)).toBe(0);
+            await page.locator("[data-slot='modal-root']").waitFor({ state: "detached", timeout: 3000 });
+            expect(await page.evaluate(() => document.querySelectorAll("[data-slot='drawer-mask'], [data-slot='modal-mask']").length)).toBe(0);
             expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe(initialOverflow);
         } finally { await page.close(); }
     }, 30000);

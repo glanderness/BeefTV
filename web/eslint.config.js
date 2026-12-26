@@ -14,6 +14,8 @@ const messageToastMessage = "轻提示用 @/components/ui/product/feedback 的 u
 const buttonMessage = "按钮用 @/components/ui/base/buttons 的 Button，不要再引入 antd Button。";
 const inputMessage = "输入框用 @/components/ui/base/input 的 Input / PasswordInput / SearchInput / TextArea，不要再引入 antd Input。";
 const inputNumberMessage = "数字输入框用 @/components/ui/base/input 的 InputNumber，不要再引入 antd InputNumber。";
+const modalMessage = "弹窗用 @/components/ui/product/app-modal 的 AppModal / AppNameModal，不要再引入 antd Modal。";
+const drawerMessage = "抽屉用 @/components/ui/product/app-drawer 的 AppDrawer / DetailDrawer，不要再引入 antd Drawer。";
 const confirmMessage = "命令式确认必须走 @/components/ui/product/feedback 的 useFeedback().modal.confirm，静态 Modal.confirm 拿不到主题与反馈上下文。";
 
 const lookbehindMessage = "Safari 15.4–16.3（macOS 12.3–13.2 系统 WKWebView）解析正则后行断言（(?<= / (?<!）会直接报 SyntaxError；请改用捕获前缀或显式边界判断。";
@@ -149,6 +151,12 @@ export default [
                         { name: "antd", importNames: ["InputNumber"], message: inputNumberMessage },
                         { name: "antd/es/input-number", message: inputNumberMessage },
                         { name: "antd/lib/input-number", message: inputNumberMessage },
+                        { name: "antd", importNames: ["Modal"], message: modalMessage },
+                        { name: "antd/es/modal", message: modalMessage },
+                        { name: "antd/lib/modal", message: modalMessage },
+                        { name: "antd", importNames: ["Drawer"], message: drawerMessage },
+                        { name: "antd/es/drawer", message: drawerMessage },
+                        { name: "antd/lib/drawer", message: drawerMessage },
                     ],
                 },
             ],

@@ -195,19 +195,19 @@ test("AppModal uses Chinese close label, spring fade without mask blur, nested S
 
         const primaryDialog = page.getByRole("dialog", { name: "主弹窗" });
         await primaryDialog.waitFor({ state: "visible" });
-        expect(await primaryDialog.locator(".ant-modal-close").getAttribute("aria-label")).toBe("关闭");
+        expect(await primaryDialog.locator("[data-slot='modal-close']").getAttribute("aria-label")).toBe("关闭");
 
-        expect(await noBackdropBlur(page, ".ant-modal-mask")).toEqual({
+        expect(await noBackdropBlur(page, "[data-slot='modal-mask']")).toEqual({
             backdropFilter: "none",
             webkitBackdropFilter: "none",
         });
-        expect(await noBackdropBlur(page, ".ant-modal-container, .ant-modal-content")).toEqual({
+        expect(await noBackdropBlur(page, "[data-slot='modal-container']")).toEqual({
             backdropFilter: "none",
             webkitBackdropFilter: "none",
         });
 
         await page.evaluate(() => document.body.classList.add("app-spatial-overlays"));
-        expect(await noBackdropBlur(page, ".ant-modal-mask")).toEqual({
+        expect(await noBackdropBlur(page, "[data-slot='modal-mask']")).toEqual({
             backdropFilter: "none",
             webkitBackdropFilter: "none",
         });
@@ -253,7 +253,7 @@ test("AppModal uses Chinese close label, spring fade without mask blur, nested S
 
         // Opening Drawer over an AppModal and pressing Escape must close ONLY the drawer.
         await page.getByRole("button", { name: "打开抽屉" }).evaluate((el) => (el as HTMLElement).click());
-        const drawer = page.locator(".ant-drawer-content-wrapper").first();
+        const drawer = page.locator("[data-slot='drawer-panel']").first();
         await drawer.waitFor({ state: "visible" });
         await page.keyboard.press("Escape");
         await drawer.waitFor({ state: "hidden" });
@@ -291,7 +291,7 @@ test("Drawer glides with 260ms spring without blur, workspace content fade avoid
         expect(String(fadeSpec!.transform)).toMatch(/translate3d|matrix/);
 
         await page.getByRole("button", { name: "打开抽屉" }).click();
-        const drawer = page.locator(".ant-drawer-content-wrapper").first();
+        const drawer = page.locator("[data-slot='drawer-panel']").first();
         await drawer.waitFor({ state: "visible" });
         const drawerStyle = await drawer.evaluate((el) => {
             const s = getComputedStyle(el);
@@ -299,11 +299,11 @@ test("Drawer glides with 260ms spring without blur, workspace content fade avoid
         });
         expect(drawerStyle.duration.split(",")[0].trim()).toBe("0.26s");
         expect(drawerStyle.timing).toContain("cubic-bezier(0.22, 1, 0.36, 1)");
-        expect(await noBackdropBlur(page, ".ant-drawer-mask")).toEqual({
+        expect(await noBackdropBlur(page, "[data-slot='drawer-mask']")).toEqual({
             backdropFilter: "none",
             webkitBackdropFilter: "none",
         });
-        expect(await noBackdropBlur(page, ".ant-drawer-section, .ant-drawer-content")).toEqual({
+        expect(await noBackdropBlur(page, "[data-slot='drawer-section']")).toEqual({
             backdropFilter: "none",
             webkitBackdropFilter: "none",
         });

@@ -103,12 +103,12 @@ test("skill guide modal header aligns with body padding and never clips against 
         await page.goto(server.url.toString());
         await page.waitForTimeout(500);
         if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
-        const title = page.locator(".skill-release-dialog .ant-modal-title");
+        const title = page.locator(".skill-release-dialog [data-slot='modal-title']");
         await title.waitFor({ timeout: 5_000 });
         await page.waitForFunction(() => {
             const dialog = document.querySelector(".skill-release-dialog");
             if (!dialog) return false;
-            const modal = dialog.closest(".ant-modal") ?? dialog;
+            const modal = dialog.closest("[data-slot='modal']") ?? dialog;
             const running = modal.getAnimations({ subtree: true }).some((animation) => animation.playState === "running");
             return !running && getComputedStyle(modal).transform === "none";
         }, undefined, { timeout: 5_000 });
@@ -121,9 +121,9 @@ test("skill guide modal header aligns with body padding and never clips against 
                 return { x: r.x, y: r.y, width: r.width, height: r.height };
             };
             return {
-                containerBox: rect(".skill-release-dialog .ant-modal-container"),
-                titleBox: rect(".skill-release-dialog .ant-modal-title"),
-                closeBox: rect(".skill-release-dialog .ant-modal-close"),
+                containerBox: rect(".skill-release-dialog [data-slot='modal-container']"),
+                titleBox: rect(".skill-release-dialog [data-slot='modal-title']"),
+                closeBox: rect(".skill-release-dialog [data-slot='modal-close']"),
                 markdownBox: rect(".skill-release-dialog .skill-release-markdown"),
             };
         });

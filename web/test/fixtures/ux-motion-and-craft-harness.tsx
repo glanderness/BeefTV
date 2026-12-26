@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, Drawer, Select, theme } from "antd";
+import { ConfigProvider, Select, theme } from "antd";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { MemoryRouter } from "react-router";
 
 import { WorkspaceCommandPalette } from "@/components/layout/workspace-command-palette";
@@ -171,9 +172,9 @@ function MotionSection() {
                 <p>确认只关闭最上层弹窗</p>
             </AppModal>
 
-            <Drawer title="云端素材库" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+            <AppDrawer title="云端素材库" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
                 <p>素材库配置抽屉内容</p>
-            </Drawer>
+            </AppDrawer>
         </div>
     );
 }

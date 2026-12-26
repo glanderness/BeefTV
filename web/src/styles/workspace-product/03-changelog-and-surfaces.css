@@ -261,12 +261,12 @@
 }
 
 /* The portal can sit outside the workspace token scope. */
-.workspace-detail-drawer .ant-drawer-section { background: var(--user-page-bg, var(--background)); }
-.workspace-detail-drawer .ant-drawer-header {
+.workspace-detail-drawer [data-slot="drawer-section"] { background: var(--user-page-bg, var(--background)); }
+.workspace-detail-drawer [data-slot="drawer-header"] {
     padding: 16px 20px;
     border-bottom: 0;
 }
-.workspace-detail-drawer .ant-drawer-body { padding: 20px; }
+.workspace-detail-drawer [data-slot="drawer-body"] { padding: 20px; }
 .workspace-detail-drawer .detail-drawer-title,
 .agent-client-drawer .agent-registration-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .workspace-detail-drawer .detail-drawer-title { color: var(--user-ink); font-size: 16px; font-weight: 500; }
@@ -331,7 +331,7 @@
 .storage-limit small, .storage-limit p { flex-basis: 100%; }
 .storage-error { color: var(--destructive); overflow-wrap: anywhere; white-space: pre-line; }
 .storage-list > .storage-error { padding: 8px 20px 12px; }
-.storage-drawer .ant-drawer-footer { padding: 12px 20px; border-top: 0; }
+.storage-drawer [data-slot="drawer-footer"] { padding: 12px 20px; border-top: 0; }
 .storage-buttons { flex-wrap: wrap; }
 .storage-detail-sections { display: grid; gap: 24px; font-size: 14px; min-width: 0; }
 .storage-detail-card {

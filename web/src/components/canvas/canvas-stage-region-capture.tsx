@@ -67,7 +67,7 @@ function isElementVisible(el: Element): boolean {
 function resolveTopSurfaceRoot(stageRoot: HTMLElement, cx: number, cy: number): HTMLElement {
     const candidates = Array.from(
         stageRoot.querySelectorAll<HTMLElement>(
-            "[data-canvas-media-viewer], [data-director-workbench='true'], .app-modal-stage-docked .ant-modal-container, .app-modal-stage-docked .ant-modal-content",
+            "[data-canvas-media-viewer], [data-director-workbench='true'], .app-modal-stage-docked [data-slot='modal-container']",
         ),
     ).filter(isElementVisible);
     for (let i = candidates.length - 1; i >= 0; i -= 1) {
@@ -108,8 +108,8 @@ function resolveSemanticAnchor(
         };
     }
     const dialogTitle = el
-        .closest<HTMLElement>(".ant-modal-container, .ant-modal-content, [role='dialog']")
-        ?.querySelector<HTMLElement>(".ant-modal-title, .viewer-heading")
+        .closest<HTMLElement>("[data-slot='modal-container'], [role='dialog']")
+        ?.querySelector<HTMLElement>("[data-slot='modal-title'], .viewer-heading")
         ?.textContent?.trim();
     if (dialogTitle) return { sourceLabel: dialogTitle };
     return {};
@@ -156,7 +156,7 @@ function inspectStageSelection(
         if (el.closest("[data-stage-region-capture='true']") || !isElementVisible(el)) continue;
         const tag = el.tagName.toUpperCase();
         const nodeId = el.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId;
-        if (tag === "CANVAS" && !nodeId && !el.closest("[data-director-workbench='true'], [data-canvas-media-viewer], [data-agent-quote-source], .ant-modal-container, .ant-modal-content")) {
+        if (tag === "CANVAS" && !nodeId && !el.closest("[data-director-workbench='true'], [data-canvas-media-viewer], [data-agent-quote-source], [data-slot='modal-container']")) {
             continue;
         }
         const elemRect = el.getBoundingClientRect();
@@ -358,13 +358,13 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
         if (!active) return;
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing) return;
-            const blockingSelector = ".canvas-assistant-sidebar, .account-settings-modal, .ant-modal-confirm, [role='alertdialog']";
+            const blockingSelector = ".canvas-assistant-sidebar, .account-settings-modal, [data-slot='confirm-dialog'], [role='alertdialog']";
             const target = event.target instanceof Element ? event.target : null;
             const activeEl = typeof document !== "undefined" && document.activeElement instanceof Element ? document.activeElement : null;
             if (
                 target?.closest(blockingSelector) ||
                 activeEl?.closest(blockingSelector) ||
-                document.querySelector(".account-settings-modal, .ant-modal-confirm, [role='alertdialog']")
+                document.querySelector(".account-settings-modal, [data-slot='confirm-dialog'], [role='alertdialog']")
             ) {
                 return;
             }

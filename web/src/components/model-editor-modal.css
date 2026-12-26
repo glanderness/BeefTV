@@ -1,22 +1,22 @@
-.model-editor-modal .ant-modal-container {
+.model-editor-modal [data-slot="modal-container"] {
     display: flex;
     flex-direction: column;
     height: min(880px, calc(100dvh - 48px));
 }
-.model-editor-modal .ant-modal-header,
-.model-editor-modal .ant-modal-footer {
+.model-editor-modal [data-slot="modal-header"],
+.model-editor-modal [data-slot="modal-footer"] {
     padding: 18px 24px;
     flex-shrink: 0;
 }
-.model-editor-modal .ant-modal-footer {
+.model-editor-modal [data-slot="modal-footer"] {
     border-top: 1px solid var(--workspace-border);
 }
-.model-editor-modal .ant-modal-body {
+.model-editor-modal [data-slot="modal-body"] {
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
-.model-editor-modal .ant-modal-body > .ant-form {
+.model-editor-modal [data-slot="modal-body"] > .ant-form {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -38,7 +38,7 @@
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
 }
-.model-editor-modal .ant-modal-body > .model-editor-panel {
+.model-editor-modal [data-slot="modal-body"] > .model-editor-panel {
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -90,14 +90,14 @@
     margin-left: auto;
 }
 @media (max-width: 600px) {
-    .model-editor-modal .ant-modal-container {
+    .model-editor-modal [data-slot="modal-container"] {
         height: calc(100dvh - 24px);
     }
     .model-editor-panel {
         padding: 16px;
     }
-    .model-editor-modal .ant-modal-header,
-    .model-editor-modal .ant-modal-footer {
+    .model-editor-modal [data-slot="modal-header"],
+    .model-editor-modal [data-slot="modal-footer"] {
         padding: 16px;
     }
 }

@@ -185,7 +185,7 @@ describe("canvas clipboard keeps paste while focus sits on canvas controls", () 
     });
 
     test("real overlays still keep their own paste", async () => {
-        const modalButton = new FakeElement("BUTTON", [".ant-modal-wrap"]);
+        const modalButton = new FakeElement("BUTTON", ["[data-slot='modal-wrap']"]);
         activeElement = modalButton;
         const result = paste(modalButton, "操作说明");
         await flush();

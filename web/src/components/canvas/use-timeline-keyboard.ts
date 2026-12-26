@@ -37,10 +37,10 @@ export function isNestedOverlayBlocking(target: EventTarget | null): boolean {
     // 素材库/项目资产等上层抽屉或弹窗打开时，不得把按键抢给底层时间线。
     // 弹层打开后焦点可能仍在触发按钮或 body，不能只依赖事件目标。
     const overlays = document.querySelectorAll<HTMLElement>(
-        ".ant-drawer-open, [data-slot='confirm-backdrop'], .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog .ant-popover-open",
+        "[data-slot='drawer-root'][data-open='true'], [data-slot='confirm-backdrop'], .canvas-timeline-dialog .ant-select-open, .canvas-timeline-dialog .ant-popover-open",
     );
     if (Array.from(overlays).some(isElementVisible)) return true;
-    const modalWraps = document.querySelectorAll<HTMLElement>(".ant-modal-wrap");
+    const modalWraps = document.querySelectorAll<HTMLElement>("[data-slot='modal-wrap']");
     return Array.from(modalWraps).some(
         (wrap) => !wrap.querySelector(".canvas-timeline-dialog") && isElementVisible(wrap),
     );

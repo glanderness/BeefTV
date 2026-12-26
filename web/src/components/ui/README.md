@@ -51,9 +51,9 @@
 - `base/tooltip/` — Tooltip（零依赖 fixed portal 浮层，AntD 8 向 placement 映射，title 空不渲染）
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
 - `product/feedback/` — FeedbackProvider / useFeedback / feedback / ToastViewport / ConfirmHost（样式在 `feedback.css` `@layer components`；已替代 `antd` `App.useApp()` 轻提示/确认框与静态 `message.*` 并锁定 ESLint）
-- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 + Wave 2A 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
+- 开发预览：仅 `import.meta.env.DEV` 可达的 `/dev/celadon-ui-showcase` 集中展示 Wave 1 / 2A / 2B 原语明暗主题、禁用态与动效，生产构建完全摇树移除。
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
-- `product/app-modal/` — 命名和重命名用 `AppNameModal`，附加字段放在 children。简短确认用 `AppModal variant="confirm"`，多字段用 `variant="form"`。通过 `App.useApp().modal` 打开的确认框复用相同样式。复杂编辑器保留 `AppModal flush`。
-- `product/app-drawer/` — AppDrawer（产品侧栏壳）
+- `product/app-modal/` — 弹窗壳 `AppModal` / `AppNameModal`（样式在 `app-modal.css` `@layer components`，`overlay-scroll-lock.ts` 共享滚动锁 / `OverlayClassContext` / `isTopmostModalWrap`；已完全替代并锁定 ESLint 禁引 `antd` `Modal`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接以同步 AntD 弹层层级，Wave 5 随卸载移除）。简短确认用 `variant="confirm"`，多字段用 `variant="form"`，复杂编辑器保留 `flush`。
+- `product/app-drawer/` — 侧栏壳 `AppDrawer` / `DetailDrawer`（样式在 `app-drawer.css` `@layer components`，260ms 弹簧滑入滑出、Escape 优先于底层弹窗；已完全替代并锁定 ESLint 禁引 `antd` `Drawer`，Wave 2B–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，Wave 5 移除）。
 - `product/media-placeholder.tsx`、`product/workspace-form.tsx` — 媒体占位与工作区表单辅助单文件组件

@@ -408,7 +408,7 @@ test("expanded modal allows pointer selection of references and image/video para
         const seconds = layer === 1200 ? 8 : 9;
         await settings.getByRole("slider", { name: "视频时长（秒）" }).fill(String(seconds));
         expect(await page.locator("#parameter-update").textContent()).toBe(`video:videoSeconds:${seconds}`);
-        await dialog.getByRole("button", { name: "Close", exact: true }).click();
+        await dialog.getByRole("button", { name: "关闭", exact: true }).click();
         await dialog.waitFor({ state: "hidden" });
     }
 }, 30000);

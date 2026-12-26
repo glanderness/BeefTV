@@ -1,4 +1,4 @@
-.app-changelog-modal .ant-modal-container {
+.app-changelog-modal [data-slot="modal-container"] {
     --log-inset: 24px;
     --log-line: color-mix(in srgb, var(--foreground) 8%, transparent);
     --log-fill: color-mix(in srgb, var(--foreground) 3.5%, transparent);
@@ -12,7 +12,7 @@
     overflow-wrap: anywhere;
 }
 
-.app-changelog-modal .ant-modal-header {
+.app-changelog-modal [data-slot="modal-header"] {
     flex: none;
     margin: 0;
     padding: 18px 54px 16px var(--log-inset);
@@ -34,7 +34,7 @@
     color: var(--user-ink-muted);
     font-variant-numeric: tabular-nums;
 }
-.app-changelog-modal .ant-modal-body {
+.app-changelog-modal [data-slot="modal-body"] {
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -142,7 +142,7 @@ button.app-changelog-highlight-row:is(:hover, :focus-visible) :is(.app-changelog
 .app-changelog-list li + li { margin-top: 10px; }
 .app-changelog-pending-note { margin: 0 0 14px; }
 
-.app-changelog-modal .ant-modal-footer {
+.app-changelog-modal [data-slot="modal-footer"] {
     flex: none;
     margin: 0;
     padding: 14px var(--log-inset) 20px;
@@ -169,7 +169,7 @@ button.app-changelog-highlight-row:is(:hover, :focus-visible) :is(.app-changelog
     .app-changelog-highlight-row:hover .app-changelog-highlight-action svg { transform: translateX(2px); }
 }
 @media (max-width: 540px) {
-    .app-changelog-modal .ant-modal-container { --log-inset: 16px; }
+    .app-changelog-modal [data-slot="modal-container"] { --log-inset: 16px; }
     .app-changelog-highlight-row { gap: 10px; padding: 14px 12px; }
     .app-changelog-highlight-action span { display: none; }
     .app-changelog-highlight-summary { text-wrap: balance; }
