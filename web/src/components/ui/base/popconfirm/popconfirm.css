@@ -20,7 +20,7 @@
         display: inline-flex;
         flex-shrink: 0;
         margin-top: 2px;
-        color: var(--status-warning, #d97706);
+        color: var(--status-warning);
     }
 
     [data-slot="popconfirm-text"] {

@@ -333,7 +333,7 @@ export function Popover(props: PopoverProps) {
         typeof document !== "undefined" ? resolvePopupContainer(getPopupContainer, triggerRef.current) : null;
 
     const rootStyle: CSSProperties = {
-        position: containerEl && containerEl !== document.body && getComputedStyle(containerEl).position !== "static" ? "absolute" : "fixed",
+        position: showPopup && containerEl && containerEl !== document.body && getComputedStyle(containerEl).position !== "static" ? "absolute" : "fixed",
         zIndex,
         visibility: isOpen ? undefined : "hidden",
         ...styles?.root,

@@ -405,7 +405,7 @@ export function Dropdown(props: DropdownProps) {
                 <li key={raw.key} role="none">
                     <div
                         role={raw.role ?? "menuitem"}
-                        tabIndex={raw.disabled ? -1 : -1}
+                        tabIndex={-1}
                         aria-disabled={raw.disabled || undefined}
                         aria-checked={raw["aria-checked"]}
                         aria-label={raw["aria-label"]}
@@ -546,7 +546,7 @@ export function Dropdown(props: DropdownProps) {
         typeof document !== "undefined" ? resolvePopupContainer(getPopupContainer, triggerRef.current) : null;
 
     const rootStyle: CSSProperties = {
-        position: containerEl && containerEl !== document.body && getComputedStyle(containerEl).position !== "static" ? "absolute" : "fixed",
+        position: showPopup && containerEl && containerEl !== document.body && getComputedStyle(containerEl).position !== "static" ? "absolute" : "fixed",
         zIndex,
         visibility: isOpen ? undefined : "hidden",
         ...styles?.root,

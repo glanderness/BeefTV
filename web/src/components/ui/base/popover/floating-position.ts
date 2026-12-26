@@ -62,18 +62,21 @@ export function mergeTriggerProps(
     childProps: Record<string, unknown>,
     parentRef?: Ref<unknown>,
 ): Record<string, unknown> {
-    const merged: Record<string, unknown> = { ...parentProps, ...childProps };
-    for (const [key, parentValue] of Object.entries(parentProps)) {
-        const childValue = childProps[key];
+    const merged: Record<string, unknown> = { ...parentProps };
+    for (const [key, childValue] of Object.entries(childProps)) {
+        if (childValue === undefined) continue;
+        const parentValue = parentProps[key];
         if (key === "className") {
             merged.className = cn(parentValue as string | undefined, childValue as string | undefined) || undefined;
-        } else if (key === "style" && parentValue && childValue && typeof parentValue === "object" && typeof childValue === "object") {
+        } else if (key === "style" && parentValue && typeof parentValue === "object" && typeof childValue === "object") {
             merged.style = { ...(parentValue as Record<string, unknown>), ...(childValue as Record<string, unknown>) };
         } else if (/^on[A-Z]/.test(key) && typeof parentValue === "function" && typeof childValue === "function") {
             merged[key] = (...args: unknown[]) => {
                 (childValue as (...a: unknown[]) => void)(...args);
                 (parentValue as (...a: unknown[]) => void)(...args);
             };
+        } else {
+            merged[key] = childValue;
         }
     }
     const mergedRef = mergeRefs(parentRef, childProps.ref as Ref<unknown> | undefined);
@@ -250,12 +253,15 @@ export function computeFloatingPosition(
     };
 }
 
+const formatInset = (value: string | number | undefined): string =>
+    typeof value === "number" ? (value === 0 ? "0" : `${value}px`) : String(value);
+
 export function applyFloatingCoords(el: HTMLElement, coords: FloatingCoords, callerRootStyle?: CSSProperties) {
     el.style.position = callerRootStyle?.position ?? coords.position;
-    el.style.top = callerRootStyle?.top !== undefined ? String(callerRootStyle.top) : `${coords.top}px`;
-    el.style.left = callerRootStyle?.left !== undefined ? String(callerRootStyle.left) : `${coords.left}px`;
-    if (callerRootStyle?.right !== undefined) el.style.right = String(callerRootStyle.right);
-    if (callerRootStyle?.bottom !== undefined) el.style.bottom = String(callerRootStyle.bottom);
+    el.style.top = callerRootStyle?.top !== undefined ? formatInset(callerRootStyle.top) : `${coords.top}px`;
+    el.style.left = callerRootStyle?.left !== undefined ? formatInset(callerRootStyle.left) : `${coords.left}px`;
+    el.style.right = callerRootStyle?.right !== undefined ? formatInset(callerRootStyle.right) : "";
+    el.style.bottom = callerRootStyle?.bottom !== undefined ? formatInset(callerRootStyle.bottom) : "";
     el.style.visibility = "visible";
     el.dataset.placement = coords.resolvedPlacement;
 }
@@ -285,6 +291,7 @@ export function hasHigherOverlayThan(ownZIndex: number): boolean {
     if (typeof document === "undefined") return false;
     const selector = [
         ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+        ".ant-popover.ant-color-picker:not(.ant-popover-hidden)",
         ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
         ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
         '[data-slot="confirm-backdrop"]',

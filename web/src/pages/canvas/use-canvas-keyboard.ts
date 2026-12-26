@@ -302,7 +302,7 @@ export function useCanvasKeyboard({
             }
             if (event.key === "Escape") {
                 // 沉浸专注：无选中且无弹窗/下拉/右键菜单时，Esc 退出专注；否则保留原有取消选择行为。
-                const hasFocusOverlay = Boolean(document.querySelector("[data-slot='modal-wrap'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-select-dropdown, [data-slot='popover'], [data-slot='popconfirm'], .ant-popover, [data-canvas-context-menu]"));
+                const hasFocusOverlay = Boolean(document.querySelector("[data-slot='modal-wrap'], [data-slot='dropdown'][data-open='true'], [data-slot='dropdown-submenu'], .ant-select-dropdown:not(.ant-select-dropdown-hidden), [data-slot='popover'][data-open='true'], [data-slot='popconfirm'][data-open='true'], .ant-popover:not(.ant-popover-hidden), [data-canvas-context-menu]"));
                 if (focusMode && !selectedNodeIdsRef.current.size && !hasFocusOverlay) {
                     event.stopPropagation();
                     exitFocusMode();
