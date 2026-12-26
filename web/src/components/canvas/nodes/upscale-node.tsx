@@ -24,6 +24,7 @@ import {
 import { useCanvasNodeActions } from "../canvas-node-action-context";
 import { CanvasNodeGraphContext, useUpstreamNodes } from "../canvas-node-graph-context";
 
+const selectStyle = { minHeight: 24 };
 const resolutions = [
     { label: "720P", value: 720 },
     { label: "1080P", value: 1080 },
@@ -284,10 +285,12 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
             ) : null}
         </div>
     );
+    // Scale the controls with the card. Older canvases may have room only for the original 420 × 128 layout.
+    const panelScale = Math.max(1, Math.min(node.width / 420, node.height / 128));
     return (
         <section aria-label="画质提升参数"
             className="canvas-node-composer canvas-node-composer--libtv canvas-node-composer-type flex size-full min-h-0 min-w-0 flex-col gap-2"
-            style={{ background: theme.node.panel, color: theme.node.text,
+            style={{ zoom: panelScale, background: theme.node.panel, color: theme.node.text,
                 "--canvas-composer-surface": theme.node.panel, "--canvas-composer-control-surface": theme.toolbar.itemHover } as CSSProperties}
             onFocusCapture={() => setHasFocus(true)}
             onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false); }}
@@ -312,6 +315,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                         id={imageModelId}
                         aria-label="图片超分模型"
                         size="small"
+                        style={selectStyle}
                         popupMatchSelectWidth={false}
                         disabled={readOnly || busy || resuming || !imageChoices.length}
                         placeholder="正在加载模型…"
@@ -327,6 +331,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                         id={videoModelId}
                         aria-label="视频超分模型"
                         size="small"
+                        style={selectStyle}
                         popupMatchSelectWidth={false}
                         disabled={readOnly || busy || resuming || !videoChoices.length}
                         placeholder="正在加载模型…"
@@ -342,6 +347,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                         id={videoResolutionId}
                         aria-label="输出清晰度"
                         size="small"
+                        style={selectStyle}
                         disabled={readOnly || busy || resuming}
                         options={videoResolutionOptions}
                         value={settings.videoTargetShortEdge}
@@ -354,6 +360,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                         id={videoScaleId}
                         aria-label="视频放大倍率"
                         size="small"
+                        style={selectStyle}
                         disabled={readOnly || busy || resuming}
                         options={videoScales}
                         value={settings.scale}
@@ -362,7 +369,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                 </> : null}
                 {showImage ? <>
                     <label htmlFor={imageSizeId} style={{ color: theme.node.muted }}>{showVideo && !videoSupportsTargetShortEdge ? "输出尺寸/倍率" : "图片尺寸"}</label>
-                    <Select id={imageSizeId} aria-label="图片输出尺寸" size="small" value={settings.scale}
+                    <Select id={imageSizeId} aria-label="图片输出尺寸" size="small" style={selectStyle} value={settings.scale}
                         options={imageScales} disabled={readOnly || busy || resuming} onChange={scale => patch({ scale })} />
                 </> : null}
             </div>

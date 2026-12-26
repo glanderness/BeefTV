@@ -152,7 +152,7 @@ export function useCanvasProjectActions({
         startGenerationRequest,
         cancelCanvasTask,
     } = generation;
-    const { handleProjectChapterInsert, handleUploadRequest, pasteSystemClipboard } = uploads;
+    const { handleProjectChapterInsert, handleUploadRequest, pasteSystemClipboard: pasteExternal } = uploads;
     const {
         linkedProjectQuery,
         timelineAssetInsert,
@@ -181,6 +181,9 @@ export function useCanvasProjectActions({
         shouldPreferCopiedNodes,
         autoArrangeCanvasNodes,
     } = nodeOperations;
+    const pasteSystemClipboard = useCallback((position?: Position, event?: ClipboardEvent | null) =>
+        pasteExternal(position, event, marker => restoreCopiedNodesFromText(marker) && pasteCopiedNodes(position)),
+    [pasteExternal, restoreCopiedNodesFromText, pasteCopiedNodes]);
     const { cancelSelectionBox, deselectCanvas, handleNodeMouseDown, nodeDropTargetId } = selectionController;
     const { recoverAIUpscale, retryDepthCaptureNode, setAnnotationNodeId, setCropNodeId, setMaskEditNodeId } = mediaTools;
     const { handleConfigNodeChange, handleFrameToggle, toggleBatchExpanded } = nodeEditor;

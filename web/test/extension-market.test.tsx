@@ -59,9 +59,9 @@ test("plugin discovery and management follow the same workspace feature gate", (
         <SkillLibraryNav view="mine" change={() => {}} />
     </MemoryRouter>);
     expect(html).toContain("技能市场");
-    expect(html).toContain("我的收藏");
+    expect(html).toContain(">收藏<");
     expect(html.includes("插件市场")).toBe(pluginCenterEnabled);
-    expect(html.includes("我的插件")).toBe(pluginCenterEnabled);
+    expect(html.includes(">插件<")).toBe(pluginCenterEnabled);
 });
 
 test("skill management stays under My Skills and retains the active subview", () => {
@@ -69,14 +69,12 @@ test("skill management stays under My Skills and retains the active subview", ()
         <SkillLibraryNav view="publish" change={() => {}} />
         <SkillViews view="publish" change={() => {}} />
     </>);
-    const skills = html.split("</button>").find(button => button.includes(">我的技能<"));
+    const skills = html.split("</button>").find(button => button.includes(">技能<"));
     expect(skills).toContain('aria-pressed="true"');
-    expect(html).toContain('aria-pressed="true">投稿管理');
-    expect(html).toContain("已安装");
-    expect(html).not.toContain("我的创作");
-    expect(html).not.toContain("草稿");
-    const withDrafts = renderToStaticMarkup(<SkillViews view="mine" hasDrafts change={() => {}} />);
-    expect(withDrafts).toContain("编辑草稿");
+    expect(html).toContain('aria-label="技能管理"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("已安装");
+    expect(html).not.toContain("编辑草稿");
 });
 
 test("library views reuse compact market tiles without dropping management or favorites", () => {
@@ -154,4 +152,17 @@ test("builtin skill tiles render creator-facing summaries instead of agent routi
         query="" search={() => {}} busy={false} status={null} pagination={null} create={() => {}} />);
     expect(html).toContain("从创意或剧本出发，完成分镜、角色定妆、音视频生成和剪辑交付。");
     expect(html).not.toContain("当用户希望");
+});
+
+test("search and category filters focus on results without hiding the skill shortcut", () => {
+    const entry = { ...item, kind: "技能", scene: item.category, open() {}, quick: { label: "使用", run() {} } };
+    const grid = (query: string, category: string) => renderToStaticMarkup(
+        <MarketCatalog noun="技能" hot={[entry]} cards={[entry]} busy={false} status={null}
+            categories={["全部", item.category]} category={category} onCategory={() => {}} query={query} search={() => {}} />
+    );
+    expect(grid("", "全部")).toContain("热门推荐");
+    for (const html of [grid("Comfy", "全部"), grid("", item.category)]) {
+        expect(html).not.toContain("热门推荐");
+        expect(html).toContain('aria-label="使用ComfyUI"');
+    }
 });

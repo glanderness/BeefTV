@@ -1,3 +1,4 @@
+import type { SoundMode } from "@/components/canvas/canvas-sound-dialog";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { nanoid } from "nanoid";
 
@@ -61,23 +62,16 @@ export function useCanvasSeedAudioTools({
     persistMediaNodes,
     message,
 }: UseCanvasSeedAudioToolsOptions) {
-    const [stemSeparationNodeId, setStemSeparationNodeId] = useState<string | null>(null);
-    const [videoDubbingNodeId, setVideoDubbingNodeId] = useState<string | null>(null);
-    const [videoTranslationNodeId, setVideoTranslationNodeId] = useState<string | null>(null);
+    const [soundDialog, setSoundDialog] = useState<{ nodeId: string; mode: SoundMode } | null>(null);
     const inFlightOriginIdsRef = useRef<Set<string>>(new Set());
 
     useEffect(() => {
-        setStemSeparationNodeId(null);
-        setVideoDubbingNodeId(null);
-        setVideoTranslationNodeId(null);
+        setSoundDialog(null);
         inFlightOriginIdsRef.current.clear();
     }, [projectId]);
 
     const clearDeletedSeedAudioNodes = useCallback((removedIds: Set<string>) => {
-        const clear = (current: string | null) => (current && removedIds.has(current) ? null : current);
-        setStemSeparationNodeId(clear);
-        setVideoDubbingNodeId(clear);
-        setVideoTranslationNodeId(clear);
+        setSoundDialog((current) => current && removedIds.has(current.nodeId) ? null : current);
     }, []);
 
     const persistCanvasSnapshot = useCallback(async () => {
@@ -785,17 +779,13 @@ export function useCanvasSeedAudioTools({
     }, [appendPendingTarget, bindGenerationTask, connectionsRef, finishGenerationRequest, markTargetFailure, message, nodesRef, persistCanvasSnapshot, persistMediaNodes, projectId, projectIdRef, setConnections, setNodes, startGenerationRequest]);
 
     return {
-        stemSeparationNodeId,
-        setStemSeparationNodeId,
-        openAudioStemSeparation: useCallback((node: CanvasNodeData) => setStemSeparationNodeId(node.id), []),
+        soundDialog,
+        closeSoundDialog: useCallback(() => setSoundDialog(null), []),
+        openAudioStemSeparation: useCallback((node: CanvasNodeData) => setSoundDialog({ nodeId: node.id, mode: "separation" }), []),
+        openVideoDubbing: useCallback((node: CanvasNodeData) => setSoundDialog({ nodeId: node.id, mode: "dubbing" }), []),
+        openVideoTranslation: useCallback((node: CanvasNodeData) => setSoundDialog({ nodeId: node.id, mode: "translation" }), []),
         submitAudioStemSeparation,
-        videoDubbingNodeId,
-        setVideoDubbingNodeId,
-        openVideoDubbing: useCallback((node: CanvasNodeData) => setVideoDubbingNodeId(node.id), []),
         submitVideoDubbing,
-        videoTranslationNodeId,
-        setVideoTranslationNodeId,
-        openVideoTranslation: useCallback((node: CanvasNodeData) => setVideoTranslationNodeId(node.id), []),
         submitVideoTranslation,
         clearDeletedSeedAudioNodes,
     };

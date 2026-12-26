@@ -125,7 +125,10 @@ export function applyAppearanceMetadata(appearance: PublicAppearance, targetDocu
         favicon.rel = "icon";
         targetDocument.head.appendChild(favicon);
     }
-    favicon.href = appearanceLogoURL(appearance, "dark");
+    const customIcon = appearance.logoConfigured || appearance.darkLogoConfigured;
+    if (customIcon) favicon.removeAttribute("type");
+    else favicon.type = "image/svg+xml";
+    favicon.href = customIcon ? appearanceLogoURL(appearance, "dark") : resolveEmbeddedAssetUrl("/favicon.svg");
 
     const location = targetDocument.defaultView?.location;
     if (location && (location.protocol === "http:" || location.protocol === "https:")) {

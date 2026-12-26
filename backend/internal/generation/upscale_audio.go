@@ -14,8 +14,11 @@ import (
 )
 
 func validateUpscaleVideoFacts(facts mediatools.MediaMetadata) error {
-	if !facts.HasVideo || facts.DurationMs <= 0 || facts.DurationMs > 300_000 || !strings.Contains(","+facts.FormatName+",", ",mov,") && !strings.Contains(","+facts.FormatName+",", ",mp4,") {
-		return PreparationUserError{Category: CategoryInvalidParams, Reason: "超分视频须为不超过 5 分钟的 MP4 或 MOV", Action: "请裁剪时长或转码为 MP4/MOV 后重试"}
+	if !facts.HasVideo || facts.DurationMs <= 0 {
+		return PreparationUserError{Category: CategoryInvalidParams, Reason: "无法读取超分视频的画面或时长", Action: "请确认视频完整后重新导入重试"}
+	}
+	if !strings.Contains(","+facts.FormatName+",", ",mov,") && !strings.Contains(","+facts.FormatName+",", ",mp4,") {
+		return PreparationUserError{Category: CategoryInvalidParams, Reason: "超分视频仅支持 MP4 或 MOV", Action: "请转码为 MP4 或 MOV 后重试"}
 	}
 	if facts.HasAudio {
 		if _, err := mediatools.ResolveFFmpeg(); err != nil {

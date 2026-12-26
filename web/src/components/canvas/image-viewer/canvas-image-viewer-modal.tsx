@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { App } from "antd";
-import { Columns2, Eye, RotateCcw, SplitSquareHorizontal, Star, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { Columns2, Eye, Image as ImageIcon, RotateCcw, SplitSquareHorizontal, Star, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -14,7 +14,6 @@ import { imageHistoryItemSupportsTransparency } from "@/lib/media-transparency";
 import { getResource, isProtectedResourceFileUrl, ownedResourceStorageKey } from "@/services/api/resources";
 import { listGenerationTasks } from "@/services/api/task-center";
 import { downloadOwnedOrBrowserMedia, isWailsNativeShell, saveOwnedOrBrowserBlob } from "@/services/desktop-media-save";
-import { writeImageToClipboard } from "@/services/image-clipboard";
 import { resolveImageUrl } from "@/services/image-storage";
 import { canUseSameOriginResourceAsset, resourcePreviewAssetUrl } from "@/services/media-asset-url";
 import { cacheResourceObjectUrl, peekCachedResourceObjectUrl } from "@/services/resource-blob-cache";
@@ -26,7 +25,7 @@ import { CanvasImageCompareStage, type CanvasImageBackdropMode, type CanvasImage
 import { CanvasImageInfoSidebar, type SupplementedMediaMetrics } from "./canvas-image-info-sidebar";
 
 import { MediaRegionToggleButton, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
-import { MediaExportMenu } from "./media-export-menu";
+import { MediaDownloadButton } from "./media-download-button";
 import { CanvasMediaViewer } from "./canvas-media-viewer";
 
 export type CanvasImageViewerModalProps = {
@@ -562,7 +561,6 @@ export function CanvasImageViewerModal({
               : "设为主图";
 
     const headerBg = theme.node.panel;
-    const stageBg = theme.canvas.background;
     const controlBg = theme.toolbar.itemHover;
     const itemSupportsTransparency = (entry: CanvasImageHistoryItem | null | undefined) => {
         if (!entry) return false;
@@ -584,7 +582,7 @@ export function CanvasImageViewerModal({
         const session = viewerSessionRef.current;
         const target = sidebarItem;
         const targetOwnedId = extractOwnedResourceId(target.storageKey, target.content);
-        // Desktop stage renders disk-cached 2048px previews; download/copy must always fetch the lossless original.
+        // Desktop stage renders disk-cached 2048px previews; downloads must always fetch the lossless original.
         const preferOriginalBlob = Boolean(targetOwnedId && target.storageKey && canUseSameOriginResourceAsset());
         let href = preferOriginalBlob ? "" : fullUrlFor(target);
         if (!href && target.storageKey) {
@@ -624,11 +622,7 @@ export function CanvasImageViewerModal({
         });
         const status = blob ? await saveOwnedOrBrowserBlob(fileName, blob) : await downloadOwnedOrBrowserMedia({ fileName, resourceId });
         if (status === "saved") {
-            if (isWailsNativeShell()) {
-                message.success("已保存原图");
-                return "已保存原图";
-            }
-            return "已开始下载";
+            return isWailsNativeShell() ? "已保存原图" : "已开始下载";
         }
     };
 
@@ -644,12 +638,12 @@ export function CanvasImageViewerModal({
             titleDetails={
                 <>
                     {items.length > 1 ? (
-                        <span className="shrink-0 rounded-[var(--r-sm)] px-2 py-0.5" style={{ background: controlBg }}>
+                        <span className="viewer-image-index">
                             第 {selectedIndex + 1} / {items.length} {itemUnit}
                         </span>
                     ) : null}
                     {!inCompareMode && isViewingPrimary && items.length > 1 ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-sm)] px-2 py-0.5" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
+                        <span className="viewer-primary-status">
                             <Star className="size-3 fill-current" />
                             当前主图
                         </span>
@@ -657,13 +651,12 @@ export function CanvasImageViewerModal({
                 </>
             }
             controls={
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="viewer-image-tools">
                     {items.length > 1 ? (
                         <div
                             role="group"
                             aria-label="对比视图切换"
-                            className="inline-flex h-8 shrink-0 items-center rounded-[var(--r-md)] p-0.5"
-                            style={{ background: controlBg }}
+                            className="viewer-segments"
                         >
                             {([
                                 { id: "single", label: "单图", icon: Eye },
@@ -678,13 +671,8 @@ export function CanvasImageViewerModal({
                                         type="button"
                                         data-testid={`canvas-image-mode-${entry.id}`}
                                         aria-pressed={active}
-                                        aria-label={entry.label}
-                                        className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] px-2.5 transition-colors"
-                                        style={{
-                                            background: active ? headerBg : "transparent",
-                                            color: active ? theme.node.text : theme.node.muted,
-                                            boxShadow: active ? "0 1px 2px rgba(0,0,0,0.12)" : undefined,
-                                        }}
+                                        aria-label={entry.label} title={entry.label}
+
                                         onClick={() => {
                                             setMode(entry.id);
                                             if (entry.id !== "single" && activeItem.id !== anchorItem.id) {
@@ -696,7 +684,7 @@ export function CanvasImageViewerModal({
                                         }}
                                     >
                                         <Icon className="size-3.5" />
-                                        <span className="hidden sm:inline">{entry.label}</span>
+                                        <span className="viewer-mode-label">{entry.label}</span>
                                     </button>
                                 );
                             })}
@@ -705,16 +693,15 @@ export function CanvasImageViewerModal({
 
                     <div
                         role="group"
-                        aria-label="图片背景衬底"
-                        className="inline-flex h-8 shrink-0 items-center rounded-[var(--r-md)] p-0.5"
-                        style={{ background: controlBg }}
+                        aria-label="预览背景"
+                        className="viewer-segments"
                     >
                         {([
-                            { id: "checkerboard", label: "棋盘格", title: "透明棋盘格衬底", swatchClass: "media-alpha-checker media-alpha-checker-sm" },
-                            { id: "dark", label: "深底", title: "深色纯色衬底", swatchClass: "media-alpha-stage-dark" },
-                            { id: "light", label: "浅底", title: "浅色纯色衬底", swatchClass: "media-alpha-stage-light" },
+                            { id: "checkerboard", title: "棋盘格背景", swatchClass: "media-alpha-checker media-alpha-checker-sm" },
+                            { id: "dark", title: "深色背景", swatchClass: "media-alpha-stage-dark" },
+                            { id: "light", title: "浅色背景", swatchClass: "media-alpha-stage-light" },
                         ] as const).map((entry) => {
-                            const active = effectiveBackdrop === entry.id;
+                            const active = (backdropOverride ?? themeName) === entry.id;
                             return (
                                 <button
                                     key={entry.id}
@@ -723,31 +710,23 @@ export function CanvasImageViewerModal({
                                     aria-pressed={active}
                                     aria-label={entry.title}
                                     title={entry.title}
-                                    className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] px-2 transition-colors"
-                                    style={{
-                                        background: active ? headerBg : "transparent",
-                                        color: active ? theme.node.text : theme.node.muted,
-                                        boxShadow: active ? "0 1px 2px rgba(0,0,0,0.12)" : undefined,
-                                    }}
                                     onClick={() => setBackdropOverride(entry.id)}
                                 >
                                     <span
                                         aria-hidden="true"
                                         className={`size-3 shrink-0 rounded-[var(--r-xs)] border border-black/15 dark:border-white/20 ${entry.swatchClass}`}
                                     />
-                                    <span className="hidden 2xl:inline">{entry.label}</span>
                                 </button>
                             );
                         })}
                     </div>
 
                     <div
-                        className="hidden h-8 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-[var(--r-md)] px-1 md:inline-flex"
-                        style={{ background: controlBg, fontVariantNumeric: "tabular-nums" }}
+                        className="viewer-zoom"
                     >
                         <button
                             type="button"
-                            className="grid size-7 place-items-center rounded-[var(--r-sm)] hover:bg-black/6 dark:hover:bg-white/8"
+                            className="viewer-tool"
                             aria-label="缩小画面"
                             onClick={() => setZoom((z) => Math.max(0.25, Number((z / 1.25).toFixed(2))))}
                         >
@@ -756,7 +735,7 @@ export function CanvasImageViewerModal({
                         <span className="min-w-12 text-center">{Math.round(zoom * 100)}%</span>
                         <button
                             type="button"
-                            className="grid size-7 place-items-center rounded-[var(--r-sm)] hover:bg-black/6 dark:hover:bg-white/8"
+                            className="viewer-tool"
                             aria-label="放大画面"
                             onClick={() => setZoom((z) => Math.min(12, Number((z * 1.25).toFixed(2))))}
                         >
@@ -764,7 +743,7 @@ export function CanvasImageViewerModal({
                         </button>
                         <button
                             type="button"
-                            className="grid size-7 place-items-center rounded-[var(--r-sm)] hover:bg-black/6 dark:hover:bg-white/8"
+                            className="viewer-tool"
                             aria-label="复位缩放"
                             title="适应窗口"
                             onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}
@@ -782,8 +761,7 @@ export function CanvasImageViewerModal({
                             data-testid="canvas-image-set-primary"
                             disabled={primarySwitchDisabled}
                             title={primarySwitchTitle}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-[var(--r-md)] px-3 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-                            style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
+                            className="viewer-tool" aria-label="设为主图"
                             onClick={() => {
                                 if (primarySwitchDisabled) return;
                                 if (isBatchMode && activeBatchNode && activeBatchSwitchable && onSetBatchPrimary) {
@@ -805,15 +783,14 @@ export function CanvasImageViewerModal({
                             }}
                         >
                             <Star className="size-3.5" />
-                            设为主图
+                            <span className="viewer-action-label">设为主图</span>
                         </button>
                     ) : null}
                     {!inCompareMode && canPeekPrimary ? (
                         <button
                             type="button"
                             data-testid="canvas-image-peek-primary"
-                            className="hidden h-8 items-center rounded-[var(--r-md)] border px-2.5 sm:inline-flex"
-                            style={{ borderColor: theme.toolbar.border, background: controlBg }}
+                            className="viewer-tool" aria-label="按住对比主图" title="按住对比主图 (空格)"
                             onPointerDown={() => setPeekingPrimary(true)}
                             onPointerUp={() => setPeekingPrimary(false)}
                             onPointerCancel={() => setPeekingPrimary(false)}
@@ -821,21 +798,14 @@ export function CanvasImageViewerModal({
                             onPointerLeave={() => setPeekingPrimary(false)}
                             onBlur={() => setPeekingPrimary(false)}
                         >
-                            按住对比主图
+                            <ImageIcon className="size-3.5" />
+                            <span className="viewer-action-label">按住对比主图</span>
                         </button>
                     ) : null}
                     {!inCompareMode && !readOnly && onQuoteMediaRegion ? (
-                        <MediaRegionToggleButton active={regionSelectMode} borderColor={theme.toolbar.border} activeBg={theme.toolbar.activeBg} hoverBg={controlBg} textColor={theme.node.text} testId="canvas-image-region-quote" onClick={() => setRegionSelectMode((v) => !v)} />
+                        <MediaRegionToggleButton active={regionSelectMode} testId="canvas-image-region-quote" onClick={() => setRegionSelectMode((v) => !v)} />
                     ) : null}
-                    <MediaExportMenu
-                        theme={theme}
-                        onDownload={downloadOriginal}
-                        onCopy={async () => {
-                            await writeImageToClipboard(loadOriginal);
-                            message.success("图片已复制");
-                            return "已复制图片";
-                        }}
-                    />
+                    <MediaDownloadButton kind="image" onDownload={downloadOriginal} />
                 </>
             }
             sidebar={
@@ -903,7 +873,7 @@ export function CanvasImageViewerModal({
                     setRetryNonce((n) => n + 1);
                 }}
                 theme={theme}
-                stageBackground={stageBg}
+                fillBackdrop={backdropOverride !== null}
                 backdropMode={effectiveBackdrop}
                 regionSelectMode={!inCompareMode && regionSelectMode}
                 regionSourceNodeId={sidebarNode?.id || batchPreview?.rootNode.id || node?.id}
@@ -916,8 +886,7 @@ export function CanvasImageViewerModal({
                 <div
                     ref={filmstripRef}
                     data-testid="canvas-image-history-filmstrip"
-                    className="shrink-0 overflow-x-auto border-t px-4 py-2.5"
-                    style={{ background: headerBg, borderColor: theme.toolbar.border }}
+                    className="viewer-filmstrip shrink-0 overflow-x-auto px-4 py-2.5"
                 >
                     <div className="mx-auto flex w-max items-center gap-2">
                     {items.map((entry, idx) => {
@@ -977,8 +946,8 @@ export function CanvasImageViewerModal({
                                         data-testid={`canvas-image-remove-history-${idx}`}
                                         aria-label={`移除第 ${idx + 1} 版历史记录`}
                                         title="从节点历史移除"
-                                        className="absolute -right-1 -top-1 hidden size-5 place-items-center rounded-full border shadow-sm group-hover/thumb:grid"
-                                        style={{ background: headerBg, borderColor: theme.toolbar.border, color: theme.node.text }}
+                                        className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full opacity-0 shadow-sm group-hover/thumb:opacity-100 group-focus-within/thumb:opacity-100 focus-visible:opacity-100"
+                                        style={{ background: headerBg, color: theme.node.text }}
                                         onClick={(event) => {
                                             event.stopPropagation();
                                             onRemoveHistoryItem(node.id, entry.id, discoveredItems);

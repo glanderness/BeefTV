@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { FileAudio, FileText, Pencil, Plus, SlidersHorizontal, Sparkles, Video } from "lucide-react";
 
+import { useGroupTitleEditor } from "./use-canvas-title-input";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { resolveCanvasFolderThemeCover } from "@/lib/canvas/canvas-folder-theme";
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
@@ -28,28 +29,12 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
     onTitleChange: (nodeId: string, title: string) => void;
     renameSeq?: number;
 }) {
-    const [editing, setEditing] = useState(false);
-    const [title, setTitle] = useState(data.title);
+    const { editing, startEditing, editorProps } = useGroupTitleEditor(data, renameSeq, readOnly, onTitleChange);
     const previewNodes = useMemo(
         () => childNodes.filter(canPreviewFolderNode).slice(-3),
         [childNodes],
     );
     const themeCover = resolveCanvasFolderThemeCover(data.metadata?.folder?.theme, data.metadata?.folder?.themeCover);
-
-    useEffect(() => setTitle(data.title), [data.title]);
-    useEffect(() => {
-        if (renameSeq > 0 && !readOnly) {
-            setTitle(data.title);
-            setEditing(true);
-        }
-    }, [data.title, readOnly, renameSeq]);
-
-    const commitTitle = () => {
-        const next = title.trim() || "未命名分组";
-        setTitle(next);
-        setEditing(false);
-        onTitleChange(data.id, next);
-    };
 
     return (
         <div className={`canvas-folder-preview canvas-folder-preview-glass${active ? " is-active" : ""}${isDropTarget ? " is-drop-target" : ""}`}>
@@ -74,19 +59,8 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
                 <div className="canvas-folder-copy">
                     {editing ? (
                         <input
-                            autoFocus
+                            {...editorProps}
                             className="canvas-folder-title-input"
-                            value={title}
-                            onChange={(event) => setTitle(event.target.value)}
-                            onBlur={commitTitle}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => {
-                                if (event.key === "Enter") commitTitle();
-                                if (event.key === "Escape") {
-                                    setTitle(data.title);
-                                    setEditing(false);
-                                }
-                            }}
                         />
                     ) : (
                         <button
@@ -95,11 +69,11 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
                             title={readOnly ? data.title : `${data.title} · 点击重命名`}
                             onClick={(event) => {
                                 event.stopPropagation();
-                                if (!readOnly) setEditing(true);
+                                startEditing();
                             }}
                             onDoubleClick={(event) => {
                                 event.stopPropagation();
-                                if (!readOnly) setEditing(true);
+                                startEditing();
                             }}
                         >
                             <span>{data.title}</span>

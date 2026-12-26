@@ -24,9 +24,10 @@
 .canvas-node-toolbar-menu-split > .canvas-grid-split-picker {
     position: absolute;
     z-index: 2;
-    top: 0;
-    left: calc(100% + var(--space-1));
-    transform-origin: top left;
+    width: max-content;
+    flex-wrap: wrap;
+    justify-content: center;
+    transform-origin: bottom left;
     animation: workspace-popup-fade var(--workspace-popup-duration) ease-out both;
 }
 
@@ -78,6 +79,7 @@
 .canvas-grid-split-presets {
     display: flex;
     width: 11.25rem;
+    flex-grow: 1;
     flex-direction: column;
     padding: var(--space-1) 0;
 }

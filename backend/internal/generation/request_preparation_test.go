@@ -62,9 +62,9 @@ func TestRequestPreparationErrorUsesTypedSafeCopyContract(t *testing.T) {
 	}{
 		{
 			name:           "typed invalid params with action",
-			cause:          PreparationUserError{Category: CategoryInvalidParams, Reason: "超分视频须为不超过 5 分钟的 MP4 或 MOV", Action: "请裁剪时长或转码为 MP4/MOV 后重试"},
+			cause:          PreparationUserError{Category: CategoryInvalidParams, Reason: "超分视频仅支持 MP4 或 MOV", Action: "请转码为 MP4 或 MOV 后重试"},
 			wantCategory:   CategoryInvalidParams,
-			wantContain:    "超分视频须为不超过 5 分钟的 MP4 或 MOV",
+			wantContain:    "超分视频仅支持 MP4 或 MOV",
 			wantNotContain: "本次请求在准备时失败",
 		},
 		{

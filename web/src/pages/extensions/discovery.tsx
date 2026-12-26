@@ -1,19 +1,19 @@
 import { useNavigate, useSearchParams } from "react-router";
 import { useUserStore } from "@/stores/use-user-store";
 import { matchesPlugin, usePluginCards } from "./plugin-cards";
-import { Input, Select } from "antd";
+import { Input, Popover, Select } from "antd";
 import { ExtensionGrid, SkillTile, type Card } from "./skill-tile";
 import { kinds } from "../skills/skill-library";
 import { scenes } from "./discovery-data";
 import {
     AudioLines, Blocks, Boxes, ChevronLeft, ChevronRight, Clapperboard, Cloud, FolderOpen,
-    Globe, Images, LayoutGrid, PackageOpen, PenLine, ScanEye, Search, ShoppingBag, Sparkles,
+    Globe, Images, MoreHorizontal, LayoutGrid, PackageOpen, PenLine, ScanEye, Search, ShoppingBag, Sparkles,
     Star, WandSparkles, Workflow, type LucideIcon,
 } from "lucide-react";
 import { ExtensionPill } from "./extension-header";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
+import { useWorkspaceSwitchFade, workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 
 import "./discovery.css";
 import "./skill-directory.css";
@@ -91,23 +91,37 @@ export function SkillLibraryNav({ view, change }: Pick<LibraryProps, "view" | "c
     const skills = skillViews.some(([id]) => id === view);
     return (
         <nav className="sk-library-nav" aria-label={plugins ? "我的技能与插件" : "我的技能"}>
-            <ExtensionPill icon={Star} label="我的收藏" pressed={view === "saved"} onClick={() => view !== "saved" && change("saved")} />
-            <ExtensionPill icon={Sparkles} label="我的技能" pressed={skills} onClick={() => change("mine")} />
-            {plugins && <ExtensionPill icon={Blocks} label="我的插件" pressed={view === "installed-plugins"} onClick={() => change("installed-plugins")} />}
+            <ExtensionPill icon={Star} label="收藏" pressed={view === "saved"} onClick={() => view !== "saved" && change("saved")} />
+            <ExtensionPill icon={Sparkles} label="技能" pressed={skills} onClick={() => change("mine")} />
+            {plugins && <ExtensionPill icon={Blocks} label="插件" pressed={view === "installed-plugins"} onClick={() => change("installed-plugins")} />}
         </nav>
     );
 }
 
 export function SkillViews({ view, change, settings, hasDrafts }: Pick<LibraryProps, "view" | "change" | "settings" | "hasDrafts">) {
+    const trigger = useRef<HTMLButtonElement>(null);
+    const first = useRef<HTMLButtonElement>(null);
+    const [open, setOpen] = useState(false);
+    const items = skillViews.filter(([id]) => id !== view && (id !== "drafts" || hasDrafts));
     return (
-        <div className="sk-skill-views">
-            <nav aria-label="技能管理">
-                {skillViews.filter(([id]) => id !== "drafts" || hasDrafts).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={id === view} onClick={() => change(id)}>{label}</button>
+        <Popover trigger="click" placement="bottomRight" arrow={false} open={open} onOpenChange={setOpen}
+            afterOpenChange={shown => { if (shown && trigger.current?.matches(":focus-visible")) first.current?.focus(); }}
+            classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
+            content={<div className="sk-more-panel" onKeyDown={event => {
+                if (event.key === "Escape") {
+                    setOpen(false);
+                    trigger.current?.focus();
+                }
+            }}>
+                {items.map(([id, label], index) => (
+                    <button key={id} type="button" ref={index === 0 ? first : undefined} className="app-menu-row" onClick={() => change(id)}>{label}</button>
                 ))}
-            </nav>
-            {settings}
-        </div>
+                {settings}
+            </div>}>
+            <button ref={trigger} className="extension-pill sk-tool" type="button" aria-label="技能管理" aria-expanded={open}>
+                <MoreHorizontal size={17} />
+            </button>
+        </Popover>
     );
 }
 
@@ -122,6 +136,7 @@ type MarketProps = Pick<LibraryProps, "hot" | "cards" | "query" | "search" | "bu
     category: string;
     onCategory: (category: string) => void;
     searchControl?: ReactNode;
+    searchSuggestions?: ReactNode;
     pagination?: ReactNode;
 };
 
@@ -141,20 +156,53 @@ const categoryIcons = new Map<string, LucideIcon>([
     ["社区搜索", Globe],
 ]);
 
-export function MarketCatalog({ noun, hot, cards, query, search, busy, status, categories, category, onCategory, searchControl, pagination }: MarketProps) {
-    const dedupHot = hot.length > 0 && !query.trim() && category === "全部";
-    const hotIds = dedupHot ? new Set(hot.map(card => card.id)) : null;
-    const directoryCards = hotIds ? cards.filter(card => !hotIds.has(card.id)) : cards;
+export function CatalogLoading() {
     return (
-        <div className="sk-scroll">
-            {!!hot.length && (
+        <div className="sk-grid sk-grid-compact sk-loading" role="status" aria-label="正在加载">
+            {Array.from({ length: 6 }, (_, index) => (
+                <div key={index} className="sk-card sk-compact" aria-hidden="true">
+                    <span className="sk-media" /><span className="sk-copy" />
+                </div>
+            ))}
+        </div>
+    );
+}
+
+export function CatalogEmpty({ title, children }: { title: string; children?: ReactNode }) {
+    return (
+        <div className="sk-blank" role="status">
+            <PackageOpen size={28} strokeWidth={1.5} />
+            <strong>{title}</strong>
+            {children && <div className="sk-empty-actions">{children}</div>}
+        </div>
+    );
+}
+
+export function MarketCatalog({ noun, hot, cards, query, search, busy, status, categories, category, onCategory, searchControl, searchSuggestions, pagination }: MarketProps) {
+    const scroll = useRef<HTMLDivElement>(null);
+    const filtering = category !== "全部" || !!query.trim();
+    const hotIds = !filtering && hot.length ? new Set(hot.map(card => card.id)) : null;
+    const directoryCards = hotIds ? cards.filter(card => !hotIds.has(card.id)) : cards;
+    const title = hotIds ? "更多" + noun
+        : !searchControl && query.trim() ? "搜索结果"
+        : category === "全部" ? "全部" + noun : category;
+    const results = useWorkspaceSwitchFade(category);
+    useLayoutEffect(() => {
+        if (scroll.current) scroll.current.scrollTop = 0;
+    }, [category, query]);
+    return (
+        <div ref={scroll} className={searchSuggestions ? "sk-scroll sk-community-start" : "sk-scroll"}>
+            {hotIds && (
                 <Rail title="热门推荐">
                     {hot.map(card => <SkillTile key={card.id} card={card} featured busy={busy} />)}
                 </Rail>
             )}
             <section className="sk-section sk-directory">
-                <h2>{dedupHot ? `更多${noun}` : `全部${noun}`}</h2>
                 <div className="sk-tools sk-market-tools">
+                    {!searchControl && <div className="sk-market-heading">
+                        <h2>{title}{!status && !hotIds && <span>{directoryCards.length}</span>}</h2>
+                        <DirectorySearch label={"搜索" + noun} query={query} search={search} />
+                    </div>}
                     <nav className="sk-market-nav" aria-label={noun + "分类"}>
                         {categories.map(label => (
                             <ExtensionPill key={label} icon={categoryIcons.get(label) ?? Blocks} label={label} pressed={label === category}
@@ -164,13 +212,24 @@ export function MarketCatalog({ noun, hot, cards, query, search, busy, status, c
                                 }} />
                         ))}
                     </nav>
-                    {searchControl ?? <DirectorySearch label={"搜索" + noun} query={query} search={search} />}
+                    {searchControl && <div className="sk-market-heading">
+                        <h2>{title}</h2>
+                        {searchControl}
+                        {searchSuggestions}
+                    </div>}
                 </div>
-                {status || (directoryCards.length ? (
-                    <CardGrid key={category} cards={directoryCards} busy={busy} />
-                ) : dedupHot ? (
-                    <p className="text-xs text-[var(--user-ink-muted)] py-4">以上为当前全部推荐</p>
-                ) : <div className="sk-blank"><PackageOpen size={76} strokeWidth={1} />没有匹配的{noun}</div>)}
+                <div ref={results} className="sk-results">
+                    {status || (directoryCards.length ? <CardGrid cards={directoryCards} busy={busy} /> : hotIds ? (
+                        <p className="text-xs text-[var(--user-ink-muted)] py-4">以上为当前全部推荐</p>
+                    ) : (
+                        <CatalogEmpty title={"没有匹配的" + noun}>
+                            {filtering && <button type="button" onClick={() => {
+                                search("");
+                                onCategory("全部");
+                            }}>清除筛选</button>}
+                        </CatalogEmpty>
+                    ))}
+                </div>
                 {pagination}
             </section>
         </div>
@@ -201,7 +260,7 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
     const navigate = useNavigate();
     const saved = view === "saved";
     const mixed = useUserStore(state => state.features.pluginCenterEnabled) && saved;
-    const { card, favorites } = usePluginCards(pluginFavorite => navigate("/skills?tab=plugins", { state: { pluginFavorite } }));
+    const { card, favorites, favoriteWarning } = usePluginCards(pluginFavorite => navigate("/skills?tab=plugins", { state: { pluginFavorite } }));
     const options = ["全部类型", ...(mixed ? ["全部技能", "插件"] : []), ...kinds].map(value => ({
         label: value === "Skill" ? "通用技能" : value, value,
     }));
@@ -226,6 +285,7 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
     const hasFilters = Boolean(query) || !all || (view === "mine" && enabledFilter !== "all");
     return (
         <div className="sk-scroll">
+            {favoriteWarning}
             <section className="sk-section sk-directory">
                 <div className="sk-tools">
                     <SkillLibraryNav view={view} change={change} />
@@ -244,24 +304,28 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
                         setKind(value);
                         rememberFilters(value, query);
                     }} />
+                    {!saved && <SkillViews view={view} change={change} settings={settings} hasDrafts={hasDrafts} />}
                 </div>
-                {!saved && <SkillViews view={view} change={change} settings={settings} hasDrafts={hasDrafts} />}
+                {view === "drafts" && <h2 className="sk-subheading">编辑草稿</h2>}
                 {kind !== "插件" && status}
                 {!status && <CardGrid cards={skills} busy={busy} title={mixed && all ? "技能" : undefined} />}
                 {kind !== "插件" && pagination}
                 <CardGrid cards={plugins} busy={false} title={all ? "插件" : undefined} />
                 {(!status || kind === "插件") && !skills.length && !plugins.length && (
-                    <div className="sk-blank">
-                        <PackageOpen size={76} strokeWidth={1} />
-                        {hasFilters ? "没有匹配的" + noun : (
-                            <p>
-                                暂无{noun}，
-                                {saved || view === "mine" ? <button type="button" onClick={() => change("market")}>发现技能</button> :
-                                    <button type="button" onClick={create}>新建技能</button>}
-                                {mixed && <>或<button type="button" onClick={() => change("plugins")}>发现插件</button></>}
-                            </p>
-                        )}
-                    </div>
+                    <CatalogEmpty title={(hasFilters ? "没有匹配的" : "暂无") + noun}>
+                        {hasFilters ? (
+                            <button type="button" onClick={() => {
+                                setKind("全部类型");
+                                setEnabledFilter("all");
+                                search("");
+                                rememberFilters("全部类型", "");
+                            }}>清除筛选</button>
+                        ) : <>
+                            {saved || view === "mine" ? <button type="button" onClick={() => change("market")}>发现技能</button> :
+                                <button type="button" onClick={create}>新建技能</button>}
+                            {mixed && <button type="button" onClick={() => change("plugins")}>发现插件</button>}
+                        </>}
+                    </CatalogEmpty>
                 )}
             </section>
         </div>

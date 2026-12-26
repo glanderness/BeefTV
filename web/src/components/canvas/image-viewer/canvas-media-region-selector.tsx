@@ -42,18 +42,10 @@ type Props = {
 
 export function MediaRegionToggleButton({
     active,
-    borderColor,
-    activeBg,
-    hoverBg,
-    textColor,
     testId,
     onClick,
 }: {
     active: boolean;
-    borderColor: string;
-    activeBg: string;
-    hoverBg: string;
-    textColor: string;
     testId: string;
     onClick: () => void;
 }) {
@@ -63,16 +55,12 @@ export function MediaRegionToggleButton({
             data-testid={testId}
             aria-pressed={active}
             title="在画面上拉框引用局部区域到右侧 BeefTV Agent（⌘L）"
-            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-md)] border px-2.5 text-xs font-medium transition-colors"
-            style={{
-                borderColor: active ? "var(--primary)" : borderColor,
-                background: active ? activeBg : hoverBg,
-                color: textColor,
-            }}
+            aria-label={active ? "取消框选" : "框选问助手"}
+            className="viewer-tool viewer-reveal"
             onClick={onClick}
         >
             <Crop className="size-3.5" />
-            <span>{active ? "取消框选" : "框选问助手"}</span>
+            <span className="viewer-reveal-label">{active ? "取消框选" : "框选问助手"}</span>
         </button>
     );
 }
@@ -298,7 +286,7 @@ export function CanvasMediaRegionSelector({
         >
             {!boxPx ? (
                 <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs text-white shadow-md backdrop-blur-sm">
-                    <Crop className="size-3.5 text-sky-400" />
+                    <Crop className="size-3.5" />
                     <span>在画面上拖框选定局部区域，松开即可引用到 BeefTV Agent（⌘L）</span>
                 </div>
             ) : null}
@@ -306,7 +294,7 @@ export function CanvasMediaRegionSelector({
             {boxPx && boxPx.width > 1 && boxPx.height > 1 ? (
                 <div
                     data-testid="media-region-selection-box"
-                    className="pointer-events-none absolute rounded-sm border-2 border-sky-400 bg-sky-400/12 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]"
+                    className="pointer-events-none absolute rounded-sm border-2 border-white bg-white/10 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]"
                     style={{
                         left: boxPx.left,
                         top: boxPx.top,
@@ -320,7 +308,7 @@ export function CanvasMediaRegionSelector({
                 <div
                     data-region-actions="true"
                     data-testid="media-region-actions"
-                    className="absolute z-40 flex items-center gap-1.5 rounded-lg border border-white/15 bg-neutral-900/95 px-2 py-1.5 text-xs text-white shadow-xl backdrop-blur-md"
+                    className="absolute z-40 flex items-center gap-1.5 rounded-lg bg-neutral-950/95 px-2 py-1.5 text-xs text-white shadow-xl backdrop-blur-md"
                     style={{
                         left: Math.max(12, Math.min(boxPx.left, (overlayRef.current?.clientWidth || 600) - 270)),
                         top: Math.max(8, Math.min(boxPx.top + boxPx.height + 8, (overlayRef.current?.clientHeight || 400) - 44)),
@@ -335,7 +323,7 @@ export function CanvasMediaRegionSelector({
                         data-testid="media-region-quote-submit"
                         disabled={quoting}
                         onClick={() => void commitQuote()}
-                        className="inline-flex h-7 items-center gap-1 rounded-md bg-sky-500 px-2.5 text-xs font-medium text-white transition hover:bg-sky-400 disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-1 rounded-md bg-white px-2.5 text-xs font-medium text-black transition hover:bg-neutral-200 disabled:opacity-50"
                     >
                         <Sparkles className="size-3.5" />
                         <span>{quoting ? "截取中…" : "引用到助手 ⌘L"}</span>

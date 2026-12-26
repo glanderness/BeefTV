@@ -198,9 +198,11 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                             { key: "open", label: "打开", onClick: onClick },
                             ...(isArchived && onToggleArchive ? [{ key: "unarchive", label: "撤销归档", onClick: () => void onToggleArchive() }] : []),
                             ...(onOpenInNewWindow ? [{ key: "open-new-window", label: "在新窗口打开", onClick: onOpenInNewWindow }] : []),
+                            { type: "divider" },
                             { key: "rename", label: "重命名", onClick: () => startEditing(project.id, project.title) },
                             { key: "cover", label: "修改封面", onClick: () => coverInputRef.current?.click() },
                             { key: "duplicate", label: "创建副本", onClick: () => void onDuplicate?.() },
+                            ...(onDownloadMedia || onExport ? [{ type: "divider" as const }] : []),
                             ...(onDownloadMedia ? [{ key: "download-media", label: "下载全部素材", onClick: () => void onDownloadMedia() }] : []),
                             ...(onExport ? [{ key: "export", label: "导出画布", onClick: () => void onExport() }] : []),
                             ...(!isArchived && (Boolean(project.folderId) || folders.some((folder) => folder.id !== project.folderId))
@@ -217,8 +219,8 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                                     ],
                                 }]
                                 : []),
-                            ...(!isArchived && onToggleArchive ? [{ key: "archive", label: "归档画布", onClick: () => void onToggleArchive() }] : []),
                             { type: "divider" },
+                            ...(!isArchived && onToggleArchive ? [{ key: "archive", label: "归档画布", onClick: () => void onToggleArchive() }] : []),
                             { key: "delete", danger: true, label: "删除画布", onClick: () => onDelete?.() },
                         ],
                     }}

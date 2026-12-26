@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatc
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { restoreUpscaleNodeSizes } from "@/lib/canvas/canvas-generation-layout";
 import { stampCanvasNodeChanges } from "@/lib/canvas/canvas-node-timestamps";
 import { bringCanvasNodeToFront, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import { refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
@@ -53,7 +54,7 @@ export function useCanvasNodeState() {
         }
     }, []);
     const adoptNodes = useCallback((value: CanvasNodeData[]) => {
-        const next = stampCanvasNodeChanges(nodesRef.current, value);
+        const next = stampCanvasNodeChanges(nodesRef.current, restoreUpscaleNodeSizes(value));
         nodesRef.current = next;
         setCommittedNodes(next);
     }, []);

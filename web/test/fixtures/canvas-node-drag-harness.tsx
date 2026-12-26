@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { CanvasFrameNode } from '@/components/canvas/canvas-frame-node';
 import { CanvasNode } from '@/components/canvas/canvas-node';
 import { applyCanvasLiveViewport } from '@/lib/canvas/canvas-live-viewport';
 import { useCanvasSelectionController } from '@/pages/canvas/use-canvas-selection-controller';
@@ -34,7 +35,7 @@ export function mountNodeDragHarness(host: HTMLElement, options: { locked?: bool
 
 export function mountNodeTitleHarness(
     host: HTMLElement,
-    options: { image?: boolean; withImageContent?: boolean; maskEditActive?: boolean; x?: number; scale?: number; selected?: boolean; readOnly?: boolean; locked?: boolean; error?: boolean } = {},
+    options: { group?: boolean; collapsed?: boolean; image?: boolean; withImageContent?: boolean; maskEditActive?: boolean; x?: number; scale?: number; selected?: boolean; readOnly?: boolean; locked?: boolean; error?: boolean } = {},
 ) {
     function Harness() {
         const scale = options.scale ?? 1;
@@ -46,6 +47,11 @@ export function mountNodeTitleHarness(
                 : options.locked ? { locked: true } : undefined;
         const [node, setNode] = useState<CanvasNodeData>({ id: 'title-test', type: options.image ? CanvasNodeType.Image : CanvasNodeType.Text, title: '原名称', position: { x: options.x ?? 100, y: 100 }, width: 320, height: 240, metadata });
         const [commits, setCommits] = useState(0);
+        const [renameSeq, setRenameSeq] = useState(0);
+        const saveTitle = (_id: string, title: string) => {
+            setNode(current => ({ ...current, title }));
+            setCommits(count => count + 1);
+        };
         const [previews, setPreviews] = useState(0);
         const [drags, setDrags] = useState(0);
         const viewportRef = useRef<HTMLDivElement>(null);
@@ -60,7 +66,17 @@ export function mountNodeTitleHarness(
             <output data-testid="drags">{drags}</output>
             <div data-canvas-world-layer style={{ position: 'absolute', top: 0, left: 0, transformOrigin: '0 0' }}>
                 <div style={{ position: 'absolute', top: 0, left: 0, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-                    <CanvasNode data={node} scale={scale} readOnly={options.readOnly} maskEditActive={options.maskEditActive} showImageInfo={false} isSelected={Boolean(options.selected)} isRelated={false} isFocusRelated={false} isConnectionTarget={false} onMouseDown={() => setDrags((count) => count + 1)} onHoverStart={noop} onHoverEnd={noop} onConnectStart={noop} onResize={noop} onTitleChange={(_id, title) => { setNode((current) => ({ ...current, title })); setCommits((count) => count + 1); }} onViewImage={() => setPreviews((count) => count + 1)} onContentChange={noop} onContextMenu={noop} />
+                    {options.group ? <>
+                        <button type="button" onClick={() => setRenameSeq(seq => seq + 1)}>重命名</button>
+                        <CanvasFrameNode
+                            data={{ ...node, type: CanvasNodeType.Frame, metadata: { frame: { collapsed: Boolean(options.collapsed) } } }}
+                            childNodes={[]} scale={scale} isSelected={false} isDropTarget={false}
+                            onToggleCollapsed={noop} onMouseDown={noop} onResize={noop} onContextMenu={noop}
+                            onTitleChange={saveTitle} renameSeq={renameSeq}
+                        />
+                    </> : (
+                        <CanvasNode data={node} scale={scale} readOnly={options.readOnly} maskEditActive={options.maskEditActive} showImageInfo={false} isSelected={Boolean(options.selected)} isRelated={false} isFocusRelated={false} isConnectionTarget={false} onMouseDown={() => setDrags((count) => count + 1)} onHoverStart={noop} onHoverEnd={noop} onConnectStart={noop} onResize={noop} onTitleChange={saveTitle} onViewImage={() => setPreviews((count) => count + 1)} onContentChange={noop} onContextMenu={noop} />
+                    )}
                 </div>
             </div>
         </div>;

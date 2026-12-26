@@ -39,8 +39,6 @@ const DEFAULT_SUBTITLE_REGION: SubtitleEraseRegion = { x: 0.08, y: 0.76, width: 
 const FULL_WIDTH_SUBTITLE_REGION: SubtitleEraseRegion = { x: 0, y: 0.76, width: 1, height: 0.2 };
 const DEFAULT_WATERMARK_REGION: SubtitleEraseRegion = { x: 0.7, y: 0.01, width: 0.29, height: 0.15 };
 const MIN_BOX_SIZE = 0.04;
-const PREVIEW_MAX_WIDTH = 608;
-const PREVIEW_MAX_HEIGHT = 200;
 export const SUBTITLE_ERASE_QUOTE_MAX_AGE_MS = 60_000;
 
 export type VideoSubtitleEraseSubmitOptions = {
@@ -114,16 +112,6 @@ function clamp(value: number, min: number, max: number) {
 
 function round4(value: number) {
     return Math.round(value * 10000) / 10000;
-}
-
-function fitPreviewStage(width: number, height: number, maxWidth: number, maxHeight: number) {
-    const safeW = Math.max(1, width);
-    const safeH = Math.max(1, height);
-    const scale = Math.min(maxWidth / safeW, maxHeight / safeH);
-    return {
-        width: Math.max(120, Math.round(safeW * scale)),
-        height: Math.max(90, Math.round(safeH * scale)),
-    };
 }
 
 function applyRegionDrag(start: SubtitleEraseRegion, dx: number, dy: number, handle?: HandleId): SubtitleEraseRegion {
@@ -618,36 +606,29 @@ export function CanvasVideoSubtitleEraseDialog({
         }
     };
 
-    const billingSummary = quote?.billingSummary || capabilities?.billingSummary || "保留原视频音轨 · 按实际时长结算，多扣退回";
-    const stageSize = useMemo(
-        () => fitPreviewStage(dimensions.width, dimensions.height, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT),
-        [dimensions.height, dimensions.width],
-    );
+    const aspect = Math.max(1, dimensions.width) / Math.max(1, dimensions.height);
     const actionLabel = `开始${SMART_ERASE_TYPE_LABELS[effectiveControls.eraseType] || "处理"}`;
 
     return (
         <AppModal
             stageDocked
             open={open}
-            title="视频智能擦除"
+            title="视频智能处理"
             width={700}
             footer={null}
             onCancel={() => {
                 if (!submitting) onClose();
             }}
         >
-            <div className="space-y-3.5 pt-1 text-xs" style={{ color: theme.node.text }}>
-                <div className="thin-scrollbar max-h-[62dvh] space-y-3.5 overflow-y-auto pr-0.5">
-                <div className="rounded-[var(--r-lg)] border p-3" style={{ background: theme.canvas.background, borderColor: theme.node.edge }}>
+            <div className="thin-scrollbar flex max-h-[calc(100dvh-116px)] flex-col gap-3 overflow-y-auto text-xs [container-type:inline-size] max-sm:gap-2" style={{ color: theme.node.text }}>
+                <div
+                    className="grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center [container-type:size]"
+                    style={{ flexBasis: `min(480px, 50dvh, ${100 / aspect}cqw)`, minHeight: `min(144px, ${100 / aspect}cqw)` }}
+                >
                     <div
                         ref={stageRef}
-                        className="relative mx-auto overflow-hidden rounded-[var(--r-md)] bg-black select-none"
-                        style={{
-                            width: `${stageSize.width}px`,
-                            height: `${stageSize.height}px`,
-                            maxWidth: "100%",
-                            aspectRatio: `${Math.max(1, dimensions.width)} / ${Math.max(1, dimensions.height)}`,
-                        }}
+                        className="relative min-h-0 overflow-hidden rounded-[var(--r-lg)] select-none"
+                        style={{ width: `min(100%, ${100 * aspect}cqh)`, aspectRatio: aspect }}
                     >
                         {videoUrl ? (
                             <video
@@ -655,7 +636,7 @@ export function CanvasVideoSubtitleEraseDialog({
                                 src={videoUrl}
                                 playsInline
                                 preload="metadata"
-                                className="block h-full w-full object-fill"
+                                className="block h-full w-full object-contain"
                                 onLoadedMetadata={(event) => {
                                     const target = event.currentTarget;
                                     if (target.videoWidth && target.videoHeight) {
@@ -669,7 +650,7 @@ export function CanvasVideoSubtitleEraseDialog({
                                 onEnded={() => setPlaying(false)}
                             />
                         ) : (
-                            <div className="grid h-full w-full place-items-center text-xs text-white/70">正在载入视频预览…</div>
+                            <div className="grid h-full w-full place-items-center bg-black text-xs text-white/70">正在载入视频预览…</div>
                         )}
 
                         {showRegionBox ? (
@@ -704,50 +685,46 @@ export function CanvasVideoSubtitleEraseDialog({
                             </div>
                         ) : null}
                     </div>
-
-                    {videoUrl ? (
-                        <div className="mt-2.5 flex items-center gap-2.5 text-xs" style={{ color: theme.node.muted }}>
-                            <Button
-                                size="small"
-                                type="text"
-                                aria-label={playing ? "暂停预览" : "播放预览"}
-                                icon={playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-                                onClick={() => {
-                                    const video = videoRef.current;
-                                    if (!video) return;
-                                    if (video.paused) void video.play();
-                                    else video.pause();
-                                }}
-                            />
-                            <input
-                                type="range"
-                                aria-label="视频预览进度"
-                                min={0}
-                                max={Math.max(durationSec, 0.1)}
-                                step={0.05}
-                                value={Math.min(currentSec, Math.max(durationSec, 0.1))}
-                                onChange={(event) => {
-                                    const next = Number(event.currentTarget.value);
-                                    setCurrentSec(next);
-                                    if (videoRef.current) videoRef.current.currentTime = next;
-                                }}
-                                className="h-1 flex-1 cursor-pointer accent-current"
-                            />
-                            <span className="tabular-nums">
-                                {formatSeconds(currentSec)} / {formatSeconds(durationSec)}
-                            </span>
-                        </div>
-                    ) : null}
                 </div>
+                {videoUrl ? (
+                    <div className="-mt-1 flex shrink-0 items-center gap-2 text-xs" style={{ color: theme.node.muted }}>
+                        <Button
+                            size="small"
+                            type="text"
+                            aria-label={playing ? "暂停预览" : "播放预览"}
+                            icon={playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+                            onClick={() => {
+                                const video = videoRef.current;
+                                if (!video) return;
+                                if (video.paused) void video.play();
+                                else video.pause();
+                            }}
+                        />
+                        <input
+                            type="range"
+                            aria-label="视频预览进度"
+                            min={0}
+                            max={Math.max(durationSec, 0.1)}
+                            step={0.05}
+                            value={Math.min(currentSec, Math.max(durationSec, 0.1))}
+                            onChange={(event) => {
+                                const next = Number(event.currentTarget.value);
+                                setCurrentSec(next);
+                                if (videoRef.current) videoRef.current.currentTime = next;
+                            }}
+                            className="h-1 min-w-0 flex-1 cursor-pointer accent-current"
+                        />
+                        <span className="tabular-nums">
+                            {formatSeconds(currentSec)} / {formatSeconds(durationSec)}
+                        </span>
+                    </div>
+                ) : null}
 
                 {customEraseTools.length > 0 ? (
-                    <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium">处理模型</span>
-                            <span style={{ color: theme.node.muted }}>{isCustomSelected ? "自定义渠道" : "官方算力"}</span>
-                        </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                        <span className="shrink-0 font-medium">处理模型</span>
                         <Select
-                            className="w-full"
+                            className="min-w-0 flex-1"
                             aria-label="视频擦除处理模型"
                             value={selectedCustomTool ? selectedCustomTool.modelOption : "beeftv"}
                             onChange={(val) => setSelectedToolKey(String(val))}
@@ -763,80 +740,78 @@ export function CanvasVideoSubtitleEraseDialog({
                     onChange={(patch) => setControls((prev) => ({ ...prev, ...patch }))}
                     onSnapFullWidthSubtitle={() => setSubtitleRegion(FULL_WIDTH_SUBTITLE_REGION)}
                 />
-                </div>
 
-                <div className="rounded-[var(--r-md)] border px-3.5 py-2.5 text-xs" style={{ background: theme.node.panel, borderColor: theme.node.edge }}>
-                    {isCustomSelected ? (
-                        preparingResource ? (
-                            <span className="inline-flex items-center gap-1.5" style={{ color: theme.node.muted }}>
-                                <LoaderCircle className="size-3.5 animate-spin" />
-                                正在准备视频素材…
-                            </span>
-                        ) : (
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-medium" style={{ color: theme.node.text }}>
-                                    {`自定义渠道：${selectedCustomTool?.channelName} · ${selectedCustomTool?.modelLabel}`}
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-3">
+                    <div className="min-w-0 flex-[1_1_220px] break-words [&>p]:mb-0">
+                            {isCustomSelected ? (
+                                preparingResource ? (
+                                    <span className="inline-flex items-center gap-1.5" style={{ color: theme.node.muted }}>
+                                        <LoaderCircle className="size-3.5 animate-spin" />
+                                        正在准备视频素材…
+                                    </span>
+                                ) : (
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span className="font-medium" style={{ color: theme.node.text }}>
+                                            {`自定义渠道：${selectedCustomTool?.channelName} · ${selectedCustomTool?.modelLabel}`}
+                                        </span>
+                                        <span style={{ color: theme.node.muted }}>费用由对应服务商直接结算</span>
+                                    </div>
+                                )
+                            ) : !officialConnected ? (
+                                webMode ? (
+                                    <p role="status" style={{ color: theme.node.muted }}>
+                                        当前官方算力暂未就绪，请刷新页面或重新登录后再试。
+                                    </p>
+                                ) : (
+                                    <p role="status" style={{ color: theme.node.muted }}>
+                                        请连接官方算力或配置自定义渠道。
+                                        <a href="#/settings?section=channels" className="ml-1 underline" onClick={onClose}>
+                                            前往模型服务设置
+                                        </a>
+                                    </p>
+                                )
+                            ) : serviceUnavailable ? (
+                                <p role="status" style={{ color: theme.node.muted }}>
+                                    {webMode
+                                        ? "当前官方算力暂未开启该项视频处理服务，请切换模式或稍后再试。"
+                                        : "当前官方算力暂未开启该项视频处理服务，请切换模式、使用自定义渠道或稍后再试。"}
+                                </p>
+                            ) : preparingResource || loadingCapabilities || estimating ? (
+                                <span className="inline-flex items-center gap-1.5" style={{ color: theme.node.muted }}>
+                                    <LoaderCircle className="size-3.5 animate-spin" />
+                                    正在估价…
                                 </span>
-                                <span style={{ color: theme.node.muted }}>费用由对应服务商直接结算</span>
-                            </div>
-                        )
-                    ) : !officialConnected ? (
-                        webMode ? (
-                            <p role="status" style={{ color: theme.node.muted }}>
-                                当前官方算力暂未就绪，请刷新页面或重新登录后再试。
-                            </p>
-                        ) : (
-                            <p role="status" style={{ color: theme.node.muted }}>
-                                视频智能擦除可连接 BeefTV 官方算力，或在设置中配置支持该操作的自定义渠道。
-                                <a href="#/settings?section=channels" className="ml-1 underline" onClick={onClose}>
-                                    前往模型服务设置
-                                </a>
-                            </p>
-                        )
-                    ) : serviceUnavailable ? (
-                        <p role="status" style={{ color: theme.node.muted }}>
-                            {webMode
-                                ? "当前官方算力暂未开启该项视频处理服务，请切换模式或稍后再试。"
-                                : "当前官方算力暂未开启该项视频处理服务，请切换模式、使用自定义渠道或稍后再试。"}
-                        </p>
-                    ) : preparingResource || loadingCapabilities || estimating ? (
-                        <span className="inline-flex items-center gap-1.5" style={{ color: theme.node.muted }}>
-                            <LoaderCircle className="size-3.5 animate-spin" />
-                            正在核算视频时长与处理费用…
-                        </span>
-                    ) : quote && quoteReady ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-medium tabular-nums" style={{ color: theme.node.text }}>
-                                {`预计先扣 ¥${quote.reservation.toFixed(2)}`}
-                            </span>
-                            <span className="tabular-nums" style={{ color: theme.node.muted }}>
-                                {`${quote.tier ? `${quote.tier.toUpperCase()} 档 · ` : ""}${quote.billedSeconds ? `计费时长 ${quote.billedSeconds} 秒 · ` : ""}${billingSummary}`}
-                            </span>
-                        </div>
-                    ) : (
-                        <span style={{ color: theme.node.muted }}>等待获取费用估算</span>
-                    )}
-                </div>
+                            ) : quote && quoteReady ? (
+                                <span className="font-medium tabular-nums" style={{ color: theme.node.text }}>
+                                    {`预计先扣 ¥${quote.reservation.toFixed(2)}`}
+                                </span>
+                            ) : !notice ? (
+                                <span style={{ color: theme.node.muted }}>等待估价</span>
+                            ) : null}
 
-                {notice ? (
-                    <p role="alert" className="text-xs break-words" style={{ color: "var(--status-error)" }}>
-                        {notice}
-                    </p>
-                ) : null}
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                    <Button disabled={submitting} onClick={onClose}>
-                        取消
-                    </Button>
-                    <Button
-                        type="primary"
-                        icon={<Eraser className="size-3.5" />}
-                        loading={submitting}
-                        disabled={(!isCustomSelected && !officialConnected) || !resourceId || !quoteReady}
-                        onClick={() => void handleSubmit()}
-                    >
-                        {actionLabel}
-                    </Button>
+                        {notice ? (
+                            <p role="alert" className="text-xs break-words" style={{ color: "var(--status-error)" }}>
+                                {notice}
+                                {resourceId && officialConnected && !isCustomSelected && !serviceUnavailable && !quote && !estimating && !preparingResource && !loadingCapabilities ? (
+                                    <button type="button" className="ml-2 underline underline-offset-2" onClick={() => setQuoteRefreshNonce((value) => value + 1)}>重新估价</button>
+                                ) : null}
+                            </p>
+                        ) : null}
+                    </div>
+                    <div className="ml-auto flex shrink-0 items-center gap-2">
+                        <Button type="text" disabled={submitting} onClick={onClose}>
+                            取消
+                        </Button>
+                        <Button
+                            type="primary"
+                            icon={<Eraser className="size-3.5" />}
+                            loading={submitting}
+                            disabled={(!isCustomSelected && !officialConnected) || !resourceId || !quoteReady}
+                            onClick={() => void handleSubmit()}
+                        >
+                            {actionLabel}
+                        </Button>
+                    </div>
                 </div>
             </div>
         </AppModal>

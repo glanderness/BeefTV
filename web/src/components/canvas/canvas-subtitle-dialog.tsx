@@ -16,7 +16,8 @@ import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey } from "@/service
 import { ensureBackendMediaResourceId, hasTranscribableMediaSource } from "@/services/ensure-media-resource";
 import { parseSubtitleText, serializeSrtEntries } from "@/lib/timeline/srt-parser";
 import { DEFAULT_MAX_CHARS_PER_ENTRY, resegmentSrtEntries, splitLongEntry } from "@/lib/timeline/srt-resegment";
-import { buildFallbackHighlights, remapHighlightsAfterResegment } from "@/lib/timeline/subtitle-highlights";
+import { normalizeSubtitleDraft, reindexSubtitleDraft, splitSubtitleEntry } from "@/lib/timeline/subtitle-draft";
+import { buildFallbackHighlights } from "@/lib/timeline/subtitle-highlights";
 import { generateSubtitleHighlights, type SubtitleHighlightProgress } from "@/lib/timeline/subtitle-highlight-runner";
 import { createDefaultSubtitleStyle, type SrtEntry, type SubtitleHighlight, type SubtitleStyle } from "@/types/timeline";
 import { MIN_CLIP_DURATION_MS } from "@/lib/timeline/timeline-view";
@@ -53,6 +54,8 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     const abortRef = useRef<AbortController | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const textInputRef = useRef<HTMLInputElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const focusNewEntry = useRef(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const latestNodeRef = useRef(node);
     latestNodeRef.current = node;
@@ -122,27 +125,27 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     const highlightByEntry = new Map(highlights.map((item) => [item.entryIndex, item]));
     const activeEntry = entries.find((entry) => currentTimeMs >= entry.startMs && currentTimeMs < entry.endMs);
     const activeHighlight = activeEntry ? highlightByEntry.get(activeEntry.index) : undefined;
-    const activePositionClass = style.position === "top" ? "top-3" : style.position === "center" ? "top-1/2 -translate-y-1/2" : "bottom-4";
+    const activePositionClass = style.position === "top" ? "top-3" : style.position === "center" ? "top-1/2 -translate-y-1/2" : "bottom-12";
 
     const updateEntry = (position: number, patch: Partial<SrtEntry>) => {
         setEntries((current) => current.map((entry, idx) => (idx === position ? { ...entry, ...patch } : entry)));
+        if (patch.text !== undefined) {
+            setHighlights(current => current.filter(item => item.entryIndex !== entries[position].index));
+        }
     };
 
     const renumber = (list: SrtEntry[]) => list.map((entry, idx) => ({ ...entry, index: idx + 1 }));
 
-    const normalizeEntries = (list: SrtEntry[]) =>
-        renumber(
-            list
-                .filter((entry) => entry.text.trim())
-                .map((entry) => {
-                    const startMs = Math.max(0, Math.round(entry.startMs));
-                    const endMs = Math.max(startMs + MIN_CLIP_DURATION_MS, Math.round(entry.endMs));
-                    return { ...entry, startMs, endMs };
-                })
-                .sort((a, b) => a.startMs - b.startMs || a.index - b.index),
-        );
+    useEffect(() => {
+        if (!focusNewEntry.current) return;
+        focusNewEntry.current = false;
+        const input = listRef.current?.lastElementChild?.querySelector("textarea");
+        input?.focus({ preventScroll: true });
+        input?.scrollIntoView({ block: "nearest" });
+    }, [entries]);
 
     const addEntry = () => {
+        focusNewEntry.current = true;
         setEntries((current) => {
             const last = current[current.length - 1];
             const startMs = last ? last.endMs : 0;
@@ -153,32 +156,35 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     const deleteEntry = (position: number) => {
         const removed = entries[position];
         if (!removed) return;
-        const next = normalizeEntries(entries.filter((_, idx) => idx !== position));
-        const { remapped } = remapHighlightsAfterResegment(highlights, next);
-        // 互通加固：逐条删除立即持久化到节点并同步时间线，与「清空全部」行为一致，
-        // 避免删除后直接关闭弹窗（未点保存）导致重开视频节点旧字幕复活。
-        setEntries(next);
-        setHighlights(next.length ? remapped : []);
+        const next = reindexSubtitleDraft(entries.filter((_, idx) => idx !== position), highlights);
+        setEntries(next.entries);
+        setHighlights(next.highlights);
+
+        // 已保存的字幕仍立即同步删除。编辑中的草稿不能连带写入其他修改。
+        const saved = node.metadata?.subtitleEntries ?? [];
+        const original = saved[position];
+        if (!original || original.text !== removed.text || original.startMs !== removed.startMs || original.endMs !== removed.endMs) {
+            message.info("已从草稿删除，保存后同步");
+            return;
+        }
+        const persisted = reindexSubtitleDraft(saved.filter((_, idx) => idx !== position), node.metadata?.subtitleHighlights ?? []);
         onSave(node.id, {
-            subtitleEntries: next,
-            subtitleHighlights: next.length ? remapped : [],
-            subtitleStyle: style,
+            subtitleEntries: persisted.entries,
+            subtitleHighlights: persisted.highlights,
             subtitleUpdatedAt: new Date().toISOString(),
         });
-        message.success(next.length ? "已删除该条字幕并同步到视频节点与时间线" : "字幕已清空并同步到视频节点与时间线");
+        message.success("已删除该条字幕并同步到视频节点与时间线");
     };
 
     const splitEntry = (position: number) => {
-        const entry = entries[position];
-        if (!entry || !entry.text.trim()) {
-            message.warning("该条字幕没有可切分的内容");
+        const segments = splitSubtitleEntry(entries[position]);
+        if (!segments) {
+            message.warning("切分需要至少两个字，且时长不少于 200 毫秒");
             return;
         }
-        const segments = splitLongEntry(entry, Math.max(2, Math.ceil(entry.text.length / 2)));
-        const next = renumber([...entries.slice(0, position), ...segments, ...entries.slice(position + 1)]);
-        setEntries(next);
-        const { remapped } = remapHighlightsAfterResegment(highlights, next);
-        setHighlights(remapped);
+        const next = reindexSubtitleDraft([...entries.slice(0, position), ...segments, ...entries.slice(position + 1)], highlights);
+        setEntries(next.entries);
+        setHighlights(next.highlights);
     };
 
     const seekToEntry = (entry: SrtEntry) => {
@@ -192,16 +198,18 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     const resegmentAll = () => {
         if (!entries.length) return;
         const maxChars = style.maxCharsPerEntry || DEFAULT_MAX_CHARS_PER_ENTRY;
-        const next = resegmentSrtEntries(entries, maxChars);
+        const next = entries.flatMap(entry => splitLongEntry(entry, maxChars, MIN_CLIP_DURATION_MS));
         if (next.length === entries.length) {
-            message.info(`所有字幕均未超过单条上限 ${maxChars} 字，无需切分；可在“字幕样式”中调低上限后重试`);
+            message.info(entries.some(entry => entry.text.trim().length > maxChars)
+                ? "字幕时长不足，无法继续切分"
+                : `所有字幕均未超过单条上限 ${maxChars} 字，无需切分`);
             return;
         }
-        setEntries(next);
-        const { remapped, dropped } = remapHighlightsAfterResegment(highlights, next);
-        setHighlights(remapped);
+        const draft = reindexSubtitleDraft(next, highlights);
+        setEntries(draft.entries);
+        setHighlights(draft.highlights);
         message.success(`自动切分完成：${entries.length} 条 → ${next.length} 条`);
-        if (dropped.length) message.info(`已移除 ${dropped.length} 条未能匹配的旧高亮`);
+        if (draft.highlights.length < highlights.length) message.info(`已移除 ${highlights.length - draft.highlights.length} 条未能匹配的旧高亮`);
     };
 
     const importSrt = (file: File) => {
@@ -212,7 +220,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                 message.warning("未解析到有效字幕：文件需为 SRT 或 VTT 格式（含时间码与正文），纯文本请用“导入文本”");
                 return;
             }
-            const autoSegmented = style.autoResegment ? resegmentSrtEntries(parsed, style.maxCharsPerEntry || DEFAULT_MAX_CHARS_PER_ENTRY) : parsed;
+            const autoSegmented = style.autoResegment ? resegmentSrtEntries(parsed, style.maxCharsPerEntry || DEFAULT_MAX_CHARS_PER_ENTRY, MIN_CLIP_DURATION_MS) : parsed;
             setEntries(renumber(autoSegmented));
             setHighlights([]);
             message.success(autoSegmented.length > parsed.length ? `已导入 ${parsed.length} 条字幕，按单条上限自动切分为 ${autoSegmented.length} 条` : `已导入 ${parsed.length} 条字幕`);
@@ -226,7 +234,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
             message.warning(`${label}暂未解析出有效时间轴条目，可直接下载原文件查看`);
             return;
         }
-        const autoSegmented = style.autoResegment ? resegmentSrtEntries(parsed, style.maxCharsPerEntry || DEFAULT_MAX_CHARS_PER_ENTRY) : parsed;
+        const autoSegmented = style.autoResegment ? resegmentSrtEntries(parsed, style.maxCharsPerEntry || DEFAULT_MAX_CHARS_PER_ENTRY, MIN_CLIP_DURATION_MS) : parsed;
         setEntries(renumber(autoSegmented));
         setHighlights([]);
         message.success(`已载入${label}（共 ${autoSegmented.length} 条），点击右下角「保存」即可应用`);
@@ -253,7 +261,8 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                 message.warning("文本中没有可导入的内容");
                 return;
             }
-            const durationMs = node.metadata?.durationMs;
+            const seconds = videoRef.current?.duration;
+            const durationMs = seconds && Number.isFinite(seconds) ? Math.round(seconds * 1000) : node.metadata?.durationMs;
             const stepMs = durationMs && durationMs > 0 ? durationMs / lines.length : 4_000;
             const entries: SrtEntry[] = lines.map((text, idx) => ({
                 index: idx + 1,
@@ -269,7 +278,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     };
 
     const exportSrt = () => {
-        const content = serializeSrtEntries(entries);
+        const content = serializeSrtEntries(normalizeSubtitleDraft(entries).entries);
         if (!content) {
             message.warning("暂无字幕可导出");
             return;
@@ -317,8 +326,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     };
 
     const handleSave = () => {
-        const normalized = normalizeEntries(entries);
-        const { remapped } = remapHighlightsAfterResegment(highlights, normalized);
+        const { entries: normalized, highlights: remapped } = normalizeSubtitleDraft(entries, highlights);
         onSave(node.id, {
             subtitleEntries: normalized,
             subtitleHighlights: normalized.length ? remapped : [],
@@ -358,7 +366,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         {videoError ? <div className="absolute inset-0 grid place-items-center text-xs opacity-70">视频预览加载失败，请检查素材是否仍然可用</div> : null}
                         {activeEntry ? (
                             <div className={`pointer-events-none absolute inset-x-0 flex justify-center px-4 ${activePositionClass}`}>
-                                <span className="rounded-lg px-2 py-0.5 text-center leading-7" style={{ background: "rgba(0,0,0,.62)", color: style.color, fontSize: style.fontSize, borderRadius: style.highlightRadius, maxWidth: "90%" }}>
+                                <span className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg px-2 py-0.5 text-center leading-7" style={{ background: "rgba(0,0,0,.62)", color: style.color, fontSize: style.fontSize, borderRadius: style.highlightRadius, maxWidth: "90%" }}>
                                     <SubtitleHighlightedText text={activeEntry.text} highlight={activeHighlight} style={style} />
                                 </span>
                             </div>
@@ -372,7 +380,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     );
 
     const entriesBlock = (
-        <div className="subtitle-editor-entries thin-scrollbar space-y-2 overflow-y-auto" data-empty={entries.length === 0}>
+        <div ref={listRef} className="subtitle-editor-entries thin-scrollbar space-y-2 overflow-y-auto" data-empty={entries.length === 0}>
             {entries.length ? (
                 entries.map((entry, idx) => {
                     const highlight = highlightByEntry.get(entry.index);
@@ -424,7 +432,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                                         }}
                                     />
                                 </div>
-                                <div className="ml-auto flex gap-1.5">
+                                <div className="ml-auto flex gap-1">
                                     <button
                                         type="button"
                                         title="切分这条字幕"
@@ -447,7 +455,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                                     </button>
                                 </div>
                             </div>
-                            <Input.TextArea disabled={busy} value={entry.text} autoSize={{ minRows: 1, maxRows: 3 }} placeholder="字幕文本" className="mt-2" onChange={(event) => updateEntry(idx, { text: event.target.value })} />
+                            <Input.TextArea disabled={busy} value={entry.text} aria-label={`第 ${idx + 1} 条字幕文本`} autoSize={{ minRows: 1, maxRows: 3 }} placeholder="字幕文本" onChange={(event) => updateEntry(idx, { text: event.target.value })} />
                             {highlight ? (
                                 <div className="mt-1.5 text-xs" style={{ color: theme.accent.primary }}>
                                     重点：{highlight.highlightText}
@@ -577,8 +585,8 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                         setEntries(next);
                         setHighlights([]);
                     }}
-                />
-                <div className="media-editor-toolbar flex flex-wrap items-center gap-2" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
+                    draftEntries={entries}
+                >
                     <input
                         ref={fileInputRef}
                         type="file"
@@ -601,68 +609,72 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                             event.target.value = "";
                         }}
                     />
-                    <Dropdown
-                        trigger={["click"]}
-                        disabled={busy}
-                        menu={{
-                            items: [
-                                { key: "srt", label: "导入 SRT / VTT", onClick: () => fileInputRef.current?.click() },
-                                { key: "text", label: "导入文本", onClick: () => textInputRef.current?.click() },
-                            ],
-                        }}
-                    >
-                        <Button size="small" disabled={busy} icon={<FileUp className="size-3.5" />}>
-                            导入字幕
+                    <div className="subtitle-actions" role="group" aria-label="字幕工具">
+                        <Dropdown
+                            trigger={["click"]}
+                            disabled={busy}
+                            menu={{
+                                items: [
+                                    { key: "srt", label: "导入 SRT / VTT", onClick: () => fileInputRef.current?.click() },
+                                    { key: "text", label: "导入文本", onClick: () => textInputRef.current?.click() },
+                                ],
+                            }}
+                        >
+                            <Button type="text" aria-haspopup="menu" aria-label="导入字幕" disabled={busy} icon={<FileUp className="size-3.5" />}>
+                                <span className="subtitle-tool-label">导入字幕</span>
+                            </Button>
+                        </Dropdown>
+                        <Button type="text" aria-label="导出 SRT" icon={<FileDown className="size-3.5" />} disabled={!entries.length} onClick={exportSrt}>
+                            <span className="subtitle-tool-label">导出 SRT</span>
                         </Button>
-                    </Dropdown>
-                    <Button size="small" icon={<FileDown className="size-3.5" />} disabled={!entries.length} onClick={exportSrt}>
-                        导出 SRT
-                    </Button>
-                    <Button size="small" icon={<Scissors className="size-3.5" />} disabled={!entries.length || busy} onClick={resegmentAll}>
-                        自动切分
-                    </Button>
-                    <Button size="small" icon={<Plus className="size-3.5" />} disabled={busy} onClick={addEntry}>
-                        新增字幕
-                    </Button>
-                    <Button
-                        size="small"
-                        danger
-                        icon={<Trash2 className="size-3.5" />}
-                        disabled={!entries.length || busy}
-                        onClick={() =>
-                            modal.confirm({
-                                title: "清空全部字幕",
-                                content: `将删除全部 ${entries.length} 条字幕及关键词高亮，此操作不可撤销。`,
-                                okText: "清空",
-                                okButtonProps: { danger: true },
-                                cancelText: "取消",
-                                onOk: () => {
-                                    // 互通加固：清空全部立即持久化到节点并同步时间线，避免清空后直接关闭弹窗（未点保存）导致重开视频节点旧字幕复活。
-                                    onSave(node.id, {
-                                        subtitleEntries: [],
-                                        subtitleHighlights: [],
-                                        subtitleStyle: style,
-                                        subtitleUpdatedAt: new Date().toISOString(),
-                                    });
-                                    setEntries([]);
-                                    setHighlights([]);
-                                    message.success("已清空全部字幕并同步到视频节点与时间线");
-                                },
-                            })
-                        }
-                    >
-                        清空全部
-                    </Button>
-                    <Button
-                        size="small"
-                        type={running ? "default" : "primary"}
-                        icon={running ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                        disabled={!entries.length || transcriptionRunning}
-                        onClick={running ? cancelAiHighlight : () => void runAiHighlight()}
-                    >
-                        {running ? "取消高亮" : "AI 关键词高亮"}
-                    </Button>
-                </div>
+                        <span className="subtitle-action-divider" aria-hidden />
+                        <Button type="text" aria-label="新增字幕" icon={<Plus className="size-3.5" />} disabled={busy} onClick={addEntry}>
+                            <span className="subtitle-tool-label">新增字幕</span>
+                        </Button>
+                        <Button type="text" aria-label="自动切分" icon={<Scissors className="size-3.5" />} disabled={!entries.length || busy} onClick={resegmentAll}>
+                            <span className="subtitle-tool-label">自动切分</span>
+                        </Button>
+                        <Button
+                            type="text"
+                            aria-label={running ? "取消高亮" : "AI 关键词高亮"}
+                            icon={running ? <LoaderCircle className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                            disabled={!entries.length || transcriptionRunning}
+                            onClick={running ? cancelAiHighlight : () => void runAiHighlight()}
+                        >
+                            <span className="subtitle-tool-label">{running ? "取消高亮" : "AI 关键词高亮"}</span>
+                        </Button>
+                        <Button
+                            type="text"
+                            aria-label="清空全部字幕"
+                            danger
+                            icon={<Trash2 className="size-3.5" />}
+                            disabled={!entries.length || busy}
+                            onClick={() =>
+                                modal.confirm({
+                                    title: "清空全部字幕",
+                                    content: `将删除全部 ${entries.length} 条字幕及关键词高亮，此操作不可撤销。`,
+                                    okText: "清空",
+                                    okButtonProps: { danger: true },
+                                    cancelText: "取消",
+                                    onOk: () => {
+                                        // 互通加固：清空全部立即持久化到节点并同步时间线，避免清空后直接关闭弹窗（未点保存）导致重开视频节点旧字幕复活。
+                                        onSave(node.id, {
+                                            subtitleEntries: [],
+                                            subtitleHighlights: [],
+                                            subtitleStyle: style,
+                                            subtitleUpdatedAt: new Date().toISOString(),
+                                        });
+                                        setEntries([]);
+                                        setHighlights([]);
+                                        message.success("已清空全部字幕并同步到视频节点与时间线");
+                                    },
+                                })
+                            }
+                        >
+                            <span className="subtitle-tool-label">清空全部字幕</span>
+                        </Button>
+                    </div>
+                </CanvasTranscriptionControls>
 
                 {progress && running ? (
                     <div className="border-b px-4 py-2" style={{ borderColor: theme.toolbar.border }}>
@@ -694,10 +706,10 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
 
                 <div className="media-editor-footer flex items-center justify-end gap-3" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
                     <div className="flex items-center gap-2">
-                        <Button disabled={busy} onClick={onClose}>
+                        <Button type="text" autoInsertSpace={false} disabled={busy} onClick={onClose}>
                             取消
                         </Button>
-                        <Button type="primary" disabled={busy} onClick={handleSave}>
+                        <Button type="primary" autoInsertSpace={false} disabled={busy} onClick={handleSave}>
                             保存
                         </Button>
                     </div>

@@ -1092,22 +1092,23 @@ test("sidebar reports a failed project deletion, keeps the project in place, and
     }
 }, 20000);
 
-test("the default sidebar wordmark has room for italic glyphs and long custom names can truncate", async () => {
+test("the default sidebar shows one complete logo and long custom names can truncate", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
     try {
         const url = new URL("?utility", server.url);
+        await page.route("**/logo.svg", route => route.fulfill({ path: import.meta.dir + "/../public/logo.svg" }));
         await page.goto(url.toString());
         await page.locator(".app-workspace-sidebar-nav").evaluate(element => element.parentElement!.classList.add("app-workspace-sidebar"));
-        const wordmark = page.locator(".app-workspace-brand-wordmark");
-        const style = await wordmark.evaluate((element) => {
-            const { overflowX, fontStyle, paddingInlineEnd } = getComputedStyle(element);
+        const link = page.getByRole("link", { name: "BeefTV首页" });
+        const logo = link.locator("img");
+        expect(await logo.count()).toBe(1);
+        const geometry = await logo.evaluate(async (img: HTMLImageElement) => {
+            await img.decode();
             const collapse = document.querySelector('[aria-label="收起侧栏"]')!;
-            return { overflowX, fontStyle, padding: parseFloat(paddingInlineEnd), gap: collapse.getBoundingClientRect().left - element.getBoundingClientRect().right };
+            return { ratio: img.naturalWidth / img.naturalHeight, gap: collapse.getBoundingClientRect().left - img.getBoundingClientRect().right };
         });
-        expect(style.padding).toBeGreaterThanOrEqual(3);
-        expect(style.overflowX).toBe("visible");
-        expect(style.fontStyle).toBe("italic");
-        expect(style.gap).toBeGreaterThan(0);
+        expect(geometry.ratio).toBeCloseTo(4.85, 1);
+        expect(geometry.gap).toBeGreaterThan(0);
 
         const custom = "A custom workspace brand name longer than the available sidebar width";
         url.searchParams.set("brand", custom);

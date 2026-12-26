@@ -110,12 +110,12 @@ export function VideoSmartEraseControls({
     };
 
     return (
-        <div className="space-y-3.5">
+        <div className="shrink-0 space-y-2 @min-[530px]:min-h-[148px] @min-[530px]:space-y-3">
             {eraseTypes.length > 1 ? (
                 <div className="space-y-1.5">
-                    <div className="text-xs font-medium">处理类型</div>
                     <Segmented
                         block
+                        aria-label="处理类型"
                         value={state.eraseType}
                         options={eraseTypes.map((type) => ({ label: SMART_ERASE_TYPE_LABELS[type] || type, value: type }))}
                         onChange={(value) => {
@@ -135,7 +135,7 @@ export function VideoSmartEraseControls({
 
             {state.eraseType === "subtitle" ? (
                 <>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-3 @min-[530px]:grid-cols-2">
                         <div className="space-y-1.5">
                             <div className="text-xs font-medium">消除强度</div>
                             <Segmented
@@ -150,13 +150,6 @@ export function VideoSmartEraseControls({
                                     });
                                 }}
                             />
-                            <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                                {state.subtitleModel === "standard"
-                                    ? "适合常规对白硬字幕，保留原画面背景细节。"
-                                    : state.subtitleModel === "area"
-                                      ? "适合综艺花字、大号特效字或带底色条的字幕。"
-                                      : "大模型全画面精修复杂花字，自动扫描全幅画面。"}
-                            </p>
                         </div>
 
                         <div className="space-y-1.5">
@@ -169,7 +162,7 @@ export function VideoSmartEraseControls({
                                         style={{ color: theme.accent.primary }}
                                         onClick={onSnapFullWidthSubtitle}
                                     >
-                                        铺满底部通栏
+                                        铺满底部
                                     </button>
                                 ) : null}
                             </div>
@@ -178,56 +171,38 @@ export function VideoSmartEraseControls({
                                 disabled={state.subtitleModel === "mega"}
                                 value={state.subtitleModel === "mega" ? "auto" : state.eraseMethod}
                                 options={eraseMethods.map((method) => ({
-                                    label: method === "auto" ? "自动识别字幕" : "框选字幕区域",
+                                    label: method === "auto" ? "自动识别" : "手动框选",
                                     value: method,
                                 }))}
                                 onChange={(value) => onChange({ eraseMethod: value as SubtitleEraseMethod })}
                             />
-                            <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                                {state.subtitleModel === "mega"
-                                    ? "大模型精擦固定采用全画面自动识别，无需手动框选。"
-                                    : state.eraseMethod === "auto"
-                                      ? "自动识别中下部常见字幕；贴边长字幕或顶部字幕可切换框选。"
-                                      : "拖动或拉满白色选框覆盖字幕（支持左右贴满全宽），仅消除框内文字。"}
-                            </p>
                         </div>
                     </div>
 
                     {state.subtitleModel !== "mega" && state.eraseMethod === "auto" ? (
-                        <div
-                            className="space-y-2.5 rounded-[var(--r-md)] border px-3.5 py-2.5"
-                            style={{ background: theme.node.panel, borderColor: theme.node.edge }}
-                        >
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div>
-                                    <div className="text-xs font-medium">提取字幕与 AI 翻译</div>
-                                    <div className="text-xs" style={{ color: theme.node.muted }}>
-                                        消除硬字幕的同时导出时间轴字幕文件，可在结果节点的「字幕」面板查看与下载
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-4 text-xs">
-                                    <label className="inline-flex cursor-pointer items-center gap-1.5">
-                                        <span>提取原文字幕</span>
-                                        <Switch
-                                            size="sm"
-                                            checked={state.ocrExtract || state.translate}
-                                            onChange={(checked) => onChange({ ocrExtract: checked, ...(!checked ? { translate: false } : {}) })}
-                                        />
-                                    </label>
-                                    <label className="inline-flex cursor-pointer items-center gap-1.5">
-                                        <span>AI 翻译</span>
-                                        <Switch
-                                            size="sm"
-                                            checked={state.translate}
-                                            onChange={(checked) => onChange({ translate: checked, ...(checked ? { ocrExtract: true } : {}) })}
-                                        />
-                                    </label>
-                                </div>
+                        <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+                                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                                    <span>提取原文字幕</span>
+                                    <Switch
+                                        size="sm"
+                                        checked={state.ocrExtract || state.translate}
+                                        onChange={(checked) => onChange({ ocrExtract: checked, ...(!checked ? { translate: false } : {}) })}
+                                    />
+                                </label>
+                                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                                    <span>AI 翻译</span>
+                                    <Switch
+                                        size="sm"
+                                        checked={state.translate}
+                                        onChange={(checked) => onChange({ translate: checked, ...(checked ? { ocrExtract: true } : {}) })}
+                                    />
+                                </label>
                             </div>
 
                             {state.ocrExtract || state.translate ? (
-                                <div className="grid gap-2.5 border-t pt-2.5 sm:grid-cols-3" style={{ borderColor: theme.node.edge }}>
-                                    <div className="space-y-1">
+                                <div className="grid gap-1.5 @min-[256px]:grid-cols-2 @min-[320px]:grid-cols-[1.2fr_1fr_1fr] @min-[480px]:gap-3">
+                                    <div className="min-w-0 space-y-1">
                                         <div className="text-xs" style={{ color: theme.node.muted }}>原字幕语种</div>
                                         <Segmented
                                             block
@@ -240,7 +215,7 @@ export function VideoSmartEraseControls({
                                             onChange={(value) => onChange({ subtitleLang: String(value) })}
                                         />
                                     </div>
-                                    <div className="space-y-1">
+                                    <div className="min-w-0 space-y-1">
                                         <div className="text-xs" style={{ color: theme.node.muted }}>导出格式</div>
                                         <Segmented
                                             block
@@ -254,8 +229,8 @@ export function VideoSmartEraseControls({
                                         />
                                     </div>
                                     {state.translate ? (
-                                        <div className="space-y-1">
-                                            <div className="text-xs" style={{ color: theme.node.muted }}>翻译目标语种</div>
+                                        <div className="min-w-0 space-y-1">
+                                            <div className="text-xs" style={{ color: theme.node.muted }}>目标语种</div>
                                             <Select
                                                 size="small"
                                                 className="w-full"
@@ -269,14 +244,14 @@ export function VideoSmartEraseControls({
                             ) : null}
 
                             {state.translate ? (
-                                <div className="space-y-2 pt-0.5 text-xs">
+                                <div className="space-y-2 text-xs">
                                     <button
                                         type="button"
                                         className="underline transition-opacity hover:opacity-80"
                                         style={{ color: theme.node.muted }}
                                         onClick={() => onChange({ embedAdvancedOpen: !state.embedAdvancedOpen })}
                                     >
-                                        {state.embedAdvancedOpen ? "收起云端压制模板设置" : "高级：指定云端字幕压制模板（可选）"}
+                                        {state.embedAdvancedOpen ? "收起压制模板" : "设置字幕压制模板"}
                                     </button>
                                     {state.embedAdvancedOpen ? (
                                         <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -318,14 +293,14 @@ export function VideoSmartEraseControls({
             ) : null}
 
             {state.eraseType === "watermark" ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 @min-[530px]:grid-cols-2">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">识别范围</div>
                         <Segmented
                             block
                             value={state.eraseMethod}
                             options={eraseMethods.map((method) => ({
-                                label: method === "auto" ? "自动识别水印" : "框选水印区域",
+                                label: method === "auto" ? "自动识别" : "手动框选",
                                 value: method,
                             }))}
                             onChange={(value) => onChange({ eraseMethod: value as SubtitleEraseMethod })}
@@ -335,8 +310,8 @@ export function VideoSmartEraseControls({
                             style={{ color: state.eraseMethod === "auto" ? "var(--status-warning, var(--user-ink-muted))" : theme.node.muted }}
                         >
                             {state.eraseMethod === "auto"
-                                ? "自动识别仅覆盖常见电视台台标，普通文字角标或平台水印容易漏检；建议切回「框选水印区域」。"
-                                : "默认推荐：拖动或缩放白色选框，请略大于水印并包住四周干净背景，避免切到字边。"}
+                                ? "仅识别常见台标，其他水印请手动框选。"
+                                : "拖动选框，略留水印周围的背景。"}
                         </p>
                     </div>
 
@@ -350,15 +325,15 @@ export function VideoSmartEraseControls({
                         />
                         <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
                             {state.watermarkModel === "advanced"
-                                ? "结合前后帧纹理修补复杂动态背景下的大面积水印（费用更高）。"
-                                : "默认推荐：性价比高，静态文字与半透明角标均可干净清除。"}
+                                ? "适合动态背景，费用较高。"
+                                : "适合静态文字和半透明角标。"}
                         </p>
                     </div>
                 </div>
             ) : null}
 
             {state.eraseType === "privacy" ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 @min-[530px]:grid-cols-2">
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">打码样式</div>
                         <Segmented
@@ -367,11 +342,6 @@ export function VideoSmartEraseControls({
                             options={privacyModels.map((model) => ({ label: PRIVACY_MODEL_LABELS[model] || model, value: model }))}
                             onChange={(value) => onChange({ privacyModel: value as PrivacyProtectModel })}
                         />
-                        <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                            {state.privacyModel === "blur"
-                                ? "对识别到的目标施加柔和自然的高斯模糊遮挡。"
-                                : "对识别到的目标施加经典像素马赛克遮挡。"}
-                        </p>
                     </div>
 
                     <div className="space-y-1.5">
@@ -397,9 +367,6 @@ export function VideoSmartEraseControls({
                                 );
                             })}
                         </div>
-                        <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                            自动检测并全程跟踪画面中的人物面部或车牌号，保留原视频声音。
-                        </p>
                     </div>
                 </div>
             ) : null}

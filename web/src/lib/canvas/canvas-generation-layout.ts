@@ -1,3 +1,4 @@
+import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
 import { canvasMediaNodeOrigin, canvasMediaNodeRole, isSeedreamLayerOutput } from "@/lib/canvas/canvas-node-semantics";
 
@@ -165,4 +166,21 @@ export function rectanglesOverlap(firstPosition: Position, firstSize: Size, seco
         firstPosition.y + firstSize.height + clearance <= secondPosition.y ||
         firstPosition.y >= secondPosition.y + secondSize.height + clearance
     );
+}
+
+/** Upgrade legacy cards in place only if the new footprint is free. */
+export function restoreUpscaleNodeSizes(nodes: CanvasNodeData[]) {
+    const size = NODE_DEFAULT_SIZE[CanvasNodeType.Upscale];
+    let restored = nodes;
+    nodes.forEach((node, index) => {
+        if (node.type !== CanvasNodeType.Upscale || (node.width === size.width && node.height === size.height)) return;
+        const hasRoom = !restored.some(other => other.id !== node.id && other.parentId === node.parentId &&
+            rectanglesOverlap(node.position, size, other.position, other, 0));
+        const width = hasRoom ? size.width : Math.min(node.width, size.width);
+        const height = hasRoom ? size.height : Math.min(node.height, size.height);
+        if (width === node.width && height === node.height) return;
+        if (restored === nodes) restored = nodes.slice();
+        restored[index] = { ...node, width, height };
+    });
+    return restored;
 }

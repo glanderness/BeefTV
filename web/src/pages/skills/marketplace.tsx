@@ -1,13 +1,13 @@
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { drafts, writeDraft, readIds, skillType, type Draft } from "./skill-library";
-import { App, Alert, Button, Dropdown, Select, Skeleton, Tooltip } from "antd";
+import { App, Alert, Button, Dropdown, Select, Tooltip } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { loadPluginsPage } from "@/lib/workspace-route-modules";
 import { RequireFeature } from "@/components/workspace/require-feature";
 import { ExtensionActions, ExtensionNavigation } from "../extensions/extension-header";
-import { Catalog } from "../extensions/discovery";
+import { Catalog, CatalogLoading } from "../extensions/discovery";
 import { discoveryArt, inferScene, marketBuiltins } from "../extensions/discovery-data";
 import { type Card } from "../extensions/skill-tile";
 import { featuredSkillExamples, findSkillExample, type SkillExample } from "../extensions/skill-stories";
@@ -55,7 +55,7 @@ export default function SkillMarketplace() {
                 <ExtensionNavigation section={pluginView ? (view === "plugins" ? "plugins" : "mine") : tab === "market" ? "market" : "mine"} />
             </header>
             {pluginView ? (
-                <Suspense fallback={<Skeleton active />}>
+                <Suspense fallback={<CatalogLoading />}>
                     <PluginDirectory key={view} discover={view === "plugins"} />
                 </Suspense>
             ) : <SkillDirectory key={route || "discover"} view={view} tab={tab} />}
@@ -70,7 +70,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
     const [params, setParams] = useSearchParams();
     const pageSize = 80;
     const [items, setItems] = useState<MarketItem[]>([]);
-    const [favoriteError, setFavoriteError] = useState("");
+    const [actionError, setActionError] = useState("");
     const [bookmarks, setBookmarks] = useState<string[]>(() => readIds("skills.bookmarks.v1"));
     const [marketNotice, setMarketNotice] = useState("");
     const [installed, setInstalled] = useState<Skill[]>([]);
@@ -135,12 +135,13 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
     }, [scriptReloadKey, view]);
     const toggleScriptAutoRun = async (checked: boolean) => {
         setScriptSaving(true);
+        setActionError("");
         try {
             const settings = await updateAssistantSettings({ skillScriptAutoRun: checked });
             setScriptAutoRun(settings.skillScriptAutoRun);
             message.success(settings.skillScriptAutoRun ? "已开启自动运行技能脚本" : "已关闭自动运行技能脚本");
         } catch (err) {
-            message.error(err instanceof Error ? err.message : "保存技能脚本设置失败");
+            setActionError(err instanceof Error ? err.message : "保存技能脚本设置失败");
         } finally {
             setScriptSaving(false);
         }
@@ -245,7 +246,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                 if (!stale && isOfficialMarketSkill(value)) setRelease(value);
             })
             .catch((e) => {
-                if (!stale) message.error(skillFailureMessage(e, "无法打开技能版本", "请刷新技能市场后重新打开。"));
+                if (!stale) setActionError(skillFailureMessage(e, "无法打开技能版本", "请刷新技能市场后重新打开。"));
             })
             .finally(() => {
                 if (!stale) setBusy(false);
@@ -253,15 +254,16 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         return () => {
             stale = true;
         };
-    }, [params, message]);
+    }, [params]);
     const action = async (
         work: () => Promise<unknown>,
         done?: string,
         failure = "操作未完成",
         nextStep = "请保留当前内容，稍后重试。",
-        reportFailure: (description: string) => void = (description) => message.error(description),
+        reportFailure: (description: string) => void = setActionError,
     ) => {
         setBusy(true);
+        setActionError("");
         try {
             await work();
             if (done) {
@@ -275,7 +277,6 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         }
     };
     const openLocal = async (skill: Skill) => {
-        setFavoriteError("");
         return action(
             async () => {
                 setDetail((await getSkill(skill.skillId)).skill);
@@ -293,7 +294,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         setEditorOpen(true);
     };
     const openRelease = (skillId: string, releaseId: string) => {
-        setFavoriteError("");
+        setActionError("");
         const next = new URLSearchParams(params);
         next.set("skillId", skillId);
         next.set("releaseId", releaseId);
@@ -323,7 +324,6 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         );
     };
     const save = (skill: Skill) => {
-        setFavoriteError("");
         void action(
             async () => {
                 const updated = (await (skill.isLike ? unlikeSkill : likeSkill)(skill.skillId)).skill;
@@ -335,7 +335,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             undefined,
             "更新收藏失败",
             "请再次点击收藏按钮重试。",
-            () => setFavoriteError("更新收藏失败，请再次点击收藏按钮重试。"),
+            () => setActionError("更新收藏失败，请再次点击收藏按钮重试。"),
         );
     };
     const deleteLocal = (skill: Skill) =>
@@ -405,11 +405,11 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
     const [draft, setDraft] = useState<Draft>();
 
     const bookmark = (id: string) => {
-        setFavoriteError("");
+        setActionError("");
         const next = bookmarks.includes(id) ? bookmarks.filter((value) => value !== id) : [...bookmarks, id];
         scopedLocalStorage.setItem("skills.bookmarks.v1", JSON.stringify(next));
         if (readIds("skills.bookmarks.v1").includes(id) === bookmarks.includes(id)) {
-            setFavoriteError("收藏未保存，请检查本机存储空间");
+            setActionError("收藏未保存，请检查本机存储空间");
             return;
         }
         setBookmarks(next);
@@ -435,17 +435,20 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         void action(
             async () => {
                 const result = await (skill.isAdded ? removeSkill : addSkill)(skill.skillId);
+                setLocal(rows => rows.map(row => row.skillId === skill.skillId ? result.skill : row));
                 setDetail((old) => (old?.skillId === skill.skillId ? result.skill : old));
                 setInstalled((rows) => rows.map((row) => (row.skillId === skill.skillId ? result.skill : row)));
+                message.success(result.skill.isAdded ? "已启用" : "已停用");
             },
-            skill.isAdded ? "已停用" : "已启用",
         );
     const manage = (skill: Skill) => (
         <Dropdown
             trigger={["click"]}
             menu={{
                 items: [
-                    { key: "enable", label: skill.isAdded ? "停用技能" : "启用技能", onClick: () => toggle(skill) },
+                    view === "mine"
+                        ? { key: "favorite", label: skill.isLike ? "取消收藏" : "收藏", onClick: () => save(skill) }
+                        : { key: "enable", label: skill.isAdded ? "停用技能" : "启用技能", onClick: () => toggle(skill) },
                     ...(skill.sourceType === "github" && !webMode
                         ? [
                               {
@@ -516,14 +519,24 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             open: () => void openLocal(skill),
             favorite: skill.isLike,
             save: () => save(skill),
-            menu: manage(skill),
+            managed: view === "mine",
+            menu: view === "mine" ? <>
+                <Switch size="sm" checked={skill.isAdded} disabled={busy} aria-label={skill.skillName + (skill.isAdded ? "，已启用" : "，已停用")} onChange={() => toggle(skill)} />
+                {manage(skill)}
+            </> : manage(skill),
         };
     };
+    const quickAction = (skill: Skill) => skill.isAdded
+        ? { label: "使用", run: () => launch(skill) }
+        : { label: "启用", run: () => toggle(skill) };
     const marketCard = (item: MarketItem | MarketRelease, example?: SkillExample): Card => {
         const current = localMarketSkill(item.skillId, installed);
         const art = discoveryArt(item.skillId);
         const id = "release:" + item.skillId;
         const status = marketSkillStatusLabel(item, installed);
+        const canInstall = !webMode && canInstallMarketRelease({
+            installedLoading, installedError, installation: "install", unsupportedReasons: releaseUnsupportedReasons(item),
+        });
         return {
             id,
             name: item.name,
@@ -538,6 +551,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             cover: example?.posterUrl || art.cover,
             video: example?.previewVideoUrl || art.example?.previewVideoUrl,
             open: () => openRelease(item.skillId, item.releaseId),
+            quick: current ? quickAction(current) : { label: canInstall ? "安装" : "详情", run: () => openRelease(item.skillId, item.releaseId) },
             ...collection(id, current),
         };
     };
@@ -550,10 +564,11 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             statusLabel: status.label,
             statusTone: status.tone,
             menu: undefined,
+            quick: quickAction(skill),
             cover: sample?.posterUrl || card.cover,
             video: sample?.previewVideoUrl || card.video,
             open: () => {
-                setFavoriteError("");
+                setActionError("");
                 const next = new URLSearchParams(params);
                 next.set("builtin", skill.skillId);
                 if (sample) next.set("example", sample.id);
@@ -647,7 +662,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             </div>
         );
     const close = () => {
-        setFavoriteError("");
+        setActionError("");
         setDetail(null);
         if (release || builtin) closeRelease();
     };
@@ -670,7 +685,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                 />
             ) : (
                 <>
-                    {!chosen && favoriteError && <Alert type="warning" title={favoriteError} closable onClose={() => setFavoriteError("")} />}
+                    {!chosen && actionError && <Alert type="warning" title={actionError} closable onClose={() => setActionError("")} />}
                     {!error && installedError && <Alert type="warning" title={installedError} action={<Button onClick={reload}>重试</Button>} />}
                     {!loading && !error && marketNotice && <Alert type="warning" title={marketNotice} action={<Button onClick={reload}>重试</Button>} />}
                     <Catalog
@@ -688,7 +703,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                             setPage(1);
                             setQuery(value);
                         }}
-                        status={loading || (tab === "market" && installedLoading) ? <Skeleton active paragraph={{ rows: 5 }} /> : error ? <Alert type="warning" title={error} action={<Button onClick={reload}>重试</Button>} /> : null}
+                        status={loading || (tab === "market" && installedLoading) ? <CatalogLoading /> : error ? <Alert type="warning" title={error} action={<Button onClick={reload}>重试</Button>} /> : null}
                         pagination={pagination}
                     />
                 </>
@@ -702,7 +717,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                     shareBuiltin={!!builtin}
                     busy={busy}
                     close={close}
-                    favoriteError={favoriteError}
+                    actionError={actionError}
                     launch={launch}
                     prompt={example?.prompt}
                     install={
@@ -759,7 +774,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                         try {
                             setPending(writeDraft(draft.id));
                         } catch {
-                            message.warning("技能已创建，但原草稿未能移除");
+                            setActionError("技能已创建，但原草稿未能移除");
                         }
                     }
                     setEditorOpen(false);

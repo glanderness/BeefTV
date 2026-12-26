@@ -1,6 +1,8 @@
+import { useRef } from "react";
+
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Button, Spin } from "antd";
-import { AlertTriangle, CheckCircle2, ExternalLink, Trash2, Users } from "lucide-react";
+import { AlertTriangle, ChevronDown, Crown, Database, ExternalLink, Trash2, Users } from "lucide-react";
 
 import {
     formatCloudSyncBytes,
@@ -57,7 +59,7 @@ export function resolveCloudSyncMembershipFooter(
     if (!normalizedPlanCode || normalizedPlanCode === "free") {
         return {
             tone: "muted",
-            hint: "升级 Pro 个人版或 Studio 团队云空间享更大容量（会员独立支付，与算力余额分开）",
+            hint: "会员独立支付，与算力余额分开",
             actionLabel: "升级云空间",
         };
     }
@@ -94,6 +96,28 @@ type CloudSyncQuotaCardProps = {
     onOpenMembership?: () => void;
 };
 
+function UsageMeter({ label, used, limit, download = false }: {
+    label: string;
+    used: number;
+    limit: number;
+    download?: boolean;
+}) {
+    const percent = limit > 0 ? Math.max(0, Math.min(100, Math.round(100 * used / limit))) : 0;
+    const value = formatCloudSyncBytes(used) + (limit > 0 ? " / " + formatCloudSyncBytes(limit) : "");
+    return (
+        <span className="sync-usage" data-testid={download ? "cloud-sync-download-meter" : undefined}>
+            <span className="sync-usage-label">{label}</span>
+            <span className="tabular-nums" style={{ color: percent >= 90 ? "var(--status-warning)" : "var(--user-ink)" }}>{value}</span>
+            {limit > 0 && (
+                <span className="sync-meter" role="progressbar" aria-label={label} aria-valuenow={percent}
+                    aria-valuemin={0} aria-valuemax={100} aria-valuetext={value}>
+                    <span style={{ width: `${percent}%`, background: percent >= 90 ? "var(--status-warning)" : "var(--user-ink)" }} />
+                </span>
+            )}
+        </span>
+    );
+}
+
 export function CloudSyncQuotaCard({
     loading,
     spaceReady = true,
@@ -107,15 +131,16 @@ export function CloudSyncQuotaCard({
     onConfirmPurgeTrash,
     onOpenMembership,
 }: CloudSyncQuotaCardProps) {
-    const switchRef = useWorkspaceSwitchFade<HTMLElement>(selectedTeamId);
+    const trashButton = useRef<React.ComponentRef<typeof Button>>(null);
+    const switchRef = useWorkspaceSwitchFade<HTMLElement>(selectedTeamId, { pending: !spaceReady });
     const quotaBytes = status?.quota_bytes ?? 0;
     const usedBytes = status?.used_bytes ?? 0;
-    const usagePercent = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
     const dlLimitBytes = status?.monthly_download_limit_bytes ?? 0;
     const dlUsedBytes = status?.monthly_download_used_bytes ?? 0;
-    const dlPercent = dlLimitBytes > 0 ? Math.min(100, Math.round((dlUsedBytes / dlLimitBytes) * 100)) : 0;
     const memberLimitBytes = status?.member_storage_limit_bytes ?? 0;
     const memberUsedBytes = status?.member_storage_used_bytes ?? 0;
+    const showDownload = dlLimitBytes > 0 && dlUsedBytes >= dlLimitBytes * 0.9;
+    const showMember = memberLimitBytes > 0 && memberUsedBytes >= memberLimitBytes * 0.9;
     const isTeamSpace = status?.space_type === "team";
     const teamBlockedKind = resolveTeamCloudSyncBlockedKind(status);
     const canWrite = status?.can_write !== false;
@@ -134,11 +159,7 @@ export function CloudSyncQuotaCard({
                     role="tablist"
                     aria-label="选择云同步空间"
                     data-testid="cloud-sync-space-switcher"
-                    className="flex items-center gap-1 overflow-x-auto rounded-lg p-1"
-                    style={{
-                        background: "var(--user-surface-muted)",
-                        border: "1px solid var(--user-border)",
-                    }}
+                    className="sync-spaces"
                 >
                     {status.spaces.map((space) => {
                         const targetId = space.team_id || "";
@@ -149,18 +170,13 @@ export function CloudSyncQuotaCard({
                                 key={targetId || "personal"}
                                 type="button"
                                 role="tab"
+                                title={targetId ? "切换后使用团队算力池" : "切换后使用个人余额"}
                                 aria-selected={active}
                                 disabled={Boolean(busyKey)}
                                 onClick={() => {
                                     if (!active) onSelectTeamId(targetId);
                                 }}
-                                className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
-                                style={{
-                                    background: active ? "var(--user-surface)" : "transparent",
-                                    color: active ? "var(--user-ink)" : "var(--user-ink-muted)",
-                                    border: active ? "1px solid var(--user-border)" : "1px solid transparent",
-                                    cursor: busyKey ? "not-allowed" : "pointer",
-                                }}
+                                className="sync-space"
                             >
                                 {space.space_type === "team" ? (
                                     <Users className="size-3.5 shrink-0" aria-hidden="true" />
@@ -176,11 +192,7 @@ export function CloudSyncQuotaCard({
 
             <section
                 ref={switchRef}
-                className="rounded-lg border p-3.5"
-                style={{
-                    background: "var(--user-surface-muted)",
-                    borderColor: "var(--user-border)",
-                }}
+                className="sync-summary"
             >
                 {loading && (!status || !spaceReady) ? (
                     <div className="flex items-center gap-2 text-sm" style={{ color: "var(--user-ink-muted)" }}>
@@ -233,7 +245,7 @@ export function CloudSyncQuotaCard({
                             该团队暂未开通团队云空间
                         </div>
                         <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>
-                            不影响使用该团队的共享算力池。如需团队多人云端同步画布，可由团队所有者开通 Studio 团队云空间（200 GB 共享空间、1 TB/月下载，含 5 个可分配云同步席位）。
+                            不影响使用该团队的共享算力池。团队所有者可开通 Studio 以同步画布。
                         </p>
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {status.role === "owner" && onOpenMembership ? (
@@ -275,23 +287,13 @@ export function CloudSyncQuotaCard({
                                 >
                                     {badgeLabel}
                                 </span>
-                                <span
-                                    className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
-                                    style={{
-                                        color: "var(--status-warning)",
-                                        background: "var(--user-surface)",
-                                        border: "1px solid var(--user-border)",
-                                    }}
-                                >
-                                    未分配云同步席位
-                                </span>
                             </span>
                         </div>
                         <div className="text-sm font-medium" style={{ color: "var(--user-ink)" }}>
                             你尚未获分配该团队的云同步席位
                         </div>
                         <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>
-                            不影响正常使用该团队的共享算力池。如需在客户端上传或拉取团队画布，请联系团队所有者或管理员在官网「团队 → 成员与权限」中为你分配云同步席位。
+                            不影响正常使用该团队的共享算力池。请联系团队管理员在「成员与权限」中分配席位。
                         </p>
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {(status.role === "owner" || status.role === "admin") ? (
@@ -314,200 +316,63 @@ export function CloudSyncQuotaCard({
                         </div>
                     </div>
                 ) : status ? (
-                    <div className="flex flex-col gap-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--user-ink-muted)" }}>
-                            <span className="inline-flex flex-wrap items-center gap-1.5 font-medium" style={{ color: "var(--user-ink)" }}>
-                                {canWrite ? (
-                                    <CheckCircle2 className="size-3.5 shrink-0" style={{ color: "var(--status-success)" }} aria-hidden="true" />
-                                ) : (
-                                    <AlertTriangle className="size-3.5 shrink-0" style={{ color: "var(--status-warning)" }} aria-hidden="true" />
-                                )}
-                                <span>
-                                    {isTeamSpace
-                                        ? (status.space_name || "团队空间")
-                                        : (status.username || "已连接账号")}
-                                </span>
-                                {status.device_name ? <span style={{ color: "var(--user-ink-muted)" }}>· {status.device_name}</span> : null}
-                                <span
-                                    className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-normal"
-                                    style={{
-                                        color: "var(--user-ink-muted)",
-                                        background: "var(--user-surface)",
-                                        border: "1px solid var(--user-border)",
-                                    }}
-                                >
-                                    {badgeLabel}
-                                </span>
-                                {!canWrite ? (
-                                    <span
-                                        className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
-                                        style={{
-                                            color: "var(--status-warning)",
-                                            background: "var(--user-surface)",
-                                            border: "1px solid var(--user-border)",
-                                        }}
-                                    >
-                                        已到期 · 仅可拉取
-                                    </span>
-                                ) : null}
-                            </span>
-                            <span className="tabular-nums">
-                                {quotaBytes > 0
-                                    ? `已用 ${formatCloudSyncBytes(usedBytes)} / ${formatCloudSyncBytes(quotaBytes)}（云端 ${status.canvas_count} 个画布）`
-                                    : `已用 ${formatCloudSyncBytes(usedBytes)}（云端 ${status.canvas_count} 个画布）`}
-                            </span>
-                        </div>
-                        {quotaBytes > 0 ? (
-                            <div
-                                className="h-1.5 w-full overflow-hidden rounded-full"
-                                style={{ background: "var(--user-border)" }}
-                                role="progressbar"
-                                aria-valuenow={usagePercent}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-label="云端存储已用比例"
-                            >
-                                <div
-                                    className="h-full rounded-full transition-opacity"
-                                    style={{
-                                        width: `${usagePercent}%`,
-                                        background: usagePercent >= 90
-                                            ? "var(--status-warning)"
-                                            : "var(--user-ink)",
-                                    }}
-                                />
-                            </div>
-                        ) : null}
-
-                        {isTeamSpace && memberLimitBytes > 0 ? (
-                            <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
-                                <span>你在当前团队的个人存储上限</span>
-                                <span>已用 {formatCloudSyncBytes(memberUsedBytes)} / {formatCloudSyncBytes(memberLimitBytes)}</span>
-                            </div>
-                        ) : null}
-
-                        {dlLimitBytes > 0 ? (
-                            <div
-                                data-testid="cloud-sync-download-meter"
-                                className="flex flex-col gap-1 pt-0.5"
-                            >
-                                <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
-                                    <span>{isTeamSpace ? "团队本月下载流量" : "本月下载流量"}</span>
-                                    <span style={{ color: dlPercent >= 90 ? "var(--status-warning)" : "var(--user-ink-muted)" }}>
-                                        已用 {formatCloudSyncBytes(dlUsedBytes)} / {formatCloudSyncBytes(dlLimitBytes)}
-                                    </span>
+                    <div className="sync-overview">
+                        <details key={selectedTeamId}>
+                            <summary title="空间用量与账号详情">
+                                <Database size={15} aria-hidden="true" />
+                                <UsageMeter label="云存储" used={usedBytes} limit={quotaBytes} />
+                                <ChevronDown size={14} aria-hidden="true" />
+                            </summary>
+                            <div className="sync-note">
+                                <div className="sync-meters">
+                                    {dlLimitBytes > 0 && !showDownload && (
+                                        <UsageMeter label="本月下载" used={dlUsedBytes} limit={dlLimitBytes} download />
+                                    )}
+                                    {isTeamSpace && memberLimitBytes > 0 && !showMember && (
+                                        <UsageMeter label="个人用量" used={memberUsedBytes} limit={memberLimitBytes} />
+                                    )}
                                 </div>
-                                <div
-                                    className="h-1 w-full overflow-hidden rounded-full"
-                                    style={{ background: "var(--user-border)" }}
-                                    role="progressbar"
-                                    aria-valuenow={dlPercent}
-                                    aria-valuemin={0}
-                                    aria-valuemax={100}
-                                    aria-label="本月云端下载流量已用比例"
-                                >
-                                    <div
-                                        className="h-full rounded-full transition-opacity"
-                                        style={{
-                                            width: `${dlPercent}%`,
-                                            background: dlPercent >= 90
-                                                ? "var(--status-warning)"
-                                                : "var(--user-ink-muted)",
-                                        }}
-                                    />
-                                </div>
+                                <div>{[isTeamSpace ? status.space_name : status.username, badgeLabel, `${status.canvas_count} 个画布`].filter(Boolean).join(" · ")}</div>
+                                {status.device_name && <div>当前设备 · {status.device_name}</div>}
+                                {canWrite && membershipFooter.hint}
                             </div>
-                        ) : null}
-
-                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span
-                                style={{
-                                    color: membershipFooter.tone === "warning"
-                                        ? "var(--status-warning)"
-                                        : "var(--user-ink-muted)",
-                                }}
-                            >
-                                {membershipFooter.hint}
-                            </span>
+                        </details>
+                        <div className="sync-actions">
+                            {trashCount > 0 && (
+                                <Button size="small" type="text" ref={trashButton} icon={<Trash2 size={16} />} data-testid="cloud-sync-trash-strip"
+                                    aria-label={`回收站（${trashCount}）`} aria-expanded={confirmPurgeTrash}
+                                    title={`回收站 · ${trashCount} 个画布`} disabled={Boolean(busyKey)}
+                                    onClick={confirmPurgeTrash ? onCancelPurgeTrash : onRequestPurgeTrash} />
+                            )}
                             {onOpenMembership ? (
-                                <button
-                                    type="button"
-                                    onClick={onOpenMembership}
-                                    data-testid="cloud-sync-upgrade-link"
-                                    className={
-                                        membershipFooter.tone === "warning"
-                                            ? "inline-flex shrink-0 items-center gap-1 font-medium underline underline-offset-2"
-                                            : "inline-flex shrink-0 items-center gap-1 font-medium hover:underline underline-offset-2"
-                                    }
-                                    style={{ color: "var(--user-ink)" }}
-                                >
-                                    <span>{membershipFooter.actionLabel}</span>
-                                </button>
+                                <Button size="small" type="text" onClick={onOpenMembership} data-testid="cloud-sync-upgrade-link"
+                                    title={membershipFooter.actionLabel} aria-label={membershipFooter.actionLabel} icon={<Crown size={17} />} />
                             ) : (
-                                <a
-                                    href={BEEFTV_MEMBERSHIP_URL}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={openMembershipPage}
-                                    data-testid="cloud-sync-upgrade-link"
-                                    className={
-                                        membershipFooter.tone === "warning"
-                                            ? "inline-flex shrink-0 items-center gap-1 font-medium underline underline-offset-2"
-                                            : "inline-flex shrink-0 items-center gap-1 font-medium hover:underline underline-offset-2"
-                                    }
-                                    style={{ color: "var(--user-ink)" }}
-                                >
-                                    <span>{membershipFooter.actionLabel}</span>
-                                    <ExternalLink className="size-3" aria-hidden="true" />
+                                <a href={BEEFTV_MEMBERSHIP_URL} target="_blank" rel="noopener noreferrer"
+                                    title={membershipFooter.actionLabel} aria-label={membershipFooter.actionLabel}
+                                    onClick={openMembershipPage} data-testid="cloud-sync-upgrade-link">
+                                    <Crown size={17} aria-hidden="true" />
                                 </a>
                             )}
                         </div>
-
-                        {trashCount > 0 ? (
-                            <div
-                                data-testid="cloud-sync-trash-strip"
-                                className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs"
-                                style={{ borderColor: "var(--user-border)", color: "var(--user-ink-muted)" }}
-                            >
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Trash2 className="size-3.5 shrink-0" aria-hidden="true" />
-                                    <span>
-                                        {canPurgeTrash
-                                            ? `回收站有 ${trashCount} 个已移除画布（保留 ${retentionText} 后自动清理释放空间）`
-                                            : `回收站有 ${trashCount} 个已移除画布（保留 ${retentionText} 后自动清理，仅团队管理员可手动清空）`}
-                                    </span>
-                                </span>
+                        {!canWrite && <div className="sync-error" role="status">{membershipFooter.hint}</div>}
+                        {showDownload && <UsageMeter label="本月下载" used={dlUsedBytes} limit={dlLimitBytes} download />}
+                        {isTeamSpace && showMember && <UsageMeter label="个人用量" used={memberUsedBytes} limit={memberLimitBytes} />}
+                        {confirmPurgeTrash && trashCount > 0 && (
+                            <div className="sync-trash">
+                                <span>回收站 · {trashCount} 个画布，保留 {retentionText}</span>
                                 {canPurgeTrash ? (
-                                    <div className="flex items-center gap-1.5">
-                                        {confirmPurgeTrash ? (
-                                            <>
-                                                <Button
-                                                    size="small"
-                                                    danger
-                                                    loading={purgingTrash}
-                                                    disabled={Boolean(busyKey) && !purgingTrash}
-                                                    onClick={onConfirmPurgeTrash}
-                                                >
-                                                    确认清理
-                                                </Button>
-                                                <Button size="small" disabled={purgingTrash} onClick={onCancelPurgeTrash}>
-                                                    取消
-                                                </Button>
-                                            </>
-                                        ) : (
-                                            <Button
-                                                size="small"
-                                                type="text"
-                                                disabled={Boolean(busyKey)}
-                                                onClick={onRequestPurgeTrash}
-                                            >
-                                                立即清理释放空间
-                                            </Button>
-                                        )}
+                                    <div className="sync-actions">
+                                        <Button size="small" danger loading={purgingTrash}
+                                            disabled={Boolean(busyKey)} onClick={onConfirmPurgeTrash}>确认清空</Button>
+                                        <Button size="small" disabled={purgingTrash} onClick={() => {
+                                            onCancelPurgeTrash();
+                                            trashButton.current?.focus();
+                                        }}>取消</Button>
                                     </div>
-                                ) : null}
+                                ) : <span>仅管理员可清空</span>}
                             </div>
-                        ) : null}
+                        )}
                     </div>
                 ) : null}
             </section>

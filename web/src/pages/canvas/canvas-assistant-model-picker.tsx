@@ -1,5 +1,5 @@
 import { Popover, Select } from "antd";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ModelProviderMenu } from "@/components/model-provider-menu";
 import { assistantModelOptions, resolveAssistantModel, resolveAssistantSupportedThinkingLevels } from "@/lib/assistant-model";
@@ -170,6 +170,7 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                     onKeyDownCapture={open ? dismissOnEscape : undefined}
                     disabled={busy || options.length === 0}>
                     <span className="canvas-assistant-model-effort-name">{selectedLabel}</span>
+                    {launchpad ? <ChevronDown className="launchpad-chevron" size={13} aria-hidden="true" /> : null}
                 </button>
             </Popover>
         );

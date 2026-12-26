@@ -33,10 +33,7 @@ test("project create card top border stays below sticky header when hovered", as
                         </header>
                         <div class="collection-content">
                             <div class="mt-4 grid grid-cols-1 gap-4 canvas-collection-grid">
-                                <div class="libtv-create-project-entry">
-                                    <article class="libtv-create-project-card" role="button" tabindex="0"><strong>开始创作</strong></article>
-                                    <p class="libtv-create-project-subtitle">创建新的视频项目</p>
-                                </div>
+                                <button type="button" class="libtv-create-project-card"><strong>新建画布</strong></button>
                             </div>
                         </div>
                     </div>
@@ -52,6 +49,16 @@ test("project create card top border stays below sticky header when hovered", as
     const headerBox = (await header.boundingBox())!;
     const cardBox = (await card.boundingBox())!;
     expect(cardBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height + 2);
+    expect(Math.abs(cardBox.width * 9 / 16 - cardBox.height)).toBeLessThan(1);
+    try {
+        for (const [width, columns] of [[770, 3], [390, 2], [320, 1]]) {
+            await page.setViewportSize({ width, height: 710 });
+            const grid = page.locator(".canvas-collection-grid");
+            expect(await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(columns);
+        }
+    } finally {
+        await page.setViewportSize({ width: 1280, height: 800 });
+    }
 });
 
 test("skill guide modal header aligns with body padding and never clips against the top edge", async () => {

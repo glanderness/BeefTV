@@ -720,11 +720,11 @@ func fetchUpstreamUpscaleModes(ctx context.Context, user string, lookupCred func
 	// Default safely to 200 MiB whenever upstream capabilities cannot be verified.
 	// Higher tool limits (up to 1 GiB) require explicit server advertisement.
 	if lookupCred == nil {
-		return topaz.Modes(), 300000, BeefTVSeedanceVideoMaxBytes
+		return topaz.Modes(), 0, BeefTVSeedanceVideoMaxBytes
 	}
 	cfg, err := UpscaleConfig("", lookupCred)
 	if err != nil {
-		return topaz.Modes(), 300000, BeefTVSeedanceVideoMaxBytes
+		return topaz.Modes(), 0, BeefTVSeedanceVideoMaxBytes
 	}
 	qctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 	defer cancel()
@@ -734,16 +734,14 @@ func fetchUpstreamUpscaleModes(ctx context.Context, user string, lookupCred func
 	qctx = WithRequestKind(qctx, "capabilities")
 	upstream, err := managedMediaClient(qctx, cfg).GetUpscaleCapabilities(qctx)
 	if err != nil || len(upstream.SupportedModels) == 0 {
-		return topaz.Modes(), 300000, BeefTVSeedanceVideoMaxBytes
+		return topaz.Modes(), 0, BeefTVSeedanceVideoMaxBytes
 	}
 	items := make([]topaz.UpstreamModel, 0, len(upstream.SupportedModels))
 	for _, m := range upstream.SupportedModels {
 		items = append(items, topaz.UpstreamModel{ID: m.ID, Label: m.Label, MediaType: m.MediaType, Mode: m.Mode, BillingMode: m.BillingMode, BillingSummary: m.BillingSummary})
 	}
-	maxDurationMs := 300000
-	if upstream.MaxVideoSeconds > 0 && upstream.MaxVideoSeconds*1000 < maxDurationMs {
-		maxDurationMs = upstream.MaxVideoSeconds * 1000
-	}
+	// Only report a duration limit advertised by the provider. Zero means unspecified.
+	maxDurationMs := max(0, upstream.MaxVideoSeconds) * 1000
 	maxVideoBytes := NormalizeToolVideoLimit(upstream.MaxVideoBytes)
 	return topaz.ModesFromUpstream(items), maxDurationMs, maxVideoBytes
 }

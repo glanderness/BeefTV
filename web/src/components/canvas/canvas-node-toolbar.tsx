@@ -16,7 +16,7 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode, type ViewportTransform } from "@/types/canvas";
 import { buildImageToolbarTools } from "./canvas-image-toolbar-tools";
-import { foldCreatorToolbarTools } from "./canvas-node-agent-actions";
+import { buildNodeAgentToolbarTools, foldCreatorToolbarTools } from "./canvas-node-agent-actions";
 import { canConvertCanvasVideoDraft } from "@/lib/canvas/canvas-video-draft";
 import { groupToolbarToolsBySection, resolveMediaNodeSettingsTools, resolveVideoToolbarSections, type ToolbarTool } from "./canvas-video-toolbar-tools";
 import { CanvasGridSplitPicker } from "./canvas-grid-split-picker";
@@ -53,7 +53,6 @@ type CanvasNodeToolbarProps = {
     onVideoRetake?: (node: CanvasNodeData) => void;
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
-    onDirectorStage?: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
     onExtractVideoFrames: (node: CanvasNodeData, preset?: "current" | "first" | "last") => void;
@@ -76,6 +75,7 @@ type CanvasNodeToolbarProps = {
     onToggleFreeResize: (node: CanvasNodeData) => void;
     onToggleLocked: (node: CanvasNodeData) => void;
     onDelete: (node: CanvasNodeData) => void;
+    onAskAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
     onQuickReference?: (node: CanvasNodeData) => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
@@ -112,7 +112,6 @@ export function CanvasNodeToolbar({
     onVideoRetake,
     onAngle,
     onLighting,
-    onDirectorStage,
     onPanorama,
     onViewImage,
     onExtractVideoFrames,
@@ -135,6 +134,7 @@ export function CanvasNodeToolbar({
     onToggleFreeResize,
     onToggleLocked,
     onDelete,
+    onAskAssistant,
     onQuickReference,
     workspaceMode = "professional",
 }: CanvasNodeToolbarProps) {
@@ -270,7 +270,6 @@ export function CanvasNodeToolbar({
         onSuperResolve,
         onAngle,
         onLighting,
-        onDirectorStage,
         onPanorama,
         onViewImage,
         onCopyPrompt: copyImagePrompt,
@@ -363,12 +362,10 @@ export function CanvasNodeToolbar({
     const activeImageTools = hasImage ? imageTools : storageOnlyImageTools;
     const allTools: ToolbarTool[] = activeImageTools.length && !simpleMode ? [...registryToolbarTools, ...activeImageTools] : registryToolbarTools;
     const compact = containerWidth < 640;
-    const narrow = containerWidth < 420;
+    const narrow = containerWidth < (isImage ? 520 : 420);
     const inGroup = (group: NodeToolbarGroup) => allTools.filter((tool) => tool.group === group).sort(compareToolbarTools);
     const primary = inGroup("primary");
-    const primaryTools = narrow ? primary.slice(0, 1) : primary;
-    // Image nodes use a deliberately small, stable action hierarchy:
-    // 画质提升 | 局部重绘 | 基础编辑（裁切/标注/调色）| 图片调整（表情/角度/打光）| 图片工具 | 图片设置
+    const primaryTools = narrow && !isAudio ? primary.slice(0, 1) : primary;
     const imagePrimaryTools = primary.filter((tool) => tool.id === "maskEdit");
     const portraitTools = inGroup("portrait");
     const viewpointLightingTools = [...inGroup("viewpoint"), ...inGroup("lighting")];
@@ -382,7 +379,6 @@ export function CanvasNodeToolbar({
         { id: "emotion", label: "表情调整" },
         { id: "angle", label: "角度调整" },
         { id: "lighting", label: "打光调整" },
-        { id: "directorStage", label: "进 3D 导演片场" },
     ].flatMap(({ id, label }) => {
         const tool = allTools.find((entry) => entry.id === id);
         return tool ? [{ ...tool, label }] : [];
@@ -390,7 +386,6 @@ export function CanvasNodeToolbar({
     const panoramaTools = compact || isImage ? [] : inGroup("panorama");
     const processTools = compact
         ? [
-            ...imageBasicEditTools,
             ...[...portraitTools, ...viewpointLightingTools]
                 .filter((tool) => !imageAdjustmentTools.some((adjustment) => adjustment.id === tool.id)),
             ...inGroup("panorama"),
@@ -398,25 +393,36 @@ export function CanvasNodeToolbar({
             ...(isImage ? allTools.filter((tool) => tool.id === "reversePrompt") : []),
         ]
         : isImage
-          ? [...inGroup("process").filter((tool) => ["matting", "layerSplit", "split"].includes(tool.id)), ...allTools.filter((tool) => tool.id === "reversePrompt")]
+          ? [...inGroup("process").filter((tool) => ["matting", "layerSplit", "split", "saveAsCharacter"].includes(tool.id)), ...allTools.filter((tool) => tool.id === "reversePrompt")]
           : inGroup("process");
     const allWorkspaceTools = inGroup("workspace");
     const workspaceTools = narrow ? [] : allWorkspaceTools;
     const utilityTools = inGroup("utility");
     const imageSettingsTools = isImage ? resolveMediaNodeSettingsTools(allTools, "image") : [];
     const processMenuLabel = compact ? "工具" : isVideo ? "提取素材" : isImage ? "图片工具" : isAudio ? "音频处理" : "文本调整";
+    const agentQuickTools = onAskAssistant && !simpleMode ? buildNodeAgentToolbarTools(node, onAskAssistant) : [];
     const showDraftToFinal = Boolean(canDraftToFinal && onDraftToFinal);
+    const qualityEnhancementTool: ToolbarTool = {
+        id: "ai-upscale",
+        label: isVideo && canDraftToFinal ? "AI 超分升清" : "画质提升",
+        description: isVideo && canDraftToFinal ? "演技和构图已满意？原地 2× 升清 1080P，比重新生成更省成本" : undefined,
+        icon: <UpscaleToolbarIcon />,
+        group: "process",
+        order: 1,
+        onClick: () => onSuperResolve(node),
+    };
     const videoSections = resolveVideoToolbarSections({
         containerWidth,
-        registryToolbarTools,
+        registryToolbarTools: isVideo ? [...registryToolbarTools, qualityEnhancementTool] : registryToolbarTools,
         canDraftToFinal: showDraftToFinal,
         onExtractVideoFrames: (preset) => onExtractVideoFrames(node, preset),
     });
+    const compactVideo = isVideo && videoSections.videoCompact;
+    const narrowVideo = isVideo && containerWidth < (showDraftToFinal ? 820 : 650);
+    const iconVideo = isVideo && containerWidth < (showDraftToFinal ? 680 : 520);
     const foldedTools = foldCreatorToolbarTools({
         simpleMode,
-        compact,
         isImage,
-        isVideo,
         imagePrimaryTools,
         imageBasicEditTools,
         imageAdjustmentTools,
@@ -446,18 +452,6 @@ export function CanvasNodeToolbar({
         if (open) onKeep(node.id);
         else if (!toolbarRef.current?.contains(document.activeElement)) onLeave();
     };
-    const qualityEnhancementTool: ToolbarTool = {
-        id: "ai-upscale",
-        label: isVideo && canDraftToFinal ? "AI 超分升清" : "画质提升",
-        description:
-            isVideo && canDraftToFinal
-                ? "演技和构图已满意？原地 2× 升清 1080P，比重新生成更省成本"
-                : undefined,
-        icon: <UpscaleToolbarIcon />,
-        group: "process",
-        order: 1,
-        onClick: () => onSuperResolve(node),
-    };
     const dockStyle = canvasDockStyle(theme, theme.node.text);
 
     return (
@@ -478,7 +472,19 @@ export function CanvasNodeToolbar({
                 if (!event.currentTarget.contains(event.relatedTarget) && !openMenuId) onLeave();
             }}
         >
-            <div role="toolbar" aria-label="节点快捷工具" className="flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl" style={{ ...dockStyle, border: 0 }}>
+            <div role="toolbar" aria-label="节点快捷工具" className={`flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl ${iconVideo ? "[&>button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 400 ? 0 : undefined }}>
+                {agentQuickTools.length > 0 ? (
+                    <NodeDockMenuButton
+                        menuId="agent-ask"
+                        label="问助手"
+                        icon={<Sparkles className="size-3.5" />}
+                        iconOnly={narrow || narrowVideo}
+                        tools={agentQuickTools}
+                        openMenuId={openMenuId}
+                        onOpenChange={handleMenuOpenChange}
+                        placement="bottomLeft"
+                    />
+                ) : null}
                 {isAudio && onQuickReference && !simpleMode && canQuickReferenceCanvasMediaNode(node) ? (
                     <NodeDockToolButton tool={{ id: "quick-reference", label: "引用生成", icon: <Sparkles className="size-3.5" />, group: "primary", order: 0, onClick: () => onQuickReference(node) }} showTooltip={false} />
                 ) : null}
@@ -499,16 +505,15 @@ export function CanvasNodeToolbar({
                                 showTooltip
                             />
                         ) : null}
-                        <NodeDockToolButton tool={qualityEnhancementTool} showTooltip={isVideo && canDraftToFinal} />
                         {foldedTools.inlineKeyframeTools.length ? (
-                            <NodeDockMenuButton menuId="video-keyframes" label="关键帧截取" icon={<Images className="size-3.5" />} tools={foldedTools.inlineKeyframeTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomLeft" />
+                            <NodeDockMenuButton menuId="video-keyframes" label="关键帧截取" iconOnly={iconVideo} icon={<Images className="size-3.5" />} tools={foldedTools.inlineKeyframeTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomLeft" />
                         ) : null}
                         {(node.metadata?.content || node.metadata?.storageKey) ? (
                             <NodeDockMenuButton
                                 menuId="video-ai-remix"
                                 label="视频二创"
                                 icon={<WandSparkles className="size-3.5" />}
-                                iconOnly={narrow}
+                                iconOnly={narrowVideo}
                                 tools={[
                                     ...(onVideoEditOperation ? [
                                         { id: "video-replace-element", label: "元素替换", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
@@ -531,7 +536,7 @@ export function CanvasNodeToolbar({
                                 menuId="video-processing"
                                 label="视频处理"
                                 icon={<Scissors className="size-3.5" />}
-                                iconOnly={narrow}
+                                iconOnly={iconVideo}
                                 tools={foldedTools.videoProcessingTools}
                                 openMenuId={openMenuId}
                                 onOpenChange={handleMenuOpenChange}
@@ -543,7 +548,7 @@ export function CanvasNodeToolbar({
                                 menuId="video-post-production"
                                 label="视频后期"
                                 icon={<Clapperboard className="size-3.5" />}
-                                iconOnly={compact}
+                                iconOnly={compactVideo}
                                 tools={foldedTools.videoPostProductionTools}
                                 openMenuId={openMenuId}
                                 onOpenChange={handleMenuOpenChange}
@@ -551,7 +556,7 @@ export function CanvasNodeToolbar({
                             />
                         ) : null}
                         {foldedTools.videoSettingsTools.length > 0 ? (
-                            <NodeDockMenuButton menuId="video-settings" label="视频设置" icon={<Settings2 className="size-3.5" />} tools={foldedTools.videoSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={narrow} />
+                            <NodeDockMenuButton menuId="video-settings" label="视频设置" icon={<Settings2 className="size-3.5" />} tools={foldedTools.videoSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={compactVideo} />
                         ) : null}
                         {videoGlobalTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                         {videoGlobalTools.map((tool) => (
@@ -560,17 +565,18 @@ export function CanvasNodeToolbar({
                     </>
                 ) : (
                     <>
-                        {isImage ? <NodeDockToolButton tool={qualityEnhancementTool} showTooltip={false} /> : null}
+                        {isImage ? <NodeDockToolButton tool={qualityEnhancementTool} iconOnly={narrow} showTooltip={narrow} /> : null}
                         {(isImage ? foldedTools.imagePrimaryTools : primaryTools).map((tool) => (
-                            <NodeDockToolButton key={tool.id} tool={tool} showTooltip={tool.id !== "maskEdit"} />
+                            <NodeDockToolButton key={tool.id} tool={tool} iconOnly={isAudio && narrow} showTooltip={tool.id !== "maskEdit"} />
                         ))}
                         {panoramaTools.map((tool) => (
                             <NodeDockToolButton key={tool.id} tool={tool} />
                         ))}
-                        {!compact && foldedTools.imageBasicEditTools.length > 0 ? (
+                        {foldedTools.imageBasicEditTools.length > 0 ? (
                             <NodeDockMenuButton
                                 menuId="image-basic-edit"
                                 label="基础编辑"
+                                iconOnly={compact}
                                 icon={<SlidersHorizontal className="size-3.5" />}
                                 tools={foldedTools.imageBasicEditTools}
                                 openMenuId={openMenuId}
@@ -595,6 +601,8 @@ export function CanvasNodeToolbar({
                             <NodeDockMenuButton
                                 menuId="process"
                                 label={processMenuLabel}
+                                placement={isImage && containerWidth < 460 ? "bottomRight" : "bottom"}
+                                iconOnly={isImage && containerWidth < 400}
                                 icon={isImage ? <Images className="size-3.5" /> : <SlidersHorizontal className="size-3.5" />}
                                 tools={foldedTools.processTools}
                                 openMenuId={openMenuId}
@@ -602,7 +610,7 @@ export function CanvasNodeToolbar({
                                 split={hasImage && !simpleMode ? { node, onSplit } : undefined}
                             />
                         ) : null}
-                        {foldedTools.imageSettingsTools.length ? <NodeDockMenuButton menuId="image-settings" label="图片设置" icon={<Settings2 className="size-3.5" />} tools={foldedTools.imageSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={narrow} /> : null}
+                        {foldedTools.imageSettingsTools.length ? <NodeDockMenuButton menuId="image-settings" label="节点设置" icon={<Settings2 className="size-3.5" />} tools={foldedTools.imageSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={containerWidth < 700} /> : null}
                         {workspaceTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                         {workspaceTools.map((tool) => (
                             <NodeDockToolButton key={tool.id} tool={tool} />
@@ -652,14 +660,6 @@ function compareToolbarTools(left: ToolbarTool, right: ToolbarTool) {
     return left.order - right.order;
 }
 
-const MENU_TOOL_HINTS: Record<string, string> = {
-    trimRegenerate: "剪掉多余时长",
-    cropVideo: "裁切画面比例",
-    extractAudio: "拆出独立音频",
-    videoStemSeparation: "人声与配乐分轨",
-    splitVideoShots: "按镜头自动切分",
-};
-
 function NodeDockMenuButton({
     menuId,
     label,
@@ -683,6 +683,7 @@ function NodeDockMenuButton({
 }) {
     const open = openMenuId === menuId;
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const [videoSpace, setVideoSpace] = useState<{ above: boolean; height: number }>();
     const [splitPanelOpen, setSplitPanelOpen] = useState(false);
     useEffect(() => {
         if (!open) {
@@ -696,10 +697,8 @@ function NodeDockMenuButton({
     const splitEntry = split ? tools.find((tool) => tool.id === "split") : undefined;
     const renderItem = (tool: ToolbarTool): NonNullable<MenuProps["items"]>[number] => {
         const isSplit = Boolean(splitEntry && split && tool.id === "split");
-        const hint = MENU_TOOL_HINTS[tool.id];
         return {
             key: tool.id,
-            // 菜单保留功能名称与必要的简明解释；图标留在工具定义中供其他上下文使用。
             icon: undefined,
             className: isSplit ? `canvas-grid-split-menu-item${splitPanelOpen ? " is-open" : ""}` : undefined,
             label: (
@@ -717,7 +716,6 @@ function NodeDockMenuButton({
                     <div>
                         <span className="inline-flex items-center gap-2">{tool.label}</span>
                     </div>
-                    {hint ? <span className="shrink-0 text-[11px] font-normal" style={{ color: "var(--user-ink-muted)" }}>{hint}</span> : null}
                     {isSplit ? <ChevronRight className="canvas-grid-split-chevron" strokeWidth={2} /> : null}
                 </div>
             ),
@@ -736,7 +734,7 @@ function NodeDockMenuButton({
             },
         };
     };
-    const grouped = groupToolbarToolsBySection(tools);
+    const grouped = menuId === "image-settings" || menuId === "image-basic-edit" || menuId === "video-post-production" || menuId === "video-settings" ? null : groupToolbarToolsBySection(tools);
     const items: MenuProps["items"] = grouped
         ? grouped.flatMap<NonNullable<MenuProps["items"]>[number]>((entry) =>
               entry.section
@@ -755,11 +753,18 @@ function NodeDockMenuButton({
         <Dropdown
             open={open}
             trigger={["click"]}
-            placement={placement}
+            placement={videoSpace?.above ? "topLeft" : placement}
+            autoAdjustOverflow={!videoSpace}
             onOpenChange={(nextOpen) => {
                 if (!nextOpen && (keepSplitMenuOpenRef.current || document.querySelector(".canvas-node-toolbar-menu-split:hover, .canvas-grid-split-picker:hover"))) {
                     keepSplitMenuOpenRef.current = false;
                     return;
+                }
+                if (nextOpen && menuId === "video-processing" && triggerRef.current) {
+                    const rect = triggerRef.current.getBoundingClientRect();
+                    const below = window.innerHeight - rect.bottom;
+                    const above = below < 560 && rect.top > below;
+                    setVideoSpace({ above, height: Math.min(560, (above ? rect.top : below) - 12) });
                 }
                 onOpenChange(menuId, nextOpen);
                 if (!nextOpen) setSplitPanelOpen(false);
@@ -784,7 +789,7 @@ function NodeDockMenuButton({
                     }}
                     onKeyDown={(event) => event.stopPropagation()}
                 >
-                    <div className="canvas-node-toolbar-menu-stack">{menu}</div>
+                    <div className="canvas-node-toolbar-menu-stack" style={{ maxHeight: videoSpace?.height }}>{menu}</div>
                     {splitPanelOpen && split ? (
                         <CanvasGridSplitPicker
                             onPick={(params) => {

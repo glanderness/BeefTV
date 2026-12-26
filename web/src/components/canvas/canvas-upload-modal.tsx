@@ -4,10 +4,7 @@ import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement"
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ChevronDown, FileImage, FileText, Link2, Music2, UploadCloud, X } from "lucide-react";
 
-import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
-import { isScriptDocumentFile } from "@/lib/canvas/script-document-import";
-
-import { CANVAS_UPLOAD_ACCEPT, isTextUploadFile, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+import { CANVAS_UPLOAD_ACCEPT, canvasImportType } from "@/lib/canvas/canvas-file-upload";
 
 const mediaTypes = [
     { value: "image", label: "图片" },
@@ -220,28 +217,29 @@ export function CanvasUploadModal({ open, onClose, onUpload, onImportUrl }: Canv
 
 function CanvasUploadFilePreview({ file }: { file: UploadFile }) {
     const source = file.originFileObj;
+    const type = source && canvasImportType(source);
     const [previewUrl, setPreviewUrl] = useState("");
 
     useEffect(() => {
-        if (!source || (!source.type.startsWith("image/") && !source.type.startsWith("video/"))) return;
+        if (!source || (type !== "image" && type !== "video")) return;
         const objectUrl = URL.createObjectURL(source);
         setPreviewUrl(objectUrl);
         return () => URL.revokeObjectURL(objectUrl);
-    }, [source]);
+    }, [source, type]);
 
-    if (source?.type.startsWith("image/") && previewUrl) {
+    if (type === "image" && previewUrl) {
         return <img src={previewUrl} alt={`预览：${file.name}`} className="size-full object-cover" />;
     }
-    if (source?.type.startsWith("video/") && previewUrl) {
+    if (type === "video" && previewUrl) {
         return <video src={previewUrl} aria-label={`预览：${file.name}`} muted playsInline preload="metadata" className="size-full object-cover" />;
     }
     return (
         <div className="grid size-full place-items-center text-foreground/45">
-            {source && (isTextUploadFile(source) || isScriptDocumentFile(source)) ? <FileText className="size-7" aria-hidden="true" /> : source && (source.type.startsWith("audio/") || isAudioFile(source)) ? <Music2 className="size-7" aria-hidden="true" /> : <FileImage className="size-7" aria-hidden="true" />}
+            {type === "text" ? <FileText className="size-7" aria-hidden="true" /> : type === "audio" ? <Music2 className="size-7" aria-hidden="true" /> : <FileImage className="size-7" aria-hidden="true" />}
         </div>
     );
 }
 
 function isCanvasUploadFile(file: File) {
-    return Boolean(uploadNodeType(file)) || isScriptDocumentFile(file);
+    return Boolean(canvasImportType(file));
 }

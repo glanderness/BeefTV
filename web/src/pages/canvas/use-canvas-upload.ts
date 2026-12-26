@@ -14,19 +14,19 @@ import {
     createFileUploadPlaceholder,
     restoreFailedUploadNode,
     uploadNodeTitle,
-    uploadNodeType,
+    canvasImportType,
     uploadPercent,
 } from "@/lib/canvas/canvas-file-upload";
 import { audioMetadata, imageMetadata, videoMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { canvasNodesMissingResourceAssetBinding } from "@/lib/canvas/canvas-node-asset";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { fitNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
+import { findNonOverlappingNodeCenter } from "@/lib/canvas/canvas-layout";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
-import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
+import type { BeginFileBatch } from "./use-canvas-history";
 import {
     createScriptDocumentUploadPlaceholder,
     extractScriptDocumentText,
-    resolveScriptOrUploadNodeType,
     SCRIPT_DOCUMENT_ACCEPT,
 } from "@/lib/canvas/script-document-import";
 import { getDataUrlByteSize } from "@/lib/image-utils";
@@ -49,7 +49,7 @@ import { uploadTimelineLocalMediaFiles } from "./canvas-timeline-media-upload";
 import { buildCanvasAssetPayloadNode, buildCanvasAssetPayloadNodes } from "./canvas-upload-asset-payload";
 import { createOwnedCanvasUploadGuard, persistOwnedCanvasUploadNode, shouldSuppressOwnedCanvasCallback } from "./canvas-upload-ownership";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
-import { useCanvasUploadDnd, type CanvasUploadTarget } from "./use-canvas-upload-dnd";
+import { useCanvasUploadDnd, type CanvasUploadTarget, type FileNodePlacement } from "./use-canvas-upload-dnd";
 
 type UseCanvasUploadOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -59,6 +59,8 @@ type UseCanvasUploadOptions = {
     connectionsRef: { current: CanvasConnection[] };
     selectedNodeIdsRef: { current: Set<string> };
     getCanvasCenter: () => Position;
+    beginFileBatch?: BeginFileBatch;
+    onMediaPasted?: (nodeIds: string[]) => void;
     screenToCanvas: (clientX: number, clientY: number) => Position;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
@@ -87,6 +89,8 @@ export function useCanvasUpload({
     connectionsRef,
     selectedNodeIdsRef,
     getCanvasCenter,
+    beginFileBatch,
+    onMediaPasted,
     screenToCanvas,
     setNodes,
     setConnections,
@@ -226,7 +230,9 @@ export function useCanvasUpload({
     }, [canvasId, domainProjectId, lifetime, mountedRef, queryClient, setNodes]);
 
     const activeUploadsRef = useRef(new Set<string>());
-    const createFileNode = useCallback(async (file: File, position: Position, replaceId?: string) => {
+    const createFileNode = useCallback(async (file: File, placement: FileNodePlacement, replaceId?: string) => {
+        const position = "center" in placement ? placement.center : placement;
+        const place = "center" in placement ? placement.place : undefined;
         const original = replaceId ? nodesRef.current.find((node) => node.id === replaceId) : undefined;
         if (replaceId && (!original || activeUploadsRef.current.has(replaceId))) return null;
         const id = replaceId || `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -241,7 +247,7 @@ export function useCanvasUpload({
         const progress = startUploadStatus(replaceId ? "替换文件" : "上传文件", "读取文件信息", domainProjectId ? 4 : 3);
         let placeholderApplied = false;
         const uploadAttemptId = createFileUploadAttemptId();
-        const supportedType = resolveScriptOrUploadNodeType(file, uploadNodeType(file));
+        const supportedType = canvasImportType(file);
         try {
             if (replaceId && supportedType) {
                 onCancelNodeGeneration?.(replaceId);
@@ -258,12 +264,18 @@ export function useCanvasUpload({
                 () => createFileUploadPlaceholder(id, file, position, uploadAttemptId),
             );
             if (!guard.alive()) return null;
+            if (place) {
+                Object.assign(placeholder, place(placeholder));
+            } else if ("center" in placement) {
+                const center = findNonOverlappingNodeCenter(position, placeholder, nodesRef.current);
+                placeholder.position = { x: center.x - placeholder.width / 2, y: center.y - placeholder.height / 2 };
+            }
             const applyPlaceholder = (current: CanvasNodeData[]) =>
                 applyDecodedUploadPlaceholder(current, placeholder, uploadAttemptId, replaceId);
             placeholderApplied = true;
             nodesRef.current = applyPlaceholder(nodesRef.current);
             setNodes(applyPlaceholder);
-            selectInsertedNode(id, "close");
+            if (!place) selectInsertedNode(id, "close");
             let lastPercent: number | undefined;
             const onProgress = (loaded: number, total: number) => {
                 if (!guard.alive()) return;
@@ -316,6 +328,17 @@ export function useCanvasUpload({
                 replace: Boolean(replaceId),
                 attemptId: uploadAttemptId,
             });
+            if (place && (node.width !== currentNode.width || node.height !== currentNode.height)) {
+                const geometry = place(node);
+                if (currentNode.position !== placeholder.position) geometry.position = node.position;
+                Object.assign(node, geometry);
+            } else if ("center" in placement && (node.width !== currentNode.width || node.height !== currentNode.height)) {
+                const center = findNonOverlappingNodeCenter(
+                    { x: node.position.x + node.width / 2, y: node.position.y + node.height / 2 },
+                    node, nodesRef.current.filter(item => item.id !== id),
+                );
+                node.position = { x: center.x - node.width / 2, y: center.y - node.height / 2 };
+            }
             const applyUploadedNode = (current: CanvasNodeData[]) =>
                 current.map((item) => (item.id === id ? node : item));
             nodesRef.current = applyUploadedNode(nodesRef.current);
@@ -445,7 +468,7 @@ export function useCanvasUpload({
         const trimmed = text.trim();
         if (!trimmed) return false;
         const node = {
-            ...createCanvasNode(CanvasNodeType.Text, position || getCanvasCenter(), { content: trimmed, status: NODE_STATUS_SUCCESS }),
+            ...createCanvasNode(CanvasNodeType.Text, position || getCanvasCenter(), { content: text, status: NODE_STATUS_SUCCESS }),
             title: trimmed.slice(0, 32) || "剪切板文本",
         };
         setNodes((current) => [...current, node]);
@@ -500,7 +523,7 @@ export function useCanvasUpload({
             imageInputRef.current.accept = target?.type === CanvasNodeType.Image ? "image/*"
                 : target?.type === CanvasNodeType.Video ? "video/*"
                 : target?.type === CanvasNodeType.Audio ? "audio/*,.mp3,.wav"
-                : target?.type === CanvasNodeType.Text || target?.type === CanvasNodeType.Script ? SCRIPT_DOCUMENT_ACCEPT : `${CANVAS_UPLOAD_ACCEPT},.docx`;
+                : target?.type === CanvasNodeType.Text || target?.type === CanvasNodeType.Script ? SCRIPT_DOCUMENT_ACCEPT : CANVAS_UPLOAD_ACCEPT;
             imageInputRef.current.multiple = !nodeId;
         }
         if (nodeId) imageInputRef.current?.click();
@@ -610,6 +633,8 @@ export function useCanvasUpload({
         selectedNodeIdsRef,
         uploadTargetRef,
         getCanvasCenter,
+        beginFileBatch,
+        onMediaPasted,
         screenToCanvas,
         setNodes,
         setConnections,

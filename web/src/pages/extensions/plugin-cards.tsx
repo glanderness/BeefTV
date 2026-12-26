@@ -1,4 +1,4 @@
-import { App } from "antd";
+import { Alert } from "antd";
 import { useState } from "react";
 import { Blocks, Cloud, FolderOpen, Layers, NotebookPen, Orbit, Repeat2, ScanEye, ShoppingBag, Store, WandSparkles, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { scopedLocalStorage } from "@/lib/user-scope";
@@ -44,7 +44,7 @@ export function matchesPlugin(item: PluginRecommendation, query: string) {
 }
 
 export function usePluginCards(open: (item: PluginRecommendation) => void) {
-    const { message } = App.useApp();
+    const [failed, setFailed] = useState(false);
     const [favorites, setFavorites] = useState(readFavorites);
     const card = (item: PluginRecommendation): Card => {
         const { id, name, category, description, author, packageName, version } = item;
@@ -60,12 +60,14 @@ export function usePluginCards(open: (item: PluginRecommendation) => void) {
                 const value = JSON.stringify(next);
                 scopedLocalStorage.setItem(key, value);
                 if (scopedLocalStorage.getItem(key) !== value) {
-                    message.error("收藏未保存，请检查本机存储空间");
+                    setFailed(true);
                     return;
                 }
+                setFailed(false);
                 setFavorites(next);
             },
         };
     };
-    return { favorites, card };
+    const favoriteWarning = failed && <Alert type="warning" role="alert" title="收藏未保存，请检查本机存储空间" closable onClose={() => setFailed(false)} />;
+    return { favorites, card, favoriteWarning };
 }
