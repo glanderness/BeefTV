@@ -1,9 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
-
 import { GenerationCostBadge, type CostEstimateFetcher } from "@/components/generation/generation-cost-badge";
-import { getAntThemeConfig } from "@/lib/app-theme";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { useCanvasBatchTable } from "@/pages/canvas/use-canvas-batch-table";
 import { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -101,9 +98,9 @@ function Harness() {
 }
 
 createRoot(document.getElementById("root")!).render(
-    <ConfigProvider theme={getAntThemeConfig(false)}>
+    <>
         <FeedbackProvider>
             <Harness />
         </FeedbackProvider>
-    </ConfigProvider>,
+    </>,
 );

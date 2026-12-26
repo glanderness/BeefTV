@@ -4,9 +4,9 @@
     transform: none;
 }
 
-/* Standard Ant menus opt in automatically. Custom panels use app-menu-surface
+/* Standard Celadon menus opt in automatically. Custom panels use app-menu-surface
    and app-menu-row. Placement, scrolling and accessible roles stay with the owner. */
-:is(.app-menu-surface, .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+:is(.app-menu-surface, .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], select:not([multiple], [size])) {
     --workspace-overlay-bg-strong: var(--ui-control);
     --workspace-overlay-border: var(--ui-edge);
     --workspace-overlay-divider: var(--ui-line);
@@ -24,8 +24,8 @@
 }
 
 .app-menu-surface,
-:root body :is([data-slot="dropdown-menu"], [data-slot="select-dropdown"], .ant-cascader-menus, .ant-mentions-dropdown),
-:is([data-slot="popover"], .ant-popover) :is([data-slot="popover-container"], .ant-popover-container).app-menu-surface {
+:root body :is([data-slot="dropdown-menu"], [data-slot="select-dropdown"]),
+[data-slot="popover"] [data-slot="popover-container"].app-menu-surface {
     color: var(--foreground);
     padding: var(--menu-inset);
     font-size: var(--menu-font-size);
@@ -36,7 +36,7 @@
 }
 
 .app-menu-surface.app-menu-dark,
-.dark :is(.app-menu-surface:not(.app-menu-light), .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+.dark :is(.app-menu-surface:not(.app-menu-light), .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], select:not([multiple], [size])) {
     --workspace-menu-shadow: 0 8px 24px rgb(0 0 0 / 24%), 0 2px 6px rgb(0 0 0 / 12%);
 }
 
@@ -57,8 +57,8 @@
     min-width: min(202px, calc(100vw - 24px));
 }
 
-:root body :is(.app-menu-surface, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], .ant-cascader-menus, .ant-mentions-dropdown)
-:is(.app-menu-row, [data-slot="dropdown-item"], [data-slot="select-option"], .ant-cascader-menu-item, .ant-mentions-dropdown-menu-item) {
+:root body :is(.app-menu-surface, [data-slot="dropdown-menu"], [data-slot="select-dropdown"])
+:is(.app-menu-row, [data-slot="dropdown-item"], [data-slot="select-option"]) {
     min-height: var(--menu-row-height);
     padding: 7px var(--menu-row-inset);
     margin: 0;
@@ -78,16 +78,13 @@
 
 .app-menu-surface .app-menu-row:not(:disabled, [aria-disabled="true"], [data-disabled], [data-tone="danger"]):is(:hover, :focus-visible, [data-focused]),
 [data-slot="dropdown-menu"] [data-slot="dropdown-item"]:not([data-danger="true"], [data-disabled="true"]):is(:hover, [data-active="true"]),
-[data-slot="select-dropdown"] [data-slot="select-option"]:is(:hover, [data-active="true"]):not([data-disabled="true"]),
-.ant-cascader-menus .ant-cascader-menu-item:not(.ant-cascader-menu-item-disabled):hover,
-.ant-mentions-dropdown .ant-mentions-dropdown-menu-item-active {
+[data-slot="select-dropdown"] [data-slot="select-option"]:is(:hover, [data-active="true"]):not([data-disabled="true"]) {
     background: var(--workspace-overlay-hover);
 }
 
 .app-menu-surface .app-menu-row:is([aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [data-selected]),
 [data-slot="dropdown-menu"] [data-slot="dropdown-item"][data-selected="true"]:not([data-disabled="true"]),
-[data-slot="select-dropdown"] [data-slot="select-option"][data-selected="true"]:not([data-disabled="true"]),
-.ant-cascader-menus .ant-cascader-menu-item-active {
+[data-slot="select-dropdown"] [data-slot="select-option"][data-selected="true"]:not([data-disabled="true"]) {
     background: var(--workspace-overlay-selected);
     color: var(--foreground);
     font-weight: 500;
@@ -114,13 +111,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    :is(.app-menu-popup, [data-slot="dropdown"], [data-slot="dropdown-submenu"], [data-slot="select-dropdown"], .ant-mentions-dropdown)[class*="-leave-active"] {
+    :is(.app-menu-popup, [data-slot="dropdown"], [data-slot="dropdown-submenu"], [data-slot="select-dropdown"])[class*="-leave-active"] {
         --workspace-popup-duration: 90ms;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(.app-menu-surface, .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+    :is(.app-menu-surface, .canvas-node-toolbar-menu-stack, [data-slot="dropdown-menu"], [data-slot="select-dropdown"], select:not([multiple], [size])) {
         --menu-hover-duration: 0ms;
     }
 }

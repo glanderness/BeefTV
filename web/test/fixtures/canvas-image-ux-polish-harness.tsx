@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme as antdTheme } from "antd";
-
 import "@/components/canvas/canvas-angle-scene.css";
 import "@/lib/canvas/tool-registry/definitions";
 import { CanvasNodeActionContext, type CanvasNodeActionContextValue } from "@/components/canvas/canvas-node-action-context";
@@ -125,7 +123,7 @@ function ShowcaseApp() {
     };
 
     return (
-        <ConfigProvider theme={{ algorithm: themeName === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
+        <>
             <FeedbackProvider>
                 <div
                     className={themeName === "dark" ? "dark" : ""}
@@ -322,7 +320,7 @@ function ShowcaseApp() {
                     </CanvasNodeGraphContext.Provider>
                 </div>
             </FeedbackProvider>
-        </ConfigProvider>
+        </>
     );
 }
 

@@ -1,17 +1,14 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme } from "antd";
 import { StorageSettingsPane } from "../../src/pages/settings/storage-settings-pane";
 import { ReferenceStoragePane } from "../../src/pages/settings/reference-storage-pane";
 import { ReferenceMediaTransportFields } from "../../src/pages/settings/reference-media-transport-fields";
 import type { ReferenceMediaTransport } from "../../src/stores/use-config-store";
 import { CanvasUploadModal } from "../../src/components/canvas/canvas-upload-modal";
 import { createReferenceLinkResolver } from "@/components/generation-reference-links";
-import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { OverlayClassContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 const params = new URLSearchParams(location.search);
-const workspaceTheme = getWorkspaceAntThemeConfig();
 document.documentElement.classList.toggle("dark",params.has("dark"));
 document.documentElement.classList.add("no-motion");
 document.getElementById("root")!.className = "app-user-workspace app-product-workspace";
@@ -151,14 +148,11 @@ function Harness() {
     );
 }
 createRoot(document.getElementById("root")!).render(
-    <ConfigProvider
-        button={{ autoInsertSpace: false }}
-        theme={{ ...workspaceTheme, algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { ...workspaceTheme.token, motion: false } }}
-    >
+    <>
         <OverlayClassContext.Provider value="app-product-overlays">
             <FeedbackProvider>
                 <Harness />
             </FeedbackProvider>
         </OverlayClassContext.Provider>
-    </ConfigProvider>,
+    </>,
 );

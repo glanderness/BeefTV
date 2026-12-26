@@ -6,7 +6,6 @@ import { CanvasProjectWorldLayers } from "@/pages/canvas/canvas-project-world-la
 import { useCanvasRenderModel } from "@/pages/canvas/use-canvas-render-model";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
-import "antd/dist/reset.css";
 import "@/styles/globals.css";
 import "@/styles/beeftv-local-overrides.css";
 

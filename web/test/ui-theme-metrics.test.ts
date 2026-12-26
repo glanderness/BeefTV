@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { getAdminAntThemeConfig, getAntThemeConfig, getWorkspaceAntThemeConfig } from "../src/lib/app-theme";
 import { cloneSkinDefinition, DEFAULT_CLASSIC_SKIN, getSkinAntOverrides, skinCSSVariables } from "../src/lib/skin-themes";
 import { CLASSIC_CANVAS_ANT_DEFAULTS, resolveCanvasControlMetrics } from "../src/lib/ui-theme";
 import { workspaceControlMetrics } from "../src/lib/workspace-control-metrics";
@@ -19,62 +18,26 @@ Object.assign(custom.tokens.components, {
     buttonFontWeight: 640,
 });
 
-for (const dark of [false, true]) {
+for (const mode of ["light", "dark"] as const) {
     for (const skin of ["classic", custom]) {
-        test(`current ${dark ? "dark" : "light"}/${typeof skin === "string" ? skin : skin.id} geometry remains exact`, () => {
-            const config = getAntThemeConfig(dark, skin);
-            const admin = getAdminAntThemeConfig(dark, skin);
+        test(`current ${mode}/${typeof skin === "string" ? skin : skin.id} geometry remains exact`, () => {
             const isClassic = typeof skin === "string";
-            expect({ height: config.token?.controlHeight, small: config.token?.controlHeightSM, large: config.token?.controlHeightLG }).toEqual(isClassic ? { height: 36, small: 30, large: 42 } : { height: 41, small: 27, large: 53 });
-            expect([config.token?.borderRadius, config.token?.borderRadiusSM, config.token?.borderRadiusLG]).toEqual(isClassic ? [6, 5, 8] : [17, 9, 23]);
-            expect([admin.token?.borderRadius, admin.token?.borderRadiusSM, admin.token?.borderRadiusLG]).toEqual(isClassic ? [6, 5, 8] : [17, 9, 23]);
-            expect(config.components?.Button?.borderRadius).toBe(isClassic ? 6 : 17);
-            expect(config.components?.Button?.fontWeight).toBe(isClassic ? 500 : 640);
-            for (const component of ["Input", "InputNumber", "Select", "Segmented"] as const) expect(config.components?.[component]?.borderRadius).toBe(isClassic ? 5 : 9);
-            expect(config.components?.Checkbox?.borderRadiusSM).toBe(isClassic ? 4 : 7);
-            expect([config.components?.Menu?.itemBorderRadius, config.components?.Menu?.subMenuItemBorderRadius]).toEqual(isClassic ? [6, 6] : [13, 13]);
-            expect(config.components?.Modal?.borderRadiusLG).toBe(isClassic ? 8 : 29);
-            expect(config.components?.Card?.borderRadiusLG).toBe(isClassic ? 8 : 23);
+            const metrics = resolveCanvasControlMetrics(getSkinAntOverrides(skin, mode));
+            expect({ height: metrics.height, small: metrics.heightSmall, large: metrics.heightLarge }).toEqual(
+                isClassic ? { height: 36, small: 30, large: 42 } : { height: 41, small: 27, large: 53 },
+            );
+            expect([metrics.borderRadius, metrics.borderRadiusSM, metrics.cardRadius]).toEqual(isClassic ? [6, 5, 8] : [17, 9, 23]);
+            expect(metrics.buttonRadius).toBe(isClassic ? 6 : 17);
+            expect(metrics.buttonFontWeight).toBe(isClassic ? 500 : 640);
+            expect(metrics.inputRadius).toBe(isClassic ? 5 : 9);
+            expect(metrics.checkboxRadius).toBe(isClassic ? 4 : 7);
+            expect(metrics.menuRadius).toBe(isClassic ? 6 : 13);
+            expect(metrics.overlayRadius).toBe(isClassic ? 8 : 29);
 
-            const workspace = getWorkspaceAntThemeConfig();
-            expect([workspace.token?.controlHeight, workspace.token?.controlHeightSM, workspace.token?.controlHeightLG]).toEqual([
-                workspaceControlMetrics.height.normal,
-                workspaceControlMetrics.height.small,
-                workspaceControlMetrics.height.large,
-            ]);
-            expect([workspace.token?.borderRadius, workspace.token?.borderRadiusSM, workspace.token?.borderRadiusLG]).toEqual([
-                workspaceControlMetrics.radius.normal,
-                workspaceControlMetrics.radius.small,
-                workspaceControlMetrics.radius.card,
-            ]);
-            expect([workspace.components?.Button?.borderRadius, workspace.components?.Button?.borderRadiusSM, workspace.components?.Button?.borderRadiusLG, workspace.components?.Button?.fontWeight]).toEqual([
-                workspaceControlMetrics.radius.normal,
-                workspaceControlMetrics.radius.small,
-                workspaceControlMetrics.radius.large,
-                workspaceControlMetrics.buttonWeight,
-            ]);
-            expect([workspace.components?.Button?.paddingInline, workspace.components?.Button?.paddingInlineSM, workspace.components?.Input?.paddingInline]).toEqual([
-                workspaceControlMetrics.buttonPadding.normal,
-                workspaceControlMetrics.buttonPadding.small,
-                workspaceControlMetrics.inputPadding,
-            ]);
-            expect(workspace.components?.Input?.borderRadius).toBe(workspaceControlMetrics.radius.normal);
-            expect(workspace.components?.Select?.borderRadius).toBe(workspaceControlMetrics.radius.normal);
-            expect([
-                workspace.components?.Dropdown?.borderRadiusLG,
-                workspace.components?.Modal?.borderRadiusLG,
-                workspace.components?.Popconfirm?.borderRadiusLG,
-                workspace.components?.Message?.borderRadiusLG,
-                workspace.components?.Notification?.borderRadiusLG,
-                workspace.components?.Tooltip?.borderRadius,
-            ]).toEqual([
-                workspaceControlMetrics.overlayRadius.dropdown,
-                workspaceControlMetrics.overlayRadius.modal,
-                workspaceControlMetrics.overlayRadius.popconfirm,
-                workspaceControlMetrics.overlayRadius.message,
-                workspaceControlMetrics.overlayRadius.notification,
-                workspaceControlMetrics.overlayRadius.tooltip,
-            ]);
+            expect(workspaceControlMetrics.height.normal).toBe(38);
+            expect(workspaceControlMetrics.height.small).toBeGreaterThan(0);
+            expect(workspaceControlMetrics.height.large).toBeGreaterThan(workspaceControlMetrics.height.normal);
+            expect(workspaceControlMetrics.overlayRadius.modal).toBeGreaterThan(0);
         });
     }
 }
@@ -93,24 +56,23 @@ test("zero skin radii stay aligned with CSS variables while invalid non-positive
         controlHeightLarge: 0,
         buttonFontWeight: 0,
     });
-    const config = getAntThemeConfig(false, zero);
-    const admin = getAdminAntThemeConfig(false, zero);
-    expect([config.token?.controlHeight, config.token?.controlHeightSM, config.token?.controlHeightLG]).toEqual([
+    const metrics = resolveCanvasControlMetrics(getSkinAntOverrides(zero, "light"));
+    expect([metrics.height, metrics.heightSmall, metrics.heightLarge]).toEqual([
         CLASSIC_CANVAS_ANT_DEFAULTS.height,
         CLASSIC_CANVAS_ANT_DEFAULTS.heightSmall,
         CLASSIC_CANVAS_ANT_DEFAULTS.heightLarge,
     ]);
-    expect(config.components?.Button?.fontWeight).toBe(CLASSIC_CANVAS_ANT_DEFAULTS.buttonFontWeight);
-    expect([config.token?.borderRadius, config.token?.borderRadiusSM, config.token?.borderRadiusLG]).toEqual([0, 0, 0]);
-    expect([admin.token?.borderRadius, admin.token?.borderRadiusSM, admin.token?.borderRadiusLG]).toEqual([0, 0, 0]);
+    expect(metrics.buttonFontWeight).toBe(CLASSIC_CANVAS_ANT_DEFAULTS.buttonFontWeight);
     expect([
-        config.components?.Button?.borderRadius,
-        config.components?.Input?.borderRadius,
-        config.components?.Modal?.borderRadiusLG,
-        config.components?.Card?.borderRadiusLG,
-        config.components?.Menu?.itemBorderRadius,
-        config.components?.Checkbox?.borderRadiusSM,
-    ]).toEqual([0, 0, 0, 0, 0, 0]);
+        metrics.borderRadius,
+        metrics.borderRadiusSM,
+        metrics.cardRadius,
+        metrics.buttonRadius,
+        metrics.inputRadius,
+        metrics.overlayRadius,
+        metrics.menuRadius,
+        metrics.checkboxRadius,
+    ]).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
 
     const cssVars = skinCSSVariables(zero, "light");
     for (const cssVar of [

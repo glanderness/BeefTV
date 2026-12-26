@@ -292,8 +292,6 @@ export function hasHigherOverlayThan(ownZIndex: number): boolean {
     if (typeof document === "undefined") return false;
     const selector = [
         '[data-slot="select-dropdown"][data-open="true"]',
-        ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
-        ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
         '[data-slot="confirm-backdrop"]',
         '.workspace-palette-backdrop:not([data-state="closing"])',
         '[data-slot="modal-root"][data-open="true"]',
@@ -315,7 +313,7 @@ export function isInsideHigherSiblingPortal(target: EventTarget | null, ownEl: H
     if (!(target instanceof Element)) return false;
     if (ownEl?.contains(target)) return true;
     const portal = target.closest<HTMLElement>(
-        "[data-slot='select-dropdown'], .ant-picker-dropdown, .ant-cascader-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='tooltip'], [data-slot='confirm-dialog']",
+        "[data-slot='select-dropdown'], [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], [data-slot='tooltip'], [data-slot='confirm-dialog']",
     );
     if (!portal || portal === ownEl) return false;
     const z = Number.parseInt(getComputedStyle(portal).zIndex || "0", 10);

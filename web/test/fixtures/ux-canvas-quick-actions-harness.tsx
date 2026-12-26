@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme as antdTheme } from "antd";
-
 import "@/lib/canvas/tool-registry/definitions";
 import { CanvasNodeActionContext, type CanvasNodeActionContextValue } from "@/components/canvas/canvas-node-action-context";
 import { CanvasNodeContent } from "@/components/canvas/canvas-node-content";
@@ -88,7 +86,7 @@ function QuickActionsHarness() {
     };
 
     return (
-        <ConfigProvider theme={{ algorithm: themeName === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
+        <>
             <FeedbackProvider>
                 <CanvasNodeGraphContext.Provider value={graphValue}>
                     <CanvasNodeActionContext.Provider value={actionValue}>
@@ -196,7 +194,7 @@ function QuickActionsHarness() {
                     </CanvasNodeActionContext.Provider>
                 </CanvasNodeGraphContext.Provider>
             </FeedbackProvider>
-        </ConfigProvider>
+        </>
     );
 }
 

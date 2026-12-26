@@ -1,4 +1,4 @@
-import ZIndexContext from "antd/es/_util/zindexContext";
+import { OverlayZIndexContext as ZIndexContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import {
     cloneElement,
     isValidElement,
@@ -39,8 +39,7 @@ import "./popover.css";
  *
  * 用途：承载点击/悬停/聚焦/右键触发的富内容浮层，提供视口感知翻转与防溢出定位、
  *   容器相对挂载（getPopupContainer）、外部点击与 Escape LIFO 收起。
- *   Wave 3A–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，确保与并存的
- *   AntD Select / ColorPicker 层级一致（Wave 5 卸载 AntD 时一并移除）。
+ *   通过 `OverlayZIndexContext` 维护与弹窗/抽屉/下拉 menus 的嵌套层级。
  */
 
 export type PopoverTrigger = "click" | "hover" | "focus" | "contextMenu";
@@ -114,7 +113,7 @@ export function Popover(props: PopoverProps) {
         ...restProps
     } = props;
 
-    // Temporary Wave 3A–4 bridge with remaining AntD Select/ColorPicker popups until Wave 5.
+    // Inherit stacking z-index from enclosing Celadon overlays.
     const parentZIndex = useContext(ZIndexContext);
     const zIndex = zIndexProp !== undefined ? zIndexProp : parentZIndex ? parentZIndex + 100 : 1030;
 

@@ -50,19 +50,12 @@
     scale: none;
 }
 
-/* Keep Ant's placement bounds fixed while a menu is visible and fading.
-   The active motion classes preserve Trigger's measure-before-show lifecycle. */
 :root body :is(
     [data-slot="popover"],
     [data-slot="popconfirm"],
     [data-slot="dropdown"],
     [data-slot="dropdown-submenu"],
-    .ant-popover,
-    [data-slot="select-dropdown"],
-    .ant-picker-dropdown,
-    .ant-cascader-dropdown,
-    .ant-mentions-dropdown,
-    .ant-menu-submenu-popup
+    [data-slot="select-dropdown"]
 ):not([hidden]) {
     &:is([class*="-appear-active"], [class*="-enter-active"]) {
         animation: workspace-popup-fade var(--workspace-popup-duration) ease-out both;

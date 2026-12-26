@@ -12,11 +12,8 @@ const screenshotDir = process.env.DIAG_UI_VERIFY_DIR || "";
 const HARNESS_ENTRY = `
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { FeedbackProvider } from "@/components/ui/product/feedback";
-import zhCN from "antd/locale/zh_CN";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
 import RouteErrorPage from "@/pages/route-error";
 import { WorkspaceStartupError } from "@/components/workspace/workspace-startup-error";
@@ -96,20 +93,18 @@ function PanelHost() {
 }
 
 function Root() {
-    const baseTheme = getAntThemeConfig(dark);
-    const workspaceTheme = getWorkspaceAntThemeConfig();
     if (mode === "route-error") {
         const router = createMemoryRouter([
             { path: "/", element: <BrokenRoute />, errorElement: <RouteErrorPage /> },
         ]);
         return (
-            <ConfigProvider locale={zhCN} theme={baseTheme}>
-                <ConfigProvider theme={workspaceTheme}>
+            <>
+                <>
                     <FeedbackProvider>
                         <RouterProvider router={router} />
                     </FeedbackProvider>
-                </ConfigProvider>
-            </ConfigProvider>
+                </>
+            </>
         );
     }
     if (mode === "startup-error") {
@@ -128,13 +123,13 @@ function Root() {
         );
     }
     return (
-        <ConfigProvider locale={zhCN} theme={baseTheme}>
-            <ConfigProvider theme={workspaceTheme}>
+        <>
+            <>
                 <FeedbackProvider>
                     <PanelHost />
                 </FeedbackProvider>
-            </ConfigProvider>
-        </ConfigProvider>
+            </>
+        </>
     );
 }
 

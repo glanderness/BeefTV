@@ -16,15 +16,6 @@
     border-color: color-mix(in srgb, var(--foreground) 42%, var(--border)) !important;
 }
 
-:where(.ant-picker-dropdown .ant-picker-panel-container) {
-    border: 1px solid var(--border) !important;
-    border-radius: var(--r-md) !important;
-    background: var(--popover) !important;
-    background-image: none !important;
-    box-shadow: var(--shadow-lg) !important;
-    backdrop-filter: none !important;
-}
-
 [data-slot="tag"]:has(> svg) {
     display: inline-flex;
     align-items: center;
@@ -38,11 +29,11 @@
 }
 
 /* 鼠标点击不留下“选中框”；键盘导航仍通过 :focus-visible 保留可发现的焦点提示。 */
-:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), [data-slot="select"]:not([data-disabled="true"]), [data-dropdown-trigger], [data-slot="tab"], .ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, [data-slot="dropdown-item"], .ant-menu-item, [data-slot="select-option"], [data-slot="radio"], [data-slot="radio-button"], [data-slot="upload-dragger"], .ant-collapse-header, [data-slot="slider"], .ant-rate-star, [data-slot="tag"][data-checkable="true"]) {
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), label[for], input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), [data-slot="button"]:not(:disabled), [data-slot="select"]:not([data-disabled="true"]), [data-dropdown-trigger], [data-slot="tab"], [data-slot="dropdown-item"], [data-slot="select-option"], [data-slot="radio"], [data-slot="radio-button"], [data-slot="upload-dragger"], [data-slot="slider"], [data-slot="tag"][data-checkable="true"]) {
     cursor: pointer;
 }
 
-:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, [data-slot="select"][data-disabled="true"], [data-slot="tab"]:disabled, .ant-pagination-disabled, [data-slot="dropdown-item"][data-disabled="true"], .ant-menu-item-disabled, [data-slot="select-option"][data-disabled="true"], [data-slot="radio"][data-disabled="true"], [data-slot="radio-button"][data-disabled="true"], [data-slot="upload-dragger"][data-disabled="true"], .ant-collapse-header[aria-disabled="true"]) {
+:where(button:disabled, [role="button"][aria-disabled="true"], [data-slot="button"]:disabled, [data-slot="select"][data-disabled="true"], [data-slot="tab"]:disabled, [data-slot="dropdown-item"][data-disabled="true"], [data-slot="select-option"][data-disabled="true"], [data-slot="radio"][data-disabled="true"], [data-slot="radio-button"][data-disabled="true"], [data-slot="upload-dragger"][data-disabled="true"]) {
     cursor: not-allowed;
 }
 
@@ -197,7 +188,7 @@
 .library-modal [data-slot="modal-close"] { top: 23px; right: 24px; width: 34px; height: 34px; border-radius: var(--r-full); color: color-mix(in srgb, var(--foreground) 42%, transparent); }
 .library-modal [data-slot="modal-close"]:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--foreground); }
 .library-modal [data-slot="form-item-label"] > label { color: color-mix(in srgb, var(--foreground) 68%, transparent); font-size: var(--fs-caption); font-weight: 560; }
-.library-modal :where([data-slot="input"], [data-slot="textarea"], [data-slot="select"], [data-slot="input-number"], .ant-picker) { min-height: 42px; border-color: color-mix(in srgb, var(--foreground) 15%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--foreground) 3%, transparent); box-shadow: none; }
+.library-modal :where([data-slot="input"], [data-slot="textarea"], [data-slot="select"], [data-slot="input-number"]) { min-height: 42px; border-color: color-mix(in srgb, var(--foreground) 15%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--foreground) 3%, transparent); box-shadow: none; }
 .library-modal [data-slot="input"] > input { min-height: 34px; background: transparent; }
 .library-modal :where([data-slot="input"]:hover, [data-slot="textarea"]:hover, [data-slot="select"]:hover) { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
 /* 聚焦态：--workspace-accent 暗色下是 #f5f5f5，直接描边会形成刺眼白圈，降到半透明。 */

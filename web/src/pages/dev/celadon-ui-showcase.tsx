@@ -75,17 +75,17 @@ export default function CeladonUiShowcase() {
 
     return (
         <div
-            className="app-user-workspace app-product-workspace min-h-dvh px-8 py-8"
+            className="app-user-workspace app-product-workspace h-dvh overflow-y-auto px-8 py-8"
             style={{ background: "var(--ui-page)", color: "var(--ui-ink)" }}
         >
-            <div className="mx-auto flex max-w-5xl flex-col gap-6">
+            <div data-showcase-content="true" className="mx-auto flex max-w-5xl flex-col gap-6">
                 <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ui-line)] pb-5">
                     <div>
                         <h1 className="m-0 text-xl font-semibold tracking-tight" style={{ color: "var(--ui-ink)" }}>
                             Celadon UI 组件陈列台
                         </h1>
                         <p className="mt-1 mb-0 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
-                            仅开发模式可见：集中检查 Wave 1 / 2A / 2B / 3A / 3B 自研原语的深浅主题、禁用态对比度与交互动效。
+                            仅开发模式可见：集中检查 Wave 1–5 自研原语的深浅主题、禁用态对比度与交互动效。
                         </p>
                     </div>
                     <div className="flex items-center gap-2">

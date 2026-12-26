@@ -120,34 +120,37 @@ export function Button({
 
     if (href !== undefined) {
         const anchorProps = props as unknown as AnchorHTMLAttributes<HTMLAnchorElement>;
+        const resolvedAriaDisabled = disabled || isLoading ? true : anchorProps["aria-disabled"];
+        const resolvedAriaBusy = isLoading ? true : anchorProps["aria-busy"];
         return (
             <a
+                {...anchorProps}
                 ref={ref as Ref<HTMLAnchorElement>}
                 {...dataAttrs}
                 href={disabled || isLoading ? undefined : href}
                 target={target}
                 rel={target === "_blank" ? anchorProps.rel ?? "noreferrer noopener" : anchorProps.rel}
-                aria-disabled={disabled || isLoading || undefined}
-                aria-busy={isLoading || undefined}
+                aria-disabled={resolvedAriaDisabled}
+                aria-busy={resolvedAriaBusy}
                 className={classes}
                 onClick={disabled || isLoading ? (e) => e.preventDefault() : (onClick as AnchorHTMLAttributes<HTMLAnchorElement>["onClick"])}
-                {...anchorProps}
             >
                 {content}
             </a>
         );
     }
 
+    const resolvedAriaBusy = isLoading ? true : props["aria-busy"];
     return (
         <button
+            {...props}
             ref={ref}
             {...dataAttrs}
             type={htmlType ?? type ?? "button"}
             disabled={disabled || isLoading}
-            aria-busy={isLoading || undefined}
+            aria-busy={resolvedAriaBusy}
             className={classes}
             onClick={onClick}
-            {...props}
         >
             {content}
         </button>

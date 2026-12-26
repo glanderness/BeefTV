@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider, theme } from "antd";
 import { Select } from "@/components/ui/base/select";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { MemoryRouter } from "react-router";
@@ -369,7 +368,7 @@ function Harness() {
 
     return (
         <MemoryRouter>
-            <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
+            <>
                 <FeedbackProvider>
                     <div style={{ position: "fixed", right: 12, bottom: 12, zIndex: 9999 }}>
                         <Button size="sm" onClick={() => setDark((prev) => !prev)}>
@@ -386,7 +385,7 @@ function Harness() {
                         <MotionSection />
                     )}
                 </FeedbackProvider>
-            </ConfigProvider>
+            </>
         </MemoryRouter>
     );
 }

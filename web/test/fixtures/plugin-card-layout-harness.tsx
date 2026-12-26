@@ -1,4 +1,3 @@
-import { ConfigProvider } from "antd";
 import { RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 
@@ -10,7 +9,7 @@ import { Button } from "@/components/ui/base/buttons";
 function Harness() {
     const cardWidth = Number(new URLSearchParams(location.search).get("cardWidth") || "0");
     return (
-        <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}>
+        <>
             <div className="app-user-workspace app-product-workspace" style={{ padding: 24 }}>
                 <div className="plugins-page">
                     <div
@@ -42,7 +41,7 @@ function Harness() {
                     </div>
                 </div>
             </div>
-        </ConfigProvider>
+        </>
     );
 }
 

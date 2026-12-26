@@ -1,10 +1,8 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ConfigProvider } from "antd";
 import { MemoryRouter } from "react-router";
 
 import { CanvasPresetPicker, type CanvasPromptPreset } from "@/components/canvas/canvas-preset-picker";
-import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
 import { PromptPreferencesPane } from "@/pages/settings/prompt-preferences-pane";
 import { StorageSettingsPane } from "@/pages/settings/storage-settings-pane";
@@ -21,8 +19,6 @@ declare global {
 window.__hasActiveDesktopEditorSaves = hasActiveDesktopEditorSaves;
 window.__prepareDesktopEditorsForUpdate = prepareDesktopEditorsForUpdate;
 
-const workspaceTheme = getWorkspaceAntThemeConfig();
-
 function Harness() {
     const params = new URLSearchParams(window.location.search);
     const view = params.get("view") || "preset";
@@ -32,8 +28,8 @@ function Harness() {
     const [promptsMounted, setPromptsMounted] = useState(true);
 
     return (
-        <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}>
-            <ConfigProvider theme={workspaceTheme}>
+        <>
+            <>
                 <FeedbackProvider>
                     <MemoryRouter>
                         <main className="app-user-workspace app-product-workspace p-6 text-foreground">
@@ -63,8 +59,8 @@ function Harness() {
                         </main>
                     </MemoryRouter>
                 </FeedbackProvider>
-            </ConfigProvider>
-        </ConfigProvider>
+            </>
+        </>
     );
 }
 

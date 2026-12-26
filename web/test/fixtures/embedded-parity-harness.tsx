@@ -1,7 +1,5 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
-import { ConfigProvider } from "antd";
-
 import { CanvasProjectSelectionToolbar } from "@/pages/canvas/canvas-project-selection-toolbar";
 import { WorkspaceNoticeStack, type WorkspaceNoticeItem } from "@/components/layout/workspace-notice";
 import { embeddedCanvasNoticeText } from "@/lib/embedded-workspace-sync";
@@ -57,7 +55,7 @@ function Harness() {
 }
 
 createRoot(document.getElementById("root")!).render(
-    <ConfigProvider>
+    <>
         <Harness />
-    </ConfigProvider>,
+    </>,
 );

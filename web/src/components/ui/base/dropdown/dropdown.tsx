@@ -1,4 +1,4 @@
-import ZIndexContext from "antd/es/_util/zindexContext";
+import { OverlayZIndexContext as ZIndexContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import { ChevronRight } from "lucide-react";
 import {
     cloneElement,
@@ -41,8 +41,7 @@ import "./dropdown.css";
  *
  * 用途：支持点击/悬停/右键坐标触发、分组/分割线/子菜单、popupRender 自定义包裹、
  *   完整键盘导航（Arrow/Home/End/Enter/Space/Escape）与帧 1 视口贴合定位。
- *   Wave 3A–4 共存期暂留 `antd/es/_util/zindexContext` 桥接，确保与并存的
- *   AntD Select / ColorPicker 层级一致（Wave 5 卸载 AntD 时一并移除）。
+ *   通过 `OverlayZIndexContext` 维护嵌套层级。
  */
 
 export type DropdownTrigger = "click" | "hover" | "contextMenu";

@@ -5,6 +5,7 @@ type ButtonSize = NonNullable<ButtonVariants["size"]>;
 type ButtonVariant = NonNullable<ButtonVariants["variant"]>;
 
 export const OverlayClassContext = createContext<string>("");
+export const OverlayZIndexContext = createContext<number | undefined>(undefined);
 
 export function isTopmostOverlay(ownRoot: HTMLElement | null): boolean {
     if (!ownRoot || typeof document === "undefined") return false;
@@ -53,14 +54,10 @@ export function isOverlayMotionReduced(): boolean {
 
 export const HIGHER_PORTAL_OVERLAY_SELECTOR = [
     '[data-slot="select-dropdown"][data-open="true"]',
-    ".ant-dropdown:not(.ant-dropdown-hidden)",
-    ".ant-popover:not(.ant-popover-hidden)",
     '[data-slot="popover"][data-open="true"]',
     '[data-slot="popconfirm"][data-open="true"]',
     '[data-slot="dropdown"][data-open="true"]',
     '[data-slot="dropdown-submenu"]',
-    ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
-    ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
     '[data-slot="confirm-backdrop"]',
     '.workspace-palette-backdrop:not([data-state="closing"])',
 ].join(", ");
@@ -93,7 +90,7 @@ export function isInsideSiblingPortal(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
         target.closest(
-            "[data-slot='select-dropdown'], .ant-dropdown, .ant-popover, [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .ant-picker-dropdown, .ant-cascader-dropdown, .workspace-palette-backdrop, [data-slot='tooltip'], [data-slot='confirm-dialog']",
+            "[data-slot='select-dropdown'], [data-slot='popover'], [data-slot='popconfirm'], [data-slot='dropdown'], [data-slot='dropdown-submenu'], .workspace-palette-backdrop, [data-slot='tooltip'], [data-slot='confirm-dialog']",
         ),
     );
 }

@@ -1,4 +1,4 @@
-import ZIndexContext from "antd/es/_util/zindexContext";
+import { OverlayZIndexContext as ZIndexContext } from "@/components/ui/product/app-modal/overlay-scroll-lock";
 import { Check, ChevronDown, Loader2, X } from "lucide-react";
 import {
     useCallback,
@@ -63,7 +63,7 @@ export {
 };
 
 /**
- * Select — Celadon 下拉选择原语（自研，零 AntD 运行时依赖；仅共存期保留 zindexContext 桥接）。
+ * Select — Celadon 下拉选择原语（自研，零 AntD 依赖；通过 OverlayZIndexContext 维护层级）。
  *
  * 用途：替代 AntD Select（单选、多选、标签输入、搜索过滤、分组选项、自定义 optionRender/labelRender）。
  * token：几何与配色在 select.css（@layer components）中消费 `--ui-control` / `--ui-panel` /
