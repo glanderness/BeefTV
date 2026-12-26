@@ -1,5 +1,5 @@
 import { Input, Tabs } from "antd";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { entityVoiceHasBinding } from "@/lib/entity-card";
 import type { EntityCategory, EntityVoiceBinding } from "@/stores/asset-types";
@@ -82,6 +82,8 @@ export function EntityCardFields({
         audio: ReactNode;
     };
 }) {
+    const continuityId = useId();
+    const [expandedExtrasByCategory, setExpandedExtrasByCategory] = useState<Partial<Record<EntityCategory, boolean>>>({});
     const field = ([key, label, placeholder, rows]: Field) => {
         const props = {
             placeholder,
@@ -97,10 +99,42 @@ export function EntityCardFields({
         );
     };
     const visual = category === "character" ? null : visualFields[category];
+    const hasPopulatedExtras = Boolean(visual?.extras.some(([key]) => Boolean(initial[key]?.trim() || definition[key]?.trim())));
+    const extrasOpen = Boolean(visual && (expandedExtrasByCategory[category] || hasPopulatedExtras));
     const existing = legacyFields[category].filter(([key]) => initial[key]?.trim());
+    const continuityField = (item: Field) => {
+        const [key, label, placeholder, rows] = item;
+        const canToggleExtras = Boolean(visual && visual.extras.length > 0 && !hasPopulatedExtras);
+        if (!canToggleExtras) {
+            return field(item);
+        }
+        return (
+            <div className="entity-field" key={key}>
+                <div className="entity-field-header">
+                    <label htmlFor={continuityId}>{label}</label>
+                    <button
+                        type="button"
+                        className="entity-extras-toggle"
+                        aria-expanded={extrasOpen}
+                        onClick={() => setExpandedExtrasByCategory(current => ({ ...current, [category]: !current[category] }))}
+                    >
+                        {extrasOpen ? "收起细项" : "+ 展开细项"}
+                    </button>
+                </div>
+                <Input.TextArea
+                    id={continuityId}
+                    rows={rows}
+                    placeholder={placeholder}
+                    value={definition[key] || ""}
+                    disabled={readOnly}
+                    onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) => onChange(key, event.target.value)}
+                />
+            </div>
+        );
+    };
     const settings = (
         <div className="entity-fields">
-            {visual && <>{field(visual.direction)}{visual.extras.map(field)}{field(visual.continuity)}</>}
+            {visual && <>{field(visual.direction)}{continuityField(visual.continuity)}{extrasOpen && visual.extras.map(field)}</>}
             {character && <>
                 {character.audio}
                 <div className="entity-note">

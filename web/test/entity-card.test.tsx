@@ -402,3 +402,22 @@ for (const [category, direction, key, oldLabel] of [
         expect(render(existing, { [key]: "" })).toContain(oldLabel);
     });
 }
+
+test("new environment and prop cards expose expandable extras toggle without breaking compact view", () => {
+    for (const [category, populatedKey, populatedLabel] of [
+        ["environment", "atmosphere", "氛围与色彩"],
+        ["prop", "material", "材质与质感"],
+        ["prop", "sizeScale", "尺寸比例"],
+    ] as const) {
+        const render = (initial: Record<string, string>, definition = initial) => renderToStaticMarkup(
+            <EntityCardFields category={category} nameField={null} definition={definition}
+                readOnly={false} onChange={() => {}} activeTab="settings"
+                onTabChange={() => {}} initial={initial} filing={null} />
+        );
+        const fresh = render({});
+        expect(fresh).toContain("展开细项");
+        expect(fresh).not.toContain(populatedLabel);
+        expect(render({ [populatedKey]: "暗青铜" })).toContain("暗青铜");
+        expect(render({ [populatedKey]: "暗青铜" }, { [populatedKey]: "" })).toContain(populatedLabel);
+    }
+});

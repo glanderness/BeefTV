@@ -202,8 +202,14 @@ export async function hydrateNodeGenerationContext(
             }
             if (!progressed) break;
         }
-        for (let i = 0; i < entityCandidates.length; i += 1) {
-            selected.push(...entityCandidates[i]!.slice(0, budgets[i]));
+        let maxBudget = 0;
+        for (const b of budgets) if (b > maxBudget) maxBudget = b;
+        for (let round = 0; round < maxBudget; round += 1) {
+            for (let i = 0; i < entityCandidates.length; i += 1) {
+                if (round < budgets[i]! && round < entityCandidates[i]!.length) {
+                    selected.push(entityCandidates[i]![round]!);
+                }
+            }
         }
     }
 
