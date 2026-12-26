@@ -37,8 +37,15 @@ export function CheckboxGroup<V extends string = string>({ value = [], onChange,
         onChange?.(next);
     };
 
+    const hasExplicitLayout = Boolean(className && /(?:^|\s)(?:grid|inline-grid|flex|inline-flex|block|inline-block)(?:\s|$)/.test(className));
+
     return (
-        <div data-slot="checkbox-group" role="group" aria-label={ariaLabel} className={cn("inline-flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}>
+        <div
+            data-slot="checkbox-group"
+            role="group"
+            aria-label={ariaLabel}
+            className={cn(hasExplicitLayout ? undefined : "inline-flex flex-wrap items-center gap-x-3 gap-y-1.5", className)}
+        >
             {options.map((option) => (
                 <Checkbox key={option.value} checked={value.includes(option.value)} disabled={disabled || option.disabled} onChange={(event) => toggle(option.value, event.target.checked)}>
                     {option.label}
