@@ -318,15 +318,9 @@ export function useCanvasKeyboard({
 
         const handlePaste = (event: ClipboardEvent) => {
             if (event.defaultPrevented || hasCanvasKeyboardHost() || !ownsCanvasClipboard(event.target, document.activeElement)) return;
-            // 节点标记写入失败或仍在写入时避开旧系统图片，其余情况保持系统内容优先。
             event.preventDefault();
-            const text = event.clipboardData?.getData("text/plain") || "";
-            if (text && restoreCopiedNodesFromText(text) && pasteCopiedNodes()) return;
-            if (shouldPreferCopiedNodes() && pasteCopiedNodes()) return;
-            void (async () => {
-                const handled = await pasteSystemClipboard(undefined, event);
-                if (!handled) pasteCopiedNodes();
-            })();
+            // An external paste must never fall back to a previously copied node.
+            void pasteSystemClipboard(undefined, event);
         };
 
         window.addEventListener("keydown", handleKeyDown, true);

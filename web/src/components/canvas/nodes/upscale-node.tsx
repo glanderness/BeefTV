@@ -285,9 +285,12 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
             ) : null}
         </div>
     );
+    const isCompact = node.width < 480 || node.height < 164;
+    const selectSize = isCompact ? "small" : "middle";
+    const useTwoPairs = mixedMedia && node.width >= 540 && !isCompact;
     return (
         <section aria-label="画质提升参数"
-            className="canvas-node-composer canvas-node-composer--libtv canvas-node-composer-type flex size-full min-h-0 min-w-0 flex-col gap-2"
+            className={`canvas-node-composer canvas-node-composer--libtv canvas-node-composer-type flex size-full min-h-0 min-w-0 flex-col ${isCompact ? "gap-1.5 p-2.5 text-xs" : "gap-3 p-3.5 text-sm"}`}
             style={{ background: theme.node.panel, color: theme.node.text,
                 "--canvas-composer-surface": theme.node.panel, "--canvas-composer-control-surface": theme.toolbar.itemHover } as CSSProperties}
             onFocusCapture={() => setHasFocus(true)}
@@ -298,21 +301,26 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
         >
             <div
                 data-canvas-wheel-scroll
-                className="thin-scrollbar grid min-h-0 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-3 gap-y-2 overflow-auto"
+                className={`thin-scrollbar grid min-h-0 flex-1 content-start items-center overflow-auto ${
+                    useTwoPairs
+                        ? "grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] gap-x-3 gap-y-2.5"
+                        : `grid-cols-[auto_minmax(0,1fr)] ${isCompact ? "gap-x-2.5 gap-y-1.5" : "gap-x-3 gap-y-2.5"}`
+                }`}
             >
                 {!showImage && !showVideo ? <>
-                    <span style={{ color: theme.node.muted }}>模型</span>
-                    <div className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium" style={{ background: theme.toolbar.itemHover }}>
+                    <span className="shrink-0 whitespace-nowrap" style={{ color: theme.node.muted }}>模型</span>
+                    <div className={`flex min-w-0 items-center gap-1.5 rounded-md font-medium ${isCompact ? "px-2 py-1 text-xs" : "px-3 py-1.5 text-sm"}`} style={{ background: theme.toolbar.itemHover }}>
                         <WandSparkles aria-hidden className="size-3.5 shrink-0" />
                         <span className="truncate">{webMode ? "AI 超分" : connected ? "官方 / 自定义超分" : customImageTools.length || customVideoTools.length ? "自定义渠道超分" : "AI 超分"}</span>
                     </div>
                 </> : null}
                 {showImage ? <>
-                    <label htmlFor={imageModelId} style={{ color: theme.node.muted }}>{mixedMedia ? "图片模型" : "模型"}</label>
+                    <label htmlFor={imageModelId} className="shrink-0 whitespace-nowrap" style={{ color: theme.node.muted }}>{mixedMedia ? "图片模型" : "模型"}</label>
                     <Select
                         id={imageModelId}
                         aria-label="图片超分模型"
-                        size="small"
+                        size={selectSize}
+                        className="w-full min-w-0"
                         popupMatchSelectWidth={false}
                         disabled={readOnly || busy || resuming || !imageChoices.length}
                         placeholder="正在加载模型…"
@@ -323,11 +331,12 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                     />
                 </> : null}
                 {showVideo ? <>
-                    <label htmlFor={videoModelId} style={{ color: theme.node.muted }}>{mixedMedia ? "视频模型" : "模型"}</label>
+                    <label htmlFor={videoModelId} className="shrink-0 whitespace-nowrap" style={{ color: theme.node.muted }}>{mixedMedia ? "视频模型" : "模型"}</label>
                     <Select
                         id={videoModelId}
                         aria-label="视频超分模型"
-                        size="small"
+                        size={selectSize}
+                        className="w-full min-w-0"
                         popupMatchSelectWidth={false}
                         disabled={readOnly || busy || resuming || !videoChoices.length}
                         placeholder="正在加载模型…"
@@ -338,11 +347,12 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                     />
                 </> : null}
                 {showVideo && videoSupportsTargetShortEdge ? <>
-                    <label htmlFor={videoResolutionId} style={{ color: theme.node.muted }}>分辨率</label>
+                    <label htmlFor={videoResolutionId} className="shrink-0 whitespace-nowrap" style={{ color: theme.node.muted }}>分辨率</label>
                     <Select
                         id={videoResolutionId}
                         aria-label="输出清晰度"
-                        size="small"
+                        size={selectSize}
+                        className="w-full min-w-0"
                         disabled={readOnly || busy || resuming}
                         options={videoResolutionOptions}
                         value={settings.videoTargetShortEdge}
@@ -350,11 +360,12 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                     />
                 </> : null}
                 {showVideo && !videoSupportsTargetShortEdge && !showImage ? <>
-                    <label htmlFor={videoScaleId} style={{ color: theme.node.muted }}>视频倍率</label>
+                    <label htmlFor={videoScaleId} className="shrink-0 whitespace-nowrap" style={{ color: theme.node.muted }}>视频倍率</label>
                     <Select
                         id={videoScaleId}
                         aria-label="视频放大倍率"
-                        size="small"
+                        size={selectSize}
+                        className="w-full min-w-0"
                         disabled={readOnly || busy || resuming}
                         options={videoScales}
                         value={settings.scale}
@@ -362,12 +373,12 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
                     />
                 </> : null}
                 {showImage ? <>
-                    <label htmlFor={imageSizeId} style={{ color: theme.node.muted }}>{showVideo && !videoSupportsTargetShortEdge ? "输出尺寸/倍率" : "图片尺寸"}</label>
-                    <Select id={imageSizeId} aria-label="图片输出尺寸" size="small" value={settings.scale}
+                    <label htmlFor={imageSizeId} className="shrink-0 whitespace-nowrap" style={{ color: theme.node.muted }}>{showVideo && !videoSupportsTargetShortEdge ? "输出尺寸/倍率" : "图片尺寸"}</label>
+                    <Select id={imageSizeId} aria-label="图片输出尺寸" size={selectSize} className="w-full min-w-0" value={settings.scale}
                         options={imageScales} disabled={readOnly || busy || resuming} onChange={scale => patch({ scale })} />
                 </> : null}
             </div>
-            <footer className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
+            <footer className={`mt-auto flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 ${isCompact ? "pt-0.5 text-xs" : "border-t pt-2.5 text-xs"}`} style={isCompact ? undefined : { borderColor: theme.node.stroke }}>
                 <span role={statusIsError ? "alert" : "status"} className="min-w-0 flex-1 break-words tabular-nums" style={{ color: theme.node.muted }}>{notice ? `${notice} · ${status}` : status}</span>
                 {!readOnly && modelError && connected ? <Button size="sm" onClick={() => void capabilities.refetch()}>重试加载模型</Button> : null}
                 {!readOnly && quote.isError ? <Button size="sm" onClick={() => void quote.refetch()}>重新估价</Button> : null}

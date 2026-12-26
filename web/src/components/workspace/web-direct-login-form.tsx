@@ -120,7 +120,6 @@ export function WebDirectLoginForm({
             <div className="web-auth-brand-row web-login-brand-compact">
                 <BrandLogo
                     theme="dark"
-                    className="size-7 shrink-0"
                     fallback={<span className="font-bold text-white">B</span>}
                     alt="BeefTV"
                 />

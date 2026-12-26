@@ -57,11 +57,6 @@ beforeAll(async () => {
             setup(builder) {
                 builder.onResolve({ filter: /^@\/components\/model-logo$/ }, () => ({ path: "model-logo", namespace: "test-stub" }));
                 builder.onLoad({ filter: /.*/, namespace: "test-stub" }, () => ({ contents: "export function ModelLogo() { return null; }", loader: "js" }));
-                builder.onResolve({ filter: /^@\/components\/brand\/brand-logo$/ }, () => ({ path: "brand-logo", namespace: "brand-stub" }));
-                builder.onLoad({ filter: /.*/, namespace: "brand-stub" }, () => ({
-                    contents: "export function BrandLogo({ fallback }) { return fallback || null; } export function BrandLogoFrame({ fallback }) { return fallback || null; }",
-                    loader: "tsx",
-                }));
                 builder.onResolve({ filter: /^@\/lib\/workspace-route-modules$/ }, () => ({ path: "route-preload", namespace: "preload-stub" }));
                 builder.onLoad({ filter: /.*/, namespace: "preload-stub" }, () => ({ contents: "export function preloadWorkspaceRoute() {}", loader: "js" }));
                 builder.onResolve({ filter: /^@\// }, (args) => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
@@ -79,6 +74,9 @@ beforeAll(async () => {
         async fetch(req) {
             const url = new URL(req.url);
             const path = url.pathname;
+            if (path === "/logo.svg" || path === "/beef-logo.png" || path === "/favicon.svg") {
+                return new Response(Bun.file(import.meta.dir + "/../public" + path));
+            }
             if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
             if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
             if (path === "/" || path === "/index.html") {
@@ -329,6 +327,9 @@ test("unauthenticated Web bootstrap defaults to Option B launchpad, supports dir
     const page = await browser.newPage();
     await page.goto(server.url.toString());
     await page.locator('[data-testid="web-auth-guest-preview"]').waitFor();
+    const brand = page.getByTestId("web-auth-guest-preview").getByAltText("BeefTV", { exact: true });
+    await brand.evaluate((image: HTMLImageElement) => image.decode());
+    expect(await brand.getAttribute("src")).toBe("/logo.svg");
     expect(await page.locator('[data-testid="web-workspace-ready"]').count()).toBe(0);
 
     // Clicking topbar 登录 opens minimal direct-login split modal

@@ -158,6 +158,7 @@ function QuickActionsHarness() {
                                 onSplit={noop}
                                 onMatting={() => qaEvents.push({ type: "matting", nodeId: targetNode.id })}
                                 onLayerSplit={noop}
+                                onSaveAsCharacter={(node) => { qaEvents.push({ type: "saveAsCharacter", nodeId: node.id }); }}
                                 onUpscale={noop}
                                 onSuperResolve={() => qaEvents.push({ type: "superResolve", nodeId: targetNode.id })}
                                 onVideoEditOperation={(_n, op) => qaEvents.push({ type: "videoEdit", op })}
@@ -182,6 +183,14 @@ function QuickActionsHarness() {
                                 onToggleFreeResize={noop}
                                 onToggleLocked={noop}
                                 onDelete={noop}
+                                onAskAssistant={(node, prompt, options) => {
+                                    qaEvents.push({
+                                        type: "askAssistant",
+                                        nodeId: node.id,
+                                        prompt: prompt ?? null,
+                                        autoSend: Boolean(options?.autoSend),
+                                    });
+                                }}
                             />
                         </div>
                     </CanvasNodeActionContext.Provider>

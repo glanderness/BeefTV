@@ -47,15 +47,11 @@ export function CanvasImageInfoSidebar({
     onApplyParameters,
     onOpenNodeInfo,
 }: CanvasImageInfoSidebarProps) {
-    const railBg = theme.node.panel;
-    const insetBg = theme.timeline.trackFill;
-    const secondaryInk = theme.node.label;
-
     const width = (supplemented?.authoritative ? supplemented.width : undefined) || item.naturalWidth || supplemented?.width || 0;
     const height = (supplemented?.authoritative ? supplemented.height : undefined) || item.naturalHeight || supplemented?.height || 0;
     const bytes = supplemented?.bytes || item.bytes || 0;
     const mimeShort = formatMimeShort(supplemented?.mimeType || item.mimeType, item.content);
-    const modelText = item.model ? configuredModelDisplayName(config, item.model) : "本地图片 / 未记录";
+    const modelText = item.model ? configuredModelDisplayName(config, item.model) : "未记录";
     const ratioText = formatImageRatio(item.size, width, height);
     const qualityText = item.quality ? imageQualityLabel(item.quality) : "";
     const qualityLabel = item.quality && !/^\d+k$/i.test(item.quality) ? "质量" : "分辨率";
@@ -90,7 +86,7 @@ export function CanvasImageInfoSidebar({
         { label: "比例", value: ratioText, changed: diffFromPartner("size") },
         ...(qualityText ? [{ label: qualityLabel, value: qualityText, changed: diffFromPartner("quality") }] : []),
         { label: "像素尺寸", value: pixelText },
-        { label: "文件大小", value: sizeText },
+        { label: "文件", value: sizeText },
         { label: "生成时间", value: createdText },
     ];
 
@@ -115,8 +111,7 @@ export function CanvasImageInfoSidebar({
                     <div
                         role="group"
                         aria-label="切换查看对比图参数"
-                        className="inline-flex h-7 items-center rounded-[var(--r-md)] p-0.5"
-                        style={{ background: insetBg }}
+                        className="viewer-segments"
                     >
                         {(["A", "B"] as const).map((side) => {
                             const active = inspectTarget === side;
@@ -125,12 +120,6 @@ export function CanvasImageInfoSidebar({
                                     key={side}
                                     type="button"
                                     aria-pressed={active}
-                                    className="h-6 rounded-[var(--r-sm)] px-2.5 transition-colors"
-                                    style={{
-                                        background: active ? railBg : "transparent",
-                                        color: active ? theme.node.text : secondaryInk,
-                                        boxShadow: active ? "0 1px 2px rgba(0,0,0,0.12)" : undefined,
-                                    }}
                                     onClick={() => onInspectTargetChange(side)}
                                 >
                                     图 {side}

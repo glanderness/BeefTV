@@ -1,5 +1,5 @@
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
-import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId, type Position } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
 
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const ZIP_LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
@@ -20,14 +20,6 @@ export function isScriptDocumentFile(file: { name: string; type?: string }): boo
     const type = String(file?.type || "").trim().toLowerCase();
     if (/\.doc$/i.test(name)) return false;
     return /\.(?:docx|txt|md|markdown)$/i.test(name) || type === "text/plain" || type === "text/markdown" || type === DOCX_MIME_TYPE;
-}
-
-export function resolveScriptOrUploadNodeType(
-    file: { name: string; type?: string },
-    fallbackType: CanvasNodeTypeId | null,
-): CanvasNodeTypeId | null {
-    if (fallbackType) return fallbackType;
-    return isScriptDocumentFile(file) ? CanvasNodeType.Text : null;
 }
 
 export async function createScriptDocumentUploadPlaceholder(

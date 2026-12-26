@@ -309,23 +309,6 @@
     color: var(--user-ink-soft, var(--muted-foreground));
 }
 
-.workspace-project-folder-empty-btn {
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: var(--user-ink-muted, var(--foreground));
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 18px;
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-}
-
-.workspace-project-folder-empty-btn:hover {
-    color: var(--user-ink, var(--foreground));
-}
-
 .workspace-project-folder-more-toggle {
     display: flex;
     align-items: center;

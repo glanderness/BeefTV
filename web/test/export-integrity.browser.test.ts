@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { build } from "vite";
+import { compileAppStyles } from "./helpers/app-styles";
 
 let server: ReturnType<typeof Bun.serve>;
 let browser: Browser;
@@ -32,6 +33,69 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => { await browser?.close(); server?.stop(true); if (directory) rmSync(directory, { recursive: true, force: true }); });
+
+test("new project reveals its label without moving search and opens on the first click from search", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    try {
+        await page.goto(server.url.toString());
+        await page.addStyleTag({ content: await compileAppStyles() });
+        const create = page.getByRole("button", { name: "新建项目", exact: true });
+        const search = page.getByRole("button", { name: "搜索项目", exact: true });
+        await create.waitFor();
+        const compact = (await create.boundingBox())!;
+        const anchor = await search.boundingBox();
+        expect(compact.width).toBe(compact.height);
+        await create.hover();
+        expect((await create.boundingBox())!.width).toBeGreaterThan(compact.width);
+        expect(await search.boundingBox()).toEqual(anchor);
+        await search.click();
+        await page.getByRole("textbox", { name: "搜索项目" }).waitFor();
+        await create.click();
+        await page.getByRole("dialog", { name: "命名项目" }).waitFor({ timeout: 2500 });
+    } finally {
+        await page.close();
+    }
+});
+
+test("blank canvases center a small brand mark and keep project folder navigation separate", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(3000);
+    try {
+        await page.route("**/beef-logo.png", route => route.fulfill({ path: resolve(import.meta.dir, "../public/beef-logo.png") }));
+        await page.goto(server.url.toString());
+        await page.addStyleTag({ content: await compileAppStyles() });
+        await page.evaluate(() => {
+            document.body.classList.add("app-user-workspace", "app-product-workspace");
+            (window as any).exportFixture.seedBlockingExport();
+        });
+        const canvas = page.locator(".canvas-collection-card");
+        const logo = canvas.locator(".canvas-project-empty-logo");
+        await logo.evaluate((img: HTMLImageElement) => img.decode());
+        const cover = (await canvas.locator(".libtv-library-card-cover").boundingBox())!;
+        const mark = (await logo.boundingBox())!;
+        expect(mark.width).toBeGreaterThan(0);
+        expect(mark.width).toBeLessThanOrEqual(28);
+        expect(Math.abs(mark.x + mark.width / 2 - cover.x - cover.width / 2)).toBeLessThan(1);
+        expect(Math.abs(mark.y + mark.height / 2 - cover.y - cover.height / 2)).toBeLessThan(1);
+        expect(await page.locator(".libtv-create-project-card .canvas-project-empty-logo").count()).toBe(0);
+
+        await page.getByRole("button", { name: "新建项目", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "命名项目" });
+        await dialog.getByRole("textbox").fill("示例项目");
+        await dialog.getByRole("textbox").press("Enter");
+        const folder = page.locator(".libtv-folder-card");
+        await folder.hover();
+        const menu = (await folder.locator(".libtv-folder-card-more").boundingBox())!;
+        const title = (await folder.locator(".libtv-library-card-title").boundingBox())!;
+        expect(menu.y + menu.height).toBeLessThan(title.y);
+        expect(title.x).toBe((await folder.locator(".libtv-library-card-cover").boundingBox())!.x);
+        expect(await folder.locator(".canvas-project-empty-logo").count()).toBe(0);
+        await folder.getByRole("button", { name: "打开项目 示例项目" }).click();
+        await page.getByRole("heading", { name: "示例项目" }).waitFor();
+    } finally {
+        await page.close();
+    }
+}, 15_000);
 
 test("the actual library export shows a stalled file, suppresses duplicate clicks and cancels without saving", async () => {
     const context = await browser.newContext();
@@ -185,7 +249,7 @@ test("automatic canvas creation failure leaves the opening screen and shows a re
         await page.getByText("测试保存失败", { exact: true }).waitFor({ timeout: 5000 }).catch(async () => { throw new Error(JSON.stringify({ text: await page.locator("body").innerText(), requests, pageErrors, consoleErrors, messages: await page.evaluate(() => (window as any).creationMessages) })); });
         expect(requests.some((entry) => entry.startsWith("PUT ") && entry.includes("/api/canvas-projects/"))).toBe(true);
         expect(await page.getByText("正在打开画布...", { exact: true }).count()).toBe(0);
-        expect(await page.getByRole("button", { name: "开始创作", exact: true }).count()).toBe(1);
+        expect(await page.getByRole("button", { name: "新建画布", exact: true }).count()).toBe(1);
         expect(await page.getByTestId("canvas-route").textContent()).toBe("/canvas?mode=new");
 
         // Retry must also wait for a durable receipt before navigating.
@@ -202,7 +266,7 @@ test("automatic canvas creation failure leaves the opening screen and shows a re
             await saveGate;
             await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ code: 0, data: { project: { ...project, revision: 1 } } }) });
         });
-        await page.getByRole("button", { name: "开始创作", exact: true }).click();
+        await page.getByRole("button", { name: "新建画布", exact: true }).click();
         await saveStarted;
         expect(await page.getByTestId("canvas-route").textContent()).toBe("/canvas?mode=new");
         acceptSave();

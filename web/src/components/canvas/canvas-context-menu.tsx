@@ -491,7 +491,7 @@ export function CanvasNodeContextMenu({
                                             {workspaceMode !== "simple" && onStemSeparation ? (
                                                 <MenuButton
                                                     icon={<AudioLines />}
-                                                    label="声音分离"
+                                                    label="人声分离"
                                                     detail="提取音轨并拆出人声/配乐/音效"
                                                     disabled={!hasVideoPayload || trimmingVideo}
                                                     onClick={() => runAction(onStemSeparation)}

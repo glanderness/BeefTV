@@ -11,6 +11,7 @@ import { reportOwnedMediaSave } from "@/services/desktop-media-save";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { resolveBackendApiUrl } from "@/stores/use-config-store";
+import { BrandLogo } from "@/components/brand/brand-logo";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { MediaPlaceholder } from "@/components/ui/product/media-placeholder";
@@ -183,17 +184,11 @@ export function ProjectPreview({ project, preferLatestImage = false, emptyVarian
             {media.kind === "video" ? (
                 <ProjectPreviewVideo key={`${media.node.id}:${media.url}`} media={media} onError={failMedia} />
             ) : (
-                <CachedResourceImage key={`${media.node.id}:${media.url}`} storageKey={media.storageKey} src={media.url} alt={media.node.title || "项目图片"} loading="lazy" decoding="async" className="size-full min-h-0 object-cover" fallback={emptyVariant === "libtv" ? <LibTvEmptyPreview /> : <MediaPlaceholder failed />} loadingFallback={<MediaPlaceholder label="正在读取封面" />} onError={failMedia} />
+                <CachedResourceImage key={`${media.node.id}:${media.url}`} storageKey={media.storageKey} src={media.url} alt={media.node.title || "项目图片"} loading="lazy" decoding="async" className="size-full min-h-0 object-cover" fallback={emptyVariant === "libtv" ? <EmptyProjectPreview /> : <MediaPlaceholder failed />} loadingFallback={<MediaPlaceholder label="正在读取封面" />} onError={failMedia} />
             )}
         </div>
-    ) : emptyVariant === "libtv" ? (
-        <LibTvEmptyPreview />
-    ) : !project.nodes.length ? (
-        <div className="canvas-project-empty size-full">
-            <Plus className="canvas-project-empty-icon" />
-            <span>空白画布</span>
-            <small>等待第一幕</small>
-        </div>
+    ) : emptyVariant === "libtv" || !project.nodes.length ? (
+        <EmptyProjectPreview />
     ) : (
         <div className="canvas-project-preview-canvas relative size-full overflow-hidden">
             {buildNodePreviewLayout(project.nodes.slice(0, 8)).map(({ node, style }) => {
@@ -250,8 +245,12 @@ export function ProjectSyncProgressOverlay({ syncProgress }: { syncProgress: Syn
     );
 }
 
-function LibTvEmptyPreview() {
-    return <div className="canvas-project-empty is-libtv size-full"><Workflow className="canvas-project-empty-icon" aria-hidden="true" /></div>;
+function EmptyProjectPreview() {
+    return (
+        <div className="canvas-project-empty is-libtv size-full" aria-hidden="true">
+            <BrandLogo className="canvas-project-empty-logo" fallback={null} />
+        </div>
+    );
 }
 
 export function projectPreviewMedia(nodes: CanvasNodeData[], preferLatestImage = false) {

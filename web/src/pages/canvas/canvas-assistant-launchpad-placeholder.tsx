@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
+const WELCOME = "今天想创作什么？";
 const EXAMPLES = [
+    [WELCOME, ""],
     ["用 Wan 3.0", " 做一支咖啡品牌广告"],
     ["用 MiniMax H3", " 拍一集悬疑短剧"],
     ["把这段剧本", "拆成 6 个分镜"],
@@ -16,7 +18,7 @@ const BETWEEN_EXAMPLES_MS = 530;
 const FRAMES = EXAMPLES.flatMap(([lead, detail]) => {
     const characters = Array.from(lead + detail);
     const leadLength = Array.from(lead).length;
-    const typing = characters.map((_, index) => ({
+    const typing = lead === WELCOME ? [] : characters.map((_, index) => ({
         text: characters.slice(0, index).join(""),
         duration: index === leadLength ? PHRASE_PAUSE_MS : TYPING_RHYTHM_MS[index % TYPING_RHYTHM_MS.length],
     }));
@@ -65,7 +67,8 @@ export function CanvasAssistantLaunchpadPlaceholder({ active, fallback }: { acti
         };
     }, [active]);
 
-    if (!active || !motionAllowed) return fallback;
+    if (!active) return fallback;
+    if (!motionAllowed) return WELCOME;
 
     return <span className="canvas-assistant-launchpad-example" data-hold={frame.duration === READING_PAUSE_MS || undefined}>{frame.text}</span>;
 }

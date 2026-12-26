@@ -88,6 +88,16 @@ describe("transcription model selection (#697)", () => {
         expect(describeTranscriptionMode({ ...args, surface: "subtitle-dialog" })).toContain("替换当前草稿");
     });
 
+    test("an empty subtitle editor still shows billing or local processing without a replacement warning", () => {
+        const args = { modelsCount: 1, localWhisperConfigured: true, surface: "subtitle-dialog" as const, hasDraft: false };
+        for (const [model, hint] of [["hy-asr", "额度"], ["custom::asr", "服务商计费"], ["", "不上传素材"]]) {
+            const empty = describeTranscriptionMode({ ...args, model });
+            expect(empty).toContain(hint);
+            expect(empty).not.toContain("替换");
+            expect(describeTranscriptionMode({ ...args, model, hasDraft: true })).toContain("替换当前草稿");
+        }
+    });
+
     test("labels unconfigured local whisper clearly in picker options and helper copy", () => {
         const options = buildTranscriptionPickerOptions(cloudModels, false);
         expect(options[0]).toEqual({ value: "", label: "本地 whisper.cpp（未配置）", provider: "local" });

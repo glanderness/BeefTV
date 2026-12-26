@@ -130,7 +130,7 @@ describe("transparent layer viewer & header UX", () => {
             pan: { x: 0, y: 0 },
             onZoomPanChange: () => {},
             theme: canvasThemes.dark,
-            stageBackground: canvasThemes.dark.canvas.background,
+            fillBackdrop: true,
             backdropMode: "checkerboard",
         }));
         expect(markup).toContain('data-viewer-backdrop="checkerboard"');

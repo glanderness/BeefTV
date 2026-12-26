@@ -26,7 +26,7 @@ beforeAll(async () => {
     page.on("pageerror", (error) => console.error(error.message));
     await page.route("https://beeftv-title.test/**", (route) => route.fulfill(new URL(route.request().url()).pathname === "/app.js"
         ? { contentType: "text/javascript", body: script }
-        : { contentType: "text/html", body: '<style>.canvas-node-shell{height:100%}</style><div id="root"></div><script type="module">import { mountNodeTitleHarness } from "/app.js"; const options = new URLSearchParams(location.search); mountNodeTitleHarness(document.getElementById("root"), {image: options.has("image"), withImageContent: options.has("content"), maskEditActive: options.has("mask"), x: options.has("x") ? Number(options.get("x")) : undefined, scale: options.has("scale") ? Number(options.get("scale")) : undefined, selected: options.has("selected"), readOnly: options.has("readOnly"), locked: options.has("locked"), error: options.has("error")});</script>' }));
+        : { contentType: "text/html", body: '<style>.canvas-node-shell{height:100%}</style><div id="root"></div><script type="module">import { mountNodeTitleHarness } from "/app.js"; const options = new URLSearchParams(location.search); mountNodeTitleHarness(document.getElementById("root"), {group: options.has("group"), collapsed: options.has("collapsed"), image: options.has("image"), withImageContent: options.has("content"), maskEditActive: options.has("mask"), x: options.has("x") ? Number(options.get("x")) : undefined, scale: options.has("scale") ? Number(options.get("scale")) : undefined, selected: options.has("selected"), readOnly: options.has("readOnly"), locked: options.has("locked"), error: options.has("error")});</script>' }));
 }, 30_000);
 
 afterAll(async () => { await browser?.close(); });
@@ -34,6 +34,33 @@ afterAll(async () => { await browser?.close(); });
 async function mount() {
     await page.goto("https://beeftv-title.test/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "编辑节点名称：原名称", exact: true }).click({ timeout: 2000 });
+}
+
+for (const collapsed of [false, true]) {
+    test(`group rename commits once on outside click and stays closed (collapsed=${collapsed})`, async () => {
+        await page.goto("https://beeftv-title.test/?group" + (collapsed ? "&collapsed" : ""));
+        const rename = page.getByRole("button", { name: "重命名", exact: true });
+        const input = page.locator("[data-canvas-frame-kind] input");
+        await rename.click({ timeout: 3000 });
+        await input.fill("  夜景  ", { timeout: 3000 });
+        await input.click();
+        await page.getByTestId("canvas-background").click({ position: { x: 800, y: 500 } });
+        expect(await page.getByTestId("saved-title").innerText()).toBe("夜景");
+        expect(await input.count()).toBe(0);
+        await rename.click();
+        await input.fill("撤销改名");
+        await input.press("Escape");
+        expect(await page.getByTestId("saved-title").innerText()).toBe("夜景");
+        expect(await page.getByTestId("commits").innerText()).toBe("1");
+        await rename.click();
+        await input.fill("雪景");
+        await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+        expect(await input.count()).toBe(1);
+        await input.press("Enter");
+        expect(await page.getByTestId("saved-title").innerText()).toBe("雪景");
+        expect(await input.count()).toBe(0);
+        expect(await page.getByTestId("commits").innerText()).toBe("2");
+    }, 15000);
 }
 
 test("clicking canvas background commits a rename even when canvas suppresses native focus", async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUp, Cloud, FolderKanban, Image, Monitor, Plus, Sparkles, X } from "lucide-react";
 
-import { BrandLogo } from "@/components/brand/brand-logo";
+import { BrandLockup, BrandLogo } from "@/components/brand/brand-logo";
 import {
     BEEFTV_CONSOLE_MEMBERSHIP_URL,
     BEEFTV_DOWNLOAD_URL,
@@ -50,13 +50,15 @@ export function WebGuestPreviewShell({
             <aside className="web-guest-sidebar" aria-label="创作导航预览">
                 <div>
                     <div className="flex items-center gap-2.5 px-2 py-1">
-                        <BrandLogo
-                            theme="dark"
-                            className="size-6 shrink-0"
-                            fallback={<span className="font-bold text-white">B</span>}
-                            alt="BeefTV"
-                        />
-                        <span className="text-[15px] font-semibold tracking-tight text-white">BeefTV</span>
+                        <BrandLockup theme="dark" width={98}>
+                            <BrandLogo
+                                theme="dark"
+                                className="size-6 shrink-0"
+                                fallback={<span className="font-bold text-white">B</span>}
+                                alt="BeefTV"
+                            />
+                            <span className="text-[15px] font-semibold tracking-tight text-white">BeefTV</span>
+                        </BrandLockup>
                         <span className="web-auth-brand-badge">Web</span>
                     </div>
                     <nav className="web-guest-nav-list">

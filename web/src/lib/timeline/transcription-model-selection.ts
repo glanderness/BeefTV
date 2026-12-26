@@ -139,22 +139,25 @@ export function describeTranscriptionMode({
     modelsCount,
     localWhisperConfigured,
     surface,
+    hasDraft = true,
 }: {
     model: string;
     modelsCount: number;
     localWhisperConfigured: boolean | null;
     surface: "subtitle-dialog" | "timeline";
+    hasDraft?: boolean;
 }): string {
+    const replacement = hasDraft ? "\n将替换当前草稿" : "";
     if (model) {
         const isCustomChannel = model.includes("::") && !model.startsWith("beeftv::");
         if (isCustomChannel) {
             return surface === "timeline"
                 ? "使用自定义渠道转写（/v1/audio/transcriptions），费用由对应服务商结算，结果自动对齐片段时间。"
-                : "使用自定义渠道转写（/v1/audio/transcriptions），费用由对应服务商结算，结果将替换当前草稿。";
+                : "由渠道服务商计费" + replacement;
         }
         return surface === "timeline"
             ? ""
-            : "使用云端模型转写（消耗云端额度或按模型计费），转写将替换当前草稿。";
+            : "消耗云端额度或按模型计费" + replacement;
     }
     if (isWebWorkspaceMode()) {
         return modelsCount > 0
@@ -169,7 +172,7 @@ export function describeTranscriptionMode({
     }
     return surface === "timeline"
         ? "默认使用本地 whisper.cpp 识别，音视频不上传，支持 ⌘/Ctrl+Z 撤销。"
-        : "使用本地 whisper.cpp 识别，音视频不出本机；转写结果会替换当前字幕草稿。";
+        : "本地识别 · 不上传素材" + replacement;
 }
 
 export type TranscriptionCatalogLoaderCallbacks = {

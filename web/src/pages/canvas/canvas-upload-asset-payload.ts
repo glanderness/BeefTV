@@ -2,7 +2,7 @@ import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal"
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
-import { fitNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
+import { fitNodeSize, MEDIA_NODE_MIN_SIZE, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { readImageMeta } from "@/lib/image-utils";
 import { http } from "@/services/api/request";
@@ -115,6 +115,80 @@ export function buildCanvasCharacterPayloadNode(
             fontSize: 14,
         },
     } satisfies CanvasNodeData;
+}
+
+type UploadObstacle = Pick<CanvasNodeData, "position" | "width" | "height">;
+
+// Find the closest free edge along each axis. Stepping by the full grid width
+// would move a wide batch several screens away even for a small obstruction.
+function nearestBatchOrigin(center: Position, width: number, height: number, obstacles: UploadObstacle[]) {
+    const x = center.x - width / 2;
+    const y = center.y - height / 2;
+    const horizontal: [number, number][] = [];
+    const vertical: [number, number][] = [];
+    for (const node of obstacles) {
+        const left = node.position.x - width - BATCH_LAYOUT_GAP;
+        const right = node.position.x + node.width + BATCH_LAYOUT_GAP;
+        const top = node.position.y - height - BATCH_LAYOUT_GAP;
+        const bottom = node.position.y + node.height + BATCH_LAYOUT_GAP;
+        if (y > top && y < bottom) horizontal.push([left, right]);
+        if (x > left && x < right) vertical.push([top, bottom]);
+    }
+    function nearest(value: number, ranges: [number, number][]) {
+        let start = Infinity;
+        let end = -Infinity;
+        for (const [low, high] of ranges.sort((a, b) => a[0] - b[0])) {
+            if (low >= end) {
+                if (end > value) break;
+                start = low;
+            }
+            end = Math.max(end, high);
+        }
+        if (value <= start || value >= end) return value;
+        return value - start < end - value ? start : end;
+    }
+    const freeX = nearest(x, horizontal);
+    const freeY = nearest(y, vertical);
+    return Math.abs(freeX - x) < Math.abs(freeY - y) ? { x: freeX, y } : { x, y: freeY };
+}
+
+// Reserve the whole batch once. Unlike individual collision checks, this keeps
+// files together even if the drop point is in the middle of a crowded canvas.
+export function createPastedMediaLayout(
+    center: Position,
+    types: CanvasNodeType[],
+    obstacles: UploadObstacle[],
+) {
+    const columns = types.length <= 3 ? types.length : Math.ceil(Math.sqrt(types.length));
+    const gap = BATCH_LAYOUT_GAP;
+    const sizes = types.map(type => type === CanvasNodeType.Text || type === CanvasNodeType.Audio
+        ? NODE_DEFAULT_SIZE[type] : VIDEO_NODE_MAX_SIZE);
+    const cellWidth = Math.max(...sizes.map(size => size.width));
+    const cellHeight = Math.max(...sizes.map(size => size.height));
+    const width = columns * (cellWidth + gap) - gap;
+    const height = Math.ceil(types.length / columns) * (cellHeight + gap) - gap;
+    const area = { position: nearestBatchOrigin(center, width, height, obstacles), width, height };
+    const left = area.position.x;
+    let top = area.position.y;
+    const row: Pick<CanvasNodeData, "id" | "width" | "height">[] = [];
+
+    function place(node: Pick<CanvasNodeData, "id" | "width" | "height">) {
+        // Upload is sequential. A video's final dimensions replace its placeholder
+        // in the current row before the next file is placed.
+        if (row.at(-1)?.id === node.id) row.pop();
+        if (row.length === columns) {
+            top += Math.max(...row.map(item => item.height)) + gap;
+            row.length = 0;
+        }
+        const x = row.reduce((x, item) => x + item.width + gap, left);
+        const scale = Math.min(1, cellWidth / node.width, cellHeight / node.height);
+        const minScale = Math.min(1, Math.max(MEDIA_NODE_MIN_SIZE.width / Math.max(node.width, 1), MEDIA_NODE_MIN_SIZE.height / Math.max(node.height, 1)));
+        const clampedScale = Math.max(scale, Math.min(minScale, cellWidth / node.width, cellHeight / node.height));
+        const size = { width: Math.min(cellWidth, Math.max(1, node.width * clampedScale)), height: Math.min(cellHeight, Math.max(1, node.height * clampedScale)) };
+        row.push({ id: node.id, ...size });
+        return { position: { x, y: top }, ...size };
+    }
+    return { area, place };
 }
 
 export async function buildCanvasAssetPayloadNode(payload: InsertAssetPayload, center: Position, options: BuildPayloadOptions = {}): Promise<CanvasNodeData> {

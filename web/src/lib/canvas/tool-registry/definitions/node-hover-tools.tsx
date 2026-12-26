@@ -257,7 +257,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         toolbar: "node-hover",
         category: "node-state",
         label: "自动提取视频音轨并拆分为人声、音效、背景音乐等独立音轨",
-        displayLabel: "声音分离",
+        displayLabel: "人声分离",
         icon: <AudioLines className="size-3.5" />,
         defaultVisible: true,
         defaultOrder: 46.92,
