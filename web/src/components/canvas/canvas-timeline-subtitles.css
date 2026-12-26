@@ -59,8 +59,8 @@
 .tl-caption-editor textarea:focus { border-color: var(--editor-muted); }
 .tl-caption-controls { gap: 6px; }
 .tl-caption-time { width: 80px; }
-.tl-caption-time .ant-input-affix-wrapper { border-radius: 7px; padding: 3px 7px; font-size: 12px; background: transparent; border-color: var(--tl-line); }
-.tl-caption-time .ant-input-suffix { color: var(--editor-muted); }
+.tl-caption-time [data-slot="input"] { border-radius: 7px; padding: 3px 7px; font-size: 12px; background: transparent; border-color: var(--tl-line); }
+.tl-caption-time [data-slot="input-suffix"] { color: var(--editor-muted); }
 .tl-caption-controls button { background: var(--tl-soft); min-height: 28px; padding-inline: 9px; color: var(--editor-text); }
 @container (max-width: 298px) {
     .tl-caption-controls button { width: 100%; }
@@ -117,7 +117,7 @@
 }
 .tl-auto-caption-actions { position: sticky; bottom: 0; background: inherit; padding: 6px 0 14px; }
 .tl-auto-caption-actions [role=status] { margin-bottom: 8px; overflow-wrap: anywhere; }
-.tl-auto-caption-actions .ant-btn-primary { flex: 1; }
+.tl-auto-caption-actions [data-slot="button"][data-variant="primary"] { flex: 1; }
 @media (max-width: 360px) {
     .tl-caption-styles > [role=radiogroup] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

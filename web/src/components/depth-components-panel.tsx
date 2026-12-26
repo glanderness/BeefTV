@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Button, Progress, type App } from "antd";
+import { Progress } from "antd";
+import type { ConfirmAPI } from "@/components/ui/product/feedback";
 import { getDesktopAppBinding, type DepthComponentState } from "@/services/desktop-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
+import { Button } from "@/components/ui/base/buttons";
 
 const formatSize = (bytes: number) => {
     if (bytes < 1024 ** 3) {
@@ -78,7 +80,7 @@ export function DepthComponentsPanel({ binding = getDesktopAppBinding(), initial
             </> : null}
             {insufficient && !running(state) ? <p role="alert" className="text-destructive">空间不足，请先更换目录或清理磁盘。</p> : null}
             <div className="flex flex-wrap gap-2">
-                {running(state) ? <Button loading={busy} onClick={() => void mutate(binding?.PauseDepthComponentDownload)}>暂停下载</Button> : state.status !== "ready" ? <Button type="primary" loading={busy} disabled={insufficient} onClick={() => void mutate(binding?.DownloadDepthComponents)}>{state.status === "paused" || state.status === "error" ? "继续下载" : onReady ? "下载并继续" : "下载组件"}</Button> : null}
+                {running(state) ? <Button loading={busy} onClick={() => void mutate(binding?.PauseDepthComponentDownload)}>暂停下载</Button> : state.status !== "ready" ? <Button variant="primary" loading={busy} disabled={insufficient} onClick={() => void mutate(binding?.DownloadDepthComponents)}>{state.status === "paused" || state.status === "error" ? "继续下载" : onReady ? "下载并继续" : "下载组件"}</Button> : null}
                 {onOpenSettings && !running(state) ? <Button onClick={onOpenSettings}>前往存储设置</Button> : null}
                 {!onReady && !running(state) ? <Button disabled={busy} onClick={() => void refresh(true)}>重新检查</Button> : null}
                 {onCancel ? <Button disabled={busy} onClick={async () => {
@@ -100,7 +102,7 @@ export function DepthComponentsPanel({ binding = getDesktopAppBinding(), initial
     return render(details, summary);
 }
 
-type ModalAPI = ReturnType<typeof App.useApp>["modal"];
+type ModalAPI = ConfirmAPI;
 
 export async function confirmDepthComponents(modal: ModalAPI): Promise<boolean> {
     const binding = getDesktopAppBinding();

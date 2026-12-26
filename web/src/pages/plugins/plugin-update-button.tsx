@@ -1,8 +1,8 @@
-import { Button } from "antd";
 import { ArrowUpCircle, RefreshCw } from "lucide-react";
 import { retiredPluginNotice } from "@/lib/plugins/retired-plugin-notices";
 import type { BackendPlugin, PluginUpdateCheck } from "@/services/api/plugins";
 import { isLocalFolderSource } from "./plugin-install-confirm-modal";
+import { Button } from "@/components/ui/base/buttons";
 
 /**
  * 计算插件卡片是否提供更新/重新加载入口：
@@ -38,7 +38,7 @@ export function PluginUpdateButton({ pluginId, packageSpec, check, loading, onUp
     const notice = check?.updates.find((item) => item.id === pluginId);
     if (!notice && check?.upToDate.includes(pluginId)) return null;
     return (
-        <Button className="plugin-settings-button" type={notice ? "primary" : "default"} icon={<ArrowUpCircle className="size-4" />} loading={loading} onClick={onUpdate}>
+        <Button className="plugin-settings-button" variant={notice ? "primary" : "default"} icon={<ArrowUpCircle className="size-4" />} loading={loading} onClick={onUpdate}>
             {notice ? `更新到 v${notice.latest}` : "更新"}
         </Button>
     );

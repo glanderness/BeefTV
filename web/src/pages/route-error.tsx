@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Button } from "antd";
 import { Download, FolderOpen, Home, RefreshCw } from "lucide-react";
 import { useNavigate, useRouteError } from "react-router";
 
@@ -7,6 +6,7 @@ import { WorkspaceSignalIcon } from "@/components/ui/aceternity/workspace-signal
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { getClientDiagnosticSnapshot, getDiagnosticRuntime, recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { DEFAULT_DIAGNOSTIC_WINDOW_MS } from "@/services/diagnostics/diagnostic-window";
+import { Button } from "@/components/ui/base/buttons";
 
 function triggerBrowserJsonDownload(fileName: string, text: string) {
     const blob = new Blob([text], { type: "application/json;charset=utf-8" });
@@ -151,7 +151,7 @@ export default function RouteErrorPage() {
                             在文件夹中显示
                         </Button>
                     ) : null}
-                    <Button type="primary" icon={<Home className="size-4" />} disabled={exporting} onClick={() => navigate("/")}>
+                    <Button variant="primary" icon={<Home className="size-4" />} disabled={exporting} onClick={() => navigate("/")}>
                         返回主页
                     </Button>
                 </div>

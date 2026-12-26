@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useCallback, useRef, type Dispatch, type MouseEvent as ReactMouseEvent, type MutableRefObject, type SetStateAction } from "react";
 import type { SetURLSearchParams } from "react-router";
 
@@ -34,6 +33,7 @@ import type { useCanvasProjectMediaAndSelection } from "./use-canvas-project-med
 import type { useCanvasUpload } from "./use-canvas-upload";
 import type { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import type { useCanvasViewportState } from "./use-canvas-viewport-state";
+import type { ToastAPI } from "@/components/ui/product/feedback";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
@@ -80,7 +80,7 @@ type ProjectActionsParams = {
     generation: ReturnType<typeof useCanvasGenerationOrchestration>;
     uploads: ReturnType<typeof useCanvasUpload>;
     mediaSelection: ReturnType<typeof useCanvasProjectMediaAndSelection>;
-    message: ReturnType<typeof App.useApp>["message"];
+    message: ToastAPI;
 };
 
 export function useCanvasProjectActions({

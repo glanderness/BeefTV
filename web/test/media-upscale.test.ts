@@ -1,3 +1,4 @@
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { apiClient } from "../src/services/api/request";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "../src/types/canvas";
 import { canRecoverUpscaleNode, hasPendingUpscaleTask, isAIUpscaleTask, upscaleObservationFailureMetadata, UPSCALE_OBSERVATION_TIMEOUT_MS } from "../src/lib/canvas/canvas-ai-upscale-task";
@@ -5,7 +6,6 @@ import { createModelChannel, modelOptionsFromChannels } from "../src/stores/use-
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { App } from "antd";
 import { createUpscaleTask, estimateUpscale, getUpscaleCapabilities, isUpscaleMediaSelectionAvailable, listUpscaleModelChoices, normalizeUpscaleMediaSelection, recoverUpscaleTask, resolveUpscaleModelChoice, supportsVideoUpscaleTargetShortEdge, UPSCALE_CAPABILITIES_TIMEOUT_MS, UPSCALE_CREATE_TIMEOUT_MS, UPSCALE_ESTIMATE_TIMEOUT_MS, UPSCALE_RECOVER_TIMEOUT_MS, validUpscaleScale, type UpscaleCapabilities } from "../src/services/api/media-upscale";
 import { createDefaultUpscaleSettings, upscaleParamsForNode } from "../src/lib/canvas/canvas-upscale";
 import { parseBackendGenerationResult } from "../src/services/api/generation-task";
@@ -306,7 +306,7 @@ describe("Topaz upscale contract", () => {
             });
             return null;
         }
-        renderToStaticMarkup(createElement(App, null, createElement(Harness)));
+        renderToStaticMarkup(createElement(FeedbackProvider, null, createElement(Harness)));
 
         const originalRequest = apiClient.request;
         try {

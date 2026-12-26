@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider, theme as antdTheme } from "antd";
+import { ConfigProvider, theme as antdTheme } from "antd";
 
 import "@/lib/canvas/tool-registry/definitions";
 import { CanvasNodeActionContext, type CanvasNodeActionContextValue } from "@/components/canvas/canvas-node-action-context";
@@ -12,6 +12,7 @@ import { setDirectMediaAssetsEnabled } from "@/services/media-asset-url";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 setDirectMediaAssetsEnabled(true);
 
@@ -88,7 +89,7 @@ function QuickActionsHarness() {
 
     return (
         <ConfigProvider theme={{ algorithm: themeName === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
-            <App>
+            <FeedbackProvider>
                 <CanvasNodeGraphContext.Provider value={graphValue}>
                     <CanvasNodeActionContext.Provider value={actionValue}>
                         <div
@@ -185,7 +186,7 @@ function QuickActionsHarness() {
                         </div>
                     </CanvasNodeActionContext.Provider>
                 </CanvasNodeGraphContext.Provider>
-            </App>
+            </FeedbackProvider>
         </ConfigProvider>
     );
 }

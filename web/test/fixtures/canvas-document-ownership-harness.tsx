@@ -1,12 +1,12 @@
 import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { useCanvasDocumentState } from "../../src/pages/canvas/use-canvas-document-state";
 import { useCanvasImport } from "../../src/pages/canvas/use-canvas-import";
 import { useCanvasProjectDialogs } from "../../src/pages/canvas/use-canvas-project-dialogs";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
 import { setActiveUserScope } from "../../src/lib/user-scope";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const fixture: any = { done: false, error: null };
 (window as any).__documentTest = fixture;
@@ -52,4 +52,4 @@ function Harness() {
 }
 const root = createRoot(document.getElementById("root")!);
 fixture.unmount = () => root.unmount();
-root.render(<App><Harness /></App>);
+root.render(<FeedbackProvider><Harness /></FeedbackProvider>);

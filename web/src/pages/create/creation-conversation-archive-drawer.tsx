@@ -1,4 +1,3 @@
-import { App, Button, Input } from "antd";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
@@ -6,6 +5,9 @@ import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { listArchivedCreationConversations, type ArchivedCreationConversation } from "@/services/api/creation-conversation-archive";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import { saveOwnedOrBrowserBlob } from "@/services/desktop-media-save";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 function conversationTitle(record: ArchivedCreationConversation) {
     return record.document?.title?.trim() || "未命名创作";
@@ -36,7 +38,7 @@ function exportConversation(record: ArchivedCreationConversation) {
 }
 
 export function CreationConversationArchiveDrawer({ onClose }: { onClose: () => void }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [records, setRecords] = useState<ArchivedCreationConversation[] | null>(null);
     const [selectedId, setSelectedId] = useState("");
     const [keyword, setKeyword] = useState("");

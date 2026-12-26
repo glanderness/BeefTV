@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, Button, ConfigProvider, Drawer, Select, theme } from "antd";
+import { ConfigProvider, Drawer, Select, theme } from "antd";
 import { MemoryRouter } from "react-router";
 
 import { WorkspaceCommandPalette } from "@/components/layout/workspace-command-palette";
@@ -19,6 +19,8 @@ import "@/components/canvas/canvas-timeline.css";
 import "@/pages/create/create-agent-home.css";
 import "@/pages/extensions/discovery.css";
 import "@/pages/extensions/skill-directory.css";
+import { Button } from "@/components/ui/base/buttons";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 type FadeSpec = {
     opacity: string | number | undefined;
@@ -355,9 +357,9 @@ function Harness() {
     return (
         <MemoryRouter>
             <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
-                <App>
+                <FeedbackProvider>
                     <div style={{ position: "fixed", right: 12, bottom: 12, zIndex: 9999 }}>
-                        <Button size="small" onClick={() => setDark((prev) => !prev)}>
+                        <Button size="sm" onClick={() => setDark((prev) => !prev)}>
                             切换主题
                         </Button>
                     </div>
@@ -370,7 +372,7 @@ function Harness() {
                     ) : (
                         <MotionSection />
                     )}
-                </App>
+                </FeedbackProvider>
             </ConfigProvider>
         </MemoryRouter>
     );

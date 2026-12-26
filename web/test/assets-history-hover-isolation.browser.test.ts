@@ -703,7 +703,7 @@ test("personal library opens a compact entity editor and preserves optional fiel
         await tab("资产管理").click();
         await field(/别名/).fill("小禾、阿禾");
         const styles = await dialog.getByRole("tabpanel").evaluate(panel => {
-            const input = panel.querySelector(".entity-row input.ant-input")!;
+            const input = panel.querySelector('.entity-row input[data-slot="input"], .entity-row [data-slot="input"] input')!;
             const tags = panel.querySelector(".ant-select-multiple")!;
             const style = (el: Element, hint: CSSStyleDeclaration) => {
                 const box = getComputedStyle(el);

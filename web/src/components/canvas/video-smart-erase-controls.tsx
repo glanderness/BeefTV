@@ -1,4 +1,4 @@
-import { InputNumber, Select } from "antd";
+import { Select } from "antd";
 
 import { Switch } from "@/components/ui/base/switch";
 import type { canvasThemes } from "@/lib/canvas-theme";
@@ -17,6 +17,7 @@ import {
 } from "@/services/api/video-subtitle-erase";
 import { Checkbox } from "@/components/ui/base/checkbox";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { InputNumber } from "@/components/ui/base/input";
 
 export type { SmartEraseControlState };
 
@@ -285,7 +286,7 @@ export function VideoSmartEraseControls({
                                             <label className="inline-flex items-center gap-1.5">
                                                 <span style={{ color: theme.node.muted }}>模板 ID</span>
                                                 <InputNumber
-                                                    size="small"
+                                                    size="sm"
                                                     min={1}
                                                     precision={0}
                                                     placeholder="不填则仅导出字幕文件"

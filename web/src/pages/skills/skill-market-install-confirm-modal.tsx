@@ -1,8 +1,9 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Tag } from "antd";
+import { Tag } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Checkbox } from "@/components/ui/base/checkbox";
+import { Button } from "@/components/ui/base/buttons";
 
 export type SkillMarketInstallConfirmRequest = {
     skillId: string;
@@ -51,12 +52,12 @@ export function SkillMarketInstallConfirmModal({
             open={open && Boolean(request)}
             footer={request && (
                 <>
-                    <Button type="text" autoInsertSpace={false} onClick={onCancel} disabled={loading}>
+                    <Button variant="text" onClick={onCancel} disabled={loading}>
                         取消
                     </Button>
                     <Button
                         data-testid="skill-market-install-submit"
-                        type="primary"
+                        variant="primary"
                         icon={<CheckCircle2 className="size-4" />}
                         loading={loading}
                         disabled={!canConfirm}

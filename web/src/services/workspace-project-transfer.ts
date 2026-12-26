@@ -1,11 +1,11 @@
-import type { MessageInstance } from "antd/es/message/interface";
 
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { type ToastAPI } from "@/components/ui/product/feedback";
 
 type WorkspaceTransferOptions = {
     canvasId: string | undefined;
-    message: MessageInstance;
+    message: ToastAPI;
 };
 
 export async function downloadWorkspaceCanvasMedia({

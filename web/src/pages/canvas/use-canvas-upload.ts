@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import type { CanvasProjectChapterPayload } from "@/components/canvas/canvas-project-sidebar";
@@ -50,6 +49,7 @@ import { buildCanvasAssetPayloadNode, buildCanvasAssetPayloadNodes } from "./can
 import { createOwnedCanvasUploadGuard, persistOwnedCanvasUploadNode, shouldSuppressOwnedCanvasCallback } from "./canvas-upload-ownership";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { useCanvasUploadDnd, type CanvasUploadTarget } from "./use-canvas-upload-dnd";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasUploadOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -92,7 +92,7 @@ export function useCanvasUpload({
     setConnections,
     onCancelNodeGeneration,
 }: UseCanvasUploadOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const canvasIdRef = useRef(canvasId);
     canvasIdRef.current = canvasId;

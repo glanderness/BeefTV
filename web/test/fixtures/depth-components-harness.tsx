@@ -1,8 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { App, Button, ConfigProvider, theme } from "antd";
+import { ConfigProvider, theme } from "antd";
 import { DepthComponentsPanel, confirmDepthComponents } from "../../src/components/depth-components-panel";
 import type { DepthComponentState } from "../../src/services/desktop-runtime";
+import { Button } from "@/components/ui/base/buttons";
+import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 
 const params = new URLSearchParams(location.search);
 document.documentElement.classList.toggle("dark", params.has("dark"));
@@ -23,7 +25,7 @@ window.go = { main: { DesktopApp: {
     PauseDepthComponentDownload: async () => { calls.pauses++; state = { ...state, status: "paused", bytesPerSecond: 0, error: "下载已暂停，已下载的文件会保留。点击继续下载即可续传。" }; return { ...state }; },
 } } };
 function Harness() {
-    const { modal } = App.useApp();
+    const { modal } = useFeedback();
     const [result, setResult] = useState("");
     return <main className="settings-section space-y-4" style={{ padding: 24, maxWidth: 840, margin: "16px auto" }}>
         <h2>深度捕捉组件</h2>
@@ -32,4 +34,4 @@ function Harness() {
         <output>{result}</output>
     </main>;
 }
-createRoot(document.getElementById("root")!).render(<ConfigProvider theme={{ algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { motion: false } }}><App><Harness /></App></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<ConfigProvider theme={{ algorithm: params.has("dark") ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { motion: false } }}><FeedbackProvider><Harness /></FeedbackProvider></ConfigProvider>);

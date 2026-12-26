@@ -1,4 +1,4 @@
-import type { ModalFuncProps } from "antd";
+import type { ConfirmOptions } from "@/components/ui/product/feedback";
 import { isBeefTVModelRoute } from "@/lib/model-selection";
 import { taskStopActionKind } from "@/lib/task-outcome";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -6,13 +6,11 @@ import { decodeChannelModel, resolveModelRequestConfig, type AiConfig } from "@/
 import "./canvas-task-confirmation.css";
 
 /** Shared presentation for deleting a running node and cancelling its task. */
-export const canvasTaskConfirmation: ModalFuncProps = {
+export const canvasTaskConfirmation: ConfirmOptions = {
     centered: true,
     width: 420,
     icon: null,
     className: "canvas-task-confirmation",
-    okButtonProps: { autoInsertSpace: false },
-    cancelButtonProps: { autoInsertSpace: false },
 };
 
 const LOCAL_EXECUTOR_TASK_TYPES = new Set([

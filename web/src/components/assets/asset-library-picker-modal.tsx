@@ -1,5 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Button, Dropdown } from "antd";
+import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Check, ChevronDown, FolderOpen, HardDrive, LoaderCircle, Puzzle, Search, Upload } from "lucide-react";
@@ -26,6 +26,7 @@ import type { Asset } from "@/stores/use-asset-store";
 import { loadAssetLibraryPage } from "@/services/local-workspace-sync";
 import { expandFolderIdsWithChildren, listWorkspaceAssetFolders, usesWorkspaceAssetFolderApi } from "@/services/workspace-asset-folders";
 import { isUnsavedWorkspaceAsset, usesWorkspaceAssetLibraryApi, workspaceAssetCountSum, workspaceAssetTraversalTotal } from "@/services/workspace-asset-read";
+import { Button } from "@/components/ui/base/buttons";
 
 export type AssetPickerMediaKind = "entity" | "image" | "video" | "audio" | "text";
 
@@ -757,14 +758,14 @@ export function AssetLibraryPickerContent({
                         <>
                             {extraFooterActions}
                             {onFolderAction && folderId !== "all" && (folderActionSource !== "local" || source === "local") ? (
-                                <Button type="text" icon={<FolderOpen />} disabled={working} onClick={() => void runFolderAction()}>
+                                <Button variant="text" icon={<FolderOpen />} disabled={working} onClick={() => void runFolderAction()}>
                                     {folderActionLabel}
                                 </Button>
                             ) : null}
-                            <Button type="text" onClick={onClose} disabled={working}>
+                            <Button variant="text" onClick={onClose} disabled={working}>
                                 取消
                             </Button>
-                            <Button type="primary" icon={<Check />} disabled={working || !selectedIds.length} loading={working && !uploading} onClick={() => void confirm()}>
+                            <Button variant="primary" icon={<Check />} disabled={working || !selectedIds.length} loading={working && !uploading} onClick={() => void confirm()}>
                                 {confirmLabel(selectedIds.length)}
                             </Button>
                         </>

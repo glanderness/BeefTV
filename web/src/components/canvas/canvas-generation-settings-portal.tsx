@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "antd";
 import { Settings2 } from "lucide-react";
 
 import { canvasPopoverLayer, notifyCanvasPopoverOpen, subscribeCanvasPopoverOpen } from "@/lib/canvas/canvas-popover-layer";
 import type { CanvasTheme } from "@/lib/canvas-theme";
+import { Button } from "@/components/ui/base/buttons";
 
 export type CanvasSettingsPlacement = "topLeft" | "top" | "topRight" | "bottomLeft" | "bottom" | "bottomRight";
 
@@ -90,8 +90,8 @@ export function CanvasGenerationSettingsPopover({
         <>
             <span ref={anchorRef} className="inline-flex min-w-0" style={{ maxWidth: `min(${triggerMaxWidth}px, 100%)`, width: editingWidth }}>
                 <Button
-                    size="small"
-                    type="text"
+                    size="sm"
+                    variant="text"
                     className={`canvas-generation-settings-trigger ${buttonClassName || "!h-8 !justify-start !rounded-full !px-2.5"}`}
                     style={{ background: theme.node.fill, color: theme.node.text, width: open ? "100%" : undefined }}
                     icon={<Settings2 className="size-3.5" />}

@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { App } from "antd";
 
 import type { AssetPickerMediaKind } from "@/components/assets/asset-library-picker-modal";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import type { CanvasNodeData, Position } from "@/types/canvas";
 import type { TimelineDirectMedia } from "@/types/timeline";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasTimelineAssetInsertOptions = {
     linkedProjectId?: string;
@@ -59,7 +59,7 @@ export function useCanvasTimelineAssetInsert({
     handleProjectAssetsInsert,
     openAssetsAtPosition,
 }: UseCanvasTimelineAssetInsertOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     // 时间线弹窗内新增素材的回填通道：素材库/上传创建节点后由弹窗通过 ref 加入草稿。
     const timelineAddNodeRef = useRef<((node: CanvasNodeData) => void) | null>(null);
     // 时间线作用域直连媒体入轨通道：素材库/项目资产/本地上传不落画布，仅加入时间线草稿。

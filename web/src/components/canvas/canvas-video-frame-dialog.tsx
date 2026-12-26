@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { App, Button, InputNumber } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Check, Image as ImageIcon, SkipBack, SkipForward, Trash2 } from "lucide-react";
 import { nanoid } from "nanoid";
@@ -11,6 +10,9 @@ import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type SelectedVideoFrame = {
     id: string;
@@ -32,7 +34,7 @@ type CanvasVideoFrameDialogProps = {
 const MAX_SELECTED_FRAMES = 30;
 
 export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: CanvasVideoFrameDialogProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const theme = canvasThemes[useActiveTheme()];
     const videoRef = useRef<HTMLVideoElement>(null);
     const [videoUrl, setVideoUrl] = useState("");
@@ -141,7 +143,7 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
                 <div className="flex flex-wrap items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: theme.toolbar.itemHover }}>
                     <span className="text-xs font-medium opacity-60">当前时间</span>
                     <InputNumber
-                        size="small"
+                        size="sm"
                         min={0}
                         max={Math.max(0, lastFrameMs / 1000)}
                         step={0.001}
@@ -153,7 +155,7 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
                     />
                     <span className="mr-auto text-xs opacity-45">/ {durationMs ? formatVideoFrameTime(durationMs) : "--:--.---"}</span>
                     <Button
-                        size="small"
+                        size="sm"
                         icon={<SkipBack className="size-3.5" />}
                         disabled={!durationMs}
                         onClick={() => {
@@ -163,11 +165,11 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
                     >
                         首帧
                     </Button>
-                    <Button size="small" type="primary" icon={<ImageIcon className="size-3.5" />} disabled={!durationMs} onClick={() => addFrame(currentTimeMs)}>
+                    <Button size="sm" variant="primary" icon={<ImageIcon className="size-3.5" />} disabled={!durationMs} onClick={() => addFrame(currentTimeMs)}>
                             当前帧
                     </Button>
                     <Button
-                        size="small"
+                        size="sm"
                         icon={<SkipForward className="size-3.5" />}
                         disabled={!durationMs}
                         onClick={() => {
@@ -196,7 +198,7 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
                                         <span className="block text-[var(--fs-micro)] opacity-45">画面 {index + 1}</span>
                                         <span className="block truncate font-mono text-xs font-medium">{formatVideoFrameTime(frame.timeMs)}</span>
                                     </button>
-                                    <Button type="text" size="small" danger icon={<Trash2 className="size-3.5" />} aria-label={`删除画面 ${index + 1}`} onClick={() => removeFrame(frame.id)} />
+                                    <Button variant="text" size="sm" danger icon={<Trash2 className="size-3.5" />} aria-label={`删除画面 ${index + 1}`} onClick={() => removeFrame(frame.id)} />
                                 </div>
                             ))}
                         </div>
@@ -211,7 +213,7 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
                     <div className="text-xs opacity-45">提取后只创建图片节点，不会自动发起生成任务。</div>
                     <div className="flex shrink-0 items-center gap-2">
                         <Button onClick={onClose}>取消</Button>
-                        <Button type="primary" icon={<Check className="size-4" />} disabled={!frames.length} onClick={() => onConfirm({ timesMs: frames.map((frame) => frame.timeMs) })}>
+                        <Button variant="primary" icon={<Check className="size-4" />} disabled={!frames.length} onClick={() => onConfirm({ timesMs: frames.map((frame) => frame.timeMs) })}>
                             {frames.length ? `截取 ${frames.length} 个关键帧` : "关键帧截取"}
                         </Button>
                     </div>

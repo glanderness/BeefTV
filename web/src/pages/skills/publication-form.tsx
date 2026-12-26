@@ -1,10 +1,12 @@
-import { Button, Form, Input, Radio, Select, type FormInstance } from "antd";
+import { Form, Radio, Select, type FormInstance } from "antd";
 import { useRef } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PublicationTarget, SkillMetadata } from "@/services/api/skill-market";
 import type { Skill } from "@/services/api/skills";
 import { capabilityOptions, requirementLabel, unsupportedRequirements } from "./market-copy";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, TextArea } from "@/components/ui/base/input";
 
 export type PublicationFormValues = Omit<SkillMetadata, "skillId"> & PublicationTarget & { localSkillId: string };
 
@@ -32,9 +34,9 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
             title={editing ? "修改投稿" : "新建投稿"} onCancel={close} closable={!busy} keyboard={!busy} mask={{ closable: false }}
             footer={<>
                 {error ? <Callout tone="error" title={error} /> : available && <span className="publication-hint">仅生成本机草稿，确认后才会上传</span>}
-                <Button type="text" disabled={busy} onClick={close}>取消</Button>
-                {available ? <Button type="primary" aria-label="预览文件" loading={busy} onClick={() => form.submit()}>预览文件</Button> :
-                    <Button type="primary" onClick={create}>创建技能</Button>}
+                <Button variant="text" disabled={busy} onClick={close}>取消</Button>
+                {available ? <Button variant="primary" aria-label="预览文件" loading={busy} onClick={() => form.submit()}>预览文件</Button> :
+                    <Button variant="primary" onClick={create}>创建技能</Button>}
             </>}>
             {editing && <p className="publication-hint">沿用原稿的文件和版本，修改后另存为新草稿。</p>}
             {!available ? <p>暂无可投稿的技能。请先创建技能，或在「已安装」中创建私人副本。</p> :
@@ -70,7 +72,7 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                         <Input placeholder="在技能市场展示的名称" maxLength={80} />
                     </Form.Item>
                     <Form.Item name="description" label="技能简介" rules={[{ required: true, whitespace: true, message: "请填写技能简介" }]}>
-                        <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={1024} placeholder="适合什么场景，需要什么输入，能生成什么" />
+                        <TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={1024} placeholder="适合什么场景，需要什么输入，能生成什么" />
                     </Form.Item>
                     <div className="publication-pair">
                         <Form.Item name="versionLabel" label="版本" rules={[{ required: true, whitespace: true, message: "请填写版本" }]}><Input maxLength={64} /></Form.Item>
@@ -87,7 +89,7 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                             <Select mode="multiple" allowClear placeholder="纯文字技能可留空" options={[...capabilityOptions, ...unsupportedRequirements(requirements).map(value => ({ value, label: requirementLabel(value) }))]} />
                         </Form.Item>
                         <Form.Item name="requirementNotes" label="模型、素材和费用说明">
-                            <Input.TextArea rows={2} maxLength={1000} placeholder="例如，生成视频时按所选模型计费" />
+                            <TextArea rows={2} maxLength={1000} placeholder="例如，生成视频时按所选模型计费" />
                         </Form.Item>
                     </details>
                 </Form>}

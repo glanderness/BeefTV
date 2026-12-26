@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCanvasNodeOperations } from "../../src/pages/canvas/use-canvas-node-operations";
 import { CanvasVersionHistory, useCanvasVersionHistory } from "../../src/pages/canvas/canvas-version-history";
@@ -14,6 +13,7 @@ import { MemoryRouter } from "react-router";
 import { BeefTVConnectionProvider } from "../../src/components/layout/beeftv-connection-provider";
 import SettingsPage from "../../src/pages/settings";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 
 const harness = (window as any).__repairHarness = { deleted: [], destroyed: 0, confirmation: null, downloads: [], restored: [] };
@@ -65,4 +65,4 @@ function Harness() {
     if (mode === "diagnostics") return <BeefTVConnectionProvider><MemoryRouter initialEntries={[`/settings${location.search}`]}><SettingsPage /></MemoryRouter></BeefTVConnectionProvider>;
     return mode === "versions" ? <Versions /> : mode === "videos" ? <div>{tasks.map(task => <div key={task.id} style={{ width: 142, height: 100 }}><HistoryTaskCard task={task} active={active} selecting={false} onSelect={() => {}} /></div>)}</div> : mounted ? <Editor /> : <p>unmounted</p>;
 }
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App><Harness /></App></QueryClientProvider>);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><FeedbackProvider><Harness /></FeedbackProvider></QueryClientProvider>);

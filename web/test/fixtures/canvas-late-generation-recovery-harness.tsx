@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCanvasGeneration } from "../../src/pages/canvas/use-canvas-generation";
 import { resetInterruptedGeneration } from "../../src/lib/canvas/canvas-project-generation";
 import type { GenerationTask } from "../../src/services/api/task-center";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { useCanvasStore } from "../../src/stores/canvas/use-canvas-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 // Drives the real useCanvasGeneration with the same restore step the project
 // lifecycle uses: every applied snapshot goes through resetInterruptedGeneration,
@@ -155,8 +155,8 @@ function Harness() {
 
 root.render(
     <QueryClientProvider client={new QueryClient()}>
-        <App>
+        <FeedbackProvider>
             <Harness />
-        </App>
+        </FeedbackProvider>
     </QueryClientProvider>,
 );

@@ -1,6 +1,5 @@
 import { QueryClientContext } from "@tanstack/react-query";
 import { lazy, Suspense, useContext, useEffect, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { App } from "antd";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { buildEntityCardDraftFromNode, entityAssetToInsertPayload, getLiveEntityCardsSnapshot, publishLiveEntityCards, refreshCanvasEntityReferenceNodes } from "@/lib/entity-card";
 import { buildCanvasCharacterPayloadNode } from "./canvas-upload-asset-payload";
@@ -39,6 +38,7 @@ import type { TimelineDirectMedia, TimelineProject } from "@/types/timeline";
 
 import { CanvasProjectMediaDialogs } from "./canvas-project-media-dialogs";
 import { CanvasProjectStatusDialogs } from "./canvas-project-status-dialogs";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then((module) => ({ default: module.AssetPickerModal })));
 const CanvasEntityReferenceDialog = lazy(() => import("@/components/canvas/canvas-character-reference-modal").then((module) => ({ default: module.CanvasEntityReferenceDialog })));
@@ -134,7 +134,7 @@ export function CanvasProjectEditorDialogs({
     timeline, onDeleteNodes,
     onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { nodes, connections, setNodes } = document;
     const queryClient = useContext(QueryClientContext);
     const shouldMountEntitySync = Boolean(queryClient);

@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { CanvasSubtitleDialog } from "@/components/canvas/canvas-subtitle-dialog";
 import { CanvasTimelineDialog } from "../../src/components/canvas/canvas-timeline-dialog";
 import { getAntThemeConfig } from "@/lib/app-theme";
@@ -12,6 +12,7 @@ import { activate as activateReferenceTimelinePlugin } from "../../../plugin-pac
 import { receipt } from "./timeline-ui-runtime";
 import type { CanvasNodeData } from "../../src/types/canvas";
 import type { TimelineProject } from "../../src/types/timeline";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const project: TimelineProject = {
     version: 2, durationMs: 6000,
@@ -45,9 +46,9 @@ function SubtitleThemeHarness() {
     }, [theme]);
     return (
         <ConfigProvider theme={getAntThemeConfig(theme === "dark")}>
-            <App>
+            <FeedbackProvider>
                 <CanvasSubtitleDialog node={subtitleNode} open projectId="fixture" config={defaultConfig} onClose={() => root.unmount()} onSave={() => {}} />
-            </App>
+            </FeedbackProvider>
         </ConfigProvider>
     );
 }
@@ -149,7 +150,7 @@ const subtitleSyncProject: TimelineProject = {
 const renderBody = () => {
     if (mode === "subtitle-sync") {
         return (
-            <App>
+            <FeedbackProvider>
                 <CanvasTimelineDialog
                     projectId="subtitle-sync-proj"
                     node={subtitleSyncVideoNode}
@@ -162,12 +163,12 @@ const renderBody = () => {
                     onSaveSubtitles={(nodeId, entries, style) => { receipt.savedSubtitles.push({ nodeId, entries, style }); }}
                     onUploadLocalFiles={async () => []}
                 />
-            </App>
+            </FeedbackProvider>
         );
     }
     if (mode === "timeline-plugins") {
         return (
-            <App>
+            <FeedbackProvider>
                 <CanvasTimelineDialog
                     projectId="plugin-demo-proj"
                     node={pluginDemoNode}
@@ -179,13 +180,13 @@ const renderBody = () => {
                     onSaveSubtitles={() => {}}
                     onUploadLocalFiles={async () => []}
                 />
-            </App>
+            </FeedbackProvider>
         );
     }
     if (mode === "subtitle-theme") return <SubtitleThemeHarness />;
     if (mode === "canvas-empty-native") {
         return (
-            <App>
+            <FeedbackProvider>
                 <CanvasTimelineDialog
                     projectId="canvas-empty-1"
                     node={null}
@@ -212,11 +213,11 @@ const renderBody = () => {
                         };
                     })}
                 />
-            </App>
+            </FeedbackProvider>
         );
     }
     return (
-        <App>
+        <FeedbackProvider>
             {mode === "canvas-drag" || mode === "canvas-layout" || mode === "canvas-mobile" ? (
                 <CanvasTimelineDialog
                     node={dragNode}
@@ -241,7 +242,7 @@ const renderBody = () => {
                     onUploadLocalFiles={async () => []}
                 />
             )}
-        </App>
+        </FeedbackProvider>
     );
 };
 root.render(renderBody());

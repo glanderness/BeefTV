@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -6,6 +5,7 @@ import { CachedResourceImage } from "@/components/cached-resource-image";
 import { wheelDeltaToPixels } from "@/lib/canvas/canvas-wheel";
 import { assetSupportsTransparency } from "@/lib/media-transparency";
 import type { ImageAsset } from "@/stores/asset-types";
+import { Button } from "@/components/ui/base/buttons";
 
 const FIT = { scale: 1, x: 0, y: 0 };
 const MAX_SCALE = 4;
@@ -113,7 +113,7 @@ export function AssetImageZoom({ asset }: { asset: ImageAsset }) {
                 className={showAlphaChecker ? "asset-archive-preview-media asset-zoom-image media-alpha-checker" : "asset-archive-preview-media asset-zoom-image"}
                 style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
                 loadingFallback={<span className="text-sm text-white/65">正在加载图片…</span>}
-                fallback={<div className="grid justify-items-center gap-3 text-sm text-white/75"><span>图片加载失败，请重试。</span><Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button></div>}
+                fallback={<div className="grid justify-items-center gap-3 text-sm text-white/75"><span>图片加载失败，请重试。</span><Button size="sm" onClick={() => setRetry((value) => value + 1)}>重试</Button></div>}
             />
             <div className="asset-zoom-controls" data-canvas-no-zoom>
                 <button type="button" title="缩小" aria-label="缩小" disabled={!frame || view.scale <= 1}

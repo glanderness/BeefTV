@@ -69,27 +69,27 @@
     .model-default-option-check { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
     .model-default-option-check.is-selected { background: var(--control-check-bg); color: var(--control-check-fg); }
 
-    .settings-page :where(.ant-input:not(.ant-input-affix-wrapper > .ant-input), .ant-input-affix-wrapper, .ant-select-selector, .ant-input-number, .ant-picker) { /* 带图标、清除按钮或密码切换的输入框由外框负责边框，里层输入保持 AntD 默认重置，否则会出现双层边框、比普通输入框高 12px */
+    .settings-page :where([data-slot="input"], .ant-select-selector, [data-slot="input-number"], .ant-picker) { /* 带图标、清除按钮或密码切换的输入框由外框负责边框，里层输入保持 AntD 默认重置，否则会出现双层边框、比普通输入框高 12px */
         min-height: 34px;
         border-radius: var(--r-md) !important;
     }
 
-    .settings-page :where(.ant-input:not(.ant-input-affix-wrapper > .ant-input), .ant-input-affix-wrapper, .ant-select-selector) {
+    .settings-page :where([data-slot="input"], .ant-select-selector) {
         border-color: color-mix(in srgb, var(--foreground) 14%, transparent) !important;
         background: color-mix(in srgb, var(--foreground) 2.5%, transparent) !important;
         box-shadow: none !important;
     }
 
-    .settings-page :where(.ant-input:not(.ant-input-affix-wrapper > .ant-input):hover, .ant-input-affix-wrapper:hover, .ant-select-selector:hover) {
+    .settings-page :where([data-slot="input"]:hover, .ant-select-selector:hover) {
         border-color: color-mix(in srgb, var(--foreground) 24%, transparent) !important;
     }
 
-    .settings-page :where(.ant-input:not(.ant-input-affix-wrapper > .ant-input):focus, .ant-input-affix-wrapper-focused, .ant-select-focused .ant-select-selector) {
+    .settings-page :where([data-slot="input"]:focus-within, .ant-select-focused .ant-select-selector) {
         border-color: color-mix(in srgb, var(--workspace-accent) 46%, transparent) !important;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--workspace-accent) 10%, transparent) !important;
     }
 
-    .settings-page .ant-btn {
+    .settings-page [data-slot="button"] {
         border-radius: var(--r-md);
     }
 
@@ -142,7 +142,7 @@
         gap: var(--space-2);
     }
 
-    html .canvas-library-page .app-page-header .canvas-library-header-action.ant-btn {
+    html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"] {
         height: var(--space-10);
         border-radius: var(--r-md) !important;
         padding-inline: var(--space-3-half);
@@ -153,48 +153,48 @@
         transition: transform var(--motion-state) var(--motion-ease-out) !important;
     }
 
-    html .canvas-library-page .app-page-header .canvas-library-header-action.is-primary.ant-btn {
+    html .canvas-library-page .app-page-header .canvas-library-header-action.is-primary[data-slot="button"] {
         min-width: 116px;
         justify-content: center;
     }
 
-    html .canvas-library-page .app-page-header .canvas-library-header-action.is-icon.ant-btn {
+    html .canvas-library-page .app-page-header .canvas-library-header-action.is-icon[data-slot="button"] {
         width: var(--space-10);
         padding-inline: 0;
     }
 
-    html .canvas-library-page .app-page-header .canvas-library-header-action.ant-btn:not(:disabled):hover {
+    html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"]:not(:disabled):hover {
         box-shadow: none !important;
         transform: translateY(-1px);
     }
 
-    html .canvas-library-page .app-page-header .canvas-library-header-action.ant-btn:not(:disabled):active {
+    html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"]:not(:disabled):active {
         transform: translateY(0) scale(0.97);
         transition-duration: var(--motion-instant) !important;
     }
 
-    html .canvas-library-page .app-page-header .canvas-library-header-action.is-icon.is-open.ant-btn {
+    html .canvas-library-page .app-page-header .canvas-library-header-action.is-icon.is-open[data-slot="button"] {
         transform: translateY(0) scale(0.97);
     }
 
-    .canvas-library-header-action.ant-btn .ant-btn-icon {
+    .canvas-library-header-action[data-slot="button"] > svg {
         display: inline-flex;
         transition: transform var(--motion-state) var(--motion-ease-out);
     }
 
-    .canvas-library-header-action.ant-btn:not(:disabled):hover .ant-btn-icon {
+    .canvas-library-header-action[data-slot="button"]:not(:disabled):hover > svg {
         transform: translateY(-1px) scale(1.04);
     }
 
-    .canvas-library-header-action.is-icon.ant-btn:not(:disabled):hover .ant-btn-icon {
+    .canvas-library-header-action.is-icon[data-slot="button"]:not(:disabled):hover > svg {
         transform: scale(1.08);
     }
 
-    .canvas-library-header-action.is-icon.is-open.ant-btn .ant-btn-icon {
+    .canvas-library-header-action.is-icon.is-open[data-slot="button"] > svg {
         transform: scale(1.08);
     }
 
-    .canvas-library-header-action.ant-btn:not(:disabled):active .ant-btn-icon {
+    .canvas-library-header-action[data-slot="button"]:not(:disabled):active > svg {
         transform: scale(0.94);
     }
 
@@ -210,39 +210,39 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-        html .canvas-library-page .app-page-header .canvas-library-header-action.ant-btn,
-        .canvas-library-header-action.ant-btn .ant-btn-icon,
+        html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"],
+        .canvas-library-header-action[data-slot="button"] > svg,
         .canvas-library-actions-menu-item.ant-dropdown-menu-item {
             transition: none !important;
         }
 
-        html .canvas-library-page .app-page-header .canvas-library-header-action.ant-btn:not(:disabled):hover,
-        html .canvas-library-page .app-page-header .canvas-library-header-action.ant-btn:not(:disabled):active,
-        html .canvas-library-page .app-page-header .canvas-library-header-action.is-icon.is-open.ant-btn,
-        .canvas-library-header-action.ant-btn:not(:disabled):hover .ant-btn-icon,
-        .canvas-library-header-action.ant-btn:not(:disabled):active .ant-btn-icon,
-        .canvas-library-header-action.is-icon.is-open.ant-btn .ant-btn-icon,
+        html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"]:not(:disabled):hover,
+        html .canvas-library-page .app-page-header .canvas-library-header-action[data-slot="button"]:not(:disabled):active,
+        html .canvas-library-page .app-page-header .canvas-library-header-action.is-icon.is-open[data-slot="button"],
+        .canvas-library-header-action[data-slot="button"]:not(:disabled):hover > svg,
+        .canvas-library-header-action[data-slot="button"]:not(:disabled):active > svg,
+        .canvas-library-header-action.is-icon.is-open[data-slot="button"] > svg,
         .canvas-library-actions-menu-item.ant-dropdown-menu-item:active {
             transform: none;
         }
     }
 
     .library-toolbar { min-height: 50px; margin-top: 8px; border-bottom: 0; padding: 7px 0 10px; }
-    .library-toolbar .ant-input-affix-wrapper,
+    .library-toolbar [data-slot="input"],
     .library-toolbar .ant-select,
     .library-toolbar [data-slot="segmented-control"] { border: 0 !important; background: color-mix(in srgb, var(--foreground) 5%, transparent) !important; box-shadow: none !important; }
     .library-toolbar .ant-select-selector { border: 0 !important; background: color-mix(in srgb, var(--foreground) 5%, transparent) !important; box-shadow: none !important; }
-    .library-toolbar .ant-input-affix-wrapper { border-radius: var(--r-xl) !important; height: 40px; padding: 4px 10px; }
+    .library-toolbar [data-slot="input"] { border-radius: var(--r-xl) !important; height: 40px; padding: 4px 10px; }
     /* 搜索框作为与 tab 容器同构的圆角容器：外壳 12px 圆角 + 浅底 + 内边距，内部输入区透明融入。 */
-    .library-toolbar .ant-input-affix-wrapper .ant-input { border: 0; background: transparent; box-shadow: none; }
+    .library-toolbar [data-slot="input"] > input { border: 0; background: transparent; box-shadow: none; }
     /* AntD v6 单选 Select 的边框/圆角/背景/高度全部在 .ant-select 根元素上（.ant-select-selector 类已不存在），覆盖必须命中根元素并带 !important。 */
     .library-toolbar .ant-select { border-radius: var(--r-xl) !important; display: flex; height: 40px !important; align-items: center !important; padding-inline: 10px !important; }
     /* tab 切换后搜索框输入与下拉选中文字与 tab 激活态（--foreground）同色；占位符与图标维持各自 token 不变。 */
-    .library-toolbar .ant-input,
+    .library-toolbar [data-slot="input"],
     .library-toolbar .ant-select { color: var(--foreground) !important; }
     .library-toolbar [data-slot="segmented-control"] { border-radius: var(--r-xl); }
-    .library-toolbar .ant-btn { border: 0; background: transparent; color: color-mix(in srgb, var(--foreground) 52%, transparent); }
-    .library-toolbar .ant-btn:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
+    .library-toolbar [data-slot="button"] { border: 0; background: transparent; color: color-mix(in srgb, var(--foreground) 52%, transparent); }
+    .library-toolbar [data-slot="button"]:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
     .library-grid { display: grid; align-items: start; gap: 26px 18px; }
     .library-card { position: relative; min-width: 0; overflow: hidden; cursor: pointer; border: 0; border-radius: var(--r-2xl); background: transparent; color: var(--foreground); transition: transform var(--motion-state) var(--motion-ease-out), background-color var(--motion-state) ease-out; }
     /* 库页图标瓦片共享基础：grid 居中 + 浅底；尺寸/圆角/颜色由各用例类覆盖（skill-card-icon、wallet-balance-icon、suggest-icon 共用）。 */

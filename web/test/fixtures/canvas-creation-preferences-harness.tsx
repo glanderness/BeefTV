@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasNodePromptPanel } from "@/components/canvas/canvas-node-prompt-panel";
 import { getAntThemeConfig } from "@/lib/app-theme";
@@ -10,6 +10,7 @@ import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { createModelChannel, defaultConfig, useConfigStore } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const query = new URLSearchParams(location.search);
 const mode = query.get("mode") === "video" ? "video" : "image";
@@ -83,4 +84,4 @@ function Harness() {
     </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<ConfigProvider theme={getAntThemeConfig(false)}><App><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider></App></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<ConfigProvider theme={getAntThemeConfig(false)}><FeedbackProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider></FeedbackProvider></ConfigProvider>);

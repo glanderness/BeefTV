@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { Input } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { AudioLines, BookOpenText, Clock3, FileText, Image, Pencil, Search, Video } from "lucide-react";
 
@@ -10,6 +9,7 @@ import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/l
 import { getNodeListLabel } from "@/lib/canvas/node-registry";
 import { ownedResourceStorageKey } from "@/services/api/resources";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { Input } from "@/components/ui/base/input";
 
 const RESULT_LIST_ID = "canvas-node-search-results";
 

@@ -1,8 +1,10 @@
-import { Button, Input, InputNumber, Select } from "antd";
+import { Select } from "antd";
 import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Switch } from "@/components/ui/base/switch";
 import type { PluginField } from "@/lib/plugins/plugin-types";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, InputNumber, PasswordInput } from "@/components/ui/base/input";
 
 /** 插件在清单 configuration.fields 里声明的设置表单。 */
 export function PluginFieldsConfigForm({
@@ -60,7 +62,7 @@ export function PluginFieldsConfigForm({
                                             onChange={(next) => setValues((prev) => ({ ...prev, [field.name]: next }))}
                                         />
                                     ) : field.type === "secret" ? (
-                                        <Input.Password
+                                        <PasswordInput
                                             id={`plugin-field-${field.name}`}
                                             aria-label={labelText}
                                             value={typeof currentValue === "string" ? currentValue : ""}
@@ -82,7 +84,7 @@ export function PluginFieldsConfigForm({
                 })}
             </div>
             <div className="plugin-settings-actions">
-                <Button type="primary" icon={<CheckCircle2 className="size-4" />} onClick={() => onSave(values)}>
+                <Button variant="primary" icon={<CheckCircle2 className="size-4" />} onClick={() => onSave(values)}>
                     保存配置
                 </Button>
             </div>

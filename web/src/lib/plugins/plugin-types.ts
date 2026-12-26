@@ -645,7 +645,7 @@ export type PluginCardProps = {
 
 export type PluginCenterSectionProps = {
     Card: ComponentType<PluginCardProps>;
-    Button: typeof import("antd").Button;
+    Button: typeof import("@/components/ui/base/buttons").Button;
     DetailsModal: ComponentType<import("antd").ModalProps & { flush?: boolean; scrollBody?: boolean }>;
     Markdown: ComponentType<{ source: string; className?: string }>;
     RegistrySelect: typeof import("antd").Select;

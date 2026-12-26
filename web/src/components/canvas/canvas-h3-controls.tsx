@@ -1,4 +1,4 @@
-import { Button, InputNumber, Select } from "antd";
+import { Select } from "antd";
 import type {
     VideoCapabilityConfig,
     VideoDamageLevel,
@@ -7,6 +7,8 @@ import type {
     VideoPromptExpansionMode,
 } from "@/lib/model-capabilities";
 import type { CanvasNodeMetadata } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber } from "@/components/ui/base/input";
 
 const videoSettingsText = { fontSize: "var(--fs-caption)", fontWeight: 500 };
 const selectStyles = { root: videoSettingsText, popup: { listItem: videoSettingsText } };
@@ -38,7 +40,7 @@ export function CanvasH3UnsupportedFrames({
     const endUnsupported = !endFrameSupported && Boolean(metadata?.videoEndFrameNodeId);
     const middleUnsupported = !middleFrameSupported && Boolean(metadata?.videoMiddleFrameNodeId || metadata?.videoMiddleFrameTime !== undefined);
     if (!endUnsupported && !middleUnsupported) return null;
-    return <div className="mt-2 flex flex-col gap-2 rounded-lg border border-[var(--color-border)] px-3 py-2 text-xs font-medium"><span>当前模型不支持此前选择的尾帧或中间帧。</span><Button size="small" style={videoSettingsText} onClick={() => onChange({ ...(endUnsupported ? { videoEndFrameNodeId: undefined } : {}), ...(middleUnsupported ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : {}) })}>清除不支持的帧设置</Button></div>;
+    return <div className="mt-2 flex flex-col gap-2 rounded-lg border border-[var(--color-border)] px-3 py-2 text-xs font-medium"><span>当前模型不支持此前选择的尾帧或中间帧。</span><Button size="sm" style={videoSettingsText} onClick={() => onChange({ ...(endUnsupported ? { videoEndFrameNodeId: undefined } : {}), ...(middleUnsupported ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : {}) })}>清除不支持的帧设置</Button></div>;
 }
 
 export function CanvasH3Controls({
@@ -89,7 +91,7 @@ export function CanvasH3Controls({
                         <InputNumber
                             aria-label="精确时长（秒）"
                             styles={{ input: videoSettingsText }}
-                            size="small"
+                            size="sm"
                             min={durationMin}
                             max={durationMax}
                             step={0.01}
@@ -121,7 +123,7 @@ export function CanvasH3Controls({
                         <InputNumber
                             aria-label="随机种子"
                             styles={{ input: videoSettingsText }}
-                            size="small"
+                            size="sm"
                             className="!w-28"
                             precision={0}
                             min={-Number.MAX_SAFE_INTEGER}

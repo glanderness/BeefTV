@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { UpscaleNodePanel } from "../../src/components/canvas/nodes/upscale-node";
 import { CanvasNode } from "@/components/canvas/canvas-node";
@@ -15,6 +15,7 @@ import { setActiveUserScope } from "@/lib/user-scope";
 import { createModelChannel, useConfigStore } from "../../src/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasConnection } from "../../src/types/canvas";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 const noop = () => undefined;
 const { width, height } = NODE_DEFAULT_SIZE[CanvasNodeType.Upscale];
@@ -63,4 +64,4 @@ function Harness() {
         <pre id="snapshot" style={{ marginTop: 200 }}>{JSON.stringify({ nodes, observed, error })}</pre>
     </>;
 }
-createRoot(document.getElementById("root")!).render(<ConfigProvider><App><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></App></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<ConfigProvider><FeedbackProvider><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></FeedbackProvider></ConfigProvider>);

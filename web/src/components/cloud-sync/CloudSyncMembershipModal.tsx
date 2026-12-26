@@ -1,4 +1,4 @@
-import { Button, Spin } from "antd";
+import { Spin } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CloudSyncMembershipPlanForm } from "@/components/cloud-sync/CloudSyncMembershipPlanForm";
@@ -21,6 +21,7 @@ import {
     type MembershipPaymentMethodType,
 } from "@/services/api/beeftv-membership";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
 
 // 用途：桌面端云同步会员（Pro / Studio / 增购席位）选方案与直购入口弹窗，独立于算力余额。
 
@@ -451,7 +452,7 @@ export function CloudSyncMembershipModal({
 
                         title={loadError}
                         action={
-                            <Button size="small" onClick={() => void loadMembershipInfo()}>
+                            <Button size="sm" onClick={() => void loadMembershipInfo()}>
                                 重试
                             </Button>
                         }
@@ -479,8 +480,8 @@ export function CloudSyncMembershipModal({
 
                                 action={
                                     <Button
-                                        size="small"
-                                        type="primary"
+                                        size="sm"
+                                        variant="primary"
                                         loading={reconcilingPendingTradeNo === recentPendingOrder.trade_no}
                                         disabled={submitting}
                                         onClick={() => void handleReconcilePendingOrder(recentPendingOrder)}

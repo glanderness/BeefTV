@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { App } from "antd";
 import {
     CornerUpRight,
     Download,
@@ -27,6 +26,7 @@ import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/l
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasFolderBrowserModalProps = {
     folder: CanvasNodeData | null;
@@ -110,7 +110,7 @@ export function CanvasFolderBrowserModal({
     onUnpackFolder,
     onDeleteNode,
 }: CanvasFolderBrowserModalProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const theme = canvasThemes[useActiveTheme()];
     const [editingFolderTitle, setEditingFolderTitle] = useState(false);
     const [folderTitle, setFolderTitle] = useState(folder?.title || "");

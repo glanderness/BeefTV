@@ -288,9 +288,9 @@
     box-shadow: 0 8px 22px rgba(25, 25, 30, .035);
 }
 
-.app-user-workspace .library-page .library-toolbar .ant-input-affix-wrapper,
+.app-user-workspace .library-page .library-toolbar [data-slot="input"],
 .app-user-workspace .library-page .library-toolbar .ant-select-selector,
-.app-user-workspace .library-page .library-toolbar .ant-btn {
+.app-user-workspace .library-page .library-toolbar [data-slot="button"] {
     min-height: 38px;
     border-color: transparent !important;
     border-radius: 10px !important;
@@ -298,8 +298,8 @@
     box-shadow: none !important;
 }
 
-.app-user-workspace .library-page .library-toolbar .ant-input-affix-wrapper:hover,
-.app-user-workspace .library-page .library-toolbar .ant-input-affix-wrapper:focus-within,
+.app-user-workspace .library-page .library-toolbar [data-slot="input"]:hover,
+.app-user-workspace .library-page .library-toolbar [data-slot="input"]:focus-within,
 .app-user-workspace .library-page .library-toolbar .ant-select-focused .ant-select-selector {
     border-color: var(--user-border-strong) !important;
     background: var(--user-surface) !important;

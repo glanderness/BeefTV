@@ -1,4 +1,4 @@
-import { App, Button, Input, Skeleton } from "antd";
+import { Skeleton } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Bot, Code2, ExternalLink, FileArchive, FileImage, FileText, Maximize2, Minimize2, Search, Share, Star } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
@@ -13,6 +13,9 @@ import { Media, Byline, type Card } from "../extensions/skill-tile";
 import { SkillReleaseMarkdown } from "./market-file-preview";
 import { requirementLabel } from "./market-copy";
 import "./skill-view.css";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, SearchInput } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type PreviewMode = "preview" | "source";
 type DetailProps = {
@@ -30,7 +33,7 @@ type DetailProps = {
 };
 
 export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, close, favoriteError, install, warning, prompt, launch }: DetailProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [full, setFull] = useState(false);
     const [sharing, setSharing] = useState(false);
     const [link, setLink] = useState("");
@@ -97,7 +100,7 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
             <AppModal variant="form" open={sharing} title="分享技能" onCancel={() => setSharing(false)} footer={null}>
                 <p>{card.name}</p>
                 {link ? (
-                    <Input.Search
+                    <SearchInput
                         readOnly
                         value={link}
                         enterButton="复制链接"
@@ -156,7 +159,7 @@ function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" 
                 <div className="sk-file-list">
                     {files.length > 8 && (
                         <Input
-                            size="small"
+                            size="sm"
                             className="sk-file-search"
                             prefix={<Search size={14} aria-hidden="true" />}
                             allowClear
@@ -196,7 +199,7 @@ function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" 
                         ) : error ? (
                             <>
                                 <p role="alert">{error}</p>
-                                <Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>
+                                <Button size="sm" onClick={() => setRetry((value) => value + 1)}>重试</Button>
                             </>
                         ) : (
                             <p>暂无文件可预览。</p>

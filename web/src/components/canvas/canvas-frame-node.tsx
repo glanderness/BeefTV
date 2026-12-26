@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { App } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Pencil, Play, Video } from "lucide-react";
 
@@ -14,6 +13,7 @@ import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/l
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type ResizeCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
@@ -58,7 +58,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onHoverStart?: (nodeId: string) => void;
     onHoverEnd?: (nodeId: string) => void;
 }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const reducedMotion = useReducedMotion();
     const batchDownloading = useCanvasBatchDownloadPending();
     const theme = canvasThemes[useActiveTheme()];

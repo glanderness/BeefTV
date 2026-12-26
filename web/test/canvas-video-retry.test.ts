@@ -1,5 +1,4 @@
 import { expect, test, mock, spyOn } from "bun:test";
-import { App } from "antd";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as canvasProjectGeneration from "../src/lib/canvas/canvas-project-generation";

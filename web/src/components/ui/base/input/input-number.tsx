@@ -1,47 +1,56 @@
-import { useEffect, useState, type FocusEventHandler, type KeyboardEventHandler, type ReactNode } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type FocusEventHandler, type KeyboardEventHandler, type ReactNode, type Ref } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
-import { cn } from "@/lib/utils";
-import type { InputSize, InputStatus } from "./input";
+import type { InputSize, InputStatus, InputVariant } from "./input";
+import "./input.css";
 
 /**
  * InputNumber — Celadon 数字输入框（零 AntD 依赖）。
  *
  * 用途：替代 AntD InputNumber。支持自由输入中间态（如 "-"、"1."）、
  *   失焦/回车按 min/max/precision 裁剪取整、方向键与步进按钮调节。
- * token：背景 `bg-background`、边框 `border-border`、焦点 `ring-ring/25`、
- *   错误/警告 `--status-error` / `--status-warning`、数字 `tabular-nums`。
+ * token：几何与配色在 input.css（@layer components）中消费语义变量。
  */
-const SIZE_CLASS: Record<InputSize, string> = {
-    sm: "h-7 text-xs rounded-[var(--r-md)]",
-    md: "h-8 text-caption rounded-[var(--r-md)]",
-    lg: "h-9 text-sm rounded-[var(--r-lg)]",
-};
-
-export interface InputNumberProps {
+export interface InputNumberProps<T extends number = number> {
     id?: string;
-    value?: number | null;
-    defaultValue?: number | null;
-    onChange?: (value: number | null) => void;
+    name?: string;
+    value?: T | null;
+    defaultValue?: T | null;
+    onChange?: (value: T | null) => void;
+    onStep?: (value: T, info: { offset: number | string; type: "up" | "down" }) => void;
+    changeOnWheel?: boolean;
+    changeOnBlur?: boolean;
     min?: number;
     max?: number;
     step?: number;
     precision?: number;
     controls?: boolean;
     size?: InputSize;
+    variant?: InputVariant;
     status?: InputStatus;
     prefix?: ReactNode;
     suffix?: ReactNode;
+    addonBefore?: ReactNode;
     addonAfter?: ReactNode;
     formatter?: (value: string | number | undefined) => string;
     parser?: (displayValue: string | undefined) => string | number;
     disabled?: boolean;
+    readOnly?: boolean;
+    autoFocus?: boolean;
+    tabIndex?: number;
     placeholder?: string;
     className?: string;
+    style?: CSSProperties;
+    styles?: { input?: CSSProperties; root?: CSSProperties };
+    title?: string;
     "aria-label"?: string;
+    "aria-describedby"?: string;
+    "data-testid"?: string;
     onBlur?: FocusEventHandler<HTMLInputElement>;
     onFocus?: FocusEventHandler<HTMLInputElement>;
     onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
+    onPressEnter?: KeyboardEventHandler<HTMLInputElement>;
+    ref?: Ref<HTMLInputElement>;
 }
 
 function clampAndRound(raw: number, min?: number, max?: number, precision?: number): number {
@@ -61,46 +70,63 @@ function formatNumber(val: number | null | undefined, precision?: number, format
     return formatter ? formatter(base) : base;
 }
 
-export function InputNumber({
+export function InputNumber<T extends number = number>({
     id,
+    name,
     value: valueProp,
     defaultValue = null,
     onChange,
+    onStep,
+    changeOnWheel: _changeOnWheel,
+    changeOnBlur: _changeOnBlur,
     min,
     max,
     step = 1,
     precision,
     controls = true,
     size = "md",
+    variant = "outlined",
     status,
     prefix,
     suffix,
+    addonBefore,
     addonAfter,
     formatter,
     parser,
     disabled = false,
+    readOnly = false,
+    autoFocus,
+    tabIndex,
     placeholder,
     className,
+    style,
+    styles,
+    title,
     "aria-label": ariaLabel,
+    "aria-describedby": ariaDescribedBy,
+    "data-testid": dataTestId,
     onBlur,
     onFocus,
     onKeyDown,
-}: InputNumberProps) {
+    onPressEnter,
+    ref,
+}: InputNumberProps<T>) {
     const controlled = valueProp !== undefined;
     const [innerValue, setInnerValue] = useState<number | null>(defaultValue);
     const value = controlled ? valueProp : innerValue;
     const [draft, setDraft] = useState(() => formatNumber(value, precision, formatter));
     const [focused, setFocused] = useState(false);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!focused) setDraft(formatNumber(value, precision, formatter));
     }, [focused, formatter, precision, value]);
 
     const commitNumeric = (next: number | null) => {
         const resolved = next === null ? null : clampAndRound(next, min, max, precision);
-        if (!controlled) setInnerValue(resolved);
-        onChange?.(resolved);
+        if (!controlled) setInnerValue(resolved as T | null);
+        onChange?.(resolved as T | null);
         setDraft(formatNumber(resolved, precision, formatter));
+        return resolved;
     };
 
     const parseRaw = (text: string): number | null => {
@@ -111,12 +137,15 @@ export function InputNumber({
     };
 
     const stepBy = (dir: 1 | -1) => {
-        if (disabled) return;
+        if (disabled || readOnly) return;
         const base = value ?? min ?? 0;
         const dec = Math.max(precision ?? 0, (String(step).split(".")[1]?.length ?? 0), (String(base).split(".")[1]?.length ?? 0));
         const factor = 10 ** dec;
         const raw = Math.round((base + dir * step) * factor) / factor;
-        commitNumeric(raw);
+        const resolved = commitNumeric(raw);
+        if (resolved !== null) {
+            onStep?.(resolved as T, { offset: step, type: dir === 1 ? "up" : "down" });
+        }
     };
 
     const handleChange: React.ChangeEventHandler<HTMLInputElement> = (event) => {
@@ -129,8 +158,8 @@ export function InputNumber({
             return;
         }
         if (parsed !== null && !text.endsWith(".")) {
-            if (!controlled) setInnerValue(parsed);
-            onChange?.(parsed);
+            if (!controlled) setInnerValue(parsed as T);
+            onChange?.(parsed as T);
         }
     };
 
@@ -143,7 +172,7 @@ export function InputNumber({
         setFocused(false);
         const trimmed = draft.trim();
         if (trimmed === "") {
-            commitNumeric(null);
+            if (value !== null) commitNumeric(null);
         } else {
             const parsed = parseRaw(trimmed);
             if (parsed !== null) commitNumeric(parsed);
@@ -163,67 +192,73 @@ export function InputNumber({
             const parsed = parseRaw(draft);
             if (draft.trim() === "") commitNumeric(null);
             else if (parsed !== null) commitNumeric(parsed);
+            if (onPressEnter && !event.nativeEvent.isComposing) onPressEnter(event);
         }
         onKeyDown?.(event);
     };
 
+    const hasAddons = Boolean(addonBefore || addonAfter);
     const core = (
         <div
             data-slot="input-number"
+            data-size={size}
+            data-variant={variant}
             data-status={status}
             data-disabled={disabled || undefined}
-            className={cn(
-                "group/num flex w-28 min-w-0 items-center overflow-hidden border border-border bg-background text-foreground transition-[border-color,box-shadow] motion-reduce:transition-none",
-                "hover:border-foreground/30 focus-within:border-[var(--control-focus-ring)] focus-within:ring-2 focus-within:ring-ring/25",
-                SIZE_CLASS[size],
-                status === "error" && "border-[var(--status-error)] focus-within:border-[var(--status-error)] focus-within:ring-[color-mix(in_srgb,var(--status-error)_22%,transparent)]",
-                status === "warning" && "border-[var(--status-warning)] focus-within:border-[var(--status-warning)] focus-within:ring-[color-mix(in_srgb,var(--status-warning)_22%,transparent)]",
-                addonAfter && "rounded-r-none",
-                disabled && "cursor-not-allowed opacity-50",
-                className,
-            )}
+            data-has-addon-before={addonBefore ? "true" : undefined}
+            data-has-addon-after={addonAfter ? "true" : undefined}
+            title={title}
+            style={hasAddons ? styles?.root : (styles?.root ? { ...styles.root, ...style } : style)}
+            className={hasAddons ? undefined : className}
         >
-            {prefix ? <span className="flex shrink-0 items-center pl-2 text-muted-foreground">{prefix}</span> : null}
+            {prefix ? <span data-slot="input-prefix" style={{ paddingLeft: 8 }}>{prefix}</span> : null}
             <input
+                ref={ref}
                 id={id}
+                name={name}
                 type="text"
                 inputMode="decimal"
                 role="spinbutton"
                 aria-label={ariaLabel}
+                aria-describedby={ariaDescribedBy}
                 aria-valuemin={min}
                 aria-valuemax={max}
                 aria-valuenow={value ?? undefined}
+                data-testid={dataTestId}
                 disabled={disabled}
+                readOnly={readOnly}
+                autoFocus={autoFocus}
+                tabIndex={tabIndex}
                 placeholder={placeholder}
                 value={draft}
+                style={styles?.input}
                 onChange={handleChange}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
                 onKeyDown={handleKeyDown}
-                className="h-full min-w-0 flex-1 bg-transparent px-2 tabular-nums text-inherit outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
             />
-            {suffix ? <span className="flex shrink-0 items-center pr-1.5 text-muted-foreground">{suffix}</span> : null}
-            {controls && !disabled ? (
-                <div className="flex h-full w-5 shrink-0 flex-col border-l border-border/70">
+            {suffix ? <span data-slot="input-suffix" style={{ paddingRight: 6 }}>{suffix}</span> : null}
+            {controls && !disabled && !readOnly ? (
+                <div data-slot="input-number-stepper">
                     <button
                         type="button"
+                        data-slot="input-number-step"
                         tabIndex={-1}
                         aria-label="增加"
                         disabled={max !== undefined && value !== null && value !== undefined && value >= max}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => stepBy(1)}
-                        className="flex flex-1 cursor-pointer items-center justify-center border-b border-border/70 text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
                     >
                         <ChevronUp className="size-2.5" aria-hidden />
                     </button>
                     <button
                         type="button"
+                        data-slot="input-number-step"
                         tabIndex={-1}
                         aria-label="减少"
                         disabled={min !== undefined && value !== null && value !== undefined && value <= min}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => stepBy(-1)}
-                        className="flex flex-1 cursor-pointer items-center justify-center text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
                     >
                         <ChevronDown className="size-2.5" aria-hidden />
                     </button>
@@ -232,14 +267,13 @@ export function InputNumber({
         </div>
     );
 
-    if (!addonAfter) return core;
+    if (!hasAddons) return core;
 
     return (
-        <div className="inline-flex min-w-0 items-stretch">
+        <div data-slot="input-number-group" className={className} style={style}>
+            {addonBefore ? <span data-slot="input-addon" data-side="before">{addonBefore}</span> : null}
             {core}
-            <span className="inline-flex shrink-0 items-center rounded-r-[var(--r-md)] border border-l-0 border-border bg-surface-secondary px-2 text-caption text-muted-foreground">
-                {addonAfter}
-            </span>
+            {addonAfter ? <span data-slot="input-addon" data-side="after">{addonAfter}</span> : null}
         </div>
     );
 }

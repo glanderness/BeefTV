@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
@@ -34,6 +33,8 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 import { AccountBalanceSummary, AccountCloudQuota, AccountLogin } from "./account-balance-summary";
 import "./account-balance-pane.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type TopUpLoadState = "idle" | "loading" | "ready" | "error";
 
@@ -92,7 +93,7 @@ function writeStoredPendingOrder(accountId: string | undefined, order: BeefTVTop
 
 export function AccountBalancePane() {
     const webMode = isWebWorkspaceMode();
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
     const account = useBeefTVConnection();
     const { connection, busy, balanceRefreshFailed } = account;
@@ -641,7 +642,7 @@ export function AccountBalancePane() {
                     <p>官网支持微信和支付宝，充值后各端同步。</p>
                 </div>
                 <Button
-                    type="primary"
+                    variant="primary"
                     onClick={() => window.open("https://beeftv.cn/console/topup", "_blank", "noopener,noreferrer")}
                 >
                     前往官网充值
@@ -656,7 +657,7 @@ export function AccountBalancePane() {
                 {topUpState === "error" ? (
                     <div className="account-topup-status" role="alert">
                         <span>充值配置读取失败，请重试后再发起支付</span>
-                        <Button size="small" onClick={() => setReloadSeq((seq) => seq + 1)}>重试</Button>
+                        <Button size="sm" onClick={() => setReloadSeq((seq) => seq + 1)}>重试</Button>
                     </div>
                 ) : null}
                 {pendingExternal && !checkoutOpen ? (
@@ -666,8 +667,8 @@ export function AccountBalancePane() {
                             <span>待确认订单 {pendingOrder.tradeNo}</span>
                         </div>
                         <div className="account-pending-order-actions">
-                            <Button type="text" size="small" onClick={abandonPendingOrder}>放弃跟踪</Button>
-                            <Button size="small" type="primary" onClick={() => setCheckoutOpen(true)}>继续查看</Button>
+                            <Button variant="text" size="sm" onClick={abandonPendingOrder}>放弃跟踪</Button>
+                            <Button size="sm" variant="primary" onClick={() => setCheckoutOpen(true)}>继续查看</Button>
                         </div>
                     </div>
                 ) : null}
@@ -775,7 +776,7 @@ export function AccountBalancePane() {
                             ) : null}
                         </div>
                         <Button
-                            type="primary"
+                            variant="primary"
                             ref={rechargeButton}
                             disabled={submitting || pendingExternal || (!canResumeQR && (!rechargeReady || !validAmount))}
                             onClick={() => {

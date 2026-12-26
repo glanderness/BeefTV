@@ -267,7 +267,7 @@
         margin-top: 6px;
     }
 
-    .canvas-prompt-optimizer-textarea.ant-input {
+    .canvas-prompt-optimizer-[data-slot="textarea"] {
         resize: vertical;
         border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent) !important;
         border-radius: var(--r-md) !important;
@@ -279,11 +279,11 @@
         line-height: 20px;
     }
 
-    .canvas-prompt-optimizer-textarea.ant-input:hover {
+    .canvas-prompt-optimizer-[data-slot="textarea"]:hover {
         border-color: color-mix(in srgb, var(--foreground) 22%, transparent) !important;
     }
 
-    .canvas-prompt-optimizer-textarea.ant-input:focus {
+    .canvas-prompt-optimizer-[data-slot="textarea"]:focus {
         border-color: color-mix(in srgb, var(--workspace-accent) 58%, transparent) !important;
         box-shadow: 0 0 0 3px color-mix(in srgb, var(--workspace-accent) 12%, transparent) !important;
     }
@@ -332,7 +332,7 @@
         padding: 10px;
     }
 
-    .canvas-prompt-optimizer-result-textarea.ant-input {
+    .canvas-prompt-optimizer-result-[data-slot="textarea"] {
         min-height: 104px;
         background: var(--popover) !important;
     }
@@ -418,7 +418,7 @@
         white-space: nowrap;
     }
 
-    .canvas-prompt-optimizer-footer .ant-btn {
+    .canvas-prompt-optimizer-footer [data-slot="button"] {
         height: 30px;
         border-radius: var(--r-md);
         padding-inline: 10px;

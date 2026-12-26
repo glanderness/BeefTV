@@ -92,8 +92,10 @@ function PluginHostPageRoute() {
  */
 function devRoutes() {
     const AssistantPanelLab = lazy(() => import("@/pages/dev/assistant-panel-lab"));
+    const CeladonUiShowcase = lazy(() => import("@/pages/dev/celadon-ui-showcase"));
     return [
         { path: "/dev/assistant-panel", element: fullScreenDeferred(<AssistantPanelLab />), errorElement: <RouteErrorPage /> },
+        { path: "/dev/celadon-ui-showcase", element: fullScreenDeferred(<CeladonUiShowcase />), errorElement: <RouteErrorPage /> },
     ];
 }
 

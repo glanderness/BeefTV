@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { App, Button, Input, Select, Slider } from "antd";
+import { Select, Slider } from "antd";
 import { Check, Volume2 } from "lucide-react";
 
 import { AppChangelogButton, APP_VERSION, formatAppVersionLabel } from "@/components/layout/app-changelog-modal";
@@ -43,6 +43,9 @@ import "./account-settings.css";
 import "./general-settings-pane.css";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Switch } from "@/components/ui/base/switch";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const themes = [
     { label: "浅色", value: "light" },
@@ -124,7 +127,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const webMode = isWebWorkspaceMode();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const creditsMode = isBeefTVCreditsMode(beefConnection);
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
     const setAllowPluginSidebarByDefault = useCreatorModeStore((state) => state.setAllowPluginSidebarByDefault);
     const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getTaskCompletionSoundEnabled());
@@ -548,7 +551,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                     onPressEnter={() => void saveLocalWhisperUrl(whisperUrlDraft)}
                                 />
                                 <Button
-                                    type="primary"
+                                    variant="primary"
                                     loading={whisperSaving}
                                     disabled={whisperUrlDraft.trim() === savedWhisperUrl.trim()}
                                     onClick={() => void saveLocalWhisperUrl(whisperUrlDraft)}
@@ -584,7 +587,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     <div className="account-setting-row-actions">
                         {!webMode && updateEnabled ? (
                             <Button
-                                type={updateState.status === "ready" ? "primary" : "default"}
+                                variant={updateState.status === "ready" ? "primary" : "default"}
                                 loading={updateBusy}
                                 onClick={handleDesktopUpdateAction}
                             >

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Select } from "antd";
+import { Select } from "antd";
 import { AudioLines, Play, Square, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -14,6 +14,8 @@ import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey, uploadRe
 import type { AudioAsset, EntityVoiceBinding } from "@/stores/asset-types";
 import { useConfigStore } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Props = {
     open: boolean;
@@ -45,7 +47,7 @@ type PresetSelectGroup = {
 };
 
 export function EntityCardVoiceSection({ open, visible, value, libraryAudioAssets, canvasAudioNodes = [], readOnly = false, uploadingSample, onUploadingChange, onChange }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const config = useConfigStore((state) => state.config);
     const audioInputRef = useRef<HTMLInputElement>(null);
     const sampleAudioRef = useRef<HTMLAudioElement>(null);
@@ -359,7 +361,7 @@ export function EntityCardVoiceSection({ open, visible, value, libraryAudioAsset
             <div className="flex min-h-[30px] items-center justify-between">
                 <span>音色</span>
                 {hasSampleAudio && !readOnly && (
-                    <Button size="small" type="text" loading={uploadingSample} icon={<Upload size={14} />}
+                    <Button size="sm" variant="text" loading={uploadingSample} icon={<Upload size={14} />}
                         onClick={() => audioInputRef.current?.click()}>替换音频</Button>
                 )}
             </div>
@@ -391,9 +393,9 @@ export function EntityCardVoiceSection({ open, visible, value, libraryAudioAsset
                                 onError={sampleAudio.handleMediaError}
                             />
                         ) : sampleAudio.failed ? (
-                            <span role="alert">音频加载失败 <Button size="small" type="link" onClick={sampleAudio.retry}>重试</Button></span>
+                            <span role="alert">音频加载失败 <Button size="sm" variant="link" onClick={sampleAudio.retry}>重试</Button></span>
                         ) : <span role="status">正在加载音频…</span>}
-                        {!readOnly && <Button size="small" type="text" aria-label="移除参考音频" disabled={disabled} icon={<X size={15} />} onClick={clearSample} />}
+                        {!readOnly && <Button size="sm" variant="text" aria-label="移除参考音频" disabled={disabled} icon={<X size={15} />} onClick={clearSample} />}
                     </>
                 ) : (
                     <button type="button" className="entity-drop" disabled={disabled} aria-label="上传音频"
@@ -443,13 +445,13 @@ export function EntityCardVoiceSection({ open, visible, value, libraryAudioAsset
                     onChange={handleSelectProfile}
                 />
                 {canPreviewSelectedVoice && (
-                    <Button size="small" type="text" icon={isPlayingSelectedVoice ? <Square size={13} /> : <Play size={13} />} onClick={handleTogglePreview}>
+                    <Button size="sm" variant="text" icon={isPlayingSelectedVoice ? <Square size={13} /> : <Play size={13} />} onClick={handleTogglePreview}>
                         {isPlayingSelectedVoice ? "停止" : "试听"}
                     </Button>
                 )}
             </div>
             {profilesQuery.isError && (
-                <div role="alert">自定义音色加载失败 <Button type="link" onClick={() => void profilesQuery.refetch()}>重试</Button></div>
+                <div role="alert">自定义音色加载失败 <Button variant="link" onClick={() => void profilesQuery.refetch()}>重试</Button></div>
             )}
         </section>
     );

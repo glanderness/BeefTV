@@ -1,8 +1,8 @@
-import { Button } from "antd";
 import { FolderDown } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { TemplateBundleOpenRequest } from "./showcase-template-import";
+import { Button } from "@/components/ui/base/buttons";
 
 type Props = {
     template: TemplateBundleOpenRequest | null;
@@ -27,11 +27,11 @@ export function TemplateBundleOpenModal({
             footer={
                 template ? (
                     <>
-                        <Button type="text" onClick={onCancel}>
+                        <Button variant="text" onClick={onCancel}>
                             {importing ? "取消导入" : "暂不导入"}
                         </Button>
                         <Button
-                            type="primary"
+                            variant="primary"
                             loading={importing}
                             icon={<FolderDown size={15} aria-hidden="true" />}
                             onClick={() => void onConfirm(template)}

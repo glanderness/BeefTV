@@ -1,6 +1,6 @@
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { drafts, writeDraft, readIds, skillType, type Draft } from "./skill-library";
-import { App, Button, Dropdown, Select, Skeleton } from "antd";
+import { Dropdown, Select, Skeleton } from "antd";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { WorkspacePage } from "@/components/layout/workspace-page";
@@ -42,6 +42,8 @@ import { skillDisplayAuthor } from "./skill-presentation";
 import "./marketplace.css";
 import { Callout } from "@/components/ui/product/callout";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const PluginDirectory = lazy(loadPluginsPage);
 
@@ -68,7 +70,7 @@ export default function SkillMarketplace() {
 
 function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | "publish" }) {
     const navigate = useNavigate();
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [params, setParams] = useSearchParams();
     const pageSize = 80;
     const [items, setItems] = useState<MarketItem[]>([]);
@@ -710,7 +712,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                     install={
                         release && (!releaseSkill || releaseInstallation === "update") ? (
                             <Button
-                                type="primary"
+                                variant="primary"
                                 loading={!!installingRelease}
                                 disabled={webMode || !canInstallMarketRelease({ busy, installedLoading, installedError, installation: releaseInstallation, unsupportedReasons: releaseUnsupported })}
                                 onClick={() => requestInstall(release, true)}

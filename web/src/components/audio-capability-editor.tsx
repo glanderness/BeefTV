@@ -1,8 +1,9 @@
-import { InputNumber, Select } from "antd";
+import { Select } from "antd";
 import { Switch } from "@/components/ui/base/switch";
 import type { AudioCapabilityConfig, ModelCapabilityConfig } from "@/lib/model-capabilities";
 import { audioFormatOptions, audioVoiceOptions, minimaxSpeechVoiceOptions, seedAudioVoiceOptions } from "@/lib/audio-generation";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { InputNumber } from "@/components/ui/base/input";
 
 const DEFAULT_AUDIO_CAPABILITY: AudioCapabilityConfig = {
     operations: ["synthesize"],

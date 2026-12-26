@@ -1,4 +1,4 @@
-import { Button, Popover } from "antd";
+import { Popover } from "antd";
 import { MapPin } from "lucide-react";
 
 import { Switch } from "@/components/ui/base/switch";
@@ -9,6 +9,7 @@ import {
 } from "@/lib/plugins/plugin-surface-visibility";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
+import { Button } from "@/components/ui/base/buttons";
 
 type PluginPlacementPopoverProps = {
     pluginId: string;

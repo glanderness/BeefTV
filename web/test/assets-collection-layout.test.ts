@@ -1,6 +1,6 @@
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement } from "react";
@@ -28,7 +28,7 @@ describe("asset library category sidebar", () => {
                 createElement(
                     QueryClientProvider,
                     { client: new QueryClient() },
-                    createElement(MemoryRouter, { initialEntries: ["/assets"] }, createElement(App, null, createElement(AssetsPage))),
+                    createElement(MemoryRouter, { initialEntries: ["/assets"] }, createElement(FeedbackProvider, null, createElement(AssetsPage))),
                 ),
             );
         } finally {
@@ -70,7 +70,7 @@ describe("asset upload entry points", () => {
                 createElement(
                     QueryClientProvider,
                     { client: new QueryClient() },
-                    createElement(MemoryRouter, { initialEntries: ["/assets"] }, createElement(App, null, createElement(AssetsPage))),
+                    createElement(MemoryRouter, { initialEntries: ["/assets"] }, createElement(FeedbackProvider, null, createElement(AssetsPage))),
                 ),
             );
         } finally {
@@ -148,7 +148,7 @@ describe("project card actions", () => {
         expect(styles).toContain("height: calc(var(--recycle-card-height) * 2 + var(--recycle-row-gap))");
         expect(styles).toContain("appearance: none;");
         expect(styles).toContain(".recycle-bin-checkbox input:checked, .recycle-bin-select-all input:checked");
-        expect(styles).toContain(".recycle-bin-footer .ant-btn { height: 36px; min-width: 104px;");
+        expect(styles).toContain('.recycle-bin-footer [data-slot="button"] { height: 36px; min-width: 104px;');
         expect(styles).not.toContain(".recycle-bin-checkbox input, .recycle-bin-select-all input { width: 16px; height: 16px; accent-color: var(--user-accent);");
         expect(styles).not.toContain(".recycle-bin-card.is-selected { border-color: var(--user-accent)");
         expect(styles).not.toContain(".libtv-recycle-modal-wrap");

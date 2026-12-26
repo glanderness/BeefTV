@@ -1,6 +1,6 @@
 @layer utilities {
     .canvas-control-select.ant-select .ant-select-content,
-    .canvas-control-number.ant-input-number {
+    .canvas-control-number[data-slot="input-number"] {
         border-color: rgba(120, 113, 108, 0.32) !important;
         box-shadow: none !important;
     }
@@ -10,7 +10,7 @@
     }
 
     .canvas-compact-control.canvas-control-select.ant-select .ant-select-content,
-    .canvas-compact-control.canvas-control-number.ant-input-number {
+    .canvas-compact-control.canvas-control-number[data-slot="input-number"] {
         height: 100% !important;
     }
 
@@ -21,12 +21,12 @@
 
     .canvas-compact-control.canvas-control-select.ant-select .ant-select-content,
     .canvas-compact-control.canvas-control-select.ant-select .ant-select-input,
-    .canvas-compact-control.canvas-control-number.ant-input-number .ant-input-number-input {
+    .canvas-compact-control.canvas-control-number[data-slot="input-number"] [data-slot="input-number"] > input {
         height: 100% !important;
         line-height: 1 !important;
     }
 
-    .canvas-composer-icon.ant-btn {
+    .canvas-composer-icon[data-slot="button"] {
         flex: 0 0 32px;
         width: 32px;
     }
@@ -41,7 +41,7 @@
 
     .canvas-composer-tools .canvas-composer-mode-button span,
     .canvas-composer-tools .canvas-model-picker-label > span:nth-child(n + 2),
-    .canvas-composer-tools .canvas-composer-icon.ant-btn > span:not(.ant-btn-icon) {
+    .canvas-composer-tools .canvas-composer-icon[data-slot="button"] > span {
         display: none;
     }
 
@@ -250,7 +250,7 @@
         opacity: .82;
     }
 
-    .canvas-generation-settings-trigger.ant-btn {
+    .canvas-generation-settings-trigger[data-slot="button"] {
         background: var(--canvas-composer-footer-control-bg, color-mix(in srgb, var(--workspace-surface-strong) 94%, var(--workspace-accent) 6%)) !important;
         border: 0 !important;
         color: var(--foreground) !important;
@@ -258,29 +258,29 @@
         transition: background-color var(--motion-instant) ease-out, color var(--motion-instant) ease-out, transform 90ms ease-out;
     }
 
-    .canvas-generation-settings-trigger.ant-btn:hover,
-    .canvas-generation-settings-trigger.ant-btn:focus-visible,
-    .canvas-generation-settings-trigger.ant-btn[aria-expanded="true"] {
+    .canvas-generation-settings-trigger[data-slot="button"]:hover,
+    .canvas-generation-settings-trigger[data-slot="button"]:focus-visible,
+    .canvas-generation-settings-trigger[data-slot="button"][aria-expanded="true"] {
         background: color-mix(in srgb, var(--workspace-surface-strong) 86%, var(--workspace-accent) 14%) !important;
         box-shadow: none !important;
         outline: none !important;
     }
 
-    .canvas-generation-settings-trigger.ant-btn .ant-btn-icon {
+    .canvas-generation-settings-trigger[data-slot="button"] > svg {
         color: color-mix(in srgb, var(--workspace-accent) 72%, var(--foreground));
     }
 
     html:not(.dark) .canvas-composer-model-picker,
-    html:not(.dark) .canvas-generation-settings-trigger.ant-btn {
+    html:not(.dark) .canvas-generation-settings-trigger[data-slot="button"] {
         background: var(--canvas-composer-footer-control-bg, rgba(15, 23, 42, 0.045)) !important;
         color: #1f2937 !important;
     }
 
     html:not(.dark) .canvas-composer-model-picker:hover,
     html:not(.dark) .canvas-composer-model-picker[aria-expanded="true"],
-    html:not(.dark) .canvas-generation-settings-trigger.ant-btn:hover,
-    html:not(.dark) .canvas-generation-settings-trigger.ant-btn:focus-visible,
-    html:not(.dark) .canvas-generation-settings-trigger.ant-btn[aria-expanded="true"] {
+    html:not(.dark) .canvas-generation-settings-trigger[data-slot="button"]:hover,
+    html:not(.dark) .canvas-generation-settings-trigger[data-slot="button"]:focus-visible,
+    html:not(.dark) .canvas-generation-settings-trigger[data-slot="button"][aria-expanded="true"] {
         background: rgba(15, 23, 42, 0.075) !important;
     }
 
@@ -288,7 +288,7 @@
         padding: 6px;
     }
 
-    .canvas-preset-picker-search.ant-input-affix-wrapper {
+    .canvas-preset-picker-search[data-slot="input"] {
         border: 0 !important;
         border-radius: 8px;
         background: color-mix(in srgb, var(--workspace-accent) 7%, transparent) !important;
@@ -298,8 +298,8 @@
         padding-inline: 9px;
     }
 
-    .canvas-preset-picker-search.ant-input-affix-wrapper:focus,
-    .canvas-preset-picker-search.ant-input-affix-wrapper:focus-within {
+    .canvas-preset-picker-search[data-slot="input"]:focus,
+    .canvas-preset-picker-search[data-slot="input"]:focus-within {
         background: color-mix(in srgb, var(--workspace-accent) 11%, transparent) !important;
         box-shadow: none !important;
     }
@@ -371,13 +371,13 @@
             line-height: 1;
         }
 
-        .canvas-composer-icon.ant-btn {
+        .canvas-composer-icon[data-slot="button"] {
             flex: 0 1 auto;
             max-width: 170px;
             width: auto !important;
         }
 
-        .canvas-composer-tools .canvas-composer-icon.ant-btn > span:not(.ant-btn-icon) {
+        .canvas-composer-tools .canvas-composer-icon[data-slot="button"] > span {
             display: inline-flex;
             min-width: 0;
         }
@@ -397,17 +397,17 @@
     }
 
     .canvas-control-select.ant-select-focused .ant-select-content,
-    .canvas-control-number.ant-input-number-focused {
+    .canvas-control-number[data-slot="input-number"]:focus-within {
         border-color: #a8a29e !important;
     }
 
     .dark .canvas-control-select.ant-select .ant-select-content,
-    .dark .canvas-control-number.ant-input-number {
+    .dark .canvas-control-number[data-slot="input-number"] {
         border-color: rgba(214, 211, 209, 0.2) !important;
     }
 
     .dark .canvas-control-select.ant-select-focused .ant-select-content,
-    .dark .canvas-control-number.ant-input-number-focused {
+    .dark .canvas-control-number[data-slot="input-number"]:focus-within {
         border-color: #78716c !important;
     }
 

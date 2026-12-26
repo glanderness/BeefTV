@@ -2,7 +2,6 @@ import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Clock3, Copy, Eye, Palette, Pencil, Plus, Search, Star, Trash2, UserRound } from "lucide-react";
-import { App, Button, Input } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { nanoid } from "nanoid";
 
@@ -22,6 +21,9 @@ import {
     type CanvasStylePreset,
 } from "@/lib/canvas/canvas-style-catalog";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export { canvasStylePresets, resolveCanvasStylePreset, resolveProjectCanvasStyle, type CanvasStylePreset };
 
@@ -43,7 +45,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
     onClose: () => void;
     onSelect: (preset: CanvasStylePreset) => void;
 }) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const theme = canvasThemes[useActiveTheme()];
     const [detailPreset, setDetailPreset] = useState<CanvasStylePreset | null>(null);
     const [tab, setTab] = useState<StyleCenterTab>("system");
@@ -187,7 +189,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
                                     编辑当前画风
                                 </Button>
                             ) : null}
-                            <Button type="primary" className="shrink-0" icon={<Plus className="size-3.5" />} onClick={createNewStyle}>新建风格</Button>
+                            <Button variant="primary" className="shrink-0" icon={<Plus className="size-3.5" />} onClick={createNewStyle}>新建风格</Button>
                         </div>
                     </header>
                     <div className="style-center-workspace grid min-h-0 flex-1">
@@ -271,7 +273,7 @@ function StyleCenterCard({ item, active, applying, favorite, theme, onApply, onD
                 <IconAction label="复制并编辑" onClick={onCopy}><Copy className="size-3.5" /></IconAction>
                 {onEdit ? <IconAction label="编辑风格" onClick={onEdit}><Pencil className="size-3.5" /></IconAction> : null}
                 {onDelete ? <IconAction label="删除风格" danger onClick={onDelete}><Trash2 className="size-3.5" /></IconAction> : null}
-                <Button type="default" size="small" className={`style-center-apply-button ml-auto ${active ? "is-current" : ""}`} disabled={active || applying} icon={active ? <Check className="size-3.5" /> : <Palette className="size-3.5" />} onClick={onApply}>{active ? "当前" : "应用"}</Button>
+                <Button variant="default" size="sm" className={`style-center-apply-button ml-auto ${active ? "is-current" : ""}`} disabled={active || applying} icon={active ? <Check className="size-3.5" /> : <Palette className="size-3.5" />} onClick={onApply}>{active ? "当前" : "应用"}</Button>
             </footer>
         </article>
     );
@@ -293,7 +295,7 @@ function styleCenterViewTitle(tab: StyleCenterTab, category: string) {
 }
 
 function EmptyStyleCenter({ tab, loading, failed, color, onCreate, onBrowse }: { tab: StyleCenterTab; loading: boolean; failed: boolean; color: string; onCreate: () => void; onBrowse: () => void }) {
-    return <div className="col-span-full grid min-h-64 place-items-center text-center"><div><Search className="mx-auto size-5" style={{ color }} /><p className="mt-2 text-xs font-medium">{loading ? "正在加载风格库" : failed && tab !== "system" ? "我的风格加载失败，请检查登录状态或后端服务" : tab === "mine" ? "还没有自己的风格" : tab === "favorites" ? "还没有收藏风格" : tab === "recent" ? "还没有使用记录" : "没有匹配的系统风格"}</p><div className="mt-3 flex justify-center gap-2">{tab === "mine" && !failed ? <Button size="small" icon={<Plus className="size-3.5" />} onClick={onCreate}>新建风格</Button> : null}<Button size="small" onClick={onBrowse}>浏览系统风格</Button></div></div></div>;
+    return <div className="col-span-full grid min-h-64 place-items-center text-center"><div><Search className="mx-auto size-5" style={{ color }} /><p className="mt-2 text-xs font-medium">{loading ? "正在加载风格库" : failed && tab !== "system" ? "我的风格加载失败，请检查登录状态或后端服务" : tab === "mine" ? "还没有自己的风格" : tab === "favorites" ? "还没有收藏风格" : tab === "recent" ? "还没有使用记录" : "没有匹配的系统风格"}</p><div className="mt-3 flex justify-center gap-2">{tab === "mine" && !failed ? <Button size="sm" icon={<Plus className="size-3.5" />} onClick={onCreate}>新建风格</Button> : null}<Button size="sm" onClick={onBrowse}>浏览系统风格</Button></div></div></div>;
 }
 
 export function userStylePreset(entity: UserStyleProfile): CanvasStylePreset | null {
@@ -327,7 +329,7 @@ export function CanvasStyleDetailModal({ open, preset, selected = false, onClose
                     <h3 className="text-xs font-semibold">画风提示词（图片与视频生成自动带入）</h3>
                     <p className="mt-2 whitespace-pre-wrap text-xs leading-6" style={{ color: theme.node.muted }}>{preset.prompt}</p>
                 </div>
-                <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3 sm:px-5" style={{ borderColor: theme.node.stroke }}><Button onClick={onClose}>关闭</Button>{onSelect ? <Button type="primary" disabled={selected} icon={selected ? <Check className="size-3.5" /> : <Palette className="size-3.5" />} onClick={() => onSelect(preset)}>{selected ? "当前画风" : "应用该画风"}</Button> : null}</footer>
+                <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3 sm:px-5" style={{ borderColor: theme.node.stroke }}><Button onClick={onClose}>关闭</Button>{onSelect ? <Button variant="primary" disabled={selected} icon={selected ? <Check className="size-3.5" /> : <Palette className="size-3.5" />} onClick={() => onSelect(preset)}>{selected ? "当前画风" : "应用该画风"}</Button> : null}</footer>
             </div> : null}
         </AppModal>
     );

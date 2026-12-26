@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App, Button, ConfigProvider, Select } from "antd";
+import { ConfigProvider, Select } from "antd";
 import { MemoryRouter, useLocation } from "react-router";
 import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
@@ -24,6 +24,8 @@ import { activate } from "../../../plugin-packages/beeftv-plugin-market/client/i
 import type { PluginCenterSectionContribution } from "@/lib/plugins/plugin-types";
 import "@/styles/workspace-product.css";
 import "@/pages/plugins/plugins.css";
+import { Button } from "@/components/ui/base/buttons";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const globalsStyle = document.createElement("style");
 globalsStyle.dataset.globalsBase = "true";
@@ -108,7 +110,7 @@ function Harness() {
         <QueryClientProvider client={queryClient}>
             <ConfigProvider theme={getAntThemeConfig(dark, appearance.activeSkin)}>
                 <ConfigProvider theme={workspaceTheme}>
-                    <App>
+                    <FeedbackProvider>
                         <MemoryRouter initialEntries={startInProject ? ["/canvas/project-menu-root"] : undefined}>
                             {startInProject ? <TestLocation /> : null}
                             <BeefTVConnectionProvider>
@@ -146,7 +148,7 @@ function Harness() {
                                 </>}
                             </BeefTVConnectionProvider>
                         </MemoryRouter>
-                    </App>
+                    </FeedbackProvider>
                 </ConfigProvider>
             </ConfigProvider>
         </QueryClientProvider>

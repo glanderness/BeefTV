@@ -21,6 +21,8 @@ declare global {
             switchChanges: boolean[];
             forwardedClicks: string[];
             toastCloseCount: number;
+            afterCloseCancelCount: number;
+            afterCloseDestroyCount: number;
             confirmRejected?: () => void;
             confirmResolved?: () => void;
             openConfirmStack: () => void;
@@ -62,6 +64,8 @@ function Wave1Demo() {
             switchChanges: [],
             forwardedClicks: [],
             toastCloseCount: 0,
+            afterCloseCancelCount: 0,
+            afterCloseDestroyCount: 0,
             openConfirmStack: () => {},
             fireImperativeToast: () => {},
         };
@@ -107,6 +111,7 @@ function Wave1Demo() {
                 <Button variant="primary" danger>Danger</Button>
                 <Button variant="primary" loading onClick={() => { window.__wave1!.buttonClicks += 1; }}>Loading</Button>
                 <Button href="https://example.com" onClick={() => { window.__wave1!.buttonClicks += 1; }}>HrefLink</Button>
+                <Button variant="primary" disabled id="btn-disabled-primary">DisabledPrimary</Button>
                 <Button href="https://example.com" disabled onClick={() => { window.__wave1!.buttonClicks += 1; }}>DisabledHref</Button>
             </section>
 
@@ -131,6 +136,7 @@ function Wave1Demo() {
                 <PasswordInput aria-label="密码输入框" defaultValue="secret" />
                 <SearchInput aria-label="搜索输入框" onSearch={(val) => setSearchResult(val)} />
                 <SearchInput aria-label="加载搜索框" loading />
+                <SearchInput aria-label="按钮搜索框" defaultValue="celadon" enterButton="执行搜索" onSearch={(val) => setSearchResult(`btn:${val}`)} />
                 <span id="search-result">{searchResult}</span>
                 <TextArea
                     aria-label="受控文本域"
@@ -158,6 +164,14 @@ function Wave1Demo() {
                     precision={1}
                     value={numVal}
                     onChange={setNumVal}
+                />
+                <InputNumber
+                    aria-label="无边框数字输入"
+                    size="sm"
+                    variant="borderless"
+                    min={1}
+                    max={15}
+                    defaultValue={3}
                 />
                 <span id="num-val">{numVal === null ? "null" : String(numVal)}</span>
             </section>
@@ -202,6 +216,32 @@ function Wave1Demo() {
                 </Button>
                 <Button id="btn-stack-confirm" onClick={() => window.__wave1!.openConfirmStack()}>
                     打开叠层确认
+                </Button>
+                <Button
+                    id="btn-cancel-focus-confirm"
+                    onClick={() => modal.confirm({
+                        title: "聚焦取消确认",
+                        okText: "确认删除",
+                        cancelText: "保留",
+                        focusable: { autoFocusButton: "cancel" },
+                        afterClose: () => { window.__wave1!.afterCloseCancelCount += 1; },
+                    })}
+                >
+                    打开取消聚焦确认
+                </Button>
+                <Button
+                    id="btn-destroy-confirm"
+                    onClick={() => {
+                        const handle = modal.confirm({
+                            title: "无底部操作确认",
+                            content: "由外部销毁",
+                            footer: null,
+                            afterClose: () => { window.__wave1!.afterCloseDestroyCount += 1; },
+                        });
+                        setTimeout(() => handle.destroy(), 60);
+                    }}
+                >
+                    打开外部销毁确认
                 </Button>
             </section>
 

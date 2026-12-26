@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import type { ReactNode } from "react";
 
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
@@ -17,6 +16,7 @@ import { CanvasAssistantQuickActions, deriveAssistantQuickActions } from "./canv
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import type { AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { ASSISTANT_LIVE_TURN_KEY, type CanvasAssistantController } from "./use-canvas-assistant";
+import { Button } from "@/components/ui/base/buttons";
 
 type Props = {
     assistant: CanvasAssistantController;
@@ -98,8 +98,8 @@ export function CanvasAssistantTranscriptLog({
                 <div className="canvas-assistant-card" aria-label="自动继续状态">
                     <span role="status">{continuation.notice}</span>
                     <div className="canvas-assistant-card-actions">
-                        {continuation.pending ? <Button size="small" onClick={() => void continuation.stop()}>停止自动继续</Button> : null}
-                        <Button size="small" onClick={continuation.refresh}>重新读取</Button>
+                        {continuation.pending ? <Button size="sm" onClick={() => void continuation.stop()}>停止自动继续</Button> : null}
+                        <Button size="sm" onClick={continuation.refresh}>重新读取</Button>
                     </div>
                 </div>
             ) : currentStep ? (
@@ -117,8 +117,8 @@ export function CanvasAssistantTranscriptLog({
                 <div className="canvas-assistant-notice" role="status">
                     <span>{assistant.historyError}</span>
                     <div className="canvas-assistant-card-actions">
-                        <Button size="small" loading={assistant.historyLoading} onClick={() => void assistant.reloadHistory()}>重新读取</Button>
-                        <Button size="small" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>重启助手</Button>
+                        <Button size="sm" loading={assistant.historyLoading} onClick={() => void assistant.reloadHistory()}>重新读取</Button>
+                        <Button size="sm" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>重启助手</Button>
                     </div>
                 </div>
             ) : !assistant.historyLoaded && !showOptimisticHandoff && !hasPendingTurn && !assistant.streaming && !isAssistantProviderUnreadyReason(assistant.status?.reason) ? (

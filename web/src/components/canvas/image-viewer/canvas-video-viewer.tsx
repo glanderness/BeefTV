@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -27,6 +26,7 @@ import {
     isVideoViewerArrowShortcutIgnoredTarget,
 } from "./canvas-video-filmstrip";
 import { MediaExportMenu } from "./media-export-menu";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const VideoPlayer = lazy(() => import("@/components/video-player").then((module) => ({ default: module.VideoPlayer })));
 
@@ -40,7 +40,7 @@ type Props = {
 };
 
 export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenNodeInfo, onQuoteMediaRegion }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
     const [sidebarOpen, setSidebarOpen] = useState(true);

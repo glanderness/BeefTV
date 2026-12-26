@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -16,6 +15,7 @@ import { getWorkspaceAsset } from "@/services/api/workspace-data";
 import { isWorkspacePersonalLibraryAsset, usesWorkspaceAssetLibraryApi } from "@/services/workspace-asset-read";
 import { useAssetStore, type Asset, type EntityCategory } from "@/stores/use-asset-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
 
 const categoryLabels: Record<string, string> = { all: "全部资产", ...ASSET_CATEGORY_LABELS };
 type ProjectPickerItem = { id: string; category: string; folderId?: string; project?: ProjectAsset; character?: ProjectAsset; media?: Asset };

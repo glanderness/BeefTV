@@ -1,8 +1,8 @@
-import { Button } from "antd";
 import { ScrollText } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { normalizeAppVersion, useChangelogModalStore } from "@/stores/use-changelog-modal-store";
+import { Button } from "@/components/ui/base/buttons";
 
 const AppChangelogDialog = lazy(() => import("@/components/layout/app-changelog-dialog").then((module) => ({ default: module.AppChangelogDialog })));
 

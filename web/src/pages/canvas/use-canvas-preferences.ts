@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { App } from "antd";
 import { useFocusMode } from "@/hooks/use-focus-mode";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, resolveCanvasAppearance, writeCanvasAppearanceDefault, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
@@ -9,10 +8,11 @@ import { canvasThemes, type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import type { CanvasMediaPerformanceMode, CanvasToolMode } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 // Settings and their persistence have one owner shared by the toolbar and zoom controls.
 export function useCanvasPreferences() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const colorTheme = useCanvasThemeStore(state => state.theme);
     const followGlobal = useCanvasThemeStore(state => state.followGlobal);
     const setAppearanceTheme = useCanvasThemeStore(state => state.setAppearance);

@@ -248,20 +248,20 @@
 .plugin-details-sections dt { color: var(--ui-muted); }
 .plugin-details-sections dd { margin: 0; }
 .plugin-details-permissions { list-style: disc inside; }
-.app-dialog.plugin-profile .ant-modal-footer .ant-btn { height: 36px; border-radius: var(--r-full); }
-.app-dialog.plugin-profile .ant-modal-footer .ant-btn-default:only-child:not(.ant-btn-dangerous, :disabled) {
+.app-dialog.plugin-profile .ant-modal-footer [data-slot="button"] { height: 36px; border-radius: var(--r-full); }
+.app-dialog.plugin-profile .ant-modal-footer [data-slot="button"][data-variant="default"]:only-child:not([data-slot="button"][data-danger="true"], :disabled) {
     padding-inline: 20px;
     background: var(--ui-ink);
     color: var(--ui-inverse);
     border-color: transparent;
 }
-.app-dialog.plugin-profile .ant-modal-footer .ant-btn-default:only-child:not(.ant-btn-dangerous, :disabled):hover {
+.app-dialog.plugin-profile .ant-modal-footer [data-slot="button"][data-variant="default"]:only-child:not([data-slot="button"][data-danger="true"], :disabled):hover {
     background: var(--ui-action-hover);
 }
 .plugin-install-content { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
 .plugin-install-content > [data-slot="segmented-control"] { align-self: flex-start; }
 .plugin-install-field { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-body); }
-.plugin-install-field .ant-input::placeholder { color: var(--ui-muted); }
+.plugin-install-field [data-slot="input"]::placeholder { color: var(--ui-muted); }
 .plugin-install-hint { margin: 0; color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 1.6; }
 .plugin-market { display: flex; flex-direction: column; gap: 24px; }
 .plugin-market-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
@@ -483,7 +483,7 @@
     font-weight: 500;
 }
 
-.plugin-settings-fields .ant-input,
+.plugin-settings-fields [data-slot="input"],
 .plugin-settings-fields .ant-select {
     width: 100%;
     margin-top: var(--space-2);
@@ -493,7 +493,7 @@
     margin-top: var(--space-half);
 }
 
-.plugin-setting-label-row .ant-btn-link {
+.plugin-setting-label-row [data-slot="button"][data-variant="link"] {
     padding: 0;
 }
 

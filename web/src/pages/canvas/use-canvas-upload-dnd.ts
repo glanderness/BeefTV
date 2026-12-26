@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState, type ChangeEvent, type Dispatch, type DragEvent, type SetStateAction } from "react";
-import type { MessageInstance } from "antd/es/message/interface";
 
 import { CANVAS_IMAGE_ASSET_DND_TYPE } from "@/components/canvas/canvas-asset-tray";
 import { CANVAS_PROJECT_CHAPTER_DND_TYPE, type CanvasProjectChapterPayload } from "@/components/canvas/canvas-project-sidebar";
@@ -20,6 +19,7 @@ import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Positi
 import type { CanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { BATCH_UPLOAD_COLUMN_GAP, BATCH_UPLOAD_COLUMNS, BATCH_UPLOAD_ROW_GAP, layoutUploadedBatchNodes } from "./canvas-upload-asset-payload";
 import { createOwnedCanvasUploadGuard } from "./canvas-upload-ownership";
+import { type ToastAPI } from "@/components/ui/product/feedback";
 
 export type CanvasUploadTarget = {
     nodeId?: string;
@@ -48,7 +48,7 @@ type UseCanvasUploadDndOptions = {
     createTextNodeFromClipboard: (text: string, position?: Position) => boolean;
     handleProjectChapterInsert: (chapter: CanvasProjectChapterPayload, position?: Position) => Promise<void>;
     onCancelNodeGeneration?: (nodeId: string) => void;
-    message: Pick<MessageInstance, "success" | "warning" | "error" | "loading">;
+    message: Pick<ToastAPI, "success" | "warning" | "error" | "loading">;
 };
 
 const CANVAS_BATCH_TABLE_SELECTOR = "[data-canvas-batch-table]";

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { CanvasNodePromptPanel } from "../../src/components/canvas/canvas-node-prompt-panel";
 import { appQueryClient } from "../../src/lib/query-client";
 import type { CanvasResourceReference } from "../../src/lib/canvas/canvas-resource-references";
@@ -12,6 +12,7 @@ import { useCanvasThemeStore } from "../../src/stores/canvas/use-canvas-theme-st
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { h3AspectConfig, h3Models, h3StyleModels, lastFrameOnlyFixtureModel } from "./h3-aspect-config";
 import { buildReferenceGraph } from "./canvas-reference-graph";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const params = new URLSearchParams(location.search);
 const dark = params.get("theme") === "dark";
@@ -48,4 +49,4 @@ function Harness() {
     </main>;
 }
 
-createRoot(document.getElementById("root")!).render(<ConfigProvider><App><MemoryRouter><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></MemoryRouter></App></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<ConfigProvider><FeedbackProvider><MemoryRouter><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></MemoryRouter></FeedbackProvider></ConfigProvider>);

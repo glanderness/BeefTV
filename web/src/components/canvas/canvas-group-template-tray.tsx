@@ -1,4 +1,4 @@
-import { App, Popconfirm } from "antd";
+import { Popconfirm } from "antd";
 import { Download, Layers3, Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -9,6 +9,7 @@ import {
     parseGroupTemplateFile,
     type CanvasGroupTemplate,
 } from "@/lib/canvas/canvas-group-template";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasGroupTemplateTrayProps = {
     templates: CanvasGroupTemplate[];
@@ -31,7 +32,7 @@ export function CanvasGroupTemplateTray({
     onRenameTemplate,
     onDeleteTemplate,
 }: CanvasGroupTemplateTrayProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [importing, setImporting] = useState(false);
     const [renamingId, setRenamingId] = useState<string | null>(null);

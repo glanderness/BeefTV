@@ -1,5 +1,5 @@
 import { EmptyState } from "@/components/ui/product/empty-state";
-import { Button, Spin } from "antd";
+import { Spin } from "antd";
 import { ArrowLeft, Eye, History, Maximize, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
@@ -18,6 +18,7 @@ import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resour
 import { resolveMediaUrl } from "@/services/file-storage";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 import type { CanvasVersionPreviewState } from "./canvas-version-history";
+import { Button } from "@/components/ui/base/buttons";
 
 const noAction = () => undefined;
 const readOnlyActions = {};
@@ -104,7 +105,7 @@ export function CanvasVersionPreview({ preview, busy = false, onReturn, onShowVe
                     <strong className="text-sm">{preview.label} · 只读预览</strong>
                     <p className="mt-1 text-xs text-muted-foreground">{new Date(preview.date).toLocaleString("zh-CN")}</p>
                 </div>
-                <Button type="text" className="lg:!hidden" icon={<History size={15} />} disabled={busy} onClick={onShowVersions}>
+                <Button variant="text" className="lg:!hidden" icon={<History size={15} />} disabled={busy} onClick={onShowVersions}>
                     版本
                 </Button>
                 <Button className="col-span-3" icon={<ArrowLeft size={15} />} disabled={busy} onClick={onReturn}>
@@ -197,12 +198,12 @@ export function CanvasVersionPreview({ preview, busy = false, onReturn, onShowVe
                         </p>
                     ) : null}
                     <div data-canvas-no-zoom className="absolute bottom-5 left-5 flex items-center gap-1 rounded-lg border border-border bg-sidebar p-1 text-foreground shadow-sm">
-                        <Button type="text" aria-label="缩小预览" icon={<Minus size={15} />} onClick={() => zoom(viewport.k / 1.2)} />
+                        <Button variant="text" aria-label="缩小预览" icon={<Minus size={15} />} onClick={() => zoom(viewport.k / 1.2)} />
                         <span className="w-12 text-center text-xs tabular-nums" aria-label="预览缩放比例">
                             {Math.round(viewport.k * 100)}%
                         </span>
-                        <Button type="text" aria-label="放大预览" icon={<Plus size={15} />} onClick={() => zoom(viewport.k * 1.2)} />
-                        <Button type="text" aria-label="适应预览内容" icon={<Maximize size={15} />} onClick={fit} />
+                        <Button variant="text" aria-label="放大预览" icon={<Plus size={15} />} onClick={() => zoom(viewport.k * 1.2)} />
+                        <Button variant="text" aria-label="适应预览内容" icon={<Maximize size={15} />} onClick={fit} />
                     </div>
                 </div>
             )}

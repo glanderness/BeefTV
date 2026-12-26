@@ -1,4 +1,3 @@
-import { Button, InputNumber } from "antd";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowUp, LoaderCircle, Volume2, VolumeX } from "lucide-react";
 
@@ -41,6 +40,8 @@ import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { resolveCanvasNodeGenerationPreview } from "./canvas-node-generation";
 import { ReferenceToolsPopover } from "./canvas-node-reference-shelf";
 import { CanvasVideoSettingsPopover } from "./canvas-video-settings-popover";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber } from "@/components/ui/base/input";
 
 export type CanvasNodeGenerationPanelPreview = {
     config: AiConfig;
@@ -286,8 +287,8 @@ export function CanvasNodePromptWarnings({
                     </span>
                     {onSwitchToOmniReference ? (
                         <Button
-                            size="small"
-                            type="link"
+                            size="sm"
+                            variant="link"
                             className="ml-1.5 h-auto px-1 py-0 align-baseline font-medium"
                             onClick={onSwitchToOmniReference}
                         >
@@ -384,7 +385,7 @@ export function CanvasNodePromptFooterControls({
     const submitControl = (() => {
         const button = (
             <Button
-                type="text"
+                variant="text"
                 className="canvas-node-composer-submit canvas-node-composer-submit-canvas"
                 disabled={isRunning || isSubmitDisabled}
                 style={
@@ -447,14 +448,14 @@ export function CanvasNodePromptFooterControls({
     const settingsControl = simpleMode ? null : mode === "text" ? (
         <Tooltip title="文本生成份数（默认 1，可在生成配置中调整）">
             <InputNumber
-                size="small"
+                size="sm"
                 variant="borderless"
                 min={1}
                 max={15}
                 value={Math.max(1, Math.min(15, Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
                 onChange={(value) => onConfigChange(node.id, { textCount: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(value)) || 1))) })}
                 aria-label="文本生成份数"
-                className="!w-14 !h-7 [&_.ant-input-number-input]:!text-[length:var(--canvas-composer-ui-fs)] [&_.ant-input-number-input]:!leading-[var(--canvas-composer-ui-lh)]"
+                className="!w-14 !h-7 [&_input]:!text-[length:var(--canvas-composer-ui-fs)] [&_input]:!leading-[var(--canvas-composer-ui-lh)]"
             />
         </Tooltip>
     ) : mode === "image" ? (

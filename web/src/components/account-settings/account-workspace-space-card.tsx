@@ -1,4 +1,4 @@
-import { Button, Select } from "antd";
+import { Select } from "antd";
 import { AlertTriangle, Check, ChevronDown, UserRound, Users } from "lucide-react";
 
 import {
@@ -9,6 +9,7 @@ import {
     type BeefTVConnectionSummary,
     type BeefTVTeamSpaceSummary,
 } from "@/services/api/beeftv-connection";
+import { Button } from "@/components/ui/base/buttons";
 
 function roleLabel(role: string): string {
     switch (role) {

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { App } from "antd";
 
 import { createModelChannel, useConfigStore } from "@/stores/use-config-store";
 import { navigateToSettings } from "@/lib/settings-navigation";
@@ -18,6 +17,7 @@ import { subscribeWorkspaceSettingsEvents } from "@/services/api/workspace-setti
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { appHref } from "@/lib/app-routing";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function ClientRootInit({ children }: { children: ReactNode }) {
     const config = useConfigStore((state) => state.config);
@@ -27,7 +27,7 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
     const canvasHealth = useSyncExternalStore(subscribeCanvasHydrationHealth, getCanvasHydrationHealth, getCanvasHydrationHealth);
     const bootSnapshot = useSyncExternalStore(subscribeDesktopBootSnapshot, getDesktopBootSnapshot, getDesktopBootSnapshot);
     const [fallbackNoticeDismissed, setFallbackNoticeDismissed] = useState(false);
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const handledConfigParams = useRef(false);
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const localMediaCleanupScope = useRef("");

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 import { applyCanvasConnectionPromptSync, reorderCanvasResourceConnections, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import {
@@ -18,6 +17,7 @@ import type { useCanvasDocumentState } from "./use-canvas-document-state";
 import type { useCanvasUpload } from "./use-canvas-upload";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createCanvasMediaOperation } from "./canvas-media-operation";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Options = {
     projectId: string;
@@ -27,7 +27,7 @@ type Options = {
 };
 
 export function useCanvasNodeReferences({ projectId, document, pageUi, uploads }: Options) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { nodesRef, connectionsRef, setNodes, setConnections } = document;
     const { replaceNodeMedia } = uploads;
     const { setSelectedConnectionId } = pageUi.getState();

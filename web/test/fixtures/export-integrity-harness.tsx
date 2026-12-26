@@ -1,5 +1,4 @@
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import CanvasPage from "../../src/pages/canvas";
@@ -10,6 +9,7 @@ import { setMediaBlob, getMediaBlob } from "../../src/services/file-storage";
 import { reportOwnedMediaSave } from "../../src/services/desktop-media-save";
 import { configureApiRuntime } from "../../src/services/api/request";
 import { IMAGE_FILES_STORE_NAME, localForageInstance, localForageStorageForScope } from "../../src/lib/localforage-storage";
+import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 
 let archive = "";
 if (window.location.search.includes("new=1")) configureApiRuntime(`${window.location.origin}/api`, "");
@@ -28,7 +28,7 @@ function fixtureProject(id: string): CanvasProject {
 }
 
 function Controls() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     return <button onClick={() => void reportOwnedMediaSave(message, exportCanvasProjects([fixtureProject("missing")]))}>测试缺失导出</button>;
 }
 
@@ -84,6 +84,6 @@ useUserStore.setState({ hydrated: true, storageMode: "local", user: null });
 useCanvasStore.setState({ hydrated: true });
 createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={[window.location.search.includes("new=1") ? "/canvas?mode=new" : "/canvas"]}><App><Controls /><RouteReceipt /><CanvasPage /></App></MemoryRouter>
+        <MemoryRouter initialEntries={[window.location.search.includes("new=1") ? "/canvas?mode=new" : "/canvas"]}><FeedbackProvider><Controls /><RouteReceipt /><CanvasPage /></FeedbackProvider></MemoryRouter>
     </QueryClientProvider>,
 );

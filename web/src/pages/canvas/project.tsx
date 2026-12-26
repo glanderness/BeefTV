@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
@@ -64,6 +63,8 @@ import { useCanvasUpload } from "./use-canvas-upload";
 import { useCanvasUiCommandBridge } from "./use-canvas-ui-command-bridge";
 import { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import { useCanvasDockedViewport, useCanvasViewportState } from "./use-canvas-viewport-state";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const CONSUMED_HANDOFF_KEYS = new Set<string>();
 
@@ -73,7 +74,7 @@ export default function CanvasPage() {
 }
 
 function InfiniteCanvasPage() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const location = useLocation();
     const params = useParams<{ id: string }>();
     const [searchParams, setSearchParams] = useSearchParams();

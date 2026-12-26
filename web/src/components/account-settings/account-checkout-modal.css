@@ -70,16 +70,16 @@
 .account-checkout-qr-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #ffffff; color: #4b5563; font-size: var(--fs-caption); line-height: 1.4; pointer-events: none; }
 .account-checkout-qr-form { display: none; }
 .account-checkout-reopen { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
-.account-checkout-reopen .ant-btn { font-size: 13px; padding-inline: 8px; }
+.account-checkout-reopen [data-slot="button"] { font-size: 13px; padding-inline: 8px; }
 .account-checkout-actions { display: flex; gap: 8px; width: 100%; }
-.account-checkout-modal .ant-modal-footer .account-checkout-actions > .ant-btn {
+.account-checkout-modal .ant-modal-footer .account-checkout-actions > [data-slot="button"] {
     flex: 1;
     height: 40px;
     min-width: 0;
     padding-inline: 6px;
     border-radius: var(--r-md);
 }
-.account-checkout-actions > .ant-btn-text { background: var(--surface-hover); }
+.account-checkout-actions > [data-slot="button"][data-variant="text"] { background: var(--surface-hover); }
 @container (max-width: 330px) {
     .account-checkout-content .account-payment-methods button { flex-direction: column; gap: 3px; font-size: 12px; }
     .account-checkout-content dl { padding: 10px; }

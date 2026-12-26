@@ -1,4 +1,4 @@
-import { App, Dropdown, type MenuProps } from "antd";
+import { Dropdown, type MenuProps } from "antd";
 import { Archive, Check, ChevronDown, Clock, FolderKanban, FolderPlus, Layers, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -57,6 +57,7 @@ import { WorkspaceSidebarApprovalTrigger } from "./workspace-running-capsule";
 import "./workspace-active-projects.css";
 import "./workspace-project-tree.css";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type InlineRenameTarget = {
     kind: "project" | "folder";
@@ -73,7 +74,7 @@ export function WorkspaceActiveProjects({
     collapsed: boolean;
     onNavigate: () => void;
 }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const { pathname, search } = useLocation();
     const [groupBy, setGroupBy] = useState<SidebarProjectGroupBy>(readStoredSidebarGroupBy);

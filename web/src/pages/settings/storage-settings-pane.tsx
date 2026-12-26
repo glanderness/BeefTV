@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Input } from "antd";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import { createStoragePreview } from "./storage-desktop-preview";
 import { StorageRow } from "./storage-layout";
@@ -25,11 +24,14 @@ import { startOperation } from "@/stores/use-operation-progress";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { createTransferSampler } from "@/lib/operation-progress";
 import { Switch } from "@/components/ui/base/switch";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const size = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<typeof createStoragePreview>[0] | null }) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const desktop = getDesktopAppBinding();
     const [preview] = useState(() =>
         import.meta.env.DEV && !desktop && previewMode ? createStoragePreview(previewMode) : null,
@@ -291,7 +293,7 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                         <span>{usage?.dataDir || (error ? "无法读取目录" : "正在读取…")}</span>
                         {usage && <small>数据占用 {size(usage.usedBytes)} · 磁盘可用 {size(usage.freeBytes)}</small>}
                         <small>导出素材请使用画布批量下载或自动下载</small>
-                    </>} action={<Button size="small" disabled={busy} onClick={() => setDirectoryOpen(true)}>更改目录</Button>} />}
+                    </>} action={<Button size="sm" disabled={busy} onClick={() => setDirectoryOpen(true)}>更改目录</Button>} />}
                     {hasNativeStorage && usage?.onSystemDrive && usage?.suggestedMigrationDir && (() => {
                         const suggestedDir = usage.suggestedMigrationDir;
                         const driveMatch = suggestedDir.match(/^([A-Za-z]):/);
@@ -302,7 +304,7 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                                 {usage.suggestedMigrationFreeBytes && usage.suggestedMigrationFreeBytes > 0 ? `目标盘可用 ${size(usage.suggestedMigrationFreeBytes)} · ` : ""}
                                 当前约占 {size(usage.usedBytes)} · 迁移会先校验副本并保留原数据，检查正常后再手动点「清理原目录」释放空间
                             </small>
-                        </>} action={<Button size="small" type="primary" disabled={busy} onClick={() => {
+                        </>} action={<Button size="sm" variant="primary" disabled={busy} onClick={() => {
                             setTarget(suggestedDir);
                             setDirectoryOpen(true);
                         }}>迁至 {driveLabel}</Button>} />;
@@ -316,10 +318,10 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                         {cleanupPreview && !hasNativeStorage ? (
                             <small>工作区已用 {formatStorageBytes(cleanupPreview.totalWorkspaceBytes)} · 磁盘可用 {formatStorageBytes(cleanupPreview.diskFreeBytes)}</small>
                         ) : null}
-                    </>} action={<Button size="small" disabled={busy} onClick={() => setCleanupOpen(true)}>扫描并清理</Button>} />
+                    </>} action={<Button size="sm" disabled={busy} onClick={() => setCleanupOpen(true)}>扫描并清理</Button>} />
                     {usage?.previousDir && binding?.CleanupPreviousStorage && <StorageRow name="待清理的原目录"
                         value={<>{usage.previousDir}<small>{cleanupInterrupted ? "原目录可能已部分清理，请保留当前存储目录。" : `可释放约 ${size(usage.previousBytes || 0)}`}</small></>}
-                        action={<Button size="small" danger disabled={busy} onClick={cleanup} aria-label="清理原目录，释放磁盘空间">清理</Button>} />}
+                        action={<Button size="sm" danger disabled={busy} onClick={cleanup} aria-label="清理原目录，释放磁盘空间">清理</Button>} />}
                     {error && !directoryOpen && errorNotice}
                     <StorageRow name="自动下载生成结果" value={<>
                         {hasNativeAutoDownload || workspaceAutoDownload?.backendManaged ? "按项目保存图片、视频和音频" : "图片、视频和音频保存到默认下载目录"}
@@ -350,12 +352,12 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                                 <small>{effectiveAutoDownload.customDirectory ? "自定义目录 · 按项目名自动建文件夹" : "默认下载目录 · 按项目名自动建文件夹"}</small>
                             ) : null}
                         </>} action={<>
-                            {hasNativeAutoDownload && binding?.OpenAutoDownloadDirectory && <Button size="small" aria-label="打开自动下载目录" disabled={autoDownloadBusy || !effectiveAutoDownload?.available} onClick={() => void openAutoDownloadDir()}>打开</Button>}
-                            {hasNativeAutoDownload && <Button size="small" aria-label={directoryUnavailable ? "重新选择自动下载目录" : "更改自动下载目录"} disabled={autoDownloadBusy} onClick={() => void chooseAutoDownloadDir()}>
+                            {hasNativeAutoDownload && binding?.OpenAutoDownloadDirectory && <Button size="sm" aria-label="打开自动下载目录" disabled={autoDownloadBusy || !effectiveAutoDownload?.available} onClick={() => void openAutoDownloadDir()}>打开</Button>}
+                            {hasNativeAutoDownload && <Button size="sm" aria-label={directoryUnavailable ? "重新选择自动下载目录" : "更改自动下载目录"} disabled={autoDownloadBusy} onClick={() => void chooseAutoDownloadDir()}>
                                 {directoryUnavailable ? "重新选择" : "更改"}
                             </Button>}
                             {(effectiveAutoDownload?.customDirectory || (!effectiveAutoDownload && autoDownloadError)) && (hasNativeAutoDownload ? Boolean(binding?.ResetAutoDownloadDirectory) : true) && (
-                                <Button size="small" aria-label="恢复默认自动下载目录" disabled={autoDownloadBusy} onClick={() => {
+                                <Button size="sm" aria-label="恢复默认自动下载目录" disabled={autoDownloadBusy} onClick={() => {
                                     if (hasNativeAutoDownload && binding?.ResetAutoDownloadDirectory) {
                                         void resetAutoDownloadDir();
                                     } else {
@@ -378,13 +380,13 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                                 }
                             }}
                             onPressEnter={() => void applyCanvasLimit(canvasLimitInput)} />
-                        <Button size="small" disabled={savingCanvasLimit} onClick={() => void applyCanvasLimit("0")}>不限制</Button>
+                        <Button size="sm" disabled={savingCanvasLimit} onClick={() => void applyCanvasLimit("0")}>不限制</Button>
                         <small>当前生效上限：{currentLimit} · 默认 {DEFAULT_CANVAS_DOCUMENT_LIMIT_MB} MB</small>
                         {canvasLimitError && <p role="alert" className="storage-error">{canvasLimitError}</p>}
                     </div> : currentLimit} action={editingLimit ? <>
-                        <Button size="small" disabled={savingCanvasLimit} onClick={() => setEditingLimit(false)}>取消</Button>
-                        <Button size="small" type="primary" aria-label="保存容量设置" loading={savingCanvasLimit} onClick={() => void applyCanvasLimit(canvasLimitInput)}>保存</Button>
-                    </> : <Button size="small" aria-label="编辑单画布容量上限" onClick={() => {
+                        <Button size="sm" disabled={savingCanvasLimit} onClick={() => setEditingLimit(false)}>取消</Button>
+                        <Button size="sm" variant="primary" aria-label="保存容量设置" loading={savingCanvasLimit} onClick={() => void applyCanvasLimit(canvasLimitInput)}>保存</Button>
+                    </> : <Button size="sm" aria-label="编辑单画布容量上限" onClick={() => {
                         setCanvasLimitInput(String(savedCanvasLimit));
                         setCanvasLimitError("");
                         setEditingLimit(true);
@@ -392,7 +394,7 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                     <ReferenceStoragePane binding={binding} simulation={Boolean(preview)} />
                     {binding?.DepthComponentStatus && <DepthComponentsPanel binding={binding} render={(details, status) => <>
                         <StorageRow name="3D 场景增强组件" value={status} action={
-                            <Button size="small" aria-label="管理 3D 场景增强组件" onClick={() => setDepthOpen(true)}>管理</Button>
+                            <Button size="sm" aria-label="管理 3D 场景增强组件" onClick={() => setDepthOpen(true)}>管理</Button>
                         } />
                         <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="3D 场景增强组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
                     </>} />}
@@ -419,7 +421,7 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                     <section className="storage-detail-section">
                         <div className="storage-detail-heading">
                             <label htmlFor="storage-target">新存储目录</label>
-                            <Button size="small" icon={<FolderOpen size={15} />} onClick={choose} disabled={busy}>选择文件夹</Button>
+                            <Button size="sm" icon={<FolderOpen size={15} />} onClick={choose} disabled={busy}>选择文件夹</Button>
                         </div>
                         <Input id="storage-target" value={target} onChange={(event) => setTarget(event.target.value)}
                             placeholder="输入路径或选择空文件夹" disabled={busy} />
@@ -429,7 +431,7 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                         <p className="storage-detail-note">迁移期间请暂停工作区操作。完成后应用将重新载入，原目录会保留，核对项目和素材后可手动清理。</p>
                         {errorNotice}
                         <div className="storage-buttons">
-                            <Button type="primary" onClick={migrate} loading={busy} disabled={!usage || !target.trim() || target.trim() === usage.dataDir}>
+                            <Button variant="primary" onClick={migrate} loading={busy} disabled={!usage || !target.trim() || target.trim() === usage.dataDir}>
                                 {busy ? "正在迁移并校验文件…" : "迁移旧数据并使用新目录"}
                             </Button>
                         </div>

@@ -1,4 +1,4 @@
-import { App, Button, Input, Select } from "antd";
+import { Select } from "antd";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -12,9 +12,12 @@ import {
     type WebSearchProvider,
 } from "@/services/api/web-search";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, PasswordInput } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const { config, loading, saving, testing, error, refresh, save, test } = useWebSearchSetting(enabled);
 
     const [draftMode, setDraftMode] = useState<WebSearchMode | null>(null);
@@ -122,7 +125,7 @@ export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
                         <h3 aria-description={webSearchStatusDescription(config, loading, Boolean(error))}>联网搜索</h3>
                         {config && automatic ? (
                             <Button
-                                type="text"
+                                variant="text"
                                 className="account-web-search-toggle"
                                 aria-expanded={autoExpanded}
                                 onClick={() => setAutoExpanded((expanded) => !expanded)}
@@ -177,7 +180,7 @@ export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
                         </label>
                         <label className="account-web-search-field">
                             <span>API Key</span>
-                            <Input.Password
+                            <PasswordInput
                                 disabled={busy}
                                 value={apiKey}
                                 autoComplete="off"
@@ -192,19 +195,19 @@ export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
                     </div>
                     <div className="account-web-search-actions">
                         {config.hasApiKey ? (
-                            <Button type="text" disabled={busy} onClick={() => void handleClearKey()}>
+                            <Button variant="text" disabled={busy} onClick={() => void handleClearKey()}>
                                 清除密钥
                             </Button>
                         ) : null}
                         {automatic && config.managedReady ? (
-                            <Button type="text" disabled={busy} onClick={() => void handleTest(false)}>
+                            <Button variant="text" disabled={busy} onClick={() => void handleTest(false)}>
                                 测试自动搜索
                             </Button>
                         ) : null}
                         <Button disabled={busy} onClick={() => void handleTest(true)}>
                             {automatic && config.managedReady ? "测试备用接口" : "测试搜索"}
                         </Button>
-                        <Button type="primary" loading={saving} disabled={testing || loading} onClick={() => void handleSaveCustom()}>
+                        <Button variant="primary" loading={saving} disabled={testing || loading} onClick={() => void handleSaveCustom()}>
                             保存
                         </Button>
                     </div>

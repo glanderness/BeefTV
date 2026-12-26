@@ -1,4 +1,3 @@
-import { App, Button } from "antd";
 import copy from "copy-to-clipboard";
 import { ArrowUpRight, Check, Copy, Crosshair, GitBranch, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -32,6 +31,8 @@ import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connecti
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type Props = {
     canvasId?: string;
@@ -99,7 +100,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
 }
 
 export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, hasActiveMandate, onLocate, onUndo, onFork, onRunProposal, onReproposeProposal, onRequestLowResSample, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onOpenInCanvas, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const beefConnection = useOptionalBeefTVConnection()?.connection;
     const activeTeamBillingName = isBeefTVAuthenticated(beefConnection) && beefConnection?.activeTeamId
         ? (beefConnection.activeTeamName || beefConnection.activeTeamId)
@@ -353,7 +354,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         <span className="canvas-assistant-meta" role="status" style={{ overflowWrap: "anywhere" }}>{proposalFeedback[proposal.proposalId]}</span>
                         {proposalFeedback[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas ? (
                             <div className="canvas-assistant-card-actions">
-                                <Button size="small" type="primary" autoInsertSpace={false} icon={<ArrowUpRight className="size-3.5" />} onClick={onOpenInCanvas}>
+                                <Button size="sm" variant="primary" icon={<ArrowUpRight className="size-3.5" />} onClick={onOpenInCanvas}>
                                     前往画布打开
                                 </Button>
                             </div>
@@ -364,7 +365,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     <>
                         <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
                         {progress && onCheckResults && !undone && !proposal.production ? <div className="canvas-assistant-card-actions">
-                            <Button size="small" disabled={running || !progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
+                            <Button size="sm" disabled={running || !progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
                             <span className="canvas-assistant-meta">填入检查要求后，由你发送。</span>
                         </div> : null}
                     </>
@@ -378,9 +379,9 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     <div className="canvas-assistant-card-actions">
                         {reproposeAction && onReproposeProposal ? (
                             <Button
-                                size="small"
-                                type="primary"
-                                autoInsertSpace={false}
+                                size="sm"
+                                variant="primary"
+
                                 disabled={generationDisabled || running}
                                 onClick={() => onReproposeProposal(reproposeAction)}
                             >
@@ -388,9 +389,9 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                             </Button>
                         ) : (
                             <Button
-                                size="small"
-                                type={demoteConfirmButton ? "default" : "primary"}
-                                autoInsertSpace={false}
+                                size="sm"
+                                variant={demoteConfirmButton ? "default" : "primary"}
+
                                 loading={running}
                                 disabled={generationDisabled}
                                 onClick={() => onRunProposal(proposal, turn.turnId)}
@@ -400,8 +401,8 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         )}
                         {!reproposeAction && lowResSampleAction && onRequestLowResSample ? (
                             <Button
-                                size="small"
-                                autoInsertSpace={false}
+                                size="sm"
+
                                 disabled={generationDisabled || running}
                                 onClick={() => onRequestLowResSample(lowResSampleAction)}
                             >
@@ -414,8 +415,8 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                 : 20;
                             return (
                                 <Button
-                                    size="small"
-                                    autoInsertSpace={false}
+                                    size="sm"
+
                                     loading={running}
                                     disabled={generationDisabled}
                                     onClick={() => onRunProposal(proposal, turn.turnId, {
@@ -427,7 +428,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                 </Button>
                             );
                         })() : null}
-                        <Button size="small" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
+                        <Button size="sm" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
                             先不用
                         </Button>
                     </div>
@@ -483,7 +484,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 onContinue ? (
                     <div className="canvas-assistant-incomplete" role="status">
                         <span>已停止</span>
-                        <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button>
+                        <Button size="sm" onClick={onContinue}>继续</Button>
                     </div>
                 ) : <p className="canvas-assistant-meta" role="status">已停止</p>
             ) : turn.cancelled ? <p className="canvas-assistant-meta">已停止</p> : null}
@@ -491,7 +492,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 canContinue && onContinue && !undone ? (
                     <div className="canvas-assistant-incomplete" role="status">
                         <span>{failureText}</span>
-                        <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button>
+                        <Button size="sm" onClick={onContinue}>继续</Button>
                     </div>
                 ) : canContinue ? (
                     <p className="canvas-assistant-meta" role="status">{failureText}</p>
@@ -526,11 +527,11 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                             {changedCanvasCount > 1 ? <span className="canvas-assistant-meta">撤销会恢复这 {changedCanvasCount} 个画布本轮的全部改动。</span> : null}
                             <div className="canvas-assistant-card-actions">
                                 {changedNodeIds.length > 0 ? (
-                                    <Button type="text" size="small" icon={<Crosshair className="size-3.5" />} onClick={() => onLocate(changedNodeIds)}>
+                                    <Button variant="text" size="sm" icon={<Crosshair className="size-3.5" />} onClick={() => onLocate(changedNodeIds)}>
                                         在画布上查看
                                     </Button>
                                 ) : null}
-                                <Button type="text" size="small" icon={<Undo2 className="size-3.5" />} loading={status?.undoing} onClick={() => onUndo(turn.turnId)}>
+                                <Button variant="text" size="sm" icon={<Undo2 className="size-3.5" />} loading={status?.undoing} onClick={() => onUndo(turn.turnId)}>
                                     撤销这一轮
                                 </Button>
                             </div>
@@ -605,13 +606,13 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                             <span className="canvas-assistant-meta" role="status">已失效，请让助手重新提出脚本运行请求。</span>
                         ) : (
                             <div className="canvas-assistant-card-actions">
-                                <Button size="small" type="primary" autoInsertSpace={false} loading={running} disabled={generationDisabled} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, false)}>
+                                <Button size="sm" variant="primary" loading={running} disabled={generationDisabled} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, false)}>
                                     运行脚本
                                 </Button>
-                                <Button size="small" disabled={generationDisabled || running} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, true)}>
+                                <Button size="sm" disabled={generationDisabled || running} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, true)}>
                                     本对话始终允许
                                 </Button>
-                                <Button size="small" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
+                                <Button size="sm" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
                                     先不用
                                 </Button>
                             </div>
@@ -668,7 +669,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 <section ref={detailsRef} tabIndex={-1} className="canvas-assistant-card canvas-assistant-delivery-details" aria-label="本轮详情">
                     <div className="canvas-assistant-film-heading">
                         <strong>本轮详情</strong>
-                        <Button type="text" size="small" onClick={() => {
+                        <Button variant="text" size="sm" onClick={() => {
                             deliveryMenuTriggerRef.current?.focus();
                             setDetailsOpen(false);
                         }}>收起</Button>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, History, Sparkles } from "lucide-react";
-import { Button } from "antd";
 
 import { WorkspaceBrandLink } from "@/components/layout/workspace-brand-link";
 import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebarOpen } from "@/components/layout/workspace-sidebar-state";
@@ -14,6 +13,7 @@ import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasProjectSwitcher, type CanvasTopBarProjectGroup } from "./canvas-project-switcher";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
 
 type CanvasTopBarProps = {
     syncStatus?: ReactNode;
@@ -269,7 +269,7 @@ export function CanvasTopBar({
                 <div className="canvas-topbar-readonly-banner pointer-events-auto absolute right-6 flex items-center gap-3 rounded-lg px-2 text-xs" role="status">
                     <span>只读模式，如需创建请点击</span>
                     {onDuplicateProject ? (
-                        <Button type="primary" size="small" icon={<CopyPlus className="size-3.5" />} onClick={() => void onDuplicateProject()} aria-label="复制项目">
+                        <Button variant="primary" size="sm" icon={<CopyPlus className="size-3.5" />} onClick={() => void onDuplicateProject()} aria-label="复制项目">
                             复制项目
                         </Button>
                     ) : null}
@@ -289,7 +289,7 @@ export function CanvasTopBar({
             <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1 lg:hidden" style={dockStyle}>
                 {timelineAndWorkflowActions}
                 <CanvasTopBarTooltip label="进入专注模式（Shift + Ctrl/Cmd + F）">
-                    <Button type="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label="进入专注模式" />
+                    <Button variant="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label="进入专注模式" />
                 </CanvasTopBarTooltip>
                 {trailingActions}
             </div>

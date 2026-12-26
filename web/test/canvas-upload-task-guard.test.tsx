@@ -1,7 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 
 import {
     buildSettledUploadNodeMetadata,
@@ -31,6 +30,7 @@ import { createCanvasPageUiStore } from "../src/stores/canvas/use-canvas-page-ui
 import { useCanvasStore } from "../src/stores/canvas/use-canvas-store";
 import type { AiConfig } from "../src/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "../src/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const file = { name: "photo.png", size: 1234, type: "image/png" };
 const placeholder = () => createImageUploadPlaceholder("upload", file, { x: 100, y: 200 }, { width: 1920, height: 1080 });
@@ -192,9 +192,9 @@ describe("画布上传与旧生成任务隔离门禁", () => {
 
             renderToStaticMarkup(
                 <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                    <App>
+                    <FeedbackProvider>
                         <Harness />
-                    </App>
+                    </FeedbackProvider>
                 </QueryClientProvider>,
             );
 
@@ -599,9 +599,9 @@ describe("画布上传与旧生成任务隔离门禁", () => {
 
             renderToStaticMarkup(
                 <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                    <App>
+                    <FeedbackProvider>
                         <Harness />
-                    </App>
+                    </FeedbackProvider>
                 </QueryClientProvider>,
             );
 
@@ -739,7 +739,7 @@ describe("画布上传与旧生成任务隔离门禁", () => {
             }
             renderToStaticMarkup(
                 <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                    <App><Harness /></App>
+                    <FeedbackProvider><Harness /></FeedbackProvider>
                 </QueryClientProvider>,
             );
 

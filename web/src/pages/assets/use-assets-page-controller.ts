@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { assetFolderQueryKey, assetLibraryQueryKey, assetPickerQueryKey, mergeHistoryLibraryAssets } from "@/components/assets/asset-view-session";
@@ -37,9 +36,10 @@ import {
     type LibraryAsset,
 } from "./assets-shared";
 import { assetUploadLoadingCopy, downloadLibraryAsset, downloadLibraryAssetsBatch, exportLibraryAssets, importAssetArchiveFile, saveUploadedModelFile } from "./assets-transfer-actions";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function useAssetsPageController() {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const rawTab = searchParams.get("tab");

@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -8,6 +7,7 @@ import { ChannelSettingsPane } from "@/pages/settings/channel-settings-pane";
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { commitModelConfig, hydrateModelConfig, withoutModelConfigAutosave } from "@/services/model-config-repository";
 import { normalizeConfigSnapshot, resolveModelChannel, selectableModelsByCapability, useConfigStore } from "@/stores/use-config-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 // Mirrors production AppProviders ordering: WorkspaceBootstrapHydrator hydrates
 // local-model-config first and only then mounts BeefTVConnectionProvider.
@@ -87,11 +87,11 @@ function SyncHarnessBody() {
 }
 
 createRoot(document.getElementById("root")!).render(
-    <App>
+    <FeedbackProvider>
         <HydratorGate>
             <BeefTVConnectionProvider>
                 <SyncHarnessBody />
             </BeefTVConnectionProvider>
         </HydratorGate>
-    </App>,
+    </FeedbackProvider>,
 );

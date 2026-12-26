@@ -43,7 +43,7 @@ beforeAll(async () => {
             export const hydrateModelConfig = async () => ({ config: { channels: [{ id: "ch-1" }] }, health: "ready" });`,
         "@/lib/app-routing": 'export const appPathname = () => "/"; export const appPathnameFrom = (url) => String(url || "/"); export const appHref = (to) => String(to || "/");',
         "@/lib/workspace-route-modules": "export const preloadWorkspaceRoute = () => {};",
-        "./application": `import { App } from "antd";
+        "./application": `import { FeedbackProvider } from "@/components/ui/product/feedback";
             import { createRoot } from "react-dom/client";
             import { ClientRootInit } from "@/components/layout/client-root-init";
             import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-bootstrap-hydrator";
@@ -52,7 +52,7 @@ beforeAll(async () => {
             window.applicationMountedCount = (window.applicationMountedCount || 0) + 1;
             window.readCanvasStoreProjectIds = () => useCanvasStore.getState().projects.map(p => p.id);
             createRoot(document.getElementById("root")).render(
-                <App>
+                <FeedbackProvider>
                     <WorkspaceBootstrapHydrator>
                         <ClientRootInit>
                             <div className="app-user-workspace min-h-dvh p-6 pb-24" style={{ background: "var(--user-page-bg)", color: "var(--user-ink)" }}>
@@ -61,7 +61,7 @@ beforeAll(async () => {
                             </div>
                         </ClientRootInit>
                     </WorkspaceBootstrapHydrator>
-                </App>
+                </FeedbackProvider>
             );`,
     };
 

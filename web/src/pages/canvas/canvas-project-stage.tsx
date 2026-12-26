@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useCallback, useMemo, useState } from "react";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
@@ -45,6 +44,7 @@ import type { useCanvasProjectMediaAndSelection } from "./use-canvas-project-med
 import type { useCanvasUpload } from "./use-canvas-upload";
 import type { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import type { useCanvasViewportState } from "./use-canvas-viewport-state";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export type CanvasProjectStageProps = {
     projectId: string;
@@ -114,7 +114,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         agentSpotlight,
     } = props;
     const { containerRef, viewport } = viewportState;
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [frameRenameRequest, setFrameRenameRequest] = useState<{ nodeId: string; seq: number } | null>(null);
     const [saveTemplateGroupId, setSaveTemplateGroupId] = useState<string | null>(null);
     const [savingTemplate, setSavingTemplate] = useState(false);

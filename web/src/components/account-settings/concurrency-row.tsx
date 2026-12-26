@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { InputNumber, Slider } from "antd";
+import { Slider } from "antd";
 
 import {
     clampCloudSyncConcurrency,
@@ -12,6 +12,7 @@ import {
     normalizeTaskWorkerConcurrency,
 } from "@/services/api/workspace-settings";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
+import { InputNumber } from "@/components/ui/base/input";
 
 const limits = {
     taskWorkerConcurrency: {

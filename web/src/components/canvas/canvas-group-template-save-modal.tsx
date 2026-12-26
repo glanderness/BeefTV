@@ -1,6 +1,7 @@
-import { Input, Modal } from "antd";
+import { Modal } from "antd";
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/base/switch";
+import { Input, TextArea } from "@/components/ui/base/input";
 
 type CanvasGroupTemplateSaveModalProps = {
     open: boolean;
@@ -110,7 +111,7 @@ export function CanvasGroupTemplateSaveModal({
 
                 <div className="space-y-1.5">
                     <label className="block text-xs font-medium opacity-80">用途说明（可选）</label>
-                    <Input.TextArea
+                    <TextArea
                         value={description}
                         maxLength={160}
                         rows={2}

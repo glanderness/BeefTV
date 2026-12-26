@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { RefreshCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,6 +15,7 @@ import {
 import { normalizeAppVersion, useChangelogModalStore } from "@/stores/use-changelog-modal-store";
 import { countWorkspaceLiveProjects, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import "./desktop-update-ready-toast.css";
+import { Button } from "@/components/ui/base/buttons";
 
 type ActiveTaskConfirmListener = (liveProjectCount: number) => void;
 type SaveWarningListener = () => void;
@@ -154,7 +154,7 @@ export function DesktopUpdateReadyToastHost() {
                     <Button key="wait" onClick={() => setActiveTasksPromptCount(0)}>先等等</Button>,
                     <Button
                         key="restart"
-                        type="primary"
+                        variant="primary"
                         loading={busy}
                         onClick={() => {
                             setActiveTasksPromptCount(0);
@@ -180,8 +180,8 @@ export function DesktopUpdateReadyToastHost() {
                 onCancel={() => setSaveWarningOpen(false)}
                 width={480}
                 footer={[
-                    <Button key="cancel" type="text" autoInsertSpace={false} onClick={() => setSaveWarningOpen(false)}>返回处理</Button>,
-                    <Button key="retry" type="primary" onClick={() => { setSaveWarningOpen(false); void updater.install(); }}>重试保存</Button>,
+                    <Button key="cancel" variant="text" onClick={() => setSaveWarningOpen(false)}>返回处理</Button>,
+                    <Button key="retry" variant="primary" onClick={() => { setSaveWarningOpen(false); void updater.install(); }}>重试保存</Button>,
                     <Button key="force" danger onClick={() => { setSaveWarningOpen(false); void updater.forceInstall(); }}>仍然更新</Button>,
                 ]}
             >

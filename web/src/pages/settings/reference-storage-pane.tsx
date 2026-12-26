@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Cloud } from "lucide-react";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import { StorageRow } from "./storage-layout";
-import { App, Button, Input } from "antd";
 import { getDesktopAppBinding, type ReferenceStorageConfig } from "@/services/desktop-runtime";
 import { Callout } from "@/components/ui/product/callout";
 import { Switch } from "@/components/ui/base/switch";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, PasswordInput } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const fields = [
     ["endpoint", "S3 端点", "例如 https://cos.ap-guangzhou.myqcloud.com 或 R2 S3 地址"],
@@ -20,7 +22,7 @@ const EMPTY_CONFIG: ReferenceStorageConfig = {
 };
 
 export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulation = false }: { simulation?: boolean; binding?: ReturnType<typeof getDesktopAppBinding> }) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [config, setConfig] = useState<ReferenceStorageConfig>(EMPTY_CONFIG);
     const [open, setOpen] = useState(false);
     const [saved, setSaved] = useState(config);
@@ -113,9 +115,9 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
             <StorageRow name="云端素材库" value={loading ? "读取中…" : loadError ? "配置读取失败" : saved.enabled ? saved.bucket || "已启用" : hasSavedConfig ? "已保存 · 未启用" : "未启用"}
                 action={<>
                     {!loading && hasSavedConfig && canClear && (
-                        <Button size="small" danger type="text" aria-label="删除云端素材库配置" disabled={busy} onClick={confirmClear}>删除</Button>
+                        <Button size="sm" danger variant="text" aria-label="删除云端素材库配置" disabled={busy} onClick={confirmClear}>删除</Button>
                     )}
-                    <Button size="small" aria-label="配置云端素材库" onClick={() => setOpen(true)}>配置</Button>
+                    <Button size="sm" aria-label="配置云端素材库" onClick={() => setOpen(true)}>配置</Button>
                 </>} />
             <DetailDrawer rootClassName="storage-drawer" icon={<Cloud size={22} />} title="云端素材库" open={open} busy={busy} keyboard={!busy && !confirmingClear} focusable={{ trap: !confirmingClear }} onClose={() => {
                 setOpen(false);
@@ -127,7 +129,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                     <Button danger className="mr-auto" aria-label="删除云端素材库配置" disabled={busy || loading} onClick={confirmClear}>删除配置</Button>
                 )}
                 {binding.TestReferenceStorage && <Button onClick={() => void save(true)} loading={busy} disabled={loading || !config.enabled}>保存并测试上传</Button>}
-                {binding.SaveReferenceStorage && <Button type="primary" aria-label="保存云端素材库配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>}
+                {binding.SaveReferenceStorage && <Button variant="primary" aria-label="保存云端素材库配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>}
             </div>}>
                 <div className="storage-detail-sections">
                     {simulation && <p role="note">桌面模拟 · 请勿输入真实密钥</p>}
@@ -148,7 +150,7 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                         ))}
                         <label className="block min-w-0 space-y-2 text-sm">
                             <span>Secret Access Key</span>
-                            <Input.Password
+                            <PasswordInput
                                 aria-label="Secret Access Key"
                                 value={secret}
                                 autoComplete="new-password"

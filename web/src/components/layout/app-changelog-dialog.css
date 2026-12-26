@@ -157,7 +157,7 @@ button.app-changelog-highlight-row:is(:hover, :focus-visible) :is(.app-changelog
 .app-changelog-footer { justify-content: space-between; }
 .app-changelog-footer-actions { margin-left: auto; }
 .app-changelog-licenses { min-height: 32px; }
-.app-changelog-footer-actions .ant-btn {
+.app-changelog-footer-actions [data-slot="button"] {
     height: 32px;
     border-radius: var(--r-md);
     font-size: 13px;

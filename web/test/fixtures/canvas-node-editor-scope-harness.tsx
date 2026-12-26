@@ -1,12 +1,12 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 
 import { useCanvasNodeEditor } from "../../src/pages/canvas/use-canvas-node-editor";
 import { setActiveUserScope } from "../../src/lib/user-scope";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 
 type EnsureCall = {
@@ -40,7 +40,7 @@ function watchToasts() {
         for (const mutation of mutations) {
             for (const node of mutation.addedNodes) {
                 if (!(node instanceof HTMLElement)) continue;
-                if (node.classList.contains("ant-message-notice") || node.querySelector?.(".ant-message-notice")) {
+                if (node.matches?.('[data-slot="toast"]') || node.querySelector?.('[data-slot="toast"]')) {
                     recordToast(node);
                 }
             }
@@ -120,8 +120,8 @@ function Harness() {
 watchToasts();
 createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={createHarnessQueryClient()}>
-        <App>
+        <FeedbackProvider>
             <Harness />
-        </App>
+        </FeedbackProvider>
     </QueryClientProvider>,
 );

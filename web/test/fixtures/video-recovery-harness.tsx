@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCanvasGeneration } from "../../src/pages/canvas/use-canvas-generation";
 import { CanvasProjectStatusDialogs } from "../../src/pages/canvas/canvas-project-status-dialogs";
 import type { GenerationTask } from "../../src/services/api/task-center";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { useCanvasStore } from "../../src/stores/canvas/use-canvas-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const originalNodes: CanvasNodeData[] = [{ id: "node-original", type: CanvasNodeType.Video, title: "video", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { taskId: "original", taskStatus: "failed", status: "error" } }];
 await useCanvasStore.persist.rehydrate();
@@ -29,4 +29,4 @@ function Harness() {
         <CanvasProjectStatusDialogs theme={{ node: { stroke: "gray", panel: "white", muted: "gray", fill: "white" } }} task={projectId === "canvas-a" ? task : null} taskLogs={[{ id: "log", level: "error", summary: "视频下载中断，请取回结果", createdAt: task.createdAt }]} taskLoading={false} onCloseTask={() => {}} onRetrieveTask={generation.retrieveTaskResult} retrievingTaskId={generation.retrievingTaskId} superResolveNode={null} onCloseSuperResolve={() => {}} onUseLocalUpscale={() => {}} previewNode={null} onClosePreview={() => {}} clearConfirmOpen={false} onCancelClear={() => {}} onConfirmClear={() => {}} />
     </>;
 }
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><App><Harness /></App></QueryClientProvider>);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><FeedbackProvider><Harness /></FeedbackProvider></QueryClientProvider>);

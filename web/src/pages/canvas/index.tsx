@@ -2,7 +2,7 @@ import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getCanvasHydrationHealth, subscribeCanvasHydrationHealth } from "@/services/canvas-hydration-health";
 import { useNavigate, useSearchParams } from "react-router";
-import { App, Button, Dropdown } from "antd";
+import { Dropdown } from "antd";
 import { AppNameModal } from "@/components/ui/product/app-modal";
 import { Archive, ArrowUpDown, Check, CheckSquare, Cloud, Download, FolderClock, FolderInput, FolderMinus, FolderPlus, MoreHorizontal, Plus, Trash2, Upload } from "lucide-react";
 
@@ -56,6 +56,8 @@ import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import { previewNodesForWorkspaceProject, resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const CanvasDeleteProjectsDialog = lazy(() => import("@/components/canvas/canvas-delete-projects-dialog").then((module) => ({ default: module.CanvasDeleteProjectsDialog })));
 
@@ -76,7 +78,7 @@ export function canAutoOpenCanvasEntry(input: {
 
 export default function CanvasPage() {
     const canvasHealth = useSyncExternalStore(subscribeCanvasHydrationHealth, getCanvasHydrationHealth);
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -500,7 +502,7 @@ export default function CanvasPage() {
                     {archivedView ? (
                         <Button
                             icon={<Archive />}
-                            type="primary"
+                            variant="primary"
                             aria-pressed
                             onClick={() => setArchivedView(false)}
                         >
@@ -510,7 +512,7 @@ export default function CanvasPage() {
                     {!archivedView && organizeMode ? (
                         <Button
                             icon={<CheckSquare className="size-3.5" />}
-                            type="primary"
+                            variant="primary"
                             disabled={!hydrated}
                             onClick={() => {
                                 setOrganizeMode(false);
@@ -638,7 +640,7 @@ export default function CanvasPage() {
                         </strong>
                         {!archivedView && !exportProgress && visibleProjects.length > 0 ? (
                             <Button
-                                size="small"
+                                size="sm"
                                 disabled={!hydrated || batchMoving}
                                 onClick={() => {
                                     const visibleIds = visibleProjects.map((item) => item.id);
@@ -683,19 +685,19 @@ export default function CanvasPage() {
                                     ],
                                 }}
                             >
-                                <Button size="small" type={selectedCanvasIds.length > 0 ? "primary" : "default"} disabled={!hydrated || selectedCanvasIds.length === 0} loading={batchMoving} icon={<FolderInput className="size-3.5" />}>
+                                <Button size="sm" variant={selectedCanvasIds.length > 0 ? "primary" : "default"} disabled={!hydrated || selectedCanvasIds.length === 0} loading={batchMoving} icon={<FolderInput className="size-3.5" />}>
                                     移入项目
                                 </Button>
                             </Dropdown>
                         ) : null}
-                        <Button size="small" aria-label="导出" disabled={!hydrated || batchMoving || selectedCanvasIds.length === 0} loading={Boolean(exportProgress)} icon={<Download className="size-3.5" />} onClick={() => void exportSelected()}>
+                        <Button size="sm" aria-label="导出" disabled={!hydrated || batchMoving || selectedCanvasIds.length === 0} loading={Boolean(exportProgress)} icon={<Download className="size-3.5" />} onClick={() => void exportSelected()}>
                             导出
                         </Button>
                         {exportProgress ? <>
                             <span className="text-sm text-foreground/65" role="status" aria-live="polite">{canvasExportProgressLabel(exportProgress)}</span>
-                            <Button size="small" disabled={exportProgress.phase === "saving"} onClick={() => exportController.current?.abort()}>取消导出</Button>
+                            <Button size="sm" disabled={exportProgress.phase === "saving"} onClick={() => exportController.current?.abort()}>取消导出</Button>
                         </> : null}
-                        <Button size="small" danger disabled={!hydrated || batchMoving || Boolean(exportProgress) || selectedCanvasIds.length === 0} onClick={deleteSelectedProjects}>
+                        <Button size="sm" danger disabled={!hydrated || batchMoving || Boolean(exportProgress) || selectedCanvasIds.length === 0} onClick={deleteSelectedProjects}>
                             删除
                         </Button>
                     </div>
@@ -780,7 +782,7 @@ export default function CanvasPage() {
                                 ? <Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button>
                                 : archivedView
                                     ? (!keyword ? <Button onClick={() => setArchivedView(false)}>返回全部项目</Button> : undefined)
-                                    : (!keyword && effectiveFolderFilter === "all" ? <Button type="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>开始创作</Button> : undefined)
+                                    : (!keyword && effectiveFolderFilter === "all" ? <Button variant="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>开始创作</Button> : undefined)
                         }
                     />
                 )}

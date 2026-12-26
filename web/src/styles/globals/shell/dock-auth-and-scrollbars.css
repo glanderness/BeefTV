@@ -53,30 +53,30 @@
         display: none;
     }
 
-    .auth-card-dark :where(.ant-input, .ant-input-affix-wrapper) {
+    .auth-card-dark :where([data-slot="input"]) {
         border-color: transparent !important;
         background: rgba(255, 255, 255, 0.055) !important;
         box-shadow: none !important;
         transition: border-color var(--motion-instant) ease-out, background-color var(--motion-instant) ease-out !important;
     }
 
-    .auth-card-dark .ant-input-affix-wrapper > .ant-input {
+    .auth-card-dark [data-slot="input"] > input {
         background: transparent !important;
     }
 
-    .auth-card-dark :where(.ant-input:hover, .ant-input-affix-wrapper:hover) {
+    .auth-card-dark :where([data-slot="input"]:hover) {
         border-color: rgba(255, 255, 255, 0.08) !important;
         background: rgba(255, 255, 255, 0.07) !important;
     }
 
-    .auth-card-dark :where(.ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused) {
+    .auth-card-dark :where([data-slot="input"]:focus-within) {
         border-color: transparent !important;
         background: rgba(255, 255, 255, 0.085) !important;
         outline: none !important;
         box-shadow: none !important;
     }
 
-    .auth-card-dark .ant-input-affix-wrapper-focused .ant-input-prefix svg {
+    .auth-card-dark [data-slot="input"]:focus-within [data-slot="input-prefix"] svg {
         color: rgba(255, 255, 255, 0.62) !important;
     }
 
@@ -107,7 +107,7 @@
             transform: none;
         }
 
-        :where(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-content) {
+        :where([data-slot="input"], [data-slot="input-number"], .ant-select-content) {
             transition: none !important;
         }
     }

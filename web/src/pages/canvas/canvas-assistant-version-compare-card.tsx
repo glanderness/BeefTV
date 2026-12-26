@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { Check, Film, Image as ImageIcon, LocateFixed, Play, Sparkles, X } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
@@ -8,6 +7,7 @@ import { useResourceVideoPlayback } from "@/hooks/use-resource-video-playback";
 import type { Asset } from "@/stores/use-asset-store";
 import type { AssistantCompareCandidate, AssistantTurnComparisonGroup } from "./canvas-assistant-version-compare";
 import "./canvas-assistant-version-compare.css";
+import { Button } from "@/components/ui/base/buttons";
 
 const Player = lazy(() => import("@/components/video-player").then((module) => ({ default: module.VideoPlayer })));
 
@@ -42,7 +42,7 @@ function CandidateInlineVideoPlayer({ candidate, onClose }: { candidate: Assista
             {playback.error ? (
                 <div className="canvas-assistant-compare-player-status" role="status">
                     <span>暂时无法播放试样，请点击定位在画布查看。</span>
-                    <Button size="small" type="text" icon={<X size={13} />} onClick={onClose}>收起</Button>
+                    <Button size="sm" variant="text" icon={<X size={13} />} onClick={onClose}>收起</Button>
                 </div>
             ) : playback.url ? (
                 <Suspense fallback={<div className="canvas-assistant-compare-player-status">正在读取播放器…</div>}>
@@ -185,8 +185,8 @@ export function CanvasAssistantVersionCompareCard({
                             <div className="canvas-assistant-compare-actions">
                                 {!readOnly && onPickCandidate ? (
                                     <Button
-                                        size="small"
-                                        type={candidate.isLowResSample ? "primary" : "default"}
+                                        size="sm"
+                                        variant={candidate.isLowResSample ? "primary" : "default"}
                                         disabled={disabled}
                                         icon={candidate.isLowResSample ? <Sparkles size={13} /> : <Check size={13} />}
                                         onClick={() => onPickCandidate(candidate, primaryAction)}
@@ -196,8 +196,8 @@ export function CanvasAssistantVersionCompareCard({
                                 ) : null}
                                 {videoPreviewAsset ? (
                                     <Button
-                                        size="small"
-                                        type="text"
+                                        size="sm"
+                                        variant="text"
                                         icon={isPlaying ? <X size={13} /> : <Play size={13} />}
                                         onClick={() => setPlayingNodeId(isPlaying ? null : candidate.node.id)}
                                     >
@@ -205,8 +205,8 @@ export function CanvasAssistantVersionCompareCard({
                                     </Button>
                                 ) : null}
                                 <Button
-                                    size="small"
-                                    type="text"
+                                    size="sm"
+                                    variant="text"
                                     icon={<LocateFixed size={13} />}
                                     onClick={() => onLocate([candidate.node.id])}
                                 >

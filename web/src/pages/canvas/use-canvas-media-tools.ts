@@ -6,7 +6,6 @@ import { findGenerationTaskByOperation, queryGenerationTask, waitForGenerationTa
 import { getImageBlob, resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { ownedResourceIdFromMediaRef, uploadResourceFile } from "@/services/api/resources";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 
 import type { PanoramaGenerateConfig } from "@/components/canvas/canvas-panorama-config-modal";
@@ -39,6 +38,7 @@ import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-s
 import { useCanvasVideoTools, type UseCanvasVideoToolsOptions } from "./use-canvas-video-tools";
 import { useCanvasImageTools, type UseCanvasImageToolsOptions } from "./use-canvas-image-tools";
 import { useCanvasSeedAudioTools } from "./use-canvas-seed-audio-tools";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export { useCanvasVideoTools, type UseCanvasVideoToolsOptions };
 export { useCanvasImageTools, type UseCanvasImageToolsOptions };
@@ -74,7 +74,7 @@ export function useCanvasMediaTools({
     finishGenerationRequest,
     bindGenerationTask,
 }: UseCanvasMediaToolsOptions) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const effectiveConfig = useEffectiveConfig();
     const [panoramaConfigNodeId, setPanoramaConfigNodeId] = useState<string | null>(null);
     const [subtitleEraseNodeId, setSubtitleEraseNodeId] = useState<string | null>(null);

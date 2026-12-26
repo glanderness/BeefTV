@@ -1,4 +1,3 @@
-import { App } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -15,9 +14,10 @@ import { createCanvasInProjectFolder } from "@/services/workspace-project-reposi
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { summarizeWorkspaceProjectActivity, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import type { CanvasTopBarProjectGroup } from "./canvas-project-switcher";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 export function useCanvasProjectGroupSwitcher(canvasId: string, disabled: boolean): CanvasTopBarProjectGroup | undefined {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const sortModesByFolder = useProjectCanvasSortModes();
     const [creatingCanvas, setCreatingCanvas] = useState(false);

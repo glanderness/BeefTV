@@ -1,4 +1,4 @@
-import { Button, QRCode } from "antd";
+import { QRCode } from "antd";
 import { CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -15,6 +15,7 @@ import {
     type BeefTVMembershipOrder,
 } from "@/services/api/beeftv-membership";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
 
 // 用途：桌面端云同步会员单笔订单扫码、倒计时、宽限期轮询与手动查单阶段。
 // 挂载约定：由父组件按 key={result.tradeNo} 挂载，卸载或切换订单时自动中止所有在途请求与定时器。
@@ -276,7 +277,7 @@ export function CloudSyncMembershipQRStage({
                 <div className="text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
                     {result.description} · 实付 ¥{result.amountCny}
                 </div>
-                <Button type="primary" onClick={onClose} className="mt-2">
+                <Button variant="primary" onClick={onClose} className="mt-2">
                     完成并返回云同步
                 </Button>
             </div>
@@ -340,7 +341,7 @@ export function CloudSyncMembershipQRStage({
                 <Button onClick={onBack}>
                     {qrExpired ? "重新生成付款码" : "更换支付方式"}
                 </Button>
-                <Button type="primary" loading={checkingOrder} onClick={() => void handleManualReconcile()}>
+                <Button variant="primary" loading={checkingOrder} onClick={() => void handleManualReconcile()}>
                     我已付款，立即查单
                 </Button>
             </div>

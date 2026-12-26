@@ -512,7 +512,7 @@
         }
     }
 
-    :where(.ant-btn) {
+    :where([data-slot="button"]) {
         letter-spacing: 0;
         transition:
             color var(--motion-instant) ease-out,
@@ -522,20 +522,20 @@
             transform 90ms ease-out;
     }
 
-    :where(.ant-btn:not(:disabled)):active {
+    :where([data-slot="button"]:not(:disabled)):active {
         transform: scale(0.98);
     }
 
     /* aria-pressed 表示持久选择，不是主操作。即使调用方仍传 primary，
        也统一降为软选中态，避免暗色主题出现成排白色按钮。 */
-    :where(.ant-btn[aria-pressed="true"]) {
+    :where([data-slot="button"][aria-pressed="true"]) {
         border-color: var(--control-selected-border) !important;
         background: var(--control-selected-bg) !important;
         color: var(--control-selected-fg) !important;
         box-shadow: none !important;
     }
 
-    :where(.ant-btn[aria-pressed="true"]:not(:disabled)):hover {
+    :where([data-slot="button"][aria-pressed="true"]:not(:disabled)):hover {
         background: var(--control-selected-hover-bg) !important;
         color: var(--control-selected-fg) !important;
     }

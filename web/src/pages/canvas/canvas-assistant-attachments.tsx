@@ -1,4 +1,4 @@
-import { Button, InputNumber, Popover, Select } from "antd";
+import { Popover, Select } from "antd";
 import { File, FileCode, FileSpreadsheet, FileText, Film, Image, Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -10,6 +10,8 @@ import { captureCanvasVideoPosterBlobUrl, resolveServerVideoPosterUrl } from "@/
 import { ASSISTANT_ATTACHMENT_PURPOSES, assistantAttachmentPurposes, attachmentRangeError, isAssistantVisualAttachment } from "@/services/assistant-attachments";
 import type { AssistantAttachment } from "@/services/api/agent-assistant";
 import "./canvas-assistant-media-attachments.css";
+import { Button } from "@/components/ui/base/buttons";
+import { InputNumber } from "@/components/ui/base/input";
 
 const VIDEO_PREVIEW_DELAY_MS = 250;
 const PREVIEW_MEDIA_CLASS = "canvas-node-reference-hover-image";
@@ -71,7 +73,7 @@ function AttachmentPreview({ attachment }: { attachment: AssistantAttachment }) 
     }
     const current = preview?.identity === identity ? preview : null;
     const url = current?.url || peekCachedResourceObjectUrl(storageKey);
-    if (current?.error) return <span className="canvas-assistant-meta" role="status">预览暂时无法显示<Button size="small" onClick={() => setRetry(value => value + 1)}>重读预览</Button></span>;
+    if (current?.error) return <span className="canvas-assistant-meta" role="status">预览暂时无法显示<Button size="sm" onClick={() => setRetry(value => value + 1)}>重读预览</Button></span>;
     if (!url) return <span className="canvas-assistant-meta" role="status">正在读取预览…</span>;
     const onError = () => setPreview({ identity, url: "", error: true });
     return attachment.kind === "image" ? <img src={url} alt={attachment.name} loading="lazy" onError={onError} />
@@ -94,8 +96,8 @@ function AttachmentOptions({ attachment, onChange }: {
             labelRender={({ value }) => purposeLabel(value) || value}
             onChange={purpose => onChange({ ...attachment, purpose })} /> : <span className="canvas-assistant-meta">{purposeLabel(attachment.purpose) || "仅分析"}</span>}
         {attachment.kind === "audio" && onChange ? <div className="canvas-assistant-attachment-range">
-            <InputNumber size="small" min={0} changeOnBlur={false} aria-label={`${attachment.name} 起始秒`} placeholder="起始秒" value={attachment.start} onChange={start => onChange({ ...attachment, start: start ?? undefined })} />
-            <span>—</span><InputNumber size="small" min={0} changeOnBlur={false} aria-label={`${attachment.name} 结束秒`} placeholder="结束秒" value={attachment.end} onChange={end => onChange({ ...attachment, end: end ?? undefined })} />
+            <InputNumber size="sm" min={0} changeOnBlur={false} aria-label={`${attachment.name} 起始秒`} placeholder="起始秒" value={attachment.start} onChange={start => onChange({ ...attachment, start: start ?? undefined })} />
+            <span>—</span><InputNumber size="sm" min={0} changeOnBlur={false} aria-label={`${attachment.name} 结束秒`} placeholder="结束秒" value={attachment.end} onChange={end => onChange({ ...attachment, end: end ?? undefined })} />
         </div> : supportsRange && (attachment.start !== undefined || attachment.end !== undefined) ? <span className="canvas-assistant-meta">{attachment.start ?? 0} — {attachment.end} 秒</span> : null}
         {error ? <span className="canvas-assistant-meta" role="status">{error}</span> : null}
     </>;
@@ -398,13 +400,13 @@ export function CanvasAssistantAttachments({ attachments, pendingUploads, hidden
         {failedUploads.map((item) => (
             <div key={`err:${item.id}`} className="canvas-assistant-notice" role="status">
                 <span>{item.file.name} · {item.error}</span>
-                {onRetryUpload ? <Button size="small" onClick={() => onRetryUpload(item)}>重试上传</Button> : null}
-                {onRemoveUpload ? <Button size="small" onClick={() => onRemoveUpload(item.id)}>移除</Button> : null}
+                {onRetryUpload ? <Button size="sm" onClick={() => onRetryUpload(item)}>重试上传</Button> : null}
+                {onRemoveUpload ? <Button size="sm" onClick={() => onRemoveUpload(item.id)}>移除</Button> : null}
             </div>
         ))}
         {cards.map(({ attachment, index }) => <div className="canvas-assistant-attachment" key={`${attachment.resourceId}:${index}`}>
             <div className="canvas-assistant-attachment-heading"><span title={attachment.name}>{attachment.name}</span>
-                {onRemove ? <Button type="text" size="small" aria-label={`移除 ${attachment.name}`} icon={<X size={14} />} onClick={() => onRemove(index)} /> : null}</div>
+                {onRemove ? <Button variant="text" size="sm" aria-label={`移除 ${attachment.name}`} icon={<X size={14} />} onClick={() => onRemove(index)} /> : null}</div>
             <AttachmentPreview attachment={attachment} />
             <AttachmentOptions attachment={attachment} onChange={onChange ? value => onChange(index, value) : undefined} />
         </div>)}

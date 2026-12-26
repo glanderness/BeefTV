@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Button, Popconfirm } from "antd";
+import { Popconfirm } from "antd";
 
 import { testChannelModelConnection } from "@/lib/model-connection-test";
 import type { ModelProtocol, ModelProtocolDefinition } from "@/lib/model-protocols";
 import type { ModelChannel } from "@/stores/use-config-store";
+import { Button } from "@/components/ui/base/buttons";
 
 // 每检测一种接口格式就是一次真实请求；内置文本接口格式只有三种，留一个给插件。
 const MAX_CANDIDATES = 4;
@@ -70,7 +71,7 @@ export function TextProtocolDetection({ channel, model, current, protocols, disa
                     disabled={disabled || running}
                     onConfirm={() => void run()}
                 >
-                    <Button size="small" loading={running} disabled={disabled}>检测</Button>
+                    <Button size="sm" loading={running} disabled={disabled}>检测</Button>
                 </Popconfirm>
             </div>
             {results ? (
@@ -87,7 +88,7 @@ export function TextProtocolDetection({ channel, model, current, protocols, disa
                             {result.ok ? (
                                 result.protocol === current
                                     ? <span className="shrink-0 text-[var(--fs-tiny)] text-foreground/45">正在使用</span>
-                                    : <Button size="small" className="shrink-0" onClick={() => onSelect(result.protocol)}>改用</Button>
+                                    : <Button size="sm" className="shrink-0" onClick={() => onSelect(result.protocol)}>改用</Button>
                             ) : null}
                         </li>
                     ))}

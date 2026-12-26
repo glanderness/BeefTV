@@ -1,6 +1,6 @@
 import { useContext, useId, useRef, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Select } from "antd";
+import { Select } from "antd";
 import { ArrowUp, LoaderCircle, WandSparkles } from "lucide-react";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { createDefaultUpscaleSettings, deriveUpscaleBatchState, upscaleParamsForNode, upscaleSourceKey } from "@/lib/canvas/canvas-upscale";
@@ -23,6 +23,7 @@ import {
 } from "@/services/api/media-upscale";
 import { useCanvasNodeActions } from "../canvas-node-action-context";
 import { CanvasNodeGraphContext, useUpstreamNodes } from "../canvas-node-graph-context";
+import { Button } from "@/components/ui/base/buttons";
 
 const resolutions = [
     { label: "720P", value: 720 },
@@ -368,10 +369,10 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
             </div>
             <footer className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
                 <span role={statusIsError ? "alert" : "status"} className="min-w-0 flex-1 break-words tabular-nums" style={{ color: theme.node.muted }}>{notice ? `${notice} · ${status}` : status}</span>
-                {!readOnly && modelError && connected ? <Button size="small" onClick={() => void capabilities.refetch()}>重试加载模型</Button> : null}
-                {!readOnly && quote.isError ? <Button size="small" onClick={() => void quote.refetch()}>重新估价</Button> : null}
-                {!readOnly && recoverable.length ? <Button size="small" disabled={busy} onClick={() => void run(true)}>取回结果</Button> : null}
-                {!readOnly ? <Button type="text" className="canvas-node-composer-submit canvas-node-composer-submit-canvas"
+                {!readOnly && modelError && connected ? <Button size="sm" onClick={() => void capabilities.refetch()}>重试加载模型</Button> : null}
+                {!readOnly && quote.isError ? <Button size="sm" onClick={() => void quote.refetch()}>重新估价</Button> : null}
+                {!readOnly && recoverable.length ? <Button size="sm" disabled={busy} onClick={() => void run(true)}>取回结果</Button> : null}
+                {!readOnly ? <Button variant="text" className="canvas-node-composer-submit canvas-node-composer-submit-canvas"
                     aria-label={actionLabel} title={actionLabel} disabled={submitDisabled} aria-busy={busy || undefined}
                     style={{ "--canvas-composer-submit-action": submitDisabled ? theme.toolbar.itemHover : theme.node.activeStroke,
                         "--canvas-composer-submit-action-fg": submitDisabled ? theme.node.faint : theme.canvas.background } as CSSProperties}

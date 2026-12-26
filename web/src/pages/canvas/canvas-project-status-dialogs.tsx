@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { AlertCircle, Check, CheckCircle2, ChevronRight, Copy, Download, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -17,6 +16,7 @@ import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/c
 import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
 import { resolveImageUrl } from "@/services/image-storage";
 import "./canvas-task-detail-dialog.css";
+import { Button } from "@/components/ui/base/buttons";
 
 type CanvasProjectStatusDialogsProps = {
     projectId?: string;
@@ -165,7 +165,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                                         {showRetrieve ? (
                                             <Button
-                                                type={activeRetrieve ? "default" : "primary"}
+                                                variant={activeRetrieve ? "default" : "primary"}
                                                 icon={<Download className="size-3.5" aria-hidden />}
                                                 loading={retrievingTaskId === task.id}
                                                 onClick={() => onRetrieveTask?.(task)}

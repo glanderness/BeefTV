@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 import { startOperation } from "@/stores/use-operation-progress";
 
 import { combineAbortSignals } from "@/lib/abort-signal";
@@ -25,6 +24,7 @@ import { generationFailureMetadata } from "@/lib/generation-error";
 import { canvasGenerationTaskNodes, canvasTaskFailureMetadata, textReplayRecoveryErrorMessage } from "./canvas-generation-failure";
 import { runGenerationConsumer } from "@/services/generation-consumer-lifecycle";
 import { consumeCanvasGenerationContinuation } from "./use-canvas-operation-history";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasGenerationRequest = {
     targetNodeId: string;
@@ -189,7 +189,7 @@ export async function recoverCanvasGenerationTaskNode(input: {
 }
 
 export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded, nodes, nodesRef, setNodes }: UseCanvasGenerationOptions) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
     const generationRequestsRef = useRef(new Map<string, CanvasGenerationRequest>());
     const bindAbortControllersRef = useRef(new Map<string, Set<AbortController>>());

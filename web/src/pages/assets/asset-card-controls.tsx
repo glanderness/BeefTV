@@ -1,7 +1,8 @@
 import { useState, type ComponentPropsWithRef } from "react";
-import { Button, Popover } from "antd";
+import { Popover } from "antd";
 import { Trash2 } from "lucide-react";
 import { Tooltip, type TooltipProps } from "@/components/ui/base/tooltip";
+import { Button } from "@/components/ui/base/buttons";
 
 const hintProps: Partial<TooltipProps> = {
     delay: 250,
@@ -66,8 +67,8 @@ export function AssetCardDelete({ title, open, pending, onOpenChange, onConfirm,
                 <div className="asset-delete-confirm-content">
                     <p>确定删除「{title}」吗？删除后不可恢复。{note}</p>
                     <div className="asset-delete-confirm-actions">
-                        <Button size="small" disabled={pending} onClick={() => onOpenChange(false)}>取消</Button>
-                        <Button size="small" danger loading={pending} onClick={() => void onConfirm()}>永久删除</Button>
+                        <Button size="sm" disabled={pending} onClick={() => onOpenChange(false)}>取消</Button>
+                        <Button size="sm" danger loading={pending} onClick={() => void onConfirm()}>永久删除</Button>
                     </div>
                 </div>
             )}

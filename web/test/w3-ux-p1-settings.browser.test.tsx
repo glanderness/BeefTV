@@ -251,7 +251,7 @@ test("PromptPreferencesPane focuses on assistant AGENTS.md and slash prompt temp
         await instructionsTextarea.fill("- 默认优先使用 16:9 宽银幕构图");
         expect(await saveBtn.isDisabled()).toBe(false);
         await page.getByRole("button", { name: "刷新", exact: true }).click();
-        await page.locator(".ant-modal-confirm").getByRole("button", { name: /^取\s*消$/ }).click();
+        await page.locator('[data-slot="confirm-dialog"]').getByRole("button", { name: /^取\s*消$/ }).click();
         expect(await instructionsTextarea.inputValue()).toBe("- 默认优先使用 16:9 宽银幕构图");
         await saveBtn.click();
         await page.getByText("已启用", { exact: true }).waitFor();
@@ -280,7 +280,7 @@ test("PromptPreferencesPane focuses on assistant AGENTS.md and slash prompt temp
 
         // Delete the custom slash prompt template
         await page.getByRole("button", { name: "删除 /shot-polish" }).click();
-        await page.locator(".ant-modal-confirm").getByRole("button", { name: /^删\s*除$/ }).click();
+        await page.locator('[data-slot="confirm-dialog"]').getByRole("button", { name: /^删\s*除$/ }).click();
         await page.getByText("还没有快捷指令").waitFor();
         expect(await page.getByRole("button", { name: "删除 /shot-polish" }).count()).toBe(0);
     } finally {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Input } from "antd";
+import { Input } from "@/components/ui/base/input";
 
 export type SubtitleTimeInputProps = {
     /** 当前编辑目标唯一键（切换目标前自动提交已修改的合法草稿）。 */
@@ -108,7 +108,7 @@ export function SubtitleTimeInput({
     return (
         <span ref={wrapperRef} className={className ? `inline-flex min-w-0 ${className}` : "inline-flex min-w-0 w-full"}>
             <Input
-                size="small"
+                size="sm"
                 disabled={disabled}
                 inputMode={precision > 0 ? "decimal" : "numeric"}
                 suffix={suffix}

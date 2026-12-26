@@ -6,7 +6,7 @@ import { ToastViewport, type ToastItem, type ToastTone } from "./toast-viewport"
  * FeedbackProvider / useFeedback / feedback — Celadon 全局轻提示与确认框（零 AntD 依赖）。
  *
  * 用途：替代 AntD App.useApp() 的 message 与 modal.confirm，以及静态 message.*。
- * token：Toast 与 Confirm 均消费 `--surface-strong`、`--card`、`--border`、`--ui-ink`、
+ * token：Toast 与 Confirm 均消费 `--workspace-surface-strong`、`--card`、`--ui-line`、`--ui-ink`、
  *   `--ui-inverse`、`--elevation-overlay` 与状态色 token，遵守 `.no-motion` 与
  *   `prefers-reduced-motion`。
  * 对标：AntD App.useApp() / Sonner / macOS Sheet Confirm。
@@ -61,12 +61,14 @@ function createFallbackModal(): ConfirmAPI {
     return { confirm: noop, warning: noop, info: noop, error: noop };
 }
 
-let activeFeedback: FeedbackContextValue = {
+const fallbackFeedback: FeedbackContextValue = {
     message: createFallbackToast(),
     toast: createFallbackToast(),
     modal: createFallbackModal(),
     confirm: createFallbackModal().confirm,
 };
+
+let activeFeedback: FeedbackContextValue = fallbackFeedback;
 
 /** 供非 React 组件模块（如 stores/services）调用的命令式入口。 */
 export const feedback: FeedbackContextValue = {
@@ -86,6 +88,8 @@ export function FeedbackProvider({ children, maxCount = MAX_TOASTS }: { children
     const [toasts, setToasts] = useState<ToastItem[]>([]);
     const toastsRef = useRef<ToastItem[]>([]);
     const [confirms, setConfirms] = useState<ConfirmInstance[]>([]);
+    const confirmsRef = useRef<ConfirmInstance[]>([]);
+    const closedConfirmIdsRef = useRef<Set<string>>(new Set());
     const timersRef = useRef<Map<string, number>>(new Map());
 
     const clearTimer = useCallback((id: string) => {
@@ -194,21 +198,35 @@ export function FeedbackProvider({ children, maxCount = MAX_TOASTS }: { children
     }), [dismissToast, makeToneFn, openToast]);
 
     const closeConfirm = useCallback((id: string) => {
-        setConfirms((prev) => prev.filter((item) => item.id !== id));
+        if (closedConfirmIdsRef.current.has(id)) return;
+        const target = confirmsRef.current.find((item) => item.id === id);
+        if (!target) return;
+        closedConfirmIdsRef.current.add(id);
+        const next = confirmsRef.current.filter((item) => item.id !== id);
+        confirmsRef.current = next;
+        setConfirms(next);
+        target.options.afterClose?.();
+        if (target.options.focusable?.focusTriggerAfterClose !== false && target.triggerEl && target.triggerEl.isConnected) {
+            queueMicrotask(() => target.triggerEl?.focus({ preventScroll: true }));
+        }
     }, []);
 
     const createConfirm = useCallback((tone: ConfirmTone, options: ConfirmOptions) => {
         const id = `celadon-confirm-${nextConfirmSeq++}`;
         const triggerEl = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const instance: ConfirmInstance = { id, tone, options, triggerEl };
-        setConfirms((prev) => [...prev, instance]);
+        const next = [...confirmsRef.current, instance];
+        confirmsRef.current = next;
+        setConfirms(next);
 
         return {
             destroy: () => closeConfirm(id),
             update: (patch: Partial<ConfirmOptions>) => {
-                setConfirms((prev) => prev.map((item) => (
+                const updated = confirmsRef.current.map((item) => (
                     item.id === id ? { ...item, options: { ...item.options, ...patch } } : item
-                )));
+                ));
+                confirmsRef.current = updated;
+                setConfirms(updated);
             },
         };
     }, [closeConfirm]);
@@ -231,8 +249,19 @@ export function FeedbackProvider({ children, maxCount = MAX_TOASTS }: { children
         activeFeedback = value;
         const timers = timersRef.current;
         return () => {
+            if (activeFeedback === value) {
+                activeFeedback = fallbackFeedback;
+            }
             timers.forEach((handle) => window.clearTimeout(handle));
             timers.clear();
+            const remaining = confirmsRef.current;
+            confirmsRef.current = [];
+            remaining.forEach((item) => {
+                if (!closedConfirmIdsRef.current.has(item.id)) {
+                    closedConfirmIdsRef.current.add(item.id);
+                    item.options.afterClose?.();
+                }
+            });
         };
     }, [value]);
 

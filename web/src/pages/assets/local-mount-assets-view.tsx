@@ -1,7 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Drawer, Select } from "antd";
+import { Drawer, Select } from "antd";
 import { AlertTriangle, Check, FolderPlus, HardDrive, LoaderCircle, Music2, RefreshCw, ShieldCheck, SlidersHorizontal } from "lucide-react";
 
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -34,6 +34,8 @@ import { workspaceCapabilities } from "@/services/workspace-mode";
 import { formatAssetTime } from "./assets-shared";
 import "@/styles/assets-reference-baseline.css";
 import "@/styles/local-mounts.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type LocalMountAssetsViewProps = {
     mountId: string;
@@ -61,7 +63,7 @@ export function LocalMountAssetsView({
     onSelectMount,
     onSelectExternalSource,
 }: LocalMountAssetsViewProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const queryClient = useQueryClient();
 
     const [keyword, setKeyword] = useState("");
@@ -377,7 +379,7 @@ export function LocalMountAssetsView({
                                             目录当前离线或未连接（{mountMeta.rootPath}）。当前展示上次扫描缓存，重新连接磁盘或 NAS 后点击「重新扫描」即可恢复预览与入库。
                                         </span>
                                     </div>
-                                    <Button size="small" onClick={() => void handleRescan()} loading={rescanning}>
+                                    <Button size="sm" onClick={() => void handleRescan()} loading={rescanning}>
                                         重新检测
                                     </Button>
                                 </div>
@@ -567,7 +569,7 @@ export function LocalMountAssetsView({
 
                         <div className="local-mount-preview-actions">
                             <Button
-                                type="primary"
+                                variant="primary"
                                 icon={importedIds.has(previewItem.itemId) ? <Check className="size-4" /> : <FolderPlus className="size-4" />}
                                 loading={importingIds.has(previewItem.itemId)}
                                 disabled={mountMeta ? !mountMeta.online : false}

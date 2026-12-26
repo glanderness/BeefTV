@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 import { MemoryRouter } from "react-router";
 
 import { AssetLibraryPickerModal } from "../../src/components/assets/asset-library-picker-modal";
@@ -11,6 +10,7 @@ import { http } from "../../src/services/api/request";
 import { useUserStore } from "../../src/stores/use-user-store";
 import AssetsPage from "../../src/pages/assets/index";
 import { saveLocalMedia } from "@/services/local-media-repository";
+import { FeedbackProvider, useFeedback } from "@/components/ui/product/feedback";
 
 type HarnessWindow = Window & {
     __assetViewHarness?: {
@@ -52,7 +52,7 @@ function watchToasts() {
         for (const mutation of mutations) {
             for (const node of mutation.addedNodes) {
                 if (!(node instanceof HTMLElement)) continue;
-                if (node.classList.contains("ant-message-notice") || node.querySelector?.(".ant-message-notice")) {
+                if (node.matches?.('[data-slot="toast"]') || node.querySelector?.('[data-slot="toast"]')) {
                     recordToast(node);
                 }
             }
@@ -66,7 +66,7 @@ harnessWindow.__assetViewHarness = { writes: [], toasts: [],
 };
 
 function Harness({ initialPickerOpen }: { initialPickerOpen: boolean }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [pickerOpen, setPickerOpen] = useState(initialPickerOpen);
     return (
         <>
@@ -105,9 +105,9 @@ watchToasts();
 createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[initialEntry]}>
-            <App>
+            <FeedbackProvider>
                 <Harness initialPickerOpen={initialPickerOpen} />
-            </App>
+            </FeedbackProvider>
         </MemoryRouter>
     </QueryClientProvider>,
 );

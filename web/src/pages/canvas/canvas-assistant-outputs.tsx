@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { Download, Eye, EyeOff, FileText, Play } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState, type Ref } from "react";
 import { useResourceVideoPlayback } from "@/hooks/use-resource-video-playback";
@@ -10,6 +9,7 @@ import { CanvasAssistantTurnMenu, type AssistantTurnMenuItems } from "./canvas-a
 import { useNearViewport } from "@/components/canvas/use-near-viewport";
 import { canUseSameOriginResourceAsset, resourcePosterAssetUrl } from "@/services/media-asset-url";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { Button } from "@/components/ui/base/buttons";
 
 const Player = lazy(() => import("@/components/video-player").then(module => ({ default: module.VideoPlayer })));
 
@@ -141,9 +141,9 @@ export function AssistantFileDeliverableCard({
             </div>
             {resourceId ? (
                 <div className="canvas-assistant-card-actions">
-                    <Button size="small" icon={<Download size={13} />} loading={loading} onClick={() => void download()}>下载文件</Button>
+                    <Button size="sm" icon={<Download size={13} />} loading={loading} onClick={() => void download()}>下载文件</Button>
                     {canPreview ? (
-                        <Button size="small" icon={previewOpen ? <EyeOff size={13} /> : <Eye size={13} />} loading={previewLoading} onClick={() => void togglePreview()}>
+                        <Button size="sm" icon={previewOpen ? <EyeOff size={13} /> : <Eye size={13} />} loading={previewLoading} onClick={() => void togglePreview()}>
                             {previewOpen ? "收起预览" : "预览内容"}
                         </Button>
                     ) : null}
@@ -192,7 +192,7 @@ function AssistantProjectDownload({ output }: { output: Extract<AssistantTurnOut
     return <div>
         <div className="canvas-assistant-project-output">
             <span>{output.fileName}</span>
-            <Button type="text" size="small" icon={<Download size={14} />} loading={loading} onClick={() => void download()}>下载工程</Button>
+            <Button variant="text" size="sm" icon={<Download size={14} />} loading={loading} onClick={() => void download()}>下载工程</Button>
         </div>
         {feedback ? <span role="status">{feedback}</span> : null}
     </div>;
@@ -319,7 +319,7 @@ function AssistantVideoResults({ outputs, items, menuTriggerRef }: {
         {last && !lastReady ? <div className="canvas-assistant-film-heading">
             <span className="canvas-assistant-meta" role="status">{lastStatus}</span>
             <div className="canvas-assistant-film-actions">
-                {lastUnread ? <Button size="small" onClick={() => setRetry(value => value + 1)}>重读状态</Button> : null}
+                {lastUnread ? <Button size="sm" onClick={() => setRetry(value => value + 1)}>重读状态</Button> : null}
                 {!primary ? <CanvasAssistantTurnMenu items={menuItems} triggerRef={menuTriggerRef} /> : null}
             </div>
         </div> : null}
@@ -327,7 +327,7 @@ function AssistantVideoResults({ outputs, items, menuTriggerRef }: {
             <div className="canvas-assistant-film-heading">
                 <strong>{output.taskId === last?.taskId ? "最终成片" : title}</strong>
                 <div className="canvas-assistant-film-actions">
-                    <Button type="text" size="small" icon={<Download size={14} />} autoInsertSpace={false} onClick={() => void download(output.taskId, title)}>下载</Button>
+                    <Button variant="text" size="sm" icon={<Download size={14} />} onClick={() => void download(output.taskId, title)}>下载</Button>
                     {output.taskId === primary?.output.taskId ? <CanvasAssistantTurnMenu items={menuItems} triggerRef={menuTriggerRef} /> : null}
                 </div>
             </div>

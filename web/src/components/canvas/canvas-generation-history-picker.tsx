@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Spin } from "antd";
+import { Spin } from "antd";
 import { FileAudio, FileVideo, Image as ImageIcon } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -19,6 +19,8 @@ import { generationTaskMode } from "@/lib/canvas/canvas-generation-task-sync";
 import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import { listGenerationTasks, queryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import "@/styles/assets-reference-baseline.css";
+import { Button } from "@/components/ui/base/buttons";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasGenerationHistoryPickerProps = {
     open: boolean;
@@ -28,7 +30,7 @@ type CanvasGenerationHistoryPickerProps = {
 };
 
 export function CanvasGenerationHistoryPicker({ open, projectId, onClose, onSelect }: CanvasGenerationHistoryPickerProps) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [selectingId, setSelectingId] = useState("");
     const selectionRequest = useRef<AbortController | null>(null);
     const selectionEpoch = useRef(0);
@@ -110,7 +112,7 @@ export function CanvasGenerationHistoryPicker({ open, projectId, onClose, onSele
                     </section>)
                 ) : (
                     <div className="flex min-h-24 flex-col items-center justify-center gap-2 text-sm text-foreground/55">
-                        {query.isError ? <>生成历史暂时无法读取<Button type="text" onClick={() => void query.refetch()}>重试</Button></> : "暂无生成结果"}
+                        {query.isError ? <>生成历史暂时无法读取<Button variant="text" onClick={() => void query.refetch()}>重试</Button></> : "暂无生成结果"}
                     </div>
                 )}
             </div>
@@ -157,7 +159,7 @@ function HistoryMediaPreview({ task }: { task: GenerationTask }) {
         return () => { cancelled = true; controller.abort(); };
     }, [task.id, task.projectId, retry]);
     const playback = useResourceVideoPlayback(media?.storageKey || "", media?.url || "", Boolean(media));
-    if (error || playback.error) return <div className="flex size-full flex-col items-center justify-center gap-2 text-xs text-foreground/60" role="status">预览加载失败<Button size="small" type="text" onClick={event => { event.stopPropagation(); if (error) setRetry(value => value + 1); else playback.retry(); }}>重新加载</Button></div>;
+    if (error || playback.error) return <div className="flex size-full flex-col items-center justify-center gap-2 text-xs text-foreground/60" role="status">预览加载失败<Button size="sm" variant="text" onClick={event => { event.stopPropagation(); if (error) setRetry(value => value + 1); else playback.retry(); }}>重新加载</Button></div>;
     if (!playback.url) return <div className="grid size-full place-items-center"><Spin size="small" /></div>;
     return <video src={playback.url} aria-label="生成视频预览" muted playsInline autoPlay preload="metadata" className="size-full object-cover" {...playback.videoFallbackProps} />;
 }

@@ -1,4 +1,4 @@
-import { App, Button, Dropdown, Form, Input, Select } from "antd";
+import { Dropdown, Form, Select } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SkillGuideModal } from "./skill-guide-modal";
 import { SkillReleaseMarkdown } from "./market-file-preview";
@@ -15,6 +15,9 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { createSkill, updateSkill, validateSkillInstructionBytes, type Skill, type SkillMutationInput, type SkillShowcaseMedia } from "@/services/api/skills";
 import { skillFailureMessage } from "./skill-feedback";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const formats = [
     [Bold, "加粗", "**", "**"],
@@ -31,7 +34,7 @@ function notes(values: SkillFormValues) {
 }
 
 export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSaved }: { draft?: Draft; onDraft?: (draft: Draft) => void; open: boolean; skill: Skill | null; onClose: () => void; onSaved: (skill: Skill) => void }) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [form] = Form.useForm<SkillFormValues>();
     const advancedRef = useRef<HTMLDetailsElement>(null);
     const startWithAssistant = !skill && (!draft || Boolean(draft.idea && !draft.values.instruction));
@@ -187,8 +190,8 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                     <h2>{title}</h2>
                     {!isPackageSkill && (
                         <Button
-                            type="text"
-                            size="small"
+                            variant="text"
+                            size="sm"
                             shape="round"
                             aria-label="技能编写指南"
                             aria-haspopup="dialog"
@@ -200,8 +203,8 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                     )}
                     {!isPackageSkill && !expanded && (
                         <Button
-                            size="small"
-                            type={assistantOpen ? "default" : "text"}
+                            size="sm"
+                            variant={assistantOpen ? "default" : "text"}
                             shape="round"
                             icon={<Sparkles size={15} />}
                             aria-expanded={assistantOpen}
@@ -214,12 +217,12 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                             AI 起草
                         </Button>
                     )}
-                    <Button type="text" shape="circle" aria-label="关闭技能编辑" disabled={busy} onClick={requestClose} icon={<X size={18} />} />
+                    <Button variant="text" shape="circle" aria-label="关闭技能编辑" disabled={busy} onClick={requestClose} icon={<X size={18} />} />
                 </header>
                 <div className="skill-editor-content" ref={scrollRef}>
                     {assistantOpen && !expanded && !isPackageSkill && (
                         <section className="sk-copilot" aria-label="技能创建助手">
-                            <Input.TextArea
+                            <TextArea
                                 autoFocus
                                 aria-label="技能想法"
                                 variant="borderless"
@@ -236,7 +239,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                             <div>
                                 <small>使用当前文本模型，按模型配置计费</small>
                                 <Button
-                                    size="small"
+                                    size="sm"
                                     shape="round"
                                     aria-label="生成草稿"
                                     aria-busy={drafting}
@@ -278,7 +281,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                             </Form.Item>
                         </div>
                         <Form.Item name="description" label="调用规则" rules={[{ required: true, whitespace: true, message: "请填写调用规则" }]}>
-                            <Input.TextArea
+                            <TextArea
                                 showCount
                                 rows={2}
                                 maxLength={Math.max(200, skill?.description.length || 0, draft?.values.description?.length || 0, description.length)}
@@ -302,8 +305,8 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                         ]}
                                     />
                                     <Button
-                                        size="small"
-                                        type="text"
+                                        size="sm"
+                                        variant="text"
                                         aria-label={expanded ? "收起内容" : "展开内容"}
                                         title={expanded ? "收起内容" : "展开内容"}
                                         onClick={() => setExpanded(!expanded)}
@@ -314,7 +317,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                     {!preview && (
                                         <div className="sk-format-tools">
                                             {formats.map(([Icon, label, prefix, suffix]) => (
-                                                <Button type="text" size="small" key={label} title={label} aria-label={label} icon={<Icon size={16} />} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(prefix, suffix)} />
+                                                <Button variant="text" size="sm" key={label} title={label} aria-label={label} icon={<Icon size={16} />} onMouseDown={(e) => e.preventDefault()} onClick={() => insert(prefix, suffix)} />
                                             ))}
                                             <Dropdown
                                                 trigger={["click"]}
@@ -342,7 +345,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                                     ],
                                                 }}
                                             >
-                                                <Button type="text" size="small" aria-label="添加参考文件" title="添加参考文件" icon={<Paperclip size={15} />}>
+                                                <Button variant="text" size="sm" aria-label="添加参考文件" title="添加参考文件" icon={<Paperclip size={15} />}>
                                                     <span className="sk-reference-label">添加参考</span>
                                                 </Button>
                                             </Dropdown>
@@ -350,7 +353,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                     )}
                                     {preview && <div className="sk-edit-preview">{instruction.trim() ? <SkillReleaseMarkdown content={instruction} /> : <span>填写技能内容后，即可在这里预览。</span>}</div>}
                                     <Form.Item hidden={preview} name="instruction" rules={[{ validator: validateSkillInstructionBytes }]}>
-                                        <Input.TextArea aria-label="技能内容" autoSize placeholder="写下具体步骤、注意事项和输出格式，支持 Markdown。" />
+                                        <TextArea aria-label="技能内容" autoSize placeholder="写下具体步骤、注意事项和输出格式，支持 Markdown。" />
                                     </Form.Item>
                                 </div>
                             </>
@@ -371,7 +374,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                                 <h3 id="skill-media-title" className="text-sm font-medium">
                                                     展示媒体
                                                 </h3>
-                                                <Button size="small" disabled={fields.length >= 8} icon={<Plus className="size-4" />} onClick={() => add(emptyMedia())}>
+                                                <Button size="sm" disabled={fields.length >= 8} icon={<Plus className="size-4" />} onClick={() => add(emptyMedia())}>
                                                     添加媒体
                                                 </Button>
                                             </div>
@@ -410,7 +413,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                                 </Form.List>
 
                                 <Form.Item name="extraInfo" label="补充信息" className="mt-5" rules={[{ max: notesLimit, message: `最多 ${notesLimit} 个字符` }]}>
-                                    <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} placeholder="版本说明、依赖工具或使用注意事项" />
+                                    <TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} placeholder="版本说明、依赖工具或使用注意事项" />
                                 </Form.Item>
                             </div>
                         </details>
@@ -423,11 +426,11 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                 )}
                 <footer>
                     {!skill && onDraft && (
-                        <Button type="text" shape="round" disabled={busy || !dirty} onClick={saveDraft}>
+                        <Button variant="text" shape="round" disabled={busy || !dirty} onClick={saveDraft}>
                             保存草稿
                         </Button>
                     )}
-                    <Button type="primary" shape="round" aria-label={submitLabel} aria-busy={saving} loading={saving} disabled={drafting} onClick={() => form.submit()}>
+                    <Button variant="primary" shape="round" aria-label={submitLabel} aria-busy={saving} loading={saving} disabled={drafting} onClick={() => form.submit()}>
                         {submitLabel}
                     </Button>
                 </footer>
@@ -448,7 +451,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                     requestAnimationFrame(() => form.getFieldInstance("instruction")?.focus({ cursor: "end" }));
                 }}
             >
-                <Input.TextArea rows={6} value={reference} onChange={(e) => setReference(e.target.value)} />
+                <TextArea rows={6} value={reference} onChange={(e) => setReference(e.target.value)} />
             </AppModal>
         </AppModal>
     );

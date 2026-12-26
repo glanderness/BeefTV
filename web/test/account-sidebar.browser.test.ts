@@ -708,7 +708,7 @@ test("general settings switches network proxy mode, recovers from load errors, a
             return { actual: getComputedStyle(node).color, expected: destructiveColor };
         });
         expect(errorColors.actual).toBe(errorColors.expected);
-        expect(await page.locator(".ant-message-error").count()).toBe(0);
+        expect(await page.locator('[data-slot="toast"][data-tone="error"]').count()).toBe(0);
         expect(networkProxyMode).toBe("system");
 
         // Switching tabs while a PUT is in flight must never leave the Segmented stuck disabled.
@@ -1550,7 +1550,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
             const label = row.querySelector("div > span")!;
             const hint = row.querySelector(".account-recharge-hint")!;
             const amount = row.querySelector("div > strong")!;
-            const button = row.querySelector("button.ant-btn-primary")!;
+            const button = row.querySelector('button[data-slot="button"][data-variant="primary"]')!;
             const innerSpan = button.querySelector("span") || button;
             const probe = document.createElement("span");
             probe.style.color = "var(--muted-foreground)";
@@ -1573,7 +1573,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         const waitRechargeButtonBg = async (expected: string) => {
             await page.waitForFunction(
                 (target) => {
-                    const btn = document.querySelector(".account-settings-modal .account-recharge-total button.ant-btn-primary");
+                    const btn = document.querySelector('.account-settings-modal .account-recharge-total button[data-slot="button"][data-variant="primary"]');
                     return Boolean(btn && getComputedStyle(btn).backgroundColor === target);
                 },
                 expected,
@@ -1689,9 +1689,9 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         await checkoutDialog.getByRole("button", { name: "返回修改" }).focus();
         await page.keyboard.press("Tab");
         const checkoutActionStyle = await checkoutDialog.locator(".account-checkout-actions").evaluate((row) => {
-            const buttons = Array.from(row.querySelectorAll("button.ant-btn"));
+            const buttons = Array.from(row.querySelectorAll('button[data-slot="button"]'));
             const secondary = buttons[0]!;
-            const primary = row.querySelector("button.ant-btn-primary")!;
+            const primary = row.querySelector('button[data-slot="button"][data-variant="primary"]')!;
             const primaryStyle = getComputedStyle(primary);
             return {
                 secondaryHeight: getComputedStyle(secondary).height,
@@ -1743,7 +1743,7 @@ test("topup info failure blocks unverified payment submission until retried; car
 
         await modal.getByRole("alert").filter({ hasText: "充值配置读取失败" }).waitFor();
         expect(await modal.getByRole("button", { name: /^充\s*值$/ }).isDisabled()).toBe(true);
-        const disabledStyle = await modal.locator(".account-recharge-total button.ant-btn-primary").evaluate((button) => {
+        const disabledStyle = await modal.locator('.account-recharge-total button[data-slot="button"][data-variant="primary"]').evaluate((button) => {
             const style = getComputedStyle(button);
             return { bg: style.backgroundColor, color: style.color };
         });
@@ -1786,7 +1786,7 @@ test("topup info failure blocks unverified payment submission until retried; car
         const mobileFooterOverflow = await checkoutDialog.evaluate((dialog) => {
             const container = dialog.querySelector(".ant-modal-container") as HTMLElement;
             const containerRect = container.getBoundingClientRect();
-            const buttons = Array.from(dialog.querySelectorAll(".account-checkout-actions button.ant-btn"));
+            const buttons = Array.from(dialog.querySelectorAll('.account-checkout-actions button[data-slot="button"]'));
             return {
                 scrollOverflow: container.scrollWidth > container.clientWidth,
                 outsideBounds: buttons.some((btn) => {
@@ -1928,7 +1928,7 @@ test("connected account balance pane supports switching accounts and confirming 
 
         // Logout requires explicit confirmation; cancelling keeps the account connected.
         await pickAction("退出登录");
-        const confirmDialog = page.locator(".ant-modal-confirm");
+        const confirmDialog = page.locator('[data-slot="confirm-dialog"]');
         await confirmDialog.waitFor();
         await confirmDialog.getByRole("button", { name: /^取\s*消$/ }).click();
         await confirmDialog.waitFor({ state: "hidden" });

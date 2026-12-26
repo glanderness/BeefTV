@@ -1,4 +1,4 @@
-import { App, Button, Input, Skeleton } from "antd";
+import { Skeleton } from "antd";
 import { FolderOpen, LockKeyhole, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -19,11 +19,14 @@ import { ApiError } from "@/services/api/request";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { DesktopUpdateSaveInProgressError, registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, TextArea } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const PROMPT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export function AssistantPersonalizationPanel() {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const [snapshot, setSnapshot] = useState<AssistantPersonalizationSnapshot | null>(null);
     const [instructionsDraft, setInstructionsDraft] = useState("");
     const [loading, setLoading] = useState(true);
@@ -297,7 +300,7 @@ export function AssistantPersonalizationPanel() {
                     icon={LockKeyhole}
                     title="暂时无法访问提示词偏好"
                     description="请在桌面端或已启用创作助手的工作区打开。"
-                    action={<Button size="small" icon={<RefreshCw size={14} />} onClick={() => void reload()}>重新加载</Button>}
+                    action={<Button size="sm" icon={<RefreshCw size={14} />} onClick={() => void reload()}>重新加载</Button>}
                 />
             </section>
         );
@@ -316,9 +319,9 @@ export function AssistantPersonalizationPanel() {
             <section className="settings-group grid grid-cols-1 gap-3" aria-label="创作助手个性化">
                 <Callout tone="warning" title="暂时无法读取创作助手个性化设置">{loadError}</Callout>
                 <div className="flex flex-wrap gap-2">
-                    <Button size="small" icon={<RefreshCw className="size-3.5" />} onClick={() => void reload()}>重新加载</Button>
+                    <Button size="sm" icon={<RefreshCw className="size-3.5" />} onClick={() => void reload()}>重新加载</Button>
                     {canOpenFolder ? (
-                        <Button size="small" icon={<FolderOpen className="size-3.5" />} onClick={() => void handleOpenFolder()}>
+                        <Button size="sm" icon={<FolderOpen className="size-3.5" />} onClick={() => void handleOpenFolder()}>
                             打开配置文件夹
                         </Button>
                     ) : null}
@@ -338,9 +341,9 @@ export function AssistantPersonalizationPanel() {
                     </div>
                     <div className="flex gap-1">
                         {canOpenFolder && (
-                            <Button size="small" type="text" aria-label="打开配置文件夹" title="打开配置文件夹" icon={<FolderOpen size={16} />} onClick={() => void handleOpenFolder()} />
+                            <Button size="sm" variant="text" aria-label="打开配置文件夹" title="打开配置文件夹" icon={<FolderOpen size={16} />} onClick={() => void handleOpenFolder()} />
                         )}
-                        <Button size="small" type="text" aria-label="刷新" title="刷新" icon={<RefreshCw size={15} />} disabled={savingInstructions} onClick={handleRefresh} />
+                        <Button size="sm" variant="text" aria-label="刷新" title="刷新" icon={<RefreshCw size={15} />} disabled={savingInstructions} onClick={handleRefresh} />
                     </div>
                 </div>
                 {instructionsError && <p role="alert" className="text-sm text-destructive">{instructionsError}</p>}
@@ -353,7 +356,7 @@ export function AssistantPersonalizationPanel() {
                         为避免误覆盖文件尾部内容，当前禁止在界面直接保存。请点击「打开配置文件夹」将文件精简至 16 KB 以内后点击「刷新」。
                     </Callout>
                 ) : null}
-                <Input.TextArea
+                <TextArea
                     id="assistant-agents-md-input"
                     aria-label="创作助手个性化说明"
                     autoSize={{ minRows: 3, maxRows: 9 }}
@@ -370,10 +373,10 @@ export function AssistantPersonalizationPanel() {
                         </span>
                     </div>
                     <div className="ml-auto flex items-center gap-2">
-                        <Button size="small" type="text" disabled={instructionsLocked || (!savedInstructions && !instructionsDraft) || savingInstructions} onClick={handleClearInstructions}>
+                        <Button size="sm" variant="text" disabled={instructionsLocked || (!savedInstructions && !instructionsDraft) || savingInstructions} onClick={handleClearInstructions}>
                             清空
                         </Button>
-                        <Button size="small" type="primary" loading={savingInstructions} disabled={instructionsLocked || !instructionsDirty || instructionsOverLimit} onClick={() => void handleSaveInstructions()}>
+                        <Button size="sm" variant="primary" loading={savingInstructions} disabled={instructionsLocked || !instructionsDirty || instructionsOverLimit} onClick={() => void handleSaveInstructions()}>
                             保存说明
                         </Button>
                     </div>
@@ -386,7 +389,7 @@ export function AssistantPersonalizationPanel() {
                         <h3 className="text-sm font-medium">快捷指令</h3>
                         <span className="text-xs tabular-nums text-foreground/60">{prompts.length} / {snapshot?.maxPrompts || 64}</span>
                     </div>
-                    <Button size="small" icon={<Plus size={15} />} disabled={prompts.length >= (snapshot?.maxPrompts || 64)} onClick={openCreatePrompt}>
+                    <Button size="sm" icon={<Plus size={15} />} disabled={prompts.length >= (snapshot?.maxPrompts || 64)} onClick={openCreatePrompt}>
                         新建指令
                     </Button>
                 </div>
@@ -414,16 +417,16 @@ export function AssistantPersonalizationPanel() {
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
                                     <Button
-                                        size="small"
-                                        type="text"
+                                        size="sm"
+                                        variant="text"
                                         disabled={Boolean(item.truncated)}
                                         aria-label={`编辑 /${item.name}`}
                                         icon={<Pencil className="size-4 text-foreground/60" />}
                                         onClick={() => openEditPrompt(item)}
                                     />
                                     <Button
-                                        size="small"
-                                        type="text"
+                                        size="sm"
+                                        variant="text"
                                         className="group"
                                         aria-label={`删除 /${item.name}`}
                                         icon={<Trash2 className="size-4 text-foreground/60 group-hover:text-red-500 group-focus-visible:text-red-500" />}
@@ -490,7 +493,7 @@ export function AssistantPersonalizationPanel() {
                         <label htmlFor="assistant-prompt-content" className="text-xs font-medium">
                             提示词模板
                         </label>
-                        <Input.TextArea
+                        <TextArea
                             id="assistant-prompt-content"
                             rows={5}
                             disabled={savingPrompt}

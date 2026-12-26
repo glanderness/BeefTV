@@ -1,4 +1,3 @@
-import type { useAppProps } from "antd/es/app/context";
 import { nanoid } from "nanoid";
 
 import { detectVideoSceneCutsInBrowser } from "@/lib/canvas/canvas-video-scene-cuts";
@@ -19,6 +18,7 @@ import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-s
 import type { CanvasNodeData } from "@/types/canvas";
 import type { createCanvasMediaOperation } from "./canvas-media-operation";
 import type { StartCanvasUploadStatus } from "./use-canvas-upload";
+import { type FeedbackContextValue } from "@/components/ui/product/feedback";
 
 export async function runCanvasVideoSplitShots(input: {
     projectId: string;
@@ -26,8 +26,8 @@ export async function runCanvasVideoSplitShots(input: {
     operation: ReturnType<typeof createCanvasMediaOperation>;
     pageUi: CanvasPageUiStoreHook;
     startUploadStatus: StartCanvasUploadStatus;
-    message: useAppProps["message"];
-    modal: useAppProps["modal"];
+    message: FeedbackContextValue["message"];
+    modal: FeedbackContextValue["modal"];
 }) {
     const { projectId, node, operation, pageUi, startUploadStatus, message, modal } = input;
     if (!ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content)) {

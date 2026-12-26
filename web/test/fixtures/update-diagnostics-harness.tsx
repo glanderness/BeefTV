@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider, theme } from "antd";
+import { ConfigProvider, theme } from "antd";
 import { WorkspaceSidebarUpdate } from "../../src/components/layout/workspace-sidebar-update";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const params = new URLSearchParams(location.search);
 const dark = params.has("dark");
@@ -13,8 +14,8 @@ Object.assign(window, { openedLogs: 0, exported: 0, go: { main: { DesktopApp: {
 } } } });
 createRoot(document.getElementById("root")!).render(
     <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm }}>
-        <App><aside style={{ width: params.has("collapsed") ? 56 : 220, margin: 16 }}>
+        <FeedbackProvider><aside style={{ width: params.has("collapsed") ? 56 : 220, margin: 16 }}>
             <WorkspaceSidebarUpdate collapsed={params.has("collapsed")} />
-        </aside></App>
+        </aside></FeedbackProvider>
     </ConfigProvider>,
 );

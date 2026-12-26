@@ -411,8 +411,8 @@
     min-height: 32px !important;
     height: 32px !important;
 }
-.app-user-workspace .creation-home .creation-chat-composer.is-thread .creation-submit.ant-btn .creation-submit-action,
-.app-product-workspace .creation-home .creation-chat-composer.is-thread .creation-submit.ant-btn .creation-submit-action {
+.app-user-workspace .creation-home .creation-chat-composer.is-thread .creation-submit[data-slot="button"] .creation-submit-action,
+.app-product-workspace .creation-home .creation-chat-composer.is-thread .creation-submit[data-slot="button"] .creation-submit-action {
     height: 36px;
     padding: 0 14px;
 }

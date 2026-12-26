@@ -1,5 +1,4 @@
 import type { CanvasAssistantSidebarProps } from "./canvas-assistant-sidebar-types";
-import { Button } from "antd";
 import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -46,6 +45,7 @@ import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadSh
 import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice } from "./canvas-assistant-overlays";
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-motion.css";
+import { Button } from "@/components/ui/base/buttons";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
 export type { AssistantPageStarter } from "./canvas-assistant-page-launchpad";
@@ -768,13 +768,13 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                         <span>{skillsLoading ? "正在读取所选技能…" : skillsError || "所选技能尚未安装。可安装后重新读取，或跳过这个技能。"}</span>
                         {!skillsLoading ? (
                             <>
-                                <Button size="small" onClick={() => void loadSkills(true)}>重新读取</Button>
-                                <Button size="small" onClick={() => templates.removeSkill(requestedSkillId)}>{selectedSkills.length ? "跳过模板技能" : "仅发送提示词"}</Button>
+                                <Button size="sm" onClick={() => void loadSkills(true)}>重新读取</Button>
+                                <Button size="sm" onClick={() => templates.removeSkill(requestedSkillId)}>{selectedSkills.length ? "跳过模板技能" : "仅发送提示词"}</Button>
                             </>
                         ) : null}
                     </div>
                 ) : null}
-                {draftStatus === "error" ? <Button size="small" onClick={() => setDraftRetry({ prepared: preparedDraft })}>重新读取草稿</Button> : null}
+                {draftStatus === "error" ? <Button size="sm" onClick={() => setDraftRetry({ prepared: preparedDraft })}>重新读取草稿</Button> : null}
                 {referencePickerOpen && inputReady ? <div className="canvas-assistant-picker" aria-label="画布参考素材">{mediaReferences.length ? mediaReferences.map(reference => <button type="button" key={reference.id} onClick={() => { try { const picked = resolveCanvasReferenceForAssistant(reference); if (picked.kind === "external") { setExternalReferences((current) => ({ ...current, [picked.key]: picked.snapshot })); setDraft((current) => appendAssistantDraft(current, picked.mentionToken)); } else { if (attachmentCount.current >= ASSISTANT_ATTACHMENT_LIMIT) throw new Error(`一次最多添加 ${ASSISTANT_ATTACHMENT_LIMIT} 个文件或素材`); attachmentCount.current++; setAttachments(items => [...items, picked.attachment]); } setInputError(""); setReferencePickerOpen(false); } catch (error) { setInputError(error instanceof Error ? error.message : "无法添加素材"); } }}>{reference.title || reference.label}</button>) : <span className="canvas-assistant-meta">当前画布暂无可用素材</span>}</div> : null}
             </>}
         />

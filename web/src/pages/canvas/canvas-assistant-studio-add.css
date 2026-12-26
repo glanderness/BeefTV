@@ -56,7 +56,7 @@
     padding-top: 10px;
 }
 
-.canvas-assistant-studio-skill-picker > .ant-input-affix-wrapper {
+.canvas-assistant-studio-skill-picker > [data-slot="input"] {
     margin-inline: 12px;
     width: auto;
     min-height: 28px;
@@ -68,7 +68,7 @@
     box-shadow: none;
 }
 
-.canvas-assistant-studio-skill-picker > .ant-input-affix-wrapper input { font-size: 12px; }
+.canvas-assistant-studio-skill-picker > [data-slot="input"] > input { font-size: 12px; }
 
 .canvas-assistant-studio-skill-filters {
     display: flex;
@@ -164,7 +164,7 @@
     border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 
-.canvas-assistant-studio-skill-actions .ant-btn { justify-content: flex-start; min-height: 27px; font-size: 12px; }
+.canvas-assistant-studio-skill-actions [data-slot="button"] { justify-content: flex-start; min-height: 27px; font-size: 12px; }
 
 .canvas-assistant-studio-skill-preview {
     display: grid;

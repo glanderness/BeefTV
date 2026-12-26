@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 
 import { generationBatchStatus } from "@/lib/canvas/canvas-generation-batch";
@@ -14,6 +13,7 @@ import { CanvasNodeType, type CanvasGenerationBatch, type CanvasGenerationBatchI
 
 import type { CanvasNodeGenerationOptions } from "./use-canvas-generation-executor";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const SCHEDULER_INTERVAL_MS = 2_000;
 const MAX_BATCH_HISTORY = 20;
@@ -30,7 +30,7 @@ type UseCanvasGenerationBatchesOptions = {
 };
 
 export function useCanvasGenerationBatches({ projectId, projectLoaded, nodes, nodesRef, setNodes, handleGenerateNode }: UseCanvasGenerationBatchesOptions) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const effectiveConfig = useEffectiveConfig();
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
     const activeTaskLimit = useUserStore((state) => state.runtimeLimits.activeTaskLimit);

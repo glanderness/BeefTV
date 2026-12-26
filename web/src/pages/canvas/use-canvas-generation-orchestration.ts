@@ -1,7 +1,6 @@
 import { hydrateBackendGeneratedOutputs } from "@/services/project-asset-sync";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 import { buildGenerationConfig } from "@/lib/canvas/canvas-project-generation";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
@@ -52,6 +51,7 @@ import { useCanvasGenerationExecutor } from "./use-canvas-generation-executor";
 import { useCanvasGenerationRetry } from "./use-canvas-generation-retry";
 import { useCanvasStoryboard } from "./use-canvas-storyboard";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasGenerationOrchestrationOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -94,7 +94,7 @@ export function useCanvasGenerationOrchestration({
     setGenerationHistoryOpen,
     getCanvasCenter,
 }: UseCanvasGenerationOrchestrationOptions) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const queryClient = useQueryClient();
     const effectiveConfig = useEffectiveConfig();
     const insertingHistory = useRef(createInsertingHistoryGate());

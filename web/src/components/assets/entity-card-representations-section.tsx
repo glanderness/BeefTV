@@ -1,4 +1,4 @@
-import { Button, Popover } from "antd";
+import { Popover } from "antd";
 import { ChevronLeft, ChevronRight, Image as ImageIcon, MapPin, Package, PanelsTopLeft, Star, Upload, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
@@ -7,6 +7,7 @@ import { ENTITY_CATEGORY_META, MAX_ENTITY_REPRESENTATIONS } from "@/lib/entity-c
 import { resourceFileUrl } from "@/services/api/resources";
 import type { EntityCategory, EntityRepresentation, ImageAsset } from "@/stores/asset-types";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
 
 export function EntityCategoryGlyph({ category, className = "size-4" }: { category: EntityCategory; className?: string }) {
     if (category === "environment") return <MapPin className={className} />;
@@ -145,7 +146,7 @@ export function EntityCardRepresentationsSection({
                             </div>
                         }
                     >
-                        <Button size="small" disabled={!canAdd} type="text" icon={<ImageIcon size={14} />}
+                        <Button size="sm" disabled={!canAdd} variant="text" icon={<ImageIcon size={14} />}
                             aria-label="素材库">
                             素材库
                         </Button>
@@ -183,8 +184,8 @@ export function EntityCardRepresentationsSection({
                                 </div>
                             }
                         >
-                            <Button size="small" disabled={!canAdd} aria-label="从画布选"
-                                type="default"
+                            <Button size="sm" disabled={!canAdd} aria-label="从画布选"
+                                variant="default"
                                 icon={<PanelsTopLeft size={14} />}>
                                 从画布选
                             </Button>

@@ -1,7 +1,7 @@
-import { App } from "antd";
 import { useEffect, useRef } from "react";
 
 import { listRecentMCPCalls, type MCPCall } from "@/services/api/agent-clients";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const PAID_TOOL_IDS = new Set([
     "canvas.generation.submit",
@@ -37,7 +37,7 @@ function formatClientName(client: string): string {
  * workflow and never spams historical activity on initial mount.
  */
 export function useExternalMcpActivityToast(enabled: boolean) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const seenIdsRef = useRef<Set<number> | null>(null);
 
     useEffect(() => {

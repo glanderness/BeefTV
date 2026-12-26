@@ -1,5 +1,5 @@
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { afterEach, describe, expect, test } from "bun:test";
-import { App } from "antd";
 import axios from "axios";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -609,7 +609,7 @@ describe("public channel model catalog", () => {
     test("shows the public display name in channel model settings instead of only the internal ID", () => {
         const config = configForCatalog([omniCatalog]);
 
-        const html = renderToStaticMarkup(React.createElement(App, null, React.createElement(ChannelModelSettings, { channel: config.channels[0]!, onChange: () => undefined })));
+        const html = renderToStaticMarkup(React.createElement(FeedbackProvider, null, React.createElement(ChannelModelSettings, { channel: config.channels[0]!, onChange: () => undefined })));
 
         expect(html).toContain("Omni Flash");
     });
@@ -753,7 +753,7 @@ describe("public channel model catalog", () => {
             ],
         });
 
-        const html = renderToStaticMarkup(React.createElement(App, null, React.createElement(ChannelModelSettings, { compact: true, channel: official, onChange: () => undefined })));
+        const html = renderToStaticMarkup(React.createElement(FeedbackProvider, null, React.createElement(ChannelModelSettings, { compact: true, channel: official, onChange: () => undefined })));
         expect(html).toContain("HappyWan");
         expect(html).toContain("HappyWan Prime");
         expect(html).toContain("POST /v1/videos");

@@ -390,9 +390,9 @@
 .asset-video-volume-slider { width: 64px; }
 .asset-video-seek::-webkit-slider-thumb, .asset-video-volume-slider::-webkit-slider-thumb { width: 12px; height: 12px; appearance: none; border: 0; border-radius: 50%; background: #f5f5f5; }
 .asset-video-seek::-moz-range-thumb, .asset-video-volume-slider::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #f5f5f5; }
-.asset-detail-drawer .asset-archive-actions .asset-detail-download.ant-btn { border: 1px solid var(--ui-line); background: var(--ui-control); background-image: none; color: var(--ui-ink); box-shadow: none; }
-.asset-detail-drawer .asset-archive-actions .asset-detail-download.ant-btn:hover { border-color: var(--ui-edge); background: var(--ui-hover); background-image: none; color: var(--ui-ink); }
-.asset-detail-drawer .asset-archive-actions .asset-detail-download.ant-btn:active { border-color: var(--ui-focus); background: var(--ui-pressed); color: var(--ui-ink); }
+.asset-detail-drawer .asset-archive-actions .asset-detail-download[data-slot="button"] { border: 1px solid var(--ui-line); background: var(--ui-control); background-image: none; color: var(--ui-ink); box-shadow: none; }
+.asset-detail-drawer .asset-archive-actions .asset-detail-download[data-slot="button"]:hover { border-color: var(--ui-edge); background: var(--ui-hover); background-image: none; color: var(--ui-ink); }
+.asset-detail-drawer .asset-archive-actions .asset-detail-download[data-slot="button"]:active { border-color: var(--ui-focus); background: var(--ui-pressed); color: var(--ui-ink); }
 .asset-zoom-viewer { position: relative; display: flex; min-height: 420px; align-items: center; justify-content: center; overflow: hidden; background: var(--media-alpha-stage-dark); touch-action: none; }
 .asset-zoom-image { width: auto; height: auto; max-width: 100%; max-height: 70vh; transform-origin: center; transition: transform 120ms ease-out; user-select: none; }
 .asset-zoom-viewer[data-zoomed] { cursor: grab; }
@@ -428,9 +428,9 @@
 .asset-archive-section-title { display: block; margin-bottom: 8px; color: color-mix(in srgb, var(--foreground) 40%, transparent); font-size: var(--fs-tiny); font-weight: 560; letter-spacing: .05em; }
 .asset-archive-section-body { margin: 0; color: color-mix(in srgb, var(--foreground) 74%, transparent); font-size: var(--fs-label); line-height: 1.7; white-space: pre-wrap; }
 .asset-archive-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.library-drawer .ant-btn-primary { border: 1px solid transparent; background: var(--btn-solid-bg); color: var(--btn-solid-fg); box-shadow: none; font-weight: 560; }
-.library-drawer .ant-btn-primary:not(:disabled):hover { border-color: transparent; background: var(--btn-solid-hover-bg); color: var(--btn-solid-fg); }
-.library-drawer .ant-btn-primary:not(:disabled):active { background: var(--btn-solid-active-bg); color: var(--btn-solid-fg); }
+.library-drawer [data-slot="button"][data-variant="primary"] { border: 1px solid transparent; background: var(--btn-solid-bg); color: var(--btn-solid-fg); box-shadow: none; font-weight: 560; }
+.library-drawer [data-slot="button"][data-variant="primary"]:not(:disabled):hover { border-color: transparent; background: var(--btn-solid-hover-bg); color: var(--btn-solid-fg); }
+.library-drawer [data-slot="button"][data-variant="primary"]:not(:disabled):active { background: var(--btn-solid-active-bg); color: var(--btn-solid-fg); }
 .asset-detail-drawer .ant-drawer-header {
     display: none;
 }
@@ -454,7 +454,7 @@
     font-size: var(--fs-heading);
     line-height: 1.35;
 }
-.asset-detail-drawer .asset-detail-close.ant-btn {
+.asset-detail-drawer .asset-detail-close[data-slot="button"] {
     display: grid;
     width: 32px;
     height: 32px;
@@ -465,7 +465,7 @@
     border-radius: 9px;
     color: var(--muted-foreground);
 }
-.asset-detail-drawer .asset-detail-close.ant-btn:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
+.asset-detail-drawer .asset-detail-close[data-slot="button"]:hover { background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--foreground); }
 .asset-detail-drawer .asset-archive-preview {
     background: color-mix(in srgb, var(--foreground) 4%, transparent);
     border-radius: 13px;

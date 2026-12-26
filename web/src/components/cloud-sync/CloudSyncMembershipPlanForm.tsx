@@ -1,4 +1,4 @@
-import { Button, Input, InputNumber, Select } from "antd";
+import { Select } from "antd";
 import { Check, ExternalLink } from "lucide-react";
 import type React from "react";
 
@@ -15,6 +15,8 @@ import {
 } from "@/services/api/beeftv-membership";
 import { formatCloudSyncBytes } from "@/services/api/cloud-sync";
 import { Callout } from "@/components/ui/product/callout";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, InputNumber } from "@/components/ui/base/input";
 
 // 用途：桌面端云同步会员选方案、Studio 团队与席位配置及支付方式选择表单。
 
@@ -222,16 +224,16 @@ export function CloudSyncMembershipPlanForm({
                         {ownedTeams.length > 0 ? (
                             <>
                                 <Button
-                                    size="small"
-                                    type={studioAction === "subscribe" && teamMode === "existing" ? "primary" : "default"}
+                                    size="sm"
+                                    variant={studioAction === "subscribe" && teamMode === "existing" ? "primary" : "default"}
                                     onClick={() => onChangeStudioAction("subscribe", "existing")}
                                 >
                                     为已有团队开通 / 续费
                                 </Button>
                                 {canAddSeats ? (
                                     <Button
-                                        size="small"
-                                        type={studioAction === "add_seats" ? "primary" : "default"}
+                                        size="sm"
+                                        variant={studioAction === "add_seats" ? "primary" : "default"}
                                         onClick={() => onChangeStudioAction("add_seats", "existing")}
                                     >
                                         增购席位
@@ -240,8 +242,8 @@ export function CloudSyncMembershipPlanForm({
                             </>
                         ) : null}
                         <Button
-                            size="small"
-                            type={studioAction === "subscribe" && teamMode === "new" ? "primary" : "default"}
+                            size="sm"
+                            variant={studioAction === "subscribe" && teamMode === "new" ? "primary" : "default"}
                             onClick={() => onChangeStudioAction("subscribe", "new")}
                         >
                             新建团队空间
@@ -375,7 +377,7 @@ export function CloudSyncMembershipPlanForm({
                 </div>
                 <div className="flex items-center gap-2">
                     <Button onClick={onCancel}>取消</Button>
-                    <Button type="primary" loading={submitting} disabled={submitDisabled} onClick={onSubmit}>
+                    <Button variant="primary" loading={submitting} disabled={submitDisabled} onClick={onSubmit}>
                         {submitLabel}
                     </Button>
                 </div>

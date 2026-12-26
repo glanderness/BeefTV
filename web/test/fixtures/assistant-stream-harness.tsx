@@ -1,7 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 
 import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
@@ -10,6 +9,7 @@ import { appQueryClient } from "@/lib/query-client";
 import { hydrateModelConfig } from "@/services/model-config-repository";
 import "@/pages/canvas/canvas-assistant-sidebar.css";
 import "@/pages/create/create-agent-home.css";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 configureApiRuntime(location.origin + "/api", "synthetic-desktop-stream");
 await hydrateModelConfig();
@@ -17,7 +17,7 @@ await hydrateModelConfig();
 function Harness() {
     const pageLayout = new URLSearchParams(location.search).has("page");
     const assistant = useCanvasAssistant({ canvasId: "stream-canvas", alwaysOpen: pageLayout });
-    return <App>
+    return <FeedbackProvider>
         <div style={{ height: "100vh", width: "100%", display: "flex" }}>
             <CanvasAssistantSidebar assistant={assistant} canvasTitle="流式显示验证" layout={pageLayout ? "page" : "sidebar"} dockable readOnly={false}
                 selectedNodeIds={[]} references={[]} onLocateNodes={() => {}} onRunProposal={() => {}} onOpenModelSettings={() => {}} />
@@ -31,7 +31,7 @@ function Harness() {
         </div>
         <output data-testid="stream-received" data-tail={assistant.streamed.slice(-60)} hidden />
         <output data-testid="streaming">{String(assistant.streaming)}</output>
-    </App>;
+    </FeedbackProvider>;
 }
 
 createRoot(document.getElementById("root")!).render(<MemoryRouter><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></MemoryRouter>);

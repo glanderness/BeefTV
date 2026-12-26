@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import { App } from "antd";
 import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
@@ -44,6 +43,7 @@ import {
     type CanvasNodeData,
     type StoryboardRow,
 } from "@/types/canvas";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type UseCanvasStoryboardOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -75,7 +75,7 @@ export function useCanvasStoryboard({
     startGenerationRequest,
     finishGenerationRequest,
 }: UseCanvasStoryboardOptions) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const effectiveConfig = useEffectiveConfig();
     const localMode = workspaceCapabilities().local;
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCanvasGeneration } from "../../src/pages/canvas/use-canvas-generation";
 import { useCanvasStoryboard } from "../../src/pages/canvas/use-canvas-storyboard";
@@ -8,6 +7,7 @@ import { resetInterruptedGeneration } from "../../src/lib/canvas/canvas-project-
 import { useConfigStore } from "../../src/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 
 // Drives the real storyboard request next to the real useCanvasGeneration, so a
@@ -95,8 +95,8 @@ function Harness() {
 
 createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={new QueryClient()}>
-        <App>
+        <FeedbackProvider>
             <Harness />
-        </App>
+        </FeedbackProvider>
     </QueryClientProvider>,
 );

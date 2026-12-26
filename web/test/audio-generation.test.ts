@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, spyOn, test } from "bun:test";
-import { App } from "antd";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 

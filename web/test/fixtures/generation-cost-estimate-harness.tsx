@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 
 import { GenerationCostBadge, type CostEstimateFetcher } from "@/components/generation/generation-cost-badge";
 import { getAntThemeConfig } from "@/lib/app-theme";
@@ -9,6 +9,7 @@ import { useCanvasBatchTable } from "@/pages/canvas/use-canvas-batch-table";
 import { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import { createModelChannel, defaultConfig, useConfigStore } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 declare global {
     interface Window {
@@ -101,8 +102,8 @@ function Harness() {
 
 createRoot(document.getElementById("root")!).render(
     <ConfigProvider theme={getAntThemeConfig(false)}>
-        <App>
+        <FeedbackProvider>
             <Harness />
-        </App>
+        </FeedbackProvider>
     </ConfigProvider>,
 );

@@ -1,8 +1,9 @@
-import { Button, Spin } from "antd";
+import { Spin } from "antd";
 import { History, RotateCcw } from "lucide-react";
 
 import { formatSyncTime, stateBadgeStyle } from "./CloudSyncCanvasList";
 import type { CloudSyncCanvasItem, CloudSyncRevisionSummary } from "@/services/api/cloud-sync";
+import { Button } from "@/components/ui/base/buttons";
 
 // 用途：云同步弹窗内的云端历史版本面板（支持查看修订与一键恢复）。
 // 消费 token 组：--user-surface / --user-border / --user-ink / --user-ink-muted / --status-warning。
@@ -53,7 +54,7 @@ export function CloudSyncRevisionsSection({
                     <span>云端历史版本{!canvasId ? ` · ${activeRevisionTarget.title}` : ""}</span>
                 </span>
                 {!canvasId ? (
-                    <Button size="small" type="text" onClick={onClosePanel}>
+                    <Button size="sm" variant="text" onClick={onClosePanel}>
                         收起
                     </Button>
                 ) : null}
@@ -108,8 +109,8 @@ export function CloudSyncRevisionsSection({
                                     ) : confirming ? (
                                         <>
                                             <Button
-                                                size="small"
-                                                type="primary"
+                                                size="sm"
+                                                variant="primary"
                                                 loading={restoring}
                                                 disabled={Boolean(busyKey) && !restoring}
                                                 onClick={() => onConfirmRestore(activeRevisionCanvasId, rev.cloud_revision)}
@@ -117,7 +118,7 @@ export function CloudSyncRevisionsSection({
                                                 确认恢复
                                             </Button>
                                             <Button
-                                                size="small"
+                                                size="sm"
                                                 disabled={restoring}
                                                 onClick={onCancelRestore}
                                             >
@@ -126,7 +127,7 @@ export function CloudSyncRevisionsSection({
                                         </>
                                     ) : (
                                         <Button
-                                            size="small"
+                                            size="sm"
                                             icon={<RotateCcw className="size-3.5" aria-hidden="true" />}
                                             disabled={!canWrite || Boolean(busyKey)}
                                             onClick={() => onRequestRestore(rev.cloud_revision)}

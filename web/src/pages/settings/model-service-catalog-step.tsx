@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useRef, useState } from "react";
-import { Button, Input, Select, Spin, type RefSelectProps } from "antd";
+import { Select, Spin, type RefSelectProps } from "antd";
 import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw, Search, Settings2, Trash2 } from "lucide-react";
 import type { ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
@@ -11,6 +11,8 @@ import { currentModelConnectionReceipt, type ModelConnectionReceipt } from "@/st
 import { ChannelModelSettings } from "./channel-model-settings";
 import { Checkbox } from "@/components/ui/base/checkbox";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 const CAPABILITY_OPTIONS = Object.entries(CAPABILITY_LABELS).map(([value, label]) => ({ value, label }));
 
@@ -346,7 +348,7 @@ export function ModelServiceCatalogStep({
                         options={CAPABILITY_OPTIONS}
                     />
                     <Button
-                        type={editingManualId !== null ? "primary" : "default"}
+                        variant={editingManualId !== null ? "primary" : "default"}
                         disabled={busy || protocolLoading || !manualName.trim()}
                         onClick={onSubmitManual}
                     >

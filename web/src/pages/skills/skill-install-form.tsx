@@ -1,8 +1,9 @@
-import { Form, Input, Select, Upload, type FormProps, type UploadFile } from "antd";
+import { Form, Select, Upload, type FormProps, type UploadFile } from "antd";
 import { GitBranch, UploadCloud } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
 import { WorkspaceForm } from "@/components/ui/product/workspace-form";
 import { fallbackSkillCategories } from "./skill-catalog";
+import { Input } from "@/components/ui/base/input";
 
 export type InstallMode = "markdown" | "zip" | "github";
 export type InstallFormValues = {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Select } from "antd";
+import { Select } from "antd";
 import { Languages, Plus, Trash2, Upload } from "lucide-react";
 
 import { CanvasMediaToolModelField } from "@/components/canvas/canvas-media-tool-model-field";
@@ -21,6 +21,8 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
 
 export type VideoTranslationGlossary = { source: string; target: string };
 
@@ -192,8 +194,8 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                         <GenerationCostBadge target={costTarget} className="text-xs font-medium" style={{ color: theme.node.muted }} />
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="text" autoInsertSpace={false} onClick={onClose} disabled={submitting}>取消</Button>
-                        <Button type="primary" loading={submitting} disabled={!tool || !targetLanguage} onClick={() => void handleSubmit()}>
+                        <Button variant="text" onClick={onClose} disabled={submitting}>取消</Button>
+                        <Button variant="primary" loading={submitting} disabled={!tool || !targetLanguage} onClick={() => void handleSubmit()}>
                             开始翻译配音
                         </Button>
                     </div>
@@ -256,7 +258,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                                 <div key={idx} className="flex items-center gap-2">
                                     <Input
                                         data-canvas-keyboard-scope
-                                        size="small"
+                                        size="sm"
                                         maxLength={50}
                                         placeholder="原文术语（≤50字）"
                                         value={entry.source}
@@ -265,7 +267,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                                     />
                                     <Input
                                         data-canvas-keyboard-scope
-                                        size="small"
+                                        size="sm"
                                         maxLength={50}
                                         placeholder="目标译文（≤50字）"
                                         value={entry.target}
@@ -273,8 +275,8 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                                         onChange={(e) => setGlossaries((prev) => prev.map((row, i) => (i === idx ? { ...row, target: e.target.value } : row)))}
                                     />
                                     <Button
-                                        size="small"
-                                        type="text"
+                                        size="sm"
+                                        variant="text"
                                         aria-label="删除术语"
                                         icon={<Trash2 className="size-3.5" />}
                                         disabled={glossaries.length <= 1}
@@ -284,8 +286,8 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                             ))}
                             <div className="flex items-center justify-between gap-2">
                                 <Button
-                                    size="small"
-                                    type="dashed"
+                                    size="sm"
+                                    variant="dashed"
                                     disabled={glossaries.length >= 20}
                                     icon={<Plus className="size-3.5" />}
                                     onClick={() => setGlossaries((prev) => (prev.length < 20 ? [...prev, { source: "", target: "" }] : prev))}
@@ -301,7 +303,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
                         <div className="space-y-2 pt-1">
                             <div className="flex items-center justify-between gap-2 text-xs">
                                 <span style={{ color: theme.node.muted }}>提供目标语言的 UTF-8 SRT 字幕（每条片段不超过 15 秒）</span>
-                                <Button size="small" icon={<Upload className="size-3.5" />} onClick={() => srtInputRef.current?.click()}>
+                                <Button size="sm" icon={<Upload className="size-3.5" />} onClick={() => srtInputRef.current?.click()}>
                                     导入 .srt
                                 </Button>
                                 <input

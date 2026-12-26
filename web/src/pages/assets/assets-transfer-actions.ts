@@ -1,4 +1,4 @@
-import type { App } from "antd";
+import type { ToastAPI } from "@/components/ui/product/feedback";
 
 import {
     runMediaBatchDownloadWithFeedback,
@@ -19,7 +19,7 @@ import { startOperation } from "@/stores/use-operation-progress";
 import { exportAssets, readAssetPackage } from "./asset-transfer";
 import type { LibraryAsset } from "./assets-shared";
 
-type MessageApi = ReturnType<typeof App.useApp>["message"];
+type MessageApi = ToastAPI;
 
 export function assetUploadLoadingCopy() {
     return "正在保存素材…";

@@ -16,7 +16,7 @@
 .account-login h3 { margin: 14px 0 0; font-size: 18px; font-weight: 600; line-height: 26px; }
 .account-login p { margin: 6px 0 0; font-size: 13px; line-height: 20px; color: var(--user-ink-muted); }
 .account-login-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
-.account-login-actions .ant-btn { min-width: 124px; height: 36px; border-radius: var(--r-md); }
+.account-login-actions [data-slot="button"] { min-width: 124px; height: 36px; border-radius: var(--r-md); }
 
 .account-balance-pane {
     --account-fill: var(--ui-control);
@@ -72,7 +72,7 @@
     min-width: 0;
 }
 .account-balance-identity { gap: 6px; }
-.account-balance-identity > .ant-btn { flex: none; }
+.account-balance-identity > [data-slot="button"] { flex: none; }
 .account-avatar {
     flex: none;
     margin-inline-end: 5px;
@@ -99,9 +99,9 @@
     line-height: 18px;
 }
 .account-balance-plan-badge { padding: 1px 7px; background: var(--account-line); border-radius: var(--r-sm); }
-.account-balance-pane .ant-btn { height: 32px; font-size: 13px; border-radius: var(--r-md); }
-.account-balance-pane .ant-btn-text { color: var(--user-ink-muted); padding-inline: 8px; }
-.account-balance-pane .ant-btn-text:enabled:hover { color: var(--user-ink); }
+.account-balance-pane [data-slot="button"] { height: 32px; font-size: 13px; border-radius: var(--r-md); }
+.account-balance-pane [data-slot="button"][data-variant="text"] { color: var(--user-ink-muted); padding-inline: 8px; }
+.account-balance-pane [data-slot="button"][data-variant="text"]:enabled:hover { color: var(--user-ink); }
 .account-recharge-total { border-top: 1px solid var(--account-line); padding-top: 16px; margin-top: 16px; }
 .account-balance-overview {
     flex-wrap: wrap;
@@ -240,7 +240,7 @@
 .account-recharge-total > div > span { color: var(--muted-foreground); font-size: 13px; }
 .account-recharge-total .account-recharge-hint { font-size: 12px; }
 .account-recharge-total strong { font-size: 18px; font-weight: 550; }
-.account-recharge-total > .ant-btn { height: 40px; min-width: 108px; }
+.account-recharge-total > [data-slot="button"] { height: 40px; min-width: 108px; }
 @container (max-width: 600px) {
     .account-balance-pane > .account-summary { padding-inline: 14px; column-gap: 8px; }
     .account-balance-identity { gap: 3px; }
@@ -255,7 +255,7 @@
     .account-space-picker.ant-select { max-width: 46%; }
     .account-recharge-options { display: flex; flex-wrap: wrap; }
     .account-recharge-options > * { flex: 1 1 30%; }
-    .account-recharge-total > .ant-btn { width: 100%; }
+    .account-recharge-total > [data-slot="button"] { width: 100%; }
 }
 @container (max-width: 420px) {
     .account-balance-figures { flex-direction: column; align-items: flex-start; gap: 1px; }

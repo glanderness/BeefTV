@@ -16,8 +16,8 @@ import {
     UserRound,
     X,
 } from "lucide-react";
-import { App } from "antd";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 
 import { navigationTools } from "@/constant/navigation-tools";
@@ -39,6 +39,7 @@ import {
     useWorkspaceMultiProjectStore,
 } from "@/stores/use-workspace-multi-project-store";
 import "./workspace-active-projects.css";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type PaletteEntry = {
     id: string;
@@ -54,7 +55,7 @@ type PaletteEntry = {
 
 /** 全局 ⌘K / Ctrl+K 命令面板：页面跳转与设置直达使用与侧栏一致的命名。 */
 export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const navigate = useNavigate();
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
@@ -294,10 +295,10 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
         return () => window.removeEventListener("keydown", handler, true);
     }, [activateEntry, filtered, highlight, onClose, open]);
 
-    if (!rendered) return null;
+    if (!rendered || typeof document === "undefined") return null;
 
-    return (
-        <div role="dialog" aria-modal="true" aria-label="快速切换项目与设置" data-state={open ? "open" : "closing"} className="workspace-palette-backdrop absolute inset-0 z-50 flex items-start justify-center bg-black/28 px-4 pt-28 dark:bg-black/48 lg:pt-32">
+    return createPortal(
+        <div role="dialog" aria-modal="true" aria-label="快速切换项目与设置" data-state={open ? "open" : "closing"} style={{ zIndex: "calc(var(--z-loader, 1200) + 50)" }} className="workspace-palette-backdrop fixed inset-0 flex items-start justify-center bg-black/28 px-4 pt-28 dark:bg-black/48 lg:pt-32">
             <div className="absolute inset-0" onClick={onClose} />
             <div className="workspace-palette-panel relative w-full max-w-xl overflow-hidden rounded-xl border border-[var(--ui-edge)] bg-[var(--ui-panel)] shadow-[var(--elevation-overlay)]">
                 <div className="p-3 pb-2">
@@ -366,6 +367,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }

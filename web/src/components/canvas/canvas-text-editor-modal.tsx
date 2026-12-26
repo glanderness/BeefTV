@@ -1,5 +1,4 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { App, Button, Input } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -11,6 +10,9 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { extractCanvasRichTextPlainText, isSafeCanvasRichTextLink } from "@/lib/canvas/canvas-rich-text";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
+import { Button } from "@/components/ui/base/buttons";
+import { Input } from "@/components/ui/base/input";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasTextEditorModalProps = {
     node: CanvasNodeData | null;
@@ -20,7 +22,7 @@ type CanvasTextEditorModalProps = {
 };
 
 export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTextEditorModalProps) {
-    const { message, modal } = App.useApp();
+    const { message, modal } = useFeedback();
     const theme = canvasThemes[useActiveTheme()];
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [title, setTitle] = useState("");
@@ -151,11 +153,11 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
                     <span className="ml-auto hidden text-[var(--fs-label)] sm:inline" style={{ color: dirty ? theme.accent.primary : theme.node.muted }}>
                         {dirty ? "有未保存修改" : "已保存"}
                     </span>
-                    <Button size="small" type="primary" icon={<Save className="size-3.5" />} loading={saving} disabled={!dirty} onClick={() => void save()}>
+                    <Button size="sm" variant="primary" icon={<Save className="size-3.5" />} loading={saving} disabled={!dirty} onClick={() => void save()}>
                         保存
                     </Button>
                     <Tooltip title="关闭">
-                        <Button size="small" type="text" icon={<X className="size-4" />} aria-label="关闭文本编辑器" onClick={close} />
+                        <Button size="sm" variant="text" icon={<X className="size-4" />} aria-label="关闭文本编辑器" onClick={close} />
                     </Tooltip>
                 </header>
 

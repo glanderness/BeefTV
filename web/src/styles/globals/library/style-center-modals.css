@@ -188,7 +188,7 @@
         color: var(--palette-status-error);
     }
 
-    .style-center-apply-button.ant-btn {
+    .style-center-apply-button[data-slot="button"] {
         border-color: color-mix(in srgb, var(--workspace-accent) 34%, var(--border));
         background: color-mix(in srgb, var(--workspace-accent) 8%, transparent);
         color: var(--workspace-accent);
@@ -196,14 +196,14 @@
         font-weight: 560;
     }
 
-    .style-center-apply-button.ant-btn:not(:disabled):hover {
+    .style-center-apply-button[data-slot="button"]:not(:disabled):hover {
         border-color: var(--workspace-accent);
         background: color-mix(in srgb, var(--workspace-accent) 14%, transparent);
         color: var(--workspace-accent);
     }
 
-    .style-center-apply-button.ant-btn.is-current,
-    .style-center-apply-button.ant-btn:disabled {
+    .style-center-apply-button[data-slot="button"].is-current,
+    .style-center-apply-button[data-slot="button"]:disabled {
         border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
         background: color-mix(in srgb, var(--foreground) 5%, transparent);
         color: color-mix(in srgb, var(--foreground) 48%, transparent);
@@ -272,7 +272,7 @@
         backdrop-filter: blur(22px);
     }
 
-    :where(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-content) {
+    :where([data-slot="input"], [data-slot="input-number"], .ant-select-content) {
         transition:
             border-color var(--motion-instant) ease-out,
             background-color var(--motion-instant) ease-out,

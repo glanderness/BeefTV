@@ -1,8 +1,9 @@
-import { Button, Skeleton } from "antd";
+import { Skeleton } from "antd";
 import type { ReactNode } from "react";
 
 import { WorkspaceSignalIcon, type WorkspaceSignalIconVariant } from "@/components/ui/aceternity/workspace-signal-icon";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/base/buttons";
 
 export function WorkspaceState({ icon = "empty", title, description, action, compact = false, className }: { icon?: WorkspaceSignalIconVariant | null; title: string; description?: string; action?: ReactNode; compact?: boolean; className?: string }) {
     return (

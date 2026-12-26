@@ -1,5 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
-import { Button, Spin } from "antd";
+import { Spin } from "antd";
 import { AlertTriangle, CheckCircle2, ExternalLink, Trash2, Users } from "lucide-react";
 
 import {
@@ -9,6 +9,7 @@ import {
     shouldShowCloudSyncSpaceSwitcher,
     type CloudSyncStatus,
 } from "@/services/api/cloud-sync";
+import { Button } from "@/components/ui/base/buttons";
 
 export const BEEFTV_MEMBERSHIP_URL = "https://beeftv.cn/console/cloud-space";
 export const BEEFTV_TEAM_URL = "https://beeftv.cn/console/team";
@@ -237,7 +238,7 @@ export function CloudSyncQuotaCard({
                         </p>
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {status.role === "owner" && onOpenMembership ? (
-                                <Button size="small" type="primary" onClick={onOpenMembership} data-testid="cloud-sync-activate-team-btn">
+                                <Button size="sm" variant="primary" onClick={onOpenMembership} data-testid="cloud-sync-activate-team-btn">
                                     开通团队云空间
                                 </Button>
                             ) : (
@@ -254,7 +255,7 @@ export function CloudSyncQuotaCard({
                                     <ExternalLink className="size-3" aria-hidden="true" />
                                 </a>
                             )}
-                            <Button size="small" onClick={() => onSelectTeamId("")}>
+                            <Button size="sm" onClick={() => onSelectTeamId("")}>
                                 切回个人空间同步
                             </Button>
                         </div>
@@ -308,7 +309,7 @@ export function CloudSyncQuotaCard({
                                     <ExternalLink className="size-3" aria-hidden="true" />
                                 </a>
                             ) : null}
-                            <Button size="small" onClick={() => onSelectTeamId("")}>
+                            <Button size="sm" onClick={() => onSelectTeamId("")}>
                                 切回个人空间同步
                             </Button>
                         </div>
@@ -482,7 +483,7 @@ export function CloudSyncQuotaCard({
                                         {confirmPurgeTrash ? (
                                             <>
                                                 <Button
-                                                    size="small"
+                                                    size="sm"
                                                     danger
                                                     loading={purgingTrash}
                                                     disabled={Boolean(busyKey) && !purgingTrash}
@@ -490,14 +491,14 @@ export function CloudSyncQuotaCard({
                                                 >
                                                     确认清理
                                                 </Button>
-                                                <Button size="small" disabled={purgingTrash} onClick={onCancelPurgeTrash}>
+                                                <Button size="sm" disabled={purgingTrash} onClick={onCancelPurgeTrash}>
                                                     取消
                                                 </Button>
                                             </>
                                         ) : (
                                             <Button
-                                                size="small"
-                                                type="text"
+                                                size="sm"
+                                                variant="text"
                                                 disabled={Boolean(busyKey)}
                                                 onClick={onRequestPurgeTrash}
                                             >

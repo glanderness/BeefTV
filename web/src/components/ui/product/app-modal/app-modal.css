@@ -1,13 +1,10 @@
-/* AppModal 与 App.useApp().modal 共用弹窗外观，编辑器及媒体预览保留自己的布局。 */
-:is(.app-dialog, .app-modal-host.ant-modal-confirm) .ant-modal-container {
+/* AppModal 弹窗外观（ConfirmDialog 由 Celadon feedback.css 接管），编辑器及媒体预览保留自己的布局。 */
+.app-dialog .ant-modal-container {
     background: var(--card);
     border: 1px solid var(--ui-line);
     border-radius: var(--r-2xl);
     box-shadow: var(--elevation-overlay);
     overflow-wrap: anywhere;
-}
-
-.app-dialog .ant-modal-container {
     display: flex;
     flex-direction: column;
     max-height: calc(100dvh - 32px);
@@ -22,12 +19,12 @@
     background: transparent;
 }
 
-:is(.app-dialog, .app-modal-host.ant-modal-confirm) :is(.ant-modal-title, .ant-modal-confirm-title) {
+.app-dialog .ant-modal-title {
     font: 500 var(--fs-heading)/24px var(--font-sans);
     letter-spacing: 0;
 }
 
-:is(.app-dialog, .app-modal-host.ant-modal-confirm) .ant-modal-close {
+.app-dialog .ant-modal-close {
     top: 16px;
     right: 16px;
     width: 28px;
@@ -47,7 +44,7 @@
 
 .app-dialog .ant-modal-body:last-child { margin-bottom: 20px; }
 
-:is(.app-dialog-prompt, .app-dialog-form) :is(input.ant-input:not(.ant-input-affix-wrapper input), .ant-input-affix-wrapper:not(:has(textarea)), .ant-select:not(.ant-select-multiple)) {
+:is(.app-dialog-prompt, .app-dialog-form) :is([data-slot="input"], .ant-select:not(.ant-select-multiple)) {
     width: 100%;
     height: 38px;
     font-size: var(--fs-body);
@@ -56,35 +53,24 @@
     border-radius: 10px;
 }
 
-:is(.app-dialog-prompt, .app-dialog-form) .ant-input::placeholder {
+:is(.app-dialog-prompt, .app-dialog-form) [data-slot="input"]::placeholder,
+:is(.app-dialog-prompt, .app-dialog-form) [data-slot="input"] > input::placeholder {
     color: color-mix(in srgb, var(--foreground) 46%, transparent);
 }
 
-:is(.app-dialog-prompt, .app-dialog-form) :is(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused) {
+:is(.app-dialog-prompt, .app-dialog-form) :is([data-slot="input"]:focus-within, .ant-select-focused) {
     border-color: var(--control-focus-ring);
     box-shadow: none;
 }
 
-.app-modal-host.ant-modal-confirm .ant-modal-container { padding: 20px; }
-.app-modal-host.ant-modal-confirm .ant-modal-confirm-paragraph { min-width: 0; gap: 12px; }
-.app-modal-host.ant-modal-confirm .ant-modal-confirm-content {
-    max-height: 60dvh;
-    overflow-y: auto;
-    font-size: var(--fs-body);
-    line-height: 22px;
-}
-
-.app-dialog .ant-modal-footer,
-.app-modal-host.ant-modal-confirm .ant-modal-confirm-btns {
+.app-dialog .ant-modal-footer {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
     margin: 0;
-    padding-top: 20px;
+    padding: 20px;
 }
-
-.app-dialog .ant-modal-footer { padding: 20px; }
 
 .app-dialog-error-banner {
     flex: 1 0 100%;
@@ -105,7 +91,7 @@
     overflow-wrap: anywhere;
 }
 
-:is(.app-dialog .ant-modal-footer, .app-modal-host.ant-modal-confirm .ant-modal-confirm-btns) .ant-btn {
+.app-dialog .ant-modal-footer [data-slot="button"] {
     margin: 0;
     height: 32px;
     min-width: 60px;
@@ -116,41 +102,25 @@
     box-shadow: none;
 }
 
-.app-modal-host.ant-modal-confirm .ant-modal-confirm-btns > .ant-btn-default:not(:hover, .ant-btn-dangerous) {
-    background: transparent;
-    border-color: transparent;
-}
-
-:is(.app-dialog .ant-modal-footer, .app-modal-host.ant-modal-confirm .ant-modal-confirm-btns) .ant-btn-primary:not(.ant-btn-dangerous, :disabled) {
-    --user-action-bg: var(--ui-ink);
-    --user-action-foreground: var(--ui-inverse);
-    --user-action-bg-hover: var(--ui-action-hover);
-    --user-action-bg-active: var(--ui-action-pressed);
-    --btn-solid-bg: var(--user-action-bg);
-    --btn-solid-fg: var(--user-action-foreground);
-    --btn-solid-hover-bg: var(--user-action-bg-hover);
-    --btn-solid-active-bg: var(--user-action-bg-active);
-}
-
-.app-dialog .ant-modal-footer > .ant-btn-primary:disabled { opacity: 0.52; }
+.app-dialog .ant-modal-footer > [data-slot="button"][data-variant="primary"]:disabled { opacity: 0.52; }
 
 @keyframes app-dialog-fade {
     from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.975); }
     to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-:is(.app-dialog, .app-modal-host.ant-modal-confirm):is(.ant-fade-appear-active, .ant-fade-enter-active, .ant-zoom-appear-active, .ant-zoom-enter-active) {
+.app-dialog:is(.ant-fade-appear-active, .ant-fade-enter-active, .ant-zoom-appear-active, .ant-zoom-enter-active) {
     animation: app-dialog-fade 210ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
-:is(.app-dialog, .app-modal-host.ant-modal-confirm):is(.ant-fade-leave-active, .ant-zoom-leave-active) {
+.app-dialog:is(.ant-fade-leave-active, .ant-zoom-leave-active) {
     animation: app-dialog-fade 130ms cubic-bezier(0.4, 0, 1, 1) reverse both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(.app-dialog, .app-modal-host.ant-modal-confirm, .account-settings-modal, .account-checkout-modal).ant-modal[class],
+    :is(.app-dialog, .account-settings-modal, .account-checkout-modal).ant-modal[class],
     .ant-modal-mask[class] { animation-duration: 1ms; }
 }
 
-.no-motion :is(.app-dialog, .app-modal-host.ant-modal-confirm, .account-settings-modal, .account-checkout-modal).ant-modal[class],
+.no-motion :is(.app-dialog, .account-settings-modal, .account-checkout-modal).ant-modal[class],
 .no-motion .ant-modal-mask[class] { animation-duration: 1ms; }

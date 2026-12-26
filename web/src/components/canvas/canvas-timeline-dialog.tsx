@@ -3,7 +3,6 @@ import "./canvas-media-editors.css";
 import "./canvas-timeline.css";
 import "./canvas-timeline-subtitles.css";
 import { TimelineSubtitleEditor } from "./canvas-timeline-subtitles";
-import { App } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -53,6 +52,7 @@ import { useTimelineClipDrag } from "./use-timeline-clip-drag";
 import { useTimelineDraftHistory } from "./use-timeline-draft-history";
 import { useTimelineExportActions } from "./use-timeline-export-actions";
 import { useTimelineKeyboard, useTimelineMenuFocus } from "./use-timeline-keyboard";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const BASE_PX_PER_SECOND = 96;
 const DEFAULT_IMAGE_CLIP_DURATION_MS = 3_000;
@@ -88,7 +88,7 @@ export function CanvasTimelineDialog({
     addMediaToTimelineRef,
     onRequestAgentEdit,
 }: CanvasTimelineDialogProps) {
-    const { message: appMessage, modal } = App.useApp();
+    const { message: appMessage, modal } = useFeedback();
     const [showShortcuts, setShowShortcuts] = useState(false);
     const [activeMenu, setActiveMenu] = useState<"media" | "export" | null>(null);
     const [exportMenuOpen, setExportMenuOpen] = useState(false);

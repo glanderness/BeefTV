@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App, Button, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 
@@ -11,6 +11,8 @@ import { WorkspaceBootstrapHydrator } from "@/components/workspace/workspace-boo
 import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
+import { Button } from "@/components/ui/base/buttons";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 function WebEditionShell() {
     const openSettings = useSettingsModalStore((state) => state.openSettings);
@@ -41,7 +43,7 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
     <ConfigProvider theme={getWorkspaceAntThemeConfig()}>
-        <App>
+        <FeedbackProvider>
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
                     <WorkspaceBootstrapHydrator>
@@ -51,6 +53,6 @@ createRoot(document.getElementById("root")!).render(
                     </WorkspaceBootstrapHydrator>
                 </MemoryRouter>
             </QueryClientProvider>
-        </App>
+        </FeedbackProvider>
     </ConfigProvider>,
 );

@@ -105,10 +105,10 @@ test("name and imperative dialogs share typography, keyboard handling and narrow
         await field.fill("新项目");
         await field.press("Enter");
         await page.getByText("打开确认").click();
-        const confirm = page.locator(".ant-modal-confirm-title");
+        const confirm = page.locator('[data-slot="confirm-title"]');
         await confirm.waitFor();
         expect(await confirm.evaluate(el => getComputedStyle(el).fontSize)).toBe("16px");
-        expect(await page.locator(".ant-modal-confirm-btns .ant-btn-dangerous").innerText()).toBe("清空");
+        expect(await page.locator('[data-slot="confirm-actions"] [data-slot="button"][data-danger="true"]').innerText()).toBe("清空");
         expect(await page.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         await page.getByText("取消").click();
         expect(calls).toEqual([]);

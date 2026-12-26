@@ -1,8 +1,9 @@
-import { Input, Tabs } from "antd";
+import { Tabs } from "antd";
 import { useId, useRef, useState, type ReactNode } from "react";
 
 import { entityVoiceHasBinding } from "@/lib/entity-card";
 import type { EntityCategory, EntityVoiceBinding } from "@/stores/asset-types";
+import { Input, TextArea } from "@/components/ui/base/input";
 
 type Field = [key: string, label: string, placeholder: string, rows?: number];
 
@@ -94,7 +95,7 @@ export function EntityCardFields({
         return (
             <label className="entity-field" key={key}>
                 <span>{label}</span>
-                {rows ? <Input.TextArea rows={rows} {...props} /> : <Input {...props} />}
+                {rows ? <TextArea rows={rows} {...props} /> : <Input {...props} />}
             </label>
         );
     };
@@ -121,7 +122,7 @@ export function EntityCardFields({
                         {extrasOpen ? "收起细项" : "+ 展开细项"}
                     </button>
                 </div>
-                <Input.TextArea
+                <TextArea
                     id={continuityId}
                     rows={rows}
                     placeholder={placeholder}
@@ -140,7 +141,7 @@ export function EntityCardFields({
                 <div className="entity-note">
                     <label className="entity-field">
                         配音要求
-                        <Input.TextArea
+                        <TextArea
                             rows={2}
                             placeholder="例如，语速稍慢，句尾轻轻上扬"
                             disabled={readOnly || character.voiceBusy}

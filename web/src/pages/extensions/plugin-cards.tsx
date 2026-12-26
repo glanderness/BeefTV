@@ -1,10 +1,10 @@
-import { App } from "antd";
 import { useState } from "react";
 import { Blocks, Cloud, FolderOpen, Layers, NotebookPen, Orbit, Repeat2, ScanEye, ShoppingBag, Store, WandSparkles, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { PluginRecommendation } from "@/services/api/plugins";
 import type { Card } from "./skill-tile";
 import "./plugin-art.css";
+import { useFeedback } from "@/components/ui/product/feedback";
 
 const symbols: Record<string, LucideIcon> = {
     "beeftv-plugin-infistar": Orbit,
@@ -44,7 +44,7 @@ export function matchesPlugin(item: PluginRecommendation, query: string) {
 }
 
 export function usePluginCards(open: (item: PluginRecommendation) => void) {
-    const { message } = App.useApp();
+    const { message } = useFeedback();
     const [favorites, setFavorites] = useState(readFavorites);
     const card = (item: PluginRecommendation): Card => {
         const { id, name, category, description, author, packageName, version } = item;

@@ -1,4 +1,4 @@
-import { Button, Input, Tag } from "antd";
+import { Tag } from "antd";
 import copy from "copy-to-clipboard";
 import { Check, ChevronRight, Copy, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,8 @@ import {
     approvalPolicyShortLabel,
     type AssistantMcpPreset,
 } from "./assistant-mcp-presets";
+import { Button } from "@/components/ui/base/buttons";
+import { Input, PasswordInput } from "@/components/ui/base/input";
 
 type PresetPickerProps = {
     onSelect: (preset: AssistantMcpPreset) => void;
@@ -93,8 +95,8 @@ export function AssistantMcpPresetGuide({ preset, values, onChangeValue }: Prese
                                 <div className="agent-mcp-install-cmd-row">
                                     <code className="agent-mcp-install-cmd-code">{item.command}</code>
                                     <Button
-                                        size="small"
-                                        type="text"
+                                        size="sm"
+                                        variant="text"
                                         icon={isCopied ? <Check size={13} /> : <Copy size={13} />}
                                         onClick={() => handleCopyCommand(item.command)}
                                     >
@@ -116,7 +118,7 @@ export function AssistantMcpPresetGuide({ preset, values, onChangeValue }: Prese
                                 {field.required ? " *" : ""}
                             </span>
                             {field.secret ? (
-                                <Input.Password
+                                <PasswordInput
                                     value={values[field.key] ?? ""}
                                     placeholder={field.placeholder}
                                     onChange={(e) => onChangeValue(field.key, e.target.value)}
@@ -169,7 +171,7 @@ export function AssistantMcpSecretKeyValueField({
         <div className="agent-mcp-field">
             <div className="agent-mcp-field-head">
                 <span>{label}</span>
-                <Button size="small" type="text" icon={<Plus size={13} />} onClick={onAddRow}>
+                <Button size="sm" variant="text" icon={<Plus size={13} />} onClick={onAddRow}>
                     新增
                 </Button>
             </div>
@@ -196,14 +198,14 @@ export function AssistantMcpSecretKeyValueField({
                         value={row.key}
                         onChange={(e) => onUpdateRow(row.id, { key: e.target.value })}
                     />
-                    <Input.Password
+                    <PasswordInput
                         placeholder="值"
                         value={row.value}
                         onChange={(e) => onUpdateRow(row.id, { value: e.target.value })}
                     />
                     <Button
-                        type="text"
-                        size="small"
+                        variant="text"
+                        size="sm"
                         aria-label="删除该行"
                         icon={<X size={14} />}
                         onClick={() => onRemoveRow(row.id)}

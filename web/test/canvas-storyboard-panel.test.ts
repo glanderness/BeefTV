@@ -1,5 +1,5 @@
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { App as AntdApp } from "antd";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -161,13 +161,13 @@ describe("storyboard prompt panel rules", () => {
         const scriptNode = makeCanvasNode("script-1", CanvasNodeType.Script, { scriptRows: [] });
         expect(resolvePromptDialogNode(scriptNode)).toBeNull();
 
-        renderToStaticMarkup(createElement(AntdApp, null, createElement(CanvasProjectEditorDialogs, buildEditorDialogProps(null))));
+        renderToStaticMarkup(createElement(FeedbackProvider, null, createElement(CanvasProjectEditorDialogs, buildEditorDialogProps(null))));
         expect(scriptEditorCalls).toHaveLength(1);
         expect(scriptEditorCalls[0]?.open).toBe(false);
         expect(scriptEditorCalls[0]?.node).toBeNull();
 
         scriptEditorCalls.length = 0;
-        renderToStaticMarkup(createElement(AntdApp, null, createElement(CanvasProjectEditorDialogs, buildEditorDialogProps(scriptNode))));
+        renderToStaticMarkup(createElement(FeedbackProvider, null, createElement(CanvasProjectEditorDialogs, buildEditorDialogProps(scriptNode))));
         expect(scriptEditorCalls).toHaveLength(1);
         expect(scriptEditorCalls[0]?.open).toBe(true);
         expect(scriptEditorCalls[0]?.node).toBe(scriptNode);

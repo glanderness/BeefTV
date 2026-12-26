@@ -1,5 +1,5 @@
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { App as AntdApp } from "antd";
 import { createElement } from "react";
 import { renderToReadableStream } from "react-dom/server";
 
@@ -88,7 +88,7 @@ test("timeline media actions are required and wired back to the canvas", async (
         assets: { pickerOpen: false, multiple: true, onInsertLibrary: noop, onClosePicker: noop, projectOpen: false, onCloseProject: noop, onInsertProject: noop },
     } as unknown as CanvasProjectEditorDialogsProps;
 
-    const stream = await renderToReadableStream(createElement(AntdApp, null, createElement(CanvasProjectEditorDialogs, props)));
+    const stream = await renderToReadableStream(createElement(FeedbackProvider, null, createElement(CanvasProjectEditorDialogs, props)));
     await stream.allReady;
     expect(timelineDialogCalls).toHaveLength(1);
     expect(timelineDialogCalls[0]?.onUploadLocalFiles).toBe(onUploadLocalFiles);
@@ -134,7 +134,7 @@ test("empty canvas opens CanvasTimelineDialog with node=null and wires local upl
         assets: { pickerOpen: false, multiple: true, onInsertLibrary: noop, onClosePicker: noop, projectOpen: false, onCloseProject: noop, onInsertProject: noop },
     } as unknown as CanvasProjectEditorDialogsProps;
 
-    const stream = await renderToReadableStream(createElement(AntdApp, null, createElement(CanvasProjectEditorDialogs, props)));
+    const stream = await renderToReadableStream(createElement(FeedbackProvider, null, createElement(CanvasProjectEditorDialogs, props)));
     await stream.allReady;
     expect(timelineDialogCalls).toHaveLength(1);
     expect(timelineDialogCalls[0]?.projectId).toBe("canvas-empty");

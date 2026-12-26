@@ -1,8 +1,16 @@
+import { readFileSync } from "node:fs";
 import { build } from "vite";
 import { readAppWorkspaceProductSource } from "../helpers/app-styles";
+
+const CELADON_PRIMITIVE_CSS = [
+    "../../src/components/ui/base/buttons/button.css",
+    "../../src/components/ui/base/input/input.css",
+    "../../src/components/ui/product/feedback/feedback.css",
+];
 
 export async function productCss() {
     const result = await build({ configFile: false, root: import.meta.dir + "/../..", logLevel: "error", build: { write: false, rollupOptions: { input: import.meta.dir + "/../../src/styles/globals.css" } } });
     if (Array.isArray(result) || !("output" in result)) throw new Error("Expected one CSS build");
-    return result.output.filter(output => output.type === "asset" && output.fileName.endsWith(".css")).map(output => output.source).join("\n") + readAppWorkspaceProductSource();
+    const celadonCss = CELADON_PRIMITIVE_CSS.map((rel) => readFileSync(new URL(rel, import.meta.url), "utf8")).join("\n");
+    return result.output.filter(output => output.type === "asset" && output.fileName.endsWith(".css")).map(output => output.source).join("\n") + "\n" + celadonCss + "\n" + readAppWorkspaceProductSource();
 }

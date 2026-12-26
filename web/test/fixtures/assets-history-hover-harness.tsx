@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "antd";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 
@@ -11,6 +10,7 @@ import type { LibraryAsset } from "@/pages/assets/assets-shared";
 import type { GenerationTask } from "@/services/api/task-center";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const TINY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
@@ -67,7 +67,7 @@ const historyQueryClient = new QueryClient();
 function Harness() {
     useWorkspaceButtonFeedback(true);
     return (
-        <App>
+        <FeedbackProvider>
             <div id="canvas-picker-scope" className="generation-history-grid">
                 <div id="css-cursor-probe" className="generation-history-card">静态样式探针</div>
                 <HistoryTaskCard task={sampleTask} active={true} selecting={false} onSelect={() => {}} />
@@ -91,7 +91,7 @@ function Harness() {
                     </QueryClientProvider>
                 </div>
             </div>
-        </App>
+        </FeedbackProvider>
     );
 }
 

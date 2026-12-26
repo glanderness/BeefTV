@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { App, Button, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { getAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme, DEFAULT_CLASSIC_SKIN } from "@/lib/skin-themes";
@@ -12,6 +12,8 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { getClientDiagnosticEvents } from "@/services/diagnostics/client-diagnostics";
 import { commitModelConfig, hydrateModelConfig } from "@/services/model-config-repository";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot, useConfigStore } from "@/stores/use-config-store";
+import { Button } from "@/components/ui/base/buttons";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 
 const config = normalizeConfigSnapshot({
     config: {
@@ -55,7 +57,7 @@ function Harness() {
     const [capabilitiesOpen, setCapabilitiesOpen] = useState(false);
     const dark = new URLSearchParams(location.search).get("theme") === "dark";
     applySkinTheme(DEFAULT_CLASSIC_SKIN, dark ? "dark" : "light");
-    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><App><BeefTVConnectionProvider>
+    return <ConfigProvider theme={getAntThemeConfig(dark, DEFAULT_CLASSIC_SKIN)}><FeedbackProvider><BeefTVConnectionProvider>
         <main style={{ padding: 20, maxWidth: 900 }}>
             <ChannelSettingsPane onOpenModels={() => {}} />
             <output data-testid="channel-count">{live.channels.length}</output>
@@ -75,6 +77,6 @@ function Harness() {
                 <Button onClick={() => setModalOpen(false)}>关闭验证弹窗</Button>
             </AppModal>
         </main>
-    </BeefTVConnectionProvider></App></ConfigProvider>;
+    </BeefTVConnectionProvider></FeedbackProvider></ConfigProvider>;
 }
 void hydrateModelConfig().then(() => createRoot(document.getElementById("root")!).render(<Harness />));

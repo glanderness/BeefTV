@@ -1,6 +1,6 @@
 import { createRef, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { App, ConfigProvider } from "antd";
+import { ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasNodeContent } from "../../src/components/canvas/canvas-node-content";
 import { canvasThemes } from "../../src/lib/canvas-theme";
@@ -10,6 +10,7 @@ import { useCanvasGenerationOrchestration } from "../../src/pages/canvas/use-can
 import { useCanvasResourceHandoff } from "../../src/pages/canvas/use-canvas-resource-handoff";
 import { queryGenerationTask } from "../../src/services/api/task-center";
 import { createCanvasPageUiStore } from "../../src/stores/canvas/use-canvas-page-ui-store";
+import { FeedbackProvider } from "@/components/ui/product/feedback";
 const pageUi = createCanvasPageUiStore();
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -45,4 +46,4 @@ function Harness() {
     </>;
 }
 
-createRoot(document.getElementById("root")!).render(<ConfigProvider><App><QueryClientProvider client={client}><Harness /></QueryClientProvider></App></ConfigProvider>);
+createRoot(document.getElementById("root")!).render(<ConfigProvider><FeedbackProvider><QueryClientProvider client={client}><Harness /></QueryClientProvider></FeedbackProvider></ConfigProvider>);
