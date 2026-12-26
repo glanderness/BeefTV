@@ -10,6 +10,7 @@ import (
 
 	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/editing"
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 )
@@ -35,6 +36,19 @@ func cloudJobAcceptedRecorder(repo *repository.Repository, task *model.Task) fun
 	}
 }
 
+func failCloudTimelineTask(repo *repository.Repository, logInfo func(userID, taskID, msg, extra string), task *model.Task, stage, diagStage, message string) error {
+	if task != nil {
+		task.FailureDiagnostics = generation.SanitizeTaskDiagnostics(&model.TaskFailureDiagnostics{
+			Source:          "upstream_response",
+			Stage:           diagStage,
+			ExecutionResult: "failed",
+			Summary:         generation.DiagnosticSummary(message),
+			CapturedAt:      time.Now().UTC().Format(time.RFC3339Nano),
+		})
+	}
+	return FailTimelineTask(repo, logInfo, task, stage, message)
+}
+
 func runCloudTimelineRender(
 	ctx context.Context,
 	repo *repository.Repository,
@@ -46,7 +60,7 @@ func runCloudTimelineRender(
 ) error {
 	backend := resources.CloudMedia()
 	if backend == nil {
-		return FailTimelineTask(repo, logInfo, task, "渲染失败", "网页版云端合成服务未配置")
+		return failCloudTimelineTask(repo, logInfo, task, "渲染失败", "cloud_render", "网页版云端合成服务未配置")
 	}
 	reqID := fmt.Sprintf("beeftv-render:%s:a%d", task.ID, max(1, task.Attempts))
 	resource, err := backend.ComposeTimeline(
@@ -64,12 +78,12 @@ func runCloudTimelineRender(
 			return err
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return FailTimelineTask(repo, logInfo, task, "渲染超时", TaskTimeoutMessage(task.Type))
+			return failCloudTimelineTask(repo, logInfo, task, "渲染超时", "cloud_render", TaskTimeoutMessage(task.Type))
 		}
-		return FailTimelineTask(repo, logInfo, task, "渲染失败", err.Error())
+		return failCloudTimelineTask(repo, logInfo, task, "渲染失败", "cloud_render", err.Error())
 	}
 	if resource == nil {
-		return FailTimelineTask(repo, logInfo, task, "渲染失败", "保存云端渲染产物失败")
+		return failCloudTimelineTask(repo, logInfo, task, "渲染失败", "cloud_render", "保存云端渲染产物失败")
 	}
 	if err := UpdateTimelineTaskProgress(repo, task, "写入资源…", 92); err != nil {
 		return err
@@ -84,7 +98,7 @@ func runCloudTimelineRender(
 	}
 	payload, err := json.Marshal(result)
 	if err != nil {
-		return FailTimelineTask(repo, logInfo, task, "渲染失败", "渲染结果序列化失败")
+		return failCloudTimelineTask(repo, logInfo, task, "渲染失败", "cloud_render", "渲染结果序列化失败")
 	}
 	task.Status = model.TaskStatusSucceeded
 	task.Stage = "渲染完成"
@@ -116,7 +130,7 @@ func runCloudTimelineTranscription(
 ) error {
 	backend := resources.CloudMedia()
 	if backend == nil {
-		return FailTimelineTask(repo, logInfo, task, "转写失败", "网页版云端语音转写服务未配置")
+		return failCloudTimelineTask(repo, logInfo, task, "转写失败", "cloud_transcription", "网页版云端语音转写服务未配置")
 	}
 	reqID := fmt.Sprintf("beeftv-asr:%s:a%d", task.ID, max(1, task.Attempts))
 	result, err := backend.TranscribeResource(
@@ -133,11 +147,11 @@ func runCloudTimelineTranscription(
 		if errors.Is(err, context.Canceled) {
 			return err
 		}
-		return FailTimelineTask(repo, logInfo, task, "转写失败", err.Error())
+		return failCloudTimelineTask(repo, logInfo, task, "转写失败", "cloud_transcription", err.Error())
 	}
 	payload, err := json.Marshal(result)
 	if err != nil {
-		return FailTimelineTask(repo, logInfo, task, "转写失败", "转写结果序列化失败")
+		return failCloudTimelineTask(repo, logInfo, task, "转写失败", "cloud_transcription", "转写结果序列化失败")
 	}
 	task.Status = model.TaskStatusSucceeded
 	task.Stage = "转写完成"

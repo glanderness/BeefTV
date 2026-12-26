@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { explainGenerationError, generationErrorMessage, generationFailureMetadata } from "../src/lib/generation-error";
+import { explainGenerationError, formatGenerationDiagnostics, formatUpstreamFailureDetail, generationErrorMessage, generationFailureMetadata } from "../src/lib/generation-error";
 import { ApiError } from "../src/services/api/request";
 
 test("local runtime reports local resource directory errors only for actual local storage failures", () => {
@@ -77,4 +77,31 @@ test("HTTP 402 explains the upstream billing cause and exposes a stable canvas e
 test("HTTP 402 keeps the classified upstream cause without exposing its raw body", () => {
     expect(generationErrorMessage({ status: 402, data: { error: { message: "subscription required api_key=PRIVATE" } } })).toContain("计费或额度");
     expect(generationErrorMessage({ status: 402, data: { error: { message: "subscription required api_key=PRIVATE" } } })).not.toContain("PRIVATE");
+});
+
+test("local ffmpeg render failures never misclassify as AI invalid_params or upstream errors", () => {
+    const rawFfmpeg = "ffmpeg 渲染失败：00:c1=tri:c2=tri[abase];[vbase][5:v]overlay=0:0[vout]\nError : Invalid argument";
+    const explainedRaw = explainGenerationError(rawFfmpeg);
+    expect(explainedRaw.category).not.toBe("invalid_params");
+    expect(explainedRaw.message).not.toContain("模型不接受当前参数");
+
+    const localFailureObj = {
+        code: "ffmpeg_render_failed",
+        message: "本地剪辑渲染失败（未调用云端 AI 模型）。请检查时间线中的转场、倍速、字幕或素材格式后重试；如需排查可复制诊断信息。",
+    };
+    const explainedLocal = explainGenerationError(localFailureObj);
+    expect(explainedLocal.category).not.toBe("invalid_params");
+    expect(explainedLocal.message).toContain("本地剪辑渲染失败");
+    expect(explainedLocal.message).not.toContain("模型不接受当前参数");
+
+    const diagnostics = {
+        source: "local_render" as const,
+        stage: "encode",
+        providerCode: "ffmpeg_render_failed",
+        summary: "ffmpeg render failed",
+    };
+    expect(formatUpstreamFailureDetail(explainedLocal, { failureDiagnostics: diagnostics })).toBe("");
+    const formatted = formatGenerationDiagnostics(explainedLocal, { failureDiagnostics: diagnostics });
+    expect(formatted).toContain("错误来源：本地剪辑渲染");
+    expect(formatted).not.toContain("上游返回");
 });

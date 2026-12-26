@@ -3,7 +3,11 @@ package editing
 import (
 	"context"
 	"errors"
+	"image"
+	"image/color"
 	"image/png"
+	"infinite-canvas/backend/internal/mediatools"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -288,5 +292,197 @@ func TestRenderFFmpegConcatThenConsecutiveCrossfadeAnd4xAudio(t *testing.T) {
 		if parseErr != nil || durSec < 3.9 || durSec > 4.1 {
 			t.Fatalf("expected ~4.0s output duration across concat+2x crossfade, got %q (err=%v)", durOut, parseErr)
 		}
+	}
+}
+
+type dirSourceOpener struct {
+	files map[string]string
+}
+
+func (o dirSourceOpener) Open(_ context.Context, sourceID string) (io.ReadCloser, error) {
+	path, ok := o.files[sourceID]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return os.Open(path)
+}
+
+func TestRenderBundledCompatibleCrossfadeVideoToImageAndSubtitles(t *testing.T) {
+	ffmpeg, err := ResolveFFmpegBinary()
+	if err != nil {
+		t.Skip("ffmpeg unavailable")
+	}
+	ffprobe, err := mediatools.ResolveFFprobe()
+	if err != nil {
+		t.Skip("ffprobe unavailable")
+	}
+	if !mediatools.SupportsH264Encode(ffmpeg) {
+		t.Skip("no H.264 encoder available")
+	}
+	for _, flt := range []string{"xfade", "acrossfade", "settb"} {
+		if !mediatools.SupportsFFmpegFilter(ffmpeg, flt) {
+			t.Fatalf("resolved ffmpeg %s is missing required crossfade filter %q", ffmpeg, flt)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	dir := t.TempDir()
+	run := func(bin string, args ...string) string {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s failed: %v\n%s", bin, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	videoArgs := append([]string{"-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=640x360:r=24:d=5", "-f", "lavfi", "-i", "sine=frequency=220:sample_rate=44100:duration=5"},
+		mediatools.PreferredH264VideoArgs(ffmpeg, "veryfast", "23", "2M", "4M")...)
+	videoArgs = append(videoArgs, "-c:a", "aac", "-shortest", "v1.mp4")
+	run(ffmpeg, videoArgs...)
+	run(ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=3.36", "-c:a", "pcm_s16le", "aud.wav")
+
+	img := image.NewRGBA(image.Rect(0, 0, 960, 640))
+	for y := 0; y < 640; y++ {
+		for x := 0; x < 960; x++ {
+			img.Set(x, y, color.RGBA{R: 30, G: 90, B: 200, A: 255})
+		}
+	}
+	imgPath := filepath.Join(dir, "img.png")
+	f, err := os.Create(imgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	burn := true
+	norm := true
+	c1 := clip("c1", KindVideo, "v", 0, 5000, "resource:v1")
+	c1.Volume = 0.6
+	c2 := clip("c2", KindImage, "v", 5000, 2500, "resource:img")
+	c2.TransitionIn = &Transition{Type: TransitionCrossfade, DurationMs: 500}
+	a1 := clip("a1", KindAudio, "a", 0, 3360, "resource:aud")
+	s1 := clip("s1", KindSubtitle, "s", 200, 4200, "")
+	s1.Text = "你好，欢迎使用 BeefTV 全功能实测"
+
+	plan, err := Compile(Project{
+		Version: ProjectVersion,
+		Tracks: []Track{
+			{ID: "v", Kind: KindVideo},
+			{ID: "a", Kind: KindAudio},
+			{ID: "s", Kind: KindSubtitle},
+		},
+		Clips: []Clip{c1, c2, a1, s1},
+	}, nil, Options{
+		Width:             1280,
+		Height:            720,
+		FPS:               24,
+		SampleRate:        44100,
+		BurnSubtitles:     &burn,
+		NormalizeLoudness: &norm,
+	})
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+
+	renderer := &Renderer{
+		Sources: dirSourceOpener{files: map[string]string{
+			"v1":  filepath.Join(dir, "v1.mp4"),
+			"img": imgPath,
+			"aud": filepath.Join(dir, "aud.wav"),
+		}},
+		FFmpeg: ffmpeg,
+	}
+	rendered, cleanup, err := renderer.Render(ctx, plan, nil)
+	if err != nil {
+		t.Fatalf("Renderer.Render failed: %v", err)
+	}
+	defer cleanup()
+
+	streams := run(ffprobe, "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", rendered.Path)
+	if !strings.Contains(streams, "video") || !strings.Contains(streams, "audio") {
+		t.Fatalf("rendered output missing video or audio stream: %q", streams)
+	}
+	durStr := run(ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", rendered.Path)
+	durSec, err := strconv.ParseFloat(durStr, 64)
+	if err != nil || math.Abs(durSec-7.5) > 0.3 {
+		t.Fatalf("expected ~7.5s output duration, got %q (err=%v)", durStr, err)
+	}
+}
+
+func TestValidatePlanFFmpegFiltersMissingFilterMessage(t *testing.T) {
+	dir := t.TempDir()
+	mockFFmpeg := filepath.Join(dir, "mock-ffmpeg.sh")
+	script := `#!/bin/sh
+case "$*" in
+  *-encoders*) echo " V..... libx264 H.264" ;;
+  *-filters*) echo " .. null V->V Pass unchanged." ;;
+  *) echo "unexpected ffmpeg invocation: $*" >&2; exit 99 ;;
+esac
+`
+	if err := os.WriteFile(mockFFmpeg, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	burn := false
+	baseOpts := Options{Width: 320, Height: 180, FPS: 24, SampleRate: 44100, BurnSubtitles: &burn}
+
+	cases := []struct {
+		name string
+		clip Clip
+		want string
+	}{
+		{
+			name: "crossfade",
+			clip: func() Clip {
+				c := clip("c2", KindImage, "v", 1000, 1000, "resource:img")
+				c.TransitionIn = &Transition{Type: TransitionCrossfade, DurationMs: 500}
+				return c
+			}(),
+			want: "叠化转场所需滤镜（xfade/acrossfade/settb）",
+		},
+		{
+			name: "dip_to_black",
+			clip: func() Clip {
+				c := clip("c2", KindImage, "v", 1000, 1000, "resource:img")
+				c.TransitionIn = &Transition{Type: TransitionDipToBlack, DurationMs: 500}
+				return c
+			}(),
+			want: "黑场过渡所需滤镜（fade）",
+		},
+		{
+			name: "atempo_audio",
+			clip: func() Clip {
+				a := clip("a1", KindAudio, "a", 0, 1000, "resource:aud")
+				a.Speed = 2.0
+				return a
+			}(),
+			want: "音频变速所需滤镜（atempo）",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clips := []Clip{clip("c1", KindImage, "v", 0, 1000, "resource:img"), tc.clip}
+			plan, err := Compile(Project{
+				Version: ProjectVersion,
+				Tracks:  []Track{{ID: "v", Kind: KindVideo}, {ID: "a", Kind: KindAudio}},
+				Clips:   clips,
+			}, nil, baseOpts)
+			if err != nil {
+				t.Fatalf("Compile: %v", err)
+			}
+			err = validatePlanFFmpegFilters(mockFFmpeg, *plan)
+			if err == nil || !strings.Contains(err.Error(), "缺少") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("validatePlanFFmpegFilters() = %v, want message containing %q", err, tc.want)
+			}
+		})
 	}
 }

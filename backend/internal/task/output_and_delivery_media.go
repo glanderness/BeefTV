@@ -31,7 +31,7 @@ func SummariesForOutput(tasks []model.Task) []Summary {
 func SummaryForOutput(task model.Task) Summary {
 	task = CorrectPersistedVODParameterFailure(task)
 	task = CorrectPersistedGatewayTimeoutFailure(task)
-	errorText, errorCode := PersistedFailureView(task.Error, task.Stage, task.ErrorCode)
+	errorText, errorCode := taskFailureView(task)
 	previewURL, previewKind, previewPosterURL := MediaPreviewWithPoster(task.ResultJSON, task.Type)
 	return Summary{
 		ID:                        task.ID,
@@ -230,8 +230,93 @@ func TaskForOutput(task model.Task) *model.Task {
 	task.LogicalModelRevisionID = ""
 	task.RouteID = ""
 	task.ChannelModelID = ""
-	task.Error, task.ErrorCode = PersistedFailureView(task.Error, task.Stage, task.ErrorCode)
+	task.Error, task.ErrorCode = taskFailureView(task)
 	return &task
+}
+
+func taskFailureView(task model.Task) (string, string) {
+	if isLocalRenderFailureTask(task) {
+		return localRenderFailureView(task)
+	}
+	errorText, errorCode := PersistedFailureView(task.Error, task.Stage, task.ErrorCode)
+	hasRemoteSource := strings.TrimSpace(task.ProviderRequestID) != "" || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source != "" && task.FailureDiagnostics.Source != "local_media")
+	isLocalMedia := !hasRemoteSource && (task.Provider == LocalExecutorRenderProvider || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source == "local_media"))
+	if isLocalMedia && task.Status == model.TaskStatusFailed && errorCode == string(generation.CategoryInvalidParams) && strings.Contains(errorText, "模型不接受当前参数") {
+		diagCode := "local_media_failed"
+		if task.FailureDiagnostics != nil && strings.TrimSpace(task.FailureDiagnostics.ProviderCode) != "" {
+			diagCode = strings.TrimSpace(task.FailureDiagnostics.ProviderCode)
+		}
+		return "本地媒体处理失败（未调用云端 AI 模型）。请检查素材文件完整性与格式后重试。", diagCode
+	}
+	return errorText, errorCode
+}
+
+func isLocalRenderFailureTask(task model.Task) bool {
+	if strings.TrimSpace(task.ProviderRequestID) != "" {
+		return false
+	}
+	if task.FailureDiagnostics != nil && task.FailureDiagnostics.Source != "" && task.FailureDiagnostics.Source != "local_render" {
+		return false
+	}
+	return task.Type == model.TaskTypeTimelineRender || (task.FailureDiagnostics != nil && task.FailureDiagnostics.Source == "local_render")
+}
+
+func localRenderFailureView(task model.Task) (string, string) {
+	raw := strings.TrimSpace(task.Error)
+	if raw == "" {
+		return "", ""
+	}
+	diagCode := ""
+	if task.FailureDiagnostics != nil {
+		diagCode = strings.TrimSpace(task.FailureDiagnostics.ProviderCode)
+	}
+	if diagCode == "" {
+		diagCode = strings.TrimSpace(task.ErrorCode)
+	}
+	if diagCode == "" || diagCode == string(generation.CategoryInvalidParams) || diagCode == string(generation.CategoryUnknown) {
+		_, diagCode = classifyLocalTaskFailure(task.Type, task.Stage, raw)
+	}
+	if isUserFacingLocalRenderMessage(raw) {
+		return raw, diagCode
+	}
+	switch diagCode {
+	case "ffmpeg_missing_filter":
+		return "当前本地媒体引擎缺少所需转场或变速滤镜。请更新 BeefTV 到最新版本，或暂时取消转场/倍速后重试。", diagCode
+	case "ffmpeg_stalled":
+		return "本地成片渲染长时间无进展，已自动中止。请缩短时间线、降低输出分辨率或重试。", diagCode
+	case "ffmpeg_timeout":
+		return "本地成片渲染超时。请缩短时间线长度或降低输出分辨率后重试。", diagCode
+	case "ffmpeg_font_error":
+		return "本地字幕渲染失败，缺少可用中文字体。请检查系统字体或暂时关闭「烧录字幕」后重试。", diagCode
+	case "ffmpeg_encoder_unavailable":
+		return "当前设备缺少 H.264 本地视频编码器，无法导出成片。请重新安装官方安装包后重试。", diagCode
+	case "render_output_invalid":
+		return "成片渲染结果校验失败（文件为空或缺少音视频轨）。请检查时间线素材完整性后重试。", diagCode
+	case "render_compile_failed":
+		return "时间线片段或输出参数校验未通过，无法开始渲染。请检查轨道、片段时长与素材引用后重试。", diagCode
+	case "render_persist_failed":
+		return "成片已渲染但写入本地资源库失败。请检查磁盘空间后重试。", diagCode
+	default:
+		return "本地剪辑渲染失败（未调用云端 AI 模型）。请检查时间线中的转场、倍速、字幕或素材格式后重试；如需排查可复制诊断信息。", diagCode
+	}
+}
+
+func isUserFacingLocalRenderMessage(raw string) bool {
+	lower := strings.ToLower(raw)
+	if strings.HasPrefix(lower, "ffmpeg 渲染失败") || strings.HasPrefix(lower, "ffmpeg 渲染超时") {
+		return false
+	}
+	for _, marker := range []string{"avfiltergraph", "error : invalid argument", ": invalid argument", "error opening input", "invalid data found", "filter_complex", "[vbase]", "[abase]", "[aout]", "[vout]", "模型不接受当前参数"} {
+		if strings.Contains(lower, marker) {
+			return false
+		}
+	}
+	for _, r := range raw {
+		if r >= 0x4e00 && r <= 0x9fff {
+			return true
+		}
+	}
+	return false
 }
 
 func isUnconfirmedSubmissionStage(stage string) bool {
