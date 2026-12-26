@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Sparkles, WandSparkles } from "lucide-react";
 
 import { Switch } from "@/components/ui/base/switch";

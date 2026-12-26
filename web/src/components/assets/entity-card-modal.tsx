@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Copy } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 

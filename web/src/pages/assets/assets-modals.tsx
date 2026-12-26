@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { AppModal, AppNameModal } from "@/components/ui/product/app-modal";
 
 import { AssetDrawer } from "@/components/assets/asset-detail-drawer";

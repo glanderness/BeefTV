@@ -2,7 +2,7 @@
     .app-product-workspace *,
     .app-product-overlays * { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
     /* Placement must measure unscaled coordinates; keep motion-end events. */
-    .app-product-overlays .ant-select-dropdown,
+    .app-product-overlays [data-slot="select-dropdown"],
     .app-product-overlays [data-slot="popover"],
     .app-product-overlays [data-slot="popconfirm"],
     .app-product-overlays [data-slot="dropdown"],
@@ -205,7 +205,7 @@
 .model-default-setting-label h3 { margin: 0; font-size: 14px; font-weight: 500; }
 .model-default-setting-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; width: min(360px, 48%); }
 .model-default-select { width: 100%; }
-.model-default-select.ant-select { height: 40px; }
+.model-default-select[data-slot="select"] { height: 40px; }
 .model-default-select-option { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .model-default-select-option > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-default-select-channel { font-size: 11px; color: var(--muted-foreground); }

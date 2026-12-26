@@ -114,7 +114,7 @@
 .account-balance-figures .account-balance-link:enabled { color: var(--user-ink); }
 .account-balance-value { font-size: 14px; line-height: 22px; font-weight: 500; }
 .account-balance-value[data-amount="true"] { font-size: 18px; line-height: 26px; font-weight: 550; }
-.account-space-picker.ant-select {
+.account-space-picker[data-slot="select"] {
     flex: none;
     width: fit-content;
     max-width: clamp(114px, 100cqi - 420px, 204px);
@@ -124,12 +124,12 @@
     border-radius: var(--r-md);
     font-size: 13px;
 }
-.account-space-picker.ant-select-open:not(.ant-select-disabled) .ant-select-content {
+.account-space-picker[data-slot="select"][data-open="true"]:not([data-disabled="true"]) [data-slot="select-selection"] {
     color: var(--user-ink);
     opacity: 1;
 }
-.account-space-menu .ant-select-item-option-state { margin-inline-start: 8px; }
-.account-space-menu .ant-select-item-option:not(.ant-select-item-option-selected) .account-space-option { padding-inline-end: 23px; }
+.account-space-menu [data-slot="select-option-state"] { margin-inline-start: 8px; }
+.account-space-menu [data-slot="select-option"]:not([data-selected="true"]) .account-space-option { padding-inline-end: 23px; }
 .account-space-option {
     display: grid;
     flex: 1;
@@ -252,7 +252,7 @@
     .account-balance-pane > section { padding: 16px 14px; }
     .account-summary { grid-template-columns: minmax(0, 1fr); }
     .account-balance-overview { max-width: 100%; justify-content: space-between; gap: 8px; }
-    .account-space-picker.ant-select { max-width: 46%; }
+    .account-space-picker[data-slot="select"] { max-width: 46%; }
     .account-recharge-options { display: flex; flex-wrap: wrap; }
     .account-recharge-options > * { flex: 1 1 30%; }
     .account-recharge-total > [data-slot="button"] { width: 100%; }

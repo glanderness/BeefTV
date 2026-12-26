@@ -1,6 +1,7 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useRef, useState } from "react";
-import { Select, Spin, type RefSelectProps } from "antd";
+import { Spin } from "antd";
+import { Select, type RefSelectProps } from "@/components/ui/base/select";
 import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw, Search, Settings2, Trash2 } from "lucide-react";
 import type { ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";

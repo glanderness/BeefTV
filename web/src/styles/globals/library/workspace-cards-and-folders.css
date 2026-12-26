@@ -394,14 +394,14 @@
     }
 
     .app-user-workspace .library-page .library-toolbar [data-slot="input"],
-    .app-user-workspace .library-page .library-toolbar .ant-select,
+    .app-user-workspace .library-page .library-toolbar [data-slot="select"],
     .app-user-workspace .library-page .library-toolbar [data-slot="segmented-control"] {
         min-height: 38px;
     }
 
     .app-user-workspace .library-page .library-toolbar [data-slot="button"]:focus-visible,
     .app-user-workspace .library-page .library-toolbar [data-slot="input"]:focus-within,
-    .app-user-workspace .library-page .library-toolbar .ant-select-focused .ant-select-selector,
+    .app-user-workspace .library-page .library-toolbar [data-slot="select"]:is(:focus-within, [data-open="true"]),
     .app-user-workspace .library-page .library-toolbar [data-slot="segmented-control"]:focus-within {
         outline: 2px solid color-mix(in srgb, var(--workspace-accent) 28%, transparent);
         outline-offset: 2px;

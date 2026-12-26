@@ -260,7 +260,7 @@
 .story-launcher-options summary { width: fit-content; padding-block: var(--space-2); cursor: pointer; }
 .story-launcher-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
 .story-launcher-controls label { display: flex; flex-direction: column; gap: var(--space-2); }
-.story-launcher-controls .ant-select { width: 100%; }
+.story-launcher-controls [data-slot="select"] { width: 100%; }
 .app-product-workspace .product-collection-card .project-library-heading strong { font-size: 15px; }
 .app-product-workspace .product-collection-card :is(.project-library-subtitle, .project-library-progress, .project-library-stats, .library-card-meta, .library-card-description) { color: var(--user-ink-muted); }
 .app-product-workspace .product-collection-card .project-library-cover-scrim { background: linear-gradient(transparent 65%, rgba(0, 0, 0, .12)); }
@@ -471,8 +471,7 @@
     .app-product-workspace [data-slot="button"] > svg,
     .app-product-overlays [data-slot="button"] > svg { width: var(--user-icon-size); height: var(--user-icon-size); stroke-width: 1.7; }
     .app-user-workspace .collection-toolbar [data-slot="input"],
-    .app-user-workspace .collection-toolbar .ant-select,
-    .app-user-workspace .collection-toolbar .ant-select-selector {
+    .app-user-workspace .collection-toolbar [data-slot="select"] {
         height: var(--user-control-height);
         border: 0;
         border-radius: var(--user-radius-control);

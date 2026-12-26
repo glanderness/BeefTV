@@ -8,6 +8,7 @@ import { Input, InputNumber, PasswordInput, SearchInput, TextArea } from "@/comp
 import { Popconfirm } from "@/components/ui/base/popconfirm";
 import { Popover } from "@/components/ui/base/popover";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
+import { AutoComplete, Select } from "@/components/ui/base/select";
 import { Switch } from "@/components/ui/base/switch";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { AppDrawer, DetailDrawer } from "@/components/ui/product/app-drawer";
@@ -31,6 +32,12 @@ export default function CeladonUiShowcase() {
     const [draftName, setDraftName] = useState("示例分镜");
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
+    const [singleVal, setSingleVal] = useState<string>("1080p");
+    const [searchVal, setSearchVal] = useState<string>("seedance-2.5");
+    const [multiVal, setMultiVal] = useState<string[]>(["cinematic", "warm"]);
+    const [tagVal, setTagVal] = useState<string[]>(["夜景", "雨声"]);
+    const [groupVal, setGroupVal] = useState<string>("hero");
+    const [autoVal, setAutoVal] = useState<string>("");
 
     const toggleTheme = () => {
         const next = !dark;
@@ -57,7 +64,7 @@ export default function CeladonUiShowcase() {
                             Celadon UI 组件陈列台
                         </h1>
                         <p className="mt-1 mb-0 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
-                            仅开发模式可见：集中检查 Wave 1 / 2A / 2B / 3A 自研原语的深浅主题、禁用态对比度与交互动效。
+                            仅开发模式可见：集中检查 Wave 1 / 2A / 2B / 3A / 3B 自研原语的深浅主题、禁用态对比度与交互动效。
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -361,6 +368,104 @@ export default function CeladonUiShowcase() {
                                 在此右键打开菜单
                             </div>
                         </Dropdown>
+                    </div>
+                </section>
+
+                <section className="rounded-[var(--r-xl)] border border-[var(--ui-line)] p-5" style={{ background: "var(--ui-panel)" }}>
+                    <h2 className="mt-0 mb-4 text-[var(--fs-heading)] font-medium">下拉与自动补全（Wave 3B：Select / AutoComplete）</h2>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <label className="grid gap-1.5 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                            <span>单选（支持清空）</span>
+                            <Select
+                                allowClear
+                                aria-label="演示分辨率"
+                                value={singleVal}
+                                onChange={(val) => setSingleVal(val ?? "")}
+                                options={[
+                                    { value: "720p", label: "720P 预览" },
+                                    { value: "1080p", label: "1080P 高清" },
+                                    { value: "4k", label: "4K 超清（即将上线）", disabled: true },
+                                ]}
+                            />
+                        </label>
+                        <label className="grid gap-1.5 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                            <span>可搜索单选（自定义 optionRender）</span>
+                            <Select
+                                showSearch={{ optionFilterProp: "searchLabel" }}
+                                aria-label="演示模型搜索"
+                                value={searchVal}
+                                onChange={setSearchVal}
+                                options={[
+                                    { value: "seedance-2.5", label: "Seedance 2.5", searchLabel: "Seedance 2.5 官方", channel: "BeefTV" },
+                                    { value: "happywan", label: "HappyWan", searchLabel: "HappyWan 长镜头", channel: "BeefTV" },
+                                    { value: "kling-4.5", label: "Kling 4.5 Preview", searchLabel: "Kling 可灵 4.5", channel: "BeefTV" },
+                                ]}
+                                optionRender={({ data }) => (
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span>{data.label}</span>
+                                        <span className="text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>{String(data.channel || "")}</span>
+                                    </div>
+                                )}
+                            />
+                        </label>
+                        <label className="grid gap-1.5 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                            <span>分组选项</span>
+                            <Select
+                                showSearch
+                                aria-label="演示分组选择"
+                                value={groupVal}
+                                onChange={setGroupVal}
+                                options={[
+                                    { label: "画布定妆节点", options: [{ value: "hero", label: "主角定妆图" }, { value: "alley", label: "雨夜小巷" }] },
+                                    { label: "资产库参考", options: [{ value: "prop-watch", label: "怀表特写" }] },
+                                ]}
+                            />
+                        </label>
+                        <label className="grid gap-1.5 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                            <span>多选</span>
+                            <Select
+                                mode="multiple"
+                                allowClear
+                                aria-label="演示风格多选"
+                                placeholder="选择风格标签"
+                                value={multiVal}
+                                onChange={setMultiVal}
+                                options={[
+                                    { value: "cinematic", label: "电影感" },
+                                    { value: "warm", label: "暖色调" },
+                                    { value: "handheld", label: "手持纪实" },
+                                    { value: "noir", label: "暗黑悬疑" },
+                                ]}
+                            />
+                        </label>
+                        <label className="grid gap-1.5 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                            <span>标签输入（回车或逗号添加）</span>
+                            <Select
+                                mode="tags"
+                                open={false}
+                                suffixIcon={null}
+                                tokenSeparators={[",", "，"]}
+                                aria-label="演示标签输入"
+                                placeholder="输入标签按回车"
+                                value={tagVal}
+                                onChange={setTagVal}
+                            />
+                        </label>
+                        <label className="grid gap-1.5 text-[var(--fs-caption)]" style={{ color: "var(--ui-muted)" }}>
+                            <span>自动补全（AutoComplete）</span>
+                            <AutoComplete
+                                allowClear
+                                aria-label="演示模型补全"
+                                placeholder="输入或选择推荐模型"
+                                value={autoVal}
+                                onChange={setAutoVal}
+                                options={[
+                                    { value: "seedance-2.5", label: "Seedance 2.5" },
+                                    { value: "seedream-5.0-pro", label: "Seedream 5.0 Pro" },
+                                    { value: "seed-audio-1.5", label: "Seed Audio 1.5" },
+                                ]}
+                            />
+                        </label>
                     </div>
                 </section>
             </div>

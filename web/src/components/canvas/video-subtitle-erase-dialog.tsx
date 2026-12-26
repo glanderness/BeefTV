@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Eraser, LoaderCircle, Pause, Play } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";

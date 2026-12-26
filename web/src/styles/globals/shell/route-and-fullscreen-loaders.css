@@ -557,7 +557,7 @@
         background: var(--plugin-switch-off-hover-bg) !important;
     }
 
-    :where(.ant-select-item-option-content) {
+    :where([data-slot="select-option-content"]) {
         min-width: 0;
     }
 

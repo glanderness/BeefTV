@@ -1,4 +1,5 @@
-import { Form, Select, Upload, type FormProps, type UploadFile } from "antd";
+import { Form, Upload, type FormProps, type UploadFile } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { GitBranch, UploadCloud } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
 import { WorkspaceForm } from "@/components/ui/product/workspace-form";
@@ -61,7 +62,7 @@ export function SkillInstallForm({ form, id, initialValues, onFinish, mode, inst
                 <Form.Item name="description" label="覆盖简介"><Input disabled={installing} maxLength={1024} autoComplete="off" placeholder="自动读取简介" /></Form.Item>
             </>}
             <Form.Item name="tag" label="技能分类" rules={[{ required: true, message: "请选择技能分类" }]}>
-                <Select options={fallbackSkillCategories} />
+                <Select disabled={installing} options={fallbackSkillCategories} />
             </Form.Item>
         </div>
         {(!localRuntime || mode === "github") && <div className="skill-install-options">

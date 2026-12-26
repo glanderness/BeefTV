@@ -154,7 +154,7 @@
 }
 
 .general-settings [data-slot="button"][data-variant="default"],
-.general-settings .ant-select.account-sound-select {
+.general-settings [data-slot="select"].account-sound-select {
     border-radius: var(--r-md);
     background-color: var(--general-fill);
     box-shadow: inset 0 0 0 1px var(--general-divider);
@@ -199,7 +199,7 @@
     line-height: 18px;
     color: var(--user-ink-muted);
 }
-.account-web-search-field > :is(.ant-select, [data-slot="input"]) {
+.account-web-search-field > :is([data-slot="select"], [data-slot="input"]) {
     height: 32px;
     border-radius: var(--r-md);
     font-size: 13px;

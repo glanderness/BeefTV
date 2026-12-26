@@ -47,7 +47,7 @@ async function openOverlayPicker(page: Page, surface: "侧栏" | "弹窗") {
     await page.locator(`[data-testid="overlay-motion-state"][data-${kind}-settled="true"]`).waitFor({ state: "attached" });
     const select = page.locator(`[data-slot='${kind === "drawer" ? "drawer-section" : "modal"}'] .model-default-select`).first();
     await select.click();
-    const popup = page.locator(".model-default-select-popup-image:not(.ant-select-dropdown-hidden)");
+    const popup = page.locator(".model-default-select-popup-image[data-open='true']");
     await popup.waitFor();
     return { select, popup };
 }
@@ -97,7 +97,7 @@ test("高分屏默认模型菜单紧贴自己的选择框", async () => {
         await page.evaluate(() => document.body.classList.add("app-user-overlays"));
         const select = page.locator(".model-default-select").first();
         await select.click();
-        const popup = page.locator(".model-default-select-popup-image:not(.ant-select-dropdown-hidden)");
+        const popup = page.locator(".model-default-select-popup-image[data-open='true']");
         await popup.waitFor();
         const geometry = await readSettledPicker(page, select, popup);
         expect(Math.abs(geometry.popupBox.y - geometry.triggerBox.y - geometry.triggerBox.height)).toBeLessThanOrEqual(8);
@@ -117,7 +117,7 @@ test("设置弹窗里的模型下拉在淡入时保持贴合", async () => {
                 const deadline = performance.now() + 1200;
                 while (performance.now() < deadline) {
                     await new Promise(requestAnimationFrame);
-                    const popup = document.querySelector(".model-default-select-popup-image:not(.ant-select-dropdown-hidden)");
+                    const popup = document.querySelector(".model-default-select-popup-image[data-open='true']");
                     if (!popup) continue;
                     const { left, top, width } = popup.getBoundingClientRect();
                     const opacity = Number(getComputedStyle(popup).opacity);
@@ -137,7 +137,7 @@ test("设置弹窗里的模型下拉在淡入时保持贴合", async () => {
             Math.abs(frame.width - settled.width),
         )));
         expect(drift).toBeLessThanOrEqual(1);
-        expectPickerAttached(await readSettledPicker(page, select, page.locator(".model-default-select-popup-image:not(.ant-select-dropdown-hidden)")));
+        expectPickerAttached(await readSettledPicker(page, select, page.locator(".model-default-select-popup-image[data-open='true']")));
     } finally { await page.close(); }
 }, 15000);
 
@@ -321,7 +321,7 @@ for (const reduced of [false, true]) {
                         const row = page.locator(`section[aria-labelledby="default-${id}-title"]`);
                         const select = row.locator(".model-default-select");
                         await select.click();
-                        const popup = page.locator(`.model-default-select-popup-${id}:not(.ant-select-dropdown-hidden)`);
+                        const popup = page.locator(`.model-default-select-popup-${id}[data-open="true"]`);
                         await popup.waitFor({ timeout: 3000 });
                         const { triggerBox: trigger, popupBox: box } = await readSettledPicker(page, select, popup);
                         expect(Math.min(Math.abs(box.y - trigger.y - trigger.height), Math.abs(trigger.y - box.y - box.height))).toBeLessThanOrEqual(8);
@@ -333,7 +333,7 @@ for (const reduced of [false, true]) {
                         if (process.env.BEEFTV_MODEL_PICKER_SCREENSHOT && reduced && !dark && !mobile && id === "text") {
                             await page.screenshot({ path: process.env.BEEFTV_MODEL_PICKER_SCREENSHOT });
                         }
-                        await popup.locator(".ant-select-item-option").filter({ hasText: model! }).click();
+                        await popup.locator("[data-slot='select-option']").filter({ hasText: model! }).click();
                         const selected = JSON.parse((await page.getByTestId("selected-models").textContent())!);
                         expect(selected[key!]).toBe(`studio::${model}`);
                     }

@@ -1,6 +1,7 @@
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { useEffect, useState, type ReactNode } from "react";
-import { Progress, Select } from "antd";
+import { Progress } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Archive, ChevronDown, Clapperboard, FolderOutput, Trash2, X } from "lucide-react";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";

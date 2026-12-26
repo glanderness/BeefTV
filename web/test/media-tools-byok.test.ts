@@ -322,6 +322,6 @@ describe("Media tools BYOK discovery, catalog projection, and model picker", () 
         );
         expect(multiple).toContain("处理模型");
         expect(multiple).toContain("自定义渠道");
-        expect(multiple).toContain("ant-select");
+        expect(multiple).toContain('data-slot="select"');
     });
 });

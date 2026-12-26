@@ -196,7 +196,7 @@
     margin-left: auto;
 }
 
-/* 外置单行控制轨：模型 · 执行模式 · 运行设置（适配 AntD 6 扁平 .ant-select 结构） */
+/* 外置单行控制轨：模型 · 执行模式 · 运行设置 */
 .canvas-assistant-control-rail {
     display: flex;
     align-items: center;
@@ -212,14 +212,14 @@
     font-size: 12px;
     color: var(--muted-foreground);
 }
-.canvas-assistant-model.ant-select,
-.canvas-assistant-thinking.ant-select {
+.canvas-assistant-model[data-slot="select"],
+.canvas-assistant-thinking[data-slot="select"] {
     padding-inline: 5px;
     border-radius: var(--r-sm);
     transition: background-color 120ms ease, color 120ms ease;
 }
-.canvas-assistant-model.ant-select:not(.ant-select-disabled):hover,
-.canvas-assistant-thinking.ant-select:not(.ant-select-disabled):hover {
+.canvas-assistant-model[data-slot="select"]:not([data-disabled="true"]):hover,
+.canvas-assistant-thinking[data-slot="select"]:not([data-disabled="true"]):hover {
     background: var(--surface-hover);
     color: var(--foreground);
 }

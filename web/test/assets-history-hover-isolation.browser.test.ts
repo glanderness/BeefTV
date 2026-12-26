@@ -704,20 +704,20 @@ test("personal library opens a compact entity editor and preserves optional fiel
         await field(/别名/).fill("小禾、阿禾");
         const styles = await dialog.getByRole("tabpanel").evaluate(panel => {
             const input = panel.querySelector('.entity-row input[data-slot="input"], .entity-row [data-slot="input"] input')!;
-            const tags = panel.querySelector(".ant-select-multiple")!;
+            const tags = panel.querySelector("[data-slot='select'][data-multiple='true']")!;
             const style = (el: Element, hint: CSSStyleDeclaration) => {
                 const box = getComputedStyle(el);
                 return [box.height, box.backgroundColor, box.borderColor, box.borderRadius, hint.fontSize, hint.color];
             };
             return [
                 style(input, getComputedStyle(input, "::placeholder")),
-                style(tags, getComputedStyle(tags.querySelector(".ant-select-placeholder")!)),
+                style(tags, getComputedStyle(tags.querySelector("[data-slot='select-placeholder']")!)),
             ];
         });
         expect(styles[1]).toEqual(styles[0]);
         await field(/^所属项目$/).fill("夜班");
         const tagInput = dialog.getByRole("combobox", { name: "标签", exact: true });
-        const tagItems = dialog.locator(".ant-select-multiple .ant-select-selection-item");
+        const tagItems = dialog.locator("[data-slot='select'][data-multiple='true'] [data-slot='select-tag']");
         await tagInput.fill("主角");
         await tagInput.dispatchEvent("compositionstart");
         await tagInput.press("Enter");
@@ -731,7 +731,7 @@ test("personal library opens a compact entity editor and preserves optional fiel
             await tagInput.press("Enter");
         }
         expect(await tagItems.allTextContents()).toEqual(["主角", "夜班 记者", "雨夜"]);
-        await tagItems.last().locator(".ant-select-selection-item-remove").click();
+        await tagItems.last().locator("[data-slot='select-tag-remove']").click();
         expect(await tagItems.allTextContents()).toEqual(["主角", "夜班 记者"]);
         await dialog.getByText("场景卡", { exact: true }).click();
         expect(await field(/场景名称/).inputValue()).toBe("");
@@ -771,7 +771,7 @@ test("personal library opens a compact entity editor and preserves optional fiel
         expect(await dialog.getByRole("tab", { selected: true }).innerText()).toBe("资产管理");
         expect(await field(/^所属项目$/).inputValue()).toBe("夜班");
         expect(await tagItems.allTextContents()).toEqual(["主角", "夜班 记者"]);
-        const tagBox = await dialog.locator(".ant-select-multiple").boundingBox();
+        const tagBox = await dialog.locator("[data-slot='select'][data-multiple='true']").boundingBox();
         const footer = await dialog.locator("[data-slot='modal-footer']").boundingBox();
         expect(tagBox && tagBox.y + tagBox.height).toBeLessThanOrEqual(footer!.y);
         expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -845,7 +845,7 @@ test("removing a character sample clears the audio picker and allows selecting t
         const source = dialog.getByRole("combobox", { name: "从已有音频选择参考样本" });
         for (let attempt = 0; attempt < 2; attempt++) {
             await source.click();
-            const dropdown = page.locator(".ant-select-dropdown:visible");
+            const dropdown = page.locator("[data-slot='select-dropdown'][data-open='true']:visible");
             await dropdown.getByText("配乐", { exact: true }).click();
             await dialog.getByRole("button", { name: "移除参考音频" }).click();
             await dialog.getByRole("button", { name: "上传音频" }).waitFor();

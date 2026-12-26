@@ -28,10 +28,12 @@ beforeAll(async () => {
         }));
     } }] });
     if (!build.success) throw new Error(build.logs.join("\n"));
-    const script = await build.outputs[0].text();
+    const script = await build.outputs.find(o => o.path.endsWith(".js"))!.text();
+    const css = (await Promise.all(build.outputs.filter(o => o.path.endsWith(".css")).map(o => o.text()))).join("\n");
     server = Bun.serve({ port: 0, async fetch(request) {
         const path = new URL(request.url).pathname;
         if (path === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
+        if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
         if (path === "/api/media-upscale/capabilities") return Response.json({ code: 0, data: { cloudProcessing: true, maxVideoDurationMs: 300000, modes: [{ mediaType: "image", mode: "precision", models: ["Standard V2"], modelOptions: [{ id: "topaz-standard-v2", label: "Standard V2" }], scales: [1, 2, 3, 4], outputFormats: ["png", "jpeg"] }, { mediaType: "video", mode: "generative", models: ["tencent-video-enhance-seedance2"], modelOptions: [{ id: "tencent-video-enhance-seedance2", label: "Seedance2", billingMode: "mps_video_seconds" }], scales: [1, 2, 3, 4], outputFormats: ["mp4"] }] } });
         if (path === "/api/media-upscale/estimate") { estimates.push(await request.json() as Record<string, unknown>); return Response.json({ code: 0, data: { mediaType: "image", source: { width: 100, height: 100 }, output: { width: 200, height: 200 }, currency: "CNY", reservation: 1.25, generationSubmitted: false, cloudProcessing: true } }); }
         if (path.startsWith("/api/tasks/by-operation/")) return Response.json({ code: 404, msg: "not found" }, { status: 404 });
@@ -40,7 +42,7 @@ beforeAll(async () => {
             return Response.json({ code: 0, data: { id: "original-task", type: "canvas_image", model: "topaz-standard-v2", status: "queued", prompt: "AI 超分", attempts: 1, createdAt: "", updatedAt: "" } });
         }
         if (path.startsWith("/api/")) return Response.json({ code: 0, data: [] });
-        return new Response('<div id="root"></div><script type="module" src="/harness.js"></script>', { headers: { "Content-Type": "text/html" } });
+        return new Response('<link rel="stylesheet" href="/harness.css"><div id="root"></div><script type="module" src="/harness.js"></script>', { headers: { "Content-Type": "text/html" } });
     } });
     browser = await chromium.launch({ headless: true });
 }, 30_000);
@@ -93,9 +95,9 @@ test("one click submits once without a dialog and subsequent clicks query the or
     await page.getByLabel("图片输出尺寸").click();
     for (const [index, label] of ["1K", "2K", "3K", "4K"].entries()) {
         const pixels = 1024 * (index + 1);
-        expect(await page.locator(".ant-select-item-option").filter({ hasText: label }).getAttribute("title")).toBe(`${pixels} × ${pixels}`);
+        expect(await page.locator("[data-slot='select-option']").filter({ hasText: label }).getAttribute("title")).toBe(`${pixels} × ${pixels}`);
     }
-    await page.locator(".ant-select-item-option").filter({ hasText: "4K" }).click();
+    await page.locator("[data-slot='select-option']").filter({ hasText: "4K" }).click();
     await page.getByRole("button", { name: "开始批量超分", exact: true }).click();
     expect(await page.getByRole("dialog").count()).toBe(0);
     await page.waitForFunction(() => JSON.parse(document.getElementById("snapshot")!.textContent!).observed === "original-task");
@@ -259,7 +261,7 @@ test("self-hosted upscale models are preferred by default and can switch cleanly
     await page.getByText("预计先扣 ¥1.25", { exact: true }).waitFor({ timeout: 5_000 });
     expect(estimates.at(-1)).toMatchObject({ mode: "generative", model: "seedvr2-beeftv" });
     await page.getByLabel("图片超分模型").click();
-    await page.locator(".ant-select-item-option").filter({ hasText: "Standard V2" }).click();
+    await page.locator("[data-slot='select-option']").filter({ hasText: "Standard V2" }).click();
     await page.waitForFunction(() => document.body.innerText.includes("预计先扣 ¥1.25"));
     expect(estimates.at(-1)).toMatchObject({ mode: "precision", model: "topaz-standard-v2" });
 
@@ -269,13 +271,13 @@ test("self-hosted upscale models are preferred by default and can switch cleanly
     await page.getByText("预计先扣 ¥1.25", { exact: true }).waitFor({ timeout: 5_000 });
     expect(estimates.at(-1)).toMatchObject({ mode: "generative", model: "flashvsr-plus-beeftv", targetShortEdge: 2160 });
     await page.getByLabel("输出清晰度").click();
-    expect(await page.locator(".ant-select-item-option").filter({ hasText: "720P" }).count()).toBe(0);
-    await page.locator(".ant-select-item-option").filter({ hasText: "2K" }).click();
+    expect(await page.locator("[data-slot='select-option']").filter({ hasText: "720P" }).count()).toBe(0);
+    await page.locator("[data-slot='select-option']").filter({ hasText: "2K" }).click();
     await page.waitForFunction(() => document.body.innerText.includes("预计先扣 ¥1.25"));
     expect(estimates.at(-1)).toMatchObject({ model: "flashvsr-plus-beeftv", targetShortEdge: 1440 });
 
     await page.getByLabel("视频超分模型").click();
-    await page.locator(".ant-select-item-option").filter({ hasText: "Proteus" }).click();
+    await page.locator("[data-slot='select-option']").filter({ hasText: "Proteus" }).click();
     await page.waitForFunction(() => document.body.innerText.includes("预计先扣 ¥1.25"));
     expect(await page.getByLabel("输出清晰度").count()).toBe(0);
     expect(await page.getByLabel("视频放大倍率").count()).toBe(1);
@@ -301,7 +303,7 @@ test("the model controls stay inside one processor card at both zoom levels", as
         if (expectedWidth === 210) await page.getByRole("button", { name: "测试缩放画布" }).click();
     }
     await panel.getByLabel("视频超分模型").click();
-    await page.locator(".ant-select-item-option").filter({ hasText: "Seedance2" }).waitFor();
+    await page.locator("[data-slot='select-option']").filter({ hasText: "Seedance2" }).waitFor();
     await panel.getByLabel("视频超分模型").press("Escape");
     await panel.getByText("预计先扣 ¥1.25", { exact: true }).waitFor();
 });
@@ -350,7 +352,7 @@ test("fallback video model without mps billing omits targetShortEdge, and image-
 
     await page.goto(server.url.toString());
     await page.getByLabel("图片输出尺寸").click();
-    await page.locator(".ant-select-item-option").filter({ hasText: "4K" }).click();
+    await page.locator("[data-slot='select-option']").filter({ hasText: "4K" }).click();
     const snapshot = JSON.parse(await page.locator("#snapshot").innerText());
     const processor = snapshot.nodes.find((node: { id: string }) => node.id === "processor");
     expect(processor.metadata.upscale.videoTargetShortEdge).toBeUndefined();

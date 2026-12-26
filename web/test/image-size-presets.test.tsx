@@ -296,7 +296,7 @@ describe("统一图片分辨率与宽高比", () => {
         profile.size = imageSizeConfigWithPresets(profile, [imagePresetForRatio("1k", "16:9")]);
         const editor = renderToStaticMarkup(<ImageSizePresetsEditor profile={profile} onChange={() => {}} />);
         expect(editor).not.toContain('role="combobox"');
-        expect(editor).not.toContain("ant-select");
+        expect(editor).not.toContain('data-slot="select"');
         for (const tier of ["1K", "2K", "4K"]) {
             expect(editor).toContain(`aria-label="${tier} 自定义比例"`);
             expect(editor).toContain(`aria-label="添加 ${tier} 比例"`);

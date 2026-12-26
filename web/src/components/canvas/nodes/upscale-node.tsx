@@ -1,6 +1,6 @@
 import { useContext, useId, useRef, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Select } from "antd";
+import { Select } from "@/components/ui/base/select";
 import { ArrowUp, LoaderCircle, WandSparkles } from "lucide-react";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { createDefaultUpscaleSettings, deriveUpscaleBatchState, upscaleParamsForNode, upscaleSourceKey } from "@/lib/canvas/canvas-upscale";
@@ -293,7 +293,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
             onFocusCapture={() => setHasFocus(true)}
             onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false); }}
             onMouseDown={(event) => {
-                if ((event.target as Element).closest("button, input, .ant-select, .ant-select-dropdown")) event.stopPropagation();
+                if ((event.target as Element).closest("button, input, [data-slot='select'], [data-slot='select-dropdown']")) event.stopPropagation();
             }}
         >
             <div
