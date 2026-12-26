@@ -401,7 +401,7 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     await nav.getByRole("button", { name: "云空间与缓存" }).waitFor();
     await nav.getByRole("button", { name: "环境与诊断" }).waitFor();
     expect(await nav.getByRole("button", { name: "模型与渠道" }).count()).toBe(0);
-    expect(await nav.getByRole("button", { name: "外部工具连接" }).count()).toBe(0);
+    expect(await nav.getByRole("button", { name: "MCP" }).count()).toBe(0);
 
     // Switch to Default Models -> option dropdown must NOT render redundant BeefTV channel badge
     await nav.getByRole("button", { name: "默认模型" }).click();

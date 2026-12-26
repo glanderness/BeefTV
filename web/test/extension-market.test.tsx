@@ -138,3 +138,20 @@ test("only official covers fall back to the brand in tiles and details", () => {
         expect(media({ brandFallback: true, cover: "/cover.webp" })).not.toContain("sk-brand-cover");
     }
 });
+
+test("builtin skill tiles render creator-facing summaries instead of agent routing instructions", () => {
+    const entry = {
+        ...item,
+        id: "14811816970252",
+        builtin: "14811816970252",
+        name: "剧本资产视频一条龙创作",
+        kind: "Skill",
+        scene: "完整工作流",
+        description: "当用户希望在 BeefTV 中把一句创意或现有剧本从头制作成完整短片时使用。",
+        open() {},
+    };
+    const html = renderToStaticMarkup(<Catalog mine={false} view="market" change={() => {}} cards={[entry]} hot={[]}
+        query="" search={() => {}} busy={false} status={null} pagination={null} create={() => {}} />);
+    expect(html).toContain("从创意或剧本出发，完成分镜、角色定妆、音视频生成和剪辑交付。");
+    expect(html).not.toContain("当用户希望");
+});

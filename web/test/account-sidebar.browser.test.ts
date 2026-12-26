@@ -516,8 +516,8 @@ test("embedded MCP settings distinguish service failures from missing permission
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
-        await modal.getByRole("button", { name: "外部工具连接", exact: true }).click();
-        await modal.getByRole("heading", { name: "外部工具连接", exact: true }).waitFor();
+        await modal.getByRole("button", { name: "MCP", exact: true }).click();
+        await modal.getByRole("heading", { name: "MCP", exact: true }).waitFor();
         const clients = modal.getByRole("list", { name: "MCP 客户端", exact: true });
         await modal.getByText(/当前窗口没有管理权限/).waitFor();
         expect(await clients.count()).toBe(0);
@@ -1336,7 +1336,7 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
         expect(workspacePreferences.videoDefaultAudio).toBe("off");
 
         // All unified sections are reachable inside the same dialog.
-        for (const label of ["账号与余额", "模型与渠道", "提示词偏好", "存储与缓存", "外部工具连接", "问题诊断"]) {
+        for (const label of ["账号与余额", "模型与渠道", "提示词偏好", "存储与缓存", "MCP", "问题诊断"]) {
             await modal.getByRole("button", { name: label, exact: true }).click();
             await modal.getByRole("heading", { name: label, exact: true }).waitFor();
         }

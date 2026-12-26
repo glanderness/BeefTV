@@ -49,22 +49,28 @@ type SettingsNavGroup = {
 
 export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     {
-        id: "creator",
-        heading: "创作设置",
+        id: "core",
+        heading: "基础",
         items: [
-            { id: "account", label: "账号与余额", icon: UserRound },
             { id: "general", label: "通用设置", icon: SlidersHorizontal },
-            { id: "models", label: "模型与渠道", icon: Database },
-            { id: "prompts", label: "提示词偏好", icon: FileText },
-            { id: "storage", label: "存储与缓存", icon: HardDrive },
+            { id: "account", label: "账号与余额", icon: UserRound },
             { id: "shortcuts", label: "快捷键", icon: Keyboard },
         ],
     },
     {
-        id: "advanced",
-        heading: "高级与开发者",
+        id: "creation",
+        heading: "创作与存储",
         items: [
-            { id: "mcp", label: "外部工具连接", icon: Plug },
+            { id: "models", label: "模型与渠道", icon: Database },
+            { id: "prompts", label: "提示词偏好", icon: FileText },
+            { id: "storage", label: "存储与缓存", icon: HardDrive },
+        ],
+    },
+    {
+        id: "system",
+        heading: "集成与排查",
+        items: [
+            { id: "mcp", label: "MCP", icon: Plug },
             { id: "diagnostics", label: "问题诊断", icon: Bug },
         ],
     },
@@ -72,20 +78,26 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
 
 export const WEB_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     {
-        id: "creator",
-        heading: "创作设置",
+        id: "core",
+        heading: "基础",
         items: [
-            { id: "account", label: "账号与额度", icon: UserRound },
             { id: "general", label: "通用设置", icon: SlidersHorizontal },
-            { id: "models", label: "默认模型", icon: Database },
-            { id: "prompts", label: "提示词偏好", icon: FileText },
-            { id: "storage", label: "云空间与缓存", icon: HardDrive },
+            { id: "account", label: "账号与额度", icon: UserRound },
             { id: "shortcuts", label: "快捷键", icon: Keyboard },
         ],
     },
     {
-        id: "advanced",
-        heading: "高级与开发者",
+        id: "creation",
+        heading: "创作与云空间",
+        items: [
+            { id: "models", label: "默认模型", icon: Database },
+            { id: "prompts", label: "提示词偏好", icon: FileText },
+            { id: "storage", label: "云空间与缓存", icon: HardDrive },
+        ],
+    },
+    {
+        id: "system",
+        heading: "排查",
         items: [
             { id: "diagnostics", label: "环境与诊断", icon: Bug },
         ],

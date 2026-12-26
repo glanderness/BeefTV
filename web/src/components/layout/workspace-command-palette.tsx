@@ -196,10 +196,10 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             ),
             settingsEntry(
                 "settings:mcp",
-                "设置 · 外部工具连接（MCP）",
+                "设置 · MCP",
                 "mcp",
                 Plug,
-                ["mcp", "agents", "codex", "claude", "cursor", "cli", "命令行", "外部工具", "外部工具连接"],
+                ["mcp", "agents", "codex", "claude", "cursor", "cli", "命令行", "外部工具"],
             ),
             settingsEntry(
                 "settings:diagnostics",
