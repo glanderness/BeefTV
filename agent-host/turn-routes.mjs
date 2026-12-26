@@ -251,20 +251,19 @@ export function createTurnRouteHandlers({
           requestId: existingQueued.requestId,
         };
       }
-      const docState = await durable.historyOf(entry, { includeContext: false }).catch(() => null);
+      const docState = turnQueue?.enabled
+        ? await durable.historyOf(entry, { includeContext: false }).catch(() => null)
+        : null;
       const isAlreadyKnown = Boolean(
         docState?.active?.requestId === requestId
         || (docState?.turns || []).some((t) => t?.requestId === requestId),
       );
-      if (!isAlreadyKnown) {
-        if (docState?.active && docState.active.requestId !== requestId) {
-          throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
-        }
+      if (turnQueue?.enabled && !isAlreadyKnown) {
         const liveBusy = await durable.busyState(canvasId);
         if (liveBusy?.busy && liveBusy.entry?.input?.requestId !== requestId) {
           throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
         }
-        const otherQueued = turnQueue?.enabled ? turnQueue.findQueuedForCanvas(canvasId, '', tenantKey) : null;
+        const otherQueued = turnQueue.findQueuedForCanvas(canvasId, '', tenantKey);
         if (otherQueued && otherQueued.requestId !== requestId) {
           throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
         }
