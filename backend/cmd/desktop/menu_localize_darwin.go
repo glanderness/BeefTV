@@ -11,8 +11,6 @@ extern void beeftvLocalizeDarwinMainMenu(void);
 */
 import "C"
 
-import "unsafe"
-
 //export beeftvTranslateMenuTitle
 func beeftvTranslateMenuTitle(raw *C.char) *C.char {
 	if raw == nil {
@@ -29,5 +27,3 @@ func beeftvTranslateMenuTitle(raw *C.char) *C.char {
 func localizeDarwinMainMenu() {
 	C.beeftvLocalizeDarwinMainMenu()
 }
-
-var _ = unsafe.Pointer(nil)

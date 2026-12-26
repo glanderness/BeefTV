@@ -31,6 +31,16 @@
     transform: scale(0.99);
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .sk-card.sk-compact { transition: none; }
+    .sk-card.sk-compact:hover,
+    .sk-card.sk-compact:active { transform: none; }
+}
+
+.no-motion .sk-card.sk-compact { transition: none; }
+.no-motion .sk-card.sk-compact:hover,
+.no-motion .sk-card.sk-compact:active { transform: none; }
+
 .sk-card.sk-compact .sk-media {
     width: clamp(60px, 7cqi, 76px);
     height: auto;

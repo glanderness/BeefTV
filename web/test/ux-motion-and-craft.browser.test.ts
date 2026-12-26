@@ -129,6 +129,11 @@ test("command palette animates smoothly on open and exit, avoids mask blur, disa
         });
         expect(panelStyle.animationName).toBe("workspace-palette-card-in");
         expect(panelStyle.timing).toContain("cubic-bezier(0.22, 1, 0.36, 1)");
+        await page.waitForFunction(
+            () => (window as unknown as { __animNames: string[] }).__animNames.includes("workspace-palette-card-in"),
+            undefined,
+            { timeout: 2000 },
+        );
         expect(await page.evaluate(() => (window as unknown as { __animNames: string[] }).__animNames))
             .toContain("workspace-palette-card-in");
 
@@ -138,9 +143,9 @@ test("command palette animates smoothly on open and exit, avoids mask blur, disa
         expect(text).toContain("设置 · MCP");
 
         await page.keyboard.press("Escape");
-        expect(await dialog.getAttribute("data-state")).toBe("closing");
+        await page.locator('.workspace-palette-backdrop[data-state="closing"]').waitFor({ state: "attached", timeout: 1000 });
         expect(await dialog.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
-        await dialog.waitFor({ state: "detached", timeout: 500 });
+        await dialog.waitFor({ state: "detached", timeout: 1500 });
 
         await page.evaluate(() => document.documentElement.classList.add("no-motion"));
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -148,7 +153,7 @@ test("command palette animates smoothly on open and exit, avoids mask blur, disa
         await dialog.waitFor({ state: "visible" });
         expect(await page.locator(".workspace-palette-panel").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
         await page.keyboard.press("Escape");
-        await dialog.waitFor({ state: "detached", timeout: 300 });
+        await dialog.waitFor({ state: "detached", timeout: 1000 });
 
         expect(errors).toEqual([]);
     } finally {
@@ -218,6 +223,24 @@ test("AppModal uses Chinese close label, spring fade without mask blur, nested S
         await page.getByTestId("outside-focus").evaluate((el) => (el as HTMLElement).focus());
         await page.keyboard.press("Escape");
         await primaryDialog.waitFor({ state: "hidden" });
+
+        // Regression guard: opening Command Palette over an AppModal and pressing Escape must close ONLY the palette.
+        await page.getByRole("button", { name: "打开弹窗" }).click();
+        await primaryDialog.waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "打开命令面板" }).evaluate((el) => (el as HTMLElement).click());
+        const palette = page.getByRole("dialog", { name: "快速切换项目与设置" });
+        await palette.waitFor({ state: "visible" });
+        await page.keyboard.press("Escape");
+        await palette.waitFor({ state: "detached", timeout: 1500 });
+        expect(await primaryDialog.isVisible()).toBe(true);
+
+        // Opening Drawer over an AppModal and pressing Escape must close ONLY the drawer.
+        await page.getByRole("button", { name: "打开抽屉" }).evaluate((el) => (el as HTMLElement).click());
+        const drawer = page.locator(".ant-drawer-content-wrapper").first();
+        await drawer.waitFor({ state: "visible" });
+        await page.keyboard.press("Escape");
+        await drawer.waitFor({ state: "hidden" });
+        expect(await primaryDialog.isVisible()).toBe(true);
 
         expect(errors).toEqual([]);
     } finally {

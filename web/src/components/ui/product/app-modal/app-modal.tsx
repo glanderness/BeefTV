@@ -90,13 +90,23 @@ export function AppModal({
             : closable && typeof closable === "object"
                 ? { "aria-label": "关闭", ...closable }
                 : { "aria-label": "关闭" };
+    const hasCancelHandler = Boolean(onCancel);
     const modalWrapRef = useRef<HTMLElement | null>(null);
     useEffect(() => {
-        if (!open || props.keyboard === false || !handleCancelRef.current || typeof window === "undefined") return;
+        if (!open || props.keyboard === false || !hasCancelHandler || typeof window === "undefined") return;
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-            // Let nested AntD floating overlays consume Escape first.
-            const overlaySelector = ".ant-select-dropdown:not(.ant-select-dropdown-hidden), .ant-dropdown:not(.ant-dropdown-hidden), .ant-popover:not(.ant-popover-hidden), .ant-picker-dropdown:not(.ant-picker-dropdown-hidden), .ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)";
+            // Let higher-layer floating overlays (dropdowns, popovers, drawers, command palette, image previews) consume Escape first.
+            const overlaySelector = [
+                ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+                ".ant-dropdown:not(.ant-dropdown-hidden)",
+                ".ant-popover:not(.ant-popover-hidden)",
+                ".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)",
+                ".ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden)",
+                ".ant-drawer-open",
+                '.workspace-palette-backdrop:not([data-state="closing"])',
+                ".ant-image-preview-wrap",
+            ].join(", ");
             if (Array.from(document.querySelectorAll<HTMLElement>(overlaySelector)).some((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")) {
                 return;
             }
@@ -111,14 +121,25 @@ export function AppModal({
                 return curZ >= bestZ ? current : best;
             });
             const ownWrap = modalWrapRef.current;
-            if (ownWrap && topmost !== ownWrap) return;
-            if (!ownWrap && shouldDockToStage && stagePortal.container && !stagePortal.container.contains(topmost)) return;
+            if (!ownWrap || topmost !== ownWrap) return;
+            if (shouldDockToStage) {
+                const active = document.activeElement;
+                if (
+                    active &&
+                    active !== document.body &&
+                    active !== document.documentElement &&
+                    stagePortal.container &&
+                    !stagePortal.container.contains(active)
+                ) {
+                    return;
+                }
+            }
             event.preventDefault();
             handleCancelRef.current?.(event as unknown as Parameters<NonNullable<ModalProps["onCancel"]>>[0]);
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [open, props.keyboard, shouldDockToStage, stagePortal.container]);
+    }, [open, props.keyboard, hasCancelHandler, shouldDockToStage, stagePortal.container]);
 
     const opener = useRef<HTMLElement | null>(null);
     const restoreFocus = Boolean(variant && props.mask !== false && focusable?.focusTriggerAfterClose !== false && props.focusTriggerAfterClose !== false);

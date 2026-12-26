@@ -251,8 +251,8 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
         if (open) {
             setRendered(true);
             setQuery("");
-            window.setTimeout(() => inputRef.current?.focus(), 20);
-            return;
+            const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
+            return () => window.clearTimeout(focusTimer);
         }
         if (!rendered) return;
         const delay = workspaceMotionReduced() ? 0 : 135;
@@ -267,8 +267,11 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
     useEffect(() => {
         if (!open) return;
         const handler = (event: KeyboardEvent) => {
+            if (event.isComposing) return;
             if (event.key === "Escape") {
+                if (event.defaultPrevented) return;
                 event.preventDefault();
+                event.stopPropagation();
                 onClose();
                 return;
             }
@@ -287,8 +290,8 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
                 activateEntry(filtered[highlight]);
             }
         };
-        window.addEventListener("keydown", handler);
-        return () => window.removeEventListener("keydown", handler);
+        window.addEventListener("keydown", handler, true);
+        return () => window.removeEventListener("keydown", handler, true);
     }, [activateEntry, filtered, highlight, onClose, open]);
 
     if (!rendered) return null;
