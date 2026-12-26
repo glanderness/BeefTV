@@ -59,6 +59,13 @@ test("SkillTile keeps name area clean and renders status tag in the right corner
     };
     const html = renderToStaticMarkup(createElement(SkillTile, { card, busy: false }));
     expect(html).toContain('data-status-tone="muted"');
-    expect(html).toContain('<div class="sk-copy"><h3><button type="button" title="短剧分镜">短剧分镜</button></h3></div>');
+    expect(html).toContain('<h3><button type="button" title="短剧分镜">短剧分镜</button></h3>');
+    expect(html).toContain('<p class="sk-desc" title="desc">desc</p>');
+    expect(html).not.toContain("@BeefTV");
+    expect(html).not.toContain("含脚本");
     expect(html).toContain('<div class="sk-corner"><span class="sk-status-tag" data-tone="muted">市场 · 未启用</span></div>');
+
+    const emptyDescHtml = renderToStaticMarkup(createElement(SkillTile, { card: { ...card, description: "" }, busy: false }));
+    expect(emptyDescHtml).toContain('<div class="sk-copy"><h3><button type="button" title="短剧分镜">短剧分镜</button></h3></div>');
+    expect(emptyDescHtml).not.toContain("sk-desc");
 });

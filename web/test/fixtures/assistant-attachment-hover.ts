@@ -76,6 +76,6 @@ export async function verifySentAssistantMedia(page: Page) {
     await page.getByRole("button", { name: "预览 画布人像", exact: true }).click();
     const imageDialog = page.getByRole("dialog", { name: "画布人像" });
     await imageDialog.waitFor();
-    await imageDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await imageDialog.getByRole("button", { name: "关闭", exact: true }).click();
     await imageDialog.waitFor({ state: "hidden" });
 }
