@@ -21,6 +21,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
+import { blurActiveCanvasTextInput } from "@/lib/canvas/canvas-keyboard-scope";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
 import { clampCanvasNodeResize, mediaNodeMinSizeForRatio } from "@/lib/canvas/canvas-node-size";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
@@ -312,6 +313,7 @@ export const CanvasNode = React.memo(function CanvasNode({
 
     const handleResizeMouseDown = (event: React.MouseEvent, corner: ResizeCorner) => {
         event.stopPropagation();
+        blurActiveCanvasTextInput(event.target);
         event.preventDefault();
         resizeRef.current = {
             isResizing: true,

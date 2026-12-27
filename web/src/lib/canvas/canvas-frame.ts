@@ -82,6 +82,8 @@ export function findFrameDropTargetFromIndex(index: CanvasFrameDropIndex, dragge
 function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[], draggedNodeIds: Set<string>, offset: Position = { x: 0, y: 0 }) {
     if (frame.type === CanvasNodeType.Workflow) return false;
     if (!isFrameNode(frame) || draggedNodeIds.has(frame.id)) return false;
+    // Locked frames reject new nodes, but keep existing unlocked children attached when dragged within bounds.
+    if (frame.metadata?.locked && !dragged.every((node) => node.parentId === frame.id)) return false;
     const canContain = frame.metadata?.folder?.assetFolderId ? canLinkedFolderArchive : canFrameContain;
     if (!dragged.every(canContain)) return false;
     const collapsedCard = Boolean(frame.metadata?.frame?.collapsed);
@@ -258,9 +260,77 @@ export function packNodesIntoCollapsedFolder(
     return { nodes: nextNodes, folderId: folder.id, count: candidates.length };
 }
 
-export function applyFrameDrop(nodes: CanvasNodeData[], draggedNodeIds: Set<string>, frameId: string | null) {
+/**
+ * Keeps expanded, unlocked local frames enclosing their children after child
+ * nodes are resized or repositioned (arrange / align / spread / reset size).
+ * By default it only expands; pass { shrink: true } for explicit layout actions.
+ */
+export function refitParentFrames(
+    nodes: CanvasNodeData[],
+    affectedNodeIds: ReadonlySet<string>,
+    options?: { shrink?: boolean },
+): CanvasNodeData[] {
+    if (!affectedNodeIds.size) return nodes;
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const parentIds = new Set<string>();
+    for (const id of affectedNodeIds) {
+        const node = nodeById.get(id);
+        if (!node?.parentId) continue;
+        const parent = nodeById.get(node.parentId);
+        if (!parent || !isLocalCanvasRegion(parent) || parent.metadata?.frame?.collapsed || parent.metadata?.locked) continue;
+        parentIds.add(parent.id);
+    }
+    if (!parentIds.size) return nodes;
+    const updates = new Map<string, { x: number; y: number; width: number; height: number }>();
+    for (const parentId of parentIds) {
+        const frame = nodeById.get(parentId)!;
+        const children = getFrameChildren(parentId, nodes);
+        if (!children.length) continue;
+        const minLeft = Math.min(...children.map((node) => node.position.x - FRAME_PADDING));
+        const minTop = Math.min(...children.map((node) => node.position.y - FRAME_HEADER_HEIGHT - FRAME_PADDING));
+        const maxRight = Math.max(...children.map((node) => node.position.x + node.width + FRAME_PADDING));
+        const maxBottom = Math.max(...children.map((node) => node.position.y + node.height + FRAME_PADDING));
+        const left = options?.shrink ? minLeft : Math.min(frame.position.x, minLeft);
+        const top = options?.shrink ? minTop : Math.min(frame.position.y, minTop);
+        const right = options?.shrink ? maxRight : Math.max(frame.position.x + frame.width, maxRight);
+        const bottom = options?.shrink ? maxBottom : Math.max(frame.position.y + frame.height, maxBottom);
+        const width = Math.max(360, right - left);
+        const height = Math.max(240, bottom - top);
+        if (left === frame.position.x && top === frame.position.y && width === frame.width && height === frame.height) continue;
+        updates.set(parentId, { x: left, y: top, width, height });
+    }
+    if (!updates.size) return nodes;
+    return nodes.map((node) => {
+        const next = updates.get(node.id);
+        if (!next) return node;
+        return {
+            ...node,
+            position: { x: next.x, y: next.y },
+            width: next.width,
+            height: next.height,
+            metadata: {
+                ...node.metadata,
+                frame: {
+                    ...node.metadata?.frame,
+                    collapsed: false,
+                    expandedWidth: next.width,
+                    expandedHeight: next.height,
+                },
+            },
+        };
+    });
+}
+
+export function applyFrameDrop(
+    nodes: CanvasNodeData[],
+    draggedNodeIds: Set<string>,
+    frameId: string | null,
+    options?: { removeEmptyLocalFrames?: boolean },
+) {
     const target = frameId ? nodes.find((node) => node.id === frameId && isFrameNode(node)) : null;
+    if (target?.metadata?.locked) return nodes;
     const canContain = target?.metadata?.folder?.assetFolderId ? canLinkedFolderArchive : target && isCanvasFolderNode(target) ? canFolderContain : canFrameContain;
+    const vacatedParentIds = new Set<string>();
     const droppedIntoFrame: CanvasNodeData[] = [];
     const remaining: CanvasNodeData[] = [];
     for (const node of nodes) {
@@ -269,16 +339,27 @@ export function applyFrameDrop(nodes: CanvasNodeData[], draggedNodeIds: Set<stri
             continue;
         }
         if (!frameId) {
+            if (node.parentId) vacatedParentIds.add(node.parentId);
             remaining.push(node.parentId ? { ...node, parentId: undefined } : node);
             continue;
         }
         if (target && canContain(node)) {
+            if (node.parentId && node.parentId !== frameId) vacatedParentIds.add(node.parentId);
             droppedIntoFrame.push({ ...node, parentId: frameId });
         } else {
             remaining.push(node);
         }
     }
-    const next = [...remaining, ...droppedIntoFrame];
+    let next = [...remaining, ...droppedIntoFrame];
+    if (options?.removeEmptyLocalFrames !== false && vacatedParentIds.size > 0) {
+        const emptyIds = new Set<string>();
+        for (const oldParentId of vacatedParentIds) {
+            const oldFrame = next.find((node) => node.id === oldParentId);
+            if (!oldFrame || !isWrapOwnedLocalFrame(oldFrame) || oldFrame.metadata?.frame?.collapsed || oldFrame.metadata?.locked) continue;
+            if (getFrameChildren(oldParentId, next).length === 0) emptyIds.add(oldParentId);
+        }
+        if (emptyIds.size > 0) next = next.filter((node) => !emptyIds.has(node.id));
+    }
     if (!frameId) return next;
 
     const children = getFrameChildren(frameId, next);

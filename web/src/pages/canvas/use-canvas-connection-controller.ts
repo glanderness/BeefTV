@@ -12,6 +12,8 @@ import { attachStoryboardConnections, createCanvasNode, getConnectionTargetAncho
 import { createCanvasDrawingFromImage } from "@/lib/canvas/canvas-drawing-storage";
 import type { CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { isFrameNode, isNodeHiddenByCollapsedFrame } from "@/lib/canvas/canvas-frame";
+import { blurActiveCanvasTextInput } from "@/lib/canvas/canvas-keyboard-scope";
+import { useCanvasEdgeAutoPan } from "./use-canvas-edge-auto-pan";
 import { newCanvasMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
 import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
 import { canNodeAcceptInputConnection, canNodeOutputConnection } from "@/lib/canvas/node-registry";
@@ -28,7 +30,10 @@ type UseCanvasConnectionControllerOptions = {
     defaultDrawingEngine: CanvasDrawingEngine;
     nodesRef: { current: CanvasNodeData[] };
     connectionsRef: { current: CanvasConnection[] };
+    containerRef?: { current: HTMLDivElement | null };
     viewportRef: { current: ViewportTransform };
+    panViewportBy?: (dx: number, dy: number) => void;
+    commitLiveViewport?: () => void;
     scriptScrollTopById: Record<string, number>;
     screenToCanvas: (clientX: number, clientY: number) => Position;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
@@ -213,7 +218,10 @@ export function useCanvasConnectionController({
     defaultDrawingEngine,
     nodesRef,
     connectionsRef,
+    containerRef,
     viewportRef,
+    panViewportBy,
+    commitLiveViewport,
     scriptScrollTopById,
     screenToCanvas,
     setNodes,
@@ -241,6 +249,12 @@ export function useCanvasConnectionController({
     const pointerMoveFrameRef = useRef<number | null>(null);
     const latestPointerMoveRef = useRef<PointerEvent | null>(null);
     const hoveredReplaceElRef = useRef<HTMLElement | null>(null);
+    const fallbackContainerRef = useRef<HTMLDivElement | null>(null);
+    const { updateEdgeAutoPan, stopEdgeAutoPan } = useCanvasEdgeAutoPan({
+        containerRef: containerRef ?? fallbackContainerRef,
+        panViewportBy,
+        commitLiveViewport,
+    });
 
     const updateConnectionReplaceHover = useCallback((element: HTMLElement | null, clientX = 0, clientY = 0) => {
         if (hoveredReplaceElRef.current === element) {
@@ -578,6 +592,7 @@ export function useCanvasConnectionController({
             message.warning("当前选区没有可作为连接源的节点");
             return;
         }
+        blurActiveCanvasTextInput(event.target);
         event.preventDefault();
         event.stopPropagation();
         batchConnectionPointerIdRef.current = event.pointerId;
@@ -716,6 +731,7 @@ export function useCanvasConnectionController({
     }, [connectNodes, getConnectionDropTarget, onReplaceReference, screenToCanvas, setConnecting, updateConnectionReplaceHover]);
 
     const handleConnectStart = useCallback((event: ReactPointerEvent, nodeId: string, handleType: "source" | "target", handleId?: string, anchorRatio?: number) => {
+        blurActiveCanvasTextInput(event.target);
         event.preventDefault();
         event.stopPropagation();
         // A new pin interaction always starts a fresh session. Without this
@@ -748,6 +764,7 @@ export function useCanvasConnectionController({
     }, [pageUi, projectId, clearBatchConnection, closeConnectionCreateMenu, commitBatchConnection, connectNodes, screenToCanvas, setConnecting]);
 
     const handleConnectDrop = useCallback((event: ReactPointerEvent, nodeId: string, handleId?: string) => {
+        blurActiveCanvasTextInput(event.target);
         event.preventDefault();
         event.stopPropagation();
         if (batchConnectionPreviewRef.current) {
@@ -762,27 +779,24 @@ export function useCanvasConnectionController({
     }, [clearBatchConnection, commitBatchConnection, connectNodes, setConnecting]);
 
     useEffect(() => {
-        const cancelPendingPointerMove = () => {
+        const cancelPendingPointerMove = (commit = true) => {
             latestPointerMoveRef.current = null;
             if (pointerMoveFrameRef.current !== null) window.cancelAnimationFrame(pointerMoveFrameRef.current);
             pointerMoveFrameRef.current = null;
+            stopEdgeAutoPan({ commit });
         };
-        const flushPointerMove = () => {
-            pointerMoveFrameRef.current = null;
-            const event = latestPointerMoveRef.current;
-            latestPointerMoveRef.current = null;
-            if (!event) return;
+        const applyConnectionAtClientPoint = (clientX: number, clientY: number, pointerId: number) => {
             const batch = batchConnectionPreviewRef.current;
-            if (batch && (batchConnectionPointerIdRef.current === null || batchConnectionPointerIdRef.current === event.pointerId)) {
-                const target = getBatchConnectionDropTarget(event.clientX, event.clientY, batch.sourceNodeIds);
-                const mouseWorld = screenToCanvas(event.clientX, event.clientY);
+            if (batch && (batchConnectionPointerIdRef.current === null || batchConnectionPointerIdRef.current === pointerId)) {
+                const target = getBatchConnectionDropTarget(clientX, clientY, batch.sourceNodeIds);
+                const mouseWorld = screenToCanvas(clientX, clientY);
                 previewBatchConnection(batch.sourceNodeIds, target.nodeId, target.handleId, target.anchorRatio, mouseWorld);
                 return;
             }
             const current = connectingParamsRef.current;
-            if (!current || connectingPointerIdRef.current !== event.pointerId || pendingConnectionCreateRef.current) return;
+            if (!current || connectingPointerIdRef.current !== pointerId || pendingConnectionCreateRef.current) return;
             if (current.handleType === "source" && typeof document !== "undefined") {
-                const el = document.elementFromPoint(event.clientX, event.clientY);
+                const el = document.elementFromPoint(clientX, clientY);
                 let chip = el?.closest<HTMLElement>("[data-reference-chip]");
                 if (!chip) {
                     const shelf = el?.closest<HTMLElement>(".canvas-node-composer-references");
@@ -792,7 +806,7 @@ export function useCanvasConnectionController({
                         let minDistance = Number.POSITIVE_INFINITY;
                         chips.forEach((c) => {
                             const rect = c.getBoundingClientRect();
-                            const dist = Math.abs(event.clientX - (rect.left + rect.width / 2));
+                            const dist = Math.abs(clientX - (rect.left + rect.width / 2));
                             if (dist < minDistance) {
                                 minDistance = dist;
                                 closestChip = c;
@@ -801,16 +815,34 @@ export function useCanvasConnectionController({
                         chip = closestChip;
                     }
                 }
-                updateConnectionReplaceHover(chip || null, event.clientX, event.clientY);
+                updateConnectionReplaceHover(chip || null, clientX, clientY);
             } else {
                 updateConnectionReplaceHover(null);
             }
-            const dropTarget = getConnectionDropTarget(event.clientX, event.clientY, current);
-            const point = screenToCanvas(event.clientX, event.clientY);
+            const dropTarget = getConnectionDropTarget(clientX, clientY, current);
+            const point = screenToCanvas(clientX, clientY);
             setConnectionApproach((previous) => latchCanvasConnectionApproach(previous, dropTarget.nodeId, point));
             setConnectionTargetNodeId(dropTarget.nodeId);
             setConnectionTargetAnchorRatio(dropTarget.anchorRatio);
             setMouseWorld(point);
+        };
+        const flushPointerMove = () => {
+            pointerMoveFrameRef.current = null;
+            const event = latestPointerMoveRef.current;
+            latestPointerMoveRef.current = null;
+            if (!event) return;
+            applyConnectionAtClientPoint(event.clientX, event.clientY, event.pointerId);
+            const batchActive = Boolean(
+                batchConnectionPreviewRef.current && (batchConnectionPointerIdRef.current === null || batchConnectionPointerIdRef.current === event.pointerId),
+            );
+            const batchStart = batchConnectionPointerStartRef.current;
+            const singleActive = Boolean(
+                connectingParamsRef.current && connectingPointerIdRef.current === event.pointerId && !pendingConnectionCreateRef.current,
+            );
+            const singleStart = connectingPointerStartRef.current;
+            const draggedEnough = (batchActive && Boolean(batchStart && Math.hypot(event.clientX - batchStart.x, event.clientY - batchStart.y) > 5))
+                || (singleActive && Boolean(singleStart && Math.hypot(event.clientX - singleStart.x, event.clientY - singleStart.y) > 5));
+            updateEdgeAutoPan(event.clientX, event.clientY, (x, y) => applyConnectionAtClientPoint(x, y, event.pointerId), draggedEnough);
         };
         const handlePointerMove = (event: PointerEvent) => {
             // Pointer events can arrive faster than the canvas can paint. Keep
@@ -825,6 +857,7 @@ export function useCanvasConnectionController({
                 window.cancelAnimationFrame(pointerMoveFrameRef.current);
                 pointerMoveFrameRef.current = null;
             }
+            stopEdgeAutoPan({ commit: true });
             if (batchConnectionPointerIdRef.current === event.pointerId) {
                 const start = batchConnectionPointerStartRef.current;
                 const batch = batchConnectionPreviewRef.current;
@@ -879,13 +912,13 @@ export function useCanvasConnectionController({
         window.addEventListener("pointercancel", handlePointerCancel);
         window.addEventListener("blur", cancel);
         return () => {
-            cancelPendingPointerMove();
+            cancelPendingPointerMove(false);
             window.removeEventListener("pointermove", handlePointerMove);
             window.removeEventListener("pointerup", handlePointerUp);
             window.removeEventListener("pointercancel", handlePointerCancel);
             window.removeEventListener("blur", cancel);
         };
-    }, [clearBatchConnection, commitBatchConnection, finishBatchConnection, finishConnection, getBatchConnectionDropTarget, getConnectionDropTarget, openBatchConnectionCreateMenu, previewBatchConnection, screenToCanvas, setConnecting]);
+    }, [clearBatchConnection, commitBatchConnection, finishBatchConnection, finishConnection, getBatchConnectionDropTarget, getConnectionDropTarget, openBatchConnectionCreateMenu, previewBatchConnection, screenToCanvas, setConnecting, stopEdgeAutoPan, updateEdgeAutoPan]);
 
     return {
         cancelPendingConnectionCreate,

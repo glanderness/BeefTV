@@ -308,8 +308,22 @@ export function useCanvasViewportController({
         setVirtualizationViewport(culledWindow);
     }, [cancelRawTransition, lodEnterScaleRef, setVirtualizationViewport, size, viewportRef, virtualizationPausedRef]);
 
+    const panViewportBy = useCallback((dx: number, dy: number) => {
+        if (dx === 0 && dy === 0) return;
+        cancelRawTransition();
+        const current = viewportRef.current;
+        const next: ViewportTransform = { x: current.x - dx, y: current.y - dy, k: current.k };
+        previewViewport(next);
+        handleViewportPreviewChange(next);
+    }, [cancelRawTransition, handleViewportPreviewChange, previewViewport, viewportRef]);
+
+    const commitLiveViewport = useCallback(() => {
+        commitViewport(viewportRef.current);
+    }, [commitViewport, viewportRef]);
+
     return {
         cancelViewportTransition,
+        commitLiveViewport,
         fitCanvasContent,
         fitCanvasSelection,
         focusCanvasImageNode,
@@ -320,6 +334,7 @@ export function useCanvasViewportController({
         handleCanvasDoubleClick,
         handleViewportChange,
         handleViewportPreviewChange,
+        panViewportBy,
         previewViewport,
         screenToCanvas,
         setZoomScale,

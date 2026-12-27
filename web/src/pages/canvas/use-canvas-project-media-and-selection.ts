@@ -130,7 +130,7 @@ export function useCanvasProjectMediaAndSelection({
     onAssistantDropHoverChange,
 }: MediaAndSelectionParams) {
     const { containerRef, viewport, viewportRef, virtualizationViewport, size } = viewportState;
-    const { focusCanvasNode, followCanvasNodes, getCanvasCenter, screenToCanvas } = viewportController;
+    const { commitLiveViewport, focusCanvasNode, followCanvasNodes, getCanvasCenter, panViewportBy, screenToCanvas } = viewportController;
     const { nodes, nodesRef, setNodes, connections, connectionsRef, setConnections, chatSessionsRef, bringNodeToFront, updateNodeFromContent, updateMediaNodeFromContent, updateNodeMetadataFromContent } = document;
     const {
         setDrawingNodeId,
@@ -332,7 +332,10 @@ export function useCanvasProjectMediaAndSelection({
         defaultDrawingEngine,
         nodesRef,
         connectionsRef,
+        containerRef,
         viewportRef,
+        panViewportBy,
+        commitLiveViewport,
         scriptScrollTopById,
         screenToCanvas,
         setNodes,
@@ -402,6 +405,13 @@ export function useCanvasProjectMediaAndSelection({
             const hoveringAssistant = Boolean(!readOnly && onDropNodesToAssistant && clientPoint && findAssistantDropZoneAtClientPoint(clientPoint.x, clientPoint.y));
             onAssistantDropHoverChange?.(hoveringAssistant);
             return undefined;
+        },
+        panViewportBy,
+        commitLiveViewport,
+        canAutoPanAt: (clientX, clientY) => !(!readOnly && onDropNodesToAssistant && findAssistantDropZoneAtClientPoint(clientX, clientY)),
+        onFrameDragBlocked: (reason) => { void message.warning(reason); },
+        onFrameDetached: ({ removedEmptyCount }) => {
+            void message.info(removedEmptyCount > 0 ? "已移出分组，空分组已自动移除" : "已移出分组");
         },
         onDeselect: handleCanvasDeselect,
         snapToGrid,

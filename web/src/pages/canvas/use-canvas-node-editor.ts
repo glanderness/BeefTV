@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { useQueryClient } from "@tanstack/react-query";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
-import { extractNodeFromCanvasFolder, FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode, unpackCanvasFolder } from "@/lib/canvas/canvas-frame";
+import { extractNodeFromCanvasFolder, FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_COLLAPSED_HEIGHT, FRAME_COLLAPSED_WIDTH, getFrameChildIds, isCanvasFolderNode, isFrameNode, refitParentFrames, unpackCanvasFolder } from "@/lib/canvas/canvas-frame";
 import { buildCanvasMediaDownloadFileName } from "@/lib/canvas/canvas-media-download";
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import { downloadOwnedOrBrowserMedia, reportOwnedMediaSave } from "@/services/desktop-media-save";
@@ -76,7 +76,7 @@ export function useCanvasNodeEditor({
                 if (!isFrameNode(node) || node.metadata?.frame?.collapsed) return resized;
                 return { ...resized, metadata: { ...resized.metadata, frame: { collapsed: false, expandedWidth: width, expandedHeight: height } } };
             });
-            return changed ? next : current;
+            return changed ? refitParentFrames(next, new Set([nodeId])) : current;
         });
     }, [setNodes]);
 
@@ -112,7 +112,7 @@ export function useCanvasNodeEditor({
                     },
                 };
             });
-            return changed ? next : current;
+            return changed ? refitParentFrames(next, new Set([nodeId])) : current;
         });
     }, [readOnly, setNodes]);
 
@@ -121,15 +121,16 @@ export function useCanvasNodeEditor({
         if (!frame) return;
         const collapsed = Boolean(frame.metadata?.frame?.collapsed);
         const childIds = getFrameChildIds(nodeId, nodesRef.current);
-        setNodes((current) =>
-            current.map((node) => {
+        setNodes((current) => {
+            const next = current.map((node) => {
                 if (node.id !== nodeId) return node;
                 const frameState = node.metadata?.frame;
                 return collapsed
                     ? { ...node, width: frameState?.expandedWidth || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].width, height: frameState?.expandedHeight || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].height, metadata: { ...node.metadata, frame: { collapsed: false, expandedWidth: frameState?.expandedWidth || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].width, expandedHeight: frameState?.expandedHeight || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].height } } }
                     : { ...node, width: FOLDER_COLLAPSED_WIDTH, height: FOLDER_COLLAPSED_HEIGHT, metadata: { ...node.metadata, frame: { collapsed: true, expandedWidth: node.width, expandedHeight: node.height } } };
-            }),
-        );
+            });
+            return collapsed && childIds.size > 0 ? refitParentFrames(next, childIds) : next;
+        });
         pageUi.getState().setSelectedNodeIds(new Set([nodeId]));
         pageUi.getState().setSelectedConnectionId(null);
         pageUi.getState().setDialogNodeId((current) => (current && childIds.has(current) ? null : current));
