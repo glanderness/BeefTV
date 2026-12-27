@@ -55,7 +55,21 @@ func buildManagedCatalogProfiles(models []CatalogModel, previousVideos map[strin
 		}
 		if catalogClearsGeneration(model) {
 			profile["capability"] = ""
-			profile["protocol"] = ""
+			if strings.EqualFold(strings.TrimSpace(model.ModelType), "3d") {
+				if video, ok := NormalizeVersionedVideoCapability(model.VideoCapabilities, model.VideoCapabilitiesVersion); ok && is3DPrevisVideoCapability(video) {
+					profile["protocol"] = "openai-videos"
+					profile["capabilityConfig"] = map[string]any{"version": 1, "video": video}
+					profile["videoCapabilitiesVersion"] = strings.TrimSpace(model.VideoCapabilitiesVersion)
+				} else {
+					profile["protocol"] = ""
+					profile["capabilityConfig"] = nil
+					profile["videoCapabilitiesVersion"] = nil
+				}
+			} else {
+				profile["protocol"] = ""
+				profile["capabilityConfig"] = nil
+				profile["videoCapabilitiesVersion"] = nil
+			}
 		} else {
 			if capability != "" {
 				profile["capability"] = capability
@@ -463,6 +477,14 @@ func catalogClearsGeneration(model CatalogModel) bool {
 		return false
 	}
 	return catalogIsTranscriptionName(id)
+}
+
+func is3DPrevisVideoCapability(video map[string]any) bool {
+	if len(video) == 0 {
+		return false
+	}
+	_, ok := video["previs"].(map[string]any)
+	return ok
 }
 
 func is3DOnlyEndpoints(endpoints []string) bool {

@@ -11,7 +11,7 @@ import { ModelProtocolBrowser } from "@/components/model-protocol-browser";
 import { builtinPresetForProtocol } from "@/lib/builtin-service-presets";
 import { buildVerifiedModelProfilePatch, defaultConfigModelKeyForCapability, testChannelModelConnection } from "@/lib/model-connection-test";
 import { ModelCapabilityEditor } from "@/components/model-capability-editor";
-import { is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
+import { classifyModelProfile, isTranscriptionOnlyEndpointTypes } from "@/lib/channel-model-catalog";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
 import { capabilityForAssignedProtocol, defaultModelCapabilityConfig, hasUserModelCapability } from "@/lib/model-capabilities";
 import { canonicalModelProtocol, modelProtocolDefinitionFor, defaultProtocolForCapability, defaultProtocolForModel, inferProtocolCapabilityFromModel, modelProtocolCapability, modelProtocolDefinition, runtimeProtocolDefinitions, type ModelProtocol, type ModelProtocolDefinition, type ProtocolCapability as ModelCapabilityChoice } from "@/lib/model-protocols";
@@ -107,27 +107,28 @@ export function ChannelModelSettings({
     const rows = useMemo(() => channel.models.map((rawModel) => {
         const model = modelOptionName(rawModel);
         const profile = channel.modelProfiles?.find((item) => item.model === model);
-        const hasTranscriptionEp = Boolean(profile?.supportedEndpointTypes?.some((ep) => {
-            const normalized = ep.trim().toLowerCase();
-            return normalized === "audio.transcriptions" || normalized === "audio-transcriptions" || normalized === "transcriptions";
-        }));
-        const isTranscriptionOnly = Boolean(profile && !profile.capability && hasTranscriptionEp);
-        const is3DOnly = is3DOnlyEndpointTypes(profile?.supportedEndpointTypes);
-        const isDedicatedTool = Boolean(profile && !profile.capability && isDedicatedMediaToolCapability(profile.mediaCapabilities as MediaCapabilities | undefined));
+        const classification = classifyModelProfile(profile);
+        const isTranscriptionOnly = classification.category === "transcription";
+        const is3DOnly = classification.category === "3d-model";
+        const is3DPrevis = classification.category === "3d-previs";
+        const is3DModel = classification.settingsGroup === "3d";
+        const isDedicatedTool = classification.category === "tool";
         const inferredCapability = profile?.capability || (isTranscriptionOnly ? "audio" : inferProtocolCapabilityFromModel(model));
         const protocol = isTranscriptionOnly || is3DOnly || isDedicatedTool
             ? ""
-            : profile
-              ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
-              : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
+            : is3DPrevis
+              ? "openai-videos"
+              : profile
+                ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
+                : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
         const resolvedCapability = profile?.capability || (isTranscriptionOnly ? "audio" : modelProtocolCapability(protocol, availableProtocols) || inferredCapability);
-        const capability = is3DOnly
+        const capability = is3DModel
             ? ("3d" as const)
             : isDedicatedTool
               ? ("tool" as const)
               : resolvedCapability;
-        const badgeLabel = is3DOnly ? "3D 模型" : (specializedModelBadge(profile) || capabilityLabel(resolvedCapability));
-        return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
+        const badgeLabel = classification.specialBadgeLabel || (specializedModelBadge(profile) || capabilityLabel(resolvedCapability));
+        return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, is3DPrevis, is3DModel, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
     }), [availableProtocols, channel.interfaceType, channel.modelProfiles, channel.models]);
 
     if (!channel.models.length) return (
@@ -238,11 +239,8 @@ export function ChannelModelSettings({
     };
 
     const activeModelProfile = activeModel ? channel.modelProfiles?.find((item) => item.model === activeModel) : undefined;
-    const activeHasTranscriptionEndpoint = Boolean(activeModelProfile?.supportedEndpointTypes?.some((ep) => {
-        const normalized = ep.trim().toLowerCase();
-        return normalized === "audio.transcriptions" || normalized === "audio-transcriptions" || normalized === "transcriptions";
-    }));
-    const activeIsTranscriptionOnly = Boolean(activeModelProfile && !activeModelProfile.capability && activeHasTranscriptionEndpoint);
+    const activeHasTranscriptionEndpoint = isTranscriptionOnlyEndpointTypes(activeModelProfile?.supportedEndpointTypes);
+    const activeIsTranscriptionOnly = classifyModelProfile(activeModelProfile).category === "transcription";
     const activeInferredCapability = activeModel ? (activeModelProfile?.capability || (activeIsTranscriptionOnly ? "audio" : inferProtocolCapabilityFromModel(activeModel))) : "text";
     const inferredProtocol = activeModel ? (activeInferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(activeModel, availableProtocols)) : "";
     const activeProtocol = activeModelProfile ? canonicalModelProtocol(activeModelProfile.protocol, availableProtocols) || resolveChannelProtocol(activeInferredCapability) || "" : inferredProtocol;
@@ -330,14 +328,16 @@ export function ChannelModelSettings({
                 </div>
             ) : null}
             <div className={compact ? "channel-editor-model-rows" : "space-y-2"}>
-                {visibleRows.map(({ model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName }) => {
+                {visibleRows.map(({ model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, is3DPrevis, isDedicatedTool, displayName }) => {
                     const requestPath = isTranscriptionOnly
                         ? "POST /v1/audio/transcriptions"
-                        : is3DOnly
-                          ? "POST /v1/3d/generations"
-                          : profile?.mediaProtocolVersion === "managed-media-v1" || isDedicatedTool
-                            ? "managed-media-v1 (/v1/media/tasks)"
-                            : (capability === "text" ? textRequestUrl(model) : undefined) || modelProtocolDefinition(protocol, availableProtocols)?.create;
+                        : is3DPrevis
+                          ? "POST /v1/videos"
+                          : is3DOnly
+                            ? "POST /v1/3d/generations"
+                            : profile?.mediaProtocolVersion === "managed-media-v1" || isDedicatedTool
+                              ? "managed-media-v1 (/v1/media/tasks)"
+                              : (capability === "text" ? textRequestUrl(model) : undefined) || modelProtocolDefinition(protocol, availableProtocols)?.create;
                     const modelKey = encodeChannelModel(channel.id, model);
                     const pinned = isModelPinned({ userModelPreferences }, modelKey);
                     const hidden = isModelHidden({ userModelPreferences }, modelKey);

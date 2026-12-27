@@ -126,6 +126,29 @@ func TestQuoteKeepsUpfrontChargeOutOfAmount(t *testing.T) {
 	}
 }
 
+func TestWandPrevisReservePricing(t *testing.T) {
+	rawRow := json.RawMessage(`{"model_name":"wand-vega-previs-1.0-flash","mode":"tokens","display_kind":"3d","input_cny":1,"output_cny":4,"reserve_cny":5}`)
+	table, ok := Normalize(rawRow)
+	if !ok {
+		t.Fatal("expected wand previs row with reserve_cny to normalize")
+	}
+	got := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 8})
+	if got.Amount != nil || got.Reserve == nil || *got.Reserve != 5 || got.Text != "先扣 ¥5，账单核对后按实际结算" {
+		t.Fatalf("got %+v", got)
+	}
+
+	var quoteMap map[string]any
+	_ = json.Unmarshal([]byte(`{"currency":"CNY","mode":"previs_tokens_and_render","reserve_cny":5}`), &quoteMap)
+	qTable := FromVideoQuote(quoteMap)
+	if qTable == nil {
+		t.Fatal("expected FromVideoQuote to support previs_tokens_and_render")
+	}
+	qGot := Quote(qTable, Target{Kind: "video", Resolution: "720p", Seconds: 8})
+	if qGot.Amount != nil || qGot.Reserve == nil || *qGot.Reserve != 5 || qGot.Text != "先扣 ¥5，账单核对后按实际结算" {
+		t.Fatalf("got %+v", qGot)
+	}
+}
+
 func TestEstimateTextShowsAmountWithBasis(t *testing.T) {
 	exact := Quote(catalogTable(t, "gpt-image-2"), Target{Kind: "image", Size: "2048x2048", Quality: "high", Count: 3})
 	token := Quote(catalogTable(t, "seedance-2.0"), Target{Kind: "video", Resolution: "1080p", Seconds: 10})

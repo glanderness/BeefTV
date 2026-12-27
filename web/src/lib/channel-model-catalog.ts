@@ -5,13 +5,22 @@ import { isBeefTVEndpoint } from "@/lib/beeftv-video-contracts";
 import { beefTVImageContract } from "@/lib/beeftv-image-contracts";
 import { sanitizeVideoPriceQuote, type VideoPriceQuote } from "@/lib/video-pricing";
 import { isDedicatedMediaToolCapability, sanitizeMediaCapabilities, type MediaCapabilities } from "@/lib/media-capabilities";
+import {
+    classifyModelProfile,
+    is3DOnlyEndpointTypes,
+    is3DPrevisProfile,
+    isTranscriptionOnlyEndpointTypes,
+    type ModelProductCategory,
+} from "@/lib/model-profile-classification";
+
+export { classifyModelProfile, is3DOnlyEndpointTypes, is3DPrevisProfile, isTranscriptionOnlyEndpointTypes, type ModelProductCategory };
 
 export type ChannelModelCatalogOption = { value: string; label?: string };
 
 export type ChannelModelCatalogItem = {
     id: string;
     displayName?: string;
-    modelType?: "text" | "image" | "video" | "audio";
+    modelType?: "text" | "image" | "video" | "audio" | "3d" | "tool";
     supportedEndpointTypes?: string[];
     inputModalities?: string[];
     reasoningEfforts?: string[];
@@ -67,7 +76,7 @@ export function sanitizeChannelModelCatalogItem(value: unknown): ChannelModelCat
         id,
         displayName: stringValue(record.displayName),
         ...(record.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(record.videoPricing) } : {}),
-        modelType: ["text", "image", "video", "audio"].includes(modelType) ? (modelType as ChannelModelCatalogItem["modelType"]) : undefined,
+        modelType: ["text", "image", "video", "audio", "3d", "tool"].includes(modelType) ? (modelType as ChannelModelCatalogItem["modelType"]) : undefined,
         supportedEndpointTypes: stringArray(record.supportedEndpointTypes),
         ...(imageCapabilities && stringValue(record.imageCapabilitiesVersion) ? { imageCapabilities, imageCapabilitiesVersion: stringValue(record.imageCapabilitiesVersion) } : {}),
         defaultParameters: normalizedDefaults,
@@ -145,11 +154,6 @@ const CHAT_TEXT_ENDPOINTS = new Set([
 
 export function hasChatTextEndpoint(endpoints?: string[]): boolean {
     return (endpoints || []).some((value) => CHAT_TEXT_ENDPOINTS.has(value.trim().toLowerCase()));
-}
-
-export function is3DOnlyEndpointTypes(endpoints?: string[]): boolean {
-    const normalized = (endpoints || []).map((value) => value.trim().toLowerCase()).filter(Boolean);
-    return normalized.length > 0 && normalized.every((ep) => ep === "3d" || ep === "tokenhub-3d" || ep === "3d-generation" || ep === "model-3d");
 }
 
 export function catalogModelMapping(
@@ -239,13 +243,30 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
         const inferredProtocol = catalogVideo && managed ? "openai-videos" : mapped.protocol || (isBeefTVCatalogChannel(channel) ? protocolForBeefTVCatalog(item.supportedEndpointTypes) : protocolForModelCatalog(item.supportedEndpointTypes));
         // BeefTV and compatible gateways may advertise generic OpenAI endpoints without modelType.
         // An explicit versioned contract still identifies the profile and its quote.
-        const inferredCapability = (catalogVideo ? "video" : catalogImage ? "image" : undefined) || mapped.capability || item.modelType || modelProtocolCapability(inferredProtocol);
+        const itemCapability: ChannelModelProfile["capability"] | undefined =
+            item.modelType === "text" || item.modelType === "image" || item.modelType === "video" || item.modelType === "audio"
+                ? item.modelType
+                : undefined;
+        const inferredCapability = (catalogVideo ? "video" : catalogImage ? "image" : undefined) || mapped.capability || itemCapability || modelProtocolCapability(inferredProtocol);
         const sourcedImage = inferredCapability === "image" ? catalogImage : null;
         if (mapped.skipGeneration) {
             const endpoints = (item.supportedEndpointTypes || []).map((v) => v.trim().toLowerCase());
             const isTranscription = endpoints.some((ep) => ep === "audio.transcriptions" || ep === "audio-transcriptions" || ep === "transcriptions");
             const is3DOnly = is3DOnlyEndpointTypes(endpoints);
-            if ((!managed && isTranscription) || is3DOnly) {
+            const is3DPrevis = Boolean(catalogVideo?.previs) && String(item.modelType || "").trim().toLowerCase() === "3d";
+            if (is3DPrevis && catalogVideo) {
+                next.push({
+                    ...(existing || {}),
+                    model: item.id,
+                    ...(item.displayName ? { displayName: item.displayName } : {}),
+                    capability: "" as unknown as ChannelModelProfile["capability"],
+                    protocol: "openai-videos",
+                    capabilityConfig: { version: 1, video: catalogVideo },
+                    videoCapabilitiesVersion: item.videoCapabilitiesVersion ?? "",
+                    ...(managed || item.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
+                    supportedEndpointTypes: item.supportedEndpointTypes,
+                });
+            } else if ((!managed && isTranscription) || is3DOnly) {
                 next.push({
                     ...(existing || {}),
                     model: item.id,

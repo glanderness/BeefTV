@@ -471,3 +471,68 @@ func TestBuildWebModelConfigZeroDiskAndRedacted(t *testing.T) {
 		t.Fatalf("mediaReviewModel = %v", cfg["mediaReviewModel"])
 	}
 }
+
+func TestApplyCatalogClassifiesWandPrevisAs3DAndPreservesPrevisContract(t *testing.T) {
+	store, err := workspace.NewProviderConfig(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an existing workspace where wand-vega-previs-1.0-flash was previously stored as video.
+	first := []CatalogModel{{
+		ID:                       "wand-vega-previs-1.0-flash",
+		ModelType:                "video",
+		SupportedEndpointTypes:   []string{"openai-video"},
+		VideoCapabilities:        sampleCatalogVideo(t, 0, 0),
+		VideoCapabilitiesVersion: "v1",
+	}}
+	if err := applyCatalog(store, first, "", "42", ""); err != nil {
+		t.Fatal(err)
+	}
+	var previsCap map[string]any
+	if err := json.Unmarshal(sampleCatalogVideo(t, 0, 0), &previsCap); err != nil {
+		t.Fatal(err)
+	}
+	previsCap["previs"] = map[string]any{
+		"blenderUrl":     true,
+		"outputsBlender": true,
+		"previousTaskId": true,
+		"promptMaxChars": 100000,
+	}
+	previsCapBytes, err := json.Marshal(previsCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pricingQuote := json.RawMessage(`{"currency":"CNY","mode":"previs_tokens_and_render","reserve_cny":5,"display_lines":["云端白模渲染：¥1 / 分钟"]}`)
+	second := []CatalogModel{{
+		ID:                       "wand-vega-previs-1.0-flash",
+		DisplayName:              "WAND Previs 1.0 Flash",
+		ModelType:                "3d",
+		SupportedEndpointTypes:   []string{"openai-video"},
+		VideoCapabilities:        previsCapBytes,
+		VideoCapabilitiesVersion: "v2",
+		VideoPricing:             pricingQuote,
+	}}
+	if err := applyCatalog(store, second, "42", "42", ""); err != nil {
+		t.Fatal(err)
+	}
+	profile := catalogProfile(t, store, "wand-vega-previs-1.0-flash")
+	if profile["capability"] != "" {
+		t.Fatalf("expected capability cleared for 3d previs, got %#v", profile["capability"])
+	}
+	if profile["protocol"] != "openai-videos" {
+		t.Fatalf("expected protocol openai-videos preserved for 3d previs, got %#v", profile["protocol"])
+	}
+	if profile["videoCapabilitiesVersion"] != "v2" {
+		t.Fatalf("expected videoCapabilitiesVersion v2, got %#v", profile["videoCapabilitiesVersion"])
+	}
+	cfg, _ := profile["capabilityConfig"].(map[string]any)
+	video, _ := cfg["video"].(map[string]any)
+	previs, _ := video["previs"].(map[string]any)
+	if previs["outputsBlender"] != true || previs["previousTaskId"] != true {
+		t.Fatalf("expected previs metadata preserved, got %#v", video)
+	}
+	vp, _ := profile["videoPricing"].(map[string]any)
+	if vp["mode"] != "previs_tokens_and_render" || vp["reserve_cny"] != float64(5) {
+		t.Fatalf("expected videoPricing reserve_cny=5 preserved, got %#v", vp)
+	}
+}

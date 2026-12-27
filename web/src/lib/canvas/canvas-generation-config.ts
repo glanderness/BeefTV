@@ -1,4 +1,5 @@
-import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionValue, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
+import { configuredModelMatchesCapability, defaultConfig, channelModelProfile, modelOptionName, normalizeModelOptionValue, resolveModelChannel, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
+import { is3DPrevisProfile } from "@/lib/channel-model-catalog";
 import { resolveAudioSpeechSettings } from "@/lib/audio-generation";
 import { normalizeVideoDuration, normalizeVideoGenerationCount, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoScenePreset, videoOperationAllowsFourKRatios, videoPrefersReferenceMode, type ImageCapabilityConfig } from "@/lib/model-capabilities";
@@ -357,7 +358,11 @@ export function resolveCanvasGenerationModel(config: AiConfig, model: string | u
     if (!model) return "";
     const normalized = normalizeModelOptionValue(model, config.channels);
     if (!normalized) return "";
-    return configuredModelMatchesCapability(config, normalized, mode) ? normalized : "";
+    if (configuredModelMatchesCapability(config, normalized, mode)) return normalized;
+    if (mode === "video" && is3DPrevisProfile(channelModelProfile(resolveModelChannel(config, normalized), modelOptionName(normalized)))) {
+        return normalized;
+    }
+    return "";
 }
 
 export function preferredMediaGeneratorMetadata(

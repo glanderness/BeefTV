@@ -6,8 +6,9 @@ export type VideoPriceRate = {
 
 export type VideoPriceQuote = {
     currency?: "CNY";
-    mode?: "tokens" | "seconds" | "combined_seconds" | "kling_v4_seconds";
+    mode?: "tokens" | "seconds" | "combined_seconds" | "kling_v4_seconds" | "previs_tokens_and_render";
     rates?: Record<string, VideoPriceRate>;
+    reserve_cny?: number;
     min_reference_seconds?: number;
     reference_image?: number;
     free_reference_images?: number;
@@ -88,6 +89,17 @@ export function sanitizeVideoPriceQuote(value: unknown): VideoPriceQuote | null 
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const quote = value as VideoPriceQuote;
     const displayLines = sanitizeDisplayLines(quote.display_lines);
+    if (quote.currency === "CNY" && quote.mode === "previs_tokens_and_render") {
+        if (typeof quote.reserve_cny === "number" && Number.isFinite(quote.reserve_cny) && quote.reserve_cny > 0) {
+            return {
+                currency: "CNY",
+                mode: "previs_tokens_and_render",
+                reserve_cny: quote.reserve_cny,
+                ...(displayLines ? { display_lines: displayLines } : {}),
+            };
+        }
+        return displayLines ? { display_lines: displayLines } : null;
+    }
     const structured = sanitizeLegacyStructuredQuote(quote);
     if (structured) {
         return {

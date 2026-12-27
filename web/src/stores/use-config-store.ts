@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { classifyModelProfile } from "@/lib/model-profile-classification";
 import { isDedicatedMediaToolCapability, sanitizeMediaCapabilities, type MediaCapabilities } from "@/lib/media-capabilities";
 import { imageCapabilityAllowsEmptyPrompt } from "@/lib/model-capabilities-image";
 import { create } from "zustand";
@@ -319,6 +320,8 @@ export function filterModelsByCapability(models: string[], capability?: ModelCap
         const channel = decoded ? lookup?.byId.get(decoded.channelId) : undefined;
         const modelName = decoded?.model || modelOptionName(model);
         const costEntry = channelModelProfile(channel, modelName);
+        // 3D 模型、3D 白模预演、专用工具与纯转写模型统一由 classifyModelProfile 排除出普通能力选择器
+        if (classifyModelProfile(costEntry).excludedFromGeneralPickers) return false;
         // 协议层优先级最高：协议决定 API 端点，明确属于其他能力时直接排除，
         // 防止用户将 video/image/audio 协议的模型误标为 text 后混入文本下拉。
         const protocolCapability = modelProtocolCapability(costEntry?.protocol);
@@ -524,8 +527,11 @@ function reconcileChannelModelProfiles(channel: ModelChannel): ModelChannel {
     if (!channel.modelProfiles?.length) return channel;
     let changed = false;
     const modelProfiles = channel.modelProfiles.map((raw) => {
-        const profile = (upgradeBuiltinModelProfile(raw, channel) as typeof raw) || raw, capability = modelProtocolCapability(profile.protocol);
+        const profile = (upgradeBuiltinModelProfile(raw, channel) as typeof raw) || raw;
         if (profile !== raw) changed = true;
+        // 3D 模型 / 3D 白模预演 / 专用工具 / 纯转写保留空 capability，防止协议反写覆盖归属分类。
+        if (classifyModelProfile(profile).preserveEmptyCapability) return profile;
+        const capability = modelProtocolCapability(profile.protocol);
         return !capability || capability === profile.capability ? profile : ((changed = true), { ...profile, capability });
     });
     return changed ? { ...channel, modelProfiles } : channel;
