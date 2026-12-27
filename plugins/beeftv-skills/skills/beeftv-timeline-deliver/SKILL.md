@@ -17,11 +17,12 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 
 构造 `timeline` 对象时遵循以下硬约束，确保一次通过校验：
 
-- **必填顶层结构**：`version: 2`、`durationMs`（与主画面总时长一致）、`tracks`、`clips`、`output`（如 `{ width: 1080, height: 1920, fps: 30, burnSubtitles: true, normalizeLoudness: true }`，其中 `normalizeLoudness: true` 会将最终混音均衡到适合抖音/红果等手机端播放的 -15 LUFS / -1.5 dBFS）。
+- **必填顶层结构**：`version: 2`、`durationMs`（与主画面总时长一致）、`tracks`、`clips`、`output`（如 `{ width: 1080, height: 1920, fps: 30, burnSubtitles: true, normalizeLoudness: true }`；直接交付带字幕 MP4 成片时设 `burnSubtitles: true`，只导出无字幕母版或可编辑草稿时改设 `false`；`normalizeLoudness: true` 会将最终混音均衡到适合抖音/红果等手机端播放的 -15 LUFS / -1.5 dBFS）。
 - **杜绝首尾死静帧与缺音效**：面向竖屏短剧发布时，不要用静止图片撑起 2 秒以上片头或片尾（黄金前 3 秒直接进动态画面与钩子）；有雨夜、开关、敲门等场景提示时，给时间线配齐环境/动作音效轨，不要只留干旁白。
 - **轨道不重叠规则**：同一时间点上，可见画面片段（`video` / `image`）在跨轨或同轨上均不可重叠；音频片段（`audio`）允许跨轨叠加，用于原声、旁白与背景音乐分层混音。
 - **素材必须已绑定**：每个 `video` / `image` / `audio` 片段引用的 `nodeId` 都必须是当前画布上已就绪且已绑定素材的节点。
 - **混音与淡变**：
+  - 复刻逐镜出片且各视频节点记录了原片单镜时长（`sourceDurationMs`）时，在**「剪辑」多轨时间线窗口顶部工具栏**「收紧空隙」右侧点 **`卡拍衔接`**，一键按原片单镜时长**从尾端裁剪**过长片段、收紧空隙，并为相邻视频接缝自动加上 **0.1 秒（100ms）声音淡入/淡出**（不覆盖已设更长淡变；没有 `sourceDurationMs` 的片段保持原长不动，支持 `⌘/Ctrl+Z` 撤销且不改原视频文件）。如需统一成片音量，请在右下角「输出设置」开启 **`响度均衡`**（对应下方 `normalizeLoudness: true`）。
   - 仅有原生视频声时，给首镜加 `fadeInMs: 200`、尾镜加 `fadeOutMs: 400–600`，避免切口爆音。
   - 有旁白 + 背景音乐时，旁白轨 `volume: 1.0`，背景音乐或环境声压低到 `volume: 0.25–0.35`，避免盖过人声。
 - **变速与转场**：

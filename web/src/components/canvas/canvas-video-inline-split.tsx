@@ -2,9 +2,11 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Keyboar
 import { Plus, Scissors, X } from "lucide-react";
 
 import {
+    INLINE_VIDEO_SPLIT_CHUNK_PRESETS,
     INLINE_VIDEO_SPLIT_MAX_POINTS,
     INLINE_VIDEO_SPLIT_MIN_SEGMENT_MS,
     INLINE_VIDEO_TRIM_FINE_DRAG_FACTOR,
+    buildInlineVideoFixedChunkSplitPoints,
     formatInlineVideoTrimDuration,
     formatInlineVideoTrimPoint,
     inlineVideoSplitRanges,
@@ -14,6 +16,7 @@ import {
     parseInlineVideoTrimTimeMs,
     removeInlineVideoSplitPoint,
     snapInlineVideoSplitPointMs,
+    type InlineVideoSplitChunkPreset,
 } from "@/lib/canvas/canvas-video-inline-trim";
 
 export type CanvasVideoInlineSplitHandle = {
@@ -232,6 +235,22 @@ export function CanvasVideoInlineSplit({
         onSplitPointsChange(inserted.pointsMs, nextIndex >= 0 ? nextIndex : null, inserted.addedMs);
     };
 
+    const handleSplitChunkPreset = (preset: InlineVideoSplitChunkPreset) => {
+        if (busy || !canSplit) return;
+        const points = buildInlineVideoFixedChunkSplitPoints(durationMs, preset.maxSegmentMs);
+        if (!points.length) return;
+        const segCount = points.length + 1;
+        const avgSegMs = durationMs / segCount;
+        const segSec = (avgSegMs / 1000).toFixed(1);
+        setEditTarget(null);
+        setFeedbackHint(
+            avgSegMs > preset.maxSegmentMs
+                ? `已达 ${segCount} 段上限（每段约 ${segSec}s）`
+                : `已均分为 ${segCount} 段（每段约 ${segSec}s）`,
+        );
+        onSplitPointsChange(points, 0, points[0]);
+    };
+
     const handleRemovePoint = (index: number) => {
         if (busy) return;
         const nextPoints = removeInlineVideoSplitPoint(splitPoints, index);
@@ -416,6 +435,23 @@ export function CanvasVideoInlineSplit({
                             <span>从中间分</span>
                         </button>
                     ) : null}
+
+                    {canSplit
+                        ? INLINE_VIDEO_SPLIT_CHUNK_PRESETS.filter((preset) => durationMs > preset.maxSegmentMs).map((preset) => (
+                              <button
+                                  key={preset.id}
+                                  type="button"
+                                  className="canvas-video-split-action-chip"
+                                  aria-label={preset.label}
+                                  title={preset.title}
+                                  disabled={busy}
+                                  onClick={() => handleSplitChunkPreset(preset)}
+                              >
+                                  <Scissors />
+                                  <span>{preset.label}</span>
+                              </button>
+                          ))
+                        : null}
                 </div>
 
                 <div className="canvas-video-trim-duration-group">

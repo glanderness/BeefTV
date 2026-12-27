@@ -1,8 +1,11 @@
 import { clampVisualTransitions, effectiveClipSpeed, maxAllowedTransitionDurationMs } from "@/lib/timeline/timeline-canonical-plan";
 import { findNearestAvailablePlacement } from "@/lib/timeline/timeline-placement";
 import { DEFAULT_SUBTITLE_TRACK_ID, getSubtitleTracks } from "@/lib/timeline/timeline-tracks";
-import { MIN_CLIP_DURATION_MS } from "@/lib/timeline/timeline-view";
+import { MIN_CLIP_DURATION_MS, getTimelineVisualEndMs } from "@/lib/timeline/timeline-view";
+import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
+
+export const DEFAULT_SEAM_AUDIO_FADE_MS = 100;
 
 export const MANUAL_SUBTITLE_NODE_ID = "timeline-manual-subtitle";
 const DEFAULT_MANUAL_SUBTITLE_DURATION_MS = 3_000;
@@ -461,5 +464,103 @@ export function insertManualSubtitleClip(
             tracks: nextTracks,
             clips: [...project.clips, nextClip],
         },
+    };
+}
+
+/** 从节点元数据读取原片对应单镜时长（毫秒）；不足最小时长时返回 null。 */
+export function resolveNodeSourceBeatDurationMs(node?: CanvasNodeData): number | null {
+    const ms = node?.metadata?.sourceDurationMs;
+    if (typeof ms !== "number" || !Number.isFinite(ms) || ms < MIN_CLIP_DURATION_MS) return null;
+    return Math.round(ms);
+}
+
+/**
+ * 按原片单镜时长（node.metadata.sourceDurationMs）一键裁剪未锁定的视觉轨片段、
+ * 消除空隙，并为相邻视频接缝补上轻量声音淡入/淡出（默认 100ms，不覆盖用户已设更长淡变）。
+ */
+export function alignTimelineToSourceBeats(
+    project: TimelineProject,
+    nodes: ReadonlyArray<CanvasNodeData>,
+    options?: { seamFadeMs?: number },
+): { project: TimelineProject; trimmedCount: number; fadedCount: number; closedGaps: boolean } {
+    const seamFadeMs = Math.max(0, Math.round(options?.seamFadeMs ?? DEFAULT_SEAM_AUDIO_FADE_MS));
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const unlockedVisualTrackIds = new Set(
+        project.tracks
+            .filter((track) => (track.kind === "video" || track.kind === "image") && !track.locked)
+            .map((track) => track.id),
+    );
+    let trimmedCount = 0;
+    let fadedCount = 0;
+    let closedGaps = false;
+
+    const updatedById = new Map<string, TimelineClip>();
+    for (const trackId of unlockedVisualTrackIds) {
+        const trackClips = project.clips
+            .filter((clip) => clip.trackId === trackId)
+            .sort((a, b) => a.startMs - b.startMs);
+        if (!trackClips.length) continue;
+
+        let cursorMs = 0;
+        const snapped: TimelineClip[] = trackClips.map((clip) => {
+            let durationMs = clip.durationMs;
+            if (clip.kind === "video") {
+                const targetBeatMs = resolveNodeSourceBeatDurationMs(nodeById.get(clip.nodeId));
+                if (targetBeatMs !== null && targetBeatMs < durationMs) {
+                    durationMs = Math.max(MIN_CLIP_DURATION_MS, targetBeatMs);
+                    trimmedCount += 1;
+                }
+            }
+            const nextStartMs = cursorMs;
+            if (nextStartMs !== clip.startMs) closedGaps = true;
+            cursorMs = nextStartMs + durationMs;
+            return { ...clip, startMs: nextStartMs, durationMs };
+        });
+
+        const videoIndexes: number[] = [];
+        for (let i = 0; i < snapped.length; i += 1) {
+            if (snapped[i]!.kind === "video") videoIndexes.push(i);
+        }
+        if (seamFadeMs > 0 && videoIndexes.length >= 2) {
+            for (let k = 0; k < videoIndexes.length; k += 1) {
+                const idx = videoIndexes[k]!;
+                const clip = snapped[idx]!;
+                const maxFade = Math.floor(clip.durationMs / 2);
+                let nextFadeIn = clip.fadeInMs ?? 0;
+                let nextFadeOut = clip.fadeOutMs ?? 0;
+                if (k > 0) {
+                    const desired = Math.min(maxFade, Math.max(nextFadeIn, seamFadeMs));
+                    if (desired > nextFadeIn) nextFadeIn = desired;
+                }
+                if (k < videoIndexes.length - 1) {
+                    const desired = Math.min(maxFade, Math.max(nextFadeOut, seamFadeMs));
+                    if (desired > nextFadeOut) nextFadeOut = desired;
+                }
+                if (nextFadeIn !== (clip.fadeInMs ?? 0) || nextFadeOut !== (clip.fadeOutMs ?? 0)) {
+                    fadedCount += 1;
+                    snapped[idx] = { ...clip, fadeInMs: nextFadeIn, fadeOutMs: nextFadeOut };
+                }
+            }
+        }
+
+        for (const clip of snapped) {
+            updatedById.set(clip.id, clip);
+        }
+    }
+
+    if (!trimmedCount && !fadedCount && !closedGaps) {
+        return { project, trimmedCount: 0, fadedCount: 0, closedGaps: false };
+    }
+    const merged = project.clips.map((clip) => updatedById.get(clip.id) ?? clip);
+    const nextClips = clampVisualTransitions(merged, project.tracks, project.output?.fps);
+    return {
+        project: {
+            ...project,
+            clips: nextClips,
+            durationMs: getTimelineVisualEndMs(nextClips),
+        },
+        trimmedCount,
+        fadedCount,
+        closedGaps,
     };
 }

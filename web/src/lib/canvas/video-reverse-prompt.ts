@@ -56,12 +56,12 @@ export type ReverseTargetModelOption = {
 };
 
 const CANONICAL_TARGET_PRESETS: ReadonlyArray<{ value: string; label: string; dialectFamily: string }> = [
-    { value: "seedance-2.5", label: "Seedance 2.5（支持 30s 时间戳分镜）", dialectFamily: "seedance-2.5" },
-    { value: "seedance-2.0", label: "Seedance 2.0（去时间戳 · 超 15s 自动分段）", dialectFamily: "seedance-2.0" },
-    { value: "happywan", label: "HappyWan（元素替换 4 段式）", dialectFamily: "happywan" },
-    { value: "kling-3.0", label: "Kling 3.0（多镜头分镜）", dialectFamily: "kling-3.0" },
+    { value: "seedance-2.5", label: "Seedance 2.5（30s 时间戳分镜）", dialectFamily: "seedance-2.5" },
+    { value: "seedance-2.0", label: "Seedance 2.0（去时间戳 · 15s 自动分段）", dialectFamily: "seedance-2.0" },
+    { value: "happywan", label: "HappyWan（45s 元素替换 / 风格迁移）", dialectFamily: "happywan" },
+    { value: "minimax-h3-beeftv", label: "MiniMax H3（15s Ref2VA / I2VA 音画同出）", dialectFamily: "minimax-h3" },
+    { value: "kling-4.5-preview", label: "Kling 4.5（45s 借壳重拍 · 仅图文/首尾帧）", dialectFamily: "kling-4.5" },
     { value: "wan-3.0", label: "Wan 3.0（15s 连贯动作）", dialectFamily: "wan-3.0" },
-    { value: "minimax-h3", label: "MiniMax Hailuo（短镜头高动态）", dialectFamily: "minimax-h3" },
 ];
 
 export function inferTargetDialectFamily(rawModel: string): string {
@@ -70,6 +70,8 @@ export function inferTargetDialectFamily(rawModel: string): string {
     if (lower.includes("happywan") || lower.includes("happy-wan")) return "happywan";
     if (lower.includes("seedance") && (lower.includes("2.5") || lower.includes("2-5"))) return "seedance-2.5";
     if (lower.includes("seedance")) return "seedance-2.0";
+    if (lower.includes("kling-4.5") || lower.includes("kling-4-5")) return "kling-4.5";
+    if (lower.includes("kling-4.0") || lower.includes("kling-4-0")) return "kling-4.0";
     if (lower.includes("kling-video-v3") || lower.includes("kling-v3") || lower.includes("kling-3")) return "kling-3.0";
     if (lower.includes("kling")) return "kling";
     if (lower.includes("wan3") || lower.includes("wan-3")) return "wan-3.0";
@@ -86,12 +88,14 @@ export function targetModelDialectHint(rawModel: string): string {
             return "自动去除时间码改写为连贯画面叙述；原片超过 15 秒时自动拆为 Part 1 / Part 2。";
         case "happywan":
             return "输出 4 段式元素替换提示词（替换目标 + 清除原特征 + 严保环境与节奏 + 音轨要求），可直接连原视频运行元素替换。";
+        case "kling-4.5":
+            return "适合 45 秒内借壳重拍（大场面/情绪推进），仅支持图文与首尾帧，请勿连入参考视频。";
         case "kling-3.0":
-            return "按 Kling 多镜头（Shot 1 / Shot 2…）结构编排运镜与动作，超 15 秒自动分段。";
+            return "仅限 BYOK 或旧画布兼容：按 Kling 多镜头（Shot 1 / Shot 2…）结构编排运镜与动作，超 15 秒自动分段。";
         case "wan-3.0":
             return "聚焦 15 秒内主体运动、光影层次与连贯镜头描述，超长自动分段。";
         case "minimax-h3":
-            return "逐镜编译为 H3 五段式单镜提示词（单镜上限 15 秒），推荐搭配「同机位重绘首帧」+ 5 秒 I2VA 贴合原片拍点。";
+            return "默认按官方 Ref2VA 6 字段编译（配合 ≤14.8s 无声原片 + 锚点卡免重绘直出）；开启「同机位重绘首帧」则切为 base-en 3 字段 I2VA。多段无配乐请保持 non_diegetic_music: N/A，勿写 no background music。";
         default:
             return "输出结构清晰、去冗余的通用视频生成提示词，可按需一键切换其他模型方言。";
     }
@@ -182,13 +186,52 @@ function resolveClipSecondsForModel(
     return String(Math.max(minSec, Math.min(maxSec, clampedTarget)));
 }
 
-function resolveClipSizeForModel(config: AiConfig, modelOption: string, preferAdaptive: boolean): string {
+const SUPPORTED_ASPECT_RATIOS: ReadonlyArray<{ label: string; value: number }> = [
+    { label: "21:9", value: 21 / 9 },
+    { label: "16:9", value: 16 / 9 },
+    { label: "4:3", value: 4 / 3 },
+    { label: "1:1", value: 1 },
+    { label: "3:4", value: 3 / 4 },
+    { label: "9:16", value: 9 / 16 },
+];
+
+function inferSourceAspectRatio(existingNodes: CanvasNodeData[], sourceNodeId?: string): string | undefined {
+    if (!sourceNodeId) return undefined;
+    const source = existingNodes.find((item) => item.id === sourceNodeId);
+    const width = source?.metadata?.naturalWidth;
+    const height = source?.metadata?.naturalHeight;
+    if (!width || !height || width <= 0 || height <= 0) return undefined;
+    const ratio = width / height;
+    let best = SUPPORTED_ASPECT_RATIOS[1]!;
+    let bestDiff = Math.abs(Math.log(ratio / best.value));
+    for (const candidate of SUPPORTED_ASPECT_RATIOS) {
+        const diff = Math.abs(Math.log(ratio / candidate.value));
+        if (diff < bestDiff) {
+            best = candidate;
+            bestDiff = diff;
+        }
+    }
+    return best.label;
+}
+
+function resolveClipSizeForModel(
+    config: AiConfig,
+    modelOption: string,
+    preferAdaptive: boolean,
+    preferredRatio?: string,
+    avoidAdaptive?: boolean,
+): string {
     const videoCap = modelOption ? modelCapabilityConfigFor(config, modelOption).video : undefined;
     const values = videoCap?.ratios || [];
+    if (avoidAdaptive && preferredRatio && (values.length === 0 || values.includes(preferredRatio))) {
+        return preferredRatio;
+    }
     if (preferAdaptive && values.includes("adaptive")) return "adaptive";
+    if (preferredRatio && values.includes(preferredRatio)) return preferredRatio;
     if (values.includes("16:9")) return "16:9";
-    if (videoCap?.defaultRatio) return videoCap.defaultRatio;
-    return values[0] || (preferAdaptive ? "adaptive" : "16:9");
+    if (videoCap?.defaultRatio && !(avoidAdaptive && videoCap.defaultRatio === "adaptive")) return videoCap.defaultRatio;
+    const nonAdaptive = avoidAdaptive ? values.find((item) => item !== "adaptive") : undefined;
+    return nonAdaptive || values[0] || (preferAdaptive && !avoidAdaptive ? "adaptive" : "16:9");
 }
 
 export function buildDownstreamVideoNodesFromReversePrompt(
@@ -202,14 +245,19 @@ export function buildDownstreamVideoNodesFromReversePrompt(
     const targetFamily = state.targetFamily || inferTargetDialectFamily(state.targetModel);
     const resolvedModel = resolveWorkspaceVideoModelForTarget(config, state.targetModel);
     const videoCap = resolvedModel ? modelCapabilityConfigFor(config, resolvedModel).video : undefined;
-    const sourceNodeAlive = Boolean(
-        state.sourceNodeId && (existingNodes.length === 0 || existingNodes.some((item) => item.id === state.sourceNodeId)),
-    );
+    const sourceNode = state.sourceNodeId ? existingNodes.find((item) => item.id === state.sourceNodeId) : undefined;
+    const sourceNodeAlive = Boolean(state.sourceNodeId && (existingNodes.length === 0 || sourceNode));
     const isReplaceElement =
         state.outputMode === "video_prompt" &&
         targetFamily === "happywan" &&
         Boolean(videoCap?.operations.includes("replace_element")) &&
         sourceNodeAlive;
+    const preferredRatio = inferSourceAspectRatio(existingNodes, state.sourceNodeId);
+    const effectiveFamily = resolvedModel ? inferTargetDialectFamily(resolvedModel) : targetFamily;
+    const isH3 = effectiveFamily === "minimax-h3";
+    const sourceDurationMs = sourceNode?.metadata?.durationMs && sourceNode.metadata.durationMs > 0
+        ? sourceNode.metadata.durationMs
+        : Math.round((state.factIR.mediaMeta.analyzedSec || state.factIR.mediaMeta.durationSec || 0) * 1000);
 
     const rawParts =
         compiled?.parts && compiled.parts.length > 0
@@ -224,6 +272,14 @@ export function buildDownstreamVideoNodesFromReversePrompt(
               ];
     const parts = rawParts.filter((part) => part.prompt.trim().length > 0);
     if (parts.length === 0) return null;
+    const attachH3RefVideo =
+        isH3 &&
+        state.outputMode === "video_prompt" &&
+        !state.preserveComposition &&
+        parts.length === 1 &&
+        sourceNodeAlive &&
+        sourceDurationMs > 0 &&
+        sourceDurationMs <= 14_800;
 
     const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
     const gapX = 96;
@@ -250,8 +306,14 @@ export function buildDownstreamVideoNodesFromReversePrompt(
             compiled?.maxClipSec || 15,
             isReplaceElement,
         );
-        const size = resolveClipSizeForModel(config, resolvedModel, isReplaceElement);
+        const size = resolveClipSizeForModel(config, resolvedModel, isReplaceElement, preferredRatio, isH3);
         const nodeId = nanoid();
+        const partDurationMs =
+            part.endSec > part.startSec
+                ? Math.round((part.endSec - part.startSec) * 1000)
+                : parts.length === 1 && sourceDurationMs > 0
+                  ? Math.round(sourceDurationMs)
+                  : undefined;
         const title =
             parts.length > 1
                 ? `${textNode.title || "反推生片"} · Part ${part.partIndex}`
@@ -270,6 +332,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
                 composerContent: part.prompt,
                 seconds,
                 size,
+                ...(partDurationMs && partDurationMs > 0 ? { sourceDurationMs: partDurationMs } : {}),
                 generateAudio: state.includeAudio ? "true" : "false",
                 watermark: "false",
                 draft: "false",
@@ -278,7 +341,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
             },
         });
         connections.push({ id: nanoid(), fromNodeId: textNode.id, toNodeId: nodeId });
-        if (isReplaceElement && state.sourceNodeId) {
+        if ((isReplaceElement || attachH3RefVideo) && state.sourceNodeId) {
             connections.push({ id: nanoid(), fromNodeId: state.sourceNodeId, toNodeId: nodeId });
         }
     }

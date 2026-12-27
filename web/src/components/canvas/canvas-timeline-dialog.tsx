@@ -15,13 +15,15 @@ import {
     collectTimelineSubtitleSyncNodeIds,
     extractNodeSubtitleEntriesFromTimeline,
     isNodeInTimeline,
+    resolvePlacementStartMsFrom,
+    resolveTargetTrackFrom,
     syncTimelineSubtitleClips,
     timelineHasNonSubtitleEdits,
 } from "@/lib/timeline/timeline-build";
 import { clampClipTransitionIn, effectiveClipSpeed, findAdjacentVisualNeighbors } from "@/lib/timeline/timeline-canonical-plan";
-import { findNearestAvailablePlacement } from "@/lib/timeline/timeline-placement";
 import {
     MANUAL_SUBTITLE_NODE_ID,
+    alignTimelineToSourceBeats,
     applyMediaClipNumberPatch,
     closeTrackGaps,
     deleteClipsFromProject,
@@ -32,7 +34,7 @@ import {
     rippleTrimClipStart,
     snapVisualClipAndCrossfade,
 } from "@/lib/timeline/timeline-ripple";
-import { DEFAULT_AUDIO_TRACK_ID, DEFAULT_VIDEO_TRACK_ID, getVisualTracks, normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
+import { normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
 import { MIN_CLIP_DURATION_MS, getFitTimelineZoom, getTimelineTrackWidth, resolveNodeTimelineClipTitle, splitSubtitleClip, zoomIn, zoomOut } from "@/lib/timeline/timeline-view";
 import { getVisibleMediaClips } from "@/lib/timeline/timeline-to-ffmpeg";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -402,6 +404,21 @@ export function CanvasTimelineDialog({
         message.success("已收紧轨道空隙");
     }, [commitDraft, draft, message]);
 
+    const handleAlignSourceBeats = useCallback(() => {
+        const res = alignTimelineToSourceBeats(draft, nodes);
+        if (!res.trimmedCount && !res.fadedCount && !res.closedGaps) {
+            message.info("片段已贴合原片拍点且已加接缝淡化");
+            return;
+        }
+        commitDraft((current) => alignTimelineToSourceBeats(current, nodes).project);
+        const parts = [
+            res.trimmedCount ? `裁剪 ${res.trimmedCount} 个片段` : "",
+            res.fadedCount ? `为 ${res.fadedCount} 处片段加上 0.1 秒接缝声音淡化` : "",
+            res.closedGaps ? "收紧空隙" : "",
+        ].filter(Boolean);
+        message.success(`已按原片拍点${parts.join("、")}`);
+    }, [commitDraft, draft, message, nodes]);
+
     const trimLeftAtPlayhead = useCallback(() => {
         const clip = findActiveClipAtPlayhead(draft.clips, playheadMs, selectedClipIds);
         if (!clip) {
@@ -484,22 +501,6 @@ export function CanvasTimelineDialog({
         },
     });
 
-    const resolveTargetTrackFrom = (tracks: TimelineProject["tracks"], kind: "video" | "audio" | "image") => {
-        if (kind === "audio") {
-            const trackId = tracks.find((track) => track.kind === "audio")?.id ?? DEFAULT_AUDIO_TRACK_ID;
-            return tracks.find((track) => track.id === trackId);
-        }
-        const visualTracks = getVisualTracks(tracks);
-        return visualTracks[0] ?? tracks.find((track) => track.id === DEFAULT_VIDEO_TRACK_ID);
-    };
-
-    const resolvePlacementStartMsFrom = (clips: TimelineClip[], trackId: string, clipDurationMs: number) => {
-        const placement = findNearestAvailablePlacement({ targetStartMs: playheadMs, durationMs: clipDurationMs, trackId, clips });
-        return placement.fits
-            ? placement.startMs
-            : clips.filter((item) => item.trackId === trackId).reduce((max, item) => Math.max(max, item.startMs + item.durationMs), 0);
-    };
-
     const addNodeToTimeline = (targetNode: CanvasNodeData) => {
         const kind = targetNode.type === "video" ? "video" : targetNode.type === "audio" ? "audio" : targetNode.type === "image" ? "image" : null;
         if (!kind) return;
@@ -515,7 +516,7 @@ export function CanvasTimelineDialog({
         commitDraft((current) => {
             const track = resolveTargetTrackFrom(current.tracks, kind);
             if (!track || track.locked) return current;
-            const startMs = resolvePlacementStartMsFrom(current.clips, track.id, clipDurationMs);
+            const startMs = resolvePlacementStartMsFrom(current.clips, track.id, clipDurationMs, playheadMs);
             const clip: TimelineClip = {
                 id: clipId,
                 kind,
@@ -567,7 +568,7 @@ export function CanvasTimelineDialog({
                 if (!track || track.locked) return;
                 const fallbackDuration = kind === "image" ? DEFAULT_IMAGE_CLIP_DURATION_MS : 4_000;
                 const clipDurationMs = media.durationMs && media.durationMs > 0 ? Math.round(media.durationMs) : fallbackDuration;
-                const startMs = resolvePlacementStartMsFrom(nextClips, track.id, clipDurationMs);
+                const startMs = resolvePlacementStartMsFrom(nextClips, track.id, clipDurationMs, playheadMs);
                 const clipId = `clip-media-${media.id}-${now}-${index}`;
                 const clipTitle = media.title || (kind === "video" ? "视频片段" : kind === "image" ? "图片片段" : "音频片段");
                 nextClips.push({
@@ -821,6 +822,7 @@ export function CanvasTimelineDialog({
             rippleEnabled={rippleEnabled}
             onToggleRipple={() => setRippleEnabled((value) => !value)}
             onCloseGaps={handleCloseGaps}
+            onAlignSourceBeats={handleAlignSourceBeats}
             onZoomOut={() => setZoomLevel((value) => zoomOut(value))}
             onZoomIn={() => setZoomLevel((value) => zoomIn(value))}
             onFitZoom={() => setZoomLevel(getFitTimelineZoom(durationMs, viewportWidth))}

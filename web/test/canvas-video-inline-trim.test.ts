@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
     applyInlineVideoTrimMetadata,
+    buildInlineVideoFixedChunkSplitPoints,
     buildInlineVideoSegmentPlacement,
     formatInlineVideoTrimDuration,
     formatInlineVideoTrimDurationInput,
@@ -195,5 +196,16 @@ describe("inline video split points and batch export", () => {
         const singleTrim = buildInlineVideoSegmentPlacement(source, 0, 1, 1, false, { startMs: 0, endMs: 15_000 });
         expect(singleTrim.title).toBe("海滩素材 · 剪辑片段");
         expect(singleTrim.position).toEqual({ x: 516, y: 248 });
+    });
+
+    test("builds balanced equal-chunk split points within model duration caps", () => {
+        expect(buildInlineVideoFixedChunkSplitPoints(14_800, 14_800)).toEqual([]);
+        expect(buildInlineVideoFixedChunkSplitPoints(10_000, 14_800)).toEqual([]);
+        expect(buildInlineVideoFixedChunkSplitPoints(44_400, 14_800)).toEqual([14_800, 29_600]);
+        expect(buildInlineVideoFixedChunkSplitPoints(45_000, 14_800)).toEqual([11_250, 22_500, 33_750]);
+        const fortyFiveForSeedance = buildInlineVideoFixedChunkSplitPoints(45_000, 29_800);
+        expect(fortyFiveForSeedance).toEqual([22_500]);
+        const longCap = buildInlineVideoFixedChunkSplitPoints(600_000, 14_800);
+        expect(longCap.length).toBe(15);
     });
 });

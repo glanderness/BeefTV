@@ -233,7 +233,7 @@ export function CanvasVideoReversePromptDialog({
                 {showReplacementInput ? (
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">
-                            {dialectFamily === "minimax-h3" ? "替换目标主体（可选 · H3 逐镜重绘）" : "替换目标主体（可选 · HappyWan 元素替换）"}
+                            {dialectFamily === "minimax-h3" ? "替换目标主体（可选 · H3 Ref2VA / 同机位重绘）" : "替换目标主体（可选 · HappyWan 元素替换）"}
                         </div>
                         <Input
                             value={replacementSubject}

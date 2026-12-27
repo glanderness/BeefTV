@@ -741,7 +741,7 @@ test("CanvasTimelineDialog 统一剪辑入口，按选择显示属性并保存�
                 && Math.abs(track.height - 50) < 1;
         });
         const tools = page.locator(".timeline-edit-tool");
-        expect(await tools.count()).toBe(11);
+        expect(await tools.count()).toBe(12);
         const trackTools = page.getByRole("group", { name: "轨道工具" });
         const originalX = await trackTools.evaluate(el => (el as HTMLElement).offsetLeft);
         const labels = tools.locator(".timeline-tool-label");
@@ -758,6 +758,7 @@ test("CanvasTimelineDialog 统一剪辑入口，按选择显示属性并保存�
         expect(await page.getByRole("region", { name: "片段属性" }).isVisible()).toBe(true);
         await page.getByRole("button", { name: "播放预览" }).waitFor();
         await page.getByRole("button", { name: "分割", exact: true }).waitFor();
+        await page.getByRole("button", { name: "卡拍衔接", exact: true }).waitFor();
         await page.getByRole("button", { name: "导出成片", exact: true }).waitFor();
         expect(await page.getByRole("button", { name: "调整规格" }).count()).toBe(0);
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 16 } });

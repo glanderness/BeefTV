@@ -162,7 +162,11 @@ test("video processing toolbar groups local free tools separately from cloud AI 
 test("builds target model options and compiles downstream video nodes for multi-part and HappyWan replace_element", () => {
     const options = buildReverseTargetModelOptions(workspaceConfig);
     expect(options.some((opt) => opt.value === "beeftv::seedance-2.5" && opt.configured)).toBe(true);
-    expect(options.some((opt) => opt.dialectFamily === "kling-3.0" && !opt.configured)).toBe(true);
+    expect(options.some((opt) => opt.dialectFamily === "kling-4.5" && !opt.configured)).toBe(true);
+    expect(options.some((opt) => opt.dialectFamily === "minimax-h3" && !opt.configured)).toBe(true);
+    expect(inferTargetDialectFamily("beeftv::kling-4.5-preview")).toBe("kling-4.5");
+    expect(targetModelDialectHint("kling-4.5-preview")).toContain("请勿连入参考视频");
+    expect(targetModelDialectHint("minimax-h3-beeftv")).toContain("non_diegetic_music: N/A");
     expect(defaultReverseTargetModel(workspaceConfig)).toBe("beeftv::seedance-2.5");
     expect(targetModelDialectHint("seedance-2.0")).toContain("自动拆为 Part 1 / Part 2");
     expect(buildReversePromptResultTitle("测试原片", "video_prompt", "beeftv::seedance-2.5")).toBe(
@@ -264,4 +268,106 @@ test("builds target model options and compiles downstream video nodes for multi-
         [sourceVideoNode, happywanTextNode],
     );
     expect(frameModeResult?.nodes[0]?.metadata?.videoEditOperation).toBeUndefined();
+    expect(frameModeResult?.nodes[0]?.metadata?.sourceDurationMs).toBe(14_200);
+
+    // H3: explicit aspect ratio (avoid adaptive bug), auto-connect <=14.8s Ref2VA source, skip uncut long source on multi-part
+    const h3Cap = defaultModelCapabilityConfig("newapi", "minimax-h3-beeftv");
+    h3Cap.video!.ratios = ["adaptive", "21:9", "16:9", "9:16"];
+    h3Cap.video!.defaultRatio = "adaptive";
+    const h3Config = {
+        ...workspaceConfig,
+        channels: [
+            createModelChannel({
+                id: "beeftv",
+                pinned: true,
+                models: ["minimax-h3-beeftv"],
+                modelProfiles: [{ model: "minimax-h3-beeftv", capability: "video", protocol: "newapi", capabilityConfig: h3Cap }],
+            }),
+        ],
+    };
+    const wideShortSource: CanvasNodeData = {
+        id: "src-wide-short",
+        type: CanvasNodeType.Video,
+        title: "宽银幕短片",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 140,
+        metadata: { storageKey: "resource:wide", naturalWidth: 1920, naturalHeight: 804, durationMs: 12_000 },
+    };
+    const h3SingleNode: CanvasNodeData = {
+        ...multiPartTextNode,
+        metadata: {
+            content: "Ref2VA 6-field prompt",
+            videoReversePrompt: {
+                sourceNodeId: "src-wide-short",
+                factIR: { ...sampleFactIR, mediaMeta: { ...sampleFactIR.mediaMeta, durationSec: 12, analyzedSec: 12 } },
+                outputMode: "video_prompt",
+                targetModel: "beeftv::minimax-h3-beeftv",
+                targetFamily: "minimax-h3",
+                includeNegative: true,
+                includeAudio: true,
+                separateLocks: true,
+                compiled: {
+                    outputMode: "video_prompt",
+                    targetFamily: "minimax-h3",
+                    maxClipSec: 15,
+                    partCount: 1,
+                    text: "Ref2VA 6-field prompt",
+                    parts: [{ partIndex: 1, startSec: 0, endSec: 12, prompt: "Ref2VA 6-field prompt" }],
+                },
+            },
+        },
+    };
+    const h3SingleOut = buildDownstreamVideoNodesFromReversePrompt(h3SingleNode, h3Config, [wideShortSource, h3SingleNode]);
+    expect(h3SingleOut?.nodes[0]?.metadata?.size).toBe("21:9");
+    expect(h3SingleOut?.nodes[0]?.metadata?.sourceDurationMs).toBe(12_000);
+    expect(h3SingleOut?.connections.map((edge) => edge.fromNodeId)).toEqual(["text-reverse-1", "src-wide-short"]);
+
+    const portraitLongSource: CanvasNodeData = {
+        ...wideShortSource,
+        id: "src-long-portrait",
+        metadata: { storageKey: "resource:long", naturalWidth: 1080, naturalHeight: 1920, durationMs: 45_000 },
+    };
+    const h3MultiNode: CanvasNodeData = {
+        ...h3SingleNode,
+        metadata: {
+            content: "3 parts",
+            videoReversePrompt: {
+                ...h3SingleNode.metadata!.videoReversePrompt!,
+                sourceNodeId: "src-long-portrait",
+                compiled: {
+                    outputMode: "video_prompt",
+                    targetFamily: "minimax-h3",
+                    maxClipSec: 15,
+                    partCount: 3,
+                    text: "3 parts",
+                    parts: [
+                        { partIndex: 1, startSec: 0, endSec: 15, prompt: "p1" },
+                        { partIndex: 2, startSec: 15, endSec: 30, prompt: "p2" },
+                        { partIndex: 3, startSec: 30, endSec: 45, prompt: "p3" },
+                    ],
+                },
+            },
+        },
+    };
+    const h3MultiOut = buildDownstreamVideoNodesFromReversePrompt(h3MultiNode, h3Config, [portraitLongSource, h3MultiNode]);
+    expect(h3MultiOut?.nodes).toHaveLength(3);
+    expect(h3MultiOut?.nodes[0]?.metadata?.size).toBe("9:16");
+    expect(h3MultiOut?.connections.some((edge) => edge.fromNodeId === "src-long-portrait")).toBe(false);
+
+    // Non-H3 fallback must not auto-attach uncut source video as H3 Ref2VA
+    const nonH3FallbackConfig = {
+        ...workspaceConfig,
+        videoModel: "beeftv::kling-4.5-preview",
+        channels: [
+            createModelChannel({
+                id: "beeftv",
+                pinned: true,
+                models: ["kling-4.5-preview"],
+                modelProfiles: [{ model: "kling-4.5-preview", capability: "video", protocol: "newapi" }],
+            }),
+        ],
+    };
+    const fallbackOut = buildDownstreamVideoNodesFromReversePrompt(h3SingleNode, nonH3FallbackConfig, [wideShortSource, h3SingleNode]);
+    expect(fallbackOut?.connections.map((edge) => edge.fromNodeId)).toEqual(["text-reverse-1"]);
 });
