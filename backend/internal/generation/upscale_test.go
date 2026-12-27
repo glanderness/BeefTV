@@ -162,7 +162,7 @@ func TestUpscaleExecuteFourModelsUsesOwnedUploadAndOriginalResult(t *testing.T) 
 					w.WriteHeader(202)
 					_, _ = io.WriteString(w, `{"task_id":"original-task","status":"queued"}`)
 				case "/v1/media-upscale/tasks/original-task":
-					if progress.active.Load() || progress.stage.Load() != "正在确认超分结果" {
+					if progress.active.Load() || progress.stage.Load() != "正在查询超分进度" {
 						t.Error("accepted upscale still shows reference upload progress")
 					}
 					_ = json.NewEncoder(w).Encode(map[string]any{"task_id": "original-task", "status": "completed", "model": model, "media_type": kind, "result_url": "https://untrusted.invalid/steal"})

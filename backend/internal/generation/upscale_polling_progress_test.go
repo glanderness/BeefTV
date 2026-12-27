@@ -41,7 +41,7 @@ func TestRunVideoPollLoopSurvivesPastOneHourWhenServerIsAliveAndBacksOff(t *test
 	var sleeps []time.Duration
 	polls := 0
 	policy := VideoPollPolicy{
-		QueryStage:           "正在确认超分结果",
+		QueryStage:           "正在查询超分进度",
 		InitialDelay:         0,
 		Interval:             5 * time.Second,
 		MaxInterval:          30 * time.Second,
