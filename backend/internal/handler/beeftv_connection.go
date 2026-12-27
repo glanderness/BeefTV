@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -132,6 +133,28 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 			return
 		}
 		ok(c, info)
+	})
+	r.GET("/beeftv/connection/activity", func(c *gin.Context) {
+		if _, err := workspaceForLocalRequest(c, connections); err != nil {
+			fail(c, http.StatusUnauthorized, err)
+			return
+		}
+		if !enforceRateLimit(c, "beeftv-activity", 60, time.Minute) {
+			return
+		}
+		connection, err := requestBeefTV(c, connections)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		page, _ := strconv.Atoi(c.Query("page"))
+		pageSize, _ := strconv.Atoi(c.Query("pageSize"))
+		activity, err := connection.AccountActivity(c.Request.Context(), c.Query("tab"), page, pageSize)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, activity)
 	})
 	r.POST("/beeftv/connection/topup/checkout", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {

@@ -174,6 +174,73 @@ export function getBeefTVTopUpInfo(signal?: AbortSignal) {
     return http.get<BeefTVTopUpInfo>("/beeftv/connection/topup/info", { signal });
 }
 
+export type BeefTVActivityTab = "usage" | "topups" | "lots";
+
+export type BeefTVActivityUsageItem = {
+    id: number;
+    created_at: number;
+    kind: "consume" | "topup" | "refund" | "system" | string;
+    model_name?: string;
+    summary: string;
+    quota: number;
+    amount_cny: string;
+    credits?: number;
+};
+
+export type BeefTVActivityTopUpItem = {
+    id: number;
+    trade_no: string;
+    payment_method: string;
+    payment_currency?: string;
+    payment_amount?: string;
+    status: string;
+    amount_cny: string;
+    credit_cny: string;
+    credits?: number;
+    created_at: number;
+    completed_at?: number;
+};
+
+export type BeefTVActivityLotItem = {
+    id: number;
+    source_type: string;
+    total_credits: number;
+    remaining_credits: number;
+    expired_credits: number;
+    expires_at: number;
+    status: "active" | "depleted" | "expired" | string;
+    created_at: number;
+};
+
+export type BeefTVAccountActivityResponse<T = BeefTVActivityUsageItem | BeefTVActivityTopUpItem | BeefTVActivityLotItem> = {
+    tab: BeefTVActivityTab;
+    page: number;
+    pageSize: number;
+    total: number;
+    hasMore: boolean;
+    items: T[];
+    billingUnit?: "credits" | "cny" | string;
+    creditsPerCny?: number;
+    creditsBalance?: number;
+    balanceCny?: string;
+    edition?: string;
+    creditsExpiryPolicy?: string;
+};
+
+export function getBeefTVAccountActivity<T = BeefTVActivityUsageItem | BeefTVActivityTopUpItem | BeefTVActivityLotItem>(
+    tab: BeefTVActivityTab,
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal,
+) {
+    const query = new URLSearchParams({
+        tab,
+        page: String(page),
+        pageSize: String(pageSize),
+    });
+    return http.get<BeefTVAccountActivityResponse<T>>(`/beeftv/connection/activity?${query.toString()}`, { signal, timeout: 15_000 });
+}
+
 export function startBeefTVTopUpCheckout(payload: BeefTVTopUpCheckoutRequest, signal?: AbortSignal) {
     return http.post<BeefTVTopUpCheckoutResult>("/beeftv/connection/topup/checkout", payload, { signal, timeout: 25_000 });
 }

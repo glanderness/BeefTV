@@ -98,6 +98,7 @@ func TestRegisterDesktopCanvasAPIExcludesHostedOnlyRoutes(t *testing.T) {
 		"PUT /api/beeftv/connection/active-space":          false,
 		"POST /api/beeftv/connection/start":                false,
 		"GET /api/beeftv/connection/topup/info":            false,
+		"GET /api/beeftv/connection/activity":              false,
 		"POST /api/beeftv/connection/topup/checkout":       false,
 		"POST /api/beeftv/connection/topup/reconcile":      false,
 		"GET /api/beeftv/membership":                       false,
