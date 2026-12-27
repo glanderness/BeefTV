@@ -63,11 +63,11 @@ func TestNormalizeVideoShotSplitOptionsValidation(t *testing.T) {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
 	for _, bad := range []VideoShotSplitOptions{
-		{SceneThreshold: 0.05},
+		{SceneThreshold: 0.04},
 		{SceneThreshold: 0.95},
 		{MinShotMs: 100},
 		{MaxShots: 1},
-		{MaxShots: 25},
+		{MaxShots: 61},
 		{CutsMs: []int64{0, 2000}},
 		{CutsMs: []int64{1000, 2000, 3000}, MaxShots: 3},
 	} {
@@ -76,7 +76,20 @@ func TestNormalizeVideoShotSplitOptionsValidation(t *testing.T) {
 		}
 	}
 
-	// Explicit 14 cuts omitting maxShots must default to MaxVideoMaxShots(20) and keep all 15 shots.
+	// Fast-cut bounds (0.05 threshold, 300ms minShotMs, 60 maxShots) must be accepted.
+	fastCut, err := NormalizeVideoShotSplitOptions(VideoShotSplitOptions{
+		SceneThreshold: 0.05,
+		MinShotMs:      300,
+		MaxShots:       60,
+	})
+	if err != nil {
+		t.Fatalf("fast-cut bounds failed: %v", err)
+	}
+	if fastCut.SceneThreshold != 0.05 || fastCut.MinShotMs != 300 || fastCut.MaxShots != 60 {
+		t.Fatalf("unexpected fast-cut normalized options: %+v", fastCut)
+	}
+
+	// Explicit 14 cuts omitting maxShots must default to MaxVideoMaxShots(60) and keep all 15 shots.
 	fourteenCuts := make([]int64, 14)
 	for i := range fourteenCuts {
 		fourteenCuts[i] = int64((i + 1) * 1500)

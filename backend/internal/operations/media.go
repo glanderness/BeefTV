@@ -140,10 +140,10 @@ type mediaArgs struct {
 }
 
 const (
-	defaultMediaSceneThreshold = 0.15
-	minMediaSceneThreshold     = 0.1
-	maxMediaSceneThreshold     = 0.9
-	maxMediaSceneCuts          = 200
+	defaultMediaSceneThreshold = mediatools.DefaultVideoShotThreshold
+	minMediaSceneThreshold     = mediatools.MinVideoShotThreshold
+	maxMediaSceneThreshold     = mediatools.MaxVideoShotThreshold
+	maxMediaSceneCuts          = 400
 
 	defaultMediaSilenceNoiseDB = -35.0
 	minMediaSilenceNoiseDB     = -60.0
@@ -178,7 +178,7 @@ func resolveMediaCheckOptions(operation string, args mediaArgs) (mediaCheckOptio
 	if args.SceneThreshold != nil {
 		v := *args.SceneThreshold
 		if math.IsNaN(v) || math.IsInf(v, 0) || v < minMediaSceneThreshold || v > maxMediaSceneThreshold {
-			return mediaCheckOptions{}, InvalidArg("invalid_media_check", "sceneThreshold 必须在 0.1 到 0.9 之间")
+			return mediaCheckOptions{}, InvalidArg("invalid_media_check", fmt.Sprintf("sceneThreshold 必须在 %.2f 到 %.2f 之间", minMediaSceneThreshold, maxMediaSceneThreshold))
 		}
 		opts.sceneThreshold = v
 	}
@@ -207,7 +207,7 @@ type mediaEvidenceRequest struct {
 }
 
 const mediaEvidenceSchema = `{"type":"object","description":"一次读取15秒内区间的证据","properties":{"startMs":{"type":"integer"},"endMs":{"type":"integer"},"modes":{"type":"array","items":{"type":"string","enum":["frames","video","audio"]}},"checks":{"type":"boolean"}},"required":["startMs","endMs","modes"]}`
-const mediaCheckOptionsSchema = `,"detectScenes":{"type":"boolean","description":"是否运行画面切点检测（默认 false，零额外开销）"},"sceneThreshold":{"type":"number","minimum":0.1,"maximum":0.9,"description":"切点检测敏感度阈值（0.1–0.9，默认 0.15）"},"silenceNoiseDb":{"type":"number","minimum":-60,"maximum":-10,"description":"静音检测噪声阈值（-60 到 -10 dB，默认 -35）"},"silenceMinMs":{"type":"integer","minimum":100,"maximum":5000,"description":"静音最短持续毫秒数（100–5000，默认 120）"}`
+const mediaCheckOptionsSchema = `,"detectScenes":{"type":"boolean","description":"是否运行画面切点检测（默认 false，零额外开销）"},"sceneThreshold":{"type":"number","minimum":0.05,"maximum":0.9,"description":"切点检测敏感度阈值（0.05–0.9，默认 0.15）"},"silenceNoiseDb":{"type":"number","minimum":-60,"maximum":-10,"description":"静音检测噪声阈值（-60 到 -10 dB，默认 -35）"},"silenceMinMs":{"type":"integer","minimum":100,"maximum":5000,"description":"静音最短持续毫秒数（100–5000，默认 120）"}`
 
 // ValidateMediaReference shares owned-node, asset, and verified resource checks
 // with chat admission. Unscoped client-supplied resource IDs are still blocked

@@ -91,7 +91,7 @@ export function targetModelDialectHint(rawModel: string): string {
         case "wan-3.0":
             return "聚焦 15 秒内主体运动、光影层次与连贯镜头描述，超长自动分段。";
         case "minimax-h3":
-            return "按 10 秒短镜头切分，强调清晰动态变化与镜头推进节奏。";
+            return "逐镜编译为 H3 五段式单镜提示词（单镜上限 15 秒），推荐搭配「同机位重绘首帧」+ 5 秒 I2VA 贴合原片拍点。";
         default:
             return "输出结构清晰、去冗余的通用视频生成提示词，可按需一键切换其他模型方言。";
     }

@@ -64,6 +64,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                 includeNegative: nextState.includeNegative,
                 includeAudio: nextState.includeAudio,
                 separateLocks: nextState.separateLocks,
+                preserveComposition: nextState.preserveComposition,
                 replacementSubject: nextState.replacementSubject,
                 signal: controller.signal,
             });
@@ -177,6 +178,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                             {toggleChip("负向", state.includeNegative, () => void recompile({ includeNegative: !state.includeNegative }))}
                             {toggleChip("音效", state.includeAudio, () => void recompile({ includeAudio: !state.includeAudio }))}
                             {toggleChip("角色锁", state.separateLocks, () => void recompile({ separateLocks: !state.separateLocks }))}
+                            {showTargetModel ? toggleChip("同机位首帧", Boolean(state.preserveComposition), () => void recompile({ preserveComposition: !state.preserveComposition })) : null}
                         </>
                     ) : (
                         <span className="text-[11px]" style={{ color: theme.node.muted }}>

@@ -27,6 +27,7 @@ export type VideoReversePromptSubmitOptions = {
     includeNegative: boolean;
     includeAudio: boolean;
     separateLocks: boolean;
+    preserveComposition?: boolean;
     replacementSubject?: string;
 };
 
@@ -60,6 +61,7 @@ export function CanvasVideoReversePromptDialog({
     const [includeNegative, setIncludeNegative] = useState(true);
     const [includeAudio, setIncludeAudio] = useState(true);
     const [separateLocks, setSeparateLocks] = useState(true);
+    const [preserveComposition, setPreserveComposition] = useState(false);
     const [replacementSubject, setReplacementSubject] = useState("");
 
     useEffect(() => {
@@ -69,12 +71,13 @@ export function CanvasVideoReversePromptDialog({
         setIncludeNegative(true);
         setIncludeAudio(true);
         setSeparateLocks(true);
+        setPreserveComposition(false);
         setReplacementSubject("");
     }, [open, node.id]);
 
     const dialectFamily = inferTargetDialectFamily(targetModel);
     const showTargetModel = outputMode === "video_prompt" || outputMode === "frame_and_video";
-    const showReplacementInput = showTargetModel && dialectFamily === "happywan";
+    const showReplacementInput = showTargetModel && (dialectFamily === "happywan" || dialectFamily === "minimax-h3");
     const dialectHint = targetModelDialectHint(targetModel);
 
     const handleSubmit = () => {
@@ -85,6 +88,7 @@ export function CanvasVideoReversePromptDialog({
             includeNegative,
             includeAudio,
             separateLocks,
+            preserveComposition: showTargetModel && preserveComposition ? true : undefined,
             replacementSubject: showReplacementInput ? replacementSubject.trim() || undefined : undefined,
         };
         // Immediately close the modal so the canvas loading node carries progress instead of blocking the screen.
@@ -157,10 +161,10 @@ export function CanvasVideoReversePromptDialog({
         >
             <div data-canvas-keyboard-scope className="space-y-4 text-xs" style={{ color: theme.node.text }}>
                 <p className="leading-relaxed" style={{ color: theme.node.muted }}>
-                    用本地 FFmpeg 切点测量 + 多模态 Omni 一次提取视频视听事实（最长 60 秒）；生成后可在结果节点顶部
+                    用本地 FFmpeg 切点测量 + 多模态 Omni 一次提取视频视听事实（最长 180 秒）；生成后可在结果节点顶部
                     <strong className="mx-0.5 font-medium" style={{ color: theme.node.text }}>零重看、¥0 秒切</strong>
                     任意输出形态与目标视频模型。
-                    {durationSec > 60 ? ` 当前视频约 ${durationSec} 秒，将优先解析前 60 秒核心内容。` : ""}
+                    {durationSec > 180 ? ` 当前视频约 ${durationSec} 秒，将优先解析前 180 秒核心内容。` : ""}
                 </p>
 
                 {!hasVideoReviewModel ? (
@@ -228,12 +232,14 @@ export function CanvasVideoReversePromptDialog({
 
                 {showReplacementInput ? (
                     <div className="space-y-1.5">
-                        <div className="text-xs font-medium">替换目标主体（可选 · HappyWan 元素替换）</div>
+                        <div className="text-xs font-medium">
+                            {dialectFamily === "minimax-h3" ? "替换目标主体（可选 · H3 逐镜重绘）" : "替换目标主体（可选 · HappyWan 元素替换）"}
+                        </div>
                         <Input
                             value={replacementSubject}
                             onChange={(event) => setReplacementSubject(event.target.value)}
                             onKeyDown={(event) => event.stopPropagation()}
-                            placeholder="例如：把主角替换为一只穿道袍的橘猫武士（留空则保留占位符）"
+                            placeholder="例如：把主角替换为一只穿道袍的橘猫武士（留空则保留原主体特征）"
                         />
                     </div>
                 ) : null}
@@ -255,6 +261,12 @@ export function CanvasVideoReversePromptDialog({
                             <Switch size="sm" checked={separateLocks} onChange={setSeparateLocks} />
                             <span>独立角色/场景锁</span>
                         </label>
+                        {showTargetModel ? (
+                            <label className="inline-flex cursor-pointer items-center gap-2 text-xs">
+                                <Switch size="sm" checked={preserveComposition} onChange={setPreserveComposition} />
+                                <span>同机位重绘首帧</span>
+                            </label>
+                        ) : null}
                     </div>
                 ) : null}
             </div>

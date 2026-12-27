@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"infinite-canvas/backend/internal/transcription"
 )
 
 func TestPlanFactIRChunksRespectsSceneCutsAndCap(t *testing.T) {
@@ -39,14 +41,19 @@ func TestPlanFactIRChunksRespectsSceneCutsAndCap(t *testing.T) {
 		t.Fatalf("unexpected uniform chunks: %+v", even)
 	}
 
-	// 4) 50s clip with early cuts never drops trailing seconds due to chunk budget exhaustion
-	fifty := planFactIRChunks(50000, []int64{8000, 18000, 28000})
-	if len(fifty) == 0 || fifty[len(fifty)-1].EndMs != 50000 {
-		t.Fatalf("50s clip must cover full 50000ms without dropping tail, got %+v", fifty)
-	}
-	for _, ch := range fifty {
-		if ch.EndMs-ch.StartMs > maxFactIRChunkMs {
-			t.Fatalf("50s chunk exceeds 15s limit: %+v", ch)
+	// 5) 120s and 180s clips fit within maxFactIRChunks=12 (<=15s each) without tail truncation.
+	for _, total := range []int64{120000, 180000} {
+		longChunks := planFactIRChunks(total, []int64{14200, 29000, 44500, 74000, 119000, 149500})
+		if len(longChunks) == 0 || len(longChunks) > maxFactIRChunks {
+			t.Fatalf("unexpected chunk count %d for %dms: %+v", len(longChunks), total, longChunks)
+		}
+		if longChunks[len(longChunks)-1].EndMs != total {
+			t.Fatalf("%dms clip truncated at %dms", total, longChunks[len(longChunks)-1].EndMs)
+		}
+		for _, ch := range longChunks {
+			if ch.EndMs-ch.StartMs > maxFactIRChunkMs {
+				t.Fatalf("long chunk exceeds 15s limit: %+v", ch)
+			}
 		}
 	}
 }
@@ -241,15 +248,15 @@ func TestCompileMediaFactIRModesAndModelDialects(t *testing.T) {
 	if strings.Contains(hwFallback.Text, "背景群像与配角：黑发少年") || !strings.Contains(hwFallback.Text, "背景群像与配角：数十头黑角魔兽群") {
 		t.Fatalf("fallback protagonist must not also appear in preserved others:\n%s", hwFallback.Text)
 	}
-	// 3c) 60s clip on 10s model (MiniMax H3) splits into 6 clean 10s parts rather than cramming 30s into Part 4
+	// 3c) 60s clip on 15s model (MiniMax H3) compiles 1 part per shot (3 shots -> 3 parts, no merging)
 	ir60 := ir
 	ir60.MediaMeta.DurationSec = 60
 	ir60.MediaMeta.AnalyzedSec = 60
 	h3 := compileMediaFactIR(ir60, compileFactsOptions{
 		OutputMode: FactOutputVideoPrompt, TargetModel: "beeftv::minimax-h3",
 	})
-	if h3.MaxClipSec != 10 || h3.PartCount != 6 || len(h3.Parts) != 6 {
-		t.Fatalf("expected 6 x 10s parts for 60s H3 clip, got max=%d parts=%d", h3.MaxClipSec, h3.PartCount)
+	if h3.MaxClipSec != 15 || h3.PartCount != len(ir60.Shots) || len(h3.Parts) != len(ir60.Shots) {
+		t.Fatalf("expected 1 part per shot (%d) for H3 clip, got max=%d parts=%d", len(ir60.Shots), h3.MaxClipSec, h3.PartCount)
 	}
 
 	// 4) Style DNA strips protagonist appearance & specific lines for Creative Bible reuse
@@ -512,5 +519,143 @@ func TestMergeChunkFactIRsNegativeMergeGuards(t *testing.T) {
 	})
 	if strings.Contains(noShots.Entities[0].Appearance, "char_1") || noShots.Entities[0].CostumeAndProps != "" {
 		t.Fatalf("expected entity fields cleaned even with 0 shots, got %+v", noShots.Entities[0])
+	}
+}
+
+func TestPhase2DialectsWhisperAlignmentAndMultiShotMerge(t *testing.T) {
+	if got := maxSingleClipSecondsForFamily("minimax-h3"); got != 15 {
+		t.Fatalf("minimax-h3 maxSingleClipSeconds = %d, want 15", got)
+	}
+
+	// Verify chunk-local char_N remapping and cleaning across the 5 new shot fields.
+	ch1 := &MediaFactIR{
+		Entities: []MediaFactEntity{{ID: "char_1", Role: "protagonist", ApparentGender: "female", Appearance: "黑发女侠", CostumeAndProps: "蓝袍"}},
+		Shots: []MediaFactShot{{
+			Index: 1, StartSec: 0, EndSec: 2, ShotSize: "中景",
+			CameraAngle: "低机位仰拍广角", CameraMovement: "快推",
+			Blocking: "char_1在画面左侧面向右", StartPose: "char_1半蹲蓄力",
+			Action: "char_1冲向祭坛", EndPose: "char_1单手抓柱",
+			Dialogue: "快退开！", VFX: "none", AudioCue: "脚步急停",
+		}},
+	}
+	ch2 := &MediaFactIR{
+		Entities: []MediaFactEntity{{ID: "char_1", Role: "protagonist", ApparentGender: "female", Appearance: "黑发女侠", CostumeAndProps: "蓝袍"}},
+		Shots: []MediaFactShot{{
+			Index: 1, StartSec: 0, EndSec: 3, ShotSize: "特写",
+			CameraAngle: "平视长焦", CameraMovement: "固定",
+			Blocking: "char_1居中面向镜头", StartPose: "char_1抬头",
+			Action: "char_1拔出青玉核", EndPose: "char_1紧握青玉核",
+			Dialogue: "none", VFX: "青光闪烁", AudioCue: "嗡鸣",
+		}},
+	}
+	merged := mergeChunkFactIRs([]mergedChunkInput{
+		{offsetSec: 0, lengthSec: 2, ir: ch1},
+		{offsetSec: 2, lengthSec: 3, ir: ch2},
+	}, MediaFactMeta{DurationSec: 5, AnalyzedSec: 5, HasAudio: true})
+
+	if merged.Shots[1].Dialogue != "" {
+		t.Fatalf("expected 'none' cleaned on Dialogue, got %q", merged.Shots[1].Dialogue)
+	}
+	// Apply timestamped Whisper segments (250ms–1800ms overlaps shot 1, 2300ms–4200ms overlaps shot 2,
+	// 5500ms lies past maxEndMs=5000 and must be dropped).
+	applyTranscriptSegmentsToFactIR([]transcription.Segment{
+		{StartMs: 250, EndMs: 1800, Text: "快退开，机关开了！"},
+		{StartMs: 2300, EndMs: 4200, Text: "拿到核心了。"},
+		{StartMs: 5500, EndMs: 7000, Text: "这段超出窗口不能泄露！"},
+	}, "zh", 5000, &merged)
+	if merged.Shots[0].Dialogue != "快退开，机关开了！" || merged.Shots[1].Dialogue != "拿到核心了。" {
+		t.Fatalf("unexpected Whisper shot alignment: s1=%q s2=%q", merged.Shots[0].Dialogue, merged.Shots[1].Dialogue)
+	}
+	if strings.Contains(merged.AudioFacts.VerbatimOrSummarySpeech, "超出窗口") {
+		t.Fatalf("Whisper leaked post-window dialogue into AudioFacts: %q", merged.AudioFacts.VerbatimOrSummarySpeech)
+	}
+
+	// Merge both fast shots into one 0..5s storyboard window without losing shot 2.
+	humanized := humanizeFactIRShots(merged)
+	winShot, ok := mergeFactShotsForWindow(humanized.Shots, 0, 5)
+	if !ok {
+		t.Fatal("expected mergeFactShotsForWindow match")
+	}
+	if !strings.Contains(winShot.Action, "冲向祭坛") || !strings.Contains(winShot.Action, "拔出青玉核") {
+		t.Fatalf("multi-shot merge dropped sub-beat: %q", winShot.Action)
+	}
+	if !strings.Contains(winShot.CameraAngle, "低机位仰拍广角") || !strings.Contains(winShot.CameraAngle, "平视长焦") {
+		t.Fatalf("multi-shot merge dropped angle change: %q", winShot.CameraAngle)
+	}
+	if winShot.StartPose != "主角半蹲蓄力" || winShot.EndPose != "主角紧握青玉核" {
+		t.Fatalf("expected humanized start/end poses, got start=%q end=%q", winShot.StartPose, winShot.EndPose)
+	}
+
+	// Jitter regression: row [2.0, 4.0] with 150ms overlap on shot 1 [0, 2.15] maps only to shot 2 [2.15, 4.0].
+	jitterShots := []MediaFactShot{
+		{Index: 1, StartSec: 0, EndSec: 2.15, ShotSize: "中景", CameraAngle: "仰拍", Action: "第一镜"},
+		{Index: 2, StartSec: 2.15, EndSec: 4.0, ShotSize: "特写", CameraAngle: "平视", Action: "第二镜"},
+	}
+	jShot, jOk := mergeFactShotsForWindow(jitterShots, 2.0, 4.0)
+	if !jOk || jShot.Index != 2 || strings.Contains(jShot.Action, "第一镜") {
+		t.Fatalf("jitter boundary merged adjacent shot: ok=%v shot=%+v", jOk, jShot)
+	}
+
+	// Verify H3 5-part dialect compiles 1 part per shot (no multi-shot window merging),
+	// and preserveComposition auto-upgrades default empty outputMode to frame_and_video.
+	compiled := compileMediaFactIR(merged, compileFactsOptions{
+		OutputMode:          "",
+		TargetModel:         "beeftv::minimax-h3-beeftv",
+		IncludeNegative:     true,
+		IncludeAudio:        true,
+		PreserveComposition: true,
+		ReplacementSubject:  "青袍剑客",
+	})
+	if compiled.OutputMode != FactOutputFrameAndVideo {
+		t.Fatalf("expected preserveComposition to upgrade outputMode to frame_and_video, got %q", compiled.OutputMode)
+	}
+	if compiled.MaxClipSec != 15 {
+		t.Fatalf("expected compiled MaxClipSec=15 for minimax-h3, got %d", compiled.MaxClipSec)
+	}
+	if compiled.PartCount != 2 || len(compiled.Parts) != 2 {
+		t.Fatalf("expected H3 single-shot output (2 parts), got %d", compiled.PartCount)
+	}
+	if strings.Contains(compiled.Parts[0].Prompt, "拔出青玉核") || strings.Contains(compiled.Parts[1].Prompt, "冲向祭坛") {
+		t.Fatalf("H3 parts leaked cross-shot actions:\nP1=%s\nP2=%s", compiled.Parts[0].Prompt, compiled.Parts[1].Prompt)
+	}
+	for _, want := range []string{"严格复刻参考原片关键帧的机位角度", "低机位仰拍广角", "左右站位与朝向：", "起幅姿态：", "青袍剑客"} {
+		if !strings.Contains(compiled.FramePrompt, want) {
+			t.Fatalf("composition-locked frame prompt missing %q:\n%s", want, compiled.FramePrompt)
+		}
+	}
+	for _, want := range []string{"Shot & Camera:", "Subject & Staging:", "Action Beats:", "Lighting & Texture:", "Audio:", "Dialogue (keep verbatim):", "no background music"} {
+		if !strings.Contains(compiled.VideoPrompt, want) {
+			t.Fatalf("H3 dialect prompt missing %q:\n%s", want, compiled.VideoPrompt)
+		}
+	}
+	if strings.Contains(compiled.Parts[0].Prompt, "Starting pose:") {
+		t.Fatalf("H3 prompt duplicated StartPose in Subject & Staging:\n%s", compiled.Parts[0].Prompt)
+	}
+
+	// Empty replacementSubject with preserveComposition must NOT emit placeholder or erase-original negative.
+	noReplace := compileMediaFactIR(merged, compileFactsOptions{
+		OutputMode:          FactOutputFrameAndVideo,
+		TargetModel:         "beeftv::minimax-h3-beeftv",
+		IncludeNegative:     true,
+		PreserveComposition: true,
+	})
+	if strings.Contains(noReplace.FramePrompt, "目标主角主体卡") || strings.Contains(noReplace.FramePrompt, "彻底清除原片旧人物外貌") {
+		t.Fatalf("empty replacementSubject emitted placeholder/erase clause:\n%s", noReplace.FramePrompt)
+	}
+
+	// Single 20s long take on H3 (maxClipSec=15) splits into two <=15s sub-parts.
+	longTake := compileMediaFactIR(MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 20, AnalyzedSec: 20},
+		Shots:     []MediaFactShot{{Index: 1, StartSec: 0, EndSec: 20, Action: "长镜推进"}},
+	}, compileFactsOptions{OutputMode: FactOutputVideoPrompt, TargetModel: "beeftv::minimax-h3-beeftv"})
+	if len(longTake.Parts) != 2 || longTake.Parts[0].EndSec-longTake.Parts[0].StartSec > 15 || longTake.Parts[1].EndSec-longTake.Parts[1].StartSec > 15 {
+		t.Fatalf("expected 20s H3 shot split into 2 <=15s sub-parts, got %+v", longTake.Parts)
+	}
+
+	// Verify resolveMediaCheckOptions accepts fast-cut threshold 0.08 (shared with mediatools.MinVideoShotThreshold).
+	thresh08 := 0.08
+	opts08, err := resolveMediaCheckOptions("media.check", mediaArgs{DetectScenes: true, SceneThreshold: &thresh08})
+	if err != nil || opts08.sceneThreshold != 0.08 {
+		t.Fatalf("expected media.check to accept sceneThreshold=0.08, got opts=%+v err=%v", opts08, err)
 	}
 }

@@ -2696,7 +2696,7 @@
   {
     "id": "canvas.script.apply_facts",
     "category": "storyboard",
-    "summary": "把 media.analyze_facts 返回的 MediaFactIR 回填到现有分镜表（保留已有素材绑定与节点，自动写入景别/运镜/光影/音效/时间节拍与首帧/视频提示词）",
+    "summary": "将 MediaFactIR 回填到现有分镜表（保留绑定与节点；支持 H3 单镜方言与同机位重绘）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -2710,11 +2710,11 @@
           "type": "integer"
         },
         "factIR": {
-          "description": "media.analyze_facts 返回的结构化视频事实 IR",
+          "description": "事实 IR",
           "type": "object"
         },
         "nodeId": {
-          "description": "目标分镜表 script 节点 ID",
+          "description": "script 节点 ID",
           "type": "string"
         },
         "operationId": {
@@ -2722,15 +2722,19 @@
           "type": "string"
         },
         "overwritePrompts": {
-          "description": "是否覆盖已有非占位提示词（默认 false，仅填充空字段或 [原片 ...] 占位）",
+          "description": "覆盖已有非占位词（默认 false）",
+          "type": "boolean"
+        },
+        "preserveComposition": {
+          "description": "同机位重绘首帧词",
           "type": "boolean"
         },
         "replacementSubject": {
-          "description": "可选替换主体描述（借壳重拍/换角时替换原主角）",
+          "description": "替换主体",
           "type": "string"
         },
         "targetModel": {
-          "description": "保留字段（当前按通用首帧/视频结构编译提示词）",
+          "description": "目标模型（minimax-h3-beeftv 启用 H3 方言）",
           "type": "string"
         }
       },
@@ -4791,7 +4795,7 @@
             "minimum": 1,
             "type": "integer"
           },
-          "maxItems": 19,
+          "maxItems": 59,
           "minItems": 1,
           "type": "array"
         },
@@ -4804,15 +4808,15 @@
           "type": "boolean"
         },
         "maxShots": {
-          "description": "最多拆分镜头数（2–20，默认 12），超出时自动合并最短相邻镜头",
-          "maximum": 20,
+          "description": "最多拆分镜头数（2–60，默认 12），超出时自动合并最短相邻镜头",
+          "maximum": 60,
           "minimum": 2,
           "type": "integer"
         },
         "minShotMs": {
-          "description": "最短单镜毫秒数（500–10000，默认 1500），自动合并闪白/雷电引起的连续误切点",
+          "description": "最短单镜毫秒数（300–10000，默认 1500；快切爆款可调低至 300–500）",
           "maximum": 10000,
-          "minimum": 500,
+          "minimum": 300,
           "type": "integer"
         },
         "nodeId": {
@@ -4824,9 +4828,9 @@
           "type": "string"
         },
         "sceneThreshold": {
-          "description": "自动切点敏感度阈值（0.1–0.9，默认 0.15；慢节奏或极暗镜头可按需微调）",
+          "description": "自动切点敏感度阈值（0.05–0.9，默认 0.15；快切/暗景动作片建议 0.08–0.12）",
           "maximum": 0.9,
-          "minimum": 0.1,
+          "minimum": 0.05,
           "type": "number"
         },
         "storyboardTitle": {
@@ -5711,7 +5715,7 @@
   {
     "id": "media.analyze_facts",
     "category": "media",
-    "summary": "提取视频结构化媒体事实 IR（本地 FFmpeg 切点/时长测量 + 多模态 Omni ≤15s 并发视听解析，最长 60s），并按目标模型与输出形态即时编译",
+    "summary": "提取视频结构化媒体事实 IR（本地 FFmpeg 切点/时长测量 + 多模态 Omni ≤15s 并发视听解析，最长 180s；桌面端自动尝试本机免费 Whisper 对齐逐字台词），并按目标模型与输出形态即时编译",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -5736,11 +5740,11 @@
         "maxDurationSec": {
           "type": "integer",
           "minimum": 5,
-          "maximum": 60
+          "maximum": 180
         },
         "sceneThreshold": {
           "type": "number",
-          "minimum": 0.1,
+          "minimum": 0.05,
           "maximum": 0.9
         },
         "outputMode": {
@@ -5764,6 +5768,10 @@
         },
         "separateLocks": {
           "type": "boolean"
+        },
+        "preserveComposition": {
+          "type": "boolean",
+          "description": "为 true 时按同机位重绘生成首帧图提示词，并自动返回首帧+视频双词"
         },
         "replacementSubject": {
           "type": "string"
@@ -5826,9 +5834,9 @@
         },
         "sceneThreshold": {
           "type": "number",
-          "minimum": 0.1,
+          "minimum": 0.05,
           "maximum": 0.9,
-          "description": "切点检测敏感度阈值（0.1–0.9，默认 0.15）"
+          "description": "切点检测敏感度阈值（0.05–0.9，默认 0.15）"
         },
         "silenceNoiseDb": {
           "type": "number",
@@ -5892,6 +5900,10 @@
         },
         "separateLocks": {
           "type": "boolean"
+        },
+        "preserveComposition": {
+          "type": "boolean",
+          "description": "为 true 时按同机位重绘生成首帧图提示词；若 outputMode 为空或 video_prompt，会自动升级返回 frame_and_video"
         },
         "replacementSubject": {
           "type": "string"

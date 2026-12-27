@@ -18,6 +18,7 @@ export type CanvasVideoReversePromptState = {
     includeNegative: boolean;
     includeAudio: boolean;
     separateLocks: boolean;
+    preserveComposition?: boolean;
     replacementSubject?: string;
     compiled?: CompileFactsResult;
 };

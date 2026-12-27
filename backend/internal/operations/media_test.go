@@ -835,7 +835,7 @@ func TestMediaCheckOptionValidationAndSceneParserBounds(t *testing.T) {
 	}{
 		{"media.overview", `{"canvasId":"canvas","nodeId":"node","detectScenes":true}`},
 		{"media.inspect", `{"canvasId":"canvas","nodeId":"node","expectedVersion":"v","silenceNoiseDb":-30}`},
-		{"media.check", `{"canvasId":"canvas","nodeId":"node","expectedVersion":"v","sceneThreshold":0.05}`},
+		{"media.check", `{"canvasId":"canvas","nodeId":"node","expectedVersion":"v","sceneThreshold":0.04}`},
 		{"media.check", `{"canvasId":"canvas","nodeId":"node","expectedVersion":"v","sceneThreshold":0.95}`},
 		{"media.check", `{"canvasId":"canvas","nodeId":"node","expectedVersion":"v","silenceNoiseDb":-65}`},
 		{"media.check", `{"canvasId":"canvas","nodeId":"node","expectedVersion":"v","silenceNoiseDb":0}`},
