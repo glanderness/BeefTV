@@ -19,19 +19,19 @@ func registerMediaFactStoryboard(r *Registry) {
 		AssistantCanvas: true,
 		ID:              "canvas.script.apply_facts",
 		Scope:           ScopeCanvas,
-		Summary:         "把 media.analyze_facts 返回的 MediaFactIR 回填到现有分镜表（保留已有素材绑定与节点，自动写入景别/机位角度/站位/运镜/起落幅姿态/台词/光影/音效与按模型方言编译的首帧/视频提示词；支持 1 行合并多个快镜）",
+		Summary:         "将 MediaFactIR 回填到现有分镜表（保留绑定与节点；支持 H3 单镜方言与同机位重绘）",
 		Params: json.RawMessage(`{
 			"type":"object",
 			"additionalProperties":false,
 			"properties":{
 				"canvasId":{"type":"string"},
-				"nodeId":{"type":"string","description":"目标分镜表 script 节点 ID"},
+				"nodeId":{"type":"string","description":"script 节点 ID"},
 				"expectedRevision":{"type":"integer","minimum":1},
-				"factIR":{"type":"object","description":"media.analyze_facts 返回的结构化视频事实 IR"},
-				"targetModel":{"type":"string","description":"目标视频模型（如 minimax-h3-beeftv 启用 H3 五段式单镜方言；其余模型使用通用分镜格式）"},
-				"preserveComposition":{"type":"boolean","description":"为 true 时，首帧提示词按「同机位重绘」生成，锁死原片关键帧机位角度、构图与人物起幅姿态"},
-				"replacementSubject":{"type":"string","description":"可选替换主体描述（借壳重拍/换角时替换原主角）"},
-				"overwritePrompts":{"type":"boolean","description":"是否覆盖已有非占位提示词（默认 false，仅填充空字段或 [原片 ...] 占位）"}
+				"factIR":{"type":"object","description":"事实 IR"},
+				"targetModel":{"type":"string","description":"目标模型（minimax-h3-beeftv 启用 H3 方言）"},
+				"preserveComposition":{"type":"boolean","description":"同机位重绘首帧词"},
+				"replacementSubject":{"type":"string","description":"替换主体"},
+				"overwritePrompts":{"type":"boolean","description":"覆盖已有非占位词（默认 false）"}
 			},
 			"required":["canvasId","nodeId","expectedRevision","factIR"]
 		}`),
