@@ -11,6 +11,7 @@ import (
 	"time"
 
 	localasset "infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/canvas/capability"
 	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/model"
@@ -512,15 +513,7 @@ func derivedMediaNodeSize(nodeType string, res model.Resource) (float64, float64
 		w, h = float64(desc.DefaultWidth), float64(desc.DefaultHeight)
 	}
 	if (nodeType == "image" || nodeType == "video") && res.Width > 0 && res.Height > 0 {
-		ratio := float64(res.Height) / float64(res.Width)
-		fitted := math.Round(w * ratio)
-		if fitted < 180 {
-			fitted = 180
-		}
-		if fitted > 960 {
-			fitted = 960
-		}
-		h = fitted
+		return canvas.FitMediaNodeSize(float64(res.Width), float64(res.Height))
 	}
 	return w, h
 }

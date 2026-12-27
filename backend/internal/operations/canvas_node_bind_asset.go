@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/protocol"
 	"infinite-canvas/backend/internal/taskbinding"
@@ -162,6 +163,11 @@ func bindExternalAssetToNode(ctx *Context, canvasID, nodeID, externalAssetID str
 		metadata["height"] = ext.Height
 		metadata["naturalHeight"] = ext.Height
 	}
+	if (kind == "image" || kind == "video") && ext.Width > 0 && ext.Height > 0 {
+		fw, fh := canvas.FitMediaNodeSizeAvoidingObstacles(doc, node, float64(ext.Width), float64(ext.Height))
+		node["width"] = fw
+		node["height"] = fh
+	}
 	if ext.DurationMs > 0 {
 		metadata["durationMs"] = ext.DurationMs
 	}
@@ -292,6 +298,11 @@ func bindOwnedResourceToNode(ctx *Context, canvasID, nodeID, assetID, kind strin
 	if resource.Height > 0 {
 		metadata["height"] = resource.Height
 		metadata["naturalHeight"] = resource.Height
+	}
+	if (kind == "image" || kind == "video") && resource.Width > 0 && resource.Height > 0 {
+		fw, fh := canvas.FitMediaNodeSizeAvoidingObstacles(doc, node, float64(resource.Width), float64(resource.Height))
+		node["width"] = fw
+		node["height"] = fh
 	}
 	if resource.DurationMs > 0 {
 		metadata["durationMs"] = resource.DurationMs
