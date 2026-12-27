@@ -26,6 +26,7 @@ type Table struct {
 	VideoTokens         []VideoTokenRate   `json:"video_token_rates,omitempty"`
 	InputPerMillion     *float64           `json:"input_cny,omitempty"`
 	Invoice             *Invoice           `json:"invoice_billing,omitempty"`
+	ReserveCNY          *float64           `json:"reserve_cny,omitempty"`
 	// ReferenceInvoice comes only from the older /v1/models video quote.
 	ReferenceInvoice *ReferenceInvoice `json:"reference_invoice,omitempty"`
 	// VideoMode/MinReferenceSeconds describe the video billing mode carried by
@@ -127,6 +128,12 @@ func (t Table) normalized() (*Table, bool) {
 	if t.Invoice != nil && !positive(t.Invoice.Reservation) {
 		return nil, false
 	}
+	if !validPrice(t.ReserveCNY) {
+		return nil, false
+	}
+	if t.Invoice == nil && t.ReserveCNY != nil && positive(*t.ReserveCNY) {
+		t.Invoice = &Invoice{Reservation: *t.ReserveCNY}
+	}
 	if t.ReferenceInvoice != nil && (!positive(t.ReferenceInvoice.USDCNY) || !positive(t.ReferenceInvoice.ReserveUSD)) {
 		return nil, false
 	}
@@ -183,6 +190,7 @@ func FromVideoQuote(quote map[string]any) *Table {
 	var value struct {
 		Mode                string            `json:"mode"`
 		MinReferenceSeconds int               `json:"min_reference_seconds"`
+		ReserveCNY          *float64          `json:"reserve_cny"`
 		ReferenceImage      *float64          `json:"reference_image"`
 		FreeReferenceImages int               `json:"free_reference_images"`
 		ReferenceInvoice    *ReferenceInvoice `json:"reference_invoice"`
@@ -192,7 +200,20 @@ func FromVideoQuote(quote map[string]any) *Table {
 			HDR            float64 `json:"hdr"`
 		} `json:"rates"`
 	}
-	if json.Unmarshal(raw, &value) != nil || len(value.Rates) == 0 || value.MinReferenceSeconds < 0 || value.MinReferenceSeconds > 30 {
+	if json.Unmarshal(raw, &value) != nil || value.MinReferenceSeconds < 0 || value.MinReferenceSeconds > 30 {
+		return nil
+	}
+	if value.Mode == "previs_tokens_and_render" {
+		if value.ReserveCNY == nil || !positive(*value.ReserveCNY) {
+			return nil
+		}
+		return &Table{
+			Mode:    "per_request",
+			Kind:    "3d",
+			Invoice: &Invoice{Reservation: *value.ReserveCNY},
+		}
+	}
+	if len(value.Rates) == 0 {
 		return nil
 	}
 	table := Table{Kind: "video", ReferenceImage: value.ReferenceImage, FreeReferenceImages: value.FreeReferenceImages, ReferenceInvoice: value.ReferenceInvoice, MinReferenceSeconds: value.MinReferenceSeconds}
@@ -287,6 +308,9 @@ func MergeVideoQuote(base, quote *Table) *Table {
 	}
 	if merged.FreeReferenceImages == 0 && quote.FreeReferenceImages > 0 {
 		merged.FreeReferenceImages = quote.FreeReferenceImages
+	}
+	if merged.Invoice == nil && quote.Invoice != nil {
+		merged.Invoice = quote.Invoice
 	}
 	return &merged
 }

@@ -1,4 +1,4 @@
-import { hasChatTextEndpoint, is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
+import { classifyModelProfile, hasChatTextEndpoint } from "@/lib/channel-model-catalog";
 import { inferProtocolCapabilityFromModel, type ModelProtocol } from "@/lib/model-protocols";
 import {
     ASSISTANT_THINKING_LEVELS,
@@ -50,7 +50,7 @@ function channelAssistantModels(channel: ModelChannel, defaultTextModel: string)
     const available = (channel.modelProfiles || [])
         .filter((profile) => {
             if (profile.capability !== "text") return false;
-            if (is3DOnlyEndpointTypes(profile.supportedEndpointTypes)) return false;
+            if (classifyModelProfile(profile).excludedFromGeneralPickers) return false;
             if (!isCustomChannel && profile.supportedEndpointTypes?.length && !hasChatTextEndpoint(profile.supportedEndpointTypes)) {
                 return false;
             }

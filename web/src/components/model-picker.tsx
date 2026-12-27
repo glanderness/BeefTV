@@ -29,6 +29,7 @@ type ModelPickerProps = {
     requirements?: ModelRequirements;
     showConfiguredModelName?: boolean;
     showVideoPriceDetails?: boolean;
+    explicitOptions?: string[];
 };
 
 export function ModelPicker({
@@ -45,6 +46,7 @@ export function ModelPicker({
     requirements,
     showConfiguredModelName = false,
     showVideoPriceDetails = true,
+    explicitOptions,
 }: ModelPickerProps) {
     const webMode = isWebWorkspaceMode();
     const providerMenu = variant === "canvas" && Boolean(capability);
@@ -60,13 +62,14 @@ export function ModelPicker({
     const triggerRef = useRef<HTMLButtonElement>(null);
     const storedCurrent = value?.trim() || "";
     const allOptions = useMemo(() => {
+        if (explicitOptions) return Array.from(new Set(explicitOptions.filter(Boolean)));
         const base = Array.from(new Set(selectableModelsByCapability(config, capability).filter(Boolean)));
         if (capability !== "image") return base;
         const visualInputCount = (requirements?.input?.imageCount ?? 0) + (requirements?.input?.characterCount ?? 0);
         if (visualInputCount > 0) return base;
         const generative = base.filter((model) => model === storedCurrent || !isReferenceOnlyImageToolModel(config, model));
         return generative.length > 0 ? generative : base;
-    }, [capability, config, requirements?.input, storedCurrent]);
+    }, [capability, config, explicitOptions, requirements?.input, storedCurrent]);
     const options = useMemo(() => filterVisibleModels(config, allOptions, storedCurrent), [allOptions, config, storedCurrent]);
     const optionGroups = useMemo(() => {
         const channelGroups = config.channels

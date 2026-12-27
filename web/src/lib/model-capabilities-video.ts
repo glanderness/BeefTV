@@ -1,3 +1,4 @@
+import { sanitizeCatalogPrevis, type VideoPrevisCapability } from "@/lib/model-capabilities-previs";
 import type { ModelProtocol } from "@/lib/model-protocols";
 import { alignDocumentedVideoRouteLimits, applySeedanceBYOKDefaults, isSeedance2Family, tightenDocumentedOutputDuration } from "@/lib/seedance-byok-capabilities";
 import { isVideoResolutionMatch } from "@/lib/video-generation-options";
@@ -96,6 +97,7 @@ export type VideoCapabilityConfig = {
     draft?: { supported: boolean; default: boolean };
     returnLastFrame?: { supported: boolean; default: boolean };
     webSearch?: { supported: boolean; default: boolean };
+    previs?: VideoPrevisCapability;
     scenePresets?: VideoScenePreset[];
     operations: string[];
     defaultOperation: string;
@@ -437,6 +439,11 @@ export function sanitizeServerVideoCapability(value: unknown): VideoCapabilityCo
         if (scenePresets.length) {
             video.scenePresets = scenePresets;
         }
+    }
+    if ("previs" in object && object.previs !== undefined && object.previs !== null) {
+        const previs = sanitizeCatalogPrevis(object.previs);
+        if (!previs) return null;
+        video.previs = previs;
     }
     return video;
 }

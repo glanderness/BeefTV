@@ -270,12 +270,13 @@ function compatibleDefaultCandidatesForBaseUrl(baseUrl: string): Partial<Record<
 export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCatalogItem, protocols: ModelProtocolDefinition[], explicitCapability?: ModelCapability): NonNullable<ModelChannel["modelProfiles"]>[number] {
     const preset = channel.apiFormat === "gemini" ? "gemini" : servicePresetFor(channel);
     const plugin = builtinPreset(preset);
+    const itemCapability = item.modelType === "text" || item.modelType === "image" || item.modelType === "video" || item.modelType === "audio" ? item.modelType : undefined;
     const rawExisting = channel.modelProfiles?.find((profile) => profile.model === item.id);
     const existing = rawExisting ? upgradeBuiltinModelProfile(rawExisting, channel) : rawExisting;
     if (existing?.protocol && !explicitCapability) {
         const matching = protocols.filter((p) => p.value === existing.protocol && p.enabled !== false);
         if (matching.some((p) => p.module)) {
-            const nextCapability = item.modelType || existing.capability;
+            const nextCapability = itemCapability || existing.capability;
             const usable = (nextCapability ? matching.find((p) => p.capability === nextCapability) : undefined) ?? matching[0];
             const capabilityChanged = Boolean(nextCapability && existing.capability && nextCapability !== existing.capability);
             const keepUser = hasUserModelCapability(existing) && !capabilityChanged;
@@ -341,7 +342,7 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
         };
     }
     const fullvideoFull = ["sd-native-full-2.0", "sd-native-full-2.5", "原生不卡人脸-全参2.0", "原生不卡人脸-全参2.5"].includes(item.id);
-    const capability = explicitCapability || existing?.capability || item.modelType || catalogEndpointCapability(item) || (fullvideoFull ? "video" : inferProtocolCapabilityFromModel(item.id));
+    const capability = explicitCapability || existing?.capability || itemCapability || catalogEndpointCapability(item) || (fullvideoFull ? "video" : inferProtocolCapabilityFromModel(item.id));
     const baseCandidates: Partial<Record<ModelServicePresetId, Partial<Record<ModelCapability, string>>>> = {
         compatible: COMPATIBLE_CANDIDATES,
         openai: { text: "openai-response", image: "openai-image", video: "newapi" },

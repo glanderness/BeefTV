@@ -11,6 +11,7 @@ import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeCo
 import { hasConnectedExplicitVideoFrame } from "@/lib/canvas/video-reference-mode";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { canvasNodeCostTarget, resolveInlineCostDisplay, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
+import { classifyModelProfile } from "@/lib/model-profile-classification";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import {
     configuredModelDisplayName,
@@ -29,7 +30,7 @@ import { resolveCanvasVideoSettingsConstraints, type VideoSettingsConstraints } 
 import { supportedVideoEditOperations } from "@/lib/video-edit-operations";
 import type { Asset } from "@/stores/use-asset-store";
 import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
-import { MANAGED_BEEFTV_CREDENTIAL_REF, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { channelModelProfile, encodeChannelModel, MANAGED_BEEFTV_CREDENTIAL_REF, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
@@ -582,6 +583,24 @@ export function CanvasNodePromptFooterControls({
         </div>
     );
 
+    const previsModelOptions = useMemo(() => {
+        if (mode !== "video" || !config.model) return undefined;
+        const activeChannel = resolveModelChannel(globalConfig, config.model);
+        const activeProfile = channelModelProfile(activeChannel, modelOptionName(config.model));
+        if (classifyModelProfile(activeProfile).category !== "3d-previs") return undefined;
+        const collected: string[] = [];
+        for (const channel of globalConfig.channels) {
+            if (channel.enabled === false) continue;
+            for (const rawModel of channel.models) {
+                const name = modelOptionName(rawModel);
+                if (classifyModelProfile(channelModelProfile(channel, name)).category === "3d-previs") {
+                    collected.push(encodeChannelModel(channel.id, name));
+                }
+            }
+        }
+        return Array.from(new Set([config.model, ...collected]));
+    }, [config.model, globalConfig, mode]);
+
     if (simpleMode) {
         return (
             <div className="canvas-node-composer-footer">
@@ -596,11 +615,12 @@ export function CanvasNodePromptFooterControls({
     return (
         <div className="canvas-node-composer-footer">
             <div className="canvas-node-composer-model">
-                {availableModels.length ? (
+                {availableModels.length || previsModelOptions?.length ? (
                     <ModelPicker
                         className="!h-7 !min-w-0 !font-normal [&_img]:!size-3 [&_.lucide]:!size-3"
                         config={config}
                         value={config.model}
+                        explicitOptions={previsModelOptions}
                         onChange={(model) => {
                             if (mode === "video") {
                                 if (model !== config.model) onConfigChange(node.id, videoModelSelectionPatch(globalConfig, model, config.size, node.metadata));

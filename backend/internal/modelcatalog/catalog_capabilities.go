@@ -240,7 +240,39 @@ func NormalizeCatalogVideoCapability(raw json.RawMessage) (map[string]any, bool)
 			video["scenePresets"] = presets
 		}
 	}
+	if rawPrevis, present := object["previs"]; present && rawPrevis != nil {
+		previs, ok := normalizeCatalogVideoPrevis(rawPrevis)
+		if !ok {
+			return nil, false
+		}
+		video["previs"] = previs
+	}
 	return video, true
+}
+
+func normalizeCatalogVideoPrevis(raw any) (map[string]any, bool) {
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	previs := map[string]any{}
+	for _, key := range []string{"blenderUrl", "outputsBlender", "previousTaskId"} {
+		if value, present := object[key]; present {
+			enabled, ok := value.(bool)
+			if !ok {
+				return nil, false
+			}
+			previs[key] = enabled
+		}
+	}
+	if _, present := object["promptMaxChars"]; present {
+		limit, _, valid := catalogIntField(object, "promptMaxChars")
+		if !valid || limit < 0 || limit > 1000000 {
+			return nil, false
+		}
+		previs["promptMaxChars"] = limit
+	}
+	return previs, true
 }
 
 func normalizeCatalogVideoControls(raw any) (map[string]any, bool) {
@@ -518,6 +550,7 @@ func NormalizeCatalogVideoPricing(raw json.RawMessage) (map[string]any, bool) {
 		Currency            string   `json:"currency"`
 		Mode                string   `json:"mode"`
 		MinReferenceSeconds int      `json:"min_reference_seconds"`
+		ReserveCNY          *float64 `json:"reserve_cny"`
 		DisplayLines        []string `json:"display_lines"`
 		ReferenceImage      *float64 `json:"reference_image"`
 		FreeReferenceImages *int     `json:"free_reference_images"`
@@ -540,6 +573,20 @@ func NormalizeCatalogVideoPricing(raw json.RawMessage) (map[string]any, bool) {
 			return nil, false
 		}
 		return map[string]any{"display_lines": displayLines}, true
+	}
+	if value.Currency == "CNY" && value.Mode == "previs_tokens_and_render" {
+		if value.ReserveCNY == nil || *value.ReserveCNY <= 0 || math.IsNaN(*value.ReserveCNY) || math.IsInf(*value.ReserveCNY, 0) {
+			return fallbackDisplayOnly()
+		}
+		result := map[string]any{
+			"currency":    "CNY",
+			"mode":        "previs_tokens_and_render",
+			"reserve_cny": *value.ReserveCNY,
+		}
+		if len(displayLines) > 0 {
+			result["display_lines"] = displayLines
+		}
+		return result, true
 	}
 	if value.Currency != "CNY" || (value.Mode != "tokens" && value.Mode != "seconds" && value.Mode != "combined_seconds" && value.Mode != "kling_v4_seconds") || len(value.Rates) == 0 || value.MinReferenceSeconds < 0 || value.MinReferenceSeconds > 30 {
 		return fallbackDisplayOnly()

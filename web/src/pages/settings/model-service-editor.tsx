@@ -11,7 +11,7 @@ import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { syncPartnerCatalogFromBackend } from "@/services/plugin-sync";
 import { isDesktopShellOrigin } from "@/lib/desktop-shell";
-import { is3DOnlyEndpointTypes, mergeFetchedChannelModelProfiles, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
+import { classifyModelProfile, mergeFetchedChannelModelProfiles, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { normalizeChannelBaseUrl, sanitizePastedChannelBaseUrl, suggestChannelNameFromBaseUrl } from "@/lib/channel-url";
 import { builtinProtocolsAvailable, getBuiltinPresetsVersion, livePartnerSyncIssues, markPartnersNoticed, subscribeBuiltinPresets } from "@/lib/builtin-service-presets";
 import { MODEL_SERVICE_PRESETS, createPluginServiceChannel, createServicePresetChannel, createVendorPresetChannel, isBuiltinPresetService, isTopazUpscaleChannel, partnerServicePresets, pluginServices, presetCatalogFor, presetKeysUrl, presetModelCount, presetPluginId, presetPromoText, builtinPresetDescription, builtinPresetIntro, serviceConnectionError, serviceModelProfile, servicePresetFor, standardServicePresets, vendorPresetFor, vendorPresets, type ModelServicePresetId, type VendorPreset } from "@/lib/model-service-presets";
@@ -249,11 +249,11 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                 ...(metadata.reasoningEfforts?.length && !previous?.reasoningEfforts?.length ? { reasoningEfforts: metadata.reasoningEfforts } : {}),
                 ...(metadata.supportedEndpointTypes?.length && !previous?.supportedEndpointTypes?.length ? { supportedEndpointTypes: metadata.supportedEndpointTypes } : {}),
             };
-            const isTranscriptionOnly = !metadata.capability && Boolean(metadata.supportedEndpointTypes?.some((ep) => {
-                const n = ep.trim().toLowerCase();
-                return n === "audio.transcriptions" || n === "audio-transcriptions" || n === "transcriptions";
-            }));
-            if (isTranscriptionOnly) {
+            const metadataClassification = classifyModelProfile(metadata);
+            if (metadataClassification.category === "3d-previs") {
+                return { ...profile, ...metadata, ...capabilityMeta };
+            }
+            if (metadataClassification.category === "transcription" || metadataClassification.category === "3d-model") {
                 return { ...profile, capability: metadata.capability, protocol: undefined, ...capabilityMeta };
             }
             if (!metadata.capability && metadata.mediaCapabilities) {
@@ -423,11 +423,6 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         const cleaned = sanitizeDraftConnection(draft);
         if (!validateConnection(true, cleaned)) { setStep(0); return; }
         if (!cleaned.models.length) { setError("请至少选择或添加一个模型"); return; }
-        const isTranscriptionOnlyProfile = (profile?: NonNullable<ModelChannel["modelProfiles"]>[number]) =>
-            Boolean(profile && !profile.capability && profile.supportedEndpointTypes?.some((ep: string) => {
-                const n = ep.trim().toLowerCase();
-                return n === "audio.transcriptions" || n === "audio-transcriptions" || n === "transcriptions";
-            }));
         const selectedProfiles = isTopazUpscaleChannel(cleaned)
             ? cleaned.modelProfiles || []
             : cleaned.models.map((id) => {
@@ -435,7 +430,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                   if (existingProfile?.mediaProtocolVersion === "managed-media-v1" && !existingProfile.capability) {
                       return existingProfile;
                   }
-                  if (isTranscriptionOnlyProfile(existingProfile)) {
+                  if (classifyModelProfile(existingProfile).preserveEmptyCapability) {
                       return existingProfile!;
                   }
                   const resolved = withSiblingProtocol(cleaned, serviceModelProfile(cleaned, catalog.find((item) => item.id === id) || { id }, protocols));
@@ -461,7 +456,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                   (profile) => !selectedIds.has(profile.model) && !profile.capability && profile.mediaProtocolVersion === "managed-media-v1" && Boolean(profile.mediaCapabilitiesVersion?.trim()),
               );
         const profiles = [...selectedProfiles, ...preservedDedicatedTools];
-        const missing = profiles.find((profile) => !profile.protocol && profile.mediaProtocolVersion !== "managed-media-v1" && !isTranscriptionOnlyProfile(profile) && !is3DOnlyEndpointTypes(profile.supportedEndpointTypes));
+        const missing = profiles.find((profile) => !profile.protocol && profile.mediaProtocolVersion !== "managed-media-v1" && !classifyModelProfile(profile).skipProtocolValidation);
         if (missing) {
             setError(`${missing.model} 还需要选择接口格式，请打开高级模型设置`);
             openModelProtocolConfig(missing.model);
@@ -486,11 +481,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         : draft.models.filter((id) => {
               const existingProfile = draft.modelProfiles?.find((item) => item.model === id);
               if (existingProfile?.mediaProtocolVersion === "managed-media-v1") return false;
-              if (existingProfile && !existingProfile.capability && existingProfile.supportedEndpointTypes?.some((ep) => {
-                  const n = ep.trim().toLowerCase();
-                  return n === "audio.transcriptions" || n === "audio-transcriptions" || n === "transcriptions";
-              })) return false;
-              if (is3DOnlyEndpointTypes(existingProfile?.supportedEndpointTypes)) return false;
+              if (classifyModelProfile(existingProfile).skipProtocolValidation) return false;
               return !withSiblingProtocol(draft, serviceModelProfile(draft, catalog.find((item) => item.id === id) || { id }, protocols)).protocol;
           });
     const missingProtocolIds = new Set(missingProtocolModels);
