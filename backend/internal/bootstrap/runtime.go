@@ -327,8 +327,10 @@ func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 		if w := autoDownloadW.Load(); w != nil {
 			w.NotifyTaskChanged(taskID)
 		}
-		if beefTVConnection != nil {
-			if t, err := repo.Task(taskID); err == nil && (t.Status == model.TaskStatusSucceeded || t.Status == model.TaskStatusFailed) {
+		if beefTVConnection != nil && beefTVConnection.HasManagedCredential() {
+			if t, err := repo.Task(taskID); err == nil &&
+				(t.Status == model.TaskStatusSucceeded || t.Status == model.TaskStatusFailed || t.Status == model.TaskStatusCancelled) &&
+				beeftv.IsManagedTaskInput(t.InputJSON) {
 				beefTVConnection.ScheduleBalanceRefresh()
 			}
 		}

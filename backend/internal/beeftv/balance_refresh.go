@@ -4,28 +4,31 @@ import "time"
 
 const defaultBalanceRefreshDelay = 1500 * time.Millisecond
 
-func int64PtrEqual(a, b *int64) bool {
-	if a == nil && b == nil {
-		return true
-	}
-	if a == nil || b == nil {
+func (s *Service) canRefreshBalanceLocked() bool {
+	if !s.state.hasCredential() || !s.state.Acked {
 		return false
 	}
-	return *a == *b
+	return s.state.Status == StateConnected || s.state.Status == StateCatalogFailed
 }
 
-// ScheduleBalanceRefresh debounces rapid task completions and refreshes the
-// connected account balance in the background without blocking callers.
+// ScheduleBalanceRefresh debounces rapid task completions and runs a single
+// in-flight RefreshBalance in the background without dropping trailing updates.
 func (s *Service) ScheduleBalanceRefresh() {
 	if s == nil || s.webMode {
 		return
 	}
 	s.mu.Lock()
-	if s.closed || s.balanceRefreshPending || !s.state.hasCredential() || s.state.Status != StateConnected {
+	if s.closed || !s.canRefreshBalanceLocked() {
 		s.mu.Unlock()
 		return
 	}
-	s.balanceRefreshPending = true
+	if s.balanceRefreshInFlight {
+		s.balanceRefreshDirty = true
+		s.mu.Unlock()
+		return
+	}
+	s.balanceRefreshInFlight = true
+	s.balanceRefreshDirty = false
 	delay := s.balanceRefreshDelay
 	if delay <= 0 {
 		delay = defaultBalanceRefreshDelay
@@ -35,26 +38,46 @@ func (s *Service) ScheduleBalanceRefresh() {
 
 	go func() {
 		defer s.workers.Done()
-		timer := time.NewTimer(delay)
-		defer timer.Stop()
-		select {
-		case <-s.lifecycle.Done():
+		for {
+			timer := time.NewTimer(delay)
+			select {
+			case <-s.lifecycle.Done():
+				timer.Stop()
+				s.mu.Lock()
+				s.balanceRefreshInFlight = false
+				s.balanceRefreshDirty = false
+				s.mu.Unlock()
+				return
+			case <-timer.C:
+			}
+
 			s.mu.Lock()
-			s.balanceRefreshPending = false
+			closed := s.closed
+			eligible := s.canRefreshBalanceLocked()
 			s.mu.Unlock()
-			return
-		case <-timer.C:
+			if closed || !eligible {
+				s.mu.Lock()
+				s.balanceRefreshInFlight = false
+				s.balanceRefreshDirty = false
+				s.mu.Unlock()
+				return
+			}
+
+			_, _ = s.RefreshBalance(s.lifecycle)
+
+			s.mu.Lock()
+			if !s.balanceRefreshDirty || s.closed || !s.canRefreshBalanceLocked() {
+				s.balanceRefreshInFlight = false
+				s.balanceRefreshDirty = false
+				s.mu.Unlock()
+				return
+			}
+			s.balanceRefreshDirty = false
+			delay = s.balanceRefreshDelay
+			if delay <= 0 {
+				delay = defaultBalanceRefreshDelay
+			}
+			s.mu.Unlock()
 		}
-		// Clear pending flag before calling RefreshBalance so a new completion
-		// arriving while this HTTP request is in flight triggers a follow-up.
-		s.mu.Lock()
-		s.balanceRefreshPending = false
-		closed := s.closed
-		connected := s.state.hasCredential() && s.state.Status == StateConnected
-		s.mu.Unlock()
-		if closed || !connected {
-			return
-		}
-		_, _ = s.RefreshBalance(s.lifecycle)
 	}()
 }

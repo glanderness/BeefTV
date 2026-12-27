@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -258,19 +259,7 @@ func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connection
 		s.mu.Unlock()
 		return
 	}
-	prevAccountID := ""
-	if s.state.Account != nil {
-		prevAccountID = s.state.Account.ID.String()
-	}
-	prevDisplayName := ""
-	if s.state.Account != nil {
-		prevDisplayName = s.state.Account.DisplayName
-	}
-	prevBalance := s.state.Balance
-	prevBalanceCNY := s.state.BalanceCNY
-	prevCredits := cloneInt64Ptr(s.state.CreditsBalance)
-	prevExpiringCredits := cloneInt64Ptr(s.state.NextExpiringCredits)
-	prevExpiringAt := s.state.NextExpiringAt
+	prev := s.summaryLocked()
 	s.balanceSeq++
 	if strings.TrimSpace(view.Account.ID.String()) != "" {
 		account := view.Account
@@ -300,21 +289,9 @@ func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connection
 		}
 	}
 	_ = s.persistState(s.state)
-	nextAccountID := ""
-	nextDisplayName := ""
-	if s.state.Account != nil {
-		nextAccountID = s.state.Account.ID.String()
-		nextDisplayName = s.state.Account.DisplayName
-	}
-	changed := prevAccountID != nextAccountID ||
-		prevDisplayName != nextDisplayName ||
-		prevBalance != s.state.Balance ||
-		prevBalanceCNY != s.state.BalanceCNY ||
-		!int64PtrEqual(prevCredits, s.state.CreditsBalance) ||
-		!int64PtrEqual(prevExpiringCredits, s.state.NextExpiringCredits) ||
-		prevExpiringAt != s.state.NextExpiringAt
+	next := s.summaryLocked()
 	s.mu.Unlock()
-	if changed {
+	if !reflect.DeepEqual(prev, next) {
 		s.notifySpaceChanged()
 	}
 }

@@ -74,7 +74,8 @@ type Service struct {
 	catalogInFlight          *catalogRefreshCall
 	catalogSyncStarted       bool
 	startupVerifyPending     bool
-	balanceRefreshPending    bool
+	balanceRefreshInFlight   bool
+	balanceRefreshDirty      bool
 	balanceRefreshDelay      time.Duration
 	pollCancel               context.CancelFunc
 	closed                   bool
@@ -349,7 +350,8 @@ func (s *Service) ActiveTeamID() string {
 	return strings.TrimSpace(s.state.ActiveTeamID)
 }
 
-// SetOnSpaceChanged registers a best-effort callback invoked after SetActiveSpace persists.
+// SetOnSpaceChanged registers a best-effort callback invoked when the active
+// workspace, connected account, or cached balance summary changes.
 func (s *Service) SetOnSpaceChanged(fn func()) {
 	if s == nil {
 		return
