@@ -13,39 +13,7 @@ import (
 	"infinite-canvas/backend/internal/kernel"
 )
 
-type AccountActivityUsageItem struct {
-	ID        int64  `json:"id"`
-	CreatedAt int64  `json:"created_at"`
-	Kind      string `json:"kind"`
-	ModelName string `json:"model_name,omitempty"`
-	Summary   string `json:"summary"`
-	Quota     int64  `json:"quota"`
-	AmountCNY string `json:"amount_cny"`
-	Credits   int64  `json:"credits,omitempty"`
-}
-
-type AccountActivityTopUpItem struct {
-	ID            int64  `json:"id"`
-	TradeNo       string `json:"trade_no"`
-	PaymentMethod string `json:"payment_method"`
-	Status        string `json:"status"`
-	AmountCNY     string `json:"amount_cny"`
-	CreditCNY     string `json:"credit_cny"`
-	Credits       int64  `json:"credits,omitempty"`
-	CreatedAt     int64  `json:"created_at"`
-	CompletedAt   int64  `json:"completed_at,omitempty"`
-}
-
-type AccountActivityLotItem struct {
-	ID               int64  `json:"id"`
-	SourceType       string `json:"source_type"`
-	TotalCredits     int64  `json:"total_credits"`
-	RemainingCredits int64  `json:"remaining_credits"`
-	ExpiredCredits   int64  `json:"expired_credits"`
-	ExpiresAt        int64  `json:"expires_at"`
-	Status           string `json:"status"`
-	CreatedAt        int64  `json:"created_at"`
-}
+const maxAccountActivityPage = 1000
 
 type AccountActivityView struct {
 	Tab                 string          `json:"tab"`
@@ -72,6 +40,9 @@ func (s *Service) AccountActivity(ctx context.Context, tab string, page, pageSiz
 	}
 	if page < 1 {
 		page = 1
+	}
+	if page > maxAccountActivityPage {
+		page = maxAccountActivityPage
 	}
 	if pageSize < 1 {
 		pageSize = 20
@@ -117,6 +88,11 @@ func (s *Service) AccountActivity(ctx context.Context, tab string, page, pageSiz
 	items := envelope.Data.Items
 	if len(items) == 0 || string(items) == "null" {
 		items = json.RawMessage("[]")
+	} else {
+		var check []json.RawMessage
+		if err := json.Unmarshal(items, &check); err != nil {
+			return AccountActivityView{}, kernel.WrapAppError(http.StatusBadGateway, "账户明细格式异常，请稍后重试", err)
+		}
 	}
 	return AccountActivityView{
 		Tab:                 envelope.Data.Tab,

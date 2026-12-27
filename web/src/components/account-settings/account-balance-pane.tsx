@@ -630,12 +630,16 @@ export function AccountBalancePane() {
     if (!connected) return <AccountLogin />;
 
     if (activityOpen) {
+        const rawCredits = connection?.creditsBalance;
+        const safeCredits = typeof rawCredits === "number" && Number.isFinite(rawCredits) ? Math.max(0, Math.round(rawCredits)) : null;
         return (
             <div className="account-balance-pane">
                 <AccountActivityView
+                    key={accountId || "default"}
                     creditsMode={isCreditsMode}
-                    balanceText={isCreditsMode && typeof connection?.creditsBalance === "number"
-                        ? `${Math.round(connection.creditsBalance).toLocaleString("zh-CN")} 积分`
+                    isTeamSpace={Boolean(connection?.activeTeamId)}
+                    balanceText={isCreditsMode && safeCredits !== null
+                        ? `${safeCredits.toLocaleString("zh-CN")} 积分`
                         : connection?.balanceCny ? `¥ ${connection.balanceCny}` : ""}
                     onBack={() => setActivityOpen(false)}
                 />

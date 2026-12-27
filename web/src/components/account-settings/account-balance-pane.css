@@ -411,8 +411,12 @@
     white-space: nowrap;
 }
 .account-activity-delta-debit { color: var(--user-ink); }
-.account-activity-delta-credit { color: var(--status-success); }
+.account-activity-delta-credit { color: color-mix(in srgb, var(--palette-status-success) 74%, var(--foreground)); }
 .account-activity-delta-muted { color: var(--user-ink-muted); }
+.account-activity-scope {
+    font-size: 12px;
+    color: var(--user-ink-muted);
+}
 .account-activity-skeleton { padding: 14px 0; }
 .account-activity-state {
     display: flex;
@@ -425,9 +429,15 @@
 }
 .account-activity-more {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
     padding: 10px 0 8px;
     border-top: 1px solid var(--account-line);
+}
+.account-activity-more-error {
+    font-size: 12px;
+    color: var(--status-error);
 }
 @container (max-width: 500px) {
     .account-activity-list { padding-inline: 14px; }

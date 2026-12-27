@@ -191,6 +191,8 @@ export type BeefTVActivityTopUpItem = {
     id: number;
     trade_no: string;
     payment_method: string;
+    payment_currency?: string;
+    payment_amount?: string;
     status: string;
     amount_cny: string;
     credit_cny: string;

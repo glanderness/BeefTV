@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/base/buttons";
 import { Skeleton } from "@/components/ui/base/skeleton";
+import { formatBizExpiryDate } from "./account-workspace-space-card";
 import {
     getBeefTVAccountActivity,
     type BeefTVActivityLotItem,
@@ -16,6 +17,7 @@ type ActivityItem = BeefTVActivityUsageItem | BeefTVActivityTopUpItem | BeefTVAc
 type Props = {
     creditsMode: boolean;
     balanceText: string;
+    isTeamSpace?: boolean;
     onBack: () => void;
 };
 
@@ -36,6 +38,7 @@ const PAYMENT_LABELS: Record<string, string> = {
     alipay: "支付宝",
     card: "银行卡",
     stripe: "银行卡",
+    anyway: "国际银行卡",
 };
 
 const TOPUP_STATUS_LABELS: Record<string, string> = {
@@ -60,6 +63,11 @@ const LOT_STATUS_LABELS: Record<string, string> = {
     expired: "已到期",
 };
 
+function safeMoney(raw?: string | number): string {
+    const num = Number(raw ?? 0);
+    return Number.isFinite(num) ? Math.abs(num).toFixed(2) : "0.00";
+}
+
 export function formatActivityTimestamp(unixSeconds?: number): string {
     if (!unixSeconds || !Number.isFinite(unixSeconds) || unixSeconds <= 0) return "";
     const d = new Date(unixSeconds * 1000);
@@ -70,29 +78,47 @@ export function formatActivityTimestamp(unixSeconds?: number): string {
     return `${mm}-${dd} ${hh}:${min}`;
 }
 
-export function formatActivityDate(unixSeconds?: number): string {
-    if (!unixSeconds || !Number.isFinite(unixSeconds) || unixSeconds <= 0) return "";
-    const d = new Date(unixSeconds * 1000);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatUsageDelta(item: BeefTVActivityUsageItem, creditsMode: boolean): { text: string; tone: "debit" | "credit" | "muted" } {
-    const isCredit = item.kind === "topup" || item.kind === "refund";
-    const isDebit = item.kind === "consume";
+export function formatUsageDelta(item: BeefTVActivityUsageItem, creditsMode: boolean): { text: string; tone: "debit" | "credit" | "muted" } {
+    if (item.kind === "error") {
+        return { text: "未扣费", tone: "muted" };
+    }
+    const rawValue = creditsMode ? Number(item.credits ?? 0) : Number(item.amount_cny ?? 0);
+    const isCredit = item.kind === "topup" || item.kind === "refund" || (item.kind === "system" && rawValue > 0);
+    const isDebit = item.kind === "consume" || (item.kind === "system" && rawValue < 0);
     const prefix = isCredit ? "+" : isDebit ? "-" : "";
     const tone = isCredit ? "credit" : isDebit ? "debit" : "muted";
-    if (creditsMode && typeof item.credits === "number") {
-        return { text: `${prefix}${Math.abs(item.credits).toLocaleString("zh-CN")} 积分`, tone };
+    if (creditsMode) {
+        const val = Number.isFinite(rawValue) ? Math.abs(Math.round(rawValue)) : 0;
+        return { text: `${val === 0 ? "" : prefix}${val.toLocaleString("zh-CN")} 积分`, tone: val === 0 ? "muted" : tone };
     }
-    const amt = Math.abs(Number(item.amount_cny || 0));
-    return { text: `${prefix}¥ ${amt.toFixed(2)}`, tone };
+    const amt = safeMoney(rawValue);
+    return { text: `${amt === "0.00" ? "" : prefix}¥ ${amt}`, tone: amt === "0.00" ? "muted" : tone };
 }
 
-function formatTopUpAmount(item: BeefTVActivityTopUpItem, creditsMode: boolean): string {
-    if (creditsMode && typeof item.credits === "number" && item.credits > 0) {
-        return `+${item.credits.toLocaleString("zh-CN")} 积分`;
+export function formatTopUpAmount(item: BeefTVActivityTopUpItem, creditsMode: boolean): string {
+    const prefix = item.status === "success" ? "+" : "";
+    if (creditsMode) {
+        const credits = Number(item.credits ?? 0);
+        const val = Number.isFinite(credits) ? Math.max(0, Math.round(credits)) : 0;
+        return `${val === 0 ? "" : prefix}${val.toLocaleString("zh-CN")} 积分`;
     }
-    return `¥ ${Number(item.amount_cny || 0).toFixed(2)}`;
+    const creditValue = item.credit_cny || item.amount_cny;
+    return `${prefix}¥ ${safeMoney(creditValue)}`;
+}
+
+export function formatTopUpPayLabel(item: BeefTVActivityTopUpItem): string {
+    const methodLabel = PAYMENT_LABELS[item.payment_method] || "在线支付";
+    if (item.payment_currency === "USD" && item.payment_amount) {
+        return `${methodLabel} · $ ${safeMoney(item.payment_amount)}`;
+    }
+    return `${methodLabel} · ¥ ${safeMoney(item.payment_amount || item.amount_cny)}`;
+}
+
+export function formatLotSideText(lot: BeefTVActivityLotItem): string {
+    if (lot.status === "expired" && lot.expired_credits > 0) {
+        return `过期 ${lot.expired_credits.toLocaleString("zh-CN")} 积分`;
+    }
+    return `余 ${lot.remaining_credits.toLocaleString("zh-CN")} 积分`;
 }
 
 function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item: ActivityItem; creditsMode: boolean }) {
@@ -116,13 +142,12 @@ function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item:
 
     if (tab === "topups") {
         const order = item as BeefTVActivityTopUpItem;
-        const methodLabel = PAYMENT_LABELS[order.payment_method] || "在线支付";
         const statusLabel = TOPUP_STATUS_LABELS[order.status] || order.status;
         const secondaryParts = [formatActivityTimestamp(order.completed_at || order.created_at), order.trade_no].filter(Boolean);
         return (
             <div className="account-activity-row">
                 <div className="account-activity-row-main">
-                    <span className="account-activity-row-title">{methodLabel} · ¥ {Number(order.amount_cny || 0).toFixed(2)}</span>
+                    <span className="account-activity-row-title">{formatTopUpPayLabel(order)}</span>
                     <span className="account-activity-row-meta">{secondaryParts.join(" · ")}</span>
                 </div>
                 <div className="account-activity-row-side">
@@ -138,7 +163,7 @@ function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item:
     const lot = item as BeefTVActivityLotItem;
     const sourceLabel = LOT_SOURCE_LABELS[lot.source_type] || "积分批次";
     const statusLabel = LOT_STATUS_LABELS[lot.status] || lot.status;
-    const expiryDate = formatActivityDate(lot.expires_at);
+    const expiryDate = formatBizExpiryDate(lot.expires_at);
     const secondaryParts = [
         `发放 ${lot.total_credits.toLocaleString("zh-CN")} 积分`,
         expiryDate ? `${expiryDate} 23:59 到期` : "",
@@ -151,7 +176,7 @@ function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item:
             </div>
             <div className="account-activity-row-side">
                 <span className={`account-activity-delta ${lot.status === "active" ? "account-activity-delta-debit" : "account-activity-delta-muted"}`}>
-                    余 {lot.remaining_credits.toLocaleString("zh-CN")} 积分
+                    {formatLotSideText(lot)}
                 </span>
                 <span className="account-activity-row-meta">{statusLabel}</span>
             </div>
@@ -159,7 +184,8 @@ function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item:
     );
 }
 
-export function AccountActivityView({ creditsMode, balanceText, onBack }: Props) {
+export function AccountActivityView({ creditsMode, balanceText, isTeamSpace = false, onBack }: Props) {
+    const baseId = useId();
     const tabs: BeefTVActivityTab[] = creditsMode ? ["usage", "topups", "lots"] : ["usage", "topups"];
     const [tab, setTab] = useState<BeefTVActivityTab>("usage");
     const [items, setItems] = useState<ActivityItem[]>([]);
@@ -168,27 +194,52 @@ export function AccountActivityView({ creditsMode, balanceText, onBack }: Props)
     const [loading, setLoading] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState("");
+    const [loadMoreError, setLoadMoreError] = useState("");
     const abortRef = useRef<AbortController | null>(null);
+    const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+    useEffect(() => {
+        if (!creditsMode && tab === "lots") {
+            setItems([]);
+            setHasMore(false);
+            setPage(1);
+            setLoading(true);
+            setError("");
+            setLoadMoreError("");
+            setTab("usage");
+        }
+    }, [creditsMode, tab]);
 
     const load = useCallback(async (targetTab: BeefTVActivityTab, targetPage: number, append: boolean) => {
         abortRef.current?.abort();
         const controller = new AbortController();
         abortRef.current = controller;
-        if (append) setLoadingMore(true);
-        else {
+        if (append) {
+            setLoadingMore(true);
+            setLoadMoreError("");
+        } else {
             setLoading(true);
             setError("");
+            setLoadMoreError("");
         }
         try {
             const res = await getBeefTVAccountActivity<ActivityItem>(targetTab, targetPage, 20, controller.signal);
             if (controller.signal.aborted) return;
-            setItems((prev) => (append ? [...prev, ...(res.items || [])] : (res.items || [])));
+            const nextItems = res.items || [];
+            setItems((prev) => {
+                if (!append) return nextItems;
+                const seen = new Set(prev.map((row) => row.id));
+                return [...prev, ...nextItems.filter((row) => !seen.has(row.id))];
+            });
             setPage(res.page || targetPage);
             setHasMore(Boolean(res.hasMore));
             setError("");
+            setLoadMoreError("");
         } catch (err) {
             if (controller.signal.aborted) return;
-            setError(err instanceof Error ? err.message : "明细读取失败，请稍后重试");
+            const msg = err instanceof Error ? err.message : "明细读取失败，请稍后重试";
+            if (append) setLoadMoreError(msg);
+            else setError(msg);
         } finally {
             if (!controller.signal.aborted) {
                 setLoading(false);
@@ -206,8 +257,27 @@ export function AccountActivityView({ creditsMode, balanceText, onBack }: Props)
         if (next === tab) return;
         setItems([]);
         setHasMore(false);
+        setPage(1);
+        setLoading(true);
+        setError("");
+        setLoadMoreError("");
         setTab(next);
     };
+
+    const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+        let nextIndex: number | null = null;
+        if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = tabs.length - 1;
+        if (nextIndex === null) return;
+        event.preventDefault();
+        const nextTab = tabs[nextIndex];
+        handleTabChange(nextTab);
+        tabRefs.current[nextIndex]?.focus();
+    };
+
+    const panelId = `${baseId}-panel`;
 
     return (
         <div className="account-activity-view">
@@ -216,6 +286,7 @@ export function AccountActivityView({ creditsMode, balanceText, onBack }: Props)
                     返回账户
                 </Button>
                 <div className="account-activity-header-side">
+                    {isTeamSpace ? <span className="account-activity-scope">个人明细</span> : null}
                     <span className="account-activity-balance">{balanceText}</span>
                     <Button
                         variant="text"
@@ -228,21 +299,31 @@ export function AccountActivityView({ creditsMode, balanceText, onBack }: Props)
             </div>
 
             <div className="account-activity-tabs" role="tablist" aria-label="账单与用量分类">
-                {tabs.map((key) => (
+                {tabs.map((key, index) => (
                     <button
                         key={key}
+                        ref={(el) => { tabRefs.current[index] = el; }}
+                        id={`${baseId}-tab-${key}`}
                         type="button"
                         role="tab"
                         aria-selected={tab === key}
+                        aria-controls={panelId}
+                        tabIndex={tab === key ? 0 : -1}
                         className="account-activity-tab"
                         onClick={() => handleTabChange(key)}
+                        onKeyDown={(event) => handleTabKeyDown(event, index)}
                     >
                         {TAB_LABELS[key]}
                     </button>
                 ))}
             </div>
 
-            <section className="account-activity-list" role="tabpanel" aria-label={TAB_LABELS[tab]}>
+            <section
+                id={panelId}
+                className="account-activity-list"
+                role="tabpanel"
+                aria-labelledby={`${baseId}-tab-${tab}`}
+            >
                 {loading ? (
                     <div className="account-activity-skeleton">
                         <Skeleton active paragraph={{ rows: 4 }} />
@@ -256,17 +337,20 @@ export function AccountActivityView({ creditsMode, balanceText, onBack }: Props)
                     <div className="account-activity-state">{EMPTY_LABELS[tab]}</div>
                 ) : (
                     <>
-                        {items.map((item) => (
-                            <ActivityRow key={`${tab}-${item.id}`} tab={tab} item={item} creditsMode={creditsMode} />
+                        {items.map((item, idx) => (
+                            <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} />
                         ))}
                         {hasMore ? (
                             <div className="account-activity-more">
+                                {loadMoreError ? (
+                                    <span className="account-activity-more-error" role="alert">{loadMoreError}</span>
+                                ) : null}
                                 <Button
                                     variant="text"
                                     disabled={loadingMore}
                                     onClick={() => void load(tab, page + 1, true)}
                                 >
-                                    {loadingMore ? "加载中…" : "加载更多"}
+                                    {loadingMore ? "加载中…" : loadMoreError ? "重试加载更多" : "加载更多"}
                                 </Button>
                             </div>
                         ) : null}
