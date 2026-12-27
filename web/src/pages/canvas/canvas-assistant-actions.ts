@@ -36,11 +36,21 @@ const TOOL_LABELS: Record<string, string> = {
     asset_organize: "整理素材库",
     media_overview: "浏览素材",
     media_inspect: "查看和听取素材",
+    media_review: "审片复核画面与音轨",
+    media_analyze_facts: "分析音视频素材细节",
+    media_compile_facts: "汇总素材结构与分镜线索",
+    media_transcribe: "转写音视频字幕",
     media_check: "检查媒体文件",
     media_quota: "查询云端媒体处理额度",
+    canvas_digest: "读取画布摘要",
     canvas_nodes_create: "新建节点",
+    canvas_nodes_configure: "配置生成参数",
+    canvas_node_configure: "配置生成参数",
     canvas_node_update: "修改节点",
+    canvas_node_delete: "删除节点",
     canvas_timeline_update: "修改时间线",
+    canvas_timeline_render: "合成成片",
+    canvas_timeline_deliver: "合成并导出工程",
     canvas_edge_create: "连线",
     canvas_edges_create: "连线",
     canvas_edge_delete: "移除连线",
@@ -52,13 +62,25 @@ const TOOL_LABELS: Record<string, string> = {
     canvas_generation_propose: "准备生成",
     canvas_generation_submit: "生成素材",
     canvas_generation_regenerate: "重新生成素材",
+    generation_estimate: "估算生成费用",
     canvas_node_bind_asset: "关联素材",
     canvas_create: "新建画布",
     canvas_style_set: "设置画布画风",
+    canvas_video_extract_frames: "抽取视频关键帧",
+    canvas_video_separate_audio: "分离视频音轨",
+    canvas_video_add_label: "添加合规角标",
     canvas_video_split_shots: "自动拆解视频分镜",
     canvas_video_proof_reel: "生成制作过程证明视频",
+    canvas_image_split_grid: "拆分多宫格图片",
+    canvas_media_upscale: "提升画面清晰度",
+    canvas_video_smart_erase: "智能擦除视频水印或字幕",
     canvas_project_export: "导出工程",
+    task_wait: "等待生成任务完成",
+    task_get: "查看任务状态",
     task_cancel: "取消任务",
+    web_search: "联网检索参考资料",
+    web_fetch: "读取参考网页内容",
+    agent_guide: "查看工作区能力说明",
     file_read: "读取文件",
     file_export: "导出交付文件",
     project_bible_get: "读取创作设定集",
@@ -88,6 +110,19 @@ const TOOL_LABELS: Record<string, string> = {
     director_export_pack: "导出片场首帧与成片草稿",
     director_prop_generate_3d: "用混元 3D 生成片场道具",
 };
+
+/** 仅在工具名被显式识别时返回中文标签；未知工具返回 null，避免实时状态回退成「正在改动画布」。 */
+export function knownAssistantActionLabel(tool: string | undefined): string | null {
+    const raw = (tool || "").trim();
+    if (!raw) return null;
+    if (raw.startsWith("mcp__cua_driver__")) {
+        const sub = raw.slice("mcp__cua_driver__".length);
+        return Object.hasOwn(CUA_DRIVER_LABELS, sub) ? CUA_DRIVER_LABELS[sub] : null;
+    }
+    if (raw.startsWith("mcp__")) return null;
+    const normalized = normalizeAssistantToolName(raw);
+    return Object.hasOwn(TOOL_LABELS, normalized) ? TOOL_LABELS[normalized] : null;
+}
 
 /** 工具名是内部标识，用户只该看到「做了什么」。 */
 export function assistantActionLabel(tool: string | undefined): string {

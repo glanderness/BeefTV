@@ -37,7 +37,7 @@ import { getRegisteredPlugin } from "@/lib/plugins/plugin-registry";
 import { getKnownExternalCanvasNodePlugin, getPluginCanvasNodeOwner, getPluginCanvasNodeRenderer, usePluginSlot } from "@/lib/plugins/slot-registry";
 import { usePluginStore, isPluginEffectivelyEnabled } from "@/stores/use-plugin-store";
 import { CanvasHistoryStackFrame } from "./canvas-node-history-stack";
-import { CanvasNodeErrorContent } from "./canvas-node-error-content";
+import { CanvasNodeErrorContent, resolveCanvasNodeBackgroundProgress } from "./canvas-node-error-content";
 import { createDefaultSubtitleStyle } from "@/types/timeline";
 import { CanvasResourceMentionTextarea } from "./canvas-resource-mention-textarea";
 import { CanvasAudioPlayer } from "./canvas-audio-player";
@@ -138,14 +138,35 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
         );
     }
     if (isFileUploadOverlayActive(props.node.metadata)) return <CanvasFileUploadContent node={props.node} theme={props.theme} reduceMotion={props.reduceMediaEffects} />;
-    if (operation) return <CanvasNodeGenerationProgress node={props.node} theme={props.theme} operation={operation} onOpenTaskDetails={props.onOpenTaskDetails} onCancelTask={props.onCancelTask} />;
+    const backgroundProgress = !operation && !props.isBatchRoot && props.node.metadata?.status === "error"
+        ? resolveCanvasNodeBackgroundProgress(props.node, props.readOnly)
+        : null;
     const hasCustomContent = usesCanvasCustomNodeContent(props.node, props.isEditingContent);
-    if (hasCustomContent && props.renderNodeContent) return props.renderNodeContent(props.node);
-
     const slotRenderer = getPluginCanvasNodeRenderer(props.node.type);
     const pluginDefinition = getNodeDefinition(props.node.type)?.plugin;
     const ownerPluginId =
         slotRenderer?.pluginId ?? pluginDefinition?.pluginId ?? getPluginCanvasNodeOwner(props.node.type);
+    // Keep one stable mount site for generation progress across operation -> loading -> fetching/reconciling transitions
+    // so CSS animation phase never resets when task metadata advances.
+    const showGenerationProgress = Boolean(operation) || (!props.isBatchRoot && !hasCustomContent && !ownerPluginId && (
+        props.node.metadata?.status === "loading" || Boolean(backgroundProgress?.active)
+    ));
+    if (showGenerationProgress) {
+        return (
+            <CanvasNodeGenerationProgress
+                key="canvas-node-generation-progress"
+                node={props.node}
+                theme={props.theme}
+                operation={operation}
+                readOnly={props.readOnly}
+                canReload={backgroundProgress?.canReload ?? false}
+                onReloadResource={props.onReloadResource}
+                onOpenTaskDetails={props.onOpenTaskDetails}
+                onCancelTask={props.onCancelTask}
+            />
+        );
+    }
+    if (hasCustomContent && props.renderNodeContent) return props.renderNodeContent(props.node);
     if (ownerPluginId) {
         const inst = pluginInstallations.find((item) => item.manifest.id === ownerPluginId);
         const explicitlyConfigured = Boolean(inst) || ownerPluginId in pluginStates || ownerPluginId in runtimeStatuses;
@@ -226,7 +247,20 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
     }
 
     if (props.isBatchRoot) return <ImageNodeContent {...props} />;
-    if (props.node.metadata?.status === "loading") return <CanvasNodeGenerationProgress node={props.node} theme={props.theme} onOpenTaskDetails={props.onOpenTaskDetails} onCancelTask={props.onCancelTask} />;
+    if (props.node.metadata?.status === "loading" || backgroundProgress?.active) {
+        return (
+            <CanvasNodeGenerationProgress
+                key="canvas-node-generation-progress"
+                node={props.node}
+                theme={props.theme}
+                readOnly={props.readOnly}
+                canReload={backgroundProgress?.canReload ?? false}
+                onReloadResource={props.onReloadResource}
+                onOpenTaskDetails={props.onOpenTaskDetails}
+                onCancelTask={props.onCancelTask}
+            />
+        );
+    }
     if (props.node.metadata?.status === "error") {
         const errorBody = <CanvasNodeErrorContent node={props.node} theme={props.theme} readOnly={props.readOnly} mentionReferences={props.mentionReferences} onRetry={props.onRetry} onReloadResource={props.onReloadResource} onOpenTaskDetails={props.onOpenTaskDetails} />;
         if (props.node.type === CanvasNodeType.Image && !props.isBatchRoot) {
@@ -463,7 +497,7 @@ function skillOutputModeLabel(mode?: string) {
 function ImageNodeContent(props: CanvasNodeContentProps) {
     if (!props.node.metadata?.content && props.isBatchRoot) {
         const content = props.node.metadata?.status === "loading"
-            ? <CanvasNodeGenerationProgress node={props.node} theme={props.theme} />
+            ? <CanvasNodeGenerationProgress node={props.node} theme={props.theme} onOpenTaskDetails={props.onOpenTaskDetails} onCancelTask={props.onCancelTask} />
             : props.node.metadata?.status === "error"
                 ? <div className="flex h-full w-full items-center justify-center overflow-hidden"><CanvasNodeErrorContent node={props.node} theme={props.theme} readOnly={props.readOnly} mentionReferences={props.mentionReferences} onRetry={props.onRetry} onReloadResource={props.onReloadResource} onOpenTaskDetails={props.onOpenTaskDetails} /></div>
                 : <EmptyImageContent {...props} isBatchRoot={false} />;
@@ -643,7 +677,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
             <div className={`absolute inset-0 ${presentation.showPoster ? "opacity-100" : "opacity-0"}`}>
                 <InactiveVideoPreview node={node} theme={theme} onPlay={() => onMediaPlayRequest?.(node.id)} hoverEnabled={!mediaActive} hydrateEnabled={!mediaActive} showPlayButton={!mediaActive} />
             </div>
-            {presentation.showLoading ? <div role="status" className="pointer-events-none absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-2 bg-black/15 text-white/75"><LoaderCircle className="size-5 animate-spin" /><span className="text-xs">{loading ? "正在准备视频预览" : "正在加载视频"}</span></div> : null}
+            {presentation.showLoading ? <div role="status" className="pointer-events-none absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-2 bg-black/15 text-white/75"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /><span className="text-xs">{loading ? "正在准备视频预览" : "正在加载视频"}</span></div> : null}
             {previewError ? <div role="status" className="absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-xs text-white/80"><span>{previewError}</span><button type="button" data-canvas-no-zoom className="rounded border px-3 py-1 focus-visible:outline" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setPlaybackError(false); retry(); }}>重新加载</button></div> : null}
             {mediaActive && url ? (
                 <div className={`absolute ${presentation.showVideo ? "opacity-100" : "pointer-events-none opacity-0"}`} style={{ width: fitWidth, height: Math.round(fitHeight) }}>
@@ -890,7 +924,7 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
                                 </button>
                             </div>
                         </div>
-                    ) : url ? <img src={url} alt={node.title} decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => fitToImage(event.currentTarget)} style={liveColorGradeFilter ? { filter: liveColorGradeFilter } : undefined} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin" /> : <ImageIcon className="size-5" />}</span></div>}
+                    ) : url ? <img src={url} alt={node.title} decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => fitToImage(event.currentTarget)} style={liveColorGradeFilter ? { filter: liveColorGradeFilter } : undefined} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : <ImageIcon className="size-5" />}</span></div>}
                     {node.metadata?.providerAsset && !compactStatus ? (
                         <span
                             className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-16px)] truncate rounded-[var(--r-sm)] bg-black/80 px-2 py-0.5 text-[var(--fs-label)] font-medium text-white"

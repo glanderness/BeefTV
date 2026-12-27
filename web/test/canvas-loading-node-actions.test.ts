@@ -33,4 +33,19 @@ describe("canvas loading node actions", () => {
         expect(content).toContain("刚刚开始");
         expect(content).toContain('aria-label="取消生成任务"');
     });
+
+    test("renders a single GPU-composited SVG ring without shimmer overlay and uses scaleX progress", () => {
+        const node: CanvasNodeData = {
+            id: "image-1", type: CanvasNodeType.Image, title: "主视觉", position: { x: 0, y: 0 }, width: 320, height: 220,
+            metadata: { status: "loading", taskId: "task-2", taskStatus: "running", taskProgress: 42 },
+        };
+        const content = renderToStaticMarkup(createElement(CanvasNodeContent, {
+            node, theme: canvasThemes.dark, isEditingContent: false, textareaRef: createRef<HTMLTextAreaElement>(),
+            isBatchRoot: false, batchCount: 0, batchExpanded: false, batchOpening: false, batchRecovering: false,
+            onContentChange: () => {}, onStopEditing: () => {}, onCancelTask: () => {}, mentionReferences: [],
+        }));
+        expect(content).toContain("canvas-node-gen-ring");
+        expect(content).not.toContain("canvas-node-gen-shimmer");
+        expect(content).toContain("scaleX(0.42)");
+    });
 });

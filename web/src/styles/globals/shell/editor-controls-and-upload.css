@@ -224,25 +224,24 @@
 .canvas-file-upload-glow {
     transition: opacity 180ms ease-out;
     position: absolute;
-    inset: -45%;
+    inset: -25%;
     background: radial-gradient(ellipse at 28% 32%, var(--upload-glow-blue), transparent 48%), radial-gradient(ellipse at 75% 64%, var(--upload-glow-mint), transparent 46%), radial-gradient(ellipse at 55% 78%, var(--upload-glow-warm), transparent 42%);
-    animation: canvas-file-upload-drift 5s ease-in-out infinite alternate;
     pointer-events: none;
 }
 .canvas-file-upload-frost {
     transition: opacity 180ms ease-out;
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--upload-surface) 24%, transparent);
-    backdrop-filter: blur(20px) saturate(0.8);
+    background: color-mix(in srgb, var(--upload-surface) 28%, transparent);
     pointer-events: none;
 }
 .canvas-file-upload-frost::after {
     content: "";
     position: absolute;
     inset: -60%;
+    will-change: transform;
     background: linear-gradient(110deg, transparent 35%, color-mix(in srgb, var(--upload-text) 4%, transparent) 47%, color-mix(in srgb, var(--upload-surface) 40%, transparent) 51%, transparent 65%);
-    animation: canvas-file-upload-sheen 4s ease-in-out infinite;
+    animation: canvas-file-upload-sheen 3.6s ease-in-out infinite;
 }
 .canvas-file-upload-copy {
     position: relative;
@@ -261,13 +260,13 @@
 .canvas-file-upload-retry { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--r-md); background: color-mix(in srgb, var(--upload-text) 8%, transparent); font-size: var(--fs-caption); cursor: pointer; }
 .canvas-file-upload-retry:hover { background: color-mix(in srgb, var(--upload-text) 12%, transparent); }
 .canvas-file-upload-retry:focus-visible { outline: 2px solid var(--control-focus-ring); outline-offset: 2px; }
-@keyframes canvas-file-upload-drift { from { transform: translate(-8%, -4%) rotate(-8deg); } to { transform: translate(8%, 4%) rotate(12deg); } }
-@keyframes canvas-file-upload-sheen { from { transform: translateX(-35%); } to { transform: translateX(35%); } }
-.canvas-file-upload[data-static] .canvas-file-upload-glow,
+@keyframes canvas-file-upload-sheen { from { transform: translate3d(-35%, 0, 0); } to { transform: translate3d(35%, 0, 0); } }
 .canvas-file-upload[data-static] .canvas-file-upload-frost::after { animation: none; }
 .canvas-file-upload[data-static] .canvas-file-upload-glow,
 .canvas-file-upload[data-static] .canvas-file-upload-frost { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-    .canvas-file-upload-glow, .canvas-file-upload-frost::after { animation: none; }
+    .canvas-file-upload-frost::after { animation: none; }
     .canvas-file-upload-glow, .canvas-file-upload-frost { transition: none; }
 }
+.no-motion .canvas-file-upload-frost::after { animation: none; }
+.no-motion .canvas-file-upload-glow, .no-motion .canvas-file-upload-frost { transition: none; }

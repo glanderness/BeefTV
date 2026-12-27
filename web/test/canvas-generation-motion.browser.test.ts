@@ -23,7 +23,7 @@ test("generation cards freeze decorative motion and timer paints during gestures
         const result = await page.evaluate(async () => {
             const viewport = document.querySelector<HTMLElement>("[data-canvas-viewport]")!;
             const card = viewport.querySelector<HTMLElement>("[data-canvas-generation-progress]")!;
-            const animated = Array.from(viewport.querySelectorAll(".animate-spin, .canvas-node-progress-indeterminate"));
+            const animated = Array.from(viewport.querySelectorAll(".canvas-node-gen-ring, .canvas-node-progress-indeterminate"));
             viewport.dataset.canvasViewportInteracting = "true";
             const before = card.textContent;
             let mutations = 0;
