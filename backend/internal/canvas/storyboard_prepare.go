@@ -645,7 +645,7 @@ func compileStoryboardVideoPrompt(motion, dialogue string, generateAudio bool) s
 		return motion
 	}
 	trimmedMotion := strings.TrimSpace(motion)
-	if storyboardPromptContainsDialogue(trimmedMotion, trimmedDialogue) {
+	if isStructuredH3StoryboardPrompt(trimmedMotion) || storyboardPromptContainsDialogue(trimmedMotion, trimmedDialogue) {
 		return motion
 	}
 	clause := formatStoryboardDialogueClause(trimmedDialogue)
@@ -676,6 +676,11 @@ func isEmptyStoryboardDialogue(dialogue string) bool {
 	default:
 		return false
 	}
+}
+
+func isStructuredH3StoryboardPrompt(motion string) bool {
+	lower := strings.ToLower(motion)
+	return strings.Contains(lower, "integrated_multimodal_description:") || strings.Contains(lower, "non_diegetic_music:") || strings.Contains(lower, "<d>")
 }
 
 func storyboardPromptContainsDialogue(motion, dialogue string) bool {

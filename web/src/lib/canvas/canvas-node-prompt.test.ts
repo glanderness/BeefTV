@@ -158,6 +158,8 @@ test("有声视频草稿与后端同源编入分镜对白，且前端改运镜/�
     assert.equal(compileStoryboardVideoPrompt("灯光微微闪烁", "无对白", true), "灯光微微闪烁");
     assert.equal(compileStoryboardVideoPrompt("陈默停住脚步", "对白：陈默：“别动。”", true), "陈默停住脚步\n对白：陈默：“别动。”");
     assert.equal(compileStoryboardVideoPrompt("镜头缓慢推进", "不应出现在静音草稿里", false), "镜头缓慢推进");
+    const h3Prompt = "integrated_multimodal_description: [Shot 1] Speaker (S1) says: <d>[Chinese] 走！</d>\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A";
+    assert.equal(compileStoryboardVideoPrompt(h3Prompt, "主角：走！", true), h3Prompt);
 
     const prevRow: StoryboardRow = {
         ...createStoryboardRow(1),

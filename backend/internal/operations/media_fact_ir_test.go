@@ -618,15 +618,26 @@ func TestPhase2DialectsWhisperAlignmentAndMultiShotMerge(t *testing.T) {
 	if strings.Contains(compiled.Parts[0].Prompt, "拔出青玉核") || strings.Contains(compiled.Parts[1].Prompt, "冲向祭坛") {
 		t.Fatalf("H3 parts leaked cross-shot actions:\nP1=%s\nP2=%s", compiled.Parts[0].Prompt, compiled.Parts[1].Prompt)
 	}
-	for _, want := range []string{"严格复刻参考原片关键帧的机位角度", "低机位仰拍广角", "左右站位与朝向：", "起幅姿态：", "青袍剑客"} {
+	for _, want := range []string{"图1严格复刻参考原片关键帧的机位角度", "若接入更多参考图（如母图首帧、角色卡或纯空景场景卡）", "低机位仰拍广角", "左右站位与朝向：", "起幅姿态：", "青袍剑客"} {
 		if !strings.Contains(compiled.FramePrompt, want) {
 			t.Fatalf("composition-locked frame prompt missing %q:\n%s", want, compiled.FramePrompt)
 		}
 	}
-	for _, want := range []string{"Shot & Camera:", "Subject & Staging:", "Action Beats:", "Lighting & Texture:", "Audio:", "Dialogue (keep verbatim):", "no background music"} {
+	for _, want := range []string{
+		"For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.",
+		"integrated_multimodal_description: [Shot 1]",
+		"Continuity handoff:",
+		"Speaker (S1) says: <d>[Chinese] 快退开，机关开了！</d>",
+		"Speaker (S1) says: <d>[Chinese] 拿到核心了。</d>",
+		"overall_soundscape:",
+		"non_diegetic_music: N/A",
+	} {
 		if !strings.Contains(compiled.VideoPrompt, want) {
-			t.Fatalf("H3 dialect prompt missing %q:\n%s", want, compiled.VideoPrompt)
+			t.Fatalf("H3 official base-en dialect prompt missing %q:\n%s", want, compiled.VideoPrompt)
 		}
+	}
+	if strings.Contains(strings.ToLower(compiled.VideoPrompt), "no background music") {
+		t.Fatalf("H3 prompt must NOT emit pink-elephant 'no background music' prose:\n%s", compiled.VideoPrompt)
 	}
 	if strings.Contains(compiled.Parts[0].Prompt, "Starting pose:") {
 		t.Fatalf("H3 prompt duplicated StartPose in Subject & Staging:\n%s", compiled.Parts[0].Prompt)
@@ -657,5 +668,123 @@ func TestPhase2DialectsWhisperAlignmentAndMultiShotMerge(t *testing.T) {
 	opts08, err := resolveMediaCheckOptions("media.check", mediaArgs{DetectScenes: true, SceneThreshold: &thresh08})
 	if err != nil || opts08.sceneThreshold != 0.08 {
 		t.Fatalf("expected media.check to accept sceneThreshold=0.08, got opts=%+v err=%v", opts08, err)
+	}
+}
+
+func TestH3Ref2VAAndAudioHygiene(t *testing.T) {
+	ir := MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 30, AnalyzedSec: 30, HasAudio: true},
+		StyleDNA: MediaFactStyleDNA{
+			VisualStyle:  "dark wuxia clockwork cinematography",
+			ColorPalette: "crimson and emerald",
+			Lighting:     "nighttime interior lantern glow",
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_1", Name: "玄铁古阁", Details: "wet stone floor, giant bronze gears, crimson hanging lanterns"},
+		},
+		AudioFacts: MediaFactAudio{
+			BGM: "",
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0, EndSec: 6, LocationID: "loc_1", ShotSize: "MCU", CameraAngle: "eye level", CameraMovement: "Push In", Blocking: "主角 center", Action: "主角 grips glowing emerald core", AudioCue: "metallic hum"},
+			{Index: 2, StartSec: 6, EndSec: 15, LocationID: "loc_1", ShotSize: "WS", CameraAngle: "low angle", CameraMovement: "Tracking Shot", Blocking: "主角 left", Action: "主角 dodges bronze claw", AudioCue: "heavy clang"},
+			{Index: 3, StartSec: 15, EndSec: 30, LocationID: "loc_1", ShotSize: "MS", CameraAngle: "eye level", CameraMovement: "Static Shot", Blocking: "主角 right", Action: "主角 draws blade", Dialogue: "Hold the line!", AudioCue: "steel ring"},
+		},
+	}
+
+	// Ref2VA 6-section mode: video_prompt + preserveComposition=false + explicit replacementSubject.
+	ref := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:          FactOutputVideoPrompt,
+		TargetModel:         "beeftv::minimax-h3-beeftv",
+		IncludeAudio:        true,
+		IncludeNegative:     true,
+		PreserveComposition: false,
+		ReplacementSubject:  "玄衣女侠",
+	})
+	if ref.PartCount != 3 || len(ref.Parts) != 3 {
+		t.Fatalf("expected 3 x <=14.8s Ref2VA windows for 30s video, got %d (%+v)", ref.PartCount, ref.Parts)
+	}
+	for _, want := range []string{
+		"subject_definitions:",
+		"<Subject 1> is 玄衣女侠 in <Picture 1>",
+		"<Video 1>",
+		"summary:\n[video editing + reference generation]",
+		"retention_analysis:",
+		"fully_preserved",
+		"partially_preserved",
+		"detailed_description:",
+		"[Shot 1]",
+		"[Shot 2] At 00:06.000, the camera cuts to",
+		"overall_soundscape:",
+		"No human voices, no speech, no whispering, no dialogue.",
+		"non_diegetic_music:\nN/A",
+	} {
+		if !strings.Contains(ref.Parts[0].Prompt, want) {
+			t.Fatalf("Ref2VA window 1 missing %q:\n%s", want, ref.Parts[0].Prompt)
+		}
+	}
+	if strings.Contains(ref.Parts[0].Prompt, "<Picture 2>") {
+		t.Fatalf("Ref2VA must NOT fabricate <Picture 2> from ir.Locations:\n%s", ref.Parts[0].Prompt)
+	}
+	lastPart := ref.Parts[len(ref.Parts)-1]
+	if !strings.Contains(lastPart.Prompt, "<Subject 1> (S1) says: <d>[English] Hold the line!</d>") {
+		t.Fatalf("Ref2VA final window missing verbatim dialogue:\n%s", lastPart.Prompt)
+	}
+	if strings.Contains(lastPart.Prompt, "No human voices, no speech") {
+		t.Fatalf("Ref2VA window with dialogue must NOT ban human voices:\n%s", lastPart.Prompt)
+	}
+	if strings.Contains(strings.ToLower(ref.Text), "no background music") {
+		t.Fatalf("Ref2VA prompt must NOT contain pink-elephant 'no background music':\n%s", ref.Text)
+	}
+
+	// Multi-part compiles force non_diegetic_music: N/A even when IR contains BGM,
+	// while a single-clip single-shot H3 compile preserves concrete BGM.
+	irBGM := ir
+	irBGM.AudioFacts.BGM = "tense low taiko drums and bowed erhu"
+	bgmMulti := compileMediaFactIR(irBGM, compileFactsOptions{
+		OutputMode:      FactOutputVideoPrompt,
+		TargetModel:     "beeftv::minimax-h3-beeftv",
+		IncludeAudio:    true,
+		IncludeNegative: true,
+	})
+	if !strings.Contains(bgmMulti.Parts[0].Prompt, "non_diegetic_music: N/A") {
+		t.Fatalf("expected multi-shot H3 compile to force non_diegetic_music: N/A:\n%s", bgmMulti.Parts[0].Prompt)
+	}
+	irSingleBGM := MediaFactIR{
+		MediaMeta:  MediaFactMeta{DurationSec: 8, AnalyzedSec: 8, HasAudio: true},
+		AudioFacts: MediaFactAudio{BGM: "tense low taiko drums and bowed erhu"},
+		Shots:      []MediaFactShot{{Index: 1, StartSec: 0, EndSec: 8, Action: "hero walks forward"}},
+	}
+	bgmRes := compileMediaFactIR(irSingleBGM, compileFactsOptions{
+		OutputMode:      FactOutputVideoPrompt,
+		TargetModel:     "beeftv::minimax-h3-beeftv",
+		IncludeAudio:    true,
+		IncludeNegative: true,
+	})
+	if !strings.Contains(bgmRes.Parts[0].Prompt, "non_diegetic_music: tense low taiko drums and bowed erhu") {
+		t.Fatalf("expected explicit BGM on single-clip H3:\n%s", bgmRes.Parts[0].Prompt)
+	}
+	// Pure T2VA (video_prompt, no preserveComposition, no replacementSubject) omits Part One alignment line.
+	if strings.Contains(bgmRes.Parts[0].Prompt, "For the target video, at 0.00 seconds") {
+		t.Fatalf("T2VA prompt must omit I2VA Part One alignment line:\n%s", bgmRes.Parts[0].Prompt)
+	}
+	// Silent I2VA shot emits Fixed landmarks & setting, closed-lips guardrail, and voice ban in soundscape.
+	silentI2VA := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:          FactOutputFrameAndVideo,
+		TargetModel:         "beeftv::minimax-h3-beeftv",
+		IncludeAudio:        true,
+		IncludeNegative:     true,
+		PreserveComposition: true,
+		ReplacementSubject:  "玄衣女侠",
+	})
+	for _, want := range []string{
+		"Fixed landmarks & setting:",
+		"Lips remain closed; no words are spoken.",
+		"No human voices, no speech, no whispering, no dialogue.",
+		"non_diegetic_music: N/A",
+	} {
+		if !strings.Contains(silentI2VA.Parts[0].Prompt, want) {
+			t.Fatalf("silent I2VA prompt missing %q:\n%s", want, silentI2VA.Parts[0].Prompt)
+		}
 	}
 }

@@ -114,6 +114,8 @@ export function compileStoryboardVideoPrompt(motion: string, dialogue: string, g
     const cleanedDialogue = dialogue.trim().replace(STORYBOARD_DIALOGUE_PREFIX, "").trim();
     if (!cleanedDialogue || EMPTY_STORYBOARD_DIALOGUES.has(cleanedDialogue.toLowerCase())) return motion;
     const trimmedMotion = motion.trim();
+    const lowerMotion = trimmedMotion.toLowerCase();
+    if (lowerMotion.includes("integrated_multimodal_description:") || lowerMotion.includes("non_diegetic_music:") || lowerMotion.includes("<d>")) return motion;
     if (storyboardPromptContainsDialogue(trimmedMotion, cleanedDialogue)) return motion;
     const clause = formatStoryboardDialogueClause(cleanedDialogue);
     return trimmedMotion ? `${trimmedMotion}\n${clause}` : clause;

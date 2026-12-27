@@ -423,4 +423,10 @@ func TestPrepareStoryboardCompilesDialogueIntoAudioVideoPrompt(t *testing.T) {
 	if vm2["composerContent"] != "镜头缓慢推进" {
 		t.Fatalf("silent video should not inject dialogue, got %q", vm2["composerContent"])
 	}
+
+	// 结构化 MiniMax H3 提示词不得被追加 `对白：...`，避免破坏官方字段或重复口播。
+	h3Prompt := "integrated_multimodal_description: [Shot 1] Speaker (S1) says: <d>[Chinese] 走！</d>\n\noverall_soundscape: Footsteps.\n\nnon_diegetic_music: N/A"
+	if got := compileStoryboardVideoPrompt(h3Prompt, "主角：走！", true); got != h3Prompt {
+		t.Fatalf("structured H3 prompt was mutated: got %q", got)
+	}
 }
