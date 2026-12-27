@@ -3,22 +3,28 @@ package operations
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"time"
+
+	"infinite-canvas/backend/internal/mediatools"
+	"infinite-canvas/backend/internal/transcription"
 )
 
 const (
-	mediaFactIRVersion       = 1
-	maxFactIRChunkMs   int64 = 15000
-	minFactIRChunkMs   int64 = 4000
-	maxFactIRTotalMs   int64 = 60000
-	maxFactIRChunks          = 4
-	maxMergedFactSFX         = 8
-	defaultFactIRThresh      = 0.15
+	mediaFactIRVersion         = 1
+	maxFactIRChunkMs     int64 = 15000
+	minFactIRChunkMs     int64 = 4000
+	maxFactIRTotalMs     int64 = 180000
+	maxFactIRChunks            = 12
+	maxFactIRConcurrency       = 4
+	maxMergedFactSFX           = 8
+	defaultFactIRThresh        = 0.15
 )
 
 var chunkLocalTimeNoteRe = regexp.MustCompile(`[（(][^（）()]*\d+(?:\.\d+)?\s*[-–—~～至到]\s*\d+(?:\.\d+)?\s*(?:s|秒)?[^（）()]*[)）]`)
@@ -84,10 +90,15 @@ type MediaFactShot struct {
 	EndSec         float64 `json:"endSec"`
 	LocationID     string  `json:"locationId,omitempty"`
 	ShotSize       string  `json:"shotSize"`
+	CameraAngle    string  `json:"cameraAngle,omitempty"`
 	CameraMovement string  `json:"cameraMovement"`
+	Blocking       string  `json:"blocking,omitempty"`
+	StartPose      string  `json:"startPose,omitempty"`
 	Action         string  `json:"action"`
+	EndPose        string  `json:"endPose,omitempty"`
 	VFX            string  `json:"vfx,omitempty"`
 	AudioCue       string  `json:"audioCue,omitempty"`
+	Dialogue       string  `json:"dialogue,omitempty"`
 }
 
 type MediaFactTextOverlay struct {
@@ -107,9 +118,10 @@ type mediaAnalyzeFactsArgs struct {
 	OutputMode         string   `json:"outputMode,omitempty"`
 	TargetModel        string   `json:"targetModel,omitempty"`
 	IncludeNegative    *bool    `json:"includeNegative,omitempty"`
-	IncludeAudio       *bool    `json:"includeAudio,omitempty"`
-	SeparateLocks      *bool    `json:"separateLocks,omitempty"`
-	ReplacementSubject string   `json:"replacementSubject,omitempty"`
+	IncludeAudio        *bool    `json:"includeAudio,omitempty"`
+	SeparateLocks       *bool    `json:"separateLocks,omitempty"`
+	PreserveComposition *bool    `json:"preserveComposition,omitempty"`
+	ReplacementSubject  string   `json:"replacementSubject,omitempty"`
 }
 
 type mediaAnalyzeFactsResult struct {
@@ -127,7 +139,7 @@ func registerMediaFactOps(r *Registry) {
 		ReadOnly:        true,
 		ReplayUnsafe:    true,
 		Scope:           ScopeCanvas,
-		Summary:         "提取视频结构化媒体事实 IR（本地 FFmpeg 切点/时长测量 + 多模态 Omni ≤15s 并发视听解析，最长 60s），并按目标模型与输出形态即时编译",
+		Summary:         "提取视频结构化媒体事实 IR（本地 FFmpeg 切点/时长测量 + 多模态 Omni ≤15s 并发视听解析，最长 180s；桌面端自动尝试本机免费 Whisper 对齐逐字台词），并按目标模型与输出形态即时编译",
 		Params: json.RawMessage(`{
 			"type":"object",
 			"additionalProperties":false,
@@ -137,13 +149,14 @@ func registerMediaFactOps(r *Registry) {
 				"assetId":{"type":"string"},
 				"resourceId":{"type":"string"},
 				"expectedVersion":{"type":"string"},
-				"maxDurationSec":{"type":"integer","minimum":5,"maximum":60},
-				"sceneThreshold":{"type":"number","minimum":0.1,"maximum":0.9},
+				"maxDurationSec":{"type":"integer","minimum":5,"maximum":180},
+				"sceneThreshold":{"type":"number","minimum":0.05,"maximum":0.9},
 				"outputMode":{"type":"string","enum":["video_prompt","storyboard_table","frame_and_video","style_dna","fact_json"]},
 				"targetModel":{"type":"string"},
 				"includeNegative":{"type":"boolean"},
 				"includeAudio":{"type":"boolean"},
 				"separateLocks":{"type":"boolean"},
+				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词，并自动返回首帧+视频双词"},
 				"replacementSubject":{"type":"string"}
 			},
 			"required":["canvasId"]
@@ -187,7 +200,7 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 
 	maxMs := maxFactIRTotalMs
-	if args.MaxDurationSec >= 5 && args.MaxDurationSec <= 60 {
+	if args.MaxDurationSec >= 5 && args.MaxDurationSec <= int(maxFactIRTotalMs/1000) {
 		maxMs = int64(args.MaxDurationSec) * 1000
 	}
 	analyzeEndMs := overview.DurationMs
@@ -199,8 +212,12 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 
 	// Step 2: Run local FFmpeg scene-cut detection (free, exact timestamps).
 	thresh := defaultFactIRThresh
-	if args.SceneThreshold != nil && *args.SceneThreshold >= minMediaSceneThreshold && *args.SceneThreshold <= maxMediaSceneThreshold {
-		thresh = *args.SceneThreshold
+	if args.SceneThreshold != nil {
+		v := *args.SceneThreshold
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < minMediaSceneThreshold || v > maxMediaSceneThreshold {
+			return nil, InvalidArg("invalid_media_check", fmt.Sprintf("sceneThreshold 必须在 %.2f 到 %.2f 之间", minMediaSceneThreshold, maxMediaSceneThreshold))
+		}
+		thresh = v
 	}
 	checkParams, _ := json.Marshal(mediaArgs{
 		CanvasID:        args.CanvasID,
@@ -214,10 +231,12 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		SceneThreshold:  &thresh,
 	})
 	var cutsMs []int64
-	if checkVal, checkErr := runMedia(ctx, "media.check", checkParams); checkErr == nil {
-		if checkRes, ok := checkVal.(MediaResult); ok {
-			cutsMs = mergeNearbyCutsMs(checkRes.SceneCutsMs, 700)
+	if checkVal, checkErr := runMedia(ctx, "media.check", checkParams); checkErr != nil {
+		if AsError(checkErr) != nil && AsError(checkErr).Code == CodeInvalidArgument {
+			return nil, checkErr
 		}
+	} else if checkRes, ok := checkVal.(MediaResult); ok {
+		cutsMs = mergeNearbyCutsMs(checkRes.SceneCutsMs, mediatools.MinVideoMinShotMs)
 	}
 
 	// Step 3: Plan <=15s chunks aligned to scene cuts, extract MP4 parts sequentially (zero DB lock contention).
@@ -266,7 +285,7 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		})
 	}
 
-	// Step 4: Call Omni reviewer concurrently across <=15s chunks for 3-4x speedup on 20-60s clips.
+	// Step 4: Call Omni reviewer with bounded concurrency (max 4 in flight) across <=15s chunks.
 	// Cancel sibling chunk requests immediately if any chunk fails.
 	type chunkOutcome struct {
 		obs MediaReviewObservation
@@ -276,11 +295,19 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 	outcomes := make([]chunkOutcome, len(prepared))
 	reviewCtx, cancelReview := context.WithCancel(ctx.Context)
 	defer cancelReview()
+	sem := make(chan struct{}, maxFactIRConcurrency)
 	var wg sync.WaitGroup
 	for i, item := range prepared {
 		wg.Add(1)
 		go func(idx int, pc preparedChunk) {
 			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-reviewCtx.Done():
+				outcomes[idx] = chunkOutcome{err: reviewCtx.Err()}
+				return
+			}
 			obs, reviewErr := reviewer.ReviewMedia(reviewCtx, []MediaReviewPart{{Part: pc.part}}, pc.prompt)
 			if reviewErr != nil {
 				outcomes[idx] = chunkOutcome{err: reviewErr}
@@ -299,10 +326,17 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 	wg.Wait()
 
 	var reviewModel string
+	var firstErr, firstNonCanceledErr error
 	chunkIRs := make([]mergedChunkInput, 0, len(outcomes))
 	for i, out := range outcomes {
 		if out.err != nil {
-			return nil, out.err
+			if firstErr == nil {
+				firstErr = out.err
+			}
+			if firstNonCanceledErr == nil && !errors.Is(out.err, context.Canceled) {
+				firstNonCanceledErr = out.err
+			}
+			continue
 		}
 		if reviewModel == "" && strings.TrimSpace(out.obs.Model) != "" {
 			reviewModel = strings.TrimSpace(out.obs.Model)
@@ -312,6 +346,12 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 			lengthSec: float64(prepared[i].window.EndMs-prepared[i].window.StartMs) / 1000.0,
 			ir:        out.ir,
 		})
+	}
+	if firstNonCanceledErr != nil {
+		return nil, firstNonCanceledErr
+	}
+	if firstErr != nil {
+		return nil, firstErr
 	}
 
 	cutsSec := make([]float64, 0, len(cutsMs))
@@ -327,13 +367,20 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		Truncated:          truncated || actualAnalyzedMs < overview.DurationMs,
 	})
 
+	// Step 5 (best-effort, strictly free local Whisper on desktop): align verbatim timestamped
+	// dialogue into each shot within analyzeEndMs. Never invoke paid cloud ASR or fail analysis if unavailable.
+	if overview.HasAudio && !IsWebMode() && args.OutputMode != string(FactOutputStyleDNA) {
+		alignLocalWhisperDialogue(ctx, overview.Source.ResourceID, analyzeEndMs, &merged)
+	}
+
 	compiled := compileMediaFactIR(merged, compileFactsOptions{
-		OutputMode:         args.OutputMode,
-		TargetModel:        args.TargetModel,
-		IncludeNegative:    boolOrDefault(args.IncludeNegative, true),
-		IncludeAudio:       boolOrDefault(args.IncludeAudio, true),
-		SeparateLocks:      boolOrDefault(args.SeparateLocks, true),
-		ReplacementSubject: args.ReplacementSubject,
+		OutputMode:          args.OutputMode,
+		TargetModel:         args.TargetModel,
+		IncludeNegative:     boolOrDefault(args.IncludeNegative, true),
+		IncludeAudio:        boolOrDefault(args.IncludeAudio, true),
+		SeparateLocks:       boolOrDefault(args.SeparateLocks, true),
+		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
+		ReplacementSubject:  args.ReplacementSubject,
 	})
 
 	return mediaAnalyzeFactsResult{
@@ -438,7 +485,7 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
 1. 只记录亲眼看到与亲耳听到的事实；不确定填 "unclear" 或 "none"，**严禁脑补未出现的台词、人物性别、道具或动作**。
 2. 仔细辨认主角真实性别、发型、妆容、服饰细节与周围背景群像/怪物/配角数量，切勿凭题材刻板印象误判性别。
 3. 听清实际台词语种与原句（如中文、韩语、英语等原样记录），同时记录具体音效（SFX）与配乐（BGM）。
-4. shots 按时间顺序无缝覆盖 0.00s 到 %.2fs，写清景别、运镜方式/速度、主体与群像动作、特效与该拍声音落点；action 与 audioCue 中请直接写自然主体描述（如“主角”“魔兽群”），严禁出现 char_1 / loc_1 等内部编号；sfx 条目不要附带时间区间后缀。
+4. shots 按时间顺序无缝覆盖 0.00s 到 %.2fs，写清景别、机位仰俯角与焦段（cameraAngle，如低机位仰拍/高机位俯拍/过肩/平视/广角/长焦）、运镜方式/速度、人物左右站位与朝向（blocking，防止越轴）、起幅姿态（startPose）、主体与群像动作、落幅姿态（endPose）、特效、该拍声音落点与原话台词（dialogue，无则写 none）；action 与 audioCue 中请直接写自然主体描述（如“主角”“魔兽群”），严禁出现 char_1 / loc_1 等内部编号；sfx 条目不要附带时间区间后缀。
 
 严格按此 JSON Schema 输出：
 {
@@ -477,10 +524,15 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
       "endSec": 2.0,
       "locationId": "loc_1",
       "shotSize": "景别",
+      "cameraAngle": "仰俯角与焦段（如低机位仰拍广角/过肩中景/平视长焦）",
       "cameraMovement": "运镜方向与速度",
+      "blocking": "主体在画面左/中/右位置与面朝方向（如主角在左面向右，对手在右面向左）",
+      "startPose": "起幅瞬间主体姿态与位置",
       "action": "主体与背景/群像的具体动态动作",
+      "endPose": "落幅瞬间主体姿态与位置",
       "vfx": "特效、粒子、烟雾、光效或 none",
-      "audioCue": "该时间段的声音/台词/音效落点"
+      "audioCue": "该时间段的声音/音效落点",
+      "dialogue": "该时间段原语言逐字台词，无则写 none"
     }
   ],
   "textOverlays": {
@@ -583,4 +635,92 @@ func boolOrDefault(ptr *bool, fallback bool) bool {
 		return fallback
 	}
 	return *ptr
+}
+
+// alignLocalWhisperDialogue runs free local Whisper (when configured on desktop)
+// and aligns verbatim timestamped segments onto merged.Shots within maxEndMs.
+// Strictly never calls paid cloud ASR and silently returns on any unavailability or error.
+func alignLocalWhisperDialogue(ctx *Context, resourceID string, maxEndMs int64, merged *MediaFactIR) {
+	if ctx == nil || merged == nil || resourceID == "" || len(merged.Shots) == 0 {
+		return
+	}
+	opener, ok := ctx.Domain.(MediaSourceOpener)
+	if !ok {
+		return
+	}
+	client, err := resolveTranscriptionClientForOp(ctx, "")
+	if err != nil || client == nil || strings.TrimSpace(client.Model) != "" {
+		return
+	}
+	resource, err := ctx.Domain.OwnedReadyResource(ctx.UserID, resourceID)
+	if err != nil || resource == nil || resource.Size > maxMediaSourceBytes || !transcription.IsTranscribableMIME(resource.MimeType) {
+		return
+	}
+	whisperCtx, cancel := context.WithTimeout(ctx.Context, 90*time.Second)
+	defer cancel()
+	executor := &transcription.Executor{
+		Media:  mediaTranscribeOpener{opener: opener, userID: ctx.UserID, mimeType: resource.MimeType},
+		Client: client,
+	}
+	res, runErr := executor.Run(whisperCtx, resourceID, "", nil)
+	if runErr != nil || len(res.Segments) == 0 {
+		return
+	}
+	applyTranscriptSegmentsToFactIR(res.Segments, res.Language, maxEndMs, merged)
+}
+
+// applyTranscriptSegmentsToFactIR maps timestamped Whisper segments (bounded by maxEndMs
+// when > 0) into overlapping MediaFactShots and enriches AudioFacts.VerbatimOrSummarySpeech
+// without leaking post-window dialogue on truncated videos.
+func applyTranscriptSegmentsToFactIR(segments []transcription.Segment, language string, maxEndMs int64, ir *MediaFactIR) {
+	if ir == nil || len(segments) == 0 || len(ir.Shots) == 0 {
+		return
+	}
+	var bounded []transcription.Segment
+	var allTexts []string
+	for _, seg := range segments {
+		if maxEndMs > 0 && seg.StartMs >= maxEndMs {
+			continue
+		}
+		clamped := seg
+		if maxEndMs > 0 && clamped.EndMs > maxEndMs {
+			clamped.EndMs = maxEndMs
+		}
+		txt := strings.TrimSpace(clamped.Text)
+		if txt == "" || isNoneToken(txt) {
+			continue
+		}
+		bounded = append(bounded, clamped)
+		allTexts = append(allTexts, txt)
+	}
+	if len(allTexts) == 0 {
+		return
+	}
+	ir.AudioFacts.HasSpeech = true
+	ir.AudioFacts.AudioObservable = true
+	if isNoneToken(ir.AudioFacts.SpeechLanguage) && strings.TrimSpace(language) != "" {
+		ir.AudioFacts.SpeechLanguage = strings.TrimSpace(language)
+	}
+	ir.AudioFacts.VerbatimOrSummarySpeech = strings.Join(dedupeStrings(allTexts), " / ")
+
+	for i := range ir.Shots {
+		s0 := ir.Shots[i].StartSec * 1000.0
+		s1 := ir.Shots[i].EndSec * 1000.0
+		if maxEndMs > 0 && s1 > float64(maxEndMs) {
+			s1 = float64(maxEndMs)
+		}
+		if s1 <= s0 {
+			continue
+		}
+		var matched []string
+		for _, seg := range bounded {
+			overlap := math.Min(s1, float64(seg.EndMs)) - math.Max(s0, float64(seg.StartMs))
+			if overlap >= 120.0 {
+				matched = append(matched, strings.TrimSpace(seg.Text))
+			}
+		}
+		if len(matched) > 0 {
+			ir.Shots[i].Dialogue = strings.Join(dedupeStrings(matched), " ")
+		}
+	}
 }

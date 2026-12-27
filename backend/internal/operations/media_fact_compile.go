@@ -19,23 +19,25 @@ const (
 )
 
 type compileFactsOptions struct {
-	OutputMode         string
-	TargetModel        string
-	IncludeNegative    bool
-	IncludeAudio       bool
-	SeparateLocks      bool
-	ReplacementSubject string
+	OutputMode          string
+	TargetModel         string
+	IncludeNegative     bool
+	IncludeAudio        bool
+	SeparateLocks       bool
+	PreserveComposition bool
+	ReplacementSubject  string
 }
 
 type mediaCompileFactsArgs struct {
-	CanvasID           string      `json:"canvasId,omitempty"`
-	FactIR             MediaFactIR `json:"factIR"`
-	OutputMode         string      `json:"outputMode,omitempty"`
-	TargetModel        string      `json:"targetModel,omitempty"`
-	IncludeNegative    *bool       `json:"includeNegative,omitempty"`
-	IncludeAudio       *bool       `json:"includeAudio,omitempty"`
-	SeparateLocks      *bool       `json:"separateLocks,omitempty"`
-	ReplacementSubject string      `json:"replacementSubject,omitempty"`
+	CanvasID            string      `json:"canvasId,omitempty"`
+	FactIR              MediaFactIR `json:"factIR"`
+	OutputMode          string      `json:"outputMode,omitempty"`
+	TargetModel         string      `json:"targetModel,omitempty"`
+	IncludeNegative     *bool       `json:"includeNegative,omitempty"`
+	IncludeAudio        *bool       `json:"includeAudio,omitempty"`
+	SeparateLocks       *bool       `json:"separateLocks,omitempty"`
+	PreserveComposition *bool       `json:"preserveComposition,omitempty"`
+	ReplacementSubject  string      `json:"replacementSubject,omitempty"`
 }
 
 type CompiledPromptPart struct {
@@ -91,6 +93,7 @@ func registerMediaCompileFacts(r *Registry) {
 				"includeNegative":{"type":"boolean"},
 				"includeAudio":{"type":"boolean"},
 				"separateLocks":{"type":"boolean"},
+				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词；若 outputMode 为空或 video_prompt，会自动升级返回 frame_and_video"},
 				"replacementSubject":{"type":"string"}
 			},
 			"required":["factIR"]
@@ -108,12 +111,13 @@ func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
 		return nil, InvalidArg("invalid_fact_ir", "请提供有效的结构化视频事实 IR")
 	}
 	return compileMediaFactIR(args.FactIR, compileFactsOptions{
-		OutputMode:         args.OutputMode,
-		TargetModel:        args.TargetModel,
-		IncludeNegative:    boolOrDefault(args.IncludeNegative, true),
-		IncludeAudio:       boolOrDefault(args.IncludeAudio, true),
-		SeparateLocks:      boolOrDefault(args.SeparateLocks, true),
-		ReplacementSubject: args.ReplacementSubject,
+		OutputMode:          args.OutputMode,
+		TargetModel:         args.TargetModel,
+		IncludeNegative:     boolOrDefault(args.IncludeNegative, true),
+		IncludeAudio:        boolOrDefault(args.IncludeAudio, true),
+		SeparateLocks:       boolOrDefault(args.SeparateLocks, true),
+		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
+		ReplacementSubject:  args.ReplacementSubject,
 	}), nil
 }
 
@@ -153,9 +157,9 @@ func maxSingleClipSecondsForFamily(family string) int {
 		return 45
 	case "seedance-2.5", "kling-4.0":
 		return 30
-	case "kling-3.0":
+	case "kling-3.0", "minimax-h3":
 		return 15
-	case "minimax-h3", "kling":
+	case "kling":
 		return 10
 	default:
 		return 15
@@ -166,6 +170,9 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 	mode := normalizeFactOutputMode(opts.OutputMode)
 	family := resolveFactTargetFamily(opts.TargetModel)
 	maxClipSec := maxSingleClipSecondsForFamily(family)
+	if opts.PreserveComposition && mode == FactOutputVideoPrompt {
+		mode = FactOutputFrameAndVideo
+	}
 
 	if mode == FactOutputFactJSON {
 		b, _ := json.MarshalIndent(ir, "", "  ")
@@ -201,6 +208,9 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 		}
 	case FactOutputFrameAndVideo:
 		framePrompt := compileFirstFramePrompt(ir, opts.IncludeNegative)
+		if opts.PreserveComposition && len(ir.Shots) > 0 {
+			framePrompt = compileCompositionLockedFramePrompt(ir, ir.Shots[0], buildFactLocationMap(ir.Locations), opts)
+		}
 		videoParts := compileVideoPromptParts(ir, family, maxClipSec, opts)
 		videoPrompt := joinCompiledParts(videoParts)
 		combined := "【首帧静态图提示词（先锁定画面与角色）】\n" + framePrompt + "\n\n【动态视频提示词（图生视频动画指令）】\n" + videoPrompt
@@ -257,6 +267,9 @@ func effectiveIRDuration(ir MediaFactIR) float64 {
 }
 
 func compileVideoPromptParts(ir MediaFactIR, family string, maxClipSec int, opts compileFactsOptions) []CompiledPromptPart {
+	if family == "minimax-h3" {
+		return compileH3VideoPromptParts(ir, maxClipSec, opts)
+	}
 	totalDur := effectiveIRDuration(ir)
 	// Allow a small 0.35s frame-rounding tolerance so a 30.06s clip cleanly splits into
 	// 2 × 15s parts instead of creating a tiny trailing 3rd part.
@@ -643,9 +656,14 @@ func humanizeFactIRShots(ir MediaFactIR) MediaFactIR {
 	out.Shots = make([]MediaFactShot, len(ir.Shots))
 	for i, sh := range ir.Shots {
 		sh.CameraMovement = humanize(sh.CameraMovement)
+		sh.CameraAngle = humanize(sh.CameraAngle)
+		sh.Blocking = humanize(sh.Blocking)
+		sh.StartPose = humanize(sh.StartPose)
+		sh.EndPose = humanize(sh.EndPose)
 		sh.Action = humanize(sh.Action)
 		sh.VFX = humanize(sh.VFX)
 		sh.AudioCue = humanize(sh.AudioCue)
+		sh.Dialogue = humanize(sh.Dialogue)
 		out.Shots[i] = sh
 	}
 	return out
@@ -691,63 +709,6 @@ func compileStoryboardTable(ir MediaFactIR, opts compileFactsOptions) ([]Compile
 		)
 	}
 	return rows, strings.TrimSpace(b.String())
-}
-
-func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]MediaFactLocation, opts compileFactsOptions) (string, string) {
-	subject := strings.TrimSpace(opts.ReplacementSubject)
-	var setting string
-	if locID := strings.ToLower(strings.TrimSpace(sh.LocationID)); locID != "" {
-		if loc, ok := locMap[locID]; ok {
-			setting = strings.Join(compactNonEmpty(loc.Name, loc.Details), "：")
-		}
-	}
-	if setting == "" && len(ir.Locations) > 0 {
-		loc := ir.Locations[0]
-		setting = strings.Join(compactNonEmpty(loc.Name, loc.Details), "：")
-	}
-	actionText := strings.TrimSpace(sh.Action)
-	subjectInjected := false
-	if subject != "" {
-		replaced := strings.ReplaceAll(actionText, "主角", subject)
-		if replaced != actionText {
-			actionText = replaced
-			subjectInjected = true
-		}
-	}
-	imgSubject := subject
-	vidSubject := subject
-	if subjectInjected {
-		imgSubject = ""
-		vidSubject = ""
-	}
-	imgParts := compactNonEmpty(
-		strings.TrimSpace(sh.ShotSize),
-		imgSubject,
-		actionText,
-		prefixIf("场景：", setting),
-		prefixIf("特效元素：", cleanNone(sh.VFX)),
-		ir.StyleDNA.VisualStyle,
-		ir.StyleDNA.ColorPalette,
-		ir.StyleDNA.Lighting,
-	)
-	if opts.IncludeNegative {
-		imgParts = append(imgParts, "静态定格构图，无文字，无字幕，无水印")
-	}
-	vidParts := compactNonEmpty(
-		strings.TrimSpace(sh.ShotSize),
-		strings.TrimSpace(sh.CameraMovement),
-		vidSubject,
-		actionText,
-		prefixIf("特效：", cleanNone(sh.VFX)),
-	)
-	if opts.IncludeAudio {
-		vidParts = append(vidParts, prefixIf("音效：", cleanNone(sh.AudioCue)))
-	}
-	vidParts = append(vidParts, compactNonEmpty(ir.StyleDNA.VisualStyle, ir.StyleDNA.Lighting)...)
-	if opts.IncludeNegative {
-		vidParts = append(vidParts, "无文字，无字幕，无水印")
-	}
-	return strings.Join(imgParts, "；"), strings.Join(vidParts, "；")
 }
 
 func joinCompiledParts(parts []CompiledPromptPart) string {

@@ -2,6 +2,7 @@ package operations_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/canvas"
@@ -300,8 +301,70 @@ func TestPhase1BStoryboardFieldsApplyFactsAndPrepareUpgrades(t *testing.T) {
 	nhRaw, _ := h.service.UserCanvasProject(h.userID, h.canvasID)
 	var nhDoc map[string]any
 	_ = json.Unmarshal(nhRaw, &nhDoc)
-	if vp := findRowField(nhDoc, sbID, r1ID, "videoMotionPrompt"); !containsSub(vp, "银甲骑士") {
-		t.Fatalf("expected replacementSubject in videoMotionPrompt even without literal 主角, got %q", vp)
+	if vp := findRowField(nhDoc, sbID, r1ID, "videoMotionPrompt"); !strings.Contains(vp, "银甲骑士") {
+		t.Fatalf("expected replacementSubject '银甲骑士' injected into videoMotionPrompt even without literal 主角, got %q", vp)
+	}
+
+	// 6. Verify targetModel + preserveComposition + 1-to-many shot merge populate full storyboard fields.
+	multiIR := map[string]any{
+		"version":   1,
+		"mediaMeta": map[string]any{"durationSec": 5, "analyzedSec": 5, "hasAudio": true},
+		"styleDNA":  map[string]any{"visualStyle": "35mm cinematic", "lighting": "warm rim light"},
+		"locations": []any{map[string]any{"id": "loc_1", "name": "青铜阁", "details": "红灯笼长廊"}},
+		"shots": []any{
+			map[string]any{
+				"index": 1, "startSec": 0, "endSec": 2, "locationId": "loc_1",
+				"shotSize": "中景", "cameraAngle": "低机位仰拍", "cameraMovement": "急推",
+				"blocking": "主角在左侧向右冲", "startPose": "半蹲起跑", "action": "女孩冲过廊柱",
+				"endPose": "急停贴柱", "audioCue": "急促脚步", "dialogue": "来了！",
+			},
+			map[string]any{
+				"index": 2, "startSec": 2, "endSec": 5, "locationId": "loc_1",
+				"shotSize": "特写", "cameraAngle": "过肩仰拍", "cameraMovement": "固定",
+				"blocking": "主角偏右向左回头", "startPose": "手按青玉核", "action": "女孩拔出青玉核",
+				"endPose": "举核回望", "audioCue": "嗡鸣声", "dialogue": "快走！",
+			},
+		},
+	}
+	resMulti, err := h.execute(t, caller, "canvas.script.apply_facts", "phase2-apply-h3-multi", map[string]any{
+		"canvasId":            h.canvasID,
+		"nodeId":              sbID,
+		"expectedRevision":    func() int64 { raw, _ := h.service.UserCanvasProject(h.userID, h.canvasID); var d map[string]any; _ = json.Unmarshal(raw, &d); return int64(d["revision"].(float64)) }(),
+		"factIR":              multiIR,
+		"targetModel":         "minimax-h3-beeftv",
+		"preserveComposition": true,
+		"replacementSubject":  "银甲骑士",
+		"overwritePrompts":    true,
+	})
+	if err != nil {
+		t.Fatalf("apply_facts H3 multi-shot failed: %v", err)
+	}
+	if matched := int(resMulti.Result.(map[string]any)["matchedRows"].(float64)); matched != 1 {
+		t.Fatalf("expected only overlapping row 1 matched, got %d", matched)
+	}
+	mRaw, _ := h.service.UserCanvasProject(h.userID, h.canvasID)
+	var mDoc map[string]any
+	_ = json.Unmarshal(mRaw, &mDoc)
+	if vp := findRowField(mDoc, sbID, r1ID, "videoMotionPrompt"); !strings.Contains(vp, "Shot & Camera:") || !strings.Contains(vp, "银甲骑士") || !strings.Contains(vp, "拔出青玉核") {
+		t.Fatalf("expected H3 multi-shot merged videoMotionPrompt, got %q", vp)
+	}
+	if ip := findRowField(mDoc, sbID, r1ID, "imageGenerationPrompt"); !strings.Contains(ip, "严格复刻参考原片关键帧的机位角度") {
+		t.Fatalf("expected composition-locked imageGenerationPrompt, got %q", ip)
+	}
+	if got := findRowField(mDoc, sbID, r1ID, "viewerPOV"); !strings.Contains(got, "低机位仰拍") || !strings.Contains(got, "过肩仰拍") {
+		t.Fatalf("expected viewerPOV populated from cameraAngle, got %q", got)
+	}
+	if got := findRowField(mDoc, sbID, r1ID, "performanceBlocking"); !strings.Contains(got, "主角在左侧向右冲") {
+		t.Fatalf("expected performanceBlocking populated, got %q", got)
+	}
+	if got := findRowField(mDoc, sbID, r1ID, "continuityOut"); got != "举核回望" {
+		t.Fatalf("expected continuityOut='举核回望', got %q", got)
+	}
+	if got := findRowField(mDoc, sbID, r1ID, "dialogue"); !strings.Contains(got, "来了！") || !strings.Contains(got, "快走！") {
+		t.Fatalf("expected dialogue merged across both sub-shots, got %q", got)
+	}
+	if got := findRowField(mDoc, sbID, r1ID, "motion"); !strings.Contains(got, "半蹲起跑") || !strings.Contains(got, "举核回望") {
+		t.Fatalf("expected motion populated with start/end poses, got %q", got)
 	}
 }
 

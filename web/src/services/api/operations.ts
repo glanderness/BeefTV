@@ -320,10 +320,15 @@ export type MediaFactShot = {
     endSec: number;
     locationId?: string;
     shotSize: string;
+    cameraAngle?: string;
     cameraMovement: string;
+    blocking?: string;
+    startPose?: string;
     action: string;
+    endPose?: string;
     vfx?: string;
     audioCue?: string;
+    dialogue?: string;
 };
 
 export type MediaFactTextOverlay = {
@@ -397,6 +402,7 @@ export async function analyzeMediaFacts(input: {
     includeNegative?: boolean;
     includeAudio?: boolean;
     separateLocks?: boolean;
+    preserveComposition?: boolean;
     replacementSubject?: string;
     signal?: AbortSignal;
 }) {
@@ -416,6 +422,7 @@ export async function analyzeMediaFacts(input: {
                 ...(input.includeNegative !== undefined ? { includeNegative: input.includeNegative } : {}),
                 ...(input.includeAudio !== undefined ? { includeAudio: input.includeAudio } : {}),
                 ...(input.separateLocks !== undefined ? { separateLocks: input.separateLocks } : {}),
+                ...(input.preserveComposition !== undefined ? { preserveComposition: input.preserveComposition } : {}),
                 ...(input.replacementSubject ? { replacementSubject: input.replacementSubject } : {}),
             },
         },
@@ -431,6 +438,7 @@ export async function compileMediaFacts(input: {
     includeNegative?: boolean;
     includeAudio?: boolean;
     separateLocks?: boolean;
+    preserveComposition?: boolean;
     replacementSubject?: string;
     signal?: AbortSignal;
 }) {
@@ -445,6 +453,7 @@ export async function compileMediaFacts(input: {
                 ...(input.includeNegative !== undefined ? { includeNegative: input.includeNegative } : {}),
                 ...(input.includeAudio !== undefined ? { includeAudio: input.includeAudio } : {}),
                 ...(input.separateLocks !== undefined ? { separateLocks: input.separateLocks } : {}),
+                ...(input.preserveComposition !== undefined ? { preserveComposition: input.preserveComposition } : {}),
                 ...(input.replacementSubject ? { replacementSubject: input.replacementSubject } : {}),
             },
         },

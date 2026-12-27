@@ -16,14 +16,14 @@ import (
 
 const (
 	DefaultVideoShotThreshold       = 0.15
-	MinVideoShotThreshold           = 0.10
+	MinVideoShotThreshold           = 0.05
 	MaxVideoShotThreshold           = 0.90
 	DefaultVideoMinShotMs           = int64(1500)
-	MinVideoMinShotMs               = int64(500)
+	MinVideoMinShotMs               = int64(300)
 	MaxVideoMinShotMs               = int64(10000)
 	DefaultVideoMaxShots            = 12
 	MinVideoMaxShots                = 2
-	MaxVideoMaxShots                = 20
+	MaxVideoMaxShots                = 60
 	MaxVideoShotBreakdownDurationMs = int64(300000)
 	maxRawSceneCuts                 = 4096
 )
@@ -78,7 +78,7 @@ func NormalizeVideoShotSplitOptions(opts VideoShotSplitOptions) (VideoShotSplitO
 	}
 	if math.IsNaN(out.SceneThreshold) || math.IsInf(out.SceneThreshold, 0) ||
 		out.SceneThreshold < MinVideoShotThreshold || out.SceneThreshold > MaxVideoShotThreshold {
-		return VideoShotSplitOptions{}, fmt.Errorf("sceneThreshold 必须在 %.1f 到 %.1f 之间", MinVideoShotThreshold, MaxVideoShotThreshold)
+		return VideoShotSplitOptions{}, fmt.Errorf("sceneThreshold 必须在 %.2f 到 %.2f 之间", MinVideoShotThreshold, MaxVideoShotThreshold)
 	}
 	if out.MinShotMs == 0 {
 		out.MinShotMs = DefaultVideoMinShotMs

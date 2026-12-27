@@ -149,8 +149,18 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 				sh.AudioCue = remapChunkCharIDs(sh.AudioCue, entityRemap)
 				sh.VFX = remapChunkCharIDs(sh.VFX, entityRemap)
 				sh.CameraMovement = remapChunkCharIDs(sh.CameraMovement, entityRemap)
+				sh.CameraAngle = remapChunkCharIDs(sh.CameraAngle, entityRemap)
+				sh.Blocking = remapChunkCharIDs(sh.Blocking, entityRemap)
+				sh.StartPose = remapChunkCharIDs(sh.StartPose, entityRemap)
+				sh.EndPose = remapChunkCharIDs(sh.EndPose, entityRemap)
+				sh.Dialogue = remapChunkCharIDs(sh.Dialogue, entityRemap)
 			}
 			sh.VFX = cleanFactField(sh.VFX)
+			sh.CameraAngle = cleanFactField(sh.CameraAngle)
+			sh.Blocking = cleanFactField(sh.Blocking)
+			sh.StartPose = cleanFactField(sh.StartPose)
+			sh.EndPose = cleanFactField(sh.EndPose)
+			sh.Dialogue = cleanFactField(sh.Dialogue)
 			out.Shots = append(out.Shots, sh)
 		}
 		if ir.TextOverlays.HasHardSubtitles {
