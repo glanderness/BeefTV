@@ -135,5 +135,81 @@ test("ConnectedReferenceShelf labels a single image insertion control with its s
     expect(html).toContain('aria-label="插入 @赛博街景（图片1）"');
     expect(html).toContain('data-reference-slot-label="图片1">1</span>');
     expect(html).not.toContain('aria-label="预览 赛博街景"');
+    expect(html).not.toContain("data-reference-entity-divider");
+});
+
+test("ConnectedReferenceShelf partitions standard images left of divider and entity cards right without numeric 角1 badge", () => {
+    const html = renderToStaticMarkup(
+        React.createElement(ConnectedReferenceShelf, {
+            references: [
+                {
+                    id: "char-1",
+                    nodeId: "char-1",
+                    kind: "character",
+                    category: "character",
+                    label: "角色1",
+                    title: "林晚",
+                    representationCount: 2,
+                    active: true,
+                    previewUrl: "https://example.com/char-1.png",
+                },
+                {
+                    id: "img-1",
+                    nodeId: "img-1",
+                    kind: "image",
+                    label: "图片1",
+                    title: "雨夜街道",
+                    active: true,
+                    previewUrl: "https://example.com/img-1.png",
+                },
+                {
+                    id: "img-2",
+                    nodeId: "img-2",
+                    kind: "image",
+                    label: "图片2",
+                    title: "霓虹招牌",
+                    active: true,
+                    previewUrl: "https://example.com/img-2.png",
+                },
+            ],
+            theme: canvasThemes.dark,
+            onInsert: () => {},
+        }),
+    );
+    const img1Pos = html.indexOf('data-reference-id="img-1"');
+    const img2Pos = html.indexOf('data-reference-id="img-2"');
+    const dividerPos = html.indexOf('data-reference-entity-divider="true"');
+    const charPos = html.indexOf('data-reference-id="char-1"');
+    expect(img1Pos).toBeGreaterThan(-1);
+    expect(img2Pos).toBeGreaterThan(img1Pos);
+    expect(dividerPos).toBeGreaterThan(img2Pos);
+    expect(charPos).toBeGreaterThan(dividerPos);
+    expect(html).not.toContain(">角1<");
+    expect(html).toContain("canvas-node-reference-order is-entity");
+    expect(html).toContain(">2图</span>");
+});
+
+test("ConnectedReferenceShelf omits entity divider when only entity cards are connected", () => {
+    const html = renderToStaticMarkup(
+        React.createElement(ConnectedReferenceShelf, {
+            references: [
+                {
+                    id: "char-1",
+                    nodeId: "char-1",
+                    kind: "character",
+                    category: "character",
+                    label: "角色1",
+                    title: "林晚",
+                    active: true,
+                    previewUrl: "https://example.com/char-1.png",
+                },
+            ],
+            theme: canvasThemes.dark,
+            onInsert: () => {},
+        }),
+    );
+    expect(html).toContain('data-reference-id="char-1"');
+    expect(html).not.toContain("data-reference-entity-divider");
+    expect(html).not.toContain(">角1<");
 });
 

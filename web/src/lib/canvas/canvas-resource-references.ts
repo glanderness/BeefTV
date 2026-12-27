@@ -44,6 +44,7 @@ export type CanvasResourceReference = {
     externalSourceName?: string;
     providerAsset?: ProviderExternalAssetRef;
     category?: AssetCategory;
+    representationCount?: number;
     mentionToken?: string;
 };
 
@@ -679,6 +680,9 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
                 label,
                 title: node.title || label,
                 ...(entityCategory ? { category: entityCategory } : {}),
+                ...(kind === "character" && typeof node.metadata?.entityRepresentationCount === "number" && node.metadata.entityRepresentationCount > 0
+                    ? { representationCount: node.metadata.entityRepresentationCount }
+                    : {}),
                 previewUrl: node.metadata?.workflowKind === "character"
                     ? node.metadata.characterCoverUrl
                     : node.type === CanvasNodeType.Drawing
