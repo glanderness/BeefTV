@@ -148,11 +148,11 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                     <Button
                         className="account-balance-link"
                         variant="text"
-                        aria-label={`余额与明细，${balance.label} ${balanceText}`}
-                        title={onOpenActivity ? "查看消费与积分明细" : "查看用量"}
+                        aria-label={`余额与用量，${balance.label} ${balanceText}`}
+                        title={creditsMode && onOpenActivity ? "查看消费与积分明细" : "查看用量"}
                         disabled={busy}
                         onClick={() => {
-                            if (onOpenActivity) onOpenActivity();
+                            if (creditsMode && onOpenActivity) onOpenActivity();
                             else void openAccount();
                         }}
                     >
