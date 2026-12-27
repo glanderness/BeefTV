@@ -271,3 +271,166 @@
                     border-color var(--motion-dur-fast) var(--motion-ease-out);
     }
 }
+
+/* Quiet inline affordance on the default screen (zero added card weight). */
+.account-balance-detail-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 20px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.account-balance-detail-trigger:enabled:hover {
+    color: var(--user-ink);
+    background: var(--account-line);
+}
+.account-balance-detail-trigger:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+/* In-place activity drill-down sub-view. */
+.account-activity-view {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
+.account-activity-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.account-activity-header > [data-slot="button"]:first-child {
+    margin-inline-start: -8px;
+}
+.account-activity-header-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.account-activity-balance {
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--user-ink);
+    font-variant-numeric: tabular-nums;
+}
+.account-activity-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--r-md);
+    background: var(--account-fill);
+    width: fit-content;
+    max-width: 100%;
+}
+.account-activity-tab {
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: calc(var(--r-md) - 2px);
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.account-activity-tab:hover {
+    color: var(--user-ink);
+}
+.account-activity-tab[aria-selected="true"] {
+    background: var(--account-line);
+    color: var(--user-ink);
+    font-weight: 550;
+}
+.account-activity-tab:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.account-activity-list {
+    min-width: 0;
+    background: var(--account-fill);
+    border-radius: var(--r-xl);
+    padding: 6px 20px;
+}
+.account-activity-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 13px 0;
+    min-width: 0;
+}
+.account-activity-row + .account-activity-row {
+    border-top: 1px solid var(--account-line);
+}
+.account-activity-row-main {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.account-activity-row-title {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    color: var(--user-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.account-activity-row-meta {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--user-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+.account-activity-row-side {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    flex: none;
+    text-align: right;
+}
+.account-activity-delta {
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.account-activity-delta-debit { color: var(--user-ink); }
+.account-activity-delta-credit { color: var(--status-success); }
+.account-activity-delta-muted { color: var(--user-ink-muted); }
+.account-activity-skeleton { padding: 14px 0; }
+.account-activity-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 28px 0;
+    font-size: 13px;
+    color: var(--user-ink-muted);
+}
+.account-activity-more {
+    display: flex;
+    justify-content: center;
+    padding: 10px 0 8px;
+    border-top: 1px solid var(--account-line);
+}
+@container (max-width: 500px) {
+    .account-activity-list { padding-inline: 14px; }
+    .account-activity-row { gap: 10px; }
+    .account-activity-tab { padding-inline: 10px; }
+}

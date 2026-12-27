@@ -32,6 +32,7 @@ import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-editi
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 import { AccountBalanceSummary, AccountCloudQuota, AccountLogin } from "./account-balance-summary";
+import { AccountActivityView } from "./account-activity-view";
 import "./account-balance-pane.css";
 import { Button } from "@/components/ui/base/buttons";
 import { useFeedback } from "@/components/ui/product/feedback";
@@ -117,6 +118,10 @@ export function AccountBalancePane() {
     const [usdSelection, setUsdSelection] = useState<number | "custom">(10);
     const [usdCustom, setUsdCustom] = useState("");
     const [checkoutOpen, setCheckoutOpen] = useState(false);
+    const [activityOpen, setActivityOpen] = useState(false);
+    useEffect(() => {
+        setActivityOpen(false);
+    }, [accountId, connected]);
     const rechargeButton = useRef<HTMLButtonElement>(null);
     const [submitting, setSubmitting] = useState(false);
     const [checkingOrder, setCheckingOrder] = useState(false);
@@ -624,6 +629,20 @@ export function AccountBalancePane() {
 
     if (!connected) return <AccountLogin />;
 
+    if (activityOpen) {
+        return (
+            <div className="account-balance-pane">
+                <AccountActivityView
+                    creditsMode={isCreditsMode}
+                    balanceText={isCreditsMode && typeof connection?.creditsBalance === "number"
+                        ? `${Math.round(connection.creditsBalance).toLocaleString("zh-CN")} 积分`
+                        : connection?.balanceCny ? `¥ ${connection.balanceCny}` : ""}
+                    onBack={() => setActivityOpen(false)}
+                />
+            </div>
+        );
+    }
+
     return <div className="account-balance-pane">
         <AccountBalanceSummary
             name={name}
@@ -631,6 +650,7 @@ export function AccountBalancePane() {
             plan={webMode ? cloudQuota?.plan_name : undefined}
             busy={actionBusy}
             syncFailed={balanceRefreshFailed && topUpState !== "ready"}
+            onOpenActivity={() => setActivityOpen(true)}
             onSwitch={() => void handleSwitchAccount()}
             onLogout={handleLogout}
         />

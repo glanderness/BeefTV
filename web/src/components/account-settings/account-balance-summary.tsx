@@ -1,5 +1,5 @@
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
-import { CreditCard, Ellipsis, LogOut, Repeat2, UserRound } from "lucide-react";
+import { ChevronRight, CreditCard, Ellipsis, LogOut, Repeat2, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -55,11 +55,12 @@ type SummaryProps = {
     plan?: string;
     busy: boolean;
     syncFailed: boolean;
+    onOpenActivity?: () => void;
     onSwitch: () => void;
     onLogout: () => void;
 };
 
-export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, onSwitch, onLogout }: SummaryProps) {
+export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, onOpenActivity, onSwitch, onLogout }: SummaryProps) {
     const { connection, openAccount, switchActiveSpace } = useBeefTVConnection();
     const [menuOpen, setMenuOpen] = useState(false);
     const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -147,15 +148,29 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                     <Button
                         className="account-balance-link"
                         variant="text"
-                        aria-label={`余额与用量，${balance.label} ${balanceText}`}
-                        title="查看用量"
+                        aria-label={`余额与明细，${balance.label} ${balanceText}`}
+                        title={onOpenActivity ? "查看消费与积分明细" : "查看用量"}
                         disabled={busy}
-                        onClick={() => void openAccount()}
+                        onClick={() => {
+                            if (onOpenActivity) onOpenActivity();
+                            else void openAccount();
+                        }}
                     >
                         <span className="account-balance-value" data-amount={balance.amount}>
                             {balanceText}
                         </span>
                     </Button>
+                    {onOpenActivity ? (
+                        <button
+                            type="button"
+                            className="account-balance-detail-trigger"
+                            disabled={busy}
+                            onClick={onOpenActivity}
+                        >
+                            <span>明细</span>
+                            <ChevronRight size={13} aria-hidden="true" />
+                        </button>
+                    ) : null}
                 </div>
                 <AccountSpacePicker {...spaceProps} />
             </div>

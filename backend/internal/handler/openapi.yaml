@@ -244,6 +244,35 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /beeftv/connection/activity:
+    get:
+      tags: [beeftv]
+      summary: 读取当前账号的消费明细、充值订单与积分有效期批次
+      parameters:
+        - in: query
+          name: tab
+          schema:
+            type: string
+            enum: [usage, topups, lots]
+        - in: query
+          name: page
+          schema:
+            type: integer
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 信封 data 为分页明细及当前钱包摘要字段
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /beeftv/connection/topup/checkout:
     post:
       tags: [beeftv]
