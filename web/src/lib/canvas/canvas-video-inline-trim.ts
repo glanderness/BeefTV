@@ -6,6 +6,28 @@ export const INLINE_VIDEO_TRIM_MIN_MS = 100;
 export const INLINE_VIDEO_SPLIT_MIN_SEGMENT_MS = INLINE_VIDEO_TRIM_MIN_MS;
 export const INLINE_VIDEO_SPLIT_MAX_POINTS = 15;
 export const INLINE_VIDEO_TRIM_FINE_DRAG_FACTOR = 0.2;
+
+export type InlineVideoSplitChunkPreset = {
+    id: string;
+    label: string;
+    maxSegmentMs: number;
+    title: string;
+};
+
+export const INLINE_VIDEO_SPLIT_CHUNK_PRESETS: readonly InlineVideoSplitChunkPreset[] = [
+    {
+        id: "15s",
+        label: "≤15s 等分",
+        maxSegmentMs: 14_800,
+        title: "按每段 ≤14.8 秒均分（适配 MiniMax H3 / Wan 15s 上限）",
+    },
+    {
+        id: "30s",
+        label: "≤30s 等分",
+        maxSegmentMs: 29_800,
+        title: "按每段 ≤29.8 秒均分（适配 Seedance 2.5 30s 上限）",
+    },
+];
 export const INLINE_VIDEO_TRIM_SNAP_MAX_PX = 5;
 export const INLINE_VIDEO_TRIM_STEP_DEFAULT_MS = 100;
 export const INLINE_VIDEO_TRIM_STEP_COARSE_MS = 1000;
@@ -275,6 +297,28 @@ export function moveInlineVideoSplitPoint(
 export function removeInlineVideoSplitPoint(pointsMs: readonly number[], index: number): number[] {
     if (index < 0 || index >= pointsMs.length) return [...pointsMs];
     return pointsMs.filter((_, itemIndex) => itemIndex !== index);
+}
+
+/**
+ * Generates balanced equal-chunk cut points so every resulting segment stays
+ * within maxSegmentMs (avoiding tiny trailing stub segments).
+ */
+export function buildInlineVideoFixedChunkSplitPoints(durationMs: number, maxSegmentMs: number): number[] {
+    if (
+        !Number.isFinite(durationMs) ||
+        !Number.isFinite(maxSegmentMs) ||
+        maxSegmentMs < INLINE_VIDEO_SPLIT_MIN_SEGMENT_MS ||
+        durationMs <= maxSegmentMs ||
+        durationMs < INLINE_VIDEO_SPLIT_MIN_SEGMENT_MS * 2
+    ) {
+        return [];
+    }
+    const segmentCount = Math.min(INLINE_VIDEO_SPLIT_MAX_POINTS + 1, Math.max(2, Math.ceil(durationMs / maxSegmentMs)));
+    const points: number[] = [];
+    for (let i = 1; i < segmentCount; i += 1) {
+        points.push(Math.round((durationMs * i) / segmentCount));
+    }
+    return normalizeInlineVideoSplitPoints(points, durationMs);
 }
 
 /**

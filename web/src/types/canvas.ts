@@ -677,6 +677,8 @@ export type CanvasNodeMetadata = {
     cameraControl?: CameraControlOptions;
     /** 视频反推提示词结构化事实 IR 与编译参数缓存，支持零重看、零成本即时切换输出形态与目标模型。 */
     videoReversePrompt?: CanvasVideoReversePromptState;
+    /** 拆镜或反推生成时记录的原片对应单镜时长（毫秒），供时间线一键卡拍裁剪使用。 */
+    sourceDurationMs?: number;
     /** 全景节点配置：投影方式、生成方式和比例兜底开关。 */
     panoramaConfig?: {
         projection: "spherical" | "cylindrical";

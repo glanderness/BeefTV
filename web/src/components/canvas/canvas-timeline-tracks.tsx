@@ -2,6 +2,7 @@ import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import {
     ArrowLeftToLine,
+    AudioWaveform,
     MessageSquarePlus,
     FoldHorizontal,
     Eye,
@@ -82,6 +83,7 @@ type CanvasTimelineToolbarProps = {
     rippleEnabled: boolean;
     onToggleRipple: () => void;
     onCloseGaps: () => void;
+    onAlignSourceBeats?: () => void;
     onZoomOut: () => void;
     onZoomIn: () => void;
     onFitZoom: () => void;
@@ -113,6 +115,7 @@ export function CanvasTimelineToolbar({
     rippleEnabled,
     onToggleRipple,
     onCloseGaps,
+    onAlignSourceBeats,
     onZoomOut,
     onZoomIn,
     onFitZoom,
@@ -222,6 +225,9 @@ export function CanvasTimelineToolbar({
                 <TrackTool label="自动左移" icon={<ArrowLeftToLine size={15} />} pressed={rippleEnabled} onClick={onToggleRipple}
                     hint={rippleEnabled ? "删除或缩短片段后，同轨后续片段自动左移" : "自动左移已关闭，将保留空隙"} />
                 <TrackTool label="收紧空隙" icon={<FoldHorizontal size={15} />} onClick={onCloseGaps} hint="收紧视频和音频片段间的空隙" />
+                {onAlignSourceBeats ? (
+                    <TrackTool label="卡拍衔接" icon={<AudioWaveform size={15} />} onClick={onAlignSourceBeats} hint="按原片单镜时长裁剪片段并加 0.1 秒接缝声音淡化" />
+                ) : null}
                 <i aria-hidden="true" />
                 <TrackTool label="缩小时间线" icon={<ZoomOut size={16} />} onClick={onZoomOut} />
                 <TrackTool label="放大时间线" icon={<ZoomIn size={16} />} onClick={onZoomIn} />

@@ -8,6 +8,7 @@ import {
     toFcpxmlTime,
 } from "@/lib/timeline/timeline-fcpxml";
 import {
+    alignTimelineToSourceBeats,
     closeGapAfterEdgeTrim,
     closeTrackGaps,
     deleteClipsFromProject,
@@ -262,5 +263,52 @@ describe("timeline FCPXML & SRT export builders", () => {
         const a2Idx = xml.indexOf(`ref="r5" lane="-1" offset="3000/3000s"`);
         expect(v2Idx).toBeGreaterThan(-1);
         expect(a2Idx).toBeGreaterThan(v2Idx);
+    });
+
+    test("alignTimelineToSourceBeats trims clips to sourceDurationMs, closes gaps, adds 100ms seam fades, and skips locked tracks", () => {
+        const project: TimelineProject = {
+            version: 2,
+            durationMs: 16_000,
+            tracks: [
+                { id: "v1", kind: "video", label: "主视频轨", order: 0 },
+                { id: "v2", kind: "video", label: "锁定轨", order: 1, locked: true },
+            ],
+            clips: [
+                { id: "c1", kind: "video", nodeId: "n1", trackId: "v1", startMs: 0, durationMs: 5_000, sourceStartMs: 0, sourceDurationMs: 5_000, fadeOutMs: 250 },
+                { id: "c2", kind: "video", nodeId: "n2", trackId: "v1", startMs: 5_800, durationMs: 5_000, sourceStartMs: 0, sourceDurationMs: 5_000 },
+                { id: "c3", kind: "video", nodeId: "n3", trackId: "v1", startMs: 11_000, durationMs: 5_000, sourceStartMs: 0, sourceDurationMs: 5_000 },
+                { id: "cl", kind: "video", nodeId: "nl", trackId: "v2", startMs: 500, durationMs: 5_000, sourceStartMs: 0, sourceDurationMs: 5_000 },
+            ],
+        };
+        const nodes: CanvasNodeData[] = [
+            { id: "n1", type: CanvasNodeType.Video, title: "镜1", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { sourceDurationMs: 1_800 } },
+            { id: "n2", type: CanvasNodeType.Video, title: "镜2", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { sourceDurationMs: 2_200 } },
+            { id: "n3", type: CanvasNodeType.Video, title: "镜3", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { sourceDurationMs: 6_500 } },
+            { id: "nl", type: CanvasNodeType.Video, title: "锁定", position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { sourceDurationMs: 1_000 } },
+        ];
+        const aligned = alignTimelineToSourceBeats(project, nodes);
+        expect(aligned.trimmedCount).toBe(2);
+        expect(aligned.closedGaps).toBe(true);
+        expect(aligned.fadedCount).toBe(2);
+        const byId = new Map(aligned.project.clips.map((c) => [c.id, c]));
+        expect(byId.get("c1")?.durationMs).toBe(1_800);
+        expect(byId.get("c1")?.fadeOutMs).toBe(250);
+        expect(byId.get("c1")?.fadeInMs ?? 0).toBe(0);
+        expect(byId.get("c2")?.startMs).toBe(1_800);
+        expect(byId.get("c2")?.durationMs).toBe(2_200);
+        expect(byId.get("c2")?.fadeInMs).toBe(100);
+        expect(byId.get("c2")?.fadeOutMs).toBe(100);
+        expect(byId.get("c3")?.startMs).toBe(4_000);
+        expect(byId.get("c3")?.durationMs).toBe(5_000);
+        expect(byId.get("c3")?.fadeInMs).toBe(100);
+        expect(byId.get("cl")?.startMs).toBe(500);
+        expect(byId.get("cl")?.durationMs).toBe(5_000);
+        expect(aligned.project.durationMs).toBe(9_000);
+
+        const secondPass = alignTimelineToSourceBeats(aligned.project, nodes);
+        expect(secondPass.trimmedCount).toBe(0);
+        expect(secondPass.fadedCount).toBe(0);
+        expect(secondPass.closedGaps).toBe(false);
+        expect(secondPass.project).toBe(aligned.project);
     });
 });

@@ -4,6 +4,7 @@
 import type { CanvasNodeData } from "@/types/canvas";
 import type { SrtEntry, TimelineClip, TimelineProject } from "@/types/timeline";
 import { effectiveClipSpeed, requiredSourceDurationMs } from "./timeline-canonical-plan";
+import { findNearestAvailablePlacement } from "./timeline-placement";
 import { MANUAL_SUBTITLE_NODE_ID } from "./timeline-ripple";
 import { DEFAULT_AUDIO_TRACK_ID, DEFAULT_SUBTITLE_TRACK_ID, DEFAULT_VIDEO_TRACK_ID, createDefaultTracks, getVisualTracks } from "./timeline-tracks";
 import { MIN_CLIP_DURATION_MS, getTimelineVisualEndMs, resolveNodeTimelineClipTitle } from "./timeline-view";
@@ -486,4 +487,22 @@ export function timelineHasNonSubtitleEdits(
     if ((only.fadeInMs || 0) > 0 || (only.fadeOutMs || 0) > 0) return true;
     if (timeline.tracks.some((track) => track.id === only.trackId && (track.muted || track.visible === false))) return true;
     return false;
+}
+
+/** 根据素材类型选择时间线默认写入轨道（音频进音频轨，画面进主视觉轨）。 */
+export function resolveTargetTrackFrom(tracks: TimelineProject["tracks"], kind: "video" | "audio" | "image") {
+    if (kind === "audio") {
+        const trackId = tracks.find((track) => track.kind === "audio")?.id ?? DEFAULT_AUDIO_TRACK_ID;
+        return tracks.find((track) => track.id === trackId);
+    }
+    const visualTracks = getVisualTracks(tracks);
+    return visualTracks[0] ?? tracks.find((track) => track.id === DEFAULT_VIDEO_TRACK_ID);
+}
+
+/** 从播放头位置起在目标轨道查找最近可用空位，放不下时顺延到轨道末尾。 */
+export function resolvePlacementStartMsFrom(clips: TimelineClip[], trackId: string, clipDurationMs: number, playheadMs: number) {
+    const placement = findNearestAvailablePlacement({ targetStartMs: playheadMs, durationMs: clipDurationMs, trackId, clips });
+    return placement.fits
+        ? placement.startMs
+        : clips.filter((item) => item.trackId === trackId).reduce((max, item) => Math.max(max, item.startMs + item.durationMs), 0);
 }

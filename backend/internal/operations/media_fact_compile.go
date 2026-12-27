@@ -81,7 +81,7 @@ func registerMediaCompileFacts(r *Registry) {
 		ReplaySafe:      true,
 		NoTurnCanvas:    true,
 		Scope:           ScopeCanvas,
-		Summary:         "零复看、免费确定性编译：将已缓存的 MediaFactIR 即时转换为目标视频模型方言（Seedance 2.5/2.0 / HappyWan / Kling 3.0 / Wan 3.0 / H3）或分镜表 / 首帧+视频双词 / 风格 DNA",
+		Summary:         "零复看、免费确定性编译：将已缓存的 MediaFactIR 即时转换为目标视频模型方言（Seedance 2.5/2.0 / HappyWan / Kling 4.5 / Wan 3.0 / MiniMax H3（Ref2VA & I2VA））或分镜表 / 首帧+视频双词 / 风格 DNA",
 		Params: json.RawMessage(`{
 			"type":"object",
 			"additionalProperties":false,
