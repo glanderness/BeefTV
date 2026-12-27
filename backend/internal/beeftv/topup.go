@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -254,10 +255,11 @@ func (s *Service) topupSummaryForContext(ctx context.Context, balanceCNY string,
 
 func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connectionView) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.state.hasCredential() || s.balanceSeq != seq {
+		s.mu.Unlock()
 		return
 	}
+	prev := s.summaryLocked()
 	s.balanceSeq++
 	if strings.TrimSpace(view.Account.ID.String()) != "" {
 		account := view.Account
@@ -287,6 +289,11 @@ func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connection
 		}
 	}
 	_ = s.persistState(s.state)
+	next := s.summaryLocked()
+	s.mu.Unlock()
+	if !reflect.DeepEqual(prev, next) {
+		s.notifySpaceChanged()
+	}
 }
 
 func mapResolveError(err error) error {

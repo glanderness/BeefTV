@@ -33,6 +33,7 @@ import (
 	"infinite-canvas/backend/internal/localapp"
 	"infinite-canvas/backend/internal/localipc"
 	"infinite-canvas/backend/internal/localmount"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/pluginhost"
@@ -325,6 +326,13 @@ func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 		assistantHost.NotifyTaskChanged(taskID)
 		if w := autoDownloadW.Load(); w != nil {
 			w.NotifyTaskChanged(taskID)
+		}
+		if beefTVConnection != nil && beefTVConnection.HasManagedCredential() {
+			if t, err := repo.Task(taskID); err == nil &&
+				(t.Status == model.TaskStatusSucceeded || t.Status == model.TaskStatusFailed || t.Status == model.TaskStatusCancelled) &&
+				beeftv.IsManagedTaskInput(t.InputJSON) {
+				beefTVConnection.ScheduleBalanceRefresh()
+			}
 		}
 	})
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
