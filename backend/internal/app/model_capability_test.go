@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"infinite-canvas/backend/internal/generation"
 )
 
 func TestSourcedSeedanceGenerationKeepsServerLimitsAndAudio(t *testing.T) {
@@ -24,7 +26,7 @@ func TestSourcedSeedanceGenerationKeepsServerLimitsAndAudio(t *testing.T) {
 		t.Fatal("catalog audio false was restored by legacy repair")
 	}
 	input.Config.VideoCapabilitiesVersion = nil
-	restoreBeefTVSeedanceAudioControl(context.Background(), input.Config, input.VideoCapability)
+	generation.RestoreBeefTVSeedanceAudioControl(context.Background(), input.Config, input.VideoCapability)
 	if !input.VideoCapability.GenerateAudio.Supported {
 		t.Fatal("legacy saved profiles should retain the audio repair")
 	}

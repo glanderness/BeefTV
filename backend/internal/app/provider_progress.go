@@ -8,7 +8,3 @@ func (s *Service) syncProviderTaskProgress(taskID string, responseBody []byte) {
 	}
 	generation.SyncProviderTaskProgress(s.repo, taskID, responseBody)
 }
-
-func providerProgressFromResponse(responseBody []byte) (int, bool) {
-	return generation.ProviderProgressFromResponse(responseBody)
-}

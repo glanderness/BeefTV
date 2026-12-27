@@ -27,11 +27,3 @@ func (s *Service) RegisterTaskOutputFromTask(task model.Task) error {
 	}
 	return s.projectDomain().RegisterTaskOutputFromTask(task, decrypted)
 }
-
-func taskOutputResource(raw string, taskType string) (string, string) {
-	return localproject.CanonicalTaskOutputResource(raw, taskType)
-}
-
-func workflowGeneratedEntityID(namespace string, taskID string) string {
-	return localproject.GeneratedEntityID(namespace, taskID)
-}

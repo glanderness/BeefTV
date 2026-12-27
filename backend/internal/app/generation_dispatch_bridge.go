@@ -12,12 +12,6 @@ import (
 func runImageTask(ctx context.Context, input canvasGenerationInput) (map[string]interface{}, error) {
 	return generation.RunImageTask(ctx, input)
 }
-func imageDataURLs(payload imageResponse) ([]map[string]string, error) {
-	return generation.ImageDataURLs(payload)
-}
-func runTextTask(ctx context.Context, input canvasGenerationInput) (map[string]interface{}, error) {
-	return generation.RunTextTask(ctx, input)
-}
 
 type (
 	streamingAgentToolCall       = generation.StreamingAgentToolCall
@@ -42,14 +36,8 @@ type (
 	seedanceAgentPlanRequest     = generation.SeedanceAgentPlanRequest
 )
 
-func restoreBeefTVSeedanceAudioControl(ctx context.Context, config providerConfig, video *VideoCapabilityConfig) {
-	generation.RestoreBeefTVSeedanceAudioControl(ctx, config, video)
-}
 func queryProtocolAdapterVideoTask(ctx context.Context, input canvasGenerationInput, adapter protocol.Adapter, taskID string) (map[string]interface{}, string, error) {
 	return generation.QueryProtocolAdapterVideoTask(ctx, input, adapter, taskID)
-}
-func validateGenerationInterfaceWithRegistry(registry *protocol.Registry, mode string, interfaceType string) error {
-	return generation.ValidateGenerationInterfaceWithRegistry(registry, mode, interfaceType)
 }
 func isBeefTVVideoConfig(ctx context.Context, config providerConfig) bool {
 	return generation.IsBeefTVVideoConfig(ctx, config)

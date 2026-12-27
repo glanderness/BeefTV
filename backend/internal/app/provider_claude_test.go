@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 )
 
@@ -29,7 +30,7 @@ func TestRunClaudeTextTaskUsesMessagesAndAPIKeyHeader(t *testing.T) {
 		BaseURL: server.URL + "/v1", APIKey: "claude-key", Model: "claude-test", APIFormat: "claude", InterfaceType: string(model.ChannelInterfaceClaudeAPI),
 	}
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
-	result, err := runTextTask(context.Background(), canvasGenerationInput{Mode: "text", Prompt: "hello", Config: config})
+	result, err := generation.RunTextTask(context.Background(), canvasGenerationInput{Mode: "text", Prompt: "hello", Config: config})
 	if err != nil {
 		t.Fatal(err)
 	}

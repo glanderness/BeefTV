@@ -77,18 +77,6 @@ func executionFailureOutcome(terminal *taskTerminalCoordinator, task *model.Task
 	return localtask.ExecutionFailureOutcome(terminal, task, err, providerSucceeded, providerAccepted, channelSlotFailedBeforeRequest, imageTaskEnded)
 }
 
-func persistenceFailureOutcome(terminal *taskTerminalCoordinator, task *model.Task, err error, providerAccepted bool) taskruntime.Outcome {
-	return localtask.PersistenceFailureOutcome(terminal, task, err, providerAccepted)
-}
-
-func terminalWriteApplied(termErr, cause error) bool {
-	return localtask.TerminalWriteApplied(termErr, cause)
-}
-
-func taskUsesUpstreamReportedProgress(taskType string) bool {
-	return localtask.TaskUsesUpstreamReportedProgress(taskType)
-}
-
 func taskFailureMessage(err error) string {
 	return localtask.TaskFailureMessage(err)
 }
