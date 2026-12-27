@@ -145,7 +145,8 @@ func opCanvasRegionManage(ctx *Context, raw json.RawMessage) (any, error) {
 		result["addedNodeIds"] = extractNodeIDs(targets)
 
 	case "remove_nodes":
-		if _, err := requireLocalRegion(nodeMap, args.RegionID); err != nil {
+		region, err := requireLocalRegion(nodeMap, args.RegionID)
+		if err != nil {
 			return nil, err
 		}
 		if len(args.NodeIDs) == 0 {
@@ -160,6 +161,11 @@ func opCanvasRegionManage(ctx *Context, raw json.RawMessage) (any, error) {
 			if pid, _ := child["parentId"].(string); pid == args.RegionID {
 				delete(child, "parentId")
 				removed = append(removed, id)
+			}
+		}
+		if len(removed) > 0 {
+			if remaining := collectRegionChildren(nodes, args.RegionID); len(remaining) > 0 {
+				fitRegionToChildren(region, remaining)
 			}
 		}
 		result["regionId"] = args.RegionID
@@ -194,6 +200,9 @@ func opCanvasRegionManage(ctx *Context, raw json.RawMessage) (any, error) {
 				frameMeta["expandedHeight"] = expandedH
 				region["width"] = expandedW
 				region["height"] = expandedH
+				if children := collectRegionChildren(nodes, args.RegionID); len(children) > 0 {
+					expandRegionToIncludeChildren(region, children)
+				}
 			}
 		}
 		result["regionId"] = args.RegionID
@@ -334,6 +343,32 @@ func fitRegionToChildren(region map[string]any, children []map[string]any) {
 		region["width"] = w
 		region["height"] = h
 	}
+}
+
+func expandRegionToIncludeChildren(region map[string]any, children []map[string]any) {
+	if len(children) == 0 {
+		return
+	}
+	rx, ry := nodePos(region)
+	rw := regionFloat(region["width"], regionDefaultWidth)
+	rh := regionFloat(region["height"], regionDefaultHeight)
+	cx, cy, cw, ch := computeRegionBounds(children)
+	left := math.Min(rx, cx)
+	top := math.Min(ry, cy)
+	right := math.Max(rx+rw, cx+cw)
+	bottom := math.Max(ry+rh, cy+ch)
+	nextW := right - left
+	nextH := bottom - top
+	if left == rx && top == ry && nextW == rw && nextH == rh {
+		return
+	}
+	region["position"] = map[string]any{"x": left, "y": top}
+	region["width"] = nextW
+	region["height"] = nextH
+	meta := ensureNodeMetadataMap(region)
+	frameMeta := ensureSubMap(meta, "frame")
+	frameMeta["expandedWidth"] = nextW
+	frameMeta["expandedHeight"] = nextH
 }
 
 func nodePos(node map[string]any) (float64, float64) {

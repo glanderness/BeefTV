@@ -4,7 +4,7 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
-import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
+import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, refitParentFrames, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, findNonOverlappingNodeCenter, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
 import { cleanupRemovedConnectionsReferenceMetadata } from "@/lib/canvas/canvas-reference-replace";
@@ -258,7 +258,7 @@ export function useCanvasNodeOperations({
         const selected = nodesRef.current.filter((node) => selectedNodeIdsRef.current.has(node.id) && !node.metadata?.locked && !isFrameNode(node));
         if (selected.length < 2) return;
         const positions = mode === "flow" ? layoutCanvasFlow(selected, connectionsRef.current) : layoutCanvasNodes(selected, mode);
-        commitNodes(nodesRef.current.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node));
+        commitNodes(refitParentFrames(nodesRef.current.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node), new Set(positions.keys()), { shrink: true }));
         message.success(mode === "flow" ? "已按连线整理" : "已整理选中节点");
     }, [commitNodes, connectionsRef, message, nodesRef, selectedNodeIdsRef]);
 
@@ -277,7 +277,7 @@ export function useCanvasNodeOperations({
         }
 
         const positions = layoutCanvasAuto(candidates, connectionsRef.current);
-        commitNodes(currentNodes.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node));
+        commitNodes(refitParentFrames(currentNodes.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node), new Set(positions.keys()), { shrink: true }));
         message.success(arrangeSelection ? "已按媒体分类整理选中节点" : "已按媒体分类整理画布");
     }, [commitNodes, connectionsRef, message, nodesRef, selectedNodeIdsRef]);
 
@@ -290,7 +290,7 @@ export function useCanvasNodeOperations({
         }
         const positions = spreadCanvasNodes(selected);
         if (!positions.size) return;
-        commitNodes(currentNodes.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node));
+        commitNodes(refitParentFrames(currentNodes.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node), new Set(positions.keys()), { shrink: true }));
         message.success("已按相对布局加大间距");
     }, [commitNodes, message, nodesRef, selectedNodeIdsRef]);
 
@@ -298,7 +298,7 @@ export function useCanvasNodeOperations({
         const selected = nodesRef.current.filter((node) => selectedNodeIdsRef.current.has(node.id) && !node.metadata?.locked && !isFrameNode(node));
         if (selected.length < 2 || ((mode === "distributeX" || mode === "distributeY") && selected.length < 3)) return;
         const positions = alignCanvasNodes(selected, mode);
-        commitNodes(nodesRef.current.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node));
+        commitNodes(refitParentFrames(nodesRef.current.map((node) => positions.has(node.id) ? { ...node, position: positions.get(node.id)! } : node), new Set(positions.keys()), { shrink: true }));
         message.success(mode === "distributeX" || mode === "distributeY" ? "已等距分布选中节点" : "已对齐选中节点");
     }, [commitNodes, message, nodesRef, selectedNodeIdsRef]);
 

@@ -265,3 +265,106 @@ func TestCanvasNodesCreateWithReferenceNodeIdsAndRollback(t *testing.T) {
 		t.Fatalf("expected group frame (x=%.1f) not overlapping source image (right=%.1f)", frameX, srcRight)
 	}
 }
+
+func TestCanvasRegionRemoveRefitsAndExpandEnclosesChildren(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	createOut, err := h.execute(t, caller, "canvas.nodes.create", "region-refit-seed", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"groupTitle":       "边界测试组",
+		"nodes": []map[string]any{
+			{"title": "左图", "type": "image"},
+			{"title": "右图", "type": "image"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("seed grouped nodes failed: %v", err)
+	}
+	res := createOut.Result.(map[string]any)
+	regionID := res["regionId"].(string)
+	created := res["created"].([]any)
+	firstID := created[0].(map[string]any)["id"].(string)
+	secondID := created[1].(map[string]any)["id"].(string)
+
+	docBefore := editDocument(t, h)
+	var widthBefore float64
+	for _, raw := range docBefore["nodes"].([]any) {
+		m := raw.(map[string]any)
+		if m["id"] == regionID {
+			widthBefore = m["width"].(float64)
+		}
+	}
+
+	// Removing one child refits the frame tightly around the remaining child.
+	if _, err := h.execute(t, caller, "canvas.region.manage", "region-remove-one", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"action":           "remove_nodes",
+		"regionId":         regionID,
+		"nodeIds":          []string{secondID},
+	}); err != nil {
+		t.Fatalf("remove_nodes failed: %v", err)
+	}
+	docAfterRemove := editDocument(t, h)
+	var widthAfterRemove float64
+	for _, raw := range docAfterRemove["nodes"].([]any) {
+		m := raw.(map[string]any)
+		if m["id"] == regionID {
+			widthAfterRemove = m["width"].(float64)
+		}
+	}
+	if widthAfterRemove >= widthBefore {
+		t.Fatalf("expected frame width to shrink after remove_nodes: before=%v after=%v", widthBefore, widthAfterRemove)
+	}
+
+	// Collapse, move the remaining child far outside, then expand -> frame must enclose it.
+	if _, err := h.execute(t, caller, "canvas.region.manage", "region-collapse-refit", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"action":           "toggle_collapse",
+		"regionId":         regionID,
+		"collapsed":        true,
+	}); err != nil {
+		t.Fatalf("collapse failed: %v", err)
+	}
+	if _, err := h.execute(t, caller, "canvas.nodes.move", "move-child-out", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"moves": []map[string]any{
+			{"nodeId": firstID, "position": map[string]any{"x": 1600, "y": 900}},
+		},
+	}); err != nil {
+		t.Fatalf("move child failed: %v", err)
+	}
+	if _, err := h.execute(t, caller, "canvas.region.manage", "region-expand-refit", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"action":           "toggle_collapse",
+		"regionId":         regionID,
+		"collapsed":        false,
+	}); err != nil {
+		t.Fatalf("expand failed: %v", err)
+	}
+	docAfterExpand := editDocument(t, h)
+	var region, child map[string]any
+	for _, raw := range docAfterExpand["nodes"].([]any) {
+		m := raw.(map[string]any)
+		if m["id"] == regionID {
+			region = m
+		}
+		if m["id"] == firstID {
+			child = m
+		}
+	}
+	rPos := region["position"].(map[string]any)
+	cPos := child["position"].(map[string]any)
+	rRight := rPos["x"].(float64) + region["width"].(float64)
+	rBottom := rPos["y"].(float64) + region["height"].(float64)
+	cRight := cPos["x"].(float64) + child["width"].(float64)
+	cBottom := cPos["y"].(float64) + child["height"].(float64)
+	if rRight < cRight || rBottom < cBottom || rPos["x"].(float64) > cPos["x"].(float64) || rPos["y"].(float64) > cPos["y"].(float64) {
+		t.Fatalf("expected expanded region to enclose child: region=(%v,%v -> %v,%v) child=(%v,%v -> %v,%v)", rPos["x"], rPos["y"], rRight, rBottom, cPos["x"], cPos["y"], cRight, cBottom)
+	}
+}

@@ -10,6 +10,7 @@ import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback, useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
 import { FRAME_HEADER_HEIGHT, FRAME_PADDING, isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
+import { blurActiveCanvasTextInput } from "@/lib/canvas/canvas-keyboard-scope";
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -135,6 +136,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     );
 
     const startResize = (event: ReactMouseEvent, corner: ResizeCorner) => {
+        blurActiveCanvasTextInput(event.target);
         event.preventDefault();
         event.stopPropagation();
         setResizing(true);

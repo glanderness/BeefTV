@@ -1,4 +1,5 @@
-import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
+import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
+import { blurActiveCanvasTextInput, hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { resolveCanvasAppearance, resolveCanvasGridColor, type CanvasAppearance } from "@/lib/canvas/canvas-appearance";
@@ -189,7 +190,8 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
         if (!interactive) return;
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.code !== "Space" || hasCanvasKeyboardHost()) return;
-            if (event.target instanceof Element && event.target.closest("input,textarea,select,button,[contenteditable='true']")) return;
+            if (isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement)) return;
+            if (event.target instanceof Element && event.target.closest("button,input,select")) return;
             event.preventDefault();
             spacePressedRef.current = true;
             setIsSpacePressed(true);
@@ -275,6 +277,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
         const target = event.target instanceof Element ? event.target : null;
         // AntD 浮层通过 Portal 渲染到节点 DOM 之外；若不统一排除，会被误判为画布空白并捕获指针。
         if (target?.closest(CANVAS_POINTER_IGNORE_SELECTOR)) return;
+        blurActiveCanvasTextInput(event.target);
         const isBackgroundClick = !target?.closest("[data-node-id],[data-connection-id]");
         const isTouch = event.pointerType === "touch";
 
