@@ -345,10 +345,10 @@ func TestPhase1BStoryboardFieldsApplyFactsAndPrepareUpgrades(t *testing.T) {
 	mRaw, _ := h.service.UserCanvasProject(h.userID, h.canvasID)
 	var mDoc map[string]any
 	_ = json.Unmarshal(mRaw, &mDoc)
-	if vp := findRowField(mDoc, sbID, r1ID, "videoMotionPrompt"); !strings.Contains(vp, "Shot & Camera:") || !strings.Contains(vp, "银甲骑士") || !strings.Contains(vp, "拔出青玉核") {
+	if vp := findRowField(mDoc, sbID, r1ID, "videoMotionPrompt"); !strings.Contains(vp, "integrated_multimodal_description: [Shot 1]") || !strings.Contains(vp, "non_diegetic_music: N/A") || !strings.Contains(vp, "银甲骑士") || !strings.Contains(vp, "拔出青玉核") {
 		t.Fatalf("expected H3 multi-shot merged videoMotionPrompt, got %q", vp)
 	}
-	if ip := findRowField(mDoc, sbID, r1ID, "imageGenerationPrompt"); !strings.Contains(ip, "严格复刻参考原片关键帧的机位角度") {
+	if ip := findRowField(mDoc, sbID, r1ID, "imageGenerationPrompt"); !strings.Contains(ip, "图1严格复刻参考原片关键帧的机位角度") {
 		t.Fatalf("expected composition-locked imageGenerationPrompt, got %q", ip)
 	}
 	if got := findRowField(mDoc, sbID, r1ID, "viewerPOV"); !strings.Contains(got, "低机位仰拍") || !strings.Contains(got, "过肩仰拍") {
