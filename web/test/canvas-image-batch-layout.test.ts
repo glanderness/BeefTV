@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { resetInterruptedGeneration } from "../src/lib/canvas/canvas-project-generation";
 import { imageGenerationChildPosition, repairOverlappingImageBatches } from "../src/lib/canvas/canvas-generation-layout";
-import { fitImageNodeToDecodedSize, nodeSizeFromRatio } from "../src/lib/canvas/canvas-node-size";
+import { fitImageNodeToDecodedSize, nodeSizeFromRatio, clampDecodedGrowthAgainstNeighbors, DECODE_NEIGHBOR_GAP_Y, DECODE_NEIGHBOR_GAP_X } from "../src/lib/canvas/canvas-node-size";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 
 function batch(width: number, height: number, strideX: number, strideY: number, count = 4): CanvasNodeData[] {
@@ -235,4 +235,63 @@ test("preview decodes never overwrite saved natural dimensions or fabricate prev
     expect(Math.abs(resized.width / resized.height - 1152 / 2048)).toBeLessThan(0.01);
     expect(resized.metadata?.naturalWidth).toBeUndefined();
     expect(resized.metadata?.naturalHeight).toBeUndefined();
+});
+
+test("decode growth on legacy tight rows clamps height to preserve title bar clearance", () => {
+    // 1:1 square image at y=160 with neighbor at y=629 (469px pitch) clamps to 425x425 (44px clearance).
+    const row0: CanvasNodeData = { id: "a", type: CanvasNodeType.Image, title: "A", position: { x: 120, y: 160 }, width: 720, height: 405, metadata: { content: "a.png", status: "success" } };
+    const row1: CanvasNodeData = { id: "b", type: CanvasNodeType.Image, title: "B", position: { x: 120, y: 629 }, width: 720, height: 405, metadata: { content: "b.png", status: "success" } };
+    const prev = [row0, row1];
+    const grown = [fitImageNodeToDecodedSize(row0, 1024, 1024), row1];
+    const clamped = clampDecodedGrowthAgainstNeighbors(prev, grown);
+    expect(clamped[0]!.height).toBeCloseTo(425, 1);
+    expect(clamped[0]!.width).toBeCloseTo(425, 1);
+    expect(clamped[1]).toBe(row1);
+    expect(row1.position.y - (clamped[0]!.position.y + clamped[0]!.height)).toBeGreaterThanOrEqual(DECODE_NEIGHBOR_GAP_Y - 0.1);
+
+    // 9:16 portrait on the same legacy pitch also stays >=44px above row 1 with exact ratio.
+    const portraitGrown = [fitImageNodeToDecodedSize(row0, 1080, 1920), row1];
+    const portraitClamped = clampDecodedGrowthAgainstNeighbors(prev, portraitGrown);
+    expect(portraitClamped[0]!.height).toBeCloseTo(425, 1);
+    expect(Math.abs(portraitClamped[0]!.width / portraitClamped[0]!.height - 1080 / 1920)).toBeLessThan(0.01);
+
+    // New spaced layout (y=160 / y=744) allows full 520x520 growth untouched.
+    const spacedRow1: CanvasNodeData = { ...row1, position: { x: 120, y: 744 } };
+    const spacedGrown = [fitImageNodeToDecodedSize(row0, 1024, 1024), spacedRow1];
+    const spacedResult = clampDecodedGrowthAgainstNeighbors([row0, spacedRow1], spacedGrown);
+    expect(spacedResult[0]!.width).toBeCloseTo(520, 1);
+    expect(spacedResult[0]!.height).toBeCloseTo(520, 1);
+
+    // Tight right-hand neighbor clamps horizontal growth cleanly.
+    const narrowStart: CanvasNodeData = { id: "c", type: CanvasNodeType.Image, title: "C", position: { x: 100, y: 100 }, width: 300, height: 300, metadata: { content: "c.png", status: "success" } };
+    const rightNeighbor: CanvasNodeData = { id: "d", type: CanvasNodeType.Image, title: "D", position: { x: 500, y: 100 }, width: 300, height: 300, metadata: { content: "d.png", status: "success" } };
+    const horizGrown = [fitImageNodeToDecodedSize(narrowStart, 1920, 1080), rightNeighbor];
+    const horizClamped = clampDecodedGrowthAgainstNeighbors([narrowStart, rightNeighbor], horizGrown);
+    expect(rightNeighbor.position.x - (horizClamped[0]!.position.x + horizClamped[0]!.width)).toBeGreaterThanOrEqual(DECODE_NEIGHBOR_GAP_X - 0.1);
+});
+
+test("decode clamp ignores locked, batch, and already-overlapping nodes", () => {
+    const row0: CanvasNodeData = { id: "a", type: CanvasNodeType.Image, title: "A", position: { x: 120, y: 160 }, width: 720, height: 405, metadata: { content: "a.png", status: "success", manualSize: true } };
+    const row1: CanvasNodeData = { id: "b", type: CanvasNodeType.Image, title: "B", position: { x: 120, y: 629 }, width: 720, height: 405, metadata: { content: "b.png", status: "success" } };
+    const manualGrown = [{ ...row0, width: 520, height: 520, metadata: { ...row0.metadata, naturalWidth: 1024, naturalHeight: 1024 } }, row1];
+    expect(clampDecodedGrowthAgainstNeighbors([row0, row1], manualGrown)).toBe(manualGrown);
+
+    const overlapA: CanvasNodeData = { id: "x", type: CanvasNodeType.Image, title: "X", position: { x: 100, y: 100 }, width: 720, height: 405, metadata: { content: "x.png", status: "success" } };
+    const overlapB: CanvasNodeData = { id: "y", type: CanvasNodeType.Image, title: "Y", position: { x: 100, y: 400 }, width: 720, height: 405, metadata: { content: "y.png", status: "success" } };
+    const overlapGrown = [fitImageNodeToDecodedSize(overlapA, 1024, 1024), overlapB];
+    expect(clampDecodedGrowthAgainstNeighbors([overlapA, overlapB], overlapGrown)).toBe(overlapGrown);
+
+    // Aspect-ratio-coupled minimum scale must NOT overflow clamped bounds (availH=380 -> 380x380, not 420x420).
+    const tight380Row1: CanvasNodeData = { id: "t380", type: CanvasNodeType.Image, title: "T", position: { x: 120, y: 584 }, width: 720, height: 405, metadata: { content: "t.png", status: "success" } };
+    const tight380Start: CanvasNodeData = { id: "s380", type: CanvasNodeType.Image, title: "S", position: { x: 120, y: 160 }, width: 720, height: 405, metadata: { content: "s.png", status: "success" } };
+    const tight380Clamped = clampDecodedGrowthAgainstNeighbors([tight380Start, tight380Row1], [fitImageNodeToDecodedSize(tight380Start, 1024, 1024), tight380Row1]);
+    expect(tight380Clamped[0]!.height).toBeCloseTo(380, 1);
+    expect(tight380Clamped[0]!.width).toBeCloseTo(380, 1);
+
+    // Preview decode (persistNaturalSize: false) without naturalWidth/naturalHeight must still clamp!
+    const previewGrown = [fitImageNodeToDecodedSize(tight380Start, 1024, 1024, { persistNaturalSize: false }), tight380Row1];
+    expect(previewGrown[0]!.metadata?.naturalWidth).toBeUndefined();
+    const previewClamped = clampDecodedGrowthAgainstNeighbors([tight380Start, tight380Row1], previewGrown);
+    expect(previewClamped[0]!.height).toBeCloseTo(380, 1);
+    expect(previewClamped[0]!.metadata?.naturalWidth).toBeUndefined();
 });

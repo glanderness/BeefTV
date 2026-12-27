@@ -288,3 +288,119 @@ export function isCanvasNodeSizeModified(node: CanvasNodeData): boolean {
     const def = resolveDefaultCanvasNodeSize(node);
     return Math.abs(node.width - def.width) > 4 || Math.abs(node.height - def.height) > 4;
 }
+
+export const DECODE_NEIGHBOR_GAP_Y = 44; // clears 28px external node header + 16px margin
+export const DECODE_NEIGHBOR_GAP_X = 36;
+const MIN_CLAMPED_MEDIA_EDGE = 120;
+
+function mediaRectsOverlap(a: CanvasNodeData, b: CanvasNodeData): boolean {
+    return (
+        a.position.x < b.position.x + b.width &&
+        a.position.x + a.width > b.position.x &&
+        a.position.y < b.position.y + b.height &&
+        a.position.y + a.height > b.position.y
+    );
+}
+
+export function visibleLayoutSiblings(node: CanvasNodeData, allNodes: readonly CanvasNodeData[]): CanvasNodeData[] {
+    const collapsedFrameIds = new Set<string>();
+    const collapsedBatchRootIds = new Set<string>();
+    for (const item of allNodes) {
+        if (item.type === CanvasNodeType.Frame && item.metadata?.frame?.collapsed) {
+            collapsedFrameIds.add(item.id);
+        }
+        if (item.metadata?.isBatchRoot && !item.metadata?.imageBatchExpanded) {
+            collapsedBatchRootIds.add(item.id);
+        }
+    }
+    return allNodes.filter((other) => {
+        if (other.id === node.id) return false;
+        if (other.type === CanvasNodeType.Frame && !other.metadata?.frame?.collapsed) return false;
+        if (other.parentId && collapsedFrameIds.has(other.parentId)) return false;
+        if (other.metadata?.batchRootId && collapsedBatchRootIds.has(other.metadata.batchRootId)) return false;
+        return true;
+    });
+}
+
+/**
+ * Returns the maximum width/height a media node can expand to without invading
+ * non-overlapping visible sibling cards below or to the right (leaving room for title headers).
+ */
+export function resolveAvailableMediaFitBounds(
+    node: CanvasNodeData,
+    allNodes: readonly CanvasNodeData[],
+    maxBounds: { width: number; height: number } = MEDIA_NODE_FIT_MAX_SIZE,
+): { maxWidth: number; maxHeight: number } {
+    let maxWidth = maxBounds.width;
+    let maxHeight = maxBounds.height;
+    // Fixed reach bounds keep clamping independent of sibling array order.
+    const reachW = Math.max(node.width, maxBounds.width);
+    const reachH = Math.max(node.height, maxBounds.height);
+    for (const other of visibleLayoutSiblings(node, allNodes)) {
+        if (mediaRectsOverlap(node, other)) continue;
+        const overlapsX = other.position.x < node.position.x + reachW + DECODE_NEIGHBOR_GAP_X
+            && other.position.x + other.width + DECODE_NEIGHBOR_GAP_X > node.position.x;
+        if (other.position.y >= node.position.y + node.height - 1 && overlapsX) {
+            const availH = other.position.y - node.position.y - DECODE_NEIGHBOR_GAP_Y;
+            if (availH >= MIN_CLAMPED_MEDIA_EDGE && availH < maxHeight) maxHeight = availH;
+        }
+        const overlapsY = other.position.y < node.position.y + reachH + DECODE_NEIGHBOR_GAP_Y
+            && other.position.y + other.height + DECODE_NEIGHBOR_GAP_Y > node.position.y;
+        if (other.position.x >= node.position.x + node.width - 1 && overlapsY) {
+            const availW = other.position.x - node.position.x - DECODE_NEIGHBOR_GAP_X;
+            if (availW >= MIN_CLAMPED_MEDIA_EDGE && availW < maxWidth) maxWidth = availW;
+        }
+    }
+    return { maxWidth, maxHeight };
+}
+
+export function fitWithinClampedBounds(
+    naturalWidth: number,
+    naturalHeight: number,
+    maxWidth: number,
+    maxHeight: number,
+    defaultMaxBounds: { width: number; height: number } = MEDIA_NODE_FIT_MAX_SIZE,
+) {
+    const w = Math.max(1, naturalWidth);
+    const h = Math.max(1, naturalHeight);
+    if (maxWidth < defaultMaxBounds.width || maxHeight < defaultMaxBounds.height) {
+        const maxScale = Math.min(maxWidth / w, maxHeight / h);
+        const minSize = mediaNodeMinSizeForRatio(w / h);
+        const preferred = Math.min(1, maxScale);
+        const minimum = Math.max(minSize.width / w, minSize.height / h);
+        const scale = Math.min(maxScale, Math.max(preferred, minimum));
+        return { width: w * scale, height: h * scale };
+    }
+    return fitNodeSize(w, h, maxWidth, maxHeight);
+}
+
+/**
+ * Safety net for legacy tight canvases: when a decoded 1:1 or portrait media card grows
+ * past its previous bounds, clamp its size so it keeps exact aspect ratio without crushing
+ * neighboring cards' title headers.
+ */
+export function clampDecodedGrowthAgainstNeighbors(prevNodes: readonly CanvasNodeData[], nextNodes: CanvasNodeData[]): CanvasNodeData[] {
+    if (prevNodes === nextNodes) return nextNodes;
+    const prevById = new Map(prevNodes.map((n) => [n.id, n]));
+    let result = nextNodes;
+    for (let i = 0; i < nextNodes.length; i += 1) {
+        const next = nextNodes[i]!;
+        const prev = prevById.get(next.id);
+        if (!prev) continue;
+        if (next.type !== CanvasNodeType.Image && next.type !== CanvasNodeType.Video) continue;
+        if (next.width <= prev.width + 0.5 && next.height <= prev.height + 0.5) continue;
+        const meta = next.metadata;
+        if (meta?.locked || meta?.manualSize || meta?.freeResize || meta?.workflowSlot || meta?.isBatchRoot || meta?.batchRootId) continue;
+        // Preview decodes don't persist naturalWidth/naturalHeight; fall back to decoded card ratio without mutating metadata.
+        const natW = meta?.naturalWidth || next.width;
+        const natH = meta?.naturalHeight || next.height;
+        if (natW <= 0 || natH <= 0) continue;
+        const bounds = resolveAvailableMediaFitBounds(prev, prevNodes);
+        if (next.width <= bounds.maxWidth + 0.5 && next.height <= bounds.maxHeight + 0.5) continue;
+        const clamped = fitWithinClampedBounds(natW, natH, bounds.maxWidth, bounds.maxHeight);
+        if (Math.abs(clamped.width - next.width) < 0.5 && Math.abs(clamped.height - next.height) < 0.5) continue;
+        if (result === nextNodes) result = nextNodes.slice();
+        result[i] = { ...next, width: clamped.width, height: clamped.height };
+    }
+    return result;
+}

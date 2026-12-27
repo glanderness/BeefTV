@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type Se
 
 import { updateCanvasNode, updateCanvasNodes } from "@/lib/canvas/canvas-node-timestamps";
 import { repairOverlappingImageBatches } from "@/lib/canvas/canvas-generation-layout";
+import { clampDecodedGrowthAgainstNeighbors } from "@/lib/canvas/canvas-node-size";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createCanvasMediaOperation } from "./canvas-media-operation";
@@ -60,7 +61,9 @@ export function useCanvasNodeContent({ canvasId, nodesRef, setNodesState }: UseC
             if (!updates.size || !owner.isCurrent()) return;
             setNodesState((current) => {
                 if (!owner.isCurrent()) return current;
-                const next = repairOverlappingImageBatches(updateCanvasNodes(current, updates));
+                const next = repairOverlappingImageBatches(
+                    clampDecodedGrowthAgainstNeighbors(current, updateCanvasNodes(current, updates)),
+                );
                 nodesRef.current = next;
                 return next;
             });

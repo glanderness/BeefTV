@@ -274,3 +274,107 @@ func TestCreateCanvasNodesFanOutCollapsedChildIgnoredAndDedupedRefs(t *testing.T
 		t.Fatalf("expected unresolved ref fallback right of placed nodes, got fallback=%+v A=%+v", fRect, aRect)
 	}
 }
+
+func TestPlanCanvasNodePositionsReserves520pxHeightForMediaDrafts(t *testing.T) {
+	// Multi-row unreferenced grid of 4 empty image nodes must reserve 520 + 64 = 584px pitch.
+	doc := map[string]any{"nodes": []any{}}
+	created, err := CreateCanvasNodesInDoc(doc, []NodeDraft{
+		{Title: "A1", Type: "image"},
+		{Title: "A2", Type: "image"},
+		{Title: "A3", Type: "image"},
+		{Title: "A4", Type: "image"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r0 := layoutNodeRect(findCanvasNode(doc, created[0].ID))
+	r2 := layoutNodeRect(findCanvasNode(doc, created[2].ID))
+	if pitch := r2.y - r0.y; pitch < MediaNodeFitMaxHeight+batchRowGap-0.5 {
+		t.Fatalf("row pitch = %.1f, want >= %.1f so 520px decoded squares/portraits never crush row 1 headers", pitch, MediaNodeFitMaxHeight+batchRowGap)
+	}
+	// Simulate every Row-0 node expanding to 520px height: still 0 overlaps.
+	findCanvasNode(doc, created[0].ID)["width"] = 520.0
+	findCanvasNode(doc, created[0].ID)["height"] = 520.0
+	findCanvasNode(doc, created[1].ID)["width"] = 292.5
+	findCanvasNode(doc, created[1].ID)["height"] = 520.0
+	assertNodesNoOverlap(t, canvasDocNodes(doc))
+
+	// Sequential obstacle reservation for an existing empty 720x405 image node.
+	obsDoc := map[string]any{
+		"nodes": []any{
+			map[string]any{"id": "empty-img", "type": "image", "title": "空图", "position": map[string]any{"x": 580.0, "y": 160.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}},
+			map[string]any{"id": "ref", "type": "image", "title": "参考", "position": map[string]any{"x": 100.0, "y": 260.0}, "width": 360.0, "height": 360.0},
+		},
+	}
+	seqCreated, err := CreateCanvasNodesInDoc(obsDoc, []NodeDraft{
+		{Title: "新衍生", Type: "image", ReferenceNodeIDs: []string{"ref"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seqRect := layoutNodeRect(findCanvasNode(obsDoc, seqCreated[0].ID))
+	if seqRect.y >= 160.0 && seqRect.y < 160.0+MediaNodeFitMaxHeight+batchRowGap-0.5 {
+		t.Fatalf("sequential node y=%.1f did not reserve 520px slot for empty-img", seqRect.y)
+	}
+}
+
+func TestFitMediaNodeSizeAndObstacleClamping(t *testing.T) {
+	cases := []struct {
+		nw, nh float64
+		ww, wh float64
+	}{
+		{1920, 1080, 720, 405},
+		{1024, 1024, 520, 520},
+		{512, 512, 512, 512},
+		{900, 1200, 390, 520},
+		{1080, 1920, 292.5, 520},
+	}
+	for _, tc := range cases {
+		gw, gh := FitMediaNodeSize(tc.nw, tc.nh)
+		if math.Abs(gw-tc.ww) > 0.1 || math.Abs(gh-tc.wh) > 0.1 {
+			t.Errorf("FitMediaNodeSize(%.0f, %.0f) = (%.2f, %.2f), want (%.2f, %.2f)", tc.nw, tc.nh, gw, gh, tc.ww, tc.wh)
+		}
+	}
+
+	// Open space -> full 520x520.
+	openNode := map[string]any{"id": "a", "type": "image", "position": map[string]any{"x": 120.0, "y": 160.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}}
+	openDoc := map[string]any{"nodes": []any{openNode}}
+	if w, h := FitMediaNodeSizeAvoidingObstacles(openDoc, openNode, 1024, 1024); math.Abs(w-520) > 0.1 || math.Abs(h-520) > 0.1 {
+		t.Fatalf("open space got %.1fx%.1f, want 520x520", w, h)
+	}
+
+	// Tight legacy pitch y=160 / y=629 -> clamped to 425x425 (leaves 44px above 629).
+	belowNode := map[string]any{"id": "b", "type": "image", "position": map[string]any{"x": 120.0, "y": 629.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}}
+	tightDoc := map[string]any{"nodes": []any{openNode, belowNode}}
+	if w, h := FitMediaNodeSizeAvoidingObstacles(tightDoc, openNode, 1024, 1024); math.Abs(w-425) > 0.1 || math.Abs(h-425) > 0.1 {
+		t.Fatalf("tight legacy layout got %.1fx%.1f, want 425x425", w, h)
+	}
+
+	// Locked / manualSize nodes remain unchanged.
+	lockedNode := map[string]any{"id": "a", "type": "image", "position": map[string]any{"x": 120.0, "y": 160.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{"locked": true}}
+	if w, h := FitMediaNodeSizeAvoidingObstacles(map[string]any{"nodes": []any{lockedNode, belowNode}}, lockedNode, 1024, 1024); w != 720 || h != 405 {
+		t.Fatalf("locked node resized to %.1fx%.1f", w, h)
+	}
+
+	// Aspect-ratio-coupled minimum scale must never overflow clamped bounds (e.g. availH=380 -> 380x380, not 420x420).
+	tight380Below := map[string]any{"id": "b", "type": "image", "position": map[string]any{"x": 120.0, "y": 584.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}}
+	if w, h := FitMediaNodeSizeAvoidingObstacles(map[string]any{"nodes": []any{openNode, tight380Below}}, openNode, 1024, 1024); math.Abs(w-380) > 0.1 || math.Abs(h-380) > 0.1 {
+		t.Fatalf("availH=380 square got %.1fx%.1f, want 380x380", w, h)
+	}
+	tallStart := map[string]any{"id": "a", "type": "image", "position": map[string]any{"x": 0.0, "y": 0.0}, "width": 200.0, "height": 300.0, "metadata": map[string]any{}}
+	right280 := map[string]any{"id": "r", "type": "image", "position": map[string]any{"x": 316.0, "y": 0.0}, "width": 200.0, "height": 300.0, "metadata": map[string]any{}}
+	below450 := map[string]any{"id": "b", "type": "image", "position": map[string]any{"x": 0.0, "y": 494.0}, "width": 200.0, "height": 200.0, "metadata": map[string]any{}}
+	if w, h := FitMediaNodeSizeAvoidingObstacles(map[string]any{"nodes": []any{tallStart, right280, below450}}, tallStart, 800, 1000); w > 280.1 || h > 450.1 {
+		t.Fatalf("availW=280,availH=450 portrait overflowed bounds: %.1fx%.1f", w, h)
+	}
+
+	// Obstacle-order invariance: [node, R, B] and [node, B, R] produce identical dimensions.
+	ordNode := map[string]any{"id": "n", "type": "image", "position": map[string]any{"x": 0.0, "y": 0.0}, "width": 300.0, "height": 300.0, "metadata": map[string]any{}}
+	ordR := map[string]any{"id": "r", "type": "image", "position": map[string]any{"x": 450.0, "y": 0.0}, "width": 300.0, "height": 300.0, "metadata": map[string]any{}}
+	ordB := map[string]any{"id": "b", "type": "image", "position": map[string]any{"x": 500.0, "y": 420.0}, "width": 300.0, "height": 300.0, "metadata": map[string]any{}}
+	w1, h1 := FitMediaNodeSizeAvoidingObstacles(map[string]any{"nodes": []any{ordNode, ordR, ordB}}, ordNode, 1024, 1024)
+	w2, h2 := FitMediaNodeSizeAvoidingObstacles(map[string]any{"nodes": []any{ordNode, ordB, ordR}}, ordNode, 1024, 1024)
+	if math.Abs(w1-w2) > 0.01 || math.Abs(h1-h2) > 0.01 {
+		t.Fatalf("order-dependent bounds: [n,R,B]=%.1fx%.1f vs [n,B,R]=%.1fx%.1f", w1, h1, w2, h2)
+	}
+}

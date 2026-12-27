@@ -11,7 +11,181 @@ const (
 	placementClearance  = 36.0
 	defaultNodeOriginX  = 120.0
 	defaultNodeOriginY  = 160.0
+
+	// Match web/src/lib/canvas/canvas-node-size.ts fit limits 1:1 so backend
+	// placement reserves room for 1:1 and portrait media that expand to 520px on decode.
+	MediaNodeFitMaxWidth       = 720.0
+	MediaNodeFitMaxHeight      = 520.0
+	MediaNodeMinLandscapeWidth = 420.0
+	MediaNodeMinLandscapeHeight = 236.0
+	MediaNodeMinPortraitWidth  = 236.0
+	MediaNodeMinPortraitHeight = 420.0
+	mediaNeighborGapY          = 44.0 // clears 28px external node header + 16px margin
+	mediaNeighborGapX          = 36.0
+	minClampedMediaEdge        = 120.0
 )
+
+func mediaMinSizeForRatio(ratio float64) (float64, float64) {
+	if ratio > 0 && ratio < 1 {
+		return MediaNodeMinPortraitWidth, MediaNodeMinPortraitHeight
+	}
+	return MediaNodeMinLandscapeWidth, MediaNodeMinLandscapeHeight
+}
+
+// FitMediaNodeSize fits natural media dimensions into the default 720×520 card bounds.
+func FitMediaNodeSize(naturalW, naturalH float64) (float64, float64) {
+	return FitMediaNodeSizeBounded(naturalW, naturalH, MediaNodeFitMaxWidth, MediaNodeFitMaxHeight)
+}
+
+// FitMediaNodeSizeBounded matches frontend fitNodeSize(naturalW, naturalH, maxW, maxH).
+func FitMediaNodeSizeBounded(naturalW, naturalH, maxW, maxH float64) (float64, float64) {
+	w := math.Max(1, naturalW)
+	h := math.Max(1, naturalH)
+	if maxW <= 0 {
+		maxW = MediaNodeFitMaxWidth
+	}
+	if maxH <= 0 {
+		maxH = MediaNodeFitMaxHeight
+	}
+	minW, minH := mediaMinSizeForRatio(w / h)
+	preferred := math.Min(1, math.Min(maxW/w, maxH/h))
+	minimum := math.Max(minW/w, minH/h)
+	scale := math.Max(preferred, minimum)
+	return w * scale, h * scale
+}
+
+func isLayoutFixedMediaNode(node map[string]any) bool {
+	meta := nodeMetadata(node)
+	for _, key := range []string{"locked", "manualSize", "freeResize", "isBatchRoot"} {
+		if v, _ := meta[key].(bool); v {
+			return true
+		}
+	}
+	if slot := meta["workflowSlot"]; slot != nil {
+		switch v := slot.(type) {
+		case bool:
+			if v {
+				return true
+			}
+		case string:
+			if strings.TrimSpace(v) != "" {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	if rootID, _ := meta["batchRootId"].(string); strings.TrimSpace(rootID) != "" {
+		return true
+	}
+	if mode, _ := meta["seedreamMode"].(string); strings.EqualFold(strings.TrimSpace(mode), "layers") {
+		return true
+	}
+	return false
+}
+
+// FitMediaNodeSizeAvoidingObstacles fits natural media dimensions within 720×520 while
+// clamping growth so newly bound media does not invade non-overlapping sibling cards below or right.
+func FitMediaNodeSizeAvoidingObstacles(doc map[string]any, node map[string]any, naturalW, naturalH float64) (float64, float64) {
+	cur := layoutNodeRect(node)
+	if isLayoutFixedMediaNode(node) || naturalW <= 0 || naturalH <= 0 {
+		return cur.w, cur.h
+	}
+	targetID, _ := node["id"].(string)
+	nodes := canvasDocNodes(doc)
+	collapsedFrameIDs := collectCollapsedFrameIDs(nodes)
+	collapsedBatchIDs := collectCollapsedBatchRootIDs(nodes)
+
+	maxW, maxH := MediaNodeFitMaxWidth, MediaNodeFitMaxHeight
+	reachW := math.Max(cur.w, MediaNodeFitMaxWidth)
+	reachH := math.Max(cur.h, MediaNodeFitMaxHeight)
+	for _, raw := range nodes {
+		other, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, _ := other["id"].(string); id == targetID {
+			continue
+		}
+		if canvasNodeType(other) == "frame" && !isCollapsedFrame(other) {
+			continue
+		}
+		if parentID, _ := other["parentId"].(string); collapsedFrameIDs[strings.TrimSpace(parentID)] {
+			continue
+		}
+		if batchRootID := nodeString(nodeMetadata(other), "batchRootId"); batchRootID != "" && collapsedBatchIDs[batchRootID] {
+			continue
+		}
+		obs := layoutNodeRect(other)
+		if cur.overlaps(obs, 0) {
+			continue
+		}
+		if obs.y >= cur.y+cur.h-1 && obs.overlapsX(cur.x, reachW, mediaNeighborGapX) {
+			if availH := obs.y - cur.y - mediaNeighborGapY; availH >= minClampedMediaEdge && availH < maxH {
+				maxH = availH
+			}
+		}
+		if obs.x >= cur.x+cur.w-1 && cur.y < obs.y+obs.h+mediaNeighborGapY && cur.y+reachH+mediaNeighborGapY > obs.y {
+			if availW := obs.x - cur.x - mediaNeighborGapX; availW >= minClampedMediaEdge && availW < maxW {
+				maxW = availW
+			}
+		}
+	}
+	w := math.Max(1, naturalW)
+	h := math.Max(1, naturalH)
+	if maxW < MediaNodeFitMaxWidth || maxH < MediaNodeFitMaxHeight {
+		maxScale := math.Min(maxW/w, maxH/h)
+		minW, minH := mediaMinSizeForRatio(w / h)
+		preferred := math.Min(1, maxScale)
+		minimum := math.Max(minW/w, minH/h)
+		scale := math.Min(maxScale, math.Max(preferred, minimum))
+		return w * scale, h * scale
+	}
+	return FitMediaNodeSizeBounded(w, h, maxW, maxH)
+}
+
+func collectCollapsedFrameIDs(nodes []any) map[string]bool {
+	ids := map[string]bool{}
+	for _, raw := range nodes {
+		node, ok := raw.(map[string]any)
+		if !ok || !isCollapsedFrame(node) {
+			continue
+		}
+		if id, _ := node["id"].(string); strings.TrimSpace(id) != "" {
+			ids[strings.TrimSpace(id)] = true
+		}
+	}
+	return ids
+}
+
+func collectCollapsedBatchRootIDs(nodes []any) map[string]bool {
+	ids := map[string]bool{}
+	for _, raw := range nodes {
+		node, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		meta := nodeMetadata(node)
+		if isRoot, _ := meta["isBatchRoot"].(bool); !isRoot {
+			continue
+		}
+		if expanded, _ := meta["imageBatchExpanded"].(bool); expanded {
+			continue
+		}
+		if id, _ := node["id"].(string); strings.TrimSpace(id) != "" {
+			ids[strings.TrimSpace(id)] = true
+		}
+	}
+	return ids
+}
+
+func plannedDraftSlotHeight(draft NodeDraft, height float64) float64 {
+	kind := strings.ToLower(strings.TrimSpace(draft.Type))
+	if (kind == "image" || kind == "video") && height < MediaNodeFitMaxHeight {
+		return MediaNodeFitMaxHeight
+	}
+	return height
+}
 
 type layoutRect struct {
 	x float64
@@ -71,29 +245,32 @@ func isCollapsedFrame(node map[string]any) bool {
 // 展开态 frame 只是子节点的背景容器，不计入障碍物；折叠态 frame 仍占可视空间，
 // 但折叠态 frame 内部隐藏的子节点不再占据画布空间，予以跳过。
 func collectLayoutObstacles(nodes []any) []layoutRect {
-	collapsedFrameIDs := map[string]bool{}
-	for _, raw := range nodes {
-		node, ok := raw.(map[string]any)
-		if !ok || !isCollapsedFrame(node) {
-			continue
-		}
-		if id, _ := node["id"].(string); strings.TrimSpace(id) != "" {
-			collapsedFrameIDs[strings.TrimSpace(id)] = true
-		}
-	}
+	collapsedFrameIDs := collectCollapsedFrameIDs(nodes)
+	collapsedBatchIDs := collectCollapsedBatchRootIDs(nodes)
 	obstacles := make([]layoutRect, 0, len(nodes))
 	for _, raw := range nodes {
 		node, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		if canvasNodeType(node) == "frame" && !isCollapsedFrame(node) {
+		kind := canvasNodeType(node)
+		if kind == "frame" && !isCollapsedFrame(node) {
 			continue
 		}
 		if parentID, _ := node["parentId"].(string); collapsedFrameIDs[strings.TrimSpace(parentID)] {
 			continue
 		}
-		obstacles = append(obstacles, layoutNodeRect(node))
+		if batchRootID := nodeString(nodeMetadata(node), "batchRootId"); batchRootID != "" && collapsedBatchIDs[batchRootID] {
+			continue
+		}
+		rect := layoutNodeRect(node)
+		if (kind == "image" || kind == "video") && rect.w == 720 && rect.h == 405 && !isLayoutFixedMediaNode(node) {
+			meta := nodeMetadata(node)
+			if nodeString(meta, "content") == "" && nodeString(meta, "storageKey") == "" && nodeString(meta, "previewContent") == "" {
+				rect.h = MediaNodeFitMaxHeight
+			}
+		}
+		obstacles = append(obstacles, rect)
 	}
 	return obstacles
 }
@@ -235,24 +412,32 @@ func planCanvasNodePositions(existing []any, drafts []NodeDraft, sizes [][2]floa
 		refCenterY := centerYSum / float64(len(grp.refs))
 
 		groupW := 0.0
-		groupH := 0.0
+		clearanceGroupH := 0.0
+		visualGroupH := 0.0
 		for k, idx := range grp.indices {
 			if sizes[idx][0] > groupW {
 				groupW = sizes[idx][0]
 			}
-			groupH += sizes[idx][1]
+			slotH := plannedDraftSlotHeight(drafts[idx], sizes[idx][1])
+			clearanceGroupH += slotH
+			if k < len(grp.indices)-1 {
+				visualGroupH += slotH + batchRowGap
+			} else {
+				visualGroupH += sizes[idx][1]
+			}
 			if k > 0 {
-				groupH += batchRowGap
+				clearanceGroupH += batchRowGap
 			}
 		}
-		desiredY := refCenterY - groupH/2
-		startY := findClearColumnY(obstacles, anchorX, desiredY, groupW, groupH)
+		desiredY := refCenterY - visualGroupH/2
+		startY := findClearColumnY(obstacles, anchorX, desiredY, groupW, clearanceGroupH)
 		cursorY := startY
 		for _, idx := range grp.indices {
 			w, h := sizes[idx][0], sizes[idx][1]
+			slotH := plannedDraftSlotHeight(drafts[idx], h)
 			positions[idx] = [2]float64{anchorX, cursorY}
-			obstacles = append(obstacles, layoutRect{x: anchorX, y: cursorY, w: w, h: h})
-			cursorY += h + batchRowGap
+			obstacles = append(obstacles, layoutRect{x: anchorX, y: cursorY, w: w, h: slotH})
+			cursorY += slotH + batchRowGap
 		}
 	}
 
@@ -288,8 +473,8 @@ func planCanvasNodePositions(existing []any, drafts []NodeDraft, sizes [][2]floa
 			if sizes[idx][0] > colWidths[c] {
 				colWidths[c] = sizes[idx][0]
 			}
-			if sizes[idx][1] > rowHeights[r] {
-				rowHeights[r] = sizes[idx][1]
+			if slotH := plannedDraftSlotHeight(drafts[idx], sizes[idx][1]); slotH > rowHeights[r] {
+				rowHeights[r] = slotH
 			}
 		}
 		colOffsets := make([]float64, cols)

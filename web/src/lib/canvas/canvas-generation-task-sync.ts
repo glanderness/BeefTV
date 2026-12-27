@@ -1,7 +1,7 @@
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { buildImageHistoryItemFromMetadata, snapshotNodeImageHistoryBeforeRegenerate, upsertCanvasImageHistory } from "@/lib/canvas/canvas-image-history";
 import { seedanceOutputWarning } from "@/lib/seedance-output-warning";
-import { fitNodeSize, nodeSizeFromRatio, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
+import { DECODE_NEIGHBOR_GAP_X, DECODE_NEIGHBOR_GAP_Y, fitNodeSize, fitWithinClampedBounds, nodeSizeFromRatio, resolveAvailableMediaFitBounds, VIDEO_NODE_MAX_SIZE, visibleLayoutSiblings } from "@/lib/canvas/canvas-node-size";
 import { compositeEmotionImage } from "@/lib/canvas/canvas-emotion";
 import { storeGeneratedAudio } from "@/services/api/audio";
 import { storeGeneratedVideo } from "@/services/api/video";
@@ -209,13 +209,30 @@ export async function buildGenerationTaskNodeResult(node: CanvasNodeData, task: 
                   mimeType: result.video?.mimeType || "video/mp4",
               }
             : await mediaIO.storeGeneratedVideo({ url: videoSource, mimeType: result.video?.mimeType || "video/mp4" });
-        const videoSize = fitNodeSize(video.width || node.width || VIDEO_NODE_MAX_SIZE.width, video.height || node.height || VIDEO_NODE_MAX_SIZE.height, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
+        const videoBounds = resolveAvailableMediaFitBounds(node, nodes, VIDEO_NODE_MAX_SIZE);
+        const videoSize = fitWithinClampedBounds(video.width || node.width || videoBounds.maxWidth, video.height || node.height || videoBounds.maxHeight, videoBounds.maxWidth, videoBounds.maxHeight, VIDEO_NODE_MAX_SIZE);
+        const centeredX = node.position.x + node.width / 2 - videoSize.width / 2;
+        const centeredY = node.position.y + node.height / 2 - videoSize.height / 2;
+        const siblings = visibleLayoutSiblings(node, nodes);
+        const hitsLeft = videoSize.width > node.width && siblings.some((other) => (
+            other.position.x + other.width <= node.position.x + 1
+            && other.position.y < node.position.y + Math.max(node.height, videoSize.height) + DECODE_NEIGHBOR_GAP_Y
+            && other.position.y + other.height + DECODE_NEIGHBOR_GAP_Y > node.position.y
+            && centeredX < other.position.x + other.width + DECODE_NEIGHBOR_GAP_X
+        ));
+        const nextX = hitsLeft ? node.position.x : centeredX;
+        const hitsAbove = videoSize.height > node.height && siblings.some((other) => (
+            other.position.y + other.height <= node.position.y + 1
+            && other.position.x < nextX + videoSize.width + DECODE_NEIGHBOR_GAP_X
+            && other.position.x + other.width + DECODE_NEIGHBOR_GAP_X > nextX
+            && centeredY < other.position.y + other.height + DECODE_NEIGHBOR_GAP_Y
+        ));
         const geometry = node.metadata?.locked
             ? {}
             : {
                   width: videoSize.width,
                   height: videoSize.height,
-                  position: { x: node.position.x + node.width / 2 - videoSize.width / 2, y: node.position.y + node.height / 2 - videoSize.height / 2 },
+                  position: { x: nextX, y: hitsAbove ? node.position.y : centeredY },
               };
         const lastFrameSource = result.video?.lastFrame?.url || result.video?.lastFrame?.dataUrl || "";
         const lastFrameKey = reuseGeneratedMediaStorageKey(result.video?.lastFrame?.storageKey, lastFrameSource) || result.video?.lastFrame?.storageKey;

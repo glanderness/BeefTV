@@ -443,6 +443,9 @@ func TestCanvasDigestAndVideoDeriveOperations(t *testing.T) {
 	if cell1Node["position"].(map[string]any)["x"].(float64) < 100.0+480.0 {
 		t.Fatalf("split cell overlaps source node: %+v", cell1Node)
 	}
+	if w, h := cell1Node["width"].(float64), cell1Node["height"].(float64); w > 720.1 || h > 520.1 {
+		t.Fatalf("split cell exceeded 720x520 fit limit: %.1fx%.1f", w, h)
+	}
 	// Reject non-image source node, 1x1 grid, explicit empty cells, and stale revision
 	if _, err := opCanvasImageSplitGrid(ctx, json.RawMessage(`{"canvasId":"canvas-1","nodeId":"vid-climax","expectedRevision":7,"rows":2,"columns":2}`)); err == nil {
 		t.Fatal("expected video node to be rejected by split_grid")
@@ -536,5 +539,45 @@ func TestCanvasDigestAndVideoDeriveOperations(t *testing.T) {
 	}
 	if _, err := opCanvasVideoProofReel(ctx, json.RawMessage(`{"canvasId":"canvas-1","expectedRevision":7,"targetDurationSec":36}`)); err == nil {
 		t.Fatal("expected stale revision to be rejected")
+	}
+}
+
+func TestDerivedMediaAndBindAssetSquareSizes(t *testing.T) {
+	// 2048x2048 square resource must fit to 520x520 (not oversized 720x720).
+	w, h := derivedMediaNodeSize("image", model.Resource{Width: 1024, Height: 1024})
+	if w != 520 || h != 520 {
+		t.Fatalf("derivedMediaNodeSize(1024x1024) = %.1fx%.1f, want 520x520", w, h)
+	}
+	// bindOwnedResourceToNode fits square image to 520x520 when open and clamps to 425x425 on tight y=629 row.
+	res := &model.Resource{ID: "res-sq", UserID: "user-1", Kind: "image", Status: model.ResourceStatusReady, MimeType: "image/png", Width: 1024, Height: 1024, Size: 100}
+	domain := &deriveTestDomain{
+		revision:  1,
+		resources: map[string]*model.Resource{"res-sq": res},
+		doc: map[string]any{
+			"id":       "canvas-bind",
+			"revision": float64(1),
+			"nodes": []any{
+				map[string]any{"id": "img-open", "type": "image", "title": "open", "position": map[string]any{"x": 120.0, "y": 160.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}},
+				map[string]any{"id": "img-tight", "type": "image", "title": "tight", "position": map[string]any{"x": 1200.0, "y": 160.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}},
+				map[string]any{"id": "img-below", "type": "image", "title": "below", "position": map[string]any{"x": 1200.0, "y": 629.0}, "width": 720.0, "height": 405.0, "metadata": map[string]any{}},
+			},
+		},
+	}
+	ctx := &Context{Context: context.Background(), UserID: "user-1", Domain: domain}
+
+	if _, err := bindOwnedResourceToNode(ctx, "canvas-bind", "img-open", "", "image", res, 1); err != nil {
+		t.Fatalf("bind open: %v", err)
+	}
+	openNode := findDocNode(domain.doc, "img-open")
+	if ow, oh := openNode["width"].(float64), openNode["height"].(float64); ow != 520 || oh != 520 {
+		t.Fatalf("open bound image = %.1fx%.1f, want 520x520", ow, oh)
+	}
+
+	if _, err := bindOwnedResourceToNode(ctx, "canvas-bind", "img-tight", "", "image", res, 2); err != nil {
+		t.Fatalf("bind tight: %v", err)
+	}
+	tightNode := findDocNode(domain.doc, "img-tight")
+	if tw, th := tightNode["width"].(float64), tightNode["height"].(float64); tw != 425 || th != 425 {
+		t.Fatalf("tight bound image = %.1fx%.1f, want 425x425", tw, th)
 	}
 }
