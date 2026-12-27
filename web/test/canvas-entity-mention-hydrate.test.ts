@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildNodeGenerationContext, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import { buildNodeGenerationContext, compileNodeGenerationReferences, finalizeNodeGenerationContext, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
 import { fitImageNodeToDecodedSize } from "@/lib/canvas/canvas-node-size";
 import { buildAssetMentionReferences, buildCanvasResourceReferences, canvasGenerationMentionMatches } from "@/lib/canvas/canvas-resource-references";
@@ -526,5 +526,283 @@ describe("direct @entity mention and freeform hydration", () => {
         expect(vidRuntime?.prompt).toContain("【项目画风】");
         expect(vidRuntime?.prompt).toContain("宣纸留白");
         expect(vidRuntime?.prompt).not.toContain("负面");
+    });
+
+    test("Image node preserves all connected ordinary images (1-N order) when mixed with @entity mention and emits image entity binding header", async () => {
+        const charNode: CanvasNodeData = {
+            id: "node-char-linwan",
+            type: CanvasNodeType.Text,
+            title: "林晚",
+            position: { x: 0, y: 0 },
+            width: 240,
+            height: 280,
+            metadata: {
+                workflowKind: "character",
+                entityCategory: "character",
+                characterAssetId: characterEntity.id,
+                characterName: characterEntity.title,
+                characterCoverUrl: characterEntity.coverUrl,
+            },
+        };
+        const img1: CanvasNodeData = {
+            id: "node-ref-1",
+            type: CanvasNodeType.Image,
+            title: "雨夜老街",
+            position: { x: 0, y: 320 },
+            width: 240,
+            height: 240,
+            metadata: { content: "https://cdn.example.com/ref1.png" },
+        };
+        const img2: CanvasNodeData = {
+            id: "node-ref-2",
+            type: CanvasNodeType.Image,
+            title: "深夜拉面灯牌",
+            position: { x: 0, y: 600 },
+            width: 240,
+            height: 240,
+            metadata: { content: "https://cdn.example.com/ref2.png" },
+        };
+        const img3: CanvasNodeData = {
+            id: "node-ref-3",
+            type: CanvasNodeType.Image,
+            title: "青花瓷热茶杯",
+            position: { x: 0, y: 880 },
+            width: 240,
+            height: 240,
+            metadata: { content: "https://cdn.example.com/ref3.png" },
+        };
+        const targetNode: CanvasNodeData = {
+            id: "node-gen-image",
+            type: CanvasNodeType.Image,
+            title: "混合参考生图",
+            position: { x: 500, y: 0 },
+            width: 320,
+            height: 320,
+            metadata: {},
+        };
+        // Character connected FIRST before ordinary images!
+        const connections = [
+            { id: "e-char", fromNodeId: charNode.id, toNodeId: targetNode.id },
+            { id: "e-1", fromNodeId: img1.id, toNodeId: targetNode.id },
+            { id: "e-2", fromNodeId: img2.id, toNodeId: targetNode.id },
+            { id: "e-3", fromNodeId: img3.id, toNodeId: targetNode.id },
+        ];
+        const nodes = [charNode, img1, img2, img3, targetNode];
+
+        // Case A: @林晚 + handwritten 图1/图3
+        const baseContext = buildNodeGenerationContext(
+            targetNode.id,
+            nodes,
+            connections,
+            "@[node:node-char-linwan] 站在图1的雨夜老街，拿着图3的茶杯",
+            [characterEntity],
+            false,
+        );
+        expect(baseContext.referenceImages.map((img) => img.id)).toEqual([img1.id, img2.id, img3.id]);
+        expect(baseContext.characterReferences.map((ref) => ref.assetId)).toEqual([characterEntity.id]);
+
+        const hydrated = await hydrateNodeGenerationContext(
+            baseContext,
+            "canvas-img-mixed",
+            undefined,
+            "image",
+            false,
+            true,
+            { maxImages: 6, maxVideos: 0, maxAudios: 0 },
+            [characterEntity],
+        );
+        expect(hydrated.imageEntityBindingHeader).toBe(true);
+        const compiled = compileNodeGenerationReferences(hydrated, { model: "dola-seedream-5-0-flash-260915", channels: [] } as unknown as AiConfig);
+        expect(compiled.referenceImages.map((img) => img.id)).toEqual([
+            img1.id,
+            img2.id,
+            img3.id,
+            "character-reference-1",
+            "character-reference-2",
+        ]);
+        expect(compiled.prompt).toContain("@角色1 与「林晚」指同一角色");
+        expect(compiled.prompt).toContain("@图片4");
+        expect(compiled.prompt).toContain("@图片5");
+        expect(compiled.prompt).toContain("图1的雨夜老街");
+        expect(compiled.prompt).toContain("图3的茶杯");
+
+        // Case B: @林晚 + explicit @图片2 keeps all 3 ordinary images and preserves @图片2 numbering
+        const mixedExplicit = buildNodeGenerationContext(
+            targetNode.id,
+            nodes,
+            connections,
+            "@[node:node-char-linwan] 旁边的 @图片2 灯牌发光",
+            [characterEntity],
+            false,
+        );
+        expect(mixedExplicit.referenceImages.map((img) => img.id)).toEqual([img1.id, img2.id, img3.id]);
+        expect(mixedExplicit.characterReferences.map((ref) => ref.assetId)).toEqual([characterEntity.id]);
+        expect(mixedExplicit.prompt).toBe("@角色1 旁边的 @图片2 灯牌发光");
+
+        // finalizeNodeGenerationContext shares identical binding compilation across image, video, and audio
+        const finalizedImage = finalizeNodeGenerationContext({
+            context: hydrated,
+            mode: "image",
+            config: { model: "dola-seedream-5-0-flash-260915", channels: [] } as unknown as AiConfig,
+        });
+        expect(finalizedImage.prompt).toContain("@角色1 与「林晚」指同一角色");
+        expect(finalizedImage.prompt).toContain("@图片4");
+        expect(finalizedImage.prompt).toContain("@图片5");
+
+        const finalizedAudio = finalizeNodeGenerationContext({
+            context: {
+                prompt: "你好",
+                referenceImages: [],
+                referenceVideos: [],
+                referenceAudios: [{ id: "aud-1", name: "a.mp3", type: "audio/mpeg", url: "https://cdn.example.com/a.mp3" }],
+                characterReferences: [],
+                resolvedCharacterVersions: [],
+                resolvedCharacterVoices: [],
+                characterReferenceBindings: [{ role: 1, name: "林晚", imageIds: [], audioIds: ["aud-1"] }],
+                textCount: 0,
+                imageCount: 0,
+                videoCount: 0,
+                audioCount: 1,
+            },
+            mode: "audio",
+            config: { model: "seed-audio-1.5", channels: [] } as unknown as AiConfig,
+            prependAudioCharacterBindings: true,
+        });
+        expect(finalizedAudio.prompt).toContain("@角色1");
+        expect(finalizedAudio.prompt).toContain("@音频1");
+        expect(finalizedAudio.prompt).toContain("你好");
+
+        const finalizedAudioNoHeader = finalizeNodeGenerationContext({
+            context: {
+                prompt: "你好",
+                referenceImages: [],
+                referenceVideos: [],
+                referenceAudios: [{ id: "aud-1", name: "a.mp3", type: "audio/mpeg", url: "https://cdn.example.com/a.mp3" }],
+                characterReferences: [],
+                resolvedCharacterVersions: [],
+                resolvedCharacterVoices: [],
+                characterReferenceBindings: [{ role: 1, name: "林晚", imageIds: [], audioIds: ["aud-1"] }],
+                textCount: 0,
+                imageCount: 0,
+                videoCount: 0,
+                audioCount: 1,
+            },
+            mode: "audio",
+            config: { model: "qwen3-tts-beeftv", channels: [] } as unknown as AiConfig,
+            prependAudioCharacterBindings: false,
+        });
+        expect(finalizedAudioNoHeader.prompt).toBe("你好");
+
+        // Regression: image mode with imageEntityBindingHeader=true and boundMediaMentions=undefined
+        // (e.g. an explicitly referenced text node containing @[node:img-1]) must NOT throw strict missing-media error.
+        const finalizedImageWithoutBoundMentions = finalizeNodeGenerationContext({
+            context: {
+                ...hydrated,
+                boundMediaMentions: undefined,
+                prompt: "@角色1 参考构图 @[node:img-1]",
+            },
+            mode: "image",
+            config: { model: "dola-seedream-5-0-flash-260915", channels: [] } as unknown as AiConfig,
+        });
+        expect(finalizedImageWithoutBoundMentions.prompt).toContain("@角色1 与「林晚」指同一角色");
+        expect(finalizedImageWithoutBoundMentions.prompt).toContain("@[node:img-1]");
+
+        // Regression: video mode with omniVideoReferences prepends renderCharacterReferenceBindings.
+        const finalizedVideoOmni = finalizeNodeGenerationContext({
+            context: {
+                ...hydrated,
+                boundMediaMentions: undefined,
+                prompt: "@角色1 回眸微笑",
+            },
+            mode: "video",
+            videoOperation: "reference_to_video",
+            config: {
+                model: "beeftv::omni-video",
+                channels: [
+                    {
+                        id: "beeftv",
+                        name: "BeefTV",
+                        baseUrl: "https://beeftv.cn/v1",
+                        apiKey: "k",
+                        models: ["omni-video"],
+                        modelProfiles: [
+                            {
+                                model: "omni-video",
+                                capability: "video",
+                                protocol: "openai-videos",
+                                videoCapabilitiesVersion: "v1",
+                                capabilityConfig: {
+                                    version: 1,
+                                    video: {
+                                        references: { promptMaxChars: 2000, minImages: 0, maxImages: 9, maxImageBytes: 1024, maxVideos: 1, maxVideoBytes: 1024, maxVideoDurationSeconds: 10, maxAudios: 0, maxAudioBytes: 0, maxAudioDurationSeconds: 0 },
+                                        duration: { selection: "range", min: 4, max: 10, step: 1, default: 5 },
+                                        ratios: ["16:9"],
+                                        defaultRatio: "16:9",
+                                        resolutions: ["720p"],
+                                        defaultResolution: "720p",
+                                        generateAudio: { supported: false, default: false },
+                                        watermark: { supported: false, default: false },
+                                        operations: ["reference_to_video"],
+                                        defaultOperation: "reference_to_video",
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                ],
+            } as unknown as AiConfig,
+        });
+        expect(finalizedVideoOmni.prompt).toContain("@角色1 与「林晚」指同一角色");
+
+        // Regression: text mode returns context unchanged.
+        const textContext = {
+            prompt: "一段分镜说明",
+            referenceImages: [],
+            referenceVideos: [],
+            referenceAudios: [],
+            characterReferences: [],
+            resolvedCharacterVersions: [],
+            resolvedCharacterVoices: [],
+            characterReferenceBindings: [{ role: 1, name: "林晚", imageIds: ["img-1"], audioIds: [] }],
+            textCount: 0,
+            imageCount: 0,
+            videoCount: 0,
+            audioCount: 0,
+        };
+        const finalizedText = finalizeNodeGenerationContext({
+            context: textContext,
+            mode: "text",
+            config: { model: "deepseek-v4.1-flash", channels: [] } as unknown as AiConfig,
+        });
+        expect(finalizedText.prompt).toBe("一段分镜说明");
+
+        // Regression: Image node mentioning ONLY an ordinary image (no character mention) keeps subset filtering.
+        const fiveImgs: CanvasNodeData[] = Array.from({ length: 5 }, (_, idx) => ({
+            id: `subset-img-${idx + 1}`,
+            type: CanvasNodeType.Image,
+            title: `图${idx + 1}`,
+            position: { x: idx * 140, y: 0 },
+            width: 120,
+            height: 80,
+            metadata: { content: `https://example.com/subset-${idx + 1}.png` },
+        }));
+        const subsetTarget: CanvasNodeData = {
+            id: "subset-target",
+            type: CanvasNodeType.Image,
+            title: "局部重绘",
+            position: { x: 0, y: 140 },
+            width: 320,
+            height: 180,
+            metadata: {},
+        };
+        const subsetCtx = buildNodeGenerationContext(
+            subsetTarget.id,
+            [subsetTarget, ...fiveImgs],
+            fiveImgs.map((img, i) => ({ id: `subset-e-${i}`, fromNodeId: img.id, toNodeId: subsetTarget.id })),
+            "@[node:subset-img-1] 局部重绘",
+            [],
+            false,
+        );
+        expect(subsetCtx.imageCount).toBe(1);
     });
 });

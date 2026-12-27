@@ -21,7 +21,7 @@ import {
 import { audioFileExtension } from "@/lib/character-voice-formats";
 import type { ModelReferenceLimits } from "@/lib/model-selection";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
-import { compileBoundMediaReferences, renderCharacterReferenceBindings } from "@/lib/canvas/generation-reference-contract";
+import { compileBoundMediaReferences, renderAudioCharacterVoiceBindings, renderCharacterReferenceBindings } from "@/lib/canvas/generation-reference-contract";
 import { normalizeWorkspaceAssetPayload } from "@/lib/workspace-asset-normalize";
 import type { Asset, EntityAsset, EntityCategory } from "@/stores/asset-types";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -528,6 +528,39 @@ export function compileNodeGenerationReferences<T extends NodeGenerationContext>
         }
     }
     return compiled;
+}
+
+/**
+ * 主提交与失败重试共用的参考上下文收尾入口，确保 image / video / audio
+ * 三种模态的绑定头与媒体槽位编译始终同源，不再各自分叉。
+ */
+export function finalizeNodeGenerationContext<T extends NodeGenerationContext>(input: {
+    context: T;
+    mode: CanvasGenerationMode;
+    config: AiConfig;
+    videoOperation?: string;
+    prependAudioCharacterBindings?: boolean;
+}): T {
+    const { context, mode, config, videoOperation, prependAudioCharacterBindings } = input;
+    if (mode === "video") {
+        return compileNodeGenerationReferences(context, config, videoOperation);
+    }
+    if (mode === "image" && context.imageEntityBindingHeader && context.characterReferenceBindings?.length) {
+        if (context.boundMediaMentions !== undefined) {
+            return compileNodeGenerationReferences(context, config);
+        }
+        const imageBindings = context.characterReferenceBindings.filter((b) => b.imageIds.length > 0);
+        if (imageBindings.length > 0) {
+            return { ...context, prompt: `${renderCharacterReferenceBindings(imageBindings, context)}\n\n${context.prompt}` };
+        }
+    }
+    if (mode === "audio" && prependAudioCharacterBindings) {
+        const audioBindingsNote = renderAudioCharacterVoiceBindings(context.characterReferenceBindings || [], context);
+        if (audioBindingsNote) {
+            return { ...context, prompt: [audioBindingsNote, context.prompt].filter(Boolean).join("\n\n") };
+        }
+    }
+    return context;
 }
 
 function compileResolvedVoicePrompt(voice: ResolvedCharacterVoice) {

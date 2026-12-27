@@ -2,7 +2,7 @@ import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { createClientId } from "@/lib/client-id";
 import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 
-import { compileNodeGenerationReferences, buildNodeGenerationContext, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import { finalizeNodeGenerationContext, buildNodeGenerationContext, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import { buildVideoGenerationMetadata, isGenerationCanceled, MISSING_GENERATION_TASK_IDENTITY_DETAILS } from "@/lib/canvas/canvas-project-generation";
 import { buildConfirmedGenerationConfig } from "./canvas-assistant-proposal-execution";
@@ -19,7 +19,6 @@ import { generationErrorMessage } from "@/lib/generation-error";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { applyAudioCharacterVoiceAndRefs, shouldPrependAudioCharacterBindings } from "@/lib/audio-generation";
 import { audioModelReferenceLimits, resolveEffectiveAudioNodeState } from "@/lib/audio-mode-bundle";
-import { renderAudioCharacterVoiceBindings } from "@/lib/canvas/generation-reference-contract";
 import { buildBoundEntityVersionSnapshots, countCharacterCardVoiceSamples } from "@/lib/entity-card";
 import { audioSubmissionCompatibilityError, imageModelAllowsEmptyPrompt, modelGroupReferenceLimits, modelRequestOptions, resolvedAudioSpeechProfile, type ModelRequirements } from "@/lib/model-selection";
 import { referencedAssetIdsInPrompt } from "@/lib/canvas/canvas-resource-references";
@@ -425,18 +424,20 @@ export function useCanvasGenerationExecutor({
                                 ? { ...sourceNode, metadata: { ...sourceNode.metadata, videoEditOperation: operation } }
                                 : sourceNode;
                             videoGenerationMetadata = buildVideoGenerationMetadata(videoSource, rawGenerationContext, generationConfig);
-                            rawGenerationContext = compileNodeGenerationReferences({ ...rawGenerationContext, prompt: effectivePrompt }, generationConfig, videoGenerationMetadata.videoEditOperation);
-                            effectivePrompt = rawGenerationContext.prompt;
-                        } else if (
-                            mode === "audio" &&
-                            shouldPrependAudioCharacterBindings(
-                                resolvedAudioSpeechProfile(inputConfig, generationConfig.model),
-                                rawGenerationContext.characterReferenceBindings,
-                            )
-                        ) {
-                            const audioBindingsNote = renderAudioCharacterVoiceBindings(rawGenerationContext.characterReferenceBindings || [], rawGenerationContext);
-                            if (audioBindingsNote) effectivePrompt = [audioBindingsNote, effectivePrompt].filter(Boolean).join("\n\n");
                         }
+                        rawGenerationContext = finalizeNodeGenerationContext({
+                            context: { ...rawGenerationContext, prompt: effectivePrompt },
+                            mode,
+                            config: generationConfig,
+                            videoOperation: videoGenerationMetadata?.videoEditOperation,
+                            prependAudioCharacterBindings:
+                                mode === "audio" &&
+                                shouldPrependAudioCharacterBindings(
+                                    resolvedAudioSpeechProfile(inputConfig, generationConfig.model),
+                                    rawGenerationContext.characterReferenceBindings,
+                                ),
+                        });
+                        effectivePrompt = rawGenerationContext.prompt;
                         stage = "parameters";
                         const boundEntityVersions = buildBoundEntityVersionSnapshots(rawGenerationContext.characterReferences, inputAssets, inputNodes);
                         let styleMetadata: Record<string, unknown> = { boundEntityVersions: boundEntityVersions.length ? boundEntityVersions : undefined };

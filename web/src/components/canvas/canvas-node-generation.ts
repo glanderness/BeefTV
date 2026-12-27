@@ -25,7 +25,7 @@ import {
     formatPendingUpstreamMediaError,
 } from "./canvas-node-generation-preflight";
 
-export { compileNodeGenerationReferences, hydrateNodeGenerationContext } from "./canvas-node-generation-hydrate";
+export { compileNodeGenerationReferences, finalizeNodeGenerationContext, hydrateNodeGenerationContext } from "./canvas-node-generation-hydrate";
 export { findPendingMediaConversionInput, findPendingUpstreamMediaInput };
 
 export type CharacterGenerationReference = {
@@ -220,6 +220,7 @@ function computeNodeGenerationContext(
     const hasConnectedMedia = connectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
     if ((promptOnly && hasConnectedMedia) || (Boolean(sourceNode?.metadata?.composerContent?.trim()) && sourceNode?.type === CanvasNodeType.Config) || hasExplicitResourceMention) {
         const includeConnectedMedia = (promptOnly || sourceNode?.type === CanvasNodeType.Config) && hasConnectedMedia;
+        const preserveConnectedImages = !includeConnectedMedia && sourceNode?.type === CanvasNodeType.Image && hasConnectedMedia && hasResolvedCharacterMention(prompt, mentionInputs);
         const preserveConnectedVideos = sourceNode?.type === CanvasNodeType.Audio;
         const context = buildComposerGenerationContext(
             mentionInputs,
@@ -231,6 +232,7 @@ function computeNodeGenerationContext(
             connectedInputs,
             preserveMediaBindings,
             preserveConnectedVideos,
+            preserveConnectedImages,
         );
         const tableReferences = generationImageTableReferences(context.referenceImages, mentionInputs);
         if (preserveMediaBindings) context.imageReferenceTableReferences = tableReferences;
@@ -300,6 +302,7 @@ function buildComposerGenerationContext(
     workflowMediaInputs: NodeGenerationInput[] = [],
     preserveMediaBindings = false,
     preserveConnectedVideos = false,
+    preserveConnectedImages = false,
 ): NodeGenerationContext {
     const normalizedPrompt = preserveMediaBindings ? prompt : normalizeGenerationNodeMentionTokens(prompt, inputs);
     const slotInputByToken = new Map(generationSlotEntries(inputs).map(({ token, input }) => [token, input]));
@@ -328,6 +331,13 @@ function buildComposerGenerationContext(
         // 用户先 @ 第二张图时，提示词也不会把它误标成第一张。
         workflowMediaInputs.forEach((input) => {
             if (input.type === "text" || labelByNodeId.has(input.nodeId)) return;
+            labelByNodeId.set(input.nodeId, nextLabelForInput(input));
+        });
+    } else if (preserveConnectedImages) {
+        // 生图节点混合 @主体 与手写图1/图2/图3 或 @图片2 时，先按参考架顺序固定普通图编号，
+        // 避免 @图片2 被重编为 @图片1，同时保持未提及主体卡不被自动拉入。
+        workflowMediaInputs.forEach((input) => {
+            if (input.type !== "image" || !input.image || labelByNodeId.has(input.nodeId)) return;
             labelByNodeId.set(input.nodeId, nextLabelForInput(input));
         });
     }
@@ -379,6 +389,21 @@ function buildComposerGenerationContext(
         const selectedNodeIds = new Set<string>();
         workflowMediaInputs.forEach((input) => {
             if (input.type === "text" || selectedNodeIds.has(input.nodeId)) return;
+            selectedInputs.push(input);
+            selectedNodeIds.add(input.nodeId);
+        });
+        explicitInputs.forEach((input) => {
+            if (selectedNodeIds.has(input.nodeId)) return;
+            selectedInputs.push(input);
+            selectedNodeIds.add(input.nodeId);
+        });
+    } else if (preserveConnectedImages) {
+        // 生图节点保留所有已连线的普通参考图（按参考架 1–N 顺序放在前面），
+        // 再追加提示词中显式 @ 的主体卡/素材库资源，避免 @主体 吞掉普通参考图。
+        const explicitInputs = selectedInputs.splice(0);
+        const selectedNodeIds = new Set<string>();
+        workflowMediaInputs.forEach((input) => {
+            if (input.type !== "image" || !input.image || selectedNodeIds.has(input.nodeId)) return;
             selectedInputs.push(input);
             selectedNodeIds.add(input.nodeId);
         });
@@ -467,6 +492,10 @@ function hasResolvableGenerationMention(prompt: string, inputs: NodeGenerationIn
     return inspectGenerationMentions(prompt, inputs).hasResolved;
 }
 
+function hasResolvedCharacterMention(prompt: string, inputs: NodeGenerationInput[]) {
+    return inspectGenerationMentions(prompt, inputs).hasCharacter;
+}
+
 /** The prompt UI and the submit path share resource eligibility, not preview availability. */
 export function inspectNodeGenerationMentions(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[], prompt: string, assets: Asset[]) {
     return inspectGenerationMentions(prompt, nodeGenerationMentionInputs(nodeId, nodes, connections, assets, prompt));
@@ -506,15 +535,19 @@ function inspectGenerationMentions(prompt: string, inputs: NodeGenerationInput[]
     const externalInputById = new Map(inputs.filter((input) => input.nodeId.startsWith("external:")).map((input) => [input.nodeId.slice("external:".length), input]));
     const unresolved = new Set<string>();
     let hasResolved = false;
+    let hasCharacter = false;
     for (const match of canvasGenerationMentionMatches(normalizedPrompt)) {
         if (match[3]) {
             const end = (match.index || 0) + match[0].length;
             if (!hasMentionBoundary(normalizedPrompt, end)) continue;
         }
-        if (resolveGenerationMention(normalizedPrompt, match, slotInputByToken, nodeInputById, assetInputById, externalInputById)) hasResolved = true;
-        else unresolved.add(match[0]);
+        const resolved = resolveGenerationMention(normalizedPrompt, match, slotInputByToken, nodeInputById, assetInputById, externalInputById);
+        if (resolved) {
+            hasResolved = true;
+            if (resolved.type === "character") hasCharacter = true;
+        } else unresolved.add(match[0]);
     }
-    return { hasResolved, unresolved: [...unresolved] };
+    return { hasResolved, hasCharacter, unresolved: [...unresolved] };
 }
 
 function generationSlotEntries(inputs: NodeGenerationInput[]) {

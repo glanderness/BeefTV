@@ -2,7 +2,7 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 
 import {
     buildNodeGenerationContext,
-    compileNodeGenerationReferences,
+    finalizeNodeGenerationContext,
     hydrateNodeGenerationContext,
 } from "@/components/canvas/canvas-node-generation";
 import { isDepthCaptureResultNode } from "@/lib/canvas/canvas-depth-capture";
@@ -15,7 +15,6 @@ import { shouldPrependAudioCharacterBindings } from "@/lib/audio-generation";
 import { audioModelReferenceLimits } from "@/lib/audio-mode-bundle";
 import { buildBoundEntityVersionSnapshots } from "@/lib/entity-card";
 import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture";
-import { renderAudioCharacterVoiceBindings } from "@/lib/canvas/generation-reference-contract";
 import {
     buildAudioGenerationMetadata,
     buildGenerationConfig,
@@ -350,19 +349,18 @@ export function useCanvasGenerationRetry({
             if (rawContext) {
                 try {
                     const skillExecution = await skillRuntime.prepare({ profile: "canvas", prompt: rawContext.prompt, skills: addedSkills });
-                    context = { ...rawContext, prompt: skillExecution.prompt };
-                    if (retryMode === "video") {
-                        context = compileNodeGenerationReferences(context, generationConfig, buildVideoGenerationMetadata(node, context, generationConfig).videoEditOperation);
-                    } else if (
-                        retryMode === "audio" &&
-                        shouldPrependAudioCharacterBindings(
-                            resolvedAudioSpeechProfile(effectiveConfig, generationConfig.model),
-                            context.characterReferenceBindings,
-                        )
-                    ) {
-                        const audioBindingsNote = renderAudioCharacterVoiceBindings(context.characterReferenceBindings || [], context);
-                        if (audioBindingsNote) context = { ...context, prompt: [audioBindingsNote, context.prompt].filter(Boolean).join("\n\n") };
-                    }
+                    context = finalizeNodeGenerationContext({
+                        context: { ...rawContext, prompt: skillExecution.prompt.trim() },
+                        mode: retryMode,
+                        config: generationConfig,
+                        videoOperation: retryMode === "video" ? buildVideoGenerationMetadata(node, rawContext, generationConfig).videoEditOperation : undefined,
+                        prependAudioCharacterBindings:
+                            retryMode === "audio" &&
+                            shouldPrependAudioCharacterBindings(
+                                resolvedAudioSpeechProfile(effectiveConfig, generationConfig.model),
+                                rawContext.characterReferenceBindings,
+                            ),
+                    });
                     skillMetadata = skillExecution.metadata;
                 } catch (error) {
                     errorFailure(error instanceof Error ? error.message : "技能上下文加载失败");

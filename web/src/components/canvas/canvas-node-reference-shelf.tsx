@@ -250,10 +250,15 @@ export function ConnectedReferenceShelf({
     onVideoMetadataChange?: (patch: Partial<CanvasNodeMetadata>) => void;
 }) {
     const activeReferences = references.filter((item) => item.active && item.kind !== "skill");
+    const standardReferences = activeReferences.filter((item) => item.kind !== "character");
+    const entityReferences = activeReferences.filter((item) => item.kind === "character");
+    // Display order mirrors the actual request array: standard references first, then entity cards.
+    const displayReferences = [...standardReferences, ...entityReferences];
+    const hasEntityDivider = standardReferences.length > 0 && entityReferences.length > 0;
     const [draggedReferenceId, setDraggedReferenceId] = useState<string | null>(null);
     const [dropTargetReferenceId, setDropTargetReferenceId] = useState<string | null>(null);
     const isAddImagePromptMode = videoEditOperation === "replace_element" || videoEditOperation === "style_transfer";
-    const imageReferences = activeReferences.filter((item) => item.kind === "image");
+    const imageReferences = standardReferences.filter((item) => item.kind === "image");
     const hasImageOrCharacterRef = activeReferences.some((item) => item.kind === "image" || item.kind === "character");
     const showAddRefSlot = Boolean(isAddImagePromptMode && onTogglePickConnect && !hasImageOrCharacterRef);
     if (!activeReferences.length && !showAddRefSlot) return null;
@@ -269,10 +274,14 @@ export function ConnectedReferenceShelf({
 
     const moveReference = (sourceId: string, targetId: string) => {
         if (!onReorder || sourceId === targetId) return;
-        const sourceIndex = activeReferences.findIndex((reference) => reference.nodeId === sourceId);
-        const targetIndex = activeReferences.findIndex((reference) => reference.nodeId === targetId);
+        const sourceIndex = displayReferences.findIndex((reference) => reference.nodeId === sourceId);
+        const targetIndex = displayReferences.findIndex((reference) => reference.nodeId === targetId);
         if (sourceIndex < 0 || targetIndex < 0) return;
-        const ordered = [...activeReferences];
+        // Keep reordering inside the same group so standard images and entity cards stay partitioned.
+        const sourceIsEntity = displayReferences[sourceIndex]!.kind === "character";
+        const targetIsEntity = displayReferences[targetIndex]!.kind === "character";
+        if (sourceIsEntity !== targetIsEntity) return;
+        const ordered = [...displayReferences];
         const [moved] = ordered.splice(sourceIndex, 1);
         ordered.splice(targetIndex, 0, moved);
         const nextIds = ordered.map((reference) => reference.nodeId);
@@ -288,9 +297,9 @@ export function ConnectedReferenceShelf({
     };
 
     const moveReferenceByOffset = (sourceId: string, offset: -1 | 1) => {
-        const sourceIndex = activeReferences.findIndex((reference) => reference.nodeId === sourceId);
-        const target = activeReferences[sourceIndex + offset];
-        if (!target) return;
+        const sourceIndex = displayReferences.findIndex((reference) => reference.nodeId === sourceId);
+        const target = displayReferences[sourceIndex + offset];
+        if (!target || (target.kind === "character") !== (displayReferences[sourceIndex]!.kind === "character")) return;
         moveReference(sourceId, target.nodeId);
     };
 
@@ -300,7 +309,7 @@ export function ConnectedReferenceShelf({
         const nextStart = videoModeState.startFrameNodeId === first.nodeId ? second.nodeId : first.nodeId;
         const nextEnd = nextStart === first.nodeId ? second.nodeId : first.nodeId;
         if (onReorder) {
-            const reordered = activeReferences.map((ref) => {
+            const reordered = displayReferences.map((ref) => {
                 if (ref.nodeId === first.nodeId) return second;
                 if (ref.nodeId === second.nodeId) return first;
                 return ref;
@@ -521,9 +530,10 @@ export function ConnectedReferenceShelf({
         <>
             <div className="canvas-node-composer-references" role="group" aria-label="已连接素材">
                 <div className="canvas-node-composer-references-track thin-scrollbar">
-                    {activeReferences.map((reference, index) => {
+                    {displayReferences.map((reference, index) => {
                         const displayName = canvasResourceDisplayName(reference);
                         const isDropTarget = dropTargetReferenceId === reference.id;
+                        const showDividerBefore = hasEntityDivider && index === standardReferences.length;
                         const showSwapAfter =
                             videoModeState?.mode === "frames" &&
                             videoModeState.endFrameSupported &&
@@ -562,6 +572,16 @@ export function ConnectedReferenceShelf({
                         ) : null;
                         return (
                             <Fragment key={reference.id}>
+                                {showDividerBefore ? (
+                                    <span
+                                        className="canvas-node-reference-divider"
+                                        role="separator"
+                                        aria-orientation="vertical"
+                                        aria-label="主体参考卡分区"
+                                        data-reference-entity-divider="true"
+                                        style={{ background: theme.node.stroke }}
+                                    />
+                                ) : null}
                                 <span
                                     className="canvas-node-reference-chip"
                                     data-reference-chip="true"
@@ -578,6 +598,8 @@ export function ConnectedReferenceShelf({
                                     onDragOver={(event) => {
                                         if (draggedReferenceId) {
                                             if (!onReorder) return;
+                                            const draggedRef = displayReferences.find((item) => item.nodeId === draggedReferenceId);
+                                            if ((draggedRef?.kind === "character") !== (reference.kind === "character")) return;
                                             event.preventDefault();
                                             event.dataTransfer.dropEffect = "move";
                                             return;
@@ -634,6 +656,7 @@ export function ConnectedReferenceShelf({
                                             reference={reference}
                                             theme={theme}
                                             order={index + 1}
+                                            hasStandardImages={standardReferences.some((item) => item.kind === "image")}
                                             previewEnabled={!draggedReferenceId}
                                             reorderActions={reorderActions}
                                             onInsert={onInsert}
@@ -703,10 +726,11 @@ export function ConnectedReferenceShelf({
     );
 }
 
-function ReferenceTileInsert({ reference, theme, order, previewEnabled, reorderActions, onInsert }: {
+function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previewEnabled, reorderActions, onInsert }: {
     reference: CanvasResourceReference;
     theme: CanvasTheme;
     order: number;
+    hasStandardImages: boolean;
     previewEnabled: boolean;
     reorderActions?: ReferenceReorderActions;
     onInsert: (reference: CanvasResourceReference) => void;
@@ -715,9 +739,13 @@ function ReferenceTileInsert({ reference, theme, order, previewEnabled, reorderA
     const displayName = canvasResourceDisplayName(reference);
     const slot = canonicalizeCanvasSlotLabel(reference.label);
     const numPart = slot?.match(/\d+$/u)?.[0] ?? String(order);
-    const badgeText = reference.kind === "character"
-        ? `${reference.category === "environment" ? "景" : reference.category === "prop" ? "具" : "角"}${numPart}`
-        : numPart;
+    const isEntity = reference.kind === "character";
+    const entityKindLabel = reference.category === "environment" ? "场景卡" : reference.category === "prop" ? "道具卡" : "角色卡";
+    const EntityIcon = reference.category === "environment" ? MapPin : reference.category === "prop" ? Package : UserRound;
+    const repCount = isEntity && reference.representationCount && reference.representationCount > 1 ? reference.representationCount : 0;
+    const hoverCaption = isEntity
+        ? `${displayName} · ${entityKindLabel}${repCount ? `（${repCount} 张图）` : ""}${hasStandardImages ? " · 追加在普通图后，不占普通图编号" : ` · 点击插入 @${displayName}`}`
+        : `${displayName}${slot && slot !== displayName ? ` · ${slot}` : ""}`;
     const previewStorageKey = reference.kind === "video" ? reference.previewStorageKey : reference.drawingId ? undefined : reference.storageKey;
     const hasPreview = (reference.kind === "image" || reference.kind === "video" || reference.kind === "character") &&
         Boolean(reference.previewUrl || previewStorageKey);
@@ -751,9 +779,16 @@ function ReferenceTileInsert({ reference, theme, order, previewEnabled, reorderA
             }}
         >
             <ReferenceThumbnail reference={reference} />
-            <span className="canvas-node-reference-order" aria-hidden
+            <span
+                className={`canvas-node-reference-order${isEntity ? " is-entity" : ""}`}
+                aria-hidden
                 data-reference-slot-label={displayName !== slot ? slot ?? undefined : undefined}
-            >{badgeText}</span>
+            >
+                {isEntity ? <EntityIcon className="size-2.5" strokeWidth={2.25} aria-hidden="true" /> : numPart}
+            </span>
+            {repCount ? (
+                <span className="canvas-node-reference-count" aria-hidden>{repCount}图</span>
+            ) : null}
         </button>
     );
     if (!hasPreview) return button;
@@ -770,16 +805,19 @@ function ReferenceTileInsert({ reference, theme, order, previewEnabled, reorderA
             destroyOnHidden
             styles={{ root: { pointerEvents: "none" }, content: { padding: 6 } }}
             content={(
-                <CachedResourceImage
-                    eager
-                    src={reference.previewUrl}
-                    storageKey={previewStorageKey}
-                    previewSize={512}
-                    alt={displayName}
-                    className={`canvas-node-reference-hover-image ${reference.kind === "image" && (reference.transparentCapable ?? imageSupportsTransparency({ url: reference.previewUrl })) ? "media-alpha-checker" : ""}`}
-                    fallback={<span className="px-2 py-1 text-xs text-foreground/65">预览暂不可用</span>}
-                    loadingFallback={<span className="px-2 py-1 text-xs text-foreground/65">正在加载预览</span>}
-                />
+                <div>
+                    <CachedResourceImage
+                        eager
+                        src={reference.previewUrl}
+                        storageKey={previewStorageKey}
+                        previewSize={512}
+                        alt={displayName}
+                        className={`canvas-node-reference-hover-image ${reference.kind === "image" && (reference.transparentCapable ?? imageSupportsTransparency({ url: reference.previewUrl })) ? "media-alpha-checker" : ""}`}
+                        fallback={<span className="px-2 py-1 text-xs text-foreground/65">预览暂不可用</span>}
+                        loadingFallback={<span className="px-2 py-1 text-xs text-foreground/65">正在加载预览</span>}
+                    />
+                    <div className="canvas-node-reference-hover-caption">{hoverCaption}</div>
+                </div>
             )}
         >
             {button}
