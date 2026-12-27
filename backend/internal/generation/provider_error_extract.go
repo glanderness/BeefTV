@@ -193,6 +193,7 @@ var providerCodeCategories = map[string]FailureCategory{
 	"upscale_unavailable":                  CategoryProviderUnavailable,
 	"fal_billing_unavailable":              CategoryProviderUnavailable,
 	"invalid_upscale_source":               CategoryInvalidParams,
+	"invalid_source_video":                 CategoryInvalidParams,
 	"invalid_upscale_parameters":           CategoryInvalidParams,
 	"invalid_upscale_model":                CategoryModelMissing,
 	"invalid_upscale_channel":              CategoryModelMissing,

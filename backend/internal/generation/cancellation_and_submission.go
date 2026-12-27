@@ -738,7 +738,7 @@ func fetchUpstreamUpscaleModes(ctx context.Context, user string, lookupCred func
 	}
 	items := make([]topaz.UpstreamModel, 0, len(upstream.SupportedModels))
 	for _, m := range upstream.SupportedModels {
-		items = append(items, topaz.UpstreamModel{ID: m.ID, Label: m.Label, MediaType: m.MediaType, Mode: m.Mode, BillingMode: m.BillingMode, BillingSummary: m.BillingSummary})
+		items = append(items, topaz.UpstreamModel{ID: m.ID, Label: m.Label, MediaType: m.MediaType, Mode: m.Mode, BillingMode: m.BillingMode, BillingSummary: m.BillingSummary, MaxVideoSeconds: m.MaxVideoSeconds})
 	}
 	// Only report a duration limit advertised by the provider. Zero means unspecified.
 	maxDurationMs := max(0, upstream.MaxVideoSeconds) * 1000

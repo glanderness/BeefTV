@@ -22,19 +22,21 @@ type Request struct {
 }
 
 type ModelOption struct {
-	ID             string `json:"id"`
-	Label          string `json:"label"`
-	BillingMode    string `json:"billingMode,omitempty"`
-	BillingSummary string `json:"billingSummary,omitempty"`
+	ID              string `json:"id"`
+	Label           string `json:"label"`
+	BillingMode     string `json:"billingMode,omitempty"`
+	BillingSummary  string `json:"billingSummary,omitempty"`
+	MaxVideoSeconds int    `json:"maxVideoSeconds,omitempty"`
 }
 
 type UpstreamModel struct {
-	ID             string
-	Label          string
-	MediaType      string
-	Mode           string
-	BillingMode    string
-	BillingSummary string
+	ID              string
+	Label           string
+	MediaType       string
+	Mode            string
+	BillingMode     string
+	BillingSummary  string
+	MaxVideoSeconds int
 }
 
 type Mode struct {
@@ -94,10 +96,11 @@ func ModesFromUpstream(items []UpstreamModel) []Mode {
 			label = id
 		}
 		grouped[k] = append(grouped[k], ModelOption{
-			ID:             id,
-			Label:          label,
-			BillingMode:    strings.TrimSpace(item.BillingMode),
-			BillingSummary: strings.TrimSpace(item.BillingSummary),
+			ID:              id,
+			Label:           label,
+			BillingMode:     strings.TrimSpace(item.BillingMode),
+			BillingSummary:  strings.TrimSpace(item.BillingSummary),
+			MaxVideoSeconds: max(0, item.MaxVideoSeconds),
 		})
 	}
 	out := make([]Mode, 0, len(order))

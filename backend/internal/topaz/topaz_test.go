@@ -80,3 +80,20 @@ func TestValidateWithModesTargetShortEdgeByBillingMode(t *testing.T) {
 		})
 	}
 }
+
+func TestModesFromUpstreamForwardsPerModelMaxVideoSeconds(t *testing.T) {
+	modes := ModesFromUpstream([]UpstreamModel{
+		{ID: "short-model", Label: "Short", MediaType: "video", Mode: "generative", BillingMode: "selfhosted_fixed_cny", MaxVideoSeconds: 60},
+		{ID: "long-model", Label: "Long", MediaType: "video", Mode: "generative", BillingMode: "mps_video_seconds", MaxVideoSeconds: 600},
+		{ID: "negative-model", Label: "Neg", MediaType: "video", Mode: "precision", MaxVideoSeconds: -10},
+	})
+	if len(modes) != 2 {
+		t.Fatalf("modes len = %d, want 2", len(modes))
+	}
+	if modes[0].ModelOptions[0].MaxVideoSeconds != 0 {
+		t.Fatalf("negative MaxVideoSeconds was not clamped to 0: %+v", modes[0].ModelOptions[0])
+	}
+	if modes[1].ModelOptions[0].MaxVideoSeconds != 60 || modes[1].ModelOptions[1].MaxVideoSeconds != 600 {
+		t.Fatalf("unexpected forwarded MaxVideoSeconds: %+v", modes[1].ModelOptions)
+	}
+}

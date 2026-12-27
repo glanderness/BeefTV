@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -233,6 +234,32 @@ func MediaTaskQueuePosition(task MediaTask) int {
 		return 0
 	}
 	return parsePositiveInt(task.Metadata["queue_position"])
+}
+
+// MediaTaskProgress returns the trimmed progress string from task metadata when present.
+func MediaTaskProgress(task MediaTask) string {
+	if len(task.Metadata) == 0 {
+		return ""
+	}
+	raw, ok := task.Metadata["progress"]
+	if !ok || raw == nil {
+		return ""
+	}
+	switch value := raw.(type) {
+	case string:
+		return strings.TrimSpace(value)
+	case json.Number:
+		return strings.TrimSpace(value.String())
+	case float64:
+		if value > 0 && value < 100 {
+			return fmt.Sprintf("%d%%", int(value))
+		}
+	case int:
+		if value > 0 && value < 100 {
+			return fmt.Sprintf("%d%%", value)
+		}
+	}
+	return ""
 }
 
 func parsePositiveInt(raw any) int {

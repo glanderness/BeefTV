@@ -237,8 +237,15 @@ func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTa
 		}
 	case "in_progress":
 		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
-			targetStage := managedMediaActiveStage(*latest, projection.MediaType)
-			if canReplaceManagedMediaStage(latest.Stage) && latest.Stage != targetStage {
+			baseStage := managedMediaActiveStage(*latest, projection.MediaType)
+			targetStage := generation.FormatCloudProgressStage(baseStage, beeftv.MediaTaskProgress(projection))
+			hasPct := strings.HasPrefix(targetStage, baseStage+" · ")
+			latestHasPct := strings.HasPrefix(latest.Stage, baseStage+" · ")
+			// Avoid flickering back to bare baseStage when a transient poll omits progress.
+			if !hasPct && latestHasPct {
+				break
+			}
+			if (canReplaceManagedMediaStage(latest.Stage) || latest.Stage == baseStage || latestHasPct) && latest.Stage != targetStage {
 				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, targetStage)
 			}
 		}
@@ -247,7 +254,7 @@ func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTa
 			hasDeadline := projection.ReconcileDeadline != nil && *projection.ReconcileDeadline > 0
 			if projection.ReconcilePending || hasDeadline {
 				activeStage := managedMediaActiveStage(*latest, projection.MediaType)
-				if latest.Stage != model.TaskStageReconciling && (canReplaceManagedMediaStage(latest.Stage) || latest.Stage == activeStage) {
+				if latest.Stage != model.TaskStageReconciling && (canReplaceManagedMediaStage(latest.Stage) || latest.Stage == activeStage || strings.HasPrefix(latest.Stage, activeStage+" · ")) {
 					_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, model.TaskStageReconciling)
 				}
 			} else if latest.Stage == "正在连接上游" || latest.Stage == "调用生成模型" {

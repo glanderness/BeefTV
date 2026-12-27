@@ -2,7 +2,7 @@ import { http } from "./request";
 import type { GenerationTask } from "./task-center";
 
 export type UpscaleMode = "precision" | "generative" | "transparent";
-export type UpscaleModelOption = { id: string; label: string; billingMode?: string; billingSummary?: string };
+export type UpscaleModelOption = { id: string; label: string; billingMode?: string; billingSummary?: string; maxVideoSeconds?: number };
 export type UpscaleModelChoice = UpscaleModelOption & {
     mode: UpscaleMode;
     scales: number[];
@@ -51,10 +51,45 @@ export function mergeUpscaleModelChoices(
     return out;
 }
 
+function pickDefaultUpscaleChoice(
+    choices: UpscaleModelChoice[],
+    mediaType: "image" | "video",
+    maxVideoDurationMs?: number,
+): UpscaleModelChoice | undefined {
+    if (!choices.length) return undefined;
+    const pickByPriority = (pool: UpscaleModelChoice[]): UpscaleModelChoice | undefined => {
+        if (!pool.length) return undefined;
+        const selfhosted = pool.find((choice) => choice.isManagedBeefTV !== false && choice.billingMode === "selfhosted_fixed_cny");
+        if (selfhosted) return selfhosted;
+        if (mediaType === "video") {
+            const mps = pool.find((choice) => choice.isManagedBeefTV !== false && choice.billingMode === "mps_video_seconds");
+            if (mps) return mps;
+        } else {
+            const precision = pool.find((choice) => choice.isManagedBeefTV !== false && choice.mode === "precision");
+            if (precision) return precision;
+        }
+        return pool[0];
+    };
+    if (mediaType === "video" && maxVideoDurationMs && maxVideoDurationMs > 0) {
+        const fitting = choices.filter((choice) => !choice.maxVideoSeconds || maxVideoDurationMs <= choice.maxVideoSeconds * 1000);
+        if (fitting.length > 0) return pickByPriority(fitting);
+        const withLimit = choices.filter((choice) => Boolean(choice.maxVideoSeconds && choice.maxVideoSeconds > 0));
+        if (withLimit.length > 0) {
+            return [...withLimit].sort((a, b) => {
+                const diff = (b.maxVideoSeconds || 0) - (a.maxVideoSeconds || 0);
+                if (diff !== 0) return diff;
+                return Number(b.isManagedBeefTV !== false) - Number(a.isManagedBeefTV !== false);
+            })[0];
+        }
+    }
+    return pickByPriority(choices);
+}
+
 export function resolveMergedUpscaleModelChoice(
     choices: UpscaleModelChoice[],
     mediaType: "image" | "video",
     saved?: { mode?: UpscaleMode; model?: string; channelId?: string; explicit?: boolean },
+    options?: { maxVideoDurationMs?: number },
 ): UpscaleModelChoice | undefined {
     if (!choices.length) return undefined;
     if (saved?.explicit && saved.model) {
@@ -65,16 +100,7 @@ export function resolveMergedUpscaleModelChoice(
         });
         if (exact) return exact;
     }
-    const selfhosted = choices.find((choice) => choice.isManagedBeefTV !== false && choice.billingMode === "selfhosted_fixed_cny");
-    if (selfhosted) return selfhosted;
-    if (mediaType === "video") {
-        const mps = choices.find((choice) => choice.isManagedBeefTV !== false && choice.billingMode === "mps_video_seconds");
-        if (mps) return mps;
-    } else {
-        const precision = choices.find((choice) => choice.isManagedBeefTV !== false && choice.mode === "precision");
-        if (precision) return precision;
-    }
-    return choices[0];
+    return pickDefaultUpscaleChoice(choices, mediaType, options?.maxVideoDurationMs);
 }
 export type UpscaleParams = { resourceId: string; channelId: string; mode: UpscaleMode; model: string; scale: number; targetShortEdge?: number; outputFormat?: string; enhancementStrength?: "low" | "medium" | "high" };
 export type UpscaleCapability = { mediaType: "image" | "video"; mode: UpscaleMode; models: string[]; modelOptions?: UpscaleModelOption[]; scales: number[]; outputFormats: string[]; fixedScale?: number };
@@ -135,6 +161,7 @@ export function resolveUpscaleModelChoice(
     capabilities: UpscaleCapabilities | undefined,
     mediaType: "image" | "video",
     saved?: { mode?: UpscaleMode; model?: string; explicit?: boolean },
+    options?: { maxVideoDurationMs?: number },
 ): UpscaleModelChoice | undefined {
     const choices = listUpscaleModelChoices(capabilities, mediaType);
     if (!choices.length) return undefined;
@@ -142,16 +169,7 @@ export function resolveUpscaleModelChoice(
         const matched = choices.find(choice => choice.id === saved.model || choice.label === saved.model);
         if (matched) return matched;
     }
-    const selfhosted = choices.find(choice => choice.billingMode === "selfhosted_fixed_cny");
-    if (selfhosted) return selfhosted;
-    if (mediaType === "video") {
-        const mps = choices.find(choice => choice.billingMode === "mps_video_seconds");
-        if (mps) return mps;
-    } else {
-        const precision = choices.find(choice => choice.mode === "precision");
-        if (precision) return precision;
-    }
-    return choices[0];
+    return pickDefaultUpscaleChoice(choices, mediaType, options?.maxVideoDurationMs);
 }
 export function resolveUpscaleCapabilityModel(capabilities: UpscaleCapabilities | undefined, mediaType: "image" | "video", mode: UpscaleMode, desired: string) {
     const capability = availableUpscaleModesForMedia(capabilities, mediaType).find(item => item.mode === mode);

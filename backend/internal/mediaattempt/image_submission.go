@@ -221,6 +221,13 @@ func imageTaskEnded(err error) bool {
 
 func (s *Service) DeferImageRecovery(task model.Task) error {
 	stage, delay := "正在恢复图片结果", 15*time.Second
+	if task.IsUpscale() {
+		stage = "超分仍在云端处理，系统会自动继续查询（可关闭页面，无需重新提交）"
+	} else if task.IsSubtitleErase() {
+		stage = "视频处理仍在云端进行，系统会自动继续查询（可关闭页面，无需重新提交）"
+	} else if task.Type == "canvas_video" {
+		stage = "视频仍在云端生成，系统会自动继续查询（可关闭页面，无需重新提交）"
+	}
 	attempt, err := s.repo.LatestRouteAttempt(task.ID)
 	if err != nil {
 		return err
@@ -230,7 +237,16 @@ func (s *Service) DeferImageRecovery(task model.Task) error {
 		return err
 	}
 	if row.ResponseAccepted {
-		stage = "图片已生成，保存失败，将稍后重试"
+		switch {
+		case task.IsUpscale():
+			stage = "超分已完成（结果已保留，不会重复扣费），保存到本地失败，系统将自动重试；也可检查磁盘或网络后点「取回原结果」"
+		case task.IsSubtitleErase():
+			stage = "视频处理已完成，保存失败，将稍后重试"
+		case task.Type == "canvas_video":
+			stage = "视频已生成，保存失败，将稍后重试"
+		default:
+			stage = "图片已生成，保存失败，将稍后重试"
+		}
 		delay = min(15*time.Minute, time.Minute*time.Duration(1<<min(max(row.SendCount-1, 0), 4)))
 	} else if !row.CreatedAt.IsZero() {
 		switch age := time.Since(row.CreatedAt); {

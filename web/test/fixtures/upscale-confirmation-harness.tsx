@@ -26,11 +26,12 @@ function Harness() {
     const query = new URLSearchParams(location.search);
     const video = query.has("video");
     const videoHeight = Number(query.get("videoHeight") ?? 1080);
+    const videoDurationMs = Number(query.get("videoDurationMs") ?? 0);
     const overview = query.has("overview");
     const [scale, setScale] = useState(overview ? 0.5 : 1);
     const [selected, setSelected] = useState(!overview);
     const [nodes, setNodes] = useState<CanvasNodeData[]>([
-        { id: "source", title: "原图", type: video ? CanvasNodeType.Video : CanvasNodeType.Image, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { status: "success", storageKey: "resource:owned-source", naturalWidth: video ? 1920 : 1024, naturalHeight: video ? videoHeight : 1024 } },
+        { id: "source", title: "原图", type: video ? CanvasNodeType.Video : CanvasNodeType.Image, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { status: "success", storageKey: "resource:owned-source", naturalWidth: video ? 1920 : 1024, naturalHeight: video ? videoHeight : 1024, ...(video && videoDurationMs > 0 ? { durationMs: videoDurationMs } : {}) } },
         ...(query.has("mixed") ? [{ id: "extra", type: CanvasNodeType.Video, position: { x: 0, y: 0 }, width: 1920, height: 1080, metadata: { content: "https://example.test/video.mp4" } }] : []),
         { id: "processor", type: CanvasNodeType.Upscale, position: { x: 0, y: 0 }, width, height, metadata: { upscale: createDefaultUpscaleSettings() } },
     ]);

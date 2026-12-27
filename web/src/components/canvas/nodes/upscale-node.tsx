@@ -84,8 +84,9 @@ export function UpscaleNodePanel({ node, theme, readOnly = false, active = true 
     const saved = node.metadata?.upscale || createDefaultUpscaleSettings();
     const imageChoices = mergeUpscaleModelChoices(connected ? listUpscaleModelChoices(capabilities.data, "image") : [], customImageTools, "image");
     const videoChoices = mergeUpscaleModelChoices(connected ? listUpscaleModelChoices(capabilities.data, "video") : [], customVideoTools, "video");
+    const maxConnectedVideoDurationMs = videos.reduce((maxMs, video) => Math.max(maxMs, video.metadata?.durationMs || 0), 0);
     const resolvedImageChoice = resolveMergedUpscaleModelChoice(imageChoices, "image", saved.image);
-    const resolvedVideoChoice = resolveMergedUpscaleModelChoice(videoChoices, "video", saved.video);
+    const resolvedVideoChoice = resolveMergedUpscaleModelChoice(videoChoices, "video", saved.video, { maxVideoDurationMs: maxConnectedVideoDurationMs });
     const videoSupportsTargetShortEdge = resolvedVideoChoice?.isManagedBeefTV !== false && supportsVideoUpscaleTargetShortEdge(resolvedVideoChoice?.billingMode);
     const availableVideoResolutions = resolvedVideoChoice?.billingMode === "selfhosted_fixed_cny"
         ? resolutions.filter(item => item.value >= 1080)
