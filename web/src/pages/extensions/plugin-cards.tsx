@@ -1,13 +1,12 @@
 import { Callout } from "@/components/ui/product/callout";
 import { useState } from "react";
-import { Blocks, Cloud, FolderOpen, Layers, NotebookPen, Orbit, Repeat2, ScanEye, ShoppingBag, Store, WandSparkles, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { Blocks, Cloud, FolderOpen, Layers, NotebookPen, Repeat2, ScanEye, ShoppingBag, Store, WandSparkles, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { PluginRecommendation } from "@/services/api/plugins";
 import type { Card } from "./skill-tile";
 import "./plugin-art.css";
 
 const symbols: Record<string, LucideIcon> = {
-    "beeftv-plugin-infistar": Orbit,
     "beeftv-plugin-ysdui": Layers,
     "beeftv-plugin-market": Store,
     "beeftv-plugin-colab": Cloud,

@@ -93,7 +93,6 @@ type PluginDetailsModalProps = {
 function overview(plugin: RegisteredPlugin) {
     const { id, description } = plugin.manifest;
     if (pluginOrigin(plugin) === "official") {
-        if (id === "beeftv-plugin-infistar") return "在设置中填入无限星河的 API Key，即可同步文本、图像和视频模型。";
         if (id === "beeftv-plugin-ysdui") return "在设置中填入云枢壹算的 API Key，即可同步文本、图像和视频模型。";
         if (id === "beeftv-plugin-market") return "浏览官方推荐，搜索并安装社区插件，在「我的」中管理已安装的插件。";
     }
