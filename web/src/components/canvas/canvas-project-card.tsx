@@ -1,5 +1,5 @@
 import { Dropdown } from "@/components/ui/base/dropdown";
-import { Check, Clapperboard, Download, FileText, Frame, HardDriveUpload, Image as ImageIcon, MoreHorizontal, Music2, Pencil, Plus, Settings2, Sparkles, Trash2, Video, Workflow, X } from "lucide-react";
+import { Check, Clapperboard, Download, FileText, Frame, Image as ImageIcon, LoaderCircle, MoreHorizontal, Music2, Pencil, Plus, Settings2, Sparkles, Trash2, Video, Workflow, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -215,7 +215,7 @@ export function ProjectSyncProgressOverlay({ syncProgress }: { syncProgress: Syn
     return (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-stone-950/88 p-3 text-center transition-opacity duration-200 pointer-events-none select-none" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1.5 text-amber-400">
-                <HardDriveUpload className="size-4 animate-bounce" />
+                <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 <span className="text-xs font-medium tracking-wide">本地保存中</span>
             </div>
             <div className="w-full max-w-[150px] space-y-1">

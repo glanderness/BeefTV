@@ -12,6 +12,29 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { useGenerationDeliveryProgress } from "@/stores/use-generation-delivery-progress";
 import type { CanvasNodeData } from "@/types/canvas";
 
+function TaskElapsedLabel({ startedAt, completedAt, useCompletedDuration, active, label, color }: {
+    startedAt: number;
+    completedAt: number;
+    useCompletedDuration: boolean;
+    active: boolean;
+    label: string;
+    color: string;
+}) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        if (!active || useCompletedDuration) return;
+        setNow(Date.now());
+        const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+        return () => window.clearInterval(timer);
+    }, [active, useCompletedDuration]);
+    const elapsed = formatDuration(Math.max(0, (useCompletedDuration ? completedAt : now) - (Number.isFinite(startedAt) ? startedAt : now)));
+    return (
+        <span className="justify-self-end leading-5 tabular-nums" aria-label={`${label} ${elapsed}`} title={label} style={{ color }}>
+            {elapsed}
+        </span>
+    );
+}
+
 // 顶栏是绝对定位浮层，面板必须按调用方传入的 topInset 避让；专注模式隐藏顶栏时传小间距。
 export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset = "var(--canvas-topbar-offset)", onCancelTask, onLocateNode, refreshFailed, refreshing, onRefresh }: {
     tasks: GenerationTask[];
@@ -27,7 +50,6 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
     const theme = canvasThemes[useActiveTheme()];
     const config = useConfigStore((state) => state.config);
     const listId = useId();
-    const [now, setNow] = useState(() => Date.now());
     const [open, setOpen] = useState(false);
     const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
     const visibleTasks = useMemo(() => tasks.flatMap((task) => {
@@ -36,14 +58,6 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
         if (!target || (target.metadata?.taskId && target.metadata.taskId !== task.id)) return [];
         return [{ task, targetId: target.id }];
     }), [tasks, nodes]);
-    const ticking = open && visibleTasks.length > 0;
-
-    useEffect(() => {
-        if (!ticking) return;
-        setNow(Date.now());
-        const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-        return () => window.clearInterval(timer);
-    }, [ticking]);
 
     useEffect(() => {
         if (expandedTaskId && !visibleTasks.some(({ task }) => task.id === expandedTaskId)) setExpandedTaskId(null);
@@ -82,7 +96,7 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
                             key={task.id}
                             task={task}
                             modelName={task.model && configuredModelDisplayName(config, task.model)}
-                            now={now}
+                            panelOpen={open}
                             theme={theme}
                             expanded={expanded}
                             onToggle={() => setExpandedTaskId((current) => (current === task.id ? null : task.id))}
@@ -96,10 +110,10 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
     );
 }
 
-function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCancelTask, onLocate }: {
+function ActiveTaskRow({ task, modelName, panelOpen, theme, expanded, onToggle, onCancelTask, onLocate }: {
     task: GenerationTask;
     modelName?: string;
-    now: number;
+    panelOpen: boolean;
     theme: (typeof canvasThemes)[keyof typeof canvasThemes];
     expanded: boolean;
     onToggle: () => void;
@@ -131,7 +145,6 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
     const startedAt = Date.parse(task.startedAt || task.createdAt);
     const completedAt = task.completedAt ? Date.parse(task.completedAt) : Number.NaN;
     const useCompletedDuration = isRetrievable && Number.isFinite(completedAt) && Number.isFinite(startedAt) && completedAt >= startedAt;
-    const elapsed = formatDuration(Math.max(0, (useCompletedDuration ? completedAt : now) - (Number.isFinite(startedAt) ? startedAt : now)));
     const isWaiting = task.status === "queued" || isCloudQueuedStage(task.stage);
     const elapsedLabel = useCompletedDuration ? "生成耗时" : isWaiting ? "已等待" : "已运行";
     const prompt = task.prompt?.trim();
@@ -151,9 +164,14 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
                 />
                 <span className="truncate font-medium leading-5" title={title}>{title}</span>
             </span>
-            <span className="justify-self-end leading-5 tabular-nums" aria-label={`${elapsedLabel} ${elapsed}`} title={elapsedLabel} style={{ color: theme.node.muted }}>
-                {elapsed}
-            </span>
+            <TaskElapsedLabel
+                startedAt={startedAt}
+                completedAt={completedAt}
+                useCompletedDuration={useCompletedDuration}
+                active={panelOpen}
+                label={elapsedLabel}
+                color={theme.node.muted}
+            />
             <ChevronDown className={`size-3.5 ${expanded ? "rotate-180" : ""}`} style={{ color: theme.node.muted }} aria-hidden />
         </>
     );
@@ -193,15 +211,22 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
                     </button>
                 )}
             </div>
-            <div className="mt-2 w-full overflow-hidden rounded-full" style={{ height: 3, background: "color-mix(in srgb, var(--ui-ink) 12%, transparent)" }} aria-hidden="true">
-                <div
-                    className="h-full rounded-full transition-[width] motion-reduce:transition-none"
-                    style={{
-                        width: progress > 0 ? `${progress}%` : "100%",
-                        background: statusDotColor,
-                        opacity: progress > 0 ? 0.95 : 0.22,
-                    }}
-                />
+            <div className="relative mt-2 w-full overflow-hidden rounded-full" style={{ height: 3, background: "color-mix(in srgb, var(--ui-ink) 12%, transparent)" }} aria-hidden="true">
+                {progress > 0 ? (
+                    <div
+                        className="h-full w-full origin-left rounded-full transition-transform duration-200 ease-out motion-reduce:transition-none"
+                        style={{
+                            transform: `scaleX(${Math.max(0, Math.min(1, progress / 100))})`,
+                            background: statusDotColor,
+                            opacity: 0.95,
+                        }}
+                    />
+                ) : (
+                    <div
+                        className="canvas-node-progress-indeterminate absolute inset-y-0 left-0 rounded-full"
+                        style={{ background: statusDotColor }}
+                    />
+                )}
             </div>
             <div id={detailsId} hidden={!expanded} className="mt-2 space-y-1 break-words leading-4" style={{ color: theme.node.muted }}>
                 {extraStage && <div>{extraStage}</div>}

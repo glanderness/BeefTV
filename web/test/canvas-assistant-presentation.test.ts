@@ -548,4 +548,14 @@ describe("assistantUnresolvedFailures", () => {
         expect(shouldAutoLoadHistory(unreachableRun, { available: true } as never)).toBe(true);
         expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "host_unreachable" } as never)).toBe(false);
     });
+
+    test("审片复核、音频分离、导演片场与提交生成等工具返回准确实时状态文案", () => {
+        expect(assistantLifecycleText({ phase: "tool", toolName: "media_review" })).toBe("正在调用审片模型复核画面与音轨。");
+        expect(assistantLifecycleText({ phase: "tool_end", toolName: "media_review", success: true })).toBe("已完成审片复核，正在继续制作。");
+        expect(assistantLifecycleText({ phase: "tool", toolName: "canvas.video.separate_audio" })).toBe("正在分离视频音轨。");
+        expect(assistantLifecycleText({ phase: "tool", toolName: "director_stage_create" })).toBe("正在创建 3D 导演片场。");
+        expect(assistantLifecycleText({ phase: "tool", toolName: "canvas_generation_submit" })).toBe("正在提交生成任务。");
+        expect(assistantLifecycleText({ phase: "tool_end", toolName: "canvas_generation_submit", success: true })).toBe("已提交生成任务，正在继续制作。");
+        expect(assistantLifecycleText({ phase: "tool", toolName: "canvas.totally.unknown" })).toBeNull();
+    });
 });

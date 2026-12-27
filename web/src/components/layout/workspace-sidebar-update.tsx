@@ -99,7 +99,7 @@ export function WorkspaceSidebarUpdate({ collapsed }: { collapsed: boolean }) {
     );
 
     const busy = persistBusy || actionBusy || state.status === "downloading" || state.status === "installing";
-    const elapsed = usePhaseElapsed(isExplicitProgress && busy, persistBusy ? "saving" : `${state.status}:${state.phase ?? ""}`);
+    const slowPhase = usePhaseSlow(isExplicitProgress && busy, persistBusy ? "saving" : `${state.status}:${state.phase ?? ""}`);
 
     if (!isReady && !isExplicitProgress && !isExplicitError) {
         return null;
@@ -108,7 +108,7 @@ export function WorkspaceSidebarUpdate({ collapsed }: { collapsed: boolean }) {
     const percent = desktopUpdateProgressPercent(state);
     const errorText = state.status === "error" ? userFacingDesktopUpdateError(state.error) : "";
     const line = isReady ? null : statusLine(state, persistBusy, latest, percent);
-    const slow = elapsed >= 30 && (persistBusy || state.status === "installing" || state.phase === "verifying");
+    const slow = slowPhase && (persistBusy || state.status === "installing" || state.phase === "verifying");
     const showBar = !persistBusy && ((state.status === "downloading" && state.phase !== "verifying") || (state.status === "installing" && state.phase === "extracting") || (line?.tone === "paused" && line.percent !== null));
     const barPercent = state.phase === "extracting" ? line?.percent ?? null : percent;
 
@@ -155,7 +155,7 @@ export function WorkspaceSidebarUpdate({ collapsed }: { collapsed: boolean }) {
         <div className={cn("app-workspace-update-status", line.tone === "paused" && "is-paused")} role="status" aria-live="polite">
             <div className="app-workspace-update-status-head">
                 <span className="app-workspace-update-status-title">
-                    {busy ? <LoaderCircle className="size-3.5 shrink-0 animate-spin" strokeWidth={1.9} aria-hidden="true" /> : null}
+                    {busy ? <LoaderCircle className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" strokeWidth={1.9} aria-hidden="true" /> : null}
                     <span className="app-workspace-update-status-name">{line.title}</span>
                 </span>
                 {state.status === "error" ? (
@@ -206,7 +206,7 @@ export function WorkspaceSidebarUpdate({ collapsed }: { collapsed: boolean }) {
                         onClick={state.status === "error" ? handleRetryClick : undefined}
                     >
                         {busy
-                            ? <LoaderCircle className="size-4 animate-spin" strokeWidth={1.9} aria-hidden="true" />
+                            ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={1.9} aria-hidden="true" />
                             : <RotateCcw className="size-4" strokeWidth={1.9} aria-hidden="true" />}
                     </button>
                 </Popover>
@@ -250,14 +250,13 @@ function UpdateProgressBar({ state, percent, reducedMotion, paused }: { state: D
     );
 }
 
-function usePhaseElapsed(active: boolean, phase: string) {
-    const [elapsed, setElapsed] = useState(0);
+function usePhaseSlow(active: boolean, phase: string, delayMs = 30_000) {
+    const [slow, setSlow] = useState(false);
     useEffect(() => {
-        setElapsed(0);
+        setSlow(false);
         if (!active) return;
-        const started = Date.now();
-        const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
-        return () => window.clearInterval(timer);
-    }, [active, phase]);
-    return elapsed;
+        const timer = window.setTimeout(() => setSlow(true), delayMs);
+        return () => window.clearTimeout(timer);
+    }, [active, phase, delayMs]);
+    return slow;
 }

@@ -40,6 +40,18 @@ export type CanvasNodeErrorContentProps = {
 const EMPTY_NODES: CanvasNodeData[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 
+export function resolveCanvasNodeBackgroundProgress(node: CanvasNodeData, readOnly?: boolean) {
+    const batchChild = Boolean(node.metadata?.batchRootId);
+    const localDepthAction = canRecoverOrRetryDepthCapture(node);
+    const subtitleEraseNode = isVideoSubtitleEraseNode(node);
+    const managedToolAction = Boolean(node.metadata?.workflowOperation?.id.endsWith(".ai-upscale") || subtitleEraseNode);
+    const active = !batchChild && !localDepthAction && !managedToolAction && isActiveBackgroundProgressNode(node);
+    return {
+        active,
+        canReload: active && !readOnly && canvasNodeFailureView(node).canReload,
+    };
+}
+
 export function CanvasNodeErrorContent({
     node,
     theme,
@@ -58,10 +70,10 @@ export function CanvasNodeErrorContent({
     const subtitleEraseNode = isVideoSubtitleEraseNode(node);
     const managedToolAction = Boolean(node.metadata?.workflowOperation?.id.endsWith(".ai-upscale") || subtitleEraseNode);
     const managedToolQueryOnly = canRecoverManagedToolNode(node);
+    const showUnifiedBackgroundProgress = !batchChild && !localDepthAction && !managedToolAction && isActiveBackgroundProgressNode(node);
     const canReload = !readOnly && failureView.canReload;
     const retryBlocked = managedToolQueryOnly ? false : failureView.retryBlocked;
     const submissionUncertain = failureView.cardSubmissionUncertain;
-    const showUnifiedBackgroundProgress = !batchChild && !localDepthAction && !managedToolAction && isActiveBackgroundProgressNode(node);
 
     const diagnosticContext = useMemo(
         () => ({

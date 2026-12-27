@@ -1,7 +1,7 @@
 // 助手面板里所有用户可见文案的唯一来源：机器可读原因、操作名和改动摘要都在这里
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
 import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, AssistantUndoFailure, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
-import { assistantActionLabel } from "./canvas-assistant-actions";
+import { assistantActionLabel, knownAssistantActionLabel } from "./canvas-assistant-actions";
 import { hasCanvasMentionBoundary } from "@/lib/canvas/canvas-mention-boundary";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -499,9 +499,17 @@ export const ASSISTANT_ATTACHMENT_LIMIT = 16;
 const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     media_overview: ["正在读取素材概要。", "已读取素材概要"],
     media_inspect: ["正在检查选定素材。", "已读取选定素材"],
+    media_review: ["正在调用审片模型复核画面与音轨。", "已完成审片复核"],
+    media_analyze_facts: ["正在分析音视频素材细节。", "已分析音视频素材细节"],
+    media_compile_facts: ["正在汇总素材结构与分镜线索。", "已汇总素材结构与分镜线索"],
+    media_transcribe: ["正在转写音视频字幕。", "已完成字幕转写"],
     media_check: ["正在检查黑屏、音轨和文件信息。", "已检查媒体文件信息"],
+    media_quota: ["正在查询云端媒体处理额度。", "已查询云端媒体处理额度"],
     canvas_get: ["正在读取画布。", "已读取画布"],
+    canvas_digest: ["正在读取画布摘要。", "已读取画布摘要"],
+    canvas_search: ["正在查找画布节点。", "已查找画布节点"],
     model_catalog: ["正在查看可用模型和报价。", "已读取模型目录"],
+    generation_estimate: ["正在估算生成费用。", "已完成费用估算"],
     asset_list: ["正在查看素材库与主体卡。", "已查看素材库"],
     asset_get: ["正在读取素材详情。", "已读取素材"],
     asset_entity_upsert: ["正在创建或更新主体卡。", "已更新主体卡"],
@@ -514,20 +522,55 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     canvas_nodes_configure: ["正在配置生成参数。", "已配置生成参数"],
     canvas_node_configure: ["正在配置生成参数。", "已配置生成参数"],
     canvas_node_update: ["正在更新画布内容。", "已更新画布内容"],
+    canvas_node_delete: ["正在删除画布节点。", "已删除画布节点"],
     canvas_nodes_move: ["正在批量移动画布节点。", "已批量移动画布节点"],
     canvas_edge_create: ["正在连接参考素材。", "已连接参考素材"],
     canvas_edges_create: ["正在批量连接参考素材。", "已批量连接参考素材"],
     canvas_edges_delete: ["正在批量删除连线。", "已批量删除连线"],
+    canvas_node_bind_asset: ["正在关联素材到节点。", "已关联素材到节点"],
+    canvas_video_extract_frames: ["正在抽取视频关键帧。", "已抽取视频关键帧"],
+    canvas_video_separate_audio: ["正在分离视频音轨。", "已分离视频音轨"],
+    canvas_video_add_label: ["正在添加合规角标。", "已添加合规角标"],
+    canvas_video_split_shots: ["正在自动拆解视频分镜。", "已拆解视频分镜"],
+    canvas_video_proof_reel: ["正在生成制作过程证明视频。", "已生成制作过程证明视频"],
+    canvas_image_split_grid: ["正在拆分多宫格图片。", "已拆分多宫格图片"],
+    canvas_media_upscale: ["正在提升画面清晰度。", "已完成画面超分"],
+    canvas_video_smart_erase: ["正在智能擦除视频水印或字幕。", "已完成智能擦除"],
     canvas_script_prepare: ["正在编写分镜表与分镜草案。", "已准备好分镜表"],
     canvas_script_rows_append: ["正在编排分镜。", "已编排分镜"],
     canvas_script_row_update: ["正在更新分镜。", "已更新分镜"],
     canvas_timeline_update: ["正在安排剪辑时间线。", "已保存剪辑时间线"],
     canvas_timeline_render: ["正在提交成片合成。", "已提交成片合成"],
     canvas_timeline_deliver: ["正在合成视频并保存可编辑工程。", "已完成交付操作"],
+    canvas_project_export: ["正在导出可编辑工程。", "已完成工程导出"],
     canvas_generation_propose: ["正在准备生成方案。", "已准备生成方案"],
+    canvas_generation_submit: ["正在提交生成任务。", "已提交生成任务"],
+    canvas_generation_regenerate: ["正在重新提交生成任务。", "已重新提交生成任务"],
+    director_stage_create: ["正在创建 3D 导演片场。", "已创建 3D 导演片场"],
+    director_cast_block: ["正在安排片场角色与道具走位。", "已更新片场走位"],
+    director_camera_direct: ["正在调整片场机位与运镜。", "已更新片场运镜"],
+    director_stage_inspect: ["正在检查 3D 片场构图与俯视图。", "已检查 3D 片场构图"],
+    director_export_pack: ["正在导出片场首帧与成片草稿。", "已导出片场草稿"],
+    director_prop_generate_3d: ["正在用混元 3D 生成片场道具。", "已生成 3D 片场道具"],
+    task_wait: ["正在等待生成任务完成。", "生成任务已结束"],
+    task_get: ["正在查看任务状态。", "已读取任务状态"],
+    web_search: ["正在联网检索参考资料。", "已完成资料检索"],
+    web_fetch: ["正在读取参考网页内容。", "已读取参考网页"],
+    agent_guide: ["正在查看工作区能力说明。", "已查看能力说明"],
     skill_script_run: ["正在准备技能脚本。", "已完成技能脚本操作"],
+    workspace_diagnose: ["正在诊断工作区环境与报错。", "已完成工作区诊断"],
     workspace_storage_inspect: ["正在扫描工作区存储占用。", "已扫描工作区存储占用"],
     workspace_storage_cleanup: ["正在清理工作区存储空间。", "已完成工作区存储清理"],
+    workspace_cloud_sync_status: ["正在查看云同步状态。", "已查看云同步状态"],
+    workspace_cloud_sync_list: ["正在查看云同步画布列表。", "已读取云同步画布列表"],
+    workspace_cloud_sync_push: ["正在上传画布到云端。", "已上传画布到云端"],
+    workspace_cloud_sync_pull: ["正在从云端拉取画布。", "已拉取云端画布"],
+    workspace_cloud_sync_revisions: ["正在查看云端历史版本。", "已读取云端历史版本"],
+    workspace_cloud_sync_restore: ["正在恢复云端历史版本。", "已恢复云端历史版本"],
+    workspace_cloud_sync_remove: ["正在将画布移出云端。", "已将画布移出云端"],
+    workspace_cloud_sync_purge_trash: ["正在清空云端回收站。", "已清空云端回收站"],
+    workspace_cloud_sync_preferences: ["正在同步个人偏好与助手指令。", "已同步个人偏好"],
+    workspace_cloud_sync_set_space: ["正在切换工作空间与算力余额池。", "已切换工作空间"],
 };
 
 /** 只显示官方活动和已核对的操作回执，不把工具完成等同于创作质量验收。 */
@@ -553,11 +596,15 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
             }
         }
         case "tool": case "tool_end": {
-            const tool = typeof event === "string" ? "" : event?.toolName?.replaceAll(".", "_") || "";
-            const activity = ASSISTANT_TOOL_ACTIVITY[tool] || (tool.startsWith("mcp__") ? (() => {
-                const label = assistantActionLabel(tool);
-                return [`正在${label}。`, `已完成${label}`] as [string, string];
-            })() : undefined);
+            const tool = typeof event === "string" ? "" : (event?.toolName?.trim().replaceAll(".", "_") || "");
+            const activity = (Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool) ? ASSISTANT_TOOL_ACTIVITY[tool] : undefined) || (() => {
+                if (tool.startsWith("mcp__")) {
+                    const label = assistantActionLabel(tool);
+                    return [`正在${label}。`, `已完成${label}`] as [string, string];
+                }
+                const known = knownAssistantActionLabel(tool);
+                return known ? [`正在${known}。`, `已完成${known}`] as [string, string] : undefined;
+            })();
             if (!activity) return null;
             if (phase === "tool") return activity[0];
             return typeof event !== "string" && event?.success === true

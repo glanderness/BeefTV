@@ -34,17 +34,19 @@
 .file-operation-stage span { min-width: 0; overflow-wrap: anywhere; }
 .file-operation-stage strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .file-operation-bar { height: 4px; margin: 8px 0; overflow: hidden; border-radius: 4px; background: var(--muted); }
-.file-operation-bar i { display: block; height: 100%; background: var(--foreground); border-radius: inherit; transition: width 180ms linear; }
-.file-operation-bar[data-indeterminate] i { width: 30%; animation: file-operation-scan 1.6s ease-in-out infinite; }
+.file-operation-bar i { display: block; width: 100%; height: 100%; background: var(--foreground); border-radius: inherit; transform-origin: left center; transform: scaleX(0); transition: transform 180ms linear; will-change: transform; }
+.file-operation-bar[data-indeterminate] i { width: 30%; transform: none; transition: none; animation: file-operation-scan 1.6s ease-in-out infinite; }
 .file-operation-metrics { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 4px; font-variant-numeric: tabular-nums; color: var(--muted-foreground); line-height: 1.6; }
 .file-operation-metrics span { white-space: nowrap; }
 .file-operation-time { color: var(--muted-foreground); line-height: 1.6; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .workspace-operation-item[data-phase="error"] { color: var(--destructive); }
-.file-operation-spin { animation: file-operation-spin 1.4s linear infinite; flex-shrink: 0; }
+.file-operation-spin { animation: file-operation-spin 1.4s linear infinite; will-change: transform; flex-shrink: 0; }
 @keyframes file-operation-spin { to { transform: rotate(360deg); } }
-@keyframes file-operation-scan { from { transform: translateX(-100%); } to { transform: translateX(430%); } }
+@keyframes file-operation-scan { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(430%, 0, 0); } }
 @media (max-width: 480px) {
     .workspace-operation-tray { right: 12px; bottom: 12px; }
     .app-user-workspace:not(.app-product-workspace) .workspace-operation-tray { left: 12px; right: auto; bottom: 72px; }
 }
 @media (prefers-reduced-motion: reduce) { .file-operation-spin, .file-operation-bar[data-indeterminate] i { animation: none; } .file-operation-bar i { transition: none; } }
+.no-motion .file-operation-spin, .no-motion .file-operation-bar[data-indeterminate] i { animation: none; }
+.no-motion .file-operation-bar i { transition: none; }

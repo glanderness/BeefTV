@@ -1,5 +1,5 @@
 /* Freeze decorative motion while the camera moves, retaining animation phase. */
-[data-canvas-viewport-interacting="true"] [data-canvas-generation-progress] :is(.animate-spin, .canvas-node-progress-indeterminate, .canvas-node-gen-shimmer) {
+[data-canvas-viewport-interacting="true"] [data-canvas-generation-progress] :is(.canvas-node-gen-ring, .canvas-node-progress-indeterminate) {
     animation-play-state: paused;
 }
 
@@ -7,31 +7,26 @@
     transition: none;
 }
 
-@keyframes canvas-node-gen-shimmer-sweep {
-    0% { transform: translate3d(-60%, 0, 0); }
-    100% { transform: translate3d(160%, 0, 0); }
+@keyframes canvas-node-ring-spin {
+    to { transform: rotate(360deg); }
 }
 
-.canvas-node-gen-shimmer {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    overflow: hidden;
+.canvas-node-gen-ring {
+    animation: canvas-node-ring-spin 0.9s linear infinite;
+    will-change: transform;
+    transform-origin: center;
 }
 
-.canvas-node-gen-shimmer::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 55%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.065), transparent);
-    animation: canvas-node-gen-shimmer-sweep 2.2s ease-in-out infinite;
+.canvas-node-progress-indeterminate[data-hidden="true"] {
+    opacity: 0;
+    animation: none;
+    will-change: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .canvas-node-gen-shimmer { display: none; }
+    .canvas-node-gen-ring { animation: none; }
 }
 
-.no-motion .canvas-node-gen-shimmer {
-    display: none;
+.no-motion .canvas-node-gen-ring {
+    animation: none;
 }

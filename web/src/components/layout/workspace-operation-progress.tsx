@@ -6,21 +6,33 @@ import "./workspace-operation-progress.css";
 
 export function FileOperationProgress({ progress, now = Date.now() }: { progress: OperationProgress; now?: number }) {
     const view = operationProgressView(progress, now);
+    const indeterminate = view.percent === null && progress.phase !== "error";
+    const ratio = view.percent === null ? 0 : Math.max(0, Math.min(1, view.percent / 100));
     return <div className="file-operation-progress" role="status" aria-live="polite">
         <div className="file-operation-stage"><span>{progress.detail}</span>{view.percent !== null ? <strong>{view.percent}%</strong> : null}</div>
-        <div className="file-operation-bar" role="progressbar" aria-label={progress.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent ?? undefined} data-indeterminate={view.percent === null && progress.phase !== "error" || undefined}>
-            <i style={{ width: view.percent === null ? undefined : view.percent + "%" }} />
+        <div className="file-operation-bar" role="progressbar" aria-label={progress.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.percent ?? undefined} data-indeterminate={indeterminate || undefined}>
+            <i style={indeterminate ? undefined : { transform: `scaleX(${ratio})` }} />
         </div>
         <div className="file-operation-metrics">{view.size ? <span>{view.size}</span> : null}{view.speed ? <span>{view.speed}</span> : null}{view.count ? <span>{view.count}</span> : null}</div>
         {view.timing ? <div className="file-operation-time">{view.timing}</div> : null}
     </div>;
 }
 
+function LiveFileOperationProgress({ progress }: { progress: OperationProgress }) {
+    const active = progress.phase !== "done" && progress.phase !== "error";
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        if (!active) return;
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, [active]);
+    return <FileOperationProgress progress={progress} now={active ? Math.max(now, Date.now()) : now} />;
+}
+
 export function WorkspaceOperationProgress() {
     const entries = useOperationProgress(state => state.entries);
     const remove = useOperationProgress(state => state.remove);
     const [collapsed, setCollapsed] = useState(false);
-    const [now, setNow] = useState(Date.now());
     const operations = Object.values(entries).filter(item => !item.target);
     const active = operations.filter(item => item.phase !== "done" && item.phase !== "error").length;
     const hasError = operations.some(item => item.phase === "error");
@@ -36,11 +48,6 @@ export function WorkspaceOperationProgress() {
         const timer = setTimeout(() => setCollapsed(true), 2000);
         return () => clearTimeout(timer);
     }, [operations.length, active, hasError]);
-    useEffect(() => {
-        if (!active) return;
-        const timer = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(timer);
-    }, [active]);
     if (!operations.length) return null;
     const clearFinished = () => {
         for (const item of operations) {
@@ -64,7 +71,7 @@ export function WorkspaceOperationProgress() {
                 <strong title={item.title}>{item.title}</strong>
                 {item.phase === "done" || item.phase === "error" ? <button type="button" aria-label={"关闭" + item.title + "进度"} onClick={() => remove(item.id)}><X size={14} /></button> : null}
             </div>
-            <FileOperationProgress progress={item} now={Math.max(now, Date.now())} />
+            <LiveFileOperationProgress progress={item} />
         </section>)}</div> : null}
     </aside>;
 }

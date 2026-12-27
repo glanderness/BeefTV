@@ -93,11 +93,12 @@
     /* 节点内进度：上游百分比久未变化时改为循环扫描，不再显示停住的进度条。
        减少动效时不动，只铺一层浅色满条，表示仍在进行。 */
     @keyframes canvas-node-progress-indeterminate {
-        0% { transform: translateX(-100%); }
-        100% { transform: translateX(350%); }
+        0% { transform: translate3d(-100%, 0, 0); }
+        100% { transform: translate3d(350%, 0, 0); }
     }
     .canvas-node-progress-indeterminate {
         width: 28%;
+        will-change: transform;
         animation: canvas-node-progress-indeterminate 1.6s ease-in-out infinite;
     }
     @media (prefers-reduced-motion: reduce) {
@@ -106,6 +107,11 @@
             opacity: 0.45;
             animation: none;
         }
+    }
+    .no-motion .canvas-node-progress-indeterminate {
+        width: 100%;
+        opacity: 0.45;
+        animation: none;
     }
 
     /* 选中节点时播放有限次流光脉冲后静止为清晰高亮线，避免非合成的 stroke-dashoffset
