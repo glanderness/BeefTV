@@ -330,6 +330,7 @@ func (s *Service) PartnerLogin(ctx context.Context, input PartnerTicketInput) (S
 	}
 	// Best-effort catalog refresh immediately so models are ready right after SSO login.
 	_ = s.finalizeSavedCredential(boundedCtx, previousAccount)
+	s.notifySpaceChanged()
 	summary := s.Status()
 	summary.MigratedCredits = parsed.MigratedCredits
 	return summary, nil

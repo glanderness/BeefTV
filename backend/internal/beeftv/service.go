@@ -74,6 +74,8 @@ type Service struct {
 	catalogInFlight          *catalogRefreshCall
 	catalogSyncStarted       bool
 	startupVerifyPending     bool
+	balanceRefreshPending    bool
+	balanceRefreshDelay      time.Duration
 	pollCancel               context.CancelFunc
 	closed                   bool
 	lifecycle                context.Context
@@ -701,13 +703,14 @@ func (s *Service) Disconnect(ctx context.Context) (Summary, error) {
 		}
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	// Catalog removal and credential invalidation must be atomic to refreshes.
 	rev, _, err := clearBeefTVModels(s.provider, s.origin)
 	if err != nil {
 		s.state.Status = StateStoreError
 		s.state.LastError = "保存连接失败，请重试"
-		return s.summaryLocked(), errStore
+		summary := s.summaryLocked()
+		s.mu.Unlock()
+		return summary, errStore
 	}
 	s.balanceSeq++
 	s.pendingCatalogETag = ""
@@ -723,9 +726,14 @@ func (s *Service) Disconnect(ctx context.Context) (Summary, error) {
 	if err := s.persistState(s.state); err != nil {
 		s.state.Status = StateStoreError
 		s.state.LastError = "保存连接失败，请重试"
-		return s.summaryLocked(), errStore
+		summary := s.summaryLocked()
+		s.mu.Unlock()
+		return summary, errStore
 	}
-	return s.summaryLocked(), nil
+	summary := s.summaryLocked()
+	s.mu.Unlock()
+	s.notifySpaceChanged()
+	return summary, nil
 }
 
 func (s *Service) OpenWallet() error {
