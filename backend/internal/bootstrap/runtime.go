@@ -327,12 +327,8 @@ func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 		if w := autoDownloadW.Load(); w != nil {
 			w.NotifyTaskChanged(taskID)
 		}
-		if beefTVConnection != nil && beefTVConnection.HasManagedCredential() {
-			if t, err := repo.Task(taskID); err == nil &&
-				(t.Status == model.TaskStatusSucceeded || t.Status == model.TaskStatusFailed || t.Status == model.TaskStatusCancelled) &&
-				beeftv.IsManagedTaskInput(t.InputJSON) {
-				beefTVConnection.ScheduleBalanceRefresh()
-			}
+		if t, err := repo.Task(taskID); err == nil && t != nil && shouldRefreshManagedBalance(*t, beefTVConnection) {
+			beefTVConnection.ScheduleBalanceRefresh()
 		}
 	})
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
@@ -917,4 +913,29 @@ func desktopTrust(launchToken, uiToken string) func(*http.Request) bool {
 		ui := []byte(r.Header.Get("X-Beeftv-UI-Bootstrap"))
 		return len(got) == len(want) && subtle.ConstantTimeCompare(got, want) == 1 && len(uiToken) > 0 && subtle.ConstantTimeCompare(ui, []byte(uiToken)) == 1
 	}
+}
+
+func shouldRefreshManagedBalance(t model.Task, conn *beeftv.Service) bool {
+	if conn == nil {
+		return false
+	}
+	return shouldRefreshManagedBalanceForState(t, conn.HasManagedCredential(), conn.AllowCustomChannels())
+}
+
+func shouldRefreshManagedBalanceForState(t model.Task, hasManagedCredential, allowCustomChannels bool) bool {
+	if !hasManagedCredential {
+		return false
+	}
+	switch t.Status {
+	case model.TaskStatusSucceeded, model.TaskStatusFailed, model.TaskStatusCancelled:
+	default:
+		return false
+	}
+	if t.BeefBillingState != nil || t.BeefUsageState != nil || t.BeefReconcileDeadline != nil {
+		return true
+	}
+	if beeftv.IsManagedTaskInput(t.InputJSON) {
+		return true
+	}
+	return !allowCustomChannels
 }
