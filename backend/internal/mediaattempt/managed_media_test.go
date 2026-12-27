@@ -61,6 +61,18 @@ func TestManagedMediaActiveStageAndObserveTiming(t *testing.T) {
 		t.Fatalf("expected stage 正在消除视频字幕, got %q", stored.Stage)
 	}
 
+	// Server-reported percentage updates advance the active stage label.
+	port.Project(ctx, beeftv.MediaTask{TaskID: "remote-1", MediaType: "video", Status: "in_progress", Metadata: map[string]any{"progress": "45%"}})
+	stored, err = repo.Task(task.ID)
+	if err != nil || stored.Stage != "正在消除视频字幕 · 45%" {
+		t.Fatalf("expected stage 正在消除视频字幕 · 45%%, got %q (err=%v)", stored.Stage, err)
+	}
+	port.Project(ctx, beeftv.MediaTask{TaskID: "remote-1", MediaType: "video", Status: "in_progress", Metadata: map[string]any{"progress": "80%"}})
+	stored, err = repo.Task(task.ID)
+	if err != nil || stored.Stage != "正在消除视频字幕 · 80%" {
+		t.Fatalf("expected stage 正在消除视频字幕 · 80%%, got %q (err=%v)", stored.Stage, err)
+	}
+
 	// Once stage advances further (e.g., 正在取回生成结果), subsequent polls must not overwrite it back.
 	if err := repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, "正在取回生成结果"); err != nil {
 		t.Fatalf("advance stage: %v", err)

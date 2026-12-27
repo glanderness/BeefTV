@@ -359,3 +359,45 @@ test("fallback video model without mps billing omits targetShortEdge, and image-
     const processor = snapshot.nodes.find((node: { id: string }) => node.id === "processor");
     expect(processor.metadata.upscale.videoTargetShortEdge).toBeUndefined();
 }, 12_000);
+
+test("long video auto-selects server-capable model and surfaces server Chinese rejection when manually switched to short model", async () => {
+    await page.route("**/api/media-upscale/capabilities", route => route.fulfill({
+        json: {
+            code: 0,
+            data: {
+                cloudProcessing: true,
+                maxVideoDurationMs: 600000,
+                modes: [
+                    {
+                        mediaType: "video",
+                        mode: "generative",
+                        models: ["short-fast", "long-mps"],
+                        modelOptions: [
+                            { id: "short-fast", label: "短视频超分", billingMode: "selfhosted_fixed_cny", maxVideoSeconds: 60 },
+                            { id: "long-mps", label: "长视频超分", billingMode: "mps_video_seconds", maxVideoSeconds: 600 },
+                        ],
+                        scales: [1, 2, 3, 4],
+                        outputFormats: ["mp4"],
+                    },
+                ],
+            },
+        },
+    }));
+    await page.route("**/api/media-upscale/estimate", async route => {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        estimates.push(body);
+        if (body.model === "short-fast") {
+            return route.fulfill({ status: 400, json: { code: 400, msg: "视频时长为 180 秒，超过当前模型上限（最长 1 分钟（60 秒）），请裁剪视频或切换支持更长时长的超分模型" } });
+        }
+        return route.fulfill({ json: { code: 0, data: { mediaType: "video", source: { width: 1920, height: 1080, durationMs: 180000 }, output: { width: 1920, height: 1080, durationMs: 180000 }, currency: "CNY", reservation: 3.6, generationSubmitted: false, cloudProcessing: true } } });
+    });
+
+    await page.goto(server.url + "?video&videoDurationMs=180000");
+    await page.getByText("预计先扣 ¥3.60", { exact: true }).waitFor({ timeout: 5_000 });
+    expect(estimates.at(-1)).toMatchObject({ model: "long-mps" });
+
+    await page.getByLabel("视频超分模型").click();
+    await page.locator("[data-slot='select-option']").filter({ hasText: "短视频超分" }).click();
+    await page.getByText("视频时长为 180 秒，超过当前模型上限（最长 1 分钟（60 秒））").waitFor({ timeout: 5_000 });
+    expect(await page.getByRole("button", { name: "开始批量超分", exact: true }).isEnabled()).toBe(false);
+}, 15_000);

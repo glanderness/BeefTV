@@ -555,6 +555,21 @@ func TestUpscaleProviderErrorClassificationDistinguishesUnavailableFromInvalidSo
 	if invalidImage.Category != CategoryInvalidParams || invalidImage.Reason != "超分图片素材不符合要求" {
 		t.Fatalf("unexpected 400 image invalid_upscale_source classification: %#v", invalidImage)
 	}
+	if bytes.Contains([]byte(invalidVideo.Action), []byte("5 分钟")) {
+		t.Fatalf("invalid_upscale_source must not hardcode 5 minutes: %#v", invalidVideo)
+	}
+	dynamicCN := ClassifyHTTP(400, "400 Bad Request", `{"error":{"code":"invalid_upscale_source","message":"视频时长为 150 秒，超过当前模型上限（最长 2 分钟（120 秒）），请裁剪视频或切换支持更长时长的超分模型"}}`)
+	if dynamicCN.Category != CategoryInvalidParams || !bytes.Contains([]byte(dynamicCN.UserMessage()), []byte("120 秒")) || bytes.Contains([]byte(dynamicCN.UserMessage()), []byte("5 分钟")) {
+		t.Fatalf("expected server Chinese message pass-through, got: %q", dynamicCN.UserMessage())
+	}
+	mpsCN := ClassifyHTTP(400, "400 Bad Request", `{"error":{"code":"invalid_source_video","message":"视频时长为 650 秒，超过当前模型上限（最长 10 分钟（600 秒）），请裁剪视频或切换支持更长时长的模型"}}`)
+	if mpsCN.Category != CategoryInvalidParams || !bytes.Contains([]byte(mpsCN.UserMessage()), []byte("600 秒")) {
+		t.Fatalf("expected invalid_source_video Chinese pass-through, got: %q", mpsCN.UserMessage())
+	}
+	dynamicEN := ClassifyHTTP(400, "400 Bad Request", `{"error":{"code":"invalid_upscale_source","message":"video duration_seconds must be at most 120 seconds"}}`)
+	if dynamicEN.Category != CategoryInvalidParams || !bytes.Contains([]byte(dynamicEN.UserMessage()), []byte("120 秒")) {
+		t.Fatalf("expected dynamic English limit extraction, got: %q", dynamicEN.UserMessage())
+	}
 }
 
 type fileUpscaleResources struct {

@@ -6,7 +6,7 @@ import { createModelChannel, modelOptionsFromChannels } from "../src/stores/use-
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createUpscaleTask, estimateUpscale, getUpscaleCapabilities, isUpscaleMediaSelectionAvailable, listUpscaleModelChoices, normalizeUpscaleMediaSelection, recoverUpscaleTask, resolveUpscaleModelChoice, supportsVideoUpscaleTargetShortEdge, UPSCALE_CAPABILITIES_TIMEOUT_MS, UPSCALE_CREATE_TIMEOUT_MS, UPSCALE_ESTIMATE_TIMEOUT_MS, UPSCALE_RECOVER_TIMEOUT_MS, validUpscaleScale, type UpscaleCapabilities } from "../src/services/api/media-upscale";
+import { createUpscaleTask, estimateUpscale, getUpscaleCapabilities, isUpscaleMediaSelectionAvailable, listUpscaleModelChoices, mergeUpscaleModelChoices, normalizeUpscaleMediaSelection, recoverUpscaleTask, resolveMergedUpscaleModelChoice, resolveUpscaleModelChoice, supportsVideoUpscaleTargetShortEdge, UPSCALE_CAPABILITIES_TIMEOUT_MS, UPSCALE_CREATE_TIMEOUT_MS, UPSCALE_ESTIMATE_TIMEOUT_MS, UPSCALE_RECOVER_TIMEOUT_MS, validUpscaleScale, type UpscaleCapabilities } from "../src/services/api/media-upscale";
 import { createDefaultUpscaleSettings, upscaleParamsForNode } from "../src/lib/canvas/canvas-upscale";
 import { parseBackendGenerationResult } from "../src/services/api/generation-task";
 import { generationTaskMode } from "../src/lib/canvas/canvas-generation-task-sync";
@@ -355,5 +355,37 @@ describe("Topaz upscale contract", () => {
         } finally {
             apiClient.request = originalRequest;
         }
+    });
+    test("smart default model selection adapts to server-advertised maxVideoSeconds without hardcoding model IDs", () => {
+        const shortVideo = {
+            id: "short-vid-model",
+            label: "Short Video Upscale",
+            mode: "generative" as const,
+            billingMode: "selfhosted_fixed_cny",
+            maxVideoSeconds: 60,
+            scales: [1, 2, 3, 4],
+            outputFormats: ["mp4"],
+            channelId: "beeftv",
+            isManagedBeefTV: true,
+        };
+        const longVideo = {
+            id: "long-vid-model",
+            label: "Long Video Upscale",
+            mode: "generative" as const,
+            billingMode: "mps_video_seconds",
+            maxVideoSeconds: 600,
+            scales: [1, 2, 3, 4],
+            outputFormats: ["mp4"],
+            channelId: "beeftv",
+            isManagedBeefTV: true,
+        };
+        expect(resolveMergedUpscaleModelChoice([shortVideo, longVideo], "video", undefined, { maxVideoDurationMs: 45_000 })?.id).toBe("short-vid-model");
+        expect(resolveMergedUpscaleModelChoice([shortVideo, longVideo], "video", undefined, { maxVideoDurationMs: 180_000 })?.id).toBe("long-vid-model");
+        // When server raises maxVideoSeconds dynamically to 120s, a 90s video selects it automatically with zero client change.
+        expect(resolveMergedUpscaleModelChoice([{ ...shortVideo, maxVideoSeconds: 120 }, longVideo], "video", undefined, { maxVideoDurationMs: 90_000 })?.id).toBe("short-vid-model");
+        // Explicit user selection is always preserved so server /estimate stays the single authoritative gate.
+        expect(resolveMergedUpscaleModelChoice([shortVideo, longVideo], "video", { model: "short-vid-model", channelId: "beeftv", explicit: true }, { maxVideoDurationMs: 180_000 })?.id).toBe("short-vid-model");
+        // When video exceeds every advertised limit, pick the model with the largest cap instead of failing on the shortest one.
+        expect(resolveMergedUpscaleModelChoice([shortVideo, longVideo], "video", undefined, { maxVideoDurationMs: 900_000 })?.id).toBe("long-vid-model");
     });
 });

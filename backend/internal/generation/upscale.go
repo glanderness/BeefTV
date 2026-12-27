@@ -335,7 +335,11 @@ func RunUpscaleTask(ctx context.Context, input Input) (map[string]any, error) {
 	}
 	policy := DefaultVideoPollPolicy()
 	policy.QueryStage = "正在确认超分结果"
-	policy.InitialDelay, policy.Interval = 0, 5*time.Second
+	policy.InitialDelay = 0
+	policy.Interval = 5 * time.Second
+	policy.MaxInterval = 30 * time.Second
+	policy.AliveMaxDuration = 6 * time.Hour
+	policy.MaxTransientFailures = 12
 	return RunVideoPollLoop(ctx, id, policy, func(ctx context.Context) (VideoPollOutcome, error) {
 		result, _, err := QueryUpscaleResult(ctx, input, id)
 		return VideoPollOutcome{Done: result != nil, Result: result}, err
@@ -461,7 +465,7 @@ func QueryUpscaleResult(ctx context.Context, input Input, id string) (map[string
 		if receipt.QueuePosition != nil && *receipt.QueuePosition > 0 {
 			queuePos = *receipt.QueuePosition
 		}
-		updateCloudPollStage(ctx, status, queuePos, "超分处理中")
+		updateCloudPollStage(ctx, status, queuePos, FormatCloudProgressStage("超分处理中", receipt.Progress))
 		return nil, status, nil
 	case "failed", "cancelled":
 		category := "async_failed"

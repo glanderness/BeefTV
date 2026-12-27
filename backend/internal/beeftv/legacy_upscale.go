@@ -24,12 +24,13 @@ type UpscaleEstimate struct {
 	GenerationSubmitted bool    `json:"generation_submitted"`
 }
 type UpstreamUpscaleModelCapability struct {
-	ID             string `json:"id"`
-	Label          string `json:"label"`
-	MediaType      string `json:"media_type"`
-	Mode           string `json:"mode"`
-	BillingMode    string `json:"billing_mode,omitempty"`
-	BillingSummary string `json:"billing_summary,omitempty"`
+	ID              string `json:"id"`
+	Label           string `json:"label"`
+	MediaType       string `json:"media_type"`
+	Mode            string `json:"mode"`
+	BillingMode     string `json:"billing_mode,omitempty"`
+	BillingSummary  string `json:"billing_summary,omitempty"`
+	MaxVideoSeconds int    `json:"max_video_seconds,omitempty"`
 }
 type UpstreamUpscaleCapabilities struct {
 	SupportedModels []UpstreamUpscaleModelCapability `json:"supported_models"`
@@ -42,6 +43,7 @@ type LegacyUpscaleTask struct {
 	Model         string  `json:"model"`
 	Status        string  `json:"status"`
 	MediaType     string  `json:"media_type"`
+	Progress      string  `json:"progress,omitempty"`
 	QueuePosition *int    `json:"queue_position,omitempty"`
 	BillingStatus *string `json:"billing_status,omitempty"`
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,21 @@ func IsCloudQueuedStage(stage string) bool {
 	return strings.HasPrefix(strings.TrimSpace(stage), CloudQueuedStagePrefix)
 }
 
+// FormatCloudProgressStage appends a validated server-reported percentage
+// (1..99) to an active stage label, e.g. "超分处理中 · 45%".
+func FormatCloudProgressStage(baseStage, rawProgress string) string {
+	base := strings.TrimSpace(baseStage)
+	trimmed := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rawProgress), "%"))
+	if base == "" || trimmed == "" {
+		return base
+	}
+	pct, err := strconv.Atoi(trimmed)
+	if err != nil || pct < 1 || pct > 99 {
+		return base
+	}
+	return fmt.Sprintf("%s · %d%%", base, pct)
+}
+
 func updateCloudPollStage(ctx context.Context, status string, queuePosition int, activeStage string) {
 	runtime, _ := RuntimeFromContext(ctx)
 	if runtime.Stages == nil {
@@ -50,15 +66,20 @@ func updateCloudPollStage(ctx context.Context, status string, queuePosition int,
 }
 
 type VideoPollPolicy struct {
-	QueryStage            string
-	InitialDelay          time.Duration
-	Interval              time.Duration
+	QueryStage   string
+	InitialDelay time.Duration
+	Interval     time.Duration
+	// MaxInterval, when > Interval, progressively backs off healthy poll intervals over elapsed time.
+	MaxInterval time.Duration
+	// AliveMaxDuration, when > 0, extends the loop's own deadline up to this ceiling while the server actively confirms non-terminal status.
+	AliveMaxDuration      time.Duration
 	MaxNotFoundMisses     int
 	MaxMalformedResponses int
 	// MaxTransientFailures 限制连续的可重试瞬时失败（5xx、网络中断）。0 表示只受轮询总时限约束。
 	MaxTransientFailures int
 	MaxDownloadTries     int
 	RetryTransient       bool
+	Now                  func() time.Time
 	Sleep                func(context.Context, time.Duration) error
 	Notify               func(context.Context, string, VideoPollEvent, error)
 }
@@ -137,8 +158,38 @@ func RunVideoPollLoop(ctx context.Context, taskID string, policy VideoPollPolicy
 	if err := setExecutionStage(ctx, runtime, policy.QueryStage); err != nil {
 		return nil, err
 	}
-	deadline := PollingDeadline(ctx)
-	pollContext, cancel := context.WithDeadline(ctx, deadline)
+	nowFn := policy.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	startedAt := nowFn()
+	var deadline time.Time
+	if policy.Now != nil {
+		if parentDeadline, ok := ctx.Deadline(); ok {
+			deadline = parentDeadline
+		} else {
+			deadline = startedAt.Add(VideoPollTimeout)
+		}
+	} else {
+		deadline = PollingDeadline(ctx)
+	}
+	aliveCeiling := startedAt.Add(policy.AliveMaxDuration)
+	useAliveCeiling := policy.AliveMaxDuration > 0 && policy.Now != nil
+	var pollContext context.Context
+	var cancel context.CancelFunc
+	if useAliveCeiling {
+		pollContext, cancel = context.WithCancel(ctx)
+	} else {
+		baseDeadline := deadline
+		if policy.AliveMaxDuration > 0 && aliveCeiling.After(baseDeadline) {
+			if parentDeadline, ok := ctx.Deadline(); !ok || aliveCeiling.Before(parentDeadline) {
+				baseDeadline = aliveCeiling
+			} else {
+				baseDeadline = parentDeadline
+			}
+		}
+		pollContext, cancel = context.WithDeadline(ctx, baseDeadline)
+	}
 	defer cancel()
 	ctx = pollContext
 	nextDelay := policy.InitialDelay
@@ -146,7 +197,7 @@ func RunVideoPollLoop(ctx context.Context, taskID string, policy VideoPollPolicy
 	malformedResponses := 0
 	transientFailures := 0
 	retrying := false
-	for time.Now().Before(deadline) {
+	for nowFn().Before(deadline) {
 		if nextDelay > 0 {
 			if err := policy.Sleep(ctx, nextDelay); err != nil {
 				return nil, err
@@ -196,7 +247,10 @@ func RunVideoPollLoop(ctx context.Context, taskID string, policy VideoPollPolicy
 		notFoundMisses = 0
 		malformedResponses = 0
 		transientFailures = 0
-		nextDelay = policy.Interval
+		if policy.AliveMaxDuration > 0 && aliveCeiling.After(deadline) {
+			deadline = aliveCeiling
+		}
+		nextDelay = healthyPollInterval(policy, nowFn().Sub(startedAt))
 		if retrying {
 			retrying = false
 			policy.Notify(ctx, taskID, VideoPollEventRecovered, nil)
@@ -209,6 +263,20 @@ func RunVideoPollLoop(ctx context.Context, taskID string, policy VideoPollPolicy
 		return nil, err
 	}
 	return nil, context.DeadlineExceeded
+}
+
+func healthyPollInterval(policy VideoPollPolicy, elapsed time.Duration) time.Duration {
+	if policy.MaxInterval <= policy.Interval {
+		return policy.Interval
+	}
+	switch {
+	case elapsed >= 10*time.Minute:
+		return policy.MaxInterval
+	case elapsed >= 2*time.Minute:
+		return min(policy.MaxInterval, max(policy.Interval*3, 15*time.Second))
+	default:
+		return policy.Interval
+	}
 }
 
 func NormalizeVideoPollPolicy(policy VideoPollPolicy) VideoPollPolicy {

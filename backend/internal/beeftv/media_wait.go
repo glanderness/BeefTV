@@ -79,6 +79,7 @@ func mediaWaitDelayForTask(task MediaTask, err error, consecutiveMissing, consec
 }
 
 func (c *MediaClient) wait(ctx context.Context, ref, kind string, legacy, stopWhenMissing bool) (map[string]any, error) {
+	startedAt := time.Now()
 	consecutiveMissing := 0
 	consecutiveErrors := 0
 	consecutiveNonTransientErrors := 0
@@ -136,7 +137,16 @@ func (c *MediaClient) wait(ctx context.Context, ref, kind string, legacy, stopWh
 				return nil, err
 			}
 		} else {
-			timer := time.NewTimer(mediaWaitDelayForTask(task, err, consecutiveMissing, consecutiveErrors))
+			delay := mediaWaitDelayForTask(task, err, consecutiveMissing, consecutiveErrors)
+			if err == nil && consecutiveMissing == 0 && consecutiveErrors == 0 && mediaPollInterval >= time.Second {
+				elapsed := time.Since(startedAt)
+				if elapsed >= 10*time.Minute && delay < 20*time.Second {
+					delay = 20 * time.Second
+				} else if elapsed >= 2*time.Minute && delay < 10*time.Second {
+					delay = 10 * time.Second
+				}
+			}
+			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
 				timer.Stop()

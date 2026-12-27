@@ -26,6 +26,7 @@ var (
 	pixelAtLeastPattern       = regexp.MustCompile(`(?i)expected\s+the\s+pixel\s+to\s+be\s+at\s+least\s+(\d{1,12})\s*px\s*,\s*but\s+received\s+a\s+(\d{1,6})\s*[x×]\s*(\d{1,6})\s*px\s+image`)
 	inputImageSizePattern     = regexp.MustCompile(`(?i)size\s+of\s+the\s+input\s+image\s*\(([0-9]{1,6}(?:\.[0-9]{1,3})?\s*(?:[KMGT]i?B|B|bytes?))\)\s+exceeds\s+the\s+limit\s*\(([0-9]{1,6}(?:\.[0-9]{1,3})?\s*(?:[KMGT]i?B|B|bytes?))\)`)
 	pngInputColonPattern      = regexp.MustCompile(`(?i)(transparent\s+background\s+requires\s+a\s+png)\s+input\s*:`)
+	upscaleSecondsAtMostPattern = regexp.MustCompile(`(?i)\bat\s+most\s+(\d+)\s+seconds?\b`)
 )
 
 func stripProviderPromptEcho(raw string) string {
@@ -323,18 +324,27 @@ func specializeMediaConstraints(failure *Failure, fields extractedFields) {
 		failure.Action = "请稍后重试，或重新上传参考素材后再试"
 		return
 	}
-	if strings.EqualFold(fields.Code, "invalid_upscale_source") {
-		lower := strings.ToLower(message)
-		if strings.Contains(lower, "video") {
-			failure.Category = CategoryInvalidParams
-			failure.Reason = "超分视频素材不符合要求"
-			failure.Action = "请使用 5 分钟以内的有效 MP4/MOV 视频后重试"
+	if strings.EqualFold(fields.Code, "invalid_upscale_source") || strings.EqualFold(fields.Code, "invalid_source_video") {
+		failure.Category = CategoryInvalidParams
+		if cleaned := sanitizeProviderText(message); cleaned != "" && looksLikeUserFacingChinese(cleaned) {
+			failure.Reason = cleaned
+			failure.ServerMessage = cleaned
 			return
 		}
+		if m := upscaleSecondsAtMostPattern.FindStringSubmatch(message); len(m) == 2 {
+			failure.Reason = fmt.Sprintf("超分视频时长超出当前模型上限（最长 %s 秒）", m[1])
+			failure.Action = "请裁剪视频或切换支持更长时长的超分模型后重试"
+			return
+		}
+		lower := strings.ToLower(message)
 		if strings.Contains(lower, "image") {
-			failure.Category = CategoryInvalidParams
 			failure.Reason = "超分图片素材不符合要求"
 			failure.Action = "请使用 30MB 以内、像素不超过 3200 万的 JPEG/PNG/WebP 图片后重试"
+			return
+		}
+		if strings.Contains(lower, "video") || strings.EqualFold(fields.Code, "invalid_source_video") {
+			failure.Reason = "超分视频素材不符合要求"
+			failure.Action = "请确认视频为有效 MP4/MOV 且符合当前模型的时长与体积限制后重试"
 			return
 		}
 	}

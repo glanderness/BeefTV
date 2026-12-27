@@ -237,8 +237,9 @@ func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTa
 		}
 	case "in_progress":
 		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
-			targetStage := managedMediaActiveStage(*latest, projection.MediaType)
-			if canReplaceManagedMediaStage(latest.Stage) && latest.Stage != targetStage {
+			baseStage := managedMediaActiveStage(*latest, projection.MediaType)
+			targetStage := generation.FormatCloudProgressStage(baseStage, beeftv.MediaTaskProgress(projection))
+			if (canReplaceManagedMediaStage(latest.Stage) || latest.Stage == baseStage || strings.HasPrefix(latest.Stage, baseStage+" · ")) && latest.Stage != targetStage {
 				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, targetStage)
 			}
 		}
