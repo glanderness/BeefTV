@@ -97,9 +97,10 @@ func TestRunVideoPollLoopSurvivesPastOneHourWhenServerIsAliveAndBacksOff(t *test
 
 func TestQueryUpscaleResultFormatsServerProgressStage(t *testing.T) {
 	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	body := `{"task_id":"up_1","model":"tencent-video-enhance-real","media_type":"video","status":"in_progress","progress":45}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"task_id":"up_1","model":"tencent-video-enhance-real","media_type":"video","status":"in_progress","progress":"45%"}`)
+		_, _ = io.WriteString(w, body)
 	}))
 	defer srv.Close()
 	stages := &recordingStagePort{}
@@ -115,7 +116,13 @@ func TestQueryUpscaleResultFormatsServerProgressStage(t *testing.T) {
 	if err != nil || res != nil || status != "in_progress" {
 		t.Fatalf("unexpected query outcome: res=%v status=%q err=%v", res, status, err)
 	}
-	if len(stages.stages) != 1 || stages.stages[0] != "超分处理中 · 45%" {
-		t.Fatalf("expected stage 超分处理中 · 45%%, got %#v", stages.stages)
+	// Legacy string percentage format remains supported.
+	body = `{"task_id":"up_1","model":"tencent-video-enhance-real","media_type":"video","status":"in_progress","progress":"80%"}`
+	res, status, err = QueryUpscaleResult(WithRuntime(context.Background(), runtime), input, "up_1")
+	if err != nil || res != nil || status != "in_progress" {
+		t.Fatalf("unexpected legacy string query outcome: res=%v status=%q err=%v", res, status, err)
+	}
+	if len(stages.stages) != 2 || stages.stages[0] != "超分处理中 · 45%" || stages.stages[1] != "超分处理中 · 80%" {
+		t.Fatalf("expected stages [超分处理中 · 45%% 超分处理中 · 80%%], got %#v", stages.stages)
 	}
 }

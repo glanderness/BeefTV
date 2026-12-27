@@ -326,7 +326,7 @@ func specializeMediaConstraints(failure *Failure, fields extractedFields) {
 	}
 	if strings.EqualFold(fields.Code, "invalid_upscale_source") || strings.EqualFold(fields.Code, "invalid_source_video") {
 		failure.Category = CategoryInvalidParams
-		if cleaned := sanitizeProviderText(message); cleaned != "" && looksLikeUserFacingChinese(cleaned) {
+		if cleaned := sanitizeProviderText(message); cleaned != "" && looksLikeUserFacingChinese(cleaned) && !strings.Contains(cleaned, "[已隐藏]") && !strings.Contains(cleaned, "[路径已隐藏]") {
 			failure.Reason = cleaned
 			failure.ServerMessage = cleaned
 			return

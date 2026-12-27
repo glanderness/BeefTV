@@ -6,7 +6,7 @@ import { createModelChannel, modelOptionsFromChannels } from "../src/stores/use-
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createUpscaleTask, estimateUpscale, getUpscaleCapabilities, isUpscaleMediaSelectionAvailable, listUpscaleModelChoices, mergeUpscaleModelChoices, normalizeUpscaleMediaSelection, recoverUpscaleTask, resolveMergedUpscaleModelChoice, resolveUpscaleModelChoice, supportsVideoUpscaleTargetShortEdge, UPSCALE_CAPABILITIES_TIMEOUT_MS, UPSCALE_CREATE_TIMEOUT_MS, UPSCALE_ESTIMATE_TIMEOUT_MS, UPSCALE_RECOVER_TIMEOUT_MS, validUpscaleScale, type UpscaleCapabilities } from "../src/services/api/media-upscale";
+import { createUpscaleTask, estimateUpscale, getUpscaleCapabilities, isUpscaleMediaSelectionAvailable, listUpscaleModelChoices, normalizeUpscaleMediaSelection, recoverUpscaleTask, resolveMergedUpscaleModelChoice, resolveUpscaleModelChoice, supportsVideoUpscaleTargetShortEdge, UPSCALE_CAPABILITIES_TIMEOUT_MS, UPSCALE_CREATE_TIMEOUT_MS, UPSCALE_ESTIMATE_TIMEOUT_MS, UPSCALE_RECOVER_TIMEOUT_MS, validUpscaleScale, type UpscaleCapabilities } from "../src/services/api/media-upscale";
 import { createDefaultUpscaleSettings, upscaleParamsForNode } from "../src/lib/canvas/canvas-upscale";
 import { parseBackendGenerationResult } from "../src/services/api/generation-task";
 import { generationTaskMode } from "../src/lib/canvas/canvas-generation-task-sync";

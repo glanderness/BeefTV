@@ -38,14 +38,38 @@ type UpstreamUpscaleCapabilities struct {
 	MaxVideoBytes   int64                            `json:"max_video_bytes,omitempty"`
 	Billing         json.RawMessage                  `json:"billing,omitempty"`
 }
+// ProgressValue accepts both the canonical OpenAPI integer progress (0..100)
+// and legacy percentage strings (e.g. "45%") when decoding upscale receipts.
+type ProgressValue string
+
+func (p *ProgressValue) UnmarshalJSON(data []byte) error {
+	raw := string(data)
+	if raw == "" || raw == "null" {
+		*p = ""
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*p = ProgressValue(s)
+		return nil
+	}
+	var num json.Number
+	if err := json.Unmarshal(data, &num); err == nil {
+		*p = ProgressValue(num.String())
+		return nil
+	}
+	*p = ""
+	return nil
+}
+
 type LegacyUpscaleTask struct {
-	TaskID        string  `json:"task_id"`
-	Model         string  `json:"model"`
-	Status        string  `json:"status"`
-	MediaType     string  `json:"media_type"`
-	Progress      string  `json:"progress,omitempty"`
-	QueuePosition *int    `json:"queue_position,omitempty"`
-	BillingStatus *string `json:"billing_status,omitempty"`
+	TaskID        string        `json:"task_id"`
+	Model         string        `json:"model"`
+	Status        string        `json:"status"`
+	MediaType     string        `json:"media_type"`
+	Progress      ProgressValue `json:"progress,omitempty"`
+	QueuePosition *int          `json:"queue_position,omitempty"`
+	BillingStatus *string       `json:"billing_status,omitempty"`
 }
 
 func LegacyUpscaleBody(input LegacyUpscaleInput) map[string]any {

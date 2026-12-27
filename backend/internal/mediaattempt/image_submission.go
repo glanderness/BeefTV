@@ -222,11 +222,11 @@ func imageTaskEnded(err error) bool {
 func (s *Service) DeferImageRecovery(task model.Task) error {
 	stage, delay := "正在恢复图片结果", 15*time.Second
 	if task.IsUpscale() {
-		stage = "超分仍在后台处理，将继续查询结果"
+		stage = "超分仍在云端处理，系统会自动继续查询（可关闭页面，无需重新提交）"
 	} else if task.IsSubtitleErase() {
-		stage = "视频处理仍在后台进行，将继续查询结果"
+		stage = "视频处理仍在云端进行，系统会自动继续查询（可关闭页面，无需重新提交）"
 	} else if task.Type == "canvas_video" {
-		stage = "视频仍在后台生成，将继续查询结果"
+		stage = "视频仍在云端生成，系统会自动继续查询（可关闭页面，无需重新提交）"
 	}
 	attempt, err := s.repo.LatestRouteAttempt(task.ID)
 	if err != nil {
@@ -239,7 +239,7 @@ func (s *Service) DeferImageRecovery(task model.Task) error {
 	if row.ResponseAccepted {
 		switch {
 		case task.IsUpscale():
-			stage = "超分已完成，保存失败，将稍后重试"
+			stage = "超分已完成（结果已保留，不会重复扣费），保存到本地失败，系统将自动重试；也可检查磁盘或网络后点「取回原结果」"
 		case task.IsSubtitleErase():
 			stage = "视频处理已完成，保存失败，将稍后重试"
 		case task.Type == "canvas_video":

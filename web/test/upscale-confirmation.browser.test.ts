@@ -387,7 +387,7 @@ test("long video auto-selects server-capable model and surfaces server Chinese r
         const body = route.request().postDataJSON() as Record<string, unknown>;
         estimates.push(body);
         if (body.model === "short-fast") {
-            return route.fulfill({ status: 400, json: { code: 400, msg: "视频时长为 180 秒，超过当前模型上限（最长 1 分钟（60 秒）），请裁剪视频或切换支持更长时长的超分模型" } });
+            return route.fulfill({ status: 400, json: { code: 400, msg: "视频时长为 180 秒，超过当前模型上限（最长 1 分钟 / 60 秒），请裁剪视频或切换支持更长时长的模型" } });
         }
         return route.fulfill({ json: { code: 0, data: { mediaType: "video", source: { width: 1920, height: 1080, durationMs: 180000 }, output: { width: 1920, height: 1080, durationMs: 180000 }, currency: "CNY", reservation: 3.6, generationSubmitted: false, cloudProcessing: true } } });
     });
@@ -398,6 +398,6 @@ test("long video auto-selects server-capable model and surfaces server Chinese r
 
     await page.getByLabel("视频超分模型").click();
     await page.locator("[data-slot='select-option']").filter({ hasText: "短视频超分" }).click();
-    await page.getByText("视频时长为 180 秒，超过当前模型上限（最长 1 分钟（60 秒））").waitFor({ timeout: 5_000 });
+    await page.getByText("视频时长为 180 秒，超过当前模型上限（最长 1 分钟 / 60 秒）").waitFor({ timeout: 5_000 });
     expect(await page.getByRole("button", { name: "开始批量超分", exact: true }).isEnabled()).toBe(false);
 }, 15_000);
