@@ -79,6 +79,7 @@ type CanvasNodeToolbarProps = {
     onToggleLocked: (node: CanvasNodeData) => void;
     onDelete: (node: CanvasNodeData) => void;
     onAskAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
+    onOpenGroupTemplates?: () => void;
     onQuickReference?: (node: CanvasNodeData) => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
@@ -139,6 +140,7 @@ export function CanvasNodeToolbar({
     onToggleLocked,
     onDelete,
     onAskAssistant,
+    onOpenGroupTemplates,
     onQuickReference,
     workspaceMode = "professional",
 }: CanvasNodeToolbarProps) {
@@ -550,6 +552,17 @@ export function CanvasNodeToolbar({
                                                 "请使用爆款视频复刻工作流帮我复刻这条视频：先拆解原片镜头与声音节奏；我想把【原主体或场景】替换为【填写新角色/新商品/新画风】，先给低成本 480p 试样方案再开跑。",
                                                 { autoSend: false },
                                             ),
+                                        },
+                                    ] : []),
+                                    ...(onOpenGroupTemplates ? [
+                                        {
+                                            id: "video-apply-clone-template",
+                                            label: "套用复刻分组模板",
+                                            description: "打开官方可填空模板，放入原片与新主角/画风图即跑",
+                                            icon: null,
+                                            group: "process" as const,
+                                            order: 0.5,
+                                            onClick: () => onOpenGroupTemplates(),
                                         },
                                     ] : []),
                                     ...(onVideoEditOperation ? [

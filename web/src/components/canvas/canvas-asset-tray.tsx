@@ -14,7 +14,7 @@ import type { CanvasGroupTemplate } from "@/lib/canvas/canvas-group-template";
 import {
     CANVAS_GROUP_TEMPLATES_QUERY_KEY,
     deleteCanvasGroupTemplate,
-    listCanvasGroupTemplates,
+    listCanvasGroupTemplateBundle,
     saveCanvasGroupTemplate,
     updateCanvasGroupTemplateMeta,
 } from "@/services/api/canvas-group-templates";
@@ -114,14 +114,16 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
     const groupTemplatesQuery = useQuery(
         {
             queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY,
-            queryFn: ({ signal }) => listCanvasGroupTemplates(signal),
+            queryFn: ({ signal }) => listCanvasGroupTemplateBundle(signal),
             enabled: open && Boolean(queryClient) && Boolean(onInsertGroupTemplate),
             staleTime: 10_000,
             retry: false,
         },
         queryClient ?? fallbackTrayQueryClient,
     );
-    const groupTemplates = groupTemplatesQuery.data ?? [];
+    const groupTemplates = groupTemplatesQuery.data?.templates ?? [];
+    const builtinGroupTemplates = groupTemplatesQuery.data?.builtinTemplates ?? [];
+    const totalTemplateCount = groupTemplates.length + builtinGroupTemplates.length;
     const hasGroupTemplatesTab = Boolean(onInsertGroupTemplate);
 
     const lastHandledOpenTabSeqRef = useRef(0);
@@ -348,7 +350,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                             style={{ background: theme.spatial.surface }}
                         >
                             {showLibrary ? <TrayTabButton active={tab === "library"} label={l(`资产 ${libraryAssets.length}`, `Library ${libraryAssets.length}`)} theme={theme} onClick={() => setTab("library")} /> : null}
-                            {hasGroupTemplatesTab ? <TrayTabButton active={tab === "templates"} label={l(`模板 ${groupTemplates.length}`, `Templates ${groupTemplates.length}`)} theme={theme} onClick={() => setTab("templates")} /> : null}
+                            {hasGroupTemplatesTab ? <TrayTabButton active={tab === "templates"} label={l(`模板 ${totalTemplateCount}`, `Templates ${totalTemplateCount}`)} theme={theme} onClick={() => setTab("templates")} /> : null}
                             {hasLocalMounts ? (
                                 <TrayTabButton
                                     active={tab === "localmount"}
@@ -455,6 +457,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                             <div ref={switchRef} className="mt-2.5 flex min-h-0 flex-1 flex-col overflow-hidden">
                                 <CanvasGroupTemplateTray
                                     templates={groupTemplates}
+                                    builtinTemplates={builtinGroupTemplates}
                                     loading={groupTemplatesQuery.isLoading}
                                     query={query}
                                     theme={theme}

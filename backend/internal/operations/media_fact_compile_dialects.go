@@ -53,9 +53,13 @@ func summarizeFactEntities(entities []MediaFactEntity) string {
 
 // compileShotPrompts produces the per-row image prompt and video prompt for storyboard backfill.
 func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]MediaFactLocation, opts compileFactsOptions) (string, string) {
-	subject := strings.TrimSpace(opts.ReplacementSubject)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	subject := strings.TrimSpace(repSpec.Hero)
 	setting := resolveFactShotLocationSetting(ir, sh, locMap)
-	actionText, injected := replaceHeroSubject(sh.Action, subject)
+	if repSpec.WorldSwap && strings.TrimSpace(repSpec.Setting) != "" {
+		setting = cleanSettingDisplayPhrase(repSpec.Setting)
+	}
+	actionText, injected := applyShotReplacement(sh.Action, repSpec, ir.Locations)
 	imgSubject := subject
 	vidSubject := subject
 	if injected {
@@ -105,8 +109,9 @@ func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]Medi
 // `base-en.txt` native contract (Part One alignment line for I2VA + integrated_multimodal_description
 // + overall_soundscape + non_diegetic_music) with strict audio-hygiene guardrails.
 func compileH3ShotVideoPrompt(ir MediaFactIR, sh MediaFactShot, locMap map[string]MediaFactLocation, opts compileFactsOptions, multiPart bool) string {
-	subject := strings.TrimSpace(opts.ReplacementSubject)
-	action, _ := replaceHeroSubject(sh.Action, subject)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	subject := strings.TrimSpace(repSpec.Hero)
+	action, _ := applyShotReplacement(sh.Action, repSpec, ir.Locations)
 	blocking, _ := replaceHeroSubject(cleanNone(sh.Blocking), subject)
 	startPose, _ := replaceHeroSubject(cleanNone(sh.StartPose), subject)
 	endPose, _ := replaceHeroSubject(cleanNone(sh.EndPose), subject)
@@ -525,7 +530,11 @@ func planH3WindowsInInterval(actStart, actEnd, windowCap float64, shotCuts []flo
 // compileH3Ref2VAPromptParts emits official MiniMax-H3 `ref-en.txt` 6-section prompts
 // chunked into strictly <=14.8s windows to safely match H3 reference-video duration limits.
 func compileH3Ref2VAPromptParts(ir MediaFactIR, maxClipSec int, opts compileFactsOptions) []CompiledPromptPart {
-	subject := strings.TrimSpace(opts.ReplacementSubject)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	subject := strings.TrimSpace(repSpec.Combined)
+	if subject == "" {
+		subject = strings.TrimSpace(opts.ReplacementSubject)
+	}
 	totalDur := min(effectiveIRDuration(ir), float64(maxFactIRTotalMs)/1000.0)
 	windows := planH3Ref2VAWindowsForIR(ir, totalDur, maxClipSec)
 	multiPart := len(windows) > 1
@@ -787,11 +796,16 @@ func formatH3Timestamp(sec float64) string {
 // where reference image 1 locks source camera angle/framing/horizon/start pose and optional additional
 // anchors lock identity, landmarks, and lighting baseline.
 func compileCompositionLockedFramePrompt(ir MediaFactIR, sh MediaFactShot, locMap map[string]MediaFactLocation, opts compileFactsOptions) string {
-	subject := strings.TrimSpace(opts.ReplacementSubject)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	subject := strings.TrimSpace(repSpec.Combined)
+	hero := strings.TrimSpace(repSpec.Hero)
 	setting := resolveFactShotLocationSetting(ir, sh, locMap)
-	action, _ := replaceHeroSubject(sh.Action, subject)
-	blocking, _ := replaceHeroSubject(cleanNone(sh.Blocking), subject)
-	startPose, _ := replaceHeroSubject(cleanNone(sh.StartPose), subject)
+	if repSpec.WorldSwap && strings.TrimSpace(repSpec.Setting) != "" {
+		setting = cleanSettingDisplayPhrase(repSpec.Setting)
+	}
+	action, _ := applyShotReplacement(sh.Action, repSpec, ir.Locations)
+	blocking, _ := replaceHeroSubject(cleanNone(sh.Blocking), hero)
+	startPose, _ := replaceHeroSubject(cleanNone(sh.StartPose), hero)
 
 	var subjectLine string
 	if subject != "" {

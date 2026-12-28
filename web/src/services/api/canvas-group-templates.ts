@@ -31,18 +31,29 @@ function shouldUseLocalFallback(error: unknown): boolean {
     return status === 401 || status === 403 || status === 404;
 }
 
-export async function listCanvasGroupTemplates(signal?: AbortSignal): Promise<CanvasGroupTemplate[]> {
+export type CanvasGroupTemplateBundle = {
+    templates: CanvasGroupTemplate[];
+    builtinTemplates: CanvasGroupTemplate[];
+};
+
+export async function listCanvasGroupTemplateBundle(signal?: AbortSignal): Promise<CanvasGroupTemplateBundle> {
     try {
-        const data = await http.get<{ templates?: CanvasGroupTemplate[] }>("/canvas-group-templates", { signal });
+        const data = await http.get<{ templates?: CanvasGroupTemplate[]; builtinTemplates?: CanvasGroupTemplate[] }>("/canvas-group-templates", { signal });
         const list = Array.isArray(data?.templates) ? data.templates : [];
+        const builtinTemplates = Array.isArray(data?.builtinTemplates) ? data.builtinTemplates : [];
         writeLocalFallback(list);
-        return list;
+        return { templates: list, builtinTemplates };
     } catch (error) {
         if (shouldUseLocalFallback(error)) {
-            return readLocalFallback();
+            return { templates: readLocalFallback(), builtinTemplates: [] };
         }
         throw error;
     }
+}
+
+export async function listCanvasGroupTemplates(signal?: AbortSignal): Promise<CanvasGroupTemplate[]> {
+    const bundle = await listCanvasGroupTemplateBundle(signal);
+    return bundle.templates;
 }
 
 export async function saveCanvasGroupTemplate(template: CanvasGroupTemplate): Promise<CanvasGroupTemplate> {

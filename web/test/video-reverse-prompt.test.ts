@@ -10,14 +10,17 @@ import {
 } from "@/components/canvas/canvas-video-toolbar-tools";
 import {
     buildAnchorDraftNodesFromReversePrompt,
+    buildClonePipelineGroupFromReversePrompt,
     buildDownstreamVideoNodesFromReversePrompt,
     buildReversePromptResultTitle,
     buildReverseTargetModelOptions,
     defaultReverseTargetModel,
     inferTargetDialectFamily,
     isWorldSwapReplacement,
+    splitReplacementTarget,
     targetModelDialectHint,
 } from "@/lib/canvas/video-reverse-prompt";
+import { collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
 import { resolveConfiguredVideoReviewModel, resolveReversePromptModel } from "@/lib/media-review-model";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
@@ -480,4 +483,122 @@ test("wires Seedance 2.5 <=30s ref video, switches HappyWan world-swap vs elemen
     const [e1, e2] = anchorOut!.nodes.filter((n) => n.title.startsWith("锚点"));
     expect(e2!.position.y - (e1!.position.y + e1!.height)).toBeGreaterThanOrEqual(72);
     expect(sceneCard!.position.x - (e1!.position.x + e1!.width)).toBeGreaterThanOrEqual(96);
+});
+
+test("splitReplacementTarget separates hero from setting while honoring retention phrasing", () => {
+    expect(splitReplacementTarget("穿玄铁甲的赛博侠客与雨夜古阁场景")).toEqual({
+        hero: "穿玄铁甲的赛博侠客",
+        setting: "雨夜古阁",
+        worldSwap: true,
+    });
+    expect(splitReplacementTarget("穿玄铁甲的赛博侠客", "雨夜古阁")).toEqual({
+        hero: "穿玄铁甲的赛博侠客",
+        setting: "雨夜古阁",
+        worldSwap: true,
+    });
+    expect(splitReplacementTarget("橘猫武士，保留原场景不变")).toEqual({
+        hero: "橘猫武士，保留原场景不变",
+        setting: "",
+        worldSwap: false,
+    });
+});
+
+test("buildClonePipelineGroupFromReversePrompt creates wired 2-wave collapsible group with 480p preview", () => {
+    const channel = {
+        ...createModelChannel("BeefTV 官方", "https://beeftv.cn"),
+        id: "official",
+        models: ["seedance-2.5"],
+        modelProfiles: [
+            {
+                model: "seedance-2.5",
+                capability: "video" as const,
+                mediaCapabilities: {
+                    video: {
+                        operations: ["t2v", "r2v"],
+                        resolutions: ["480p", "720p", "1080p"],
+                        defaultResolution: "720p",
+                        ratios: ["16:9", "9:16"],
+                        defaultRatio: "16:9",
+                        duration: { min: 4, max: 30 },
+                    },
+                },
+            },
+        ],
+    };
+    const config = {
+        ...defaultConfig,
+        channels: [channel],
+        videoModel: "official::seedance-2.5",
+    };
+
+    const src23s: CanvasNodeData = {
+        id: "src-23s",
+        type: CanvasNodeType.Video,
+        title: "ToS 23s 原片",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: { status: "success", content: "https://example.com/tos.mp4", durationMs: 23_000, naturalWidth: 1920, naturalHeight: 1080 },
+    };
+    const textNode: CanvasNodeData = {
+        id: "rev-node",
+        type: CanvasNodeType.Text,
+        title: "ToS 23s · 视频提示词",
+        position: { x: 420, y: 0 },
+        width: 460,
+        height: 440,
+        metadata: {
+            status: "success",
+            content: "compiled prompt",
+            videoReversePrompt: {
+                sourceNodeId: "src-23s",
+                factIR: sampleFactIR,
+                outputMode: "video_prompt",
+                targetModel: "official::seedance-2.5",
+                targetFamily: "seedance-2.5",
+                includeNegative: true,
+                includeAudio: true,
+                separateLocks: true,
+                replacementSubject: "穿玄铁甲的赛博侠客",
+                replacementSetting: "雨夜古阁",
+                compiled: {
+                    outputMode: "video_prompt",
+                    targetFamily: "seedance-2.5",
+                    maxClipSec: 30,
+                    partCount: 1,
+                    text: "compiled prompt",
+                    parts: [{ partIndex: 1, startSec: 0, endSec: 23, prompt: "compiled prompt" }],
+                },
+            },
+        },
+    };
+
+    const built = buildClonePipelineGroupFromReversePrompt(textNode, config, [src23s, textNode]);
+    expect(built).not.toBeNull();
+    expect(built!.group.type).toBe(CanvasNodeType.Frame);
+    expect(built!.group.metadata?.workflowKind).toBe("viral-clone");
+    expect(built!.anchorNodes.length).toBeGreaterThanOrEqual(2);
+    expect(built!.videoNodes).toHaveLength(1);
+    expect(built!.previewQuality).toBe("480p");
+
+    const heroAnchor = built!.anchorNodes.find((n) => n.title.includes("新主角"));
+    const sceneAnchor = built!.anchorNodes.find((n) => n.title.includes("雨夜古阁"));
+    expect(heroAnchor?.metadata?.prompt).toContain("穿玄铁甲的赛博侠客");
+    expect(sceneAnchor?.metadata?.prompt).toContain("雨夜古阁");
+    expect(sceneAnchor?.metadata?.prompt).toContain("纯空景，画面零人物");
+
+    const vid = built!.videoNodes[0]!;
+    expect(vid.parentId).toBe(built!.group.id);
+    expect(vid.metadata?.vquality).toBe("480p");
+    expect(vid.metadata?.videoReferenceOrder?.[0]).toBe("src-23s");
+    for (const anchor of built!.anchorNodes) {
+        expect(anchor.parentId).toBe(built!.group.id);
+        expect(built!.connections.some((c) => c.fromNodeId === anchor.id && c.toNodeId === vid.id)).toBe(true);
+        expect(vid.metadata?.videoReferenceOrder).toContain(anchor.id);
+    }
+
+    const plan = collectRunnableRegionPlan(built!.group.id, [src23s, textNode, ...built!.nodes], built!.connections);
+    expect(plan.waves).toHaveLength(2);
+    expect(plan.waves[0]).toHaveLength(built!.anchorNodes.length);
+    expect(plan.waves[1]).toEqual([vid.id]);
 });

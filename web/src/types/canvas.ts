@@ -20,6 +20,7 @@ export type CanvasVideoReversePromptState = {
     separateLocks: boolean;
     preserveComposition?: boolean;
     replacementSubject?: string;
+    replacementSetting?: string;
     compiled?: CompileFactsResult;
 };
 
@@ -112,7 +113,7 @@ export type CanvasGenerationBatchMode = "storyboard_image" | "storyboard_video" 
 export type CanvasGenerationBatchStatus = "queued" | "running" | "partial_failed" | "completed" | "cancelled";
 export type CanvasGenerationBatchItemStatus = "waiting" | "submitting" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
 export type CanvasImageGenerationType = "generation" | "edit";
-export type CanvasWorkflowKind = "free" | "episode" | "playbook" | "script" | "story_input" | "character" | "scene" | "storyboard" | "shot" | "director_export" | "final" | "styleboard" | "reference_set" | "reference_video" | "action_board" | "video_retake";
+export type CanvasWorkflowKind = "free" | "episode" | "playbook" | "script" | "story_input" | "character" | "scene" | "storyboard" | "shot" | "director_export" | "final" | "styleboard" | "reference_set" | "reference_video" | "action_board" | "video_retake" | "viral-clone";
 export type CanvasVideoReferenceMode = "frames" | "all";
 export type CanvasVideoEditOperation = "text_to_video" | "image_to_video" | "reference_to_video" | "extend" | "inpaint" | "replace_element" | "camera_motion" | "style_transfer" | "audio_to_video" | "compare_versions" | "concat" | "draft_to_final";
 export type CanvasSkillCategory = "writing" | "storyboard" | "image" | "video" | "utility";

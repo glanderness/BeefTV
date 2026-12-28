@@ -103,7 +103,9 @@ type CanvasNodeContextMenuProps = {
     onRunFrame?: () => void;
     onSaveFrameAsTemplate?: () => void;
     onExportFrameTemplate?: () => void;
+    onSendFrameVideosToTimeline?: () => void;
     frameRunnableCount?: number;
+    frameReadyVideoCount?: number;
     onUnpackFolder?: () => void;
     onSpreadSelection?: () => void;
     onPackSelectionToFolder?: () => void;
@@ -173,7 +175,9 @@ export function CanvasNodeContextMenu({
     onRunFrame,
     onSaveFrameAsTemplate,
     onExportFrameTemplate,
+    onSendFrameVideosToTimeline,
     frameRunnableCount = 0,
+    frameReadyVideoCount = 0,
     onUnpackFolder,
     onSpreadSelection,
     onPackSelectionToFolder,
@@ -534,6 +538,14 @@ export function CanvasNodeContextMenu({
                                                 label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? "打开文件夹" : "展开分组") : (isLinkedAssetFolder ? "收起文件夹" : "收起分组")}
                                                 onClick={() => runAction(onToggleFrame)}
                                             />
+                                            {!isLinkedAssetFolder && frameReadyVideoCount > 0 && onSendFrameVideosToTimeline ? (
+                                                <MenuButton
+                                                    icon={<Clapperboard />}
+                                                    label={frameReadyVideoCount > 1 ? `将组内视频添加到剪辑 (${frameReadyVideoCount})` : "将组内视频添加到剪辑"}
+                                                    detail="按画布顺序送入时间线轨道拼合成片"
+                                                    onClick={() => runAction(onSendFrameVideosToTimeline)}
+                                                />
+                                            ) : null}
                                             {!isLinkedAssetFolder && onSaveFrameAsTemplate ? (
                                                 <MenuButton
                                                     icon={<BookmarkPlus />}

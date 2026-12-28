@@ -284,3 +284,73 @@ func TestCanvasGroupTemplateDrawingAndColorGradeSlotsRoundTrip(t *testing.T) {
 		t.Fatalf("expected drawing+colorgrade preserved as 2 input slots, got %#v", saveMap)
 	}
 }
+
+func TestCanvasGroupTemplateBuiltinViralCloneTemplates(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	// 1. list keeps user templates count == 0 while exposing 3 official built-in templates.
+	listed, err := h.execute(t, caller, "canvas.group_template.manage", "builtin-list", map[string]any{
+		"action": "list",
+	})
+	if err != nil {
+		t.Fatalf("list failed: %v", err)
+	}
+	listMap := listed.Result.(map[string]any)
+	if listMap["count"] != 0 && listMap["count"] != float64(0) {
+		t.Fatalf("expected user template count 0, got %#v", listMap["count"])
+	}
+	var builtinCount int
+	switch list := listMap["builtinTemplates"].(type) {
+	case []map[string]any:
+		builtinCount = len(list)
+	case []any:
+		builtinCount = len(list)
+	}
+	if builtinCount != 3 {
+		t.Fatalf("expected 3 builtinTemplates, got %#v", listMap["builtinTemplates"])
+	}
+
+	// 2. insert built-in HappyWan swap template creates group + 2 external [待替换] slots + 1 video child + 2 connections.
+	inserted, err := h.execute(t, caller, "canvas.group_template.manage", "builtin-insert", map[string]any{
+		"action":           "insert",
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"templateId":       "builtin-clone-happywan-swap",
+	})
+	if err != nil {
+		t.Fatalf("insert builtin template failed: %v", err)
+	}
+	insMap := inserted.Result.(map[string]any)
+	if insMap["regionId"] == "" || (insMap["connectionCount"] != 2 && insMap["connectionCount"] != float64(2)) {
+		t.Fatalf("unexpected builtin insert result: %#v", insMap)
+	}
+	var slotCount int
+	switch list := insMap["slotNodeIds"].(type) {
+	case []string:
+		slotCount = len(list)
+	case []any:
+		slotCount = len(list)
+	}
+	if slotCount != 2 {
+		t.Fatalf("expected 2 external slot nodes, got %#v", insMap["slotNodeIds"])
+	}
+	var childCount int
+	switch list := insMap["childIds"].(type) {
+	case []string:
+		childCount = len(list)
+	case []any:
+		childCount = len(list)
+	}
+	if childCount != 1 {
+		t.Fatalf("expected 1 child video node, got %#v", insMap["childIds"])
+	}
+
+	// 3. delete built-in template is rejected as readonly.
+	if _, err := h.execute(t, caller, "canvas.group_template.manage", "builtin-delete", map[string]any{
+		"action":     "delete",
+		"templateId": "builtin-clone-happywan-swap",
+	}); err == nil {
+		t.Fatalf("expected deleting built-in template to fail")
+	}
+}

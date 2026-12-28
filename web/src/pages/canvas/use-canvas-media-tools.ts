@@ -31,7 +31,7 @@ import { useEffectiveConfig } from "@/stores/use-config-store";
 import { isLocalExecutorSessionStop } from "@/services/local-executor-session";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createCanvasMediaOperation } from "./canvas-media-operation";
-import { runCanvasVideoReversePrompt, spawnCanvasAnchorNodesFromReversePrompt, spawnCanvasVideoNodesFromReversePrompt } from "./canvas-video-reverse-prompt";
+import { runCanvasVideoReversePrompt, spawnCanvasAnchorNodesFromReversePrompt, spawnCanvasCloneGroupFromReversePrompt, spawnCanvasVideoNodesFromReversePrompt } from "./canvas-video-reverse-prompt";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import type { StartCanvasUploadStatus } from "./use-canvas-upload";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -318,6 +318,17 @@ export function useCanvasMediaTools({
 
     const spawnReversePromptAnchorNodes = useCallback((textNode: CanvasNodeData) => {
         spawnCanvasAnchorNodesFromReversePrompt(textNode, effectiveConfig, {
+            nodesRef,
+            connectionsRef,
+            setNodes,
+            setConnections,
+            pageUi,
+            message,
+        });
+    }, [connectionsRef, effectiveConfig, message, nodesRef, pageUi, setConnections, setNodes]);
+
+    const spawnReversePromptCloneGroup = useCallback((textNode: CanvasNodeData) => {
+        spawnCanvasCloneGroupFromReversePrompt(textNode, effectiveConfig, {
             nodesRef,
             connectionsRef,
             setNodes,
@@ -724,6 +735,7 @@ export function useCanvasMediaTools({
         submitVideoReversePrompt,
         spawnReversePromptVideoNodes,
         spawnReversePromptAnchorNodes,
+        spawnReversePromptCloneGroup,
         openPanoramaConfig,
         createPanoramaViewerWithConfig,
         addPanoramaCaptureNode,

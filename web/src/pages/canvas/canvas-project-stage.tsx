@@ -21,6 +21,7 @@ import {
     type CanvasGroupTemplate,
 } from "@/lib/canvas/canvas-group-template";
 import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
+import { resolveWorkspaceVideoModelForTarget } from "@/lib/canvas/video-reverse-prompt";
 import { appQueryClient } from "@/lib/query-client";
 import { CANVAS_GROUP_TEMPLATES_QUERY_KEY, saveCanvasGroupTemplate } from "@/services/api/canvas-group-templates";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -330,7 +331,15 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         const wasEmpty = nodesRef.current.length === 0;
         const center = getCanvasCenter();
         const instantiated = instantiateGroupTemplate(template, center);
-        const nextNodes = [...nodesRef.current, ...instantiated.nodes];
+        const resolvedTemplateNodes = template.builtIn
+            ? instantiated.nodes.map((node) => {
+                  if (node.type !== CanvasNodeType.Video || !node.metadata?.model) return node;
+                  const resolved = resolveWorkspaceVideoModelForTarget(effectiveConfig, node.metadata.model);
+                  if (!resolved || resolved === node.metadata.model) return node;
+                  return { ...node, metadata: { ...node.metadata, model: resolved } };
+              })
+            : instantiated.nodes;
+        const nextNodes = [...nodesRef.current, ...resolvedTemplateNodes];
         setNodes(nextNodes);
         if (instantiated.connections.length > 0) {
             setConnections([...connectionsRef.current, ...instantiated.connections]);
@@ -339,8 +348,47 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         if (wasEmpty) {
             window.requestAnimationFrame(() => fitCanvasContent());
         }
-        message.success(`已插入分组「${template.title}」，选中后可直接点「运行」`);
-    }, [connectionsRef, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes]);
+        message.success(
+            template.builtIn
+                ? `已插入「${template.title}」— 把原视频与新图片拖进左侧槽位，点分组顶栏「运行」即可出试样`
+                : `已插入分组「${template.title}」，选中后可直接点「运行」`,
+        );
+    }, [connectionsRef, effectiveConfig, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes]);
+
+    const collectReadyFrameVideoNodes = useCallback((frameId: string) => (
+        nodesRef.current
+            .filter((node) =>
+                node.parentId === frameId &&
+                node.type === CanvasNodeType.Video &&
+                Boolean(node.metadata?.content || node.metadata?.storageKey),
+            )
+            .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)
+    ), [nodesRef]);
+
+    const handleSendFrameVideosToTimeline = useCallback((frameId: string) => {
+        const readyVideos = collectReadyFrameVideoNodes(frameId);
+        if (readyVideos.length === 0) {
+            message.warning("当前分组内还没有可加入剪辑的视频成片");
+            return;
+        }
+        dialogs.setTimelineNodeId(null);
+        dialogs.setTimelineOpen(true);
+        const addRef = timelineAssetInsert.timelineAddNodeRef;
+        let attempts = 0;
+        const flush = () => {
+            if (addRef.current) {
+                for (const video of readyVideos) {
+                    addRef.current(video);
+                }
+                return;
+            }
+            if (attempts < 40) {
+                attempts += 1;
+                window.setTimeout(flush, 50);
+            }
+        };
+        flush();
+    }, [collectReadyFrameVideoNodes, dialogs, message, timelineAssetInsert.timelineAddNodeRef]);
 
     const handleExportFrameTemplate = useCallback((groupId: string) => {
         const snapshot = extractGroupTemplateSnapshot(groupId, nodesRef.current, connectionsRef.current, {
@@ -669,6 +717,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 outlineOpen={props.outlineOpen}
                 onOutlineOpenChange={props.onOutlineOpenChange}
                 onInsertGroupTemplate={handleInsertGroupTemplate}
+                onOpenGroupTemplates={readOnly ? undefined : openGroupTemplatesTray}
                 assetTrayOpenTabRequest={assetTrayOpenTabRequest}
             />
 
@@ -718,7 +767,18 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onRunFrame={readOnly ? undefined : (nodeId) => void generation.runRegionNodes(nodeId)}
                 onSaveFrameAsTemplate={readOnly ? undefined : (nodeId) => setSaveTemplateGroupId(nodeId)}
                 onExportFrameTemplate={handleExportFrameTemplate}
+                onSendFrameVideosToTimeline={readOnly ? undefined : handleSendFrameVideosToTimeline}
                 frameRunnableCount={contextMenuNode && !readOnly ? collectRunnableRegionPlan(contextMenuNode.id, nodes, document.connections).totalCount : 0}
+                frameReadyVideoCount={
+                    contextMenuNode && !readOnly
+                        ? nodes.filter(
+                              (item) =>
+                                  item.parentId === contextMenuNode.id &&
+                                  item.type === CanvasNodeType.Video &&
+                                  Boolean(item.metadata?.content || item.metadata?.storageKey),
+                          ).length
+                        : 0
+                }
                 onUnpackFolder={unpackFolder}
                 onSpreadSelection={spreadSelectedNodes}
                 onPackSelectionToFolder={packSelectedIntoFolder}

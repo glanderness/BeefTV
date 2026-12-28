@@ -194,3 +194,74 @@ func TestCompileMediaFactIRHappyWanWorldSwapVsElementSwap(t *testing.T) {
 		t.Fatalf("preserveComposition mode must not claim @视频1 reference in Seedance 2.5 output, got:\n%s", firstFrame.VideoPrompt)
 	}
 }
+
+func TestReplacementSubjectSettingSplitAndLandmarkScrub(t *testing.T) {
+	ir := MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 23, AnalyzedSec: 23},
+		StyleDNA: MediaFactStyleDNA{
+			VisualStyle:    "电影实拍",
+			Lighting:       "黄昏阴云柔和天光",
+			CameraLanguage: "手持近景对切",
+		},
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "male", Appearance: "短发年轻男子", CostumeAndProps: "深色夹克"},
+		},
+		Locations: []MediaFactLocation{
+			{ID: "loc_1", Name: "天台铁桥", Details: "湿润金属护栏"},
+		},
+		Shots: []MediaFactShot{
+			{StartSec: 0, EndSec: 11, ShotSize: "中景", CameraMovement: "固定机位微晃", Action: "主角在天台铁桥上面对年轻女性低声解释"},
+			{StartSec: 11, EndSec: 23, ShotSize: "特写", CameraMovement: "缓推", Action: "主角垂眼片刻后抬头凝视对方"},
+		},
+	}
+
+	// 1. Single combined string: hero is cleanly separated from setting, and old landmark is scrubbed.
+	combinedSeedance := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::seedance-2.5",
+		IncludeAudio:       true,
+		IncludeNegative:    true,
+		ReplacementSubject: "穿玄铁甲的赛博侠客与雨夜古阁场景",
+	})
+	if !strings.Contains(combinedSeedance.Text, "穿玄铁甲的赛博侠客在雨夜古阁面对年轻女性低声解释") {
+		t.Fatalf("expected clean hero+setting rewrite without grammar clash, got:\n%s", combinedSeedance.Text)
+	}
+	if strings.Contains(combinedSeedance.Text, "与雨夜古阁场景在天台铁桥") || strings.Contains(combinedSeedance.Text, "天台铁桥") {
+		t.Fatalf("old landmark or raw combined string leaked into shot line:\n%s", combinedSeedance.Text)
+	}
+
+	// 2. Explicit separate replacementSubject + replacementSetting.
+	explicit := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::happywan",
+		IncludeAudio:       true,
+		IncludeNegative:    true,
+		ReplacementSubject: "穿玄铁甲的赛博侠客",
+		ReplacementSetting: "雨夜古阁",
+	})
+	if !strings.Contains(explicit.Text, "reference_to_video") || !strings.Contains(explicit.Text, "天台铁桥") {
+		t.Fatalf("explicit replacementSetting must trigger HappyWan world-swap and name old landmark to purge, got:\n%s", explicit.Text)
+	}
+
+	explicitSeedance := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::seedance-2.5",
+		IncludeAudio:       true,
+		IncludeNegative:    true,
+		ReplacementSubject: "穿玄铁甲的赛博侠客",
+		ReplacementSetting: "雨夜古阁",
+	})
+	if !strings.Contains(explicitSeedance.Text, "穿玄铁甲的赛博侠客在雨夜古阁面对年轻女性低声解释") {
+		t.Fatalf("expected explicit split to rewrite shot cleanly, got:\n%s", explicitSeedance.Text)
+	}
+
+	// 3. Retention phrasing keeps worldSwap=false and preserves old landmark.
+	retained := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::seedance-2.5",
+		ReplacementSubject: "橘猫武士，保留原场景不变",
+	})
+	if !strings.Contains(retained.Text, "天台铁桥") {
+		t.Fatalf("retention phrasing must preserve original landmark, got:\n%s", retained.Text)
+	}
+}

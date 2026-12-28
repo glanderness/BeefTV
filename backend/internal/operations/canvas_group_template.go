@@ -27,6 +27,7 @@ var canvasGroupTemplateMu sync.Mutex
 // CanvasGroupTemplate 描述一条可跨项目复用的画布分组模板（分组框 + 归一化子节点 + 内部连线）。
 type CanvasGroupTemplate struct {
 	ID              string                    `json:"id"`
+	BuiltIn         bool                      `json:"builtIn,omitempty"`
 	Title           string                    `json:"title"`
 	Description     string                    `json:"description,omitempty"`
 	Tags            []string                  `json:"tags,omitempty"`
@@ -356,9 +357,34 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 				"updatedAt":       item.UpdatedAt,
 			})
 		}
-		return map[string]any{"action": "list", "templates": summaries, "count": len(summaries)}, nil
+		builtins := BuiltinCanvasGroupTemplates()
+		builtinSummaries := make([]map[string]any, 0, len(builtins))
+		for _, item := range builtins {
+			builtinSummaries = append(builtinSummaries, map[string]any{
+				"id":              item.ID,
+				"builtIn":         true,
+				"title":           item.Title,
+				"description":     item.Description,
+				"tags":            item.Tags,
+				"nodeCount":       item.NodeCount,
+				"connectionCount": item.ConnectionCount,
+				"runnableCount":   item.RunnableCount,
+				"inputSlotCount":  len(item.InputSlots),
+				"updatedAt":       item.UpdatedAt,
+			})
+		}
+		return map[string]any{
+			"action":           "list",
+			"templates":        summaries,
+			"count":            len(summaries),
+			"builtinTemplates": builtinSummaries,
+			"builtinCount":     len(builtinSummaries),
+		}, nil
 
 	case "delete":
+		if FindBuiltinCanvasGroupTemplate(args.TemplateID) != nil {
+			return nil, InvalidArg("builtin_template_readonly", "官方内置模板不支持删除")
+		}
 		if err := DeleteCanvasGroupTemplate(db, ctx.UserID, args.TemplateID); err != nil {
 			return nil, err
 		}
@@ -412,6 +438,9 @@ func opCanvasGroupTemplateManage(ctx *Context, raw json.RawMessage) (any, error)
 				target = &items[i]
 				break
 			}
+		}
+		if target == nil {
+			target = FindBuiltinCanvasGroupTemplate(args.TemplateID)
 		}
 		if target == nil {
 			return nil, NotFound("not_found", "未找到指定分组模板")

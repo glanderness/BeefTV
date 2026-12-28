@@ -31,6 +31,7 @@ func registerMediaFactStoryboard(r *Registry) {
 				"targetModel":{"type":"string","description":"目标模型（minimax-h3-beeftv 启用 H3 方言）"},
 				"preserveComposition":{"type":"boolean","description":"同机位重绘首帧词"},
 				"replacementSubject":{"type":"string","description":"替换主体"},
+				"replacementSetting":{"type":"string","description":"可选：替换新场景/画风"},
 				"overwritePrompts":{"type":"boolean","description":"覆盖已有非占位词（默认 false）"}
 			},
 			"required":["canvasId","nodeId","expectedRevision","factIR"]
@@ -48,6 +49,7 @@ func opCanvasScriptApplyFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		TargetModel         string      `json:"targetModel,omitempty"`
 		PreserveComposition bool        `json:"preserveComposition,omitempty"`
 		ReplacementSubject  string      `json:"replacementSubject,omitempty"`
+		ReplacementSetting  string      `json:"replacementSetting,omitempty"`
 		OverwritePrompts    bool        `json:"overwritePrompts,omitempty"`
 	}
 	if err := decodeParams(raw, &args); err != nil {
@@ -92,6 +94,7 @@ func opCanvasScriptApplyFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		SeparateLocks:       true,
 		PreserveComposition: args.PreserveComposition,
 		ReplacementSubject:  args.ReplacementSubject,
+		ReplacementSetting:  args.ReplacementSetting,
 	}
 	locMap := make(map[string]MediaFactLocation, len(humanized.Locations))
 	for _, loc := range humanized.Locations {

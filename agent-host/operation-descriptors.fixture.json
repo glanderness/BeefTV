@@ -2729,6 +2729,10 @@
           "description": "同机位重绘首帧词",
           "type": "boolean"
         },
+        "replacementSetting": {
+          "description": "可选：替换新场景/画风",
+          "type": "string"
+        },
         "replacementSubject": {
           "description": "替换主体",
           "type": "string"
@@ -5775,6 +5779,10 @@
         },
         "replacementSubject": {
           "type": "string"
+        },
+        "replacementSetting": {
+          "type": "string",
+          "description": "可选：要替换的新场景或画风"
         }
       },
       "required": [
@@ -5907,6 +5915,10 @@
         },
         "replacementSubject": {
           "type": "string"
+        },
+        "replacementSetting": {
+          "type": "string",
+          "description": "可选：要替换的新场景或画风；留空时保持原场景或由 replacementSubject 智能识别"
         }
       },
       "required": [

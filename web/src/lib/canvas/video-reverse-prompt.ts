@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { computeFrameBoundsForChildren } from "@/lib/canvas/canvas-frame";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -263,11 +264,59 @@ const WORLD_SWAP_VERB_NOUN_RE =
 const WORLD_SWAP_STYLE_NOUN_RE =
     /(?:换成|替换为|改为|改成|切换为|重塑为|变成).{0,16}(?:风格|画风|style)/i;
 
-export function isWorldSwapReplacement(raw?: string): boolean {
+export function isWorldSwapReplacement(raw?: string, rawSetting?: string): boolean {
+    if (String(rawSetting || "").trim()) {
+        return !WORLD_SWAP_RETENTION_RE.test(`${raw || ""} ${rawSetting || ""}`);
+    }
     const trimmed = String(raw || "").trim();
     if (!trimmed) return false;
     if (WORLD_SWAP_RETENTION_RE.test(trimmed)) return false;
     return WORLD_SWAP_EXPLICIT_RE.test(trimmed) || WORLD_SWAP_VERB_NOUN_RE.test(trimmed) || WORLD_SWAP_STYLE_NOUN_RE.test(trimmed);
+}
+
+const REPLACEMENT_PREFIX_RE = /^(?:请?(?:把|将)?(?:原(?:视频|片)?(?:中的?|里的?)?)?(?:主角|人物|角色|主体)(?:[与和及、,，\s]*(?:背景|场景|环境|世界观|画风))?(?:整体)?(?:替换|换|改|重塑)(?:成|为)[：:\s]*)/;
+const REPLACEMENT_SETTING_HINT_RE = /(?:场景|背景|环境|世界观|世界|画风|风格|古阁|古巷|古风|废墟|都市|街道|街景|天台|大厅|宫殿|机关阁|森林|海边|海滩|沙漠|雪山|室内|室外|赛博朋克|霓虹|雨夜|scene|background|setting|environment|world|style|alley|street|city|forest|room|hall|temple|desert|mountain|interior|exterior)/i;
+const REPLACEMENT_CLAUSE_SPLIT_RE = /[，,；;、]\s*(?:同时|并|再)?(?:把|将)?(?:原?(?:场景|背景|环境|世界观|世界|画风|风格))\s*(?:整体)?(?:换成|替换为|更换为|改为|改成|重塑为|切换为|设为|为|to|with)?[：:\s]*/i;
+const REPLACEMENT_CONJ_SPLIT_RE = /\s*(?:以及|及|与|和|\band\b)\s*/i;
+
+export function splitReplacementTarget(
+    rawSubject?: string,
+    rawSetting?: string,
+): { hero: string; setting: string; worldSwap: boolean } {
+    const subj = String(rawSubject || "").trim();
+    const set = String(rawSetting || "").trim();
+    if (set) {
+        const cleanHero = sanitizeStudioTrademarkTerms(subj).replace(REPLACEMENT_PREFIX_RE, "").trim() || sanitizeStudioTrademarkTerms(subj);
+        const cleanSet = sanitizeStudioTrademarkTerms(set).replace(/(?:场景|背景|环境|世界观)$/, "").trim() || sanitizeStudioTrademarkTerms(set);
+        return {
+            hero: cleanHero,
+            setting: cleanSet,
+            worldSwap: !WORLD_SWAP_RETENTION_RE.test(`${subj} ${set}`),
+        };
+    }
+    if (!subj) return { hero: "", setting: "", worldSwap: false };
+    const sanitized = sanitizeStudioTrademarkTerms(subj);
+    if (WORLD_SWAP_RETENTION_RE.test(sanitized)) {
+        const hero = sanitized.replace(REPLACEMENT_PREFIX_RE, "").trim() || sanitized;
+        return { hero, setting: "", worldSwap: false };
+    }
+    const stripped = sanitized.replace(REPLACEMENT_PREFIX_RE, "").trim() || sanitized;
+    const clauseMatch = REPLACEMENT_CLAUSE_SPLIT_RE.exec(stripped);
+    if (clauseMatch && clauseMatch.index > 0) {
+        const hero = stripped.slice(0, clauseMatch.index).replace(/[，,；;、。\s]+$/, "").trim();
+        const setting = stripped.slice(clauseMatch.index + clauseMatch[0].length).replace(/(?:场景|背景|环境|世界观)$/, "").trim();
+        if (hero && setting) return { hero, setting, worldSwap: true };
+    }
+    const conjParts = stripped.split(REPLACEMENT_CONJ_SPLIT_RE);
+    if (conjParts.length === 2) {
+        const left = conjParts[0]!.trim();
+        const rightRaw = conjParts[1]!.trim();
+        if (left && rightRaw && REPLACEMENT_SETTING_HINT_RE.test(rightRaw) && !rightRaw.startsWith("年轻") && !rightRaw.startsWith("配角")) {
+            const setting = rightRaw.replace(/(?:场景|背景|环境|世界观)$/, "").trim() || rightRaw;
+            return { hero: left, setting, worldSwap: true };
+        }
+    }
+    return { hero: stripped, setting: "", worldSwap: isWorldSwapReplacement(sanitized) };
 }
 
 export function buildDownstreamVideoNodesFromReversePrompt(
@@ -288,7 +337,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
     const isH3 = effectiveFamily === "minimax-h3";
     const isSeedance25 = effectiveFamily === "seedance-2.5";
     const isHappyWan = effectiveFamily === "happywan";
-    const isWorldSwap = isWorldSwapReplacement(state.replacementSubject);
+    const isWorldSwap = isWorldSwapReplacement(state.replacementSubject, state.replacementSetting);
     const isReplaceElement =
         state.outputMode === "video_prompt" &&
         isHappyWan &&
@@ -424,6 +473,8 @@ export function buildAnchorDraftNodesFromReversePrompt(
 ): { nodes: CanvasNodeData[]; connections: CanvasConnection[] } | null {
     const factIR = textNode.metadata?.videoReversePrompt?.factIR;
     if (!factIR) return null;
+    const repState = textNode.metadata?.videoReversePrompt;
+    const rep = splitReplacementTarget(repState?.replacementSubject, repState?.replacementSetting);
     const entities = (factIR.entities || []).slice(0, 6);
     const locations = (factIR.locations || []).slice(0, 4);
     if (entities.length === 0 && locations.length === 0) return null;
@@ -455,12 +506,14 @@ export function buildAnchorDraftNodesFromReversePrompt(
 
     entities.forEach((entity, idx) => {
         const roleLabel = entityDraftRoleLabel(entity.role);
-        const detail = sanitizeStudioTrademarkTerms(
+        const isHeroReplacement = idx === 0 && String(entity.role || "").toLowerCase() === "protagonist" && Boolean(rep.hero);
+        const origDetail = sanitizeStudioTrademarkTerms(
             [entity.apparentGender, entity.appearance, entity.costumeAndProps]
                 .map((item) => String(item || "").trim())
                 .filter(Boolean)
                 .join("，"),
         );
+        const detail = isHeroReplacement ? rep.hero : origDetail;
         const prompt = [
             `单主体定妆照（${roleLabel}）`,
             detail || "请替换为新角色外貌与服装设定",
@@ -473,7 +526,7 @@ export function buildAnchorDraftNodesFromReversePrompt(
         nodes.push({
             id: nodeId,
             type: CanvasNodeType.Image,
-            title: `锚点 · ${roleLabel} ${idx + 1}`.slice(0, 32),
+            title: isHeroReplacement ? `锚点 · 新主角` : `锚点 · ${roleLabel} ${idx + 1}`.slice(0, 32),
             position: { x: origin.x, y: origin.y + idx * (spec.height + rowGap) },
             width: spec.width,
             height: spec.height,
@@ -490,8 +543,11 @@ export function buildAnchorDraftNodesFromReversePrompt(
 
     const locColX = hasTwoCols ? origin.x + spec.width + colGap : origin.x;
     locations.forEach((loc, idx) => {
-        const name = sanitizeStudioTrademarkTerms(String(loc.name || "").trim() || `主场景 ${idx + 1}`);
-        const detail = sanitizeStudioTrademarkTerms(String(loc.details || "").trim());
+        const useNewSetting = idx === 0 && rep.worldSwap && Boolean(rep.setting);
+        const name = useNewSetting
+            ? rep.setting
+            : sanitizeStudioTrademarkTerms(String(loc.name || "").trim() || `主场景 ${idx + 1}`);
+        const detail = useNewSetting ? "" : sanitizeStudioTrademarkTerms(String(loc.details || "").trim());
         const prompt = [
             `场景锚点卡：${name}`,
             detail,
@@ -520,4 +576,145 @@ export function buildAnchorDraftNodesFromReversePrompt(
     });
 
     return { nodes, connections };
+}
+
+export type ClonePipelineGroupBuild = {
+    group: CanvasNodeData;
+    anchorNodes: CanvasNodeData[];
+    videoNodes: CanvasNodeData[];
+    nodes: CanvasNodeData[];
+    connections: CanvasConnection[];
+    previewQuality?: "480p";
+};
+
+/**
+ * Builds one cohesive collapsible clone group containing anchor image drafts (left column)
+ * wired directly into downstream video drafts (right column), so the existing group wave runner
+ * executes Wave 1 (anchors) -> Wave 2 (480p preview video drafts) with zero manual wiring.
+ */
+export function buildClonePipelineGroupFromReversePrompt(
+    textNode: CanvasNodeData,
+    config: AiConfig,
+    existingNodes: CanvasNodeData[] = [],
+): ClonePipelineGroupBuild | null {
+    const state = textNode.metadata?.videoReversePrompt;
+    if (!state) return null;
+    const videoBuilt = buildDownstreamVideoNodesFromReversePrompt(textNode, config, existingNodes);
+    if (!videoBuilt || videoBuilt.nodes.length === 0) return null;
+
+    const anchorBuilt = buildAnchorDraftNodesFromReversePrompt(textNode, config, []);
+    const rawAnchors = anchorBuilt?.nodes ?? [];
+    const rawVideos = videoBuilt.nodes;
+
+    const groupId = nanoid();
+    const imgSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
+    const vidSpec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
+    const colGap = 96;
+    const rowGap = 64;
+
+    const resolvedModel = resolveWorkspaceVideoModelForTarget(config, state.targetModel);
+    const videoCap = resolvedModel ? modelCapabilityConfigFor(config, resolvedModel).video : undefined;
+    const supports480p = Boolean(videoCap?.resolutions?.some((item) => item.toLowerCase() === "480p"));
+    const previewQuality: "480p" | undefined = supports480p ? "480p" : undefined;
+
+    const hasAnchors = rawAnchors.length > 0;
+    const anchorHeight = hasAnchors ? rawAnchors.length * imgSpec.height + Math.max(0, rawAnchors.length - 1) * rowGap : 0;
+    const videoHeight = rawVideos.length * vidSpec.height + Math.max(0, rawVideos.length - 1) * rowGap;
+    const totalContentHeight = Math.max(anchorHeight, videoHeight);
+    const anchorOffsetY = Math.round((totalContentHeight - anchorHeight) / 2);
+    const videoOffsetY = Math.round((totalContentHeight - videoHeight) / 2);
+
+    const anchorNodes: CanvasNodeData[] = rawAnchors.map((node, idx) => ({
+        ...node,
+        parentId: groupId,
+        position: { x: 0, y: anchorOffsetY + idx * (imgSpec.height + rowGap) },
+    }));
+
+    const sourceConnSet = new Set(
+        state.sourceNodeId
+            ? videoBuilt.connections.filter((conn) => conn.fromNodeId === state.sourceNodeId).map((conn) => conn.toNodeId)
+            : [],
+    );
+    const anchorIds = anchorNodes.map((node) => node.id);
+    const videoColX = hasAnchors ? imgSpec.width + colGap : 0;
+
+    const videoNodes: CanvasNodeData[] = rawVideos.map((node, idx) => {
+        const hasSourceRef = Boolean(state.sourceNodeId && sourceConnSet.has(node.id));
+        const referenceOrder = [
+            ...(hasSourceRef && state.sourceNodeId ? [state.sourceNodeId] : []),
+            ...anchorIds,
+        ];
+        return {
+            ...node,
+            parentId: groupId,
+            position: { x: videoColX, y: videoOffsetY + idx * (vidSpec.height + rowGap) },
+            metadata: {
+                ...node.metadata,
+                ...(previewQuality ? { vquality: previewQuality } : {}),
+                ...(referenceOrder.length > 0 ? { videoReferenceOrder: referenceOrder } : {}),
+            },
+        };
+    });
+
+    const localBounds = computeFrameBoundsForChildren([...anchorNodes, ...videoNodes]);
+    const preferredOrigin = { x: textNode.position.x + textNode.width + 96, y: textNode.position.y };
+    const finalOrigin = existingNodes.length
+        ? findAvailableGenerationGroupPosition(existingNodes, preferredOrigin, { width: localBounds.width, height: localBounds.height })
+        : preferredOrigin;
+    const shiftX = Math.round(finalOrigin.x - localBounds.x);
+    const shiftY = Math.round(finalOrigin.y - localBounds.y);
+
+    const shiftedAnchors = anchorNodes.map((node) => ({
+        ...node,
+        position: { x: node.position.x + shiftX, y: node.position.y + shiftY },
+    }));
+    const shiftedVideos = videoNodes.map((node) => ({
+        ...node,
+        position: { x: node.position.x + shiftX, y: node.position.y + shiftY },
+    }));
+
+    const shortModel = modelOptionName(resolvedModel || state.targetModel) || "视频";
+    const groupTitle = `爆款复刻 · ${shortModel}${previewQuality ? " (480p 试样)" : ""}`.slice(0, 36);
+    const group: CanvasNodeData = {
+        id: groupId,
+        type: CanvasNodeType.Frame,
+        title: groupTitle,
+        position: { x: Math.round(finalOrigin.x), y: Math.round(finalOrigin.y) },
+        width: localBounds.width,
+        height: localBounds.height,
+        metadata: {
+            workflowKind: "viral-clone",
+            frame: {
+                collapsed: false,
+                expandedWidth: localBounds.width,
+                expandedHeight: localBounds.height,
+            },
+        },
+    };
+
+    const connections: CanvasConnection[] = [];
+    if (shiftedAnchors.length > 0) {
+        for (const anchor of shiftedAnchors) {
+            connections.push({ id: nanoid(), fromNodeId: textNode.id, toNodeId: anchor.id });
+        }
+        for (const video of shiftedVideos) {
+            if (state.sourceNodeId && sourceConnSet.has(video.id)) {
+                connections.push({ id: nanoid(), fromNodeId: state.sourceNodeId, toNodeId: video.id });
+            }
+            for (const anchor of shiftedAnchors) {
+                connections.push({ id: nanoid(), fromNodeId: anchor.id, toNodeId: video.id });
+            }
+        }
+    } else {
+        connections.push(...videoBuilt.connections);
+    }
+
+    return {
+        group,
+        anchorNodes: shiftedAnchors,
+        videoNodes: shiftedVideos,
+        nodes: [group, ...shiftedAnchors, ...shiftedVideos],
+        connections,
+        previewQuality,
+    };
 }

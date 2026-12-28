@@ -20,6 +20,7 @@ export type CanvasGroupTemplateSlot = {
 
 export type CanvasGroupTemplate = {
     id: string;
+    builtIn?: boolean;
     title: string;
     description?: string;
     tags?: string[];
