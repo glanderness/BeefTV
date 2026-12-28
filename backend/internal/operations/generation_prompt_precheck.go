@@ -36,15 +36,10 @@ var (
 	reDecimalTimeHeader      = regexp.MustCompile(`(?i)(?:^|[\n；;。!！])\s*(?:\[|【)?(?:第\s*)?\d+\.\d+\s*(?:s|秒)(?:\]|】)?\s*(?:[:：起处切时]|\s)`)
 	reIntegerTimeRange       = regexp.MustCompile(`(?i)(?:^|[^\d.])(\d+)\s*[-–~]\s*(\d+)\s*(?:s\b|秒)|(?:^|[^\d.])(\d+)\s*(?:s|秒)\s*[-–~]\s*(\d+)\s*(?:s\b|秒)`)
 	reDurationModifierBefore = regexp.MustCompile(`(?:停顿|停留|持续|保持|维持|等待|静默|沉默|顿|隔|约|大概|大约|缓冲|预留|延迟|经过|长达|不到|超过|再过|余音|尾音|底音)\s*$`)
-	reSeedanceBreathRisk     = regexp.MustCompile(`轻呼半口气|轻叹一口气|深吸一口气|叹了口气|轻叹气`)
-	rePlaqueHint             = regexp.MustCompile(`牌匾|匾额|横匾`)
-	rePlaqueLeftToRight      = regexp.MustCompile(`从左到右|左起|自左向右`)
-	reMiniLightningRisk      = regexp.MustCompile(`一道闪电|一道雷光|闪电劈|锯齿闪电`)
 	reWan3AudioBoundary      = regexp.MustCompile(`(?i)无背景音乐|无\s*BGM|无配乐|no background music|配乐|背景音乐|弦乐|钢琴|交响|吉他|BGM`)
-	reWan3JewelryTakeOff     = regexp.MustCompile(`(?:摘下|取下|褪下)[^，。；\n]{0,8}(?:戒指|印戒|指环|耳钉|耳环)`)
 	reQuotedDialogue         = regexp.MustCompile(`[“"]([^”"\n]{2,160})[”"]`)
-	reVisualSignBeforeQ      = regexp.MustCompile(`(?:牌匾|匾额|横匾|招牌|封条|字样|大字|标语|字幕|写着|书写|刻着|印着|文字)[^，。；\n]{0,12}$`)
-	reDialogueCueBeforeQ     = regexp.MustCompile(`(?:说|道|问|喊|低语|耳语|开口|回答|回应|独白|旁白|台词|对白|冷笑|轻声|沉声|平静|冷静|缓慢|果断)[^，。；\n]{0,8}$`)
+	reVisualSignBeforeQ      = regexp.MustCompile(`(?i)(?:牌匾|匾额|横匾|招牌|封条|字样|大字|标语|字幕|写着|书写|刻着|印着|文字|\bsign\b|\bplaque\b|\bbanner\b|\btitle\b|\bcaption\b|\btext\b|\breads\b|\bwritten\b)[^，。；\n]{0,16}$`)
+	reDialogueCueBeforeQ     = regexp.MustCompile(`(?i)(?:说|道|问|喊|低语|耳语|开口|回答|回应|独白|旁白|台词|对白|冷笑|轻声|沉声|平静|冷静|缓慢|果断|\bsays?\b|\bsaid\b|\basks?\b|\basked\b|\bshouts?\b|\bshouted\b|\bwhispers?\b|\bwhispered\b|\bspeaks?\b|\bspoke\b|\breplies?\b|\breplied\b|\bdialogue\b|\bvoiceover\b|\bmonologue\b)[^，。；\n]{0,12}$`)
 	reImageMissingRefHint    = regexp.MustCompile(`参考(?:这张|该|原|上述|前面|上文|那张|此)(?:图片|图)|基于(?:这张|该|原|此)(?:图片|图)|保留(?:原图|当前)(?:构图|角色|人物|画风|外貌)|与原图(?:一致|相同)|原图(?:中的|里的|角色|人物|风格)|延展(?:一组)?不同(?:景别|角度)|同一(?:角色|人物|主角)[^，。；\n]{0,12}(?:多角度|不同角度|不同景别)|@\[node:[^\]]+\]`)
 )
 
@@ -182,11 +177,20 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 	}
 
 	seconds := parsePositiveFiniteFloat(in.Parameters["seconds"])
-	audioEnabled := strings.ToLower(strings.TrimSpace(in.Parameters["generateAudio"])) != "false"
+	capCfg := precheckCapabilityConfig(catalog, in.ModelKey)
+	rawAudio := strings.ToLower(strings.TrimSpace(in.Parameters["generateAudio"]))
+	audioToggleSupported := false
+	audioEnabled := rawAudio != "false"
+	if capCfg != nil && capCfg.Video != nil {
+		audioToggleSupported = capCfg.Video.GenerateAudio.Supported
+		if rawAudio == "" && audioToggleSupported {
+			audioEnabled = capCfg.Video.GenerateAudio.Default
+		}
+	}
 	refImages, refVideos, refAudios := countReferenceModalities(in.ReferenceNodeIDs, in.ExternalAssets, owned)
 
 	// 1. 单源模型目录能力硬上限（不依赖 prompt 是否已填，绝不按模型名在下游硬编码规格表）。
-	if capCfg := precheckCapabilityConfig(catalog, in.ModelKey); capCfg != nil {
+	if capCfg != nil {
 		switch kind {
 		case "video":
 			if vc := capCfg.Video; vc != nil {
@@ -239,8 +243,13 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 		}
 	}
 
-	// 3. 提示词文本工艺校验（覆盖高频实测翻车点）。
+	// 3. 提示词结构与边界校验（覆盖可确定性判定的连线、开关与时间轴硬约束）。
 	if prompt != "" {
+		if unwired := findUnwiredNodeMentions(prompt, in.NodeID, in.ReferenceNodeIDs); len(unwired) > 0 {
+			add("prompt_unwired_node_mention", "high",
+				"提示词引用了未连接的画布节点："+strings.Join(unwired, "、"),
+				"请先通过 canvas.edges.create（或建节点时传 referenceNodeIds）连接上述节点，再提交生成")
+		}
 		if kind == "image" && refImages == 0 && len(in.ReferenceNodeIDs) == 0 && len(in.ExternalAssets) == 0 && reImageMissingRefHint.MatchString(prompt) {
 			add("image_missing_reference_connection", "high",
 				"提示词明确要求参考原图或延展角色，但当前图片节点未连接任何参考图，提交后会退化为纯文生图",
@@ -257,21 +266,6 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 				add("seedance20_timestamp_unstable", "high",
 					"Seedance 2.0 系列对整数秒时间戳（如 0-3s / 3-6s）不稳定，易出现切点漂移或道具凭空刷出",
 					"改为按“镜头1 / 镜头2”描述，或升级到 Seedance 2.5 使用整数秒轴")
-			}
-			if audioEnabled && reSeedanceBreathRisk.MatchString(prompt) {
-				add("seedance20_literal_breath_risk", "medium",
-					"Seedance 2.0 会把“轻呼半口气/叹气”等呼吸动词字面配成响亮叹气声",
-					"删去呼吸叹气动词，改用纯视觉表演（如“肩线微沉、停顿半秒后抬眼”）")
-			}
-			if rePlaqueHint.MatchString(prompt) && !rePlaqueLeftToRight.MatchString(prompt) {
-				add("seedance20_plaque_direction_missing", "medium",
-					"古风或民国牌匾未声明阅读方向时，Seedance 2.0 易从右向左倒写或颠倒中间字序",
-					"明确写清“从左到右横排书写‘……’”")
-			}
-			if family == "seedance-2.0-mini" && reMiniLightningRisk.MatchString(prompt) {
-				add("seedance20_mini_literal_lightning", "medium",
-					"Seedance 2.0 Mini 容易把“一道雷光/闪电”字面画成人物身后的锯齿状卡通闪电",
-					"改写为受光面变化（如“窗面与镜片掠过一瞬淡冷反光”）")
 			}
 
 		case "seedance-2.5":
@@ -309,11 +303,12 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 					"Wan 3.0 是原生音画模型，未写配乐或无 BGM 约束时容易自动加廉价背景音乐",
 					"不需要配乐时在声音段与末尾双向写明“无背景音乐（无BGM），仅保留真实环境音与拟音”")
 			}
-			if reWan3JewelryTakeOff.MatchString(prompt) {
-				add("wan3_jewelry_clone_risk", "medium",
-					"在 Wan 3.0 里要求脱卸戒指/耳钉等贴身小饰品易触发双份克隆穿帮",
-					"改写为佩戴状态下的轻叩或轻抚动作，避免脱戴贴身小饰品")
-			}
+		}
+
+		if kind == "video" && !audioEnabled && (audioToggleSupported || rawAudio == "false") && hasSpokenDialogue(prompt) {
+			add("video_dialogue_audio_disabled", "high",
+				"提示词包含台词对白，但当前视频节点原生音频处于关闭状态，生成后将没有对白声",
+				"将 generateAudio 设为 \"true\"（若模型支持），或删去对白改为后期配音")
 		}
 
 		// 所有有声视频模型通用台词字数预算校验（防吞字、赶词与口型崩坏）。
@@ -577,6 +572,65 @@ func hasChainedVideoReference(refIDs []string, extAssets []ExternalAssetTargetRe
 	}
 	for _, ext := range extAssets {
 		if strings.EqualFold(strings.TrimSpace(ext.Kind), "video") {
+			return true
+		}
+	}
+	return false
+}
+
+func findUnwiredNodeMentions(prompt, selfNodeID string, refIDs []string) []string {
+	if !strings.Contains(prompt, "@[") {
+		return nil
+	}
+	matches := productionBracketMentionPattern.FindAllStringSubmatch(prompt, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	connected := make(map[string]bool, len(refIDs)+1)
+	if trimmedSelf := strings.TrimSpace(selfNodeID); trimmedSelf != "" {
+		connected[trimmedSelf] = true
+	}
+	for _, id := range refIDs {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			connected[trimmed] = true
+		}
+	}
+	seen := map[string]bool{}
+	var missing []string
+	for _, match := range matches {
+		var id string
+		if match[1] == "external" {
+			continue
+		} else if match[1] == "node" {
+			id = strings.TrimSpace(match[2])
+		} else if match[3] != "" {
+			id = strings.TrimSpace(match[3])
+		}
+		if id == "" || connected[id] || seen[id] {
+			continue
+		}
+		seen[id] = true
+		missing = append(missing, id)
+	}
+	return missing
+}
+
+func hasSpokenDialogue(prompt string) bool {
+	if countQuotedDialogueCJK(prompt) > 0 {
+		return true
+	}
+	indices := reQuotedDialogue.FindAllStringSubmatchIndex(prompt, -1)
+	for _, loc := range indices {
+		start, innerStart, innerEnd := loc[0], loc[2], loc[3]
+		prefix := tailRunes(prompt[:start], 28)
+		if reVisualSignBeforeQ.MatchString(prefix) && !reDialogueCueBeforeQ.MatchString(prefix) {
+			continue
+		}
+		if !reDialogueCueBeforeQ.MatchString(prefix) {
+			continue
+		}
+		inner := strings.TrimSpace(prompt[innerStart:innerEnd])
+		if len(strings.Fields(inner)) >= 2 || len([]rune(inner)) >= 6 {
 			return true
 		}
 	}
