@@ -59,6 +59,10 @@
     gap: 7px;
 }
 
+.canvas-assistant-composer[data-variant="studio"][data-disabled="true"] :is(.canvas-assistant-input, .canvas-assistant-composer-tools, .canvas-assistant-send) {
+    opacity: 0.55;
+}
+
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-input {
     position: relative;
     min-height: var(--assistant-composer-input-min, 52px);

@@ -30,23 +30,24 @@ export function CanvasAssistantMediaFacts({ calls, nodes = [] }: { calls: AgentT
         }
     }
     if (!groups.size) return null;
-    return <div className="canvas-assistant-card" aria-label="媒体检查记录">
-        <strong>媒体检查记录</strong>
-        <span className="canvas-assistant-meta">记录实际读取的片段和检测结果，不代表质量已通过。</span>
-        {[...groups].map(([key, group], groupIndex) => {
-            const title = nodes.find(node => node.id === group[0].source.nodeId)?.title;
-            return <div key={key} data-media-fact-group={key}>
-                <strong>{title ? `${title} · ` : ""}检查记录 {groupIndex + 1}</strong>
-                {group.map((facts, index) => <div key={index} className="canvas-assistant-meta">
-                    <div>{labels[facts.mode]}：{range(facts.source)} · 全长 {seconds(facts.durationMs)} 秒</div>
-                    {facts.mode === "check" ? <>
-                        {!facts.hasAudio ? <div>没有音轨</div> : wholeIntervalSilent(facts) ? <div>该检测区间全段静音</div>
-                            : facts.silenceIntervals?.length ? <div>静音区间：{facts.silenceIntervals.map(range).join("、")}</div> : null}
-                        {facts.meanDb !== undefined ? <div>平均音量：{facts.meanDb} dB</div> : null}
-                        {facts.peakDb !== undefined ? <div>峰值音量：{facts.peakDb} dB</div> : null}
-                    </> : null}
-                </div>)}
-            </div>;
-        })}
-    </div>;
+    return <details className="canvas-assistant-proposal-details" aria-label="媒体检查记录">
+        <summary>媒体检查记录（{groups.size} 项）</summary>
+        <div className="canvas-assistant-proposal-targets">
+            {[...groups].map(([key, group], groupIndex) => {
+                const title = nodes.find(node => node.id === group[0].source.nodeId)?.title;
+                return <div key={key} data-media-fact-group={key}>
+                    <strong>{title ? `${title} · ` : ""}检查记录 {groupIndex + 1}</strong>
+                    {group.map((facts, index) => <div key={index} className="canvas-assistant-meta">
+                        <div>{labels[facts.mode]}：{range(facts.source)} · 全长 {seconds(facts.durationMs)} 秒</div>
+                        {facts.mode === "check" ? <>
+                            {!facts.hasAudio ? <div>没有音轨</div> : wholeIntervalSilent(facts) ? <div>该检测区间全段静音</div>
+                                : facts.silenceIntervals?.length ? <div>静音区间：{facts.silenceIntervals.map(range).join("、")}</div> : null}
+                            {facts.meanDb !== undefined ? <div>平均音量：{facts.meanDb} dB</div> : null}
+                            {facts.peakDb !== undefined ? <div>峰值音量：{facts.peakDb} dB</div> : null}
+                        </> : null}
+                    </div>)}
+                </div>;
+            })}
+        </div>
+    </details>;
 }

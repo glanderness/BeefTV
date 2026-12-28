@@ -642,7 +642,7 @@ export function WorkspaceActiveProjects({
                 projectGroups.length === 0 && !hasLiveInTreeMode && ungroupedTimeBuckets.length === 0 ? (
                     <div className="workspace-project-group">
                         <div className="workspace-project-group-divider">
-                            <span className="workspace-project-group-label">{l("项目", "Projects")}</span>
+                            <span className="workspace-project-group-label">{l("最近项目", "Recent Projects")}</span>
                             <div className="workspace-project-group-controls">
                                 <Tooltip title={l("新建项目", "New Folder")} delay={350} placement="top">
                                     <button
@@ -674,7 +674,7 @@ export function WorkspaceActiveProjects({
                             <div className="workspace-project-group">
                                 <div className="workspace-project-group-divider">
                                     <span className="workspace-project-group-label">
-                                        <span>{l("项目", "Projects")}</span>
+                                        <span>{l("最近项目", "Recent Projects")}</span>
                                         <span className="workspace-project-group-count">{projectGroups.length}</span>
                                     </span>
                                     <div className="workspace-project-group-controls">

@@ -12,7 +12,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 
 const MIN_CUSTOM_BUDGET_CNY = 1;
 const MAX_CUSTOM_BUDGET_CNY = 10_000;
-const MANDATE_PRESET_AMOUNTS = [20, 50, 100, 200] as const;
+export const MANDATE_PRESET_AMOUNTS = [5, 20, 50, 100] as const;
 
 export function parseCustomBudgetCny(
     rawText: string,
@@ -152,8 +152,8 @@ export function CanvasAssistantExecutionMenu({
         : 0;
     const budgetSummaryText = mandateActive && activeMandate && activeMandateUsedCny > 0
         ? `${l(
-            `本画布已用 ${formatMandateCny(activeMandateUsedCny, beefConnection)} / ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`,
-            `Used ${formatMandateCny(activeMandateUsedCny, beefConnection)} / ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`,
+            `本画布生成已用 ${formatMandateCny(activeMandateUsedCny, beefConnection)} / ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`,
+            `Canvas generation used ${formatMandateCny(activeMandateUsedCny, beefConnection)} / ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`,
         )}${activeMandate.maxUnquotedCount > 0 ? l(` · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次`, ` · Unquoted ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount}`) : ""}`
         : mandateActive && activeMandate && activeMandate.maxUnquotedCount > 0
             ? l(
@@ -261,8 +261,14 @@ export function CanvasAssistantExecutionMenu({
                         disabled={execMutationDisabled || (isReadOnlyMode && !canSwitchFromReadOnly)}
                         onClick={selectAskBeforeSpend}
                     >
-                        {l("生成前确认", "Ask before spend")}
-                        {!isReadOnlyMode && !hasAutoBudget ? <Check size={16} aria-hidden="true" /> : null}
+                        <span className="canvas-assistant-autoconfirm-option-main">
+                            <ShieldCheck size={14} className="canvas-assistant-autoconfirm-option-icon" aria-hidden="true" />
+                            <span className="canvas-assistant-autoconfirm-option-text">
+                                <span className="canvas-assistant-autoconfirm-option-title">{l("生成前确认", "Ask before spend")}</span>
+                                <span className="canvas-assistant-autoconfirm-option-desc">{l("每次生成前先确认", "Confirm before each generation")}</span>
+                            </span>
+                        </span>
+                        {!isReadOnlyMode && !hasAutoBudget ? <Check size={15} aria-hidden="true" /> : null}
                     </button>
 
                     {canConfigureBudget ? (
@@ -275,12 +281,18 @@ export function CanvasAssistantExecutionMenu({
                                 disabled={budgetActionDisabled || (!mandateActive && (permissionLocked || (isReadOnlyMode && !canSwitchFromReadOnly)))}
                                 onClick={() => setBudgetSectionOpen((current) => !current)}
                             >
-                                <span>{l("自动执行", "Auto-run")}</span>
+                                <span className="canvas-assistant-autoconfirm-option-main">
+                                    <Zap size={14} className="canvas-assistant-autoconfirm-option-icon" aria-hidden="true" />
+                                    <span className="canvas-assistant-autoconfirm-option-text">
+                                        <span className="canvas-assistant-autoconfirm-option-title">{l("自动执行", "Auto-run")}</span>
+                                        <span className="canvas-assistant-autoconfirm-option-desc">{l("额度内免确认", "Auto-run within cap")}</span>
+                                    </span>
+                                </span>
                                 <span className="canvas-assistant-autoconfirm-option-side">
                                     {hasAutoBudget && activeCapText ? (
                                         <span className="canvas-assistant-autoconfirm-option-meta">{activeCapText}</span>
                                     ) : null}
-                                    {hasAutoBudget ? <Check size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                                    {hasAutoBudget ? <Check size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
                                 </span>
                             </button>
 
@@ -359,8 +371,14 @@ export function CanvasAssistantExecutionMenu({
                                 disabled={execMutationDisabled}
                                 onClick={selectReadOnlyMode}
                             >
-                                {l("仅查看分析", "Read-only analysis")}
-                                {isReadOnlyMode ? <Check size={16} aria-hidden="true" /> : null}
+                                <span className="canvas-assistant-autoconfirm-option-main">
+                                    <Eye size={14} className="canvas-assistant-autoconfirm-option-icon" aria-hidden="true" />
+                                    <span className="canvas-assistant-autoconfirm-option-text">
+                                        <span className="canvas-assistant-autoconfirm-option-title">{l("仅查看分析", "Read-only analysis")}</span>
+                                        <span className="canvas-assistant-autoconfirm-option-desc">{l("只看画布不改动", "Inspect without editing")}</span>
+                                    </span>
+                                </span>
+                                {isReadOnlyMode ? <Check size={15} aria-hidden="true" /> : null}
                             </button>
                             <div className="canvas-assistant-edit-scope" role="group" aria-label={l("可修改的画布", "Editable scope")}>
                                 <span className="canvas-assistant-edit-scope-label">{l("编辑范围", "Scope")}</span>

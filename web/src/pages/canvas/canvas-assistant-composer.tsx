@@ -321,7 +321,9 @@ export function CanvasAssistantComposer({
         : l("输入 @ 引用素材，/ 选择技能", "Type @ to reference media, / for skills");
     const placeholder = streaming
         ? l("补充这次创作的要求…", "Add a follow-up instruction…")
-        : studioLaunchpad ? shortcutHint : l(`描述你的想法，${shortcutHint}`, `Describe your idea — ${shortcutHint}`);
+        : studioLaunchpad && disabled && !disabledReason
+            ? l("登录后即可输入创意开始创作", "Sign in to start creating")
+            : studioLaunchpad ? shortcutHint : l(`描述你的想法，${shortcutHint}`, `Describe your idea — ${shortcutHint}`);
     const canSend = !disabled && !compacting && (!streaming || canSupplement) && !supplementBusy && !inputBusy && !sendBlocked && (Boolean(value.trim()) || Boolean(hasAttachments));
     const showContext = Boolean(contextUsage && (contextUsage.estimatedTokens > 0 || canCompact));
     const contextLabel = contextUsage
@@ -519,6 +521,7 @@ export function CanvasAssistantComposer({
                 data-studio-launchpad={studioLaunchpad ? "true" : undefined}
                 data-studio-sidebar={studioSidebar ? "true" : undefined}
                 data-streaming={streaming ? "true" : undefined}
+                data-disabled={disabled ? "true" : undefined}
                 data-has-notice={isStudio && studioNotice ? "true" : undefined}
                 data-assistant-node-dropzone={!disabled && onDropNodes ? "true" : undefined}
                 data-node-drop-active={isNodeDropHighlighted ? "true" : undefined}

@@ -245,8 +245,11 @@ function sameMediaTarget(
 export function assistantUnresolvedFailures(
     calls: AgentToolCall[] | undefined,
     context?: FailureContext,
+    options?: { suppressMediaInspect?: boolean },
 ): string[] {
-    const list = calls || [];
+    const list = options?.suppressMediaInspect
+        ? (calls || []).filter((call) => normalizeAssistantToolName(call.tool) !== "media_inspect")
+        : (calls || []);
     const counts = new Map<string, { count: number; targets: Set<string> }>();
     list.forEach((call, index) => {
         const target = call.isError ? assistantActionTarget(call) : null;
@@ -330,11 +333,11 @@ export function assistantUnresolvedFailures(
             ? "整片制作暂不支持 Seedream 图层拆分或组图。请先在画布生成图片，再用已有图片继续制作。"
             : callTool === "media_inspect"
                 ? call.args?.mode === "audio"
-                    ? "有音频片段听取未完成"
+                    ? "部分音频片段未能听取"
                     : call.args?.mode === "video"
-                        ? "有视频片段查看未完成"
+                        ? "部分视频片段未能查看"
                         : !call.args?.mode || call.args.mode === "frames"
-                            ? "有素材的画面查看未完成"
+                            ? "部分画面未能查看"
                             : `${assistantActionLabel(call.tool)}没有成功`
                 : `${assistantActionLabel(call.tool)}没有成功`;
         const entry = counts.get(label) ?? { count: 0, targets: new Set<string>() };

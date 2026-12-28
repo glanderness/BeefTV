@@ -130,7 +130,11 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const changedNodeIds = assistantChangedNodeIds(turn.change);
     const comparisonGroup = nodes?.length ? resolveTurnComparisonGroup(turn, nodes) : null;
     const changedCanvasCount = new Set(turn.change?.canvasChanges?.map(item => item.canvasId) || []).size;
-    const failedActions = assistantUnresolvedFailures(turn.toolCalls, { nodes, attachments: turn.attachments });
+    const failedActions = assistantUnresolvedFailures(
+        turn.toolCalls,
+        { nodes, attachments: turn.attachments },
+        { suppressMediaInspect: !turn.error && !turn.cancelled },
+    );
     const undone = Boolean(status?.undone);
     const failureText = undone
         ? ASSISTANT_UNDONE_INCOMPLETE_TEXT
@@ -213,7 +217,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             });
         }
         if (visibleReplyText) deliveryActions.push({ key: "copy", label: copiedReply ? "已复制回复" : "复制回复", onClick: () => void copyReply() });
-        if (onFork) deliveryActions.push({ key: "fork", label: "分叉试稿", disabled: generationDisabled, onClick: () => onFork(turn.turnId) });
+        if (onFork) deliveryActions.push({ key: "fork", label: "新开分支", disabled: generationDisabled, onClick: () => onFork(turn.turnId) });
         if (turn.error || turn.cancelled || failedActions.length) deliveryActions.push({ key: "diagnostics", label: "复制排查信息", onClick: () => void copyDiagnostics() });
         if (hasDetails) deliveryActions.push({ key: "details", label: detailsOpen ? "收起本轮详情" : "本轮详情", onClick: () => setDetailsOpen(open => !open) });
     }
@@ -648,16 +652,16 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         </button>
                     ) : null}
                     {onFork ? (
-                        <Tooltip title="从这一轮分出新分支试稿，保留当前对话不变">
+                        <Tooltip title="从这一轮新开分支，保留当前对话不变">
                             <button
                                 type="button"
                                 className="canvas-assistant-micro-btn"
-                                aria-label="从此处分叉试稿"
+                                aria-label="从此处新开分支"
                                 disabled={generationDisabled}
                                 onClick={() => onFork(turn.turnId)}
                             >
                                 <GitBranch size={13} aria-hidden="true" />
-                                <span>分叉试稿</span>
+                                <span>新开分支</span>
                             </button>
                         </Tooltip>
                     ) : null}

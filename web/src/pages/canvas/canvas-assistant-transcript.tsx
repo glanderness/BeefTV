@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { isBizEdition } from "@/services/api/beeftv-connection";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AssistantGenerationProposal, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
@@ -73,6 +75,7 @@ export function CanvasAssistantTranscriptLog({
     onQuickOpenAssets,
     onQuickReply,
 }: Props) {
+    const bizMode = isBizEdition(useOptionalBeefTVConnection()?.connection);
     const turnCount = assistant.turns.length;
     const generationDisabled = assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt || !assistant.historyLoaded || Boolean(assistant.historyError);
     const interactiveActionsEnabled = !readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && !assistant.compacting;
@@ -193,14 +196,14 @@ export function CanvasAssistantTranscriptLog({
             {hasPendingTurn ? (
                 <div className="canvas-assistant-turn">
                     <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} selectedCount={assistant.pendingSelectedNodeIds.length} continuationId={assistant.pendingContinuationId} nodes={nodes} references={references} attachments={assistant.pendingAttachments} />
-                    {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在读取这次处理的最终结果，已有内容仍然保留。</p> : null}
+                    {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在整理结果…</p> : null}
                     {/* 正在生成的思考与下面的正文分开显示，默认折叠。 */}
                     <AssistantReasoning segments={assistant.reasoning} open={assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY] === true} onOpenChange={(open) => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
                     {assistantVisibleReply(assistant.streamed || "") ? <CanvasAssistantReply text={assistant.streamed} /> : null}
                     {assistant.liveToolPreviews?.length ? <CanvasAssistantMcpVisuals liveItems={assistant.liveToolPreviews} /> : null}
                     {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
                         <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
-                        <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
+                        <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
                     </div>)}
                     {assistant.streaming ? (
                         <>
@@ -212,7 +215,13 @@ export function CanvasAssistantTranscriptLog({
                                 </span>
                                 <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
                             </div>
-                            {slowStreamingHint && assistant.pendingApprovals.length === 0 ? <p className="canvas-assistant-meta" role="status">思考耗时较长，可在「通用设置 → 网络代理」检查代理设置，也可点击下方停止后重试。</p> : null}
+                            {slowStreamingHint && assistant.pendingApprovals.length === 0 ? (
+                                <p className="canvas-assistant-meta" role="status">
+                                    {bizMode
+                                        ? "当前处理较慢，可稍等或点击停止后重试。"
+                                        : "处理较慢，可稍等、检查网络代理，或点击停止后重试。"}
+                                </p>
+                            ) : null}
                         </>
                     ) : null}
                 </div>
@@ -234,7 +243,7 @@ export function CanvasAssistantTranscriptLog({
             {!assistant.pendingUserText && !assistant.pendingAttachments.length ? assistant.supplements.filter(item => item.status !== "accepted").map((item, index) => (
                 <div key={`unconfirmed:${index}`} className="canvas-assistant-supplement">
                     <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
-                    <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? "正在确认补充要求是否收到…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
+                    <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? "正在确认补充要求是否收到…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
                 </div>
             )) : null}
 

@@ -5,16 +5,16 @@ const WELCOME_ZH = "今天想创作什么？";
 const WELCOME_EN = "What would you like to direct today?";
 const EXAMPLES_ZH = [
     [WELCOME_ZH, ""],
-    ["用 Wan 3.0", " 做一支咖啡品牌广告"],
-    ["用 MiniMax H3", " 拍一集悬疑短剧"],
+    ["做一支", "咖啡品牌广告短片"],
+    ["拍一集", "高反转悬疑短剧"],
     ["把这段剧本", "拆成 6 个分镜"],
     ["把这段口播", "剪成 30 秒竖屏视频"],
     ["给短剧预告", "写一版旁白和字幕"],
 ] as const;
 const EXAMPLES_EN = [
     [WELCOME_EN, ""],
-    ["Use Wan 3.0", " to direct a coffee commercial"],
-    ["Use MiniMax H3", " to shoot a suspense short"],
+    ["Direct a ", "coffee brand commercial"],
+    ["Shoot a ", "suspense micro-drama episode"],
     ["Break this script", " into a 6-shot storyboard"],
     ["Edit this talking head", " into a 30s vertical reel"],
     ["Write narration & captions", " for a teaser trailer"],

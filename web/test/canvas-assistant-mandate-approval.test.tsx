@@ -7,6 +7,7 @@ import {
 import { ApprovalAutoBudgetRow } from "@/components/layout/workspace-approval-triage";
 import {
     CanvasAssistantExecutionMenu,
+    MANDATE_PRESET_AMOUNTS,
     resolveEffectivePendingMandate,
 } from "@/pages/canvas/canvas-assistant-execution-menu";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
@@ -222,6 +223,71 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         );
         expect(withMandate).not.toContain("预算内自动放行");
 
+        const completedTurnWithToolError: AssistantTurn = {
+            ...turn,
+            error: null,
+            cancelled: false,
+            toolCalls: [{ tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true }],
+        };
+        const completedHtml = renderToStaticMarkup(
+            <CanvasAssistantTurnView
+                turn={completedTurnWithToolError}
+                handledProposals={new Set()}
+                hasActiveMandate={false}
+                onLocate={() => {}}
+                onUndo={() => {}}
+                onRunProposal={() => {}}
+                onDismissProposal={() => {}}
+            />,
+        );
+        expect(completedHtml).not.toContain("canvas-assistant-failed");
+        expect(completedHtml).not.toContain("部分画面未能查看");
+        expect(completedHtml).not.toContain("复制排查信息");
+
+        const completedWithWriteError = renderToStaticMarkup(
+            <CanvasAssistantTurnView
+                turn={{
+                    ...turn,
+                    error: null,
+                    cancelled: false,
+                    toolCalls: [
+                        { tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true },
+                        { tool: "canvas.node.update", args: { nodeId: "n1" }, isError: true },
+                    ],
+                }}
+                handledProposals={new Set()}
+                hasActiveMandate={false}
+                onLocate={() => {}}
+                onUndo={() => {}}
+                onRunProposal={() => {}}
+                onDismissProposal={() => {}}
+            />,
+        );
+        expect(completedWithWriteError).toContain("canvas-assistant-failed");
+        expect(completedWithWriteError).toContain("修改节点没有成功");
+        expect(completedWithWriteError).not.toContain("部分画面未能查看");
+        expect(completedWithWriteError).toContain("复制排查信息");
+
+        const erroredTurnHtml = renderToStaticMarkup(
+            <CanvasAssistantTurnView
+                turn={{
+                    ...turn,
+                    error: "turn_timeout",
+                    errorReason: "turn_timeout",
+                    cancelled: false,
+                    toolCalls: [{ tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true }],
+                }}
+                handledProposals={new Set()}
+                hasActiveMandate={false}
+                onLocate={() => {}}
+                onUndo={() => {}}
+                onRunProposal={() => {}}
+                onDismissProposal={() => {}}
+            />,
+        );
+        expect(erroredTurnHtml).toContain("部分画面未能查看");
+        expect(erroredTurnHtml).toContain("复制排查信息");
+
         const reproposeTurn: AssistantTurn = {
             ...turn,
             proposals: [{ ...proposal, regenerate: true }],
@@ -230,7 +296,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             <CanvasAssistantTurnView
                 turn={reproposeTurn}
                 handledProposals={new Set()}
-                proposalFeedback={{ "gp-1": "画布在提出方案后改过。请让助手重新提出方案。" }}
+                proposalFeedback={{ "gp-1": "画布刚有变动，请让助手重新确认方案。" }}
                 hasActiveMandate={false}
                 onLocate={() => {}}
                 onUndo={() => {}}
@@ -340,6 +406,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).not.toContain("免确认上限 ¥100");
         expect(html).not.toContain("canvas-assistant-autoconfirm-dot");
         expect(html).not.toContain("剩 ¥");
+        expect(MANDATE_PRESET_AMOUNTS).toEqual([5, 20, 50, 100]);
     });
 
     test("extractHistoryPendingApprovals 与 store syncCanvasToolApprovals 正确保留、去重并清空休眠审批单", () => {

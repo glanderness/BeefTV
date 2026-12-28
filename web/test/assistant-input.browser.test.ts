@@ -982,8 +982,8 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     }
     const customInput = page.getByRole("spinbutton", { name: "自定义预算金额" });
     await customInput.waitFor();
-    const presets = page.getByRole("group", { name: "执行模式" }).getByRole("button", { name: /^¥(?:20|50|100|200)$/ });
-    expect(await presets.allTextContents()).toEqual(["¥20", "¥50", "¥100", "¥200"]);
+    const presets = page.getByRole("group", { name: "执行模式" }).getByRole("button", { name: /^¥(?:5|20|50|100)$/ });
+    expect(await presets.allTextContents()).toEqual(["¥5", "¥20", "¥50", "¥100"]);
     const presetTops = await presets.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
     expect(new Set(presetTops).size).toBe(1);
     expect(await page.getByRole("group", { name: "执行模式" }).getByRole("checkbox").count()).toBe(0);

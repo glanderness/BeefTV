@@ -647,6 +647,7 @@ export function AccountBalancePane() {
                     balanceText={isCreditsMode && safeCredits !== null
                         ? `${safeCredits.toLocaleString("zh-CN")} 积分`
                         : connection?.balanceCny ? `¥ ${connection.balanceCny}` : ""}
+                    onRefreshBalance={() => void accountRef.current.refreshBalance()}
                     onBack={() => setActivityOpen(false)}
                 />
             </div>
@@ -721,7 +722,7 @@ export function AccountBalancePane() {
                                 type="button"
                                 key={`${currencySymbol}-${value}`}
                                 disabled={submitting || serviceClosed}
-                                aria-pressed={selection === value}
+                                aria-pressed={!serviceClosed && selection === value}
                                 onClick={() => {
                                     if (selectedAmount !== value) setCheckoutOpen(false);
                                     if (isCard) setUsdSelection(value); else setCnySelection(value);
@@ -789,26 +790,32 @@ export function AccountBalancePane() {
                 ) : (
                     <div className="account-recharge-total">
                         <div>
-                            <span>支付金额</span>
-                            <strong>{currencySymbol} {validAmount ? formatMoney(selectedAmount!) : "—"}</strong>
-                            {canResumeQR ? (
-                                <span className="account-recharge-hint">
-                                    {isCreditsMode && creditsPerCny > 0
-                                        ? `预计到账 ${Math.round(Number(pendingOrder.credit.value) * creditsPerCny).toLocaleString("zh-CN")} 积分 · ${expiryPolicyText}`
-                                        : `预计到账 ¥ ${formatMoney(Number(pendingOrder.credit.value))}`}
-                                </span>
-                            ) : isCreditsMode && creditsPerCny > 0 && validAmount && (!isCard || estimatedCardCNY > 0) ? (
-                                <span className="account-recharge-hint">
-                                    预计到账 {Math.round((((isCard ? estimatedCardCNY : selectedAmount!) + matchedBonus) * creditsPerCny)).toLocaleString("zh-CN")} 积分 · {expiryPolicyText}
-                                </span>
-                            ) : isCard && estimatedCardCNY > 0 ? (
-                                <span className="account-recharge-hint">
-                                    预计到账 ¥ {formatMoney(estimatedCardCNY + matchedBonus)}
-                                    {matchedBonus > 0 ? `（含赠 ¥${formatMoney(matchedBonus)}）` : null}
-                                </span>
-                            ) : matchedBonus > 0 ? (
-                                <span className="account-recharge-hint">含赠送 ¥ {formatMoney(matchedBonus)}</span>
-                            ) : null}
+                            {serviceClosed ? (
+                                <span className="account-recharge-hint">{l("在线充值恢复后可在此选择金额", "Select an amount once top-up is back online")}</span>
+                            ) : (
+                                <>
+                                    <span>支付金额</span>
+                                    <strong>{currencySymbol} {validAmount ? formatMoney(selectedAmount!) : "—"}</strong>
+                                    {canResumeQR ? (
+                                        <span className="account-recharge-hint">
+                                            {isCreditsMode && creditsPerCny > 0
+                                                ? `预计到账 ${Math.round(Number(pendingOrder.credit.value) * creditsPerCny).toLocaleString("zh-CN")} 积分 · ${expiryPolicyText}`
+                                                : `预计到账 ¥ ${formatMoney(Number(pendingOrder.credit.value))}`}
+                                        </span>
+                                    ) : isCreditsMode && creditsPerCny > 0 && validAmount && (!isCard || estimatedCardCNY > 0) ? (
+                                        <span className="account-recharge-hint">
+                                            预计到账 {Math.round((((isCard ? estimatedCardCNY : selectedAmount!) + matchedBonus) * creditsPerCny)).toLocaleString("zh-CN")} 积分 · {expiryPolicyText}
+                                        </span>
+                                    ) : isCard && estimatedCardCNY > 0 ? (
+                                        <span className="account-recharge-hint">
+                                            预计到账 ¥ {formatMoney(estimatedCardCNY + matchedBonus)}
+                                            {matchedBonus > 0 ? `（含赠 ¥${formatMoney(matchedBonus)}）` : null}
+                                        </span>
+                                    ) : matchedBonus > 0 ? (
+                                        <span className="account-recharge-hint">含赠送 ¥ {formatMoney(matchedBonus)}</span>
+                                    ) : null}
+                                </>
+                            )}
                         </div>
                         <Button
                             variant="primary"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronLeft, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronLeft, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/base/buttons";
 import { Skeleton } from "@/components/ui/base/skeleton";
@@ -20,6 +20,7 @@ type Props = {
     creditsPerCny?: number;
     balanceText: string;
     isTeamSpace?: boolean;
+    onRefreshBalance?: () => void;
     onBack: () => void;
 };
 
@@ -219,7 +220,168 @@ function ActivityRow({ tab, item, creditsMode, creditsPerCny, config }: { tab: B
     );
 }
 
-export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceText, isTeamSpace = false, onBack }: Props) {
+export type GroupedUsageActivityEntry =
+    | { kind: "single"; item: BeefTVActivityUsageItem }
+    | {
+        kind: "group";
+        key: string;
+        modelName: string;
+        items: BeefTVActivityUsageItem[];
+        totalQuota: number;
+        totalCredits: number;
+        totalAmountCny: number;
+        latestAt: number;
+    };
+
+const CHAT_GROUP_GAP_SECONDS = 180;
+const CHAT_GROUP_MAX_SPAN_SECONDS = 300;
+
+function isGroupableChatUsage(item: BeefTVActivityUsageItem): boolean {
+    const quota = Number(item.quota ?? 0);
+    const credits = Number(item.credits ?? 0);
+    const cny = Number(item.amount_cny ?? 0);
+    return item.kind === "consume"
+        && Boolean(item.model_name)
+        && usagePurposeTag(item.model_name) === "助手对话"
+        && typeof item.created_at === "number"
+        && Number.isFinite(item.created_at)
+        && item.created_at > 0
+        && Number.isFinite(quota) && quota >= 0
+        && Number.isFinite(credits) && credits >= 0
+        && Number.isFinite(cny) && cny >= 0;
+}
+
+export function groupUsageActivityItems(items: BeefTVActivityUsageItem[]): GroupedUsageActivityEntry[] {
+    const entries: GroupedUsageActivityEntry[] = [];
+    for (const item of items) {
+        if (!isGroupableChatUsage(item)) {
+            entries.push({ kind: "single", item });
+            continue;
+        }
+        const prev = entries[entries.length - 1];
+        const prevItem = prev
+            ? prev.kind === "group"
+                ? prev.items[prev.items.length - 1]
+                : prev.item
+            : null;
+        const itemAt = item.created_at || 0;
+        const groupLatest = prev && prev.kind === "group" ? prev.latestAt : (prevItem?.created_at || 0);
+        const groupEarliest = prev && prev.kind === "group"
+            ? Math.min(...prev.items.map((row) => row.created_at || itemAt))
+            : (prevItem?.created_at || itemAt);
+        const nextSpan = Math.max(groupLatest, itemAt) - Math.min(groupEarliest, itemAt);
+        const canMerge = Boolean(
+            prev
+            && prevItem
+            && isGroupableChatUsage(prevItem)
+            && prevItem.model_name === item.model_name
+            && Math.abs((prevItem.created_at || 0) - itemAt) <= CHAT_GROUP_GAP_SECONDS
+            && nextSpan <= CHAT_GROUP_MAX_SPAN_SECONDS,
+        );
+        if (!canMerge || !prev) {
+            entries.push({ kind: "single", item });
+            continue;
+        }
+        const addQuota = Number.isFinite(Number(item.quota)) ? Number(item.quota) : 0;
+        const addCredits = Number.isFinite(Number(item.credits)) ? Number(item.credits) : 0;
+        const addCny = Number.isFinite(Number(item.amount_cny)) ? Number(item.amount_cny) : 0;
+        if (prev.kind === "group") {
+            prev.items.push(item);
+            prev.totalQuota += addQuota;
+            prev.totalCredits += addCredits;
+            prev.totalAmountCny += addCny;
+            prev.latestAt = Math.max(prev.latestAt, item.created_at || 0);
+        } else {
+            const first = prev.item;
+            const firstQuota = Number.isFinite(Number(first.quota)) ? Number(first.quota) : 0;
+            const firstCredits = Number.isFinite(Number(first.credits)) ? Number(first.credits) : 0;
+            const firstCny = Number.isFinite(Number(first.amount_cny)) ? Number(first.amount_cny) : 0;
+            entries[entries.length - 1] = {
+                kind: "group",
+                key: `group-${first.id}-${first.created_at}`,
+                modelName: first.model_name || "",
+                items: [first, item],
+                totalQuota: firstQuota + addQuota,
+                totalCredits: firstCredits + addCredits,
+                totalAmountCny: firstCny + addCny,
+                latestAt: Math.max(first.created_at || 0, item.created_at || 0),
+            };
+        }
+    }
+    return entries;
+}
+
+function GroupedUsageRow({
+    group,
+    creditsMode,
+    creditsPerCny,
+    config,
+}: {
+    group: Extract<GroupedUsageActivityEntry, { kind: "group" }>;
+    creditsMode: boolean;
+    creditsPerCny: number;
+    config?: AiConfig | null;
+}) {
+    const [expanded, setExpanded] = useState(false);
+    const friendlyModel = resolveModelDisplayNameById(config, group.modelName) || "助手对话";
+    const synthetic: BeefTVActivityUsageItem = {
+        id: group.items[0]?.id ?? 0,
+        kind: "consume",
+        model_name: group.modelName,
+        summary: "助手对话",
+        quota: group.totalQuota,
+        credits: group.totalCredits,
+        amount_cny: String(group.totalAmountCny),
+        created_at: group.latestAt,
+    };
+    const delta = formatUsageDelta(synthetic, creditsMode, creditsPerCny);
+    const earliestAt = Math.min(...group.items.map((row) => row.created_at || group.latestAt));
+    const startText = formatActivityTimestamp(earliestAt);
+    const endText = formatActivityTimestamp(group.latestAt);
+    const timeText = startText && endText && startText !== endText
+        ? `${startText}–${endText.slice(6)}`
+        : (endText || startText);
+    const meta = [timeText, `助手对话（${group.items.length} 次）`].filter(Boolean).join(" · ");
+    return (
+        <div className="account-activity-group">
+            <button
+                type="button"
+                className="account-activity-row account-activity-row-toggle"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((current) => !current)}
+            >
+                <div className="account-activity-row-main">
+                    <span className="account-activity-row-title" title={friendlyModel}>{friendlyModel}</span>
+                    <span className="account-activity-row-meta">{meta}</span>
+                </div>
+                <div className="account-activity-row-side account-activity-row-side-toggle">
+                    <span className={`account-activity-delta account-activity-delta-${delta.tone}`}>{delta.text}</span>
+                    <ChevronDown size={14} className="account-activity-group-chevron" aria-hidden="true" />
+                </div>
+            </button>
+            {expanded ? (
+                <div className="account-activity-group-children">
+                    {group.items.map((child, idx) => {
+                        const { primary, secondaryParts } = resolveUsageEntryDisplay(child, config);
+                        const childDelta = formatUsageDelta(child, creditsMode, creditsPerCny);
+                        return (
+                            <div key={`${group.key}-${child.id}-${idx}`} className="account-activity-subrow">
+                                <div className="account-activity-row-main">
+                                    <span className="account-activity-row-meta">{secondaryParts.join(" · ") || primary}</span>
+                                </div>
+                                <div className="account-activity-row-side">
+                                    <span className={`account-activity-delta account-activity-delta-${childDelta.tone}`}>{childDelta.text}</span>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceText, isTeamSpace = false, onRefreshBalance, onBack }: Props) {
     const config = useConfigStore((state) => state.config);
     const baseId = useId();
     const tabs: BeefTVActivityTab[] = creditsMode ? ["usage", "topups", "lots"] : ["usage", "topups"];
@@ -233,6 +395,8 @@ export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceT
     const [loadMoreError, setLoadMoreError] = useState("");
     const abortRef = useRef<AbortController | null>(null);
     const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+    const onRefreshBalanceRef = useRef(onRefreshBalance);
+    onRefreshBalanceRef.current = onRefreshBalance;
 
     useEffect(() => {
         if (!creditsMode && tab === "lots") {
@@ -271,6 +435,7 @@ export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceT
             setHasMore(Boolean(res.hasMore));
             setError("");
             setLoadMoreError("");
+            if (!append && targetTab === "usage") onRefreshBalanceRef.current?.();
         } catch (err) {
             if (controller.signal.aborted) return;
             const msg = err instanceof Error ? err.message : "明细读取失败，请稍后重试";
@@ -373,9 +538,23 @@ export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceT
                     <div className="account-activity-state">{EMPTY_LABELS[tab]}</div>
                 ) : (
                     <>
-                        {items.map((item, idx) => (
-                            <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} config={config} />
-                        ))}
+                        {tab === "usage"
+                            ? groupUsageActivityItems(items as BeefTVActivityUsageItem[]).map((entry, idx) =>
+                                entry.kind === "group" ? (
+                                    <GroupedUsageRow
+                                        key={entry.key}
+                                        group={entry}
+                                        creditsMode={creditsMode}
+                                        creditsPerCny={creditsPerCny}
+                                        config={config}
+                                    />
+                                ) : (
+                                    <ActivityRow key={`usage-${entry.item.id}-${idx}`} tab={tab} item={entry.item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} config={config} />
+                                ),
+                            )
+                            : items.map((item, idx) => (
+                                <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} config={config} />
+                            ))}
                         {hasMore ? (
                             <div className="account-activity-more">
                                 {loadMoreError ? (

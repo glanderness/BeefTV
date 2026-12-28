@@ -295,10 +295,10 @@ test("launchpad types and erases examples without entering them into the draft",
             await page.clock.runFor(210);
         }
         expect(samples).toContain("今天想创作什么？");
-        expect(samples).toContain("用 Wan 3.0");
-        expect(samples).toContain("用 Wan 3.0 做一支咖啡品牌广告");
+        expect(samples).toContain("做一支");
+        expect(samples).toContain("做一支咖啡品牌广告短片");
         expect(samples.some((text, index) => index > 0 && text.length > 0 && text.length < samples[index - 1].length)).toBe(true);
-        expect(samples.some(text => text.startsWith("用 MiniMax H3"))).toBe(true);
+        expect(samples.some(text => text.startsWith("拍一集"))).toBe(true);
         expect(await editor.textContent()).toBe("");
         expect(await page.getByRole("button", { name: "发送", exact: true }).isDisabled()).toBe(true);
 
@@ -788,7 +788,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     expect(await execution.getAttribute("data-cap")).toBe("¥100");
     expect(await execution.getAttribute("data-active")).toBe("true");
     await execution.click();
-    await page.getByRole("button", { name: "生成前确认", exact: true }).click();
+    await page.getByRole("button", { name: /生成前确认/ }).click();
     expect(await execution.getAttribute("data-mode")).toBe("ask");
     expect(await execution.getAttribute("data-active")).toBeNull();
     expect(await executionAppearance()).not.toEqual(defaultAppearance);

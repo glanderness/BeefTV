@@ -17,7 +17,7 @@ const proposal: AssistantGenerationProposal = {
 };
 test("confirmation shows the paid text, voice, aspect ratio and quantity",()=>{
     const text=assistantProposalText(proposal);
-    for(const expected of ["晨光洒进花店","把春天带回家。","female-tianmei","9:16","1 个","预计费用","重新计费"]) expect(text).toContain(expected);
+    for(const expected of ["晨光洒进花店","把春天带回家。","female-tianmei","9:16","1 个","预计费用","按所选渠道计费"]) expect(text).toContain(expected);
     const progress=assistantProposalProgress(proposal,[]);
     expect(progress.ready).toBe(false);
     expect(progress.text).toContain("0/2");
@@ -480,7 +480,7 @@ test("production proposal tolerates legacy null referenceNodeIds and parameters 
 
 test("production confirmation footer does not mislead users into typing confirmation in chat, and surfaces 4xx ApiError messages", () => {
     const text = assistantProposalText(proposal);
-    expect(text).toContain("请点击下方按钮确认开始");
+    expect(text).toContain("确认后将按方案生成素材并完成后续制作，按所选渠道计费。");
     expect(text).not.toContain("直接发送「确认」");
 
     expect(productionConfirmationErrorMessage(new ApiError("制作方案已变化，请重新确认", { status: 409, reason: "production_changed" }))).toBe("制作方案已变化，请重新确认");

@@ -149,7 +149,9 @@ describe("按轮改动摘要", () => {
         expect(assistantChangedNodeIds(change({ updatedNodeIds: ["gone", "kept"], deletedNodeIds: ["gone"] }))).toEqual(["kept"]);
         expect(assistantChangeSummary(change({ revisionAfter: 0, canvasChanges: [
             { ...change({ documentUpdated: true }), canvasId: "other", operationIds: ["op3"] },
-        ] }))).toBe("修改了 1 个画布，修改画布内容");
+        ] }))).toBe("修改画布内容");
+        expect(assistantChangeSummary(change({ createdNodeIds: ["n1"], updatedNodeIds: ["n1"] }))).toBe("新建 1 个节点");
+        expect(assistantChangeSummary(change({ createdNodeIds: ["n1"], updatedNodeIds: ["n1", "n2"] }))).toBe("新建 1 个节点，修改 1 个节点");
     });
 
     test("定位的对象包含新建和被改过的，且不重复", () => {
@@ -286,7 +288,7 @@ describe("生成结果只使用这项提议的真实回执", () => {
         expect(assistantProposalProgress(proposal, after).ready).toBe(false);
         const editedCount = after.map(item => ({ ...item, metadata: { ...item.metadata, count: 1 } }));
         expect(assistantProposalProgress(proposal, editedCount).ready).toBe(false);
-        expect(assistantProposalProgress(proposal, editedCount).text).toContain("无法确认这批结果是否完整");
+        expect(assistantProposalProgress(proposal, editedCount).text).toContain("其余结果请以画布为准");
     });
     test("一个原生任务的三个失败产物按结果计数，不冒称三个任务", () => {
         const metadata = generationTaskMetadata({ id: "one-native-task", clientOperationId: "proposal:p1:source", status: "failed" } as GenerationTask);
@@ -505,7 +507,7 @@ describe("assistantUnresolvedFailures", () => {
     test("媒体工具仍未成功时如实报告，后来成功则不留下旧失败", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
         const failed = { tool: "media.inspect", args: { nodeId: "a", start: 2, end: 4 }, isError: true };
-        expect(assistantUnresolvedFailures([failed])).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failed])).toEqual(["部分画面未能查看"]);
         expect(assistantUnresolvedFailures([failed, { ...failed, isError: false }])).toEqual([]);
     });
     test("图片 inspect 失败不冒充另两个素材的原生视频和音频失败，overview 不清掉失败", async () => {
@@ -517,18 +519,25 @@ describe("assistantUnresolvedFailures", () => {
             { tool: "media.inspect", args: { assetId: "video", mode: "video", startMs: 0, endMs: 3000, expectedVersion: "video-version" }, isError: false },
             { tool: "media.inspect", args: { assetId: "audio", mode: "audio", startMs: 0, endMs: 6611, expectedVersion: "audio-version" }, isError: false },
         ];
-        expect(assistantUnresolvedFailures(calls)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures(calls)).toEqual(["部分画面未能查看"]);
         expect(calls[0]).toEqual(failed);
-        expect(assistantUnresolvedFailures(calls.map(call => ({ ...call, tool: call.tool.replace(".", "_") })))).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures(calls.map(call => ({ ...call, tool: call.tool.replace(".", "_") })))).toEqual(["部分画面未能查看"]);
     });
-    test("失败媒体按实际模式提示，并保留其它素材、区间及版本的失败", async () => {
+    test("失败媒体按实际模式提示，并保留其它素材、区间及版本的失败；suppressMediaInspect 仅过滤 media_inspect", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
         const failed = { tool: "media.inspect", args: { assetId: "video", mode: "video", startMs: 0, endMs: 3000, expectedVersion: "v1" }, isError: true };
         for (const args of [{ ...failed.args, assetId: "other" }, { ...failed.args, endMs: 6000 }, { ...failed.args, expectedVersion: "v2" }]) {
-            expect(assistantUnresolvedFailures([failed, { ...failed, args, isError: false }])).toEqual(["有视频片段查看未完成"]);
+            expect(assistantUnresolvedFailures([failed, { ...failed, args, isError: false }])).toEqual(["部分视频片段未能查看"]);
         }
         expect(assistantUnresolvedFailures([failed, { ...failed, isError: false }])).toEqual([]);
-        expect(assistantUnresolvedFailures([{ tool: "media_inspect", args: { mode: "audio" }, isError: true }])).toEqual(["有音频片段听取未完成"]);
+        expect(assistantUnresolvedFailures([{ tool: "media_inspect", args: { mode: "audio" }, isError: true }])).toEqual(["部分音频片段未能听取"]);
+        const v2Failed = { ...failed, args: { ...failed.args, expectedVersion: "v2" } };
+        expect(assistantUnresolvedFailures([v2Failed, { ...failed, args: { ...failed.args, expectedVersion: "v1" }, isError: false }])).toEqual(["部分视频片段未能查看"]);
+        expect(assistantUnresolvedFailures(
+            [failed, { tool: "canvas.node.update", args: { nodeId: "n1" }, isError: true }],
+            undefined,
+            { suppressMediaInspect: true },
+        )).toEqual(["修改节点没有成功"]);
     });
     test("同一素材 media_inspect 重试成功（补齐 resourceId 或切换 nodeId/resourceId）不留下误报，跨模态或不同素材仍报告", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
@@ -537,13 +546,13 @@ describe("assistantUnresolvedFailures", () => {
         };
         const failed = { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: true };
         expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1" }, isError: false }], context)).toEqual([]);
-        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1", mode: "audio" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
-        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-other", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1", mode: "audio" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-other", mode: "frames" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
         const failedWithRes = { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-1", mode: "frames" }, isError: true };
-        expect(assistantUnresolvedFailures([failedWithRes, { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-2", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failedWithRes, { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-2", mode: "frames" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
         const failedCrop = { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: true };
-        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 10, y: 10, width: 100, height: 100 } }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
-        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 10, y: 10, width: 100, height: 100 } }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
         expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: false }], context)).toEqual([]);
         const wrongAssetInspect = { tool: "media_inspect", args: { assetId: "res-1", mode: "frames" }, isError: true };
         expect(assistantUnresolvedFailures([wrongAssetInspect, { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: false }], context)).toEqual([]);
