@@ -788,7 +788,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     expect(await execution.getAttribute("data-cap")).toBe("¥100");
     expect(await execution.getAttribute("data-active")).toBe("true");
     await execution.click();
-    await page.getByRole("button", { name: "生成前确认", exact: true }).click();
+    await page.getByRole("button", { name: /生成前确认/ }).click();
     expect(await execution.getAttribute("data-mode")).toBe("ask");
     expect(await execution.getAttribute("data-active")).toBeNull();
     expect(await executionAppearance()).not.toEqual(defaultAppearance);
