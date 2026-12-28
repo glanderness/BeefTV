@@ -9,10 +9,12 @@ import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provi
 import { WorkspaceSidebarTooltip } from "@/components/layout/workspace-sidebar-tooltip";
 import { cn } from "@/lib/utils";
 import {
+    bizPartnerLabel,
     findActiveBeefTVTeam,
     hasBeefTVTeamSpaces,
     isBeefTVAuthenticated,
     isBizEdition,
+    safeAccountDisplayName,
     teamSpaceInvalidReasonLabel,
 } from "@/services/api/beeftv-connection";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
@@ -39,9 +41,9 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const activeInvalid = Boolean(connection?.activeTeamInvalidReason);
     const bizMode = isBizEdition(connection);
     const disconnectedLabel = bizMode
-        ? `未登录 · ${connection?.partnerName?.trim() || "企业账号"}`
+        ? `未登录 · ${bizPartnerLabel(connection)}`
         : "登录 BeefTV";
-    const name = connection?.account?.display_name || connection?.account?.username || connection?.account?.email || "BeefTV 账户";
+    const name = safeAccountDisplayName(connection);
     const label = loading ? "正在读取账户" : connected ? name : pending ? "等待登录确认" : disconnectedLabel;
     const spaceSummary = activeTeamId ? (activeInvalid ? "团队不可用" : activeTeamName) : "个人";
     const ariaLabel = connected

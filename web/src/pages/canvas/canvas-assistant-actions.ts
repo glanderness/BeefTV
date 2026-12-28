@@ -226,7 +226,7 @@ function sameMediaTarget(
     const aArgs = after.args || {};
     const bRes = mediaCallResolvedResourceId(before, context);
     const aRes = mediaCallResolvedResourceId(after, context);
-    if (bRes && aRes && bRes === aRes) return true;
+    if (bRes && aRes) return bRes === aRes;
     const bNode = typeof bArgs.nodeId === "string" ? bArgs.nodeId.trim() : "";
     const aNode = typeof aArgs.nodeId === "string" ? aArgs.nodeId.trim() : "";
     if (bNode && aNode && bNode === aNode) return true;
@@ -279,6 +279,7 @@ export function assistantUnresolvedFailures(
                 const afterVer = String(after.expectedVersion ?? "").trim();
                 if (beforeVer && afterVer && beforeVer !== afterVer) return false;
                 if (beforeVer && !afterVer) return false;
+                if (JSON.stringify(before.imageCrop ?? null) !== JSON.stringify(after.imageCrop ?? null)) return false;
                 return true;
             }
             // 同一节点的 overview 补齐缺失 resourceId，或从 resourceId 切到可证实指向同一资源的 nodeId/assetId 后成功，属于原步骤的重试。

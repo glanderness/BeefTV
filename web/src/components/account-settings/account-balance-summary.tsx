@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { beefTVConnectionLabel, bizExpiryPolicyLabel, bizPartnerLabel, isBeefTVCreditsMode, isBizEdition, isBizExpiringSoon, isInternalPartnerUsername } from "@/services/api/beeftv-connection";
+import { beefTVConnectionLabel, bizExpiryPolicyLabel, formatInlinePartnerLabel, isBeefTVCreditsMode, isBizEdition, isBizExpiringSoon, isInternalPartnerUsername } from "@/services/api/beeftv-connection";
 import type { CloudMediaQuota } from "@/services/api/web-edition";
 
 import { AccountSpacePicker, AccountSpaceWarning, formatBizExpiryDate, workspaceBalance } from "./account-workspace-space-card";
@@ -16,7 +16,7 @@ export function AccountLogin() {
     const { connection, busy, connect, cancel, refresh } = useBeefTVConnection();
     const pending = connection?.state === "pending" || connection?.state === "connecting";
     const bizMode = isBizEdition(connection);
-    const partnerLabel = bizPartnerLabel(connection);
+    const partnerInline = formatInlinePartnerLabel(connection);
     const uri = connection?.verificationUri;
     const copyAddress = async () => {
         if (!uri) return;
@@ -34,7 +34,7 @@ export function AccountLogin() {
                 <BrandLogo className="account-login-mark" fallback={<UserRound size={32} />} />
                 <h3>{connection?.partnerName?.trim() ? `${connection.partnerName.trim()} · 企业版` : "企业版账号"}</h3>
                 <p role="status">
-                    请先在{partnerLabel}中登录您的账号，再从软件入口进入 BeefTV，账号与积分将自动同步。
+                    请先在{partnerInline}中登录您的账号，再从软件入口进入 BeefTV，账号与积分将自动同步。
                 </p>
                 <div className="account-login-actions">
                     <Button variant="primary" loading={busy} onClick={() => void refresh()}>刷新登录状态</Button>

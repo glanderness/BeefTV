@@ -165,7 +165,7 @@ describe("BeefTV Biz credits balance formatting and host recognition", () => {
         };
         expect(isBizEdition(disconnectedBiz)).toBe(true);
         expect(bizPartnerLabel(disconnectedBiz)).toBe("超频三 CPS");
-        expect(beefTVConnectionLabel(disconnectedBiz)).toBe("请先在超频三 CPS中登录");
+        expect(beefTVConnectionLabel(disconnectedBiz)).toBe("请先在超频三 CPS 中登录");
         expect(isInternalPartnerUsername("p_3ba0675da5de56f6")).toBe(true);
         expect(isInternalPartnerUsername("user@example.com")).toBe(false);
         expect(beefTVConnectionLabel({

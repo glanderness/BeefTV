@@ -30,7 +30,7 @@ import { acceptExternalModelConfig, commitModelConfig, flushModelConfig, getMode
 import { createChannelCatalogRequests } from "@/services/channel-catalog-requests";
 import { getTransportFailureKind } from "@/services/api/request";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
-import { beefTVConnectionLabel, canManageCustomChannels, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
+import { beefTVConnectionLabel, canManageCustomChannels, isBizEdition, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
 export { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
@@ -66,6 +66,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
     const { connection: beefConnection, busy: beefBusy, syncing, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount, noteCatalogConfigRevision } = useBeefTVConnection();
     const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
     const allowCustomChannels = canManageCustomChannels(customChannelsEnabled, beefConnection);
+    const bizMode = isBizEdition(beefConnection);
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
     const [deleteFailures, setDeleteFailures] = useState<Record<string, string>>({});
@@ -456,7 +457,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                 编辑
                                             </Button>
                                         ) : null}
-                                        {builtinBeefTV && allowCustomChannels ? (
+                                        {builtinBeefTV && !bizMode ? (
                                             <BeefTVConnectionActions
                                                 connection={beefConnection}
                                                 busy={beefBusy}
@@ -676,8 +677,8 @@ export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence
     if (isBuiltinBeefTVChannel(channel)) {
         if (connection?.state === "connected") return beefTVConnectionLabel(connection);
         if (connection?.state && connection.state !== "disconnected") return beefTVConnectionLabel(connection);
-        if (channelHasManagedBeefTVCredential(channel)) return "待确认连接";
-        return "未连接";
+        if (channelHasManagedBeefTVCredential(channel) && !isBizEdition(connection)) return "待确认连接";
+        return beefTVConnectionLabel(connection);
     }
     if (!channelHasGenerationCredential(channel) && !channelAllowsEmptyAPIKey(channel)) return "待配置";
     if (persistence.status === "saving") return "保存中";

@@ -4,7 +4,7 @@ import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer"
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { bizPartnerLabel, canManageCustomChannels, isBeefTVAuthenticated, isBizEdition } from "@/services/api/beeftv-connection";
+import { canManageCustomChannels, formatInlinePartnerLabel, isBeefTVAuthenticated, isBizEdition } from "@/services/api/beeftv-connection";
 import { useUserStore } from "@/stores/use-user-store";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
@@ -33,14 +33,13 @@ export function CanvasAssistantStatusNotice({
     const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
     const allowCustomChannels = canManageCustomChannels(customChannelsEnabled, beefConnection?.connection);
     const bizMode = isBizEdition(beefConnection?.connection);
-    const partnerLocked = bizMode || !allowCustomChannels;
     const authenticated = isBeefTVAuthenticated(beefConnection?.connection);
     const onSignIn = beefConnection ? () => void beefConnection.connect() : undefined;
-    const partnerLoginCopy = `请先在${bizPartnerLabel(beefConnection?.connection)}中登录账号，再从软件入口进入开始创作`;
+    const partnerLoginCopy = `请先在${formatInlinePartnerLabel(beefConnection?.connection)}中登录账号，再从软件入口进入开始创作`;
     if (!notice) return null;
     if (variant === "studio") {
-        const showPartnerNotice = notice.action === "model-settings" && !authenticated && partnerLocked;
-        const showPrimarySignIn = notice.action === "model-settings" && !authenticated && !partnerLocked && Boolean(onSignIn);
+        const showPartnerNotice = notice.action === "model-settings" && !authenticated && bizMode;
+        const showPrimarySignIn = notice.action === "model-settings" && !authenticated && !bizMode && Boolean(onSignIn);
         return (
             <div className="studio-composer-notice" role="status">
                 <span className="studio-composer-notice-copy">
@@ -53,9 +52,11 @@ export function CanvasAssistantStatusNotice({
                             <span>立即登录 BeefTV</span>
                             <ArrowRight size={13} aria-hidden="true" />
                         </button>
-                        <button type="button" className="studio-composer-notice-secondary" onClick={onOpenModelSettings}>
-                            或配置自定义 API
-                        </button>
+                        {allowCustomChannels ? (
+                            <button type="button" className="studio-composer-notice-secondary" onClick={onOpenModelSettings}>
+                                或配置自定义 API
+                            </button>
+                        ) : null}
                     </span>
                 ) : notice.action === "model-settings" ? (
                     <button type="button" className="studio-composer-notice-action" onClick={onOpenModelSettings}>
@@ -71,7 +72,7 @@ export function CanvasAssistantStatusNotice({
             </div>
         );
     }
-    const sidebarPartnerNotice = notice.action === "model-settings" && !authenticated && partnerLocked;
+    const sidebarPartnerNotice = notice.action === "model-settings" && !authenticated && bizMode;
     return (
         <div className="canvas-assistant-notice" role="status">
             <span>{sidebarPartnerNotice ? partnerLoginCopy : notice.text}</span>

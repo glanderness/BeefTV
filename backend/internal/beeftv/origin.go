@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -42,7 +43,7 @@ func PartnerName() string {
 	var b strings.Builder
 	count := 0
 	for _, r := range raw {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) {
 			continue
 		}
 		b.WriteRune(r)

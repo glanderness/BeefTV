@@ -529,6 +529,12 @@ describe("assistantUnresolvedFailures", () => {
         expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1" }, isError: false }], context)).toEqual([]);
         expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1", mode: "audio" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
         expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-other", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        const failedWithRes = { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-1", mode: "frames" }, isError: true };
+        expect(assistantUnresolvedFailures([failedWithRes, { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-2", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        const failedCrop = { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: true };
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 10, y: 10, width: 100, height: 100 } }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: false }], context)).toEqual([]);
     });
     test("重试成功的步骤不提示，仍失败的同类合并计数", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");

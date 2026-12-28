@@ -137,8 +137,17 @@ func TestDiscoverIgnoresGarbageAndEmptyBaseURL(t *testing.T) {
 
 func TestDefaultDataDirHonorsOverrides(t *testing.T) {
 	t.Setenv("BEEFTV_DATA_DIR", "")
-	t.Setenv("CANVAS_DESKTOP_DATA_DIR", filepath.Join("tmp", "desktop-data"))
+	t.Setenv("CANVAS_DESKTOP_DATA_DIR", "")
+	t.Setenv("DATA_DIR", filepath.Join("tmp", "generic-data"))
 	got, err := DefaultDataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != filepath.Join("tmp", "generic-data") {
+		t.Fatalf("应使用 DATA_DIR 兜底覆盖，得到 %q", got)
+	}
+	t.Setenv("CANVAS_DESKTOP_DATA_DIR", filepath.Join("tmp", "desktop-data"))
+	got, err = DefaultDataDir()
 	if err != nil {
 		t.Fatal(err)
 	}

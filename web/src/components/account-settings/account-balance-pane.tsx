@@ -22,6 +22,8 @@ import {
     isBeefTVCreditsMode,
     bizExpiryPolicyLabel,
     reconcileBeefTVTopUp,
+    safeAccountDisplayName,
+    safeAccountIdentity,
     startBeefTVTopUpCheckout,
     type BeefTVConnectionSummary,
     type BeefTVTopUpCheckoutResult,
@@ -100,7 +102,7 @@ export function AccountBalancePane() {
     const { connection, busy, balanceRefreshFailed } = account;
     const connected = isBeefTVAuthenticated(connection);
     const accountId = connection?.account?.id;
-    const name = connection?.account?.display_name || connection?.account?.username || connection?.account?.email || "BeefTV 账户";
+    const name = safeAccountDisplayName(connection);
 
     const accountRef = useRef(account);
     accountRef.current = account;
@@ -599,7 +601,7 @@ export function AccountBalancePane() {
 
     const handleLogout = () => {
         if (actionBusy) return;
-        const identity = connection?.account?.email || name;
+        const identity = safeAccountIdentity(connection, name);
         modal.confirm({
             title: "退出登录？",
             icon: null,
@@ -681,7 +683,7 @@ export function AccountBalancePane() {
                 </div>
                 {serviceClosed ? (
                     <div className="account-topup-status" role="status">
-                        <span>在线充值维护中，暂不可发起支付</span>
+                        <span>在线充值维护中，暂不可发起支付，如需充值请联系管理员或稍后再试</span>
                     </div>
                 ) : null}
                 {topUpState === "error" ? (
@@ -808,7 +810,7 @@ export function AccountBalancePane() {
                         <Button
                             variant="primary"
                             ref={rechargeButton}
-                            disabled={submitting || pendingExternal || (!canResumeQR && (!rechargeReady || !validAmount))}
+                            disabled={submitting || serviceClosed || pendingExternal || (!canResumeQR && (!rechargeReady || !validAmount))}
                             onClick={() => {
                                 // Keep tracking a closed code until the user explicitly starts a different checkout.
                                 if (showingInlineQR && !canResumeQR) abandonPendingOrder();

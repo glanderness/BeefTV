@@ -133,14 +133,14 @@ export function CanvasAssistantExecutionMenu({
         : mandateActive && activeMandate
             ? `免确认额度 · 剩 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}`
             : hasPendingMandate && pendingMandateDraft
-                ? `免确认额度 · ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
+                ? `免确认额度 · 上限 ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
                 : "生成前确认";
 
     const execModeTooltip = isReadOnlyMode
         ? "当前为仅查看分析模式，点击切换执行方式"
         : hasAutoBudget
             ? "本画布免确认额度（非账户余额）：图片/视频生成预估在额度内自动执行，超额会暂停确认"
-            : "当前为生成前确认模式：点击可开启预算包免打断或切为仅查看";
+            : "当前为生成前确认模式：点击可开启免确认额度或切为仅查看";
 
     const clearBudgetAuthorizations = () => {
         if (mandateActive) {
@@ -255,7 +255,7 @@ export function CanvasAssistantExecutionMenu({
                                 disabled={budgetActionDisabled || (!mandateActive && (permissionLocked || (isReadOnlyMode && !canSwitchFromReadOnly)))}
                                 onClick={() => setBudgetSectionOpen((current) => !current)}
                             >
-                                预算内自动放行
+                                设置免确认额度
                                 {hasAutoBudget ? <Check size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
                             </button>
 
@@ -326,7 +326,7 @@ export function CanvasAssistantExecutionMenu({
                                             onClick={() => {
                                                 clearBudgetAuthorizations();
                                                 onOpenChange(false);
-                                            }}>撤销预算包</button>
+                                            }}>关闭免确认额度</button>
                                     ) : null}
                                 </div>
                             ) : null}

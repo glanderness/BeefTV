@@ -292,8 +292,39 @@ export function bizPartnerLabel(summary?: BeefTVConnectionSummary | null): strin
     return summary?.partnerName?.trim() || "合作软件";
 }
 
+function hasEdgeLatinOrDigit(ch: string | undefined): boolean {
+    return Boolean(ch && /[A-Za-z0-9]/.test(ch));
+}
+
+export function formatInlinePartnerLabel(summary?: BeefTVConnectionSummary | null): string {
+    const label = bizPartnerLabel(summary);
+    const chars = Array.from(label);
+    const lead = hasEdgeLatinOrDigit(chars[0]) ? " " : "";
+    const tail = hasEdgeLatinOrDigit(chars[chars.length - 1]) ? " " : "";
+    return `${lead}${label}${tail}`;
+}
+
 export function isInternalPartnerUsername(value?: string | null): boolean {
     return Boolean(value && /^(?:p|partner)_[0-9a-f]{12,}$/i.test(value.trim()));
+}
+
+export function safeAccountDisplayName(summary?: BeefTVConnectionSummary | null, fallback = "BeefTV 账户"): string {
+    const account = summary?.account;
+    const bizMode = isBizEdition(summary);
+    const displayName = account?.display_name?.trim() || "";
+    const rawUsername = account?.username?.trim() || "";
+    const username = rawUsername && (!bizMode || !isInternalPartnerUsername(rawUsername)) ? rawUsername : "";
+    const rawEmail = account?.email?.trim() || "";
+    const email = rawEmail && (!bizMode || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
+    return displayName || username || email || fallback;
+}
+
+export function safeAccountIdentity(summary?: BeefTVConnectionSummary | null, fallback = "BeefTV 账户"): string {
+    const account = summary?.account;
+    const bizMode = isBizEdition(summary);
+    const rawEmail = account?.email?.trim() || "";
+    const email = rawEmail && (!bizMode || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
+    return email || safeAccountDisplayName(summary, fallback);
 }
 
 export function bizCreditsPerCny(summary: BeefTVConnectionSummary | null | undefined): number {
@@ -415,7 +446,7 @@ export function beefTVConnectionLabel(summary: BeefTVConnectionSummary | null | 
         case "revoked":
             return "连接已失效，请重新连接";
         default:
-            return isBizEdition(summary) ? `请先在${bizPartnerLabel(summary)}中登录` : "未连接";
+            return isBizEdition(summary) ? `请先在${formatInlinePartnerLabel(summary)}中登录` : "未连接";
     }
 }
 
@@ -423,7 +454,9 @@ function connectedAccountLabel(summary: BeefTVConnectionSummary | null | undefin
     const account = summary?.account;
     const rawEmail = account?.email?.trim() || "";
     const usableEmail = rawEmail && (!isBizEdition(summary) || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
-    const name = account?.display_name || (usableEmail.includes("@") ? usableEmail : "") || account?.username || usableEmail;
+    const rawUsername = account?.username?.trim() || "";
+    const usableUsername = rawUsername && (!isBizEdition(summary) || !isInternalPartnerUsername(rawUsername)) ? rawUsername : "";
+    const name = (usableEmail.includes("@") ? usableEmail : "") || account?.display_name || usableUsername || usableEmail;
     if (name && summary?.balance === "zero") return `已连接 ${name}，余额为 0`;
     if (name) return `已连接 ${name}`;
     if (summary?.balance === "zero") return "已连接，余额为 0";

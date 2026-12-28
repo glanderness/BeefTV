@@ -191,7 +191,7 @@ func TestDisconnectedBizSummaryAndPartnerErrorCopy(t *testing.T) {
 		Nonce:     "nonce_abcdef1234567890",
 		Signature: "0123456789abcdef0123456789abcdef",
 	})
-	if err == nil || err.Error() != "登录状态已过期，请回到超频三 CPS重新打开 BeefTV" {
+	if err == nil || err.Error() != "登录状态已过期，请回到超频三 CPS 重新打开 BeefTV" {
 		t.Fatalf("unexpected expired ticket error: %v", err)
 	}
 

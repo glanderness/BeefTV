@@ -64,7 +64,7 @@ export function usagePurposeTag(modelName?: string): string {
     if (id.includes("web-search") || id.includes("web-fetch")) return "联网检索";
     if (id.includes("3d")) return "3D 生成";
     if (id.includes("tts") || id.includes("speech") || id.includes("music") || id.includes("audio") || id.includes("asr")) return "音频生成";
-    if (id.includes("seedream") || id.includes("gpt-image") || id.includes("hy-image") || id.includes("kling-image") || id.includes("kling-long-image") || id.includes("midjourney") || id.includes("nano-banana") || id.includes("birefnet") || id.includes("seedvr2")) return "图片生成";
+    if (id.includes("seedream") || id.includes("gpt-image") || id.includes("hy-image") || id.includes("kling-image") || id.includes("kling-long-image") || id.includes("midjourney") || id.includes("nano-banana") || id.includes("birefnet") || id.includes("seedvr2") || id.includes("image")) return "图片生成";
     if (id.includes("seedance") || id.includes("happywan") || id.includes("wan3") || id.includes("kling-") || id.includes("minimax-h3") || id.includes("pixverse") || id.includes("magi-2") || id.includes("flashvsr") || id.includes("video-") || id.includes("tencent-video") || id.includes("previs")) return "视频生成";
     if (id.includes("deepseek") || id.includes("glm-") || id.includes("kimi-") || id.includes("minimax-m") || id.includes("qwen3.8") || id.includes("claude") || id.includes("gpt-") || id.includes("gemini") || id.includes("wand-vega-vl")) return "助手对话";
     return "";
@@ -363,7 +363,7 @@ export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceT
                             const entry = row as BeefTVActivityUsageItem;
                             return entry.kind === "consume" && entry.quota > 0 && Math.round(Number(entry.credits ?? 0)) === 0;
                         }) ? (
-                            <p className="account-activity-note">单次不足 1 积分的轻量对话会按真实用量累计扣减余额</p>
+                            <p className="account-activity-note">单次不足 1 积分的轻量调用会按真实用量累计扣减余额</p>
                         ) : null}
                         {items.map((item, idx) => (
                             <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} />

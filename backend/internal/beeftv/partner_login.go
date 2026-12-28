@@ -41,6 +41,26 @@ type partnerExchangeResponse struct {
 	MigratedCredits int64  `json:"migrated_credits,omitempty"`
 }
 
+func formatInlinePartnerLabel(label string) string {
+	trimmed := strings.TrimSpace(label)
+	if trimmed == "" {
+		return "合作软件"
+	}
+	runes := []rune(trimmed)
+	isEdgeASCII := func(r rune) bool {
+		return (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')
+	}
+	lead := ""
+	if isEdgeASCII(runes[0]) {
+		lead = " "
+	}
+	tail := ""
+	if isEdgeASCII(runes[len(runes)-1]) {
+		tail = " "
+	}
+	return lead + trimmed + tail
+}
+
 func hasControlChars(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] < 0x20 || s[i] == 0x7f {
@@ -246,23 +266,20 @@ func (s *Service) PartnerLogin(ctx context.Context, input PartnerTicketInput) (S
 		return s.Status(), kernel.WrapAppError(http.StatusBadGateway, "读取合作方登录响应失败", readErr)
 	}
 	if resp.StatusCode >= 300 {
-		partnerLabel := PartnerName()
-		if partnerLabel == "" {
-			partnerLabel = "合作软件"
-		}
+		partnerInline := formatInlinePartnerLabel(PartnerName())
 		code := parseOAuthError(raw)
 		switch code {
 		case "ticket_expired", "ticket_replayed":
-			return s.Status(), kernel.Unauthorized("登录状态已过期，请回到" + partnerLabel + "重新打开 BeefTV")
+			return s.Status(), kernel.Unauthorized("登录状态已过期，请回到" + partnerInline + "重新打开 BeefTV")
 		case "invalid_signature", "invalid_partner":
-			return s.Status(), kernel.Unauthorized("合作方票据验签失败")
+			return s.Status(), kernel.Unauthorized("登录验证未通过，请回到" + partnerInline + "重新打开 BeefTV")
 		case "account_disabled":
 			return s.Status(), kernel.Forbidden("当前账号已被停用，请联系管理员")
 		case "biz_edition_disabled":
 			return s.Status(), kernel.Forbidden("当前服务端未开启企业版合作登录")
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
-			return s.Status(), kernel.Unauthorized("合作方登录校验失败，请重试")
+			return s.Status(), kernel.Unauthorized("登录验证未通过，请回到" + partnerInline + "重新打开 BeefTV")
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
 			if rawRetry := strings.TrimSpace(resp.Header.Get("Retry-After")); rawRetry != "" {
@@ -275,7 +292,7 @@ func (s *Service) PartnerLogin(ctx context.Context, input PartnerTicketInput) (S
 		if resp.StatusCode >= 500 {
 			return s.Status(), kernel.NewAppError(http.StatusBadGateway, "BeefTV 企业版登录服务暂时不可用，请稍后重试")
 		}
-		return s.Status(), kernel.BadAuthRequest("合作方登录被拒绝，请检查参数后重试")
+		return s.Status(), kernel.BadAuthRequest("登录请求未通过，请回到" + partnerInline + "重试")
 	}
 
 	var parsed partnerExchangeResponse

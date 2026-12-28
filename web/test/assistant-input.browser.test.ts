@@ -516,7 +516,7 @@ test("a running Agent can revoke its budget without unlocking execution settings
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
         await execution.click();
-        const budgetToggle = page.getByRole("button", { name: /预算内自动放行/ });
+        const budgetToggle = page.getByRole("button", { name: /设置免确认额度/ });
         if ((await budgetToggle.getAttribute("aria-expanded")) !== "true") {
             await budgetToggle.click();
         }
@@ -530,7 +530,7 @@ test("a running Agent can revoke its budget without unlocking execution settings
         const stop = page.getByRole("button", { name: "停止", exact: true });
         await stop.waitFor();
         await execution.click();
-        const revoke = page.getByRole("button", { name: "撤销预算包", exact: true });
+        const revoke = page.getByRole("button", { name: "关闭免确认额度", exact: true });
         await revoke.waitFor();
         expect(await revoke.isEnabled()).toBe(true);
         expect(await page.getByRole("button", { name: "¥50", exact: true }).isDisabled()).toBe(true);
@@ -562,10 +562,10 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
     // 未曾设置或撤销过预算包的画布（hasPriorMandate=false）默认自动套用 ¥100 预算包。
-    expect(await execution.innerText()).toBe("免确认额度 · ¥100");
+    expect(await execution.innerText()).toBe("免确认额度 · 上限 ¥100");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("免确认额度 · ¥100");
+    expect(await execution.innerText()).toBe("免确认额度 · 上限 ¥100");
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
     const sent = page.waitForResponse(response => response.url().endsWith("/assistant/turns"));
     await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;
@@ -975,7 +975,7 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     // 验证统一 3 档执行模式：390px 窄屏展开预算面板无横向溢出 -> 开启自定义 ¥88 -> 切「仅查看分析」必须同步撤销预算包 -> 再切回「生成前确认」
     const execBtn = page.getByRole("button", { name: "执行模式", exact: true });
     await execBtn.click();
-    const autoBudgetBtn = page.getByRole("button", { name: /预算内自动放行/ });
+    const autoBudgetBtn = page.getByRole("button", { name: /设置免确认额度/ });
     if ((await autoBudgetBtn.getAttribute("aria-expanded")) !== "true") {
         await autoBudgetBtn.click();
     }
