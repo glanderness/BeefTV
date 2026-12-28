@@ -5,6 +5,7 @@ import {
     formatTopUpAmount,
     formatTopUpPayLabel,
     formatUsageDelta,
+    usagePurposeTag,
 } from "@/components/account-settings/account-activity-view";
 
 describe("account-activity-view formatting", () => {
@@ -17,6 +18,8 @@ describe("account-activity-view formatting", () => {
     test("formats usage deltas across credits and CNY modes without losing signs or zero values", () => {
         expect(formatUsageDelta({ id: 1, created_at: 1, kind: "consume", summary: "模型调用", quota: 125000, amount_cny: "0.25", credits: 25 }, true)).toEqual({ text: "-25 积分", tone: "debit" });
         expect(formatUsageDelta({ id: 2, created_at: 1, kind: "consume", summary: "模型调用", quota: 0, amount_cny: "0.00", credits: 0 }, true)).toEqual({ text: "0 积分", tone: "muted" });
+        expect(formatUsageDelta({ id: 21, created_at: 1, kind: "consume", summary: "模型调用", quota: 1200, amount_cny: "0.00", credits: 0 }, true, 100)).toEqual({ text: "-0.24 积分", tone: "muted" });
+        expect(formatUsageDelta({ id: 22, created_at: 1, kind: "consume", summary: "模型调用", quota: 20, amount_cny: "0.00", credits: 0 }, true, 100)).toEqual({ text: "-<0.01 积分", tone: "muted" });
         expect(formatUsageDelta({ id: 3, created_at: 1, kind: "refund", summary: "失败退回", quota: 10000, amount_cny: "0.02", credits: 2 }, true)).toEqual({ text: "+2 积分", tone: "credit" });
         expect(formatUsageDelta({ id: 4, created_at: 1, kind: "error", summary: "未通过审核", quota: 0, amount_cny: "0.00", credits: 0 }, true)).toEqual({ text: "未扣费", tone: "muted" });
         expect(formatUsageDelta({ id: 5, created_at: 1, kind: "system", summary: "账户调整", quota: -50000, amount_cny: "-0.10", credits: -10 }, true)).toEqual({ text: "-10 积分", tone: "debit" });
@@ -32,5 +35,15 @@ describe("account-activity-view formatting", () => {
     test("formats expired lot side text with expired credits count", () => {
         expect(formatLotSideText({ id: 1, source_type: "migration", total_credits: 500, remaining_credits: 0, expired_credits: 120, expires_at: 1, status: "expired", created_at: 1 })).toBe("过期 120 积分");
         expect(formatLotSideText({ id: 2, source_type: "migration", total_credits: 500, remaining_credits: 470, expired_credits: 0, expires_at: 1, status: "active", created_at: 1 })).toBe("余 470 积分");
+    });
+
+    test("maps model ids to human-readable usage purpose tags", () => {
+        expect(usagePurposeTag("dola-seedream-5-0-flash-260915")).toBe("图片生成");
+        expect(usagePurposeTag("minimax-h3-beeftv")).toBe("视频生成");
+        expect(usagePurposeTag("deepseek-v4.1-flash")).toBe("助手对话");
+        expect(usagePurposeTag("qwen3-tts-beeftv")).toBe("音频生成");
+        expect(usagePurposeTag("hy-3d-3.6-flash")).toBe("3D 生成");
+        expect(usagePurposeTag("beeftv-web-search")).toBe("联网检索");
+        expect(usagePurposeTag("unknown-model")).toBe("");
     });
 });

@@ -155,6 +155,12 @@
 .account-space-invalid-text { display: flex; gap: 8px; flex: 1 1 280px; min-width: 0; }
 .account-space-invalid-text svg { flex-shrink: 0; margin-top: 2px; color: var(--status-warning); }
 .account-recharge-heading { margin-bottom: 14px; }
+.account-recharge-disabled :is(.account-recharge-options, .account-recharge-total) {
+    opacity: 0.5;
+}
+.account-recharge-disabled :is(.account-recharge-options button, .account-recharge-total button) {
+    cursor: not-allowed;
+}
 .account-recharge-web-card h3 { margin: 0; font-size: 14px; font-weight: 500; }
 .account-recharge-web-card p { margin: 4px 0 0; }
 .account-topup-status,
@@ -418,6 +424,13 @@
     color: var(--user-ink-muted);
 }
 .account-activity-skeleton { padding: 14px 0; }
+.account-activity-note {
+    margin: 0;
+    padding: 10px 0 4px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
 .account-activity-state {
     display: flex;
     align-items: center;

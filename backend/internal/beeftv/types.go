@@ -79,6 +79,7 @@ type Summary struct {
 	ExpiringSoon            bool               `json:"expiringSoon,omitempty"`
 	CreditsExpiryPolicy     string             `json:"creditsExpiryPolicy,omitempty"`
 	AllowCustomChannels     *bool              `json:"allowCustomChannels,omitempty"`
+	PartnerName             string             `json:"partnerName,omitempty"`
 	MigratedCredits         int64              `json:"migratedCredits,omitempty"`
 	ActiveTeamID            string             `json:"activeTeamId,omitempty"`
 	ActiveTeamName  string   `json:"activeTeamName,omitempty"`

@@ -136,3 +136,74 @@ func TestCanonicalOriginBizEditionAndBizHost(t *testing.T) {
 		t.Fatal("biz.beeftv.cn must be recognized as managed base URL")
 	}
 }
+
+func TestDisconnectedBizSummaryAndPartnerErrorCopy(t *testing.T) {
+	t.Setenv(EditionEnv, EditionBiz)
+	t.Setenv(PartnerNameEnv, "超频三 CPS")
+	t.Setenv(TestOriginEnv, "")
+	t.Setenv(OfficialOriginEnv, "")
+
+	mode := "expired"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if mode == "ratelimit" {
+			w.Header().Set("Retry-After", "45")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":"rate_limit_exceeded"}`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"ticket_expired"}`))
+	}))
+	defer srv.Close()
+
+	svc, err := New(Options{
+		DataDir:    t.TempDir(),
+		Origin:     srv.URL,
+		HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer svc.Close()
+
+	status := svc.Status()
+	if status.State != StateDisconnected || status.HasCredential {
+		t.Fatalf("expected disconnected without credential, got %+v", status)
+	}
+	if status.Edition != EditionBiz || status.BillingUnit != "credits" || status.CreditsPerCNY != 100 || status.CreditsExpiryPolicy != "next_month_end" {
+		t.Fatalf("disconnected biz metadata missing: %+v", status)
+	}
+	if status.AllowCustomChannels == nil || *status.AllowCustomChannels {
+		t.Fatalf("expected allowCustomChannels=false when disconnected in biz mode: %+v", status)
+	}
+	if status.PartnerName != "超频三 CPS" {
+		t.Fatalf("partnerName = %q, want 超频三 CPS", status.PartnerName)
+	}
+	if status.CreditsBalance != nil {
+		t.Fatalf("disconnected biz summary must not invent creditsBalance: %+v", status.CreditsBalance)
+	}
+
+	_, err = svc.PartnerLogin(context.Background(), PartnerTicketInput{
+		Partner:   "pccooler",
+		UID:       "u1",
+		Timestamp: time.Now().Unix(),
+		Nonce:     "nonce_abcdef1234567890",
+		Signature: "0123456789abcdef0123456789abcdef",
+	})
+	if err == nil || err.Error() != "登录状态已过期，请回到超频三 CPS 重新打开 BeefTV" {
+		t.Fatalf("unexpected expired ticket error: %v", err)
+	}
+
+	mode = "ratelimit"
+	_, err = svc.PartnerLogin(context.Background(), PartnerTicketInput{
+		Partner:   "pccooler",
+		UID:       "u1",
+		Timestamp: time.Now().Unix(),
+		Nonce:     "nonce_abcdef1234567890",
+		Signature: "0123456789abcdef0123456789abcdef",
+	})
+	if err == nil || err.Error() != "登录请求过于频繁，请等待 45 秒后重试" {
+		t.Fatalf("unexpected 429 error: %v", err)
+	}
+}

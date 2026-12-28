@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -17,6 +18,7 @@ const (
 	BizOrigin              = channelurl.BeefTVBizOrigin
 	EditionEnv             = "BEEFTV_EDITION"
 	OfficialOriginEnv      = "BEEFTV_OFFICIAL_ORIGIN"
+	PartnerNameEnv         = "BEEFTV_PARTNER_NAME"
 	EditionBiz             = "biz"
 	PreviewLocalHost       = "enterprise.localhost"
 	ClientID               = "beeftv-enterprise-v1"
@@ -30,6 +32,27 @@ const (
 // IsBizEditionEnv reports whether the desktop process was started in Enterprise/Biz edition.
 func IsBizEditionEnv() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv(EditionEnv)), EditionBiz)
+}
+
+// PartnerName returns the sanitized partner/host software display name from BEEFTV_PARTNER_NAME.
+func PartnerName() string {
+	raw := strings.TrimSpace(os.Getenv(PartnerNameEnv))
+	if raw == "" {
+		return ""
+	}
+	var b strings.Builder
+	count := 0
+	for _, r := range raw {
+		if unicode.IsControl(r) {
+			continue
+		}
+		b.WriteRune(r)
+		count++
+		if count >= 64 {
+			break
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // CanonicalOrigin defaults to BeefTV (beeftv.cn, or biz.beeftv.cn when BEEFTV_EDITION=biz),

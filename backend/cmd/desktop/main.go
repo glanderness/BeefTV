@@ -14,6 +14,7 @@ import (
 	"infinite-canvas/backend/internal/desktopupdate"
 	"infinite-canvas/backend/internal/webviewlock"
 
+	"github.com/gin-gonic/gin"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -63,6 +64,9 @@ func main() {
 		if strings.HasPrefix(arg, "beeftv:") {
 			app.queueSkillLink(arg)
 		}
+	}
+	if strings.TrimSpace(os.Getenv("GIN_MODE")) == "" {
+		gin.SetMode(gin.ReleaseMode)
 	}
 	err = runDesktopApp(app, wails.Run)
 	if err != nil {
@@ -205,7 +209,7 @@ func resolveDesktopStorage() (string, string, error) {
 			return dir, matchingDefaultStorageRoot(dir), nil
 		}
 	}
-	if override := strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_DATA_DIR")); override != "" {
+	if _, override := desktopDataDirEnv(); override != "" {
 		return override, "", nil
 	}
 	root, err := desktopstorage.DefaultRoot()
@@ -219,8 +223,17 @@ func resolveDesktopStorage() (string, string, error) {
 	return dataDir, root, nil
 }
 
+func desktopDataDirEnv() (string, string) {
+	for _, name := range []string{"CANVAS_DESKTOP_DATA_DIR", "BEEFTV_DATA_DIR", "DATA_DIR"} {
+		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+			return name, value
+		}
+	}
+	return "", ""
+}
+
 func matchingDefaultStorageRoot(explicitDir string) string {
-	if strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_DATA_DIR")) != "" {
+	if _, override := desktopDataDirEnv(); override != "" {
 		return ""
 	}
 	root, err := desktopstorage.DefaultRoot()

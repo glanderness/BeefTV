@@ -22,6 +22,8 @@ import {
     isBeefTVCreditsMode,
     bizExpiryPolicyLabel,
     reconcileBeefTVTopUp,
+    safeAccountDisplayName,
+    safeAccountIdentity,
     startBeefTVTopUpCheckout,
     type BeefTVConnectionSummary,
     type BeefTVTopUpCheckoutResult,
@@ -100,7 +102,7 @@ export function AccountBalancePane() {
     const { connection, busy, balanceRefreshFailed } = account;
     const connected = isBeefTVAuthenticated(connection);
     const accountId = connection?.account?.id;
-    const name = connection?.account?.display_name || connection?.account?.username || connection?.account?.email || "BeefTV 账户";
+    const name = safeAccountDisplayName(connection);
 
     const accountRef = useRef(account);
     accountRef.current = account;
@@ -599,7 +601,7 @@ export function AccountBalancePane() {
 
     const handleLogout = () => {
         if (actionBusy) return;
-        const identity = connection?.account?.email || name;
+        const identity = safeAccountIdentity(connection, name);
         modal.confirm({
             title: "退出登录？",
             icon: null,
@@ -637,6 +639,7 @@ export function AccountBalancePane() {
                 <AccountActivityView
                     key={accountId || "default"}
                     creditsMode={isCreditsMode}
+                    creditsPerCny={creditsPerCny || 100}
                     isTeamSpace={Boolean(connection?.activeTeamId)}
                     balanceText={isCreditsMode && safeCredits !== null
                         ? `${safeCredits.toLocaleString("zh-CN")} 积分`
@@ -673,11 +676,16 @@ export function AccountBalancePane() {
                 </Button>
             </section>
         ) : (
-            <section className="account-recharge" aria-labelledby="account-recharge-title">
+            <section className={`account-recharge${serviceClosed ? " account-recharge-disabled" : ""}`} aria-labelledby="account-recharge-title" aria-disabled={serviceClosed || undefined}>
                 <div className="account-recharge-heading">
                     <h3 id="account-recharge-title">账户充值</h3>
-                    {topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>维护中</span> : null}
+                    {topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>充值维护中</span> : null}
                 </div>
+                {serviceClosed ? (
+                    <div className="account-topup-status" role="status">
+                        <span>在线充值维护中，暂不可发起支付，如需充值请联系管理员或稍后再试</span>
+                    </div>
+                ) : null}
                 {topUpState === "error" ? (
                     <div className="account-topup-status" role="alert">
                         <span>充值配置读取失败，请重试后再发起支付</span>
@@ -697,7 +705,7 @@ export function AccountBalancePane() {
                     </div>
                 ) : null}
                 {availableMethods.length > 0 ? (
-                    <PaymentMethodPicker options={availableMethods} value={method} disabled={submitting} onChange={(next) => {
+                    <PaymentMethodPicker options={availableMethods} value={method} disabled={submitting || serviceClosed} onChange={(next) => {
                         if (method !== next) setCheckoutOpen(false);
                         setMethod(next);
                     }} />
@@ -709,7 +717,7 @@ export function AccountBalancePane() {
                             <button
                                 type="button"
                                 key={`${currencySymbol}-${value}`}
-                                disabled={submitting}
+                                disabled={submitting || serviceClosed}
                                 aria-pressed={selection === value}
                                 onClick={() => {
                                     if (selectedAmount !== value) setCheckoutOpen(false);
@@ -740,7 +748,7 @@ export function AccountBalancePane() {
                                 title={isCard ? `$${usdMin}–$${usdMax}，最多两位小数` : `¥${cnyMin}–¥${cnyMax}，整数`}
                                 value={customAmount}
                                 placeholder={`最低 ${isCard ? usdMin : cnyMin}`}
-                                disabled={submitting}
+                                disabled={submitting || serviceClosed}
                                 onChange={(event) => {
                                     setCheckoutOpen(false);
                                     if (isCard) setUsdCustom(event.target.value); else setCnyCustom(event.target.value);
@@ -751,7 +759,7 @@ export function AccountBalancePane() {
                         <button
                             type="button"
                             aria-pressed={false}
-                            disabled={submitting}
+                            disabled={submitting || serviceClosed}
                             onClick={() => {
                                 setCheckoutOpen(false);
                                 if (isCard) setUsdSelection("custom"); else setCnySelection("custom");
@@ -802,7 +810,7 @@ export function AccountBalancePane() {
                         <Button
                             variant="primary"
                             ref={rechargeButton}
-                            disabled={submitting || pendingExternal || (!canResumeQR && (!rechargeReady || !validAmount))}
+                            disabled={submitting || serviceClosed || pendingExternal || (!canResumeQR && (!rechargeReady || !validAmount))}
                             onClick={() => {
                                 // Keep tracking a closed code until the user explicitly starts a different checkout.
                                 if (showingInlineQR && !canResumeQR) abandonPendingOrder();

@@ -131,16 +131,16 @@ export function CanvasAssistantExecutionMenu({
     const execModeLabel = isReadOnlyMode
         ? "仅查看"
         : mandateActive && activeMandate
-            ? `自动放行 · 余 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}`
+            ? `免确认额度 · 剩 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}`
             : hasPendingMandate && pendingMandateDraft
-                ? `自动放行 · ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
+                ? `免确认额度 · 上限 ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
                 : "生成前确认";
 
     const execModeTooltip = isReadOnlyMode
         ? "当前为仅查看分析模式，点击切换执行方式"
         : hasAutoBudget
-            ? "已启用本片制作预算包：额度内连续出片，超额自动暂停询问"
-            : "当前为生成前确认模式：点击可开启预算包免打断或切为仅查看";
+            ? "本画布免确认额度（非账户余额）：图片/视频生成预估在额度内自动执行，超额会暂停确认"
+            : "当前为生成前确认模式：点击可开启免确认额度或切为仅查看";
 
     const clearBudgetAuthorizations = () => {
         if (mandateActive) {
@@ -255,12 +255,13 @@ export function CanvasAssistantExecutionMenu({
                                 disabled={budgetActionDisabled || (!mandateActive && (permissionLocked || (isReadOnlyMode && !canSwitchFromReadOnly)))}
                                 onClick={() => setBudgetSectionOpen((current) => !current)}
                             >
-                                预算内自动放行
+                                设置免确认额度
                                 {hasAutoBudget ? <Check size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
                             </button>
 
                             {budgetSectionOpen ? (
                                 <div className="canvas-assistant-budget-panel">
+                                    <span className="canvas-assistant-budget-summary">仅限制本画布免确认上限，不等于账户可用余额</span>
                                     {mandateActive && activeMandate ? (
                                         <span className="canvas-assistant-budget-summary">
                                             上限 {formatMandateCny(activeMandate.maxAmountCny, beefConnection)} · 已用 {formatMandateCny(activeMandate.spentAmountCny, beefConnection)} · 预留 {formatMandateCny(activeMandate.reservedAmountCny, beefConnection)}
@@ -325,7 +326,7 @@ export function CanvasAssistantExecutionMenu({
                                             onClick={() => {
                                                 clearBudgetAuthorizations();
                                                 onOpenChange(false);
-                                            }}>撤销预算包</button>
+                                            }}>关闭免确认额度</button>
                                     ) : null}
                                 </div>
                             ) : null}

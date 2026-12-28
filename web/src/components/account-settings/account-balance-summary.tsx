@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { beefTVConnectionLabel, bizExpiryPolicyLabel, isBeefTVCreditsMode, isBizExpiringSoon } from "@/services/api/beeftv-connection";
+import { beefTVConnectionLabel, bizExpiryPolicyLabel, formatInlinePartnerLabel, isBeefTVCreditsMode, isBizEdition, isBizExpiringSoon, isInternalPartnerUsername } from "@/services/api/beeftv-connection";
 import type { CloudMediaQuota } from "@/services/api/web-edition";
 
 import { AccountSpacePicker, AccountSpaceWarning, formatBizExpiryDate, workspaceBalance } from "./account-workspace-space-card";
@@ -13,8 +13,10 @@ import { useFeedback } from "@/components/ui/product/feedback";
 
 export function AccountLogin() {
     const { message } = useFeedback();
-    const { connection, busy, connect, cancel } = useBeefTVConnection();
+    const { connection, busy, connect, cancel, refresh } = useBeefTVConnection();
     const pending = connection?.state === "pending" || connection?.state === "connecting";
+    const bizMode = isBizEdition(connection);
+    const partnerInline = formatInlinePartnerLabel(connection);
     const uri = connection?.verificationUri;
     const copyAddress = async () => {
         if (!uri) return;
@@ -25,6 +27,21 @@ export function AccountLogin() {
             message.error("复制失败，请重试");
         }
     };
+
+    if (bizMode && !pending) {
+        return (
+            <section className="account-login">
+                <BrandLogo className="account-login-mark" fallback={<UserRound size={32} />} />
+                <h3>{connection?.partnerName?.trim() ? `${connection.partnerName.trim()} · 企业版` : "企业版账号"}</h3>
+                <p role="status">
+                    请先在{partnerInline}中登录您的账号，再从软件入口进入 BeefTV，账号与积分将自动同步。
+                </p>
+                <div className="account-login-actions">
+                    <Button variant="primary" loading={busy} onClick={() => void refresh()}>刷新登录状态</Button>
+                </div>
+            </section>
+        );
+    }
 
     return (
         <section className="account-login">
@@ -75,7 +92,9 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
         return () => cancelAnimationFrame(frame);
     }, [menuId, menuOpen]);
 
-    const email = connection?.account?.email;
+    const rawEmail = connection?.account?.email?.trim() || "";
+    const bizMode = isBizEdition(connection);
+    const email = rawEmail && !(bizMode && isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
     const balance = workspaceBalance(connection);
     const isCreditsBalance = "unit" in balance && balance.unit === "credits";
     const balanceText = balance.amount ? (isCreditsBalance ? balance.value : `¥ ${balance.value}`) : balance.value;
@@ -94,7 +113,7 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
             icon: <CreditCard size={16} aria-hidden />,
             onClick: () => window.open("https://beeftv.cn/console/membership", "_blank", "noopener,noreferrer"),
         } : null,
-        { key: "switch", label: "切换账号", icon: <Repeat2 size={16} aria-hidden />, onClick: onSwitch },
+        !bizMode ? { key: "switch", label: "切换账号", icon: <Repeat2 size={16} aria-hidden />, onClick: onSwitch } : null,
         { key: "logout", label: "退出登录", icon: <LogOut size={16} aria-hidden />, onClick: onLogout, danger: true },
     ];
 

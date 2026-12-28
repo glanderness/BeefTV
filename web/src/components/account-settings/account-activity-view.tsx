@@ -16,6 +16,7 @@ type ActivityItem = BeefTVActivityUsageItem | BeefTVActivityTopUpItem | BeefTVAc
 
 type Props = {
     creditsMode: boolean;
+    creditsPerCny?: number;
     balanceText: string;
     isTeamSpace?: boolean;
     onBack: () => void;
@@ -51,11 +52,23 @@ const TOPUP_STATUS_LABELS: Record<string, string> = {
 const LOT_SOURCE_LABELS: Record<string, string> = {
     topup: "在线充值",
     bonus: "充值赠送",
-    migration: "存量迁移",
+    migration: "老账号积分转入",
     manual: "账户发放",
     admin: "账户调整",
     refund_grace: "退款缓冲",
 };
+
+export function usagePurposeTag(modelName?: string): string {
+    const id = (modelName || "").trim().toLowerCase();
+    if (!id) return "";
+    if (id.includes("web-search") || id.includes("web-fetch")) return "联网检索";
+    if (id.includes("3d")) return "3D 生成";
+    if (id.includes("tts") || id.includes("speech") || id.includes("music") || id.includes("audio") || id.includes("asr")) return "音频生成";
+    if (id.includes("seedream") || id.includes("gpt-image") || id.includes("hy-image") || id.includes("kling-image") || id.includes("kling-long-image") || id.includes("midjourney") || id.includes("nano-banana") || id.includes("birefnet") || id.includes("seedvr2") || id.includes("image")) return "图片生成";
+    if (id.includes("seedance") || id.includes("happywan") || id.includes("wan3") || id.includes("kling-") || id.includes("minimax-h3") || id.includes("pixverse") || id.includes("magi-2") || id.includes("flashvsr") || id.includes("video-") || id.includes("tencent-video") || id.includes("previs")) return "视频生成";
+    if (id.includes("deepseek") || id.includes("glm-") || id.includes("kimi-") || id.includes("minimax-m") || id.includes("qwen3.8") || id.includes("claude") || id.includes("gpt-") || id.includes("gemini") || id.includes("wand-vega-vl")) return "助手对话";
+    return "";
+}
 
 const LOT_STATUS_LABELS: Record<string, string> = {
     active: "可用",
@@ -78,7 +91,7 @@ export function formatActivityTimestamp(unixSeconds?: number): string {
     return `${mm}-${dd} ${hh}:${min}`;
 }
 
-export function formatUsageDelta(item: BeefTVActivityUsageItem, creditsMode: boolean): { text: string; tone: "debit" | "credit" | "muted" } {
+export function formatUsageDelta(item: BeefTVActivityUsageItem, creditsMode: boolean, creditsPerCny = 100): { text: string; tone: "debit" | "credit" | "muted" } {
     if (item.kind === "error") {
         return { text: "未扣费", tone: "muted" };
     }
@@ -89,6 +102,14 @@ export function formatUsageDelta(item: BeefTVActivityUsageItem, creditsMode: boo
     const tone = isCredit ? "credit" : isDebit ? "debit" : "muted";
     if (creditsMode) {
         const val = Number.isFinite(rawValue) ? Math.abs(Math.round(rawValue)) : 0;
+        if (val === 0 && isDebit && item.quota > 0) {
+            const safeRate = Number.isFinite(creditsPerCny) && creditsPerCny > 0 ? creditsPerCny : 100;
+            const exact = (Math.abs(item.quota) * safeRate) / 500_000;
+            return {
+                text: exact >= 0.01 ? `-${exact.toFixed(2)} 积分` : "-<0.01 积分",
+                tone: "muted",
+            };
+        }
         return { text: `${val === 0 ? "" : prefix}${val.toLocaleString("zh-CN")} 积分`, tone: val === 0 ? "muted" : tone };
     }
     const amt = safeMoney(rawValue);
@@ -121,12 +142,13 @@ export function formatLotSideText(lot: BeefTVActivityLotItem): string {
     return `余 ${lot.remaining_credits.toLocaleString("zh-CN")} 积分`;
 }
 
-function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item: ActivityItem; creditsMode: boolean }) {
+function ActivityRow({ tab, item, creditsMode, creditsPerCny }: { tab: BeefTVActivityTab; item: ActivityItem; creditsMode: boolean; creditsPerCny: number }) {
     if (tab === "usage") {
         const entry = item as BeefTVActivityUsageItem;
         const primary = entry.model_name?.trim() || entry.summary || "算力变动";
-        const secondaryParts = [formatActivityTimestamp(entry.created_at), entry.model_name ? entry.summary : ""].filter(Boolean);
-        const delta = formatUsageDelta(entry, creditsMode);
+        const purpose = usagePurposeTag(entry.model_name);
+        const secondaryParts = [formatActivityTimestamp(entry.created_at), purpose, entry.model_name ? entry.summary : ""].filter(Boolean);
+        const delta = formatUsageDelta(entry, creditsMode, creditsPerCny);
         return (
             <div className="account-activity-row">
                 <div className="account-activity-row-main">
@@ -184,7 +206,7 @@ function ActivityRow({ tab, item, creditsMode }: { tab: BeefTVActivityTab; item:
     );
 }
 
-export function AccountActivityView({ creditsMode, balanceText, isTeamSpace = false, onBack }: Props) {
+export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceText, isTeamSpace = false, onBack }: Props) {
     const baseId = useId();
     const tabs: BeefTVActivityTab[] = creditsMode ? ["usage", "topups", "lots"] : ["usage", "topups"];
     const [tab, setTab] = useState<BeefTVActivityTab>("usage");
@@ -337,8 +359,14 @@ export function AccountActivityView({ creditsMode, balanceText, isTeamSpace = fa
                     <div className="account-activity-state">{EMPTY_LABELS[tab]}</div>
                 ) : (
                     <>
+                        {creditsMode && tab === "usage" && items.some((row) => {
+                            const entry = row as BeefTVActivityUsageItem;
+                            return entry.kind === "consume" && entry.quota > 0 && Math.round(Number(entry.credits ?? 0)) === 0;
+                        }) ? (
+                            <p className="account-activity-note">单次不足 1 积分的轻量调用会按真实用量累计扣减余额</p>
+                        ) : null}
                         {items.map((item, idx) => (
-                            <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} />
+                            <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} />
                         ))}
                         {hasMore ? (
                             <div className="account-activity-more">

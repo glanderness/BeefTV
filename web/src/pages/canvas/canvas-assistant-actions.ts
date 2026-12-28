@@ -211,6 +211,31 @@ function mediaCallResolvedResourceId(call: AgentToolCall, context?: FailureConte
     return "";
 }
 
+function mediaInspectModality(args: Record<string, unknown> | undefined): string {
+    const mode = String(args?.mode ?? "").trim().toLowerCase();
+    if (!mode || mode === "frames") return "frames";
+    return mode;
+}
+
+function sameMediaTarget(
+    before: AgentToolCall,
+    after: AgentToolCall,
+    context?: FailureContext,
+): boolean {
+    const bArgs = before.args || {};
+    const aArgs = after.args || {};
+    const bRes = mediaCallResolvedResourceId(before, context);
+    const aRes = mediaCallResolvedResourceId(after, context);
+    if (bRes && aRes) return bRes === aRes;
+    const bNode = typeof bArgs.nodeId === "string" ? bArgs.nodeId.trim() : "";
+    const aNode = typeof aArgs.nodeId === "string" ? aArgs.nodeId.trim() : "";
+    if (bNode && aNode && bNode === aNode) return true;
+    const bAsset = typeof bArgs.assetId === "string" ? bArgs.assetId.trim() : "";
+    const aAsset = typeof aArgs.assetId === "string" ? aArgs.assetId.trim() : "";
+    if (bAsset && aAsset && bAsset === aAsset) return true;
+    return false;
+}
+
 /**
  * 这一轮里最后仍没做成的事：失败后又重试成功的步骤不再提示，
  * 同类失败合并成一句，避免把助手的中间重试当成错误摆给用户。
@@ -237,6 +262,25 @@ export function assistantUnresolvedFailures(
                     ...(Array.isArray(later.args?.productionNodeIds) ? later.args.productionNodeIds.map(String) : []),
                 ]);
                 return beforeIds.every((id) => covered.has(id));
+            }
+            // media_inspect 在同一素材、同一模态（frames/video/audio）、同一时间范围与版本上后来成功，也视为重试成功。
+            if (callTool === "media_inspect") {
+                if (mediaInspectModality(call.args) !== mediaInspectModality(later.args)) return false;
+                if (!sameMediaTarget(call, later, context)) return false;
+                const before = call.args || {};
+                const after = later.args || {};
+                const hasWindow = (args: Record<string, unknown>) => args.startMs !== undefined || args.endMs !== undefined || args.start !== undefined || args.end !== undefined;
+                if (hasWindow(before) || hasWindow(after)) {
+                    for (const key of ["startMs", "endMs", "start", "end"] as const) {
+                        if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) return false;
+                    }
+                }
+                const beforeVer = String(before.expectedVersion ?? "").trim();
+                const afterVer = String(after.expectedVersion ?? "").trim();
+                if (beforeVer && afterVer && beforeVer !== afterVer) return false;
+                if (beforeVer && !afterVer) return false;
+                if (JSON.stringify(before.imageCrop ?? null) !== JSON.stringify(after.imageCrop ?? null)) return false;
+                return true;
             }
             // 同一节点的 overview 补齐缺失 resourceId，或从 resourceId 切到可证实指向同一资源的 nodeId/assetId 后成功，属于原步骤的重试。
             // 不合并不同素材、片段、版本，也不让 overview 代替 inspect。

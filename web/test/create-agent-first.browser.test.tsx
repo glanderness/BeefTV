@@ -448,7 +448,7 @@ test("launchpad keyboard dismissal restores focus and short windows scroll withi
         await page.goto(`${server.url}create`);
         const execution = page.getByRole("button", { name: "执行模式", exact: true });
         await execution.click();
-        expect(await page.getByRole("button", { name: "预算内自动放行", exact: true }).getAttribute("aria-expanded")).toBe("true");
+        expect(await page.getByRole("button", { name: "设置免确认额度", exact: true }).getAttribute("aria-expanded")).toBe("true");
         const menu = page.getByRole("group", { name: "执行模式", exact: true });
         expect(await menu.evaluate(element => {
             const bounds = element.getBoundingClientRect();
@@ -784,7 +784,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
         return { color, backgroundColor, borderColor, fontWeight, icon: button.querySelector("svg")?.outerHTML };
     });
     const defaultAppearance = await executionAppearance();
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.innerText()).toBe("免确认额度 · 上限 ¥100");
     expect(await execution.getAttribute("data-active")).toBe("true");
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     await execution.click();
@@ -793,13 +793,13 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     expect(await execution.getAttribute("data-active")).toBeNull();
     expect(await executionAppearance()).not.toEqual(defaultAppearance);
     await execution.click();
-    await page.getByRole("button", { name: /预算内自动放行/ }).click();
+    await page.getByRole("button", { name: /设置免确认额度/ }).click();
     await page.getByRole("button", { name: "¥50", exact: true }).click();
-    expect(await execution.innerText()).toContain("自动放行 · ¥50");
+    expect(await execution.innerText()).toContain("免确认额度 · 上限 ¥50");
     expect(await execution.getAttribute("data-active")).toBe("true");
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     await execution.click();
-    await page.getByRole("button", { name: "预算内自动放行", exact: true, pressed: true }).waitFor();
+    await page.getByRole("button", { name: "设置免确认额度", exact: true, pressed: true }).waitFor();
     await page.getByText("按实际生成扣费，本画布累计不超 ¥50 无需逐次确认，超额自动暂停询问", { exact: true }).waitFor();
     await execution.click();
     const send = page.getByRole("button", { name: "发送", exact: true });
