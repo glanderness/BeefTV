@@ -404,6 +404,7 @@ export async function analyzeMediaFacts(input: {
     separateLocks?: boolean;
     preserveComposition?: boolean;
     replacementSubject?: string;
+    replacementSetting?: string;
     signal?: AbortSignal;
 }) {
     return executeWorkspaceOperation<AnalyzeMediaFactsResult>(
@@ -424,6 +425,7 @@ export async function analyzeMediaFacts(input: {
                 ...(input.separateLocks !== undefined ? { separateLocks: input.separateLocks } : {}),
                 ...(input.preserveComposition !== undefined ? { preserveComposition: input.preserveComposition } : {}),
                 ...(input.replacementSubject ? { replacementSubject: input.replacementSubject } : {}),
+                ...(input.replacementSetting ? { replacementSetting: input.replacementSetting } : {}),
             },
         },
         input.signal,
@@ -440,6 +442,7 @@ export async function compileMediaFacts(input: {
     separateLocks?: boolean;
     preserveComposition?: boolean;
     replacementSubject?: string;
+    replacementSetting?: string;
     signal?: AbortSignal;
 }) {
     return executeWorkspaceOperation<CompileFactsResult>(
@@ -455,6 +458,7 @@ export async function compileMediaFacts(input: {
                 ...(input.separateLocks !== undefined ? { separateLocks: input.separateLocks } : {}),
                 ...(input.preserveComposition !== undefined ? { preserveComposition: input.preserveComposition } : {}),
                 ...(input.replacementSubject ? { replacementSubject: input.replacementSubject } : {}),
+                ...(input.replacementSetting ? { replacementSetting: input.replacementSetting } : {}),
             },
         },
         input.signal,

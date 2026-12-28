@@ -60,7 +60,9 @@ type CanvasProjectContextMenuProps = {
     onRunFrame?: (nodeId: string) => void;
     onSaveFrameAsTemplate?: (nodeId: string) => void;
     onExportFrameTemplate?: (nodeId: string) => void;
+    onSendFrameVideosToTimeline?: (nodeId: string) => void;
     frameRunnableCount?: number;
+    frameReadyVideoCount?: number;
     onUnpackFolder?: (nodeId: string) => void;
     onSpreadSelection: () => void;
     onPackSelectionToFolder?: () => void;
@@ -210,7 +212,13 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
                     ? () => props.onExportFrameTemplate?.(node.id)
                     : undefined
             }
+            onSendFrameVideosToTimeline={
+                props.onSendFrameVideosToTimeline && node && isFrameNode(node)
+                    ? () => props.onSendFrameVideosToTimeline?.(node.id)
+                    : undefined
+            }
             frameRunnableCount={props.frameRunnableCount}
+            frameReadyVideoCount={props.frameReadyVideoCount}
             onUnpackFolder={
                 props.onUnpackFolder && node
                     ? () => props.onUnpackFolder?.(node.id)

@@ -29,6 +29,7 @@ export type VideoReversePromptSubmitOptions = {
     separateLocks: boolean;
     preserveComposition?: boolean;
     replacementSubject?: string;
+    replacementSetting?: string;
 };
 
 type CanvasVideoReversePromptDialogProps = {
@@ -63,6 +64,7 @@ export function CanvasVideoReversePromptDialog({
     const [separateLocks, setSeparateLocks] = useState(true);
     const [preserveComposition, setPreserveComposition] = useState(false);
     const [replacementSubject, setReplacementSubject] = useState("");
+    const [replacementSetting, setReplacementSetting] = useState("");
 
     useEffect(() => {
         if (!open) return;
@@ -73,6 +75,7 @@ export function CanvasVideoReversePromptDialog({
         setSeparateLocks(true);
         setPreserveComposition(false);
         setReplacementSubject("");
+        setReplacementSetting("");
     }, [open, node.id]);
 
     const dialectFamily = inferTargetDialectFamily(targetModel);
@@ -91,6 +94,7 @@ export function CanvasVideoReversePromptDialog({
             separateLocks,
             preserveComposition: showTargetModel && preserveComposition ? true : undefined,
             replacementSubject: showReplacementInput ? replacementSubject.trim() || undefined : undefined,
+            replacementSetting: showReplacementInput ? replacementSetting.trim() || undefined : undefined,
         };
         // Immediately close the modal so the canvas loading node carries progress instead of blocking the screen.
         onClose();
@@ -236,23 +240,27 @@ export function CanvasVideoReversePromptDialog({
                     <div className="space-y-1.5">
                         <div className="text-xs font-medium">
                             {dialectFamily === "minimax-h3"
-                                ? "替换目标主体（可选 · H3 Ref2VA / 同机位重绘）"
+                                ? "替换目标（可选 · H3 Ref2VA / 同机位重绘）"
                                 : dialectFamily === "seedance-2.5"
-                                  ? "替换目标主体 / 场景（可选 · Seedance 2.5 全能参考）"
-                                  : "替换目标主体 / 场景 / 画风（可选 · 自动切换元素替换或全能参考）"}
+                                  ? "替换目标（可选 · Seedance 2.5 全能参考）"
+                                  : "替换目标（可选 · 仅换人走元素替换，填新场景自动切全能参考）"}
                         </div>
-                        <Input
-                            value={replacementSubject}
-                            onChange={(event) => setReplacementSubject(event.target.value)}
-                            onKeyDown={(event) => event.stopPropagation()}
-                            placeholder={
-                                dialectFamily === "seedance-2.5"
-                                    ? "例如：将原主角与背景替换为穿玄铁甲的赛博猫武士与霓虹雨夜古巷（留空则保留原事实）"
-                                    : dialectFamily === "happywan"
-                                      ? "例如：仅换主角填「一只橘猫武士」；换世界观填「把主角和场景替换为雨夜古风机关阁」"
-                                      : "例如：把主角替换为一只穿道袍的橘猫武士（留空则保留原主体特征）"
-                            }
-                        />
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            <Input
+                                aria-label="替换主角或商品"
+                                value={replacementSubject}
+                                onChange={(event) => setReplacementSubject(event.target.value)}
+                                onKeyDown={(event) => event.stopPropagation()}
+                                placeholder="替换主角/商品（如：穿玄铁甲的赛博侠客）"
+                            />
+                            <Input
+                                aria-label="换新场景或画风"
+                                value={replacementSetting}
+                                onChange={(event) => setReplacementSetting(event.target.value)}
+                                onKeyDown={(event) => event.stopPropagation()}
+                                placeholder="换新场景/画风（选填，如：雨夜古阁）"
+                            />
+                        </div>
                     </div>
                 ) : null}
 

@@ -126,6 +126,7 @@ type mediaAnalyzeFactsArgs struct {
 	SeparateLocks       *bool    `json:"separateLocks,omitempty"`
 	PreserveComposition *bool    `json:"preserveComposition,omitempty"`
 	ReplacementSubject  string   `json:"replacementSubject,omitempty"`
+	ReplacementSetting  string   `json:"replacementSetting,omitempty"`
 }
 
 type mediaAnalyzeFactsResult struct {
@@ -161,7 +162,8 @@ func registerMediaFactOps(r *Registry) {
 				"includeAudio":{"type":"boolean"},
 				"separateLocks":{"type":"boolean"},
 				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词，并自动返回首帧+视频双词"},
-				"replacementSubject":{"type":"string"}
+				"replacementSubject":{"type":"string"},
+				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风"}
 			},
 			"required":["canvasId"]
 		}`),
@@ -418,6 +420,7 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		SeparateLocks:       boolOrDefault(args.SeparateLocks, true),
 		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
 		ReplacementSubject:  args.ReplacementSubject,
+		ReplacementSetting:  args.ReplacementSetting,
 	})
 
 	return mediaAnalyzeFactsResult{

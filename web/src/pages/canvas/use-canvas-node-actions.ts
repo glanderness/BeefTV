@@ -26,6 +26,7 @@ type UseCanvasNodeActionsParams = {
     sendAnnotationToAssistant?: CanvasNodeActionContextValue["sendAnnotationToAssistant"];
     spawnReversePromptVideoNodes?: CanvasNodeActionContextValue["spawnReversePromptVideoNodes"];
     spawnReversePromptAnchorNodes?: CanvasNodeActionContextValue["spawnReversePromptAnchorNodes"];
+    spawnReversePromptCloneGroup?: CanvasNodeActionContextValue["spawnReversePromptCloneGroup"];
 };
 
 export function useCanvasNodeActions({
@@ -50,6 +51,7 @@ export function useCanvasNodeActions({
     sendAnnotationToAssistant,
     spawnReversePromptVideoNodes,
     spawnReversePromptAnchorNodes,
+    spawnReversePromptCloneGroup,
 }: UseCanvasNodeActionsParams): CanvasNodeActionContextValue {
     const duplicateNodeFromContent = useCallback((node: CanvasNodeData) => duplicateNode(node.id), [duplicateNode]);
     const deleteNodeFromContent = useCallback((node: CanvasNodeData) => deleteNodes(new Set([node.id])), [deleteNodes]);
@@ -76,6 +78,7 @@ export function useCanvasNodeActions({
             sendAnnotationToAssistant,
             spawnReversePromptVideoNodes,
             spawnReversePromptAnchorNodes,
+            spawnReversePromptCloneGroup,
         }),
         [
             addPanoramaCaptureNode,
@@ -93,6 +96,7 @@ export function useCanvasNodeActions({
             sendAnnotationToAssistant,
             spawnReversePromptVideoNodes,
             spawnReversePromptAnchorNodes,
+            spawnReversePromptCloneGroup,
             prepareUpscaleResource,
             startUpscaleBatch,
             stepImageHistory,

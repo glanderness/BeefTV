@@ -26,6 +26,7 @@ type compileFactsOptions struct {
 	SeparateLocks       bool
 	PreserveComposition bool
 	ReplacementSubject  string
+	ReplacementSetting  string
 }
 
 type mediaCompileFactsArgs struct {
@@ -38,6 +39,7 @@ type mediaCompileFactsArgs struct {
 	SeparateLocks       *bool       `json:"separateLocks,omitempty"`
 	PreserveComposition *bool       `json:"preserveComposition,omitempty"`
 	ReplacementSubject  string      `json:"replacementSubject,omitempty"`
+	ReplacementSetting  string      `json:"replacementSetting,omitempty"`
 }
 
 type CompiledPromptPart struct {
@@ -94,7 +96,8 @@ func registerMediaCompileFacts(r *Registry) {
 				"includeAudio":{"type":"boolean"},
 				"separateLocks":{"type":"boolean"},
 				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词；若 outputMode 为空或 video_prompt，会自动升级返回 frame_and_video"},
-				"replacementSubject":{"type":"string"}
+				"replacementSubject":{"type":"string"},
+				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风；留空时保持原场景或由 replacementSubject 智能识别"}
 			},
 			"required":["factIR"]
 		}`),
@@ -118,6 +121,7 @@ func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
 		SeparateLocks:       boolOrDefault(args.SeparateLocks, true),
 		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
 		ReplacementSubject:  args.ReplacementSubject,
+		ReplacementSetting:  args.ReplacementSetting,
 	}), nil
 }
 
@@ -185,10 +189,9 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 		}
 	}
 
-	rawReplacement := opts.ReplacementSubject
-	isWorldSwap := isWorldSwapReplacement(rawReplacement)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	isWorldSwap := repSpec.WorldSwap
 	ir = sanitizeCompiledFactIR(humanizeFactIRShots(ir))
-	opts.ReplacementSubject = sanitizeStudioTrademarkTerms(rawReplacement)
 
 	switch mode {
 	case FactOutputStyleDNA:
@@ -282,7 +285,8 @@ func compileVideoPromptParts(ir MediaFactIR, family string, maxClipSec int, opts
 		partCount = maxParts
 	}
 	lockBlock := buildGlobalLockBlock(ir, opts.SeparateLocks)
-	replacementSubj := strings.TrimSpace(opts.ReplacementSubject)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	replacementSubj := strings.TrimSpace(repSpec.Combined)
 	isSeedance25Replace := family == "seedance-2.5" && replacementSubj != "" && !opts.PreserveComposition && partCount == 1
 	if isSeedance25Replace {
 		lockBlock = buildSeedance25ReplacementHeader(ir, replacementSubj, opts.SeparateLocks)
@@ -327,7 +331,7 @@ func compileVideoPromptParts(ir MediaFactIR, family string, maxClipSec int, opts
 			}
 			for i, sh := range shots {
 				if isSeedance25Replace {
-					sh.Action, _ = replaceHeroSubject(sh.Action, replacementSubj)
+					sh.Action, _ = applyShotReplacement(sh.Action, repSpec, ir.Locations)
 				}
 				relStart := max(0.0, sh.StartSec-winStart)
 				relEnd := min(winEnd-winStart, max(relStart+1.0, sh.EndSec-winStart))
@@ -477,7 +481,8 @@ func buildAudioSummaryBlock(ir MediaFactIR) string {
 }
 
 func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions, isWorldSwap bool) string {
-	targetSubj := strings.TrimSpace(opts.ReplacementSubject)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	targetSubj := strings.TrimSpace(repSpec.Combined)
 	if targetSubj == "" {
 		targetSubj = "@图片1 中的目标主角"
 	}

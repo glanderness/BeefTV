@@ -60,7 +60,10 @@ func RegisterCanvasGroupTemplateRoutes(r *gin.RouterGroup, owners workspaceOwner
 			failGroupTemplateError(c, err)
 			return
 		}
-		ok(c, gin.H{"templates": items})
+		ok(c, gin.H{
+			"templates":        items,
+			"builtinTemplates": operations.BuiltinCanvasGroupTemplates(),
+		})
 	})
 
 	r.POST("/canvas-group-templates", func(c *gin.Context) {

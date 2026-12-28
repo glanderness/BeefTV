@@ -55,6 +55,7 @@ import { useTimelineDraftHistory } from "./use-timeline-draft-history";
 import { useTimelineExportActions } from "./use-timeline-export-actions";
 import { useTimelineKeyboard, useTimelineMenuFocus } from "./use-timeline-keyboard";
 import { useFeedback } from "@/components/ui/product/feedback";
+import { usePendingTimelineNodes } from "@/components/canvas/use-pending-timeline-nodes";
 
 const BASE_PX_PER_SECOND = 96;
 const DEFAULT_IMAGE_CLIP_DURATION_MS = 3_000;
@@ -72,23 +73,12 @@ export async function runTimelineDialogSaveAttempt(save: () => Promise<void>, cl
 }
 
 export function CanvasTimelineDialog({
-    projectId,
-    node = null,
-    open,
-    nodes,
-    timeline,
-    externalSeekRequest = null,
-    onConsumeExternalSeek,
-    onClose,
-    onOpenSubtitleDialog,
-    onSave,
-    onSaveSubtitles,
-    onOpenAssetLibrary,
-    onOpenProjectAssets,
-    onUploadLocalFiles,
-    addNodeToTimelineRef,
-    addMediaToTimelineRef,
-    onRequestAgentEdit,
+    projectId, node = null, open, nodes, timeline,
+    externalSeekRequest = null, onConsumeExternalSeek,
+    pendingNodesRequest = null, onConsumePendingNodes,
+    onClose, onOpenSubtitleDialog, onSave, onSaveSubtitles,
+    onOpenAssetLibrary, onOpenProjectAssets, onUploadLocalFiles,
+    addNodeToTimelineRef, addMediaToTimelineRef, onRequestAgentEdit,
 }: CanvasTimelineDialogProps) {
     const { message: appMessage, modal } = useFeedback();
     const [showShortcuts, setShowShortcuts] = useState(false);
@@ -538,6 +528,8 @@ export function CanvasTimelineDialog({
         addNodeToTimelineRef.current = addNodeToTimeline;
         return () => { addNodeToTimelineRef.current = null; };
     }, [addNodeToTimeline, addNodeToTimelineRef]);
+
+    usePendingTimelineNodes({ open, draftHydrated, projectId, nodes, draft, pendingNodesRequest, onConsumePendingNodes, commitDraft, message });
 
     const addDirectMediasToTimeline = (medias: TimelineDirectMedia[]) => {
         if (!medias.length) return;

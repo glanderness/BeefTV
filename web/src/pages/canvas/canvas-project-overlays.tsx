@@ -59,6 +59,7 @@ export type CanvasProjectStageOverlaysProps = Pick<
 > & {
     primaryToolbar?: ReactNode;
     onInsertGroupTemplate?: (template: CanvasGroupTemplate) => void;
+    onOpenGroupTemplates?: () => void;
     assetTrayOpenTabRequest?: { tab: "library" | "templates" | "localmount" | "external" | "canvas"; seq: number } | null;
 };
 
@@ -86,6 +87,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         onOutlineOpenChange,
         primaryToolbar,
         onInsertGroupTemplate,
+        onOpenGroupTemplates,
         assetTrayOpenTabRequest,
     } = props;
     const { containerRef, viewport, viewportRef, size } = viewportState;
@@ -464,6 +466,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onToggleLocked={(node) => toggleNodeLocked(node.id)}
                 onQuickReference={readOnly ? undefined : (node) => openQuickConnectionMenu(node, "source")}
                 onAskAssistant={onAskNodeAssistant}
+                onOpenGroupTemplates={readOnly ? undefined : onOpenGroupTemplates}
                 onDelete={(node) => deleteNodes(new Set([node.id]))}
             />
 

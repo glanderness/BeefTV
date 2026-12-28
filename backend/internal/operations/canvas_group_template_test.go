@@ -284,3 +284,141 @@ func TestCanvasGroupTemplateDrawingAndColorGradeSlotsRoundTrip(t *testing.T) {
 		t.Fatalf("expected drawing+colorgrade preserved as 2 input slots, got %#v", saveMap)
 	}
 }
+
+func TestCanvasGroupTemplateBuiltinViralCloneTemplates(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	// 1. list keeps user templates count == 0 while exposing 3 official built-in templates.
+	listed, err := h.execute(t, caller, "canvas.group_template.manage", "builtin-list", map[string]any{
+		"action": "list",
+	})
+	if err != nil {
+		t.Fatalf("list failed: %v", err)
+	}
+	listMap := listed.Result.(map[string]any)
+	if listMap["count"] != 0 && listMap["count"] != float64(0) {
+		t.Fatalf("expected user template count 0, got %#v", listMap["count"])
+	}
+	var builtinCount int
+	switch list := listMap["builtinTemplates"].(type) {
+	case []map[string]any:
+		builtinCount = len(list)
+	case []any:
+		builtinCount = len(list)
+	}
+	if builtinCount != 3 {
+		t.Fatalf("expected 3 builtinTemplates, got %#v", listMap["builtinTemplates"])
+	}
+
+	// 2. insert built-in HappyWan swap template creates group + 2 external [待替换] slots + 1 video child + 2 connections.
+	inserted, err := h.execute(t, caller, "canvas.group_template.manage", "builtin-insert", map[string]any{
+		"action":           "insert",
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"templateId":       "builtin-clone-happywan-swap",
+	})
+	if err != nil {
+		t.Fatalf("insert builtin template failed: %v", err)
+	}
+	insMap := inserted.Result.(map[string]any)
+	if insMap["regionId"] == "" || (insMap["connectionCount"] != 2 && insMap["connectionCount"] != float64(2)) {
+		t.Fatalf("unexpected builtin insert result: %#v", insMap)
+	}
+	var slotCount int
+	switch list := insMap["slotNodeIds"].(type) {
+	case []string:
+		slotCount = len(list)
+	case []any:
+		slotCount = len(list)
+	}
+	if slotCount != 2 {
+		t.Fatalf("expected 2 external slot nodes, got %#v", insMap["slotNodeIds"])
+	}
+	var childCount int
+	switch list := insMap["childIds"].(type) {
+	case []string:
+		childCount = len(list)
+	case []any:
+		childCount = len(list)
+	}
+	if childCount != 1 {
+		t.Fatalf("expected 1 child video node, got %#v", insMap["childIds"])
+	}
+
+	// 3. Verify remapped @[node:...] prompt mentions and videoReferenceOrder point to fresh slot IDs.
+	var slotStrIDs []string
+	for _, raw := range insMap["slotNodeIds"].([]any) {
+		slotStrIDs = append(slotStrIDs, raw.(string))
+	}
+	if s, ok := insMap["slotNodeIds"].([]string); ok {
+		slotStrIDs = s
+	}
+	var childVideoID string
+	if s, ok := insMap["childIds"].([]string); ok && len(s) == 1 {
+		childVideoID = s[0]
+	} else if a, ok := insMap["childIds"].([]any); ok && len(a) == 1 {
+		childVideoID = a[0].(string)
+	}
+	docBytes, err := h.service.UserCanvasProject(h.userID, h.canvasID)
+	if err != nil {
+		t.Fatalf("read canvas failed: %v", err)
+	}
+	docText := string(docBytes)
+	if childVideoID == "" || !containsAll(docText, slotStrIDs) {
+		t.Fatalf("expected inserted canvas doc to contain fresh slot IDs %v", slotStrIDs)
+	}
+	if containsAny(docText, []string{"@[node:slot_ref_video]", "@[node:slot_hero_image]"}) {
+		t.Fatalf("template placeholder slot IDs leaked into inserted canvas doc")
+	}
+
+	// 4. Direct service delete and reserved ID shadowing are both rejected.
+	if err := operations.DeleteCanvasGroupTemplate(h.service.Database(), h.userID, "builtin-clone-happywan-swap"); err == nil {
+		t.Fatalf("expected DeleteCanvasGroupTemplate on built-in template to fail")
+	}
+	if _, err := operations.UpsertCanvasGroupTemplate(h.service.Database(), h.userID, operations.CanvasGroupTemplate{
+		ID:    "builtin-clone-happywan-swap",
+		Title: "shadow",
+		Group: map[string]any{"id": "g", "type": "frame"},
+		Nodes: []map[string]any{{"id": "n", "type": "video"}},
+	}); err == nil {
+		t.Fatalf("expected UpsertCanvasGroupTemplate with reserved built-in ID to fail")
+	}
+	if _, err := h.execute(t, caller, "canvas.group_template.manage", "builtin-delete", map[string]any{
+		"action":     "delete",
+		"templateId": "builtin-clone-happywan-swap",
+	}); err == nil {
+		t.Fatalf("expected deleting built-in template to fail")
+	}
+}
+
+func containsAll(haystack string, needles []string) bool {
+	for _, n := range needles {
+		if !containsStr(haystack, n) {
+			return false
+		}
+	}
+	return true
+}
+
+func containsAny(haystack string, needles []string) bool {
+	for _, n := range needles {
+		if containsStr(haystack, n) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsStr(s, sub string) bool {
+	return len(sub) > 0 && len(s) >= len(sub) && indexStr(s, sub) >= 0
+}
+
+func indexStr(s, sub string) int {
+	for i := 0; i <= len(s)-len(sub); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}

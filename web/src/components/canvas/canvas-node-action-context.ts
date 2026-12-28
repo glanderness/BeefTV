@@ -41,6 +41,8 @@ export type CanvasNodeActionContextValue = {
     spawnReversePromptVideoNodes?: (node: CanvasNodeData) => void;
     /** 视频反推提示词结果节点点击「生成锚点图草稿」时，按提取的角色与纯空景场景创建待生成图片草稿。 */
     spawnReversePromptAnchorNodes?: (node: CanvasNodeData) => void;
+    /** 视频反推提示词结果节点点击「一键搭好复刻分组」时，创建含锚点图、视频草稿与自动连线的可折叠分组。 */
+    spawnReversePromptCloneGroup?: (node: CanvasNodeData) => void;
 };
 
 export const CanvasNodeActionContext = createContext<CanvasNodeActionContextValue>({});

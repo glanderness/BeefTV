@@ -19,7 +19,7 @@ func registerMediaFactStoryboard(r *Registry) {
 		AssistantCanvas: true,
 		ID:              "canvas.script.apply_facts",
 		Scope:           ScopeCanvas,
-		Summary:         "将 MediaFactIR 回填到现有分镜表（保留绑定与节点；支持 H3 单镜方言与同机位重绘）",
+		Summary:         "将 MediaFactIR 回填到现有分镜表（支持 H3 与同机位重绘）",
 		Params: json.RawMessage(`{
 			"type":"object",
 			"additionalProperties":false,
@@ -27,11 +27,12 @@ func registerMediaFactStoryboard(r *Registry) {
 				"canvasId":{"type":"string"},
 				"nodeId":{"type":"string","description":"script 节点 ID"},
 				"expectedRevision":{"type":"integer","minimum":1},
-				"factIR":{"type":"object","description":"事实 IR"},
-				"targetModel":{"type":"string","description":"目标模型（minimax-h3-beeftv 启用 H3 方言）"},
-				"preserveComposition":{"type":"boolean","description":"同机位重绘首帧词"},
-				"replacementSubject":{"type":"string","description":"替换主体"},
-				"overwritePrompts":{"type":"boolean","description":"覆盖已有非占位词（默认 false）"}
+				"factIR":{"type":"object"},
+				"targetModel":{"type":"string","description":"目标模型"},
+				"preserveComposition":{"type":"boolean","description":"同机位重绘首帧"},
+				"replacementSubject":{"type":"string"},
+				"replacementSetting":{"type":"string"},
+				"overwritePrompts":{"type":"boolean","description":"覆盖已有词"}
 			},
 			"required":["canvasId","nodeId","expectedRevision","factIR"]
 		}`),
@@ -48,6 +49,7 @@ func opCanvasScriptApplyFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		TargetModel         string      `json:"targetModel,omitempty"`
 		PreserveComposition bool        `json:"preserveComposition,omitempty"`
 		ReplacementSubject  string      `json:"replacementSubject,omitempty"`
+		ReplacementSetting  string      `json:"replacementSetting,omitempty"`
 		OverwritePrompts    bool        `json:"overwritePrompts,omitempty"`
 	}
 	if err := decodeParams(raw, &args); err != nil {
@@ -92,6 +94,7 @@ func opCanvasScriptApplyFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		SeparateLocks:       true,
 		PreserveComposition: args.PreserveComposition,
 		ReplacementSubject:  args.ReplacementSubject,
+		ReplacementSetting:  args.ReplacementSetting,
 	}
 	locMap := make(map[string]MediaFactLocation, len(humanized.Locations))
 	for _, loc := range humanized.Locations {
