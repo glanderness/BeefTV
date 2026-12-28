@@ -420,7 +420,7 @@ func buildMediaReviewResponsesContentPart(item MediaReviewItem) (map[string]any,
 	}
 	switch modality {
 	case "video":
-		return map[string]any{"type": "input_video", "video_url": mediaRef}, true
+		return map[string]any{"type": "input_video", "video_url": mediaRef, "fps": 1}, true
 	case "audio":
 		return map[string]any{"type": "input_audio", "audio_url": mediaRef}, true
 	default:
@@ -477,8 +477,10 @@ func BuildMultiMediaReviewResponsesRequest(provider assistant.Provider, items []
 		userContent = append(userContent, map[string]any{"type": "input_text", "text": question})
 	}
 	return map[string]any{
-		"model":        provider.Model,
-		"instructions": system,
+		"model":             provider.Model,
+		"instructions":      system,
+		"reasoning":         map[string]any{"effort": "low"},
+		"max_output_tokens": 8192,
 		"input": []any{
 			map[string]any{
 				"role":    "user",
