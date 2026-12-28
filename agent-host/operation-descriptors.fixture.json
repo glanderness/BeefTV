@@ -2696,7 +2696,7 @@
   {
     "id": "canvas.script.apply_facts",
     "category": "storyboard",
-    "summary": "将 MediaFactIR 回填到现有分镜表（保留绑定与节点；支持 H3 单镜方言与同机位重绘）",
+    "summary": "将 MediaFactIR 回填到现有分镜表（支持 H3 与同机位重绘）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -2710,7 +2710,6 @@
           "type": "integer"
         },
         "factIR": {
-          "description": "事实 IR",
           "type": "object"
         },
         "nodeId": {
@@ -2722,23 +2721,21 @@
           "type": "string"
         },
         "overwritePrompts": {
-          "description": "覆盖已有非占位词（默认 false）",
+          "description": "覆盖已有词",
           "type": "boolean"
         },
         "preserveComposition": {
-          "description": "同机位重绘首帧词",
+          "description": "同机位重绘首帧",
           "type": "boolean"
         },
         "replacementSetting": {
-          "description": "可选：替换新场景/画风",
           "type": "string"
         },
         "replacementSubject": {
-          "description": "替换主体",
           "type": "string"
         },
         "targetModel": {
-          "description": "目标模型（minimax-h3-beeftv 启用 H3 方言）",
+          "description": "目标模型",
           "type": "string"
         }
       },

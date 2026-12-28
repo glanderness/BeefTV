@@ -91,6 +91,8 @@ export type CanvasProjectEditorDialogsProps = {
         addMediaToTimelineRef: MutableRefObject<((media: TimelineDirectMedia) => void) | null>;
         externalSeekRequest?: { seq: number; timeMs: number; play?: boolean } | null;
         onConsumeExternalSeek?: (seq: number) => void;
+        pendingNodesRequest?: { seq: number; canvasId: string; nodeIds: string[] } | null;
+        onConsumePendingNodes?: (seq: number) => void;
     };
     directorOnboardingScope?: string;
     onDeleteNodes: (nodeIds: Set<string>) => void;
@@ -267,6 +269,8 @@ export function CanvasProjectEditorDialogs({
                         timeline={timeline.project}
                         externalSeekRequest={timeline.externalSeekRequest}
                         onConsumeExternalSeek={timeline.onConsumeExternalSeek}
+                        pendingNodesRequest={timeline.pendingNodesRequest}
+                        onConsumePendingNodes={timeline.onConsumePendingNodes}
                         onClose={() => {
                             if (timeline.externalSeekRequest) {
                                 timeline.onConsumeExternalSeek?.(timeline.externalSeekRequest.seq);

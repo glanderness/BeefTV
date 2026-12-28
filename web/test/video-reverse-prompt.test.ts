@@ -485,21 +485,30 @@ test("wires Seedance 2.5 <=30s ref video, switches HappyWan world-swap vs elemen
     expect(sceneCard!.position.x - (e1!.position.x + e1!.width)).toBeGreaterThanOrEqual(96);
 });
 
-test("splitReplacementTarget separates hero from setting while honoring retention phrasing", () => {
+test("splitReplacementTarget separates hero from setting while honoring retention phrasing and style-only modifiers", () => {
     expect(splitReplacementTarget("穿玄铁甲的赛博侠客与雨夜古阁场景")).toEqual({
         hero: "穿玄铁甲的赛博侠客",
         setting: "雨夜古阁",
         worldSwap: true,
+        styleOnly: false,
     });
     expect(splitReplacementTarget("穿玄铁甲的赛博侠客", "雨夜古阁")).toEqual({
         hero: "穿玄铁甲的赛博侠客",
         setting: "雨夜古阁",
         worldSwap: true,
+        styleOnly: false,
+    });
+    expect(splitReplacementTarget("穿玄铁甲的赛博侠客", "水彩画风")).toEqual({
+        hero: "穿玄铁甲的赛博侠客",
+        setting: "水彩画风",
+        worldSwap: true,
+        styleOnly: true,
     });
     expect(splitReplacementTarget("橘猫武士，保留原场景不变")).toEqual({
         hero: "橘猫武士，保留原场景不变",
         setting: "",
         worldSwap: false,
+        styleOnly: false,
     });
 });
 

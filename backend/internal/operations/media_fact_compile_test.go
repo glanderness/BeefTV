@@ -264,4 +264,30 @@ func TestReplacementSubjectSettingSplitAndLandmarkScrub(t *testing.T) {
 	if !strings.Contains(retained.Text, "天台铁桥") {
 		t.Fatalf("retention phrasing must preserve original landmark, got:\n%s", retained.Text)
 	}
+
+	// 4. Style-only replacementSetting must NOT overwrite physical landmark words in shots.
+	styleOnly := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::seedance-2.5",
+		ReplacementSubject: "穿玄铁甲的赛博侠客",
+		ReplacementSetting: "水彩画风",
+	})
+	if strings.Contains(styleOnly.Text, "在水彩画风面对") {
+		t.Fatalf("style-only setting must not replace physical landmark phrase, got:\n%s", styleOnly.Text)
+	}
+	if !strings.Contains(styleOnly.Text, "天台铁桥") {
+		t.Fatalf("style-only setting must preserve original physical landmark in shot prose, got:\n%s", styleOnly.Text)
+	}
+
+	// 5. H3 explicit replacementSetting enters Ref2VA even when replacementSubject is empty.
+	h3SettingOnly := compileMediaFactIR(ir, compileFactsOptions{
+		OutputMode:         FactOutputVideoPrompt,
+		TargetModel:        "beeftv::minimax-h3-beeftv",
+		IncludeAudio:       true,
+		IncludeNegative:    true,
+		ReplacementSetting: "雨夜古阁",
+	})
+	if !strings.Contains(h3SettingOnly.Text, "<Video 1>") {
+		t.Fatalf("H3 explicit replacementSetting must enter Ref2VA mode, got:\n%s", h3SettingOnly.Text)
+	}
 }

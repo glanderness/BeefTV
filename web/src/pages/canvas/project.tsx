@@ -861,6 +861,9 @@ function InfiniteCanvasPage() {
                                     addMediaToTimelineRef: timelineAssetInsert.timelineMediaAddRef,
                                     externalSeekRequest: timelineSeekRequest,
                                     onConsumeExternalSeek: consumeTimelineSeekRequest,
+                                    pendingNodesRequest: dialogs.pendingTimelineNodesRequest,
+                                    onConsumePendingNodes: (seq) =>
+                                        dialogs.setPendingTimelineNodesRequest((current) => (current?.seq === seq ? null : current)),
                                 }}
                                 onDeleteNodes={deleteNodes}
                                 onFlush={flushCanvasStorePersistence}

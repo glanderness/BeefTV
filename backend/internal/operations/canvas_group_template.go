@@ -206,6 +206,9 @@ func DeleteCanvasGroupTemplate(db *gorm.DB, userID, id string) error {
 	if id == "" {
 		return InvalidArg("invalid_params", "模板 ID 必填")
 	}
+	if FindBuiltinCanvasGroupTemplate(id) != nil {
+		return InvalidArg("builtin_template_readonly", "官方内置模板不支持删除")
+	}
 	items, err := loadCanvasGroupTemplatesLocked(db, userID)
 	if err != nil {
 		return err
@@ -263,6 +266,10 @@ func normalizeCanvasGroupTemplateInput(input CanvasGroupTemplate) (CanvasGroupTe
 	if id == "" {
 		id = newDerivedNodeID("gtpl")
 	}
+	if FindBuiltinCanvasGroupTemplate(id) != nil {
+		return CanvasGroupTemplate{}, InvalidArg("reserved_template_id", "不能使用官方内置模板保留 ID")
+	}
+	input.BuiltIn = false
 	title := strings.TrimSpace(input.Title)
 	if title == "" {
 		if gt, _ := input.Group["title"].(string); strings.TrimSpace(gt) != "" {

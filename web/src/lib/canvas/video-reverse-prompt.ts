@@ -275,14 +275,22 @@ export function isWorldSwapReplacement(raw?: string, rawSetting?: string): boole
 }
 
 const REPLACEMENT_PREFIX_RE = /^(?:请?(?:把|将)?(?:原(?:视频|片)?(?:中的?|里的?)?)?(?:主角|人物|角色|主体)(?:[与和及、,，\s]*(?:背景|场景|环境|世界观|画风))?(?:整体)?(?:替换|换|改|重塑)(?:成|为)[：:\s]*)/;
-const REPLACEMENT_SETTING_HINT_RE = /(?:场景|背景|环境|世界观|世界|画风|风格|古阁|古巷|古风|废墟|都市|街道|街景|天台|大厅|宫殿|机关阁|森林|海边|海滩|沙漠|雪山|室内|室外|赛博朋克|霓虹|雨夜|scene|background|setting|environment|world|style|alley|street|city|forest|room|hall|temple|desert|mountain|interior|exterior)/i;
+const REPLACEMENT_PLACE_HINT_RE = /(?:场景|背景|环境|世界观|世界|古阁|古巷|古风|废墟|都市|街道|街景|天台|大厅|宫殿|机关阁|森林|海边|海滩|沙漠|雪山|室内|室外|赛博朋克|霓虹|雨夜|scene|background|setting|environment|world|alley|street|city|forest|room|hall|temple|desert|mountain|interior|exterior)/i;
+const REPLACEMENT_STYLE_ONLY_RE = /(?:画风|风格|水彩|油画|素描|手绘|漫画|像素|厚涂|电影感|质感|style|watercolor|oil\s*painting|cel|anime|sketch|comic|pixel|stylized)/i;
+const REPLACEMENT_HERO_SUFFIX_RE = /(?:机器人|少女|少年|男子|女子|男人|女人|小孩|老人|骑士|侠客|武士|猫|狗|狐狸|怪物|巨兽|人物|角色|robot|girl|boy|man|woman|hero|warrior|samurai|cat|dog|monster|character)$/i;
 const REPLACEMENT_CLAUSE_SPLIT_RE = /[，,；;、]\s*(?:同时|并|再)?(?:把|将)?(?:原?(?:场景|背景|环境|世界观|世界|画风|风格))\s*(?:整体)?(?:换成|替换为|更换为|改为|改成|重塑为|切换为|设为|为|to|with)?[：:\s]*/i;
 const REPLACEMENT_CONJ_SPLIT_RE = /\s*(?:以及|及|与|和|\band\b)\s*/i;
+
+function isStyleOnlySetting(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    return REPLACEMENT_STYLE_ONLY_RE.test(trimmed) && !REPLACEMENT_PLACE_HINT_RE.test(trimmed);
+}
 
 export function splitReplacementTarget(
     rawSubject?: string,
     rawSetting?: string,
-): { hero: string; setting: string; worldSwap: boolean } {
+): { hero: string; setting: string; worldSwap: boolean; styleOnly: boolean } {
     const subj = String(rawSubject || "").trim();
     const set = String(rawSetting || "").trim();
     if (set) {
@@ -291,32 +299,38 @@ export function splitReplacementTarget(
         return {
             hero: cleanHero,
             setting: cleanSet,
-            worldSwap: !WORLD_SWAP_RETENTION_RE.test(`${subj} ${set}`),
+            worldSwap: !WORLD_SWAP_RETENTION_RE.test(set),
+            styleOnly: isStyleOnlySetting(cleanSet),
         };
     }
-    if (!subj) return { hero: "", setting: "", worldSwap: false };
+    if (!subj) return { hero: "", setting: "", worldSwap: false, styleOnly: false };
     const sanitized = sanitizeStudioTrademarkTerms(subj);
     if (WORLD_SWAP_RETENTION_RE.test(sanitized)) {
         const hero = sanitized.replace(REPLACEMENT_PREFIX_RE, "").trim() || sanitized;
-        return { hero, setting: "", worldSwap: false };
+        return { hero, setting: "", worldSwap: false, styleOnly: false };
     }
     const stripped = sanitized.replace(REPLACEMENT_PREFIX_RE, "").trim() || sanitized;
     const clauseMatch = REPLACEMENT_CLAUSE_SPLIT_RE.exec(stripped);
     if (clauseMatch && clauseMatch.index > 0) {
         const hero = stripped.slice(0, clauseMatch.index).replace(/[，,；;、。\s]+$/, "").trim();
         const setting = stripped.slice(clauseMatch.index + clauseMatch[0].length).replace(/(?:场景|背景|环境|世界观)$/, "").trim();
-        if (hero && setting) return { hero, setting, worldSwap: true };
+        if (hero && setting) return { hero, setting, worldSwap: true, styleOnly: isStyleOnlySetting(setting) };
     }
     const conjParts = stripped.split(REPLACEMENT_CONJ_SPLIT_RE);
     if (conjParts.length === 2) {
         const left = conjParts[0]!.trim();
         const rightRaw = conjParts[1]!.trim();
-        if (left && rightRaw && REPLACEMENT_SETTING_HINT_RE.test(rightRaw) && !rightRaw.startsWith("年轻") && !rightRaw.startsWith("配角")) {
+        const rightIsSetting =
+            (REPLACEMENT_PLACE_HINT_RE.test(rightRaw) || REPLACEMENT_STYLE_ONLY_RE.test(rightRaw)) &&
+            !REPLACEMENT_HERO_SUFFIX_RE.test(rightRaw) &&
+            !rightRaw.startsWith("年轻") &&
+            !rightRaw.startsWith("配角");
+        if (left && rightRaw && rightIsSetting) {
             const setting = rightRaw.replace(/(?:场景|背景|环境|世界观)$/, "").trim() || rightRaw;
-            return { hero: left, setting, worldSwap: true };
+            return { hero: left, setting, worldSwap: true, styleOnly: isStyleOnlySetting(setting) };
         }
     }
-    return { hero: stripped, setting: "", worldSwap: isWorldSwapReplacement(sanitized) };
+    return { hero: stripped, setting: "", worldSwap: isWorldSwapReplacement(sanitized), styleOnly: false };
 }
 
 export function buildDownstreamVideoNodesFromReversePrompt(
@@ -504,9 +518,12 @@ export function buildAnchorDraftNodesFromReversePrompt(
     const nodes: CanvasNodeData[] = [];
     const connections: CanvasConnection[] = [];
 
+    const foundProtagonistIdx = entities.findIndex((entity) => String(entity.role || "").trim().toLowerCase() === "protagonist");
+    const protagonistIdx = foundProtagonistIdx >= 0 ? foundProtagonistIdx : entities.length > 0 ? 0 : -1;
+
     entities.forEach((entity, idx) => {
         const roleLabel = entityDraftRoleLabel(entity.role);
-        const isHeroReplacement = idx === 0 && String(entity.role || "").toLowerCase() === "protagonist" && Boolean(rep.hero);
+        const isHeroReplacement = idx === protagonistIdx && Boolean(rep.hero);
         const origDetail = sanitizeStudioTrademarkTerms(
             [entity.apparentGender, entity.appearance, entity.costumeAndProps]
                 .map((item) => String(item || "").trim())
@@ -543,7 +560,7 @@ export function buildAnchorDraftNodesFromReversePrompt(
 
     const locColX = hasTwoCols ? origin.x + spec.width + colGap : origin.x;
     locations.forEach((loc, idx) => {
-        const useNewSetting = idx === 0 && rep.worldSwap && Boolean(rep.setting);
+        const useNewSetting = idx === 0 && rep.worldSwap && !rep.styleOnly && Boolean(rep.setting);
         const name = useNewSetting
             ? rep.setting
             : sanitizeStudioTrademarkTerms(String(loc.name || "").trim() || `主场景 ${idx + 1}`);

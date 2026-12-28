@@ -8,6 +8,12 @@ export type ExternalTimelineSeekRequest = {
     play?: boolean;
 };
 
+export type PendingTimelineNodesRequest = {
+    seq: number;
+    canvasId: string;
+    nodeIds: string[];
+};
+
 export type CanvasTimelineDialogProps = {
     projectId?: string;
     node?: CanvasNodeData | null;
@@ -16,6 +22,8 @@ export type CanvasTimelineDialogProps = {
     timeline: TimelineProject | null;
     externalSeekRequest?: ExternalTimelineSeekRequest | null;
     onConsumeExternalSeek?: (seq: number) => void;
+    pendingNodesRequest?: PendingTimelineNodesRequest | null;
+    onConsumePendingNodes?: (seq: number) => void;
     onClose: () => void;
     onOpenSubtitleDialog?: (nodeId: string) => void;
     onSave: (timeline: TimelineProject) => void | Promise<void>;

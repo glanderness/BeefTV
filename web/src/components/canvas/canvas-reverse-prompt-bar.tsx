@@ -70,8 +70,8 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         (dialectFamily === "seedance-2.5" || dialectFamily === "happywan" || dialectFamily === "minimax-h3");
     const sourceTitle = node.title.split(" · ")[0] || "视频";
 
-    const recompile = async (patch: Partial<CanvasVideoReversePromptState>) => {
-        if (readOnly || !updateNode) return;
+    const recompile = async (patch: Partial<CanvasVideoReversePromptState>): Promise<CanvasNodeData | null> => {
+        if (readOnly || !updateNode) return null;
         const nextState: CanvasVideoReversePromptState = { ...state, ...patch };
         abortRef.current?.abort();
         const controller = new AbortController();
@@ -92,9 +92,24 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                 replacementSetting: nextState.replacementSetting,
                 signal: controller.signal,
             });
-            if (controller.signal.aborted || seq !== seqRef.current) return;
+            if (controller.signal.aborted || seq !== seqRef.current) return null;
             const compiled = response.result;
             const nextTitle = buildReversePromptResultTitle(sourceTitle, compiled.outputMode, nextState.targetModel);
+            const updatedNode: CanvasNodeData = {
+                ...node,
+                title: nextTitle,
+                metadata: {
+                    ...node.metadata,
+                    content: compiled.text,
+                    richText: undefined,
+                    videoReversePrompt: {
+                        ...nextState,
+                        outputMode: compiled.outputMode,
+                        targetFamily: compiled.targetFamily,
+                        compiled,
+                    },
+                },
+            };
             updateNode(node.id, (current) => ({
                 ...current,
                 title: nextTitle,
@@ -110,10 +125,12 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                     },
                 },
             }));
+            return updatedNode;
         } catch (error) {
-            if (controller.signal.aborted || seq !== seqRef.current) return;
-            if (error instanceof DOMException && error.name === "AbortError") return;
+            if (controller.signal.aborted || seq !== seqRef.current) return null;
+            if (error instanceof DOMException && error.name === "AbortError") return null;
             message.error(`切换编译失败：${generationErrorMessage(error)}`);
+            return null;
         } finally {
             if (seq === seqRef.current) setCompiling(false);
         }
@@ -137,24 +154,36 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
         </button>
     );
 
-    const applyReplacementDraft = () => {
+    const isDraftDirty = () => {
         const nextSubj = replacementDraft.trim() || undefined;
         const nextSetting = settingDraft.trim() || undefined;
-        if (
-            nextSubj === (state.replacementSubject?.trim() || undefined) &&
-            nextSetting === (state.replacementSetting?.trim() || undefined)
-        ) {
-            return;
-        }
+        return (
+            nextSubj !== (state.replacementSubject?.trim() || undefined) ||
+            nextSetting !== (state.replacementSetting?.trim() || undefined)
+        );
+    };
+
+    const applyReplacementDraft = () => {
+        if (!isDraftDirty()) return;
+        const nextSubj = replacementDraft.trim() || undefined;
+        const nextSetting = settingDraft.trim() || undefined;
         void recompile({ replacementSubject: nextSubj, replacementSetting: nextSetting });
     };
 
-    const handleSpawnPrimary = () => {
+    const handleSpawnPrimary = async () => {
+        let targetNode = node;
+        if (showReplacementInput && isDraftDirty()) {
+            const nextSubj = replacementDraft.trim() || undefined;
+            const nextSetting = settingDraft.trim() || undefined;
+            const updated = await recompile({ replacementSubject: nextSubj, replacementSetting: nextSetting });
+            if (!updated) return;
+            targetNode = updated;
+        }
         if (spawnReversePromptCloneGroup) {
-            spawnReversePromptCloneGroup(node);
+            spawnReversePromptCloneGroup(targetNode);
             return;
         }
-        spawnReversePromptVideoNodes?.(node);
+        spawnReversePromptVideoNodes?.(targetNode);
     };
 
     return (
@@ -167,7 +196,9 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
             onMouseDown={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
             onWheel={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+                if (event.key !== "Escape") event.stopPropagation();
+            }}
         >
             {/* Row 1: Calm primary actions */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -205,7 +236,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                     <button
                         type="button"
                         disabled={compiling}
-                        onClick={handleSpawnPrimary}
+                        onClick={() => void handleSpawnPrimary()}
                         className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-sm)] px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
                         style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
                         title="自动创建含锚点图与 480p 试样视频草稿的可折叠分组并连好线，不会立即扣费"
@@ -252,7 +283,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         onChange={(event) => setReplacementDraft(event.target.value)}
                         onKeyDown={(event) => {
                             event.stopPropagation();
-                            if (event.key === "Enter") applyReplacementDraft();
+                            if (event.key === "Enter" && !event.nativeEvent.isComposing) applyReplacementDraft();
                         }}
                         placeholder="替换主角/商品"
                     />
@@ -263,7 +294,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         onChange={(event) => setSettingDraft(event.target.value)}
                         onKeyDown={(event) => {
                             event.stopPropagation();
-                            if (event.key === "Enter") applyReplacementDraft();
+                            if (event.key === "Enter" && !event.nativeEvent.isComposing) applyReplacementDraft();
                         }}
                         placeholder="换新场景/画风（选填）"
                     />
@@ -295,19 +326,21 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                     style={{ borderColor: theme.node.edge, background: theme.spatial.surface }}
                 >
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <Select
-                            size="small"
-                            aria-label="高级：反推输出形态"
-                            disabled={readOnly}
-                            popupMatchSelectWidth={false}
-                            className="min-w-[112px]"
-                            value={state.outputMode}
-                            onChange={(value) => void recompile({ outputMode: value as FactOutputMode })}
-                            options={FACT_OUTPUT_MODE_OPTIONS.map((item) => ({
-                                value: item.value,
-                                label: item.shortLabel,
-                            }))}
-                        />
+                        {showTargetModel ? (
+                            <Select
+                                size="small"
+                                aria-label="高级：反推输出形态"
+                                disabled={readOnly}
+                                popupMatchSelectWidth={false}
+                                className="min-w-[112px]"
+                                value={state.outputMode}
+                                onChange={(value) => void recompile({ outputMode: value as FactOutputMode })}
+                                options={FACT_OUTPUT_MODE_OPTIONS.map((item) => ({
+                                    value: item.value,
+                                    label: item.shortLabel,
+                                }))}
+                            />
+                        ) : <span />}
                         <span
                             className="inline-flex items-center gap-1 rounded-[var(--r-sm)] px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
                             style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}
@@ -355,7 +388,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                                     title="仅创建待生成视频草稿节点（¥0）"
                                 >
                                     <Film className="size-3" />
-                                    <span>{partCount > 1 ? `仅建 ${partCount} 个视频草稿` : "仅建视频草稿"}</span>
+                                    <span>{partCount > 1 ? `仅建 ${partCount} 个视频草稿（¥0）` : "仅建视频草稿（¥0）"}</span>
                                 </button>
                             ) : null}
                         </div>

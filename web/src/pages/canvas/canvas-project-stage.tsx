@@ -20,8 +20,11 @@ import {
     instantiateGroupTemplate,
     type CanvasGroupTemplate,
 } from "@/lib/canvas/canvas-group-template";
+import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
-import { resolveWorkspaceVideoModelForTarget } from "@/lib/canvas/video-reverse-prompt";
+import { inferTargetDialectFamily, resolveWorkspaceVideoModelForTarget } from "@/lib/canvas/video-reverse-prompt";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelOptionName } from "@/stores/use-config-store";
 import { appQueryClient } from "@/lib/query-client";
 import { CANVAS_GROUP_TEMPLATES_QUERY_KEY, saveCanvasGroupTemplate } from "@/services/api/canvas-group-templates";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -331,12 +334,56 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         const wasEmpty = nodesRef.current.length === 0;
         const center = getCanvasCenter();
         const instantiated = instantiateGroupTemplate(template, center);
+        // Avoid overlapping existing nodes/groups by shifting the entire template (group + external slots) into open space.
+        if (!wasEmpty && instantiated.nodes.length > 0) {
+            const minX = Math.min(...instantiated.nodes.map((node) => node.position.x));
+            const minY = Math.min(...instantiated.nodes.map((node) => node.position.y));
+            const maxX = Math.max(...instantiated.nodes.map((node) => node.position.x + node.width));
+            const maxY = Math.max(...instantiated.nodes.map((node) => node.position.y + node.height));
+            const safeOrigin = findAvailableGenerationGroupPosition(
+                nodesRef.current,
+                { x: minX, y: minY },
+                { width: maxX - minX, height: maxY - minY },
+            );
+            const dx = Math.round(safeOrigin.x - minX);
+            const dy = Math.round(safeOrigin.y - minY);
+            if (dx !== 0 || dy !== 0) {
+                for (const node of instantiated.nodes) {
+                    node.position = { x: node.position.x + dx, y: node.position.y + dy };
+                }
+            }
+        }
+        let fallbackModelLabel = "";
         const resolvedTemplateNodes = template.builtIn
             ? instantiated.nodes.map((node) => {
                   if (node.type !== CanvasNodeType.Video || !node.metadata?.model) return node;
-                  const resolved = resolveWorkspaceVideoModelForTarget(effectiveConfig, node.metadata.model);
-                  if (!resolved || resolved === node.metadata.model) return node;
-                  return { ...node, metadata: { ...node.metadata, model: resolved } };
+                  const bareModel = node.metadata.model;
+                  const resolved = resolveWorkspaceVideoModelForTarget(effectiveConfig, bareModel);
+                  if (!resolved || resolved === bareModel) return node;
+                  const sameFamily = inferTargetDialectFamily(bareModel) === inferTargetDialectFamily(resolved);
+                  const nextMeta = { ...node.metadata, model: resolved };
+                  if (sameFamily) {
+                      return { ...node, metadata: nextMeta };
+                  }
+                  // Clamp incompatible parameters when falling back to a different model family.
+                  fallbackModelLabel = modelOptionName(resolved) || resolved;
+                  delete nextMeta.videoEditOperation;
+                  const videoCap = modelCapabilityConfigFor(effectiveConfig, resolved).video;
+                  if (nextMeta.seconds === "-1" && !videoCap?.duration?.values?.includes(-1)) {
+                      nextMeta.seconds = String(videoCap?.duration?.min && videoCap.duration.min > 0 ? Math.max(5, videoCap.duration.min) : 5);
+                  }
+                  if (nextMeta.size === "adaptive" && !videoCap?.ratios?.includes("adaptive")) {
+                      nextMeta.size = videoCap?.defaultRatio || videoCap?.ratios?.[0] || "16:9";
+                  }
+                  if (nextMeta.vquality && videoCap?.resolutions?.length && !videoCap.resolutions.includes(nextMeta.vquality)) {
+                      nextMeta.vquality = videoCap.defaultResolution || videoCap.resolutions[0];
+                  }
+                  const basePrefix = (node.title || "复刻试样").split(" · ")[0] || "复刻试样";
+                  return {
+                      ...node,
+                      title: `${basePrefix} · ${fallbackModelLabel}`.slice(0, 36),
+                      metadata: nextMeta,
+                  };
               })
             : instantiated.nodes;
         const nextNodes = [...nodesRef.current, ...resolvedTemplateNodes];
@@ -347,13 +394,19 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         pageUi.getState().setSelectedNodeIds(new Set([instantiated.groupId]));
         if (wasEmpty) {
             window.requestAnimationFrame(() => fitCanvasContent());
+        } else {
+            window.requestAnimationFrame(() => viewportController.focusCanvasImageNode(instantiated.groupId));
         }
-        message.success(
-            template.builtIn
-                ? `已插入「${template.title}」— 把原视频与新图片拖进左侧槽位，点分组顶栏「运行」即可出试样`
-                : `已插入分组「${template.title}」，选中后可直接点「运行」`,
-        );
-    }, [connectionsRef, effectiveConfig, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes]);
+        if (fallbackModelLabel) {
+            message.warning(`未配置模板默认模型，已回退绑定「${fallbackModelLabel}」并清空不兼容参数；请核对节点设置后再运行`);
+        } else {
+            message.success(
+                template.builtIn
+                    ? `已插入「${template.title}」— 把原视频与新图片拖进左侧槽位，点分组顶栏「运行」即可出试样`
+                    : `已插入分组「${template.title}」，选中后可直接点「运行」`,
+            );
+        }
+    }, [connectionsRef, effectiveConfig, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes, viewportController]);
 
     const collectReadyFrameVideoNodes = useCallback((frameId: string) => (
         nodesRef.current
@@ -373,22 +426,12 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         }
         dialogs.setTimelineNodeId(null);
         dialogs.setTimelineOpen(true);
-        const addRef = timelineAssetInsert.timelineAddNodeRef;
-        let attempts = 0;
-        const flush = () => {
-            if (addRef.current) {
-                for (const video of readyVideos) {
-                    addRef.current(video);
-                }
-                return;
-            }
-            if (attempts < 40) {
-                attempts += 1;
-                window.setTimeout(flush, 50);
-            }
-        };
-        flush();
-    }, [collectReadyFrameVideoNodes, dialogs, message, timelineAssetInsert.timelineAddNodeRef]);
+        dialogs.setPendingTimelineNodesRequest({
+            seq: Date.now(),
+            canvasId: projectId,
+            nodeIds: readyVideos.map((video) => video.id),
+        });
+    }, [collectReadyFrameVideoNodes, dialogs, message, projectId]);
 
     const handleExportFrameTemplate = useCallback((groupId: string) => {
         const snapshot = extractGroupTemplateSnapshot(groupId, nodesRef.current, connectionsRef.current, {
