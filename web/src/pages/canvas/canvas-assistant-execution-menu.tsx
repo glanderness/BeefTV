@@ -386,7 +386,7 @@ export function CanvasAssistantExecutionMenu({
                 </div>
             }
         >
-            <Tooltip title={open ? null : execModeTooltip}>
+            <Tooltip title={open || disabled || mandateBusy ? null : execModeTooltip}>
                 <button
                     ref={execTrigger}
                     type="button"

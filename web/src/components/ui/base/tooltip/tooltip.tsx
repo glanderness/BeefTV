@@ -278,10 +278,14 @@ export function Tooltip({
     const isDisabledChild = singleValid && Boolean(children.props?.disabled);
 
     if (!hasTitle) {
-        if (singleValid && hasForwardedProps) {
-            return cloneElement(children, mergeTriggerProps(restProps, children.props, ref));
-        }
-        return <>{children}</>;
+        return (
+            <>
+                {singleValid && hasForwardedProps
+                    ? cloneElement(children, mergeTriggerProps(restProps, children.props, ref))
+                    : children}
+                {null}
+            </>
+        );
     }
 
     const tooltipTriggerEvents: Record<string, unknown> = {

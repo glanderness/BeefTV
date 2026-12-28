@@ -96,7 +96,7 @@ test("square reference images have corner controls, uncropped previews and inser
         await preview.waitFor({ state: "hidden" });
         expect(await shelfPage.getByTestId("prompt-value").textContent()).toBe("开@[node:wide] 头结尾");
         expect(await editor.locator(".canvas-resource-inline-mention").textContent()).toContain("横幅参考");
-        expect(await editor.evaluate(element => document.activeElement === element)).toBe(true);
+        await shelfPage.waitForFunction(element => document.activeElement === element, await editor.elementHandle(), { timeout: 2000 });
 
         await shelfPage.setViewportSize({ width: 390, height: 700 });
         const insertTall = shelfPage.getByRole("button", { name: "插入 @竖幅参考（图片2）", exact: true });
@@ -499,7 +499,7 @@ for (const mode of ["image", "video", "audio", "text"] as const) {
 test("节点模型栏随选中名称伸缩，长名保留完整提示", async () => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 720 }, deviceScaleFactor: 2 });
     const shortName = "gpt-image-2";
-    const mediumName = "gpt-image-2.5-flare";
+    const mediumName = "GPT Image 2.5 Flare";
     const longName = "gpt-image-2-high-resolution-editorial-retouch-preview";
     try {
         await page.goto(new URL("?theme=dark&mode=image", server.url).href);
@@ -828,7 +828,7 @@ test("切换到无需画质的图片模型时，参数摘要随内容收窄", as
 
         await panel.getByRole("button", { name: "gpt-image-2", exact: true }).click();
         const list = page.getByRole("listbox");
-        await list.getByRole("option", { name: "dola-seedream-5-0-pro-260628", exact: true }).click();
+        await list.getByRole("option", { name: "Seedream 5.0 Pro", exact: true }).click();
 
         expect(await settings.getAttribute("aria-label")).toBe("高级设置：16:9 · 1K · 1 张");
         expect(await measure()).toBeLessThan(widthWithQuality);
