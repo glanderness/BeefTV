@@ -454,6 +454,13 @@ func TestMediaReviewUsesResponsesAPIAndBuildsArkPayload(t *testing.T) {
 	if instructions, _ := payload["instructions"].(string); strings.TrimSpace(instructions) == "" {
 		t.Fatal("expected non-empty instructions")
 	}
+	reasoning, _ := payload["reasoning"].(map[string]any)
+	if reasoning["effort"] != "low" {
+		t.Fatalf("expected reasoning.effort=low, got %#v", payload["reasoning"])
+	}
+	if payload["max_output_tokens"] != 2560 {
+		t.Fatalf("expected max_output_tokens=2560, got %#v", payload["max_output_tokens"])
+	}
 	inputList, _ := payload["input"].([]any)
 	if len(inputList) != 1 {
 		t.Fatalf("expected 1 input message, got %d", len(inputList))
@@ -464,7 +471,7 @@ func TestMediaReviewUsesResponsesAPIAndBuildsArkPayload(t *testing.T) {
 		t.Fatalf("expected 7 parts (3 labels + 3 media + question), got %d", len(parts))
 	}
 	vidPart := parts[1].(map[string]any)
-	if vidPart["type"] != "input_video" || vidPart["video_url"] != "https://media.example.com/clip.mp4" {
+	if vidPart["type"] != "input_video" || vidPart["video_url"] != "https://media.example.com/clip.mp4" || vidPart["fps"] != 1 {
 		t.Fatalf("unexpected video part: %#v", vidPart)
 	}
 	audPart := parts[3].(map[string]any)
