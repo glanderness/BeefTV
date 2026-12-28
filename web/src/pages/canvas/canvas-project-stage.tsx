@@ -18,9 +18,9 @@ import {
     extractGroupTemplateSnapshot,
     GROUP_TEMPLATE_FILE_EXT,
     instantiateGroupTemplate,
+    placeGroupTemplateWithoutOverlap,
     type CanvasGroupTemplate,
 } from "@/lib/canvas/canvas-group-template";
-import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
 import { inferTargetDialectFamily, resolveWorkspaceVideoModelForTarget } from "@/lib/canvas/video-reverse-prompt";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
@@ -334,28 +334,13 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         const wasEmpty = nodesRef.current.length === 0;
         const center = getCanvasCenter();
         const instantiated = instantiateGroupTemplate(template, center);
-        // Avoid overlapping existing nodes/groups by shifting the entire template (group + external slots) into open space.
-        if (!wasEmpty && instantiated.nodes.length > 0) {
-            const minX = Math.min(...instantiated.nodes.map((node) => node.position.x));
-            const minY = Math.min(...instantiated.nodes.map((node) => node.position.y));
-            const maxX = Math.max(...instantiated.nodes.map((node) => node.position.x + node.width));
-            const maxY = Math.max(...instantiated.nodes.map((node) => node.position.y + node.height));
-            const safeOrigin = findAvailableGenerationGroupPosition(
-                nodesRef.current,
-                { x: minX, y: minY },
-                { width: maxX - minX, height: maxY - minY },
-            );
-            const dx = Math.round(safeOrigin.x - minX);
-            const dy = Math.round(safeOrigin.y - minY);
-            if (dx !== 0 || dy !== 0) {
-                for (const node of instantiated.nodes) {
-                    node.position = { x: node.position.x + dx, y: node.position.y + dy };
-                }
-            }
-        }
+        // Avoid overlapping existing nodes/groups (including floating Frame header pills) by shifting the entire template into open space.
+        const positionedNodes = wasEmpty
+            ? instantiated.nodes
+            : placeGroupTemplateWithoutOverlap(nodesRef.current, instantiated.nodes);
         let fallbackModelLabel = "";
         const resolvedTemplateNodes = template.builtIn
-            ? instantiated.nodes.map((node) => {
+            ? positionedNodes.map((node) => {
                   if (node.type !== CanvasNodeType.Video || !node.metadata?.model) return node;
                   const bareModel = node.metadata.model;
                   const resolved = resolveWorkspaceVideoModelForTarget(effectiveConfig, bareModel);
@@ -385,7 +370,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                       metadata: nextMeta,
                   };
               })
-            : instantiated.nodes;
+            : positionedNodes;
         const nextNodes = [...nodesRef.current, ...resolvedTemplateNodes];
         setNodes(nextNodes);
         if (instantiated.connections.length > 0) {

@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
     extractGroupTemplateSnapshot,
+    GROUP_TEMPLATE_HEADER_HEADROOM,
     instantiateGroupTemplate,
     parseGroupTemplateFile,
+    placeGroupTemplateWithoutOverlap,
     serializeGroupTemplateFile,
 } from "@/lib/canvas/canvas-group-template";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
@@ -290,5 +292,64 @@ describe("canvas-group-template", () => {
             expect(childVideo.metadata?.videoReferenceOrder).toContain(slotId);
             expect(childVideo.metadata?.prompt).toContain(`@[node:${slotId}]`);
         }
+    });
+
+    test("placeGroupTemplateWithoutOverlap reserves headroom for floating Frame header pills", () => {
+        const existing: CanvasNodeData[] = [
+            {
+                id: "existing-group",
+                type: CanvasNodeType.Frame,
+                title: "爆款复刻 · seedance-2.5 (480p 试样)",
+                position: { x: 1296, y: 160 },
+                width: 1608,
+                height: 1451,
+                metadata: { frame: { collapsed: false, expandedWidth: 1608, expandedHeight: 1451 } },
+            },
+        ];
+        const template: CanvasGroupTemplate = {
+            id: "builtin-clone-happywan-swap",
+            builtIn: true,
+            title: "爆款换主角/商品（HappyWan 45s）",
+            nodeCount: 1,
+            connectionCount: 2,
+            runnableCount: 1,
+            inputSlotCount: 2,
+            inputSlots: [
+                { slotId: "slot_ref_video", title: "原参考视频（≤45s）", nodeType: CanvasNodeType.Video, offsetX: -416, offsetY: 0, width: 320, height: 210 },
+                { slotId: "slot_hero_image", title: "新主角/商品图", nodeType: CanvasNodeType.Image, offsetX: -336, offsetY: 252, width: 240, height: 240 },
+            ],
+            createdAt: "2026-12-28T00:00:00Z",
+            updatedAt: "2026-12-28T00:00:00Z",
+            group: {
+                id: "tpl_group_hw",
+                type: CanvasNodeType.Frame,
+                title: "爆款换主角/商品（HappyWan 45s）",
+                position: { x: 0, y: 0 },
+                width: 480,
+                height: 380,
+                metadata: { workflowKind: "viral-clone", frame: { collapsed: false, expandedWidth: 480, expandedHeight: 380 } },
+            },
+            nodes: [
+                {
+                    id: "tpl_vid_hw",
+                    type: CanvasNodeType.Video,
+                    parentId: "tpl_group_hw",
+                    title: "换皮试样 · HappyWan",
+                    position: { x: 40, y: 80 },
+                    width: 400,
+                    height: 250,
+                    metadata: { model: "happywan", vquality: "480p", prompt: "swap" },
+                },
+            ],
+            connections: [],
+        };
+
+        const inst = instantiateGroupTemplate(template, { x: 1512, y: 1560 });
+        const placed = placeGroupTemplateWithoutOverlap(existing, inst.nodes);
+        const newMinY = Math.min(...placed.map((n) => n.position.y));
+        const newMinX = Math.min(...placed.map((n) => n.position.x));
+        const clearsBelow = newMinY >= 1611 + GROUP_TEMPLATE_HEADER_HEADROOM + 36;
+        const clearsRight = newMinX >= 2904 + 36;
+        expect(clearsBelow || clearsRight).toBe(true);
     });
 });
