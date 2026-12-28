@@ -64,6 +64,7 @@ export type BeefTVConnectionSummary = {
     expiringSoon?: boolean;
     creditsExpiryPolicy?: string;
     allowCustomChannels?: boolean;
+    partnerName?: string;
     migratedCredits?: number;
     activeTeamId?: string;
     activeTeamName?: string;
@@ -283,6 +284,18 @@ export function canManageCustomChannels(
     return customChannelsEnabled && summary?.allowCustomChannels !== false;
 }
 
+export function isBizEdition(summary?: BeefTVConnectionSummary | null): boolean {
+    return summary?.edition === "biz" || summary?.allowCustomChannels === false;
+}
+
+export function bizPartnerLabel(summary?: BeefTVConnectionSummary | null): string {
+    return summary?.partnerName?.trim() || "合作软件";
+}
+
+export function isInternalPartnerUsername(value?: string | null): boolean {
+    return Boolean(value && /^(?:p|partner)_[0-9a-f]{12,}$/i.test(value.trim()));
+}
+
 export function bizCreditsPerCny(summary: BeefTVConnectionSummary | null | undefined): number {
     const rate = summary?.creditsPerCny;
     return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : DEFAULT_BIZ_CREDITS_PER_CNY;
@@ -402,13 +415,15 @@ export function beefTVConnectionLabel(summary: BeefTVConnectionSummary | null | 
         case "revoked":
             return "连接已失效，请重新连接";
         default:
-            return "未连接";
+            return isBizEdition(summary) ? `请先在${bizPartnerLabel(summary)}中登录` : "未连接";
     }
 }
 
 function connectedAccountLabel(summary: BeefTVConnectionSummary | null | undefined) {
     const account = summary?.account;
-    const name = account?.email || account?.display_name || account?.username;
+    const rawEmail = account?.email?.trim() || "";
+    const usableEmail = rawEmail && (!isBizEdition(summary) || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
+    const name = account?.display_name || (usableEmail.includes("@") ? usableEmail : "") || account?.username || usableEmail;
     if (name && summary?.balance === "zero") return `已连接 ${name}，余额为 0`;
     if (name) return `已连接 ${name}`;
     if (summary?.balance === "zero") return "已连接，余额为 0";

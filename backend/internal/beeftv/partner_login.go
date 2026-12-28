@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,19 +142,43 @@ func (s *Service) populateBizSummaryLocked(summary *Summary) {
 	if summary == nil {
 		return
 	}
+	isBiz := IsBizEditionEnv() ||
+		strings.EqualFold(strings.TrimSpace(s.state.Edition), EditionBiz) ||
+		strings.EqualFold(strings.TrimSpace(s.state.AuthorizationOrigin), BizOrigin) ||
+		strings.EqualFold(strings.TrimSpace(s.origin), BizOrigin)
+
 	summary.Edition = s.state.Edition
 	summary.BillingUnit = s.state.BillingUnit
 	summary.CreditsPerCNY = s.state.CreditsPerCNY
-	summary.CreditsBalance = cloneInt64Ptr(s.state.CreditsBalance)
-	summary.NextExpiringCredits = cloneInt64Ptr(s.state.NextExpiringCredits)
-	summary.NextExpiringAt = s.state.NextExpiringAt
-	summary.ExpiringSoon = s.state.ExpiringSoon
 	summary.CreditsExpiryPolicy = s.state.CreditsExpiryPolicy
+	if s.state.hasCredential() {
+		summary.CreditsBalance = cloneInt64Ptr(s.state.CreditsBalance)
+		summary.NextExpiringCredits = cloneInt64Ptr(s.state.NextExpiringCredits)
+		summary.NextExpiringAt = s.state.NextExpiringAt
+		summary.ExpiringSoon = s.state.ExpiringSoon
+	}
 	if s.state.AllowCustomChannels != nil {
 		summary.AllowCustomChannels = cloneBoolPtr(s.state.AllowCustomChannels)
-	} else if IsBizEditionEnv() || strings.EqualFold(s.state.Edition, EditionBiz) || strings.EqualFold(s.state.AuthorizationOrigin, BizOrigin) {
+	} else if isBiz {
 		disabled := false
 		summary.AllowCustomChannels = &disabled
+	}
+	if isBiz {
+		if summary.Edition == "" {
+			summary.Edition = EditionBiz
+		}
+		if summary.BillingUnit == "" {
+			summary.BillingUnit = "credits"
+		}
+		if summary.CreditsPerCNY <= 0 {
+			summary.CreditsPerCNY = 100
+		}
+		if summary.CreditsExpiryPolicy == "" {
+			summary.CreditsExpiryPolicy = "next_month_end"
+		}
+		if partnerName := PartnerName(); partnerName != "" {
+			summary.PartnerName = partnerName
+		}
 	}
 }
 
@@ -220,12 +246,14 @@ func (s *Service) PartnerLogin(ctx context.Context, input PartnerTicketInput) (S
 		return s.Status(), kernel.WrapAppError(http.StatusBadGateway, "读取合作方登录响应失败", readErr)
 	}
 	if resp.StatusCode >= 300 {
+		partnerLabel := PartnerName()
+		if partnerLabel == "" {
+			partnerLabel = "合作软件"
+		}
 		code := parseOAuthError(raw)
 		switch code {
-		case "ticket_expired":
-			return s.Status(), kernel.Unauthorized("登录票据已过期，请从宿主软件重新进入")
-		case "ticket_replayed":
-			return s.Status(), kernel.Unauthorized("登录票据已失效，请勿重复使用")
+		case "ticket_expired", "ticket_replayed":
+			return s.Status(), kernel.Unauthorized("登录状态已过期，请回到" + partnerLabel + "重新打开 BeefTV")
 		case "invalid_signature", "invalid_partner":
 			return s.Status(), kernel.Unauthorized("合作方票据验签失败")
 		case "account_disabled":
@@ -237,6 +265,11 @@ func (s *Service) PartnerLogin(ctx context.Context, input PartnerTicketInput) (S
 			return s.Status(), kernel.Unauthorized("合作方登录校验失败，请重试")
 		}
 		if resp.StatusCode == http.StatusTooManyRequests {
+			if rawRetry := strings.TrimSpace(resp.Header.Get("Retry-After")); rawRetry != "" {
+				if secs, convErr := strconv.Atoi(rawRetry); convErr == nil && secs > 0 {
+					return s.Status(), kernel.RateLimited(fmt.Sprintf("登录请求过于频繁，请等待 %d 秒后重试", secs))
+				}
+			}
 			return s.Status(), kernel.RateLimited("登录请求过于频繁，请稍后重试")
 		}
 		if resp.StatusCode >= 500 {

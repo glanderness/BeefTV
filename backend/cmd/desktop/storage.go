@@ -95,8 +95,8 @@ func (a *DesktopApp) MigrateStorage(target string) (desktopstorage.Usage, error)
 	defer a.migrationMu.Unlock()
 	a.setMigrationProgress(desktopstorage.Progress{Phase: "preparing", Detail: "正在检查存储目录与磁盘空间"})
 	if a.storageRoot == "" {
-		if strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_DATA_DIR")) != "" {
-			return desktopstorage.Usage{}, errors.New("请先移除 CANVAS_DESKTOP_DATA_DIR 环境变量，再在设置中迁移存储目录")
+		if envName, _ := desktopDataDirEnv(); envName != "" {
+			return desktopstorage.Usage{}, errors.New("请先移除 " + envName + " 环境变量，再在设置中迁移存储目录")
 		}
 		if hasExplicitDataDirArg(os.Args[1:]) {
 			return desktopstorage.Usage{}, errors.New("请先移除 --data-dir 启动参数，再在设置中迁移存储目录")

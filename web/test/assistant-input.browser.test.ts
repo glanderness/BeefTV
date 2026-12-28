@@ -521,7 +521,7 @@ test("a running Agent can revoke its budget without unlocking execution settings
             await budgetToggle.click();
         }
         await page.getByRole("button", { name: "¥50", exact: true }).click();
-        await execution.getByText("自动放行 · 余 ¥50", { exact: true }).waitFor();
+        await execution.getByText("免确认额度 · 剩 ¥50", { exact: true }).waitFor();
         const mandateId = activeMandateRecord?.id;
 
         running = true;
@@ -562,10 +562,10 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
     // 未曾设置或撤销过预算包的画布（hasPriorMandate=false）默认自动套用 ¥100 预算包。
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.innerText()).toBe("免确认额度 · ¥100");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.innerText()).toBe("免确认额度 · ¥100");
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
     const sent = page.waitForResponse(response => response.url().endsWith("/assistant/turns"));
     await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;
@@ -992,8 +992,8 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     await page.getByRole("button", { name: "启用", exact: true }).click();
     await createMandateRes;
     expect(mandateRequests.at(-1)?.body).toMatchObject({ maxAmountCny: 88, maxUnquotedCount: 0 });
-    await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.textContent?.includes("自动放行 · 余 ¥88"), { timeout: 5000 });
-    expect(await execBtn.innerText()).toContain("自动放行 · 余 ¥88");
+    await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.textContent?.includes("免确认额度 · 剩 ¥88"), { timeout: 5000 });
+    expect(await execBtn.innerText()).toContain("免确认额度 · 剩 ¥88");
     expect(await execBtn.getAttribute("data-active")).toBe("true");
     await execBtn.click();
     const revokeRes = page.waitForResponse(response => response.url().includes("/assistant/mandates/") && response.url().endsWith("/revoke"));

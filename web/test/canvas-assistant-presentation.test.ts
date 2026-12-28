@@ -520,6 +520,16 @@ describe("assistantUnresolvedFailures", () => {
         expect(assistantUnresolvedFailures([failed, { ...failed, isError: false }])).toEqual([]);
         expect(assistantUnresolvedFailures([{ tool: "media_inspect", args: { mode: "audio" }, isError: true }])).toEqual(["有音频片段听取未完成"]);
     });
+    test("同一素材 media_inspect 重试成功（补齐 resourceId 或切换 nodeId/resourceId）不留下误报，跨模态或不同素材仍报告", async () => {
+        const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
+        const context = {
+            attachments: [{ nodeId: "img-1", assetId: "asset-1", resourceId: "res-1" }],
+        };
+        const failed = { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: true };
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1" }, isError: false }], context)).toEqual([]);
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1", mode: "audio" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-other", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
+    });
     test("重试成功的步骤不提示，仍失败的同类合并计数", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
         const calls = [

@@ -442,7 +442,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                             拉取模型
                                         </Button>
                                         ) : null}
-                                        {builtinBeefTV || allowCustomChannels ? (
+                                        {allowCustomChannels ? (
                                             <Button
                                                 size="sm"
                                                 icon={<Pencil className="size-3.5" />}
@@ -456,7 +456,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                 编辑
                                             </Button>
                                         ) : null}
-                                        {builtinBeefTV ? (
+                                        {builtinBeefTV && allowCustomChannels ? (
                                             <BeefTVConnectionActions
                                                 connection={beefConnection}
                                                 busy={beefBusy}

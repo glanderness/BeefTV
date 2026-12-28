@@ -784,7 +784,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
         return { color, backgroundColor, borderColor, fontWeight, icon: button.querySelector("svg")?.outerHTML };
     });
     const defaultAppearance = await executionAppearance();
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.innerText()).toBe("免确认额度 · ¥100");
     expect(await execution.getAttribute("data-active")).toBe("true");
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     await execution.click();
@@ -795,7 +795,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     await execution.click();
     await page.getByRole("button", { name: /预算内自动放行/ }).click();
     await page.getByRole("button", { name: "¥50", exact: true }).click();
-    expect(await execution.innerText()).toContain("自动放行 · ¥50");
+    expect(await execution.innerText()).toContain("免确认额度 · ¥50");
     expect(await execution.getAttribute("data-active")).toBe("true");
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     await execution.click();

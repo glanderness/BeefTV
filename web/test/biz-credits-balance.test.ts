@@ -6,12 +6,16 @@ import {
     workspaceBalance,
 } from "../src/components/account-settings/account-workspace-space-card";
 import {
+    beefTVConnectionLabel,
     bizCreditsPerCny,
     bizExpiryPolicyLabel,
+    bizPartnerLabel,
     canManageCustomChannels,
     formatBeefTVBudgetAmount,
     isBeefTVCreditsMode,
+    isBizEdition,
     isBizExpiringSoon,
+    isInternalPartnerUsername,
 } from "../src/services/api/beeftv-connection";
 import { describeAssistantApproval, formatMandateCny } from "../src/pages/canvas/canvas-assistant-approval-card";
 import { parseCustomBudgetCny } from "../src/pages/canvas/canvas-assistant-execution-menu";
@@ -148,5 +152,26 @@ describe("BeefTV Biz credits balance formatting and host recognition", () => {
 
         const std = parseCustomBudgetCny("50.5", standard);
         expect(std).toEqual({ ok: true, amountCny: 50.5 });
+    });
+
+    test("handles disconnected biz edition labels and hides internal partner usernames", () => {
+        const disconnectedBiz = {
+            state: "disconnected",
+            edition: "biz",
+            billingUnit: "credits",
+            creditsPerCny: 100,
+            allowCustomChannels: false,
+            partnerName: "超频三 CPS",
+        };
+        expect(isBizEdition(disconnectedBiz)).toBe(true);
+        expect(bizPartnerLabel(disconnectedBiz)).toBe("超频三 CPS");
+        expect(beefTVConnectionLabel(disconnectedBiz)).toBe("请先在超频三 CPS中登录");
+        expect(isInternalPartnerUsername("p_3ba0675da5de56f6")).toBe(true);
+        expect(isInternalPartnerUsername("user@example.com")).toBe(false);
+        expect(beefTVConnectionLabel({
+            ...disconnectedBiz,
+            state: "connected",
+            account: { id: "1", email: "p_3ba0675da5de56f6", display_name: "pccooler:cps_demo" },
+        })).toBe("已连接 pccooler:cps_demo");
     });
 });

@@ -263,6 +263,15 @@ paths:
             default: 1
         - in: query
           name: pageSize
+          description: 每页条数（兼容别名 page_size）
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - in: query
+          name: page_size
+          description: 每页条数（同 pageSize）
           schema:
             type: integer
             minimum: 1

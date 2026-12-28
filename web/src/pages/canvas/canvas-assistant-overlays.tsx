@@ -4,7 +4,8 @@ import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer"
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
+import { bizPartnerLabel, canManageCustomChannels, isBeefTVAuthenticated, isBizEdition } from "@/services/api/beeftv-connection";
+import { useUserStore } from "@/stores/use-user-store";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
@@ -29,18 +30,24 @@ export function CanvasAssistantStatusNotice({
     onRestartHost: () => void;
 }) {
     const beefConnection = useOptionalBeefTVConnection();
+    const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
+    const allowCustomChannels = canManageCustomChannels(customChannelsEnabled, beefConnection?.connection);
+    const bizMode = isBizEdition(beefConnection?.connection);
+    const partnerLocked = bizMode || !allowCustomChannels;
     const authenticated = isBeefTVAuthenticated(beefConnection?.connection);
     const onSignIn = beefConnection ? () => void beefConnection.connect() : undefined;
+    const partnerLoginCopy = `请先在${bizPartnerLabel(beefConnection?.connection)}中登录账号，再从软件入口进入开始创作`;
     if (!notice) return null;
     if (variant === "studio") {
-        const showPrimarySignIn = notice.action === "model-settings" && !authenticated && Boolean(onSignIn);
+        const showPartnerNotice = notice.action === "model-settings" && !authenticated && partnerLocked;
+        const showPrimarySignIn = notice.action === "model-settings" && !authenticated && !partnerLocked && Boolean(onSignIn);
         return (
             <div className="studio-composer-notice" role="status">
                 <span className="studio-composer-notice-copy">
                     <span className="studio-composer-notice-dot" aria-hidden="true" />
-                    <span>{showPrimarySignIn ? "登录后即可直接使用官方算力开始创作" : notice.text}</span>
+                    <span>{showPartnerNotice ? partnerLoginCopy : showPrimarySignIn ? "登录后即可直接使用官方算力开始创作" : notice.text}</span>
                 </span>
-                {showPrimarySignIn ? (
+                {showPartnerNotice ? null : showPrimarySignIn ? (
                     <span className="studio-composer-notice-actions">
                         <button type="button" className="studio-composer-notice-action is-primary" onClick={onSignIn}>
                             <span>立即登录 BeefTV</span>
@@ -64,10 +71,11 @@ export function CanvasAssistantStatusNotice({
             </div>
         );
     }
+    const sidebarPartnerNotice = notice.action === "model-settings" && !authenticated && partnerLocked;
     return (
         <div className="canvas-assistant-notice" role="status">
-            <span>{notice.text}</span>
-            {notice.action === "model-settings" ? (
+            <span>{sidebarPartnerNotice ? partnerLoginCopy : notice.text}</span>
+            {sidebarPartnerNotice ? null : notice.action === "model-settings" ? (
                 <Button size="sm" onClick={onOpenModelSettings}>{notice.actionLabel}</Button>
             ) : notice.action === "retry" ? (
                 <Button size="sm" loading={statusBusy} onClick={onRestartHost}>{notice.actionLabel}</Button>

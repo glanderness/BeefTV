@@ -148,7 +148,11 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 			return
 		}
 		page, _ := strconv.Atoi(c.Query("page"))
-		pageSize, _ := strconv.Atoi(c.Query("pageSize"))
+		rawPageSize := c.Query("pageSize")
+		if rawPageSize == "" {
+			rawPageSize = c.Query("page_size")
+		}
+		pageSize, _ := strconv.Atoi(rawPageSize)
 		activity, err := connection.AccountActivity(c.Request.Context(), c.Query("tab"), page, pageSize)
 		if err != nil {
 			failService(c, err)

@@ -153,7 +153,7 @@ export function runLaunchpadToCanvasMorph({
     statusPill.appendChild(dot);
     const pillLabel = document.createElement("span");
     pillLabel.textContent = mandateAmountCny && mandateAmountCny > 0
-        ? `自动放行 · 余 ${formatBeefTVBudgetAmount(mandateAmountCny, connection)}`
+        ? `免确认额度 · 剩 ${formatBeefTVBudgetAmount(mandateAmountCny, connection)}`
         : "正在进入导演工作台";
     statusPill.appendChild(pillLabel);
     footer.appendChild(statusPill);
