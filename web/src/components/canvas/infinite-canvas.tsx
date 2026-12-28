@@ -481,7 +481,6 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             data-canvas-viewport
             data-canvas-lod-dom-hidden={lodDomHidden ? "true" : undefined}
             data-canvas-space-pressed={isSpacePressed ? "true" : undefined}
-            data-canvas-pan-state={isSpacePressed || !boxSelectEnabled ? "grab" : undefined}
             className={`relative h-full w-full select-none overflow-hidden touch-none ${isSpacePressed || !boxSelectEnabled ? "cursor-grab" : "canvas-cursor-select"}`}
             style={{
                 background: resolvedAppearance.background,
@@ -520,10 +519,10 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
                     {children}
                 </div>
             </div>
-            {/* Pointer capture keeps the gesture on the viewport. A small,
-                transparent hit surface changes the cursor without restyling
-                every descendant of the viewport or document body. */}
-            <div aria-hidden data-canvas-pan-cursor className="absolute inset-0 z-[var(--z-node-toolbar)] cursor-grabbing" style={{ pointerEvents: isPanning ? "auto" : "none" }} />
+            {/* Pointer capture keeps the gesture on the viewport. A single
+                transparent overlay handles both Space-grab and active panning
+                cursors without restyling every node in the world tree. */}
+            <div aria-hidden data-canvas-pan-cursor className={`absolute inset-0 z-[var(--z-node-toolbar)] ${isPanning ? "cursor-grabbing" : "cursor-grab"}`} style={{ pointerEvents: isPanning || isSpacePressed ? "auto" : "none" }} />
         </div>
     );
 }

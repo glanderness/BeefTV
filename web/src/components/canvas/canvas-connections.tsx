@@ -5,7 +5,8 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { STORYBOARD_HEADER_HEIGHT, STORYBOARD_ROW_HEIGHT, storyboardTableHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { batchReferenceHandleY } from "@/lib/canvas/canvas-batch-table";
-import type { CanvasConnection, CanvasNodeData, ConnectionHandle, Position } from "@/types/canvas";
+import type { CanvasConnection, CanvasDisplayConnection, CanvasNodeData, ConnectionHandle, Position } from "@/types/canvas";
+import { canvasNodeDragGeometry, type CanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
 import "./canvas-connections.css";
 
 export const ConnectionPath = React.memo(function ConnectionPath({
@@ -166,15 +167,124 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     );
 });
 
-export function canvasConnectionPath(connection: CanvasConnection, from: CanvasNodeData, to: CanvasNodeData, fromScrollTop = 0, toScrollTop = 0) {
-    if (connection.pathD) return { pathD: connection.pathD, startX: from.position.x + from.width, startY: from.position.y + from.height / 2, endX: to.position.x, endY: to.position.y + to.height / 2 };
+export type CanvasConnectionCurve = {
+    startX: number;
+    startY: number;
+    cp1X: number;
+    cp1Y: number;
+    cp2X: number;
+    cp2Y: number;
+    endX: number;
+    endY: number;
+    customPathD?: string;
+};
+
+export function canvasConnectionCurve(
+    connection: CanvasConnection,
+    from: CanvasNodeData,
+    to: CanvasNodeData,
+    fromScrollTop = 0,
+    toScrollTop = 0,
+): CanvasConnectionCurve {
+    if (connection.pathD) {
+        const startX = from.position.x + from.width;
+        const startY = from.position.y + from.height / 2;
+        const endX = to.position.x;
+        const endY = to.position.y + to.height / 2;
+        return { startX, startY, cp1X: startX, cp1Y: startY, cp2X: endX, cp2Y: endY, endX, endY, customPathD: connection.pathD };
+    }
     const startX = from.position.x + from.width;
     const startY = connectionHandleY(from, connection.fromHandleId, fromScrollTop);
     const endX = to.position.x;
     const endY = connectionHandleY(to, connection.toHandleId, toScrollTop);
     const dx = Math.abs(endX - startX);
     const curvature = Math.max(dx * 0.5, 50);
-    return { pathD: `M ${startX} ${startY} C ${startX + curvature} ${startY}, ${endX - curvature} ${endY}, ${endX} ${endY}`, startX, startY, endX, endY };
+    return { startX, startY, cp1X: startX + curvature, cp1Y: startY, cp2X: endX - curvature, cp2Y: endY, endX, endY };
+}
+
+export function canvasConnectionPath(connection: CanvasConnection, from: CanvasNodeData, to: CanvasNodeData, fromScrollTop = 0, toScrollTop = 0) {
+    const curve = canvasConnectionCurve(connection, from, to, fromScrollTop, toScrollTop);
+    if (curve.customPathD) {
+        return { pathD: curve.customPathD, startX: curve.startX, startY: curve.startY, endX: curve.endX, endY: curve.endY };
+    }
+    return {
+        pathD: `M ${curve.startX} ${curve.startY} C ${curve.cp1X} ${curve.cp1Y}, ${curve.cp2X} ${curve.cp2Y}, ${curve.endX} ${curve.endY}`,
+        startX: curve.startX,
+        startY: curve.startY,
+        endX: curve.endX,
+        endY: curve.endY,
+    };
+}
+
+function pointToSegmentDistanceSq(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq <= 1e-6) {
+        const dx = px - ax;
+        const dy = py - ay;
+        return dx * dx + dy * dy;
+    }
+    const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+    const dx = px - (ax + abx * t);
+    const dy = py - (ay + aby * t);
+    return dx * dx + dy * dy;
+}
+
+/**
+ * Pure-math cubic bezier hit test for Canvas 2D connections with fast AABB rejection.
+ * Iterates from topmost to bottommost rendered edge and returns the first hit within tolerance.
+ */
+export function hitTestCanvasConnection(
+    worldX: number,
+    worldY: number,
+    connections: readonly CanvasDisplayConnection[],
+    toleranceWorld: number,
+    scriptScrollTopById: Record<string, number> = {},
+    dragPreview: CanvasNodeDragPreview | null = null,
+): CanvasDisplayConnection | null {
+    const maxDistSq = toleranceWorld * toleranceWorld;
+    for (let index = connections.length - 1; index >= 0; index -= 1) {
+        const item = connections[index];
+        if (item.connection.pathD) continue;
+        const movedFrom = dragPreview ? canvasNodeDragGeometry(item.from, dragPreview) : item.from;
+        const movedTo = dragPreview ? canvasNodeDragGeometry(item.to, dragPreview) : item.to;
+        const curve = canvasConnectionCurve(
+            item.connection,
+            movedFrom,
+            movedTo,
+            scriptScrollTopById[item.from.id] || 0,
+            scriptScrollTopById[item.to.id] || 0,
+        );
+        const minX = Math.min(curve.startX, curve.cp1X, curve.cp2X, curve.endX) - toleranceWorld;
+        const maxX = Math.max(curve.startX, curve.cp1X, curve.cp2X, curve.endX) + toleranceWorld;
+        if (worldX < minX || worldX > maxX) continue;
+        const minY = Math.min(curve.startY, curve.cp1Y, curve.cp2Y, curve.endY) - toleranceWorld;
+        const maxY = Math.max(curve.startY, curve.cp1Y, curve.cp2Y, curve.endY) + toleranceWorld;
+        if (worldY < minY || worldY > maxY) continue;
+
+        const controlLen =
+            Math.hypot(curve.cp1X - curve.startX, curve.cp1Y - curve.startY) +
+            Math.hypot(curve.cp2X - curve.cp1X, curve.cp2Y - curve.cp1Y) +
+            Math.hypot(curve.endX - curve.cp2X, curve.endY - curve.cp2Y);
+        const steps = Math.min(48, Math.max(16, Math.ceil(controlLen / 80)));
+        let prevX = curve.startX;
+        let prevY = curve.startY;
+        for (let step = 1; step <= steps; step += 1) {
+            const t = step / steps;
+            const mt = 1 - t;
+            const mt2 = mt * mt;
+            const t2 = t * t;
+            const nextX = mt2 * mt * curve.startX + 3 * mt2 * t * curve.cp1X + 3 * mt * t2 * curve.cp2X + t2 * t * curve.endX;
+            const nextY = mt2 * mt * curve.startY + 3 * mt2 * t * curve.cp1Y + 3 * mt * t2 * curve.cp2Y + t2 * t * curve.endY;
+            if (pointToSegmentDistanceSq(worldX, worldY, prevX, prevY, nextX, nextY) <= maxDistSq) {
+                return item;
+            }
+            prevX = nextX;
+            prevY = nextY;
+        }
+    }
+    return null;
 }
 
 export function activeConnectionPath(node: CanvasNodeData | undefined, handle: ConnectionHandle, mouseWorld: Position, target?: CanvasNodeData, nodeScrollTop = 0) {
