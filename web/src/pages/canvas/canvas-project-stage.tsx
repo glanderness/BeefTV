@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
+import { CanvasConnections2DLayer } from "@/components/canvas/canvas-connections-2d-layer";
 import { CanvasFileDropOverlay } from "@/components/canvas/canvas-file-drop-overlay";
 import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
 import { CanvasGroupTemplateSaveModal } from "@/components/canvas/canvas-group-template-save-modal";
@@ -26,7 +27,7 @@ import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
-import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode } from "@/types/canvas";
+import { CanvasNodeType, type CanvasDisplayConnection, type CanvasNodeData, type CanvasWorkspaceMode } from "@/types/canvas";
 import type { AgentStageSpotlight } from "./canvas-agent-choreography";
 import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectStageOverlays } from "./canvas-project-overlays";
@@ -117,6 +118,10 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
     const { containerRef, viewport } = viewportState;
     const { message } = useFeedback();
     const [frameRenameRequest, setFrameRenameRequest] = useState<{ nodeId: string; seq: number } | null>(null);
+    const [hoveredConnectionId, setHoveredConnectionId] = useState<string | null>(null);
+    useEffect(() => {
+        setHoveredConnectionId(null);
+    }, [projectId]);
     const [saveTemplateGroupId, setSaveTemplateGroupId] = useState<string | null>(null);
     const [savingTemplate, setSavingTemplate] = useState(false);
     const [assetTrayOpenTabRequest, setAssetTrayOpenTabRequest] = useState<{ tab: "library" | "templates" | "localmount" | "external" | "canvas"; seq: number } | null>(null);
@@ -295,6 +300,25 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         );
     }, [agentSpotlightEdgeIds, renderModel.displayConnections, renderedConnections, selectedConnectionId, selectedNodeIds, showConnections]);
 
+    // Idle/regular connections paint on a single batched Canvas 2D layer; only
+    // selected, related (which already includes agentSpotlightEdgeIds), hovered,
+    // or custom-path edges mount SVG.
+    const { svgConnections, canvas2dConnections } = useMemo(() => {
+        const svg: CanvasDisplayConnection[] = [];
+        const canvas2d: CanvasDisplayConnection[] = [];
+        for (const item of effectiveRenderedConnections) {
+            const id = item.connection.id;
+            const promoteToSvg =
+                selectedConnectionId === id ||
+                effectiveRelatedConnectionIds.has(id) ||
+                hoveredConnectionId === id ||
+                Boolean(item.connection.pathD);
+            if (promoteToSvg) svg.push(item);
+            else canvas2d.push(item);
+        }
+        return { svgConnections: svg, canvas2dConnections: canvas2d };
+    }, [effectiveRelatedConnectionIds, effectiveRenderedConnections, hoveredConnectionId, selectedConnectionId]);
+
     const openGroupTemplatesTray = useCallback(() => {
         setAssetTrayOpenTabRequest((current) => ({ tab: "templates", seq: (current?.seq ?? 0) + 1 }));
     }, []);
@@ -395,6 +419,18 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                         lodDomHidden={lodActive && !isCanvasNodeMoving}
                         graphicsLayer={
                             <>
+                                <CanvasConnections2DLayer
+                                    containerRef={containerRef}
+                                    viewport={viewport}
+                                    theme={theme}
+                                    connections={canvas2dConnections}
+                                    spotlightConnections={!showConnections}
+                                    scriptScrollTopById={scriptScrollTopById}
+                                    interactive={!versions.preview && !readOnly && !lodActive}
+                                    onHoverConnectionChange={setHoveredConnectionId}
+                                    onSelectConnection={contextMenuHandlers.handleConnectionSelect}
+                                    onContextMenuConnection={contextMenuHandlers.handleConnectionContextMenu}
+                                />
                                 <CanvasLodLayer
                                     containerRef={containerRef}
                                     active={lodActive}
@@ -447,7 +483,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     projectId={projectId}
                                     readOnly={readOnly}
                                     viewportScale={viewport.k}
-                                    displayConnections={effectiveRenderedConnections}
+                                    displayConnections={svgConnections}
                                     spotlightConnections={!showConnections}
                                     selectedConnectionId={selectedConnectionId}
                                     relatedConnectionIds={effectiveRelatedConnectionIds}

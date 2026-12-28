@@ -72,7 +72,7 @@ export function useCanvasContextMenu({
     );
 
     const handleConnectionContextMenu = useCallback(
-        (event: ReactMouseEvent<SVGPathElement>, connectionId: string) => {
+        (event: Pick<MouseEvent, "clientX" | "clientY">, connectionId: string) => {
             const { setSelectedConnectionId, setSelectedNodeIds, setContextMenu } = pageUi.getState();
             setSelectedConnectionId(connectionId);
             selectedNodeIdsRef.current = new Set();

@@ -13,10 +13,6 @@
         opacity: 0.72;
     }
 
-    [data-canvas-pan-state="grab"] [data-node-id] {
-        cursor: grab !important;
-    }
-
     /* 静止期用最终倍率重新排版 DOM，避免 Windows Chromium 复用交互期的低分辨率合成纹理。 */
     .canvas-world-layer {
         transform: translate(var(--canvas-live-x), var(--canvas-live-y)) scale(var(--canvas-live-scale-ratio));
