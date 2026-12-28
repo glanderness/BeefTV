@@ -294,7 +294,7 @@ test("executor retains original batch outputs after layout deletion, cancellatio
     expect(removed.find(node => node.id === root.id)?.metadata?.generationOutputNodeIds).toEqual(outputs);
     expect(tasks[1]!.status).toBe("running");
     expect(assistantProposalProgress(proposal, removed).ready).toBe(false);
-    expect(assistantProposalProgress(proposal, removed).text).toContain("无法确认这批结果是否完整");
+    expect(assistantProposalProgress(proposal, removed).text).toContain("其余结果请以画布为准");
     const cancelled = cancelIncompleteImageBatch(root.id, outputs, receipts, []).nodes;
     expect(assistantProposalProgress(proposal, cancelled).ready).toBe(false);
     const finished = receipts.map(node => outputs.includes(node.id) ? { ...node, metadata: { ...node.metadata, taskStatus: "succeeded", status: "success" as const, content: "resource:ready" } } : node);

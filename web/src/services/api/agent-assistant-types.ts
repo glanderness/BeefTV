@@ -710,7 +710,7 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "request_budget_exhausted":
             return "当前配置的总调用预算已用完，请检查助手运行配置。";
         case "request_budget_storage_unavailable":
-            return "预算记录无法读取或保存，已停止继续调用。请检查磁盘空间和数据目录权限；仍失败时，请从有效备份恢复预算记录后重启助手。";
+            return "本地记录读取异常，请重启软件后重试；如仍失败请检查磁盘空间。";
         case "partial_output_stream_interrupted":
             return "回复中途断开";
         case "model_output_truncated":

@@ -53,10 +53,10 @@ test("a revoked continuation intent asks for a fresh proposal without submitting
 const blockedCopy: [AssistantProposalBlockedReason, string][] = [
     ["canvas_saving", "画布还在保存。稍等几秒再点生成。"],
     ["settings_unsaved", "生成设置还没保存。保存后再点生成。"],
-    ["canvas_changed", "画布在提出方案后改过。请让助手重新提出方案。"],
-    ["settings_changed", "生成设置在提出方案后改过。请让助手重新提出方案。"],
-    ["content_mismatch", "画布显示的内容和已保存的不一致。请重新打开这个画布，再让助手重新提出方案。"],
-    ["invalid_source", "这项方案缺少核对信息。请让助手重新提出方案。"],
+    ["canvas_changed", "画布刚有变动，请让助手重新确认方案。"],
+    ["settings_changed", "模型设置刚有变动，请让助手重新确认方案。"],
+    ["content_mismatch", "画布内容刚有更新，请刷新画布后让助手重新确认方案。"],
+    ["invalid_source", "当前方案已过期，请让助手重新生成方案。"],
     ["editor_required", "该批量方案需在画布编辑器中执行，请点击项目名称旁的「在画布中打开」。"],
 ];
 for (const [reason, copy] of blockedCopy) test(`blocked proposal (${reason}) tells the user why and what to do`, async () => {

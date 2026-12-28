@@ -5,6 +5,7 @@ import {
     formatTopUpAmount,
     formatTopUpPayLabel,
     formatUsageDelta,
+    groupUsageActivityItems,
     resolveUsageEntryDisplay,
     usagePurposeTag,
 } from "@/components/account-settings/account-activity-view";
@@ -90,5 +91,41 @@ describe("account-activity-view formatting", () => {
             primary: "DeepSeek V4.1 Flash",
             secondaryParts: [formatActivityTimestamp(1735300000), "助手对话", "请求未成功"],
         });
+    });
+
+    test("groups consecutive same-model chat usage within 180s and max 300s span while rejecting negatives and gaps", () => {
+        const grouped = groupUsageActivityItems([
+            { id: 1, created_at: 1735300200, kind: "consume", model_name: "deepseek-v4.1-flash", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 2, created_at: 1735300160, kind: "consume", model_name: "deepseek-v4.1-flash", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 3, created_at: 1735300150, kind: "consume", model_name: "dola-seedream-5-0-flash-260915", summary: "模型调用", quota: 61033, amount_cny: "0.12", credits: 12 },
+            { id: 4, created_at: 1735300140, kind: "consume", model_name: "deepseek-v4.1-flash", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 5, created_at: 1735299800, kind: "consume", model_name: "deepseek-v4.1-flash", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 6, created_at: 1735299790, kind: "consume", model_name: "glm-5", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            // Chain of 150s gaps exceeds 300s max span on the 4th item
+            { id: 7, created_at: 1735299400, kind: "consume", model_name: "glm-5", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 8, created_at: 1735299250, kind: "consume", model_name: "glm-5", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 9, created_at: 1735299100, kind: "consume", model_name: "glm-5", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            { id: 10, created_at: 1735298950, kind: "consume", model_name: "glm-5", summary: "模型调用", quota: 5000, amount_cny: "0.01", credits: 1 },
+            // Negative adjustment must stay standalone
+            { id: 11, created_at: 1735298940, kind: "consume", model_name: "glm-5", summary: "调整", quota: -5000, amount_cny: "-0.01", credits: -1 },
+        ]);
+        expect(grouped).toHaveLength(8);
+        expect(grouped[0].kind).toBe("group");
+        if (grouped[0].kind === "group") {
+            expect(grouped[0].items).toHaveLength(2);
+            expect(grouped[0].totalCredits).toBe(2);
+            expect(grouped[0].totalQuota).toBe(10000);
+            expect(grouped[0].totalAmountCny).toBeCloseTo(0.02, 6);
+        }
+        expect(grouped[1].kind).toBe("single");
+        expect(grouped[2].kind).toBe("single");
+        expect(grouped[3].kind).toBe("single");
+        expect(grouped[4].kind).toBe("single");
+        expect(grouped[5].kind).toBe("group");
+        if (grouped[5].kind === "group") {
+            expect(grouped[5].items.map((row) => row.id)).toEqual([7, 8, 9]);
+        }
+        expect(grouped[6].kind).toBe("single");
+        expect(grouped[7].kind).toBe("single");
     });
 });

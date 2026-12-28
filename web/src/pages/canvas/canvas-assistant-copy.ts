@@ -61,9 +61,13 @@ export function assistantChangeSummary(change: AssistantTurnChange | null | unde
     if (!change) return null;
     const parts: string[] = [];
     const changes = change.canvasChanges?.length ? change.canvasChanges : [change];
-    if (change.canvasChanges?.length) parts.push(`修改了 ${new Set(change.canvasChanges.map(item => item.canvasId)).size} 个画布`);
+    const distinctCanvasCount = change.canvasChanges?.length ? new Set(change.canvasChanges.map(item => item.canvasId)).size : 0;
+    if (distinctCanvasCount > 1) parts.push(`修改了 ${distinctCanvasCount} 个画布`);
     const created = changes.reduce((total, item) => total + (item.createdNodeIds?.length ?? 0), 0);
-    const updated = changes.reduce((total, item) => total + (item.updatedNodeIds?.length ?? 0), 0);
+    const updated = changes.reduce((total, item) => {
+        const createdSet = new Set(item.createdNodeIds ?? []);
+        return total + (item.updatedNodeIds?.filter(id => !createdSet.has(id)).length ?? 0);
+    }, 0);
     const deleted = changes.reduce((total, item) => total + (item.deletedNodeIds?.length ?? 0), 0);
     const edges = changes.reduce((total, item) => total + (item.createdEdgeIds?.length ?? 0), 0);
     const deletedEdges = changes.reduce((total, item) => total + (item.deletedEdgeIds?.length ?? 0), 0);
@@ -342,7 +346,7 @@ export function assistantProductionProposalParts(
     const targetLines = targets.map((t) => formatProposalTargetLine(t, targets, proposal.modelKey || proposal.model, awaitingConfirmation, config, nodes, references));
     if (scope === "full-production") {
         const header = `整片制作方案：${images} 张图片、${videos.length} 段视频、${audio.length} 段配音${priceSummary ? `\n${priceSummary}` : ""}`;
-        const footer = awaitingConfirmation ? "确认后按此方案生成素材，并自动完成声音、字幕和剪辑（请点击下方按钮确认开始）。素材按所选渠道计费；失败后确认新方案重新生成也会重新计费，新增或修改生成内容时会重新确认。" : "";
+        const footer = awaitingConfirmation ? "确认后将按方案生成素材并完成后续制作，按所选渠道计费。" : "";
         return { scope, header, summaryLabel: `查看 ${targetLines.length} 项镜头与提示词明细`, targetLines, footer };
     }
     const countSummary = formatPresentKindCounts(images, videos.length, audio.length);
@@ -353,7 +357,9 @@ export function assistantProductionProposalParts(
             : "生成方案";
     const header = `${titlePrefix}：${countSummary}${priceSummary ? `\n${priceSummary}` : ""}`;
     const footer = awaitingConfirmation
-        ? `${proposal.regenerate ? "确认后将在原节点重新生成上述素材（原有结果会保留在素材库，" : scope === "staged-plan" ? "确认后按依赖顺序依次生成素材（" : "确认后按此方案生成素材（"}请点击下方按钮确认开始）。素材按所选渠道计费；失败后确认新方案重新生成也会重新计费，新增或修改生成内容时会重新确认。`
+        ? proposal.regenerate
+            ? "确认后将在原节点重新生成，原结果仍保留在素材库。"
+            : "确认后将按方案开始生成，按所选渠道计费。"
         : "";
     return { scope, header, summaryLabel: `查看 ${targetLines.length} 项生成明细`, targetLines, footer };
 }
@@ -472,9 +478,9 @@ export function assistantProposalProgress(proposal: AssistantGenerationProposal,
                     ? "partial_failed"
                     : "done";
     const visibleResults = failed ? `${complete} 个结果已就绪，${failed} 个结果因任务失败或取消而未生成。` : `${complete}/${outputs.size} 个可见结果已就绪。`;
-    const text = unknown ? batchUnverified ? `${visibleResults} 无法确认这批结果是否完整。可在画布选择已就绪结果发给助手检查。` : "部分生成状态待确认，请查看任务列表。"
+    const text = unknown ? batchUnverified ? `${visibleResults} 其余结果请以画布为准。` : "部分任务状态更新中，请稍候查看。"
         : pending ? `生成中，${complete}/${outputs.size + planned} 个结果已就绪。`
-        : retrieving ? `${complete}/${outputs.size} 个结果已就绪，其余结果还不可用。请查看节点上的取回提示。`
+        : retrieving ? `${complete}/${outputs.size} 个结果已就绪，其余结果取回中。`
         : failed ? `${complete} 个结果已就绪，${failed} 个结果因任务失败或取消而未生成。`
         : assistantProductionScope(proposal) === "full-production" ? `${complete} 个素材已保存，后续制作与交付进度见助手消息。`
         : proposal.production ? `${complete} 个素材已保存，后续进度见助手消息。` : `${complete} 个结果已就绪，可以请助手检查。`;

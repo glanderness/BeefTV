@@ -467,6 +467,8 @@
 
 /* Keep launchpad spacing independent from the conversation dock. */
 .canvas-assistant-page-composer-stage {
+    position: relative;
+    z-index: 10;
     --assistant-composer-input-min: 74px;
     --assistant-composer-inset: clamp(12px, 2vw, 16px);
     --assistant-composer-radius: var(--r-wide-tight);

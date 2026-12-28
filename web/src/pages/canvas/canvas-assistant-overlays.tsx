@@ -17,6 +17,11 @@ import { useI18n } from "@/i18n";
 const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then(({ AssetPickerModal }) => ({ default: AssetPickerModal })));
 const AssistantSkillEditor = lazy(() => import("@/pages/skills/skill-editor-drawer").then(({ SkillEditorDrawer }) => ({ default: SkillEditorDrawer })));
 
+export function useBizUnauthenticated(): boolean {
+    const connection = useOptionalBeefTVConnection()?.connection ?? null;
+    return isBizEdition(connection) && !isBeefTVAuthenticated(connection);
+}
+
 export function CanvasAssistantStatusNotice({
     notice,
     variant,

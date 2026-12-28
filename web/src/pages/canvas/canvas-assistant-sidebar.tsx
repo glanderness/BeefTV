@@ -42,7 +42,7 @@ import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission } from "../crea
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
-import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice } from "./canvas-assistant-overlays";
+import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice, useBizUnauthenticated } from "./canvas-assistant-overlays";
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-motion.css";
 import { Button } from "@/components/ui/base/buttons";
@@ -327,9 +327,10 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         latestTurnId,
     );
 
+    const bizUnauthenticated = useBizUnauthenticated();
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
-    const composerDisabled = readOnly || !inputReady;
-    const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : draftStatus === "error" ? "未能读取草稿，请重新读取后继续。" : !inputReady ? "正在读取未发送内容…" : undefined;
+    const composerDisabled = readOnly || !inputReady || bizUnauthenticated;
+    const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : draftStatus === "error" ? "未能读取草稿，请重新读取后继续。" : bizUnauthenticated ? undefined : !inputReady ? "正在读取未发送内容…" : undefined;
     const attachedIds = [...new Set([...(selectionAttached ? selectedNodeIds : []), ...resultNodeIds])];
     const assetId = useMemo(() => referencedAssetIdsInPrompt(draft)[0], [draft]);
     const assetKind = useAssetStore(state => assetId ? state.assets.find(asset => asset.id === assetId)?.kind : undefined);
