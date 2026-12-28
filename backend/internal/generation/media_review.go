@@ -193,6 +193,64 @@ func ReviewMedia(
 		items = append(items, item)
 	}
 
+	timeout := mediaReviewInferenceTimeout
+	if len(items) > 1 {
+		timeout = mediaReviewMultiItemInferenceTimeout
+	}
+	inferCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cfg := Config{
+		BaseURL: provider.BaseURL,
+		APIKey:  provider.APIKey,
+		Model:   provider.Model,
+		Headers: provider.Headers,
+	}
+
+	if modelcatalog.MediaReviewUsesResponsesAPI(provider.Model) {
+		body, ok := modelcatalog.BuildMultiMediaReviewResponsesRequest(provider, items, input.Question)
+		if !ok {
+			if managed {
+				return ReviewMediaResult{}, ErrMediaReviewUploadFailed
+			}
+			return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
+		}
+		var response struct {
+			ID        string          `json:"id"`
+			RequestID string          `json:"request_id"`
+			Model     string          `json:"model"`
+			Status    string          `json:"status"`
+			Usage     json.RawMessage `json:"usage"`
+			Output    []struct {
+				Type    string `json:"type"`
+				Content []struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"output"`
+		}
+		if err := PostJSON(inferCtx, cfg, "/responses", body, &response); err != nil {
+			return ReviewMediaResult{}, ErrMediaReviewFailed
+		}
+		var sb strings.Builder
+		for _, item := range response.Output {
+			for _, part := range item.Content {
+				if part.Type == "output_text" || part.Type == "text" {
+					sb.WriteString(part.Text)
+				}
+			}
+		}
+		text := sb.String()
+		if response.Status != "completed" || strings.TrimSpace(text) == "" || len(text) > mediaReviewMaxTextBytes {
+			return ReviewMediaResult{}, ErrMediaReviewIncomplete
+		}
+		return ReviewMediaResult{
+			Model:     provider.Model,
+			RequestID: cmp.Or(response.RequestID, response.ID),
+			Text:      text,
+			Usage:     response.Usage,
+		}, nil
+	}
+
 	body, ok := modelcatalog.BuildMultiMediaReviewRequest(provider, items, input.Question)
 	if !ok {
 		if managed {
@@ -201,12 +259,6 @@ func ReviewMedia(
 		return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
 	}
 
-	timeout := mediaReviewInferenceTimeout
-	if len(items) > 1 {
-		timeout = mediaReviewMultiItemInferenceTimeout
-	}
-	inferCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	var response struct {
 		ID        string          `json:"id"`
 		RequestID string          `json:"request_id"`
@@ -216,12 +268,6 @@ func ReviewMedia(
 			Message      struct{ Content string `json:"content"` } `json:"message"`
 			FinishReason string                                     `json:"finish_reason"`
 		} `json:"choices"`
-	}
-	cfg := Config{
-		BaseURL: provider.BaseURL,
-		APIKey:  provider.APIKey,
-		Model:   provider.Model,
-		Headers: provider.Headers,
 	}
 	if err := PostJSON(inferCtx, cfg, "/chat/completions", body, &response); err != nil {
 		return ReviewMediaResult{}, ErrMediaReviewFailed

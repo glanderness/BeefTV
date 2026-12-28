@@ -16,6 +16,19 @@ var officialDefaultReviewModalities = map[string][]string{
 	"qwen3.8-omni-flash":      {"image", "video", "audio"},
 	"wand-vega-vl-1.0-pro":    {"image", "video", "audio"},
 	"wand-vega-vl-1.0-flash":  {"image", "video", "audio"},
+	"coze-2-2-turbo":          {"image", "video", "audio"},
+	"coze-2-2-turbo-261215":   {"image", "video", "audio"},
+}
+
+// MediaReviewUsesResponsesAPI reports whether multimodal media review for the
+// given model must route through the /responses endpoint instead of
+// /chat/completions. On Volcengine Ark, coze-2-2-turbo* silently drops embedded
+// video audio comprehension over /chat/completions video_url while still
+// billing audio_tokens, whereas /responses input_video preserves both vision
+// and audio comprehension.
+func MediaReviewUsesResponsesAPI(modelID string) bool {
+	lower := strings.ToLower(strings.TrimSpace(modelID))
+	return strings.HasPrefix(lower, "coze-2-2-") || strings.HasPrefix(lower, "coze-2.2-")
 }
 
 // MediaReviewCapabilities describes the normalized multimodal review input
@@ -370,4 +383,92 @@ func BuildMultiMediaReviewRequest(provider assistant.Provider, items []MediaRevi
 	}
 	userContent = append(userContent, map[string]any{"type": "text", "text": question})
 	return buildMediaReviewEnvelope(provider, system, userContent), true
+}
+
+func buildMediaReviewResponsesContentPart(item MediaReviewItem) (map[string]any, bool) {
+	trimmedMime := strings.ToLower(strings.TrimSpace(item.MimeType))
+	modality := normalizeMediaReviewModality(trimmedMime)
+	if modality == "" {
+		return nil, false
+	}
+	mediaRef := ""
+	if trimmedURL := strings.TrimSpace(item.URL); trimmedURL != "" {
+		parsed, err := url.Parse(trimmedURL)
+		if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+			return nil, false
+		}
+		mediaRef = trimmedURL
+	} else if trimmedB64 := strings.TrimSpace(item.Base64Data); trimmedB64 != "" {
+		mediaRef = "data:" + trimmedMime + ";base64," + trimmedB64
+	} else {
+		return nil, false
+	}
+	switch modality {
+	case "video":
+		return map[string]any{"type": "input_video", "video_url": mediaRef}, true
+	case "audio":
+		return map[string]any{"type": "input_audio", "audio_url": mediaRef}, true
+	default:
+		return map[string]any{"type": "input_image", "image_url": mediaRef}, true
+	}
+}
+
+// BuildMultiMediaReviewResponsesRequest constructs a Responses API (/responses)
+// review payload for models such as Volcengine Ark coze-2-2-turbo* that require
+// input_video / input_audio / input_image parts to preserve embedded audio.
+func BuildMultiMediaReviewResponsesRequest(provider assistant.Provider, items []MediaReviewItem, question string) (map[string]any, bool) {
+	if len(items) == 0 {
+		return nil, false
+	}
+	var system string
+	var ok bool
+	userContent := make([]any, 0, len(items)*2+1)
+	if len(items) == 1 {
+		system, ok = mediaReviewSystemPrompt(items[0].MimeType)
+		if !ok {
+			return nil, false
+		}
+		part, partOK := buildMediaReviewResponsesContentPart(items[0])
+		if !partOK {
+			return nil, false
+		}
+		if label := strings.TrimSpace(items[0].Label); label != "" {
+			userContent = append(userContent, map[string]any{"type": "input_text", "text": fmt.Sprintf("[附件1 · %s]", label)})
+		}
+		userContent = append(userContent, part, map[string]any{"type": "input_text", "text": question})
+	} else {
+		system, ok = mediaReviewComparisonSystemPrompt(items)
+		if !ok {
+			return nil, false
+		}
+		for i, item := range items {
+			part, partOK := buildMediaReviewResponsesContentPart(item)
+			if !partOK {
+				return nil, false
+			}
+			label := strings.TrimSpace(item.Label)
+			if label == "" {
+				if i == 0 {
+					label = "待审主体"
+				} else {
+					label = fmt.Sprintf("对照参考%d", i)
+				}
+			}
+			userContent = append(userContent,
+				map[string]any{"type": "input_text", "text": fmt.Sprintf("[附件%d · %s]", i+1, label)},
+				part,
+			)
+		}
+		userContent = append(userContent, map[string]any{"type": "input_text", "text": question})
+	}
+	return map[string]any{
+		"model":        provider.Model,
+		"instructions": system,
+		"input": []any{
+			map[string]any{
+				"role":    "user",
+				"content": userContent,
+			},
+		},
+	}, true
 }
