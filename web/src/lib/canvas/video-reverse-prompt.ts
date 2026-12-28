@@ -83,11 +83,11 @@ export function inferTargetDialectFamily(rawModel: string): string {
 export function targetModelDialectHint(rawModel: string): string {
     switch (inferTargetDialectFamily(rawModel)) {
         case "seedance-2.5":
-            return "支持最长 30 秒单段生成，保留逐镜头时间戳分镜与原生多轨音效/对白描述。";
+            return "单段建议 ≤29.8s（自动连入原视频作全能参考），保留整数秒分镜；新建节点默认静音，要声请开「有声」；Flash 版不支持原生 draft 转正片。";
         case "seedance-2.0":
             return "自动去除时间码改写为连贯画面叙述；原片超过 15 秒时自动拆为 Part 1 / Part 2。";
         case "happywan":
-            return "输出 4 段式元素替换提示词（替换目标 + 清除原特征 + 严保环境与节奏 + 音轨要求），可直接连原视频运行元素替换。";
+            return "单段建议 ≤44.8s（45s 约 1–2 小时）：仅换主角走元素替换，明确换世界观/场景/画风自动切全能参考；欧美经典动画若遇上游风控请改走 Seedance 2.5 或 H3。";
         case "kling-4.5":
             return "适合 45 秒内借壳重拍（大场面/情绪推进），仅支持图文与首尾帧，请勿连入参考视频。";
         case "kling-3.0":
@@ -234,6 +234,42 @@ function resolveClipSizeForModel(
     return nonAdaptive || values[0] || (preferAdaptive && !avoidAdaptive ? "adaptive" : "16:9");
 }
 
+const STUDIO_TRADEMARK_REPLACEMENTS: ReadonlyArray<[RegExp, string]> = [
+    [/\b(?:disney\s*\/\s*pixar|pixar\s*\/\s*disney)\b/gi, "stylized 3D animated cinema"],
+    [/\bpixar(?:-style|\s+style)?\b/gi, "stylized 3D animated feature"],
+    [/\bdisney(?:-style|\s+style)?\b/gi, "classic expressive 3D animated"],
+    [/\bdreamworks(?:-style|\s+style)?\b/gi, "dynamic stylized 3D animated"],
+    [/\bstudio\s+ghibli(?:-style|\s+style)?\b|\bghibli(?:-style|\s+style)?\b/gi, "hand-painted whimsical cel animation"],
+    [/皮克斯(?:风格|风)?/g, "细腻质感 3D 动画电影风"],
+    [/迪士尼(?:风格|风)?/g, "精致戏剧感 3D 动画风"],
+    [/梦工厂(?:风格|风)?/g, "高动态 3D 卡通动画风"],
+    [/吉卜力(?:风格|风)?/g, "手绘水彩治愈系二维动画风"],
+];
+
+function sanitizeStudioTrademarkTerms(text: string): string {
+    let out = text;
+    for (const [re, replacement] of STUDIO_TRADEMARK_REPLACEMENTS) {
+        out = out.replace(re, replacement);
+    }
+    return out;
+}
+
+const WORLD_SWAP_RETENTION_RE =
+    /(?:保留原?(?:场景|背景|环境)|(?:原?(?:场景|背景|环境))不变|只换(?:角色|主角|人物)|仅换(?:角色|主角|人物)|keep(?:ing)?\s+(?:the\s+)?(?:original\s+)?(?:background|scene|environment)|(?:background|scene|environment)\s+(?:unchanged|intact)|character\s+only)/i;
+const WORLD_SWAP_EXPLICIT_RE =
+    /(?:世界观|整个世界|全场景|整片画风|画风迁移|风格迁移|整体(?:换|替换|重塑|改)|world[\s-]*swap|scene[\s-]*swap|background[\s-]*swap|style[\s-]*transfer|entire\s+(?:world|scene|setting|environment)|new\s+(?:world|setting|environment|universe))/i;
+const WORLD_SWAP_VERB_NOUN_RE =
+    /(?:换|替换|更换|改|重塑|切换|变成|转为|replace|swap|change|transform\s+into|turn\s+into).{0,12}(?:场景|背景|环境|画风|世界|scene|background|environment|universe|setting)|(?:场景|背景|环境|画风|世界|scene|background|environment|universe|setting).{0,10}(?:换成|替换为|更换为|改为|改成|重塑为|切换为|变成|转为|replaced|swapped|changed|transformed)/i;
+const WORLD_SWAP_STYLE_NOUN_RE =
+    /(?:换成|替换为|改为|改成|切换为|重塑为|变成).{0,16}(?:风格|画风|style)/i;
+
+export function isWorldSwapReplacement(raw?: string): boolean {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return false;
+    if (WORLD_SWAP_RETENTION_RE.test(trimmed)) return false;
+    return WORLD_SWAP_EXPLICIT_RE.test(trimmed) || WORLD_SWAP_VERB_NOUN_RE.test(trimmed) || WORLD_SWAP_STYLE_NOUN_RE.test(trimmed);
+}
+
 export function buildDownstreamVideoNodesFromReversePrompt(
     textNode: CanvasNodeData,
     config: AiConfig,
@@ -247,14 +283,18 @@ export function buildDownstreamVideoNodesFromReversePrompt(
     const videoCap = resolvedModel ? modelCapabilityConfigFor(config, resolvedModel).video : undefined;
     const sourceNode = state.sourceNodeId ? existingNodes.find((item) => item.id === state.sourceNodeId) : undefined;
     const sourceNodeAlive = Boolean(state.sourceNodeId && (existingNodes.length === 0 || sourceNode));
-    const isReplaceElement =
-        state.outputMode === "video_prompt" &&
-        targetFamily === "happywan" &&
-        Boolean(videoCap?.operations.includes("replace_element")) &&
-        sourceNodeAlive;
     const preferredRatio = inferSourceAspectRatio(existingNodes, state.sourceNodeId);
     const effectiveFamily = resolvedModel ? inferTargetDialectFamily(resolvedModel) : targetFamily;
     const isH3 = effectiveFamily === "minimax-h3";
+    const isSeedance25 = effectiveFamily === "seedance-2.5";
+    const isHappyWan = effectiveFamily === "happywan";
+    const isWorldSwap = isWorldSwapReplacement(state.replacementSubject);
+    const isReplaceElement =
+        state.outputMode === "video_prompt" &&
+        isHappyWan &&
+        !isWorldSwap &&
+        Boolean(videoCap?.operations.includes("replace_element")) &&
+        sourceNodeAlive;
     const sourceDurationMs = sourceNode?.metadata?.durationMs && sourceNode.metadata.durationMs > 0
         ? sourceNode.metadata.durationMs
         : Math.round((state.factIR.mediaMeta.analyzedSec || state.factIR.mediaMeta.durationSec || 0) * 1000);
@@ -280,10 +320,25 @@ export function buildDownstreamVideoNodesFromReversePrompt(
         sourceNodeAlive &&
         sourceDurationMs > 0 &&
         sourceDurationMs <= 14_800;
+    const attachSeedance25RefVideo =
+        isSeedance25 &&
+        state.outputMode === "video_prompt" &&
+        !state.preserveComposition &&
+        parts.length === 1 &&
+        sourceNodeAlive &&
+        sourceDurationMs > 0 &&
+        sourceDurationMs <= 29_800;
+    const attachHappyWanWorldSwapRef =
+        isHappyWan &&
+        isWorldSwap &&
+        state.outputMode === "video_prompt" &&
+        sourceNodeAlive &&
+        sourceDurationMs > 0 &&
+        sourceDurationMs <= 44_800;
 
     const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
     const gapX = 96;
-    const gapY = 36;
+    const gapY = 56;
     const groupHeight = parts.length * spec.height + Math.max(0, parts.length - 1) * gapY;
     const origin = existingNodes.length
         ? findAvailableGenerationGroupPosition(
@@ -306,7 +361,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
             compiled?.maxClipSec || 15,
             isReplaceElement,
         );
-        const size = resolveClipSizeForModel(config, resolvedModel, isReplaceElement, preferredRatio, isH3);
+        const size = resolveClipSizeForModel(config, resolvedModel, isReplaceElement, preferredRatio, isH3 || isSeedance25 || attachHappyWanWorldSwapRef);
         const nodeId = nanoid();
         const partDurationMs =
             part.endSec > part.startSec
@@ -317,7 +372,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
         const title =
             parts.length > 1
                 ? `${textNode.title || "反推生片"} · Part ${part.partIndex}`
-                : `${isReplaceElement ? "元素替换" : "反推生片"} · ${modelOptionName(resolvedModel || state.targetModel) || "视频"}`;
+                : `${isReplaceElement ? "元素替换" : attachHappyWanWorldSwapRef ? "世界观替换" : "反推生片"} · ${modelOptionName(resolvedModel || state.targetModel) || "视频"}`;
         nodes.push({
             id: nodeId,
             type: CanvasNodeType.Video,
@@ -341,10 +396,128 @@ export function buildDownstreamVideoNodesFromReversePrompt(
             },
         });
         connections.push({ id: nanoid(), fromNodeId: textNode.id, toNodeId: nodeId });
-        if ((isReplaceElement || attachH3RefVideo) && state.sourceNodeId) {
+        if ((isReplaceElement || attachHappyWanWorldSwapRef || attachH3RefVideo || attachSeedance25RefVideo) && state.sourceNodeId) {
             connections.push({ id: nanoid(), fromNodeId: state.sourceNodeId, toNodeId: nodeId });
         }
     }
+
+    return { nodes, connections };
+}
+
+function entityDraftRoleLabel(role?: string): string {
+    switch (String(role || "").trim().toLowerCase()) {
+        case "protagonist":
+            return "主角";
+        case "antagonist_group":
+            return "对手/群像";
+        case "supporting":
+            return "配角";
+        default:
+            return "主体";
+    }
+}
+
+export function buildAnchorDraftNodesFromReversePrompt(
+    textNode: CanvasNodeData,
+    config: AiConfig,
+    existingNodes: CanvasNodeData[] = [],
+): { nodes: CanvasNodeData[]; connections: CanvasConnection[] } | null {
+    const factIR = textNode.metadata?.videoReversePrompt?.factIR;
+    if (!factIR) return null;
+    const entities = (factIR.entities || []).slice(0, 6);
+    const locations = (factIR.locations || []).slice(0, 4);
+    if (entities.length === 0 && locations.length === 0) return null;
+
+    const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Image];
+    const colGap = 96;
+    const rowGap = 72;
+    const hasTwoCols = entities.length > 0 && locations.length > 0;
+    const maxRows = Math.max(entities.length, locations.length);
+    const groupWidth = hasTwoCols ? spec.width * 2 + colGap : spec.width;
+    const groupHeight = maxRows * spec.height + Math.max(0, maxRows - 1) * rowGap;
+    const origin = existingNodes.length
+        ? findAvailableGenerationGroupPosition(
+              existingNodes,
+              { x: textNode.position.x + textNode.width + colGap, y: textNode.position.y },
+              { width: groupWidth, height: groupHeight },
+          )
+        : { x: textNode.position.x + textNode.width + colGap, y: textNode.position.y };
+
+    const styleLine = sanitizeStudioTrademarkTerms(
+        [factIR.styleDNA?.visualStyle, factIR.styleDNA?.colorPalette, factIR.styleDNA?.lighting]
+            .map((item) => String(item || "").trim())
+            .filter(Boolean)
+            .join("；"),
+    );
+    const imageModel = config.imageModel?.trim() || undefined;
+    const nodes: CanvasNodeData[] = [];
+    const connections: CanvasConnection[] = [];
+
+    entities.forEach((entity, idx) => {
+        const roleLabel = entityDraftRoleLabel(entity.role);
+        const detail = sanitizeStudioTrademarkTerms(
+            [entity.apparentGender, entity.appearance, entity.costumeAndProps]
+                .map((item) => String(item || "").trim())
+                .filter(Boolean)
+                .join("，"),
+        );
+        const prompt = [
+            `单主体定妆照（${roleLabel}）`,
+            detail || "请替换为新角色外貌与服装设定",
+            styleLine ? `视觉基线：${styleLine}` : "",
+            "干净纯色中性棚拍背景，平视半身或全身居中构图，无其他人物，无文字，无水印",
+        ]
+            .filter(Boolean)
+            .join("；");
+        const nodeId = nanoid();
+        nodes.push({
+            id: nodeId,
+            type: CanvasNodeType.Image,
+            title: `锚点 · ${roleLabel} ${idx + 1}`.slice(0, 32),
+            position: { x: origin.x, y: origin.y + idx * (spec.height + rowGap) },
+            width: spec.width,
+            height: spec.height,
+            metadata: {
+                status: "idle",
+                model: imageModel,
+                prompt,
+                composerContent: prompt,
+                generatedFromNodeId: textNode.id,
+            },
+        });
+        connections.push({ id: nanoid(), fromNodeId: textNode.id, toNodeId: nodeId });
+    });
+
+    const locColX = hasTwoCols ? origin.x + spec.width + colGap : origin.x;
+    locations.forEach((loc, idx) => {
+        const name = sanitizeStudioTrademarkTerms(String(loc.name || "").trim() || `主场景 ${idx + 1}`);
+        const detail = sanitizeStudioTrademarkTerms(String(loc.details || "").trim());
+        const prompt = [
+            `场景锚点卡：${name}`,
+            detail,
+            styleLine ? `光影基线：${styleLine}` : "",
+            "纯空景，画面零人物，保留固定地标结构与统一环境光，无文字，无水印",
+        ]
+            .filter(Boolean)
+            .join("；");
+        const nodeId = nanoid();
+        nodes.push({
+            id: nodeId,
+            type: CanvasNodeType.Image,
+            title: `场景卡 · ${name}`.slice(0, 32),
+            position: { x: locColX, y: origin.y + idx * (spec.height + rowGap) },
+            width: spec.width,
+            height: spec.height,
+            metadata: {
+                status: "idle",
+                model: imageModel,
+                prompt,
+                composerContent: prompt,
+                generatedFromNodeId: textNode.id,
+            },
+        });
+        connections.push({ id: nanoid(), fromNodeId: textNode.id, toNodeId: nodeId });
+    });
 
     return { nodes, connections };
 }

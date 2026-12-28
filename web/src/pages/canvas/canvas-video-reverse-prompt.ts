@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import type { VideoReversePromptSubmitOptions } from "@/components/canvas/canvas-video-reverse-prompt-dialog";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import {
+    buildAnchorDraftNodesFromReversePrompt,
     buildDownstreamVideoNodesFromReversePrompt,
     buildReversePromptResultTitle,
 } from "@/lib/canvas/video-reverse-prompt";
@@ -180,4 +181,26 @@ export function spawnCanvasVideoNodesFromReversePrompt(
             ? `已生成 ${built.nodes.length} 个分段视频节点，可直接逐段生成`
             : "已生成下游视频节点，核对参数后即可开始生成",
     );
+}
+
+export function spawnCanvasAnchorNodesFromReversePrompt(
+    textNode: CanvasNodeData,
+    config: AiConfig,
+    deps: Pick<RunCanvasVideoReversePromptDeps, "nodesRef" | "connectionsRef" | "setNodes" | "setConnections" | "pageUi" | "message">,
+): void {
+    const built = buildAnchorDraftNodesFromReversePrompt(textNode, config, deps.nodesRef.current);
+    if (!built || built.nodes.length === 0) {
+        deps.message.warning("当前反推结果没有提取到角色或场景锚点");
+        return;
+    }
+    const nextNodes = [...deps.nodesRef.current, ...built.nodes];
+    const nextConnections = [...deps.connectionsRef.current, ...built.connections];
+    deps.nodesRef.current = nextNodes;
+    deps.connectionsRef.current = nextConnections;
+    deps.setNodes(nextNodes);
+    deps.setConnections(nextConnections);
+    deps.pageUi.getState().setSelectedNodeIds(new Set(built.nodes.map((item) => item.id)));
+    deps.pageUi.getState().setSelectedConnectionId(null);
+    deps.pageUi.getState().setDialogNodeId(null);
+    deps.message.success(`已创建 ${built.nodes.length} 张锚点图草稿（未产生费用），确认提示词后按需生成`);
 }

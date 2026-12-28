@@ -9,11 +9,13 @@ import {
     type ToolbarTool,
 } from "@/components/canvas/canvas-video-toolbar-tools";
 import {
+    buildAnchorDraftNodesFromReversePrompt,
     buildDownstreamVideoNodesFromReversePrompt,
     buildReversePromptResultTitle,
     buildReverseTargetModelOptions,
     defaultReverseTargetModel,
     inferTargetDialectFamily,
+    isWorldSwapReplacement,
     targetModelDialectHint,
 } from "@/lib/canvas/video-reverse-prompt";
 import { resolveConfiguredVideoReviewModel, resolveReversePromptModel } from "@/lib/media-review-model";
@@ -370,4 +372,112 @@ test("builds target model options and compiles downstream video nodes for multi-
     };
     const fallbackOut = buildDownstreamVideoNodesFromReversePrompt(h3SingleNode, nonH3FallbackConfig, [wideShortSource, h3SingleNode]);
     expect(fallbackOut?.connections.map((edge) => edge.fromNodeId)).toEqual(["text-reverse-1"]);
+});
+
+test("wires Seedance 2.5 <=30s ref video, switches HappyWan world-swap vs element-swap, and spawns spaced anchor drafts", () => {
+    const src23s: CanvasNodeData = {
+        id: "src-23s",
+        type: CanvasNodeType.Video,
+        title: "ToS 23s",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: { storageKey: "resource:tos", naturalWidth: 1920, naturalHeight: 1080, durationMs: 23_000 },
+    };
+    const sd25TextNode: CanvasNodeData = {
+        id: "text-sd25",
+        type: CanvasNodeType.Text,
+        title: "ToS · 视频提示词 (seedance-2.5)",
+        position: { x: 400, y: 100 },
+        width: 460,
+        height: 440,
+        metadata: {
+            content: "【全能参考替换指令】参考 @视频1",
+            videoReversePrompt: {
+                sourceNodeId: "src-23s",
+                factIR: { ...sampleFactIR, mediaMeta: { ...sampleFactIR.mediaMeta, durationSec: 23, analyzedSec: 23 } },
+                outputMode: "video_prompt",
+                targetModel: "beeftv::seedance-2.5",
+                targetFamily: "seedance-2.5",
+                includeNegative: true,
+                includeAudio: true,
+                separateLocks: true,
+                replacementSubject: "玄衣女侠与雨夜古阁场景",
+                compiled: {
+                    outputMode: "video_prompt",
+                    targetFamily: "seedance-2.5",
+                    maxClipSec: 30,
+                    partCount: 1,
+                    text: "【全能参考替换指令】参考 @视频1",
+                    parts: [{ partIndex: 1, startSec: 0, endSec: 23, prompt: "【全能参考替换指令】参考 @视频1" }],
+                },
+            },
+        },
+    };
+    const sd25Out = buildDownstreamVideoNodesFromReversePrompt(sd25TextNode, workspaceConfig, [src23s, sd25TextNode]);
+    expect(sd25Out?.nodes).toHaveLength(1);
+    expect(sd25Out?.nodes[0]?.metadata?.generateAudio).toBe("true");
+    expect(sd25Out?.connections.map((edge) => edge.fromNodeId)).toEqual(["text-sd25", "src-23s"]);
+
+    // Over 30s single-part Seedance 2.5 does not auto-attach oversized uncut video.
+    const src32s: CanvasNodeData = { ...src23s, id: "src-32s", metadata: { ...src23s.metadata, durationMs: 32_000 } };
+    const sd25Over = buildDownstreamVideoNodesFromReversePrompt(
+        { ...sd25TextNode, metadata: { ...sd25TextNode.metadata, videoReversePrompt: { ...sd25TextNode.metadata!.videoReversePrompt!, sourceNodeId: "src-32s" } } },
+        workspaceConfig,
+        [src32s, sd25TextNode],
+    );
+    expect(sd25Over?.connections.some((edge) => edge.fromNodeId === "src-32s")).toBe(false);
+
+    // HappyWan world-swap vs element-swap classification and op binding.
+    expect(isWorldSwapReplacement("一只穿道袍的橘猫武士")).toBe(false);
+    expect(isWorldSwapReplacement("保留原场景不变，只把主角换成穿古风汉服的少女")).toBe(false);
+    expect(isWorldSwapReplacement("戴赛博墨镜的橘猫")).toBe(false);
+    expect(isWorldSwapReplacement("把主角与场景换成赛博雨夜古风机关阁")).toBe(true);
+    expect(isWorldSwapReplacement("赛博雨夜古风机关阁世界观")).toBe(true);
+    const hwWorldNode: CanvasNodeData = {
+        ...sd25TextNode,
+        metadata: {
+            content: "world swap",
+            videoReversePrompt: {
+                ...sd25TextNode.metadata!.videoReversePrompt!,
+                sourceNodeId: "src-32s",
+                targetModel: "beeftv::happywan",
+                targetFamily: "happywan",
+                replacementSubject: "把主角与场景换成赛博雨夜古风机关阁",
+                compiled: {
+                    outputMode: "video_prompt",
+                    targetFamily: "happywan",
+                    maxClipSec: 45,
+                    partCount: 1,
+                    text: "world swap",
+                    parts: [{ partIndex: 1, startSec: 0, endSec: 32, prompt: "world swap" }],
+                },
+            },
+        },
+    };
+    const hwWorldOut = buildDownstreamVideoNodesFromReversePrompt(hwWorldNode, workspaceConfig, [src32s, hwWorldNode]);
+    expect(hwWorldOut?.nodes[0]?.metadata?.videoEditOperation).toBeUndefined();
+    expect(hwWorldOut?.connections.map((edge) => edge.fromNodeId)).toEqual(["text-sd25", "src-32s"]);
+
+    // Anchor draft spawning: idle image cards with generous non-overlapping spacing and pure-empty-scene prompt.
+    const multiAnchorIR = {
+        ...sampleFactIR,
+        entities: [
+            sampleFactIR.entities[0]!,
+            { id: "char_2", role: "supporting", apparentGender: "女", appearance: "银发机械师", costumeAndProps: "工装夹克" },
+        ],
+        locations: sampleFactIR.locations,
+    };
+    const anchorOut = buildAnchorDraftNodesFromReversePrompt(
+        { ...sd25TextNode, metadata: { ...sd25TextNode.metadata, videoReversePrompt: { ...sd25TextNode.metadata!.videoReversePrompt!, factIR: multiAnchorIR } } },
+        workspaceConfig,
+        [src23s, sd25TextNode],
+    );
+    expect(anchorOut?.nodes).toHaveLength(3);
+    expect(anchorOut?.nodes.every((n) => n.type === CanvasNodeType.Image && n.metadata?.status === "idle")).toBe(true);
+    const sceneCard = anchorOut?.nodes.find((n) => n.title.startsWith("场景卡"));
+    expect(sceneCard?.metadata?.prompt).toContain("纯空景，画面零人物");
+    const [e1, e2] = anchorOut!.nodes.filter((n) => n.title.startsWith("锚点"));
+    expect(e2!.position.y - (e1!.position.y + e1!.height)).toBeGreaterThanOrEqual(72);
+    expect(sceneCard!.position.x - (e1!.position.x + e1!.width)).toBeGreaterThanOrEqual(96);
 });

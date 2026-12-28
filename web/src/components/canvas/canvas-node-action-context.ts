@@ -39,6 +39,8 @@ export type CanvasNodeActionContextValue = {
     sendAnnotationToAssistant?: (node: CanvasNodeData, dataUrl: string, instruction?: string, options?: { autoSend?: boolean }) => Promise<void> | void;
     /** 视频反推提示词结果节点点击「发送到视频节点」时，按编译段数在右侧创建下游视频节点。 */
     spawnReversePromptVideoNodes?: (node: CanvasNodeData) => void;
+    /** 视频反推提示词结果节点点击「生成锚点图草稿」时，按提取的角色与纯空景场景创建待生成图片草稿。 */
+    spawnReversePromptAnchorNodes?: (node: CanvasNodeData) => void;
 };
 
 export const CanvasNodeActionContext = createContext<CanvasNodeActionContextValue>({});

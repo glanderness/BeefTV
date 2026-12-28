@@ -537,6 +537,21 @@ export function CanvasNodeToolbar({
                                 icon={<WandSparkles className="size-3.5" />}
                                 iconOnly={narrowVideo}
                                 tools={[
+                                    ...(onAskAssistant ? [
+                                        {
+                                            id: "video-viral-clone-assistant",
+                                            label: "爆款复刻（助手）",
+                                            description: "拆解镜头节奏，引导换主角、换世界观或低成本试样",
+                                            icon: null,
+                                            group: "process" as const,
+                                            order: 0,
+                                            onClick: () => onAskAssistant(
+                                                node,
+                                                "请使用爆款视频复刻工作流帮我复刻这条视频：先拆解原片镜头与声音节奏；我想把【原主体或场景】替换为【填写新角色/新商品/新画风】，先给低成本 480p 试样方案再开跑。",
+                                                { autoSend: false },
+                                            ),
+                                        },
+                                    ] : []),
                                     ...(onVideoEditOperation ? [
                                         { id: "video-replace-element", label: "元素替换", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
                                         { id: "video-style-transfer", label: "风格迁移", description: "画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },

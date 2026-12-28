@@ -7,7 +7,7 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
         title: "爆款视频复刻",
         shortTitle: "爆款复刻",
         description: "保留参考短片的运镜与节奏，换主角、换商品或做整片画风迁移",
-        prompt: "我想复刻一条参考视频的运镜与剪辑节奏，保留原片画面动态并替换为我的主角、商品或指定画风；先帮我做低成本试样验收，确认满意后再升清交付。",
+        prompt: "我想复刻一条参考视频的运镜与剪辑节奏：\n- 参考原片：【拖入或选中画布里的视频】\n- 复刻方式：【换主角 / 换商品 / 换画风或世界观 / 借节奏重拍】\n- 替换成：【填入新角色、商品或新世界观描述】\n- 速度与偏好：【快速出片选 Seedance 2.5 Flash / 整段高还原选 HappyWan；16:9 或 9:16；保留原声 / 改中文配音 / 不要背景音乐】\n请先帮我免费拆解镜头并准备好锚点图草稿与低成本 480p 试样，确认满意后再升清交付。",
     },
     {
         id: "short-drama-series",
@@ -50,7 +50,7 @@ export const COMMERCIAL_WORKFLOW_STARTERS_EN: readonly AssistantPageStarter[] = 
         title: "Viral Video Remix",
         shortTitle: "Viral Remix",
         description: "Keep the pacing and camera motion of a reference clip while swapping subjects, products, or visual style",
-        prompt: "I want to remix a reference video's camera motion and editing rhythm while replacing the subject, product, or visual style. Start with low-cost draft previews for approval before upscaling to final delivery.",
+        prompt: "I want to remix a reference video's camera motion and editing rhythm:\n- Reference clip: [attach video node]\n- Mode: [swap subject / swap product / world & style swap / beat-structure remake]\n- Replace with: [describe new character, product, or setting]\n- Ratio & audio: [16:9 / 9:16; keep original / new voiceover / no BGM]\nStart by analyzing the shots, laying out anchor image drafts, and proposing a low-cost 480p preview before upscaling.",
     },
     {
         id: "short-drama-series",
@@ -90,6 +90,12 @@ export function getCommercialWorkflowStarters(isEn: boolean, webMode: boolean): 
     if (isEn) return COMMERCIAL_WORKFLOW_STARTERS_EN;
     if (!webMode) return COMMERCIAL_WORKFLOW_STARTERS;
     return COMMERCIAL_WORKFLOW_STARTERS.map((item) => {
+        if (item.id === "viral-video-clone") {
+            return {
+                ...item,
+                prompt: item.prompt.replace("先帮我免费拆解镜头", "先帮我通过云端拆解镜头（按额度计费）"),
+            };
+        }
         if (item.id === "talking-head-auto-edit") {
             return {
                 ...item,
