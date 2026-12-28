@@ -89,8 +89,10 @@ function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const MODEL_ID_CHAR = /[A-Za-z0-9._-]/;
+
 const MODEL_ID_TITLE_PATTERN = new RegExp(
-    `(?<![A-Za-z0-9._-])(${SORTED_MODEL_IDS_FOR_TITLE.map(escapeRegExp).join("|")})(?![A-Za-z0-9._-])`,
+    `(${SORTED_MODEL_IDS_FOR_TITLE.map(escapeRegExp).join("|")})`,
     "gi",
 );
 
@@ -102,7 +104,12 @@ export function knownOfficialModelDisplayName(modelId?: string): string {
 
 export function replaceKnownModelIdsInTitle(text: string): string {
     if (!text) return text;
-    return text.replace(MODEL_ID_TITLE_PATTERN, (match) => {
+    return text.replace(MODEL_ID_TITLE_PATTERN, (match, _group, offset: number, source: string) => {
+        const prev = offset > 0 ? source[offset - 1] : "";
+        const next = source[offset + match.length] || "";
+        if ((prev && MODEL_ID_CHAR.test(prev)) || (next && MODEL_ID_CHAR.test(next))) {
+            return match;
+        }
         return knownOfficialModelDisplayName(match) || match;
     });
 }
