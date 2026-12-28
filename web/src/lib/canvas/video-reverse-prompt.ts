@@ -266,7 +266,7 @@ const WORLD_SWAP_STYLE_NOUN_RE =
 
 export function isWorldSwapReplacement(raw?: string, rawSetting?: string): boolean {
     if (String(rawSetting || "").trim()) {
-        return !WORLD_SWAP_RETENTION_RE.test(`${raw || ""} ${rawSetting || ""}`);
+        return !WORLD_SWAP_RETENTION_RE.test(String(rawSetting || ""));
     }
     const trimmed = String(raw || "").trim();
     if (!trimmed) return false;

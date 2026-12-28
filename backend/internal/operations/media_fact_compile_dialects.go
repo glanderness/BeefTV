@@ -56,7 +56,7 @@ func compileShotPrompts(ir MediaFactIR, sh MediaFactShot, locMap map[string]Medi
 	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
 	subject := strings.TrimSpace(repSpec.Hero)
 	setting := resolveFactShotLocationSetting(ir, sh, locMap)
-	if repSpec.WorldSwap && strings.TrimSpace(repSpec.Setting) != "" {
+	if repSpec.WorldSwap && !repSpec.StyleOnly && strings.TrimSpace(repSpec.Setting) != "" {
 		setting = cleanSettingDisplayPhrase(repSpec.Setting)
 	}
 	actionText, injected := applyShotReplacement(sh.Action, repSpec, ir.Locations)

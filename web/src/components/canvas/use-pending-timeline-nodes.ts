@@ -10,6 +10,7 @@ type UsePendingTimelineNodesParams = {
     draftHydrated: boolean;
     projectId?: string;
     nodes: CanvasNodeData[];
+    draft: TimelineProject;
     pendingNodesRequest?: PendingTimelineNodesRequest | null;
     onConsumePendingNodes?: (seq: number) => void;
     commitDraft: (updater: (current: TimelineProject) => TimelineProject) => void;
@@ -24,6 +25,7 @@ export function usePendingTimelineNodes({
     draftHydrated,
     projectId,
     nodes,
+    draft,
     pendingNodesRequest,
     onConsumePendingNodes,
     commitDraft,
@@ -40,29 +42,31 @@ export function usePendingTimelineNodes({
             .map((id) => nodes.find((item) => item.id === id))
             .filter((item): item is CanvasNodeData => Boolean(item && (item.type === "video" || item.type === "audio" || item.type === "image")));
         if (targetNodes.length > 0) {
-            let addedCount = 0;
-            commitDraft((current) => {
-                let nextTimeline = current;
-                const existingNodeIds = new Set(
-                    current.clips.filter((clip) => clip.kind !== "subtitle").map((clip) => clip.nodeId),
-                );
-                for (const targetNode of targetNodes) {
-                    if (existingNodeIds.has(targetNode.id)) continue;
-                    const appended = appendNodeClipToTimeline(nextTimeline, targetNode);
-                    if (appended) {
-                        nextTimeline = appended.timeline;
-                        existingNodeIds.add(targetNode.id);
-                        addedCount += 1;
+            const existingNodeIds = new Set(
+                draft.clips.filter((clip) => clip.kind !== "subtitle").map((clip) => clip.nodeId),
+            );
+            const toAppend = targetNodes.filter((item) => !existingNodeIds.has(item.id));
+            if (toAppend.length > 0) {
+                commitDraft((current) => {
+                    let nextTimeline = current;
+                    const seenIds = new Set(
+                        current.clips.filter((clip) => clip.kind !== "subtitle").map((clip) => clip.nodeId),
+                    );
+                    for (const targetNode of toAppend) {
+                        if (seenIds.has(targetNode.id)) continue;
+                        const appended = appendNodeClipToTimeline(nextTimeline, targetNode);
+                        if (appended) {
+                            nextTimeline = appended.timeline;
+                            seenIds.add(targetNode.id);
+                        }
                     }
-                }
-                return addedCount > 0 ? nextTimeline : current;
-            });
-            if (addedCount > 0) {
-                message.success(`已添加 ${addedCount} 个视频到时间线`);
+                    return nextTimeline;
+                });
+                message.success(`已添加 ${toAppend.length} 个视频到时间线`);
             } else {
                 message.info("组内视频已在时间线中");
             }
         }
         onConsumePendingNodes?.(pendingNodesRequest.seq);
-    }, [commitDraft, draftHydrated, message, nodes, onConsumePendingNodes, open, pendingNodesRequest, projectId]);
+    }, [commitDraft, draft.clips, draftHydrated, message, nodes, onConsumePendingNodes, open, pendingNodesRequest, projectId]);
 }

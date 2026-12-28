@@ -529,7 +529,7 @@ export function CanvasTimelineDialog({
         return () => { addNodeToTimelineRef.current = null; };
     }, [addNodeToTimeline, addNodeToTimelineRef]);
 
-    usePendingTimelineNodes({ open, draftHydrated, projectId, nodes, pendingNodesRequest, onConsumePendingNodes, commitDraft, message });
+    usePendingTimelineNodes({ open, draftHydrated, projectId, nodes, draft, pendingNodesRequest, onConsumePendingNodes, commitDraft, message });
 
     const addDirectMediasToTimeline = (medias: TimelineDirectMedia[]) => {
         if (!medias.length) return;

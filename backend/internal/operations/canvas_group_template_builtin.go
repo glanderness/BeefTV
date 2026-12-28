@@ -221,7 +221,7 @@ func builtinStyleTransferTemplate() CanvasGroupTemplate {
 	prompt := strings.Join([]string{
 		"1. 风格迁移：以 @[node:" + slotStyle + "] 为唯一视觉画风参考，将 @[node:" + slotRef + "] 整片重绘为该参考图的笔触、材质、色彩与光影质感。",
 		"2. 严格保留结构：保留原视频 @[node:" + slotRef + "] 的全部构图、景别、运镜轨迹、人物动作与剪辑节拍，不增删主体与剧情。",
-		"3. 负向兜底：不残留原片写实/旧画风贴图，无文字、无字幕、无水印、无闪烁穿帮。",
+		"3. 不要出现：原片写实/旧画风贴图残留、文字、字幕、水印或闪烁穿帮。",
 	}, "\n\n")
 	return CanvasGroupTemplate{
 		ID:              tplID,
