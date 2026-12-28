@@ -62,156 +62,156 @@ jobs:
           package main
 
           import (
-          	"bytes"
-          	"crypto/ed25519"
-          	"encoding/base64"
-          	"encoding/json"
-          	"fmt"
-          	"net/url"
-          	"os"
-          	"path/filepath"
-          	"strings"
+            "bytes"
+            "crypto/ed25519"
+            "encoding/base64"
+            "encoding/json"
+            "fmt"
+            "net/url"
+            "os"
+            "path/filepath"
+            "strings"
           )
 
           type envelope struct {
-          	Payload   string `json:"payload"`
-          	Signature string `json:"signature"`
+            Payload   string `json:"payload"`
+            Signature string `json:"signature"`
           }
 
           type payload struct {
-          	Schema    int                      `json:"schema"`
-          	Version   string                   `json:"version"`
-          	Commit    string                   `json:"commit"`
-          	Notes     string                   `json:"notes"`
-          	Platforms map[string]platformAsset `json:"platforms"`
+            Schema    int                      `json:"schema"`
+            Version   string                   `json:"version"`
+            Commit    string                   `json:"commit"`
+            Notes     string                   `json:"notes"`
+            Platforms map[string]platformAsset `json:"platforms"`
           }
 
           type deltaAsset struct {
-          	URLs   []string `json:"urls"`
-          	SHA256 string   `json:"sha256"`
-          	Size   int64    `json:"size"`
+            URLs   []string `json:"urls"`
+            SHA256 string   `json:"sha256"`
+            Size   int64    `json:"size"`
           }
 
           type platformAsset struct {
-          	URL    string                `json:"url,omitempty"`
-          	URLs   []string              `json:"urls,omitempty"`
-          	SHA256 string                `json:"sha256"`
-          	Size   int64                 `json:"size"`
-          	Deltas map[string]deltaAsset `json:"deltas,omitempty"`
+            URL    string                `json:"url,omitempty"`
+            URLs   []string              `json:"urls,omitempty"`
+            SHA256 string                `json:"sha256"`
+            Size   int64                 `json:"size"`
+            Deltas map[string]deltaAsset `json:"deltas,omitempty"`
           }
 
           func mustMarshal(v any) []byte {
-          	var buf bytes.Buffer
-          	enc := json.NewEncoder(&buf)
-          	enc.SetEscapeHTML(false)
-          	if err := enc.Encode(v); err != nil {
-          		panic(err)
-          	}
-          	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+            var buf bytes.Buffer
+            enc := json.NewEncoder(&buf)
+            enc.SetEscapeHTML(false)
+            if err := enc.Encode(v); err != nil {
+              panic(err)
+            }
+            return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
           }
 
           func main() {
-          	srcPath, keyPath, pubB64, outDir, domHost, domPrefix := os.Args[1], os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[6]
-          	privRaw, err := os.ReadFile(keyPath)
-          	if err != nil {
-          		panic(err)
-          	}
-          	privBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(privRaw)))
-          	if err != nil || len(privBytes) != ed25519.PrivateKeySize {
-          		panic("invalid private key")
-          	}
-          	priv := ed25519.PrivateKey(privBytes)
+            srcPath, keyPath, pubB64, outDir, domHost, domPrefix := os.Args[1], os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[6]
+            privRaw, err := os.ReadFile(keyPath)
+            if err != nil {
+              panic(err)
+            }
+            privBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(privRaw)))
+            if err != nil || len(privBytes) != ed25519.PrivateKeySize {
+              panic("invalid private key")
+            }
+            priv := ed25519.PrivateKey(privBytes)
 
-          	pubBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pubB64))
-          	if err != nil || len(pubBytes) != ed25519.PublicKeySize {
-          		panic("invalid public key")
-          	}
-          	pub := ed25519.PublicKey(pubBytes)
+            pubBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pubB64))
+            if err != nil || len(pubBytes) != ed25519.PublicKeySize {
+              panic("invalid public key")
+            }
+            pub := ed25519.PublicKey(pubBytes)
 
-          	srcBytes, err := os.ReadFile(srcPath)
-          	if err != nil {
-          		panic(err)
-          	}
-          	var srcEnv envelope
-          	if err := json.Unmarshal(srcBytes, &srcEnv); err != nil {
-          		panic(err)
-          	}
-          	payloadBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(srcEnv.Payload))
-          	if err != nil {
-          		panic(err)
-          	}
-          	sigBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(srcEnv.Signature))
-          	if err != nil || !ed25519.Verify(pub, payloadBytes, sigBytes) {
-          		panic("source envelope signature check failed")
-          	}
+            srcBytes, err := os.ReadFile(srcPath)
+            if err != nil {
+              panic(err)
+            }
+            var srcEnv envelope
+            if err := json.Unmarshal(srcBytes, &srcEnv); err != nil {
+              panic(err)
+            }
+            payloadBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(srcEnv.Payload))
+            if err != nil {
+              panic(err)
+            }
+            sigBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(srcEnv.Signature))
+            if err != nil || !ed25519.Verify(pub, payloadBytes, sigBytes) {
+              panic("source envelope signature check failed")
+            }
 
-          	var src payload
-          	if err := json.Unmarshal(payloadBytes, &src); err != nil {
-          		panic(err)
-          	}
-          	if src.Schema != 2 {
-          		panic(fmt.Sprintf("unexpected source schema %d", src.Schema))
-          	}
+            var src payload
+            if err := json.Unmarshal(payloadBytes, &src); err != nil {
+              panic(err)
+            }
+            if src.Schema != 2 {
+              panic(fmt.Sprintf("unexpected source schema %d", src.Schema))
+            }
 
-          	required := []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "windows-amd64"}
-          	v1Platforms := make(map[string]platformAsset, len(required))
-          	v2Platforms := make(map[string]platformAsset, len(required))
-          	for _, plat := range required {
-          		a, ok := src.Platforms[plat]
-          		if !ok {
-          			panic("missing platform: " + plat)
-          		}
-          		var cnbURL string
-          		for _, candidate := range a.URLs {
-          			u, err := url.Parse(strings.TrimSpace(candidate))
-          			if err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), domHost) && strings.HasPrefix(u.Path, domPrefix) && u.RawQuery == "" && u.Fragment == "" {
-          				cnbURL = u.String()
-          				break
-          			}
-          		}
-          		if cnbURL == "" {
-          			panic("no CNB url found for platform: " + plat)
-          		}
-          		v1Platforms[plat] = platformAsset{
-          			URL:    cnbURL,
-          			SHA256: a.SHA256,
-          			Size:   a.Size,
-          		}
-          		v2Platforms[plat] = platformAsset{
-          			URLs:   []string{cnbURL},
-          			SHA256: a.SHA256,
-          			Size:   a.Size,
-          		}
-          	}
+            required := []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "windows-amd64"}
+            v1Platforms := make(map[string]platformAsset, len(required))
+            v2Platforms := make(map[string]platformAsset, len(required))
+            for _, plat := range required {
+              a, ok := src.Platforms[plat]
+              if !ok {
+                panic("missing platform: " + plat)
+              }
+              var cnbURL string
+              for _, candidate := range a.URLs {
+                u, err := url.Parse(strings.TrimSpace(candidate))
+                if err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), domHost) && strings.HasPrefix(u.Path, domPrefix) && u.RawQuery == "" && u.Fragment == "" {
+                  cnbURL = u.String()
+                  break
+                }
+              }
+              if cnbURL == "" {
+                panic("no CNB url found for platform: " + plat)
+              }
+              v1Platforms[plat] = platformAsset{
+                URL:    cnbURL,
+                SHA256: a.SHA256,
+                Size:   a.Size,
+              }
+              v2Platforms[plat] = platformAsset{
+                URLs:   []string{cnbURL},
+                SHA256: a.SHA256,
+                Size:   a.Size,
+              }
+            }
 
-          	writeSigned := func(name string, p payload) {
-          		raw := mustMarshal(p)
-          		sig := ed25519.Sign(priv, raw)
-          		env := envelope{
-          			Payload:   base64.StdEncoding.EncodeToString(raw),
-          			Signature: base64.StdEncoding.EncodeToString(sig),
-          		}
-          		out := append(mustMarshal(env), '\n')
-          		if err := os.WriteFile(filepath.Join(outDir, name), out, 0o644); err != nil {
-          			panic(err)
-          		}
-          		fmt.Printf("signed %s version=%s schema=%d platforms=%d bytes=%d\n", name, p.Version, p.Schema, len(p.Platforms), len(out))
-          	}
+            writeSigned := func(name string, p payload) {
+              raw := mustMarshal(p)
+              sig := ed25519.Sign(priv, raw)
+              env := envelope{
+                Payload:   base64.StdEncoding.EncodeToString(raw),
+                Signature: base64.StdEncoding.EncodeToString(sig),
+              }
+              out := append(mustMarshal(env), '\n')
+              if err := os.WriteFile(filepath.Join(outDir, name), out, 0o644); err != nil {
+                panic(err)
+              }
+              fmt.Printf("signed %s version=%s schema=%d platforms=%d bytes=%d\n", name, p.Version, p.Schema, len(p.Platforms), len(out))
+            }
 
-          	writeSigned("desktop-update.json", payload{
-          		Schema:    1,
-          		Version:   src.Version,
-          		Commit:    src.Commit,
-          		Notes:     src.Notes,
-          		Platforms: v1Platforms,
-          	})
-          	writeSigned("desktop-update-v2.json", payload{
-          		Schema:    2,
-          		Version:   src.Version,
-          		Commit:    src.Commit,
-          		Notes:     src.Notes,
-          		Platforms: v2Platforms,
-          	})
+            writeSigned("desktop-update.json", payload{
+              Schema:    1,
+              Version:   src.Version,
+              Commit:    src.Commit,
+              Notes:     src.Notes,
+              Platforms: v1Platforms,
+            })
+            writeSigned("desktop-update-v2.json", payload{
+              Schema:    2,
+              Version:   src.Version,
+              Commit:    src.Commit,
+              Notes:     src.Notes,
+              Platforms: v2Platforms,
+            })
           }
           GO
 
