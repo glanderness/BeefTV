@@ -25,11 +25,13 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
-import type { CanvasNodeData } from "@/types/canvas";
+import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
 
 type CanvasProjectSelectionToolbarProps = {
     anchorRef: RefObject<HTMLDivElement | null>;
     containerRef: RefObject<HTMLDivElement | null>;
+    bounds?: { left: number; top: number; width: number; height: number } | null;
+    viewport?: ViewportTransform;
     count: number;
     selectedNodeIds?: string[];
     selectedNodes?: CanvasNodeData[];
@@ -71,6 +73,8 @@ const ARRANGE_ACTIONS: Array<{ mode: "row" | "grid" | "flow"; label: string; ico
 export function CanvasProjectSelectionToolbar({
     anchorRef,
     containerRef,
+    bounds,
+    viewport,
     count,
     selectedVideoCount,
     mergingVideos,
@@ -110,7 +114,7 @@ export function CanvasProjectSelectionToolbar({
     const itemClass = "flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/10 disabled:pointer-events-none disabled:opacity-40";
 
     return (
-        <CanvasSelectionToolbar anchorRef={anchorRef} containerRef={containerRef} count={count}>
+        <CanvasSelectionToolbar anchorRef={anchorRef} containerRef={containerRef} bounds={bounds} viewport={viewport} count={count}>
             <div
                 role="toolbar"
                 aria-label="多选节点布局工具"

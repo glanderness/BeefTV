@@ -310,7 +310,7 @@
     cursor: grabbing;
 }
 
-[data-canvas-node-dragging="true"] .node-element[data-node-id] .canvas-node-shell {
+[data-canvas-node-dragging="true"] .node-element[data-canvas-dragging-node="true"] .canvas-node-shell {
     box-shadow: 0 14px 34px rgba(0, 0, 0, .42);
 }
 

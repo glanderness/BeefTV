@@ -14,6 +14,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     to,
     fromScrollTop = 0,
     toScrollTop = 0,
+    viewportScale = 1,
     active,
     spotlight = false,
     visualMode = "full",
@@ -26,6 +27,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
     to: CanvasNodeData;
     fromScrollTop?: number;
     toScrollTop?: number;
+    viewportScale?: number;
     active: boolean;
     spotlight?: boolean;
     visualMode?: "full" | "hover-only";
@@ -38,6 +40,10 @@ export const ConnectionPath = React.memo(function ConnectionPath({
         () => canvasConnectionPath(connection, from, to, fromScrollTop, toScrollTop),
         [connection, from, to, fromScrollTop, toScrollTop],
     );
+    // Avoid `vector-effect="non-scaling-stroke"` inside the GPU-transformed world layer:
+    // Chromium invalidates cached paint across the transformed layer when non-scaling
+    // strokes are present. Scale strokes in world coordinates from committed zoom instead.
+    const invScale = 1 / Math.max(viewportScale, 0.05);
     const emphasized = active && !spotlight;
     // The public read-only LibTV overview uses hairline, low-contrast graph
     // wires at 10% zoom. Keep the fixture's wires visually faithful without
@@ -56,7 +62,12 @@ export const ConnectionPath = React.memo(function ConnectionPath({
             data-connection-active={active ? "true" : undefined}
             data-connection-spotlight={spotlight ? "true" : undefined}
             data-connection-dense={denseReadonlyWire ? "true" : undefined}
-            style={{ "--connection-hover-color": theme.accent.primary } as React.CSSProperties}
+            style={{
+                "--connection-hover-color": theme.accent.primary,
+                "--connection-hover-width": `${2.8 * invScale}px`,
+                "--connection-flow-offset": String(-44 * invScale),
+                "--connection-comet-offset": String(-134 * invScale),
+            } as React.CSSProperties}
         >
             {showEmphasis ? <defs>
                 <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={startX} y1={startY} x2={endX} y2={endY}>
@@ -75,8 +86,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
             {showEmphasis ? <path
                 d={pathD}
                 stroke={theme.accent.primary}
-                strokeWidth="7"
-                vectorEffect="non-scaling-stroke"
+                strokeWidth={7 * invScale}
                 strokeOpacity={0.14}
                 fill="none"
                 strokeLinecap="round"
@@ -87,8 +97,7 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                 data-connection-active={active ? "true" : "false"}
                 d={pathD}
                 stroke="transparent"
-                strokeWidth="16"
-                vectorEffect="non-scaling-stroke"
+                strokeWidth={16 * invScale}
                 fill="none"
                 style={{ cursor: "pointer", pointerEvents: "stroke" }}
                 onClick={(event) => {
@@ -104,41 +113,38 @@ export const ConnectionPath = React.memo(function ConnectionPath({
             {showVisual ? <path
                 d={pathD}
                 stroke={theme.node.muted}
-                strokeWidth={denseReadonlyWire ? 0.75 : emphasized ? 5 : 2.5}
-                vectorEffect="non-scaling-stroke"
+                strokeWidth={(denseReadonlyWire ? 0.75 : emphasized ? 5 : 2.5) * invScale}
                 strokeOpacity={denseReadonlyWire ? 0.12 : emphasized ? 0.18 : 0.1}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeDasharray={denseReadonlyWire ? "2 12" : undefined}
+                strokeDasharray={denseReadonlyWire ? `${2 * invScale} ${12 * invScale}` : undefined}
                 style={{ pointerEvents: "none" }}
             /> : null}
-            {/* 主线。平移、缩放期间连线组里只保留这一条（见 globals.css），其余几层手势结束后再画。 */}
+            {/* 主线 */}
             {showVisual ? <path
                 className="canvas-connection-line"
                 d={pathD}
                 stroke={spotlight || emphasized ? theme.accent.primary : theme.node.muted}
-                strokeWidth={denseReadonlyWire ? 0.75 : spotlight ? 1.8 : emphasized ? 2.8 : 1.5}
-                vectorEffect="non-scaling-stroke"
+                strokeWidth={(denseReadonlyWire ? 0.75 : spotlight ? 1.8 : emphasized ? 2.8 : 1.5) * invScale}
                 strokeOpacity={denseReadonlyWire ? 0.16 : spotlight ? 0.52 : emphasized ? 0.95 : 0.62}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeDasharray={denseReadonlyWire ? "2 12" : undefined}
+                strokeDasharray={denseReadonlyWire ? `${2 * invScale} ${12 * invScale}` : undefined}
                 style={{ pointerEvents: "none" }}
             /> : null}
             {showVisual ? <>
-                <circle cx={startX} cy={startY} r={denseReadonlyWire ? 0.35 : spotlight ? 2.5 : emphasized ? 3.5 : 2} fill={spotlight || emphasized ? theme.accent.primary : theme.node.muted} fillOpacity={denseReadonlyWire ? 0.12 : spotlight ? 0.56 : emphasized ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
-                <circle cx={endX} cy={endY} r={denseReadonlyWire ? 0.35 : spotlight ? 2.5 : emphasized ? 3.5 : 2} fill={spotlight || emphasized ? theme.accent.primary : theme.node.muted} fillOpacity={denseReadonlyWire ? 0.12 : spotlight ? 0.56 : emphasized ? 0.9 : 0.56} vectorEffect="non-scaling-stroke" style={{ pointerEvents: "none" }} />
+                <circle cx={startX} cy={startY} r={(denseReadonlyWire ? 0.35 : spotlight ? 2.5 : emphasized ? 3.5 : 2) * invScale} fill={spotlight || emphasized ? theme.accent.primary : theme.node.muted} fillOpacity={denseReadonlyWire ? 0.12 : spotlight ? 0.56 : emphasized ? 0.9 : 0.56} style={{ pointerEvents: "none" }} />
+                <circle cx={endX} cy={endY} r={(denseReadonlyWire ? 0.35 : spotlight ? 2.5 : emphasized ? 3.5 : 2) * invScale} fill={spotlight || emphasized ? theme.accent.primary : theme.node.muted} fillOpacity={denseReadonlyWire ? 0.12 : spotlight ? 0.56 : emphasized ? 0.9 : 0.56} style={{ pointerEvents: "none" }} />
             </> : null}
             {showVisual && emphasized ? <path
                 className="canvas-connection-flow"
                 d={pathD}
                 stroke={`url(#${gradientId})`}
-                strokeWidth="2.2"
-                vectorEffect="non-scaling-stroke"
+                strokeWidth={2.2 * invScale}
                 strokeOpacity="0.84"
-                strokeDasharray="18 26"
+                strokeDasharray={`${18 * invScale} ${26 * invScale}`}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -150,9 +156,8 @@ export const ConnectionPath = React.memo(function ConnectionPath({
                 className="canvas-connection-comet"
                 d={pathD}
                 stroke={`url(#${gradientId}-comet)`}
-                strokeWidth="2.6"
-                vectorEffect="non-scaling-stroke"
-                strokeDasharray="16 118"
+                strokeWidth={2.6 * invScale}
+                strokeDasharray={`${16 * invScale} ${118 * invScale}`}
                 fill="none"
                 strokeLinecap="round"
                 style={{ pointerEvents: "none" }}

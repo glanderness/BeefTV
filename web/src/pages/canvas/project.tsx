@@ -88,7 +88,7 @@ function InfiniteCanvasPage() {
     const document = useCanvasDocumentState(projectId);
     const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
     const viewportState = useCanvasViewportState(projectId, projectLoaded, () => nodesRef.current);
-    const { containerRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
+    const { containerRef, containerRectRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
     const config = useConfigStore((state) => state.config);
     const effectiveConfig = useEffectiveConfig();
@@ -399,6 +399,7 @@ function InfiniteCanvasPage() {
         pageUi,
         projectId,
         containerRef,
+        containerRectRef,
         size,
         viewport,
         viewportRef,

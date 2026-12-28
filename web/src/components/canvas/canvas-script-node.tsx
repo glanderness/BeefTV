@@ -4,7 +4,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-import { Clapperboard, Expand, Film, Grid3X3, Image as ImageIcon, ListTree, Merge, MoreHorizontal, Plus, RefreshCw, Send, Square, Trash2, Upload, Video } from "lucide-react";
+import { ChevronDown, Clapperboard, Expand, Film, Grid3X3, Image as ImageIcon, ListTree, Merge, MoreHorizontal, Plus, RefreshCw, Send, Square, Trash2, Upload, Video } from "lucide-react";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import { StoryboardAssetsCell } from "@/components/canvas/storyboard-assets-cell";
@@ -157,6 +157,7 @@ export function CanvasScriptNodeContent({
               : "";
     const [batchDetailsOpen, setBatchDetailsOpen] = useState(false);
     const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+    const [contentColumnMenuOpen, setContentColumnMenuOpen] = useState(false);
     const { message } = useFeedback();
     const scriptFileInputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
@@ -313,16 +314,39 @@ export function CanvasScriptNodeContent({
                 </HeaderCell>
                 <HeaderCell borderColor={theme.node.stroke} align="center">时长</HeaderCell>
                 <HeaderCell borderColor={theme.node.stroke}>
-                    <select
-                        aria-label="分镜内容列"
-                        className="min-w-0 bg-transparent text-xs outline-none focus-visible:ring-1"
-                        value={contentColumn}
-                        onChange={(event) => setSelectedContent({ nodeId: node.id, column: event.target.value as StoryboardContentColumn })}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onMouseDown={(event) => event.stopPropagation()}
+                    {/* 避免在画布 transform 世界层内放原生 <select>：Chromium 159 的隐式 anchor 会导致平移每帧触发整棵世界层 Layout 与全量重绘。 */}
+                    <Dropdown
+                        open={contentColumnMenuOpen}
+                        onOpenChange={setContentColumnMenuOpen}
+                        trigger={["click"]}
+                        placement="bottomLeft"
+                        menu={{
+                            selectedKeys: [contentColumn],
+                            items: STORYBOARD_CONTENT_COLUMNS.map((column) => ({
+                                key: column.value,
+                                label: column.value === contentColumn ? `✓ ${column.label}` : column.label,
+                                onClick: () => {
+                                    setSelectedContent({ nodeId: node.id, column: column.value });
+                                    setContentColumnMenuOpen(false);
+                                },
+                            })),
+                        }}
                     >
-                        {STORYBOARD_CONTENT_COLUMNS.map(column => <option key={column.value} value={column.value}>{column.label}</option>)}
-                    </select>
+                        <button
+                            type="button"
+                            aria-label="分镜内容列"
+                            aria-haspopup="menu"
+                            aria-expanded={contentColumnMenuOpen}
+                            className="inline-flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-xs font-semibold outline-none transition hover:bg-black/5 focus-visible:ring-1 dark:hover:bg-white/10"
+                            style={{ "--tw-ring-color": theme.node.muted } as CSSProperties}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <span className="truncate">{STORYBOARD_CONTENT_COLUMNS.find((column) => column.value === contentColumn)?.label ?? "视频提示词"}</span>
+                            <ChevronDown className="size-3 shrink-0 opacity-70" />
+                        </button>
+                    </Dropdown>
                 </HeaderCell>
                 <HeaderCell borderColor={theme.node.stroke}>台词/旁白</HeaderCell>
                 <span className="px-3">关联资产</span>

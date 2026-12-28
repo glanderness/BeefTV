@@ -1,7 +1,7 @@
 /* Keep hover paint on the existing stroke, without SVG filters or animation. */
 g[data-canvas-connection-id]:not([data-connection-dense="true"]):hover > .canvas-connection-line {
     stroke: var(--connection-hover-color);
-    stroke-width: 2.8;
+    stroke-width: var(--connection-hover-width, 2.8);
     stroke-opacity: 0.95;
 }
 
