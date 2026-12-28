@@ -3,6 +3,7 @@ package operations
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -332,12 +333,135 @@ func resolveH3WindowLocation(ir MediaFactIR, winShots []h3WindowShot, locMap map
 	return "", false
 }
 
+type h3BoundaryCandidate struct {
+	timeSec       float64
+	isActBoundary bool
+}
+
+// planH3Ref2VAWindowsForIR aligns <=14.8s Ref2VA windows to act/location transitions
+// (on >30s multi-act videos) and shot cuts when possible without stranding tiny tails
+// or adding unnecessary segments on short single-location clips.
+func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) [][2]float64 {
+	windowCap := h3Ref2VAMaxWindowSec
+	if maxClipSec > 0 && float64(maxClipSec) < windowCap {
+		windowCap = float64(maxClipSec)
+	}
+	maxTotal := float64(maxFactIRTotalMs) / 1000.0
+	effectiveDur := totalDur
+	if effectiveDur <= 0 {
+		effectiveDur = 5.0
+	}
+	if effectiveDur > maxTotal {
+		effectiveDur = maxTotal
+	}
+	if len(ir.Shots) <= 1 || effectiveDur <= windowCap+1e-6 {
+		return planH3Ref2VAWindows(effectiveDur, maxClipSec)
+	}
+
+	shots := make([]MediaFactShot, len(ir.Shots))
+	copy(shots, ir.Shots)
+	sort.SliceStable(shots, func(i, j int) bool {
+		if shots[i].StartSec != shots[j].StartSec {
+			return shots[i].StartSec < shots[j].StartSec
+		}
+		return shots[i].EndSec < shots[j].EndSec
+	})
+
+	candMap := make(map[int64]h3BoundaryCandidate, len(shots))
+	for i := 0; i < len(shots); i++ {
+		t := shots[i].EndSec
+		if t <= 0.05 || t >= effectiveDur-0.05 {
+			continue
+		}
+		isAct := false
+		if i+1 < len(shots) && math.Abs(shots[i+1].StartSec-t) <= 0.2 {
+			locA := strings.ToLower(strings.TrimSpace(shots[i].LocationID))
+			locB := strings.ToLower(strings.TrimSpace(shots[i+1].LocationID))
+			if locA != "" && locB != "" && locA != locB {
+				isAct = true
+			}
+		}
+		key := int64(math.Round(t * 1000))
+		prev, exists := candMap[key]
+		if !exists || (isAct && !prev.isActBoundary) {
+			candMap[key] = h3BoundaryCandidate{timeSec: t, isActBoundary: isAct}
+		}
+	}
+	candidates := make([]h3BoundaryCandidate, 0, len(candMap))
+	for _, c := range candMap {
+		candidates = append(candidates, c)
+	}
+	sort.Slice(candidates, func(i, j int) bool {
+		return candidates[i].timeSec < candidates[j].timeSec
+	})
+	if len(candidates) == 0 {
+		return planH3Ref2VAWindows(effectiveDur, maxClipSec)
+	}
+
+	var windows [][2]float64
+	start := 0.0
+	for effectiveDur-start > windowCap+1e-6 {
+		remaining := effectiveDur - start
+		remParts := int(math.Ceil((remaining - 1e-6) / windowCap))
+		idealEnd := start + remaining/float64(remParts)
+		chosen := 0.0
+
+		// Priority 1: On >30s videos, prefer the latest act/location boundary inside [start+5.0, start+windowCap].
+		if effectiveDur > 30.0 {
+			for _, c := range candidates {
+				if !c.isActBoundary {
+					continue
+				}
+				if c.timeSec >= start+5.0-1e-6 && c.timeSec <= start+windowCap+1e-6 {
+					tail := effectiveDur - c.timeSec
+					if tail >= 2.0-1e-6 {
+						chosen = c.timeSec
+					}
+				}
+			}
+		}
+
+		// Priority 2: Snap to any shot cut in [start+4.0, start+windowCap] near idealEnd that adds zero extra segments.
+		if chosen == 0.0 {
+			bestDist := 2.5 + 1e-6
+			for _, c := range candidates {
+				if c.timeSec < start+4.0-1e-6 || c.timeSec > start+windowCap+1e-6 {
+					continue
+				}
+				tail := effectiveDur - c.timeSec
+				if tail < 2.0-1e-6 {
+					continue
+				}
+				if int(math.Ceil((tail-1e-6)/windowCap)) > remParts-1 {
+					continue
+				}
+				dist := math.Abs(c.timeSec - idealEnd)
+				if dist < bestDist {
+					bestDist = dist
+					chosen = c.timeSec
+				}
+			}
+		}
+
+		// Priority 3: Balanced fallback.
+		if chosen == 0.0 {
+			chosen = idealEnd
+		}
+		windows = append(windows, [2]float64{start, chosen})
+		start = chosen
+	}
+	if effectiveDur-start > 1e-6 {
+		windows = append(windows, [2]float64{start, effectiveDur})
+	}
+	return windows
+}
+
 // compileH3Ref2VAPromptParts emits official MiniMax-H3 `ref-en.txt` 6-section prompts
 // chunked into strictly <=14.8s windows to safely match H3 reference-video duration limits.
 func compileH3Ref2VAPromptParts(ir MediaFactIR, maxClipSec int, opts compileFactsOptions) []CompiledPromptPart {
 	subject := strings.TrimSpace(opts.ReplacementSubject)
 	totalDur := min(effectiveIRDuration(ir), float64(maxFactIRTotalMs)/1000.0)
-	windows := planH3Ref2VAWindows(totalDur, maxClipSec)
+	windows := planH3Ref2VAWindowsForIR(ir, totalDur, maxClipSec)
 	multiPart := len(windows) > 1
 	locMap := buildFactLocationMap(ir.Locations)
 	defaultSpeaker := "The speaking character"

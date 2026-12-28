@@ -305,12 +305,15 @@ func opCanvasVideoSeparateAudio(ctx *Context, raw json.RawMessage) (any, error) 
 	audioNodeID := newDerivedNodeID("audio")
 	mutedNodeID := newDerivedNodeID("muted")
 	nodes := canvasNodes(doc)
+	rowW := audioW + 80 + mutedW
+	rowH := math.Max(audioH, mutedH)
+	rowY := clearDerivedRowY(nodes, srcX, srcY+srcH+80, rowW, rowH, 80)
 	doc["nodes"] = nodes
 	audioTitle := canvasDeliveryTitle(doc, reqAudioTitle)
-	nodes = append(nodes, buildDerivedMediaNode(audioNodeID, "audio", audioTitle, srcX, srcY+srcH+80, audioW, audioH, separated.Audio, args.NodeID, map[string]any{"derivedKind": "separated_audio"}))
+	nodes = append(nodes, buildDerivedMediaNode(audioNodeID, "audio", audioTitle, srcX, rowY, audioW, audioH, separated.Audio, args.NodeID, map[string]any{"derivedKind": "separated_audio"}))
 	doc["nodes"] = nodes
 	mutedTitle := canvasDeliveryTitle(doc, reqMutedTitle)
-	nodes = append(nodes, buildDerivedMediaNode(mutedNodeID, "video", mutedTitle, srcX+audioW+80, srcY+srcH+80, mutedW, mutedH, separated.MutedVideo, args.NodeID, map[string]any{"derivedKind": "separated_muted_video"}))
+	nodes = append(nodes, buildDerivedMediaNode(mutedNodeID, "video", mutedTitle, srcX+audioW+80, rowY, mutedW, mutedH, separated.MutedVideo, args.NodeID, map[string]any{"derivedKind": "separated_muted_video"}))
 	doc["nodes"] = nodes
 	encoded, err := json.Marshal(doc)
 	if err != nil {
@@ -582,6 +585,37 @@ func nodeGeometry(node map[string]any, fallbackType string) (x, y, w, h float64)
 		}
 	}
 	return x, y, w, h
+}
+
+func clearDerivedRowY(existingNodes []any, x, desiredY, blockW, blockH, gap float64) float64 {
+	y := desiredY
+	for iter := 0; iter <= len(existingNodes); iter++ {
+		pushed := false
+		for _, raw := range existingNodes {
+			node, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			nodeType := digestString(node, "type")
+			if nodeType == "frame" {
+				continue
+			}
+			nx, ny, nw, nh := nodeGeometry(node, nodeType)
+			overlapX := x < nx+nw+gap/2 && x+blockW+gap/2 > nx
+			overlapY := y < ny+nh+gap/2 && y+blockH+gap/2 > ny
+			if overlapX && overlapY {
+				nextY := ny + nh + gap
+				if nextY > y {
+					y = nextY
+					pushed = true
+				}
+			}
+		}
+		if !pushed {
+			break
+		}
+	}
+	return y
 }
 
 func derivedFramePosition(srcX, srcY, srcW, srcH, nodeW, _ float64, label string, idx int) (float64, float64) {

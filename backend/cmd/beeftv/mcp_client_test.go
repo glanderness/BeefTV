@@ -259,3 +259,30 @@ func seedCanvas(base, canvasID string) error {
 	}
 	return nil
 }
+
+func TestRequestTimeoutForPath(t *testing.T) {
+	longOps := []string{
+		"/ops/media.analyze_facts",
+		"/ops/media.review",
+		"/ops/media.transcribe",
+		"/ops/canvas.video.split_shots",
+		"/ops/canvas.video.extract_frames",
+		"/ops/canvas.video.separate_audio",
+		"/ops/canvas.video.add_label",
+		"/ops/canvas.video.proof_reel",
+		"/ops/canvas.timeline.render",
+		"/ops/canvas.timeline.render_adhoc",
+		"/ops/canvas.timeline.deliver",
+		"/ops/director.export.pack",
+		"/ops/director.prop.generate_3d",
+		"/ops/director.stage.create",
+	}
+	for _, op := range longOps {
+		if got := requestTimeoutForPath(op); got < 180*time.Second {
+			t.Errorf("requestTimeoutForPath(%q) = %v, want >= 180s", op, got)
+		}
+	}
+	if got := requestTimeoutForPath("/ops/canvas.get"); got != 60*time.Second {
+		t.Errorf("requestTimeoutForPath(/ops/canvas.get) = %v, want 60s", got)
+	}
+}

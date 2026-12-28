@@ -477,7 +477,7 @@ func cutSingleVideoShot(ctx context.Context, ffmpegBin, srcPath, outPath string,
 	} else {
 		args = append(args, "-an")
 	}
-	args = append(args, "-movflags", "+faststart", outPath)
+	args = append(args, "-map_chapters", "-1", "-movflags", "+faststart", outPath)
 
 	if err := runFFmpeg(ctx, ffmpegBin, args...); err != nil {
 		return nil, err

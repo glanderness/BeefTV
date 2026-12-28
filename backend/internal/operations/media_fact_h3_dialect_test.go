@@ -219,3 +219,66 @@ func TestH3LanguageDetectionTimestampAndExpanderContract(t *testing.T) {
 		}
 	}
 }
+
+func TestH3Ref2VAWindowsAlignToActAndShotBoundaries(t *testing.T) {
+	// 1. 90s multi-act Sintel-shaped IR with act transition at 74.75s (loc_hut -> loc_city).
+	sintelIR := MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 90.0, AnalyzedSec: 90.0, HasAudio: true},
+		Locations: []MediaFactLocation{
+			{ID: "loc_mountain", Name: "Snow Mountain"},
+			{ID: "loc_hut", Name: "Shaman Hut"},
+			{ID: "loc_city", Name: "Desert City"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0.0, EndSec: 12.0, LocationID: "loc_mountain"},
+			{Index: 2, StartSec: 12.0, EndSec: 25.0, LocationID: "loc_mountain"},
+			{Index: 3, StartSec: 25.0, EndSec: 38.0, LocationID: "loc_mountain"},
+			{Index: 4, StartSec: 38.0, EndSec: 51.0, LocationID: "loc_mountain"},
+			{Index: 5, StartSec: 51.0, EndSec: 63.0, LocationID: "loc_hut"},
+			{Index: 6, StartSec: 63.0, EndSec: 74.75, LocationID: "loc_hut"},
+			{Index: 7, StartSec: 74.75, EndSec: 82.0, LocationID: "loc_city"},
+			{Index: 8, StartSec: 82.0, EndSec: 90.0, LocationID: "loc_city"},
+		},
+	}
+	wins := planH3Ref2VAWindowsForIR(sintelIR, 90.0, 15)
+	if len(wins) == 0 {
+		t.Fatal("expected non-empty windows for 90s IR")
+	}
+	sawActBoundary := false
+	for i, w := range wins {
+		span := w[1] - w[0]
+		if span > h3Ref2VAMaxWindowSec+1e-6 || span < 2.0-1e-6 {
+			t.Fatalf("win[%d]=%+v span=%.3f out of [2.0, %.1f]", i, w, span, h3Ref2VAMaxWindowSec)
+		}
+		if i > 0 && math.Abs(w[0]-wins[i-1][1]) > 1e-6 {
+			t.Fatalf("gap between win[%d]=%+v and win[%d]=%+v", i-1, wins[i-1], i, w)
+		}
+		if math.Abs(w[1]-74.75) < 1e-6 {
+			sawActBoundary = true
+		}
+	}
+	if !sawActBoundary {
+		t.Fatalf("expected a window boundary exactly at act transition 74.75s, got %+v", wins)
+	}
+	if math.Abs(wins[0][0]) > 1e-6 || math.Abs(wins[len(wins)-1][1]-90.0) > 1e-6 {
+		t.Fatalf("windows do not tile [0, 90.0]: %+v", wins)
+	}
+
+	// 2. 43.7s single-location IR snaps cleanly to shot cuts [14.2, 28.9] without adding extra segments.
+	validSingleIR := MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 43.7, AnalyzedSec: 43.7},
+		Locations: []MediaFactLocation{{ID: "loc_a", Name: "Corridor"}},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0.0, EndSec: 14.2, LocationID: "loc_a"},
+			{Index: 2, StartSec: 14.2, EndSec: 28.9, LocationID: "loc_a"},
+			{Index: 3, StartSec: 28.9, EndSec: 43.7, LocationID: "loc_a"},
+		},
+	}
+	vw := planH3Ref2VAWindowsForIR(validSingleIR, 43.7, 15)
+	if len(vw) != 3 {
+		t.Fatalf("expected 3 snapped windows for 43.7s IR, got %d: %+v", len(vw), vw)
+	}
+	if math.Abs(vw[0][1]-14.2) > 1e-6 || math.Abs(vw[1][1]-28.9) > 1e-6 || math.Abs(vw[2][1]-43.7) > 1e-6 {
+		t.Fatalf("expected snapped windows [0,14.2],[14.2,28.9],[28.9,43.7], got %+v", vw)
+	}
+}
