@@ -249,6 +249,27 @@ func (c *client) currentBaseURL() string {
 	return base
 }
 
+func requestTimeoutForPath(path string) time.Duration {
+	switch path {
+	case "/ops/director.export.pack",
+		"/ops/director.prop.generate_3d",
+		"/ops/director.stage.create",
+		"/ops/media.review",
+		"/ops/media.analyze_facts",
+		"/ops/media.transcribe",
+		"/ops/canvas.video.split_shots",
+		"/ops/canvas.video.separate_audio",
+		"/ops/canvas.video.add_label",
+		"/ops/canvas.video.proof_reel",
+		"/ops/canvas.timeline.render",
+		"/ops/canvas.timeline.render_adhoc",
+		"/ops/canvas.timeline.deliver":
+		return 210 * time.Second
+	default:
+		return 60 * time.Second
+	}
+}
+
 func (c *client) do(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
 	base, pipe := c.currentEndpoint()
 	if base == "" {
@@ -265,11 +286,7 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 		}
 		payload = bytes.NewReader(encoded)
 	}
-	reqTimeout := 60 * time.Second
-	switch path {
-	case "/ops/director.export.pack", "/ops/director.prop.generate_3d", "/ops/director.stage.create", "/ops/media.review":
-		reqTimeout = 180 * time.Second
-	}
+	reqTimeout := requestTimeoutForPath(path)
 	reqCtx, cancel := context.WithTimeout(ctx, reqTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, method, base+path, payload)

@@ -445,7 +445,7 @@ func buildMutedVideoOutputArgs(ffmpegBin string, codec string, outPath string, a
 	if allowCopy {
 		switch codec {
 		case "h264", "hevc", "mpeg4", "av1":
-			return []string{"-map", "0:V:0", "-an", "-c:v", "copy", "-movflags", "+faststart", outPath}, nil
+			return []string{"-map", "0:V:0", "-an", "-c:v", "copy", "-map_chapters", "-1", "-movflags", "+faststart", outPath}, nil
 		}
 	}
 	if !SupportsH264Encode(ffmpegBin) {
@@ -453,7 +453,7 @@ func buildMutedVideoOutputArgs(ffmpegBin string, codec string, outPath string, a
 	}
 	args := []string{"-map", "0:V:0", "-an"}
 	args = append(args, PreferredH264VideoArgs(ffmpegBin, "veryfast", "20", "6M", "10M")...)
-	return append(args, "-movflags", "+faststart", outPath), nil
+	return append(args, "-map_chapters", "-1", "-movflags", "+faststart", outPath), nil
 }
 
 var (

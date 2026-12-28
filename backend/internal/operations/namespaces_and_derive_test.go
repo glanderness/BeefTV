@@ -581,3 +581,61 @@ func TestDerivedMediaAndBindAssetSquareSizes(t *testing.T) {
 		t.Fatalf("tight bound image = %.1fx%.1f, want 425x425", tw, th)
 	}
 }
+
+func TestSeparateAudioAndSplitShotsDoNotOverlap(t *testing.T) {
+	srcRes := &model.Resource{ID: "res-src", UserID: "user-1", Kind: "video", Status: model.ResourceStatusReady, MimeType: "video/mp4", Width: 1280, Height: 720, DurationMs: 10000}
+	domain := &deriveTestDomain{
+		revision:  1,
+		resources: map[string]*model.Resource{"res-src": srcRes},
+		doc: map[string]any{
+			"id":       "canvas-no-overlap",
+			"revision": float64(1),
+			"nodes": []any{
+				map[string]any{
+					"id":       "vid-src",
+					"type":     "video",
+					"title":    "原片",
+					"position": map[string]any{"x": 120.0, "y": 100.0},
+					"width":    640.0,
+					"height":   360.0,
+					"metadata": map[string]any{"storageKey": "resource:res-src"},
+				},
+			},
+		},
+	}
+	deriver := &fakeMediaDeriver{}
+	ctx := &Context{Context: context.Background(), UserID: "user-1", OperationID: "op-sep", Domain: domain, MediaDeriver: deriver}
+
+	if _, err := opCanvasVideoSeparateAudio(ctx, json.RawMessage(`{"canvasId":"canvas-no-overlap","nodeId":"vid-src","expectedRevision":1}`)); err != nil {
+		t.Fatalf("opCanvasVideoSeparateAudio: %v", err)
+	}
+	ctx.OperationID = "op-split"
+	if _, err := opCanvasVideoSplitShots(ctx, json.RawMessage(`{"canvasId":"canvas-no-overlap","nodeId":"vid-src","expectedRevision":2,"createVideoClips":true,"createKeyframes":true,"createStoryboard":true}`)); err != nil {
+		t.Fatalf("opCanvasVideoSplitShots: %v", err)
+	}
+
+	nodes := canvasNodes(domain.doc)
+	if len(nodes) < 4 {
+		t.Fatalf("expected source + separated + split nodes, got %d", len(nodes))
+	}
+	for i := 0; i < len(nodes); i++ {
+		a, okA := nodes[i].(map[string]any)
+		if !okA {
+			continue
+		}
+		ax, ay, aw, ah := nodeGeometry(a, digestString(a, "type"))
+		for j := i + 1; j < len(nodes); j++ {
+			b, okB := nodes[j].(map[string]any)
+			if !okB {
+				continue
+			}
+			bx, by, bw, bh := nodeGeometry(b, digestString(b, "type"))
+			overlapX := ax < bx+bw && ax+aw > bx
+			overlapY := ay < by+bh && ay+ah > by
+			if overlapX && overlapY {
+				t.Fatalf("nodes overlap: %s (%.1f,%.1f %.1fx%.1f) vs %s (%.1f,%.1f %.1fx%.1f)",
+					a["id"], ax, ay, aw, ah, b["id"], bx, by, bw, bh)
+			}
+		}
+	}
+}

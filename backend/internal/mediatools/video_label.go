@@ -224,7 +224,7 @@ func runVideoLabelEncode(ctx context.Context, ffmpegBin string, workDir string, 
 		args = append(args, "-map", "0:a?")
 		args = append(args, videoArgs...)
 		args = append(args, audioArgs...)
-		args = append(args, "-movflags", "+faststart", outPath)
+		args = append(args, "-map_chapters", "-1", "-movflags", "+faststart", outPath)
 		err := runFFmpegInDir(ctx, workDir, ffmpegBin, args...)
 		if err == nil {
 			return nil
