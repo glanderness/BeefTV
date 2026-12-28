@@ -38,6 +38,8 @@ description: 使用 MiniMax H3（`minimax-h3-beeftv`）/ H3 Max 等音视频同�
 
 依次包含 6 个字段：`subject_definitions:`、`summary:`（以 `[reference generation]` / `[video editing]` / `[video continuation]` 等官方标签开头）、`retention_analysis:`（画面用 `fully_preserved` / `partially_preserved` / `attribute_transfer` / `weak_reference`，音频用 `fully_copy` / `partially_copy` / `reference` / `weak_reference`）、`detailed_description:`、`overall_soundscape:`、`non_diegetic_music:`（无配乐只写 `N/A`；实测 `Ref2VA` 即使写 `N/A` 仍可能带出轻微氛围配乐）。
 
+> **题材边界**：3D 动画与风格化动作片优先用 `Ref2VA`；**真人近景长对白且要彻底换人换景时，请改走 `I2VA` 母图串联重绘首帧**（实测直接喂真人原片给 `Ref2VA` 易在连续近景中段漏回原片演员人脸与房间光影）。
+
 **可直接套用的 Ref2VA 无对白动作示例**（在画布提交时将 `<Video 1>` / `<Picture 1..N>` 按实际 `referenceNodeIds` 顺序替换为 `@[node:id]`）：
 
 ```text

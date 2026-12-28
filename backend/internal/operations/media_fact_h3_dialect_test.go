@@ -281,4 +281,51 @@ func TestH3Ref2VAWindowsAlignToActAndShotBoundaries(t *testing.T) {
 	if math.Abs(vw[0][1]-14.2) > 1e-6 || math.Abs(vw[1][1]-28.9) > 1e-6 || math.Abs(vw[2][1]-43.7) > 1e-6 {
 		t.Fatalf("expected snapped windows [0,14.2],[14.2,28.9],[28.9,43.7], got %+v", vw)
 	}
+
+	// 3. Real 90s Sintel 28-shot cut layout with act boundaries at 53.167s (mountain->hut)
+	// and 74.750s (hut->city): BOTH act boundaries must be exact window boundaries.
+	realCuts := []float64{
+		0.625, 3.792, 8.458, 12.500, 14.333, 22.250, 27.750, 31.292, 33.917,
+		36.125, 37.625, 39.958, 40.542, 44.000, 47.208, 48.708, 53.167, 55.375,
+		57.125, 57.708, 60.292, 62.458, 64.333, 67.292, 74.750, 76.458, 78.333,
+	}
+	var realShots []MediaFactShot
+	prev := 0.0
+	for idx, c := range append(realCuts, 90.0) {
+		loc := "loc_mountain"
+		if prev >= 53.167-1e-6 && prev < 74.750-1e-6 {
+			loc = "loc_hut"
+		} else if prev >= 74.750-1e-6 {
+			loc = "loc_city"
+		}
+		realShots = append(realShots, MediaFactShot{Index: idx + 1, StartSec: prev, EndSec: c, LocationID: loc})
+		prev = c
+	}
+	realWins := planH3Ref2VAWindowsForIR(MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 90.0, AnalyzedSec: 90.0, HasAudio: true},
+		Locations: sintelIR.Locations,
+		Shots:     realShots,
+	}, 90.0, 15)
+	var hit53, hit74 bool
+	for i, w := range realWins {
+		span := w[1] - w[0]
+		if span > h3Ref2VAMaxWindowSec+1e-6 || span < 2.0-1e-6 {
+			t.Fatalf("realSintel win[%d]=%+v span=%.3f out of [2.0, %.1f]", i, w, span, h3Ref2VAMaxWindowSec)
+		}
+		if w[0] < 53.167-1e-6 && w[1] > 53.167+1e-6 {
+			t.Fatalf("realSintel win[%d]=%+v straddles act boundary 53.167s (all=%+v)", i, w, realWins)
+		}
+		if w[0] < 74.750-1e-6 && w[1] > 74.750+1e-6 {
+			t.Fatalf("realSintel win[%d]=%+v straddles act boundary 74.750s (all=%+v)", i, w, realWins)
+		}
+		if math.Abs(w[1]-53.167) < 1e-6 {
+			hit53 = true
+		}
+		if math.Abs(w[1]-74.750) < 1e-6 {
+			hit74 = true
+		}
+	}
+	if !hit53 || !hit74 {
+		t.Fatalf("realSintel must hit BOTH 53.167s and 74.750s act boundaries (hit53=%v, hit74=%v, wins=%+v)", hit53, hit74, realWins)
+	}
 }

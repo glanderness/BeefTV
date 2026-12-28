@@ -338,9 +338,9 @@ type h3BoundaryCandidate struct {
 	isActBoundary bool
 }
 
-// planH3Ref2VAWindowsForIR aligns <=14.8s Ref2VA windows to act/location transitions
-// (on >30s multi-act videos) and shot cuts when possible without stranding tiny tails
-// or adding unnecessary segments on short single-location clips.
+// planH3Ref2VAWindowsForIR partitions multi-act (>30s) videos strictly at act/location
+// transitions first so no Ref2VA window straddles a scene change, then subdivides each
+// act interval into balanced <=14.8s windows aligned to shot cuts where possible.
 func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) [][2]float64 {
 	windowCap := h3Ref2VAMaxWindowSec
 	if maxClipSec > 0 && float64(maxClipSec) < windowCap {
@@ -398,60 +398,76 @@ func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) 
 		return planH3Ref2VAWindows(effectiveDur, maxClipSec)
 	}
 
+	// Step 1: On >30s videos, split strictly at valid act/location transitions first
+	// so no window ever straddles a scene change (even when the act boundary would fall
+	// slightly earlier than an equal-length slice).
+	actBounds := []float64{0.0}
+	if effectiveDur > 30.0 {
+		lastActStart := 0.0
+		for _, c := range candidates {
+			if !c.isActBoundary {
+				continue
+			}
+			if c.timeSec-lastActStart >= 2.0-1e-6 && effectiveDur-c.timeSec >= 2.0-1e-6 {
+				actBounds = append(actBounds, c.timeSec)
+				lastActStart = c.timeSec
+			}
+		}
+	}
+	actBounds = append(actBounds, effectiveDur)
+
+	// Step 2: Subdivide each act interval into balanced <=windowCap windows aligned to shot cuts.
 	var windows [][2]float64
-	start := 0.0
-	for effectiveDur-start > windowCap+1e-6 {
-		remaining := effectiveDur - start
+	for i := 0; i < len(actBounds)-1; i++ {
+		actStart, actEnd := actBounds[i], actBounds[i+1]
+		var cuts []float64
+		for _, c := range candidates {
+			if c.timeSec > actStart+0.05 && c.timeSec < actEnd-0.05 {
+				cuts = append(cuts, c.timeSec)
+			}
+		}
+		windows = append(windows, planH3WindowsInInterval(actStart, actEnd, windowCap, cuts)...)
+	}
+	return windows
+}
+
+func planH3WindowsInInterval(actStart, actEnd, windowCap float64, shotCuts []float64) [][2]float64 {
+	if actEnd-actStart <= windowCap+1e-6 {
+		return [][2]float64{{actStart, actEnd}}
+	}
+	var windows [][2]float64
+	start := actStart
+	for actEnd-start > windowCap+1e-6 {
+		remaining := actEnd - start
 		remParts := int(math.Ceil((remaining - 1e-6) / windowCap))
 		idealEnd := start + remaining/float64(remParts)
 		chosen := 0.0
-
-		// Priority 1: On >30s videos, prefer the latest act/location boundary inside [start+5.0, start+windowCap].
-		if effectiveDur > 30.0 {
-			for _, c := range candidates {
-				if !c.isActBoundary {
-					continue
-				}
-				if c.timeSec >= start+5.0-1e-6 && c.timeSec <= start+windowCap+1e-6 {
-					tail := effectiveDur - c.timeSec
-					if tail >= 2.0-1e-6 {
-						chosen = c.timeSec
-					}
-				}
+		bestDist := 2.5 + 1e-6
+		for _, cut := range shotCuts {
+			if cut < start+4.0-1e-6 || cut > start+windowCap+1e-6 {
+				continue
+			}
+			tail := actEnd - cut
+			if tail < 2.0-1e-6 {
+				continue
+			}
+			if int(math.Ceil((tail-1e-6)/windowCap)) > remParts-1 {
+				continue
+			}
+			dist := math.Abs(cut - idealEnd)
+			if dist < bestDist {
+				bestDist = dist
+				chosen = cut
 			}
 		}
-
-		// Priority 2: Snap to any shot cut in [start+4.0, start+windowCap] near idealEnd that adds zero extra segments.
-		if chosen == 0.0 {
-			bestDist := 2.5 + 1e-6
-			for _, c := range candidates {
-				if c.timeSec < start+4.0-1e-6 || c.timeSec > start+windowCap+1e-6 {
-					continue
-				}
-				tail := effectiveDur - c.timeSec
-				if tail < 2.0-1e-6 {
-					continue
-				}
-				if int(math.Ceil((tail-1e-6)/windowCap)) > remParts-1 {
-					continue
-				}
-				dist := math.Abs(c.timeSec - idealEnd)
-				if dist < bestDist {
-					bestDist = dist
-					chosen = c.timeSec
-				}
-			}
-		}
-
-		// Priority 3: Balanced fallback.
 		if chosen == 0.0 {
 			chosen = idealEnd
 		}
 		windows = append(windows, [2]float64{start, chosen})
 		start = chosen
 	}
-	if effectiveDur-start > 1e-6 {
-		windows = append(windows, [2]float64{start, effectiveDur})
+	if actEnd-start > 1e-6 {
+		windows = append(windows, [2]float64{start, actEnd})
 	}
 	return windows
 }
