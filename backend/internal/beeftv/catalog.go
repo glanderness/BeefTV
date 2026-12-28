@@ -424,7 +424,7 @@ func catalogInputModalities(model CatalogModel, capability, protocol string) []s
 	if modalities := modelcatalog.NormalizeCatalogInputModalities(model.InputModalities); len(modalities) > 0 {
 		return modalities
 	}
-	if capability == "text" && (protocol == "" || protocol == "chat-completion") {
+	if capability == "text" && (protocol == "" || modelcatalog.IsSupportedMediaReviewProtocol(protocol, model.ID)) {
 		if defaults := modelcatalog.OfficialDefaultReviewInputModalities(model.ID); len(defaults) > 0 {
 			return defaults
 		}

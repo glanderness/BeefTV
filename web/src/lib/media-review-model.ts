@@ -6,7 +6,15 @@ const LEGACY_OFFICIAL_REVIEW_DEFAULTS: Record<string, readonly ("image" | "video
     "qwen3.8-omni-flash": ["image", "video", "audio"],
     "wand-vega-vl-1.0-pro": ["image", "video", "audio"],
     "wand-vega-vl-1.0-flash": ["image", "video", "audio"],
+    "coze-2-2-turbo": ["image", "video", "audio"],
+    "coze-2-2-turbo-261215": ["image", "video", "audio"],
 };
+
+function mediaReviewUsesResponsesAPI(modelId: string): boolean {
+    const trimmed = modelId.trim().toLowerCase();
+    const slug = trimmed.includes("/") ? trimmed.slice(trimmed.lastIndexOf("/") + 1) : trimmed;
+    return slug.startsWith("coze-2-2-") || slug.startsWith("coze-2.2-");
+}
 
 // Retired/unstable legacy model kept deprioritized behind healthy Omni review models
 // during automatic fallback selection.
@@ -70,8 +78,11 @@ export function mediaReviewModalitiesForProfile(
     profile: ChannelProfile | undefined,
 ): ReviewModality[] {
     if (!profile || profile.capability !== "text") return [];
-    const protocol = (profile.protocol?.trim() || "chat-completion");
-    if (protocol !== "chat-completion") return [];
+    const protocol = (profile.protocol?.trim().toLowerCase() || "chat-completion");
+    const supportedProtocol =
+        protocol === "chat-completion" ||
+        ((protocol === "responses" || protocol === "openai-response") && mediaReviewUsesResponsesAPI(profile.model));
+    if (!supportedProtocol) return [];
     return profileDeclaredInputModalities(channel, profile).modalities;
 }
 
