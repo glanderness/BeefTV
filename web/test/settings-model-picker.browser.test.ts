@@ -310,14 +310,14 @@ for (const reduced of [false, true]) {
             test(`六类默认模型可见并可选择：${reduced ? "减少动态效果" : "普通动效"} / ${dark ? "深色" : "浅色"} / ${mobile ? "手机" : "桌面"}`, async () => {
                 const page = await open({ reduced, dark, mobile });
                 try {
-                    for (const [id, key, model] of [
+                    for (const [id, key, model, optionLabel] of [
                         ["image", "imageModel", "image-z"],
                         ["video", "videoModel", "video-z"],
                         ["text", "textModel", "chat-z"],
                         ["assistant", "assistantModel", "chat-z"],
-                        ["multimodal", "mediaReviewModel", "wand-vega-vl-1.0-flash"],
+                        ["multimodal", "mediaReviewModel", "wand-vega-vl-1.0-flash", "WAND Vega VL 1.0 Flash"],
                         ["audio", "audioModel", "audio-z"],
-                    ]) {
+                    ] as const) {
                         const row = page.locator(`section[aria-labelledby="default-${id}-title"]`);
                         const select = row.locator(".model-default-select");
                         await select.click();
@@ -333,9 +333,9 @@ for (const reduced of [false, true]) {
                         if (process.env.BEEFTV_MODEL_PICKER_SCREENSHOT && reduced && !dark && !mobile && id === "text") {
                             await page.screenshot({ path: process.env.BEEFTV_MODEL_PICKER_SCREENSHOT });
                         }
-                        await popup.locator("[data-slot='select-option']").filter({ hasText: model! }).click();
+                        await popup.locator("[data-slot='select-option']").filter({ hasText: optionLabel ?? model }).click();
                         const selected = JSON.parse((await page.getByTestId("selected-models").textContent())!);
-                        expect(selected[key!]).toBe(`studio::${model}`);
+                        expect(selected[key]).toBe(`studio::${model}`);
                     }
                     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
                 } finally { await page.close(); }

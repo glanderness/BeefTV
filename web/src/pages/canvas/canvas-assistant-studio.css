@@ -131,12 +131,29 @@
 }
 
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn {
+    width: 28px;
     height: 28px;
-    padding: 0 5px;
-    border-radius: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-hover, var(--muted));
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn:is(:hover:not(:disabled), [aria-expanded="true"]) {
+    background: var(--surface-active, var(--surface-hover, var(--muted)));
+    color: var(--foreground);
 }
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn[data-active="true"] {
-    padding: 0 8px;
+    padding: 0;
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
+}
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn[data-active="true"]:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+    color: var(--primary);
+}
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn:where(:not(:hover, [aria-expanded="true"], [data-active="true"])):is([data-studio-launchpad] *) {
+    background: transparent;
 }
 
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send[data-slot="button"] {

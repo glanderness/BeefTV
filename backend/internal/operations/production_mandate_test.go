@@ -1130,10 +1130,13 @@ func TestActiveMandateDigestCreditsMode(t *testing.T) {
 		ExpiresAt:         &expires,
 	}
 	digest := FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "credits", CreditsPerCNY: 100})
-	for _, want := range []string{"本片制作预算包已生效", "本画布免确认上限剩余 9988 积分 / 上限 10000 积分", "1 元 = 100 积分", "不等于用户账户余额", "不要写人民币 ¥", "不含助手对话模型消耗"} {
+	for _, want := range []string{"本片制作预算包已生效", "本画布免确认上限剩余 9988 积分 / 上限 10000 积分", "1 元 = 100 积分", "不等于用户账户余额", "不要写人民币 ¥"} {
 		if !strings.Contains(digest, want) {
 			t.Fatalf("credits digest missing %q: %s", want, digest)
 		}
+	}
+	if strings.Contains(digest, "不含助手对话模型消耗") {
+		t.Fatalf("credits digest must not include verbose disclaimer: %s", digest)
 	}
 	if strings.Contains(digest, "¥99") || strings.Contains(digest, "¥100") {
 		t.Fatalf("credits digest must not quote CNY amounts: %s", digest)

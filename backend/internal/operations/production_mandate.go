@@ -17,7 +17,7 @@ import (
 	"infinite-canvas/backend/internal/model"
 )
 
-const creditsCostDisplayNote = "企业版按积分计费：估算仅含本次画布生成，不含助手对话模型消耗；免确认上限不等于账户余额，向用户汇报请用积分（不要写 ¥）"
+const creditsCostDisplayNote = "企业版按积分计费：免确认上限不等于账户余额，向用户说明费用时只报积分（不要写 ¥）"
 
 func defaultEnvBillingDisplay() BillingDisplay {
 	if beeftv.IsBizEditionEnv() {
@@ -497,7 +497,7 @@ func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, n
 		parts = append(parts, fmt.Sprintf("无报价剩余 %d/%d 次", remUnquoted, m.MaxUnquotedCount))
 	}
 	if display.isCredits() {
-		return "本片制作预算包已生效（" + strings.Join(parts, "，") + "；当前为企业版积分计价，1 元 = " + strconv.Itoa(display.creditsRate()) + " 积分；此上限仅控制本画布免确认放行，不等于用户账户余额；向用户说明费用时只报积分、不要写人民币 ¥，且需注明预估仅含画布生成、不含助手对话模型消耗）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
+		return "本片制作预算包已生效（" + strings.Join(parts, "，") + "；当前为企业版积分计价，1 元 = " + strconv.Itoa(display.creditsRate()) + " 积分；此上限仅控制本画布免确认放行，不等于用户账户余额；向用户说明费用时只报积分、不要写人民币 ¥）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 	}
 	return "本片制作预算包已生效（" + strings.Join(parts, "，") + "）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 }

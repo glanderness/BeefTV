@@ -6,6 +6,7 @@ import { sanitizeMediaCapabilities, type MediaCapability } from "@/lib/media-cap
 import { defaultImageCapabilityConfig, hasUserModelCapability, imageCapabilityAllowsEmptyPrompt, modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, STANDARD_IMAGE_SIZE_VALUES, videoDurationAllowed, videoReferencesForOperation, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { normalizeVideoBoolean } from "@/lib/video-generation-options";
 import { imageSizePresets, withCustomImageRatioPresets } from "@/lib/image-size-presets";
+import { knownOfficialModelDisplayName } from "@/lib/model-display-name";
 import { channelModelProfile, filterModelsByCapability, modelOptionName, normalizeModelOptionValue, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
 export type ModelInputSummary = {
@@ -57,7 +58,9 @@ export function groupModelsByDisplayName(config: AiConfig, models: string[]): Di
 export function configuredModelDisplayName(config: AiConfig, value: string) {
     const model = modelOptionName(value);
     const channel = resolveModelChannel(config, value);
-    return channelModelProfile(channel, model)?.displayName?.trim() || model;
+    const displayName = channelModelProfile(channel, model)?.displayName?.trim();
+    if (displayName) return displayName;
+    return knownOfficialModelDisplayName(model) || model;
 }
 
 /**

@@ -424,13 +424,6 @@
     color: var(--user-ink-muted);
 }
 .account-activity-skeleton { padding: 14px 0; }
-.account-activity-note {
-    margin: 0;
-    padding: 10px 0 4px;
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--user-ink-muted);
-}
 .account-activity-state {
     display: flex;
     align-items: center;

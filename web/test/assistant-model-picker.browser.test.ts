@@ -69,12 +69,12 @@ test("default multimodal selection and explicit off persist without changing the
         const row = page.locator('section[aria-labelledby="default-multimodal-title"]');
         const picker = row.getByRole("combobox", { name: "默认多模态模型" });
         await picker.click();
-        await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^wand-vega-vl-1.0-flash/ }).click();
+        await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^WAND Vega VL 1\.0 Flash/ }).click();
         await page.waitForTimeout(100);
         expect(saved.mediaReviewModel).toBe("beeftv::wand-vega-vl-1.0-flash");
         expect(saved.assistantModel).toBe("beeftv::claude-opus-5-5");
         await page.reload();
-        expect(await row.innerText()).toContain("wand-vega-vl-1.0-flash");
+        expect(await row.innerText()).toContain("WAND Vega VL 1.0 Flash");
         await picker.click();
         await page.locator('[data-slot="select-option-content"]').filter({ hasText: /^不使用独立多模态模型$/ }).click();
         await page.waitForTimeout(100);
@@ -148,7 +148,14 @@ test("picker keyboard selection persists, respects busy and fits both themes at 
     await page.goto(server.url.toString());
     const picker = page.getByRole("combobox", { name: "助手模型" });
     await picker.focus(); await picker.press("ArrowDown");
-    expect(await page.locator('[data-slot="select-option-content"]').allTextContents()).toEqual(ids);
+    expect(await page.locator('[data-slot="select-option-content"]').allTextContents()).toEqual([
+        "gpt-6-astra",
+        "claude-opus-5-5",
+        "DeepSeek V4.1 Flash",
+        "glm-5.3",
+        "qwen3.8-flash",
+        "WAND Vega VL 1.0 Flash",
+    ]);
     await picker.press("ArrowUp"); await picker.press("Enter");
     await page.waitForTimeout(100);
     expect(saved.assistantModel).toBe("beeftv::gpt-6-astra");
@@ -179,7 +186,7 @@ test("launchpad lists chat models in server catalog order without upscale option
     try {
         await page.goto(new URL("/launchpad", server.url).toString());
         const trigger = page.getByRole("button", { name: "模型与思考强度" });
-        expect(await trigger.innerText()).toBe("deepseek-v4.1-flash");
+        expect(await trigger.innerText()).toBe("DeepSeek V4.1 Flash");
         await trigger.click();
         const dropdown = page.locator(".canvas-assistant-model-effort-menu");
         const slider = dropdown.getByRole("slider", { name: "思考强度" });
@@ -189,7 +196,7 @@ test("launchpad lists chat models in server catalog order without upscale option
         await slider.focus(); await slider.press("ArrowRight");
         expect(await slider.getAttribute("aria-valuetext")).toBe("标准");
         await dropdown.getByText("标准", { exact: true }).waitFor({ state: "visible", timeout: 4000 });
-        expect(await trigger.innerText()).toBe("deepseek-v4.1-flash");
+        expect(await trigger.innerText()).toBe("DeepSeek V4.1 Flash");
         const sliderBox = await slider.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
         await slider.click({ timeout: 4000, position: { x: sliderBox.width - 4, y: sliderBox.height / 2 } });
         expect(await slider.getAttribute("aria-valuetext")).toBe("深度");
@@ -202,8 +209,8 @@ test("launchpad lists chat models in server catalog order without upscale option
         await dropdown.getByRole("button", { name: "选择模型", exact: true }).click();
         const options = dropdown.getByRole("listbox").getByRole("option");
         expect(await options.allTextContents()).toEqual([
-            "wand-vega-vl-1.0-pro", "deepseek-v4-pro", "glm-5.3-flash", "qwen3.8-omni-flash", longName,
-            "deepseek-v4.1-flash", "wand-vega-vl-1.0-flash", "minimax-m4", "gpt-6-astra",
+            "WAND Vega VL 1.0 Pro", "DeepSeek V4 Pro", "GLM-5.3 Flash", "Qwen 3.8 Omni Flash", longName,
+            "DeepSeek V4.1 Flash", "WAND Vega VL 1.0 Flash", "MiniMax M4", "gpt-6-astra",
         ]);
         const popup = page.locator("[data-slot='popover'][data-open='true']").filter({ has: dropdown });
         for (const width of [390, 280]) {
@@ -216,11 +223,11 @@ test("launchpad lists chat models in server catalog order without upscale option
             });
             expect(await options.evaluateAll(elements => elements.every(element => element.scrollWidth <= element.clientWidth))).toBe(true);
         }
-        await options.filter({ hasText: /^minimax-m4$/ }).click();
-        await page.waitForFunction(() => document.querySelector(".canvas-assistant-model-effort-trigger")?.textContent?.includes("minimax-m4"));
+        await options.filter({ hasText: /^MiniMax M4$/ }).click();
+        await page.waitForFunction(() => document.querySelector(".canvas-assistant-model-effort-trigger")?.textContent?.includes("MiniMax M4"));
         await page.waitForTimeout(100);
         expect(saved.assistantModel).toBe("beeftv::minimax-m4");
-        expect(await trigger.innerText()).toContain("minimax-m4");
+        expect(await trigger.innerText()).toContain("MiniMax M4");
     } finally {
         await page.close();
     }

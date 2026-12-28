@@ -16,6 +16,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import type { VideoPriceQuote } from "@/lib/video-pricing";
 import type { UserModelPreferences } from "@/lib/user-model-preferences";
 import { upgradeBuiltinModelProfile } from "@/lib/builtin-service-presets";
+import { knownOfficialModelDisplayName } from "@/lib/model-display-name";
 export { buildApiUrl, isSystemProxyBaseUrl, resolveBackendApiUrl, systemProxyChannelId } from "@/lib/channel-url";
 
 export type ApiCallFormat = "openai" | "gemini" | "claude";
@@ -756,7 +757,20 @@ export function modelDisplayName(config: AiConfig, value: string) {
     const channel = resolveModelChannel(config, value);
     const displayName = channelModelProfile(channel, model)?.displayName?.trim();
     if (displayName) return displayName;
-    return channel.scope === "system" ? "系统模型" : model;
+    if (channel.scope === "system") return "系统模型";
+    return knownOfficialModelDisplayName(model) || model;
+}
+
+export function resolveModelDisplayNameById(config: AiConfig | null | undefined, rawModelId?: string): string {
+    const model = modelOptionName((rawModelId || "").trim());
+    if (!model) return "";
+    const channels = config?.channels || [];
+    for (const channel of channels) {
+        if (channel.scope === "system") continue;
+        const displayName = channelModelProfile(channel, model)?.displayName?.trim();
+        if (displayName) return displayName;
+    }
+    return knownOfficialModelDisplayName(model) || model;
 }
 
 export function modelIcon(config: AiConfig, value: string) {

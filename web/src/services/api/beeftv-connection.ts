@@ -309,10 +309,17 @@ export function isInternalPartnerUsername(value?: string | null): boolean {
     return Boolean(value && /^(?:p|partner)_[0-9a-f]{12,}$/i.test(value.trim()));
 }
 
+export function stripBizPartnerPrefix(displayName: string, summary?: BeefTVConnectionSummary | null): string {
+    const trimmed = displayName.trim();
+    if (!trimmed || !isBizEdition(summary)) return trimmed;
+    const match = trimmed.match(/^[a-z0-9_-]{2,32}:(.+)$/);
+    return match?.[1]?.trim() || trimmed;
+}
+
 export function safeAccountDisplayName(summary?: BeefTVConnectionSummary | null, fallback = "BeefTV 账户"): string {
     const account = summary?.account;
     const bizMode = isBizEdition(summary);
-    const displayName = account?.display_name?.trim() || "";
+    const displayName = stripBizPartnerPrefix(account?.display_name || "", summary);
     const rawUsername = account?.username?.trim() || "";
     const username = rawUsername && (!bizMode || !isInternalPartnerUsername(rawUsername)) ? rawUsername : "";
     const rawEmail = account?.email?.trim() || "";
