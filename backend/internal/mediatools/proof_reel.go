@@ -188,7 +188,7 @@ func BuildProofReel(ctx context.Context, stages []ProofReelStage, outDir string,
 		"-map", "[aout]",
 	)
 	args = append(args, PreferredH264VideoArgs(ffmpegBin, "veryfast", "22", "4M", "8M")...)
-	args = append(args, "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart", rawOutPath)
+	args = append(args, "-c:a", "aac", "-b:a", "128k", "-shortest", "-map_chapters", "-1", "-movflags", "+faststart", rawOutPath)
 
 	if err := runFFmpegInDir(ctx, absWorkDir, ffmpegBin, args...); err != nil {
 		return nil, err

@@ -222,6 +222,9 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 
 	blockW := xCursor - srcX - canvasShotSplitGap
+	if blockW < 0 {
+		blockW = 0
+	}
 	if createStoryboard && blockW < 920 {
 		blockW = 920
 	}

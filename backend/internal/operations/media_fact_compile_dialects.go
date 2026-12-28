@@ -374,7 +374,7 @@ func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) 
 			continue
 		}
 		isAct := false
-		if i+1 < len(shots) {
+		if i+1 < len(shots) && math.Abs(shots[i+1].StartSec-t) <= 0.2 {
 			locA := strings.ToLower(strings.TrimSpace(shots[i].LocationID))
 			locB := strings.ToLower(strings.TrimSpace(shots[i+1].LocationID))
 			if locA != "" && locB != "" && locA != locB {
@@ -402,7 +402,7 @@ func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) 
 	start := 0.0
 	for effectiveDur-start > windowCap+1e-6 {
 		remaining := effectiveDur - start
-		remParts := int(math.Ceil(remaining / windowCap))
+		remParts := int(math.Ceil((remaining - 1e-6) / windowCap))
 		idealEnd := start + remaining/float64(remParts)
 		chosen := 0.0
 
@@ -414,7 +414,7 @@ func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) 
 				}
 				if c.timeSec >= start+5.0-1e-6 && c.timeSec <= start+windowCap+1e-6 {
 					tail := effectiveDur - c.timeSec
-					if tail >= 2.0-1e-6 || tail <= 1e-6 {
+					if tail >= 2.0-1e-6 {
 						chosen = c.timeSec
 					}
 				}

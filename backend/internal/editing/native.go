@@ -136,7 +136,7 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 			tempo = atempoFilterChain(speed)
 		}
 		clipLoudnorm := ""
-		if perClipLoudnorm && seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && seg.Volume > 0 && renderDurMs >= 2000 {
+		if perClipLoudnorm && seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && seg.Volume > 0 && seg.DurationMs >= 2000 {
 			clipLoudnorm = fmt.Sprintf(",loudnorm=I=-15:TP=-1.5:LRA=11,aresample=%d", rate)
 		}
 		effFadeIn := max(seg.FadeInMs, videoFadeInMs[i])

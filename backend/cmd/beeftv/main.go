@@ -202,7 +202,7 @@ func newClient() (*client, error) {
 		desktopToken: strings.TrimSpace(os.Getenv("BEEFTV_DESKTOP_TOKEN")),
 	}
 	// 凭据头是自定义敏感头，不能依赖标准库只保护 Authorization 的行为：一律不跟随重定向。
-	// 单次请求超时在 c.do 按路径设置（常规 60s，3D 导出/道具生成等长耗时操作 180s）。
+	// 单次请求超时在 c.do 按路径设置（常规 60s，3D 导出/长媒体分析与剪辑导出等长耗时操作 210s）。
 	c.http = &http.Client{
 		Transport: c.newHTTPTransport(),
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -258,6 +258,7 @@ func requestTimeoutForPath(path string) time.Duration {
 		"/ops/media.analyze_facts",
 		"/ops/media.transcribe",
 		"/ops/canvas.video.split_shots",
+		"/ops/canvas.video.extract_frames",
 		"/ops/canvas.video.separate_audio",
 		"/ops/canvas.video.add_label",
 		"/ops/canvas.video.proof_reel",

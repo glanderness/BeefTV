@@ -596,7 +596,11 @@ func clearDerivedRowY(existingNodes []any, x, desiredY, blockW, blockH, gap floa
 			if !ok {
 				continue
 			}
-			nx, ny, nw, nh := nodeGeometry(node, digestString(node, "type"))
+			nodeType := digestString(node, "type")
+			if nodeType == "frame" {
+				continue
+			}
+			nx, ny, nw, nh := nodeGeometry(node, nodeType)
 			overlapX := x < nx+nw+gap/2 && x+blockW+gap/2 > nx
 			overlapY := y < ny+nh+gap/2 && y+blockH+gap/2 > ny
 			if overlapX && overlapY {

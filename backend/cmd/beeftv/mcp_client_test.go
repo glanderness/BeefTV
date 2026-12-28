@@ -266,6 +266,7 @@ func TestRequestTimeoutForPath(t *testing.T) {
 		"/ops/media.review",
 		"/ops/media.transcribe",
 		"/ops/canvas.video.split_shots",
+		"/ops/canvas.video.extract_frames",
 		"/ops/canvas.video.separate_audio",
 		"/ops/canvas.video.add_label",
 		"/ops/canvas.video.proof_reel",

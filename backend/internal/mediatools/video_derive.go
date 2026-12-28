@@ -429,16 +429,16 @@ func buildAudioOutputSpec(codec string, outDir string, allowCopy bool) (fileName
 		switch codec {
 		case "mp3":
 			fileName = "extracted-audio.mp3"
-			return fileName, "audio/mpeg", []string{"-map", "0:a:0", "-vn", "-c:a", "copy", filepath.Join(outDir, fileName)}
+			return fileName, "audio/mpeg", []string{"-map", "0:a:0", "-vn", "-c:a", "copy", "-map_chapters", "-1", filepath.Join(outDir, fileName)}
 		case "pcm_s16le", "pcm_s24le", "pcm_f32le", "pcm_u8":
 			fileName = "extracted-audio.wav"
-			return fileName, "audio/wav", []string{"-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", filepath.Join(outDir, fileName)}
+			return fileName, "audio/wav", []string{"-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", "-map_chapters", "-1", filepath.Join(outDir, fileName)}
 		}
 		fileName = "extracted-audio.mp3"
-		return fileName, "audio/mpeg", []string{"-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2", filepath.Join(outDir, fileName)}
+		return fileName, "audio/mpeg", []string{"-map", "0:a:0", "-vn", "-c:a", "libmp3lame", "-q:a", "2", "-map_chapters", "-1", filepath.Join(outDir, fileName)}
 	}
 	fileName = "extracted-audio.wav"
-	return fileName, "audio/wav", []string{"-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", filepath.Join(outDir, fileName)}
+	return fileName, "audio/wav", []string{"-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", "-map_chapters", "-1", filepath.Join(outDir, fileName)}
 }
 
 func buildMutedVideoOutputArgs(ffmpegBin string, codec string, outPath string, allowCopy bool) ([]string, error) {
