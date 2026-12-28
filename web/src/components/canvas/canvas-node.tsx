@@ -57,6 +57,7 @@ type CanvasNodeProps = {
     showImageInfo: boolean;
     reduceMediaEffects?: boolean;
     lodPinned?: boolean;
+    lodRichPinned?: boolean; // Visible in dense mode without forcing active header styling.
     readOnly?: boolean;
     resourceLabel?: CanvasResourceReference;
     mentionReferences?: CanvasResourceReference[];
@@ -120,6 +121,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     forceInputVisible = false,
     reduceMediaEffects = false,
     lodPinned = false,
+    lodRichPinned = false,
     readOnly = false,
     mentionReferences = [],
     renderNodeContent,
@@ -386,7 +388,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             data-video-merge-source-count={data.metadata?.videoMergeSourceNodeIds?.length ? String(data.metadata.videoMergeSourceNodeIds.length) : undefined}
             data-media-operation-error={data.metadata?.mediaOperationError || undefined}
             data-node-hovered={hovered ? "true" : undefined}
-            data-node-lod-pinned={lodPinned ? "true" : undefined}
+            data-node-lod-pinned={lodPinned || lodRichPinned ? "true" : undefined}
             data-reduce-media-effects={reduceMediaEffects ? "true" : undefined}
             data-asset-category={data.metadata?.assetCategory || undefined}
             className={`node-element absolute flex select-none flex-col ${dragOffset ? "cursor-grabbing" : data.type === CanvasNodeType.Drawing ? "cursor-pointer" : "cursor-default"} ${isSelected ? "z-[var(--z-node-toolbar)]" : isFocusRelated || isConnectionTarget ? "z-[var(--z-node-active)]" : "z-[var(--z-node)]"}`}
@@ -774,6 +776,7 @@ function areCanvasNodePropsEqual(previous: CanvasNodeProps, next: CanvasNodeProp
         previous.showImageInfo === next.showImageInfo &&
         previous.reduceMediaEffects === next.reduceMediaEffects &&
         previous.lodPinned === next.lodPinned &&
+        previous.lodRichPinned === next.lodRichPinned &&
         previous.readOnly === next.readOnly &&
         previous.mentionReferences === next.mentionReferences &&
         (!usesCanvasCustomNodeContent(next.data) || previous.renderNodeContent === next.renderNodeContent) &&
@@ -982,13 +985,7 @@ function ConnectionSideRail({ side, scale, theme, visible = false, onPointerDown
                     height={handleSize}
                     viewBox="0 0 20 20"
                     fill="none"
-                    style={{
-                        position: "absolute",
-                        left: "50%",
-                        top: "50%",
-                        marginLeft: -handleSize / 2,
-                        marginTop: -handleSize / 2,
-                    }}
+                    style={{ position: "absolute", left: "50%", top: "50%", marginLeft: -handleSize / 2, marginTop: -handleSize / 2 }}
                 >
                     <circle cx="10" cy="10" r="9.35" fill={theme.spatial.elevated} />
                     <circle cx="10" cy="10" r="9.35" stroke={theme.node.activeStroke} strokeWidth="1.2" />

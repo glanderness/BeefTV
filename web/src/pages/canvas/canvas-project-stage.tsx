@@ -202,7 +202,9 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         contextMenuNode,
         frameChildrenById,
         lodActive,
+        lodDenseMode,
         lodNodes,
+        lodRichPinnedIds,
         maskEditNode,
         mentionReferencesByNodeId,
         nodeById,
@@ -440,6 +442,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     nodeStackOrder={document.nodeStackOrder}
                                     selectedNodeIds={selectedNodeIds}
                                     pinnedNodeIds={lodPinnedNodeIds}
+                                    thumbnailMaxSide={lodDenseMode ? 512 : 256}
                                     theme={theme}
                                     onNodePointerDown={handleLodNodePointerDown}
                                     onNodeContextMenu={handleLodNodeContextMenu}
@@ -505,6 +508,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     dragPreview={dragPreview}
                                     selectedNodeIds={selectedNodeIds}
                                     lodPinnedNodeIds={lodPinnedNodeIds}
+                                    lodRichPinnedIds={lodRichPinnedIds}
                                     activeMediaNodeId={activeMediaNodeId}
                                     onActiveMediaNodeChange={setActiveMediaNodeId}
                                     frameDropTargetId={frameDropTargetId}
