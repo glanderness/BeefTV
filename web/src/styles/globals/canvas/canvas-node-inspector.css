@@ -60,25 +60,15 @@
         box-shadow: var(--canvas-frame-shadow, none);
     }
 
-    /* 平移、缩放、拖动节点及多节点性能模式下关闭非必要过渡、重阴影与逐帧采样模糊，保 60-120fps 流畅度。 */
-    [data-canvas-viewport][data-canvas-viewport]:is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) :is(.canvas-node-shell, .canvas-frame-shell, .canvas-folder-shell, .canvas-folder-preview, .canvas-node-tool-button) {
-        transition: none;
-        box-shadow: none;
-    }
-
-    [data-canvas-viewport][data-canvas-viewport]:is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) .canvas-folder-preview {
-        filter: none;
-    }
-
-    :is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"], [data-canvas-node-dragging="true"]) [data-canvas-world-layer] :where(*, *::before, *::after),
+    /* 仅在静态降效节点上关闭毛玻璃；不在平移/缩放手势切换全局 * 规则，避免手势起止整树重算样式。 */
     [data-canvas-world-layer] [data-reduce-media-effects="true"] :where(*, *::before, *::after) {
-        -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
     }
 
-    /* 平移、缩放期间每条连线只画一条单色主线：底衬描边、光晕、端点、流光都先不画。
-       透明的点击路径不产生绘制，保留不动。 */
-    :is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) g[data-canvas-connection-id] > :not(.canvas-connection-line, [data-connection-id], defs) { display: none; }
+    /* 平移、缩放手势期间仅暂停装饰动画与折叠封面滤镜，避免对全画布节点与数百条 SVG 子元素做全局样式/display 切换触发整树重排。 */
+    [data-canvas-viewport][data-canvas-viewport]:is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) .canvas-folder-preview {
+        filter: none;
+    }
 
     /* 缩放进入概览画布时，手势期间保留在 DOM 中的非固定卡片仅隐藏绘制与命中，避免 display: none 重建渲染树与合成层。 */
     [data-canvas-lod-dom-hidden="true"] .node-element:not([data-node-lod-pinned="true"]) { visibility: hidden !important; pointer-events: none !important; }
@@ -170,14 +160,14 @@
 
     @keyframes canvas-connection-flow {
         to {
-            stroke-dashoffset: -44;
+            stroke-dashoffset: var(--connection-flow-offset, -44);
         }
     }
 
-    /* 位移量必须等于 dasharray 之和（16 + 118），否则循环处会跳一下 */
+    /* 位移量必须等于 dasharray 之和（16 + 118）并随缩放倍率同步，否则循环处会跳一下 */
     @keyframes canvas-connection-comet {
         to {
-            stroke-dashoffset: -134;
+            stroke-dashoffset: var(--connection-comet-offset, -134);
         }
     }
 

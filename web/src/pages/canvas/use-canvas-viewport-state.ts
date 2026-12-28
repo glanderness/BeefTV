@@ -44,6 +44,7 @@ export function useCanvasViewportState(
     getNodes?: () => readonly CanvasNodeData[],
 ) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const containerRectRef = useRef<DOMRect | null>(null);
     const getNodesRef = useRef(getNodes);
     getNodesRef.current = getNodes;
     const didInitialCenter = useRef(false);
@@ -62,6 +63,7 @@ export function useCanvasViewportState(
         const element = containerRef.current;
         const updateSize = () => {
             const rect = element.getBoundingClientRect();
+            containerRectRef.current = rect;
             const nextSize = { width: rect.width, height: rect.height };
             setSize(current => current.width === nextSize.width && current.height === nextSize.height ? current : nextSize);
             if (didInitialCenter.current || nextSize.width <= 0 || nextSize.height <= 0) return;
@@ -79,9 +81,14 @@ export function useCanvasViewportState(
         updateSize();
         const observer = new ResizeObserver(updateSize);
         observer.observe(element);
-        return () => observer.disconnect();
+        window.addEventListener("resize", updateSize);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", updateSize);
+            containerRectRef.current = null;
+        };
     }, [projectLoaded, setViewport]);
-    return { containerRef, viewport, viewportRef, setViewport, virtualizationViewport, setVirtualizationViewport, size };
+    return { containerRef, containerRectRef, viewport, viewportRef, setViewport, virtualizationViewport, setVirtualizationViewport, size };
 }
 
 export function useCanvasDockedViewport(width: number, viewport: Pick<ReturnType<typeof useCanvasViewportState>, "viewportRef" | "setViewport">) {

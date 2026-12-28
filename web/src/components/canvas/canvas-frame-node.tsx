@@ -5,7 +5,6 @@ import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Pencil, Play,
 
 import { useGroupTitleEditor } from "./use-canvas-title-input";
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { CometCard } from "@/components/ui/aceternity/comet-card";
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback, useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
@@ -407,17 +406,15 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     ) : null}
                 </AnimatePresence>
             </div>
-            {/* 帧节点同样禁用指针跟随 3D 位移，hover 使用 CSS 静态抬升 */}
-            <CometCard
-                containerClassName="h-full w-full"
-                className={collapsedCover ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
-                disabled
+            {/* 分组框不使用 3D 指针倾斜，直接用轻容器渲染，避免每个分组挂载额外的 Framer Motion 弹簧与动画层 */}
+            <div
+                className={collapsedCover ? "canvas-folder-shell relative h-full w-full overflow-visible" : `canvas-frame-shell relative h-full w-full overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
                 data-canvas-frame-hover-locked={!collapsed || editing || Boolean(dragOffset) || scale < 0.32 ? "true" : "false"}
                 style={{
                     background: collapsedCover ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
                     borderColor: collapsedCover ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
                     borderWidth: collapsedCover ? 0 : 1 / Math.max(scale, 0.05),
-                    transition: reducedMotion ? "none" : "background-color 180ms ease, border-color 180ms ease, box-shadow 220ms ease",
+                    transition: reducedMotion ? "none" : "background-color 180ms ease, border-color 180ms ease",
                     // 原版公开画布的分组更接近“空间分区”而不是浮起的卡片：
                     // 默认只保留很轻的环境阴影，选中时再用描边承担反馈，避免密集节点被大面积阴影吞掉。
                     boxShadow: collapsedCover ? "none" : undefined,
@@ -450,7 +447,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                 {collapsed ? <FramePreview nodes={childNodes} frame={data} theme={theme} /> : null}
                     </>
                 )}
-            </CometCard>
+            </div>
             {!readOnly && !collapsed && isSelected && !data.metadata?.locked ? (
                 <>
                     <ResizeHandle corner="top-left" scale={scale} theme={theme} onMouseDown={startResize} />

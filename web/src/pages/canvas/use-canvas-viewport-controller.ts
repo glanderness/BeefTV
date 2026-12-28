@@ -15,6 +15,7 @@ type UseCanvasViewportControllerOptions = {
     pageUi: CanvasPageUiStoreHook;
     projectId: string;
     containerRef: { current: HTMLDivElement | null };
+    containerRectRef?: { current: DOMRect | null };
     size: CanvasViewportSize;
     viewport: ViewportTransform;
     viewportRef: { current: ViewportTransform };
@@ -32,6 +33,7 @@ export function useCanvasViewportController({
     pageUi,
     projectId,
     containerRef,
+    containerRectRef,
     size,
     viewport,
     viewportRef,
@@ -113,20 +115,20 @@ export function useCanvasViewportController({
         }
     }, [cancelRawTransition, commitViewport, viewportRef]);
     const screenToCanvas = useCallback((clientX: number, clientY: number): Position => {
-        const rect = containerRef.current?.getBoundingClientRect();
+        const rect = containerRectRef?.current || containerRef.current?.getBoundingClientRect();
         const viewport = viewportRef.current;
         const localX = clientX - (rect?.left || 0);
         const localY = clientY - (rect?.top || 0);
         return { x: (localX - viewport.x) / viewport.k, y: (localY - viewport.y) / viewport.k };
-    }, [containerRef, viewportRef]);
+    }, [containerRectRef, containerRef, viewportRef]);
 
     const getCanvasCenter = useCallback(() => {
-        const rect = containerRef.current?.getBoundingClientRect();
+        const rect = containerRectRef?.current || containerRef.current?.getBoundingClientRect();
         return screenToCanvas((rect?.left || 0) + (rect?.width || size.width) / 2, (rect?.top || 0) + (rect?.height || size.height) / 2);
-    }, [containerRef, screenToCanvas, size.height, size.width]);
+    }, [containerRectRef, containerRef, screenToCanvas, size.height, size.width]);
 
     const getCanvasVisibleBounds = useCallback((insets?: { left?: number; right?: number; top?: number; bottom?: number }) => {
-        const rect = containerRef.current?.getBoundingClientRect();
+        const rect = containerRectRef?.current || containerRef.current?.getBoundingClientRect();
         const width = rect?.width || size.width;
         const height = rect?.height || size.height;
         const current = viewportRef.current;
@@ -141,7 +143,7 @@ export function useCanvasViewportController({
             right: (width - right - current.x) / k,
             bottom: (height - bottom - current.y) / k,
         };
-    }, [containerRef, size.height, size.width, viewportRef]);
+    }, [containerRectRef, containerRef, size.height, size.width, viewportRef]);
 
     const focusNodesInView = useCallback((targetNodes: CanvasNodeData[], maxScale = 1) => {
         const bounds = getCanvasNodesBounds(targetNodes);

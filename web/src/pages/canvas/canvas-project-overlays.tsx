@@ -375,6 +375,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 <CanvasProjectSelectionToolbar
                     anchorRef={selectionBoundsElementRef}
                     containerRef={containerRef}
+                    bounds={selectedNodeBounds}
+                    viewport={viewport}
                     count={selectedNodeBounds.count}
                     selectedNodeIds={Array.from(selectedNodeIds)}
                     selectedNodes={selectedNodes}

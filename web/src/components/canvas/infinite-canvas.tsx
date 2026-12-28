@@ -68,6 +68,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
     const nextViewportRef = useRef<ViewportTransform | null>(null);
     const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastPreviewNotifyRef = useRef(0);
+    const lastIdleInputAtRef = useRef(0);
     const interactingRef = useRef(false);
     const touchPointsRef = useRef(new Map<number, TouchPoint>());
     const pinchStateRef = useRef<PinchState>({ active: false, pointerIds: [-1, -1], initialDistance: 1, worldX: 0, worldY: 0, initialScale: viewport.k });
@@ -168,10 +169,12 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             nextViewportRef.current = next;
             if (frameRef.current === null) frameRef.current = requestAnimationFrame(flushViewportPreview);
             if (!commitAfterIdle) return;
+            lastIdleInputAtRef.current = performance.now();
             if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
             const finishIdleGesture = () => {
-                if (frameRef.current !== null) {
-                    syncTimerRef.current = setTimeout(finishIdleGesture, 64);
+                const elapsed = performance.now() - lastIdleInputAtRef.current;
+                if (frameRef.current !== null || elapsed < 160) {
+                    syncTimerRef.current = setTimeout(finishIdleGesture, Math.max(64, 180 - elapsed));
                     return;
                 }
                 interactingRef.current = false;
@@ -181,7 +184,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
                 syncViewport();
                 syncTimerRef.current = null;
             };
-            syncTimerRef.current = setTimeout(finishIdleGesture, 120);
+            syncTimerRef.current = setTimeout(finishIdleGesture, 180);
         },
         [containerRef, flushViewportPreview, syncViewport],
     );

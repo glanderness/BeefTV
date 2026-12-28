@@ -180,25 +180,6 @@ function constrainNodePanelPosition(
     };
 }
 
-export function getAttachedNodePanelPosition(
-    nodeElement: HTMLElement,
-    container: HTMLElement,
-    panelWidth: number,
-    panelHeight: number,
-    keepBelowNode = false,
-    avoidBottomDock = false,
-    options?: NodePanelPositionOptions,
-) {
-    const gap = 16;
-    const nodeRect = nodeElement.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    const viewportSize = { width: container.clientWidth, height: container.clientHeight };
-    const left = nodeRect.left - containerRect.left + nodeRect.width / 2 - panelWidth / 2;
-    const preferredTop = nodeRect.top - containerRect.top;
-    const top = nodeRect.bottom - containerRect.top + gap;
-    return constrainNodePanelPosition(left, top, viewportSize, panelWidth, panelHeight, preferredTop, keepBelowNode, avoidBottomDock, options);
-}
-
 export function getNodePanelPosition(
     node: CanvasNodeData,
     viewport: ViewportTransform,
