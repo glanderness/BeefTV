@@ -50,6 +50,7 @@ type CanvasProjectWorldLayersProps = {
     dragPreview: DragPreview;
     selectedNodeIds: Set<string>;
     lodPinnedNodeIds?: ReadonlySet<string>;
+    lodRichPinnedIds?: ReadonlySet<string>;
     /** Playing media node; owned by the page so the overview keeps it mounted. */
     activeMediaNodeId: string | null;
     onActiveMediaNodeChange: (nodeId: string | null) => void;
@@ -279,6 +280,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         dragOffset={props.dragPreview?.nodeIds.has(node.id) ? props.dragPreview : undefined}
                         scale={viewportScale}
                         lodPinned={props.lodPinnedNodeIds?.has(node.id)}
+                        lodRichPinned={props.lodRichPinnedIds?.has(node.id)}
                         isSelected={props.selectedNodeIds.has(node.id)}
                         mediaActive={activeMediaNodeId === node.id}
                         onMediaPlayRequest={setActiveMediaNodeId}

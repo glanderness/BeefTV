@@ -1,8 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
-import { CANVAS_LOD_OVERSCAN_PX, canvasLodContainRect, canvasLodHitTest, resolveCanvasLodPreviewTransform, type CanvasLodDragOffset } from "@/lib/canvas/canvas-lod";
-import { canvasLodThumbnailKey, clearCanvasLodThumbnails, getCanvasLodThumbnail, isEntityCardLodThumbnailNode, setCanvasLodRedrawListener } from "@/lib/canvas/canvas-lod-thumbnails";
+import {
+    CANVAS_LOD_OVERSCAN_PX,
+    CANVAS_LOD_WEBGL_MAX_SCREEN_PX,
+    CANVAS_LOD_WEBGL_MIN_NODES,
+    canvasLodContainRect,
+    canvasLodHitTest,
+    canvasLodTypicalNodeExtent,
+    resolveCanvasLodPreviewTransform,
+    type CanvasLodDragOffset,
+} from "@/lib/canvas/canvas-lod";
+import { acquireHardwareWebGL2, CanvasLodWebGLRenderer } from "@/lib/canvas/canvas-lod-webgl";
+import {
+    canvasLodThumbnailKey,
+    clearCanvasLodThumbnails,
+    getCanvasLodThumbnail,
+    isEntityCardLodThumbnailNode,
+    setCanvasLodRedrawListener,
+    type CanvasLodThumbnailMaxSide,
+} from "@/lib/canvas/canvas-lod-thumbnails";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
 import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -19,6 +36,7 @@ type CanvasLodLayerProps = {
     nodeStackOrder: CanvasNodeStackOrder;
     selectedNodeIds: ReadonlySet<string>;
     pinnedNodeIds?: ReadonlySet<string>;
+    thumbnailMaxSide?: CanvasLodThumbnailMaxSide;
     theme: CanvasTheme;
     onNodePointerDown: (event: PointerEvent, nodeId: string) => void;
     onNodeContextMenu: (event: MouseEvent, nodeId: string) => void;
@@ -83,6 +101,11 @@ function lodPixelRatio() {
  */
 export function CanvasLodLayer(props: CanvasLodLayerProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
+    const glCanvasRef = useRef<HTMLCanvasElement>(null);
+    const glRendererRef = useRef<CanvasLodWebGLRenderer | null>(null);
+    const glUnavailableRef = useRef(false);
+    const glActiveRef = useRef(false);
+    const dragAffectedCanvasRef = useRef(false);
     const propsRef = useRef(props);
     propsRef.current = props;
     const viewportRef = useRef(props.viewport);
@@ -116,25 +139,90 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     }, []);
 
-    const orderedNodes = useMemo(() => {
+    const { orderedNodes, orderedNodeIds, typicalExtent } = useMemo(() => {
         const frames = props.nodes.filter(isFrameNode);
         const regular = props.nodes.filter((node) => !isFrameNode(node));
         const sorted = sortCanvasNodesByStackOrder(regular, props.nodeStackOrder);
-        if (!props.selectedNodeIds.size) return [...frames, ...sorted];
-        // Selected DOM cards are raised above their peers; keep the same order.
-        return [...frames, ...sorted.filter((node) => !props.selectedNodeIds.has(node.id)), ...sorted.filter((node) => props.selectedNodeIds.has(node.id))];
+        const ordered = !props.selectedNodeIds.size
+            ? [...frames, ...sorted]
+            : [...frames, ...sorted.filter((node) => !props.selectedNodeIds.has(node.id)), ...sorted.filter((node) => props.selectedNodeIds.has(node.id))];
+        const ids = new Set(ordered.map((node) => node.id));
+        return { orderedNodes: ordered, orderedNodeIds: ids, typicalExtent: canvasLodTypicalNodeExtent(regular) };
     }, [props.nodeStackOrder, props.nodes, props.selectedNodeIds]);
     const orderedRef = useRef(orderedNodes);
     orderedRef.current = orderedNodes;
+    const orderedIdsRef = useRef(orderedNodeIds);
+    orderedIdsRef.current = orderedNodeIds;
+    const typicalExtentRef = useRef(typicalExtent);
+    typicalExtentRef.current = typicalExtent;
+
+    const shouldUseWebGL2 = useCallback((viewport: ViewportTransform) => {
+        if (glUnavailableRef.current || !propsRef.current.active) return false;
+        const extent = typicalExtentRef.current;
+        return extent > 0
+            && orderedRef.current.length >= CANVAS_LOD_WEBGL_MIN_NODES
+            && viewport.k * extent < CANVAS_LOD_WEBGL_MAX_SCREEN_PX;
+    }, []);
 
     const draw = useCallback(() => {
-        const { active, theme, selectedNodeIds } = propsRef.current;
+        const { active, theme, selectedNodeIds, thumbnailMaxSide = 256 } = propsRef.current;
         const { width, height, dpr } = sizeRef.current;
         if (!active || !width || !height) return;
         const canvas = canvasRef.current;
+        const glCanvas = glCanvasRef.current;
+        const viewport = viewportRef.current;
+
+        if (glCanvas && shouldUseWebGL2(viewport)) {
+            if (!glRendererRef.current) {
+                const gl = acquireHardwareWebGL2(glCanvas);
+                if (gl) {
+                    try {
+                        glRendererRef.current = new CanvasLodWebGLRenderer(gl);
+                    } catch {
+                        glUnavailableRef.current = true;
+                    }
+                } else {
+                    glUnavailableRef.current = true;
+                }
+            }
+            if (glRendererRef.current) {
+                const ok = glRendererRef.current.draw({
+                    nodes: orderedRef.current,
+                    viewport,
+                    width,
+                    height,
+                    dpr,
+                    theme,
+                    selectedNodeIds,
+                    pinnedNodeIds: propsRef.current.pinnedNodeIds,
+                    drag: dragRef.current,
+                });
+                if (ok) {
+                    glActiveRef.current = true;
+                    glCanvas.style.visibility = "visible";
+                    glCanvas.dataset.canvasLodGlLayer = "active";
+                    if (canvas) {
+                        resetCanvasTransform();
+                        canvas.style.visibility = "hidden";
+                    }
+                    return;
+                }
+                glRendererRef.current.destroy();
+                glRendererRef.current = null;
+                glUnavailableRef.current = true;
+            }
+        }
+
+        if (glActiveRef.current) {
+            glActiveRef.current = false;
+            if (glCanvas) {
+                glCanvas.style.visibility = "hidden";
+                glCanvas.dataset.canvasLodGlLayer = glUnavailableRef.current ? "unavailable" : "idle";
+            }
+        }
         const context = canvas?.getContext("2d");
         if (!canvas || !context) return;
-        const viewport = viewportRef.current;
+        canvas.style.visibility = "visible";
         rasterViewportRef.current = viewport;
         resetCanvasTransform();
         context.setTransform(1, 0, 0, 1, 0, 0);
@@ -192,7 +280,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 }
             }
             if (isMedia && canvasLodThumbnailKey(node)) {
-                const thumbnail = getCanvasLodThumbnail(node, requestRedraw, allowQueue);
+                const thumbnail = getCanvasLodThumbnail(node, requestRedraw, allowQueue, thumbnailMaxSide);
                 if (thumbnail && thumbnail !== "failed") {
                     const rect = canvasLodContainRect(box, thumbnail.width, thumbnail.height, Boolean(node.metadata?.freeResize));
                     if (node.type === CanvasNodeType.Image && canvasNodeSupportsTransparency(node)) {
@@ -226,7 +314,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 drawNodeTitle(context, node.title, box, k, isSelected ? theme.node.text : theme.node.label, isSelected);
             }
         }
-    }, [resetCanvasTransform]);
+    }, [resetCanvasTransform, shouldUseWebGL2]);
 
     const scheduleDraw = useCallback(() => {
         if (frameRef.current !== null) return;
@@ -282,14 +370,27 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         const canvas = canvasRef.current;
         if (!props.active) {
             resetCanvasTransform();
-            if (canvas && canvas.width && canvas.height) {
-                canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+            glActiveRef.current = false;
+            if (glCanvasRef.current) {
+                glCanvasRef.current.style.visibility = "hidden";
+                glCanvasRef.current.dataset.canvasLodGlLayer = glUnavailableRef.current ? "unavailable" : "idle";
+            }
+            if ((canvas && canvas.width && canvas.height) || glRendererRef.current) {
+                canvas?.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
                 if (releaseTimerRef.current === null) {
                     releaseTimerRef.current = setTimeout(() => {
                         releaseTimerRef.current = null;
-                        if (!propsRef.current.active && canvasRef.current) {
-                            canvasRef.current.width = 0;
-                            canvasRef.current.height = 0;
+                        if (!propsRef.current.active) {
+                            if (canvasRef.current) {
+                                canvasRef.current.width = 0;
+                                canvasRef.current.height = 0;
+                            }
+                            glRendererRef.current?.destroy();
+                            glRendererRef.current = null;
+                            if (glCanvasRef.current) {
+                                glCanvasRef.current.width = 0;
+                                glCanvasRef.current.height = 0;
+                            }
                         }
                     }, LOD_BACKING_RELEASE_MS);
                 }
@@ -311,14 +412,30 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
             ensureCanvasBackingSize(canvas);
         }
         draw();
-    }, [draw, ensureCanvasBackingSize, orderedNodes, props.active, props.pinnedNodeIds, props.selectedNodeIds, props.theme, resolveContainer]);
+    }, [draw, ensureCanvasBackingSize, orderedNodes, props.active, props.pinnedNodeIds, props.selectedNodeIds, props.theme, props.thumbnailMaxSide, resetCanvasTransform, resolveContainer]);
 
     useLayoutEffect(() => {
         const container = resolveContainer();
+        const glCanvas = glCanvasRef.current;
         if (!container) return;
+        const handleContextLost = () => {
+            glUnavailableRef.current = true;
+            glActiveRef.current = false;
+            glRendererRef.current = null;
+            if (glCanvas) {
+                glCanvas.style.visibility = "hidden";
+                glCanvas.dataset.canvasLodGlLayer = "unavailable";
+            }
+            if (propsRef.current.active) draw();
+        };
+        glCanvas?.addEventListener("webglcontextlost", handleContextLost);
         const stopViewport = subscribeCanvasGraphicsViewportPreview(container, (next) => {
             viewportRef.current = next;
             if (!propsRef.current.active) return;
+            if (glActiveRef.current || shouldUseWebGL2(next)) {
+                draw();
+                return;
+            }
             const canvas = canvasRef.current;
             if (canvas && container.dataset.canvasViewportInteracting === "true") {
                 const transform = resolveCanvasLodPreviewTransform({
@@ -338,24 +455,31 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         const stopDrag = subscribeCanvasNodeDragPreview(container, (preview) => {
             dragRef.current = preview ? { x: preview.x, y: preview.y, nodeIds: preview.nodeIds } : null;
             if (!propsRef.current.active) return;
-            if (preview && propsRef.current.pinnedNodeIds && preview.nodeIds.size > 0) {
-                let allPinned = true;
+            let affectsCanvas = false;
+            if (preview && preview.nodeIds.size > 0) {
+                const pinned = propsRef.current.pinnedNodeIds;
+                const lodIds = orderedIdsRef.current;
                 for (const id of preview.nodeIds) {
-                    if (!propsRef.current.pinnedNodeIds.has(id)) {
-                        allPinned = false;
+                    if (lodIds.has(id) && !pinned?.has(id)) {
+                        affectsCanvas = true;
                         break;
                     }
                 }
-                if (allPinned) return;
             }
+            if (!affectsCanvas && !dragAffectedCanvasRef.current) return;
+            dragAffectedCanvasRef.current = affectsCanvas;
             draw();
         });
         return () => {
+            glCanvas?.removeEventListener("webglcontextlost", handleContextLost);
             stopViewport();
             stopDrag();
+            glRendererRef.current?.destroy();
+            glRendererRef.current = null;
+            glActiveRef.current = false;
             clearCanvasLodThumbnails();
         };
-    }, [draw, resolveContainer]);
+    }, [draw, resolveContainer, shouldUseWebGL2]);
 
     useEffect(() => {
         const container = resolveContainer();
@@ -442,7 +566,10 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 const target = move.target instanceof Element ? move.target : null;
                 // The promoted DOM card handles its own hover state.
                 const domNode = target?.closest("[data-node-id]");
-                if (domNode && !isFrameNodeType(domNode.getAttribute("data-canvas-node-type"))) return;
+                if (domNode && !isFrameNodeType(domNode.getAttribute("data-canvas-node-type"))) {
+                    if (domNode.getAttribute("data-node-id") !== hoverRef.current) scheduleHover(null);
+                    return;
+                }
                 scheduleHover(hitNode(move)?.id ?? null);
             });
         };
@@ -465,19 +592,28 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
     }, [props.active, props.interactive, resolveContainer]);
 
     return (
-        <canvas
-            ref={canvasRef}
-            aria-hidden
-            data-canvas-lod-layer={props.active ? "active" : "idle"}
-            className="pointer-events-none absolute block will-change-transform"
-            style={{
-                left: -CANVAS_LOD_OVERSCAN_PX,
-                top: -CANVAS_LOD_OVERSCAN_PX,
-                right: "auto",
-                bottom: "auto",
-                visibility: props.active ? "visible" : "hidden",
-            }}
-        />
+        <>
+            <canvas
+                ref={canvasRef}
+                aria-hidden
+                data-canvas-lod-layer={props.active ? "active" : "idle"}
+                className="pointer-events-none absolute block will-change-transform"
+                style={{
+                    left: -CANVAS_LOD_OVERSCAN_PX,
+                    top: -CANVAS_LOD_OVERSCAN_PX,
+                    right: "auto",
+                    bottom: "auto",
+                    visibility: props.active ? "visible" : "hidden",
+                }}
+            />
+            <canvas
+                ref={glCanvasRef}
+                aria-hidden
+                data-canvas-lod-gl-layer="idle"
+                className="pointer-events-none absolute inset-0"
+                style={{ width: "100%", height: "100%", visibility: "hidden" }}
+            />
+        </>
     );
 }
 

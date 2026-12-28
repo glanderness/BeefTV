@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { buildNodeGenerationInputs, type NodeGenerationInput } from "@/components/canvas/canvas-node-generation";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
-import { CANVAS_LOD_ENTER_SCREEN_PX, canvasLodTypicalNodeExtent, resolveCanvasLodActive } from "@/lib/canvas/canvas-lod";
+import { CANVAS_LOD_ENTER_SCREEN_PX, canvasLodTypicalNodeExtent, isCanvasNodeLodEligible, resolveCanvasLodState } from "@/lib/canvas/canvas-lod";
 import { prewarmCanvasLodThumbnails } from "@/lib/canvas/canvas-lod-thumbnails";
 import { sameNodeSemanticData } from "@/lib/canvas/canvas-project-domain";
 import { canvasNodeRenderPadding, CANVAS_MAX_RENDERED_CONNECTIONS, shouldReduceCanvasMediaEffects } from "@/lib/canvas/canvas-performance-mode";
@@ -212,9 +212,10 @@ export function useCanvasRenderModel({
     const visibleNodesRef = useRef<CanvasNodeData[]>([]);
     const lodNodesRef = useRef<CanvasNodeData[]>(EMPTY_LOD_NODES);
     const lodActiveRef = useRef(false);
+    const lodDenseModeRef = useRef(false);
     const lodScaleRef = useRef<number | null>(null);
     const typicalExtentRef = useRef(0);
-    const { visibleNodes, lodNodes, lodActive, lodEnterScale } = useMemo(() => {
+    const { visibleNodes, lodNodes, lodActive, lodDenseMode, lodRichPinnedIds, lodEnterScale } = useMemo(() => {
         const frames: CanvasNodeData[] = [];
         const regular: CanvasNodeData[] = [];
         const renderedNodeIds = renderedNodeIdsRef.current;
@@ -255,55 +256,76 @@ export function useCanvasRenderModel({
             (isFrameNode(node) ? frames : regular).push(node);
         });
 
-        // Overview LOD: every regular node is still displayed by the overview
-        // canvas; only interactive ones are mounted as full DOM cards.
-        // The typical extent follows whichever nodes are in view, so a pan can
-        // cross the threshold at a fixed zoom. Only a scale change may switch
-        // modes mid-gesture; a pan resolves it once, at the gesture-end commit.
+        // Overview / high-density LOD:
+        // - Far zoom (screenExtent < 140px): every displayable regular node and
+        //   expanded frame renders on the overview canvas; only pinned DOM cards
+        //   stay mounted.
+        // - Dense working zoom (>= 24 eligible static cards in view): idle
+        //   media/placeholder/character/expanded-frame cards render on the canvas
+        //   layer with 512px thumbnails, while rich interactive nodes (scripts,
+        //   text, audio, loading, director, etc.) remain live DOM cards pinned
+        //   above the canvas.
         const measuredExtent = canvasLodTypicalNodeExtent(regular);
         if (!viewportInteracting || typicalExtentRef.current <= 0) typicalExtentRef.current = measuredExtent;
         const typicalExtent = typicalExtentRef.current || measuredExtent;
         const lodEnterScale = typicalExtent > 0 ? CANVAS_LOD_ENTER_SCREEN_PX / typicalExtent : 0;
+        const visibleEligibleCount = regular.reduce((count, node) => count + (isCanvasNodeLodEligible(node) ? 1 : 0), 0);
         const panOnly = viewportInteracting && lodScaleRef.current === viewport.k;
-        const nextLodActive = panOnly ? lodActiveRef.current : resolveCanvasLodActive({
-            previous: lodActiveRef.current,
-            typicalExtent,
-            scale: viewport.k,
-            deferExit: viewportInteracting,
-        });
+        const lodState = panOnly
+            ? { active: lodActiveRef.current, denseMode: lodDenseModeRef.current }
+            : resolveCanvasLodState({
+                previous: lodActiveRef.current,
+                previousDenseMode: lodDenseModeRef.current,
+                typicalExtent,
+                scale: viewport.k,
+                deferExit: viewportInteracting,
+                visibleEligibleCount,
+            });
+        const nextLodActive = lodState.active;
+        const nextLodDenseMode = lodState.denseMode;
         lodActiveRef.current = nextLodActive;
+        lodDenseModeRef.current = nextLodDenseMode;
         lodScaleRef.current = viewport.k;
         let domRegular = regular;
         let domFrames = frames;
         let nextLod = EMPTY_LOD_NODES;
+        let nextRichPinnedIds: ReadonlySet<string> = EMPTY_PINNED_NODE_IDS;
         if (nextLodActive) {
-            // The overview canvas culls each frame against the live camera, so
-            // it receives every displayable node (expanded frames first) instead
-            // of a stale window. Collapsed folders stay DOM so their cover stack
-            // and previews remain intact; selected, pinned, and dragged frames
-            // keep full DOM controls on top.
             const lodFrames: CanvasNodeData[] = [];
             const lodRegulars: CanvasNodeData[] = [];
             for (const node of nodes) {
                 if (renderHiddenNodeIds.has(node.id)) continue;
                 if (isFrameNode(node)) {
-                    if (!node.metadata?.frame?.collapsed) lodFrames.push(node);
-                } else {
+                    if (!node.metadata?.frame?.collapsed && (!nextLodDenseMode || isCanvasNodeLodEligible(node))) {
+                        lodFrames.push(node);
+                    }
+                } else if (!nextLodDenseMode || isCanvasNodeLodEligible(node)) {
                     lodRegulars.push(node);
                 }
             }
             nextLod = [...lodFrames, ...lodRegulars];
             const dragging = Boolean(dragPreview?.nodeIds.size);
-            // Cards already mounted when the gesture began stay in the DOM tree
-            // and are hidden via CSS visibility while the overview canvas is
-            // active, avoiding both double-rasterization and the 33-card
-            // unmount/remount spike on entering and leaving LOD.
             const retainGestureDom = gestureRetainedIds.size > 0;
-            domRegular = dragging
-                ? regular.filter((node) => previousDomIds.has(node.id))
-                : regular.filter((node) => (retainGestureDom && previousDomIds.has(node.id)) || lodPinnedNodeIds.has(node.id));
+            if (nextLodDenseMode) {
+                const richIds = new Set<string>();
+                for (const node of regular) {
+                    if (!isCanvasNodeLodEligible(node)) richIds.add(node.id);
+                }
+                nextRichPinnedIds = richIds;
+                domRegular = regular.filter((node) =>
+                    richIds.has(node.id)
+                    || lodPinnedNodeIds.has(node.id)
+                    || (dragging && previousDomIds.has(node.id))
+                    || (retainGestureDom && previousDomIds.has(node.id)),
+                );
+            } else {
+                domRegular = dragging
+                    ? regular.filter((node) => previousDomIds.has(node.id))
+                    : regular.filter((node) => (retainGestureDom && previousDomIds.has(node.id)) || lodPinnedNodeIds.has(node.id));
+            }
             domFrames = frames.filter((node) =>
                 Boolean(node.metadata?.frame?.collapsed)
+                || (nextLodDenseMode && !isCanvasNodeLodEligible(node))
                 || lodPinnedNodeIds.has(node.id)
                 || selectedNodeIds.has(node.id)
                 || (dragging && previousDomIds.has(node.id)),
@@ -318,14 +340,16 @@ export function useCanvasRenderModel({
         const previousLod = lodNodesRef.current;
         const stableLod = previousLod.length === nextLod.length && nextLod.every((node, index) => node === previousLod[index]) ? previousLod : nextLod;
         lodNodesRef.current = stableLod;
-        return { visibleNodes: nextVisible, lodNodes: stableLod, lodActive: nextLodActive, lodEnterScale };
+        return { visibleNodes: nextVisible, lodNodes: stableLod, lodActive: nextLodActive, lodDenseMode: nextLodDenseMode, lodRichPinnedIds: nextRichPinnedIds, lodEnterScale };
     }, [dragPreview, lodPinnedNodeIds, nodeById, nodeIndexById, nodeSpatialIndex, nodes, renderBounds, renderHiddenNodeIds, selectedNodeIds, viewport.k, viewportInteracting]);
     useEffect(() => {
         domNodeIdsRef.current = new Set(visibleNodes.map((node) => node.id));
         // Enter/retain hysteresis tracks what is displayed in the camera window.
         renderedNodeIdsRef.current = retainedNodeIdsRef.current;
-        if (!viewportInteracting && visibleNodes.length > 0) prewarmCanvasLodThumbnails(visibleNodes);
-    }, [lodNodes, viewportInteracting, visibleNodes]);
+        if (viewportInteracting) return;
+        const prewarmTargets = lodActive && lodNodes.length > 0 ? lodNodes : visibleNodes;
+        if (prewarmTargets.length > 0) prewarmCanvasLodThumbnails(prewarmTargets, lodDenseMode ? 512 : 256);
+    }, [lodActive, lodDenseMode, lodNodes, viewportInteracting, visibleNodes]);
 
     const imageAssets = useMemo(() => assets.filter((asset): asset is ImageAsset => asset.kind === "image" && asset.status !== "archived"), [assets]);
     const semanticNodesRef = useRef(nodes);
@@ -533,8 +557,10 @@ export function useCanvasRenderModel({
         imageAssets,
         infoNode,
         lodActive,
+        lodDenseMode,
         lodEnterScale,
         lodNodes,
+        lodRichPinnedIds,
         maskEditNode,
         mentionReferencesByNodeId,
         nodeById,
