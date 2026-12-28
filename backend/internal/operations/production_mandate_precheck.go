@@ -99,7 +99,8 @@ func checkMandateCapacity(
 	if quotedCNY > 0 {
 		rem := mandateRemainingCNY(mandate)
 		if roundCNY(quotedCNY) > rem {
-			return false, "mandate_budget_exceeded", fmt.Sprintf("本次预估 ¥%.2f 超出预算包剩余额度 ¥%.2f", quotedCNY, rem)
+			display := defaultEnvBillingDisplay()
+			return false, "mandate_budget_exceeded", fmt.Sprintf("本次预估 %s 超出预算包剩余额度 %s", formatBillingAmount(quotedCNY, display), formatBillingAmount(rem, display))
 		}
 	}
 	return true, "", ""

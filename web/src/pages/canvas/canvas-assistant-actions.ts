@@ -233,6 +233,8 @@ function sameMediaTarget(
     const bAsset = typeof bArgs.assetId === "string" ? bArgs.assetId.trim() : "";
     const aAsset = typeof aArgs.assetId === "string" ? aArgs.assetId.trim() : "";
     if (bAsset && aAsset && bAsset === aAsset) return true;
+    if (!bRes && bAsset && aRes && bAsset === aRes) return true;
+    if (!aRes && aAsset && bRes && aAsset === bRes) return true;
     return false;
 }
 
@@ -282,26 +284,46 @@ export function assistantUnresolvedFailures(
                 if (JSON.stringify(before.imageCrop ?? null) !== JSON.stringify(after.imageCrop ?? null)) return false;
                 return true;
             }
-            // 同一节点的 overview 补齐缺失 resourceId，或从 resourceId 切到可证实指向同一资源的 nodeId/assetId 后成功，属于原步骤的重试。
+            // 同一节点的 overview 补齐缺失 resourceId，或从 resourceId / 误填为 assetId 的 resourceId 切到可证实指向同一资源的 nodeId/assetId 后成功，属于原步骤的重试。
             // 不合并不同素材、片段、版本，也不让 overview 代替 inspect。
             if (callTool !== "media_overview") return false;
             const before = call.args || {};
             const after = later.args || {};
-            if (before.resourceId && !before.nodeId && !before.assetId && Boolean(after.nodeId || after.assetId)) {
-                const resolvedResourceId = mediaCallResolvedResourceId(later, context);
-                if (!resolvedResourceId || resolvedResourceId !== String(before.resourceId).trim()) {
-                    return false;
-                }
+            if (!before.resourceId && after.resourceId && Boolean(before.nodeId || before.assetId)) {
                 const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
                 keys.delete("resourceId");
-                keys.delete("nodeId");
-                keys.delete("assetId");
-                return [...keys].every((key) => JSON.stringify(before[key]) === JSON.stringify(after[key]));
+                if ([...keys].every((key) => JSON.stringify(before[key]) === JSON.stringify(after[key]))) {
+                    return true;
+                }
             }
-            if (before.resourceId || !after.resourceId || (!before.nodeId && !before.assetId)) return false;
+            if (!Boolean(after.nodeId || after.assetId || after.resourceId)) return false;
+            const resolvedResourceId = mediaCallResolvedResourceId(later, context);
+            if (!resolvedResourceId) return false;
+            const beforeRawRes = typeof before.resourceId === "string" ? before.resourceId.trim() : "";
+            const beforeRes = mediaCallResolvedResourceId(call, context);
+            const beforeRawAsset = typeof before.assetId === "string" ? before.assetId.trim() : "";
+            const sameResolvedTarget = beforeRawRes
+                ? beforeRawRes === resolvedResourceId
+                : beforeRes
+                    ? beforeRes === resolvedResourceId
+                    : Boolean(beforeRawAsset && beforeRawAsset === resolvedResourceId);
+            if (!sameResolvedTarget) return false;
             const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
             keys.delete("resourceId");
-            return [...keys].every((key) => JSON.stringify(before[key]) === JSON.stringify(after[key]));
+            keys.delete("nodeId");
+            keys.delete("assetId");
+            return [...keys].every((key) => {
+                if (key === "canvasId") {
+                    const bCanvas = typeof before.canvasId === "string" ? before.canvasId.trim() : "";
+                    const aCanvas = typeof after.canvasId === "string" ? after.canvasId.trim() : "";
+                    if (bCanvas && aCanvas) return bCanvas === aCanvas;
+                    return true;
+                }
+                if (key === "mode") {
+                    return mediaInspectModality(before) === mediaInspectModality(after);
+                }
+                return JSON.stringify(before[key]) === JSON.stringify(after[key]);
+            });
         });
         if (resolved) return;
         const label = callTool === "canvas_generation_propose" && /^production_seedream_multiple_outputs(?::|$)/.test(call.error || "")

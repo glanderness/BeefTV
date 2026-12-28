@@ -25,6 +25,16 @@ const (
 	ScopeWorkspaceRead Scope = "workspace_read"
 )
 
+// BillingDisplay tells operations how to format user-facing cost hints for the
+// active BeefTV connection ("cny" by default, "credits" in Enterprise/Biz mode).
+type BillingDisplay struct {
+	Unit          string
+	CreditsPerCNY int
+}
+
+// BillingDisplayProvider resolves the live billing display preference for the workspace.
+type BillingDisplayProvider func() BillingDisplay
+
 // Context 是一次操作执行时可用的上下文。Domain 已经绑在当前事务上。
 type Context struct {
 	OperationID  string
@@ -52,6 +62,7 @@ type Context struct {
 	Diagnostics           DiagnosticsHost
 	DirectorReconstructor DirectorReconstructor
 	DirectorResources     director.ResourceStore
+	BillingDisplayFn      BillingDisplayProvider
 }
 
 // DB returns the active transaction DB when executing inside a write operation,
@@ -134,6 +145,13 @@ type Registry struct {
 	diagnostics           DiagnosticsHost
 	directorReconstructor DirectorReconstructor
 	directorResources     director.ResourceStore
+	billingDisplay        BillingDisplayProvider
+}
+
+func (r *Registry) SetBillingDisplayProvider(fn BillingDisplayProvider) {
+	if r != nil {
+		r.billingDisplay = fn
+	}
 }
 
 func NewRegistry(binder DomainBinder, store *Store) *Registry {
@@ -544,7 +562,7 @@ func (r *Registry) Execute(req Request) (Result, error) {
 		if trackCanvasWrite {
 			beforeCanvasRaw, _ = domain.UserCanvasProject(req.UserID, target.CanvasID)
 		}
-		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics, DirectorReconstructor: r.directorReconstructor, DirectorResources: r.directorResources}
+		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics, DirectorReconstructor: r.directorReconstructor, DirectorResources: r.directorResources, BillingDisplayFn: r.billingDisplay}
 		if controller, ok := r.binder.(TaskController); ok {
 			execCtx.TaskControl = controller
 		}

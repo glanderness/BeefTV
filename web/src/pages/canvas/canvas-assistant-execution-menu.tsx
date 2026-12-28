@@ -131,16 +131,18 @@ export function CanvasAssistantExecutionMenu({
     const execModeLabel = isReadOnlyMode
         ? "仅查看"
         : mandateActive && activeMandate
-            ? `免确认额度 · 剩 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}`
+            ? `免确认上限 ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`
             : hasPendingMandate && pendingMandateDraft
-                ? `免确认额度 · 上限 ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
+                ? `免确认上限 ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
                 : "生成前确认";
 
     const execModeTooltip = isReadOnlyMode
         ? "当前为仅查看分析模式，点击切换执行方式"
-        : hasAutoBudget
-            ? "本画布免确认额度（非账户余额）：图片/视频生成预估在额度内自动执行，超额会暂停确认"
-            : "当前为生成前确认模式：点击可开启免确认额度或切为仅查看";
+        : mandateActive && activeMandate
+            ? `本画布免确认上限 ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}（当前可用额度 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}，非账户余额）：图片/视频生成预估在额度内自动执行，超额会暂停确认`
+            : hasPendingMandate && pendingMandateDraft
+                ? `本画布免确认上限 ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}（非账户余额）：图片/视频生成预估在额度内自动执行，超额会暂停确认`
+                : "当前为生成前确认模式：点击可开启免确认额度或切为仅查看";
 
     const clearBudgetAuthorizations = () => {
         if (mandateActive) {
@@ -264,7 +266,7 @@ export function CanvasAssistantExecutionMenu({
                                     <span className="canvas-assistant-budget-summary">仅限制本画布免确认上限，不等于账户可用余额</span>
                                     {mandateActive && activeMandate ? (
                                         <span className="canvas-assistant-budget-summary">
-                                            上限 {formatMandateCny(activeMandate.maxAmountCny, beefConnection)} · 已用 {formatMandateCny(activeMandate.spentAmountCny, beefConnection)} · 预留 {formatMandateCny(activeMandate.reservedAmountCny, beefConnection)}
+                                            上限 {formatMandateCny(activeMandate.maxAmountCny, beefConnection)} · 已用 {formatMandateCny(activeMandate.spentAmountCny, beefConnection)} · 预留 {formatMandateCny(activeMandate.reservedAmountCny, beefConnection)} · 剩余 {formatMandateCny(activeMandate.remainingCny, beefConnection)}
                                             {activeMandate.maxUnquotedCount > 0 ? ` · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次` : null}
                                         </span>
                                     ) : hasPendingMandate && pendingMandateDraft ? (

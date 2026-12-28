@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { resolveAssistantModel } from "@/lib/assistant-model";
 import { createClientId } from "@/lib/client-id";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
@@ -123,18 +124,34 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     const effectiveOpen = alwaysOpen ? !embedded : open;
     const [width, setWidthState] = useState(readStoredWidth);
     const { status, setStatus, statusRef, statusBusy, refreshStatus, restartHost: restartHostStatus } = useAssistantHostStatus(effectiveOpen);
+    const beefConnection = useOptionalBeefTVConnection();
+    const connectionState = beefConnection?.connection?.state;
+    const connectionCatalogRevision = beefConnection?.catalogConfigRevision ?? 0;
     const selectedAssistantModel = useConfigStore((state) => resolveAssistantModel(state.config));
     const lastObservedModelRef = useRef(selectedAssistantModel);
     useEffect(() => {
         const previous = lastObservedModelRef.current;
         lastObservedModelRef.current = selectedAssistantModel;
-        if (!effectiveOpen || !previous || !selectedAssistantModel || previous === selectedAssistantModel) return;
+        if (!effectiveOpen || previous === selectedAssistantModel) return;
+        if (!previous && selectedAssistantModel && statusRef.current?.reason === "model_not_configured") {
+            const nextStatus = { available: false, reason: "host_starting" as const };
+            statusRef.current = nextStatus;
+            setStatus(nextStatus);
+        }
         let cancelled = false;
         void flushModelConfig().catch(() => {}).finally(() => {
             if (!cancelled) void refreshStatus();
         });
         return () => { cancelled = true; };
-    }, [effectiveOpen, selectedAssistantModel, refreshStatus]);
+    }, [effectiveOpen, selectedAssistantModel, refreshStatus, setStatus, statusRef]);
+    const lastObservedConnectionRef = useRef<{ state?: string; revision: number } | null>(null);
+    useEffect(() => {
+        const previous = lastObservedConnectionRef.current;
+        lastObservedConnectionRef.current = { state: connectionState, revision: connectionCatalogRevision };
+        if (!effectiveOpen || previous === null) return;
+        if (previous.state === connectionState && previous.revision === connectionCatalogRevision) return;
+        void refreshStatus();
+    }, [effectiveOpen, connectionState, connectionCatalogRevision, refreshStatus]);
     const [handledProposals, setHandledProposals] = useState<Set<string>>(readStoredProposals);
     const [, forceRender] = useState(0);
 

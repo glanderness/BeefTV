@@ -490,6 +490,16 @@ describe("assistantUnresolvedFailures", () => {
             expect(assistantUnresolvedFailures([failed, { ...success, args: { ...success.args, startMs: 1000 } }])).toEqual(["浏览素材没有成功"]);
             expect(assistantUnresolvedFailures([failed, { ...success, tool: "media_inspect" }])).toEqual(["浏览素材没有成功"]);
             expect(assistantUnresolvedFailures([{ ...failed, args: { ...failed.args, resourceId: "old" } }, success])).toEqual(["浏览素材没有成功"]);
+            const wrongAssetArg = { tool, args: { assetId: "res-1", mode: "frames" }, isError: true, error: "scope_denied" };
+            const retriedByNode = { tool, args: { canvasId: "c1", nodeId: "img-1" }, isError: false, mediaFacts: { source: { resourceId: "res-1" } } };
+            expect(assistantUnresolvedFailures([wrongAssetArg, retriedByNode])).toEqual([]);
+            expect(assistantUnresolvedFailures(
+                [wrongAssetArg, { tool, args: { canvasId: "c1", nodeId: "img-1" }, isError: false }],
+                { nodes: [{ id: "img-1", metadata: { storageKey: "resource:res-1" } }] as unknown as CanvasNodeData[] },
+            )).toEqual([]);
+            expect(assistantUnresolvedFailures([wrongAssetArg, { ...retriedByNode, mediaFacts: { source: { resourceId: "res-other" } } }])).toEqual(["浏览素材没有成功"]);
+            expect(assistantUnresolvedFailures([{ ...wrongAssetArg, args: { canvasId: "c1", assetId: "res-1", mode: "frames" } }, { ...retriedByNode, args: { canvasId: "c2", nodeId: "img-1" } }])).toEqual(["浏览素材没有成功"]);
+            expect(assistantUnresolvedFailures([{ ...wrongAssetArg, args: { assetId: "res-1", startMs: 0 } }, { ...retriedByNode, args: { canvasId: "c1", nodeId: "img-1", startMs: 1000 } }])).toEqual(["浏览素材没有成功"]);
         }
     });
     test("媒体工具仍未成功时如实报告，后来成功则不留下旧失败", async () => {
@@ -535,6 +545,8 @@ describe("assistantUnresolvedFailures", () => {
         expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 10, y: 10, width: 100, height: 100 } }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
         expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames" }, isError: false }], context)).toEqual(["有素材的画面查看未完成"]);
         expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: false }], context)).toEqual([]);
+        const wrongAssetInspect = { tool: "media_inspect", args: { assetId: "res-1", mode: "frames" }, isError: true };
+        expect(assistantUnresolvedFailures([wrongAssetInspect, { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: false }], context)).toEqual([]);
     });
     test("重试成功的步骤不提示，仍失败的同类合并计数", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");

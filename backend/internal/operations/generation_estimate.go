@@ -38,8 +38,12 @@ type EstimateTarget struct {
 }
 
 type GenerationEstimate struct {
-	Items   []pricing.Estimate `json:"items"`
-	Summary pricing.Summary    `json:"summary"`
+	Items           []pricing.Estimate `json:"items"`
+	Summary         pricing.Summary    `json:"summary"`
+	BillingUnit     string             `json:"billingUnit,omitempty"`
+	CreditsPerCNY   int                `json:"creditsPerCny,omitempty"`
+	TotalCredits    *float64           `json:"totalCredits,omitempty"`
+	CostDisplayNote string             `json:"costDisplayNote,omitempty"`
 }
 
 func registerGenerationEstimateOp(r *Registry) {
@@ -69,7 +73,18 @@ func registerGenerationEstimateOp(r *Registry) {
 					return nil, InvalidArg("invalid_params", "生成操作名称过长")
 				}
 			}
-			return EstimateGenerationCost(ctx.Domain, args.Targets), nil
+			est := EstimateGenerationCost(ctx.Domain, args.Targets)
+			if display := resolveBillingDisplay(ctx); display.isCredits() {
+				rate := display.creditsRate()
+				est.BillingUnit = "credits"
+				est.CreditsPerCNY = rate
+				if est.Summary.Priced > 0 {
+					credits := roundCredits(est.Summary.Amount * float64(rate))
+					est.TotalCredits = &credits
+				}
+				est.CostDisplayNote = creditsCostDisplayNote
+			}
+			return est, nil
 		}})
 }
 

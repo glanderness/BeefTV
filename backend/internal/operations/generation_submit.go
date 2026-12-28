@@ -436,8 +436,11 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 		if err != nil {
 			return nil, err
 		}
-		if outMap, ok := out.(map[string]any); ok && estimatedCNY != nil {
-			outMap["estimatedCny"] = *estimatedCNY
+		if outMap, ok := out.(map[string]any); ok {
+			if estimatedCNY != nil {
+				outMap["estimatedCny"] = *estimatedCNY
+			}
+			attachCreditsBillingFields(outMap, resolveBillingDisplay(ctx), estimatedCNY, nil)
 		}
 		if hasOrderRecorder {
 			now := time.Now().UTC().Format(time.RFC3339)

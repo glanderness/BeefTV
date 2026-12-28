@@ -133,19 +133,39 @@
 
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-bar,
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-bar {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: 6px;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-tools {
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 4px;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn[data-active="true"] {
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11.5px;
 }
 
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-actions,
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-actions {
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
     max-width: 100%;
     min-width: 0;
-    margin-left: 0;
+    margin-left: auto;
     gap: 6px;
     justify-content: flex-end;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-model-effort-trigger {
+    min-width: 92px;
+    padding: 0 8px;
 }
 
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-composer-bar,
@@ -156,7 +176,7 @@
 }
 
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-model-effort-trigger {
-    min-width: 0;
+    min-width: 72px;
     padding: 0 7px;
 }
 

@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"infinite-canvas/backend/internal/providerpreset"
 )
 
 func TestProviderConfigMigratesLegacyBeefTVStateWithoutLosingLocalChoices(t *testing.T) {
@@ -991,5 +993,26 @@ func TestProviderConfigSaveIgnoresNonRedactedWorkflowArraysWithNumericIDs(t *tes
 	extension, _ := effective.Config["extension"].(map[string]any)
 	if extension["apiKey"] != "extension-secret" {
 		t.Fatalf("extension apiKey = %v, want extension-secret", extension["apiKey"])
+	}
+}
+
+func TestDefaultBeefTVChannelOriginRespectsBizEdition(t *testing.T) {
+	t.Setenv("BEEFTV_EDITION", "")
+	t.Setenv("BEEFTV_OFFICIAL_ORIGIN", "")
+	mergedDefault, err := presetChannelMap(providerpreset.BeefTV(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mergedDefault["baseUrl"] != "https://beeftv.cn" {
+		t.Fatalf("default baseUrl = %v, want https://beeftv.cn", mergedDefault["baseUrl"])
+	}
+
+	t.Setenv("BEEFTV_EDITION", "biz")
+	mergedBiz, err := presetChannelMap(providerpreset.BeefTV(), map[string]any{"apiKey": ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mergedBiz["baseUrl"] != "https://biz.beeftv.cn" {
+		t.Fatalf("biz baseUrl = %v, want https://biz.beeftv.cn", mergedBiz["baseUrl"])
 	}
 }
