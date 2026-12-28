@@ -328,4 +328,23 @@ func TestH3Ref2VAWindowsAlignToActAndShotBoundaries(t *testing.T) {
 	if !hit53 || !hit74 {
 		t.Fatalf("realSintel must hit BOTH 53.167s and 74.750s act boundaries (hit53=%v, hit74=%v, wins=%+v)", hit53, hit74, realWins)
 	}
+
+	// 4. Ping-pong cross-cut dialogue (alternating A/B every 6s for 60s) must NOT explode into 10 tiny windows.
+	var pingPong []MediaFactShot
+	for i := 0; i < 10; i++ {
+		loc := "loc_a"
+		if i%2 == 1 {
+			loc = "loc_b"
+		}
+		pingPong = append(pingPong, MediaFactShot{Index: i + 1, StartSec: float64(i * 6), EndSec: float64((i + 1) * 6), LocationID: loc})
+	}
+	ppWins := planH3Ref2VAWindowsForIR(MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 60.0, AnalyzedSec: 60.0},
+		Locations: []MediaFactLocation{{ID: "loc_a", Name: "A"}, {ID: "loc_b", Name: "B"}},
+		Shots:     pingPong,
+	}, 60.0, 15)
+	// balancedCount for 60s is ceil(60/14.8)=5; guard caps act-splitting at balancedCount+3=8.
+	if len(ppWins) > 8 {
+		t.Fatalf("ping-pong cross-cut exploded into %d windows (>8): %+v", len(ppWins), ppWins)
+	}
 }

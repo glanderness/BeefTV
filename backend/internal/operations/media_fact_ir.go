@@ -506,7 +506,7 @@ func isRetryableFactChunkError(ctx context.Context, err error) bool {
 		return false
 	}
 	switch opErr.Reason {
-	case "media_fact_ir_invalid_json", "media_review_failed", "media_review_incomplete":
+	case "media_fact_ir_invalid_json", "media_review_upload_failed":
 		return true
 	default:
 		return false

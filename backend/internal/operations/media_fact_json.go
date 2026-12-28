@@ -189,6 +189,9 @@ func clampFactIRShotBounds(ir *MediaFactIR, chunkDurSec float64) {
 		if ir.Shots[i].StartSec < 0 {
 			ir.Shots[i].StartSec = 0
 		}
+		if ir.Shots[i].StartSec > chunkDurSec {
+			ir.Shots[i].StartSec = round2(chunkDurSec)
+		}
 		if ir.Shots[i].EndSec <= ir.Shots[i].StartSec {
 			ir.Shots[i].EndSec = round2(min(chunkDurSec, ir.Shots[i].StartSec+2.0))
 		}

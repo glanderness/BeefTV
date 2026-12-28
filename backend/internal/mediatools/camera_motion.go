@@ -62,7 +62,8 @@ func EstimateMP4CameraMotion(ctx context.Context, ffmpegBin string, mp4Bytes []b
 		"-nostdin", "-v", "error",
 		"-protocol_whitelist", "file,pipe",
 		"-i", tmpPath,
-		"-vf", fmt.Sprintf("fps=%g,scale=%d:%d", cameraProbeFPS, cameraProbeWidth, cameraProbeHeight),
+		"-t", "180",
+		"-vf", fmt.Sprintf("fps=%g:start_time=0:round=down,scale=%d:%d", cameraProbeFPS, cameraProbeWidth, cameraProbeHeight),
 		"-f", "rawvideo", "-pix_fmt", "gray", "-",
 	}
 	cmd := exec.CommandContext(probeCtx, ffmpegBin, args...)

@@ -44,6 +44,12 @@ across	bridge"}]
 			wantAct: "wave",
 		},
 		{
+			name:    "escaped backslash before closing quote",
+			raw:     `{"styleDNA":{"visualStyle":"live"},"shots":[{"index":1,"startSec":0,"endSec":2,"action":"path C:\\"}]}`,
+			wantOK:  true,
+			wantAct: `path C:\`,
+		},
+		{
 			name:   "empty object rejected",
 			raw:    `{}`,
 			wantOK: false,
@@ -137,48 +143,66 @@ func TestMediaAnalyzeFactsRetryAndPromptHint(t *testing.T) {
 		t.Fatalf("unexpected shots: %+v", res.FactIR.Shots)
 	}
 
-	// 2) Transient media_review_failed retries once and succeeds.
+	// 2) Unbilled pre-inference upload failure retries once and succeeds.
 	d2 := &scriptedFactReviewer{
 		mediaDomain: &mediaDomain{owner: "owner", data: data},
 		handler: func(call int, _ string) (MediaReviewObservation, error) {
 			if call == 1 {
-				return MediaReviewObservation{}, PreconditionFailed("media_review_failed", "transient", nil)
+				return MediaReviewObservation{}, PreconditionFailed("media_review_upload_failed", "upload blip", nil)
 			}
 			return MediaReviewObservation{Model: "m1", Text: validJSON}, nil
 		},
 	}
 	if _, err := runMediaAnalyzeFacts(&Context{Context: context.Background(), UserID: "owner", Domain: d2}, rawArgs); err != nil {
-		t.Fatalf("expected retry on transient media_review_failed to succeed, got %v", err)
+		t.Fatalf("expected retry on unbilled media_review_upload_failed to succeed, got %v", err)
 	}
 	if d2.calls != 2 {
-		t.Fatalf("expected 2 calls for transient failure, got %d", d2.calls)
+		t.Fatalf("expected 2 calls for transient upload failure, got %d", d2.calls)
 	}
 
-	// 3) Capped at 1 retry (2 consecutive failures -> error).
+	// 3) Invalid JSON retry is capped at 1 retry (2 consecutive failures -> error).
 	d3 := &scriptedFactReviewer{
 		mediaDomain: &mediaDomain{owner: "owner", data: data},
 		handler: func(int, string) (MediaReviewObservation, error) {
-			return MediaReviewObservation{}, PreconditionFailed("media_review_failed", "still failing", nil)
+			return MediaReviewObservation{Model: "m1", Text: "still broken"}, nil
 		},
 	}
 	if _, err := runMediaAnalyzeFacts(&Context{Context: context.Background(), UserID: "owner", Domain: d3}, rawArgs); err == nil {
-		t.Fatal("expected error after 2 consecutive failures")
+		t.Fatal("expected error after 2 consecutive invalid JSON responses")
 	}
 	if d3.calls != 2 {
 		t.Fatalf("expected retry cap of 2 total calls, got %d", d3.calls)
 	}
 
-	// 4) Non-retryable Unsupported fails immediately on attempt 1.
-	d4 := &scriptedFactReviewer{
-		mediaDomain: &mediaDomain{owner: "owner", data: data},
-		handler: func(int, string) (MediaReviewObservation, error) {
-			return MediaReviewObservation{}, Unsupported("media_review_unavailable", "no model")
-		},
+	// 4) Opaque/potentially billed media_review_failed & Unsupported fail immediately without retry.
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"media_review_failed", PreconditionFailed("media_review_failed", "opaque failure", nil)},
+		{"media_review_incomplete", PreconditionFailed("media_review_incomplete", "truncated", nil)},
+		{"media_review_unavailable", Unsupported("media_review_unavailable", "no model")},
+	} {
+		d4 := &scriptedFactReviewer{
+			mediaDomain: &mediaDomain{owner: "owner", data: data},
+			handler: func(int, string) (MediaReviewObservation, error) {
+				return MediaReviewObservation{}, tc.err
+			},
+		}
+		if _, err := runMediaAnalyzeFacts(&Context{Context: context.Background(), UserID: "owner", Domain: d4}, rawArgs); err == nil {
+			t.Fatalf("expected immediate failure on non-retryable %s", tc.name)
+		}
+		if d4.calls != 1 {
+			t.Fatalf("expected zero retries on %s, got %d calls", tc.name, d4.calls)
+		}
 	}
-	if _, err := runMediaAnalyzeFacts(&Context{Context: context.Background(), UserID: "owner", Domain: d4}, rawArgs); err == nil {
-		t.Fatal("expected immediate failure on non-retryable error")
+
+	// 5) Out-of-range StartSec > chunkDurSec clamps StartSec without inverting [StartSec, EndSec].
+	inv, err := parseMediaFactIRJSON(`{"styleDNA":{"visualStyle":"live"},"shots":[{"index":1,"startSec":12,"endSec":12,"action":"tail"}]}`, 5.0)
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
 	}
-	if d4.calls != 1 {
-		t.Fatalf("expected zero retries on Unsupported, got %d calls", d4.calls)
+	if inv.Shots[0].StartSec > inv.Shots[0].EndSec {
+		t.Fatalf("inverted shot bounds: %+v", inv.Shots[0])
 	}
 }
