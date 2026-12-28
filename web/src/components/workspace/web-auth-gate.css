@@ -145,12 +145,22 @@
 
 /* Right Action Panel */
 .web-auth-panel {
+    position: relative;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     padding: 40px 44px;
     background: #0a0a0b;
+}
+
+.web-auth-panel-topbar {
+    position: absolute;
+    top: 16px;
+    right: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .web-auth-panel-inner {
@@ -415,7 +425,7 @@
     color: rgba(250, 250, 250, 0.66);
 }
 
-/* Option B: LibTV/Jimeng Guest Studio Preview + Split Modal */
+/* Option B: Shared Web Shell & Locked Workspace styles (unified guest layout lives in web-guest-preview.css) */
 .web-guest-shell {
     min-height: 100dvh;
     display: grid;
@@ -475,16 +485,34 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 9px 11px;
+    gap: 8px;
+    padding: 8px 10px;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
-    color: rgba(250, 250, 250, 0.84);
+    border: 1px solid var(--border);
+    background: var(--user-page-bg, var(--background));
+    color: var(--user-ink, var(--foreground));
     font-size: 12.5px;
     text-decoration: none;
+    transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .web-guest-desktop-pill:hover {
+    background: var(--surface-hover);
+}
+
+.web-guest-desktop-meta {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.web-guest-shell .web-guest-desktop-pill {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    color: rgba(250, 250, 250, 0.84);
+}
+
+.web-guest-shell .web-guest-desktop-pill:hover {
     border-color: rgba(255, 255, 255, 0.24);
     color: #fafafa;
 }
@@ -499,53 +527,78 @@
 }
 
 .web-guest-topbar {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    padding: 16px 28px;
+    padding: 14px 24px;
 }
 
 .web-guest-topbar-link {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 36px;
-    padding: 0 14px;
+    height: 34px;
+    padding: 0 13px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(250, 250, 250, 0.84);
+    border: 1px solid var(--border);
+    background: var(--user-surface, var(--card));
+    color: var(--user-ink, var(--foreground));
     font-size: 13px;
+    font-weight: 500;
     text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .web-guest-topbar-link:hover {
-    border-color: rgba(255, 255, 255, 0.26);
-    color: #fafafa;
+    background: var(--surface-hover);
 }
 
 .web-guest-topbar-cta {
-    height: 36px;
-    padding: 0 18px;
+    height: 34px;
+    padding: 0 16px;
     border: 0;
     border-radius: 999px;
-    background: #fafafa;
-    color: #09090b;
-    font-size: 13.5px;
-    font-weight: 600;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 13px;
+    font-weight: 550;
     cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 140ms ease;
 }
 
-.web-guest-stage {
-    flex: 1;
-    width: 100%;
-    max-width: 1080px;
-    margin: 0 auto;
-    padding: 14px 28px 64px;
+.web-guest-topbar-cta:hover {
+    opacity: 0.88;
+}
+
+.web-guest-shell .web-guest-topbar-link,
+.web-auth-panel .web-guest-topbar-link {
+    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    color: color-mix(in srgb, var(--foreground) 88%, transparent);
+}
+
+.web-guest-shell .web-guest-topbar-link:hover,
+.web-auth-panel .web-guest-topbar-link:hover {
+    border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+    color: var(--foreground);
+}
+
+.web-guest-shell .web-guest-topbar-cta {
+    background: var(--foreground);
+    color: var(--background);
+}
+
+.web-guest-composer-bar {
     display: flex;
-    flex-direction: column;
     align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
 }
 
 .web-guest-hero-title {
@@ -560,36 +613,6 @@
     font-family: "Cormorant Garamond", Georgia, serif;
     font-style: italic;
     font-weight: 500;
-}
-
-.web-guest-composer {
-    margin-top: 26px;
-    width: 100%;
-    max-width: 740px;
-    border-radius: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(24, 24, 28, 0.9);
-    padding: 18px 20px;
-    cursor: pointer;
-    text-align: left;
-    transition: border-color 0.16s ease;
-}
-
-.web-guest-composer:hover {
-    border-color: rgba(255, 255, 255, 0.28);
-}
-
-.web-guest-composer-placeholder {
-    min-height: 46px;
-    color: rgba(250, 250, 250, 0.45);
-    font-size: 15px;
-}
-
-.web-guest-composer-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 12px;
 }
 
 .web-guest-pills {
@@ -613,56 +636,6 @@
 .web-guest-pill:hover {
     border-color: rgba(255, 255, 255, 0.24);
     color: #fafafa;
-}
-
-.web-guest-showcase-grid {
-    margin-top: 30px;
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-}
-
-.web-guest-card {
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 14px;
-    overflow: hidden;
-    background: #16161a;
-    text-align: left;
-    padding: 0;
-    cursor: pointer;
-    transition: border-color 0.16s ease, transform 0.16s ease;
-}
-
-.web-guest-card:hover {
-    border-color: rgba(255, 255, 255, 0.26);
-    transform: translateY(-2px);
-}
-
-.web-guest-card img {
-    display: block;
-    width: 100%;
-    aspect-ratio: 16 / 10;
-    object-fit: cover;
-    object-position: top center;
-}
-
-.web-guest-card-body {
-    padding: 12px 14px;
-}
-
-.web-guest-card-body strong {
-    display: block;
-    font-size: 14px;
-    font-weight: 600;
-    color: #fafafa;
-}
-
-.web-guest-card-body span {
-    display: block;
-    margin-top: 4px;
-    font-size: 12.5px;
-    color: rgba(250, 250, 250, 0.62);
 }
 
 /* Split Modal for Option B */
@@ -783,12 +756,6 @@
 }
 
 
-@media (max-width: 1120px) {
-    .web-guest-showcase-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
 @media (max-width: 960px) {
     .web-auth-split {
         grid-template-columns: 1fr;
@@ -837,10 +804,6 @@
 
     .web-guest-sidebar {
         display: none;
-    }
-
-    .web-guest-showcase-grid {
-        grid-template-columns: 1fr;
     }
 
     .web-guest-modal {

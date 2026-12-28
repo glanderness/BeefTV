@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     getVisibleShowcaseCategories,
     filterShowcaseCases,
+    localizeShowcaseCase,
     type CreateShowcaseCase,
     type ShowcaseCategory,
 } from "./create-showcase-cases";
@@ -175,23 +176,24 @@ export function CreateShowcaseWall({
             </div>
 
             <div className="launchpad-showcase-grid" ref={gridRef}>
-                {visibleCases.map((item) => {
-                    const active = activeCaseId === item.id;
-                    const previewActive = hoveredCaseId === item.id;
+                {visibleCases.map((rawItem) => {
+                    const item = localizeShowcaseCase(rawItem, isEn);
+                    const active = activeCaseId === rawItem.id;
+                    const previewActive = hoveredCaseId === rawItem.id;
                     return (
                         <button
-                            key={item.id}
-                            ref={(el) => { cardRefs.current[item.id] = el; }}
+                            key={rawItem.id}
+                            ref={(el) => { cardRefs.current[rawItem.id] = el; }}
                             type="button"
                             className="launchpad-showcase-card"
                             data-active={active ? "true" : undefined}
                             data-preview={previewActive ? "true" : undefined}
                             disabled={disabled}
-                            onMouseEnter={() => setHoveredCaseId(item.id)}
-                            onMouseLeave={() => setHoveredCaseId((cur) => (cur === item.id ? null : cur))}
-                            onFocus={() => setHoveredCaseId(item.id)}
-                            onBlur={() => setHoveredCaseId((cur) => (cur === item.id ? null : cur))}
-                            onClick={() => onSelectCase(item, cardRefs.current[item.id] ?? null)}
+                            onMouseEnter={() => setHoveredCaseId(rawItem.id)}
+                            onMouseLeave={() => setHoveredCaseId((cur) => (cur === rawItem.id ? null : cur))}
+                            onFocus={() => setHoveredCaseId(rawItem.id)}
+                            onBlur={() => setHoveredCaseId((cur) => (cur === rawItem.id ? null : cur))}
+                            onClick={() => onSelectCase(rawItem, cardRefs.current[rawItem.id] ?? null)}
                         >
                             <div className="launchpad-showcase-media">
                                 <ShowcaseCoverMedia item={item} previewActive={previewActive} />

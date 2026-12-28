@@ -3,14 +3,26 @@ import { ChevronLeft, ChevronRight, FolderDown, Sparkles, Upload, Volume2, Volum
 import { type ChangeEvent, type DragEvent, useEffect, useId, useRef, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import { useI18n } from "@/i18n";
 import "./showcase-theater-modal.css";
 import {
     formatShowcaseModelLabel,
     getShowcaseModeBadge,
+    localizeShowcaseCase,
     type CreateShowcaseCase,
+    type ShowcaseCategory,
     type ShowcaseReplacementHint,
 } from "./create-showcase-cases";
 import { Button } from "@/components/ui/base/buttons";
+
+const SHOWCASE_CATEGORY_EN_LABEL: Record<ShowcaseCategory, string> = {
+    全部: "All",
+    模型直出: "Direct Gen",
+    爆款复刻: "Viral Remix",
+    漫剧短剧: "Short Drama",
+    电商带货: "Commerce UGC",
+    口播剪辑: "Talking Head",
+};
 
 type ShowcaseModalActionPayload = {
     item: CreateShowcaseCase;
@@ -45,6 +57,7 @@ export function ShowcaseTheaterContent({
     onImportTemplateBundle,
     importingTemplateBundle = false,
 }: Omit<Props, "open">) {
+    const { isEn, l } = useI18n();
     const fileInputId = useId();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [selectedHintId, setSelectedHintId] = useState<string | null>(null);
@@ -82,6 +95,7 @@ export function ShowcaseTheaterContent({
 
     if (!item) return null;
 
+    const displayItem = localizeShowcaseCase(item, isEn);
     const selectedHint = item.replacementHints.find((hint) => hint.id === selectedHintId) ?? null;
     const hasDistinctReference = Boolean(item.referenceVideoUrl && item.referenceVideoUrl !== item.previewVideoUrl);
     const activeVideoUrl = viewMode === "reference" && hasDistinctReference && item.referenceVideoUrl
@@ -95,13 +109,14 @@ export function ShowcaseTheaterContent({
             : item.slotMediaKind === "image_or_audio"
                 ? "image/*,audio/*"
                 : "image/*,video/*";
-    const uploadHintLabel = item.slotLabel || (item.slotMediaKind === "video" ? "待处理视频" : "主角或商品参考图");
+    const uploadHintLabel = displayItem.slotLabel || (item.slotMediaKind === "video" ? l("待处理视频", "source video") : l("主角或商品参考图", "character or product reference"));
     const hasAudioTrack = item.hasAudio !== false;
     const hasTemplateBundle = Boolean(item.templateBundleUrl);
     const canOpenInCanvas = Boolean(onImportTemplateBundle);
-    const modeLabel = getShowcaseModeBadge(item);
+    const modeLabel = getShowcaseModeBadge(item, isEn);
+    const categoryLabel = isEn ? (SHOWCASE_CATEGORY_EN_LABEL[item.category] ?? item.category) : item.category;
     const modelTags = (item.featuredModels?.length ? item.featuredModels : [item.defaultVideoModel])
-        .map(formatShowcaseModelLabel)
+        .map((modelId) => formatShowcaseModelLabel(modelId, isEn))
         .filter(Boolean);
 
     const mergePickedFiles = (picked: FileList | null) => {
@@ -159,14 +174,14 @@ export function ShowcaseTheaterContent({
                 />
                 <div className="showcase-theater-stage-top">
                     {hasDistinctReference ? (
-                        <div className="showcase-theater-mode-switch" role="group" aria-label="样片对照切换">
+                        <div className="showcase-theater-mode-switch" role="group" aria-label={l("样片对照切换", "Compare result and reference")}>
                             <button
                                 type="button"
                                 className="showcase-theater-mode-btn"
                                 aria-pressed={viewMode === "result"}
                                 onClick={() => setViewMode("result")}
                             >
-                                成片效果
+                                {l("成片效果", "Final Cut")}
                             </button>
                             <button
                                 type="button"
@@ -174,7 +189,7 @@ export function ShowcaseTheaterContent({
                                 aria-pressed={viewMode === "reference"}
                                 onClick={() => setViewMode("reference")}
                             >
-                                原片参考
+                                {l("原片参考", "Reference")}
                             </button>
                         </div>
                     ) : <span />}
@@ -182,26 +197,26 @@ export function ShowcaseTheaterContent({
                         <button
                             type="button"
                             className="showcase-theater-sound-btn"
-                            aria-label={muted ? "开启声音" : "静音"}
+                            aria-label={muted ? l("开启声音", "Unmute") : l("静音", "Mute")}
                             onClick={() => setMuted((prev) => !prev)}
                         >
                             {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-                            <span>{muted ? "已静音" : "有声播放"}</span>
+                            <span>{muted ? l("已静音", "Muted") : l("有声播放", "Sound On")}</span>
                         </button>
                     ) : (
                         <span className="showcase-theater-silent-tag">
                             <VolumeX size={13} aria-hidden="true" />
-                            <span>画面预览</span>
+                            <span>{l("画面预览", "Visual Preview")}</span>
                         </span>
                     )}
                 </div>
                 {canPrev && !importingTemplateBundle ? (
-                    <button type="button" className="showcase-theater-nav is-prev" aria-label="上一个样片" onClick={onPrev}>
+                    <button type="button" className="showcase-theater-nav is-prev" aria-label={l("上一个样片", "Previous showcase")} onClick={onPrev}>
                         <ChevronLeft size={18} aria-hidden="true" />
                     </button>
                 ) : null}
                 {canNext && !importingTemplateBundle ? (
-                    <button type="button" className="showcase-theater-nav is-next" aria-label="下一个样片" onClick={onNext}>
+                    <button type="button" className="showcase-theater-nav is-next" aria-label={l("下一个样片", "Next showcase")} onClick={onNext}>
                         <ChevronRight size={18} aria-hidden="true" />
                     </button>
                 ) : null}
@@ -210,13 +225,13 @@ export function ShowcaseTheaterContent({
             <div className="showcase-theater-panel">
                 <div className="showcase-theater-panel-head">
                     <div className="showcase-theater-meta-line">
-                        <span>{item.category}</span>
+                        <span>{categoryLabel}</span>
                         <span>·</span>
                         <span>{item.aspect}</span>
                         <span>·</span>
                         <span>{item.durationLabel}</span>
                     </div>
-                    <button type="button" className="showcase-theater-close" aria-label="关闭样片预览" onClick={onClose}>
+                    <button type="button" className="showcase-theater-close" aria-label={l("关闭样片预览", "Close preview")} onClick={onClose}>
                         <X size={16} aria-hidden="true" />
                     </button>
                 </div>
@@ -225,30 +240,30 @@ export function ShowcaseTheaterContent({
                     <div className="showcase-theater-tags">
                         <span className="showcase-theater-tag is-mode">{modeLabel}</span>
                         {hasTemplateBundle ? (
-                            <span className="showcase-theater-tag is-template">含同款画布</span>
+                            <span className="showcase-theater-tag is-template">{l("含同款画布", "Canvas Bundle")}</span>
                         ) : null}
                         {modelTags.map((label) => (
                             <span key={label} className="showcase-theater-tag">{label}</span>
                         ))}
                     </div>
 
-                    <h2 className="showcase-theater-title">{item.title}</h2>
-                    {item.subtitle ? <p className="showcase-theater-desc">{item.subtitle}</p> : null}
+                    <h2 className="showcase-theater-title">{displayItem.title}</h2>
+                    {displayItem.subtitle ? <p className="showcase-theater-desc">{displayItem.subtitle}</p> : null}
 
-                    {item.workflowSummary ? (
+                    {displayItem.workflowSummary ? (
                         <div className="showcase-theater-flow-box">
-                            <span className="showcase-theater-flow-label">点开后会怎么做</span>
-                            <p className="showcase-theater-flow-text">{item.workflowSummary}</p>
+                            <span className="showcase-theater-flow-label">{l("点开后会怎么做", "How this workflow runs")}</span>
+                            <p className="showcase-theater-flow-text">{displayItem.workflowSummary}</p>
                         </div>
                     ) : null}
 
-                    {item.replacementHints.length > 0 ? (
+                    {displayItem.replacementHints.length > 0 ? (
                         <div className="showcase-theater-section">
                             <div className="showcase-theater-label">
-                                {item.mode === "prompt_direct" ? "选一个灵感直接开拍" : "直接选一种制作方向"}
+                                {item.mode === "prompt_direct" ? l("选一个灵感直接开拍", "Pick a starter idea") : l("直接选一种制作方向", "Pick a creative direction")}
                             </div>
-                            <div className="showcase-theater-chips" role="group" aria-label="制作方向">
-                                {item.replacementHints.map((hint) => {
+                            <div className="showcase-theater-chips" role="group" aria-label={l("制作方向", "Creative direction")}>
+                                {displayItem.replacementHints.map((hint) => {
                                     const pressed = selectedHintId === hint.id;
                                     return (
                                         <button
@@ -268,7 +283,7 @@ export function ShowcaseTheaterContent({
 
                     {item.slotMediaKind !== "none" ? (
                         <div className="showcase-theater-section">
-                            <div className="showcase-theater-label">上传你的{uploadHintLabel}</div>
+                            <div className="showcase-theater-label">{l(`上传你的${uploadHintLabel}`, `Upload ${uploadHintLabel}`)}</div>
                             <div
                                 className="showcase-theater-dropzone"
                                 data-drag-over={dragOver ? "true" : undefined}
@@ -298,7 +313,7 @@ export function ShowcaseTheaterContent({
                                                 <button
                                                     type="button"
                                                     className="showcase-theater-file-clear"
-                                                    aria-label={`移除所选文件 ${file.name}`}
+                                                    aria-label={l(`移除所选文件 ${file.name}`, `Remove selected file ${file.name}`)}
                                                     onClick={() => setAttachedFiles((cur) => cur.filter((_, i) => i !== idx))}
                                                 >
                                                     <X size={13} aria-hidden="true" />
@@ -311,8 +326,8 @@ export function ShowcaseTheaterContent({
                                         <Upload size={15} aria-hidden="true" />
                                         <span>
                                             {isMultiMedia
-                                                ? "可选图片或参考音频（支持多选），点下方「试拍同款」自动带入"
-                                                : "点击选择或拖入本地素材，点下方「试拍同款」自动带入"}
+                                                ? l("可选图片或参考音频（支持多选），点下方「试拍同款」自动带入", "Optional image or audio reference — attached automatically when you try this style")
+                                                : l("点击选择或拖入本地素材，点下方「试拍同款」自动带入", "Click or drop local media — attached automatically when you try this style")}
                                         </span>
                                     </label>
                                 )}
@@ -329,14 +344,14 @@ export function ShowcaseTheaterContent({
                         icon={<Sparkles size={15} aria-hidden="true" />}
                         onClick={() => onTrySameStyle(buildPayload())}
                     >
-                        {item.mode === "prompt_direct" ? "立即直出试拍" : "试拍同款"}
+                        {item.mode === "prompt_direct" ? l("立即直出试拍", "Generate Now") : l("试拍同款", "Try This Style")}
                     </Button>
                     <Button
                         size="lg"
                         disabled={importingTemplateBundle}
                         onClick={() => onFillComposer(buildPayload())}
                     >
-                        填入对话台微调
+                        {l("填入对话台微调", "Edit in Composer")}
                     </Button>
                     {canOpenInCanvas ? (
                         <Button
@@ -344,14 +359,16 @@ export function ShowcaseTheaterContent({
                             className="showcase-theater-import-btn"
                             loading={importingTemplateBundle}
                             icon={<FolderDown size={15} aria-hidden="true" />}
-                            title={hasTemplateBundle ? "下载并导入完整示例画布到工作区，直接查看节点与提示词" : "在画布打开可折叠玩法区域，直接修改节点提示词/模型或一键运行"}
+                            title={hasTemplateBundle
+                                ? l("下载并导入完整示例画布到工作区，直接查看节点与提示词", "Import the full example canvas to inspect nodes and prompts")
+                                : l("在画布打开可折叠玩法区域，直接修改节点提示词/模型或一键运行", "Open this workflow directly on the canvas")}
                             onClick={() => void onImportTemplateBundle?.(item)}
                         >
                             {importingTemplateBundle
-                                ? "正在打开画布…"
+                                ? l("正在打开画布…", "Opening canvas…")
                                 : hasTemplateBundle
-                                    ? "导入同款完整画布"
-                                    : "在画布打开玩法区域"}
+                                    ? l("导入同款完整画布", "Import Full Canvas")
+                                    : l("在画布打开玩法区域", "Open in Canvas")}
                         </Button>
                     ) : null}
                 </div>

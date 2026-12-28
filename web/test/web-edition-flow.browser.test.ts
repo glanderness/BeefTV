@@ -41,6 +41,7 @@ beforeAll(async () => {
     const build = await Bun.build({
         entrypoints: [import.meta.dir + "/fixtures/web-edition-harness.tsx"],
         target: "browser",
+        external: ["/fonts/*"],
         define: {
             __APP_VERSION__: JSON.stringify(version),
             "import.meta.env.VITE_APP_VERSION": JSON.stringify(version),
@@ -74,7 +75,7 @@ beforeAll(async () => {
         async fetch(req) {
             const url = new URL(req.url);
             const path = url.pathname;
-            if (path === "/logo.svg" || path === "/beef-logo.png" || path === "/favicon.svg") {
+            if (path === "/logo.svg" || path === "/beef-logo.png" || path === "/favicon.svg" || path.startsWith("/showcase/") || path.startsWith("/fonts/")) {
                 return new Response(Bun.file(import.meta.dir + "/../public" + path));
             }
             if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
@@ -194,9 +195,13 @@ beforeAll(async () => {
                 return ok({
                     passwordEnabled: true,
                     wechatEnabled: true,
-                    wechatQrcode: "/web-showcase/canvas-agent.webp",
+                    wechatQrcode: "/showcase/director3d-titan-45s.webp",
                     phoneSmsEnabled: false,
                 });
+            }
+
+            if (path === "/api/beeftv/showcase") {
+                return ok({ source: "offline", cases: [] });
             }
 
             if (path === "/api/web-auth/direct-login" && req.method === "POST") {
@@ -322,9 +327,9 @@ beforeEach(() => {
     legacyModelConfigHits = 0;
 });
 
-test("unauthenticated Web bootstrap defaults to Option B launchpad, supports direct-login tabs, and re-hydrates cleanly with zero 403s", async () => {
+test("unauthenticated Web bootstrap renders unified Create Home showcase wall without topbar overlap, supports theater preview & direct-login tabs, and re-hydrates cleanly with zero 403s", async () => {
     scenario = "unauthenticated";
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
     await page.goto(server.url.toString());
     await page.locator('[data-testid="web-auth-guest-preview"]').waitFor();
     const brand = page.getByTestId("web-auth-guest-preview").getByAltText("BeefTV", { exact: true });
@@ -332,8 +337,25 @@ test("unauthenticated Web bootstrap defaults to Option B launchpad, supports dir
     expect(await brand.getAttribute("src")).toBe("/logo.svg");
     expect(await page.locator('[data-testid="web-workspace-ready"]').count()).toBe(0);
 
+    // Language toggle and Sign in button must sit side-by-side without overlapping
+    const langBtn = page.getByRole("button", { name: "Switch to English" });
+    const loginBtn = page.getByRole("button", { name: "登录", exact: true });
+    await langBtn.waitFor();
+    await loginBtn.waitFor();
+    const [langRect, loginRect] = await Promise.all([langBtn.boundingBox(), loginBtn.boundingBox()]);
+    expect(langRect).not.toBeNull();
+    expect(loginRect).not.toBeNull();
+    expect(langRect!.x + langRect!.width).toBeLessThanOrEqual(loginRect!.x + 1);
+
+    // Real unified showcase wall renders current showcase templates and opens Theater Modal
+    const showcaseWall = page.locator(".launchpad-showcase-wall");
+    await showcaseWall.waitFor();
+    await showcaseWall.locator(".launchpad-showcase-card").first().click();
+    await page.locator('[data-testid="showcase-theater-modal"]').waitFor();
+    await page.getByRole("button", { name: "关闭样片预览" }).click();
+
     // Clicking topbar 登录 opens minimal direct-login split modal
-    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await loginBtn.click();
     await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
     await page.getByRole("tab", { name: "手机验证码" }).click();
     await page.getByText("手机号验证码通道即将开放").waitFor();

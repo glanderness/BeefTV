@@ -526,3 +526,15 @@ func TestDirectLoginRateLimitIgnoresSpoofedForwardedFor(t *testing.T) {
 		}
 	}
 }
+
+func TestWebPublicShowcaseRouteAllowlist(t *testing.T) {
+	if !isWebPublicRoute(http.MethodGet, "/api/beeftv/showcase") {
+		t.Fatal("GET /api/beeftv/showcase should be publicly readable in Web Edition")
+	}
+	if isWebPublicRoute(http.MethodPost, "/api/beeftv/showcase/import-media") {
+		t.Fatal("POST /api/beeftv/showcase/import-media must require authentication")
+	}
+	if isWebPublicRoute(http.MethodPost, "/api/beeftv/showcase/fetch-bundle") {
+		t.Fatal("POST /api/beeftv/showcase/fetch-bundle must require authentication")
+	}
+}

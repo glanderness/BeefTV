@@ -280,6 +280,9 @@ func isWebPublicRoute(method, path string) bool {
 	if method == http.MethodGet && path == "/api/openapi.yaml" {
 		return true
 	}
+	if method == http.MethodGet && path == "/api/beeftv/showcase" {
+		return true
+	}
 	if method == http.MethodGet && strings.HasPrefix(path, "/api/public/appearance") {
 		return true
 	}

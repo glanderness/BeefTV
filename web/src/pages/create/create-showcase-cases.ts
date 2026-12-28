@@ -90,12 +90,48 @@ const SHOWCASE_MODEL_LABELS: Record<string, string> = {
     "nano-banana-3": "Nano Banana 3",
 };
 
-export function formatShowcaseModelLabel(modelId: string): string {
+const SHOWCASE_MODEL_LABELS_EN: Record<string, string> = {
+    "minimax-h3-beeftv": "MiniMax H3",
+    "flashvsr-plus-beeftv": "FlashVSR+ Upscale",
+    "kling-4.5-preview": "Kling 4.5",
+    "seedance-2.5": "Seedance 2.5",
+    "seedance-2.5-flash": "Seedance 2.5 Flash",
+    happywan: "HappyWan",
+    "gpt-image-2.6": "GPT Image 2.6",
+    "gpt-image-2.5": "GPT Image 2.5",
+    "seed-audio-1.5": "Seed Audio 1.5",
+    "wand-vega-previs-1.0-flash": "WAND Previs 1.0 Flash",
+    "hy-3d-3.6-flash": "Hunyuan 3D 3.6 Flash",
+    "nano-banana-3": "Nano Banana 3",
+};
+
+export function formatShowcaseModelLabel(modelId: string, isEn = false): string {
     const trimmed = modelId.trim();
+    if (isEn) {
+        return SHOWCASE_MODEL_LABELS_EN[trimmed] || SHOWCASE_MODEL_LABELS[trimmed] || trimmed;
+    }
     return SHOWCASE_MODEL_LABELS[trimmed] || trimmed;
 }
 
-export function getShowcaseModeBadge(item: CreateShowcaseCase): string {
+export function getShowcaseModeBadge(item: CreateShowcaseCase, isEn = false): string {
+    if (isEn) {
+        switch (item.mode) {
+            case "prompt_direct":
+                return "Prompt Direct";
+            case "video_clone":
+                return "Video Remix";
+            case "multi_step":
+                return "Multi-Step";
+            case "reference_media":
+                return item.slotMediaKind === "image_or_audio"
+                    ? "Image · Audio Ref"
+                    : item.slotMediaKind === "video"
+                        ? "Video Auto-Cut"
+                        : "Reference Media";
+            default:
+                return item.slotMediaKind === "none" ? "Prompt Direct" : "Template";
+        }
+    }
     switch (item.mode) {
         case "prompt_direct":
             return "零素材直出";
@@ -108,6 +144,112 @@ export function getShowcaseModeBadge(item: CreateShowcaseCase): string {
         default:
             return item.slotMediaKind === "none" ? "零素材直出" : "同款模板";
     }
+}
+
+type ShowcaseCaseEnglishCopy = {
+    title: string;
+    subtitle: string;
+    badge?: string;
+    workflowSummary?: string;
+    slotLabel?: string;
+    hintLabels?: Record<string, string>;
+};
+
+const SHOWCASE_CASE_EN_COPY: Record<string, ShowcaseCaseEnglishCopy> = {
+    "showcase-director3d-titan-45s": {
+        title: "3D Director Stage · 45s 9-Cut Action Short",
+        subtitle: "Lock 9 camera cuts and blocking in a 3D previs stage, then render a continuous 45s 1080p film with native audio",
+        badge: "3D Previs · 45s 9 Cuts",
+        workflowSummary: "3D Camera Blocking · Starts with a fast 8s 2-shot preview (local 3D stage or WAND Previs + 720p HappyWan), then scales to a 45s 1080p cut once approved.",
+        slotLabel: "character or scene lookdev reference (optional)",
+        hintLabels: {
+            "titan-kaiju": "Deep-sea mech vs. lava kaiju",
+            "cyber-moto": "Rainy neon alley cafe-racer standoff",
+            "rooftop-blade": "Stormy rooftop aerial sword duel",
+        },
+    },
+    "showcase-h3-t2va-cinema": {
+        title: "One-Line Cinema Clip with Native Audio",
+        subtitle: "No assets needed: describe one scene to generate dialogue, ambient sound, and score in a single pass",
+        workflowSummary: "Zero-asset direct generation · Composes a 5-part cinematic audio-visual prompt for MiniMax H3 at 480p preview, then 2x upscales to 1080p.",
+        hintLabels: {
+            "ramen-rain": "Midnight rainy ramen shop monologue",
+            "space-window": "Orbital station cupola over Earth",
+            "tea-house": "Rainy riverside teahouse & guzheng",
+        },
+    },
+    "showcase-kling45-one-take": {
+        title: "High-Motion One-Take Action Shot",
+        subtitle: "Prompt-only dynamic tracking shot with fluid physics and synchronized live sound effects",
+        workflowSummary: "Zero-asset direct generation · Generates a 480p Kling 4.5 Preview action take with native audio to lock motion before 1080p render.",
+        hintLabels: {
+            "bamboo-duel": "Rainy bamboo forest sword chase",
+            "neon-chase": "Midnight neon overpass supercar drift",
+            "sunset-skate": "Sunset rooftop skateboard gap jump",
+        },
+    },
+    "showcase-seedance25-drama-hook": {
+        title: "3-Second High-Twist Short Drama Hook",
+        subtitle: "Generate a dramatic hero keyframe first, then animate a voiced 3-second retention opener",
+        workflowSummary: "Lookdev first, then motion · Generates a keyframe anchor with GPT Image 2.6, then renders a voiced 480p Seedance 2.5 preview.",
+        hintLabels: {
+            heiress: "Banquet wine-splash heiress reversal",
+            "sci-time": "10-second time-loop wedding rescue",
+            "ancient-court": "Palace poison-needle reveal",
+        },
+    },
+    "showcase-h3-multimodal-ugc": {
+        title: "Product + Voice Multimodal UGC Ad",
+        subtitle: "Upload product photos, talent shots, or a voice reference to lock look and voice for short-form commerce",
+        workflowSummary: "Multimodal references · Feeds product images and voice clips directly into MiniMax H3, or drafts a handheld product first frame automatically.",
+        slotLabel: "product photos, talent image, or voice clip (optional)",
+        hintLabels: {
+            "ice-coffee": "Cold-brew portable coffee pour",
+            "mini-cam": "Magnetic thumb-size vlog camera",
+            "serum-bottle": "Brightening glass-dropper serum review",
+        },
+    },
+    "showcase-viral-character-swap": {
+        title: "Keep Viral Camera Motion, Swap the Lead",
+        subtitle: "Preserve original camera movement, lighting, and crowd action while replacing the hero with your character",
+        workflowSummary: "Auto-imports reference clip · Swaps the lead with HappyWan using your character sheet, or generates a turnaround anchor first.",
+        slotLabel: "your replacement character reference (optional)",
+        hintLabels: {
+            "cyber-girl": "Cyberpunk biker heroine",
+            "cat-mask": "Streetwear orange-cat creative director",
+            "wuxia-lady": "Crimson-robed wuxia swordswoman",
+        },
+    },
+    "showcase-talk-broll-auto": {
+        title: "Talking-Head Auto-Cut + B-Roll Fill",
+        subtitle: "Strip dead air, burn in highlighted captions, and insert matching cinematic B-roll over slow stretches",
+        workflowSummary: "Upload your raw talking-head clip to trim silences and transcribe captions first, then generate matching MiniMax H3 B-roll tracks.",
+        slotLabel: "your talking-head video clip",
+        hintLabels: {
+            "ai-news": "Hardcore AI tech breakdown",
+            "founder-story": "Candid founder studio vlog",
+        },
+    },
+};
+
+export function localizeShowcaseCase(item: CreateShowcaseCase, isEn: boolean): CreateShowcaseCase {
+    if (!isEn) return item;
+    const copy = SHOWCASE_CASE_EN_COPY[item.id];
+    if (!copy) return item;
+    return {
+        ...item,
+        title: copy.title,
+        subtitle: copy.subtitle,
+        ...(copy.badge ? { badge: copy.badge } : {}),
+        ...(copy.workflowSummary ? { workflowSummary: copy.workflowSummary } : {}),
+        ...(copy.slotLabel ? { slotLabel: copy.slotLabel } : {}),
+        replacementHints: copy.hintLabels
+            ? item.replacementHints.map((hint) => ({
+                ...hint,
+                label: copy.hintLabels?.[hint.id] ?? hint.label,
+            }))
+            : item.replacementHints,
+    };
 }
 
 export function getVisibleShowcaseCategories(cases: readonly CreateShowcaseCase[]): readonly ShowcaseCategory[] {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
     ArrowUp,
     Check,
@@ -32,6 +32,7 @@ export function WebLockedWorkspaceShell({
     membership,
     busy = false,
     notice = "",
+    languageToggle,
     onRefreshMembership,
     onLogout,
 }: {
@@ -39,6 +40,7 @@ export function WebLockedWorkspaceShell({
     membership: WebMembershipSummary | null;
     busy?: boolean;
     notice?: string;
+    languageToggle?: ReactNode;
     onRefreshMembership: () => Promise<void> | void;
     onLogout: () => Promise<void> | void;
 }) {
@@ -176,10 +178,7 @@ export function WebLockedWorkspaceShell({
                         <Lock size={12} />
                         <span>{planLabel}</span>
                     </span>
-                    <a className="web-guest-topbar-link" href={downloadUrl} target="_blank" rel="noopener noreferrer">
-                        <Monitor size={14} />
-                        <span>{l("桌面端", "Desktop")}</span>
-                    </a>
+                    {languageToggle}
                     <button type="button" className="web-guest-topbar-cta" onClick={openUpgrade}>
                         {l("升级云空间", "Upgrade")}
                     </button>
