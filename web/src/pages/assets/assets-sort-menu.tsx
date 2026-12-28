@@ -2,12 +2,13 @@ import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { ArrowDownAZ, ArrowDownUp, ArrowDownWideNarrow, ArrowUpNarrowWide, Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useI18n } from "@/i18n";
 import type { AssetSortOrder } from "./assets-shared";
 
-const sorts = {
-    updated_desc: { label: "时间倒序", icon: ArrowDownWideNarrow },
-    updated_asc: { label: "时间正序", icon: ArrowUpNarrowWide },
-    name_asc: { label: "名称排序", icon: ArrowDownAZ },
+const sortIcons = {
+    updated_desc: ArrowDownWideNarrow,
+    updated_asc: ArrowUpNarrowWide,
+    name_asc: ArrowDownAZ,
 };
 
 type SortMenuProps = {
@@ -17,14 +18,21 @@ type SortMenuProps = {
 };
 
 export function AssetsSortMenu({ sort, onSortChange, timeOnly = false }: SortMenuProps) {
+    const { l } = useI18n();
     const [open, setOpen] = useState(false);
     const menuId = useId();
     const trigger = useRef<HTMLButtonElement>(null);
-    const description = `资产排序，${sorts[sort].label}`;
+    const sortLabels: Record<AssetSortOrder, string> = {
+        updated_desc: l("时间倒序", "Newest first"),
+        updated_asc: l("时间正序", "Oldest first"),
+        name_asc: l("名称排序", "Name A–Z"),
+    };
+    const description = l(`资产排序，${sortLabels[sort]}`, `Sort assets, ${sortLabels[sort]}`);
     const keys: AssetSortOrder[] = ["updated_desc", "updated_asc"];
     if (!timeOnly) keys.push("name_asc");
     const items: MenuProps["items"] = keys.map((key) => {
-        const { label, icon: Icon } = sorts[key];
+        const label = sortLabels[key];
+        const Icon = sortIcons[key];
         return {
             key,
             label,

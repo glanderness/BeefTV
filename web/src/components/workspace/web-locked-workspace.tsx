@@ -14,12 +14,12 @@ import {
 } from "lucide-react";
 
 import { BrandLockup, BrandLogo } from "@/components/brand/brand-logo";
+import { useI18n } from "@/i18n";
+import { officialDownloadUrl, officialMembershipUrl } from "@/lib/official-site-urls";
 import type { LocalUser, WebMembershipSummary } from "@/stores/use-user-store";
 import {
-    BEEFTV_CONSOLE_MEMBERSHIP_URL,
-    BEEFTV_DOWNLOAD_URL,
-    WEB_ELIGIBLE_PLAN_SPECS,
-    WEB_PREVIEW_WORKFLOWS,
+    getWebEligiblePlanSpecs,
+    getWebPreviewWorkflows,
 } from "./web-auth-showcase";
 
 function readInitialUpgradeModalOpen(): boolean {
@@ -42,6 +42,11 @@ export function WebLockedWorkspaceShell({
     onRefreshMembership: () => Promise<void> | void;
     onLogout: () => Promise<void> | void;
 }) {
+    const { locale, l } = useI18n();
+    const eligiblePlans = getWebEligiblePlanSpecs(locale);
+    const previewWorkflows = getWebPreviewWorkflows(locale);
+    const downloadUrl = officialDownloadUrl();
+    const membershipUrl = officialMembershipUrl();
     const [upgradeOpen, setUpgradeOpen] = useState(readInitialUpgradeModalOpen);
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
@@ -57,8 +62,8 @@ export function WebLockedWorkspaceShell({
         return () => window.removeEventListener("keydown", onKeyDown);
     }, [accountMenuOpen, upgradeOpen]);
 
-    const displayName = user?.displayName || user?.username || "BeefTV 用户";
-    const planLabel = membership?.planName || membership?.planCode || "Free 体验版";
+    const displayName = user?.displayName || user?.username || l("BeefTV 用户", "BeefTV User");
+    const planLabel = membership?.planName || membership?.planCode || l("Free 体验版", "Free Plan");
     const initialChar = displayName.trim().slice(0, 1).toUpperCase() || "B";
 
     const openUpgrade = () => {
@@ -68,7 +73,7 @@ export function WebLockedWorkspaceShell({
 
     return (
         <div className="web-guest-shell web-locked-shell" data-testid="web-locked-workspace">
-            <aside className="web-guest-sidebar" aria-label="BeefTV 工作区导航">
+            <aside className="web-guest-sidebar" aria-label={l("BeefTV 工作区导航", "BeefTV Workspace Navigation")}>
                 <div>
                     <div className="flex items-center gap-2.5 px-2 py-1">
                         <BrandLockup theme="dark" width={98}>
@@ -86,28 +91,28 @@ export function WebLockedWorkspaceShell({
                     <nav className="web-guest-nav-list">
                         <button type="button" className="web-guest-nav-btn is-primary" onClick={openUpgrade}>
                             <Plus size={15} />
-                            <span>开始创作</span>
+                            <span>{l("开始创作", "Create")}</span>
                         </button>
                         <button type="button" className="web-guest-nav-btn" onClick={openUpgrade}>
                             <FolderKanban size={15} />
-                            <span>云端项目</span>
+                            <span>{l("云端项目", "Cloud Projects")}</span>
                         </button>
                         <button type="button" className="web-guest-nav-btn" onClick={openUpgrade}>
                             <Image size={15} />
-                            <span>个人与团队资产</span>
+                            <span>{l("个人与团队资产", "Assets")}</span>
                         </button>
                         <button type="button" className="web-guest-nav-btn" onClick={openUpgrade}>
                             <Sparkles size={15} />
-                            <span>导演技能</span>
+                            <span>{l("导演技能", "Director Skills")}</span>
                         </button>
                     </nav>
                 </div>
 
                 <div className="web-locked-sidebar-footer">
-                    <a className="web-guest-desktop-pill" href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                    <a className="web-guest-desktop-pill" href={downloadUrl} target="_blank" rel="noopener noreferrer">
                         <span className="flex items-center gap-2">
                             <Monitor size={14} />
-                            <span>免费下载桌面端</span>
+                            <span>{l("免费下载桌面端", "Download Desktop App")}</span>
                         </span>
                         <span className="text-[11px] text-white/55">Mac / Win</span>
                     </a>
@@ -136,7 +141,7 @@ export function WebLockedWorkspaceShell({
                                 </div>
                                 <button type="button" className="app-menu-row web-locked-popover-item is-highlight" onClick={openUpgrade}>
                                     <Sparkles size={14} />
-                                    <span>升级解锁网页版</span>
+                                    <span>{l("升级解锁网页版", "Upgrade for Web Studio")}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -148,7 +153,7 @@ export function WebLockedWorkspaceShell({
                                     }}
                                 >
                                     <RefreshCw size={14} />
-                                    <span>{busy ? "刷新中…" : "刷新会员权益"}</span>
+                                    <span>{busy ? l("刷新中…", "Refreshing…") : l("刷新会员权益", "Refresh plan status")}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -157,7 +162,7 @@ export function WebLockedWorkspaceShell({
                                     onClick={() => void onLogout()}
                                 >
                                     <LogOut size={14} />
-                                    <span>退出登录</span>
+                                    <span>{l("退出登录", "Sign out")}</span>
                                 </button>
                             </div>
                         ) : null}
@@ -171,49 +176,52 @@ export function WebLockedWorkspaceShell({
                         <Lock size={12} />
                         <span>{planLabel}</span>
                     </span>
-                    <a className="web-guest-topbar-link" href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                    <a className="web-guest-topbar-link" href={downloadUrl} target="_blank" rel="noopener noreferrer">
                         <Monitor size={14} />
-                        <span>桌面端</span>
+                        <span>{l("桌面端", "Desktop")}</span>
                     </a>
                     <button type="button" className="web-guest-topbar-cta" onClick={openUpgrade}>
-                        升级云空间
+                        {l("升级云空间", "Upgrade")}
                     </button>
                 </header>
 
                 <main className="web-locked-stage">
                     <h1 className="web-guest-hero-title">
-                        和 <em>BeefTV Agent</em> 一起搞创作
+                        {l(<>和 <em>BeefTV Agent</em> 一起搞创作</>, <>Create films with <em>BeefTV Agent</em></>)}
                     </h1>
 
                     <div className="web-locked-composer-group">
-                        <div className="web-locked-upgrade-dock" role="region" aria-label="网页版会员升级提示">
+                        <div className="web-locked-upgrade-dock" role="region" aria-label={l("网页版会员升级提示", "Web Studio upgrade notice")}>
                             <div className="web-locked-upgrade-copy">
                                 <span className="web-locked-upgrade-icon" aria-hidden="true">
                                     <Lock size={14} />
                                 </span>
                                 <div>
-                                    <strong>{planLabel}暂未开通网页版</strong>
-                                    <span>升级已包含网页版权益的套餐后即可解锁云端画布、模型生成与云剪辑导出</span>
+                                    <strong>{l(`${planLabel}暂未开通网页版`, `Web Studio is not included in ${planLabel}`)}</strong>
+                                    <span>{l("升级已包含网页版权益的套餐后即可解锁云端画布、模型生成与云剪辑导出", "Upgrade to unlock the browser canvas, multi-model generation, and cloud timeline export")}</span>
                                 </div>
                             </div>
                             <button type="button" className="web-locked-upgrade-btn" onClick={openUpgrade}>
-                                立即升级
+                                {l("立即升级", "Upgrade Now")}
                             </button>
                         </div>
 
                         <button
                             type="button"
                             className="web-locked-composer"
-                            aria-label="输入框已锁定，点击升级解锁网页版"
+                            aria-label={l("输入框已锁定，点击升级解锁网页版", "Composer locked — click to upgrade")}
                             onClick={openUpgrade}
                         >
                             <div className="web-locked-composer-placeholder">
-                                升级已包含网页版权益的套餐后，可在此输入创意脚本、短剧分镜或上传参考视频…
+                                {l(
+                                    "升级已包含网页版权益的套餐后，可在此输入创意脚本、短剧分镜或上传参考视频…",
+                                    "Upgrade to enter your script, storyboard, or reference clips right in the browser…",
+                                )}
                             </div>
                             <div className="web-guest-composer-bar">
                                 <span className="web-locked-status-pill">
                                     <Lock size={12} />
-                                    <span>工作区已锁定 · 点击升级</span>
+                                    <span>{l("工作区已锁定 · 点击升级", "Workspace locked · Click to upgrade")}</span>
                                 </span>
                                 <span className="web-locked-send-disabled" aria-hidden="true">
                                     <ArrowUp size={15} />
@@ -223,7 +231,7 @@ export function WebLockedWorkspaceShell({
                     </div>
 
                     <div className="web-guest-pills">
-                        {WEB_PREVIEW_WORKFLOWS.map((label) => (
+                        {previewWorkflows.map((label) => (
                             <button key={label} type="button" className="web-guest-pill is-locked" onClick={openUpgrade}>
                                 / {label}
                             </button>
@@ -231,12 +239,12 @@ export function WebLockedWorkspaceShell({
                     </div>
 
                     <div className="web-locked-footnote">
-                        <a href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-                            暂不升级？免费下载桌面端继续本地创作
+                        <a href={downloadUrl} target="_blank" rel="noopener noreferrer">
+                            {l("暂不升级？免费下载桌面端继续本地创作", "Prefer local? Download the free Desktop app")}
                         </a>
                         <span>·</span>
                         <button type="button" onClick={() => void onRefreshMembership()} disabled={busy}>
-                            {busy ? "刷新权限中…" : "我已开通，刷新权限"}
+                            {busy ? l("刷新权限中…", "Refreshing…") : l("我已开通，刷新权限", "Already upgraded? Refresh")}
                         </button>
                     </div>
                 </main>
@@ -256,7 +264,7 @@ export function WebLockedWorkspaceShell({
                         <button
                             type="button"
                             className="web-guest-modal-close"
-                            aria-label="关闭升级弹窗"
+                            aria-label={l("关闭升级弹窗", "Close upgrade dialog")}
                             onClick={() => setUpgradeOpen(false)}
                         >
                             <X size={16} />
@@ -268,7 +276,7 @@ export function WebLockedWorkspaceShell({
                                 fallback={<span className="font-bold text-white">B</span>}
                                 alt="BeefTV"
                             />
-                            <span id="web-upgrade-modal-title" className="web-auth-brand-name">升级 BeefTV 网页版</span>
+                            <span id="web-upgrade-modal-title" className="web-auth-brand-name">{l("升级 BeefTV 网页版", "Upgrade to BeefTV Web Studio")}</span>
                         </div>
 
                         <div className="web-auth-user-pill" style={{ marginTop: 8 }}>
@@ -277,7 +285,7 @@ export function WebLockedWorkspaceShell({
                         </div>
 
                         <div className="web-auth-plan-grid">
-                            {WEB_ELIGIBLE_PLAN_SPECS.map((plan) => (
+                            {eligiblePlans.map((plan) => (
                                 <div
                                     key={plan.code}
                                     className={`web-auth-plan-card${plan.code === "studio" ? " is-featured" : ""}`}
@@ -308,9 +316,9 @@ export function WebLockedWorkspaceShell({
                             <button
                                 type="button"
                                 className="web-auth-cta-primary"
-                                onClick={() => window.open(BEEFTV_CONSOLE_MEMBERSHIP_URL, "_blank", "noopener,noreferrer")}
+                                onClick={() => window.open(membershipUrl, "_blank", "noopener,noreferrer")}
                             >
-                                前往 BeefTV 升级会员
+                                {l("前往 BeefTV 升级会员", "Upgrade Plan on BeefTV")}
                             </button>
                             <div className="web-auth-actions-row">
                                 <button
@@ -319,22 +327,22 @@ export function WebLockedWorkspaceShell({
                                     disabled={busy}
                                     onClick={() => void onRefreshMembership()}
                                 >
-                                    {busy ? "刷新中…" : "我已开通，刷新进入"}
+                                    {busy ? l("刷新中…", "Refreshing…") : l("我已开通，刷新进入", "Already upgraded? Enter")}
                                 </button>
                                 <a
                                     className="web-auth-cta-secondary"
-                                    href={BEEFTV_DOWNLOAD_URL}
+                                    href={downloadUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                 >
-                                    免费下载桌面端
+                                    {l("免费下载桌面端", "Download Desktop App")}
                                 </a>
                             </div>
                         </div>
 
                         <div className="web-login-footer" style={{ marginTop: 18 }}>
                             <button type="button" className="web-login-footer-btn" disabled={busy} onClick={() => void onLogout()}>
-                                切换其他账号
+                                {l("切换其他账号", "Switch account")}
                             </button>
                         </div>
                     </div>

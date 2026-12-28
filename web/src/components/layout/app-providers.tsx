@@ -12,22 +12,26 @@ import { appQueryClient } from "@/lib/query-client";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { applyAppearanceMetadata, useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { watchSystemTheme } from "@/stores/use-theme-store";
+import { useThemeStore, watchSystemTheme } from "@/stores/use-theme-store";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
+import { applyDocumentLocale, useI18n } from "@/i18n";
 
 const ClientRootInit = lazy(() => import("@/components/layout/client-root-init").then((module) => ({ default: module.ClientRootInit })));
 
 function ClientRootBoundary({ children }: { children: ReactNode }) {
     const authenticated = useUserStore((state) => Boolean(state.user));
+    const { t } = useI18n();
     if (!authenticated) return children;
-    return <Suspense fallback={<FullScreenLoader label="正在准备创作环境" detail="连接本地能力与模型配置" />}><ClientRootInit>{children}</ClientRootInit></Suspense>;
+    return <Suspense fallback={<FullScreenLoader label={t("common.appPreparingTitle")} detail={t("common.appPreparingDetail")} />}><ClientRootInit>{children}</ClientRootInit></Suspense>;
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
     const theme = useActiveTheme();
     const dark = theme === "dark";
     const appearance = useAppearanceStore((state) => state.appearance);
+    const { locale } = useI18n();
     useEffect(() => watchSystemTheme(), []);
+    useEffect(() => applyDocumentLocale(locale), [locale]);
 
     useLayoutEffect(() => {
         document.documentElement.classList.toggle("dark", dark);

@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { ArrowUp, Cloud, FolderKanban, Image, Monitor, Plus, Sparkles, X } from "lucide-react";
 
 import { BrandLockup, BrandLogo } from "@/components/brand/brand-logo";
+import { useI18n } from "@/i18n";
+import { officialDownloadUrl, officialMembershipUrl } from "@/lib/official-site-urls";
 import {
-    BEEFTV_CONSOLE_MEMBERSHIP_URL,
-    BEEFTV_DOWNLOAD_URL,
-    WEB_AUTH_SHOWCASE_REELS,
-    WEB_PREVIEW_WORKFLOWS,
+    getWebAuthShowcaseReels,
+    getWebPreviewWorkflows,
 } from "./web-auth-showcase";
 import { WebDirectLoginForm, type LoginMethodTab } from "./web-direct-login-form";
 
@@ -30,6 +30,9 @@ export function WebGuestPreviewShell({
     onAuthenticated?: () => Promise<void> | void;
     onLogin: () => void;
 }) {
+    const { locale, l } = useI18n();
+    const showcaseReels = getWebAuthShowcaseReels(locale);
+    const previewWorkflows = getWebPreviewWorkflows(locale);
     const [modalOpen, setModalOpen] = useState(initialModalOpen || Boolean(errorDetail));
     const [activeSlide, setActiveSlide] = useState(0);
 
@@ -43,11 +46,13 @@ export function WebGuestPreviewShell({
     }, [modalOpen]);
 
     const promptLogin = () => setModalOpen(true);
-    const activeReel = WEB_AUTH_SHOWCASE_REELS[activeSlide] ?? WEB_AUTH_SHOWCASE_REELS[0];
+    const activeReel = showcaseReels[activeSlide] ?? showcaseReels[0];
+    const downloadUrl = officialDownloadUrl();
+    const membershipUrl = officialMembershipUrl();
 
     return (
         <div className="web-guest-shell" data-testid="web-auth-guest-preview">
-            <aside className="web-guest-sidebar" aria-label="创作导航预览">
+            <aside className="web-guest-sidebar" aria-label={l("创作导航预览", "Workspace navigation preview")}>
                 <div>
                     <div className="flex items-center gap-2.5 px-2 py-1">
                         <BrandLockup theme="dark" width={98}>
@@ -64,26 +69,26 @@ export function WebGuestPreviewShell({
                     <nav className="web-guest-nav-list">
                         <button type="button" className="web-guest-nav-btn is-primary" onClick={promptLogin}>
                             <Plus size={15} />
-                            <span>开始创作</span>
+                            <span>{l("开始创作", "Create")}</span>
                         </button>
                         <button type="button" className="web-guest-nav-btn" onClick={promptLogin}>
                             <FolderKanban size={15} />
-                            <span>云端项目</span>
+                            <span>{l("云端项目", "Cloud Projects")}</span>
                         </button>
                         <button type="button" className="web-guest-nav-btn" onClick={promptLogin}>
                             <Image size={15} />
-                            <span>个人与团队资产</span>
+                            <span>{l("个人与团队资产", "Assets")}</span>
                         </button>
                         <button type="button" className="web-guest-nav-btn" onClick={promptLogin}>
                             <Sparkles size={15} />
-                            <span>导演技能</span>
+                            <span>{l("导演技能", "Director Skills")}</span>
                         </button>
                     </nav>
                 </div>
-                <a className="web-guest-desktop-pill" href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                <a className="web-guest-desktop-pill" href={downloadUrl} target="_blank" rel="noopener noreferrer">
                     <span className="flex items-center gap-2">
                         <Monitor size={14} />
-                        <span>免费下载桌面端</span>
+                        <span>{l("免费下载桌面端", "Download Desktop App")}</span>
                     </span>
                     <span className="text-[11px] text-white/55">Mac / Win</span>
                 </a>
@@ -91,30 +96,33 @@ export function WebGuestPreviewShell({
 
             <div className="web-guest-main">
                 <header className="web-guest-topbar">
-                    <a className="web-guest-topbar-link" href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                    <a className="web-guest-topbar-link" href={downloadUrl} target="_blank" rel="noopener noreferrer">
                         <Monitor size={14} />
-                        <span>桌面端</span>
+                        <span>{l("桌面端", "Desktop")}</span>
                     </a>
-                    <a className="web-guest-topbar-link" href={BEEFTV_CONSOLE_MEMBERSHIP_URL} target="_blank" rel="noopener noreferrer">
-                        会员方案
+                    <a className="web-guest-topbar-link" href={membershipUrl} target="_blank" rel="noopener noreferrer">
+                        {l("会员方案", "Pricing")}
                     </a>
                     <button type="button" className="web-guest-topbar-cta" onClick={promptLogin}>
-                        登录
+                        {l("登录", "Sign in")}
                     </button>
                 </header>
 
                 <main className="web-guest-stage">
                     <h1 className="web-guest-hero-title">
-                        和 <em>BeefTV Agent</em> 一起搞创作
+                        {l(<>和 <em>BeefTV Agent</em> 一起搞创作</>, <>Create films with <em>BeefTV Agent</em></>)}
                     </h1>
                     <button type="button" className="web-guest-composer" onClick={promptLogin}>
                         <div className="web-guest-composer-placeholder">
-                            输入创意脚本、短剧分镜或上传参考视频，登录后立即在云空间画布开拍…
+                            {l(
+                                "输入创意脚本、短剧分镜或上传参考视频，登录后立即在云空间画布开拍…",
+                                "Describe your script, storyboard, or upload a reference clip — sign in to launch your cloud canvas…",
+                            )}
                         </div>
                         <div className="web-guest-composer-bar">
                             <span className="flex items-center gap-2 text-xs text-white/55">
                                 <Cloud size={14} />
-                                <span>云空间同源 · 支持多端实时接力</span>
+                                <span>{l("云空间同源 · 支持多端实时接力", "Cloud-synced across Web & Desktop")}</span>
                             </span>
                             <span className="grid size-8 place-items-center rounded-full bg-white text-black">
                                 <ArrowUp size={15} />
@@ -123,7 +131,7 @@ export function WebGuestPreviewShell({
                     </button>
 
                     <div className="web-guest-pills">
-                        {WEB_PREVIEW_WORKFLOWS.map((label) => (
+                        {previewWorkflows.map((label) => (
                             <button key={label} type="button" className="web-guest-pill" onClick={promptLogin}>
                                 / {label}
                             </button>
@@ -131,7 +139,7 @@ export function WebGuestPreviewShell({
                     </div>
 
                     <div className="web-guest-showcase-grid">
-                        {WEB_AUTH_SHOWCASE_REELS.map((item, idx) => (
+                        {showcaseReels.map((item, idx) => (
                             <button
                                 key={item.id}
                                 type="button"
@@ -163,7 +171,7 @@ export function WebGuestPreviewShell({
                     }}
                 >
                     <div className="web-guest-modal" data-testid="web-auth-gate-login">
-                        <button type="button" className="web-guest-modal-close" aria-label="关闭登录弹窗" onClick={() => setModalOpen(false)}>
+                        <button type="button" className="web-guest-modal-close" aria-label={l("关闭登录弹窗", "Close sign-in dialog")} onClick={() => setModalOpen(false)}>
                             <X size={16} />
                         </button>
                         <div className="web-guest-modal-visual">

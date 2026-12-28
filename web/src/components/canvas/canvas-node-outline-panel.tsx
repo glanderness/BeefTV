@@ -23,6 +23,7 @@ import { canvasNodeIsTransparentLayer, canvasNodeSupportsTransparency } from "@/
 import { ownedResourceStorageKey } from "@/services/api/resources";
 import { resolveServerVideoPosterUrl } from "@/services/canvas-video-preview";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+import { useI18n } from "@/i18n";
 import "./canvas-node-outline-panel.css";
 
 type Props = {
@@ -111,6 +112,7 @@ export function CanvasNodeOutlinePanel({
         event.dataTransfer.setData(CANVAS_OUTLINE_NODE_DND_TYPE, encodeCanvasNodeDragPayload(nodeIds));
     };
 
+    const { l } = useI18n();
     const handleItemClick = (event: MouseEvent, item: CanvasOutlineItem) => {
         const multi = event.metaKey || event.ctrlKey;
         onLocateNode(item.node.id, { multi });
@@ -122,7 +124,7 @@ export function CanvasNodeOutlinePanel({
                 <aside
                     id={panelId}
                     className="canvas-outline-panel"
-                    aria-label="画布总览"
+                    aria-label={l("画布总览", "Canvas Outline")}
                     data-canvas-no-zoom="true"
                     data-canvas-wheel-scroll="true"
                     onWheel={(event) => event.stopPropagation()}
@@ -134,7 +136,7 @@ export function CanvasNodeOutlinePanel({
                             aria-pressed={mode === "group"}
                             onClick={() => setMode("group")}
                         >
-                            分组
+                            {l("分组", "Groups")}
                         </button>
                         <button
                             type="button"
@@ -142,7 +144,7 @@ export function CanvasNodeOutlinePanel({
                             aria-pressed={mode === "type"}
                             onClick={() => setMode("type")}
                         >
-                            类型
+                            {l("类型", "Types")}
                         </button>
                     </div>
 
@@ -154,8 +156,8 @@ export function CanvasNodeOutlinePanel({
                                 className="canvas-outline-search-input"
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
-                                placeholder="筛选节点名称或分镜…"
-                                aria-label="筛选节点"
+                                placeholder={l("筛选节点名称或分镜…", "Filter nodes or shots…")}
+                                aria-label={l("筛选节点", "Filter nodes")}
                             />
                             {query ? (
                                 <button

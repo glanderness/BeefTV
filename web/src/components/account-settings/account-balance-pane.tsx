@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { useI18n } from "@/i18n";
+import { officialTopupUrl } from "@/lib/official-site-urls";
 import {
     AccountCheckoutModal,
     AlipayIcon,
@@ -95,6 +97,7 @@ function writeStoredPendingOrder(accountId: string | undefined, order: BeefTVTop
 }
 
 export function AccountBalancePane() {
+    const { l } = useI18n();
     const webMode = isWebWorkspaceMode();
     const { message, modal } = useFeedback();
     const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
@@ -665,31 +668,31 @@ export function AccountBalancePane() {
         {webMode && serviceClosed ? (
             <section className="account-recharge account-recharge-web-card" aria-labelledby="account-recharge-title">
                 <div>
-                    <h3 id="account-recharge-title">算力充值</h3>
-                    <p>官网支持微信和支付宝，充值后各端同步。</p>
+                    <h3 id="account-recharge-title">{l("算力充值", "Top Up Credits")}</h3>
+                    <p>{l("官网支持微信和支付宝，充值后各端同步。", "Top up on the official website — your balance syncs across Web and Desktop.")}</p>
                 </div>
                 <Button
                     variant="primary"
-                    onClick={() => window.open("https://beeftv.cn/console/topup", "_blank", "noopener,noreferrer")}
+                    onClick={() => window.open(officialTopupUrl(connection?.walletUrl), "_blank", "noopener,noreferrer")}
                 >
-                    前往官网充值
+                    {l("前往官网充值", "Go to Top Up")}
                 </Button>
             </section>
         ) : (
             <section className={`account-recharge${serviceClosed ? " account-recharge-disabled" : ""}`} aria-labelledby="account-recharge-title" aria-disabled={serviceClosed || undefined}>
                 <div className="account-recharge-heading">
-                    <h3 id="account-recharge-title">账户充值</h3>
-                    {topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>充值维护中</span> : null}
+                    <h3 id="account-recharge-title">{l("账户充值", "Top Up Account")}</h3>
+                    {topUpState === "loading" ? <span>{l("正在读取充值配置…", "Loading payment options…")}</span> : serviceClosed ? <span>{l("充值维护中", "Top-up maintenance")}</span> : null}
                 </div>
                 {serviceClosed ? (
                     <div className="account-topup-status" role="status">
-                        <span>在线充值维护中，暂不可发起支付，如需充值请联系管理员或稍后再试</span>
+                        <span>{l("在线充值维护中，暂不可发起支付，如需充值请联系管理员或稍后再试", "Online top-up is temporarily under maintenance. Please try again later.")}</span>
                     </div>
                 ) : null}
                 {topUpState === "error" ? (
                     <div className="account-topup-status" role="alert">
-                        <span>充值配置读取失败，请重试后再发起支付</span>
-                        <Button size="sm" onClick={() => setReloadSeq((seq) => seq + 1)}>重试</Button>
+                        <span>{l("充值配置读取失败，请重试后再发起支付", "Failed to load payment options. Please retry.")}</span>
+                        <Button size="sm" onClick={() => setReloadSeq((seq) => seq + 1)}>{l("重试", "Retry")}</Button>
                     </div>
                 ) : null}
                 {pendingExternal && !checkoutOpen ? (

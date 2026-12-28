@@ -5,6 +5,7 @@ import { Hand, MousePointer2 } from "lucide-react";
 
 import { FloatingDock, type FloatingDockCommand } from "@/components/ui/aceternity/floating-dock";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
+import { l as pickLocale, useI18n } from "@/i18n";
 import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
 import { CanvasCreateMenu, type CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
 import { useCanvasCreateCommands } from "@/components/canvas/use-canvas-create-commands";
@@ -99,6 +100,7 @@ export function CanvasToolbar({
     onOpenGenerationHistory: () => void;
     shortcutRequestNonce: number;
 }) {
+    const { l } = useI18n();
     const rootRef = useRef<HTMLDivElement>(null);
     // Keep the overlay-layer contract for focus ordering; the dedicated CSS
     // layer below lifts the dock above expanded node panels while staying below
@@ -125,13 +127,13 @@ export function CanvasToolbar({
     useEffect(() => {
         if (lastShortcutRequest.current === shortcutRequestNonce) return;
         lastShortcutRequest.current = shortcutRequestNonce;
-        const button = dockRef.current?.querySelector<HTMLElement>('[aria-label="画布快捷键"]');
+        const button = dockRef.current?.querySelector<HTMLElement>(`[aria-label="${l("画布快捷键", "Keyboard Shortcuts")}"]`);
         if (button) setPanelX(getPanelX(dockRef.current, button));
         setAddOpen(false);
         setAppearanceOpen(false);
         setModeMenuOpen(false);
         setShortcutsOpen(true);
-    }, [shortcutRequestNonce]);
+    }, [l, shortcutRequestNonce]);
 
     const placePanel = (event: ReactMouseEvent<HTMLElement>) => setPanelX(getPanelX(dockRef.current, event.currentTarget));
     const runAddAction = (action: () => void) => {
@@ -303,8 +305,8 @@ export function CanvasToolbar({
             ) : null}
 
             {appearanceOpen ? (
-                <div role="dialog" aria-label="画布外观" className="workspace-popup-enter pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] w-[288px] max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto rounded-[18px] border p-4 shadow-xl" style={{ left: "50%", transform: "translateX(-50%)", background: theme.node.fill, borderColor: theme.toolbar.border, color: theme.node.text }} onWheel={(event) => event.stopPropagation()}>
-                    <div className="text-sm font-semibold">画布外观</div>
+                <div role="dialog" aria-label={l("画布外观", "Canvas Appearance")} className="workspace-popup-enter pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] w-[288px] max-w-[calc(100vw-24px)] max-h-[70vh] overflow-y-auto rounded-[18px] border p-4 shadow-xl" style={{ left: "50%", transform: "translateX(-50%)", background: theme.node.fill, borderColor: theme.toolbar.border, color: theme.node.text }} onWheel={(event) => event.stopPropagation()}>
+                    <div className="text-sm font-semibold">{l("画布外观", "Canvas Appearance")}</div>
                     <CanvasAppearanceControls appearance={appearance} backgroundMode={backgroundMode} colorTheme={colorTheme} theme={theme} onAppearanceChange={onAppearanceChange} onSaveAppearanceDefault={onSaveAppearanceDefault} onBackgroundModeChange={onBackgroundModeChange} wheelBehavior={wheelBehavior} onWheelBehaviorChange={onWheelBehaviorChange} />
                 </div>
             ) : null}
@@ -330,7 +332,7 @@ export function createCanvasModeDockCommand(
     return {
         kind: "command",
         id: "tool-canvas-mode-trigger",
-        label: grabbing ? "抓手工具" : "移动",
+        label: grabbing ? pickLocale("抓手工具", "Hand Tool") : pickLocale("移动", "Select"),
         icon: grabbing ? <Hand /> : <MousePointer2 />,
         active: open,
         expands: true,
@@ -343,14 +345,15 @@ export function CanvasModeMenu({ canvasTool, x, onSelect }: {
     x: number;
     onSelect: (tool: CanvasToolMode) => void;
 }) {
+    const { l } = useI18n();
     const options: Array<{ tool: CanvasToolMode; label: string; shortcut: string; icon: ReactNode }> = [
-        { tool: "box-select", label: "移动", shortcut: "V", icon: <MousePointer2 /> },
-        { tool: "move", label: "抓手工具", shortcut: "H", icon: <Hand /> },
+        { tool: "box-select", label: l("移动", "Select"), shortcut: "V", icon: <MousePointer2 /> },
+        { tool: "move", label: l("抓手工具", "Hand Tool"), shortcut: "H", icon: <Hand /> },
     ];
     return (
         <div
             role="menu"
-            aria-label="画布操作工具"
+            aria-label={l("画布操作工具", "Canvas tools")}
             className="workspace-popup-enter app-menu-surface canvas-mode-menu pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] z-[var(--dock-z-popover)] w-[224px]"
             style={{ left: x || "50%", transform: "translateX(-50%)" }}
         >

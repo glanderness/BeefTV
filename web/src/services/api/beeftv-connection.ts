@@ -1,4 +1,5 @@
 import { http } from "@/services/api/request";
+import { l } from "@/i18n";
 
 let connectionEpoch = 0;
 export function getBeefTVConnectionEpoch() {
@@ -426,27 +427,27 @@ export function beefTVConnectionLabel(summary: BeefTVConnectionSummary | null | 
     const state = summary?.state || "disconnected";
     switch (state) {
         case "connecting":
-            return summary?.errorReason || "正在连接 BeefTV";
+            return summary?.errorReason || l("正在连接 BeefTV", "Connecting to BeefTV");
         case "connection_error":
-            return summary?.errorReason || "无法连接 BeefTV 服务，请检查网络后重试";
+            return summary?.errorReason || l("无法连接 BeefTV 服务，请检查网络后重试", "Unable to reach BeefTV. Check your network and try again.");
         case "pending":
-            return summary?.errorReason || (summary?.userCode ? `请在浏览器中确认 ${summary.userCode}` : "请在浏览器中确认授权");
+            return summary?.errorReason || (summary?.userCode ? l(`请在浏览器中确认 ${summary.userCode}`, `Confirm ${summary.userCode} in your browser`) : l("请在浏览器中确认授权", "Confirm sign-in in your browser"));
         case "connected":
             return connectedAccountLabel(summary);
         case "expired":
-            return "授权已过期，请重新连接";
+            return l("授权已过期，请重新连接", "Session expired. Please reconnect.");
         case "cancelled":
-            return "已取消本次连接";
+            return l("已取消本次连接", "Connection cancelled");
         case "rejected":
-            return "授权被拒绝";
+            return l("授权被拒绝", "Authorization declined");
         case "store_error":
-            return "保存连接失败，请重试";
+            return l("保存连接失败，请重试", "Failed to save connection. Please retry.");
         case "catalog_failed":
-            return "模型列表读取失败，请重试";
+            return l("模型列表读取失败，请重试", "Failed to load models. Please retry.");
         case "revoked":
-            return "连接已失效，请重新连接";
+            return l("连接已失效，请重新连接", "Connection revoked. Please reconnect.");
         default:
-            return isBizEdition(summary) ? `请先在${formatInlinePartnerLabel(summary)}中登录` : "未连接";
+            return isBizEdition(summary) ? l(`请先在${formatInlinePartnerLabel(summary)}中登录`, `Sign in via ${formatInlinePartnerLabel(summary)} first`) : l("未连接", "Not connected");
     }
 }
 
@@ -457,8 +458,8 @@ function connectedAccountLabel(summary: BeefTVConnectionSummary | null | undefin
     const rawUsername = account?.username?.trim() || "";
     const usableUsername = rawUsername && (!isBizEdition(summary) || !isInternalPartnerUsername(rawUsername)) ? rawUsername : "";
     const name = (usableEmail.includes("@") ? usableEmail : "") || account?.display_name || usableUsername || usableEmail;
-    if (name && summary?.balance === "zero") return `已连接 ${name}，余额为 0`;
-    if (name) return `已连接 ${name}`;
-    if (summary?.balance === "zero") return "已连接，余额为 0";
-    return "已连接";
+    if (name && summary?.balance === "zero") return l(`已连接 ${name}，余额为 0`, `Connected as ${name} · Zero balance`);
+    if (name) return l(`已连接 ${name}`, `Connected as ${name}`);
+    if (summary?.balance === "zero") return l("已连接，余额为 0", "Connected · Zero balance");
+    return l("已连接", "Connected");
 }

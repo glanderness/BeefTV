@@ -2,6 +2,7 @@
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
 import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, AssistantUndoFailure, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
 import { assistantActionLabel, knownAssistantActionLabel } from "./canvas-assistant-actions";
+import { l } from "@/i18n";
 import { hasCanvasMentionBoundary } from "@/lib/canvas/canvas-mention-boundary";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -27,22 +28,22 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
     switch (reason) {
         case "model_not_configured":
         case "model_protocol_unsupported":
-            return { text: "还没有可用的助手模型", actionLabel: "去模型配置", action: "model-settings" };
+            return { text: l("还没有可用的助手模型", "No agent model configured"), actionLabel: l("去模型配置", "Configure Models"), action: "model-settings" };
         case "credential_missing":
-            return { text: "BeefTV 还没连接好", actionLabel: "去连接", action: "model-settings" };
+            return { text: l("BeefTV 还没连接好", "BeefTV account not connected"), actionLabel: l("去连接", "Connect"), action: "model-settings" };
         case "host_starting":
-            return { text: "助手正在启动…", starting: true };
+            return { text: l("助手正在启动…", "Starting agent…"), starting: true };
         case "host_busy":
-            return { text: "配置已更新，当前任务完成后会自动切换", starting: true };
+            return { text: l("配置已更新，当前任务完成后会自动切换", "Settings updated — switching after current task"), starting: true };
         case "host_start_failed":
         case "host_unreachable":
-            return { text: "助手没有启动成功", actionLabel: "重试", action: "retry" };
+            return { text: l("助手没有启动成功", "Agent failed to start"), actionLabel: l("重试", "Retry"), action: "retry" };
         case "forbidden": case "unauthorized": case "unauthenticated":
-            return { text: "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试", actionLabel: "重试", action: "retry" };
+            return { text: l("当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试", "Creative Agent unavailable here. Refresh or open in BeefTV Desktop."), actionLabel: l("重试", "Retry"), action: "retry" };
         case "desktop_token_required":
-            return { text: "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口", actionLabel: "重试", action: "retry" };
+            return { text: l("当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口", "Desktop connection expired. Restart BeefTV or reopen the window."), actionLabel: l("重试", "Retry"), action: "retry" };
         default:
-            return { text: ASSISTANT_UNAVAILABLE_FALLBACK, actionLabel: "重试", action: "retry" };
+            return { text: l(ASSISTANT_UNAVAILABLE_FALLBACK, "Agent temporarily unavailable. Please try again."), actionLabel: l("重试", "Retry"), action: "retry" };
     }
 }
 
@@ -306,13 +307,13 @@ export function isMergedMultiModelProposal(proposal: AssistantGenerationProposal
 }
 
 export function assistantProposalConfirmLabel(proposal: AssistantGenerationProposal): string {
-    if (proposal.regenerate) return "确认并原地重做";
+    if (proposal.regenerate) return l("确认并原地重做", "Confirm & Regenerate");
     const scope = assistantProductionScope(proposal);
-    if (scope === "full-production") return "确认并制作整片";
-    if (scope === "staged-plan") return "确认制作方案";
-    if (scope === "single-step") return "确认并生成";
-    if (isMergedMultiModelProposal(proposal)) return "一键确认生成";
-    return "生成";
+    if (scope === "full-production") return l("确认并制作整片", "Approve Full Production");
+    if (scope === "staged-plan") return l("确认制作方案", "Approve Plan");
+    if (scope === "single-step") return l("确认并生成", "Approve & Generate");
+    if (isMergedMultiModelProposal(proposal)) return l("一键确认生成", "Approve All");
+    return l("生成", "Generate");
 }
 
 function formatPresentKindCounts(images: number, videos: number, audio: number): string {
@@ -611,17 +612,17 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
                 ? `${activity[1]}，正在继续制作。` : "正在核对操作结果，继续处理。";
         }
         case "compaction":
-            return "正在整理对话内容，方便继续。";
+            return l("正在整理对话内容，方便继续。", "Compacting earlier turns to keep context clean.");
         case "approval":
-            return "等待你确认继续执行。";
+            return l("等待你确认继续执行。", "Waiting for your approval to continue.");
         case "retry":
-            return "模型暂时没响应，正在再试一次。";
+            return l("模型暂时没响应，正在再试一次。", "Model did not respond — retrying.");
         case "queued": {
-            if (!event || typeof event === "string") return "正在排队，即将开始处理…";
+            if (!event || typeof event === "string") return l("正在排队，即将开始处理…", "Queued, starting shortly…");
             const ahead = Number.isSafeInteger(event.ahead) && event.ahead! > 0 ? event.ahead! : 0;
             const eta = Number.isSafeInteger(event.estimatedWaitSec) && event.estimatedWaitSec! > 0
-                ? `（预计约 ${event.estimatedWaitSec} 秒）` : "";
-            return ahead > 0 ? `当前创作人数较多，前方排队 ${ahead} 位${eta}…` : "正在排队，即将开始处理…";
+                ? l(`（预计约 ${event.estimatedWaitSec} 秒）`, ` (~${event.estimatedWaitSec}s)`) : "";
+            return ahead > 0 ? l(`当前创作人数较多，前方排队 ${ahead} 位${eta}…`, `Queue position: ${ahead} ahead${eta}…`) : l("正在排队，即将开始处理…", "Queued, starting shortly…");
         }
         default:
             return null;

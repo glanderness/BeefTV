@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { isVideoProvider, MediaPlayer, MediaProvider, type MediaPlayerInstance } from "@vidstack/react";
 import { DefaultVideoLayout, defaultLayoutIcons, type DefaultLayoutTranslations } from "@vidstack/react/player/layouts/default";
 import { useVideoAudioTrack } from "@/hooks/use-video-audio-track";
+import { useI18n } from "@/i18n";
 import { isUndecodableVideoTrack, isVideoSpaceShortcutIgnoredTarget, normalizeVideoPlayerMimeType } from "@/lib/video-player-policy";
 import "@vidstack/react/player/styles/base.css";
 import "@vidstack/react/player/styles/default/theme.css";
@@ -81,7 +82,7 @@ const zhCNTranslations = {
 export function VideoPlayer({
     src,
     mimeType,
-    title = "视频",
+    title,
     className,
     brandColor = "#f5f5f5",
     preload = "metadata",
@@ -96,6 +97,8 @@ export function VideoPlayer({
     onFirstFramePresented,
     onTimeUpdate,
 }: VideoPlayerProps) {
+    const { isEn, t } = useI18n();
+    const resolvedTitle = title ?? t("common.video");
     const { detectedHasAudio, noAudio, probeVideoAudio } = useVideoAudioTrack(src, hasAudio);
     const autoPlayAttemptedRef = useRef(false);
     const mediaPlayerRef = useRef<MediaPlayerInstance>(null);
@@ -218,7 +221,7 @@ export function VideoPlayer({
             data-player-variant={compactControls ? "compact" : "dialog"}
             ref={mediaPlayerRef}
             src={mediaSource}
-            title={title}
+            title={resolvedTitle}
             viewType="video"
             streamType="on-demand"
             playsInline
@@ -280,7 +283,7 @@ export function VideoPlayer({
             <MediaProvider />
             <DefaultVideoLayout
                 icons={layoutIcons}
-                translations={zhCNTranslations}
+                translations={isEn ? undefined : zhCNTranslations}
                 // Compact controls use one stable DOM arrangement regardless of container aspect ratio.
                 smallLayoutWhen={compactControls ? true : undefined}
                 slots={{

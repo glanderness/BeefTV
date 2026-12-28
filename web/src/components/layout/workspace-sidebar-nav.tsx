@@ -27,6 +27,7 @@ import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { useActiveTheme, useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
+import { useI18n, type TranslationKey } from "@/i18n";
 import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 
 export type WorkspaceNavItem = {
@@ -51,22 +52,22 @@ function toolItem(slug: NavigationToolSlug, to: string): WorkspaceNavItem {
     return { id: slug, title: tool?.label ?? slug, icon: tool?.icon, to };
 }
 
-function buildNav(plugins: boolean, embedded: boolean): { groups: WorkspaceNavGroup[] } {
+function buildNav(plugins: boolean, embedded: boolean, t: (key: TranslationKey) => string): { groups: WorkspaceNavGroup[] } {
     const groups: WorkspaceNavGroup[] = [
         ...(embedded
             ? []
             : [
                 {
                     items: [
-                        { id: "new", title: "开始创作", icon: Plus, to: "/" },
+                        { id: "new", title: t("nav.create"), icon: Plus, to: "/" },
                     ],
                 },
             ]),
         {
             items: [
-                { ...toolItem("canvas", "/project"), title: "项目" },
-                { ...toolItem("assets", "/assets"), title: "资产" },
-                { ...toolItem("skills", "/skills"), title: plugins ? "技能与插件" : "技能" },
+                { ...toolItem("canvas", "/project"), title: t("nav.projects") },
+                { ...toolItem("assets", "/assets"), title: t("nav.assets") },
+                { ...toolItem("skills", "/skills"), title: plugins ? t("nav.skillsAndPlugins") : t("nav.skills") },
             ],
         },
     ];
@@ -75,17 +76,18 @@ function buildNav(plugins: boolean, embedded: boolean): { groups: WorkspaceNavGr
 }
 
 function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onExpand: () => void; onCollapse: () => void }) {
+    const { t } = useI18n();
     return (
         <div className={cn("app-workspace-sidebar-brand-row relative shrink-0", collapsed && "app-workspace-sidebar-rail-header")}>
             <WorkspaceBrandLink className="app-workspace-sidebar-brand-button group" showWordmark={!collapsed} onNavigate={onNavigate} />
             {collapsed ? (
-                <WorkspaceSidebarTooltip title="展开侧栏">
-                    <button type="button" className="app-workspace-sidebar-rail-button" aria-label="展开侧栏菜单" onClick={onExpand}>
+                <WorkspaceSidebarTooltip title={t("nav.expandSidebar")}>
+                    <button type="button" className="app-workspace-sidebar-rail-button" aria-label={t("nav.expandSidebarAria")} onClick={onExpand}>
                         <PanelLeftOpen className="size-4" strokeWidth={1.7} />
                     </button>
                 </WorkspaceSidebarTooltip>
             ) : (
-                <button type="button" className="app-workspace-sidebar-collapse-button" aria-label="收起侧栏" title="收起侧栏" onClick={onCollapse}>
+                <button type="button" className="app-workspace-sidebar-collapse-button" aria-label={t("nav.collapseSidebar")} title={t("nav.collapseSidebar")} onClick={onCollapse}>
                     <PanelLeftClose className="size-4" strokeWidth={1.7} />
                 </button>
             )}
@@ -108,6 +110,7 @@ function NavItem({
     level?: number;
     collapsed?: boolean;
 }) {
+    const { t } = useI18n();
     const isActive = activeId === item.id;
     const hasChildren = Boolean(item.children?.length);
     const [isOpen, setIsOpen] = useState(false);
@@ -132,7 +135,7 @@ function NavItem({
                 {!collapsed ? <span className="app-workspace-nav-title truncate">{item.title}</span> : null}
             </span>
             <span className="app-workspace-nav-meta flex shrink-0 items-center gap-2">
-                {item.disabled && !collapsed ? <span className="text-[var(--fs-caption)] font-normal text-foreground/40">正在开发</span> : null}
+                {item.disabled && !collapsed ? <span className="text-[var(--fs-caption)] font-normal text-foreground/40">{t("nav.inDevelopment")}</span> : null}
                 {item.shortcut ? (
                     <Kbd className="hidden group-hover:inline-flex">{item.shortcut}</Kbd>
                 ) : null}
@@ -160,7 +163,7 @@ function NavItem({
     };
 
     const linkTo = item.to;
-    const disabledLabel = item.disabled ? `${item.title}：正在开发` : undefined;
+    const disabledLabel = item.disabled ? t("nav.inDevelopmentTitle", { title: item.title }) : undefined;
 
     const control = linkTo && !item.disabled ? (
         <Link
@@ -227,10 +230,11 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, collapsed }: { gr
 }
 
 export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onOpenSearch: () => void; onExpand: () => void; onCollapse: () => void }) {
+    const { t, locale } = useI18n();
     const theme = useActiveTheme();
     const updateWorkspaceSettings = useWorkspaceSettingsStore((state) => state.updateSettings);
     const themeSaveFailed = useWorkspaceSettingsStore((state) => state.failedSettings.has("theme"));
-    const themeActionLabel = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
+    const themeActionLabel = theme === "dark" ? t("nav.switchToLight") : t("nav.switchToDark");
     const { pathname } = useLocation();
     const settingsOpen = useSettingsModalStore((state) => state.open);
     const autoDownloadUpdates = useWorkspaceSettingsStore((state) => state.preferences.autoDownloadUpdates !== false);
@@ -259,7 +263,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     );
     const pluginsEnabled = useUserStore(state => state.features.pluginCenterEnabled);
     const embedded = isEmbeddedRuntime();
-    const { groups: baseGroups } = useMemo(() => buildNav(pluginsEnabled, embedded), [pluginsEnabled, embedded]);
+    const { groups: baseGroups } = useMemo(() => buildNav(pluginsEnabled, embedded, t), [pluginsEnabled, embedded, locale]);
     const groups = useMemo(() => {
         if (!pluginSidebarEntries.length) return baseGroups;
         return [
@@ -311,7 +315,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                 settingsActive && "is-active",
             )}
             data-nav-id="settings"
-            aria-label={collapsed ? `设置（${settingsShortcut}）` : "设置"}
+            aria-label={collapsed ? t("nav.settingsWithShortcut", { shortcut: settingsShortcut }) : t("nav.settings")}
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
             onClick={() => {
@@ -324,7 +328,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                     <Settings className="size-4 shrink-0" strokeWidth={1.8} />
                     {hasPendingUpdate ? <span className="app-workspace-settings-update-dot" aria-hidden="true" /> : null}
                 </span>
-                {!collapsed ? <span className="app-workspace-nav-title truncate">设置</span> : null}
+                {!collapsed ? <span className="app-workspace-nav-title truncate">{t("nav.settings")}</span> : null}
             </span>
             {!collapsed ? <Kbd className="app-workspace-settings-kbd hidden group-hover:inline-flex">{settingsShortcut}</Kbd> : null}
         </button>
@@ -352,10 +356,10 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
 
             <div className="app-workspace-sidebar-footer shrink-0">
                 <WorkspaceSidebarUpdate collapsed={collapsed} />
-                {themeSaveFailed && <p role="alert" className="px-1 pb-1 text-[var(--fs-caption)] text-destructive">主题保存失败，请重试</p>}
+                {themeSaveFailed && <p role="alert" className="px-1 pb-1 text-[var(--fs-caption)] text-destructive">{t("nav.themeSaveFailed")}</p>}
                 <div className={cn("app-workspace-sidebar-utility-row", collapsed && "is-collapsed")}>
                     <div className="app-workspace-sidebar-settings-row">
-                        {collapsed ? <WorkspaceSidebarTooltip title={`设置（${settingsShortcut}）`}>{settingsButton}</WorkspaceSidebarTooltip> : settingsButton}
+                        {collapsed ? <WorkspaceSidebarTooltip title={t("nav.settingsWithShortcut", { shortcut: settingsShortcut })}>{settingsButton}</WorkspaceSidebarTooltip> : settingsButton}
                     </div>
                     <WorkspaceSidebarHelp collapsed={collapsed} />
                     <WorkspaceSidebarTooltip title={themeActionLabel}>

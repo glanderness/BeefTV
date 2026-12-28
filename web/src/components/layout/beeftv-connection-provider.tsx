@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appHref, appPathname } from "@/lib/app-routing";
+import { l } from "@/i18n";
 import { canAdoptManagedMediaReview, mergeManagedBeefTVCatalog, shouldRefreshBeefTVCatalog } from "@/lib/managed-beeftv-catalog";
+import { officialBillingUrl } from "@/lib/official-site-urls";
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { cancelBeefTVConnection, disconnectBeefTVConnection, getBeefTVConnection, getBeefTVConnectionEpoch, openBeefTVWallet, setBeefTVActiveSpace, startBeefTVConnection, syncBeefTVConnection, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { getLocalModelConfig } from "@/services/api/workspace";
@@ -480,10 +482,10 @@ function useConnectionState() {
         retryCatalog,
         openAccount: () => {
             if (isWebWorkspaceMode()) {
-                window.open("https://beeftv.cn/console/billing", "_blank", "noopener,noreferrer");
+                window.open(officialBillingUrl(connection?.walletUrl), "_blank", "noopener,noreferrer");
                 return Promise.resolve();
             }
-            return openBeefTVWallet().catch((error) => message.error(error instanceof Error ? error.message : "无法打开 BeefTV 账户"));
+            return openBeefTVWallet().catch((error) => message.error(error instanceof Error ? error.message : l("无法打开 BeefTV 账户", "Unable to open BeefTV account")));
         },
     };
 }

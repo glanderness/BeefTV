@@ -5,6 +5,7 @@ import { Fragment, useEffect } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
+import { l as pickLocale, useI18n } from "@/i18n";
 import { AssetDrawer, AssetVideoPreview } from "@/components/assets/asset-detail-drawer";
 import { CollectionHeader } from "@/components/layout/collection-header";
 import { CollectionGrid, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
@@ -29,6 +30,12 @@ import { Input } from "@/components/ui/base/input";
 
 export { AssetDrawer, AssetVideoPreview };
 
+const BUILTIN_ASSET_CATEGORY_EN: Record<string, string> = {
+    character: "Characters",
+    environment: "Scenes",
+    prop: "Props",
+};
+
 export function buildAssetsCreateMenuItems(
     onUpload: () => void,
     onNewFolder: () => void,
@@ -39,20 +46,21 @@ export function buildAssetsCreateMenuItems(
     return [
         ...(onCreateEntity
             ? [
-                  { key: "entity-character", label: "新建角色卡", onClick: () => onCreateEntity("character") },
-                  { key: "entity-environment", label: "新建场景卡", onClick: () => onCreateEntity("environment") },
-                  { key: "entity-prop", label: "新建道具卡", onClick: () => onCreateEntity("prop") },
+                  { key: "entity-character", label: pickLocale("新建角色卡", "New Character Card"), onClick: () => onCreateEntity("character") },
+                  { key: "entity-environment", label: pickLocale("新建场景卡", "New Scene Card"), onClick: () => onCreateEntity("environment") },
+                  { key: "entity-prop", label: pickLocale("新建道具卡", "New Prop Card"), onClick: () => onCreateEntity("prop") },
                   { type: "divider" as const },
               ]
             : []),
-        { key: "image", label: "上传资产", onClick: onUpload },
-        { key: "model", label: "上传 3D 模型", onClick: onUploadModel },
-        { key: "import", label: "导入素材包", onClick: onImportArchive },
-        { key: "folder", label: "新建分类", onClick: onNewFolder },
+        { key: "image", label: pickLocale("上传资产", "Upload Media"), onClick: onUpload },
+        { key: "model", label: pickLocale("上传 3D 模型", "Upload 3D Model"), onClick: onUploadModel },
+        { key: "import", label: pickLocale("导入素材包", "Import Asset Pack"), onClick: onImportArchive },
+        { key: "folder", label: pickLocale("新建分类", "New Category"), onClick: onNewFolder },
     ];
 }
 
 export default function AssetsPage() {
+    const { isEn, l } = useI18n();
     const c = useAssetsPageController();
     const pendingResults = c.canonicalReads && c.assetPageQuery.isPlaceholderData;
     const results = useWorkspaceSwitchFade(
@@ -153,8 +161,8 @@ export default function AssetsPage() {
             <GenerationHistorySurface
                 assets={firstPagePending ? [] : visibleHistoryAssets}
                 initialState={firstPagePending && (c.historyQuery.isError
-                    ? <WorkspaceErrorState compact title="生成历史读取失败" description="请稍后重试。" actionLabel="重试" onRetry={() => void c.historyQuery.refetch()} />
-                    : <WorkspaceLoadingState label="正在读取生成历史" detail="按页读取已保存的素材。" />)}
+                    ? <WorkspaceErrorState compact title={l("生成历史读取失败", "Failed to load generation history")} description={l("请稍后重试。", "Please try again.")} actionLabel={l("重试", "Retry")} onRetry={() => void c.historyQuery.refetch()} />
+                    : <WorkspaceLoadingState label={l("正在读取生成历史", "Loading generation history")} detail={l("按页读取已保存的素材。", "Fetching saved generations.")} />)}
                 descending={c.historyDescending}
                 onDescendingChange={(next) => { c.setHistoryDescending(next); c.setHistoryPage(1); }}
                 generatedTotal={generatedTotal}
@@ -232,7 +240,7 @@ export default function AssetsPage() {
             <WorkspacePage grid className="library-page assets-library-page canvas-library-page collection-page">
                 <CollectionHeader
                     className="assets-library-hero"
-                    title="资产"
+                    title={l("资产", "Assets")}
                     headerNavigation={
                         <AssetsSourceSwitcher
                             activeTab="personal"
@@ -244,13 +252,13 @@ export default function AssetsPage() {
                             onSelectExternalSource={navigateToExternalSource}
                         />
                     }
-                    search={{ value: c.keyword, placeholder: "搜索资产", onChange: (value) => { c.setPage(1); c.setKeyword(value); } }}
+                    search={{ value: c.keyword, placeholder: l("搜索资产", "Search assets"), onChange: (value) => { c.setPage(1); c.setKeyword(value); } }}
                     actions={<>
                         <button
                             type="button"
                             className={cn("assets-header-compact-button assets-filter-toggle-button", (c.filtersOpen || c.hasSecondaryFilters) && "is-active")}
-                            aria-label="筛选资产"
-                            title="筛选资产"
+                            aria-label={l("筛选资产", "Filter assets")}
+                            title={l("筛选资产", "Filter assets")}
                             aria-pressed={c.filtersOpen}
                             onClick={() => c.setFiltersOpen((open) => !open)}
                         >
@@ -266,28 +274,34 @@ export default function AssetsPage() {
                         () => c.assetArchiveInputRef.current?.click(),
                         (category) => c.openCreateEntity(category),
                     )}
-                    navigationLabel="资产类型"
-                    tabs={kindOptions.map((option) => ({ ...option, count: c.kindCounts.get(option.value) ?? 0 }))}
+                    navigationLabel={l("资产类型", "Asset types")}
+                    tabs={kindOptions.map((option) => ({
+                        ...option,
+                        label: isEn
+                            ? ({ all: "All", entity: "Subjects", image: "Images", video: "Videos", audio: "Audio", text: "Text" }[option.value] ?? option.label)
+                            : option.label,
+                        count: c.kindCounts.get(option.value) ?? 0,
+                    }))}
                     value={c.kindFilter}
                     onChange={(value) => { c.setKindFilter(value as AssetKind | "all"); c.setPage(1); }}
                 />
 
                 <div className="collection-content assets-collection-content">
                     <div className={cn("assets-collection-layout", c.filtersOpen && "is-filters-open")}>
-                        <aside className="assets-collection-filters" aria-label="素材分类" aria-hidden={!c.filtersOpen} inert={!c.filtersOpen}>
+                        <aside className="assets-collection-filters" aria-label={l("素材分类", "Categories")} aria-hidden={!c.filtersOpen} inert={!c.filtersOpen}>
                             <div className="assets-collection-filter-scroll">
                                 <section className="collection-filter-group assets-folder-filter">
                                     <div className="collection-folder-heading">
-                                        <span className="collection-filter-label">分类</span>
-                                        <button type="button" className="assets-folder-add" title="新建分类" aria-label="新建分类" onClick={() => { c.setFolderParentId(""); c.setFolderName(""); c.setFolderEditor("new"); }}><FolderPlus className="size-3.5" /></button>
+                                        <span className="collection-filter-label">{l("分类", "Categories")}</span>
+                                        <button type="button" className="assets-folder-add" title={l("新建分类", "New Category")} aria-label={l("新建分类", "New Category")} onClick={() => { c.setFolderParentId(""); c.setFolderName(""); c.setFolderEditor("new"); }}><FolderPlus className="size-3.5" /></button>
                                     </div>
                                     <div className="collection-folder-list">
                                         <button type="button" aria-pressed={c.folderFilter === "all"} className={`assets-filter-item ${c.folderFilter === "all" ? "is-active" : ""}`} onClick={() => { c.setFolderFilter("all"); c.setPage(1); }}>
-                                            <span className="assets-filter-item-label">全部</span><span className="assets-filter-count">{c.allFoldersCount}</span>
+                                            <span className="assets-filter-item-label">{l("全部", "All")}</span><span className="assets-filter-count">{c.allFoldersCount}</span>
                                         </button>
                                         {ASSET_CATEGORY_OPTIONS.filter((item) => ["character", "environment", "prop"].includes(item.value)).map((item) => (
                                             <button key={item.value} type="button" aria-pressed={c.folderFilter === `builtin:${item.value}`} className={`assets-filter-item ${c.folderFilter === `builtin:${item.value}` ? "is-active" : ""}`} onClick={() => { c.setFolderFilter(`builtin:${item.value}`); c.setPage(1); }}>
-                                                <span className="assets-filter-item-label">{item.label}</span><span className="assets-filter-count">{c.builtinFolderCounts[item.value] ?? 0}</span>
+                                                <span className="assets-filter-item-label">{isEn ? (BUILTIN_ASSET_CATEGORY_EN[item.value] ?? item.label) : item.label}</span><span className="assets-filter-count">{c.builtinFolderCounts[item.value] ?? 0}</span>
                                             </button>
                                         ))}
                                         {c.folderTree.map(({ folder, children }) => {
@@ -301,11 +315,11 @@ export default function AssetsPage() {
                                     </div>
                                 </section>
                                 {c.projectOptions.length ? (
-                                    <section className="collection-filter-group assets-project-filter" aria-label="项目来源">
-                                        <span className="collection-filter-label">项目来源</span>
+                                    <section className="collection-filter-group assets-project-filter" aria-label={l("项目来源", "By Project")}>
+                                        <span className="collection-filter-label">{l("项目来源", "By Project")}</span>
                                         <div className="collection-filter-options">
                                             <button type="button" aria-pressed={c.projectFilter === "all"} className={`assets-filter-item ${c.projectFilter === "all" ? "is-active" : ""}`} onClick={() => { c.setProjectFilter("all"); c.setPage(1); }}>
-                                                <span className="assets-filter-item-label">全部项目</span><span className="assets-filter-count">{c.allProjectsCount}</span>
+                                                <span className="assets-filter-item-label">{l("全部项目", "All Projects")}</span><span className="assets-filter-count">{c.allProjectsCount}</span>
                                             </button>
                                             {c.projectOptions.map((project) => {
                                                 const count = c.remoteProjectCounts ? c.remoteProjectCounts[project] ?? 0 : c.activeAssets.filter((asset) => workspaceAssetProjectLabel(asset) === project).length;
@@ -318,14 +332,14 @@ export default function AssetsPage() {
                         </aside>
                         <section className="min-w-0">
                             {c.kindFilter === "entity" ? (
-                                <div className="assets-entity-subfilters" role="group" aria-label="主体类型细分">
+                                <div className="assets-entity-subfilters" role="group" aria-label={l("主体类型细分", "Subject categories")}>
                                     <button
                                         type="button"
                                         className={cn("assets-entity-subfilter-pill", c.folderFilter === "all" && "is-active")}
                                         aria-pressed={c.folderFilter === "all"}
                                         onClick={() => { c.setFolderFilter("all"); c.setPage(1); }}
                                     >
-                                        <span>全部主体</span>
+                                        <span>{l("全部主体", "All Subjects")}</span>
                                         <span className="assets-filter-count">{c.unfilteredEntityCount}</span>
                                     </button>
                                     {ASSET_CATEGORY_OPTIONS.filter((item) => ["character", "environment", "prop"].includes(item.value)).map((item) => {
@@ -339,7 +353,7 @@ export default function AssetsPage() {
                                                 aria-pressed={active}
                                                 onClick={() => { c.setFolderFilter(filterKey); c.setPage(1); }}
                                             >
-                                                <span>{item.label}</span>
+                                                <span>{isEn ? (BUILTIN_ASSET_CATEGORY_EN[item.value] ?? item.label) : item.label}</span>
                                                 <span className="assets-filter-count">{c.builtinFolderCounts[item.value] ?? 0}</span>
                                             </button>
                                         );
@@ -350,17 +364,17 @@ export default function AssetsPage() {
                                         onClick={() => c.openCreateEntity(c.folderFilter === "builtin:environment" ? "environment" : c.folderFilter === "builtin:prop" ? "prop" : "character")}
                                     >
                                         <Plus className="size-3.5" />
-                                        <span>{c.folderFilter === "builtin:environment" ? "新建场景卡" : c.folderFilter === "builtin:prop" ? "新建道具卡" : "新建角色卡"}</span>
+                                        <span>{c.folderFilter === "builtin:environment" ? l("新建场景卡", "New Scene") : c.folderFilter === "builtin:prop" ? l("新建道具卡", "New Prop") : l("新建角色卡", "New Character")}</span>
                                     </button>
                                 </div>
                             ) : null}
                             {activeSecondaryFilterLabel && !c.filtersOpen ? (
                                 <div className="assets-active-filter-row">
                                     <span className="assets-active-filter-chip">
-                                        <span>已筛选：{activeSecondaryFilterLabel}</span>
-                                        <button type="button" aria-label="清除筛选" onClick={c.clearSecondaryFilters}>
+                                        <span>{l(`已筛选：${activeSecondaryFilterLabel}`, `Filter: ${activeSecondaryFilterLabel}`)}</span>
+                                        <button type="button" aria-label={l("清除筛选", "Clear filters")} onClick={c.clearSecondaryFilters}>
                                             <X className="size-3" />
-                                            <span>清除筛选</span>
+                                            <span>{l("清除筛选", "Clear")}</span>
                                         </button>
                                     </span>
                                 </div>
@@ -380,9 +394,9 @@ export default function AssetsPage() {
                             ) : null}
                             <div ref={results} className="assets-category-results" aria-busy={pendingResults} inert={pendingResults}>
                                 {c.canonicalReads && c.assetPageQuery.isError ? (
-                                    <WorkspaceErrorState compact title="素材读取失败" description="请稍后重试。" actionLabel="重试" onRetry={() => void c.assetPageQuery.refetch()} />
+                                    <WorkspaceErrorState compact title={l("素材读取失败", "Failed to load assets")} description={l("请稍后重试。", "Please try again.")} actionLabel={l("重试", "Retry")} onRetry={() => void c.assetPageQuery.refetch()} />
                                 ) : c.canonicalReads && !c.remoteReady ? (
-                                    <WorkspaceLoadingState label="正在读取素材" detail="正在加载已保存的素材。" />
+                                    <WorkspaceLoadingState label={l("正在读取素材", "Loading assets")} detail={l("正在加载已保存的素材。", "Fetching saved media assets.")} />
                                 ) : c.libraryEmpty ? (
                                     <AssetsEmptyState
                                         onImport={() => c.assetUploadInputRef.current?.click()}
@@ -391,9 +405,9 @@ export default function AssetsPage() {
                                 ) : (
                                     <>
                                         {c.visibleAssets.length === 0 ? (
-                                            <WorkspaceState icon={null} compact title={emptyFolder ? "这个分类还没有素材" : "没有匹配的素材"}
-                                                description={emptyFolder ? "可直接上传素材，或从全部素材中选择并移动到这里。" : "试试其他关键词或分类。"}
-                                                action={<Button onClick={() => { c.setKeyword(""); c.setKindFilter("all"); c.clearSecondaryFilters(); }}>查看全部素材</Button>}
+                                            <WorkspaceState icon={null} compact title={emptyFolder ? l("这个分类还没有素材", "No assets in this category yet") : l("没有匹配的素材", "No matching assets")}
+                                                description={emptyFolder ? l("可直接上传素材，或从全部素材中选择并移动到这里。", "Upload files here or move existing assets into this category.") : l("试试其他关键词或分类。", "Try another keyword or category.")}
+                                                action={<Button onClick={() => { c.setKeyword(""); c.setKindFilter("all"); c.clearSecondaryFilters(); }}>{l("查看全部素材", "Show All Assets")}</Button>}
                                             />
                                         ) : (
                                             <CollectionGrid className={cn("assets-personal-grid", !groupByDay && "show-names")}>

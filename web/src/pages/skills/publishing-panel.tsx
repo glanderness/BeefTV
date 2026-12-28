@@ -6,6 +6,7 @@ import { DirectorySearch, SkillLibraryNav, SkillViews } from "../extensions/disc
 import { useSearchParams } from "react-router";
 import { ChevronRight, CircleUserRound, FileText, Plus, Send } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { resolveOfficialSiteOrigin } from "@/lib/official-site-urls";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { getSkill, listSkills, type Skill } from "@/services/api/skills";
 import { disconnectMarketAuthorization, preparePublication, refreshPublication, startMarketAuthorization, submitPublication, uploadPublication, type MarketAuthorization, type MarketSubmission, type PublishPlan } from "@/services/api/skill-market";
@@ -60,7 +61,7 @@ export function SkillPublishingPanel({ planId, change, hasDrafts, create }: Publ
     const currentSubmission = current ? undefined : currentRow?.submission;
     const keyword = query.trim().toLocaleLowerCase();
     const visiblePublications = publications.filter(item => `${item.metadata.name} ${item.metadata.description} ${publicationStatus(item.status)}`.toLocaleLowerCase().includes(keyword));
-    const website = auth.websiteUrl || "https://beeftv.cn/skills";
+    const website = auth.websiteUrl || `${resolveOfficialSiteOrigin()}/skills`;
     const replace = (next: PublishPlan) => { setPlans(items => [next, ...items.filter(item => item.planId !== next.planId)]); setSelected(next.planId); setConfirmed(false); setParams({ tab: "publish", planId: next.planId }); };
     const reload = useCallback(() => setRevision(value => value + 1), []);
     useEffect(() => {

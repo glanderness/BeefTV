@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/base/select";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ModelProviderMenu } from "@/components/model-provider-menu";
+import { useI18n } from "@/i18n";
 import { assistantModelOptions, resolveAssistantModel, resolveAssistantSupportedThinkingLevels } from "@/lib/assistant-model";
 import { canvasMenuClass, canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { groupModelsByDisplayName, type DisplayModelGroup } from "@/lib/model-selection";
@@ -18,6 +19,7 @@ const THINKING_LABELS: Record<AssistantThinkingLevel, string> = {
 };
 
 export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio = false, launchpad = false, thinkingLevel = "low", onThinkingLevelChange, thinkingLocked = false, hostModel }: { busy: boolean; hideWhenEmpty?: boolean; studio?: boolean; launchpad?: boolean; thinkingLevel?: AssistantThinkingLevel; onThinkingLevelChange?: (level: AssistantThinkingLevel) => void; thinkingLocked?: boolean; hostModel?: AssistantModelInfo | null }) {
+    const { l } = useI18n();
     const [open, setOpen] = useState(false);
     const [view, setView] = useState<"effort" | "models">("effort");
     const trigger = useRef<HTMLButtonElement>(null);
@@ -83,13 +85,20 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
     };
     if (studio) {
         const selectedOption = options.find((option) => option.value === selected);
-        const selectedLabel = selectedOption?.label ?? "选择模型";
+        const selectedLabel = selectedOption?.label ?? l("选择模型", "Select Model");
         const supportedLevels = resolveAssistantSupportedThinkingLevels(config, selected, hostModel);
         const canAdjustThinking = Boolean(onThinkingLevelChange) && supportedLevels.length > 1;
         const effectiveLevel = clampAssistantThinkingLevel(thinkingLevel, supportedLevels);
         const lastEffortIndex = Math.max(1, supportedLevels.length - 1);
         const effortIndex = Math.max(0, supportedLevels.indexOf(effectiveLevel));
-        const effortLabel = THINKING_LABELS[effectiveLevel];
+        const effortLabels: Record<AssistantThinkingLevel, string> = {
+            off: l("关闭", "Off"),
+            minimal: l("极简", "Minimal"),
+            low: l("轻量", "Low"),
+            medium: l("标准", "Medium"),
+            high: l("深度", "High"),
+        };
+        const effortLabel = effortLabels[effectiveLevel] ?? THINKING_LABELS[effectiveLevel];
         const menu = (
             <Popover
                 open={open && !busy}
@@ -104,7 +113,7 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                 content={<div ref={menuPanel} className="canvas-assistant-model-effort-menu" data-view={view} data-canvas-keyboard-scope onKeyDown={(event) => { dismissOnEscape(event); event.stopPropagation(); }}>
                     {view === "effort" ? <>
                         {canAdjustThinking ? <div className="canvas-assistant-effort-level">{effortLabel}</div> : null}
-                        <button type="button" className="canvas-assistant-model-effort-forward" onClick={() => setView("models")} aria-label="选择模型">
+                        <button type="button" className="canvas-assistant-model-effort-forward" onClick={() => setView("models")} aria-label={l("选择模型", "Select Model")}>
                             <span className="canvas-assistant-model-effort-name">{selectedLabel}</span>
                             <ChevronRight size={13} aria-hidden="true" />
                         </button>
@@ -112,7 +121,7 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                             <div className="canvas-assistant-effort-scale"
                                 style={{ "--effort-progress": `${effortIndex / lastEffortIndex * 100}%` } as CSSProperties}>
                                 <input type="range" min={0} max={lastEffortIndex} step={1} value={effortIndex}
-                                    aria-label="思考强度" aria-valuetext={effortLabel}
+                                    aria-label={l("思考强度", "Thinking effort")} aria-valuetext={effortLabel}
                                     disabled={busy || thinkingLocked}
                                     onChange={(event) => onThinkingLevelChange?.(supportedLevels[event.currentTarget.valueAsNumber]!)} />
                                 <span className="canvas-assistant-effort-track" aria-hidden="true">
@@ -123,10 +132,10 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                                 </span>
                             </div>
                         ) : null}
-                        {canAdjustThinking && thinkingLocked ? <span className="canvas-assistant-effort-locked">处理中暂不可调整思考强度</span> : null}
+                        {canAdjustThinking && thinkingLocked ? <span className="canvas-assistant-effort-locked">{l("处理中暂不可调整思考强度", "Cannot adjust thinking while running")}</span> : null}
                     </> : <>
                         <button type="button" className="canvas-assistant-model-list-back" onClick={() => setView("effort")}>
-                            <ChevronLeft size={16} aria-hidden="true" />选择模型
+                            <ChevronLeft size={16} aria-hidden="true" />{l("选择模型", "Select Model")}
                         </button>
                         {optionGroups.length > 0 ? (
                             <ModelProviderMenu
@@ -161,12 +170,12 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                                 }}
                             />
                         ) : (
-                            <div className="px-2 py-2 text-xs text-foreground/55">暂无可用模型</div>
+                            <div className="px-2 py-2 text-xs text-foreground/55">{l("暂无可用模型", "No available models")}</div>
                         )}
                     </>}
                 </div>}
             >
-                <button ref={trigger} type="button" className="canvas-assistant-model-effort-trigger" aria-label="模型与思考强度"
+                <button ref={trigger} type="button" className="canvas-assistant-model-effort-trigger" aria-label={l("模型与思考强度", "Model & thinking effort")}
                     aria-expanded={open && !busy} title={selectedLabel}
                     onKeyDownCapture={open ? dismissOnEscape : undefined}
                     disabled={busy || options.length === 0}>
@@ -180,13 +189,13 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
     return (
         <Select<string>
             className="canvas-assistant-model"
-            aria-label="助手模型"
+            aria-label={l("助手模型", "Agent model")}
             title={launchpad ? "" : selected ? modelDisplayName(config, selected) : undefined}
             size="small"
             variant="borderless"
             prefix={undefined}
             value={selected || undefined}
-            placeholder={options.length ? "选择助手模型" : "暂无可用模型"}
+            placeholder={options.length ? l("选择助手模型", "Select model") : l("暂无可用模型", "No models available")}
             options={menuOptions}
             showSearch={false}
             disabled={busy || options.length === 0}
