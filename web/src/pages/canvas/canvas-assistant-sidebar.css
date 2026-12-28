@@ -146,12 +146,6 @@
     gap: 4px;
 }
 
-.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-autoconfirm-btn[data-active="true"] {
-    padding: 0 7px;
-    gap: 4px;
-    font-size: 11.5px;
-}
-
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-actions,
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-actions {
     flex: 1 1 auto;

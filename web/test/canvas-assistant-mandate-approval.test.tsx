@@ -67,7 +67,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).toContain("seedream-5.0-pro");
         expect(html).toContain("约 ¥3.50 + 1 项无报价");
         expect(html).toContain("图片生成 · 媒体审片");
-        expect(html).toContain("同时允许无报价/自带 Key 调用（限 4 次，独立于 ¥ 上限计数）");
+        expect(html).toContain("同时允许无报价/自带 Key 调用（限 4 次）");
         expect(html).toContain("批准本次");
         expect(html).toContain("预算内自动放行（上限 ¥50）");
         expect(html).toContain("拒绝");
@@ -306,7 +306,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         })).toBeNull();
     });
 
-    test("CanvasAssistantExecutionMenu 展示紧凑「免确认上限」且不误导为账户余额", () => {
+    test("CanvasAssistantExecutionMenu 使用纯图标触发器且不展示冗余说明文案", () => {
         const html = renderToStaticMarkup(
             <CanvasAssistantExecutionMenu
                 open={false}
@@ -334,7 +334,11 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 mandateBusy={false}
             />,
         );
-        expect(html).toContain("免确认上限 ¥100");
+        expect(html).toContain('data-mode="auto"');
+        expect(html).toContain('data-cap="¥100"');
+        expect(html).toContain('data-active="true"');
+        expect(html).not.toContain("免确认上限 ¥100");
+        expect(html).not.toContain("canvas-assistant-autoconfirm-dot");
         expect(html).not.toContain("剩 ¥");
     });
 

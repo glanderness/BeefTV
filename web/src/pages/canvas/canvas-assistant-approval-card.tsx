@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { resolveModelDisplayNameById, useConfigStore } from "@/stores/use-config-store";
 import { l as pickLocale, useI18n } from "@/i18n";
 import type {
     AssistantPendingApproval,
@@ -118,6 +119,7 @@ export function CanvasAssistantApprovalCard({
     onReject,
 }: ApprovalCardProps) {
     const { l } = useI18n();
+    const config = useConfigStore((state) => state.config);
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const creditsMode = isBeefTVCreditsMode(beefConnection);
     const initialCap = resolveSuggestedCap(approval.suggestedCapCny);
@@ -192,7 +194,7 @@ export function CanvasAssistantApprovalCard({
                         {approval.targets.map((target, index) => (
                             <div key={target.nodeId || index} className="canvas-assistant-proposal-target">
                                 <div>{target.title || KIND_LABELS[target.kind || ""] || l("素材节点", "Media Node")}</div>
-                                {target.model ? <div className="canvas-assistant-meta">{target.model}</div> : null}
+                                {target.model ? <div className="canvas-assistant-meta">{resolveModelDisplayNameById(config, target.model)}</div> : null}
                             </div>
                         ))}
                     </div>
@@ -224,8 +226,8 @@ export function CanvasAssistantApprovalCard({
                             onChange={(event) => setAllowUnquoted(event.target.checked)}
                         />
                         <span>{creditsMode
-                            ? l(`同时允许无报价调用（限 ${optedInUnquotedLimit} 次，独立于积分上限计数）`, `Also allow unquoted calls (up to ${optedInUnquotedLimit}, separate from credit cap)`)
-                            : l(`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次，独立于 ¥ 上限计数）`, `Also allow unquoted / BYOK calls (up to ${optedInUnquotedLimit}, separate from budget cap)`)}</span>
+                            ? l(`同时允许无报价调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unquoted calls (up to ${optedInUnquotedLimit})`)
+                            : l(`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unquoted / BYOK calls (up to ${optedInUnquotedLimit})`)}</span>
                     </label>
                 </>
             ) : null}

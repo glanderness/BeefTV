@@ -4,6 +4,7 @@ import { ChevronLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/base/buttons";
 import { Skeleton } from "@/components/ui/base/skeleton";
 import { formatBizExpiryDate } from "./account-workspace-space-card";
+import { resolveModelDisplayNameById, useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import {
     getBeefTVAccountActivity,
     type BeefTVActivityLotItem,
@@ -142,12 +143,24 @@ export function formatLotSideText(lot: BeefTVActivityLotItem): string {
     return `余 ${lot.remaining_credits.toLocaleString("zh-CN")} 积分`;
 }
 
-function ActivityRow({ tab, item, creditsMode, creditsPerCny }: { tab: BeefTVActivityTab; item: ActivityItem; creditsMode: boolean; creditsPerCny: number }) {
+export function resolveUsageEntryDisplay(entry: BeefTVActivityUsageItem, config?: AiConfig | null): {
+    primary: string;
+    secondaryParts: string[];
+} {
+    const friendlyModel = resolveModelDisplayNameById(config, entry.model_name);
+    const primary = friendlyModel || entry.summary || "算力变动";
+    const purpose = usagePurposeTag(entry.model_name);
+    const rawSummary = (entry.summary || "").trim();
+    const redundantSummary = Boolean(purpose && (rawSummary === "模型调用" || rawSummary === "算力消耗"));
+    const summaryText = friendlyModel && !redundantSummary ? rawSummary : "";
+    const secondaryParts = [formatActivityTimestamp(entry.created_at), purpose, summaryText].filter(Boolean);
+    return { primary, secondaryParts };
+}
+
+function ActivityRow({ tab, item, creditsMode, creditsPerCny, config }: { tab: BeefTVActivityTab; item: ActivityItem; creditsMode: boolean; creditsPerCny: number; config?: AiConfig | null }) {
     if (tab === "usage") {
         const entry = item as BeefTVActivityUsageItem;
-        const primary = entry.model_name?.trim() || entry.summary || "算力变动";
-        const purpose = usagePurposeTag(entry.model_name);
-        const secondaryParts = [formatActivityTimestamp(entry.created_at), purpose, entry.model_name ? entry.summary : ""].filter(Boolean);
+        const { primary, secondaryParts } = resolveUsageEntryDisplay(entry, config);
         const delta = formatUsageDelta(entry, creditsMode, creditsPerCny);
         return (
             <div className="account-activity-row">
@@ -207,6 +220,7 @@ function ActivityRow({ tab, item, creditsMode, creditsPerCny }: { tab: BeefTVAct
 }
 
 export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceText, isTeamSpace = false, onBack }: Props) {
+    const config = useConfigStore((state) => state.config);
     const baseId = useId();
     const tabs: BeefTVActivityTab[] = creditsMode ? ["usage", "topups", "lots"] : ["usage", "topups"];
     const [tab, setTab] = useState<BeefTVActivityTab>("usage");
@@ -359,14 +373,8 @@ export function AccountActivityView({ creditsMode, creditsPerCny = 100, balanceT
                     <div className="account-activity-state">{EMPTY_LABELS[tab]}</div>
                 ) : (
                     <>
-                        {creditsMode && tab === "usage" && items.some((row) => {
-                            const entry = row as BeefTVActivityUsageItem;
-                            return entry.kind === "consume" && entry.quota > 0 && Math.round(Number(entry.credits ?? 0)) === 0;
-                        }) ? (
-                            <p className="account-activity-note">单次不足 1 积分的轻量调用会按真实用量累计扣减余额</p>
-                        ) : null}
                         {items.map((item, idx) => (
-                            <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} />
+                            <ActivityRow key={`${tab}-${item.id}-${idx}`} tab={tab} item={item} creditsMode={creditsMode} creditsPerCny={creditsPerCny} config={config} />
                         ))}
                         {hasMore ? (
                             <div className="account-activity-more">

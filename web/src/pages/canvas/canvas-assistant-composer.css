@@ -405,21 +405,16 @@
     font-size: 12px;
 }
 .canvas-assistant-autoconfirm-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
     height: 24px;
-    padding: 0 8px;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: var(--r-sm);
     background: transparent;
     color: var(--muted-foreground);
-    font-size: 12px;
-    font-weight: 450;
-    line-height: 18px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    flex-shrink: 0;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
@@ -432,17 +427,16 @@
     cursor: not-allowed;
 }
 .canvas-assistant-autoconfirm-btn[data-active="true"] {
-    border-color: var(--workspace-border-strong, var(--border));
-    background: var(--control-selected-bg, var(--surface-active));
-    color: var(--foreground);
-    font-weight: 500;
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
 }
-.canvas-assistant-autoconfirm-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--r-full);
-    background: var(--primary);
-    flex-shrink: 0;
+.canvas-assistant-autoconfirm-btn[data-active="true"]:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+    color: var(--primary);
+}
+.canvas-assistant-autoconfirm-btn:focus-visible {
+    outline: 2px solid var(--control-focus-ring, var(--ring));
+    outline-offset: 2px;
 }
 .canvas-assistant-settings-btn {
     position: relative;
@@ -581,7 +575,20 @@
 }
 .canvas-assistant-autoconfirm-option:disabled { opacity: 0.45; }
 .canvas-assistant-autoconfirm-option > svg { flex: none; }
-.canvas-assistant-autoconfirm-option[aria-expanded="true"] > .lucide-chevron-down { transform: rotate(180deg); }
+.canvas-assistant-autoconfirm-option-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+.canvas-assistant-autoconfirm-option-meta {
+    font-size: 12px;
+    font-weight: 450;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.canvas-assistant-autoconfirm-option[aria-expanded="true"] .lucide-chevron-down { transform: rotate(180deg); }
 .canvas-assistant-budget-summary {
     font-size: 12px;
     color: var(--muted-foreground);

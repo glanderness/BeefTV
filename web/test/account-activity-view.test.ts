@@ -5,6 +5,7 @@ import {
     formatTopUpAmount,
     formatTopUpPayLabel,
     formatUsageDelta,
+    resolveUsageEntryDisplay,
     usagePurposeTag,
 } from "@/components/account-settings/account-activity-view";
 
@@ -45,5 +46,49 @@ describe("account-activity-view formatting", () => {
         expect(usagePurposeTag("hy-3d-3.6-flash")).toBe("3D 生成");
         expect(usagePurposeTag("beeftv-web-search")).toBe("联网检索");
         expect(usagePurposeTag("unknown-model")).toBe("");
+    });
+
+    test("resolves friendly usage titles and strips redundant 模型调用 metadata", () => {
+        expect(resolveUsageEntryDisplay({
+            id: 1,
+            created_at: 1735300000,
+            kind: "consume",
+            model_name: "dola-seedream-5-0-flash-260915",
+            summary: "模型调用",
+            quota: 61033,
+            amount_cny: "0.12",
+            credits: 12,
+        })).toEqual({
+            primary: "Seedream 5.0 Flash",
+            secondaryParts: [formatActivityTimestamp(1735300000), "图片生成"],
+        });
+
+        expect(resolveUsageEntryDisplay({
+            id: 2,
+            created_at: 1735300000,
+            kind: "consume",
+            model_name: "deepseek-v4.1-flash",
+            summary: "模型调用",
+            quota: 5000,
+            amount_cny: "0.01",
+            credits: 1,
+        })).toEqual({
+            primary: "DeepSeek V4.1 Flash",
+            secondaryParts: [formatActivityTimestamp(1735300000), "助手对话"],
+        });
+
+        expect(resolveUsageEntryDisplay({
+            id: 3,
+            created_at: 1735300000,
+            kind: "error",
+            model_name: "deepseek-v4.1-flash",
+            summary: "请求未成功",
+            quota: 0,
+            amount_cny: "0.00",
+            credits: 0,
+        })).toEqual({
+            primary: "DeepSeek V4.1 Flash",
+            secondaryParts: [formatActivityTimestamp(1735300000), "助手对话", "请求未成功"],
+        });
     });
 });

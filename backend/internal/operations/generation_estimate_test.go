@@ -443,7 +443,7 @@ func TestGenerationEstimateIncludesCreditsFieldsWhenBillingDisplayIsCredits(t *t
 	if got.BillingUnit != "credits" || got.CreditsPerCNY != 100 || got.TotalCredits == nil || *got.TotalCredits != 35 {
 		t.Fatalf("unexpected credits estimate: %+v", got)
 	}
-	if !strings.Contains(got.CostDisplayNote, "不含助手对话模型消耗") {
-		t.Fatalf("missing cost display note: %q", got.CostDisplayNote)
+	if !strings.Contains(got.CostDisplayNote, "只报积分") || strings.Contains(got.CostDisplayNote, "不含助手对话模型消耗") {
+		t.Fatalf("unexpected cost display note: %q", got.CostDisplayNote)
 	}
 }
