@@ -52,13 +52,16 @@ test("超分节点悬停使用简短名称并保留空媒体图标", async () =>
         await p.goto(server.url.toString());
         await p.waitForFunction(() => (window as any).lodLabels.some((label: { text: string }) => label.text === "Image"));
         const result = await p.evaluate(() => {
-            const context = document.querySelector<HTMLCanvasElement>('[data-canvas-lod-layer="active"]')!.getContext("2d")!;
+            const canvas = document.querySelector<HTMLCanvasElement>('[data-canvas-lod-layer="active"]')!;
+            const context = canvas.getContext("2d")!;
+            const ox = Math.max(0, -parseFloat(canvas.style.left || "0"));
+            const oy = Math.max(0, -parseFloat(canvas.style.top || "0"));
             return {
                 labels: (window as any).lodLabels,
                 placeholderMarks: [100, 420].map(x => {
-                    const pixel = (dx: number, y: number) => context.getImageData(x + dx, y, 1, 1).data.join(",");
+                    const pixel = (dx: number, y: number) => context.getImageData(ox + x + dx, oy + y, 1, 1).data.join(",");
                     const background = pixel(20, 180);
-                    const center = context.getImageData(x + 42, 142, 16, 16).data;
+                    const center = context.getImageData(ox + x + 42, oy + 142, 16, 16).data;
                     return {
                         hasSkeleton: pixel(10, 110) !== background,
                         hasIcon: Array.from({ length: 256 }, (_, i) => center.subarray(i * 4, i * 4 + 4).join(",")).some(color => color !== background),
@@ -85,11 +88,13 @@ test("远景文本、分镜和音频使用各自的中心图标", async () => {
             const canvas = document.querySelector<HTMLCanvasElement>('[data-canvas-lod-layer="active"]')!;
             await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
             const context = canvas.getContext("2d")!;
-            const pixel = (x: number, y: number) => context.getImageData(x, y, 1, 1).data.join(",");
+            const ox = Math.max(0, -parseFloat(canvas.style.left || "0"));
+            const oy = Math.max(0, -parseFloat(canvas.style.top || "0"));
+            const pixel = (x: number, y: number) => context.getImageData(ox + x, oy + y, 1, 1).data.join(",");
             return [[100, 100], [220, 180], [420, 100]].map(([left, width], index) => {
                 const y = index === 2 ? 245 : 280;
                 const background = pixel(left + 2, 244);
-                const iconPixels = context.getImageData(left + width / 2 - 7, y - 7, 14, 14).data;
+                const iconPixels = context.getImageData(ox + left + width / 2 - 7, oy + y - 7, 14, 14).data;
                 return {
                     hasSkeleton: pixel(left + 16, 237) !== background,
                     hasIcon: Array.from({ length: 196 }, (_, i) => iconPixels.subarray(i * 4, i * 4 + 4).join(",")).some(color => color !== background),

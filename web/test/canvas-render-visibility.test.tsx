@@ -96,12 +96,48 @@ test("readable zoom keeps full DOM cards and no overview canvas", () => {
     expect(model.dom.length).toBeGreaterThan(0);
 });
 
-test("frames stay DOM in the overview so their titles and controls remain", () => {
+test("idle frames render in the overview canvas while selected or pinned frames keep DOM controls", () => {
     const frame: CanvasNodeData = { id: "frame", type: CanvasNodeType.Frame, title: "Group", width: 2000, height: 1200, position: { x: 0, y: 0 } };
-    const model = renderModel([frame, ...nodes(80)]);
-    expect(model.lodActive).toBe(true);
-    expect(model.dom).toContain("frame");
-    expect(model.lod).not.toContain("frame");
+    const idleModel = renderModel([frame, ...nodes(80)]);
+    expect(idleModel.lodActive).toBe(true);
+    expect(idleModel.lod[0]).toBe("frame");
+    expect(idleModel.dom).not.toContain("frame");
+
+    const selectedModel = renderModel([frame, ...nodes(80)], { selectedNodeIds: new Set(["frame"]) });
+    expect(selectedModel.lodActive).toBe(true);
+    expect(selectedModel.dom).toContain("frame");
+    expect(selectedModel.lod).toContain("frame");
+
+    const pinnedModel = renderModel([frame, ...nodes(80)], { pinned: new Set(["frame"]) });
+    expect(pinnedModel.lodActive).toBe(true);
+    expect(pinnedModel.dom).toContain("frame");
+
+    const collapsed: CanvasNodeData = {
+        id: "folder-collapsed",
+        type: CanvasNodeType.Frame,
+        title: "Collapsed",
+        width: 320,
+        height: 220,
+        position: { x: 0, y: 0 },
+        metadata: { frame: { collapsed: true } },
+    };
+    const collapsedModel = renderModel([collapsed, ...nodes(80)]);
+    expect(collapsedModel.lodActive).toBe(true);
+    expect(collapsedModel.dom).toContain("folder-collapsed");
+    expect(collapsedModel.lod).not.toContain("folder-collapsed");
+
+    const workflowFrame: CanvasNodeData = {
+        id: "workflow-frame",
+        type: CanvasNodeType.Workflow,
+        title: "Workflow",
+        width: 1180,
+        height: 1030,
+        position: { x: 0, y: 0 },
+    };
+    const workflowModel = renderModel([workflowFrame, ...nodes(80)]);
+    expect(workflowModel.lodActive).toBe(true);
+    expect(workflowModel.lod[0]).toBe("workflow-frame");
+    expect(workflowModel.dom).not.toContain("workflow-frame");
 });
 
 test("zooming out reuses pre-rendered margin until exceeded, then mounts newly visible cards above LOD", () => {

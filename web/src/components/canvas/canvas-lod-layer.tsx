@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
-import { canvasLodContainRect, canvasLodHitTest, type CanvasLodDragOffset } from "@/lib/canvas/canvas-lod";
+import { isFrameNode } from "@/lib/canvas/canvas-frame";
+import { CANVAS_LOD_OVERSCAN_PX, canvasLodContainRect, canvasLodHitTest, resolveCanvasLodPreviewTransform, type CanvasLodDragOffset } from "@/lib/canvas/canvas-lod";
 import { canvasLodThumbnailKey, clearCanvasLodThumbnails, getCanvasLodThumbnail, isEntityCardLodThumbnailNode, setCanvasLodRedrawListener } from "@/lib/canvas/canvas-lod-thumbnails";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
 import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
@@ -26,7 +27,7 @@ type CanvasLodLayerProps = {
 };
 
 // Mirrors InfiniteCanvas: floating UI and explicit no-zoom controls keep their events.
-const POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-connection-create-menu],[data-connection-id],[data-slot='modal'],[data-slot='popover'],[data-slot='popconfirm'],[data-slot='dropdown'],[data-slot='dropdown-submenu'],[data-slot='select-dropdown']";
+const POINTER_IGNORE_SELECTOR = "[data-canvas-no-zoom],[data-canvas-frame-header],[data-canvas-folder-toolbar],[data-connection-create-menu],[data-connection-id],[data-slot='modal'],[data-slot='popover'],[data-slot='popconfirm'],[data-slot='dropdown'],[data-slot='dropdown-submenu'],[data-slot='select-dropdown']";
 const NODE_RADIUS = 12;
 const LOD_BACKING_RELEASE_MS = 30_000;
 
@@ -85,6 +86,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
     const propsRef = useRef(props);
     propsRef.current = props;
     const viewportRef = useRef(props.viewport);
+    const rasterViewportRef = useRef(props.viewport);
     const dragRef = useRef<CanvasLodDragOffset>(null);
     const sizeRef = useRef({ width: 0, height: 0, dpr: 1, left: 0, top: 0 });
     const frameRef = useRef<number | null>(null);
@@ -93,19 +95,34 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
     // Child layout effects run before the viewport's own ref is attached.
     const resolveContainer = useCallback(() => props.containerRef.current || canvasRef.current?.closest<HTMLDivElement>("[data-canvas-viewport]") || null, [props.containerRef]);
 
+    const resetCanvasTransform = useCallback(() => {
+        const canvas = canvasRef.current;
+        if (canvas && canvas.style.transform) canvas.style.transform = "";
+    }, []);
+
     const ensureCanvasBackingSize = useCallback((canvas: HTMLCanvasElement) => {
         const { width, height, dpr } = sizeRef.current;
-        const pixelWidth = width > 0 ? Math.max(1, Math.round(width * dpr)) : 0;
-        const pixelHeight = height > 0 ? Math.max(1, Math.round(height * dpr)) : 0;
+        const cssWidth = width > 0 ? width + CANVAS_LOD_OVERSCAN_PX * 2 : 0;
+        const cssHeight = height > 0 ? height + CANVAS_LOD_OVERSCAN_PX * 2 : 0;
+        const pixelWidth = cssWidth > 0 ? Math.max(1, Math.round(cssWidth * dpr)) : 0;
+        const pixelHeight = cssHeight > 0 ? Math.max(1, Math.round(cssHeight * dpr)) : 0;
+        if (cssWidth > 0 && cssHeight > 0) {
+            const widthStyle = `${cssWidth}px`;
+            const heightStyle = `${cssHeight}px`;
+            if (canvas.style.width !== widthStyle) canvas.style.width = widthStyle;
+            if (canvas.style.height !== heightStyle) canvas.style.height = heightStyle;
+        }
         if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
         if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     }, []);
 
     const orderedNodes = useMemo(() => {
-        const sorted = sortCanvasNodesByStackOrder(props.nodes, props.nodeStackOrder);
-        if (!props.selectedNodeIds.size) return sorted;
+        const frames = props.nodes.filter(isFrameNode);
+        const regular = props.nodes.filter((node) => !isFrameNode(node));
+        const sorted = sortCanvasNodesByStackOrder(regular, props.nodeStackOrder);
+        if (!props.selectedNodeIds.size) return [...frames, ...sorted];
         // Selected DOM cards are raised above their peers; keep the same order.
-        return [...sorted.filter((node) => !props.selectedNodeIds.has(node.id)), ...sorted.filter((node) => props.selectedNodeIds.has(node.id))];
+        return [...frames, ...sorted.filter((node) => !props.selectedNodeIds.has(node.id)), ...sorted.filter((node) => props.selectedNodeIds.has(node.id))];
     }, [props.nodeStackOrder, props.nodes, props.selectedNodeIds]);
     const orderedRef = useRef(orderedNodes);
     orderedRef.current = orderedNodes;
@@ -117,17 +134,20 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         const canvas = canvasRef.current;
         const context = canvas?.getContext("2d");
         if (!canvas || !context) return;
+        const viewport = viewportRef.current;
+        rasterViewportRef.current = viewport;
+        resetCanvasTransform();
         context.setTransform(1, 0, 0, 1, 0, 0);
         context.clearRect(0, 0, canvas.width, canvas.height);
-        const viewport = viewportRef.current;
         const k = viewport.k;
-        context.setTransform(dpr * k, 0, 0, dpr * k, dpr * viewport.x, dpr * viewport.y);
+        const overscan = CANVAS_LOD_OVERSCAN_PX;
+        context.setTransform(dpr * k, 0, 0, dpr * k, dpr * (viewport.x + overscan), dpr * (viewport.y + overscan));
         context.imageSmoothingEnabled = true;
         context.imageSmoothingQuality = "medium";
-        const viewLeft = -viewport.x / k;
-        const viewTop = -viewport.y / k;
-        const viewRight = viewLeft + width / k;
-        const viewBottom = viewTop + height / k;
+        const viewLeft = (-viewport.x - overscan) / k;
+        const viewTop = (-viewport.y - overscan) / k;
+        const viewRight = (width - viewport.x + overscan) / k;
+        const viewBottom = (height - viewport.y + overscan) / k;
         const pixel = 1 / k;
         const radius = NODE_RADIUS * k >= 1.5 ? NODE_RADIUS : 0;
         const drag = dragRef.current;
@@ -135,6 +155,10 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         const container = propsRef.current.containerRef.current;
         const allowQueue = container?.dataset.canvasViewportInteracting !== "true" && container?.dataset.canvasNodeDragging !== "true";
         for (const node of orderedRef.current) {
+            // Pinned nodes stay mounted as live DOM cards above this canvas, so
+            // skip painting them here to prevent ghost copies during drags and
+            // avoid double-rasterization.
+            if (propsRef.current.pinnedNodeIds?.has(node.id)) continue;
             const moved = drag?.nodeIds.has(node.id);
             const x = node.position.x + (moved ? drag!.x : 0);
             const y = node.position.y + (moved ? drag!.y : 0);
@@ -142,6 +166,21 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
             const h = node.height;
             if (x > viewRight || y > viewBottom || x + w < viewLeft || y + h < viewTop) continue;
             const box = { x, y, width: w, height: h };
+            if (isFrameNode(node)) {
+                const isSelected = selectedNodeIds.has(node.id);
+                // Multi-selected frames are mounted in DOM (with pill headers)
+                // even when not in pinnedNodeIds; skip painting their copy.
+                if (isSelected) continue;
+                context.save();
+                context.fillStyle = theme.frame.fill;
+                fillBox(context, box, radius);
+                context.strokeStyle = theme.frame.stroke;
+                context.lineWidth = pixel;
+                strokeBox(context, box, radius);
+                context.restore();
+                drawNodeTitle(context, node.title, box, k, theme.node.label, false);
+                continue;
+            }
             const isMedia = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || isEntityCardLodThumbnailNode(node);
             if (node.metadata?.isBatchRoot && (node.metadata.batchChildIds?.length || 0) > 1) {
                 context.fillStyle = theme.node.panel;
@@ -187,7 +226,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 drawNodeTitle(context, node.title, box, k, isSelected ? theme.node.text : theme.node.label, isSelected);
             }
         }
-    }, []);
+    }, [resetCanvasTransform]);
 
     const scheduleDraw = useCallback(() => {
         if (frameRef.current !== null) return;
@@ -242,6 +281,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
     useLayoutEffect(() => {
         const canvas = canvasRef.current;
         if (!props.active) {
+            resetCanvasTransform();
             if (canvas && canvas.width && canvas.height) {
                 canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
                 if (releaseTimerRef.current === null) {
@@ -278,11 +318,37 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
         if (!container) return;
         const stopViewport = subscribeCanvasGraphicsViewportPreview(container, (next) => {
             viewportRef.current = next;
-            if (propsRef.current.active) draw();
+            if (!propsRef.current.active) return;
+            const canvas = canvasRef.current;
+            if (canvas && container.dataset.canvasViewportInteracting === "true") {
+                const transform = resolveCanvasLodPreviewTransform({
+                    viewport: next,
+                    rasterViewport: rasterViewportRef.current,
+                    width: sizeRef.current.width,
+                    height: sizeRef.current.height,
+                });
+                if (transform) {
+                    canvas.style.transformOrigin = "0px 0px";
+                    canvas.style.transform = transform;
+                    return;
+                }
+            }
+            draw();
         });
         const stopDrag = subscribeCanvasNodeDragPreview(container, (preview) => {
             dragRef.current = preview ? { x: preview.x, y: preview.y, nodeIds: preview.nodeIds } : null;
-            if (propsRef.current.active) draw();
+            if (!propsRef.current.active) return;
+            if (preview && propsRef.current.pinnedNodeIds && preview.nodeIds.size > 0) {
+                let allPinned = true;
+                for (const id of preview.nodeIds) {
+                    if (!propsRef.current.pinnedNodeIds.has(id)) {
+                        allPinned = false;
+                        break;
+                    }
+                }
+                if (allPinned) return;
+            }
+            draw();
         });
         return () => {
             stopViewport();
@@ -376,7 +442,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 const target = move.target instanceof Element ? move.target : null;
                 // The promoted DOM card handles its own hover state.
                 const domNode = target?.closest("[data-node-id]");
-                if (domNode && domNode.getAttribute("data-canvas-node-type") !== CanvasNodeType.Frame) return;
+                if (domNode && !isFrameNodeType(domNode.getAttribute("data-canvas-node-type"))) return;
                 scheduleHover(hitNode(move)?.id ?? null);
             });
         };
@@ -403,10 +469,20 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
             ref={canvasRef}
             aria-hidden
             data-canvas-lod-layer={props.active ? "active" : "idle"}
-            className="pointer-events-none absolute inset-0"
-            style={{ width: "100%", height: "100%", visibility: props.active ? "visible" : "hidden" }}
+            className="pointer-events-none absolute block will-change-transform"
+            style={{
+                left: -CANVAS_LOD_OVERSCAN_PX,
+                top: -CANVAS_LOD_OVERSCAN_PX,
+                right: "auto",
+                bottom: "auto",
+                visibility: props.active ? "visible" : "hidden",
+            }}
         />
     );
+}
+
+function isFrameNodeType(type: string | null) {
+    return type === CanvasNodeType.Frame || type === CanvasNodeType.Workflow;
 }
 
 function isOverviewTarget(target: EventTarget | null) {
@@ -414,7 +490,7 @@ function isOverviewTarget(target: EventTarget | null) {
     if (target.closest(POINTER_IGNORE_SELECTOR)) return false;
     const domNode = target.closest("[data-node-id]");
     // Frames paint beneath regular nodes, so an overview node over a frame wins.
-    return !domNode || domNode.getAttribute("data-canvas-node-type") === CanvasNodeType.Frame;
+    return !domNode || isFrameNodeType(domNode.getAttribute("data-canvas-node-type"));
 }
 
 function fillBox(context: CanvasRenderingContext2D, box: { x: number; y: number; width: number; height: number }, radius: number) {
