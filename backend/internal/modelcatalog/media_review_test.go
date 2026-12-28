@@ -417,11 +417,22 @@ func TestMediaReviewUsesResponsesAPIAndBuildsArkPayload(t *testing.T) {
 	if !MediaReviewUsesResponsesAPI("coze-2-2-turbo-261215") {
 		t.Fatal("expected coze-2-2-turbo-261215 to use Responses API")
 	}
+	if !MediaReviewUsesResponsesAPI("volcengine/coze-2-2-turbo-261215") {
+		t.Fatal("expected vendor-prefixed coze-2-2-turbo-261215 to use Responses API")
+	}
 	if !MediaReviewUsesResponsesAPI("coze-2-2-turbo") {
 		t.Fatal("expected coze-2-2-turbo to use Responses API")
 	}
 	if MediaReviewUsesResponsesAPI("qwen3.8-omni-flash") {
 		t.Fatal("expected qwen3.8-omni-flash to stay on chat/completions")
+	}
+	if !IsSupportedMediaReviewProtocol("openai-response", "coze-2-2-turbo-261215") ||
+		!IsSupportedMediaReviewProtocol("responses", "volcengine/coze-2-2-turbo-261215") ||
+		IsSupportedMediaReviewProtocol("openai-response", "gpt-5") {
+		t.Fatal("unexpected IsSupportedMediaReviewProtocol result")
+	}
+	if got := ResolveModelReviewModalities("openai-response", "coze-2-2-turbo-261215", nil, nil, nil); len(got) != 3 {
+		t.Fatalf("expected openai-response coze-2-2-turbo-261215 to resolve 3 review modalities, got %v", got)
 	}
 	modalities := OfficialDefaultReviewInputModalities("coze-2-2-turbo-261215")
 	if len(modalities) != 3 {

@@ -27,8 +27,23 @@ var officialDefaultReviewModalities = map[string][]string{
 // billing audio_tokens, whereas /responses input_video preserves both vision
 // and audio comprehension.
 func MediaReviewUsesResponsesAPI(modelID string) bool {
-	lower := strings.ToLower(strings.TrimSpace(modelID))
-	return strings.HasPrefix(lower, "coze-2-2-") || strings.HasPrefix(lower, "coze-2.2-")
+	slug := NormalizeModelSlug(modelID)
+	return strings.HasPrefix(slug, "coze-2-2-") || strings.HasPrefix(slug, "coze-2.2-")
+}
+
+// IsSupportedMediaReviewProtocol reports whether a model protocol can execute
+// multimodal media review. Standard multimodal models use chat-completion;
+// Responses-only multimodal models (such as Volcengine Ark coze-2-2-turbo*)
+// are accepted under both "chat-completion" and "responses"/"openai-response".
+func IsSupportedMediaReviewProtocol(protocol, modelID string) bool {
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "chat-completion":
+		return true
+	case "responses", "openai-response":
+		return MediaReviewUsesResponsesAPI(modelID)
+	default:
+		return false
+	}
 }
 
 // MediaReviewCapabilities describes the normalized multimodal review input
@@ -138,7 +153,7 @@ func findAssistantModelProfile(channel AssistantChannel, modelID string) (Assist
 // or nil when the model cannot perform multimodal media review.
 // This single source of truth backs both model_catalog and media.review.
 func ResolveModelReviewModalities(protocol, modelID string, inputModalities []string, rawCapabilityConfig *ModelCapabilityConfig, modelAliases map[string]string) []string {
-	if strings.TrimSpace(protocol) != "chat-completion" {
+	if !IsSupportedMediaReviewProtocol(protocol, modelID) {
 		return nil
 	}
 	profile := AssistantModelProfile{
@@ -199,7 +214,7 @@ func ResolveMediaReviewProviderForModalities(snapshot AssistantConfigSnapshot, m
 		return assistant.Provider{}, AssistantReasonModelNotConfigured
 	}
 	protocol, ok := ChannelModelProtocol(channel, resolved)
-	if !ok || protocol != "chat-completion" {
+	if !ok || !IsSupportedMediaReviewProtocol(protocol, resolved) {
 		return assistant.Provider{}, AssistantReasonProtocolUnsupported
 	}
 	profile, hasProfile := findAssistantModelProfile(channel, resolved)

@@ -215,12 +215,13 @@ func ReviewMedia(
 			return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
 		}
 		var response struct {
-			ID        string          `json:"id"`
-			RequestID string          `json:"request_id"`
-			Model     string          `json:"model"`
-			Status    string          `json:"status"`
-			Usage     json.RawMessage `json:"usage"`
-			Output    []struct {
+			ID         string          `json:"id"`
+			RequestID  string          `json:"request_id"`
+			Model      string          `json:"model"`
+			Status     string          `json:"status"`
+			OutputText string          `json:"output_text"`
+			Usage      json.RawMessage `json:"usage"`
+			Output     []struct {
 				Type    string `json:"type"`
 				Content []struct {
 					Type string `json:"type"`
@@ -233,6 +234,9 @@ func ReviewMedia(
 		}
 		var sb strings.Builder
 		for _, item := range response.Output {
+			if item.Type != "" && item.Type != "message" {
+				continue
+			}
 			for _, part := range item.Content {
 				if part.Type == "output_text" || part.Type == "text" {
 					sb.WriteString(part.Text)
@@ -240,6 +244,9 @@ func ReviewMedia(
 			}
 		}
 		text := sb.String()
+		if strings.TrimSpace(text) == "" {
+			text = response.OutputText
+		}
 		if response.Status != "completed" || strings.TrimSpace(text) == "" || len(text) > mediaReviewMaxTextBytes {
 			return ReviewMediaResult{}, ErrMediaReviewIncomplete
 		}
