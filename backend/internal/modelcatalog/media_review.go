@@ -480,7 +480,7 @@ func BuildMultiMediaReviewResponsesRequest(provider assistant.Provider, items []
 		"model":             provider.Model,
 		"instructions":      system,
 		"reasoning":         map[string]any{"effort": "low"},
-		"max_output_tokens": 2560,
+		"max_output_tokens": 8192,
 		"input": []any{
 			map[string]any{
 				"role":    "user",

@@ -458,8 +458,8 @@ func TestMediaReviewUsesResponsesAPIAndBuildsArkPayload(t *testing.T) {
 	if reasoning["effort"] != "low" {
 		t.Fatalf("expected reasoning.effort=low, got %#v", payload["reasoning"])
 	}
-	if payload["max_output_tokens"] != 2560 {
-		t.Fatalf("expected max_output_tokens=2560, got %#v", payload["max_output_tokens"])
+	if payload["max_output_tokens"] != 8192 {
+		t.Fatalf("expected max_output_tokens=8192, got %#v", payload["max_output_tokens"])
 	}
 	inputList, _ := payload["input"].([]any)
 	if len(inputList) != 1 {
