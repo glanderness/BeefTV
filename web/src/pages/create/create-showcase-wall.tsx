@@ -3,8 +3,10 @@ import { useI18n } from "@/i18n";
 import { Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+    formatShowcaseCategoryLabel,
     getVisibleShowcaseCategories,
     filterShowcaseCases,
+    localizeShowcaseCase,
     type CreateShowcaseCase,
     type ShowcaseCategory,
 } from "./create-showcase-cases";
@@ -71,15 +73,6 @@ function ShowcaseCoverMedia({ item, previewActive }: { item: CreateShowcaseCase;
     );
 }
 
-const SHOWCASE_CATEGORY_EN: Record<ShowcaseCategory, string> = {
-    全部: "All",
-    模型直出: "Direct Gen",
-    爆款复刻: "Viral Remix",
-    漫剧短剧: "Short Drama",
-    电商带货: "Commerce UGC",
-    口播剪辑: "Talking Head",
-};
-
 export function CreateShowcaseWall({
     cases,
     activeCaseId,
@@ -130,7 +123,7 @@ export function CreateShowcaseWall({
         observer.observe(container);
         observer.observe(activeTab);
         return () => observer.disconnect();
-    }, [activeCategory, visibleCategories.length]);
+    }, [activeCategory, isEn, visibleCategories.length]);
 
     if (!cases.length) return null;
 
@@ -167,7 +160,7 @@ export function CreateShowcaseWall({
                                 className="launchpad-showcase-tab"
                                 onClick={() => setCategory(tab)}
                             >
-                                {isEn ? (SHOWCASE_CATEGORY_EN[tab] ?? tab) : tab}
+                                {formatShowcaseCategoryLabel(tab, isEn)}
                             </button>
                         );
                     })}
@@ -175,23 +168,24 @@ export function CreateShowcaseWall({
             </div>
 
             <div className="launchpad-showcase-grid" ref={gridRef}>
-                {visibleCases.map((item) => {
-                    const active = activeCaseId === item.id;
-                    const previewActive = hoveredCaseId === item.id;
+                {visibleCases.map((rawItem) => {
+                    const item = localizeShowcaseCase(rawItem, isEn);
+                    const active = activeCaseId === rawItem.id;
+                    const previewActive = hoveredCaseId === rawItem.id;
                     return (
                         <button
-                            key={item.id}
-                            ref={(el) => { cardRefs.current[item.id] = el; }}
+                            key={rawItem.id}
+                            ref={(el) => { cardRefs.current[rawItem.id] = el; }}
                             type="button"
                             className="launchpad-showcase-card"
                             data-active={active ? "true" : undefined}
                             data-preview={previewActive ? "true" : undefined}
                             disabled={disabled}
-                            onMouseEnter={() => setHoveredCaseId(item.id)}
-                            onMouseLeave={() => setHoveredCaseId((cur) => (cur === item.id ? null : cur))}
-                            onFocus={() => setHoveredCaseId(item.id)}
-                            onBlur={() => setHoveredCaseId((cur) => (cur === item.id ? null : cur))}
-                            onClick={() => onSelectCase(item, cardRefs.current[item.id] ?? null)}
+                            onMouseEnter={() => setHoveredCaseId(rawItem.id)}
+                            onMouseLeave={() => setHoveredCaseId((cur) => (cur === rawItem.id ? null : cur))}
+                            onFocus={() => setHoveredCaseId(rawItem.id)}
+                            onBlur={() => setHoveredCaseId((cur) => (cur === rawItem.id ? null : cur))}
+                            onClick={() => onSelectCase(rawItem, cardRefs.current[rawItem.id] ?? null)}
                         >
                             <div className="launchpad-showcase-media">
                                 <ShowcaseCoverMedia item={item} previewActive={previewActive} />

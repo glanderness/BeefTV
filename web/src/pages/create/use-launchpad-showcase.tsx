@@ -1,5 +1,6 @@
 import { Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/i18n";
 import {
     buildShowcaseUserDraft,
     shouldSeedShowcaseReferenceVideo,
@@ -142,6 +143,7 @@ export function useLaunchpadShowcase({
     onQuickSend,
     onImportTemplateBundle,
 }: UseLaunchpadShowcaseOptions) {
+    const { isEn } = useI18n();
     const [appliedHintState, setAppliedHintState] = useState<{ caseId: string; hint: ShowcaseReplacementHint } | null>(null);
     const [previewCaseId, setPreviewCaseId] = useState<string | null>(null);
     const [quickTryPending, setQuickTryPending] = useState(false);
@@ -228,7 +230,7 @@ export function useLaunchpadShowcase({
         quickSend?: boolean;
     }) => {
         const { item, hint, file, files, quickSend } = options;
-        const resolvedPrompt = buildShowcaseUserDraft(item, hint);
+        const resolvedPrompt = buildShowcaseUserDraft(item, hint, isEn);
         pendingSourceRef.current = {
             caseId: item.id,
             sourceEl: cardElementMapRef.current[item.id] ?? null,
@@ -242,7 +244,7 @@ export function useLaunchpadShowcase({
         if (pickedFiles.length > 0) {
             onAttachFiles?.(pickedFiles);
         }
-    }, [onApplyTemplate, onAttachFiles]);
+    }, [isEn, onApplyTemplate, onAttachFiles]);
 
     useEffect(() => {
         if (!quickTryPending || !readyForQuickSend || !activeCase) return;
@@ -286,21 +288,21 @@ export function useLaunchpadShowcase({
 
     const applyHint = useCallback((hint: ShowcaseReplacementHint) => {
         if (!activeCase) return;
-        setDraft(buildShowcaseUserDraft(activeCase, hint));
+        setDraft(buildShowcaseUserDraft(activeCase, hint, isEn));
         setAppliedHintState({ caseId: activeCase.id, hint });
         focusLaunchpadComposer();
-    }, [activeCase, setDraft]);
+    }, [activeCase, isEn, setDraft]);
 
     const clearCase = useCallback(() => {
         if (!activeCase) return;
-        const defaultDraft = buildShowcaseUserDraft(activeCase, null);
-        const hintDraft = appliedHint ? buildShowcaseUserDraft(activeCase, appliedHint) : null;
+        const defaultDraft = buildShowcaseUserDraft(activeCase, null, isEn);
+        const hintDraft = appliedHint ? buildShowcaseUserDraft(activeCase, appliedHint, isEn) : null;
         if (draft === defaultDraft || (hintDraft && draft === hintDraft) || draft === activeCase.promptTemplate) {
             setDraft("");
         }
         onClearTemplate?.();
         setAppliedHintState(null);
-    }, [activeCase, appliedHint, draft, onClearTemplate, setDraft]);
+    }, [activeCase, appliedHint, draft, isEn, onClearTemplate, setDraft]);
 
     const resetShowcase = useCallback(() => {
         flyCleanupRef.current?.();

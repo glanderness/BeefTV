@@ -108,7 +108,7 @@ export function WebAuthGate({
     const languageToggle = (
         <button
             type="button"
-            className="fixed right-4 top-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-border bg-background/85 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur transition-colors hover:bg-surface-hover"
+            className="web-guest-topbar-link"
             aria-label={isEn ? "Switch to Chinese" : "Switch to English"}
             onClick={() => setPreference(isEn ? "zh-CN" : "en")}
         >
@@ -138,28 +138,26 @@ export function WebAuthGate({
 
     if (isUpgradeGate) {
         return (
-            <>
-                {languageToggle}
-                <WebLockedWorkspaceShell
-                    user={user}
-                    membership={membership}
-                    busy={busy}
-                    notice={notice}
-                    onRefreshMembership={handleRefresh}
-                    onLogout={handleLogout}
-                />
-            </>
+            <WebLockedWorkspaceShell
+                user={user}
+                membership={membership}
+                busy={busy}
+                notice={notice}
+                languageToggle={languageToggle}
+                onRefreshMembership={handleRefresh}
+                onLogout={handleLogout}
+            />
         );
     }
 
     if (previewVariant === "b") {
         return (
             <>
-                {languageToggle}
                 <WebGuestPreviewShell
                     authError={authError}
                     errorDetail={errorDetail}
                     initialModalOpen={initialPreview.modalOpen}
+                    languageToggle={languageToggle}
                     onAuthenticated={onAuthenticated}
                     onLogin={handleLogin}
                 />
@@ -173,7 +171,6 @@ export function WebAuthGate({
             data-testid="web-auth-gate-login"
             className="web-auth-split"
         >
-            {languageToggle}
             <aside className="web-auth-stage" aria-label={t("auth.stageAria")}>
                 <div ref={switchRef} className="web-auth-stage-media">
                     {activeReel.videoUrl ? (
@@ -232,6 +229,7 @@ export function WebAuthGate({
             </aside>
 
             <main className="web-auth-panel">
+                <div className="web-auth-panel-topbar">{languageToggle}</div>
                 <div className="web-auth-panel-inner">
                     <WebDirectLoginForm
                         initialError={errorDetail}

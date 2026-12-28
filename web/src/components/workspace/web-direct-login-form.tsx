@@ -316,7 +316,6 @@ export function WebDirectLoginForm({
                         {l("注册", "Sign up")}
                     </a>
                 </span>
-                <span>·</span>
                 <button type="button" className="web-login-footer-btn" onClick={onOAuthLogin}>
                     {l("官网授权 / 2FA 登录", "Continue with Google / OAuth")}
                 </button>

@@ -405,15 +405,27 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 		}
 		ok(c, gin.H{"opened": true})
 	})
+	showcasePublicLimiter := newDirectLoginRateLimiter(60, time.Minute)
 	r.GET("/beeftv/showcase", func(c *gin.Context) {
-		if _, err := workspaceForLocalRequest(c, connections); err != nil {
-			fail(c, http.StatusUnauthorized, err)
+		isWeb := IsWebModeRequest(c)
+		if !isWeb {
+			if _, err := workspaceForLocalRequest(c, connections); err != nil {
+				fail(c, http.StatusUnauthorized, err)
+				return
+			}
+			if !enforceRateLimit(c, "beeftv-showcase", 60, time.Minute) {
+				return
+			}
+		} else if !showcasePublicLimiter.Allow(directLoginPeerIP(c), time.Now()) {
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"code":   http.StatusTooManyRequests,
+				"reason": "rate_limited",
+				"msg":    "请求过于频繁，请稍后再试",
+			})
 			return
 		}
-		if !enforceRateLimit(c, "beeftv-showcase", 60, time.Minute) {
-			return
-		}
-		force := c.Query("refresh") == "1"
+		principal, hasWebPrincipal := WebPrincipalFromContext(c)
+		force := c.Query("refresh") == "1" && (!isWeb || (hasWebPrincipal && principal != nil && principal.Session != nil && principal.Session.View.WebAccessEnabled))
 		connection, err := requestBeefTV(c, connections)
 		if err != nil {
 			ok(c, beeftv.ShowcaseCatalogResult{Source: "offline", Cases: []beeftv.ShowcaseCase{}})

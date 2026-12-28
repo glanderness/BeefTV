@@ -124,24 +124,38 @@
 
 @media (max-width: 820px) {
     .showcase-theater-shell {
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(180px, 34vh) minmax(0, 1fr);
+        display: flex;
+        flex-direction: column;
         min-height: 0;
-        max-height: 88vh;
+        height: auto;
+        max-height: 90dvh;
+        overflow-y: auto;
     }
 
     .showcase-theater-stage {
-        min-height: 0;
-        max-height: 34vh;
+        flex-shrink: 0;
+        min-height: 180px;
+        max-height: 30vh;
     }
 
     .showcase-theater-video {
-        max-height: 34vh;
+        max-height: 30vh;
     }
 
     .showcase-theater-panel {
+        flex: 0 0 auto;
         border-left: 0;
         border-top: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+    }
+
+    .showcase-theater-panel-scroll {
+        overflow-y: visible;
+    }
+
+    .showcase-theater-actions {
+        position: sticky;
+        bottom: 0;
+        background: var(--user-surface, var(--card));
     }
 }
 
