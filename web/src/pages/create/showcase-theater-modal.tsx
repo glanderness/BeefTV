@@ -6,23 +6,14 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { useI18n } from "@/i18n";
 import "./showcase-theater-modal.css";
 import {
+    formatShowcaseCategoryLabel,
     formatShowcaseModelLabel,
     getShowcaseModeBadge,
     localizeShowcaseCase,
     type CreateShowcaseCase,
-    type ShowcaseCategory,
     type ShowcaseReplacementHint,
 } from "./create-showcase-cases";
 import { Button } from "@/components/ui/base/buttons";
-
-const SHOWCASE_CATEGORY_EN_LABEL: Record<ShowcaseCategory, string> = {
-    全部: "All",
-    模型直出: "Direct Gen",
-    爆款复刻: "Viral Remix",
-    漫剧短剧: "Short Drama",
-    电商带货: "Commerce UGC",
-    口播剪辑: "Talking Head",
-};
 
 type ShowcaseModalActionPayload = {
     item: CreateShowcaseCase;
@@ -96,7 +87,7 @@ export function ShowcaseTheaterContent({
     if (!item) return null;
 
     const displayItem = localizeShowcaseCase(item, isEn);
-    const selectedHint = item.replacementHints.find((hint) => hint.id === selectedHintId) ?? null;
+    const selectedHint = displayItem.replacementHints.find((hint) => hint.id === selectedHintId) ?? null;
     const hasDistinctReference = Boolean(item.referenceVideoUrl && item.referenceVideoUrl !== item.previewVideoUrl);
     const activeVideoUrl = viewMode === "reference" && hasDistinctReference && item.referenceVideoUrl
         ? item.referenceVideoUrl
@@ -113,8 +104,8 @@ export function ShowcaseTheaterContent({
     const hasAudioTrack = item.hasAudio !== false;
     const hasTemplateBundle = Boolean(item.templateBundleUrl);
     const canOpenInCanvas = Boolean(onImportTemplateBundle);
-    const modeLabel = getShowcaseModeBadge(item, isEn);
-    const categoryLabel = isEn ? (SHOWCASE_CATEGORY_EN_LABEL[item.category] ?? item.category) : item.category;
+    const modeLabel = getShowcaseModeBadge(displayItem, isEn);
+    const categoryLabel = formatShowcaseCategoryLabel(displayItem.category, isEn);
     const modelTags = (item.featuredModels?.length ? item.featuredModels : [item.defaultVideoModel])
         .map((modelId) => formatShowcaseModelLabel(modelId, isEn))
         .filter(Boolean);
@@ -152,7 +143,7 @@ export function ShowcaseTheaterContent({
     };
 
     const buildPayload = (): ShowcaseModalActionPayload => ({
-        item,
+        item: displayItem,
         hint: selectedHint,
         file: attachedFiles[0] ?? null,
         files: attachedFiles,
@@ -362,7 +353,7 @@ export function ShowcaseTheaterContent({
                             title={hasTemplateBundle
                                 ? l("下载并导入完整示例画布到工作区，直接查看节点与提示词", "Import the full example canvas to inspect nodes and prompts")
                                 : l("在画布打开可折叠玩法区域，直接修改节点提示词/模型或一键运行", "Open this workflow directly on the canvas")}
-                            onClick={() => void onImportTemplateBundle?.(item)}
+                            onClick={() => void onImportTemplateBundle?.(displayItem)}
                         >
                             {importingTemplateBundle
                                 ? l("正在打开画布…", "Opening canvas…")

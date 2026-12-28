@@ -577,20 +577,21 @@
 
 .web-guest-shell .web-guest-topbar-link,
 .web-auth-panel .web-guest-topbar-link {
-    border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
-    background: color-mix(in srgb, var(--foreground) 5%, transparent);
-    color: color-mix(in srgb, var(--foreground) 88%, transparent);
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.88);
 }
 
 .web-guest-shell .web-guest-topbar-link:hover,
 .web-auth-panel .web-guest-topbar-link:hover {
-    border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
-    color: var(--foreground);
+    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
 }
 
 .web-guest-shell .web-guest-topbar-cta {
-    background: var(--foreground);
-    color: var(--background);
+    background: #ffffff;
+    color: #000000;
 }
 
 .web-guest-composer-bar {
@@ -784,7 +785,7 @@
     }
 
     .web-auth-panel {
-        padding: 22px 18px 80px;
+        padding: 56px 18px 80px;
     }
 
     .web-auth-preview-switcher {

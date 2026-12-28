@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Cloud, FolderKanban, Image, Monitor, Moon, Plus, Sparkles, Sun, X } from "lucide-react";
 
 import { BrandLockup, BrandLogo } from "@/components/brand/brand-logo";
 import { useI18n } from "@/i18n";
 import { officialDownloadUrl, officialMembershipUrl } from "@/lib/official-site-urls";
 import { CreateAgentTitle } from "@/pages/create/create-agent-title-reel";
-import { CREATE_SHOWCASE_CASES, localizeShowcaseCase } from "@/pages/create/create-showcase-cases";
+import { buildShowcaseUserDraft, CREATE_SHOWCASE_CASES, localizeShowcaseCase } from "@/pages/create/create-showcase-cases";
 import { CreateShowcaseWall } from "@/pages/create/create-showcase-wall";
-import { getCommercialWorkflowStarters } from "@/pages/create/create-workflow-starters";
+import { getCommercialWorkflowStarters, savePendingWebGuestDraft } from "@/pages/create/create-workflow-starters";
 import { ShowcaseTheaterModal } from "@/pages/create/showcase-theater-modal";
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -63,6 +63,14 @@ export function WebGuestPreviewShell({
         return () => window.removeEventListener("keydown", handleKey);
     }, [modalOpen]);
 
+    useLayoutEffect(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        const nextHeight = Math.min(168, Math.max(72, el.scrollHeight));
+        el.style.height = `${nextHeight}px`;
+    }, [draft, isEn]);
+
     const previewIndex = previewCaseId ? showcaseCases.findIndex((item) => item.id === previewCaseId) : -1;
     const previewCase = previewIndex >= 0 ? (showcaseCases[previewIndex] ?? null) : null;
     const modalPosterRaw = (modalPosterCaseId ? showcaseCases.find((item) => item.id === modalPosterCaseId) : null)
@@ -73,7 +81,11 @@ export function WebGuestPreviewShell({
     const downloadUrl = officialDownloadUrl();
     const membershipUrl = officialMembershipUrl();
 
-    const promptLogin = (caseId?: string) => {
+    const promptLogin = (caseId?: string, pendingDraftOverride?: string) => {
+        const effectiveDraft = (pendingDraftOverride ?? draft).trim();
+        if (effectiveDraft) {
+            savePendingWebGuestDraft(effectiveDraft);
+        }
         if (caseId) setModalPosterCaseId(caseId);
         setPreviewCaseId(null);
         setModalOpen(true);
@@ -216,8 +228,18 @@ export function WebGuestPreviewShell({
                                     <span className="web-guest-brand-badge">Web</span>
                                 </div>
                                 <div className="web-guest-topbar-actions">
+                                    <button
+                                        type="button"
+                                        className="web-guest-topbar-link web-guest-mobile-theme-btn"
+                                        data-slot="button"
+                                        data-icon-only="true"
+                                        aria-label={isDark ? l("切换浅色主题", "Switch to light theme") : l("切换深色主题", "Switch to dark theme")}
+                                        onClick={() => setTheme(isDark ? "light" : "dark")}
+                                    >
+                                        {isDark ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+                                    </button>
                                     {languageToggle}
-                                    <a className="web-guest-topbar-link" href={membershipUrl} target="_blank" rel="noopener noreferrer">
+                                    <a className="web-guest-topbar-link web-guest-topbar-pricing" href={membershipUrl} target="_blank" rel="noopener noreferrer">
                                         {l("方案与额度", "Pricing")}
                                     </a>
                                     <button type="button" className="web-guest-topbar-cta" onClick={() => promptLogin()}>
@@ -257,6 +279,8 @@ export function WebGuestPreviewShell({
                                                 <button
                                                     type="button"
                                                     className="web-guest-composer-send"
+                                                    data-slot="button"
+                                                    data-icon-only="true"
                                                     aria-label={l("登录并开始创作", "Sign in and start creating")}
                                                     onClick={() => promptLogin()}
                                                 >
@@ -288,6 +312,19 @@ export function WebGuestPreviewShell({
                                         activeCaseId={previewCaseId}
                                         onSelectCase={(item) => setPreviewCaseId(item.id)}
                                     />
+
+                                    <footer className="web-guest-mobile-footer" aria-label={l("桌面端与方案入口", "Desktop app and pricing links")}>
+                                        <a className="web-guest-desktop-pill" href={downloadUrl} target="_blank" rel="noopener noreferrer">
+                                            <span className="flex items-center gap-2 min-w-0">
+                                                <Monitor size={14} className="shrink-0" aria-hidden="true" />
+                                                <span className="truncate">{l("下载桌面端", "Desktop App")}</span>
+                                            </span>
+                                            <span className="web-guest-desktop-meta">Mac / Win</span>
+                                        </a>
+                                        <a className="web-guest-topbar-link" href={membershipUrl} target="_blank" rel="noopener noreferrer">
+                                            {l("方案与额度", "Pricing")}
+                                        </a>
+                                    </footer>
                                 </div>
                             </main>
                         </div>
@@ -309,13 +346,22 @@ export function WebGuestPreviewShell({
                     }
                 }}
                 onClose={() => setPreviewCaseId(null)}
-                onTrySameStyle={({ item }) => promptLogin(item.id)}
-                onFillComposer={({ item }) => {
-                    const localized = localizeShowcaseCase(item, isEn);
-                    setDraft(localized.subtitle || localized.title);
-                    promptLogin(item.id);
+                onTrySameStyle={({ item, hint }) => {
+                    const nextDraft = buildShowcaseUserDraft(item, hint, isEn);
+                    setDraft(nextDraft);
+                    promptLogin(item.id, nextDraft);
                 }}
-                onImportTemplateBundle={(item) => promptLogin(item.id)}
+                onFillComposer={({ item, hint }) => {
+                    const nextDraft = buildShowcaseUserDraft(item, hint, isEn);
+                    setDraft(nextDraft);
+                    setPreviewCaseId(null);
+                    requestAnimationFrame(() => textareaRef.current?.focus());
+                }}
+                onImportTemplateBundle={(item) => {
+                    const nextDraft = buildShowcaseUserDraft(item, null, isEn);
+                    setDraft(nextDraft);
+                    promptLogin(item.id, nextDraft);
+                }}
             />
 
             {modalOpen ? (
@@ -332,6 +378,7 @@ export function WebGuestPreviewShell({
                         <button
                             type="button"
                             className="web-guest-modal-close"
+                            data-slot="modal-close"
                             aria-label={l("关闭登录弹窗", "Close sign-in dialog")}
                             onClick={() => setModalOpen(false)}
                         >

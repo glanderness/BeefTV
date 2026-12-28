@@ -1,8 +1,11 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useI18n } from "@/i18n";
 import { http } from "@/services/api/request";
 import type { RemoteResource } from "@/services/api/resources";
 import {
     CREATE_SHOWCASE_CASES,
+    localizeShowcaseCase,
     type CreateShowcaseCase,
     type ShowcaseAuthor,
     type ShowcaseCaseKind,
@@ -214,13 +217,22 @@ export async function fetchShowcaseCatalog(signal?: AbortSignal, refresh = false
 }
 
 export function useShowcaseCatalog() {
-    return useQuery({
+    const { isEn } = useI18n();
+    const query = useQuery({
         queryKey: ["beeftv-showcase-catalog"],
         queryFn: ({ signal }) => fetchShowcaseCatalog(signal),
         initialData: CREATE_SHOWCASE_CASES,
         staleTime: 60_000,
         retry: false,
     });
+    const localizedData = useMemo(
+        () => (query.data ?? CREATE_SHOWCASE_CASES).map((item) => localizeShowcaseCase(item, isEn)),
+        [isEn, query.data],
+    );
+    return {
+        ...query,
+        data: localizedData,
+    };
 }
 
 export async function importShowcaseMediaResource(

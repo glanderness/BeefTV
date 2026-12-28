@@ -15,7 +15,12 @@ import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import { measureLaunchpadComposerRect } from "@/pages/canvas/launchpad-canvas-morph";
 import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
-import { COMMERCIAL_WORKFLOW_STARTERS, COMMERCIAL_WORKFLOW_STARTERS_EN, getCommercialWorkflowStarters } from "./create-workflow-starters";
+import {
+    COMMERCIAL_WORKFLOW_STARTERS,
+    COMMERCIAL_WORKFLOW_STARTERS_EN,
+    consumePendingWebGuestDraft,
+    getCommercialWorkflowStarters,
+} from "./create-workflow-starters";
 
 export { COMMERCIAL_WORKFLOW_STARTERS };
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
@@ -108,7 +113,8 @@ function CreatePageContent() {
     const [displayedProject, setDisplayedProject] = useState<{ id: string; inputDraft?: PreparedAssistantInputDraft }>({ id: requestedCanvasId });
     const draftScope = useSyncExternalStore(onStorageNamespaceChange, getActiveUserScope, getActiveUserScope);
     const initialSkillId = (searchParams.get("skill") || "").trim();
-    const initialPrompt = searchParams.get("prompt") || "";
+    const [pendingGuestDraft] = useState(() => (requestedCanvasId ? "" : consumePendingWebGuestDraft()));
+    const initialPrompt = searchParams.get("prompt") || pendingGuestDraft;
     const embedded = isEmbeddedRuntime();
     const canvasId = embedded ? requestedCanvasId : displayedProject.id;
     const switchingProject = requestedCanvasId !== canvasId;

@@ -252,6 +252,19 @@ export function localizeShowcaseCase(item: CreateShowcaseCase, isEn: boolean): C
     };
 }
 
+export const SHOWCASE_CATEGORY_EN_LABELS: Record<ShowcaseCategory, string> = {
+    全部: "All",
+    模型直出: "Direct Gen",
+    爆款复刻: "Viral Remix",
+    漫剧短剧: "Short Drama",
+    电商带货: "Commerce UGC",
+    口播剪辑: "Talking Head",
+};
+
+export function formatShowcaseCategoryLabel(category: ShowcaseCategory, isEn: boolean): string {
+    return isEn ? (SHOWCASE_CATEGORY_EN_LABELS[category] ?? category) : category;
+}
+
 export function getVisibleShowcaseCategories(cases: readonly CreateShowcaseCase[]): readonly ShowcaseCategory[] {
     const present = new Set(cases.map((item) => item.category));
     return SHOWCASE_CATEGORIES.filter((category) => category === "全部" || present.has(category));
@@ -307,7 +320,31 @@ export function buildShowcaseCanvasTitle(
 export function buildShowcaseUserDraft(
     item: CreateShowcaseCase,
     hint?: ShowcaseReplacementHint | null,
+    isEn = false,
 ): string {
+    if (isEn) {
+        if (hint) {
+            if (item.mode === "prompt_direct") {
+                return `Create a clip using "${item.title}": ${hint.label}`;
+            }
+            return `Use "${item.title}" as my template for: ${hint.label}`;
+        }
+        if (item.id === "showcase-viral-character-swap") {
+            return "Keep this reference camera motion and swap the lead character with my own subject";
+        }
+        switch (item.category) {
+            case "模型直出":
+                return `Generate a cinema clip with native audio using "${item.title}"`;
+            case "爆款复刻":
+                return "Remix the camera motion and pacing of this reference clip";
+            case "漫剧短剧":
+                return "Create a 3-second high-twist short drama opener with this workflow";
+            case "电商带货":
+                return "Produce a high-converting multimodal product UGC video using this structure";
+            case "口播剪辑":
+                return "Auto-cut silences, burn in captions, and add matching B-roll to my talking-head clip";
+        }
+    }
     if (hint) {
         if (item.mode === "prompt_direct") {
             return `用「${item.title}」帮我生成：${hint.label}`;

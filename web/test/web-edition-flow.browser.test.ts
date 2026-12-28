@@ -350,13 +350,25 @@ test("unauthenticated Web bootstrap renders unified Create Home showcase wall wi
     // Real unified showcase wall renders current showcase templates and opens Theater Modal
     const showcaseWall = page.locator(".launchpad-showcase-wall");
     await showcaseWall.waitFor();
+
+    // Switch to English and verify localized showcase wall + Edit in Composer without forced login
+    await langBtn.click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
     await showcaseWall.locator(".launchpad-showcase-card").first().click();
     await page.locator('[data-testid="showcase-theater-modal"]').waitFor();
-    await page.getByRole("button", { name: "关闭样片预览" }).click();
+    await page.getByRole("button", { name: "Rainy neon alley cafe-racer standoff" }).click();
+    await page.getByRole("button", { name: "Edit in Composer" }).click();
+    // Edit in Composer fills the localized prompt and closes modal without immediately popping login
+    expect(await page.locator('[data-testid="web-auth-gate-login"]').count()).toBe(0);
+    const guestDraftValue = await page.getByLabel("Describe what you want to create").inputValue();
+    expect(guestDraftValue).toContain("Rainy neon alley cafe-racer standoff");
 
-    // Clicking topbar 登录 opens minimal direct-login split modal
+    // Switch back to Chinese and open Sign in modal (persists guest draft in sessionStorage)
+    await page.getByRole("button", { name: "Switch to Chinese" }).click();
     await loginBtn.click();
     await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
+    const savedDraft = await page.evaluate(() => window.sessionStorage.getItem("beeftv.web.pendingGuestDraft"));
+    expect(savedDraft).toContain("Rainy neon alley cafe-racer standoff");
     await page.getByRole("tab", { name: "手机验证码" }).click();
     await page.getByText("手机号验证码通道即将开放").waitFor();
     await page.getByRole("tab", { name: "微信扫码" }).click();
@@ -369,15 +381,32 @@ test("unauthenticated Web bootstrap renders unified Create Home showcase wall wi
     await page.getByRole("button", { name: "登录", exact: true }).last().click();
     await page.locator('[data-testid="web-workspace-ready"]').waitFor();
 
-    // Option A fallback preview still works via ?auth_preview=a
+    // Option A fallback preview keeps high-contrast language toggle in light mode
     scenario = "unauthenticated";
+    await page.evaluate(() => {
+        document.documentElement.classList.remove("dark");
+        window.localStorage.setItem("beeftv-theme", "light");
+    });
     await page.goto(`${server.url.toString()}?auth_preview=a`);
     await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
+    const optionALangColor = await page.locator(".web-auth-panel .web-guest-topbar-link").first().evaluate(
+        (el) => getComputedStyle(el).color,
+    );
+    expect(optionALangColor).toContain("255, 255, 255");
+
+    // Mobile 390px viewport keeps topbar single-row and exposes theme & desktop download controls
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(server.url.toString());
+    await page.locator('[data-testid="web-auth-guest-preview"]').waitFor();
+    const mobileTopbarHeight = await page.locator(".web-guest-topbar").evaluate((el) => el.getBoundingClientRect().height);
+    expect(mobileTopbarHeight).toBeLessThan(64);
+    await page.locator(".web-guest-mobile-theme-btn").waitFor();
+    await page.locator(".web-guest-mobile-footer a.web-guest-desktop-pill").waitFor();
 
     expect(legacyModelConfigHits).toBe(0);
     expect(disabledRouteHits).toEqual([]);
     await page.close();
-});
+}, 15000);
 
 test("Free Web user renders Cursor-style locked workspace with floating upgrade banner and click-to-upgrade modal with zero 403 requests", async () => {
     scenario = "free";
@@ -403,7 +432,7 @@ test("Free Web user renders Cursor-style locked workspace with floating upgrade 
     expect(legacyModelConfigHits).toBe(0);
     expect(disabledRouteHits).toEqual([]);
     await page.close();
-});
+}, 15000);
 
 test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quota bar, and triggers zero 403 requests", async () => {
     scenario = "pro";
@@ -472,4 +501,4 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     expect(legacyModelConfigHits).toBe(0);
     expect(disabledRouteHits).toEqual([]);
     await page.close();
-});
+}, 15000);

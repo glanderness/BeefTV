@@ -538,3 +538,116 @@ func TestWebPublicShowcaseRouteAllowlist(t *testing.T) {
 		t.Fatal("POST /api/beeftv/showcase/fetch-bundle must require authentication")
 	}
 }
+
+func TestWebPublicShowcaseMiddlewareAndPerIPRateLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	prevWebMode := operations.IsWebMode()
+	operations.SetWebMode(true)
+	t.Cleanup(func() { operations.SetWebMode(prevWebMode) })
+
+	dir := t.TempDir()
+	db, err := database.Open(database.Config{Driver: "sqlite", DSN: filepath.Join(dir, "showcase-guard.db")})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	if err := database.MigrateWebSchema(db); err != nil {
+		t.Fatalf("migrate web schema: %v", err)
+	}
+
+	upstreamHits := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/canvas/showcase" {
+			upstreamHits++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"success":true,"data":{"revision":"rev-1","cases":[]}}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+
+	key, _ := webauth.ParseSessionKey("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	authSvc, err := webauth.NewService(db, webauth.Config{
+		BeefTVOrigin:       upstream.URL,
+		WebPublicOrigin:    "https://app.beeftv.ai",
+		AllowedOrigins:     []string{"https://app.beeftv.ai"},
+		ClientSecret:       "guard-test-client-secret-1234",
+		SessionKey:         key,
+		SessionTTL:         time.Hour,
+		MembershipCacheTTL: time.Minute,
+		AllowLoopbackHTTP:  true,
+	}, upstream.Client())
+	if err != nil {
+		t.Fatalf("webauth.NewService: %v", err)
+	}
+
+	r := gin.New()
+	api := r.Group("/api")
+	api.Use(WebAuthMiddleware(authSvc, "", ""))
+	RegisterBeefTVConnectionRoutes(api, nil)
+	api.POST("/beeftv/showcase/import-media", func(c *gin.Context) { c.Status(http.StatusOK) })
+	api.POST("/beeftv/showcase/fetch-bundle", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	// 1. Unauthenticated GET /api/beeftv/showcase returns 200 without workspace
+	req := httptest.NewRequest(http.MethodGet, "/api/beeftv/showcase", nil)
+	req.RemoteAddr = "198.51.100.10:12345"
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unauthenticated GET /api/beeftv/showcase = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+
+	// 2. Unauthenticated ?refresh=1 still succeeds (force flag is suppressed for guests)
+	reqRefresh := httptest.NewRequest(http.MethodGet, "/api/beeftv/showcase?refresh=1", nil)
+	reqRefresh.RemoteAddr = "198.51.100.10:12346"
+	recRefresh := httptest.NewRecorder()
+	r.ServeHTTP(recRefresh, reqRefresh)
+	if recRefresh.Code != http.StatusOK {
+		t.Fatalf("unauthenticated GET /api/beeftv/showcase?refresh=1 = %d, want 200", recRefresh.Code)
+	}
+
+	// 3. Exhausting IP A's 60 req/min budget returns 429 on #61 without affecting IP B
+	for i := 2; i < 60; i++ {
+		rA := httptest.NewRequest(http.MethodGet, "/api/beeftv/showcase", nil)
+		rA.RemoteAddr = "198.51.100.10:20000"
+		wA := httptest.NewRecorder()
+		r.ServeHTTP(wA, rA)
+		if wA.Code != http.StatusOK {
+			t.Fatalf("IP A request %d = %d, want 200", i+1, wA.Code)
+		}
+	}
+	rAOver := httptest.NewRequest(http.MethodGet, "/api/beeftv/showcase", nil)
+	rAOver.RemoteAddr = "198.51.100.10:20001"
+	wAOver := httptest.NewRecorder()
+	r.ServeHTTP(wAOver, rAOver)
+	if wAOver.Code != http.StatusTooManyRequests {
+		t.Fatalf("IP A request 61 = %d, want 429", wAOver.Code)
+	}
+
+	rB := httptest.NewRequest(http.MethodGet, "/api/beeftv/showcase", nil)
+	rB.RemoteAddr = "203.0.113.20:30000"
+	wB := httptest.NewRecorder()
+	r.ServeHTTP(wB, rB)
+	if wB.Code != http.StatusOK {
+		t.Fatalf("IP B request while IP A throttled = %d, want 200", wB.Code)
+	}
+
+	// 4. Unauthenticated POST showcase mutation routes stay 401
+	for _, path := range []string{"/api/beeftv/showcase/import-media", "/api/beeftv/showcase/fetch-bundle"} {
+		postReq := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
+		postReq.Header.Set("Content-Type", "application/json")
+		postReq.Header.Set("Origin", "https://app.beeftv.ai")
+		postReq.RemoteAddr = "203.0.113.20:30001"
+		postRec := httptest.NewRecorder()
+		r.ServeHTTP(postRec, postReq)
+		if postRec.Code != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated POST %s = %d, want 401", path, postRec.Code)
+		}
+	}
+	_ = upstreamHits
+}

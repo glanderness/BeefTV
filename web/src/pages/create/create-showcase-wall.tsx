@@ -3,6 +3,7 @@ import { useI18n } from "@/i18n";
 import { Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+    formatShowcaseCategoryLabel,
     getVisibleShowcaseCategories,
     filterShowcaseCases,
     localizeShowcaseCase,
@@ -72,15 +73,6 @@ function ShowcaseCoverMedia({ item, previewActive }: { item: CreateShowcaseCase;
     );
 }
 
-const SHOWCASE_CATEGORY_EN: Record<ShowcaseCategory, string> = {
-    全部: "All",
-    模型直出: "Direct Gen",
-    爆款复刻: "Viral Remix",
-    漫剧短剧: "Short Drama",
-    电商带货: "Commerce UGC",
-    口播剪辑: "Talking Head",
-};
-
 export function CreateShowcaseWall({
     cases,
     activeCaseId,
@@ -131,7 +123,7 @@ export function CreateShowcaseWall({
         observer.observe(container);
         observer.observe(activeTab);
         return () => observer.disconnect();
-    }, [activeCategory, visibleCategories.length]);
+    }, [activeCategory, isEn, visibleCategories.length]);
 
     if (!cases.length) return null;
 
@@ -168,7 +160,7 @@ export function CreateShowcaseWall({
                                 className="launchpad-showcase-tab"
                                 onClick={() => setCategory(tab)}
                             >
-                                {isEn ? (SHOWCASE_CATEGORY_EN[tab] ?? tab) : tab}
+                                {formatShowcaseCategoryLabel(tab, isEn)}
                             </button>
                         );
                     })}

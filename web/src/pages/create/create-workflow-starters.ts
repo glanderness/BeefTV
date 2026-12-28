@@ -107,3 +107,32 @@ export function getCommercialWorkflowStarters(isEn: boolean, webMode: boolean): 
         return item;
     });
 }
+
+const WEB_GUEST_PENDING_DRAFT_KEY = "beeftv.web.pendingGuestDraft";
+
+export function savePendingWebGuestDraft(draft: string): void {
+    if (typeof window === "undefined" || !window.sessionStorage) return;
+    const trimmed = draft.trim();
+    try {
+        if (trimmed) {
+            window.sessionStorage.setItem(WEB_GUEST_PENDING_DRAFT_KEY, trimmed);
+        } else {
+            window.sessionStorage.removeItem(WEB_GUEST_PENDING_DRAFT_KEY);
+        }
+    } catch {
+        // Ignore storage errors in restricted contexts.
+    }
+}
+
+export function consumePendingWebGuestDraft(): string {
+    if (typeof window === "undefined" || !window.sessionStorage) return "";
+    try {
+        const value = window.sessionStorage.getItem(WEB_GUEST_PENDING_DRAFT_KEY)?.trim() ?? "";
+        if (value) {
+            window.sessionStorage.removeItem(WEB_GUEST_PENDING_DRAFT_KEY);
+        }
+        return value;
+    } catch {
+        return "";
+    }
+}
