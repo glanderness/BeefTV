@@ -5,7 +5,10 @@ import {
     CanvasAssistantApprovalCard,
 } from "@/pages/canvas/canvas-assistant-approval-card";
 import { ApprovalAutoBudgetRow } from "@/components/layout/workspace-approval-triage";
-import { resolveEffectivePendingMandate } from "@/pages/canvas/canvas-assistant-execution-menu";
+import {
+    CanvasAssistantExecutionMenu,
+    resolveEffectivePendingMandate,
+} from "@/pages/canvas/canvas-assistant-execution-menu";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import {
     extractHistoryPendingApprovals,
@@ -301,6 +304,38 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             canAutoArmDefaultMandate: true,
             permissionMode: "read-only",
         })).toBeNull();
+    });
+
+    test("CanvasAssistantExecutionMenu 展示紧凑「免确认上限」且不误导为账户余额", () => {
+        const html = renderToStaticMarkup(
+            <CanvasAssistantExecutionMenu
+                open={false}
+                onOpenChange={() => {}}
+                disabled={false}
+                isStudio
+                studioLaunchpad={false}
+                permissionMode="canvas"
+                activeMandate={{
+                    id: "m-1",
+                    canvasId: "c-1",
+                    status: "active",
+                    maxAmountCny: 100,
+                    spentAmountCny: 0.12,
+                    reservedAmountCny: 0,
+                    remainingCny: 99.88,
+                    maxUnquotedCount: 0,
+                    usedUnquotedCount: 0,
+                    remainingUnquoted: 0,
+                    allowedKinds: ["image"],
+                    createdAt: "2026-12-28T00:00:00Z",
+                    expiresAt: "2026-12-28T03:00:00Z",
+                }}
+                pendingMandateDraft={null}
+                mandateBusy={false}
+            />,
+        );
+        expect(html).toContain("免确认上限 ¥100");
+        expect(html).not.toContain("剩 ¥");
     });
 
     test("extractHistoryPendingApprovals 与 store syncCanvasToolApprovals 正确保留、去重并清空休眠审批单", () => {

@@ -182,9 +182,12 @@ func tryAdmitAssistantGenerationViaMandateInTx(
 			outMap["mandateRemainingCny"] = mandateRemainingCNY(updatedMandate)
 			outMap["mandateRemainingUnquoted"] = mandateRemainingUnquoted(updatedMandate)
 		}
+		var estPtr *float64
 		if totalQuotedCNY > 0 {
 			outMap["estimatedCny"] = totalQuotedCNY
+			estPtr = &totalQuotedCNY
 		}
+		attachCreditsBillingFields(outMap, resolveBillingDisplay(ctx), estPtr, updatedMandate)
 		if approvedCall != nil {
 			outMap["approvalProposalId"] = approvedCall.ProposalID
 		}

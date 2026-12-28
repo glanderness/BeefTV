@@ -3,6 +3,7 @@ package workspace
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"infinite-canvas/backend/internal/channelurl"
@@ -285,11 +286,21 @@ func presetChannelMap(preset providerpreset.ChannelPreset, local map[string]any)
 			result["baseUrl"] = canonical
 		} else if canonical, ok := channelurl.CanonicalBeefTVOrigin(strings.TrimSuffix(channelurl.CleanBase(base), "/v1")); ok {
 			result["baseUrl"] = canonical
-		} else if key, _ := local["apiKey"].(string); base == "" && key != "" {
-			result["baseUrl"] = channelurl.BeefTVProductionOrigin
+		} else if base == "" {
+			result["baseUrl"] = defaultBeefTVChannelOrigin()
 		}
 	}
 	return result, nil
+}
+
+func defaultBeefTVChannelOrigin() string {
+	if override, ok := channelurl.CanonicalBeefTVOrigin(os.Getenv("BEEFTV_OFFICIAL_ORIGIN")); ok {
+		return override
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("BEEFTV_EDITION")), "biz") {
+		return channelurl.BeefTVBizOrigin
+	}
+	return channelurl.BeefTVProductionOrigin
 }
 
 func builtinPresetVersions() map[string]int {

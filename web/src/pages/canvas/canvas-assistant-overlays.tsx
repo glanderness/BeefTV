@@ -34,9 +34,27 @@ export function CanvasAssistantStatusNotice({
     const allowCustomChannels = canManageCustomChannels(customChannelsEnabled, beefConnection?.connection);
     const bizMode = isBizEdition(beefConnection?.connection);
     const authenticated = isBeefTVAuthenticated(beefConnection?.connection);
+    const catalogSyncing = Boolean(beefConnection?.syncing || beefConnection?.connection?.catalogSyncing);
     const onSignIn = beefConnection ? () => void beefConnection.connect() : undefined;
     const partnerLoginCopy = `请先在${formatInlinePartnerLabel(beefConnection?.connection)}中登录账号，再从软件入口进入开始创作`;
     if (!notice) return null;
+    if (catalogSyncing && notice.action === "model-settings") {
+        if (variant === "studio") {
+            return (
+                <div className="studio-composer-notice" role="status">
+                    <span className="studio-composer-notice-copy">
+                        <span className="studio-composer-notice-dot" aria-hidden="true" />
+                        <span>正在同步模型配置…</span>
+                    </span>
+                </div>
+            );
+        }
+        return (
+            <div className="canvas-assistant-notice" role="status">
+                <span>正在同步模型配置…</span>
+            </div>
+        );
+    }
     if (variant === "studio") {
         const showPartnerNotice = notice.action === "model-settings" && !authenticated && bizMode;
         const showPrimarySignIn = notice.action === "model-settings" && !authenticated && !bizMode && Boolean(onSignIn);

@@ -1118,6 +1118,34 @@ func TestCanvasGetIncludesActiveMandateDigestOnlyWhenActive(t *testing.T) {
 	}
 }
 
+func TestActiveMandateDigestCreditsMode(t *testing.T) {
+	now := time.Now().UTC()
+	expires := now.Add(time.Hour)
+	m := &model.AssistantProductionMandate{
+		ID:                "m-biz",
+		Status:            model.MandateStatusActive,
+		MaxAmountCNY:      100,
+		SpentAmountCNY:    0.12,
+		ReservedAmountCNY: 0,
+		ExpiresAt:         &expires,
+	}
+	digest := FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "credits", CreditsPerCNY: 100})
+	for _, want := range []string{"本片制作预算包已生效", "本画布免确认上限剩余 9988 积分 / 上限 10000 积分", "1 元 = 100 积分", "不等于用户账户余额", "不要写人民币 ¥", "不含助手对话模型消耗"} {
+		if !strings.Contains(digest, want) {
+			t.Fatalf("credits digest missing %q: %s", want, digest)
+		}
+	}
+	if strings.Contains(digest, "¥99") || strings.Contains(digest, "¥100") {
+		t.Fatalf("credits digest must not quote CNY amounts: %s", digest)
+	}
+	if got := formatBillingAmount(0.1221, BillingDisplay{Unit: "credits", CreditsPerCNY: 100}); got != "12.21 积分" {
+		t.Fatalf("formatBillingAmount(0.1221) = %q, want 12.21 积分", got)
+	}
+	if got := formatBillingAmount(100, BillingDisplay{Unit: "credits", CreditsPerCNY: 100}); got != "10000 积分" {
+		t.Fatalf("formatBillingAmount(100) = %q, want 10000 积分", got)
+	}
+}
+
 func TestPrecheckDeniesSubmitBeforeApprovalWhenNodeAlreadyCompletedOrRunning(t *testing.T) {
 	db := openMandateTestDB(t)
 	const (
