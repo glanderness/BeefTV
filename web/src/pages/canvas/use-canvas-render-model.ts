@@ -274,24 +274,44 @@ export function useCanvasRenderModel({
         lodActiveRef.current = nextLodActive;
         lodScaleRef.current = viewport.k;
         let domRegular = regular;
+        let domFrames = frames;
         let nextLod = EMPTY_LOD_NODES;
         if (nextLodActive) {
             // The overview canvas culls each frame against the live camera, so
-            // it receives every displayable node instead of a stale window.
-            nextLod = nodes.filter((node) => !isFrameNode(node) && !renderHiddenNodeIds.has(node.id));
+            // it receives every displayable node (expanded frames first) instead
+            // of a stale window. Collapsed folders stay DOM so their cover stack
+            // and previews remain intact; selected, pinned, and dragged frames
+            // keep full DOM controls on top.
+            const lodFrames: CanvasNodeData[] = [];
+            const lodRegulars: CanvasNodeData[] = [];
+            for (const node of nodes) {
+                if (renderHiddenNodeIds.has(node.id)) continue;
+                if (isFrameNode(node)) {
+                    if (!node.metadata?.frame?.collapsed) lodFrames.push(node);
+                } else {
+                    lodRegulars.push(node);
+                }
+            }
+            nextLod = [...lodFrames, ...lodRegulars];
             const dragging = Boolean(dragPreview?.nodeIds.size);
             // Cards already mounted when the gesture began stay in the DOM tree
-            // and are hidden via CSS display:none while the overview canvas is
+            // and are hidden via CSS visibility while the overview canvas is
             // active, avoiding both double-rasterization and the 33-card
             // unmount/remount spike on entering and leaving LOD.
             const retainGestureDom = gestureRetainedIds.size > 0;
             domRegular = dragging
                 ? regular.filter((node) => previousDomIds.has(node.id))
                 : regular.filter((node) => (retainGestureDom && previousDomIds.has(node.id)) || lodPinnedNodeIds.has(node.id));
+            domFrames = frames.filter((node) =>
+                Boolean(node.metadata?.frame?.collapsed)
+                || lodPinnedNodeIds.has(node.id)
+                || selectedNodeIds.has(node.id)
+                || (dragging && previousDomIds.has(node.id)),
+            );
         }
-        retainedNodeIdsRef.current = new Set([...frames, ...(nextLodActive ? domRegular : regular)].map((node) => node.id));
+        retainedNodeIdsRef.current = new Set([...domFrames, ...(nextLodActive ? domRegular : regular)].map((node) => node.id));
 
-        const next = [...frames, ...domRegular];
+        const next = [...domFrames, ...domRegular];
         const previous = visibleNodesRef.current;
         const nextVisible = previous.length === next.length && next.every((node, index) => node === previous[index]) ? previous : next;
         visibleNodesRef.current = nextVisible;

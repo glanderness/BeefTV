@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ConnectionPath, hitTestCanvasConnection } from "@/components/canvas/canvas-connections";
 import { CanvasScriptNodeContent } from "@/components/canvas/canvas-script-node";
 import { applyCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
+import { CANVAS_LOD_OVERSCAN_PX, resolveCanvasLodPreviewTransform } from "@/lib/canvas/canvas-lod";
 import { createStoryboardRow } from "@/lib/canvas/canvas-project-domain";
 import { resolveStoryboardVisibleRowWindow, STORYBOARD_ROW_HEIGHT } from "@/lib/canvas/canvas-storyboard-layout";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
@@ -260,5 +261,48 @@ describe("canvas gesture performance invariants", () => {
         expect(shrunk.effectiveScrollTop).toBe(20 * STORYBOARD_ROW_HEIGHT - 416);
         expect(shrunk.start).toBeLessThan(shrunk.end);
         expect(shrunk.end).toBe(20);
+    });
+
+    test("resolveCanvasLodPreviewTransform shifts within 256px overscan and requests rebase beyond it", () => {
+        const base = { x: 100, y: 50, k: 0.5 };
+        // Short pan inside 256px overscan uses pure GPU translate3d.
+        expect(resolveCanvasLodPreviewTransform({
+            viewport: { x: 220, y: -30, k: 0.5 },
+            rasterViewport: base,
+            width: 1440,
+            height: 960,
+        })).toBe("translate3d(120px, -80px, 0)");
+
+        // Pan exceeding overscan on either left or right forces a raster rebase (null).
+        expect(resolveCanvasLodPreviewTransform({
+            viewport: { x: 100 + CANVAS_LOD_OVERSCAN_PX + 1, y: 50, k: 0.5 },
+            rasterViewport: base,
+            width: 1440,
+            height: 960,
+        })).toBeNull();
+        expect(resolveCanvasLodPreviewTransform({
+            viewport: { x: 100 - CANVAS_LOD_OVERSCAN_PX - 1, y: 50, k: 0.5 },
+            rasterViewport: base,
+            width: 1440,
+            height: 960,
+        })).toBeNull();
+
+        // Gentle zoom (ratio = 1.1) shifts and scales from the overscan origin.
+        const gentle = resolveCanvasLodPreviewTransform({
+            viewport: { x: 110, y: 55, k: 0.55 },
+            rasterViewport: base,
+            width: 1440,
+            height: 960,
+        });
+        expect(gentle).toContain("scale(1.1)");
+        expect(gentle).toContain("translate3d(");
+
+        // Large zoom ratio change exceeding shouldRebaseCanvasRaster forces rebase.
+        expect(resolveCanvasLodPreviewTransform({
+            viewport: { x: 100, y: 50, k: 0.8 },
+            rasterViewport: base,
+            width: 1440,
+            height: 960,
+        })).toBeNull();
     });
 });

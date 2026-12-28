@@ -1,4 +1,5 @@
-import type { CanvasNodeData, Position } from "@/types/canvas";
+import { calculateCanvasPreviewTransform, shouldRebaseCanvasRaster } from "@/lib/canvas/canvas-leafer-viewport";
+import type { CanvasNodeData, Position, ViewportTransform } from "@/types/canvas";
 
 /**
  * Overview level-of-detail.
@@ -14,6 +15,35 @@ import type { CanvasNodeData, Position } from "@/types/canvas";
  */
 export const CANVAS_LOD_ENTER_SCREEN_PX = 140;
 export const CANVAS_LOD_EXIT_SCREEN_PX = 172;
+/** Pre-rendered margin around the viewport so pan and gentle zoom frames shift via pure GPU transform without re-rasterizing 2D cards. */
+export const CANVAS_LOD_OVERSCAN_PX = 256;
+
+export function resolveCanvasLodPreviewTransform({
+    viewport,
+    rasterViewport,
+    width,
+    height,
+    overscanPx = CANVAS_LOD_OVERSCAN_PX,
+}: {
+    viewport: ViewportTransform;
+    rasterViewport: ViewportTransform;
+    width: number;
+    height: number;
+    overscanPx?: number;
+}): string | null {
+    if (shouldRebaseCanvasRaster(viewport, rasterViewport)) return null;
+    const { ratio, x, y } = calculateCanvasPreviewTransform(viewport, rasterViewport);
+    const leftCoverage = overscanPx * ratio - x;
+    const topCoverage = overscanPx * ratio - y;
+    const rightCoverage = (width + overscanPx) * ratio + x - width;
+    const bottomCoverage = (height + overscanPx) * ratio + y - height;
+    if (leftCoverage < 0 || topCoverage < 0 || rightCoverage < 0 || bottomCoverage < 0) return null;
+    const tx = x + overscanPx * (1 - ratio);
+    const ty = y + overscanPx * (1 - ratio);
+    return ratio === 1
+        ? `translate3d(${tx}px, ${ty}px, 0)`
+        : `translate3d(${tx}px, ${ty}px, 0) scale(${ratio})`;
+}
 
 /** Median of each node's larger side, in world units. */
 export function canvasLodTypicalNodeExtent(nodes: readonly Pick<CanvasNodeData, "width" | "height">[]) {
