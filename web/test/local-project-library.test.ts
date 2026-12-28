@@ -29,8 +29,9 @@ test("local project library exposes the complete local workspace lifecycle", () 
     expect(libraryPage).toContain("导入");
     expect(libraryPage).toContain("exportCanvasProjects");
     expect(libraryPage).toContain("搜索项目");
-    expect(libraryPage).toContain('createCanvasLibraryFolder("未命名项目")');
-    expect(libraryPage).toContain('title="命名项目"');
+    expect(libraryPage).toContain("createCanvasLibraryFolder(");
+    expect(libraryPage).toContain("未命名项目");
+    expect(libraryPage).toContain("命名项目");
     expect(libraryPage).not.toContain('title={editingFolderId ? "重命名文件夹" : "新建文件夹"}');
     expect(libraryPage).toContain('const visibleFolders = !archivedView && effectiveFolderFilter === "all" ? folders : [];');
     expect(libraryPage).toContain("archiveWorkspaceProjectWithToast");

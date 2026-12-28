@@ -3,6 +3,7 @@ import { Popover } from "@/components/ui/base/popover";
 import { BookOpen, ChevronDown, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 
+import { useI18n } from "@/i18n";
 import { ASSISTANT_STARTER_PROMPTS } from "./canvas-assistant-copy";
 import { DIRECTOR_STYLE_STARTERS, type DirectorStyleStarter } from "./canvas-assistant-director-actions";
 import { dismissLaunchpadMenuOnEscape, getLaunchpadMenuContainer, launchpadMenuAlign, launchpadMenuFade, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
@@ -111,6 +112,7 @@ export function CanvasAssistantPageLaunchpad({
     onSelectStyleStarter,
     showcaseSection,
 }: Props) {
+    const { l } = useI18n();
     const showcase = useShowcaseDisclosure();
     const showcaseId = useId();
     const [styleMenuOpen, setStyleMenuOpen] = useState(false);
@@ -125,7 +127,7 @@ export function CanvasAssistantPageLaunchpad({
             <div className="canvas-assistant-page-launchpad-inner">
                 <div className="canvas-assistant-page-hero">
                     {heroEyebrow ? <div className="canvas-assistant-page-eyebrow">{heroEyebrow}</div> : null}
-                    <h1 className="canvas-assistant-page-hero-title">{heroTitle || "开始下一部作品"}</h1>
+                    <h1 className="canvas-assistant-page-hero-title">{heroTitle || l("开始下一部作品", "Start your next production")}</h1>
                     {heroSubtitle ? <p className="canvas-assistant-page-hero-sub">{heroSubtitle}</p> : null}
                 </div>
 
@@ -134,7 +136,7 @@ export function CanvasAssistantPageLaunchpad({
                 {error}
 
                 {starters?.length || (styleStarters?.length && onSelectStyleStarter) || showcaseSection ? (
-                    <section className="canvas-assistant-page-starters" aria-label="快捷工作流">
+                    <section className="canvas-assistant-page-starters" aria-label={l("快捷工作流", "Quick workflows")}>
                         <div className="canvas-assistant-page-starter-row">
                             {starters?.map((starter) => {
                                 const selected = activeStarterId === starter.id;
@@ -167,7 +169,7 @@ export function CanvasAssistantPageLaunchpad({
                                     classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
                                     arrow={false}
                                     content={
-                                        <div ref={stylePanel} className="studio-style-popover" role="menu" aria-label="导演风格模板" onKeyDownCapture={dismissStyleOnEscape}>
+                                        <div ref={stylePanel} className="studio-style-popover" role="menu" aria-label={l("导演风格模板", "Director style presets")} onKeyDownCapture={dismissStyleOnEscape}>
                                             {styleStarters.map((starter) => (
                                                 <button
                                                     key={starter.id}
@@ -196,7 +198,7 @@ export function CanvasAssistantPageLaunchpad({
                                         disabled={startersDisabled}
                                     >
                                         <Palette size={14} strokeWidth={1.75} />
-                                        <span>导演风格</span>
+                                        <span>{l("导演风格", "Director Styles")}</span>
                                         <ChevronDown size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
                                     </button>
                                 </Popover>
@@ -210,7 +212,7 @@ export function CanvasAssistantPageLaunchpad({
                                     aria-controls={showcase.mounted ? showcaseId : undefined}
                                     onClick={showcase.toggle}
                                 >
-                                    <span>{showcase.expanded ? "收起案例" : "更多案例"}</span>
+                                    <span>{showcase.expanded ? l("收起案例", "Hide Templates") : l("更多案例", "Templates")}</span>
                                     <ChevronDown size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
                                 </button>
                             ) : null}
@@ -227,16 +229,31 @@ export function CanvasAssistantPageLaunchpad({
     );
 }
 
-const SIDEBAR_STARTER_LABELS = ["拆分分镜", "完善选中镜头", "整理画布"] as const;
+const SIDEBAR_STARTER_LABELS_ZH = ["拆分分镜", "完善选中镜头", "整理画布"] as const;
+const SIDEBAR_STARTER_LABELS_EN = ["Break into shots", "Polish selected shots", "Organize canvas"] as const;
+const SIDEBAR_STARTER_PROMPTS_EN = [
+    "Break this script into a shot-by-shot storyboard",
+    "Add framing, camera movement, and lighting details to the selected shots",
+    "Organize canvas nodes cleanly and wire them in sequence",
+] as const;
 
 export function CanvasAssistantSidebarEmptyState({ onPickDraft, disabled }: { onPickDraft: (draft: string) => void; disabled: boolean }) {
+    const { isEn, l } = useI18n();
+    const labels = isEn ? SIDEBAR_STARTER_LABELS_EN : SIDEBAR_STARTER_LABELS_ZH;
+    const prompts = isEn ? SIDEBAR_STARTER_PROMPTS_EN : ASSISTANT_STARTER_PROMPTS;
     return (
         <div className="canvas-assistant-empty">
-            <h3>想和 <span className="canvas-assistant-brand whitespace-nowrap">BeefTV Agent</span> 一起做点什么？</h3>
-            <div className="canvas-assistant-empty-actions" role="group" aria-label="创作快捷操作">
-                {SIDEBAR_STARTER_LABELS.map((label, index) => (
+            <h3>
+                {isEn ? (
+                    <>What shall we direct with <span className="canvas-assistant-brand whitespace-nowrap">BeefTV Agent</span>?</>
+                ) : (
+                    <>想和 <span className="canvas-assistant-brand whitespace-nowrap">BeefTV Agent</span> 一起做点什么？</>
+                )}
+            </h3>
+            <div className="canvas-assistant-empty-actions" role="group" aria-label={l("创作快捷操作", "Quick actions")}>
+                {labels.map((label, index) => (
                     <button key={label} type="button" className="canvas-assistant-empty-action" disabled={disabled}
-                        onClick={() => onPickDraft(ASSISTANT_STARTER_PROMPTS[index]!)}>
+                        onClick={() => onPickDraft(prompts[index]!)}>
                         {label}
                     </button>
                 ))}
@@ -246,7 +263,7 @@ export function CanvasAssistantSidebarEmptyState({ onPickDraft, disabled }: { on
                     })),
                 }}>
                     <button type="button" className="canvas-assistant-empty-action" aria-haspopup="menu" disabled={disabled}>
-                        导演风格 <ChevronDown size={12} aria-hidden="true" />
+                        {l("导演风格", "Director Styles")} <ChevronDown size={12} aria-hidden="true" />
                     </button>
                 </Dropdown>
             </div>

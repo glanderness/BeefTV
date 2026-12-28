@@ -13,6 +13,7 @@ import {
 } from "@/stores/use-config-store";
 import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
 import { Button } from "@/components/ui/base/buttons";
+import { useI18n } from "@/i18n";
 
 export type DefaultModelKey = "imageModel" | "videoModel" | "textModel" | "audioModel" | "assistantModel" | "mediaReviewModel";
 
@@ -21,7 +22,8 @@ type CapabilityRow = {
     id: string;
     capability: ModelCapability;
     modelKey: DefaultModelKey;
-    title: string;
+    titleZh: string;
+    titleEn: string;
     icon: typeof Image;
 };
 
@@ -29,17 +31,18 @@ type AssistantRow = {
     kind: "assistant" | "media-review";
     id: string;
     modelKey: DefaultModelKey;
-    title: string;
+    titleZh: string;
+    titleEn: string;
     icon: typeof Image;
 };
 
 const rows: Array<CapabilityRow | AssistantRow> = [
-    { kind: "capability", id: "image", capability: "image", modelKey: "imageModel", title: "默认生图模型", icon: Image },
-    { kind: "capability", id: "video", capability: "video", modelKey: "videoModel", title: "默认视频模型", icon: Film },
-    { kind: "capability", id: "text", capability: "text", modelKey: "textModel", title: "默认文本模型", icon: MessageSquareText },
-    { kind: "assistant", id: "assistant", modelKey: "assistantModel", title: "助手模型", icon: Bot },
-    { kind: "media-review", id: "multimodal", modelKey: "mediaReviewModel", title: "默认多模态模型", icon: ScanEye },
-    { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", title: "默认音频模型", icon: AudioLines },
+    { kind: "capability", id: "image", capability: "image", modelKey: "imageModel", titleZh: "默认生图模型", titleEn: "Default Image Model", icon: Image },
+    { kind: "capability", id: "video", capability: "video", modelKey: "videoModel", titleZh: "默认视频模型", titleEn: "Default Video Model", icon: Film },
+    { kind: "capability", id: "text", capability: "text", modelKey: "textModel", titleZh: "默认文本模型", titleEn: "Default Text Model", icon: MessageSquareText },
+    { kind: "assistant", id: "assistant", modelKey: "assistantModel", titleZh: "助手模型", titleEn: "Assistant Model", icon: Bot },
+    { kind: "media-review", id: "multimodal", modelKey: "mediaReviewModel", titleZh: "默认多模态模型", titleEn: "Default Multimodal Model", icon: ScanEye },
+    { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", titleZh: "默认音频模型", titleEn: "Default Audio Model", icon: AudioLines },
 ];
 
 /**
@@ -57,6 +60,7 @@ export function filterDefaultCapabilityModels(
 }
 
 export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config: AiConfig; onChange: (key: DefaultModelKey, model: string) => void; onOpenChannels?: () => void }) {
+    const { l } = useI18n();
     const localMode = workspaceCapabilities().local;
     const webMode = isWebWorkspaceMode();
     const assistantModel = normalizeAssistantModel(config, config.assistantModel);
@@ -66,6 +70,7 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
     return (
         <div className="model-default-settings">
             {rows.map((row) => {
+                const title = l(row.titleZh, row.titleEn);
                 const isAssistant = row.kind === "assistant";
                 const isMediaReview = row.kind === "media-review";
                 const rawCapabilityModels = row.kind === "capability" ? filterModelsByCapability(config.models, row.capability, config.channels) : [];
@@ -82,15 +87,17 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
                     const model = group.models.includes(selected) ? selected : group.models[0];
                     const label = modelDisplayName(config, model);
                     const modelChannel = resolveModelChannel(config, model);
-                    const channel = webMode ? "" : (isBuiltinBeefTVChannel(modelChannel) ? "BeefTV" : modelChannel.name || "未命名渠道");
+                    const channel = webMode ? "" : (isBuiltinBeefTVChannel(modelChannel) ? "BeefTV" : modelChannel.name || l("未命名渠道", "Untitled provider"));
                     return { value: model, label, searchLabel: channel ? `${label} ${channel}` : label, channel };
                 });
                 if (isAssistant) {
                     const followUnsupported = Boolean(config.textModel?.trim()) && !normalizeAssistantModel(config, config.textModel);
-                    const followLabel = followUnsupported ? "跟随默认文本模型（当前默认模型不支持助手）" : "跟随默认文本模型";
-                    options.unshift({ value: "", label: followLabel, searchLabel: "跟随默认文本模型", channel: "" });
+                    const followLabel = followUnsupported
+                        ? l("跟随默认文本模型（当前默认模型不支持助手）", "Follow default text model (unsupported for assistant)")
+                        : l("跟随默认文本模型", "Follow default text model");
+                    options.unshift({ value: "", label: followLabel, searchLabel: l("跟随默认文本模型", "Follow default text model"), channel: "" });
                 }
-                if (isMediaReview) options.unshift({ value: "", label: "不使用独立多模态模型", searchLabel: "不使用独立多模态模型", channel: "" });
+                if (isMediaReview) options.unshift({ value: "", label: l("不使用独立多模态模型", "No separate multimodal model"), searchLabel: l("不使用独立多模态模型", "No separate multimodal model"), channel: "" });
                 const unavailable = isAssistant || isMediaReview ? Boolean(config[row.modelKey] && !selected) : Boolean(selected && !options.some((option) => option.value === selected));
                 const value = unavailable ? undefined : (isAssistant || isMediaReview) && !config[row.modelKey] ? "" : options.some((option) => option.value === selected) ? selected : undefined;
                 const Icon = row.icon;
@@ -98,15 +105,15 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
                     <section key={row.id} className="model-default-setting-row" aria-labelledby={`default-${row.id}-title`}>
                         <div className="model-default-setting-label">
                             <Icon className="size-4 shrink-0 text-foreground/50" />
-                            <h3 id={`default-${row.id}-title`}>{row.title}</h3>
+                            <h3 id={`default-${row.id}-title`}>{title}</h3>
                         </div>
                         <div className="model-default-setting-control">
                             <Select
-                                aria-label={row.title}
+                                aria-label={title}
                                 className="model-default-select"
                                 value={value}
                                 options={options}
-                                placeholder={unavailable ? "已选模型不可用，请重新选择" : options.length ? "选择模型" : "暂无可用模型"}
+                                placeholder={unavailable ? l("已选模型不可用，请重新选择", "Selected model unavailable") : options.length ? l("选择模型", "Select model") : l("暂无可用模型", "No models available")}
                                 disabled={!options.length}
                                 showSearch={{ optionFilterProp: "searchLabel" }}
                                 listHeight={256}
@@ -120,7 +127,7 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
                                 )}
                                 onChange={(model) => onChange(row.modelKey, model)}
                             />
-                            {!options.length && localMode && onOpenChannels ? <Button variant="link" size="sm" onClick={onOpenChannels}>添加模型渠道</Button> : null}
+                            {!options.length && localMode && onOpenChannels ? <Button variant="link" size="sm" onClick={onOpenChannels}>{l("添加模型渠道", "Add Provider")}</Button> : null}
                         </div>
                     </section>
                 );

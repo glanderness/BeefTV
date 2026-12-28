@@ -22,6 +22,7 @@ import { RecycleBinDialog } from "@/components/canvas/recycle-bin-dialog";
 import { CloudSyncModal, useCloudSyncAvailable } from "@/components/cloud-sync/CloudSyncModal";
 import { resolveCloudSyncAvailability, useCloudSyncAccountKey } from "@/components/cloud-sync/use-cloud-sync-available";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { useI18n } from "@/i18n";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { CreationConversationArchiveDrawer } from "@/pages/create/creation-conversation-archive-drawer";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -79,6 +80,7 @@ export function canAutoOpenCanvasEntry(input: {
 }
 
 export default function CanvasPage() {
+    const { l } = useI18n();
     const canvasHealth = useSyncExternalStore(subscribeCanvasHydrationHealth, getCanvasHydrationHealth);
     const { message } = useFeedback();
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
@@ -491,19 +493,19 @@ export default function CanvasPage() {
         });
     }, [activeProjects, hydrated, message, mode, projects, canvasHealth, enterProject, searchParams]);
 
-    if (!creationError && !canvasHealth.error && (mode === "new" || mode === "recent" || mode === "handoff")) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">正在打开画布...</main>;
+    if (!creationError && !canvasHealth.error && (mode === "new" || mode === "recent" || mode === "handoff")) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">{l("正在打开画布...", "Opening canvas…")}</main>;
 
     return (
         <WorkspacePage className="studio-collection-page lib-tv-project-page">
             <PageHeader
-                title={archivedView ? "已归档" : activeFolder?.name || "全部项目"}
+                title={archivedView ? l("已归档", "Archived") : activeFolder?.name || l("全部项目", "All Projects")}
                 meta={hydrated && !canvasHealth.error ? (
-                    <span className="libtv-project-count" title={searching ? "当前层级的搜索结果" : "当前层级的项目和画布"}>{itemCount}</span>
+                    <span className="libtv-project-count" title={searching ? l("当前层级的搜索结果", "Matching items") : l("当前层级的项目和画布", "Projects and canvases")}>{itemCount}</span>
                 ) : undefined}
                 leading={archivedView ? (
-                    <button type="button" className="libtv-project-breadcrumb-button" onClick={() => setArchivedView(false)}>全部项目 /</button>
+                    <button type="button" className="libtv-project-breadcrumb-button" onClick={() => setArchivedView(false)}>{l("全部项目 /", "All Projects /")}</button>
                 ) : activeFolder ? (
-                    <button type="button" className="libtv-project-breadcrumb-button" onClick={() => setFolderFilter("all")}>全部项目 /</button>
+                    <button type="button" className="libtv-project-breadcrumb-button" onClick={() => setFolderFilter("all")}>{l("全部项目 /", "All Projects /")}</button>
                 ) : undefined}
                 actions={(
                     <div className="libtv-project-actions">
@@ -511,29 +513,30 @@ export default function CanvasPage() {
                         <Button
                             variant={organizeMode ? "default" : "primary"}
                             className="libtv-project-new"
-                            aria-label="新建项目"
+                            aria-label={l("新建项目", "New Folder")}
                             disabled={!hydrated}
                             onMouseDown={(event) => {
                                 // Keep the search input from collapsing between pointer down and click.
                                 if (event.currentTarget.parentElement?.querySelector(".workspace-expandable-search:focus-within")) event.preventDefault();
                             }}
                             onClick={() => {
-                                void createCanvasLibraryFolder("未命名项目").then((newId) => {
-                                    setFolderName("未命名项目");
+                                const defaultName = l("未命名项目", "Untitled Project");
+                                void createCanvasLibraryFolder(defaultName).then((newId) => {
+                                    setFolderName(defaultName);
                                     setEditingFolderId(newId);
                                     setFolderDialogOpen(true);
                                 }).catch((error) => {
-                                    message.error(error instanceof Error ? error.message : "项目没有保存成功");
+                                    message.error(error instanceof Error ? error.message : l("项目没有保存成功", "Failed to save project"));
                                 });
                             }}
                         >
                             <span className="libtv-project-new-content">
                                 <FolderPlus size={16} aria-hidden="true" />
-                                <span className="libtv-project-new-label">新建项目</span>
+                                <span className="libtv-project-new-label">{l("新建项目", "New Project")}</span>
                             </span>
                         </Button>
                     ) : null}
-                    <ExpandableSearch value={keyword} placeholder={archivedView ? "搜索已归档项目" : "搜索项目"} onChange={setKeyword} />
+                    <ExpandableSearch value={keyword} placeholder={archivedView ? l("搜索已归档项目", "Search archived projects") : l("搜索项目", "Search projects")} onChange={setKeyword} />
                     {archivedView ? (
                         <Button
                             icon={<Archive />}
@@ -541,7 +544,7 @@ export default function CanvasPage() {
                             aria-pressed
                             onClick={() => setArchivedView(false)}
                         >
-                            返回全部项目
+                            {l("返回全部项目", "Back to All Projects")}
                         </Button>
                     ) : null}
                     {!archivedView && organizeMode ? (
@@ -555,7 +558,7 @@ export default function CanvasPage() {
                                 clearSelectedIds();
                             }}
                         >
-                            完成整理
+                            {l("完成整理", "Done")}
                         </Button>
                     ) : null}
                     {!archivedView && activeFolder && ungroupedActiveProjects.length > 0 ? (
@@ -564,7 +567,7 @@ export default function CanvasPage() {
                             disabled={!hydrated}
                             onClick={() => setImportExistingOpen(true)}
                         >
-                            移入已有画布
+                            {l("移入已有画布", "Add Existing Canvases")}
                         </Button>
                     ) : null}
                     {!archivedView && activeFolder ? (
@@ -597,7 +600,7 @@ export default function CanvasPage() {
                                     ? [{
                                         key: "organize",
                                         icon: <CheckSquare className="size-3.5" />,
-                                        label: "整理画布",
+                                        label: l("整理画布", "Organize Canvases"),
                                         disabled: !hydrated,
                                         onClick: () => setOrganizeMode(true),
                                     }]
@@ -605,7 +608,7 @@ export default function CanvasPage() {
                                 {
                                     key: "archived",
                                     icon: <Archive className="size-3.5" />,
-                                    label: archivedView ? "退出已归档" : archivedProjects.length > 0 ? `已归档 (${archivedProjects.length})` : "已归档",
+                                    label: archivedView ? l("退出已归档", "Exit Archive") : archivedProjects.length > 0 ? l(`已归档 (${archivedProjects.length})`, `Archived (${archivedProjects.length})`) : l("已归档", "Archived"),
                                     onClick: () => {
                                         if (archivedView) {
                                             setArchivedView(false);
@@ -619,7 +622,7 @@ export default function CanvasPage() {
                                     ? [{
                                         key: "cloud-sync",
                                         icon: <Cloud className="size-3.5" />,
-                                        label: "云同步",
+                                        label: l("云同步", "Cloud Sync"),
                                         disabled: !hydrated,
                                         onClick: () => setCloudSyncOpen(true),
                                     }]
@@ -627,7 +630,7 @@ export default function CanvasPage() {
                                 {
                                     key: "import",
                                     icon: <Upload className="size-3.5" />,
-                                    label: "导入画布",
+                                    label: l("导入画布", "Import Canvas"),
                                     disabled: !hydrated,
                                     onClick: () => inputRef.current?.click(),
                                 },
@@ -635,19 +638,19 @@ export default function CanvasPage() {
                                 {
                                     key: "legacy",
                                     icon: <FolderClock className="size-3.5" />,
-                                    label: "旧创作对话",
+                                    label: l("旧创作对话", "Legacy Chats"),
                                     onClick: () => setLegacyArchiveOpen(true),
                                 },
                                 {
                                     key: "recycle",
                                     icon: <Trash2 className="size-3.5" />,
-                                    label: "回收站",
+                                    label: l("回收站", "Trash"),
                                     onClick: () => setHistoryOpen(true),
                                 },
                             ],
                         }}
                     >
-                        <Button icon={<MoreHorizontal className="size-4" />} aria-label="更多项目操作" title="更多操作" />
+                        <Button icon={<MoreHorizontal className="size-4" />} aria-label={l("更多项目操作", "More project actions")} title={l("更多操作", "More actions")} />
                     </Dropdown>
                     </div>
                 )}
@@ -658,12 +661,12 @@ export default function CanvasPage() {
                     <div className="collection-selection-bar">
                         <strong className="mr-auto font-medium">
                             {exportProgress
-                                ? "正在导出画布"
+                                ? l("正在导出画布", "Exporting canvases")
                                 : selectedCanvasIds.length > 0
-                                    ? `已选 ${selectedCanvasIds.length} 张画布`
+                                    ? l(`已选 ${selectedCanvasIds.length} 张画布`, `${selectedCanvasIds.length} selected`)
                                     : activeFolder
-                                        ? "点选画布可批量移至其他项目、移出项目或导出"
-                                        : "点选画布可批量归入项目，也可直接拖到项目卡片上"}
+                                        ? l("点选画布可批量移至其他项目、移出项目或导出", "Select canvases to move, remove from folder, or export")
+                                        : l("点选画布可批量归入项目，也可直接拖到项目卡片上", "Select canvases to organize, or drag them onto a project card")}
                         </strong>
                         {!archivedView && !exportProgress && visibleProjects.length > 0 ? (
                             <Button
@@ -676,7 +679,7 @@ export default function CanvasPage() {
                                     else setSelectedIds(visibleIds);
                                 }}
                             >
-                                {visibleProjects.every((item) => selectedIds.includes(item.id)) ? "取消全选" : "全选本页"}
+                                {visibleProjects.every((item) => selectedIds.includes(item.id)) ? l("取消全选", "Deselect All") : l("全选本页", "Select All")}
                             </Button>
                         ) : null}
                         {!archivedView && !exportProgress ? (
@@ -697,7 +700,7 @@ export default function CanvasPage() {
                                                   {
                                                       key: "batch-move:root",
                                                       icon: <FolderMinus size={14} />,
-                                                      label: "移出项目（设为散画布）",
+                                                      label: l("移出项目（设为散画布）", "Remove from project"),
                                                       onClick: () => { void batchMoveSelected(undefined); },
                                                   },
                                               ]
@@ -706,26 +709,26 @@ export default function CanvasPage() {
                                         {
                                             key: "batch-move:new",
                                             icon: <FolderPlus size={14} />,
-                                            label: "新建项目并移入",
+                                            label: l("新建项目并移入", "New project & move"),
                                             onClick: () => { void batchMoveSelected(undefined, true); },
                                         },
                                     ],
                                 }}
                             >
                                 <Button size="sm" variant={selectedCanvasIds.length > 0 ? "primary" : "default"} disabled={!hydrated || selectedCanvasIds.length === 0} loading={batchMoving} icon={<FolderInput className="size-3.5" />}>
-                                    移入项目
+                                    {l("移入项目", "Move to Project")}
                                 </Button>
                             </Dropdown>
                         ) : null}
-                        <Button size="sm" aria-label="导出" disabled={!hydrated || batchMoving || selectedCanvasIds.length === 0} loading={Boolean(exportProgress)} icon={<Download className="size-3.5" />} onClick={() => void exportSelected()}>
-                            导出
+                        <Button size="sm" aria-label={l("导出", "Export")} disabled={!hydrated || batchMoving || selectedCanvasIds.length === 0} loading={Boolean(exportProgress)} icon={<Download className="size-3.5" />} onClick={() => void exportSelected()}>
+                            {l("导出", "Export")}
                         </Button>
                         {exportProgress ? <>
                             <span className="text-sm text-foreground/65" role="status" aria-live="polite">{canvasExportProgressLabel(exportProgress)}</span>
-                            <Button size="sm" disabled={exportProgress.phase === "saving"} onClick={() => exportController.current?.abort()}>取消导出</Button>
+                            <Button size="sm" disabled={exportProgress.phase === "saving"} onClick={() => exportController.current?.abort()}>{l("取消导出", "Cancel Export")}</Button>
                         </> : null}
                         <Button size="sm" danger disabled={!hydrated || batchMoving || Boolean(exportProgress) || selectedCanvasIds.length === 0} onClick={deleteSelectedProjects}>
-                            删除
+                            {l("删除", "Delete")}
                         </Button>
                     </div>
                 ) : null}
@@ -737,16 +740,16 @@ export default function CanvasPage() {
                     </div>
                 ) : null}
 
-                {canvasHealth.error && (showGrid || !hydrated) ? <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm"><span>{canvasHealth.error}</span><Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button></div> : null}
+                {canvasHealth.error && (showGrid || !hydrated) ? <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm"><span>{canvasHealth.error}</span><Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>{l("重试加载", "Retry")}</Button></div> : null}
                 {!hydrated ? (
-                    <WorkspaceLoadingState label="正在恢复画布" detail="读取本地工作区画布" />
+                    <WorkspaceLoadingState label={l("正在恢复画布", "Loading canvases")} detail={l("读取本地工作区画布", "Reading workspace canvases")} />
                 ) : showGrid ? (
                     <LibraryClock>
                         <CollectionGrid className="canvas-collection-grid">
                             {!archivedView && !searching ? (
                                 <button type="button" className="libtv-create-project-card" onClick={createAndEnter}>
                                     <Plus aria-hidden="true" />
-                                    <strong>新建画布</strong>
+                                    <strong>{l("新建画布", "New Canvas")}</strong>
                                 </button>
                             ) : null}
                             {matchingFolders.map((folder) => (
@@ -804,39 +807,39 @@ export default function CanvasPage() {
                         icon="canvas"
                         title={
                             canvasHealth.error
-                                ? "项目暂时无法加载"
+                                ? l("项目暂时无法加载", "Unable to load projects")
                                 : archivedView
-                                    ? (searching ? "没有匹配的已归档项目" : "暂无已归档项目")
-                                    : (searching ? (activeFolder ? "没有匹配的画布" : "没有匹配的项目或画布") : "让第一个想法落在画布上")
+                                    ? (searching ? l("没有匹配的已归档项目", "No matching archived projects") : l("暂无已归档项目", "No archived projects"))
+                                    : (searching ? (activeFolder ? l("没有匹配的画布", "No matching canvases") : l("没有匹配的项目或画布", "No matching projects or canvases")) : l("让第一个想法落在画布上", "Bring your first idea onto the canvas"))
                         }
                         description={
                             canvasHealth.error
                                 || (archivedView
-                                    ? (searching ? "换一个名称试试。" : "归档后，画布与对话记录都会保留。")
-                                    : (searching ? "换一个名称或重置筛选条件。" : "图片、分镜和灵感，都可以在这里自由组织。"))
+                                    ? (searching ? l("换一个名称试试。", "Try another search keyword.") : l("归档后，画布与对话记录都会保留。", "Archived canvases and chat histories stay safely preserved."))
+                                    : (searching ? l("换一个名称或重置筛选条件。", "Try another keyword or clear filters.") : l("图片、分镜和灵感，都可以在这里自由组织。", "Organize shots, visual references, and storyboards freely.")))
                         }
                         action={
                             canvasHealth.error
-                                ? <Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button>
+                                ? <Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>{l("重试加载", "Retry")}</Button>
                                 : searching
-                                    ? <Button onClick={() => setKeyword("")}>清空搜索</Button>
+                                    ? <Button onClick={() => setKeyword("")}>{l("清空搜索", "Clear Search")}</Button>
                                     : archivedView
-                                        ? <Button onClick={() => setArchivedView(false)}>返回全部项目</Button>
-                                        : (effectiveFolderFilter === "all" ? <Button variant="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>开始创作</Button> : undefined)
+                                        ? <Button onClick={() => setArchivedView(false)}>{l("返回全部项目", "Back to All Projects")}</Button>
+                                        : (effectiveFolderFilter === "all" ? <Button variant="primary" icon={<Plus />} disabled={!hydrated} onClick={createAndEnter}>{l("开始创作", "New Canvas")}</Button> : undefined)
                         }
                     />
                 )}
                 {hydrated && visibleProjects.length > 0 && hasMore ? (
                     <div ref={loadMoreRef} className="library-load-more" aria-live="polite">
-                        继续下滑加载更多
+                        {l("继续下滑加载更多", "Scroll down to load more")}
                     </div>
                 ) : null}
             </div>
 
             <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />
             <AppNameModal
-                title="命名项目"
-                label="项目名称"
+                title={l("命名项目", "Name Project")}
+                label={l("项目名称", "Project Name")}
                 open={folderDialogOpen}
                 value={folderName}
                 onChange={setFolderName}
@@ -862,12 +865,15 @@ export default function CanvasPage() {
                 />
             ) : null}
             {legacyArchiveOpen ? <CreationConversationArchiveDrawer onClose={() => setLegacyArchiveOpen(false)} /> : null}
-            {deletingFolder ? <CanvasDeleteConfirmation title={`删除项目「${deletingFolder.name}」？`}
-                description={`将删除此项目及其中 ${localProjects.filter((project) => project.folderId === deletingFolder.id && !project.archivedAt).length} 张活跃画布，画布里的节点和连线也会一起移除（已归档画布不受影响，会自动转为未分组）。`}
+            {deletingFolder ? <CanvasDeleteConfirmation title={l(`删除项目「${deletingFolder.name}」？`, `Delete project "${deletingFolder.name}"?`)}
+                description={l(
+                    `将删除此项目及其中 ${localProjects.filter((project) => project.folderId === deletingFolder.id && !project.archivedAt).length} 张活跃画布，画布里的节点和连线也会一起移除（已归档画布不受影响，会自动转为未分组）。`,
+                    `This deletes the project and ${localProjects.filter((project) => project.folderId === deletingFolder.id && !project.archivedAt).length} active canvases inside it. Archived canvases will be ungrouped.`,
+                )}
                 onCancel={() => setDeletingFolder(null)} onConfirm={async () => {
                     const folderId = deletingFolder.id;
                     const { deletedCanvasIds } = await deleteWorkspaceProjectFolder(folderId);
-                    message.success(deletedCanvasIds.length ? `已删除项目及其中 ${deletedCanvasIds.length} 张画布` : "项目已删除");
+                    message.success(deletedCanvasIds.length ? l(`已删除项目及其中 ${deletedCanvasIds.length} 张画布`, `Deleted project and ${deletedCanvasIds.length} canvases`) : l("项目已删除", "Project deleted"));
                 }} /> : null}
             {deleteDialogOpen ? <Suspense fallback={null}><CanvasDeleteProjectsDialog /></Suspense> : null}
         </WorkspacePage>

@@ -1,3 +1,12 @@
+import { isEnglishLocale, type AppLocale } from "@/i18n";
+import {
+    officialDownloadUrl,
+    officialMembershipUrl,
+    officialRegisterUrl,
+    officialResetPasswordUrl,
+    resolveOfficialSiteOrigin,
+} from "@/lib/official-site-urls";
+
 export type WebAuthShowcaseReel = {
     id: string;
     tabLabel: string;
@@ -17,11 +26,7 @@ export type WebAuthPlanSpec = {
     highlight?: string;
 };
 
-/**
- * 首版使用真实画布与成片高清截图作为舞台视觉；
- * 后续只需为对应条目填入 1080p 静音循环 `.mp4` `videoUrl`（建议单段 < 4MB），无需改组件结构。
- */
-export const WEB_AUTH_SHOWCASE_REELS: readonly WebAuthShowcaseReel[] = [
+const WEB_AUTH_SHOWCASE_REELS_ZH: readonly WebAuthShowcaseReel[] = [
     {
         id: "director-canvas",
         tabLabel: "AI 导演画布",
@@ -40,7 +45,7 @@ export const WEB_AUTH_SHOWCASE_REELS: readonly WebAuthShowcaseReel[] = [
         id: "cloud-timeline",
         tabLabel: "云端多轨成片",
         headline: "浏览器直出带字幕与均衡音轨的高清成片",
-        caption: "依托腾讯云端媒体引擎完成多轨混音、语音转字幕与 1080p/4K 渲染导出",
+        caption: "依托云端媒体引擎完成多轨混音、语音转字幕与 1080p/4K 渲染导出",
         posterUrl: "/web-showcase/timeline.webp",
     },
     {
@@ -52,7 +57,44 @@ export const WEB_AUTH_SHOWCASE_REELS: readonly WebAuthShowcaseReel[] = [
     },
 ];
 
-export const WEB_ELIGIBLE_PLAN_SPECS: readonly WebAuthPlanSpec[] = [
+const WEB_AUTH_SHOWCASE_REELS_EN: readonly WebAuthShowcaseReel[] = [
+    {
+        id: "director-canvas",
+        tabLabel: "AI Director Canvas",
+        headline: "Turn ideas into edited films with BeefTV Agent",
+        caption: "Storyboard shots, lock characters, generate linked video clips, and assemble timelines on one infinite canvas",
+        posterUrl: "/web-showcase/canvas-agent.webp",
+    },
+    {
+        id: "entity-cards",
+        tabLabel: "Consistent Characters",
+        headline: "Keep subjects and worlds coherent across every cut",
+        caption: "Subject cards reuse visual anchors and voice references automatically so scenes stay on-model",
+        posterUrl: "/web-showcase/entity-cards.webp",
+    },
+    {
+        id: "cloud-timeline",
+        tabLabel: "Cloud Timeline Export",
+        headline: "Render crisp multi-track MP4s right in your browser",
+        caption: "Mix audio tracks, burn in timed subtitles, and export 1080p/4K deliverables without local setup",
+        posterUrl: "/web-showcase/timeline.webp",
+    },
+    {
+        id: "cross-device",
+        tabLabel: "Seamless Sync",
+        headline: "Pick up projects between Web Studio and Desktop",
+        caption: "Draft storyboards in your browser and refine locally on desktop with synced revisions",
+        posterUrl: "/web-showcase/video-upscale.webp",
+    },
+];
+
+export const WEB_AUTH_SHOWCASE_REELS: readonly WebAuthShowcaseReel[] = WEB_AUTH_SHOWCASE_REELS_ZH;
+
+export function getWebAuthShowcaseReels(locale?: AppLocale): readonly WebAuthShowcaseReel[] {
+    return isEnglishLocale(locale) ? WEB_AUTH_SHOWCASE_REELS_EN : WEB_AUTH_SHOWCASE_REELS_ZH;
+}
+
+const WEB_ELIGIBLE_PLAN_SPECS_ZH: readonly WebAuthPlanSpec[] = [
     {
         code: "pro",
         name: "Pro 个人版",
@@ -73,9 +115,42 @@ export const WEB_ELIGIBLE_PLAN_SPECS: readonly WebAuthPlanSpec[] = [
     },
 ];
 
-export const BEEFTV_ORIGIN_URL = "https://beeftv.cn";
-export const BEEFTV_REGISTER_URL = "https://beeftv.cn/register";
-export const BEEFTV_RESET_PASSWORD_URL = "https://beeftv.cn/reset";
-export const BEEFTV_DOWNLOAD_URL = "https://beeftv.cn/#download";
-export const BEEFTV_CONSOLE_MEMBERSHIP_URL = "https://beeftv.cn/console/membership";
+const WEB_ELIGIBLE_PLAN_SPECS_EN: readonly WebAuthPlanSpec[] = [
+    {
+        code: "pro",
+        name: "Pro",
+        price: "$29",
+        period: "/ mo",
+        storage: "50 GB Cloud Space · 30-day version history",
+        cloudMinutes: "60 cloud media processing minutes / mo",
+        highlight: "For solo creators",
+    },
+    {
+        code: "studio",
+        name: "Studio Team",
+        price: "$89",
+        period: "/ mo",
+        storage: "200 GB shared cloud · 5 seats included",
+        cloudMinutes: "300 cloud media processing minutes / mo",
+        highlight: "Shared team compute pool",
+    },
+];
+
+export const WEB_ELIGIBLE_PLAN_SPECS: readonly WebAuthPlanSpec[] = WEB_ELIGIBLE_PLAN_SPECS_ZH;
+
+export function getWebEligiblePlanSpecs(locale?: AppLocale): readonly WebAuthPlanSpec[] {
+    return isEnglishLocale(locale) ? WEB_ELIGIBLE_PLAN_SPECS_EN : WEB_ELIGIBLE_PLAN_SPECS_ZH;
+}
+
+export const BEEFTV_ORIGIN_URL = resolveOfficialSiteOrigin();
+export const BEEFTV_REGISTER_URL = officialRegisterUrl();
+export const BEEFTV_RESET_PASSWORD_URL = officialResetPasswordUrl();
+export const BEEFTV_DOWNLOAD_URL = officialDownloadUrl();
+export const BEEFTV_CONSOLE_MEMBERSHIP_URL = officialMembershipUrl();
 export const WEB_PREVIEW_WORKFLOWS = ["爆款复刻", "多语种带货", "口播精剪", "短剧预检"] as const;
+
+export function getWebPreviewWorkflows(locale?: AppLocale): readonly string[] {
+    return isEnglishLocale(locale)
+        ? ["Viral Remix", "Multilingual UGC", "Talking-Head Cut", "Pre-Release QA"]
+        : WEB_PREVIEW_WORKFLOWS;
+}

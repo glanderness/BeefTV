@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { type CSSProperties, type ReactNode } from "react";
 
 import { aceternityMotion } from "@/lib/aceternity-motion";
+import { useI18n } from "@/i18n";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { cn } from "@/lib/utils";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -20,8 +21,9 @@ export type CanvasCreateCommand = {
 const advancedNodeIds = new Set<string>([CanvasNodeType.Drawing, "folder", CanvasNodeType.BatchTable]);
 
 export function CanvasCreateMenu({ commands, layout = "grid", title, showSectionTitles = true, showResources = true }: { commands: CanvasCreateCommand[]; layout?: "grid" | "list"; title?: string; showSectionTitles?: boolean; showResources?: boolean }) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
-    const heading = title ?? (layout === "grid" ? "添加节点" : undefined);
+    const heading = title ?? (layout === "grid" ? l("添加节点", "Add Node") : undefined);
     const projectCommands = commands.filter((command) => command.section === "project");
     const nodeCommands = commands.filter((command) =>
         command.section === "node" && (layout !== "list" || !advancedNodeIds.has(command.id)),
@@ -49,25 +51,25 @@ export function CanvasCreateMenu({ commands, layout = "grid", title, showSection
                 ))}
             </header>}
 
-            {showSectionTitles ? <MenuSection title="创作节点" color={theme.node.muted} /> : null}
+            {showSectionTitles ? <MenuSection title={l("创作节点", "Nodes")} color={theme.node.muted} /> : null}
             {layout === "list" ? <CanvasCreateCommandList commands={nodeCommands} /> : <CanvasCreateCommandGrid commands={nodeCommands} variant="node" />}
 
             {layout === "list" && projectCommands.length ? (
                 <>
-                    <MenuSection title="视觉风格" color={theme.node.muted} spaced />
+                    <MenuSection title={l("视觉风格", "Visual Style")} color={theme.node.muted} spaced />
                     <CanvasCreateCommandList commands={projectCommands} />
                 </>
             ) : null}
 
             {layout !== "list" && workflowCommands.length ? (
                 <>
-                    <MenuSection title="工作流" color={theme.node.muted} spaced />
+                    <MenuSection title={l("工作流", "Workflow")} color={theme.node.muted} spaced />
                     <CanvasCreateCommandGrid commands={workflowCommands} variant="workflow" />
                 </>
             ) : null}
 
             {showResources ? <>
-                <MenuSection title="导入资源" color={theme.node.muted} spaced />
+                <MenuSection title={l("导入资源", "Import & Assets")} color={theme.node.muted} spaced />
                 {layout === "list" ? <CanvasCreateCommandList commands={resourceCommands} /> : <CanvasCreateCommandGrid commands={resourceCommands} variant="compact" />}
             </> : null}
         </div>

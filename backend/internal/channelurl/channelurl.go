@@ -9,25 +9,28 @@ import (
 
 const (
 	BeefTVProductionHost   = "beeftv.cn"
+	BeefTVGlobalHost       = "beeftv.ai"
 	BeefTVLegacyHost       = "beeftv.app"
 	BeefTVBizHost          = "biz.beeftv.cn"
 	BeefTVProductionOrigin = "https://" + BeefTVProductionHost
+	BeefTVGlobalOrigin     = "https://" + BeefTVGlobalHost
 	BeefTVLegacyOrigin     = "https://" + BeefTVLegacyHost
 	BeefTVBizOrigin        = "https://" + BeefTVBizHost
 	skillHubAPIPath        = "/api/beeftv/skillhub/v1"
 )
 
 // IsBeefTVHost reports whether host is an official BeefTV production host
-// (primary beeftv.cn, enterprise biz.beeftv.cn, or legacy compatibility beeftv.app).
+// (primary beeftv.cn, global beeftv.ai, enterprise biz.beeftv.cn, or legacy compatibility beeftv.app).
 func IsBeefTVHost(host string) bool {
 	normalized := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	return normalized == BeefTVProductionHost || normalized == BeefTVBizHost || normalized == BeefTVLegacyHost
+	return normalized == BeefTVProductionHost || normalized == BeefTVGlobalHost || normalized == BeefTVBizHost || normalized == BeefTVLegacyHost
 }
 
 // IsBeefTVManagedDomain reports whether host is an official BeefTV host or subdomain.
 func IsBeefTVManagedDomain(host string) bool {
 	normalized := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	return normalized == BeefTVProductionHost || strings.HasSuffix(normalized, "."+BeefTVProductionHost) ||
+		normalized == BeefTVGlobalHost || strings.HasSuffix(normalized, "."+BeefTVGlobalHost) ||
 		normalized == BeefTVLegacyHost || strings.HasSuffix(normalized, "."+BeefTVLegacyHost)
 }
 
@@ -57,6 +60,8 @@ func CanonicalBeefTVOrigin(raw string) (string, bool) {
 	switch host {
 	case BeefTVProductionHost:
 		return BeefTVProductionOrigin, true
+	case BeefTVGlobalHost:
+		return BeefTVGlobalOrigin, true
 	case BeefTVBizHost:
 		return BeefTVBizOrigin, true
 	case BeefTVLegacyHost:

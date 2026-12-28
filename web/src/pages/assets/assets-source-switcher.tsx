@@ -4,6 +4,7 @@ import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
 
 import { ChevronDown, FolderOpen, FolderPlus, HardDrive, History, LibraryBig, PencilLine, RefreshCw, Trash2 } from "lucide-react";
 
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { AssetsSourceModals } from "./assets-source-modals";
 import { useConnectedAssetsSources, type AssetsSourceTab } from "./use-assets-sources";
@@ -26,6 +27,7 @@ function PrimarySourcePills({
     onSelectHistory,
     onSelectPersonal,
 }: Pick<AssetsSourceSwitcherProps, "activeTab" | "onSelectHistory" | "onSelectPersonal">) {
+    const { l } = useI18n();
     return (
         <>
             <button
@@ -35,7 +37,7 @@ function PrimarySourcePills({
                 onClick={onSelectPersonal}
             >
                 <FolderOpen className="size-3.5" aria-hidden="true" />
-                <span>个人资产库</span>
+                <span>{l("个人资产库", "My Library")}</span>
             </button>
             <button
                 type="button"
@@ -44,17 +46,18 @@ function PrimarySourcePills({
                 onClick={onSelectHistory}
             >
                 <History className="size-3.5" aria-hidden="true" />
-                <span>生成历史</span>
+                <span>{l("生成历史", "History")}</span>
             </button>
         </>
     );
 }
 
 export function AssetsSourceSwitcher(props: AssetsSourceSwitcherProps) {
+    const { l } = useI18n();
     const queryClient = useContext(QueryClientContext);
     if (!queryClient) {
         return (
-            <nav className="assets-source-switcher" aria-label="资产来源切换">
+            <nav className="assets-source-switcher" aria-label={l("资产来源切换", "Asset source switcher")}>
                 <PrimarySourcePills {...props} />
             </nav>
         );
@@ -72,6 +75,7 @@ function ConnectedAssetsSourceSwitcher({
     onSelectExternalSource,
     queryClient,
 }: AssetsSourceSwitcherProps & { queryClient: QueryClient }) {
+    const { l } = useI18n();
     const sources = useConnectedAssetsSources({ activeTab, activeMountId, onSelectPersonal, onSelectMount, queryClient });
     const activeMount = activeTab === "mount" ? sources.mounts.find((item) => item.id === activeMountId) ?? null : null;
     const activeExternal = activeTab === "external" ? sources.externalSources.find((item) => item.id === activeExternalSourceId) ?? null : null;
@@ -80,28 +84,28 @@ function ConnectedAssetsSourceSwitcher({
     if (sources.mounts.length > 0) {
         menuItems.push({
             type: "group",
-            label: "已挂载本地目录",
+            label: l("已挂载本地目录", "Mounted Folders"),
             children: sources.mounts.map((mount) => {
                 const statusClass = mount.scanning ? "is-scanning" : mount.online ? "is-online" : "is-offline";
-                const statusLabel = mount.scanning ? "扫描中" : mount.online ? "在线" : "离线";
+                const statusLabel = mount.scanning ? l("扫描中", "Scanning") : mount.online ? l("在线", "Online") : l("离线", "Offline");
                 return {
                     key: `mount:${mount.id}`,
                     icon: <span className={cn("local-mount-status-dot", statusClass)} aria-label={statusLabel} />,
                     label: mount.name,
                     children: [
-                        { key: `mount-open:${mount.id}`, icon: <FolderOpen className="size-3.5" />, label: "打开目录", onClick: () => onSelectMount(mount.id) },
-                        { key: `mount-rescan:${mount.id}`, icon: <RefreshCw className="size-3.5" />, label: "重新扫描", onClick: () => void sources.handleRescanMount(mount) },
+                        { key: `mount-open:${mount.id}`, icon: <FolderOpen className="size-3.5" />, label: l("打开目录", "Open Folder"), onClick: () => onSelectMount(mount.id) },
+                        { key: `mount-rescan:${mount.id}`, icon: <RefreshCw className="size-3.5" />, label: l("重新扫描", "Rescan"), onClick: () => void sources.handleRescanMount(mount) },
                         {
                             key: `mount-rename:${mount.id}`,
                             icon: <PencilLine className="size-3.5" />,
-                            label: "重命名",
+                            label: l("重命名", "Rename"),
                             onClick: () => {
                                 sources.modals.setRenamingMount(mount);
                                 sources.modals.setRenameDraft(mount.name);
                             },
                         },
                         { type: "divider" as const },
-                        { key: `mount-unmount:${mount.id}`, danger: true, icon: <Trash2 className="size-3.5" />, label: "移除挂载", onClick: () => sources.modals.setUnmountingMount(mount) },
+                        { key: `mount-unmount:${mount.id}`, danger: true, icon: <Trash2 className="size-3.5" />, label: l("移除挂载", "Unmount"), onClick: () => sources.modals.setUnmountingMount(mount) },
                     ],
                 };
             }),
@@ -111,7 +115,7 @@ function ConnectedAssetsSourceSwitcher({
     if (sources.externalSources.length > 0) {
         menuItems.push({
             type: "group",
-            label: "外部素材库",
+            label: l("外部素材库", "External Sources"),
             children: sources.externalSources.map((source) => ({
                 key: `external:${source.id}`,
                 icon: <LibraryBig className="size-3.5" />,
@@ -128,7 +132,7 @@ function ConnectedAssetsSourceSwitcher({
     menuItems.push({
         key: "mount-add",
         icon: <FolderPlus className="size-3.5" />,
-        label: "挂载本地目录或 NAS",
+        label: l("挂载本地目录或 NAS", "Mount Local Folder or NAS"),
         disabled: sources.pickingMount,
         onClick: () => void sources.handleAddMountClick(),
     });
@@ -137,7 +141,7 @@ function ConnectedAssetsSourceSwitcher({
         menuItems.push({
             key: "plugin-sources",
             icon: <LibraryBig className="size-3.5" />,
-            label: sources.externalSources.length ? "管理外部素材库插件" : "发现外部素材库插件",
+            label: sources.externalSources.length ? l("管理外部素材库插件", "Manage Asset Source Plugins") : l("发现外部素材库插件", "Browse Asset Source Plugins"),
             onClick: () => {
                 window.dispatchEvent(new CustomEvent("workspace:navigate", { detail: { to: sources.externalSources.length ? "/plugins" : "/plugins?tab=discover" } }));
             },
@@ -146,7 +150,7 @@ function ConnectedAssetsSourceSwitcher({
 
     return (
         <>
-            <nav className="assets-source-switcher" aria-label="资产来源切换">
+            <nav className="assets-source-switcher" aria-label={l("资产来源切换", "Asset source switcher")}>
                 <PrimarySourcePills
                     activeTab={activeTab}
                     onSelectHistory={onSelectHistory}
@@ -155,13 +159,13 @@ function ConnectedAssetsSourceSwitcher({
                 {activeTab === "mount" ? (
                     <span className="assets-source-pill is-active" aria-current="page">
                         <HardDrive className="size-3.5" aria-hidden="true" />
-                        <span className="max-w-36 truncate">{activeMount?.name || "本地目录"}</span>
+                        <span className="max-w-36 truncate">{activeMount?.name || l("本地目录", "Local Folder")}</span>
                     </span>
                 ) : null}
                 {activeTab === "external" ? (
                     <span className="assets-source-pill is-active" aria-current="page">
                         <LibraryBig className="size-3.5" aria-hidden="true" />
-                        <span className="max-w-36 truncate">{activeExternal?.name || "外部素材库"}</span>
+                        <span className="max-w-36 truncate">{activeExternal?.name || l("外部素材库", "External Library")}</span>
                     </span>
                 ) : null}
                 {sources.localAssets ? (
@@ -170,11 +174,11 @@ function ConnectedAssetsSourceSwitcher({
                             type="button"
                             className="assets-source-pill assets-source-more-trigger"
                             aria-haspopup="menu"
-                            aria-label="更多素材来源"
-                            title="本地目录与外部素材库"
+                            aria-label={l("更多素材来源", "More asset sources")}
+                            title={l("本地目录与外部素材库", "Local folders & external libraries")}
                         >
                             <HardDrive className="size-3.5" aria-hidden="true" />
-                            <span>外部来源</span>
+                            <span>{l("外部来源", "External")}</span>
                             <ChevronDown className="size-3 opacity-70" aria-hidden="true" />
                         </button>
                     </Dropdown>

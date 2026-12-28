@@ -3,6 +3,7 @@ import { Blocks, BookOpen, Ellipsis, GitBranch, History, PanelRight, SquarePen, 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
+import { useI18n } from "@/i18n";
 import type { AssistantSessionSummary } from "@/services/api/agent-assistant";
 import { useCanvasAssistantVoiceDirector } from "./canvas-assistant-voice-control";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -47,9 +48,10 @@ export function CanvasGlobalRightToggle({
     expanded: boolean;
     onToggle: () => void;
 }) {
-    const label = expanded ? "收起右侧助手栏" : "展开右侧助手栏";
+    const { l } = useI18n();
+    const label = expanded ? l("收起右侧助手栏", "Collapse Agent panel") : l("展开右侧助手栏", "Expand Agent panel");
     return (
-        <Tooltip title={`${label}（Ctrl/Cmd + J）`} placement="bottomRight">
+        <Tooltip title={l(`${label}（Ctrl/Cmd + J）`, `${label} (Ctrl/Cmd + J)`)} placement="bottomRight">
             <button
                 type="button"
                 data-testid="workspace-right-assistant-toggle"
@@ -84,6 +86,7 @@ export function CanvasAssistantHeader({
     onDeleteSession,
     onCloseSidebar,
 }: Props) {
+    const { l } = useI18n();
     const navigate = useNavigate();
     const voice = useCanvasAssistantVoiceDirector({
         canvasId,
@@ -102,8 +105,8 @@ export function CanvasAssistantHeader({
     });
     const sessionItems: MenuProps["items"] = sessions.length
         ? sessions.map((item) => {
-              const displayTitle = item.title || "还没有内容的对话";
-              const deleteTitle = item.title || "新对话";
+              const displayTitle = item.title || l("还没有内容的对话", "Empty chat");
+              const deleteTitle = item.title || l("新对话", "New chat");
               return {
                   key: item.sessionId,
                   disabled: sessionsDisabled,
@@ -113,7 +116,7 @@ export function CanvasAssistantHeader({
                               {item.forkedFrom ? (
                                   <span className="canvas-assistant-branch-badge">
                                       <GitBranch size={10} aria-hidden="true" />
-                                      分支
+                                      {l("分支", "Branch")}
                                   </span>
                               ) : null}
                               <span className="canvas-assistant-session-title-text">{displayTitle}</span>
@@ -121,8 +124,8 @@ export function CanvasAssistantHeader({
                           <button
                               type="button"
                               className="canvas-assistant-session-delete"
-                              aria-label={`删除会话 ${deleteTitle}`}
-                              title="删除对话"
+                              aria-label={l(`删除会话 ${deleteTitle}`, `Delete chat ${deleteTitle}`)}
+                              title={l("删除对话", "Delete chat")}
                               disabled={sessionsDisabled}
                               onClick={(event) => {
                                   event.preventDefault();
@@ -137,15 +140,15 @@ export function CanvasAssistantHeader({
                   onClick: () => onActivateSession(item.sessionId),
               };
           })
-        : [{ key: "empty", label: "还没有别的对话", disabled: true }];
+        : [{ key: "empty", label: l("还没有别的对话", "No other chats yet"), disabled: true }];
 
     if (!isPage) {
         const items: MenuProps["items"] = [
-            { key: "new", icon: <SquarePen size={15} />, label: "新对话", disabled: sessionsDisabled, onClick: onStartNewSession },
-            { key: "bible", icon: <BookOpen size={15} />, label: "创作设定集", onClick: onOpenBible },
-            { key: "skills", icon: <Blocks size={15} />, label: "技能市场", onClick: () => void navigate("/skills") },
+            { key: "new", icon: <SquarePen size={15} />, label: l("新对话", "New Chat"), disabled: sessionsDisabled, onClick: onStartNewSession },
+            { key: "bible", icon: <BookOpen size={15} />, label: l("创作设定集", "Creative Bible"), onClick: onOpenBible },
+            { key: "skills", icon: <Blocks size={15} />, label: l("技能市场", "Skill Store"), onClick: () => void navigate("/skills") },
             { type: "divider" },
-            { type: "group", label: "历史对话", children: sessionItems },
+            { type: "group", label: l("历史对话", "Chat History"), children: sessionItems },
         ];
         return (
             <>
@@ -192,15 +195,15 @@ export function CanvasAssistantHeader({
                 {canvasId ? (
                     <div className="canvas-assistant-header-group">
                         {voice.headerButton}
-                        <Tooltip title="项目创作设定集（角色、画风与禁忌，助手与外部工具共用）">
+                        <Tooltip title={l("项目创作设定集（角色、画风与禁忌，助手与外部工具共用）", "Creative Bible (shared characters, visual style, and guardrails)")}>
                             <button
                                 type="button"
                                 className="canvas-assistant-header-pill"
-                                aria-label="创作设定集"
+                                aria-label={l("创作设定集", "Creative Bible")}
                                 onClick={onOpenBible}
                             >
                                 <BookOpen aria-hidden="true" />
-                                <span className="canvas-assistant-header-pill-label">设定集</span>
+                                <span className="canvas-assistant-header-pill-label">{l("设定集", "Bible")}</span>
                             </button>
                         </Tooltip>
                         <Dropdown
@@ -211,11 +214,11 @@ export function CanvasAssistantHeader({
                             placement="bottomRight"
                             menu={{ items: sessionItems, selectedKeys: sessionId ? [sessionId] : [] }}
                         >
-                            <Tooltip title={sessionsMenuOpen && !sessionsDisabled ? "" : "历史对话"}>
+                            <Tooltip title={sessionsMenuOpen && !sessionsDisabled ? "" : l("历史对话", "Chat History")}>
                                 <button
                                     type="button"
                                     className="canvas-assistant-icon-btn"
-                                    aria-label="历史对话"
+                                    aria-label={l("历史对话", "Chat History")}
                                     data-active={sessionsMenuOpen && !sessionsDisabled ? "true" : undefined}
                                     disabled={sessionsDisabled}
                                 >
@@ -232,6 +235,7 @@ export function CanvasAssistantHeader({
 }
 
 function AssistantProjectTitle({ title, onRename }: { title: string; onRename: (title: string) => Promise<void> }) {
+    const { l } = useI18n();
     const [draft, setDraft] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const editingRef = useRef(false);
@@ -267,7 +271,7 @@ function AssistantProjectTitle({ title, onRename }: { title: string; onRename: (
                 <input
                     className="canvas-assistant-project-title-input"
                     type="text"
-                    aria-label="重命名项目"
+                    aria-label={l("重命名项目", "Rename project")}
                     value={draft}
                     autoFocus
                     onFocus={(event) => event.currentTarget.select()}
@@ -287,7 +291,7 @@ function AssistantProjectTitle({ title, onRename }: { title: string; onRename: (
                     type="button"
                     className="canvas-assistant-project-title-button"
                     title={title}
-                    aria-description="双击或按 Enter 重命名项目"
+                    aria-description={l("双击或按 Enter 重命名项目", "Double-click or press Enter to rename project")}
                     aria-keyshortcuts="F2"
                     aria-disabled={saving || undefined}
                     onDoubleClick={start}

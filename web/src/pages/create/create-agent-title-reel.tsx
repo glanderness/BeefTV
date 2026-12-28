@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useI18n } from "@/i18n";
 import "../canvas/canvas-assistant-brand.css";
 
 const ACTIONS = ["搞创作", "拍短剧", "做广告", "写脚本", "画分镜", "做动画", "剪视频"] as const;
@@ -23,6 +24,7 @@ const REEL_KEYFRAMES: Keyframe[] = ACTIONS.flatMap((_, index) => [
 REEL_KEYFRAMES.push({ offset: 1, transform: rowPosition(ACTIONS.length) });
 
 export function CreateAgentTitle({ brandName }: { brandName: string }) {
+    const { isEn } = useI18n();
     const titleRef = useRef<HTMLSpanElement>(null);
     const beamRef = useRef<HTMLSpanElement>(null);
 
@@ -75,22 +77,29 @@ export function CreateAgentTitle({ brandName }: { brandName: string }) {
             sweep?.cancel();
             reels.forEach(animation => animation.cancel());
         };
-    }, []);
+    }, [isEn]);
 
     return (
         <>
-            <span className="sr-only">{`和 ${brandName} Agent 一起创作`}</span>
+            <span className="sr-only">{isEn ? `Create with ${brandName} Agent` : `和 ${brandName} Agent 一起创作`}</span>
             <span className="canvas-assistant-page-hero-light" ref={titleRef} aria-hidden="true">
-                <span className="canvas-assistant-page-hero-greeting"><TitleText brandName={brandName} /></span>
+                <span className="canvas-assistant-page-hero-greeting"><TitleText brandName={brandName} isEn={isEn} /></span>
                 <span className="canvas-assistant-page-hero-greeting canvas-assistant-page-hero-beam" ref={beamRef}>
-                    <TitleText brandName={brandName} />
+                    <TitleText brandName={brandName} isEn={isEn} />
                 </span>
             </span>
         </>
     );
 }
 
-function TitleText({ brandName }: { brandName: string }) {
+function TitleText({ brandName, isEn }: { brandName: string; isEn: boolean }) {
+    if (isEn) {
+        return (
+            <>
+                Direct with <span className="canvas-assistant-brand canvas-assistant-page-hero-brand">{brandName} Agent</span>
+            </>
+        );
+    }
     return (
         <>
             和 <span className="canvas-assistant-brand canvas-assistant-page-hero-brand">{brandName} Agent</span>{" "}

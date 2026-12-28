@@ -47,18 +47,19 @@ import { Switch } from "@/components/ui/base/switch";
 import { Button } from "@/components/ui/base/buttons";
 import { Input } from "@/components/ui/base/input";
 import { useFeedback } from "@/components/ui/product/feedback";
-
-const themes = [
-    { label: "浅色", value: "light" },
-    { label: "深色", value: "dark" },
-    { label: "跟随系统", value: "system" },
-] as const;
+import { useI18n, type LocalePreference } from "@/i18n";
 
 function AppearanceControl({ value, onChange }: { value: ThemePreference; onChange: (theme: ThemePreference) => void }) {
     const name = useId();
+    const { t } = useI18n();
+    const themes = [
+        { label: t("settings.general.themeLight"), value: "light" as const },
+        { label: t("settings.general.themeDark"), value: "dark" as const },
+        { label: t("settings.general.themeSystem"), value: "system" as const },
+    ];
 
     return (
-        <div className="account-appearance-control general-themes" role="radiogroup" aria-label="外观模式">
+        <div className="account-appearance-control general-themes" role="radiogroup" aria-label={t("settings.general.appearanceModeAria")}>
             {themes.map((theme) => (
                 <label key={theme.value} className="general-theme-choice">
                     <input type="radio" name={name} value={theme.value} checked={value === theme.value} onChange={() => onChange(theme.value)} />
@@ -74,6 +75,7 @@ function AppearanceControl({ value, onChange }: { value: ThemePreference; onChan
 }
 
 function CanvasPreviewSettings() {
+    const { t } = useI18n();
     const [memoryMode, setMemoryMode] = useCanvasMemoryMode();
     const [clearing, setClearing] = useState(false);
     const [result, setResult] = useState<{ cleared: number } | { error: string } | null>(null);
@@ -85,39 +87,39 @@ function CanvasPreviewSettings() {
             const { cleared } = await clearVideoPreviewCache();
             setResult({ cleared });
         } catch (error) {
-            setResult({ error: error instanceof Error ? error.message : "清理失败，请重试" });
+            setResult({ error: error instanceof Error ? error.message : t("settings.general.clearFailed") });
         } finally {
             setClearing(false);
         }
     };
 
     return (
-        <section className="general-group" aria-label="画布预览">
+        <section className="general-group" aria-label={t("settings.general.canvasPreviewSection")}>
             <div className="account-setting-row">
-                <h3 aria-description="降低预览清晰度可节省显存">画布显存与预览模式</h3>
+                <h3 aria-description={t("settings.general.canvasMemoryModeDesc")}>{t("settings.general.canvasMemoryMode")}</h3>
                 <SegmentedControl<CanvasMemoryMode>
                     className="account-appearance-control"
-                    aria-label="画布显存与预览模式"
+                    aria-label={t("settings.general.canvasMemoryMode")}
                     value={memoryMode}
                     options={[
-                        { label: "正常", value: "normal", title: "根据画布缩放自动调整预览清晰度" },
-                        { label: "低内存", value: "low-memory", title: "最高 512px，关闭悬停预播" },
-                        { label: "安全模式", value: "thumbnail-only", title: "仅加载 256px 缩略图" },
+                        { label: t("settings.general.memoryNormal"), value: "normal", title: t("settings.general.memoryNormalTip") },
+                        { label: t("settings.general.memoryLow"), value: "low-memory", title: t("settings.general.memoryLowTip") },
+                        { label: t("settings.general.memorySafe"), value: "thumbnail-only", title: t("settings.general.memorySafeTip") },
                     ]}
                     onChange={setMemoryMode}
                 />
             </div>
             <div className="account-setting-row">
                 <div>
-                    <h3>视频预览缓存</h3>
+                    <h3>{t("settings.general.videoPreviewCache")}</h3>
                     {result && ("error" in result ? (
                         <p role="alert" className="account-setting-error">{result.error}</p>
                     ) : (
-                        <p role="status">{result.cleared ? `已清理 ${result.cleared} 个视频预览` : "暂无可清理的预览缓存"}</p>
+                        <p role="status">{result.cleared ? t("settings.general.videoPreviewCleared", { count: result.cleared }) : t("settings.general.videoPreviewEmpty")}</p>
                     ))}
                 </div>
-                <Button title="仅清理预览缓存，保留原视频文件" loading={clearing} onClick={clearPreviews}>
-                    清理预览缓存
+                <Button title={t("settings.general.videoPreviewClearTip")} loading={clearing} onClick={clearPreviews}>
+                    {t("settings.general.videoPreviewClearBtn")}
                 </Button>
             </div>
         </section>
@@ -125,6 +127,15 @@ function CanvasPreviewSettings() {
 }
 
 export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
+    const { t, l, preference: localePreference, setPreference: setLocalePreference } = useI18n();
+    const soundPresetLabelEn: Record<TaskCompletionSoundPreset, { label: string; description: string }> = {
+        chime: { label: "Crisp Chime", description: "Bright two-tone notification" },
+        glass: { label: "Crystal Bell", description: "Clear glass overtone" },
+        marimba: { label: "Marimba Triad", description: "Warm ascending three-note chime" },
+        chord: { label: "Warm Chord", description: "Soft arpeggiated chord" },
+        bubble: { label: "Water Drop", description: "Light crisp pop" },
+        bell: { label: "Wind Chime", description: "Gentle high wind bell" },
+    };
     const webMode = isWebWorkspaceMode();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const creditsMode = isBeefTVCreditsMode(beefConnection);
@@ -172,7 +183,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 setWhisperUrlDraft(savedWhisperUrl);
                 return;
             }
-            message.success(trimmed ? "本地 Whisper 字幕服务地址已保存" : "已清除本地 Whisper 地址");
+            message.success(trimmed ? t("settings.general.localWhisperSaved") : t("settings.general.localWhisperCleared"));
         } finally {
             setWhisperSaving(false);
         }
@@ -195,29 +206,29 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
         if (!updateEnabled) {
             return null;
         }
-        if (updatePersistBusy) return "正在保存工作区，完成后自动安装";
+        if (updatePersistBusy) return t("settings.general.updateSaving");
         switch (updateState.status) {
             case "checking":
-                return "正在检查新版本…";
+                return t("settings.general.updateChecking");
             case "downloading": {
                 const detail = desktopUpdateDetailLabel(updateState);
-                const pct = updatePercent !== null ? `（${updatePercent}%）` : "";
-                const prefix = backgroundDownload ? "正在后台下载" : "正在下载";
-                return `${prefix} ${latestVersion || "新版本"}${pct}${detail ? ` · ${detail}` : ""}`;
+                const pct = updatePercent !== null ? ` (${updatePercent}%)` : "";
+                const prefix = backgroundDownload ? t("settings.general.updateDownloadingBg") : t("settings.general.updateDownloading");
+                return `${prefix} ${latestVersion || t("settings.general.updateNewVersion")}${pct}${detail ? ` · ${detail}` : ""}`;
             }
             case "ready":
-                return `新版本 ${latestVersion} 已下载就绪，重启即可完成更新`;
+                return t("settings.general.updateReady", { version: latestVersion });
             case "available":
                 return backgroundDownloadError
-                    ? `发现新版本 ${latestVersion}（后台下载暂未完成：${backgroundDownloadError}）`
-                    : `发现新版本 ${latestVersion}`;
+                    ? t("settings.general.updateAvailableBgErr", { version: latestVersion, error: backgroundDownloadError })
+                    : t("settings.general.updateAvailable", { version: latestVersion });
             case "installing":
-                return "正在准备更新，请保持应用开启";
+                return t("settings.general.updateInstalling");
             case "error":
                 return userFacingDesktopUpdateError(updateState.error);
             case "idle":
                 if (latestVersion && latestVersion === installedVersion) {
-                    return "已是最新版本";
+                    return t("settings.general.updateLatest");
                 }
                 return null;
             default:
@@ -246,20 +257,20 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     };
 
     const updateActionText = updatePersistBusy
-        ? "正在保存"
+        ? t("settings.general.btnSaving")
         : updateState.status === "ready"
-            ? "重启并更新"
+            ? t("settings.general.btnRestartUpdate")
             : updateState.status === "available"
-                ? "下载更新"
+                ? t("settings.general.btnDownloadUpdate")
                 : updateState.status === "downloading"
-                    ? "正在下载"
+                    ? t("settings.general.btnDownloading")
                     : updateState.status === "checking"
-                        ? "检查中"
+                        ? t("settings.general.btnChecking")
                         : updateState.status === "installing"
-                            ? "正在安装"
+                            ? t("settings.general.btnInstalling")
                             : updateState.status === "error"
-                                ? "重试更新"
-                                : "检查更新";
+                                ? t("settings.general.btnRetryUpdate")
+                                : t("settings.general.btnCheckUpdate");
     const {
         status: proxyStatus,
         loading: proxyLoading,
@@ -285,11 +296,28 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
 
     return (
         <div className="general-settings">
-            <section className="general-group" aria-label="外观与声音">
+            <section className="general-group" aria-label={t("settings.general.appearanceAndSound")}>
                 <div className="account-setting-row">
                     <div>
-                        <h3>外观</h3>
-                        {failed.has("theme") && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
+                        <h3>{t("settings.general.language")}</h3>
+                        <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>{t("settings.general.languageHint")}</div>
+                    </div>
+                    <SegmentedControl<LocalePreference>
+                        className="account-appearance-control"
+                        aria-label={t("settings.general.language")}
+                        value={localePreference}
+                        options={[
+                            { label: t("settings.general.languageAuto"), value: "auto" },
+                            { label: t("settings.general.languageZh"), value: "zh-CN" },
+                            { label: t("settings.general.languageEn"), value: "en" },
+                        ]}
+                        onChange={(value) => setLocalePreference(value)}
+                    />
+                </div>
+                <div className="account-setting-row">
+                    <div>
+                        <h3>{t("settings.general.appearance")}</h3>
+                        {failed.has("theme") && <p role="alert" className="account-setting-error">{t("common.saveFailed")}</p>}
                     </div>
                     <AppearanceControl
                         value={theme}
@@ -300,20 +328,20 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 </div>
                 <div className="account-setting-row">
                     <div>
-                        <h3>任务完成提示音</h3>
-                        {(failed.has("taskCompletionSound") || failed.has("taskCompletionSoundPreset") || failed.has("taskCompletionSoundVolume")) && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
+                        <h3>{t("settings.general.taskSound")}</h3>
+                        {(failed.has("taskCompletionSound") || failed.has("taskCompletionSoundPreset") || failed.has("taskCompletionSoundVolume")) && <p role="alert" className="account-setting-error">{t("common.saveFailed")}</p>}
                     </div>
                     <div className="account-sound-stack">
                         <div className="account-sound-controls">
                             <Select
                                 className="account-sound-select"
-                                aria-label="提示音样式"
+                                aria-label={t("settings.general.soundStyleAria")}
                                 disabled={!soundEnabled}
                                 value={soundPreset}
                                 options={TASK_COMPLETION_SOUND_PRESETS.map((item) => ({
                                     value: item.value,
-                                    label: item.label,
-                                    title: item.description,
+                                    label: l(item.label, soundPresetLabelEn[item.value].label),
+                                    title: l(item.description, soundPresetLabelEn[item.value].description),
                                 }))}
                                 onChange={(value) => {
                                     const next = value as TaskCompletionSoundPreset;
@@ -327,17 +355,17 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                 }}
                             />
                             <Button
-                                aria-label="试听提示音"
+                                aria-label={t("settings.general.soundPreviewAria")}
                                 disabled={!soundEnabled || soundVolume === 0}
-                                title={!soundEnabled ? "开启任务完成提示音后可试听" : soundVolume === 0 ? "当前音量为 0%（静音），调高音量后可试听" : undefined}
+                                title={!soundEnabled ? t("settings.general.soundEnableFirst") : soundVolume === 0 ? t("settings.general.soundMutedHint") : undefined}
                                 icon={<Volume2 size={14} strokeWidth={1.8} aria-hidden="true" />}
                                 onClick={() => playTaskCompletionChime({ force: true, preset: soundPreset, volume: soundVolume })}
                             >
-                                试听
+                                {t("settings.general.soundPreview")}
                             </Button>
                             <Switch
                                 checked={soundEnabled}
-                                aria-label="任务完成提示音"
+                                aria-label={t("settings.general.taskSound")}
                                 onChange={(checked) => {
                                     setSoundEnabled(checked);
                                     void updateWorkspaceSettings({ taskCompletionSound: checked }).then((saved) => {
@@ -357,7 +385,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             />
                         </div>
                         <div className="account-sound-volume-row" data-disabled={!soundEnabled || undefined} style={!soundEnabled ? { opacity: 0.45 } : undefined}>
-                            <span className="account-sound-volume-label">音量</span>
+                            <span className="account-sound-volume-label">{t("settings.general.volume")}</span>
                             <Slider
                                 className="account-sound-volume-slider"
                                 disabled={!soundEnabled}
@@ -365,9 +393,9 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                 max={100}
                                 step={5}
                                 value={soundVolume}
-                                ariaLabelForHandle="提示音音量"
-                                ariaValueTextFormatterForHandle={(value) => (value === 0 ? "静音" : `${value ?? 0}%`)}
-                                tooltip={{ formatter: (value) => (value === 0 ? "静音" : `${value ?? 0}%`) }}
+                                ariaLabelForHandle={t("settings.general.volumeAria")}
+                                ariaValueTextFormatterForHandle={(value) => (value === 0 ? t("settings.general.muted") : `${value ?? 0}%`)}
+                                tooltip={{ formatter: (value) => (value === 0 ? t("settings.general.muted") : `${value ?? 0}%`) }}
                                 onChange={(value) => {
                                     setSoundVolume(normalizeTaskCompletionSoundVolume(value));
                                 }}
@@ -390,17 +418,17 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 </div>
                 <div className="account-setting-row">
                     <div>
-                        <h3>视频默认生成声音</h3>
-                        {failed.has("videoDefaultAudio") && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
+                        <h3>{t("settings.general.videoDefaultAudio")}</h3>
+                        {failed.has("videoDefaultAudio") && <p role="alert" className="account-setting-error">{t("common.saveFailed")}</p>}
                     </div>
                     <SegmentedControl
                         className="account-appearance-control"
-                        aria-label="视频默认生成声音"
+                        aria-label={t("settings.general.videoDefaultAudio")}
                         value={videoDefaultAudio}
                         options={[
-                            { label: "跟随模型", value: "model" },
-                            { label: "默认开启", value: "on" },
-                            { label: "默认关闭", value: "off" },
+                            { label: t("settings.general.videoAudioFollowModel"), value: "model" },
+                            { label: t("settings.general.videoAudioOn"), value: "on" },
+                            { label: t("settings.general.videoAudioOff"), value: "off" },
                         ]}
                         onChange={(value) => {
                             void updateWorkspaceSettings({ videoDefaultAudio: value as VideoDefaultAudioPreference });
@@ -408,17 +436,17 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     />
                 </div>
             </section>
-            <section className="general-group" aria-label="应用与更新">
+            <section className="general-group" aria-label={t("settings.general.appAndUpdates")}>
                 <div className="account-setting-row">
                     <div>
-                        <h3>首页展示精选案例</h3>
+                        <h3>{t("settings.general.showHomeShowcase")}</h3>
                     </div>
                     <Switch
                         checked={showHomeShowcase}
-                        aria-label="首页展示精选案例"
+                        aria-label={t("settings.general.showHomeShowcase")}
                         onChange={(checked) => {
                             void updateWorkspaceSettings({ showHomeShowcase: checked }).then((saved) => {
-                                if (!saved) message.error("首页案例展示设置保存失败，请重试");
+                                if (!saved) message.error(t("settings.general.showHomeShowcaseError"));
                             });
                         }}
                     />
@@ -426,14 +454,14 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 {!webMode ? (
                     <div className={creditsMode ? "account-setting-row general-setting-row-stacked" : "account-setting-row"}>
                         <div>
-                            <h3>内置助手默认放行方式</h3>
-                            <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>仅作用于新开画布：按实际生成扣费，单画布累计不超过所选上限时自动执行，超出后暂停并弹出确认；已有对话的画布不受影响。</div>
+                            <h3>{t("settings.general.assistantAutoBudget")}</h3>
+                            <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>{t("settings.general.assistantAutoBudgetDesc")}</div>
                         </div>
                         <SegmentedControl
-                            aria-label="内置助手默认放行方式"
+                            aria-label={t("settings.general.assistantAutoBudget")}
                             value={assistantDefaultAutoBudgetCny}
                             options={[
-                                { label: "生成前确认", value: 0 },
+                                { label: t("settings.general.assistantAutoBudgetConfirm"), value: 0 },
                                 ...([20, 50, 100, 200].includes(assistantDefaultAutoBudgetCny) || assistantDefaultAutoBudgetCny <= 0
                                     ? []
                                     : [{ label: formatBeefTVBudgetAmount(assistantDefaultAutoBudgetCny, beefConnection), value: assistantDefaultAutoBudgetCny }]),
@@ -445,7 +473,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             onChange={(value) => {
                                 const next = normalizeAssistantDefaultAutoBudgetCny(Number(value));
                                 void updateWorkspaceSettings({ assistantDefaultAutoBudgetCny: next }).then((saved) => {
-                                    if (!saved) message.error("内置助手默认放行方式保存失败，请重试");
+                                    if (!saved) message.error(t("settings.general.assistantAutoBudgetError"));
                                 });
                             }}
                         />
@@ -455,19 +483,19 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     <>
                         <div className="account-setting-row">
                             <div>
-                                <h3>关闭主窗口时</h3>
-                                {failed.has("closeWindowBehavior") && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
+                                <h3>{t("settings.general.closeWindow")}</h3>
+                                {failed.has("closeWindowBehavior") && <p role="alert" className="account-setting-error">{t("common.saveFailed")}</p>}
                             </div>
                             <SegmentedControl
                                 className="account-appearance-control"
-                                aria-label="关闭主窗口时"
+                                aria-label={t("settings.general.closeWindow")}
                                 value={closeWindowBehavior}
                                 options={[
                                     {
-                                        label: platformKind === "mac" ? "保留后台运行" : platformKind === "windows" ? "最小化到托盘" : "最小化窗口",
+                                        label: platformKind === "mac" ? t("settings.general.closeWindowMacTray") : platformKind === "windows" ? t("settings.general.closeWindowWinTray") : t("settings.general.closeWindowLinuxTray"),
                                         value: "tray",
                                     },
-                                    { label: "直接退出", value: "quit" },
+                                    { label: t("settings.general.closeWindowQuit"), value: "quit" },
                                 ]}
                                 onChange={(value) => {
                                     void updateWorkspaceSettings({ closeWindowBehavior: value as CloseWindowBehavior });
@@ -476,12 +504,12 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         </div>
                         <div className="account-setting-row">
                             <div>
-                                <h3>自动下载更新</h3>
-                                {failed.has("autoDownloadUpdates") && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
+                                <h3>{t("settings.general.autoDownloadUpdates")}</h3>
+                                {failed.has("autoDownloadUpdates") && <p role="alert" className="account-setting-error">{t("common.saveFailed")}</p>}
                             </div>
                             <Switch
                                 checked={autoDownloadUpdates}
-                                aria-label="自动下载更新"
+                                aria-label={t("settings.general.autoDownloadUpdates")}
                                 onChange={(checked) => {
                                     void updateWorkspaceSettings({ autoDownloadUpdates: checked });
                                 }}
@@ -489,12 +517,12 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         </div>
                         <div className="account-setting-row">
                             <div>
-                                <h3>侧栏默认显示插件</h3>
-                                <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>默认关闭时插件入口收在「技能与插件 → 我的插件」；开启后，带侧栏入口的插件会显示在左侧栏，也可在插件详情里逐个调整显示位置。</div>
+                                <h3>{t("settings.general.sidebarPluginsDefault")}</h3>
+                                <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>{t("settings.general.sidebarPluginsDesc")}</div>
                             </div>
                             <Switch
                                 checked={allowPluginSidebarByDefault}
-                                aria-label="侧栏默认显示插件"
+                                aria-label={t("settings.general.sidebarPluginsDefault")}
                                 onChange={setAllowPluginSidebarByDefault}
                             />
                         </div>
@@ -503,32 +531,32 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
             </section>
             {!webMode ? (
                 <>
-                    <section className="general-group" aria-label="并发设置">
+                    <section className="general-group" aria-label={t("settings.general.concurrencySection")}>
                         <ConcurrencyRow setting="taskWorkerConcurrency" />
                         <ConcurrencyRow setting="cloudSyncConcurrency" />
                     </section>
-                    <section className="general-group" aria-label="网络与服务">
+                    <section className="general-group" aria-label={t("settings.general.networkSection")}>
                         <div className="account-setting-row">
                             <div>
                                 <h3 aria-description={networkProxyDescription(proxyStatus, proxyLoading, Boolean(proxyError))}>
-                                    网络代理
+                                    {t("settings.general.networkProxy")}
                                 </h3>
                                 {proxyStatus?.mode === "system" && (proxyStatus.autoConfigOnly || proxyStatus.effectiveMode !== "system") ? (
                                     <p role="status">{networkProxyDescription(proxyStatus, false, false)}</p>
                                 ) : null}
                                 {proxyStatus?.assistantRestartPending ? (
-                                    <p role="status">助手空闲后自动生效</p>
+                                    <p role="status">{t("settings.general.assistantRestartPending")}</p>
                                 ) : null}
                                 {proxyError ? (
                                     <p role="alert" className="account-setting-error">{proxyError}</p>
                                 ) : null}
                             </div>
                             {!proxyStatus && proxyError ? (
-                                <Button loading={proxyLoading} onClick={() => void refreshProxy()}>重试</Button>
+                                <Button loading={proxyLoading} onClick={() => void refreshProxy()}>{t("common.retry")}</Button>
                             ) : (
                                 <SegmentedControl
                                     className="account-proxy-control"
-                                    aria-label="网络代理"
+                                    aria-label={t("settings.general.networkProxy")}
                                     value={proxyStatus?.mode ?? "direct"}
                                     disabled={proxyLoading || proxySaving || !proxyStatus}
                                     options={NETWORK_PROXY_OPTIONS}
@@ -539,12 +567,12 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         <AccountWebSearchRow enabled={active} />
                         <div className="account-setting-row">
                             <div>
-                                <h3 aria-description="仅限本机或局域网，留空使用云端">本地 Whisper 字幕服务</h3>
-                                {failed.has("localWhisperBaseUrl") && <p role="alert" className="account-setting-error">保存失败，请检查本机或局域网地址后重试</p>}
+                                <h3 aria-description={t("settings.general.localWhisperDesc")}>{t("settings.general.localWhisper")}</h3>
+                                {failed.has("localWhisperBaseUrl") && <p role="alert" className="account-setting-error">{t("settings.general.localWhisperError")}</p>}
                             </div>
                             <div className="general-whisper-controls">
                                 <Input
-                                    aria-label="本地 Whisper 服务地址"
+                                    aria-label={t("settings.general.localWhisperAria")}
                                     placeholder="http://127.0.0.1:8178"
                                     value={whisperUrlDraft}
                                     disabled={whisperSaving}
@@ -557,7 +585,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                     disabled={whisperUrlDraft.trim() === savedWhisperUrl.trim()}
                                     onClick={() => void saveLocalWhisperUrl(whisperUrlDraft)}
                                 >
-                                    保存
+                                    {t("common.save")}
                                 </Button>
                                 {savedWhisperUrl ? (
                                     <Button
@@ -567,7 +595,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                             void saveLocalWhisperUrl("");
                                         }}
                                     >
-                                        清除
+                                        {t("common.clear")}
                                     </Button>
                                 ) : null}
                             </div>
@@ -576,11 +604,11 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                 </>
             ) : null}
             {!webMode && <CanvasPreviewSettings />}
-            <section className="general-group" aria-label="关于与更新">
+            <section className="general-group" aria-label={t("settings.general.aboutAndUpdates")}>
                 <div className="account-setting-row">
                     <div>
                         <div className="general-version">
-                            <h3>版本与更新日志</h3>
+                            <h3>{t("settings.general.versionAndChangelog")}</h3>
                             {installedVersion && <span>{installedVersion}</span>}
                         </div>
                         {updateStatusSummary && <p role="status">{updateStatusSummary}</p>}
@@ -595,7 +623,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                                 {updateActionText}
                             </Button>
                         ) : null}
-                        <AppChangelogButton appearance="button" version={installedVersion} label="更新日志" />
+                        <AppChangelogButton appearance="button" version={installedVersion} label={t("nav.changelog")} />
                     </div>
                 </div>
             </section>

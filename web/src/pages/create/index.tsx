@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
+import { useI18n } from "@/i18n";
 import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -87,7 +88,53 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
     },
 ];
 
-const COMMERCIAL_WORKFLOW_PROMPTS = COMMERCIAL_WORKFLOW_STARTERS.map((item) => item.prompt);
+const COMMERCIAL_WORKFLOW_STARTERS_EN: readonly AssistantPageStarter[] = [
+    {
+        id: "viral-video-clone",
+        skillId: "viral-video-clone",
+        title: "Viral Video Remix",
+        shortTitle: "Viral Remix",
+        description: "Keep the pacing and camera motion of a reference clip while swapping subjects, products, or visual style",
+        prompt: "I want to remix a reference video's camera motion and editing rhythm while replacing the subject, product, or visual style. Start with low-cost draft previews for approval before upscaling to final delivery.",
+    },
+    {
+        id: "short-drama-series",
+        skillId: "14811816970252",
+        title: "Short Drama & Film Series",
+        shortTitle: "Short Drama",
+        description: "Lock character turnarounds, build storyboards, and chain first frames, native-audio video, and subtitles",
+        prompt: "Help me direct a serialized short film with a strong 3-second hook: first outline the scene and lock character/location lookdev sheets, then lay out storyboard frames, 480p motion previews, audio, and subtitles before final 1080p render. Here is my idea: ",
+    },
+    {
+        id: "product-multilingual-ugc",
+        skillId: "product-multilingual-ugc",
+        title: "Multilingual Product UGC",
+        shortTitle: "Product UGC",
+        description: "Turn product photos into 3 A/B 5-second TikTok hooks with native-language voiceover and captions",
+        prompt: "Turn my product photos into high-converting short ads: build 3 distinct 5-second hook variations for A/B testing with authentic native-language voiceover and captions.",
+    },
+    {
+        id: "talking-head-auto-edit",
+        skillId: "talking-head-auto-edit",
+        title: "Talking-Head Auto Edit",
+        shortTitle: "Auto Edit",
+        description: "Trim silences, add highlighted captions, and fill slow stretches with matching B-roll",
+        prompt: "Edit my talking-head footage automatically: cut dead air and stumbles, generate synced captions, and insert atmospheric B-roll over static stretches.",
+    },
+    {
+        id: "beeftv-drama-precheck",
+        skillId: "beeftv-drama-precheck",
+        title: "Pre-Release QA & Polish",
+        shortTitle: "Release QA",
+        description: "Detect black frames, audio gaps, visual glitches, and subtitle errors before publishing",
+        prompt: "Run a pre-release QA check on my video cut: detect black frames, audio drop-outs, visual continuity issues, and caption errors, and return an actionable fix list.",
+    },
+];
+
+const COMMERCIAL_WORKFLOW_PROMPTS = [
+    ...COMMERCIAL_WORKFLOW_STARTERS.map((item) => item.prompt),
+    ...COMMERCIAL_WORKFLOW_STARTERS_EN.map((item) => item.prompt),
+];
 
 function deriveCanvasTitle(text: string, starterTitle?: string, mentionLabels?: ReadonlyArray<string>): string {
     return derivePromptCanvasTitle(text, starterTitle, COMMERCIAL_WORKFLOW_PROMPTS, mentionLabels);
@@ -103,6 +150,7 @@ export default function CreatePage() {
 }
 
 function CreatePageContent() {
+    const { isEn, l } = useI18n();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
@@ -377,7 +425,7 @@ function CreatePageContent() {
         }
     }, [handleImportTemplateBundle]);
 
-    const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
+    const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, l("创作", "Create"));
     const handleRenameProject = async (title: string) => {
         if (!activeProject || switchingProject || embedded) return;
         try {
@@ -385,15 +433,15 @@ function CreatePageContent() {
         } catch (error) {
             showWorkspaceArchiveToast({
                 kind: "error",
-                title: error instanceof Error ? error.message : "重命名失败",
+                title: error instanceof Error ? error.message : l("重命名失败", "Rename failed"),
             });
         }
     };
     const liveSummaryText = runningSessions.length > 0 && pendingApprovals.length > 0
-        ? `${runningSessions.length} 个项目进行中 · ${pendingApprovals.length} 项待确认`
+        ? l(`${runningSessions.length} 个项目进行中 · ${pendingApprovals.length} 项待确认`, `${runningSessions.length} active · ${pendingApprovals.length} pending approval`)
         : pendingApprovals.length > 0
-            ? `${pendingApprovals.length} 项待确认`
-            : `${runningSessions.length} 个项目进行中`;
+            ? l(`${pendingApprovals.length} 项待确认`, `${pendingApprovals.length} pending approval`)
+            : l(`${runningSessions.length} 个项目进行中`, `${runningSessions.length} active`);
 
     const heroEyebrow = runningSessions.length > 0 || pendingApprovals.length > 0 ? (
         <WorkspaceRunningCapsule
@@ -429,12 +477,13 @@ function CreatePageContent() {
             className="canvas-assistant-page-primary-btn"
         >
             <ArrowUpRight size={14} aria-hidden="true" />
-            <span className="canvas-assistant-open-canvas-label">在画布中打开</span>
+            <span className="canvas-assistant-open-canvas-label">{l("在画布中打开", "Open in Canvas")}</span>
         </Link>
     ) : null;
 
     const webMode = isWebWorkspaceMode();
     const pageStarters = useMemo(() => {
+        if (isEn) return COMMERCIAL_WORKFLOW_STARTERS_EN;
         if (!webMode) return COMMERCIAL_WORKFLOW_STARTERS;
         return COMMERCIAL_WORKFLOW_STARTERS.map((item) => {
             if (item.id === "talking-head-auto-edit") {
@@ -453,7 +502,7 @@ function CreatePageContent() {
             }
             return item;
         });
-    }, [webMode]);
+    }, [isEn, webMode]);
 
     return (
         <>

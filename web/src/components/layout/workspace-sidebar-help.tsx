@@ -1,9 +1,12 @@
 import { Popover } from "@/components/ui/base/popover";
-import { BookOpen, CircleHelp, Compass, Globe, QrCode, ScrollText, Stethoscope, Star, Tv } from "lucide-react";
+import { BookOpen, CircleHelp, Compass, Globe, MessageSquare, QrCode, ScrollText, Stethoscope, Star, Tv } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { APP_VERSION, formatAppVersionLabel, isChangelogHostMounted } from "@/components/layout/app-changelog-modal";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { useI18n } from "@/i18n";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
+import { officialDiscordUrl, officialDocsUrl, officialHelpVideosUrl, resolveOfficialSiteOrigin } from "@/lib/official-site-urls";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { cn } from "@/lib/utils";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
@@ -17,6 +20,11 @@ const GITHUB_ICON_PATH = "M12 0c6.63 0 12 5.276 12 11.79-.001 5.067-3.29 9.567-8
 const X_ICON_PATH = "M18.901 2H22l-6.77 7.737L23.196 22h-6.238l-4.886-7.434L5.567 22H2.465l7.241-8.277L1.804 2h6.396l4.417 6.743L18.901 2Zm-1.087 18h1.716L7.266 3.895H5.425L17.814 20Z";
 
 export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
+    const { t, isEn } = useI18n();
+    const connectionOrigin = useOptionalBeefTVConnection()?.connection?.walletUrl;
+    const websiteUrl = `${resolveOfficialSiteOrigin(connectionOrigin)}/`;
+    const docsUrl = officialDocsUrl(connectionOrigin);
+    const videosUrl = officialHelpVideosUrl(connectionOrigin);
     const [open, setOpen] = useState(false);
     const [wechatVisible, setWechatVisible] = useState(false);
     const [localChangelogOpen, setLocalChangelogOpen] = useState(false);
@@ -56,7 +64,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
     };
 
     const content = (
-        <div className="app-workspace-help-menu" role="menu" aria-label="帮助与反馈">
+        <div className="app-workspace-help-menu" role="menu" aria-label={t("nav.helpAndFeedback")}>
             <button
                 type="button"
                 role="menuitem"
@@ -74,7 +82,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 }}
             >
                 <ScrollText className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>更新日志</span>
+                <span>{t("nav.changelog")}</span>
                 {installedVersion ? (
                     <span className="app-workspace-help-version-badge">{installedVersion}</span>
                 ) : null}
@@ -82,24 +90,24 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             <a
                 role="menuitem"
                 className="app-workspace-help-item app-menu-row"
-                href="https://beeftv.cn/help/videos/"
+                href={videosUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={openBrowserLink}
             >
                 <Compass className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>新手教程</span>
+                <span>{t("nav.tutorials")}</span>
             </a>
             <a
                 role="menuitem"
                 className="app-workspace-help-item app-menu-row"
-                href="https://docs.beeftv.cn/"
+                href={docsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={openExternal("OpenBeefTVDocs")}
             >
                 <BookOpen className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>使用文档</span>
+                <span>{t("nav.docs")}</span>
             </a>
             {!isWebWorkspaceMode() ? (
                 <button
@@ -112,7 +120,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                     }}
                 >
                     <Stethoscope className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                    <span>问题诊断与导出日志</span>
+                    <span>{t("nav.diagnosticsAndLogs")}</span>
                 </button>
             ) : null}
 
@@ -121,13 +129,13 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             <a
                 role="menuitem"
                 className="app-workspace-help-item app-menu-row"
-                href="https://beeftv.cn/"
+                href={websiteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={openExternal("OpenBeefTVWebsite")}
             >
                 <Globe className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>BeefTV 官网</span>
+                <span>{t("nav.officialWebsite")}</span>
             </a>
             <a
                 role="menuitem"
@@ -140,7 +148,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" className="size-4" aria-hidden="true">
                     <path d={GITHUB_ICON_PATH} />
                 </svg>
-                <span>GitHub 仓库</span>
+                <span>{t("nav.githubRepo")}</span>
                 <span className="app-workspace-help-badge">
                     <Star className="size-3" aria-hidden="true" />
                     Star
@@ -157,35 +165,51 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden="true">
                     <path d={X_ICON_PATH} />
                 </svg>
-                <span>官方 X 账号</span>
+                <span>{t("nav.officialX")}</span>
             </a>
-            <a
-                role="menuitem"
-                className="app-workspace-help-item app-menu-row"
-                href="https://space.bilibili.com/157284102?spm_id_from=333.40164.0.0"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={openBrowserLink}
-            >
-                <Tv className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>官方 B 站账号</span>
-            </a>
-            <button
-                type="button"
-                role="menuitem"
-                className={cn("app-workspace-help-item", wechatVisible && "is-active")}
-                aria-expanded={wechatVisible}
-                onClick={() => setWechatVisible((current) => !current)}
-            >
-                <QrCode className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>微信联系与反馈群</span>
-            </button>
-            {wechatVisible ? (
-                <div className="app-workspace-help-wechat-card">
-                    <img src={resolveEmbeddedAssetUrl("/beeftv-wechat-qr.png")} width={168} height={168} alt="个人微信二维码" />
-                    <span>扫码添加微信备注 BeefTV，<br />和创始团队一对一交流</span>
-                </div>
-            ) : null}
+            {isEn ? (
+                <a
+                    role="menuitem"
+                    className="app-workspace-help-item app-menu-row"
+                    href={officialDiscordUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={openBrowserLink}
+                >
+                    <MessageSquare className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                    <span>{t("nav.discordCommunity")}</span>
+                </a>
+            ) : (
+                <>
+                    <a
+                        role="menuitem"
+                        className="app-workspace-help-item app-menu-row"
+                        href="https://space.bilibili.com/157284102?spm_id_from=333.40164.0.0"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={openBrowserLink}
+                    >
+                        <Tv className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                        <span>{t("nav.officialBilibili")}</span>
+                    </a>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className={cn("app-workspace-help-item", wechatVisible && "is-active")}
+                        aria-expanded={wechatVisible}
+                        onClick={() => setWechatVisible((current) => !current)}
+                    >
+                        <QrCode className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                        <span>{t("nav.wechatContact")}</span>
+                    </button>
+                    {wechatVisible ? (
+                        <div className="app-workspace-help-wechat-card">
+                            <img src={resolveEmbeddedAssetUrl("/beeftv-wechat-qr.png")} width={168} height={168} alt={t("nav.wechatQrAlt")} />
+                            <span>{t("nav.wechatQrHintLine1")}<br />{t("nav.wechatQrHintLine2")}</span>
+                        </div>
+                    ) : null}
+                </>
+            )}
         </div>
     );
 
@@ -201,11 +225,11 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             content={content}
         >
             <span className="app-workspace-help-trigger">
-                <WorkspaceSidebarTooltip title={open ? undefined : "帮助与反馈"}>
+                <WorkspaceSidebarTooltip title={open ? undefined : t("nav.helpAndFeedback")}>
                     <button
                         type="button"
                         className={cn("app-workspace-help-action", open && "is-open")}
-                        aria-label="帮助与反馈"
+                        aria-label={t("nav.helpAndFeedback")}
                         aria-haspopup="menu"
                         aria-expanded={open}
                     >

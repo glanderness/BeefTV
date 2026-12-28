@@ -26,6 +26,7 @@ import { getWebAuthMe } from "@/services/api/web-edition";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useConfigStore } from "@/stores/use-config-store";
 import { useUserStore, type LocalUser, type WebMembershipSummary } from "@/stores/use-user-store";
+import { useI18n } from "@/i18n";
 
 export { hydrateLocalModelConfig, shouldPersistHydratedModelConfig };
 
@@ -42,6 +43,7 @@ export function isWebBootstrapBlocked(payload: WorkspaceBootstrapPayload): "logi
 }
 
 export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }) {
+    const { t } = useI18n();
     const hydrated = useUserStore((state) => state.hydrated);
     const bootSnapshot = useSyncExternalStore(subscribeDesktopBootSnapshot, getDesktopBootSnapshot, getDesktopBootSnapshot);
     const modelConfigReady = useRef(false);
@@ -195,8 +197,8 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
         children
     ) : (
         <FullScreenLoader
-            label={isWebWorkspaceMode() ? "正在连接 BeefTV 云端工作区" : "正在准备本地工作区"}
-            detail={bootSnapshot.detail || "加载项目、画布与模型配置"}
+            label={isWebWorkspaceMode() ? t("common.connectingCloudWorkspace") : t("common.preparingLocalWorkspace")}
+            detail={bootSnapshot.detail || t("common.loadingProjectsAndModels")}
         />
     );
 }

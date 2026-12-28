@@ -1,4 +1,5 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
+import { useI18n } from "@/i18n";
 import { Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -70,6 +71,15 @@ function ShowcaseCoverMedia({ item, previewActive }: { item: CreateShowcaseCase;
     );
 }
 
+const SHOWCASE_CATEGORY_EN: Record<ShowcaseCategory, string> = {
+    全部: "All",
+    模型直出: "Direct Gen",
+    爆款复刻: "Viral Remix",
+    漫剧短剧: "Short Drama",
+    电商带货: "Commerce UGC",
+    口播剪辑: "Talking Head",
+};
+
 export function CreateShowcaseWall({
     cases,
     activeCaseId,
@@ -81,6 +91,7 @@ export function CreateShowcaseWall({
     disabled?: boolean;
     onSelectCase: (item: CreateShowcaseCase, sourceEl: HTMLElement | null) => void;
 }) {
+    const { isEn, l } = useI18n();
     const visibleCategories = useMemo(() => getVisibleShowcaseCategories(cases), [cases]);
     const [category, setCategory] = useState<ShowcaseCategory>("全部");
     const [hoveredCaseId, setHoveredCaseId] = useState<string | null>(null);
@@ -124,14 +135,14 @@ export function CreateShowcaseWall({
     if (!cases.length) return null;
 
     return (
-        <section className="launchpad-showcase-wall" aria-label="案例墙">
+        <section className="launchpad-showcase-wall" aria-label={l("案例墙", "Featured Templates")}>
             <div className="launchpad-showcase-head">
                 <div
                     ref={tabsContainerRef}
                     className="launchpad-showcase-tabs"
                     data-indicator-ready={indicator ? "true" : undefined}
                     role="tablist"
-                    aria-label="案例分类"
+                    aria-label={l("案例分类", "Template categories")}
                 >
                     {indicator ? (
                         <span
@@ -156,7 +167,7 @@ export function CreateShowcaseWall({
                                 className="launchpad-showcase-tab"
                                 onClick={() => setCategory(tab)}
                             >
-                                {tab}
+                                {isEn ? (SHOWCASE_CATEGORY_EN[tab] ?? tab) : tab}
                             </button>
                         );
                     })}

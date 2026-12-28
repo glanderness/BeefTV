@@ -1,6 +1,7 @@
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ExpandableSearch } from "./expandable-search";
 import { PageHeader } from "./workspace-page";
@@ -22,6 +23,7 @@ export type CollectionHeaderProps<Value extends string> = {
 };
 
 export function CollectionHeader<Value extends string>({ title, headerNavigation, className, search, actions, createItems, primaryAction, tabs, value, onChange, navigationLabel, trailing }: CollectionHeaderProps<Value>) {
+    const { l } = useI18n();
     return (
         <div className={cn("studio-band collection-header", className)}>
             <PageHeader title={title} center={headerNavigation} actions={
@@ -33,7 +35,7 @@ export function CollectionHeader<Value extends string>({ title, headerNavigation
                         </div>
                         {primaryAction ?? (createItems?.length ? (
                             <Dropdown trigger={["click"]} menu={{ items: createItems }}>
-                                <button type="button" className="collection-header-create"><Plus className="size-4" />新建</button>
+                                <button type="button" className="collection-header-create"><Plus className="size-4" />{l("新建", "New")}</button>
                             </Dropdown>
                         ) : null)}
                     </div>

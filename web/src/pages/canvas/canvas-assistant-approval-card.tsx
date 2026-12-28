@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { l as pickLocale, useI18n } from "@/i18n";
 import type {
     AssistantPendingApproval,
     CreateAssistantMandateInput,
@@ -116,6 +117,7 @@ export function CanvasAssistantApprovalCard({
     onApproveMandate,
     onReject,
 }: ApprovalCardProps) {
+    const { l } = useI18n();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const creditsMode = isBeefTVCreditsMode(beefConnection);
     const initialCap = resolveSuggestedCap(approval.suggestedCapCny);
@@ -127,9 +129,9 @@ export function CanvasAssistantApprovalCard({
     const unquotedCount = typeof approval.unquotedCount === "number" && approval.unquotedCount > 0 ? approval.unquotedCount : 0;
     const optedInUnquotedLimit = Math.max(4, unquotedCount);
     const badgeText = hasQuotedAmount
-        ? `约 ${formatMandateCny(approval.estimatedCny!, beefConnection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`
+        ? l(`约 ${formatMandateCny(approval.estimatedCny!, beefConnection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`, `~${formatMandateCny(approval.estimatedCny!, beefConnection)}${unquotedCount > 0 ? ` + ${unquotedCount} unquoted` : ""}`)
         : unquotedCount > 0
-            ? `${unquotedCount} 项无报价`
+            ? l(`${unquotedCount} 项无报价`, `${unquotedCount} unquoted`)
             : null;
     const rawKinds = approval.kinds || (approval.kind ? [approval.kind] : []);
     const isSingleCallApproval =
@@ -143,23 +145,23 @@ export function CanvasAssistantApprovalCard({
         .map((k) => KIND_LABELS[k] || k)
         .filter(Boolean);
     const regionLabel = isExternalMcp
-        ? "待批准外部工具调用"
+        ? l("待批准外部工具调用", "Pending external tool call")
         : isSingleCallApproval
-            ? "待批准工作区变更"
-            : "待批准付费操作";
+            ? l("待批准工作区变更", "Pending workspace change")
+            : l("待批准付费操作", "Pending billable action");
     const statusHeading = isExternalMcp
-        ? "待批准 · 外部工具调用"
+        ? l("待批准 · 外部工具调用", "Approval · External Tool")
         : isSingleCallApproval
-            ? "待批准 · 工作区变更"
-            : "待批准 · 付费操作";
+            ? l("待批准 · 工作区变更", "Approval · Workspace Change")
+            : l("待批准 · 付费操作", "Approval · Generation Cost");
     const summaryLine =
         approval.summary?.trim() ||
         approval.message?.trim() ||
         (isExternalMcp
-            ? "助手请求调用外部工具，请确认是否继续。"
+            ? l("助手请求调用外部工具，请确认是否继续。", "The agent wants to call an external tool. Approve to continue.")
             : isSingleCallApproval
-                ? "助手请求执行一项工作区变更，请确认是否继续。"
-                : "助手请求执行一项付费操作，请确认是否放行。");
+                ? l("助手请求执行一项工作区变更，请确认是否继续。", "The agent wants to modify your workspace. Approve to continue.")
+                : l("助手请求执行一项付费操作，请确认是否放行。", "The agent wants to run a billable generation. Approve to continue."));
 
     const handleApproveMandate = () => {
         onApproveMandate(approval.proposalId, {
@@ -180,16 +182,16 @@ export function CanvasAssistantApprovalCard({
             <div className="canvas-assistant-proposal-lines">
                 <div>{summaryLine}</div>
                 {kindLabels.length > 0 ? (
-                    <div className="canvas-assistant-meta">{isSingleCallApproval ? `操作类型：${kindLabels.join(" · ")}` : `涉及能力：${kindLabels.join(" · ")}`}</div>
+                    <div className="canvas-assistant-meta">{isSingleCallApproval ? l(`操作类型：${kindLabels.join(" · ")}`, `Action: ${kindLabels.join(" · ")}`) : l(`涉及能力：${kindLabels.join(" · ")}`, `Capabilities: ${kindLabels.join(" · ")}`)}</div>
                 ) : null}
             </div>
             {Array.isArray(approval.targets) && approval.targets.length > 0 ? (
                 <details className="canvas-assistant-proposal-details">
-                    <summary>{`查看 ${approval.targets.length} 项生成明细`}</summary>
+                    <summary>{l(`查看 ${approval.targets.length} 项生成明细`, `View ${approval.targets.length} items`)}</summary>
                     <div className="canvas-assistant-proposal-targets">
                         {approval.targets.map((target, index) => (
                             <div key={target.nodeId || index} className="canvas-assistant-proposal-target">
-                                <div>{target.title || KIND_LABELS[target.kind || ""] || "素材节点"}</div>
+                                <div>{target.title || KIND_LABELS[target.kind || ""] || l("素材节点", "Media Node")}</div>
                                 {target.model ? <div className="canvas-assistant-meta">{target.model}</div> : null}
                             </div>
                         ))}
@@ -198,8 +200,8 @@ export function CanvasAssistantApprovalCard({
             ) : null}
             {!isSingleCallApproval ? (
                 <>
-                    <div className="canvas-assistant-mandate-caps" role="group" aria-label="预算包上限">
-                        <span className="canvas-assistant-meta">预算上限：</span>
+                    <div className="canvas-assistant-mandate-caps" role="group" aria-label={l("预算包上限", "Session budget cap")}>
+                        <span className="canvas-assistant-meta">{l("预算上限：", "Budget cap: ")}</span>
                         {capOptions.map((cap) => (
                             <button
                                 key={cap}
@@ -222,8 +224,8 @@ export function CanvasAssistantApprovalCard({
                             onChange={(event) => setAllowUnquoted(event.target.checked)}
                         />
                         <span>{creditsMode
-                            ? `同时允许无报价调用（限 ${optedInUnquotedLimit} 次，独立于积分上限计数）`
-                            : `同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次，独立于 ¥ 上限计数）`}</span>
+                            ? l(`同时允许无报价调用（限 ${optedInUnquotedLimit} 次，独立于积分上限计数）`, `Also allow unquoted calls (up to ${optedInUnquotedLimit}, separate from credit cap)`)
+                            : l(`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次，独立于 ¥ 上限计数）`, `Also allow unquoted / BYOK calls (up to ${optedInUnquotedLimit}, separate from budget cap)`)}</span>
                     </label>
                 </>
             ) : null}
@@ -241,7 +243,7 @@ export function CanvasAssistantApprovalCard({
                     disabled={disabled}
                     onClick={() => onApproveOnce(approval.proposalId)}
                 >
-                    {isSingleCallApproval ? "确认执行" : "批准本次"}
+                    {isSingleCallApproval ? l("确认执行", "Confirm") : l("批准本次", "Approve Once")}
                 </Button>
                 {!isSingleCallApproval ? (
                     <Button
@@ -251,7 +253,7 @@ export function CanvasAssistantApprovalCard({
                         disabled={disabled || (unquotedCount > 0 && !allowUnquoted)}
                         onClick={handleApproveMandate}
                     >
-                        {`预算内自动放行（上限 ${formatMandateCny(selectedCap, beefConnection)}）`}
+                        {l(`预算内自动放行（上限 ${formatMandateCny(selectedCap, beefConnection)}）`, `Auto-approve up to ${formatMandateCny(selectedCap, beefConnection)}`)}
                     </Button>
                 ) : null}
                 <Button
@@ -260,7 +262,7 @@ export function CanvasAssistantApprovalCard({
                     disabled={busy || disabled}
                     onClick={() => onReject(approval.proposalId)}
                 >
-                    拒绝
+                    {l("拒绝", "Decline")}
                 </Button>
             </div>
         </div>

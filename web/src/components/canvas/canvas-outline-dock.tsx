@@ -2,6 +2,7 @@ import { GripVertical, LayoutDashboard, RotateCcw } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useCanvasOverlayLayer } from "./canvas-overlay-layer";
+import { useI18n } from "@/i18n";
 
 type Point = { x: number; y: number };
 type Drag = { id: number; start: Point; origin: Point; previous: Point | null };
@@ -17,6 +18,7 @@ export function CanvasOutlineDock({ open, onOpenChange, panelId, count, children
     count: number;
     children: ReactNode;
 }) {
+    const { l } = useI18n();
     const dock = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const drag = useRef<Drag | null>(null);
@@ -82,10 +84,10 @@ export function CanvasOutlineDock({ open, onOpenChange, panelId, count, children
                     ref={trigger}
                     type="button"
                     className="canvas-outline-trigger"
-                    aria-label="画布总览"
+                    aria-label={l("画布总览", "Canvas Outline")}
                     aria-expanded={open}
                     aria-controls={open ? panelId : undefined}
-                    aria-description="拖动调整位置，按 Home 恢复默认位置"
+                    aria-description={l("拖动调整位置，按 Home 恢复默认位置", "Drag to reposition, press Home to reset")}
                     onPointerDown={event => {
                         if (!event.isPrimary || event.button !== 0) return;
                         const area = dock.current!.offsetParent!.getBoundingClientRect();
@@ -127,12 +129,12 @@ export function CanvasOutlineDock({ open, onOpenChange, panelId, count, children
                     }}
                 >
                     {(!position || !count) && <LayoutDashboard size={15} aria-hidden="true" />}
-                    <span className="canvas-outline-label">画布总览</span>
-                    {count > 0 && <span className="canvas-outline-trigger-count" title={`${count} 个节点`}>{count > 99 ? "99+" : count}</span>}
+                    <span className="canvas-outline-label">{l("画布总览", "Canvas Outline")}</span>
+                    {count > 0 && <span className="canvas-outline-trigger-count" title={l(`${count} 个节点`, `${count} nodes`)}>{count > 99 ? "99+" : count}</span>}
                     {!position && !count && <GripVertical size={14} className="canvas-outline-grip" aria-hidden="true" />}
                 </button>
                 {position && (
-                    <button type="button" className="canvas-outline-reset" aria-label="恢复总览位置" title="恢复总览位置" onClick={reset}>
+                    <button type="button" className="canvas-outline-reset" aria-label={l("恢复总览位置", "Reset outline position")} title={l("恢复总览位置", "Reset outline position")} onClick={reset}>
                         <RotateCcw size={14} aria-hidden="true" />
                     </button>
                 )}

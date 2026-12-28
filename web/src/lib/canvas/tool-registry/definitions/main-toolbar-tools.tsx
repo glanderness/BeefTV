@@ -1,5 +1,6 @@
 import { Cable, Clock3, Eraser, Hand, Keyboard, MousePointer2, Palette, Plus, Redo2, ScanFace, Trash2, Undo2 } from "lucide-react";
 
+import { l } from "@/i18n";
 import { registerToolbarTools, type ToolDefinition } from "@/lib/canvas/tool-registry";
 import type { CanvasToolMode } from "@/types/canvas";
 
@@ -13,7 +14,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-appearance",
         toolbar: "main",
         category: "appearance",
-        label: "画布外观",
+        label: () => l("画布外观", "Appearance"),
         icon: <Palette />,
         defaultVisible: true,
         defaultOrder: 48,
@@ -25,7 +26,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-canvas-mode",
         toolbar: "main",
         category: "navigation",
-        label: "抓手 / 框选",
+        label: () => l("抓手 / 框选", "Pan / Select"),
         icon: <MousePointer2 />,
         defaultVisible: true,
         defaultOrder: 20,
@@ -40,7 +41,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-undo",
         toolbar: "main",
         category: "history",
-        label: "撤销",
+        label: () => l("撤销", "Undo"),
         icon: <Undo2 />,
         defaultVisible: false,
         defaultOrder: 60,
@@ -51,7 +52,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-redo",
         toolbar: "main",
         category: "history",
-        label: "重做",
+        label: () => l("重做", "Redo"),
         icon: <Redo2 />,
         defaultVisible: false,
         defaultOrder: 70,
@@ -62,7 +63,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-add",
         toolbar: "main",
         category: "create",
-        label: "添加节点",
+        label: () => l("添加节点", "Add Node"),
         icon: <Plus />,
         defaultVisible: true,
         defaultOrder: 10,
@@ -77,7 +78,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         category: "resource",
         // 底部左下角 CanvasAssetTray 已常驻带计数的“资产管理”入口，中央 Dock 默认不再重复展示。
         // 保留 tool-assets id 以兼容既有工具注册与插件引用。
-        label: "资产管理",
+        label: () => l("资产管理", "Assets"),
         icon: <Cable />,
         defaultVisible: false,
         defaultOrder: 30,
@@ -88,7 +89,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-portrait-studio",
         toolbar: "main",
         category: "resource",
-        label: "人像造型室",
+        label: () => l("人像造型室", "Portrait Studio"),
         icon: <ScanFace />,
         // Keep the primary dock at the LibTV reference width; the studio
         // remains available from the project/asset surfaces and toolbar settings.
@@ -100,7 +101,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-generation-history",
         toolbar: "main",
         category: "resource",
-        label: "生成历史",
+        label: () => l("生成历史", "Generation History"),
         icon: <Clock3 />,
         defaultVisible: true,
         defaultOrder: 55,
@@ -110,7 +111,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-shortcuts",
         toolbar: "main",
         category: "navigation",
-        label: "画布快捷键",
+        label: () => l("画布快捷键", "Keyboard Shortcuts"),
         icon: <Keyboard />,
         defaultVisible: true,
         defaultOrder: 75,
@@ -120,7 +121,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-delete",
         toolbar: "main",
         category: "danger",
-        label: (ctx) => ctx.selectedCount > 1 ? `删除 ${ctx.selectedCount} 个节点` : "删除选中节点",
+        label: (ctx) => ctx.selectedCount > 1 ? l(`删除 ${ctx.selectedCount} 个节点`, `Delete ${ctx.selectedCount} nodes`) : l("删除选中节点", "Delete Selected"),
         icon: <Trash2 />,
         // LibTV keeps destructive actions out of the default bottom dock;
         // they remain available through the node/canvas context menus and
@@ -135,7 +136,7 @@ export const mainToolbarTools: ToolDefinition[] = [
         id: "tool-clear",
         toolbar: "main",
         category: "danger",
-        label: "清空画布",
+        label: () => l("清空画布", "Clear Canvas"),
         icon: <Eraser />,
         defaultVisible: false,
         defaultOrder: 90,

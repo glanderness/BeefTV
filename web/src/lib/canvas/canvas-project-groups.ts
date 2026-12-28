@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 
+import { l } from "@/i18n";
 import { resolveCanvasProjectDisplayTitle, type CanvasWorkspaceProjectRecord } from "@/lib/canvas/canvas-workspace-project";
 import { getActiveUserScope, onStorageNamespaceChange, scopedLocalStorage } from "@/lib/user-scope";
 import type { CanvasFolder } from "@/stores/canvas/use-canvas-store";
@@ -15,9 +16,9 @@ const naturalCollator = new Intl.Collator("zh-CN", {
 });
 
 export function projectCanvasSortModeLabel(mode: ProjectCanvasSortMode): string {
-    if (mode === "updated") return "按最近修改";
-    if (mode === "created") return "按创建时间";
-    return "按名称序号";
+    if (mode === "updated") return l("按最近修改", "Last Modified");
+    if (mode === "created") return l("按创建时间", "Created Date");
+    return l("按名称序号", "Name");
 }
 
 export function compareNaturalTitles(left: string, right: string): number {
