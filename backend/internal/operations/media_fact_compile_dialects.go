@@ -338,9 +338,9 @@ type h3BoundaryCandidate struct {
 	isActBoundary bool
 }
 
-// planH3Ref2VAWindowsForIR aligns <=14.8s Ref2VA windows to act/location transitions
-// (on >30s multi-act videos) and shot cuts when possible without stranding tiny tails
-// or adding unnecessary segments on short single-location clips.
+// planH3Ref2VAWindowsForIR partitions multi-act (>30s) videos strictly at act/location
+// transitions first so no Ref2VA window straddles a scene change, then subdivides each
+// act interval into balanced <=14.8s windows aligned to shot cuts where possible.
 func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) [][2]float64 {
 	windowCap := h3Ref2VAMaxWindowSec
 	if maxClipSec > 0 && float64(maxClipSec) < windowCap {
@@ -398,60 +398,126 @@ func planH3Ref2VAWindowsForIR(ir MediaFactIR, totalDur float64, maxClipSec int) 
 		return planH3Ref2VAWindows(effectiveDur, maxClipSec)
 	}
 
+	// Step 1: On >30s videos, extract stable act/location transitions (ignoring brief <5s
+	// cutaways like A->B->A and falling back to balanced windows if ping-pong cross-cutting
+	// would inflate segment count beyond balancedCount+3).
+	balancedCount := int(math.Ceil((effectiveDur - 1e-6) / windowCap))
+	actBounds := stableActBoundaries(shots, effectiveDur, windowCap, balancedCount)
+
+	// Step 2: Subdivide each act interval into balanced <=windowCap windows aligned to shot cuts.
 	var windows [][2]float64
-	start := 0.0
-	for effectiveDur-start > windowCap+1e-6 {
-		remaining := effectiveDur - start
+	for i := 0; i < len(actBounds)-1; i++ {
+		actStart, actEnd := actBounds[i], actBounds[i+1]
+		var cuts []float64
+		for _, c := range candidates {
+			if c.timeSec > actStart+0.05 && c.timeSec < actEnd-0.05 {
+				cuts = append(cuts, c.timeSec)
+			}
+		}
+		windows = append(windows, planH3WindowsInInterval(actStart, actEnd, windowCap, cuts)...)
+	}
+	return windows
+}
+
+func stableActBoundaries(shots []MediaFactShot, effectiveDur, windowCap float64, balancedCount int) []float64 {
+	bounds := []float64{0.0}
+	if effectiveDur <= 30.0 {
+		return append(bounds, effectiveDur)
+	}
+	type locRun struct {
+		locID    string
+		startSec float64
+		endSec   float64
+	}
+	var runs []locRun
+	for _, sh := range shots {
+		loc := strings.ToLower(strings.TrimSpace(sh.LocationID))
+		if loc == "" {
+			continue
+		}
+		s0 := max(0.0, sh.StartSec)
+		s1 := min(effectiveDur, sh.EndSec)
+		if s1 <= s0 {
+			continue
+		}
+		if len(runs) > 0 && runs[len(runs)-1].locID == loc && math.Abs(s0-runs[len(runs)-1].endSec) <= 0.2 {
+			runs[len(runs)-1].endSec = max(runs[len(runs)-1].endSec, s1)
+			continue
+		}
+		runs = append(runs, locRun{locID: loc, startSec: s0, endSec: s1})
+	}
+	lastActStart := 0.0
+	for i := 0; i+1 < len(runs); i++ {
+		if runs[i].locID == runs[i+1].locID {
+			continue
+		}
+		t := runs[i].endSec
+		if math.Abs(runs[i+1].startSec-t) > 0.2 {
+			continue
+		}
+		prevDur := runs[i].endSec - runs[i].startSec
+		nextDur := runs[i+1].endSec - runs[i+1].startSec
+		// Ignore brief single-shot cutaways (A->B->A) and tiny boundary slivers.
+		if prevDur < 5.0-1e-6 || (i+1 < len(runs)-1 && nextDur < 5.0-1e-6) || nextDur < 2.0-1e-6 {
+			continue
+		}
+		if t-lastActStart >= 5.0-1e-6 && effectiveDur-t >= 2.0-1e-6 {
+			bounds = append(bounds, t)
+			lastActStart = t
+		}
+	}
+	bounds = append(bounds, effectiveDur)
+	if len(bounds) <= 2 {
+		return bounds
+	}
+	// Guard against high-frequency cross-cutting (e.g., 6s alternating A/B scenes).
+	totalParts := 0
+	for i := 0; i < len(bounds)-1; i++ {
+		totalParts += max(1, int(math.Ceil((bounds[i+1]-bounds[i]-1e-6)/windowCap)))
+	}
+	if totalParts > balancedCount+3 {
+		return []float64{0.0, effectiveDur}
+	}
+	return bounds
+}
+
+func planH3WindowsInInterval(actStart, actEnd, windowCap float64, shotCuts []float64) [][2]float64 {
+	if actEnd-actStart <= windowCap+1e-6 {
+		return [][2]float64{{actStart, actEnd}}
+	}
+	var windows [][2]float64
+	start := actStart
+	for actEnd-start > windowCap+1e-6 {
+		remaining := actEnd - start
 		remParts := int(math.Ceil((remaining - 1e-6) / windowCap))
 		idealEnd := start + remaining/float64(remParts)
 		chosen := 0.0
-
-		// Priority 1: On >30s videos, prefer the latest act/location boundary inside [start+5.0, start+windowCap].
-		if effectiveDur > 30.0 {
-			for _, c := range candidates {
-				if !c.isActBoundary {
-					continue
-				}
-				if c.timeSec >= start+5.0-1e-6 && c.timeSec <= start+windowCap+1e-6 {
-					tail := effectiveDur - c.timeSec
-					if tail >= 2.0-1e-6 {
-						chosen = c.timeSec
-					}
-				}
+		bestDist := 2.5 + 1e-6
+		for _, cut := range shotCuts {
+			if cut < start+4.0-1e-6 || cut > start+windowCap+1e-6 {
+				continue
+			}
+			tail := actEnd - cut
+			if tail < 2.0-1e-6 {
+				continue
+			}
+			if int(math.Ceil((tail-1e-6)/windowCap)) > remParts-1 {
+				continue
+			}
+			dist := math.Abs(cut - idealEnd)
+			if dist < bestDist {
+				bestDist = dist
+				chosen = cut
 			}
 		}
-
-		// Priority 2: Snap to any shot cut in [start+4.0, start+windowCap] near idealEnd that adds zero extra segments.
-		if chosen == 0.0 {
-			bestDist := 2.5 + 1e-6
-			for _, c := range candidates {
-				if c.timeSec < start+4.0-1e-6 || c.timeSec > start+windowCap+1e-6 {
-					continue
-				}
-				tail := effectiveDur - c.timeSec
-				if tail < 2.0-1e-6 {
-					continue
-				}
-				if int(math.Ceil((tail-1e-6)/windowCap)) > remParts-1 {
-					continue
-				}
-				dist := math.Abs(c.timeSec - idealEnd)
-				if dist < bestDist {
-					bestDist = dist
-					chosen = c.timeSec
-				}
-			}
-		}
-
-		// Priority 3: Balanced fallback.
 		if chosen == 0.0 {
 			chosen = idealEnd
 		}
 		windows = append(windows, [2]float64{start, chosen})
 		start = chosen
 	}
-	if effectiveDur-start > 1e-6 {
-		windows = append(windows, [2]float64{start, effectiveDur})
+	if actEnd-start > 1e-6 {
+		windows = append(windows, [2]float64{start, actEnd})
 	}
 	return windows
 }

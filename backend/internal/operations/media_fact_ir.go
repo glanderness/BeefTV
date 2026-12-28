@@ -2,6 +2,7 @@ package operations
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/transcription"
 )
@@ -22,10 +24,12 @@ const (
 	minFactIRChunkMs     int64 = 4000
 	maxFactIRTotalMs     int64 = 180000
 	maxFactIRChunks            = 12
-	maxFactIRConcurrency       = 4
+	maxFactIRConcurrency       = 3
 	maxMergedFactSFX           = 8
 	defaultFactIRThresh        = 0.15
 )
+
+var factIRChunkRetryDelay = 1500 * time.Millisecond
 
 var chunkLocalTimeNoteRe = regexp.MustCompile(`[（(][^（）()]*\d+(?:\.\d+)?\s*[-–—~～至到]\s*\d+(?:\.\d+)?\s*(?:s|秒)?[^（）()]*[)）]`)
 
@@ -248,6 +252,7 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		prompt  string
 		cutsSec []float64
 	}
+	ffmpegBin, _ := editing.ResolveFFmpegBinary()
 	prepared := make([]preparedChunk, 0, len(chunks))
 	for i, win := range chunks {
 		inspectParams, _ := json.Marshal(mediaArgs{
@@ -269,12 +274,21 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 			return nil, InvalidArg("media_analyze_requires_video", "无法读取视频切片内容")
 		}
 		chunkCuts := relativeCutsSec(cutsMs, win.StartMs, win.EndMs)
+		motionSummary := ""
+		if ffmpegBin != "" && inspectRes.Content[0].Data != "" {
+			if rawMP4, decErr := base64.StdEncoding.DecodeString(inspectRes.Content[0].Data); decErr == nil && len(rawMP4) > 0 {
+				if hint, mErr := mediatools.EstimateMP4CameraMotion(ctx.Context, ffmpegBin, rawMP4, chunkCuts); mErr == nil {
+					motionSummary = hint.Summary
+				}
+			}
+		}
 		prompt := buildFactIRExtractionPrompt(
 			float64(win.EndMs-win.StartMs)/1000.0,
 			float64(win.StartMs)/1000.0,
 			float64(overview.DurationMs)/1000.0,
 			overview.HasAudio,
 			chunkCuts,
+			motionSummary,
 		)
 		prepared = append(prepared, preparedChunk{
 			index:   i,
@@ -285,8 +299,8 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		})
 	}
 
-	// Step 4: Call Omni reviewer with bounded concurrency (max 4 in flight) across <=15s chunks.
-	// Cancel sibling chunk requests immediately if any chunk fails.
+	// Step 4: Call Omni reviewer with bounded concurrency (max 3 in flight) across <=15s chunks.
+	// Allow at most 1 retry per chunk for transient JSON/review errors before canceling siblings.
 	type chunkOutcome struct {
 		obs MediaReviewObservation
 		ir  *MediaFactIR
@@ -308,19 +322,42 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 				outcomes[idx] = chunkOutcome{err: reviewCtx.Err()}
 				return
 			}
-			obs, reviewErr := reviewer.ReviewMedia(reviewCtx, []MediaReviewPart{{Part: pc.part}}, pc.prompt)
-			if reviewErr != nil {
-				outcomes[idx] = chunkOutcome{err: reviewErr}
-				cancelReview()
-				return
+			prompt := pc.prompt
+			chunkDur := float64(pc.window.EndMs-pc.window.StartMs) / 1000.0
+			var lastObs MediaReviewObservation
+			var lastErr error
+			for attempt := 0; attempt < 2; attempt++ {
+				obs, reviewErr := reviewer.ReviewMedia(reviewCtx, []MediaReviewPart{{Part: pc.part}}, prompt)
+				if reviewErr != nil {
+					lastErr = reviewErr
+				} else {
+					parsed, parseErr := parseMediaFactIRJSON(obs.Text, chunkDur)
+					if parseErr == nil {
+						outcomes[idx] = chunkOutcome{obs: obs, ir: parsed}
+						return
+					}
+					lastObs = obs
+					lastErr = parseErr
+				}
+				if attempt == 0 && isRetryableFactChunkError(reviewCtx, lastErr) {
+					if opErr := AsError(lastErr); opErr != nil && opErr.Reason == "media_fact_ir_invalid_json" {
+						prompt = pc.prompt + "\n\n注意：上一次回复未能解析为合法 JSON。请仅输出单个严格合法的 JSON 对象，不要附加任何解释文字、注释或尾随逗号。"
+					} else if factIRChunkRetryDelay > 0 {
+						timer := time.NewTimer(factIRChunkRetryDelay)
+						select {
+						case <-timer.C:
+						case <-reviewCtx.Done():
+							timer.Stop()
+							outcomes[idx] = chunkOutcome{obs: lastObs, err: reviewCtx.Err()}
+							return
+						}
+					}
+					continue
+				}
+				break
 			}
-			parsed, parseErr := parseMediaFactIRJSON(obs.Text, float64(pc.window.EndMs-pc.window.StartMs)/1000.0)
-			if parseErr != nil {
-				outcomes[idx] = chunkOutcome{obs: obs, err: parseErr}
-				cancelReview()
-				return
-			}
-			outcomes[idx] = chunkOutcome{obs: obs, ir: parsed}
+			outcomes[idx] = chunkOutcome{obs: lastObs, err: lastErr}
+			cancelReview()
 		}(i, item)
 	}
 	wg.Wait()
@@ -457,7 +494,26 @@ func relativeCutsSec(cutsMs []int64, startMs, endMs int64) []float64 {
 	return out
 }
 
-func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, hasAudio bool, cutsSec []float64) string {
+func isRetryableFactChunkError(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	opErr := AsError(err)
+	if opErr == nil {
+		return false
+	}
+	switch opErr.Reason {
+	case "media_fact_ir_invalid_json", "media_review_upload_failed":
+		return true
+	default:
+		return false
+	}
+}
+
+func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, hasAudio bool, cutsSec []float64, motionSummary string) string {
 	cutsStr := "无明显硬切（单镜头或连续长镜）"
 	if len(cutsSec) > 0 {
 		parts := make([]string, len(cutsSec))
@@ -465,6 +521,10 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
 			parts[i] = fmt.Sprintf("%.2fs", s)
 		}
 		cutsStr = strings.Join(parts, ", ")
+	}
+	motionLine := ""
+	if strings.TrimSpace(motionSummary) != "" {
+		motionLine = fmt.Sprintf("- 本地像素位移方向参考（仅防方向说反，须结合首尾帧地标核实）：%s\n", strings.TrimSpace(motionSummary))
 	}
 	audioLine := "- 音轨状态：含内嵌音轨（请务必仔细听辨实际语种、原话台词、说话人性别/音色、音效 SFX 与配乐 BGM）。"
 	if !hasAudio {
@@ -479,13 +539,13 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
 本地 FFmpeg 精确测量（绝对事实，以此为准）：
 - 本段精确时长：%.2f 秒
 %s- FFmpeg 检测到的视觉转场切点（相对本段起点）：%s
-%s
+%s%s
 
 严格防幻觉规则：
 1. 只记录亲眼看到与亲耳听到的事实；不确定填 "unclear" 或 "none"，**严禁脑补未出现的台词、人物性别、道具或动作**。
 2. 仔细辨认主角真实性别、发型、妆容、服饰细节与周围背景群像/怪物/配角数量，切勿凭题材刻板印象误判性别。
 3. 听清实际台词语种与原句（如中文、韩语、英语等原样记录），同时记录具体音效（SFX）与配乐（BGM）。
-4. shots 按时间顺序无缝覆盖 0.00s 到 %.2fs，写清景别、机位仰俯角与焦段（cameraAngle，如低机位仰拍/高机位俯拍/过肩/平视/广角/长焦）、运镜方式/速度、人物左右站位与朝向（blocking，防止越轴）、起幅姿态（startPose）、主体与群像动作、落幅姿态（endPose）、特效、该拍声音落点与原话台词（dialogue，无则写 none）；action 与 audioCue 中请直接写自然主体描述（如“主角”“魔兽群”），严禁出现 char_1 / loc_1 等内部编号；sfx 条目不要附带时间区间后缀。
+4. shots 按时间顺序无缝覆盖 0.00s 到 %.2fs，写清景别、机位仰俯角与焦段（cameraAngle，如低机位仰拍/高机位俯拍/过肩/平视/广角/长焦）、运镜方式/速度（必须先对比本镜首帧与尾帧的远景地标位置再判定方向：背景整体向右移=镜头左摇/左移 pan-left/truck-left，背景向左移=镜头右摇/右移 pan-right/truck-right，背景向下移=镜头上摇 tilt-up，背景向上移=镜头下摇 tilt-down，四周向外扩散放大=推近/变焦推 dolly-in/zoom-in，四周向内收缩变小=拉远/变焦拉 dolly-out/zoom-out，前背景相对绕转视差明显=顺/逆时针环绕 arc-CW/arc-CCW 或侧移跟拍 truck/tracking；请在 cameraMovement 中写出中文描述并在括号里带上标准英文标签）、人物左右站位与朝向（blocking，防止越轴）、起幅姿态（startPose）、主体与群像动作、落幅姿态（endPose）、特效、该拍声音落点与原话台词（dialogue，无则写 none）；action 与 audioCue 中请直接写自然主体描述（如“主角”“魔兽群”），严禁出现 char_1 / loc_1 等内部编号；sfx 条目不要附带时间区间后缀。
 
 严格按此 JSON Schema 输出：
 {
@@ -525,7 +585,7 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
       "locationId": "loc_1",
       "shotSize": "景别",
       "cameraAngle": "仰俯角与焦段（如低机位仰拍广角/过肩中景/平视长焦）",
-      "cameraMovement": "运镜方向与速度",
+      "cameraMovement": "对比首尾帧地标后的运镜方向与速度，并在括号内附标准英文标签（如左摇（pan-left）/ 推近并上摇（dolly-in + tilt-up）/ 固定机位（static））",
       "blocking": "主体在画面左/中/右位置与面朝方向（如主角在左面向右，对手在右面向左）",
       "startPose": "起幅瞬间主体姿态与位置",
       "action": "主体与背景/群像的具体动态动作",
@@ -540,46 +600,7 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
     "hasWatermark": false,
     "notes": "画面中是否出现硬字幕、台标或文字"
   }
-}`, chunkDurSec, segmentNote, cutsStr, audioLine, chunkDurSec)
-}
-
-func extractJSONObject(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if start := strings.Index(trimmed, "```"); start >= 0 {
-		rest := trimmed[start+3:]
-		if nl := strings.Index(rest, "\n"); nl >= 0 {
-			rest = rest[nl+1:]
-		}
-		if end := strings.Index(rest, "```"); end >= 0 {
-			trimmed = strings.TrimSpace(rest[:end])
-		}
-	}
-	first := strings.IndexByte(trimmed, '{')
-	last := strings.LastIndexByte(trimmed, '}')
-	if first >= 0 && last > first {
-		return trimmed[first : last+1]
-	}
-	return trimmed
-}
-
-func parseMediaFactIRJSON(raw string, chunkDurSec float64) (*MediaFactIR, error) {
-	cleaned := extractJSONObject(raw)
-	var ir MediaFactIR
-	if err := json.Unmarshal([]byte(cleaned), &ir); err != nil {
-		return nil, PreconditionFailed("media_fact_ir_invalid_json", "多模态模型未返回有效的结构化事实 JSON，请重试", nil)
-	}
-	for i := range ir.Shots {
-		if ir.Shots[i].StartSec < 0 {
-			ir.Shots[i].StartSec = 0
-		}
-		if ir.Shots[i].EndSec <= ir.Shots[i].StartSec {
-			ir.Shots[i].EndSec = round2(min(chunkDurSec, ir.Shots[i].StartSec+2.0))
-		}
-		if ir.Shots[i].EndSec > chunkDurSec+0.5 {
-			ir.Shots[i].EndSec = round2(chunkDurSec)
-		}
-	}
-	return &ir, nil
+}`, chunkDurSec, segmentNote, cutsStr, motionLine, audioLine, chunkDurSec)
 }
 
 type mergedChunkInput struct {
