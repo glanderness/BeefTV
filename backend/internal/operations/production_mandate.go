@@ -474,13 +474,6 @@ func FindActiveMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string, now 
 	return nil, nil
 }
 
-// FormatActiveMandateDigest formats a concise one-line studio status hint when an
-// active ProductionMandate has remaining capacity, telling the built-in assistant
-// it may call canvas_generation_submit directly without pausing on propose.
-func FormatActiveMandateDigest(m *model.AssistantProductionMandate, now time.Time) string {
-	return FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "cny"})
-}
-
 // FormatActiveMandateDigestWithBilling formats the active mandate digest using
 // either CNY or Enterprise credits display rules.
 func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, now time.Time, display BillingDisplay) string {
