@@ -674,4 +674,270 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20000);
+
+  test('write tool reporting onCanvasObserved reuses that snapshot in afterTools with 0 extra readCanvas calls', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-observed-reuse-'));
+    const crypto = await import('node:crypto');
+    const digestVer = (doc) => crypto.createHash('sha256').update(`${doc.creativeBibleDigest || ''}\0${doc.activeMandateDigest || ''}`).digest('hex');
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 1,
+      activeMandateDigest: '预算-ACTIVE',
+      creativeBibleDigest: '赛博冰蓝',
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return { stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'tc-gen', name: 'fake_generate', arguments: {} }] };
+      }
+      return { text: '完成' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [{
+        name: 'fake_generate',
+        label: 'canvas.generation.submit',
+        readOnly: false,
+        replay: 'safe',
+        description: '模拟生成并唤醒时带回 canvas.get 结果',
+        parameters: { type: 'object', properties: {} },
+        execute: async (_id, _args, _signal, api) => {
+          canvasDoc.revision = 2;
+          canvasDoc.nodes.push({ id: 'n-bound', type: 'image', title: '已绑定主视觉图', metadata: { status: 'success', storageKey: 'resource:r1' } });
+          api.onCanvasObserved?.({
+            canvasId: 'c1',
+            canvas: JSON.parse(JSON.stringify(canvasDoc)),
+            activeMandateDigest: canvasDoc.activeMandateDigest,
+            creativeBibleDigest: canvasDoc.creativeBibleDigest,
+          });
+          return { content: [{ type: 'text', text: JSON.stringify({ revision: 2, status: 'succeeded' }) }] };
+        },
+      }],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', revision: canvasDoc.revision, studioContextVersion: digestVer(canvasDoc) }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-obs-1', requestId: 'r-obs-1', content: '生成主视觉', userText: '生成主视觉', revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      // 1 (admission) + 0 (afterTools reuses onCanvasObserved) + 0 (req #2 matches rev=2 & ctxVer) = 1
+      expect(readCount).toBe(1);
+      expect(JSON.stringify(seenRequests[1]?.messages || [])).toContain('已绑定主视觉图');
+      expect(JSON.stringify(seenRequests[1]?.messages || [])).toContain('预算-ACTIVE');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('subsequent write tool clears _observedCanvasResult so afterTools refreshes from readCanvas', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-observed-clear-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [
+            { type: 'toolCall', id: 'tc-obs', name: 'write_with_obs', arguments: {} },
+            { type: 'toolCall', id: 'tc-mut', name: 'write_after', arguments: {} },
+          ],
+        };
+      }
+      return { text: '完成' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [
+        {
+          name: 'write_with_obs',
+          label: 'canvas.generation.submit',
+          readOnly: false,
+          replay: 'safe',
+          description: '先写并上报观察',
+          parameters: { type: 'object', properties: {} },
+          execute: async (_id, _args, _signal, api) => {
+            canvasDoc.revision = 2;
+            canvasDoc.nodes.push({ id: 'n-obs', type: 'image', title: '观察图', metadata: {} });
+            api.onCanvasObserved?.({ canvasId: 'c1', canvas: JSON.parse(JSON.stringify(canvasDoc)) });
+            return { content: [{ type: 'text', text: '{"revision":2}' }] };
+          },
+        },
+        {
+          name: 'write_after',
+          label: 'canvas.nodes.create',
+          readOnly: false,
+          replay: 'safe',
+          description: '后写未上报观察',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => {
+            canvasDoc.revision = 3;
+            canvasDoc.nodes.push({ id: 'n-after', type: 'image', title: '后续写入图', metadata: {} });
+            return { content: [{ type: 'text', text: '{"revision":3}' }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', revision: canvasDoc.revision }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-obs-clear', requestId: 'r-obs-clear', content: '连写两步', userText: '连写两步', revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      // 1 (admission) + 1 (afterTools must call readCanvas because write_after cleared observation) = 2
+      expect(readCount).toBe(2);
+      expect(JSON.stringify(seenRequests[1]?.messages || [])).toContain('后续写入图');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('invalid or mismatched canvasId in onCanvasObserved safely falls back to readCanvas', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-observed-invalid-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return { stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'tc-bad', name: 'bad_obs', arguments: {} }] };
+      }
+      return { text: '完成' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [{
+        name: 'bad_obs',
+        label: 'canvas.generation.submit',
+        readOnly: false,
+        replay: 'safe',
+        description: '上报跨画布观察',
+        parameters: { type: 'object', properties: {} },
+        execute: async (_id, _args, _signal, api) => {
+          canvasDoc.revision = 2;
+          canvasDoc.nodes.push({ id: 'n-real', type: 'image', title: '真实画布图', metadata: {} });
+          api.onCanvasObserved?.({
+            canvasId: 'other-canvas',
+            canvas: { revision: 99, nodes: [{ id: 'wrong', type: 'image', title: '错误画布节点', metadata: {} }], connections: [] },
+          });
+          return { content: [{ type: 'text', text: '{"revision":2}' }] };
+        },
+      }],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', revision: canvasDoc.revision }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-obs-bad', requestId: 'r-obs-bad', content: '跨画布保护', userText: '跨画布保护', revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      expect(readCount).toBe(2);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).toContain('真实画布图');
+      expect(req2Text).not.toContain('错误画布节点');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('same-canvasId malformed or stale-revision onCanvasObserved falls back to readCanvas', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-observed-stale-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 3,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return { stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'tc-stale', name: 'stale_or_bad_obs', arguments: {} }] };
+      }
+      return { text: '完成' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [{
+        name: 'stale_or_bad_obs',
+        label: 'canvas.generation.submit',
+        readOnly: false,
+        replay: 'safe',
+        description: '先上报高版本再上报旧版本与畸形载荷',
+        parameters: { type: 'object', properties: {} },
+        execute: async (_id, _args, _signal, api) => {
+          canvasDoc.revision = 4;
+          canvasDoc.nodes.push({ id: 'n-fresh', type: 'image', title: '最新画布图', metadata: {} });
+          // Older revision than admission (3) and malformed nodes should never replace fresh canvas.
+          api.onCanvasObserved?.({ canvasId: 'c1', canvas: { revision: 2, nodes: [{ id: 'old', type: 'image', title: '过期图', metadata: {} }], connections: [] } });
+          api.onCanvasObserved?.({ canvasId: 'c1', canvas: { revision: 10, nodes: 'not-an-array', connections: [] } });
+          return { content: [{ type: 'text', text: '{"revision":4}' }] };
+        },
+      }],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', revision: canvasDoc.revision }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-obs-stale', requestId: 'r-obs-stale', content: '过期保护', userText: '过期保护', revisionBefore: 3,
+      }));
+      expect(res.error).toBeNull();
+      expect(readCount).toBe(2);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).toContain('最新画布图');
+      expect(req2Text).not.toContain('过期图');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
 });

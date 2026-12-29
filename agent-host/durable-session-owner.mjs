@@ -6,7 +6,7 @@ import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { CodemodeSandbox } from '@earendil-works/pi-codemode';
 import { defineDoc } from '@earendil-works/pi-durable';
 import { emptyPlan } from './plan.mjs';
-import { buildStudioDigest, describeChangesSince } from './studio-digest.mjs';
+import { buildStudioDigest, describeChangesSince, normalizeCanvasReadResult } from './studio-digest.mjs';
 import {
   durableCompletion,
   durableLifecycleState,
@@ -186,10 +186,16 @@ export function createDurableSessionStore({
     }
     return result;
   }
-  async function refreshStudioDigest(entry, turnId = entry.turn.turnId, { selectedNodeIds = [], computeDiff = false, signal } = {}) {
+  async function refreshStudioDigest(entry, turnId = entry.turn.turnId, { selectedNodeIds = [], computeDiff = false, signal, prefetchedCanvasResult = null } = {}) {
     if (typeof readCanvas !== 'function') return '';
     try {
-      const canvas = await readCanvas(entry, signal, turnId);
+      const rawPrefetched = prefetchedCanvasResult ? normalizeCanvasReadResult(prefetchedCanvasResult, entry.canvasId) : null;
+      const knownRev = entry.turn?.latestCanvasRevision?.[entry.canvasId];
+      const prefetched =
+        rawPrefetched && (!Number.isSafeInteger(knownRev) || rawPrefetched.revision >= knownRev)
+          ? rawPrefetched
+          : null;
+      const canvas = prefetched || await readCanvas(entry, signal, turnId);
       if (!canvas || typeof canvas !== 'object') throw new Error('canvas_snapshot_unavailable');
       const digest = buildStudioDigest(canvas, { selectedNodeIds });
       entry.turn.studioReadAvailable = true;
@@ -263,6 +269,7 @@ export function createDurableSessionStore({
     entry.generation.toolGateFailure = active.toolGateFailure || null;
     entry.turn.supplements = active.supplements || [];
     entry.studioDigestFreshForNextRequest = false;
+    entry._observedCanvasResult = null;
     entry._authorizedRound = null;
     entry._lastPersistedEffectsSig = '';
     entry._persistEffectsQueue ||= Promise.resolve();

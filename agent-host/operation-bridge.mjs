@@ -475,6 +475,7 @@ export function createOperationBridge({
               ...(bindingRetryMs ? { bindingRetryMs } : {}),
               durableApi: api.durableApi || null,
               durableContext: api.durableContext || null,
+              onCanvasObserved: api.onCanvasObserved || null,
             });
             if (isToolPark(data)) return data;
           }
@@ -501,6 +502,7 @@ export function createOperationBridge({
           if (descriptor.id === 'canvas.get' && params.canvasId === canvasId && data?.result?.canvasId === canvasId && data?.result?.canvas && typeof data.result.canvas === 'object') {
             delete turn.canvasContextChanged;
             turn.studioReadAvailable = true;
+            api.onCanvasObserved?.(data.result);
           }
           if (descriptor.id === 'canvas.get' && typeof params.canvasId === 'string') {
             const readRev = data?.result?.canvas?.revision ?? data?.result?.revision;
