@@ -1,8 +1,10 @@
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Position } from "@/types/canvas";
 import { buildCanvasSpatialIndex, canvasNodeBounds, type CanvasSpatialIndex } from "@/lib/canvas/canvas-spatial-index";
 
+export const FRAME_CHILD_HEADER_CLEARANCE = 28;
 export const FRAME_HEADER_HEIGHT = 36;
-export const FRAME_PADDING = 24;
+export const FRAME_PADDING = 28;
+export const FRAME_TOP_PADDING = FRAME_CHILD_HEADER_CLEARANCE + FRAME_PADDING;
 export const FRAME_COLLAPSED_WIDTH = 240;
 export const FRAME_COLLAPSED_HEIGHT = 144;
 export const FOLDER_COLLAPSED_WIDTH = 360;
@@ -18,6 +20,16 @@ export function isCanvasFolderNode(node?: CanvasNodeData | null) {
 
 export function isLocalCanvasRegion(node?: CanvasNodeData | null) {
     return isFrameNode(node) && !node.metadata?.folder?.assetFolderId;
+}
+
+export function isExpandableLocalRegion(node?: CanvasNodeData | null) {
+    return Boolean(
+        node
+        && isLocalCanvasRegion(node)
+        && node.type !== CanvasNodeType.Workflow
+        && !node.metadata?.frame?.collapsed
+        && !node.metadata?.locked,
+    );
 }
 
 export function canFrameContain(node: CanvasNodeData) {
@@ -54,17 +66,47 @@ export function findFrameDropTarget(nodes: CanvasNodeData[], draggedNodeIds: Set
     const dragged = nodes.filter((node) => draggedNodeIds.has(node.id));
     if (!dragged.length) return null;
 
+    const childrenByFrame = new Map<string, CanvasNodeData[]>();
+    for (const node of nodes) {
+        if (!node.parentId) continue;
+        const list = childrenByFrame.get(node.parentId);
+        if (list) list.push(node);
+        else childrenByFrame.set(node.parentId, [node]);
+    }
+
     return (
         [...nodes]
             .reverse()
-            .find((frame) => isValidFrameDropTarget(frame, dragged, draggedNodeIds))?.id || null
+            .find((frame) => {
+                if (!isFrameNode(frame)) return false;
+                const bounds = resolveEffectiveFrameBounds(frame, childrenByFrame.get(frame.id) || []);
+                const effectiveFrame = bounds.x === frame.position.x && bounds.y === frame.position.y && bounds.width === frame.width && bounds.height === frame.height
+                    ? frame
+                    : { ...frame, position: { x: bounds.x, y: bounds.y }, width: bounds.width, height: bounds.height };
+                return isValidFrameDropTarget(effectiveFrame, dragged, draggedNodeIds);
+            })?.id || null
     );
 }
 
 export type CanvasFrameDropIndex = CanvasSpatialIndex<CanvasNodeData>;
 
 export function buildCanvasFrameDropIndex(nodes: CanvasNodeData[]): CanvasFrameDropIndex {
-    return buildCanvasSpatialIndex(nodes.filter(isFrameNode).map((node) => ({ id: node.id, bounds: canvasNodeBounds(node), value: node })));
+    const childrenByFrame = new Map<string, CanvasNodeData[]>();
+    for (const node of nodes) {
+        if (!node.parentId) continue;
+        const list = childrenByFrame.get(node.parentId);
+        if (list) list.push(node);
+        else childrenByFrame.set(node.parentId, [node]);
+    }
+    return buildCanvasSpatialIndex(
+        nodes.filter(isFrameNode).map((node) => {
+            const bounds = resolveEffectiveFrameBounds(node, childrenByFrame.get(node.id) || []);
+            const indexedNode = bounds.x === node.position.x && bounds.y === node.position.y && bounds.width === node.width && bounds.height === node.height
+                ? node
+                : { ...node, position: { x: bounds.x, y: bounds.y }, width: bounds.width, height: bounds.height };
+            return { id: node.id, bounds: canvasNodeBounds(indexedNode), value: indexedNode };
+        }),
+    );
 }
 
 /** Finds a drop target using the drag preview offset without rebuilding all node positions. */
@@ -88,7 +130,7 @@ function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[]
     if (!dragged.every(canContain)) return false;
     const collapsedCard = Boolean(frame.metadata?.frame?.collapsed);
     const left = frame.position.x;
-    const top = frame.position.y + (collapsedCard ? 0 : FRAME_HEADER_HEIGHT);
+    const top = frame.position.y;
     const right = frame.position.x + frame.width;
     const bottom = frame.position.y + frame.height;
     if (collapsedCard) {
@@ -112,21 +154,74 @@ function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[]
     });
 }
 
-export const FRAME_TOP_PADDING = FRAME_HEADER_HEIGHT + 36;
-
 export function computeFrameBoundsForChildren(children: Array<Pick<CanvasNodeData, "position" | "width" | "height">>) {
-    const sidePadding = 36;
-    const bottomPadding = 36;
-    const left = Math.min(...children.map((node) => node.position.x)) - sidePadding;
+    const left = Math.min(...children.map((node) => node.position.x)) - FRAME_PADDING;
     const top = Math.min(...children.map((node) => node.position.y)) - FRAME_TOP_PADDING;
-    const right = Math.max(...children.map((node) => node.position.x + node.width)) + sidePadding;
-    const bottom = Math.max(...children.map((node) => node.position.y + node.height)) + bottomPadding;
+    const right = Math.max(...children.map((node) => node.position.x + node.width)) + FRAME_PADDING;
+    const bottom = Math.max(...children.map((node) => node.position.y + node.height)) + FRAME_PADDING;
     return {
         x: left,
         y: top,
         width: Math.max(360, right - left),
         height: Math.max(240, bottom - top),
     };
+}
+
+/**
+ * Returns the effective visual/interactive bounds for an expanded, unlocked local region:
+ * the union of its stored rectangle and its padded children bounds.
+ * Pure & read-only so passive media decode never needs to mutate or patch parent frames.
+ */
+export function resolveEffectiveFrameBounds(
+    frame: Pick<CanvasNodeData, "type" | "position" | "width" | "height" | "metadata">,
+    children: ReadonlyArray<Pick<CanvasNodeData, "position" | "width" | "height">>,
+) {
+    if (!children.length || !isExpandableLocalRegion(frame as CanvasNodeData)) {
+        return { x: frame.position.x, y: frame.position.y, width: frame.width, height: frame.height };
+    }
+    const minLeft = Math.min(...children.map((node) => node.position.x - FRAME_PADDING));
+    const minTop = Math.min(...children.map((node) => node.position.y - FRAME_TOP_PADDING));
+    const maxRight = Math.max(...children.map((node) => node.position.x + node.width + FRAME_PADDING));
+    const maxBottom = Math.max(...children.map((node) => node.position.y + node.height + FRAME_PADDING));
+    const left = Math.min(frame.position.x, minLeft);
+    const top = Math.min(frame.position.y, minTop);
+    const right = Math.max(frame.position.x + frame.width, maxRight);
+    const bottom = Math.max(frame.position.y + frame.height, maxBottom);
+    return {
+        x: left,
+        y: top,
+        width: Math.max(360, right - left),
+        height: Math.max(240, bottom - top),
+    };
+}
+
+export function withEffectiveFrameBounds(
+    nodes: CanvasNodeData[],
+    childrenByFrame?: ReadonlyMap<string, CanvasNodeData[]>,
+): CanvasNodeData[] {
+    let map = childrenByFrame;
+    if (!map) {
+        const built = new Map<string, CanvasNodeData[]>();
+        for (const node of nodes) {
+            if (!node.parentId) continue;
+            const list = built.get(node.parentId);
+            if (list) list.push(node);
+            else built.set(node.parentId, [node]);
+        }
+        map = built;
+    }
+    let next: CanvasNodeData[] | null = null;
+    for (let i = 0; i < nodes.length; i += 1) {
+        const node = nodes[i]!;
+        if (!isExpandableLocalRegion(node)) continue;
+        const children = map.get(node.id);
+        if (!children?.length) continue;
+        const bounds = resolveEffectiveFrameBounds(node, children);
+        if (bounds.x === node.position.x && bounds.y === node.position.y && bounds.width === node.width && bounds.height === node.height) continue;
+        if (!next) next = nodes.slice();
+        next[i] = { ...node, position: { x: bounds.x, y: bounds.y }, width: bounds.width, height: bounds.height };
+    }
+    return next || nodes;
 }
 
 function isWrapOwnedLocalFrame(node?: CanvasNodeData | null): boolean {
@@ -136,7 +231,7 @@ function isWrapOwnedLocalFrame(node?: CanvasNodeData | null): boolean {
 /**
  * 对标 Figma Section（Shift+S / Wrap in Section）：
  * 把选中的任意 1 个或多个非容器节点原地框成一片展开态区域，保持所有子节点原本坐标与连线不变。
- * - 顶部留足 FRAME_HEADER_HEIGHT + 36px，避免遮盖内部节点外置标题栏；
+ * - 顶部留足 FRAME_TOP_PADDING (28px 子节点外置标题 + 28px 留白 = 56px)，避免遮盖内部节点外置标题栏；
  * - 不从只读素材库链接文件夹或折叠分组中强行拆出节点，也不改动 reusable-workflow 容器；
  * - 若选中节点恰好就是某现有本地分组的全部子节点，直接原地适配并返回 reused: true，不叠建重复框；
  * - 若从旧本地分组拆出一部分节点，自动收紧旧分组边界；旧分组变空则移除，避免残留重叠。
@@ -277,7 +372,7 @@ export function refitParentFrames(
         const node = nodeById.get(id);
         if (!node?.parentId) continue;
         const parent = nodeById.get(node.parentId);
-        if (!parent || !isLocalCanvasRegion(parent) || parent.metadata?.frame?.collapsed || parent.metadata?.locked) continue;
+        if (!parent || !isExpandableLocalRegion(parent)) continue;
         parentIds.add(parent.id);
     }
     if (!parentIds.size) return nodes;
@@ -287,7 +382,7 @@ export function refitParentFrames(
         const children = getFrameChildren(parentId, nodes);
         if (!children.length) continue;
         const minLeft = Math.min(...children.map((node) => node.position.x - FRAME_PADDING));
-        const minTop = Math.min(...children.map((node) => node.position.y - FRAME_HEADER_HEIGHT - FRAME_PADDING));
+        const minTop = Math.min(...children.map((node) => node.position.y - FRAME_TOP_PADDING));
         const maxRight = Math.max(...children.map((node) => node.position.x + node.width + FRAME_PADDING));
         const maxBottom = Math.max(...children.map((node) => node.position.y + node.height + FRAME_PADDING));
         const left = options?.shrink ? minLeft : Math.min(frame.position.x, minLeft);
@@ -372,7 +467,7 @@ export function applyFrameDrop(
     }
 
     const left = Math.min(frame.position.x, ...children.map((node) => node.position.x - FRAME_PADDING));
-    const top = Math.min(frame.position.y, ...children.map((node) => node.position.y - FRAME_HEADER_HEIGHT - FRAME_PADDING));
+    const top = Math.min(frame.position.y, ...children.map((node) => node.position.y - FRAME_TOP_PADDING));
     const right = Math.max(frame.position.x + frame.width, ...children.map((node) => node.position.x + node.width + FRAME_PADDING));
     const bottom = Math.max(frame.position.y + frame.height, ...children.map((node) => node.position.y + node.height + FRAME_PADDING));
 

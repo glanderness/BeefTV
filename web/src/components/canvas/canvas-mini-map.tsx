@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { isFrameNode, isNodeHiddenByCollapsedFrame } from "@/lib/canvas/canvas-frame";
+import { isFrameNode, isNodeHiddenByCollapsedFrame, withEffectiveFrameBounds } from "@/lib/canvas/canvas-frame";
 import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
 import { buildLibTVImagePreviewUrl } from "@/lib/canvas/libtv-import";
 import { getNodeLabel } from "@/lib/canvas/node-registry/node-registry";
@@ -24,7 +24,7 @@ export function Minimap({ nodes, viewport, viewportSize, canvasContainerRef, onV
     const width = MINIMAP_WIDTH;
     const height = MINIMAP_HEIGHT;
     const displayNodes = useMemo(() => {
-        const visible = nodes.filter((node) => !isNodeHiddenByCollapsedFrame(node, nodes) && !isHiddenBatchChild(node, nodes));
+        const visible = withEffectiveFrameBounds(nodes.filter((node) => !isNodeHiddenByCollapsedFrame(node, nodes) && !isHiddenBatchChild(node, nodes)));
         return [...visible.filter(isFrameNode), ...visible.filter((node) => !isFrameNode(node))];
     }, [nodes]);
     const showImagePreviews = useMemo(() => displayNodes.filter((node) => node.type === CanvasNodeType.Image && Boolean(getImagePreviewSource(node) || node.metadata?.storageKey)).length <= MINIMAP_IMAGE_PREVIEW_LIMIT, [displayNodes]);

@@ -4,7 +4,7 @@ import { CanvasNodeContextMenu } from "@/components/canvas/canvas-context-menu";
 import { collectCanvasStoryboardTargets } from "@/components/canvas/canvas-context-menu-storyboard";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback } from "@/lib/canvas/canvas-batch-download";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
-import { isFrameNode } from "@/lib/canvas/canvas-frame";
+import { isExpandableLocalRegion, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { isCanvasNodeSizeModified } from "@/lib/canvas/canvas-node-size";
 import { applyAssetsToStoryboardRows, collectSelectedBindableAssetNodes } from "@/lib/canvas/canvas-storyboard-assets";
 import type { EntityCategory } from "@/stores/asset-types";
@@ -63,6 +63,7 @@ type CanvasProjectContextMenuProps = {
     onSendFrameVideosToTimeline?: (nodeId: string) => void;
     frameRunnableCount?: number;
     frameReadyVideoCount?: number;
+    onFitFrameToContents?: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
     onSpreadSelection: () => void;
     onPackSelectionToFolder?: () => void;
@@ -219,6 +220,11 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             }
             frameRunnableCount={props.frameRunnableCount}
             frameReadyVideoCount={props.frameReadyVideoCount}
+            onFitFrameToContents={
+                props.onFitFrameToContents && node && isExpandableLocalRegion(node) && Boolean(props.nodes?.some((item) => item.parentId === node.id))
+                    ? () => props.onFitFrameToContents?.(node.id)
+                    : undefined
+            }
             onUnpackFolder={
                 props.onUnpackFolder && node
                     ? () => props.onUnpackFolder?.(node.id)

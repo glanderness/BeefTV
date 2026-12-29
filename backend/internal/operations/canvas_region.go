@@ -2,18 +2,16 @@ package operations
 
 import (
 	"encoding/json"
-	"math"
 	"strings"
+
+	"infinite-canvas/backend/internal/canvas"
 )
 
 const (
-	regionHeaderHeight    = 36.0
-	regionPadding         = 36.0
-	regionTopPadding      = regionHeaderHeight + regionPadding
-	regionCollapsedWidth  = 360.0
-	regionCollapsedHeight = 280.0
-	regionDefaultWidth    = 760.0
-	regionDefaultHeight   = 520.0
+	regionCollapsedWidth  = canvas.RegionCollapsedWidth
+	regionCollapsedHeight = canvas.RegionCollapsedHeight
+	regionDefaultWidth    = canvas.RegionDefaultWidth
+	regionDefaultHeight   = canvas.RegionDefaultHeight
 )
 
 func registerCanvasRegionOps(r *Registry) {
@@ -307,87 +305,23 @@ func collectRegionChildren(nodes []any, regionID string) []map[string]any {
 }
 
 func computeRegionBounds(children []map[string]any) (x, y, width, height float64) {
-	if len(children) == 0 {
-		return 120, 120, regionDefaultWidth, regionDefaultHeight
-	}
-	left, top := math.Inf(1), math.Inf(1)
-	right, bottom := math.Inf(-1), math.Inf(-1)
-	for _, child := range children {
-		cx, cy := nodePos(child)
-		cw := regionFloat(child["width"], 320)
-		ch := regionFloat(child["height"], 240)
-		left = math.Min(left, cx)
-		top = math.Min(top, cy)
-		right = math.Max(right, cx+cw)
-		bottom = math.Max(bottom, cy+ch)
-	}
-	x = left - regionPadding
-	y = top - regionTopPadding
-	width = math.Max(360, (right-left)+regionPadding*2)
-	height = math.Max(240, (bottom-top)+regionTopPadding+regionPadding)
-	return x, y, width, height
+	return canvas.ComputeRegionBounds(children)
 }
 
 func fitRegionToChildren(region map[string]any, children []map[string]any) {
-	if len(children) == 0 {
-		return
-	}
-	x, y, w, h := computeRegionBounds(children)
-	meta := ensureNodeMetadataMap(region)
-	frameMeta := ensureSubMap(meta, "frame")
-	collapsed, _ := frameMeta["collapsed"].(bool)
-	frameMeta["expandedWidth"] = w
-	frameMeta["expandedHeight"] = h
-	if !collapsed {
-		region["position"] = map[string]any{"x": x, "y": y}
-		region["width"] = w
-		region["height"] = h
-	}
+	canvas.FitRegionToChildren(region, children)
 }
 
 func expandRegionToIncludeChildren(region map[string]any, children []map[string]any) {
-	if len(children) == 0 {
-		return
-	}
-	rx, ry := nodePos(region)
-	rw := regionFloat(region["width"], regionDefaultWidth)
-	rh := regionFloat(region["height"], regionDefaultHeight)
-	cx, cy, cw, ch := computeRegionBounds(children)
-	left := math.Min(rx, cx)
-	top := math.Min(ry, cy)
-	right := math.Max(rx+rw, cx+cw)
-	bottom := math.Max(ry+rh, cy+ch)
-	nextW := right - left
-	nextH := bottom - top
-	if left == rx && top == ry && nextW == rw && nextH == rh {
-		return
-	}
-	region["position"] = map[string]any{"x": left, "y": top}
-	region["width"] = nextW
-	region["height"] = nextH
-	meta := ensureNodeMetadataMap(region)
-	frameMeta := ensureSubMap(meta, "frame")
-	frameMeta["expandedWidth"] = nextW
-	frameMeta["expandedHeight"] = nextH
+	canvas.ExpandRegionToIncludeChildren(region, children)
 }
 
 func nodePos(node map[string]any) (float64, float64) {
-	pos, _ := node["position"].(map[string]any)
-	return regionFloat(pos["x"], 0), regionFloat(pos["y"], 0)
+	return canvas.RegionNodePos(node)
 }
 
 func regionFloat(v any, fallback float64) float64 {
-	switch n := v.(type) {
-	case float64:
-		if !math.IsNaN(n) && !math.IsInf(n, 0) {
-			return n
-		}
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	}
-	return fallback
+	return canvas.RegionFloat(v, fallback)
 }
 
 func ensureNodeMetadataMap(node map[string]any) map[string]any {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { applyFrameDrop, buildCanvasFrameDropIndex, canFolderContain, canLinkedFolderArchive, extractNodeFromCanvasFolder, findFrameDropTarget, findFrameDropTargetFromIndex, FRAME_TOP_PADDING, isCanvasFolderNode, packNodesIntoCollapsedFolder, unpackCanvasFolder, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
+import { applyFrameDrop, buildCanvasFrameDropIndex, canFolderContain, canLinkedFolderArchive, extractNodeFromCanvasFolder, findFrameDropTarget, findFrameDropTargetFromIndex, FRAME_PADDING, FRAME_TOP_PADDING, isCanvasFolderNode, packNodesIntoCollapsedFolder, refitParentFrames, resolveEffectiveFrameBounds, unpackCanvasFolder, withEffectiveFrameBounds, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { resolveCanvasFolderTheme, resolveCanvasFolderThemeCover } from "@/lib/canvas/canvas-folder-theme";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -208,11 +208,12 @@ describe("canvas folders", () => {
             metadata: { frame: { collapsed: false, expandedWidth: bounds.width, expandedHeight: bounds.height } },
         });
 
-        // 1. 首次创建分组：顶部留足 FRAME_TOP_PADDING (72px) 避开子节点外置标题栏
+        // 1. 首次创建分组：顶部留足 FRAME_TOP_PADDING (56px = 28px 子节点标题 + 28px 边距) 避开子节点外置标题栏
         const wrapped1 = wrapNodesIntoRegion([a, b], new Set(["a", "b"]), makeRegion("r1"))!;
         expect(wrapped1.reused).toBe(false);
         const r1 = wrapped1.nodes.find((n) => n.id === "r1")!;
         expect(r1.position.y).toBe(a.position.y - FRAME_TOP_PADDING);
+        expect(r1.position.x).toBe(a.position.x - FRAME_PADDING);
 
         // 2. 再次框选同一个分组的全部子节点：不叠建重复分组框
         const wrappedSame = wrapNodesIntoRegion(wrapped1.nodes, new Set(["a", "b"]), makeRegion("r-dup"))!;
@@ -252,5 +253,72 @@ describe("canvas folders", () => {
         expect(wrapNodesIntoRegion([collapsedFrame, collapsedChild], new Set([collapsedChild.id]), makeRegion("r-bad-2"))).toBeNull();
         const wfWrapped = wrapNodesIntoRegion([workflowNode, workflowChild], new Set([workflowChild.id]), makeRegion("r-wf"))!;
         expect(wfWrapped.nodes.some((n) => n.id === "wf-1")).toBe(true);
+    });
+
+    test("展开态未锁定区域按子节点并集派生包围框（不穿框、保留手动留白、不影响锁定或折叠区域）", () => {
+        const region: CanvasNodeData = {
+            id: "region-auto",
+            type: CanvasNodeType.Frame,
+            title: "角色与场景定妆",
+            position: { x: 100, y: 100 },
+            width: 900,
+            height: 360,
+            metadata: { frame: { collapsed: false, expandedWidth: 900, expandedHeight: 360 } },
+        };
+        const tallPortrait: CanvasNodeData = {
+            ...image("portrait"),
+            parentId: region.id,
+            position: { x: 140, y: 160 },
+            width: 240,
+            height: 430,
+        };
+        const widePlaceholder: CanvasNodeData = {
+            ...image("landscape", ""),
+            parentId: region.id,
+            position: { x: 520, y: 160 },
+            width: 420,
+            height: 236,
+        };
+
+        // 1. 子节点底部溢出时，派生边界自动向下撑开并保留 FRAME_PADDING
+        const bounds = resolveEffectiveFrameBounds(region, [tallPortrait, widePlaceholder]);
+        expect(bounds.x).toBe(100);
+        expect(bounds.y).toBe(100);
+        expect(bounds.width).toBe(900); // 手动更宽的留白保持不变
+        expect(bounds.y + bounds.height).toBe(tallPortrait.position.y + tallPortrait.height + FRAME_PADDING);
+
+        // 2. withEffectiveFrameBounds 不改原对象，且仅在有溢出时克隆
+        const nodes = [region, tallPortrait, widePlaceholder];
+        const effective = withEffectiveFrameBounds(nodes);
+        expect(effective).not.toBe(nodes);
+        expect(region.height).toBe(360);
+        expect(effective[0].height).toBe(bounds.height);
+        expect(effective[1]).toBe(tallPortrait);
+
+        const fittingRegion: CanvasNodeData = { ...region, height: 600 };
+        const fittingNodes = [fittingRegion, tallPortrait, widePlaceholder];
+        expect(withEffectiveFrameBounds(fittingNodes)).toBe(fittingNodes);
+
+        // 3. 拖放空间索引同样命中自动撑开的可视区域
+        const droppedOutsideOldRect: CanvasNodeData = {
+            ...image("drop-in"),
+            position: { x: 520, y: 450 },
+            width: 120,
+            height: 100,
+        };
+        const dropIndex = buildCanvasFrameDropIndex(nodes);
+        expect(findFrameDropTargetFromIndex(dropIndex, [droppedOutsideOldRect], new Set([droppedOutsideOldRect.id]), { x: 0, y: 0 })).toBe(region.id);
+
+        // 4. 锁定、折叠、链接文件夹或 Workflow 容器保持原尺寸，不做自动撑开或 refit
+        const lockedRegion: CanvasNodeData = { ...region, metadata: { ...region.metadata, locked: true } };
+        expect(resolveEffectiveFrameBounds(lockedRegion, [tallPortrait]).height).toBe(360);
+        const collapsedRegion: CanvasNodeData = { ...region, metadata: { frame: { collapsed: true, expandedWidth: 900, expandedHeight: 360 } } };
+        expect(resolveEffectiveFrameBounds(collapsedRegion, [tallPortrait]).height).toBe(360);
+        const linkedRegion: CanvasNodeData = { ...folder("linked-no-grow", true), height: 360, metadata: { frame: { collapsed: false, expandedWidth: 900, expandedHeight: 360 }, folder: { style: "glass", createdAt: "2026-08-20T00:00:00.000Z", assetFolderId: "af-1", projectId: "p-1" } } };
+        expect(resolveEffectiveFrameBounds(linkedRegion, [tallPortrait]).height).toBe(360);
+        const workflowRegion: CanvasNodeData = { ...region, id: "wf-no-grow", type: CanvasNodeType.Workflow };
+        const workflowChild: CanvasNodeData = { ...tallPortrait, id: "wf-child-tall", parentId: workflowRegion.id };
+        expect(resolveEffectiveFrameBounds(workflowRegion, [workflowChild]).height).toBe(360);
+        expect(refitParentFrames([workflowRegion, workflowChild], new Set([workflowChild.id]), { shrink: true })[0].height).toBe(360);
     });
 });

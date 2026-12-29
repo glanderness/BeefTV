@@ -149,6 +149,17 @@ export function useCanvasNodeEditor({
         toggleFrameCollapsed(nodeId);
     }, [nodesRef, openProjectAssets, toggleFrameCollapsed]);
 
+    const fitFrameToContents = useCallback((frameId: string) => {
+        if (readOnly) return;
+        const childIds = getFrameChildIds(frameId, nodesRef.current);
+        if (!childIds.size) return;
+        setNodes((current) => {
+            const next = refitParentFrames(current, childIds, { shrink: true });
+            if (next !== current) nodesRef.current = next;
+            return next;
+        });
+    }, [nodesRef, readOnly, setNodes]);
+
     const unpackFolder = useCallback((folderId: string) => {
         const result = unpackCanvasFolder(nodesRef.current, folderId);
         if (!result) return;
@@ -356,9 +367,14 @@ export function useCanvasNodeEditor({
                     signal: guard.signal,
                 }),
             commitNode: (id, committedNode) => {
-                const nextSnapshot = nodesRef.current.map((node) => (node.id === id ? committedNode : node));
-                nodesRef.current = nextSnapshot;
-                setNodes((current) => current.map((node) => (node.id === id ? committedNode : node)));
+                setNodes((current) => {
+                    const next = refitParentFrames(
+                        current.map((node) => (node.id === id ? committedNode : node)),
+                        new Set([id]),
+                    );
+                    nodesRef.current = next;
+                    return next;
+                });
             },
             isAlive: () => guard.alive(),
             isAbortedError: (error) => guard.suppress(error),
@@ -461,6 +477,7 @@ export function useCanvasNodeEditor({
         toggleBatchExpanded,
         toggleFrameCollapsed,
         handleFrameToggle,
+        fitFrameToContents,
         toggleNodeFreeResize,
         unpackFolder,
     };

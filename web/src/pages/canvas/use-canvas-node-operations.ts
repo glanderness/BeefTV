@@ -4,7 +4,7 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
-import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, refitParentFrames, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
+import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_PADDING, FRAME_TOP_PADDING, getFrameChildIds, getFrameChildren, isFrameNode, refitParentFrames, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, findNonOverlappingNodeCenter, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
 import { cleanupRemovedConnectionsReferenceMetadata } from "@/lib/canvas/canvas-reference-replace";
@@ -311,7 +311,7 @@ export function useCanvasNodeOperations({
             return;
         }
         const gap = 24;
-        const padding = 24;
+        const padding = FRAME_PADDING;
         const columns = Math.min(4, Math.ceil(Math.sqrt(images.length)));
         const rows = Math.ceil(images.length / columns);
         const cellWidth = Math.max(...images.map((node) => node.width));
@@ -319,14 +319,14 @@ export function useCanvasNodeOperations({
         const left = Math.min(...images.map((node) => node.position.x));
         const top = Math.min(...images.map((node) => node.position.y));
         const frameWidth = padding * 2 + columns * cellWidth + (columns - 1) * gap;
-        const frameHeight = FRAME_HEADER_HEIGHT + padding * 2 + rows * cellHeight + (rows - 1) * gap;
-        const frame = createCanvasNode(CanvasNodeType.Frame, { x: left + frameWidth / 2 - padding, y: top + frameHeight / 2 - FRAME_HEADER_HEIGHT - padding }, {
+        const frameHeight = FRAME_TOP_PADDING + padding + rows * cellHeight + (rows - 1) * gap;
+        const frame = createCanvasNode(CanvasNodeType.Frame, { x: left + frameWidth / 2 - padding, y: top + frameHeight / 2 - FRAME_TOP_PADDING }, {
             workflowKind: "storyboard",
             workflowTitle: "分镜组",
             frame: { collapsed: false, expandedWidth: frameWidth, expandedHeight: frameHeight },
         });
         frame.title = `分镜组 · ${images.length} 镜`;
-        frame.position = { x: left - padding, y: top - FRAME_HEADER_HEIGHT - padding };
+        frame.position = { x: left - padding, y: top - FRAME_TOP_PADDING };
         frame.width = frameWidth;
         frame.height = frameHeight;
         const imageIndex = new Map(images.map((node, index) => [node.id, index]));
@@ -341,7 +341,7 @@ export function useCanvasNodeOperations({
                     parentId: frame.id,
                     position: {
                         x: frame.position.x + padding + column * (cellWidth + gap) + (cellWidth - node.width) / 2,
-                        y: frame.position.y + FRAME_HEADER_HEIGHT + padding + row * (cellHeight + gap) + (cellHeight - node.height) / 2,
+                        y: frame.position.y + FRAME_TOP_PADDING + row * (cellHeight + gap) + (cellHeight - node.height) / 2,
                     },
                     metadata: { ...node.metadata, workflowKind: node.metadata?.workflowKind || "shot", shotIndex: node.metadata?.shotIndex || index + 1 },
                 };
@@ -362,7 +362,7 @@ export function useCanvasNodeOperations({
             return;
         }
         const gap = 20;
-        const padding = 24;
+        const padding = FRAME_PADDING;
         const columns = Math.min(3, Math.ceil(Math.sqrt(media.length)));
         const rows = Math.ceil(media.length / columns);
         const cellWidth = Math.max(...media.map((node) => node.width));
@@ -370,7 +370,7 @@ export function useCanvasNodeOperations({
         const left = Math.min(...media.map((node) => node.position.x));
         const top = Math.min(...media.map((node) => node.position.y));
         const frameWidth = padding * 2 + columns * cellWidth + (columns - 1) * gap;
-        const frameHeight = FRAME_HEADER_HEIGHT + padding * 2 + rows * cellHeight + (rows - 1) * gap;
+        const frameHeight = FRAME_TOP_PADDING + padding + rows * cellHeight + (rows - 1) * gap;
         const frame = createCanvasNode(CanvasNodeType.Frame, { x: left + frameWidth / 2, y: top + frameHeight / 2 }, {
             workflowKind: "reference_set",
             workflowTitle: "引用组",
@@ -378,7 +378,7 @@ export function useCanvasNodeOperations({
             frame: { collapsed: false, expandedWidth: frameWidth, expandedHeight: frameHeight },
         });
         frame.title = `引用组 · ${media.length} 项`;
-        frame.position = { x: left - padding, y: top - FRAME_HEADER_HEIGHT - padding };
+        frame.position = { x: left - padding, y: top - FRAME_TOP_PADDING };
         frame.width = frameWidth;
         frame.height = frameHeight;
         const mediaIndex = new Map(media.map((node, index) => [node.id, index]));
@@ -393,7 +393,7 @@ export function useCanvasNodeOperations({
                     parentId: frame.id,
                     position: {
                         x: frame.position.x + padding + column * (cellWidth + gap) + (cellWidth - node.width) / 2,
-                        y: frame.position.y + FRAME_HEADER_HEIGHT + padding + row * (cellHeight + gap) + (cellHeight - node.height) / 2,
+                        y: frame.position.y + FRAME_TOP_PADDING + row * (cellHeight + gap) + (cellHeight - node.height) / 2,
                     },
                     metadata: { ...node.metadata, referenceSetId: frame.id },
                 };

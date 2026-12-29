@@ -80,6 +80,7 @@ type CanvasProjectWorldLayersProps = {
     onConnectStart: (event: ReactPointerEvent, nodeId: string, handleType: "source" | "target", handleId?: string, anchorRatio?: number) => void;
     onNodeResize: (nodeId: string, width: number, height: number, position?: Position) => void;
     onToggleFrame: (nodeId: string) => void;
+    onFitFrameToContents?: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
     onRunRegion?: (nodeId: string) => void;
     runningRegionId?: string | null;
@@ -265,6 +266,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         onMouseDown={props.onNodeMouseDown}
                         onResize={props.onNodeResize}
                         onToggleCollapsed={props.onToggleFrame}
+                        onFitToContents={props.onFitFrameToContents}
                         onUnpackFolder={props.onUnpackFolder}
                         onRunRegion={props.onRunRegion}
                         runnableCount={collectRunnableRegionPlan(node.id, framePreviewNodes(node), props.allConnections || []).totalCount}

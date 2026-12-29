@@ -231,6 +231,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
     const {
         collapsingBatchIds,
         handleConfigNodeChange,
+        fitFrameToContents,
         handleFrameToggle,
         handleNodeContentChange,
         handleNodeResize,
@@ -613,6 +614,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     onConnectStart={handleConnectStart}
                                     onNodeResize={handleNodeResize}
                                     onToggleFrame={handleFrameToggle}
+                                    onFitFrameToContents={readOnly ? undefined : fitFrameToContents}
                                     onUnpackFolder={unpackFolder}
                                     onRunRegion={readOnly ? undefined : (regionId) => void generation.runRegionNodes(regionId)}
                                     runningRegionId={generation.runningRegionId}
@@ -807,6 +809,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                           ).length
                         : 0
                 }
+                onFitFrameToContents={readOnly ? undefined : fitFrameToContents}
                 onUnpackFolder={unpackFolder}
                 onSpreadSelection={spreadSelectedNodes}
                 onPackSelectionToFolder={packSelectedIntoFolder}
