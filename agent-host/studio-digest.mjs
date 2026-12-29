@@ -547,3 +547,31 @@ export function buildUnboundMediaReminder(canvas, createdNodeIds) {
   }
   return `[制作现场检查] ${hints.join('；')}（当前画布 expectedRevision=${canvas.revision}）。请先补齐上述绑定/连线后再回复用户。`;
 }
+
+// 校验并归一化 Go /ops/canvas.get 返回的原始结果，供 readCanvas 与任务唤醒后的快照复用共享同一契约。
+export function normalizeCanvasReadResult(result, expectedCanvasId) {
+  const canvas = result?.canvas;
+  if (
+    result?.canvasId !== expectedCanvasId
+    || !canvas
+    || typeof canvas !== 'object'
+    || Array.isArray(canvas)
+    || !Number.isSafeInteger(canvas.revision)
+    || canvas.revision < 0
+    || (canvas.nodes != null && !Array.isArray(canvas.nodes))
+    || (canvas.connections != null && !Array.isArray(canvas.connections))
+  ) {
+    return null;
+  }
+  return {
+    ...canvas,
+    nodes: canvas.nodes ?? [],
+    connections: canvas.connections ?? [],
+    ...(typeof result?.creativeBibleDigest === 'string' && result.creativeBibleDigest.trim()
+      ? { creativeBibleDigest: result.creativeBibleDigest.trim() }
+      : {}),
+    ...(typeof result?.activeMandateDigest === 'string' && result.activeMandateDigest.trim()
+      ? { activeMandateDigest: result.activeMandateDigest.trim() }
+      : {}),
+  };
+}

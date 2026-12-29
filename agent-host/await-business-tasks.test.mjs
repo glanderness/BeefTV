@@ -444,3 +444,36 @@ test('registered=false from Go falls back to short timer-only ToolPark without s
   expect(parks[1].until).toBe(5000);
   expect(result.result.status).toBe('succeeded');
 });
+
+test('onCanvasObserved fires only after binding succeeds and receives the full canvas.get result', async () => {
+  let bindings = 0;
+  const observed = [];
+  const boundPayload = {
+    canvasId: 'canvas',
+    canvas: {
+      revision: 4,
+      nodes: [{ id: 'shot', metadata: { taskId: 'accepted-task', status: 'success', storageKey: 'resource:saved-media' } }],
+      connections: [],
+    },
+    activeMandateDigest: '预算包摘要',
+  };
+  const data = { revision: 2, result: { revision: 2, canvasId: 'canvas', taskIds: ['accepted-task'], nodeIds: ['shot'], status: 'submitted' } };
+  const { result } = await runParked(data, {
+    canvasId: 'canvas',
+    turnId: 'turn',
+    onCanvasObserved: (value) => observed.push(value),
+    opsRequest: unsupportedWaitOps(async (_method, path) => {
+      if (path === '/ops/task.get') {
+        return { result: { status: 'succeeded', outputs: [{ resourceId: 'saved-media' }] } };
+      }
+      bindings += 1;
+      return bindings === 1
+        ? { result: { canvasId: 'canvas', canvas: { revision: 3, nodes: [], connections: [] } } }
+        : { result: boundPayload };
+    }),
+  });
+  expect(result.result.status).toBe('succeeded');
+  expect(bindings).toBe(2);
+  expect(observed.length).toBe(1);
+  expect(observed[0]).toEqual(boundPayload);
+});

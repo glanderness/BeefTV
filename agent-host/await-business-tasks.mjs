@@ -232,6 +232,7 @@ export async function awaitBusinessTasks(data, {
   bindingRetryMs = DEFAULT_BINDING_RETRY_MS,
   durableApi = null,
   durableContext = null,
+  onCanvasObserved = null,
 }) {
   const result = data?.result;
   const ids = result?.taskIds || (result?.taskId ? [result.taskId] : []);
@@ -367,6 +368,7 @@ export async function awaitBusinessTasks(data, {
           };
         }
         if (Number.isSafeInteger(canvas.revision) && canvas.revision > 0) boundRevision = canvas.revision;
+        onCanvasObserved?.(response.result);
       }
       await emitProgress(targetNodeIds.length ? 'binding' : 'saved', evaluated.saved);
       const revision = boundRevision === undefined ? {} : { revision: boundRevision };

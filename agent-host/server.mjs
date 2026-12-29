@@ -25,6 +25,7 @@ import { createMcpServerController } from './mcp-servers.mjs';
 import { createModelFetchProxy, wrapProviderWithModelFetch } from './model-fetch-proxy.mjs';
 import { closeSharedPhotonImages } from './shared-photon-images.mjs';
 import { handleEventsRoute } from './events-route.mjs';
+import { normalizeCanvasReadResult } from './studio-digest.mjs';
 import { createTurnRouteHandlers } from './turn-routes.mjs';
 import { createSessionRouteHandler } from './session-routes.mjs';
 import { openHostTelemetry } from './durable-telemetry.mjs';
@@ -518,24 +519,11 @@ const durable = createDurableSessionStore({
     if (ops.descriptors.size === 0) await ensureDescriptorsLoaded().catch(() => {});
     if (!ops.descriptors.has('canvas_get')) return null;
     const { result } = await ops.opsRequest('POST', '/ops/canvas.get', { params: { canvasId: entry.canvasId } }, signal, turnId || entry.turn.turnId);
-    const canvas = result?.canvas;
+    const normalized = normalizeCanvasReadResult(result, entry.canvasId);
     // Read the full Go document, not the operation wrapper or the paged model view.
     // Stored empty documents may omit/null collections; other shapes are unknown.
-    if (result?.canvasId !== entry.canvasId || !canvas || typeof canvas !== 'object' || Array.isArray(canvas) ||
-        !Number.isSafeInteger(canvas.revision) || canvas.revision < 0 ||
-        (canvas.nodes != null && !Array.isArray(canvas.nodes)) ||
-        (canvas.connections != null && !Array.isArray(canvas.connections))) throw new Error('invalid_canvas_read_result');
-    return {
-      ...canvas,
-      nodes: canvas.nodes ?? [],
-      connections: canvas.connections ?? [],
-      ...(typeof result?.creativeBibleDigest === 'string' && result.creativeBibleDigest.trim()
-        ? { creativeBibleDigest: result.creativeBibleDigest.trim() }
-        : {}),
-      ...(typeof result?.activeMandateDigest === 'string' && result.activeMandateDigest.trim()
-        ? { activeMandateDigest: result.activeMandateDigest.trim() }
-        : {}),
-    };
+    if (!normalized) throw new Error('invalid_canvas_read_result');
+    return normalized;
   }),
   authorizeTurn: async ({ canvasId, turnId, sessionId }) => runWithSessionFallback(sessionId, async () => {
     const state = await ops.opsRequest('GET', `/assistant/runtime/turns/${encodeURIComponent(turnId)}`);

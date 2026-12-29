@@ -259,10 +259,27 @@ export async function installDurableExtensions({
           try {
             const pendingScriptProposalCount = (entry.turn.scriptProposals || []).filter((item) => item?.status === 'pending').length;
             const resolvedArgs = await resolveSkillToolArgs(tool.label, args, String(api.taskId), context.abortSignal);
+            if (!tool.readOnly) {
+              entry._observedCanvasResult = null;
+            }
             // Bridge tools return {content} or a pure Pi ToolPark ({kind:'sleep'|'wait'}); never mix result fields into a park.
             const rawResult = await runWithBudget(entry, () => tool.execute(String(api.taskId), resolvedArgs, context.abortSignal,
               { executeTool: (name, params, options) => api.executeTool(name, params, context, options),
                 reportProgress: (progress) => api.details({ beeftvProgress: progress }, context),
+                onCanvasObserved: (observed) => {
+                  if (!observed || typeof observed !== 'object') return;
+                  const nextRev = observed?.canvas?.revision;
+                  const prev = entry._observedCanvasResult;
+                  if (
+                    prev?.canvasId === entry.canvasId
+                    && Number.isSafeInteger(prev.result?.canvas?.revision)
+                    && Number.isSafeInteger(nextRev)
+                    && nextRev < prev.result.canvas.revision
+                  ) {
+                    return;
+                  }
+                  entry._observedCanvasResult = { canvasId: entry.canvasId, result: observed };
+                },
                 durableApi: api,
                 durableContext: context }));
             if (isToolPark(rawResult)) {
@@ -493,6 +510,8 @@ export async function installDurableExtensions({
         entry._authorizedRound = null;
         const dirty = entry.studioDigestDirtyAfterTools === true;
         entry.studioDigestDirtyAfterTools = false;
+        const observed = entry._observedCanvasResult;
+        entry._observedCanvasResult = null;
         if (typeof readCanvas !== 'function') return;
         if (context?.abortSignal?.aborted || entry.generation?.aborted || entry.turn?.canvasContextChanged) return;
         let needsRefresh = dirty;
@@ -508,11 +527,13 @@ export async function installDurableExtensions({
           selectedNodeIds: entry.input?.selectedNodeIds || [],
           computeDiff: false,
           signal: context?.abortSignal,
+          prefetchedCanvasResult: observed?.canvasId === entry.canvasId ? observed.result : null,
         });
         if (entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
       },
       beforeRequest: async (request, _runtime, context) => {
         entry.studioDigestDirtyAfterTools = false;
+        entry._observedCanvasResult = null;
         if (entry.budget?.failure?.reason || (entry.budget?.maxRequests > 0 && entry.budget.requests >= entry.budget.maxRequests)) {
           return;
         }
