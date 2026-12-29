@@ -87,7 +87,7 @@ describe("task detail diagnostics", () => {
             { label: "创建时间", value: "2026-12-19 14:00:00" },
             { label: "开始时间", value: "2026-12-19 14:00:05" },
             { label: "完成时间", value: "2026-12-19 14:01:10" },
-            { label: "耗时", value: "1分 5秒" },
+            { label: "执行耗时", value: "1分 5秒" },
         ]);
     });
 
@@ -189,8 +189,11 @@ describe("task detail diagnostics", () => {
             },
         });
         expect(taskUpstreamFailureDetail(failedTask)).toBe("上游返回：Lumen：provider_unavailable");
-        const copied = buildTaskDiagnosticCopy(failedTask, { modelName: "seedance-2.0-fast", statusLabel: "失败", reason: failedTask.error });
+        const copied = buildTaskDiagnosticCopy(failedTask, { modelName: "seedance-2.0-fast", channelLabel: "光屿 Lumen", statusLabel: "失败", reason: failedTask.error });
         expect(copied).toContain("错误摘要：Lumen：provider_unavailable");
+        expect(copied).toContain("渠道：光屿 Lumen");
+        expect(copied).not.toContain("错误码：unknown");
+        expect(copied).not.toContain("请查看详情后再决定是否重试");
 
         const unsentTask = task({
             status: "failed",

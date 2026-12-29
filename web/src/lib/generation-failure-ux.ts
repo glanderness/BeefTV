@@ -1,9 +1,14 @@
+import { channelForId } from "@/lib/channel-identity";
+import {
+    DEFAULT_GENERATION_ERROR_MESSAGE,
+} from "@/lib/generation-error-classifiers";
 import {
     INPUT_REJECTED_ERROR_CATEGORIES,
     type GenerationErrorCategory,
     type GenerationFailureExplanation,
 } from "@/lib/generation-error";
 import { isRegenerateBlocked, taskOutcomeCopy, taskRequiresRegenerateConfirmation, type TaskOutcome } from "@/lib/task-outcome";
+import { decodeChannelModel, type AiConfig } from "@/stores/use-config-store";
 
 export type FailureBillingBadge = {
     label: string;
@@ -160,4 +165,137 @@ export function resolveModerationStageHint(explanation: GenerationFailureExplana
         return "已通过前置检查，仅成片画面触发审核；微调描述或直接重试即可";
     }
     return undefined;
+}
+
+const GENERIC_OUTCOME_RETRY_RE =
+    /^(?:上次(?:请求|生成)(?:未扣费|未完成)(?:，费用已退回)?，可以直接重新生成|生成失败。请查看详情后再决定是否重试。)$/;
+
+const INTERNAL_PROVIDER_SENTINELS: ReadonlySet<string> = new Set([
+    "default",
+    "managed",
+    "local",
+    "beeftv_cloud",
+    "depthcapture",
+]);
+
+export function isThirdPartyChannelProvider(providerId?: string): boolean {
+    const id = providerId?.trim().toLowerCase() || "";
+    return Boolean(id && id !== "beeftv" && !INTERNAL_PROVIDER_SENTINELS.has(id));
+}
+
+export type ResolvedFailureDisplayCopy = {
+    reason: string;
+    action: string;
+    detail: string;
+    bareDetail: string;
+    hasUpstreamReason: boolean;
+    suggestSwitchChannel: boolean;
+    isReassuringOnly: boolean;
+};
+
+/** 仅按精确 channelId（含 legacyIds）匹配渠道显示名；内部哨兵值让位于 model 中的渠道前缀，避免误标或覆盖。 */
+export function resolveFailureChannelLabel(
+    config: Pick<AiConfig, "channels"> | undefined,
+    modelValue?: string,
+    providerId?: string,
+): string {
+    const trimmedModel = modelValue?.trim() || "";
+    const decoded = trimmedModel ? decodeChannelModel(trimmedModel) : null;
+    const rawProvider = providerId?.trim() || "";
+    const modelChannelId = decoded?.channelId?.trim() || "";
+    const providerIsSentinel = rawProvider ? INTERNAL_PROVIDER_SENTINELS.has(rawProvider.toLowerCase()) : false;
+    const targetId = (providerIsSentinel || !rawProvider ? modelChannelId : rawProvider) || modelChannelId;
+    if (!targetId) return "";
+    const channels = config?.channels ?? [];
+    const matched =
+        channelForId(channels, targetId) ||
+        (modelChannelId && modelChannelId !== targetId ? channelForId(channels, modelChannelId) : undefined);
+    const label = matched?.name?.trim() || targetId;
+    return label.replace(/\s*·\s*(?:视频|图片|音频|文本|生图|配音)\s*$/, "").trim() || label;
+}
+
+/**
+ * 统一画布卡片、节点信息弹窗与任务详情弹窗的失败主文案、操作建议与渠道原文展示。
+ * 避免“未扣费/可直接重新生成”三连复读，也避免详情弹窗出现“请查看详情”套娃。
+ * 仅对通用/兜底原因做渠道状态词映射，绝不覆盖审核/参数/权限/超时等具体错误。
+ */
+export function resolveFailureDisplayCopy(input: {
+    reason: string;
+    action?: string;
+    upstreamDetail?: string;
+    channelLabel?: string;
+    inDetailsDialog?: boolean;
+}): ResolvedFailureDisplayCopy {
+    const rawReason = input.reason.trim();
+    const rawAction = (input.action || "").trim();
+    const bareDetail = (input.upstreamDetail || "").replace(/^(?:上游返回|渠道返回)：/, "").trim();
+    const channelLabel = input.channelLabel?.trim() || "";
+    const isGenericReason =
+        GENERIC_OUTCOME_RETRY_RE.test(rawReason) ||
+        rawReason === DEFAULT_GENERATION_ERROR_MESSAGE ||
+        rawReason === "模型服务暂时不可用";
+    const isReassuringCopy = /^上次(?:请求|生成)(?:未扣费|未完成)(?:，费用已退回)?，可以直接重新生成$/.test(rawReason);
+
+    if (bareDetail) {
+        const detail = `渠道返回：${bareDetail}`;
+        if (isGenericReason) {
+            const lower = bareDetail.toLowerCase();
+            const rawPrefix = channelLabel || "当前模型渠道";
+            const prefix = /[A-Za-z0-9]$/.test(rawPrefix) ? `${rawPrefix} ` : rawPrefix;
+            const matched: Array<[RegExp, string, string]> = [
+                [/\b(?:provider_unavailable|model_unavailable|config_unavailable)\b/, `${prefix}暂不可用`, "请稍后重试，或切换其他渠道后再生成"],
+                [/\bmodel_on_hold\b/, `${prefix}暂停服务`, "请稍后重试，或切换其他渠道/模型后再生成"],
+                [/\binsufficient_points\b/, `${prefix}额度或积分不足`, "请前往对应渠道充值，或切换其他渠道"],
+                [/\bpricing_revision_stale\b/, `${prefix}计费配置已更新`, "请刷新渠道模型目录后重试，或切换其他渠道"],
+            ];
+            for (const [pattern, mappedReason, mappedAction] of matched) {
+                if (pattern.test(lower)) {
+                    return {
+                        reason: mappedReason,
+                        action: mappedAction,
+                        detail,
+                        bareDetail,
+                        hasUpstreamReason: true,
+                        suggestSwitchChannel: true,
+                        isReassuringOnly: false,
+                    };
+                }
+            }
+            const fallbackPrefix = channelLabel
+                ? /[A-Za-z0-9]$/.test(channelLabel)
+                    ? `${channelLabel} `
+                    : channelLabel
+                : "渠道";
+            return {
+                reason: `${fallbackPrefix}返回失败`,
+                action: "请核对下方原因，或切换其他渠道后重试",
+                detail,
+                bareDetail,
+                hasUpstreamReason: true,
+                suggestSwitchChannel: false,
+                isReassuringOnly: false,
+            };
+        }
+        return {
+            reason: rawReason,
+            action: rawAction && !rawReason.includes(rawAction) ? rawAction : "",
+            detail,
+            bareDetail,
+            hasUpstreamReason: true,
+            suggestSwitchChannel: false,
+            isReassuringOnly: false,
+        };
+    }
+
+    const dedupedAction = rawAction && !rawReason.includes(rawAction) ? rawAction : "";
+    const reason = input.inDetailsDialog && rawReason === DEFAULT_GENERATION_ERROR_MESSAGE ? "本次生成未完成" : rawReason;
+    return {
+        reason,
+        action: dedupedAction,
+        detail: "",
+        bareDetail: "",
+        hasUpstreamReason: false,
+        suggestSwitchChannel: false,
+        isReassuringOnly: isReassuringCopy,
+    };
 }

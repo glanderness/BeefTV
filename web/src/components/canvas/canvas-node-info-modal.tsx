@@ -15,6 +15,8 @@ import { formatBytes, formatDuration, getDataUrlByteSize } from "@/lib/image-uti
 import { formatImageLayerSummary } from "@/lib/media-transparency";
 import { GenerationFailureNotice, type FailureNoticeTone } from "@/components/generation/generation-failure-notice";
 import { canvasNodeFailureExplanation } from "@/lib/canvas/canvas-depth-capture";
+import { authoritativeNodeOutcome } from "@/lib/canvas/canvas-node-failure-state";
+import { resolveFailureBillingBadge, resolveFailureChannelLabel } from "@/lib/generation-failure-ux";
 import { formatTaskTimestamp } from "@/lib/task-detail-diagnostics";
 import { isRetrievableActive, isTaskOutcomeReconciling, nodeBadgeFromOutcome, readNodeTaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeDiagnosticContext } from "@/services/diagnostics/canvas-media-diagnostics";
@@ -95,6 +97,21 @@ export function CanvasNodeInfoModal({
         );
         return node.metadata?.errorDetails || pending ? canvasNodeFailureExplanation(node) : null;
     }, [node]);
+    const failureChannelLabel = useMemo(
+        () => (node ? resolveFailureChannelLabel(config, node.metadata?.model) : ""),
+        [config, node],
+    );
+    const failureBillingBadge = useMemo(
+        () =>
+            node && failureExplanation
+                ? resolveFailureBillingBadge({
+                      explanation: failureExplanation,
+                      outcome: authoritativeNodeOutcome(node.metadata),
+                      taskId: node.metadata?.taskId,
+                  })
+                : undefined,
+        [failureExplanation, node],
+    );
 
     if (!node) return null;
 
@@ -201,6 +218,8 @@ export function CanvasNodeInfoModal({
                         <GenerationFailureNotice
                             tone={failureTone}
                             hideUpstreamDetail={failureTone !== "error"}
+                            billingBadge={failureBillingBadge}
+                            channelLabel={failureChannelLabel}
                             explanation={failureExplanation}
                             context={{ ...canvasNodeDiagnosticContext(node), model: node.metadata?.model, createdAt: node.metadata?.taskCreatedAt, stage: node.metadata?.taskStage, providerRequestId: node.metadata?.taskProviderRequestId, failureDiagnostics: node.metadata?.taskFailureDiagnostics, errorSummary: node.metadata?.generationErrorSummary, providerCode: node.metadata?.generationProviderCode, completedAt: node.metadata?.taskCompletedAt, updatedAt: node.metadata?.taskUpdatedAt }}
                         />
@@ -238,17 +257,12 @@ function nodeGenerationRows(node: CanvasNodeData, config: AiConfig, activeImageI
         if (!value) return;
         add(label, formatTaskTimestamp(value));
     };
-    const addDuration = (value?: number) => {
-        if (typeof value !== "number" || !Number.isFinite(value)) return;
-        const totalSeconds = Math.max(0, Math.round(value / 1000));
-        const minutes = Math.floor(totalSeconds / 60);
-        const seconds = totalSeconds % 60;
-        add("耗时", minutes ? `${minutes}分 ${seconds}秒` : `${seconds}秒`);
-    };
 
     const model = activeImageItem?.model ?? metadata.model;
+    const channelLabel = resolveFailureChannelLabel(config, model);
     const size = activeImageItem?.size ?? metadata.size;
     add("模型", model && configuredModelDisplayName(config, model));
+    add("渠道", channelLabel);
     if (node.type === CanvasNodeType.Image && size && (activeImageItem?.naturalWidth || metadata.naturalWidth)) {
         add("宽高比", formatImageRatio(size, activeImageItem?.naturalWidth ?? metadata.naturalWidth, activeImageItem?.naturalHeight ?? metadata.naturalHeight));
     } else {
@@ -273,9 +287,25 @@ function nodeGenerationRows(node: CanvasNodeData, config: AiConfig, activeImageI
     const liveTelemetry = readNodeLiveTaskTelemetry(metadata);
     const outcome = readNodeTaskOutcome(metadata);
     const awaitingDelivery = outcome?.phase === "retrievable" || outcome?.phase === "fetching";
+    const startedAt = metadata.taskStartedAt || liveTelemetry?.startedAt;
+    const completedAt = activeImageItem?.createdAt ?? metadata.taskCompletedAt;
     addTime("创建时间", metadata.taskCreatedAt);
-    addTime("开始时间", metadata.taskStartedAt || liveTelemetry?.startedAt);
-    addTime(awaitingDelivery ? "云端生成完成" : "完成时间", activeImageItem?.createdAt ?? metadata.taskCompletedAt);
-    addDuration(metadata.taskDurationMs ?? liveTelemetry?.durationMs);
+    addTime("开始时间", startedAt);
+    addTime(awaitingDelivery ? "云端生成完成" : "完成时间", completedAt);
+    const rawDuration = metadata.taskDurationMs ?? liveTelemetry?.durationMs;
+    const startMs = startedAt ? Date.parse(startedAt) : Number.NaN;
+    const endMs = completedAt ? Date.parse(completedAt) : Number.NaN;
+    const computedDuration =
+        typeof rawDuration === "number" && Number.isFinite(rawDuration)
+            ? rawDuration >= 0 ? rawDuration : undefined
+            : Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
+              ? endMs - startMs
+              : undefined;
+    if (typeof computedDuration === "number" && Number.isFinite(computedDuration)) {
+        const totalSeconds = Math.max(0, Math.round(computedDuration / 1000));
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        add(startedAt ? "执行耗时" : "耗时", minutes ? `${minutes}分 ${seconds}秒` : `${seconds}秒`);
+    }
     return rows;
 }

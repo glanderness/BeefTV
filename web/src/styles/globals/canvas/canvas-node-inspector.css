@@ -180,7 +180,8 @@
     .generation-failure-notice.is-uncertain .generation-failure-reason,
     .generation-failure-notice.is-tone-recovering .generation-failure-reason,
     .generation-failure-notice.is-tone-reconciling .generation-failure-reason,
-    .generation-failure-notice.is-tone-neutral .generation-failure-reason { color: var(--foreground); }
+    .generation-failure-notice.is-tone-neutral .generation-failure-reason,
+    .generation-failure-notice.is-reassuring .generation-failure-reason { color: var(--foreground); }
     .generation-failure-status-icon { margin-top: 2px; color: var(--palette-status-warning); }
     .generation-failure-status-icon.is-spinning { animation: spin 1s linear infinite; }
     @media (prefers-reduced-motion: reduce) { .generation-failure-status-icon.is-spinning { animation: none; } }
