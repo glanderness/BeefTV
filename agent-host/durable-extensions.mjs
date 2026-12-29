@@ -368,7 +368,10 @@ export async function installDurableExtensions({
                 reportProgress: (progress) => api.details({ beeftvProgress: progress }, context),
                 durableApi: api,
                 durableContext: context }));
-            if (isToolPark(rawResult)) return rawResult;
+            if (isToolPark(rawResult)) {
+              entry._authorizedRound = null;
+              return rawResult;
+            }
             const { content, ...result } = rawResult;
             await mutateTurnContinuation(entry, (doc) => { doc.toolCalledSinceYield = true; }, context);
             if (!tool.readOnly && result.isError !== true && typeof readCanvas === 'function') {
@@ -399,7 +402,10 @@ export async function installDurableExtensions({
               }
             }
             throw error;
-          } finally { await persistEffects(entry); }
+          } finally {
+            entry.studioDigestFreshForNextRequest = false;
+            await persistEffects(entry);
+          }
         },
       });
       wrappedHostTools.set(tool.name, wrapped);
@@ -462,7 +468,10 @@ export async function installDurableExtensions({
         const started = Date.now();
         try {
           const rawResult = await runWithBudget(entry, () => pluginTool.execute(args, api, context));
-          if (isToolPark(rawResult)) return rawResult;
+          if (isToolPark(rawResult)) {
+            entry._authorizedRound = null;
+            return rawResult;
+          }
           await mutateTurnContinuation(entry, (doc) => { doc.toolCalledSinceYield = true; }, context);
           const output = rawResult?.output ?? rawResult?.content ?? [];
           const isError = rawResult?.isError === true;
@@ -513,6 +522,7 @@ export async function installDurableExtensions({
           });
           throw error;
         } finally {
+          entry.studioDigestFreshForNextRequest = false;
           await persistEffects(entry);
         }
       },
@@ -582,6 +592,7 @@ export async function installDurableExtensions({
         recordModelResponseDiagnostics(dispatchDiagnostics, entry, message, normalized);
       },
       afterTools: async (_assistant, _results, _runtime, context) => {
+        entry._authorizedRound = null;
         const dirty = entry.studioDigestDirtyAfterTools === true;
         entry.studioDigestDirtyAfterTools = false;
         if (typeof readCanvas !== 'function') return;
@@ -600,6 +611,7 @@ export async function installDurableExtensions({
           computeDiff: false,
           signal: context?.abortSignal,
         });
+        if (entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
       },
       beforeRequest: async (request, _runtime, context) => {
         entry.studioDigestDirtyAfterTools = false;
@@ -613,13 +625,35 @@ export async function installDurableExtensions({
           if (typeof ensureRunTurnHandoff === 'function') {
             await ensureRunTurnHandoff(_runtime, context);
           }
-          await authorization(entry, entry.turn.turnId);
+          const auth = await authorization(entry, entry.turn.turnId);
+          entry._authorizedRound = null;
+          if (Number.isSafeInteger(auth?.revision) && auth.revision >= 0) {
+            entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: auth.revision };
+          }
           let studioDiff = '';
-          if (typeof readCanvas === 'function') {
+          let nativeDoc = await state(entry);
+          const freshFromPriorPhase = entry.studioDigestFreshForNextRequest === true;
+          entry.studioDigestFreshForNextRequest = false;
+          const selectedKey = JSON.stringify(entry.input?.selectedNodeIds || []);
+          const canSkipStudioRefresh =
+            entry.turn.studioReadAvailable === true
+            && !entry.turn.canvasContextChanged
+            && Boolean(nativeDoc?.studioDigestText)
+            && entry.lastStudioDigestSelectedKey === selectedKey
+            && freshFromPriorPhase
+            && (
+              auth?.revision === undefined
+              || (
+                Number.isSafeInteger(auth?.revision)
+                && Number.isSafeInteger(nativeDoc?.lastStudioSnapshotRevision)
+                && auth.revision === nativeDoc.lastStudioSnapshotRevision
+              )
+            );
+          if (typeof readCanvas === 'function' && !canSkipStudioRefresh) {
             studioDiff = await refreshStudioDigest(entry, entry.turn.turnId, { selectedNodeIds: entry.input?.selectedNodeIds || [], computeDiff: true, signal: context.abortSignal });
+            nativeDoc = await state(entry);
           }
           if (entry.generation.aborted) throw fail('aborted');
-          const nativeDoc = await state(entry);
           const active = nativeDoc.active;
           entry.nativeHistory = await officialNativeHistory(entry, nativeDoc, CTX);
           if (entry.budget) { entry.budget.nativeHistory = entry.nativeHistory; entry.budget.sessionId = entry.sessionId; }
@@ -715,6 +749,11 @@ export async function installDurableExtensions({
           // compaction summarizer request as a user-generation prompt.
           entry.generation.preparedRequests ||= new Set();
           entry.generation.preparedRequests.add(requestSignature(messages));
+          entry._authorizedRound = {
+            turnId: entry.turn.turnId,
+            intentEpoch: entry.generation.intentEpoch || 0,
+            modelEpoch: entry.generation.modelEpoch || 0,
+          };
           if (messages !== request.messages) return { messages };
           return;
         }
@@ -848,9 +887,22 @@ export async function installDurableExtensions({
     models = guardSkillModelRequests(models, async (model, request, signal) => {
       // 空闲手动压缩或后台压缩只做历史摘要，不处于任何 Go 对话回合内，不校验已结束回合授权与技能上下文。
       if ((entry.compacting || entry.compactingHookCount > 0) && !entry.busy) return;
-      await authorization(entry, entry.turn.turnId);
+      const reqPrepared = Boolean(entry.generation.preparedRequests?.has(requestSignature(request.messages)));
+      const authRound = entry._authorizedRound;
+      const roundMatches = Boolean(
+        authRound
+        && authRound.turnId === entry.turn.turnId
+        && authRound.intentEpoch === (entry.generation.intentEpoch || 0)
+        && authRound.modelEpoch === (entry.generation.modelEpoch || 0)
+        && !entry.generation.aborted
+        && !entry.generation.pendingInputError
+        && entry.generation.pendingInput?.state !== 'pending'
+      );
+      if (!reqPrepared || !roundMatches) {
+        await authorization(entry, entry.turn.turnId);
+      }
       const projection = await resolveActiveSkills(entry, signal);
-      if (entry.generation.preparedRequests?.has(requestSignature(request.messages))) {
+      if (reqPrepared) {
         if (missingSkillResources(request.messages, projection.resources, model?.contextWindow).length > 0) {
           throw fail('skill_context_changed');
         }

@@ -235,7 +235,8 @@ describe('内置助手节点更新投影', () => {
     expect(projected.properties.patch.additionalProperties).toBe(false);
     expect(projected.properties.patch.properties.prompt).toBeUndefined();
     expect(projected.properties.canvasId).toBeUndefined();
-    expect(projected.required).toEqual(['nodeId', 'patch', 'expectedRevision']);
+    expect(projected.required).toEqual(['nodeId', 'patch']);
+    expect(projected.properties.expectedRevision).toBeDefined();
 
     const viaOptions = scopedSchema(NODE_UPDATE_PARAMS, { descriptorId: 'canvas.node.update' });
     expect(viaOptions.properties.patch.properties).toEqual(ASSISTANT_CANVAS_NODE_UPDATE_PATCH);

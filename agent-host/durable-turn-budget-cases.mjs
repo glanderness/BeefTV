@@ -18,3 +18,16 @@ test('turn request and tool budgets survive reopen and cannot reset by switching
   fs.writeFileSync(path.join(directory, fs.readdirSync(directory)[0]), '{broken');
   assert.throws(() => createDurableTurnBudget(entry), /durable_budget_corrupt/);
 });
+
+test('unlimited turn budgets count in memory without creating budgetDirectory or writing files', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-turn-budget-lazy-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const directory = path.join(root, 'nested.budget');
+  const entry = { sessionId: 'durable:lazy', turn: { turnId: 'turn-lazy' }, generation: {}, budgetDirectory: directory };
+  const budget = createDurableTurnBudget(entry, { maxRequests: 0, maxToolSteps: 0 });
+  assert(spendModelRequest(budget).allowed);
+  assert(spendToolStep(budget).allowed);
+  assert.equal(budget.requests, 1);
+  assert.equal(budget.toolSteps, 1);
+  assert.equal(fs.existsSync(directory), false);
+});

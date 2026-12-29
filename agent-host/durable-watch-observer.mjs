@@ -848,6 +848,7 @@ export function createDurableTurnLifecycle({
       entry.generation.aborted = true;
       entry.generation.pendingInput?.cancel?.();
     }
+    entry._authorizedRound = null;
     let turnId = null;
     await entry.harness.commit(async (tx) => {
       if (entry.root) await tx.doc(LiveDoc, entry.root.id);

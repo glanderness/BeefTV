@@ -1102,4 +1102,128 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
       fs.rmSync(dir2, { recursive: true, force: true });
     }
   }, 15000);
+
+  test('checkPreconditions skips redundant authorization only for matching round pure read-only non-paid non-memo calls', async () => {
+    let authCalls = 0;
+    const entry = {
+      canvasId: 'c1',
+      sessionId: 'durable:test',
+      permissionMode: 'canvas',
+      turn: { turnId: 't-auth-dedup' },
+      generation: { permissionMode: 'canvas', aborted: false, intentEpoch: 0, modelEpoch: 0 },
+      readOnlyToolNames: new Set(['canvas_get']),
+      log: [],
+      _authorizedRound: { turnId: 't-auth-dedup', intentEpoch: 0, modelEpoch: 0 },
+    };
+    const ext = createDurableApprovalExtension({
+      entry,
+      authorization: async () => {
+        authCalls += 1;
+        return { open: true, canvasId: 'c1', permissionMode: 'canvas' };
+      },
+      precheckTool: async () => ({ decision: 'allow' }),
+    });
+    const beforeTool = ext.hooks[0].handlers.beforeTool;
+    const ctx = { abortSignal: undefined };
+    const runtime = { taskId: 1, now: () => Date.now(), memo: async () => undefined };
+
+    // Matching round pure read-only call skips duplicate authorization.
+    expect(await beforeTool({ id: 'c1', name: 'canvas_get', arguments: {} }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(0);
+
+    // Mutating / plan_update / codemode tools always re-authorize.
+    expect(await beforeTool({ id: 'c1b', name: 'plan_update', arguments: {} }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(1);
+    expect(await beforeTool({ id: 'c1c', name: 'codemode', arguments: {} }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(2);
+    expect(await beforeTool({ id: 'c1d', name: 'canvas_node_update', arguments: {} }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(3);
+
+    // Paid tool always re-authorizes.
+    expect(await beforeTool({ id: 'c2', name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(4);
+
+    // Approval memo wake always re-authorizes.
+    const memoRuntime = { ...runtime, memo: async () => ({ proposalId: 'p-1' }) };
+    expect(await beforeTool({ id: 'c3', name: 'canvas_get', arguments: {} }, memoRuntime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(5);
+
+    // Intent epoch bump (supplement/steer) invalidates round authorization.
+    entry.generation.intentEpoch = 1;
+    expect(await beforeTool({ id: 'c4', name: 'canvas_get', arguments: {} }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(6);
+
+    // Cleared _authorizedRound (afterTools / park / stop / hydrate) always re-authorizes.
+    entry.generation.intentEpoch = 0;
+    entry._authorizedRound = null;
+    expect(await beforeTool({ id: 'c5', name: 'canvas_get', arguments: {} }, runtime, ctx)).toBeUndefined();
+    expect(authCalls).toBe(7);
+  });
+
+  test('post-supplement beforeRequest converges modelEpoch before stamping _authorizedRound so read-only tools skip extra auth RPC', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-auth-epoch-'));
+    let inToolRound = false;
+    let authCallsDuringTool = 0;
+    let reqCount = 0;
+    let storeRef;
+    let entryRef;
+    const { models } = makeScriptedModels(() => {
+      reqCount += 1;
+      if (reqCount === 1) {
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-sup-1', name: 'canvas_get', arguments: {} }],
+        };
+      }
+      if (reqCount === 2) {
+        inToolRound = true;
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-ro-2', name: 'canvas_get', arguments: {} }],
+        };
+      }
+      return { text: '已处理补充要求并读取画布' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [{
+        name: 'canvas_get',
+        label: 'canvas.get',
+        readOnly: true,
+        replay: 'safe',
+        description: '读取画布',
+        parameters: { type: 'object', properties: {} },
+        execute: async (callId) => {
+          if (reqCount === 1) {
+            await storeRef.supplement(entryRef, { requestId: 'sup-epoch-1', content: '补充一点要求', input: { message: '补充一点要求' } });
+          } else {
+            inToolRound = false;
+          }
+          return { content: [{ type: 'text', text: `{"canvasId":"c1","revision":1,"call":"${callId}"}` }] };
+        },
+      }],
+      authorizeTurn: async () => {
+        if (inToolRound) authCallsDuringTool += 1;
+        return { open: true, canvasId: 'c1', permissionMode: 'canvas', revision: 1 };
+      },
+      enableImageFitting: false,
+    });
+    storeRef = store;
+    try {
+      const entry = await store.ensureSession('c1');
+      entryRef = entry;
+      const sub = await store.submit(entry, { turnId: 't-epoch-1', requestId: 'r-epoch-1', content: '查一下画布', userText: '查一下画布', revisionBefore: 1 });
+      const res = await store.wait(entry, sub);
+      expect(res.error).toBeNull();
+      expect(entry.generation.intentEpoch).toBe(1);
+      expect(entry.generation.modelEpoch).toBe(1);
+      expect(authCallsDuringTool).toBe(0);
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15000);
 });

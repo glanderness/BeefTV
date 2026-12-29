@@ -174,6 +174,7 @@ export function createDurableTurnAdmission({
           return existing.active ? stoppedRequest(entry, existing.active)
             : stopBeforeSubmit(entry, { ...admittedInput, requestId, createdAt: new Date().toISOString() });
         }
+        let refreshedStudioAtAdmit = false;
         if (!existing.active) {
           if (skills) {
             await flushPendingSkillRollback(entry);
@@ -203,6 +204,7 @@ export function createDurableTurnAdmission({
           entry.turnProjectionReady = null;
           const expansion = await expandSelectedSkills(entry, existing, admittedInput.skills, admittedInput.content, admittedInput.turnId);
           const studioDiff = await refreshStudioDigest(entry, admittedInput.turnId, { selectedNodeIds: admittedInput.selectedNodeIds || [], computeDiff: true });
+          refreshedStudioAtAdmit = entry.turn.studioReadAvailable === true;
           const submittedContent = prependStudioChanges(expansion.content, studioDiff);
           await update(entry, (doc) => {
             doc.active = {
@@ -229,6 +231,7 @@ export function createDurableTurnAdmission({
         const current = await state(entry);
         const admitted = current.active;
         hydrate(entry, admitted);
+        if (refreshedStudioAtAdmit && entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
         if (stopIntended(entry, current, requestId)) return stoppedRequest(entry, admitted);
         if (admittedInput.continuationId) {
           if (!authorizeContinuation) throw fail('continuation_unavailable');
@@ -332,6 +335,8 @@ export function createDurableTurnAdmission({
       const prevIntentEpoch = entry.generation.intentEpoch;
       let appendedSupplement = false;
       entry.generation.intentEpoch += 1;
+      entry.studioDigestFreshForNextRequest = false;
+      entry._authorizedRound = null;
       await update(entry, (doc) => {
         if (!doc.active || doc.active.stopped || doc.active.result || entry.generation.aborted) throw fail('session_not_running');
         const ids = doc.active.supplementIds || [];
