@@ -148,7 +148,7 @@ export function activate(host) {
 
 ## 给助手加一个工具
 
-创作助手的工具写在 `pi.extensions` 指向的文件里，写法和 pi 扩展相同。工具里用 `ctx.executeTool` 调用 BeefTV 的业务操作，工具名是操作 ID 把点换成下划线，比如 `canvas.nodes.create` 对应 `canvas_nodes_create`。权限模式、付费确认和整组撤销都照常生效。
+创作助手的工具写在 `pi.extensions` 指向的文件里，写法和 pi 扩展相同。工具里用 `ctx.executeTool` 调用 BeefTV 的业务操作，工具名是操作 ID 把点换成下划线，比如 `canvas.nodes.create` 对应 `canvas_nodes_create`。权限模式和付费确认都照常生效。
 
 ```json
 {

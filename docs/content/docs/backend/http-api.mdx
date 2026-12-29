@@ -285,8 +285,7 @@ curl -X POST "http://127.0.0.1:8080/api/ops/canvas.node.update" \
 | `GET/PUT /projects/:id/creative-bible`、`GET/PUT /canvas-projects/:id/creative-bible` | 项目级（及独立画布级）创作设定集读写，支持 `expectedRevision` 乐观锁；同时通过统一操作 `project.bible.get` 与 `project.bible.update` 向内置助手和外部 MCP 开放，非空设定集自动注入内置助手上下文 |
 | `GET/PUT /agent-clients/guardrails` | 外部 Agent（Claude Code / Codex / Cursor 等）可选付费护栏：支持切换 `allow` / `propose_only` 及配置单次/每日预估金额上限（人民币），超限时直接向终端返回结构化错误，不弹阻塞审批窗口 |
 
-按轮撤销不依赖浏览器流或宿主的最后一条消息：轮前文档由后端在转发前落盘，变更摘要由该轮自己的写入回执重建，
-因此浏览器断流（没有 `turn_end`）、用户取消或后端在回合中途重启之后，已经落地的助手写入仍然可以撤销。
+变更摘要由该轮自己的写入回执重建，不依赖浏览器流或宿主的最后一条消息；服务端整画布回合撤销已移除，不再在转发前落盘轮前整画布文档。
 
 媒体工具从已拥有的画布节点或素材读取资源。`storageKey`、`content` 支持 `resource:<id>` 和资源文件 URL（如 `/api/resources/<id>/file`），与画布保存使用相同的资源 ID 解析规则；纯外链 `http(s)://` 不会被直接请求，须先上传入库后方可查看或用作生成参考。调用 `media.overview` / `media.inspect` 时 `nodeId` 与 `assetId` 不可同时传入；多图主体卡节点默认传 `nodeId` 看主图，传 `nodeId + resourceId` 或 `resourceId` 可查看三视图等其余参考图（可用 ID 见 `canvas.digest` 返回的 `representationResourceIds` 或 `asset.get`）；读取前仍校验目标关联关系、资源归属和就绪状态。
 
@@ -332,9 +331,9 @@ Windows 的运行地址描述文件位于用户目录的 `.beeftv/runtime/`，�
 
 内置 Pi 使用另一份按回合保存的权限：`POST /assistant/chat` 可带 `permissionMode: "read-only" | "canvas" | "full-access"`。缺省和旧记录为 `canvas`，不自动升权。只读能查看本用户工作区内容，不能修改、渲染或提交生成提议；当前画布模式保留当前画布写入范围；完全访问能读本用户工作区并修改所有画布。权限在 Go 开始回合时固定，补充输入不能改变，宿主恢复前重新读取；执行中的界面选择器显示该回合权限。技能仍只能读取本轮选定的固定版本，完全访问不开放宿主机 shell。
 
-技能文本文件不设人为单文件体积上限或每轮选用个数上限（仅保留技能压缩包 200 MiB 解压安全上限）。后端仅解压目标文本条目并按流式方式校验完整条目的 UTF-8 编码、字节数与 SHA-256 摘要（已通过完整校验的分页结果按固定版本与文件 SHA-256 摘要缓存，避免同一轮多次模型请求或含大体积媒体附件的技能包重复读取与解压），并统一按单页最多 2000 行、50 KiB 返回内容（内联技能正文与 `skill_file` 使用同一套分页规则，`skill_file` 支持 `offset` 与 `limit` 按物理行号续读；超长单行仅返回前 50 KiB 合法 UTF-8 前缀，同行超出部分不再展开，并提示从下一行继续读取）。内置助手模型工具暴露 `skill_catalog`、`skill_load`、`skill_file` 与 `skill_script_run`（不向模型重复暴露 `skill_get`，`/ops/skill.get` 仍供宿主与外部调用方使用），技能工具的 `versionId` 与 `contentHash` 由宿主优先按当前会话活动技能的固定版本补齐，直接读取未激活的已安装技能时按当前已安装目录版本补齐（`skill_script_run` 会同时将该版本固定进当前会话技能上下文）。技能校验发生在开始回合前；此阶段拒绝以及宿主读取请求体时返回的 `body_too_large` 均标记 `X-Beeftv-Turn-Admission: rejected`，客户端可以修改输入后再次发送。其他结果未知的错误仍需读取回执，不能直接重发。
+技能文本文件不设人为单文件体积上限或每轮选用个数上限（仅保留技能压缩包 200 MiB 解压安全上限）。后端仅解压目标文本条目并按流式方式校验完整条目的 UTF-8 编码、字节数与 SHA-256 摘要（已通过完整校验的分页结果按固定版本与文件 SHA-256 摘要缓存，避免同一轮多次模型请求或含大体积媒体附件的技能包重复读取与解压），并统一按单页最多 2000 行、50 KiB 返回内容（内联技能正文与 `skill_file` 使用同一套分页规则，`skill_file` 支持 `offset` 与 `limit` 按物理行号续读；超长单行仅返回前 50 KiB 合法 UTF-8 前缀，同行超出部分不再展开，并提示从下一行继续读取）。内置助手模型工具暴露 `skill_catalog`、`skill_load`、`skill_file` 与 `skill_script_run`（不向模型重复暴露 `skill_get`，`/ops/skill.get` 仍供宿主与外部调用方使用），技能工具的 `versionId` 与 `contentHash` 由宿主优先按 Pi `STATE.loadedSkills` 中记录的固定版本补齐，直接读取未激活的已安装技能时按当前已安装目录版本补齐（`skill_load` 以及非只读模式下的 `skill_script_run` 会通过 `POST /assistant/runtime/turns/:turnId/skill-pins` 将该版本固定进当前回合技能白名单）。技能校验发生在开始回合前；此阶段拒绝以及宿主读取请求体时返回的 `body_too_large` 均标记 `X-Beeftv-Turn-Admission: rejected`，客户端可以修改输入后再次发送。其他结果未知的错误仍需读取回执，不能直接重发。
 
-跨画布回合在第一次写入每张画布前，于业务操作同一事务内保存原文。结算返回 `change.canvasChanges`；单次撤销先校验全部目标，再在一个事务内恢复。任何目标在该轮之后被修改，整组撤销返回冲突，不恢复部分画布。内置暂不提供非画布的 `conversation.message.attach`；外部调用保持开放。
+跨画布回合的写入仍按画布记录 `change.canvasChanges` 操作回执；服务端整画布回合撤销已移除（不再保存写前整画布快照）。内置暂不提供非画布的 `conversation.message.attach`；外部调用保持开放。
 
 ## 生成确认与重放
 

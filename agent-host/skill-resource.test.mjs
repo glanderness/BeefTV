@@ -35,11 +35,10 @@ test('selected skill expands into the user message in the official skill block s
   assert.match(formatSkillBlock({ ...resource, name: 'a"<b>' }), /name="a&quot;&lt;b&gt;"/);
 });
 
-test('fresh explicit selection reads even a historically loaded exact pin', () => {
-  const loaded = [{ ...pin, name: '采访切片', source: 'selected' }];
-  assert.deepEqual(skillsToLoad([pin], loaded), [pin]);
-  assert.deepEqual(skillsToLoad([{ ...pin, versionId: 'v2' }], loaded), [{ ...pin, versionId: 'v2' }]);
-  assert.throws(() => skillsToLoad([{ ...pin, contentHash: 'fixture-hash' }], loaded), /invalid_skill_selection/);
+test('fresh explicit selection normalizes pins and rejects invalid hashes', () => {
+  assert.deepEqual(skillsToLoad([pin]), [pin]);
+  assert.deepEqual(skillsToLoad([{ ...pin, versionId: 'v2' }]), [{ ...pin, versionId: 'v2' }]);
+  assert.throws(() => skillsToLoad([{ ...pin, contentHash: 'fixture-hash' }]), /invalid_skill_selection/);
 });
 
 test('stripSkillFrontmatter, paginateSkillText, and renderSkillPage use unified 2000-line / 50KB paging with UTF-8 rune safety', () => {

@@ -226,7 +226,7 @@ export function expandSkillContent(content, resources) {
   return [{ type: 'text', text }, ...content];
 }
 
-export function skillsToLoad(pins, loaded = []) {
+export function skillsToLoad(pins) {
   // A fresh explicit request must re-read even a historically loaded pin.
   // Durable request receipts, rather than this package helper, deduplicate retries.
   return normalizeSkillPins(pins);

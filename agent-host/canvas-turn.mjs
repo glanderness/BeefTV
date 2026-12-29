@@ -780,21 +780,6 @@ export function resolveHostModelRequestUrl(rawUrl, { baseUrl, isRaw, api }) {
   }
 }
 
-// SDK 终态消息而不是 Promise 是否 reject 决定模型调用是否成功。
-export function modelTurnCompletion(lastAssistantMessage, promptError = null, budgetFailure = null, { cancelled = false, timedOut = false } = {}) {
-  const reply = (lastAssistantMessage?.content || [])
-    .filter((part) => part?.type === 'text' && typeof part.text === 'string')
-    .map((part) => part.text).join('');
-  if (budgetFailure) return { reply, error: budgetFailure.message, errorReason: budgetFailure.reason };
-  if (timedOut) return { reply, error: '这一轮处理超时，已停止继续执行。', errorReason: 'turn_timeout' };
-  if (cancelled) return { reply, error: null, errorReason: null };
-  if (promptError) return { reply, error: String(promptError), errorReason: 'model_request_failed' };
-  if (lastAssistantMessage?.stopReason === 'error') {
-    return { reply, error: lastAssistantMessage.errorMessage || '模型调用没有完成', errorReason: 'model_request_failed' };
-  }
-  return { reply, error: null, errorReason: null };
-}
-
 // Starts and completions share the official SessionManager journal; no second chat database.
 // A missing completion after restart is an interrupted turn, not an empty history.
 export function projectTurnHistory(entries, turnType, activeTurnId = '') {
