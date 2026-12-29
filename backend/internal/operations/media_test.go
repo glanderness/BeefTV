@@ -1139,3 +1139,30 @@ func (denyAllAssetScope) Visible(*Op) bool { return true }
 func (denyAllAssetScope) Allows(*Op, json.RawMessage) error {
 	return PermissionDenied("scope_denied", "denied")
 }
+
+func TestMediaInspectStaleVersionHintMentionsCurrentVersion(t *testing.T) {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	d := &mediaDomain{owner: "owner", data: encoded.Bytes(), mimeType: "image/png"}
+	_, err := mediaTestCall(t, d, "media.inspect", mediaArgs{
+		CanvasID:        "canvas",
+		NodeID:          "node",
+		ExpectedVersion: "wrong-version",
+		Mode:            "frames",
+	})
+	if err == nil {
+		t.Fatal("expected stale_media_version error")
+	}
+	opErr := AsError(err)
+	if opErr.Code != CodeConflict || opErr.Reason != "stale_media_version" {
+		t.Fatalf("unexpected error: %+v", opErr)
+	}
+	if !strings.Contains(opErr.Message, "details.currentVersion") || !strings.Contains(opErr.Message, "expectedVersion") {
+		t.Fatalf("expected hint to mention details.currentVersion and expectedVersion, got %q", opErr.Message)
+	}
+	if cv, _ := opErr.Details["currentVersion"].(string); len(cv) != 64 {
+		t.Fatalf("expected 64-char details.currentVersion, got %#v", opErr.Details)
+	}
+}

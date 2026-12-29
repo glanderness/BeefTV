@@ -57,14 +57,26 @@ func (s *Service) NativeHistoryScope(userID, currentTurnID, originTurnID, sessio
 	if err != nil {
 		return Scope{}, err
 	}
-	receiptAssetIDs, err := s.receiptAssetIDsForTurn(origin.UserID, origin.TurnID)
+	authorizedTaskIDs, receiptAssetIDs, receiptMediaResourceIDs, err := s.receiptMediaRefsForTurn(origin.UserID, origin, false)
 	if err != nil {
 		return Scope{}, err
 	}
-	referencedAssetIDs, err := s.referencedAssetIDsForTurn(origin, receiptAssetIDs)
+	sessionAssets, sessionMediaResources, sessionTaskIDs, err := s.sessionMediaRefs(origin)
 	if err != nil {
 		return Scope{}, err
 	}
+	taskOutputAssetIDs, taskOutputResourceIDs, err := s.taskOutputMediaRefs(
+		s.readDB(),
+		origin.UserID,
+		origin.CanvasID,
+		Mode(origin.PermissionMode) == PermissionFullAccess,
+		append(append([]string{}, authorizedTaskIDs...), sessionTaskIDs...),
+	)
+	if err != nil {
+		return Scope{}, err
+	}
+	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, origin.ReferencedAssetIDs...), receiptAssetIDs...), sessionAssets...), taskOutputAssetIDs...))
+	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionMediaResources...), taskOutputResourceIDs...))
 	return Scope{
 		PermissionMode:     Mode(origin.PermissionMode),
 		CanvasID:           origin.CanvasID,
@@ -72,6 +84,8 @@ func (s *Service) NativeHistoryScope(userID, currentTurnID, originTurnID, sessio
 		ReferencedAssetIDs: referencedAssetIDs,
 		CanvasIDs:          origin.ReferencedCanvasIDs,
 		ResourceIDs:        uniqueSorted(append(append([]string{}, origin.ReferencedResourceIDs...), sessionResources...)),
+		MediaResourceIDs:   mediaResourceIDs,
+		TaskIDs:            authorizedTaskIDs,
 	}, nil
 }
 

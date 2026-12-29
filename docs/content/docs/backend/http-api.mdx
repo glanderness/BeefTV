@@ -205,7 +205,7 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 
 `DELETE /assets/:id` 校验素材归属及业务引用。清空回收站时传 `expectedStatus=archived`，在删除事务内再次检查状态；期间已经还原的素材返回 409 并保留。该参数只接受 `archived`，其他值返回 400。省略参数保留普通删除语义，仍须通过引用检查。
 
-`GET /ops` 返回调用者当前身份可用的操作描述（含 JSON Schema）；`POST /ops/:op` 执行单个操作，请求体信封为：
+`GET /api/ops`（需携带下方任一鉴权请求头）返回调用者当前身份可用的操作描述（含 JSON Schema）；`POST /api/ops/:op` 执行单个操作。写操作请求体信封为：
 
 ```json
 {
@@ -214,7 +214,35 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 }
 ```
 
-本地单文件上传使用 `POST /resources`（`multipart/form-data`，字段 `file` 与 `kind=image|video|audio`），返回的 `data.resource.id` 可直接通过 `POST /ops/canvas.node.bind_asset`（传 `resourceId`）绑定到同类型参考节点；画板快照使用 `PUT /canvas-projects/:id/drawings/:drawingId`（`engine` 仅接受 `sketch` 或 `excalidraw`，首次创建必须传 `revision: 0`）。外部客户端若携带无效的 `X-Beeftv-Client` 或 `Authorization: Bearer` 凭据调用合法外部端点，服务端返回 `401 invalid_client_credentials`（而非 `403 external_business_forbidden`）。
+**只读操作与写操作信封区分**：只读操作（以 `GET /api/ops` 描述符中的 `readOnly: true` 为准，例如 `canvas.get`、`media.overview`、`media.inspect`、`task.wait`，以及不改画布但可能计费的 `media.review`）**必须省略 `opId`**（只传 `{"params": {...}}`），若携带 `opId` 服务端会返回 `400 unexpected_op_id`；写操作（`readOnly: false`）必须提供唯一且稳定的 `opId`（如 UUID）作为幂等键，每次新修改更换新的 `opId`，仅重试同一修改时复用原 `opId`。
+
+**常用鉴权请求头**（二选一，不要混用；缺失或无效时返回 `401`/`403` 及对应 `reason`）：
+- 外部客户端：`X-Beeftv-Client: <clientId>` 与 `Authorization: Bearer <clientSecret>`（在「设置 → 外部工具 (MCP) → 手动连接 → 新增连接」生成；`<clientSecret>` 即 CLI 的 `BEEFTV_CLIENT_TOKEN`）。
+- 本机 owner 直连：`X-Beeftv-Owner: <ownerToken>`（即 CLI 的 `BEEFTV_OWNER_TOKEN`；仅限本机受信任管理直连，勿交给外部脚本或 Agent）。
+
+以下 `curl` 示例使用 bash 语法（Windows PowerShell 请改用 `curl.exe`）与独立后端默认地址 `http://127.0.0.1:8080/api`；**桌面版使用动态端口**，请从运行描述文件读取实际地址（见 [beeftv 命令行基础使用](./beeftv-cli)）。
+
+只读调用示例（不传 `opId`；本机 owner 直连时把两个客户端头替换为 `X-Beeftv-Owner: <ownerToken>`）：
+
+```bash
+curl -X POST "http://127.0.0.1:8080/api/ops/media.overview" \
+  -H "Content-Type: application/json" \
+  -H "X-Beeftv-Client: <clientId>" \
+  -H "Authorization: Bearer <clientSecret>" \
+  -d '{"params":{"canvasId":"<canvasId>","nodeId":"<nodeId>"}}'
+```
+
+写操作调用示例（`expectedRevision` 先通过 `canvas.get` 读取；必须传稳定 `opId`；本机 owner 直连时把两个客户端头替换为 `X-Beeftv-Owner: <ownerToken>`）：
+
+```bash
+curl -X POST "http://127.0.0.1:8080/api/ops/canvas.node.update" \
+  -H "Content-Type: application/json" \
+  -H "X-Beeftv-Client: <clientId>" \
+  -H "Authorization: Bearer <clientSecret>" \
+  -d '{"opId":"my-stable-op-id-1","params":{"canvasId":"<canvasId>","nodeId":"<nodeId>","expectedRevision":1,"patch":{"title":"新标题"}}}'
+```
+
+本地单文件上传使用 `POST /api/resources`（`multipart/form-data`，字段 `file` 与 `kind=image|video|audio`），返回的 `data.resource.id` 可直接通过 `POST /api/ops/canvas.node.bind_asset`（写操作，须传 `opId` 和 `resourceId`）绑定到同类型参考节点；画板快照使用 `PUT /api/canvas-projects/:id/drawings/:drawingId`（`engine` 仅接受 `sketch` 或 `excalidraw`，首次创建必须传 `revision: 0`）。外部客户端若携带无效的 `X-Beeftv-Client` 或 `Authorization: Bearer` 凭据调用合法外部端点，服务端返回 `401 invalid_client_credentials`（而非 `403 external_business_forbidden`）。
 `task.wait` 是只读操作，在服务端等待任务结果，一次最多 25 秒。只有请求的任务都已观测且产物已保存才返回 `completed: true`；排队、下载、保存都返回未完成的原因。超时返回 HTTP 200 和 `pending: true`、`timedOut: true`、原 `taskId`，调用方应继续等待原任务，不要重新提交；请求被取消时 `pending: true`、`cancelled: true`。仍有任务在跑时 `failed` 保持 `false`，全部结束且至少一个失败时才为 `true`；`failedTaskIds` 是当前响应里已失败的任务子集，即使 `failed` 为 `false` 也可能非空。任务读取失败时 `observationFailed: true`。不存在的任务返回 404 `task_not_found`，不存在的 ID 在 `details.taskIds` 里。带 `canvasId` 与 `nodeId` 时，`bound` 表示节点是否已绑定本次任务；画布读不到时返回 `bound: false` 和 `bindingObservationFailed: true`。
 
 写操作必须带 `opId` 作为幂等键（同一 `opId` 同参数回读原结果，不同参数返回冲突），并按操作声明的
@@ -229,7 +257,7 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 
 ### 助手回合归属
 
-内置助手宿主调用 `/ops/:op` 时出示自己的宿主凭据 `X-Beeftv-Agent-Token`（由后端注入宿主进程，页面与
+内置助手宿主调用 `/api/ops/:op` 时出示自己的宿主凭据 `X-Beeftv-Agent-Token`（由后端注入宿主进程，页面与
 外部客户端拿不到），并带上后端在 `/assistant/chat` 中签发、随转发体下发的 `X-Beeftv-Agent-Turn`。
 后端按该回合记录读取这一轮被验证过的范围，而不是信任任何调用方自报的列表：
 
@@ -267,9 +295,9 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 活跃回合的历史响应可带 `active.streamed` 与 `active.toolPreviews`，用于页面刷新后恢复当前文字与外部软件实时缩略图；计划来自顶层 `plan`。文字仅包含本轮助手可见文本，不带推理内容、工具参数或上游错误原文。重新附着观察流会先发送当前文字、实时画面预览和计划快照，不重新执行模型调用。已完成回合的 `toolCalls[].previewImages` 仅在本机 Durable 会话中按会话总量裁剪保存（默认保留最新不超过 16 张且合计不超过 512 KiB，超出时自动剥离较早回合的缩略图而保留工具调用元数据）。
 
 成功的媒体工具记录可带 `toolCalls[].mediaFacts`：`source{resourceId,version,startMs,endMs,nodeId?}`、`mode: frames|video|audio|check`、`durationMs`、`hasAudio`，以及客观检测的可选 `silenceIntervals[{startMs,endMs}]`、`meanDb`、`peakDb`。摘要仅从真实成功结果白名单投影；原生媒体转换失败时不记录成功读取，区间来自结果而非请求参数。摘要不含媒体字节、路径、URL 或自由文本，随既有回合记录保存并通过历史与 `turn_end` 返回。界面的“媒体检查记录”按资源和版本分开显示读取区间与静音事实；`nodeId` 仅用于匹配当前节点名称，不从当前节点推断历史媒体状态。不表示模型理解、全片检查或质量通过；“步骤进度”只是助手记录的步骤计数。旧记录没有摘要时不回填或推断，需要再次实际检查才产生新记录。
-`media.overview` 可选 `evidence:{startMs,endMs,modes,checks?}`，从同一份已关联素材字节取得明确区间的多种实际证据。区间必须在真实时长内且不超过 15 秒，`modes` 为不重复的 `frames`、`video`、`audio`，`checks:true` 同时返回原有客观检测。任何请求部分失败则整次失败，不返回部分成功。所有部分共享资源版本及合计 8 MiB 内容上限；连续运动和声音分别需要真实 video、audio，静态帧不代替。成功记录使用 `toolCalls[].mediaEvidence` 数组逐项保留上述摘要；单项工具的 `mediaFacts` 继续返回。`media.inspect` 与 `media.check` 的 `expectedVersion` 为可选（省略时直接读取当前最新资源，传入时校验防并发漂移并返回 `409 stale_media_version`），工程导出仍为单独的成功回执。
+`media.overview` 可选 `evidence:{startMs,endMs,modes,checks?}`，从同一份已关联素材字节取得明确区间的多种实际证据。区间必须在真实时长内且不超过 15 秒，`modes` 为不重复的 `frames`、`video`、`audio`，`checks:true` 同时返回原有客观检测。任何请求部分失败则整次失败，不返回部分成功。所有部分共享资源版本及合计 8 MiB 内容上限；连续运动和声音分别需要真实 video、audio，静态帧不代替。成功记录使用 `toolCalls[].mediaEvidence` 数组逐项保留上述摘要；单项工具的 `mediaFacts` 继续返回。`media.inspect` 与 `media.check` 的 `expectedVersion` 为可选（省略时直接读取当前最新资源，传入过期版本时返回 `409 stale_media_version`，响应体 `details.currentVersion` 给出当前最新版本号），工程导出仍为单独的成功回执。
 
-`media.review` 将已关联影音的指定区间交给独立多模态模型观察，参数为 `canvasId`、`nodeId`/`assetId`/`resourceId`（三选一；`nodeId` 与 `assetId` 互斥，均可再搭配 `resourceId` 指定具体文件）、`startMs`、`endMs`、`question`，可选 `expectedVersion`（省略时直接审查当前最新资源，传入时校验防并发漂移）、`mode: "video" | "audio" | "image"`、`label` 与 `compareWith`（最多 2 项对照参考素材，每项指定 `nodeId`/`assetId`/`resourceId`、`mode`、可选 `expectedVersion` 与 `label`，用于单次同屏核对角色定妆图一致性或新版/旧版镜头优劣；`compareWith` 中 `mode` 为 `"video"`/`"audio"` 时须同时传 15 秒内的 `startMs`/`endMs`，`"image"` 时可省略或传 `0`）。多图画布节点（如角色主体卡或画板）只传 `nodeId` 默认选取当前主图，查三视图等副图可传 `nodeId + resourceId` 或单传已拥有的 `resourceId`；若 `assetId` 或普通节点关联多个无明确主图的资源，必须用 `resourceId` 选择其中一个。主素材与 `compareWith` 任一项未关联、版本过期、超出当前画布助手作用域或不属于当前用户时都会在调用审片模型前拒绝；混合模态对照（如 `video` + `image`）要求所选审片模型同时具备对应模态能力。省略 `mode` 仍检查视频，发送真实 MP4 及原音轨；独立 WAV/MP3 音频使用 `mode: "audio"`，复用 `media.inspect` 切片并归一化为 24 kHz 单声道 WAV。使用 BeefTV 官方算力渠道时，主素材与对照素材切片均先经预签名直传对象存储后再以 HTTPS URL 发起审片请求（失败直接报错，不回退经 API 网关透传大体积 base64）；自定义 BYOK 渠道若启用了「参考素材对象存储」，视频与图片切片同样先上传对象存储再传 URL，未启用时以及 BYOK 音频保持标准内联 base64。所有附件均遵守素材归属、版本、模态支持与内容大小限制（每个音视频片段各自受 15 秒区间限制），不接受任意 URL 或本机路径。主模型只接收来源（含 `comparedSources`）、片段哈希、观察、请求编号与用量，不接收该工具的影音字节。观察中的时间从各自片段起点计，需加上对应 `source.startMs` 才是原素材位置。观察可能遗漏，不表示听音或成片验收通过，也不写入主模型已观看影音的检查记录。
+`media.review` 将已关联影音的指定区间交给独立多模态模型观察，参数为 `canvasId`、`nodeId`/`assetId`/`resourceId`（三选一；`nodeId` 与 `assetId` 互斥，均可再搭配 `resourceId` 指定具体文件）、`startMs`、`endMs`、`question`，可选 `expectedVersion`（省略时直接审查当前最新资源，传入过期版本时同样返回 `409 stale_media_version` 及 `details.currentVersion`）、`mode: "video" | "audio" | "image"`、`label` 与 `compareWith`（最多 2 项对照参考素材，每项指定 `nodeId`/`assetId`/`resourceId`、`mode`、可选 `expectedVersion` 与 `label`，用于单次同屏核对角色定妆图一致性或新版/旧版镜头优劣；`compareWith` 中 `mode` 为 `"video"`/`"audio"` 时须同时传 15 秒内的 `startMs`/`endMs`，`"image"` 时可省略或传 `0`）。多图画布节点（如角色主体卡或画板）只传 `nodeId` 默认选取当前主图，查三视图等副图可传 `nodeId + resourceId` 或单传已拥有的 `resourceId`；若 `assetId` 或普通节点关联多个无明确主图的资源，必须用 `resourceId` 选择其中一个。主素材与 `compareWith` 任一项未关联、版本过期、超出当前画布助手作用域或不属于当前用户时都会在调用审片模型前拒绝；混合模态对照（如 `video` + `image`）要求所选审片模型同时具备对应模态能力。省略 `mode` 仍检查视频，发送真实 MP4 及原音轨；独立 WAV/MP3 音频使用 `mode: "audio"`，复用 `media.inspect` 切片并归一化为 24 kHz 单声道 WAV。使用 BeefTV 官方算力渠道时，主素材与对照素材切片均先经预签名直传对象存储后再以 HTTPS URL 发起审片请求（失败直接报错，不回退经 API 网关透传大体积 base64）；自定义 BYOK 渠道若启用了「参考素材对象存储」，视频与图片切片同样先上传对象存储再传 URL，未启用时以及 BYOK 音频保持标准内联 base64。所有附件均遵守素材归属、版本、模态支持与内容大小限制（每个音视频片段各自受 15 秒区间限制），不接受任意 URL 或本机路径。主模型只接收来源（含 `comparedSources`）、片段哈希、观察、请求编号与用量，不接收该工具的影音字节。观察中的时间从各自片段起点计，需加上对应 `source.startMs` 才是原素材位置。观察可能遗漏，不表示听音或成片验收通过，也不写入主模型已观看影音的检查记录。
 
 用户在设置的“默认模型”中选择“默认多模态模型”，保存为可选 `mediaReviewModel: "channelId::modelId"`，复用所选渠道的凭据。支持 BeefTV 官方算力和自定义渠道中通过 `chat-completion` 协议声明 `inputModalities`（或文本多模态引用能力）的模型及其配置别名（如 `qwen3.8-omni-flash`、`wand-vega-vl-1.0-pro`），以及通过 `openai-response` / `responses` 协议接入的火山方舟全模态模型（如 `coze-2-2-turbo-261215`，走 `/responses` 的 `input_video`/`input_audio`/`input_image` 以完整保留视频内嵌音频理解）；实际识别准确度取决于所选服务，不能由协议适配推断。它与助手模型分别选择：当官方目录包含 `qwen3.8-omni-flash` 且工作区尚未设置默认多模态模型时，会自动一次性初始化为 `beeftv::qwen3.8-omni-flash`，之后用户的手动切换或清空选择都会被保留、不会被后续目录刷新覆盖。清空表示不使用独立多模态模型，失效选择返回不可用，不静默改用其他模型。此操作不修改画布，但调用可能收费，因此描述符为 `readOnly: true, replay: "unsafe"`：官方 Durable 不自动重放中断的付费检查。一次操作只发起一次供应商请求；空回复、截断及请求失败不能作为通过依据。它没有工具权限或独立 Agent 循环。
 
