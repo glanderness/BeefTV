@@ -58,6 +58,14 @@ If you would also like to sponsor the BeefTV open source project and contribute 
 <table>
   <tr><th width="26%" align="center">Acknowledgements</th><th align="center">About</th></tr>
   <tr>
+    <td align="center" valign="middle"><img src="assets/readme/partner-metaso.jpg" width="120" alt="Meta Sota logo"><br><strong>Meta Sota</strong></td>
+    <td>
+      Thanks to Meta Sota for sponsoring BeefTV as an ecosystem partner! Meta Sota powers MiniMax H3 video generation with 8,000 GPUs.<br>
+      Generate up to 30 seconds of video in one go with MiniMax H3. Rates start at CNY 0.01 per second for 768p and CNY 0.016 for 1080p, less than the cost of running the model locally. The OpenAI-compatible API works with ComfyUI. HappyWan is 42% off for a limited time!<br>
+      🎁 <strong>For BeefTV users</strong>: sign up via <a href="https://metaso.cn/minimax-h3/?s=beeftv">this exclusive link</a> to receive free credits and special offers.
+    </td>
+  </tr>
+  <tr>
     <td align="center" valign="middle"><img src="assets/readme/partner-hiapi.png" width="120" alt="HiAPI logo"><br><strong>HiAPI</strong></td>
     <td>
       Sponsored by HiAPI. Storyboarding a short drama? Use Seedream and Nano Banana to create character references and storyboard frames. Then use models like Seedance 2.5, Kling 4.5, and Veo 3.1 to generate transitions between keyframes and multi-shot clips. Import the clips directly into BeefTV to edit.<br>

@@ -58,6 +58,14 @@
 <table>
   <tr><th width="26%" align="center">鸣谢对象</th><th align="center">介绍</th></tr>
   <tr>
+    <td align="center" valign="middle"><img src="assets/readme/partner-metaso.jpg" width="120" alt="秘塔科技标志"><br><strong>秘塔科技</strong></td>
+    <td>
+      感谢秘塔科技作为生态合作伙伴赞助 BeefTV！秘塔科技投入 8,000 张 GPU，为 MiniMax H3 视频生成服务提供算力支持。<br>
+      MiniMax H3 支持一次生成最长 30 秒的视频，768P 低至 0.01 元/秒，1080P 低至 0.016 元/秒，比本地部署还便宜。视频生成 API 兼容 OpenAI 协议，支持 ComfyUI。HappyWan 限时 5.8 折！<br>
+      🎁 <strong>BeefTV 用户专享</strong>：通过<a href="https://metaso.cn/minimax-h3/?s=beeftv">专属链接</a>注册，即可领取赠送额度及专属优惠。
+    </td>
+  </tr>
+  <tr>
     <td align="center" valign="middle"><img src="assets/readme/partner-hiapi.png" width="120" alt="HiAPI 标志"><br><strong>HiAPI</strong></td>
     <td>
       感谢 HiAPI 赞助 BeefTV！制作 AI 短剧时，可以先用 Seedream、Nano Banana 生成角色参考图和分镜首帧，再用 Seedance 2.5、Kling 4.5、Veo 3.1 等模型制作首尾帧转场和多镜头素材，直接导入 BeefTV 剪辑。<br>
