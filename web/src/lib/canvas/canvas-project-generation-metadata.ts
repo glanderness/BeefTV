@@ -202,7 +202,7 @@ export function buildAudioGenerationMetadata(config: AiConfig): CanvasNodeMetada
         audioRefText: config.audioRefText,
         audioLanguage: config.audioLanguage,
         ...(config.audioLyrics?.trim() ? { audioLyrics: config.audioLyrics } : {}),
-        ...(config.audioIsInstrumental === "true" ? { audioIsInstrumental: true } : config.audioIsInstrumental === "false" ? { audioIsInstrumental: false } : {}),
+        ...(config.audioIsInstrumental === "true" ? { audioIsInstrumental: true } : {}),
         ...(config.audioGender?.trim() ? { audioGender: config.audioGender.trim() } : {}),
         ...(config.audioDuration?.trim() && Number.isFinite(Number(config.audioDuration)) ? { audioDuration: Number(config.audioDuration) } : {}),
         ...(config.audioStyles?.trim() ? { audioStyles: config.audioStyles.split(",").map((s) => s.trim()).filter(Boolean) } : {}),

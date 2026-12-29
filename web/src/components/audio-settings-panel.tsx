@@ -202,7 +202,7 @@ export function AudioSettingsPanel({
                             aria-label="歌词"
                             maxLength={lyricsMaxChars}
                             value={lyrics}
-                            placeholder="填入完整歌词（支持 [Verse] / [Chorus] 段落标记）；改词重唱时连入 1 个参考音频并在提示词填写曲风"
+                            placeholder={profile.supportsMediaReferences ? "填入完整歌词（支持 [Verse] / [Chorus] 段落标记）；改词重唱时连入 1 个参考音频并在提示词填写曲风" : "填入完整歌词（支持 [Verse] / [Chorus] 段落标记）"}
                             className="thin-scrollbar block h-20 w-full resize-y rounded-md px-2.5 py-2 leading-normal focus-visible:outline focus-visible:outline-1"
                             style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.muted }}
                             onKeyDown={(event) => event.stopPropagation()}

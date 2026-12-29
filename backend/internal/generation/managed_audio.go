@@ -167,24 +167,34 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 			return nil, err
 		}
 	case "generate":
-		for _, field := range []struct{ input, output string }{{"audioLyrics", "lyrics"}, {"audioIsInstrumental", "is_instrumental"}, {"audioLyricsOptimizer", "lyrics_optimizer"}} {
-			if value, exists := input.Metadata[field.input]; exists {
-				if field.output == "is_instrumental" || field.output == "lyrics_optimizer" {
-					if b, ok := parseOptionalBool(value); ok {
-						request.Options[field.output] = b
-					}
-					continue
+		isInstrumental := false
+		if capability.SupportsOption("is_instrumental") {
+			if value, exists := input.Metadata["audioIsInstrumental"]; exists {
+				if b, ok := parseOptionalBool(value); ok {
+					isInstrumental = b
+					request.Options["is_instrumental"] = b
 				}
-				if s, ok := value.(string); ok {
-					if trimmed := strings.TrimSpace(s); trimmed != "" {
-						request.Options[field.output] = trimmed
-					}
-					continue
-				}
-				request.Options[field.output] = value
 			}
 		}
-		if capability.SupportsOption("gender") {
+		if capability.SupportsOption("lyrics_optimizer") {
+			if value, exists := input.Metadata["audioLyricsOptimizer"]; exists {
+				if b, ok := parseOptionalBool(value); ok {
+					request.Options["lyrics_optimizer"] = b
+				}
+			}
+		}
+		if !isInstrumental && capability.SupportsOption("lyrics") {
+			if value, exists := input.Metadata["audioLyrics"]; exists {
+				if s, ok := value.(string); ok {
+					if trimmed := strings.TrimSpace(s); trimmed != "" {
+						request.Options["lyrics"] = trimmed
+					}
+				} else if value != nil {
+					request.Options["lyrics"] = value
+				}
+			}
+		}
+		if !isInstrumental && capability.SupportsOption("gender") {
 			if gender := strings.ToLower(strings.TrimSpace(metadataString(input.Metadata, "audioGender"))); gender != "" {
 				request.Options["gender"] = gender
 			}
@@ -194,20 +204,27 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 				request.Options["duration"] = dur
 			}
 		}
-		if capability.SupportsOption("styles") {
+		if !isInstrumental && capability.SupportsOption("styles") {
 			if styles := parseOptionalStringSlice(input.Metadata["audioStyles"]); len(styles) > 0 {
 				request.Options["styles"] = styles
 			}
 		}
+		var startMs, endMs int
+		hasStart, hasEnd := false, false
 		if capability.SupportsOption("audio_start") {
 			if start, ok := parseOptionalNonNegativeInt(input.Metadata["audioStart"]); ok {
 				request.Options["audio_start"] = start
+				startMs, hasStart = start, true
 			}
 		}
 		if capability.SupportsOption("audio_end") {
 			if end, ok := parseOptionalPositiveInt(input.Metadata["audioEnd"]); ok {
 				request.Options["audio_end"] = end
+				endMs, hasEnd = end, true
 			}
+		}
+		if hasStart && hasEnd && endMs <= startMs {
+			return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "配乐结束时间（audioEnd）必须大于起始时间（audioStart）", Action: "请调整起止毫秒数后重试"}}
 		}
 	default:
 		return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "请选择当前音频模型支持的操作", Action: "请检查音频生成模式后重试"}}

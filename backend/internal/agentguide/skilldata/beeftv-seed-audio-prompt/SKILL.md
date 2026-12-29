@@ -1,6 +1,6 @@
 ---
 name: beeftv-seed-audio-prompt
-description: 当使用 Seed Audio 1.5（含全能音频、视频配音、音频分轨与 30 语种视频翻译配音）在 BeefTV 画布中生成对白、拟音、配乐、音轨分离或出海译配时使用。严格遵循官方契约：写全逐字台词、@音频1–6 绑定音色、视频配音禁写 @视频。不适合普通视频画面生片或纯画布剪辑交付。
+description: 当使用 Seed Audio 1.5（含全能音频、视频配音、音频分轨与 30 语种视频翻译配音）或 Mureka Music v9.5（歌曲混音/改词重唱、图/视频画面配乐、歌词生曲、纯音乐与提示词生曲）在 BeefTV 画布中生成对白、拟音、配乐、音轨分离或出海译配时使用。严格遵循官方契约：Seed Audio 写全逐字台词、@音频1–6 绑定音色、视频配音禁写 @视频；Mureka v9.5 单次仅 1 个互斥参考且 remix 必写 prompt。不适合普通视频画面生片或纯画布剪辑交付。
 ---
 
 # BeefTV Seed Audio 1.5 音频与视频配音提示词
@@ -23,7 +23,7 @@ description: 当使用 Seed Audio 1.5（含全能音频、视频配音、音频�
   1. **歌曲混音 / 改词重唱**：连入 **1 段参考音频** + **必填 `prompt`**（风格/人声/伴奏描述，≤1,024 字；上游会拒绝空 `prompt`）+ 可选 `audioLyrics`（新歌词，≤5,000 字）。**如实告知预期**：会参考原曲风格与接近的人声质感**重新编曲重唱**（非逐毫秒原轨无缝替换），且**不支持** `audioIsInstrumental`/`audioGender`/`audioStyles`/`audioDuration`/`audioStart`/`audioEnd`。
   2. **图 / 视频画面配乐**：连入 **1 张参考图或 1 段参考视频** + 可选 `prompt`（≤1,024 字）+ 可选 `audioStart`/`audioEnd`（毫秒，`audioEnd > audioStart`）；不支持 `audioLyrics`/`audioIsInstrumental`/`audioGender`/`audioStyles`/`audioDuration`。
   3. **歌词生曲**：无参考素材 + 填 `audioLyrics`（≤5,000 字）+ 可选 `prompt`（≤1,024 字）+ 可选 `audioGender`（`female`/`male`）/`audioDuration`（15–300 秒整数）。
-  4. **纯音乐**：无参考素材 + 设 `audioIsInstrumental: true` + 必填 `prompt`（≤1,024 字）+ 可选 `audioDuration`（15–300 秒整数）；不要填 `audioLyrics`/`audioGender`/`audioStyles`。
+  4. **纯音乐**：无参考素材 + 设 `audioIsInstrumental: "true"`（注意 `canvas.node.configure` 参数一律传字符串 `"true"` / `"false"`，数字与标签同样传字符串如 `audioDuration: "90"`、`audioStyles: "pop,lo-fi"`）+ 必填 `prompt`（≤1,024 字）+ 可选 `audioDuration`（15–300 秒整数）；不要填 `audioLyrics`/`audioGender`/`audioStyles`。
   5. **提示词生曲**（自动作词作曲演唱）：无参考素材且无歌词 + 必填 `prompt`（≤2,000 字）+ 可选 `audioStyles`（`pop`/`rock`/`jazz`/`r&b`/`edm`/`ambient`/`folk`/`latin`/`k-pop`/`j-pop`/`house`/`gospel`/`lo-fi`）/`audioDuration`（15–300 秒整数）。
   - **官方水印提醒**：`mureka-music-v9.5` 输出 MP3 尾部默认含约 **5 秒官方 AI 水印语音播报**（`当前内容由AI生成`），交付前须提前向用户说明（如需去尾播报可在时间线自行裁剪）。
 - **纯文本音乐模型边界**（`minimax-music-v3.0`、`minimax-music-v2.6`、`mureka-music-v8`）：`reference_kinds` 为空，**仅支持根据文字曲风和歌词从头编曲，不支持传入参考音频、伴奏或原曲换词翻唱**。当用户要求「保留原曲旋律 / 原唱音色直接换词」或「看图/视频配乐」时，优先核对并推荐切换 `mureka-music-v9.5`；若当前工作区未启用 `reference_kinds` 含 `"audio"` 的音乐模型，**直接如实告知当前不支持**，不要先分轨再承诺把伴奏绑回纯文本音乐模型重唱，也不要在未说明的情况下删掉原曲连线改成纯文字新歌。
