@@ -16,8 +16,9 @@ type RuntimeState struct {
 	DurableSessionID    string `json:"durableSessionId,omitempty"`
 	Open                bool   `json:"open"`
 	WebMode             bool   `json:"webMode,omitempty"`
-	Revision            int64  `json:"revision"`
-	ContinuationRevoked bool   `json:"continuationRevoked,omitempty"`
+	Revision             int64  `json:"revision"`
+	StudioContextVersion string `json:"studioContextVersion,omitempty"`
+	ContinuationRevoked  bool   `json:"continuationRevoked,omitempty"`
 }
 
 func (s *Service) RuntimeState(userID, turnID string) (*RuntimeState, error) {

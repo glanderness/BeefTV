@@ -34,7 +34,8 @@ test('producer workflow respects studio changes, maintains plan_update, and insp
   }
   expect(SYSTEM_PROMPT).not.toContain('canvas_generation_propose');
   expect(SYSTEM_PROMPT).not.toContain('成功提案会结束本轮并等待用户确认');
-  expect(SYSTEM_PROMPT).toContain('本片制作预算包已生效');
+  expect(SYSTEM_PROMPT).toContain('若仅发文章/剧本/素材且未要求生成，先给方案或分镜等确认，勿直接提交付费生成');
+  expect(SYSTEM_PROMPT).toContain('明确要求生成且现场见「本片制作预算包已生效」时额度内自动连续执行并同轮审片/重做/剪辑');
   expect(SYSTEM_PROMPT).toContain('canvas_generation_submit');
   expect(SYSTEM_PROMPT).toContain('无预算包或超额时系统自动暂停等待用户批准');
 });

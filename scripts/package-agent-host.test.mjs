@@ -134,6 +134,7 @@ test('bundled runtime, locked dependencies, and paths with spaces', () => {
     expect(existsSync(path.join(destination, 'model-transport-error.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'durable-turn-projection.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'durable-extensions.mjs'))).toBe(true);
+    expect(existsSync(path.join(destination, 'durable-tool-errors.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'plugin-packages.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'business-progress.mjs'))).toBe(true);
     expect(existsSync(path.join(destination, 'canvas-write-view.mjs'))).toBe(true);

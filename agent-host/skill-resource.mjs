@@ -242,6 +242,36 @@ export async function activeSkillProjection({ context, readVersion, signal }) {
   return { resources, context };
 }
 
+export function skillPinCacheKey(pin) {
+  return `${pin.skillId}\0${pin.versionId}\0${pin.contentHash}`;
+}
+
+export function createTurnSkillCache() {
+  let state = null;
+  const ensure = (turnId) => {
+    if (!state || state.turnId !== turnId) {
+      state = { turnId, resources: new Map() };
+    }
+    return state;
+  };
+  return {
+    get(turnId, pin) {
+      if (!turnId || !state || state.turnId !== turnId) return undefined;
+      return state.resources.get(skillPinCacheKey(pin));
+    },
+    setAll(turnId, resources) {
+      if (!turnId || !Array.isArray(resources) || !resources.length) return;
+      const bucket = ensure(turnId);
+      for (const resource of resources) {
+        if (resource?.pin) bucket.resources.set(skillPinCacheKey(resource.pin), resource);
+      }
+    },
+    clear() {
+      state = null;
+    },
+  };
+}
+
 // Section and hook exceptions are deliberately contained by Durable. Enforce
 // admission at the provider boundary as well, using Pi's own Models/stream API;
 // an invalid package returns a local error stream before the provider runs.
@@ -364,9 +394,12 @@ export function formatSkillCatalog(items, { total = items?.length || 0, toolName
 // settles cache.settled, cache.text stays frozen (including undefined when the
 // initial catalog was empty) so mid-session skill installs/removals never mutate
 // the leading system header, while cache.items still refreshes for skill_load.
-export function createSkillCatalogSection({ readCatalog, cache = {}, getToolNames = null }) {
+export function createSkillCatalogSection({ readCatalog, cache = {}, getToolNames = null, shouldRefresh = null, onRefreshed = null }) {
   if (typeof readCatalog !== 'function') throw fail('skill_service_unavailable');
   return section('beeftv_skill_catalog', async (_input, context) => {
+    if (cache.settled && typeof shouldRefresh === 'function' && !shouldRefresh()) {
+      return cache.text;
+    }
     try {
       const catalog = await readCatalog(context?.signal);
       cache.items = normalizeSkillCatalog(catalog);
@@ -375,6 +408,7 @@ export function createSkillCatalogSection({ readCatalog, cache = {}, getToolName
         cache.text = formatSkillCatalog(cache.items, { total: Number(catalog?.total) || cache.items.length, toolNames });
         cache.settled = true;
       }
+      onRefreshed?.();
     } catch (error) {
       if (!cache.settled) cache.items = [];
       console.error(`agent-host: 技能目录读取失败 ${error?.reason || error?.message || error}`);

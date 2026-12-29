@@ -9,7 +9,7 @@ import { officialNativeHistory } from './native-history.mjs';
 import { downgradeUnpinnedAssistantMessages } from './media-content.mjs';
 import { adaptProviderPromptCache } from './prompt-cache.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
-import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, expandSkillContent, loadPinnedSkills, loadedSkillRecord,
+import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, createTurnSkillCache, expandSkillContent, loadPinnedSkills, loadedSkillRecord,
   normalizeSkillCatalog, sameSkillPin, skillsToLoad, activeSkillProjection, guardSkillModelRequests } from './skill-resource.mjs';
 import { createPersonalizationExtension } from './personalization.mjs';
 import { missingSkillResources, restoredSkillMessage } from './active-skills.mjs';
@@ -27,6 +27,8 @@ import {
   createSharedFitImagesExtension,
   getSharedPhotonImages,
 } from './shared-photon-images.mjs';
+import { extractSafeToolErrorReason } from './durable-tool-errors.mjs';
+export { extractSafeToolErrorReason };
 import {
   DEFAULT_PREVIEW_MAX_IMAGES_PER_CALL,
   DEFAULT_PREVIEW_MAX_IMAGES_PER_TURN,
@@ -97,10 +99,33 @@ export function createDurableSkillController({ skills, state, update, lock, offi
     return context;
   }
 
-  async function resolveActiveSkills(entry, signal, turnId = entry.turn.turnId) {
+  const turnSkillCaches = new WeakMap();
+  const getTurnSkillCache = (entry) => {
+    let cache = turnSkillCaches.get(entry);
+    if (!cache) { cache = createTurnSkillCache(); turnSkillCaches.set(entry, cache); }
+    return cache;
+  };
+  const cacheTurnSkillResources = (entry, turnId, resources) => getTurnSkillCache(entry).setAll(turnId, resources);
+  const invalidateSkillCaches = (entry) => { getTurnSkillCache(entry).clear(); entry._skillCatalogTurnId = ''; };
+  async function resolveActiveSkills(entry, signal, turnId = entry.turn.turnId, { useCache = true } = {}) {
     const context = await readSkillContext(entry, turnId);
-    return activeSkillProjection({ context, signal,
-      readVersion: (pin, readSignal) => skills.readVersion(entry, pin, readSignal, turnId) });
+    if (!useCache || !turnId || context?.pinsValidated !== true || context?.lifecycle !== 'active' || !Array.isArray(context.activePins) || !context.activePins.length) {
+      const projection = await activeSkillProjection({ context, signal,
+        readVersion: (pin, readSignal) => skills.readVersion(entry, pin, readSignal, turnId) });
+      return { ...projection, allFromCache: false };
+    }
+    const cache = getTurnSkillCache(entry);
+    let allFromCache = true;
+    const projection = await activeSkillProjection({
+      context, signal,
+      readVersion: async (pin, readSignal) => {
+        const hit = cache.get(turnId, pin);
+        if (hit) return hit;
+        allFromCache = false;
+        return skills.readVersion(entry, pin, readSignal, turnId);
+      },
+    });
+    return { ...projection, allFromCache };
   }
 
   async function resetPendingScope(entry, context) {
@@ -110,6 +135,9 @@ export function createDurableSkillController({ skills, state, update, lock, offi
     await entry.root.reset('用户开始一个独立任务。只使用当前明确选择的技能和本轮提供的资源。', CTX);
     await update(entry, (doc) => { doc.plan = emptyPlan(); doc.lastStudioSnapshot = null; doc.lastStudioSnapshotRevision = null; doc.studioDigestText = ''; });
     entry.turn.plan = null;
+    entry._lastCanvasSnapshot = null;
+    entry.lastStudioContextVersion = '';
+    invalidateSkillCaches(entry);
     return skills.changeContext(entry, { action: 'ack_reset', scopeId: context.scopeId, expectedRevision: context.revision }, '');
   }
 
@@ -203,6 +231,7 @@ export function createDurableSkillController({ skills, state, update, lock, offi
       await flushPendingSkillRollback(entry);
       await resetPendingScope(entry, await readSkillContext(entry, ''));
       await skills.changeContext(entry, change, '');
+      invalidateSkillCaches(entry);
       // A replayed new_scope receipt may predate an already acknowledged reset
       // or later tasks. Only the live Go record can request another reset.
       return resetPendingScope(entry, await readSkillContext(entry, ''));
@@ -213,6 +242,8 @@ export function createDurableSkillController({ skills, state, update, lock, offi
     expandSelectedSkills,
     readSkillContext,
     resolveActiveSkills,
+    cacheTurnSkillResources,
+    invalidateSkillCaches,
     resetPendingScope,
     prepareSkillContext,
     activateTurnSkills,
@@ -253,7 +284,7 @@ export async function installDurableExtensions({
   instructions = SYSTEM_PROMPT,
   personalizationDataDir = '',
 }) {
-  const { readSkillContext, resolveActiveSkills, prepareSkillContext } = skillController;
+  const { readSkillContext, resolveActiveSkills, cacheTurnSkillResources, invalidateSkillCaches, prepareSkillContext } = skillController;
   const skillHashPattern = /^[a-f0-9]{64}$/;
 
   async function resolveSkillPinById(skillId, signal) {
@@ -379,6 +410,9 @@ export async function installDurableExtensions({
               // multi-write tool round (or codemode batch) refreshes the canvas snapshot once
               // instead of calling op.canvas.get after every individual write tool.
               entry.studioDigestDirtyAfterTools = true;
+            }
+            if (result.isError !== true && (tool.label === 'skill.market.install' || tool.label === 'skill.github.install' || tool.label === 'skill.draft')) {
+              invalidateSkillCaches?.(entry);
             }
             // Official Durable ends only when every call in this response requests termination.
             // 同批 plan_update 的终止控制已收归 ToolHooks.afterTool，不再依赖 doc.roundProposes。
@@ -635,19 +669,22 @@ export async function installDurableExtensions({
           const freshFromPriorPhase = entry.studioDigestFreshForNextRequest === true;
           entry.studioDigestFreshForNextRequest = false;
           const selectedKey = JSON.stringify(entry.input?.selectedNodeIds || []);
+          const revisionMatches =
+            Number.isSafeInteger(auth?.revision)
+            && Number.isSafeInteger(nativeDoc?.lastStudioSnapshotRevision)
+            && auth.revision === nativeDoc.lastStudioSnapshotRevision;
+          const contextVersionMatches =
+            typeof auth?.studioContextVersion === 'string'
+            && auth.studioContextVersion.length > 0
+            && auth.studioContextVersion === entry.lastStudioContextVersion;
           const canSkipStudioRefresh =
             entry.turn.studioReadAvailable === true
             && !entry.turn.canvasContextChanged
             && Boolean(nativeDoc?.studioDigestText)
             && entry.lastStudioDigestSelectedKey === selectedKey
-            && freshFromPriorPhase
             && (
-              auth?.revision === undefined
-              || (
-                Number.isSafeInteger(auth?.revision)
-                && Number.isSafeInteger(nativeDoc?.lastStudioSnapshotRevision)
-                && auth.revision === nativeDoc.lastStudioSnapshotRevision
-              )
+              (revisionMatches && contextVersionMatches)
+              || (freshFromPriorPhase && (auth?.revision === undefined || revisionMatches))
             );
           if (typeof readCanvas === 'function' && !canSkipStudioRefresh) {
             studioDiff = await refreshStudioDigest(entry, entry.turn.turnId, { selectedNodeIds: entry.input?.selectedNodeIds || [], computeDiff: true, signal: context.abortSignal });
@@ -709,12 +746,14 @@ export async function installDurableExtensions({
             nativePartStore,
           });
           let restoredSkillsText = '';
+          let roundSkillProjection = null;
           if (skills) {
             const agent = await _runtime.agent(context);
             const ref = agent.model;
             const model = ref ? _runtime.models.getModel(ref.provider, ref.modelId) : undefined;
             try {
               const projection = await resolveActiveSkills(entry, context.abortSignal);
+              roundSkillProjection = projection;
               const missing = missingSkillResources(baseMessages, projection.resources, model?.contextWindow);
               if (missing.length > 0) {
                 restoredSkillsText = restoredSkillMessage(missing).content[0].text;
@@ -753,6 +792,8 @@ export async function installDurableExtensions({
             turnId: entry.turn.turnId,
             intentEpoch: entry.generation.intentEpoch || 0,
             modelEpoch: entry.generation.modelEpoch || 0,
+            skillProjection: roundSkillProjection,
+            skillAllFromCache: Boolean(roundSkillProjection?.allFromCache),
           };
           if (messages !== request.messages) return { messages };
           return;
@@ -766,7 +807,16 @@ export async function installDurableExtensions({
         if (doc?.active?.stopped || (doc?.active?.supplementIds?.length || 0) > 0) return;
         const cont = await readTurnContinuation(entry, context);
         if (!cont.unboundReminderSent && entry.turn.createdNodeIds?.length > 0 && typeof readCanvas === 'function') {
-          const canvas = await readCanvas(entry, undefined, entry.turn.turnId).catch(() => null);
+          const latestRev = entry.turn.latestCanvasRevision?.[entry.canvasId];
+          const canReuseSnap =
+            entry._lastCanvasSnapshot
+            && !entry.turn.canvasContextChanged
+            && !entry.studioDigestDirtyAfterTools
+            && Number.isSafeInteger(latestRev)
+            && entry._lastCanvasSnapshot.revision === latestRev;
+          const canvas = canReuseSnap
+            ? entry._lastCanvasSnapshot.canvas
+            : await readCanvas(entry, undefined, entry.turn.turnId).catch(() => null);
           const reminder = buildUnboundMediaReminder(canvas, entry.turn.createdNodeIds);
           if (reminder) {
             await mutateTurnContinuation(entry, (draft) => { draft.unboundReminderSent = true; }, context);
@@ -873,9 +923,17 @@ export async function installDurableExtensions({
       name: 'beeftv.skills.v1',
       sections: [
         createSkillCatalogSection({
-          readCatalog: (signal) => skills.readCatalog(entry, signal, entry.turn.turnId),
+          readCatalog: (signal) => {
+            const requestedTurnId = entry.turn.turnId;
+            return skills.readCatalog(entry, signal, requestedTurnId).then((catalog) => {
+              entry._lastRefreshedCatalogTurnId = requestedTurnId;
+              return catalog;
+            });
+          },
           cache: entry.skillCatalog,
           getToolNames: () => entry.toolNames || [],
+          shouldRefresh: () => entry._skillCatalogTurnId !== entry.turn.turnId,
+          onRefreshed: () => { entry._skillCatalogTurnId = entry._lastRefreshedCatalogTurnId || entry.turn.turnId; },
         }),
       ],
     }));
@@ -901,7 +959,15 @@ export async function installDurableExtensions({
       if (!reqPrepared || !roundMatches) {
         await authorization(entry, entry.turn.turnId);
       }
-      const projection = await resolveActiveSkills(entry, signal);
+      let projection;
+      if (reqPrepared && roundMatches && authRound.skillAllFromCache && authRound.skillProjection) {
+        projection = authRound.skillProjection;
+      } else {
+        projection = await resolveActiveSkills(entry, signal, entry.turn.turnId, { useCache: false });
+        if (entry.turn.turnId && projection?.context?.lifecycle === 'active') {
+          cacheTurnSkillResources?.(entry, entry.turn.turnId, projection.resources);
+        }
+      }
       if (reqPrepared) {
         if (missingSkillResources(request.messages, projection.resources, model?.contextWindow).length > 0) {
           throw fail('skill_context_changed');
@@ -916,66 +982,4 @@ export async function installDurableExtensions({
   models = createPartialOutputRetryGuard({ entry, models, ctx: CTX });
 
   return { tools: [...selectedHostTools, ...builtinExtensionTools, ...entry.pluginTools], models };
-}
-
-const SAFE_TOOL_ERROR_REASONS = new Set([
-  'duplicate_node_title',
-  'stale_revision',
-  'revision_conflict',
-  'canvas_context_changed',
-  'canvas_snapshot_unavailable',
-  'turn_intent_changed',
-  'unsupported_patch_field',
-  'scope_denied',
-  'permission_denied',
-  'invalid_params',
-  'invalid_parameter',
-  'bad_request',
-  'not_found',
-  'conflict',
-  'precondition_failed',
-  'unauthorized',
-  'forbidden',
-  'rate_limited',
-  'budget_exceeded',
-  'approval_required',
-  'mandate_budget_exceeded',
-  'external_write_blocked',
-  'mcp_tool_error',
-  'mcp_server_unavailable',
-  'aborted',
-  'timeout',
-  'blocked',
-  'invalid_arguments',
-  'tool_unavailable',
-  'invalid_park',
-  'interrupted',
-  'invalid_structured_output',
-  'tool_error',
-]);
-
-export function extractSafeToolErrorReason(value, fallback = '') {
-  const check = (candidate) => {
-    if (typeof candidate !== 'string') return '';
-    const trimmed = candidate.trim();
-    return SAFE_TOOL_ERROR_REASONS.has(trimmed) ? trimmed : '';
-  };
-  if (value && typeof value === 'object') {
-    const direct = check(value.reason) || check(value.details?.errorReason) || check(value.errorReason);
-    if (direct) return direct;
-    const text = typeof value.message === 'string'
-      ? value.message
-      : Array.isArray(value.output)
-        ? value.output.find((item) => item?.type === 'text' && typeof item.text === 'string')?.text || ''
-        : Array.isArray(value.content)
-          ? value.content.find((item) => item?.type === 'text' && typeof item.text === 'string')?.text || ''
-          : '';
-    const colonIdx = text.indexOf(':');
-    if (colonIdx > 1 && colonIdx <= 64) {
-      const prefix = check(text.slice(0, colonIdx));
-      if (prefix) return prefix;
-    }
-    if (check(text)) return check(text);
-  }
-  return check(fallback);
 }

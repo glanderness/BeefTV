@@ -600,13 +600,75 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
         revisionBefore: 5,
       }));
       expect(res.error).toBeNull();
-      // 1 (admission @ rev 5) + 0 (req #1 @ rev 5, fresh from admission) + 1 (req #2 after read-only tool, picks up any mandate/bible change) + 1 (req #3 @ rev 6 after external bump) = 3
+      // 1 (admission @ rev 5) + 0 (req #1 @ rev 5, fresh from admission) + 1 (req #2 after read-only tool, no studioContextVersion -> refreshes to pick up mandate/bible changes) + 1 (req #3 @ rev 6 after external bump) = 3
       expect(readCount).toBe(3);
       const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
       expect(req2Text).not.toContain('外部新增图');
       const req3Text = JSON.stringify(seenRequests[2]?.messages || []);
       expect(req3Text).toContain('自上次对话结束后：');
       expect(req3Text).toContain('外部新增图');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('matching studioContextVersion skips readCanvas after read-only tool, and refreshes immediately when mandate/bible changes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-ctx-ver-'));
+    const crypto = await import('node:crypto');
+    const digestVer = (doc) => crypto.createHash('sha256').update(`${doc.creativeBibleDigest || ''}\0${doc.activeMandateDigest || ''}`).digest('hex');
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 5,
+      activeMandateDigest: '测试预算包-ACTIVE-999',
+      creativeBibleDigest: '赛博冰蓝',
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) return { stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'tc-ro', name: 'noop_read', arguments: {} }] };
+      if (idx === 1) return { stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'tc-rev', name: 'revoke_mandate', arguments: {} }] };
+      return { text: '完成' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [
+        {
+          name: 'noop_read', label: 'canvas.digest', readOnly: true, replay: 'safe', description: '只读检查',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+        },
+        {
+          name: 'revoke_mandate', label: 'canvas.digest', readOnly: true, replay: 'safe', description: '外部撤销预算包（revision 不变）',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => {
+            canvasDoc.activeMandateDigest = '';
+            return { content: [{ type: 'text', text: '{"ok":true}' }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', revision: canvasDoc.revision, studioContextVersion: digestVer(canvasDoc) }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-ctx-ver-1', requestId: 'r-ctx-ver-1', content: '测试指纹', userText: '测试指纹', revisionBefore: 5,
+      }));
+      expect(res.error).toBeNull();
+      // 1 (admission) + 0 (req #1) + 0 (req #2 matching rev+ctxVer) + 1 (req #3 mandate revoked, rev unchanged!) = 2
+      expect(readCount).toBe(2);
+      expect(JSON.stringify(seenRequests[1]?.messages || [])).toContain('测试预算包-ACTIVE-999');
+      expect(JSON.stringify(seenRequests[2]?.messages || [])).not.toContain('测试预算包-ACTIVE-999');
     } finally {
       await store.disposeAll();
       fs.rmSync(dir, { recursive: true, force: true });

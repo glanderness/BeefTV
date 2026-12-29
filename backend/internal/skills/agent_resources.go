@@ -201,6 +201,18 @@ func (s *Service) agentPackage(userID string, pin Pin) (*model.Skill, *model.Ski
 	return skill, version, files, err
 }
 
+// ValidateAgentPins rechecks every active pin against live DB state (visibility,
+// enabled status, user installation, version existence, content hash, package key)
+// without reading package zip bytes.
+func (s *Service) ValidateAgentPins(userID string, pins []Pin) error {
+	for _, pin := range pins {
+		if _, _, _, err := s.agentPackage(userID, pin); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func IsSkillScriptPath(filePath string) bool {
 	normalized, err := normalizeSkillPath(filePath)
 	if err != nil || normalized != filePath {

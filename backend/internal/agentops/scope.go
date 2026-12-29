@@ -249,7 +249,7 @@ func (s *AssistantScope) mediaTargetAllowed(rawNodeID, rawAssetID, rawResourceID
 	assetID := strings.TrimSpace(rawAssetID)
 	resourceID := strings.TrimSpace(rawResourceID)
 	if nodeID != "" && assetID != "" {
-		return denied("nodeId 与 assetId 只能二选一，不可同时传入")
+		return operations.InvalidArg("invalid_media_target", "nodeId 与 assetId 只能二选一，不可同时传入（可搭配 resourceId 指定具体文件）")
 	}
 	if nodeID != "" {
 		return nil
