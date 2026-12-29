@@ -422,7 +422,12 @@ func TestMCPUnauthenticatedGuideAndCatalogFallback(t *testing.T) {
 		t.Fatalf("offline agent_guide failed: err=%v res=%+v", err, offlineGuide)
 	}
 	offlineGuideText := toolText(offlineGuide)
-	if !strings.Contains(offlineGuideText, `"connectionStatus":"offline"`) || !strings.Contains(offlineGuideText, `"connected":false`) || !strings.Contains(offlineGuideText, `"text":`) {
+	if !strings.Contains(offlineGuideText, `"connectionStatus":"offline"`) ||
+		!strings.Contains(offlineGuideText, `"connected":false`) ||
+		!strings.Contains(offlineGuideText, `"hint":`) ||
+		!strings.Contains(offlineGuideText, "设置 → 外部工具 (MCP)") ||
+		!strings.Contains(offlineGuideText, `"text":`) ||
+		!strings.Contains(offlineGuideText, `canvas.search`) {
 		t.Fatalf("unexpected offline agent_guide payload: %s", offlineGuideText)
 	}
 
@@ -461,6 +466,8 @@ func TestMCPUnauthenticatedGuideAndCatalogFallback(t *testing.T) {
 	if !strings.Contains(summaryText, `"connectionStatus":"catalog_only"`) ||
 		!strings.Contains(summaryText, `"desktopRunning":true`) ||
 		!strings.Contains(summaryText, `"connected":false`) ||
+		!strings.Contains(summaryText, `"sampleBusinessTools":[]`) ||
+		!strings.Contains(summaryText, `canvas.search`) ||
 		!strings.Contains(summaryText, "设置 → 外部工具 (MCP)") {
 		t.Fatalf("unexpected discover summary payload: %s", summaryText)
 	}
@@ -506,5 +513,19 @@ func TestMCPUnauthenticatedGuideAndCatalogFallback(t *testing.T) {
 	}
 	if !strings.Contains(toolText(connectedDisc), `"connectionStatus":"connected"`) || !strings.Contains(toolText(connectedDisc), `"connected":true`) {
 		t.Fatalf("expected connected status in discover summary, got %s", toolText(connectedDisc))
+	}
+
+	// Missing/empty BEEFTV_CLIENT_TOKEN_FILE without BEEFTV_CLIENT_ID is unauthenticated per resolveClientToken semantics.
+	t.Setenv("BEEFTV_CLIENT_ID", "")
+	t.Setenv("BEEFTV_CLIENT_TOKEN", "")
+	t.Setenv("BEEFTV_OWNER_TOKEN", "")
+	t.Setenv("BEEFTV_DESKTOP_TOKEN", "")
+	t.Setenv("BEEFTV_CLIENT_TOKEN_FILE", home+"/does-not-exist.token")
+	cNoID, err := newClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cNoID.hasAuthCredentials() {
+		t.Fatal("missing token file without client ID must not count as configured credentials")
 	}
 }

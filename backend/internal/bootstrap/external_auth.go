@@ -28,8 +28,11 @@ func buildRootRuntimeHandler(
 			return
 		}
 		externalPathAllowed := false
+		opsEntryAllowed := false
+		businessMatched := false
 		if tool, allowed := businessCatalog.Match(r.Method, r.URL.Path); allowed && isLoopbackRemote(r.RemoteAddr) {
 			externalPathAllowed = true
+			businessMatched = true
 			if reg, valid := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); valid {
 				if reg.Mode == agentops.ClientReadOnly && !tool.ReadOnly {
 					w.Header().Set("Content-Type", "application/json")
@@ -80,6 +83,7 @@ func buildRootRuntimeHandler(
 		// Credential issuance and runtime administration retain desktop trust.
 		if isOpsEntryPath(r) && isLoopbackRemote(r.RemoteAddr) {
 			externalPathAllowed = true
+			opsEntryAllowed = true
 			if reg, ok := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); ok {
 				router.ServeHTTP(w, canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), canvasHandler.BusinessTool{}))
 				return
@@ -105,17 +109,39 @@ func buildRootRuntimeHandler(
 			_, _ = w.Write([]byte(`{"code":403,"reason":"external_business_forbidden","msg":"该接口不支持外部调用"}`))
 			return
 		}
-		if externalPathAllowed && launchToken != "" && r.Header.Get("X-Desktop-Token") == "" {
-			if r.Header.Get("X-Beeftv-Owner") != "" {
+		ownerHdr := strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))
+		desktopHdr := strings.TrimSpace(r.Header.Get("X-Desktop-Token"))
+		if launchToken != "" && desktopHdr == "" && isLoopbackRemote(r.RemoteAddr) {
+			if r.URL.Path == "/api/ops/clients" {
+				if ownerHdr != "" {
+					if !agentops.OwnerTokenMatches(svc.DataDir(), ownerHdr) {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusUnauthorized)
+						_, _ = w.Write([]byte(`{"code":401,"reason":"invalid_owner_token","msg":"本机 Owner 凭据无效，请在桌面端「设置 → 外部工具 (MCP)」一键接入；桌面端自动化脚本需同时提供有效的 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN"}`))
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(`{"code":403,"reason":"desktop_token_required","msg":"桌面端模式下登记客户端除 BEEFTV_OWNER_TOKEN 外，还需同时提供 X-Desktop-Token（BEEFTV_DESKTOP_TOKEN）；普通接入请直接在桌面端「设置 → 外部工具 (MCP)」一键接入"}`))
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"code":403,"reason":"client_register_requires_desktop_trust","msg":"外部客户端不能自行注册连接。请打开 BeefTV 桌面端，进入「设置 → 外部工具 (MCP)」一键接入；桌面端自动化脚本需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN（仅独立服务模式可单独使用 BEEFTV_OWNER_TOKEN）"}`))
+				return
+			}
+			if opsEntryAllowed && ownerHdr != "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(`{"code":401,"reason":"invalid_owner_token","msg":"本机 Owner 凭据无效，请在桌面端「设置 → 外部工具 (MCP)」重新接入或核对环境变量"}`))
 				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"code":401,"reason":"client_credentials_required","msg":"外部客户端尚未接入 BeefTV，请在桌面端「设置 → 外部工具 (MCP)」一键接入（如接入 Codex、Claude Code 或 Antigravity）后重试"}`))
-			return
+			if (opsEntryAllowed || businessMatched) && ownerHdr == "" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"code":401,"reason":"client_credentials_required","msg":"外部客户端尚未接入 BeefTV，请在桌面端「设置 → 外部工具 (MCP)」一键接入（如接入 Codex、Claude Code 或 Antigravity）并重新连接当前 MCP 客户端"}`))
+				return
+			}
 		}
 		if r.Method == http.MethodGet && (r.URL.Path == "/api/workspace/bootstrap" || r.URL.Path == "/workspace/bootstrap") {
 			rec := &bootstrapStatusWriter{ResponseWriter: w, status: http.StatusOK}
