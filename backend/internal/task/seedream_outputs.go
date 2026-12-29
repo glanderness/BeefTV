@@ -121,7 +121,7 @@ func VariableOutputNodeID(task model.Task, index int, mediaType, companionNodeID
 	case "image":
 		return "image-output-" + task.ID + "-" + strconv.Itoa(index)
 	case "audio":
-		if task.Type == "canvas_video" && IsVideoTranslationTask(task) && strings.TrimSpace(companionNodeID) != "" {
+		if index == 1 && task.Type == "canvas_video" && IsVideoTranslationTask(task) && strings.TrimSpace(companionNodeID) != "" {
 			return strings.TrimSpace(companionNodeID)
 		}
 		return "audio-output-" + task.ID + "-" + strconv.Itoa(index)
@@ -154,6 +154,23 @@ func IsSecondaryMediaToolOutput(task model.Task, index int) bool {
 
 func hasSecondaryMediaToolOutputs(task model.Task) bool {
 	return IsVideoTranslationTask(task) || IsStemSeparationTask(task)
+}
+
+// HasPendingSecondaryOutputs reports whether any secondary output (index > 0)
+// has neither materialized nor recorded a permanent materialization error.
+func HasPendingSecondaryOutputs(task model.Task, outputs []CanonicalOutput) bool {
+	if VariableOutputRoot(task) == "" || task.ProjectID == "" {
+		return false
+	}
+	for _, out := range outputs {
+		if out.OutputIndex <= 0 {
+			continue
+		}
+		if strings.TrimSpace(out.MaterializedAssetID) == "" && strings.TrimSpace(out.MaterializationErrorCode) == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // FrozenOutputNodeIDs returns the destination each output of a multi-output

@@ -60,6 +60,7 @@ func TestVariableOutputIdentitiesCoverAudioAndVideoTranslation(t *testing.T) {
 	}
 	if VariableOutputNodeID(transTask, 0, "video", "audio-orig") != "video-root" ||
 		VariableOutputNodeID(transTask, 1, "audio", "audio-orig") != "audio-orig" ||
+		VariableOutputNodeID(transTask, 2, "audio", "audio-orig") != "audio-output-trans-1-2" ||
 		VariableOutputNodeID(transTask, 1, "audio", "") != "audio-output-trans-1-1" {
 		t.Fatal("unexpected video_translation node IDs")
 	}

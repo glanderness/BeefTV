@@ -578,10 +578,16 @@ export function useCanvasSeedAudioTools({
                 connectionsRef,
                 setConnections,
             });
-            const hasCompanionAudio = Boolean(
-                parsed.audio?.storageKey || parsed.audio?.url || latestTask.outputs?.some((o) => o.mediaType === "audio"),
+            const companionBound = Boolean(
+                companionOrigin &&
+                nodesRef.current.some(
+                    (item) =>
+                        item.id === companionOrigin.id &&
+                        item.metadata?.status === "success" &&
+                        item.metadata?.taskId === latestTask.id,
+                ),
             );
-            if (!hasCompanionAudio && companionOrigin) {
+            if (companionOrigin && !companionBound) {
                 settleCompanionIdle("idle", undefined, true);
             }
             message.success(`视频翻译配音（${langLabel}）已完成`);

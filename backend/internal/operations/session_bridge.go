@@ -228,6 +228,9 @@ func PrepareVariableOutputNodes(repo *repository.Repository, canvasSvc *canvas.S
 		ReuseExisting: map[int]bool{},
 		SourceNodeID:  sourceNodeID,
 	}
+	if task.ClientOperationID != nil {
+		opts.ExpectedClientOperationID = strings.TrimSpace(*task.ClientOperationID)
+	}
 	for _, layer := range result.Layers {
 		if index, ok := layer["imageIndex"].(float64); ok {
 			opts.Layers[int(index)] = layer
@@ -337,6 +340,7 @@ func PrepareVariableOutputNodes(repo *repository.Repository, canvasSvc *canvas.S
 			MediaType: mediaType, AssetID: asset.ID, ResourceID: resource.ID,
 			StorageKey: "resource:" + resource.ID, Content: assets.FileURL(resource.ID),
 			MimeType: resource.MimeType, Bytes: resource.Size, Width: resource.Width, Height: resource.Height,
+			DurationMs: resource.DurationMs,
 		}
 		if mediaType == "audio" {
 			extra := map[string]any{}
@@ -349,17 +353,16 @@ func PrepareVariableOutputNodes(repo *repository.Repository, canvasSvc *canvas.S
 			if task.Type == "canvas_audio" {
 				var stemType, stemDesc string
 				var durMs int64
-				var stemMime string
 				if output.OutputIndex < len(result.Audios) {
 					a := result.Audios[output.OutputIndex]
-					stemType, stemDesc, stemMime = a.StemType, a.Description, a.MimeType
+					stemType, stemDesc = a.StemType, a.Description
 					if a.DurationMs > 0 {
 						durMs = a.DurationMs
 					} else if a.Duration > 0 {
 						durMs = int64(a.Duration*1000 + 0.5)
 					}
 				} else if output.OutputIndex == 0 && result.Audio != nil {
-					stemType, stemDesc, stemMime = result.Audio.StemType, result.Audio.Description, result.Audio.MimeType
+					stemType, stemDesc = result.Audio.StemType, result.Audio.Description
 					if result.Audio.DurationMs > 0 {
 						durMs = result.Audio.DurationMs
 					} else if result.Audio.Duration > 0 {
@@ -369,9 +372,8 @@ func PrepareVariableOutputNodes(repo *repository.Repository, canvasSvc *canvas.S
 				if durMs > 0 {
 					patch.DurationMs = durMs
 					extra["durationMs"] = durMs
-				}
-				if strings.TrimSpace(stemMime) != "" && patch.MimeType == "" {
-					patch.MimeType = strings.TrimSpace(stemMime)
+				} else if resource.DurationMs > 0 {
+					extra["durationMs"] = resource.DurationMs
 				}
 				if strings.TrimSpace(stemDesc) != "" {
 					extra["prompt"] = strings.TrimSpace(stemDesc)
@@ -393,13 +395,12 @@ func PrepareVariableOutputNodes(repo *repository.Repository, canvasSvc *canvas.S
 					} else if result.Audio.Duration > 0 {
 						durMs = int64(result.Audio.Duration*1000 + 0.5)
 					}
-					if strings.TrimSpace(result.Audio.MimeType) != "" && patch.MimeType == "" {
-						patch.MimeType = strings.TrimSpace(result.Audio.MimeType)
-					}
 				}
 				if durMs > 0 {
 					patch.DurationMs = durMs
 					extra["durationMs"] = durMs
+				} else if resource.DurationMs > 0 {
+					extra["durationMs"] = resource.DurationMs
 				}
 				if langLabel != "" {
 					opts.Titles[output.OutputIndex] = langLabel + " 配音轨"

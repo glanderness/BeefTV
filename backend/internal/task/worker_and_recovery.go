@@ -185,8 +185,21 @@ func RecoverCanvasTaskBindings(deps CanvasBindDeps, task model.Task) error {
 	if projectID := strings.TrimSpace(task.ProjectID); projectID != "" && deps.ReconcileTurnaround != nil {
 		deps.ReconcileTurnaround(task.UserID, projectID)
 	}
+	hasPendingSecondary := false
+	if VariableOutputRoot(task) != "" && deps.Repo != nil {
+		if results, loadErr := deps.Repo.GenerationOutputResults(task.ID); loadErr == nil {
+			if outs, decErr := DecodeOutputResults(results); decErr == nil {
+				hasPendingSecondary = HasPendingSecondaryOutputs(task, outs)
+			}
+		}
+	}
 	if last != nil {
 		_ = deps.Repo.RecordTaskEffectAttemptFailure(task.UserID, task.ID, model.TaskEffectKindTaskBindSettled, task.ProjectID, last.Error())
+	} else if !missing && !anyRefused && hasPendingSecondary {
+		// Secondary outputs of a single-root variable-output task are still
+		// materializing; keep the task eligible for recovery so late stems or
+		// companion audio tracks are expanded onto the canvas once ready.
+		_ = deps.Repo.RecordTaskEffectAttemptFailure(task.UserID, task.ID, model.TaskEffectKindTaskBindSettled, task.ProjectID, "secondary_outputs_pending")
 	} else if !missing && !anyRefused && (len(canvasIDs) == 0 || deps.HasWorkspaceOps) && (len(intents) > 0 || len(canvasTargets) > 0 || len(msgTargets) > 0 || TargetBindingFromInput(task.InputJSON).Empty()) {
 		_ = deps.Repo.MarkTaskEffectSettled(task.UserID, task.ID, model.TaskEffectKindTaskBindSettled, task.ProjectID, "", 0, "", "")
 	} else if !missing && anyRefused && !anyTransientSkip {

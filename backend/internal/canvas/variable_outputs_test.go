@@ -135,7 +135,7 @@ func TestPrepareVariableOutputsVideoTranslationSubtitlesAndReuse(t *testing.T) {
 		t.Fatalf("expected subtitleEntries attached to primary video node, got %#v", rootMeta["subtitleEntries"])
 	}
 	reused := findCanvasNode(doc, "audio-reuse")
-	if reused["title"] != "英语 (en) 配音轨" {
+	if reused["title"] != "原片 · 英语 (en) 配音轨" {
 		t.Fatalf("expected companion audio title updated, got %v", reused["title"])
 	}
 	reusedMeta := nodeMetadata(reused)
@@ -196,5 +196,90 @@ func TestPrepareVariableOutputsAgentPathInfersSourceFromConnections(t *testing.T
 	sx, _ := seedreamNodePosition(sibling)
 	if sx != 40.0+320.0+96.0 {
 		t.Fatalf("expected sibling anchored next to inferred source x=456, got %v", sx)
+	}
+}
+
+func TestPrepareVariableOutputsReuseGuardAndRootEditPreservation(t *testing.T) {
+	source := map[string]any{
+		"id":       "src-video",
+		"type":     "video",
+		"title":    "短剧01",
+		"width":    360.0,
+		"height":   220.0,
+		"position": map[string]any{"x": 0.0, "y": 0.0},
+		"metadata": map[string]any{},
+	}
+	root := map[string]any{
+		"id":       "vid-out",
+		"type":     "video",
+		"title":    "短剧01 · 英语",
+		"width":    360.0,
+		"height":   220.0,
+		"position": map[string]any{"x": 456.0, "y": 0.0},
+		"metadata": map[string]any{
+			"taskId":                  "vt-task",
+			"content":                 "resource:v0",
+			"status":                  "success",
+			"prompt":                  "user-edited-prompt",
+			"durationMs":              float64(1234567),
+			"generationOutputNodeIds": []any{"vid-out", "audio-reuse"},
+		},
+	}
+	// Companion node already replaced by a newer client operation -> must NOT be overwritten.
+	companion := map[string]any{
+		"id":       "audio-reuse",
+		"type":     "audio",
+		"title":    "新任务音频",
+		"width":    320.0,
+		"height":   120.0,
+		"position": map[string]any{"x": 100.0, "y": 300.0},
+		"metadata": map[string]any{"status": "loading", "taskClientOperationId": "newer-op", "content": "resource:new"},
+	}
+	doc := map[string]any{"nodes": []any{source, root, companion}, "connections": []any{}}
+	outputs := []TaskOutputBind{
+		{NodeID: "vid-out", TaskID: "vt-task", OutputIndex: 0, MediaType: "video", Content: "resource:v0", StorageKey: "resource:v0", AssetID: "av0", EffectKey: "ekv0"},
+		{NodeID: "audio-reuse", TaskID: "vt-task", OutputIndex: 1, MediaType: "audio", Content: "resource:a1", StorageKey: "resource:a1", AssetID: "aa1", EffectKey: "eka1"},
+	}
+	opts := VariableOutputOptions{
+		SourceNodeID:              "src-video",
+		ExpectedClientOperationID: "old-op",
+		ReuseExisting:             map[int]bool{1: true},
+		ExtraMetadata:             map[int]map[string]any{0: {"prompt": "default-prompt", "durationMs": int64(1234567)}},
+	}
+	if prepareVariableOutputs(doc, "vid-out", "vt-task", outputs, opts) {
+		t.Fatal("expected already-expanded root with numeric-equal durationMs and user prompt to stay untouched")
+	}
+	if got := nodeString(nodeMetadata(findCanvasNode(doc, "vid-out")), "prompt"); got != "user-edited-prompt" {
+		t.Fatalf("user-edited root prompt was overwritten: %q", got)
+	}
+	// Reset tombstone and verify ReuseExisting refuses mismatched clientOperationId.
+	rootMeta := nodeMetadata(findCanvasNode(doc, "vid-out"))
+	delete(rootMeta, "generationOutputNodeIds")
+	findCanvasNode(doc, "vid-out")["metadata"] = rootMeta
+	_ = prepareVariableOutputs(doc, "vid-out", "vt-task", outputs, opts)
+	if got := nodeString(nodeMetadata(findCanvasNode(doc, "audio-reuse")), "content"); got != "resource:new" {
+		t.Fatalf("mismatched companion node was overwritten: %q", got)
+	}
+
+	// Verify matching companion node clears stale audio metadata and updates title with source prefix.
+	compMeta := nodeMetadata(findCanvasNode(doc, "audio-reuse"))
+	compMeta["taskClientOperationId"] = "old-op"
+	compMeta["durationMs"] = int64(99999)
+	compMeta["previewContent"] = "stale-preview"
+	compMeta["audioFormat"] = "wav"
+	findCanvasNode(doc, "audio-reuse")["metadata"] = compMeta
+	delete(rootMeta, "generationOutputNodeIds")
+	findCanvasNode(doc, "vid-out")["metadata"] = rootMeta
+	opts.Titles = map[int]string{1: "英语 (en) 配音轨"}
+	if !prepareVariableOutputs(doc, "vid-out", "vt-task", outputs, opts) {
+		t.Fatal("expected matching companion node to be reused")
+	}
+	reused := findCanvasNode(doc, "audio-reuse")
+	if reused["title"] != "短剧01 · 英语 (en) 配音轨" {
+		t.Fatalf("expected source-prefixed title, got %v", reused["title"])
+	}
+	reusedMeta := nodeMetadata(reused)
+	if reusedMeta["previewContent"] != nil || reusedMeta["audioFormat"] != nil || reusedMeta["durationMs"] != nil {
+		t.Fatalf("stale audio metadata was not cleared on reuse: %#v", reusedMeta)
 	}
 }

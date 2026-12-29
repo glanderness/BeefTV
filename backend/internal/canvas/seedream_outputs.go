@@ -15,13 +15,14 @@ const (
 // expanding a single-root multi-output task (image layers, audio stems,
 // video_translation companion audio + subtitles, etc.) onto the canvas.
 type VariableOutputOptions struct {
-	Layers            map[int]map[string]any
-	Titles            map[int]string
-	ExtraMetadata     map[int]map[string]any
-	ReuseExisting     map[int]bool
-	SourceNodeID      string
-	SubtitleEntries   []map[string]any
-	SubtitleUpdatedAt string
+	Layers                    map[int]map[string]any
+	Titles                    map[int]string
+	ExtraMetadata             map[int]map[string]any
+	ReuseExisting             map[int]bool
+	ExpectedClientOperationID string
+	SourceNodeID              string
+	SubtitleEntries           []map[string]any
+	SubtitleUpdatedAt         string
 }
 
 // PrepareSeedreamOutputs expands a variable image response once, in the same
@@ -124,7 +125,8 @@ func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs [
 			continue
 		}
 		if output.OutputIndex == 0 && declared[output.NodeID] && hasSingleRootEnrichment {
-			// Already expanded once: only apply missing metadata/title/subtitles, never re-bind or recreate edges.
+			// Already expanded once: only fill missing/empty metadata, title, or
+			// subtitles so later user edits on the root node are never overwritten.
 			nm := nodeMetadata(root)
 			updatedRoot := false
 			if len(opts.SubtitleEntries) > 0 && !hasSubtitleEntries(nm["subtitleEntries"]) {
@@ -142,7 +144,7 @@ func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs [
 					if k == "durationMs" && seedreamNumber(nm, "durationMs", 0) > 0 {
 						continue
 					}
-					if existing, exists := nm[k]; !exists || fmt.Sprint(existing) != fmt.Sprint(v) {
+					if existing, exists := nm[k]; !exists || isEmptyMetadataValue(existing) {
 						nm[k] = v
 						updatedRoot = true
 					}
@@ -166,10 +168,19 @@ func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs [
 		if output.OutputIndex == 0 {
 			node = root
 		} else if node != nil {
-			if !opts.ReuseExisting[output.OutputIndex] {
+			if !opts.ReuseExisting[output.OutputIndex] || output.NodeID == resolvedSourceID {
 				continue
 			}
 			if output.MediaType != "" && nodeString(node, "type") != output.MediaType {
+				continue
+			}
+			existingMeta := nodeMetadata(node)
+			existingOp := nodeString(existingMeta, "taskClientOperationId")
+			existingTask := nodeString(existingMeta, "taskId")
+			if opts.ExpectedClientOperationID != "" && existingOp != "" && existingOp != opts.ExpectedClientOperationID {
+				continue
+			}
+			if existingTask != "" && existingTask != taskID && (opts.ExpectedClientOperationID == "" || existingOp != opts.ExpectedClientOperationID) {
 				continue
 			}
 			reusedSibling = true
@@ -234,8 +245,20 @@ func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs [
 		nodeChanged := false
 		if createdSibling || reusedSibling || !alreadyBound(nm, output) {
 			if reusedSibling {
-				delete(nm, "generationSubmissionState")
-				delete(nm, "taskClientOperationId")
+				for _, key := range []string{
+					"generationSubmissionState",
+					"taskClientOperationId",
+					"durationMs",
+					"bytes",
+					"previewContent",
+					"outputParameterWarning",
+					"audioFormat",
+					"audioSampleRate",
+					"seedAudioToolOperation",
+					"generatedFromNodeId",
+				} {
+					delete(nm, key)
+				}
 			}
 			applyGenerationBindMetadata(nm, output)
 			nodeChanged = true
@@ -254,7 +277,7 @@ func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs [
 						continue
 					}
 				}
-				if existing, exists := nm[k]; !exists || fmt.Sprint(existing) != fmt.Sprint(v) {
+				if existing, exists := nm[k]; !exists || !metadataValueEqual(existing, v) {
 					nm[k] = v
 					nodeChanged = true
 				}
@@ -291,6 +314,11 @@ func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs [
 			nodeChanged = true
 		}
 		if title := strings.TrimSpace(opts.Titles[output.OutputIndex]); title != "" && output.MediaType == "audio" {
+			if output.OutputIndex > 0 && anchorNode != nil && !strings.Contains(title, "·") && strings.HasSuffix(title, "配音轨") {
+				if sourceTitle := strings.TrimSpace(nodeString(anchorNode, "title")); sourceTitle != "" {
+					title = sourceTitle + " · " + title
+				}
+			}
 			if output.OutputIndex > 0 || isDefaultStemRootTitle(nodeString(node, "title")) {
 				if nodeString(node, "title") != title {
 					node["title"] = title
@@ -439,11 +467,45 @@ func metaIDs(value any) []string {
 	}
 	return out
 }
+func isEmptyMetadataValue(raw any) bool {
+	if raw == nil {
+		return true
+	}
+	if s, ok := raw.(string); ok {
+		return strings.TrimSpace(s) == ""
+	}
+	return false
+}
+
+func metadataNumericValue(raw any) (float64, bool) {
+	switch v := raw.(type) {
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case float64:
+		return v, true
+	default:
+		return 0, false
+	}
+}
+
+func metadataValueEqual(a, b any) bool {
+	if na, okA := metadataNumericValue(a); okA {
+		if nb, okB := metadataNumericValue(b); okB {
+			return na == nb
+		}
+	}
+	return fmt.Sprint(a) == fmt.Sprint(b)
+}
+
 func seedreamNumber(n map[string]any, key string, fallback float64) float64 {
 	switch v := n[key].(type) {
 	case float64:
 		return v
 	case int:
+		return float64(v)
+	case int64:
 		return float64(v)
 	default:
 		return fallback
