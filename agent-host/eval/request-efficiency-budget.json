@@ -1,12 +1,13 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3359,
-  "maxToolsChars": 37021,
-  "maxHeaderPlusToolsChars": 40366,
+  "maxToolsChars": 42741,
+  "maxHeaderPlusToolsChars": 46086,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
     "asset_list": 377,
+    "canvas_digest": 262,
     "canvas_edge_create": 283,
     "canvas_edges_create": 479,
     "canvas_generation_regenerate": 512,
@@ -22,7 +23,7 @@
     "canvas_nodes_move": 576,
     "canvas_project_export": 221,
     "canvas_region_manage": 1014,
-    "canvas_script_apply_facts": 735,
+    "canvas_script_apply_facts": 634,
     "canvas_script_prepare": 2443,
     "canvas_script_row_remove": 312,
     "canvas_script_row_update": 1451,
@@ -32,12 +33,18 @@
     "canvas_style_set": 629,
     "canvas_timeline_draft_targets": 201,
     "canvas_timeline_export_draft": 409,
+    "canvas_video_extract_frames": 723,
+    "canvas_video_separate_audio": 472,
     "file_read": 555,
-    "media_inspect": 706,
+    "generation_estimate": 966,
+    "media_check": 955,
+    "media_inspect": 756,
     "media_overview": 714,
+    "media_review": 2215,
     "model_catalog": 379,
     "skill_file": 378,
     "skill_script_run": 677,
+    "task_get": 171,
     "web_fetch": 390,
     "web_search": 356,
     "canvas_timeline_deliver": 2799,
@@ -218,6 +225,11 @@
       "reason": "canvas_timeline_deliver 新增 fitMode (contain/cover) 画面填充模式参数",
       "maxToolsChars": 37021,
       "maxHeaderPlusToolsChars": 40366
+    },
+    {
+      "reason": "将高频审片与生成核心工具 media.review/media.check/generation.estimate/task.get/canvas.digest/canvas.video.extract_frames/canvas.video.separate_audio 改为直露，避免单次创作中途触发 tool_search 写入新 system 条目击穿 KV 缓存",
+      "maxToolsChars": 42741,
+      "maxHeaderPlusToolsChars": 46086
     }
   ]
 }

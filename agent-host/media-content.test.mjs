@@ -184,10 +184,9 @@ test('attached video and audio instruct media_overview before media_inspect with
   const notes = content.slice(1).map(part => part.text);
   expect(notes).toHaveLength(2);
   for (const note of notes) {
-    expect(note).toContain('media_overview');
-    expect(note).toContain('source.version');
-    expect(note).toContain('expectedVersion');
     expect(note).toContain('media_inspect');
+    expect(note).toContain('media_overview');
+    expect(note).toContain('expectedVersion');
     expect(note).not.toContain('使用 media.inspect');
   }
 });

@@ -428,8 +428,12 @@ func TestNativeMediaReadCheckVersionAndBounds(t *testing.T) {
 		t.Fatalf("stale=%v", err)
 	}
 	args.ExpectedVersion = ""
-	if _, err := mediaTestCall(t, d, "media.inspect", args); AsError(err).Reason != "media_version_required" {
-		t.Fatalf("missing version=%v", err)
+	latestVideo, err := mediaTestCall(t, d, "media.inspect", args)
+	if err != nil {
+		t.Fatalf("omitting expectedVersion should inspect current media version, got %v", err)
+	}
+	if latestVideo.Source.Version != overview.Source.Version || len(latestVideo.Content) != 1 {
+		t.Fatalf("unexpected latestVideo result: source=%+v parts=%d", latestVideo.Source, len(latestVideo.Content))
 	}
 	args.ExpectedVersion = overview.Source.Version
 	args.EndMs = 3000
@@ -583,8 +587,8 @@ func TestMediaDiscoveryExplainsEvidenceAndInspectionModes(t *testing.T) {
 			}
 			continue
 		}
-		if slices.Contains(schema.Required, "expectedVersion") != (descriptor.ID != "media.overview") {
-			t.Fatalf("%s discovery does not match the required media version", descriptor.ID)
+		if slices.Contains(schema.Required, "expectedVersion") {
+			t.Fatalf("%s discovery must keep expectedVersion optional", descriptor.ID)
 		}
 		if _, hasExpectedVersion := schema.Properties["expectedVersion"]; hasExpectedVersion != (descriptor.ID != "media.overview") {
 			t.Fatalf("%s properties expectedVersion=%v, want %v", descriptor.ID, hasExpectedVersion, descriptor.ID != "media.overview")

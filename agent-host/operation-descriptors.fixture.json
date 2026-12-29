@@ -5816,7 +5816,7 @@
         },
         "expectedVersion": {
           "type": "string",
-          "minLength": 1
+          "description": "可选；由 media.overview 返回的 source.version（省略时直接读取当前最新资源，传入时校验防并发漂移）"
         },
         "startMs": {
           "type": "integer"
@@ -5857,8 +5857,7 @@
         }
       },
       "required": [
-        "canvasId",
-        "expectedVersion"
+        "canvasId"
       ]
     },
     "assistantModes": [
@@ -5953,7 +5952,7 @@
         },
         "expectedVersion": {
           "type": "string",
-          "minLength": 1
+          "description": "可选；由 media.overview 返回的 source.version（省略时直接读取当前最新资源，传入时校验防并发漂移）"
         },
         "startMs": {
           "type": "integer"
@@ -5996,8 +5995,7 @@
         }
       },
       "required": [
-        "canvasId",
-        "expectedVersion"
+        "canvasId"
       ]
     },
     "assistantModes": [
@@ -6132,7 +6130,7 @@
         },
         "expectedVersion": {
           "type": "string",
-          "description": "由 media.overview 返回的 source.version（防旧版本误审）"
+          "description": "可选；由 media.overview 返回的 source.version（省略时直接审查当前最新主资源，传入时校验防并发漂移）"
         },
         "startMs": {
           "type": "integer",
@@ -6181,7 +6179,7 @@
               },
               "expectedVersion": {
                 "type": "string",
-                "description": "该对照素材经 media.overview 获取的 source.version"
+                "description": "可选；该对照素材经 media.overview 获取的 source.version（省略时直接使用当前最新资源）"
               },
               "startMs": {
                 "type": "integer",
@@ -6202,7 +6200,6 @@
               }
             },
             "required": [
-              "expectedVersion",
               "mode"
             ]
           }
@@ -6214,7 +6211,6 @@
       },
       "required": [
         "canvasId",
-        "expectedVersion",
         "startMs",
         "endMs",
         "question"

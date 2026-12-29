@@ -304,8 +304,7 @@ function readMedia(state, rawParams, ctx) {
   if (!resourceId) {
     throw notFound('media_not_found', '目标节点尚未生成或绑定媒体资源');
   }
-  // 与真实操作层一致：除 media.overview 外必须先读 overview 再带版本，
-  // 版本不一致要明确报 stale_media_version，不能让助手把缺参当成素材问题。
+  // 除 media.overview 外 expectedVersion 为可选：省略时直接读取当前最新资源，传入过期版本仍报 stale_media_version。
   const expectedVersion = String(rawParams.expectedVersion || '').trim();
   const resource = state.resources.get(resourceId);
   if (resource) {
@@ -322,9 +321,6 @@ function readMedia(state, rawParams, ctx) {
       const armed = state.nextMediaInspectErrors.splice(armedIndex, 1)[0];
       throw conflict(armed.reason, armed.message, { currentVersion: version, ...(armed.details || {}) });
     }
-  }
-  if (opIdName !== 'media.overview' && !expectedVersion) {
-    throw invalidArg('media_version_required', '先读取 overview，再提供 expectedVersion');
   }
   if (opIdName !== 'media.overview' && expectedVersion && expectedVersion !== version) {
     throw conflict('stale_media_version', '素材内容已变化，请重新读取 overview', { currentVersion: version });

@@ -240,8 +240,7 @@ func registerMediaOps(r *Registry) {
 		required := `["canvasId"]`
 		versionProp := ""
 		if operation != "media.overview" {
-			required = `["canvasId","expectedVersion"]`
-			versionProp = `,"expectedVersion":{"type":"string","minLength":1}`
+			versionProp = `,"expectedVersion":{"type":"string","description":"可选；由 media.overview 返回的 source.version（省略时直接读取当前最新资源，传入时校验防并发漂移）"}`
 		}
 		properties := ""
 		if operation == "media.overview" {
@@ -556,9 +555,6 @@ func runMedia(opCtx *Context, operation string, raw json.RawMessage) (any, error
 		return nil, InvalidArg("invalid_image_crop", "局部图片检查仅适用于图片素材")
 	}
 	version := hex.EncodeToString(hash.Sum(nil))
-	if operation != "media.overview" && args.ExpectedVersion == "" {
-		return nil, InvalidArg("media_version_required", "先读取 overview，再提供 expectedVersion")
-	}
 	if operation != "media.overview" && args.ExpectedVersion != "" && args.ExpectedVersion != version {
 		return nil, Conflict("stale_media_version", "素材内容已变化，请重新读取 overview", map[string]any{"currentVersion": version})
 	}

@@ -26,7 +26,7 @@
 ## 3. 分阶段质检与 480p → AI 超分漏斗
 
 1. **锚点图 → 首帧 → 视频三级把关**：
-   - 先生成并验收 1–2 张视觉锚点图（`media_overview` 看图取 `version`，需查细节再传 `expectedVersion` 调 `media_inspect`），合格后再连线到下游全部首帧。
+   - 先生成并验收 1–2 张视觉锚点图（`media_overview` 看图取概览，需查细节直接调 `media_inspect`，可按需选传 `expectedVersion`），合格后再连线到下游全部首帧。
    - 首帧就绪后逐张检查人物脸、衣、手部结构与招牌文字拼写；有瑕疵的单镜首帧立即原地 `canvas_generation_regenerate` 重修（几分钱成本），全部过关后再批量生成视频、旁白与 BGM。
 2. **480p 试样锁表演 → AI 超分 2× 升 1080p**：
    - 当所选视频模型在 `model_catalog` 标有 `directorGuidance.sampleResolution`（如 `480p`）且本批包含 ≥2 条中高档位视频或复杂动作镜头时，优先先用 `480p` 试样验证表演、物理与运镜。

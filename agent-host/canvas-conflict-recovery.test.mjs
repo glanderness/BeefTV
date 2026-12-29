@@ -148,3 +148,45 @@ test('unknown network outcomes neither rebase nor retry a potentially committed 
     assert.equal(turn.operationIds.length, 0);
   }, { unknownOutcome: true });
 });
+
+test('explicit canvas.get after stale_revision clears canvasContextChanged and permits fresh write', async () => {
+  const original = globalThis.fetch;
+  let createCalls = 0;
+  const generation = { permissionMode: 'canvas', modelEpoch: 0, intentEpoch: 0 };
+  const turn = newTurnAccumulator(); turn.turnId = 'reread-unlock-test';
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/ops')) {
+      return Response.json({ code: 0, data: { ops: [
+        { id: 'canvas.get', summary: 'get', assistantModes: ['canvas'], readOnly: true, params: { type: 'object', properties: { canvasId: { type: 'string' } } } },
+        { id: 'canvas.nodes.create', summary: 'create', assistantModes: ['canvas'], readOnly: false, params: { type: 'object', properties: { canvasId: { type: 'string' }, expectedRevision: { type: 'integer' }, nodes: { type: 'array' } } } },
+      ] } });
+    }
+    if (url.endsWith('/canvas.get')) {
+      return Response.json({ code: 0, data: { result: { canvasId: 'canvas', canvas: { revision: 23, nodes: [], connections: [] } } } });
+    }
+    createCalls += 1;
+    if (createCalls === 1) {
+      return Response.json({ code: 409, reason: 'stale_revision', msg: 'changed' }, { status: 409 });
+    }
+    const body = JSON.parse(options.body);
+    assert.equal(body.params.expectedRevision, 23);
+    return Response.json({ code: 0, data: { result: { canvasId: 'canvas', revision: 24, created: [{ id: 'n-ok', type: 'image' }] } } });
+  };
+  try {
+    const bridge = createOperationBridge({ opsUrl: 'http://fixture', hostToken: 'synthetic', turnBudgetContext: new AsyncLocalStorage() });
+    await bridge.loadDescriptors();
+    const tools = bridge.buildTools('canvas', [], generation, turn, 'session');
+    const getTool = tools.find(t => t.label === 'canvas.get');
+    const createTool = tools.find(t => t.label === 'canvas.nodes.create');
+    await assert.rejects(createTool.execute('first', { expectedRevision: 22, nodes: [] }), /stale_revision/);
+    assert.equal(turn.canvasContextChanged, true);
+    await getTool.execute('reread', {});
+    assert.equal(turn.canvasContextChanged, undefined);
+    assert.equal(turn.studioReadAvailable, true);
+    const created = await createTool.execute('second', { expectedRevision: 23, nodes: [{ type: 'image' }] });
+    assert.match(JSON.stringify(created), /n-ok/);
+    assert.equal(createCalls, 2);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

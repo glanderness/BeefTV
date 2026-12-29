@@ -339,11 +339,10 @@ test('media discovery preserves descriptions, required versions and modes in mod
       expect(tool.parameters.properties.expectedVersion).toEqual(original.params.properties.expectedVersion);
       if (tool.label === 'media.overview') {
         expect(tool.parameters.properties.expectedVersion).toBeUndefined();
-        expect(tool.parameters.required.includes('expectedVersion')).toBe(false);
       } else {
-        expect(tool.parameters.properties.expectedVersion.minLength).toBe(1);
-        expect(tool.parameters.required.includes('expectedVersion')).toBe(true);
+        expect(tool.parameters.properties.expectedVersion).toBeDefined();
       }
+      expect(tool.parameters.required.includes('expectedVersion')).toBe(false);
       expect(tool.parameters.properties.canvasId).toBeUndefined();
     }
     expect(tools.find(tool => tool.name === 'media_inspect').description).toContain('15 秒');

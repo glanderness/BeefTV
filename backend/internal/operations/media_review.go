@@ -82,10 +82,10 @@ type mediaReviewComparedReceipt struct {
 func registerMediaReview(r *Registry) {
 	r.Register(Op{ID: "media.review", AssistantCanvas: true, ReadOnly: true, ReplayUnsafe: true, Scope: ScopeCanvas,
 		Summary: "独立多模态审片（可能收费，单段≤15秒；video 模式优先合看画面与内嵌音轨，未读到音轨可补 mode=audio；可选 compareWith 附带 1–2 个对照参考图/视频/音频做跨镜一致性或版本对比）",
-		Params:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"canvasId":{"type":"string","description":"所属画布 ID"},"nodeId":{"type":"string","description":"待审画布节点 ID（与 assetId 互斥；nodeId/assetId/resourceId 至少传其一；多图主体卡只传 nodeId 默认取主图）"},"assetId":{"type":"string","description":"待审素材库素材 ID（与 nodeId 互斥；含多资源时须搭配 resourceId）"},"resourceId":{"type":"string","description":"具体资源文件 ID（可搭配 nodeId/assetId 指定多图卡的三视图等副图，或单传已拥有的 resourceId）"},"expectedVersion":{"type":"string","description":"由 media.overview 返回的 source.version（防旧版本误审）"},"startMs":{"type":"integer","description":"待审片段起始毫秒；mode=image 时传 0，mode=video/audio 时须满足 0 <= startMs < endMs 且跨度 <= 15000"},"endMs":{"type":"integer","description":"待审片段结束毫秒；mode=image 时传 0，mode=video/audio 时跨度 <= 15000"},"mode":{"type":"string","enum":["video","audio","image"],"description":"主素材审片模态，省略默认 video"},"label":{"type":"string","description":"可选；主素材对照标签（最多 64 字，如“镜头2-新版”），省略时多素材对照默认称“待审主体”"},"compareWith":{"type":"array","maxItems":2,"description":"可选；附带 1–2 个对照参考素材做同屏跨镜一致性或新版/旧版对比（混合模态需审片模型同时支持对应模态）","items":{"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","description":"可选；对照素材标签（最多 64 字，如“主角定妆图”或“旧版 v1”）"},"nodeId":{"type":"string","description":"对照画布节点 ID（与 assetId 互斥；nodeId/assetId/resourceId 至少传其一）"},"assetId":{"type":"string","description":"对照素材库素材 ID（与 nodeId 互斥，如原地重做后留存的旧版素材）"},"resourceId":{"type":"string","description":"具体对照资源文件 ID（多图角色卡查三视图时可配 nodeId+resourceId 或单传 resourceId）"},"expectedVersion":{"type":"string","description":"该对照素材经 media.overview 获取的 source.version"},"startMs":{"type":"integer","description":"对照片段起始毫秒；mode=image 时可省略或传 0，mode=video/audio 时必填且跨度 <= 15000"},"endMs":{"type":"integer","description":"对照片段结束毫秒；mode=image 时可省略或传 0，mode=video/audio 时必填且跨度 <= 15000"},"mode":{"type":"string","enum":["video","audio","image"],"description":"对照素材模态（必填）：image / video / audio"}},"required":["expectedVersion","mode"]}},"question":{"type":"string","description":"具体审查或对照问题（审片结果中的时间点从各自切片 startMs 起算）"}},"required":["canvasId","expectedVersion","startMs","endMs","question"]}`), Handler: runMediaReview})
+		Params:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"canvasId":{"type":"string","description":"所属画布 ID"},"nodeId":{"type":"string","description":"待审画布节点 ID（与 assetId 互斥；nodeId/assetId/resourceId 至少传其一；多图主体卡只传 nodeId 默认取主图）"},"assetId":{"type":"string","description":"待审素材库素材 ID（与 nodeId 互斥；含多资源时须搭配 resourceId）"},"resourceId":{"type":"string","description":"具体资源文件 ID（可搭配 nodeId/assetId 指定多图卡的三视图等副图，或单传已拥有的 resourceId）"},"expectedVersion":{"type":"string","description":"可选；由 media.overview 返回的 source.version（省略时直接审查当前最新主资源，传入时校验防并发漂移）"},"startMs":{"type":"integer","description":"待审片段起始毫秒；mode=image 时传 0，mode=video/audio 时须满足 0 <= startMs < endMs 且跨度 <= 15000"},"endMs":{"type":"integer","description":"待审片段结束毫秒；mode=image 时传 0，mode=video/audio 时跨度 <= 15000"},"mode":{"type":"string","enum":["video","audio","image"],"description":"主素材审片模态，省略默认 video"},"label":{"type":"string","description":"可选；主素材对照标签（最多 64 字，如“镜头2-新版”），省略时多素材对照默认称“待审主体”"},"compareWith":{"type":"array","maxItems":2,"description":"可选；附带 1–2 个对照参考素材做同屏跨镜一致性或新版/旧版对比（混合模态需审片模型同时支持对应模态）","items":{"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","description":"可选；对照素材标签（最多 64 字，如“主角定妆图”或“旧版 v1”）"},"nodeId":{"type":"string","description":"对照画布节点 ID（与 assetId 互斥；nodeId/assetId/resourceId 至少传其一）"},"assetId":{"type":"string","description":"对照素材库素材 ID（与 nodeId 互斥，如原地重做后留存的旧版素材）"},"resourceId":{"type":"string","description":"具体对照资源文件 ID（多图角色卡查三视图时可配 nodeId+resourceId 或单传 resourceId）"},"expectedVersion":{"type":"string","description":"可选；该对照素材经 media.overview 获取的 source.version（省略时直接使用当前最新资源）"},"startMs":{"type":"integer","description":"对照片段起始毫秒；mode=image 时可省略或传 0，mode=video/audio 时必填且跨度 <= 15000"},"endMs":{"type":"integer","description":"对照片段结束毫秒；mode=image 时可省略或传 0，mode=video/audio 时必填且跨度 <= 15000"},"mode":{"type":"string","enum":["video","audio","image"],"description":"对照素材模态（必填）：image / video / audio"}},"required":["mode"]}},"question":{"type":"string","description":"具体审查或对照问题（审片结果中的时间点从各自切片 startMs 起算）"}},"required":["canvasId","startMs","endMs","question"]}`), Handler: runMediaReview})
 }
 
-func validateMediaReviewTarget(nodeID, assetID, resourceID, mode, expectedVersion, label string, startMs, endMs int64, prefix string) error {
+func validateMediaReviewTarget(nodeID, assetID, resourceID, mode, label string, startMs, endMs int64, prefix string) error {
 	trimmedNode := strings.TrimSpace(nodeID)
 	trimmedAsset := strings.TrimSpace(assetID)
 	trimmedRes := strings.TrimSpace(resourceID)
@@ -97,9 +97,6 @@ func validateMediaReviewTarget(nodeID, assetID, resourceID, mode, expectedVersio
 	}
 	if mode != "video" && mode != "audio" && mode != "image" {
 		return InvalidArg("invalid_media_mode", prefix+"mode 必须是 video、audio 或 image")
-	}
-	if strings.TrimSpace(expectedVersion) == "" {
-		return InvalidArg("invalid_media_review", prefix+"请提供素材版本 expectedVersion")
 	}
 	if len([]rune(strings.TrimSpace(label))) > maxMediaReviewLabelRunes {
 		return InvalidArg("invalid_media_review", prefix+"label 长度不能超过 64 个字符")
@@ -164,16 +161,16 @@ func runMediaReview(ctx *Context, raw json.RawMessage) (any, error) {
 		args.Mode = "video"
 	}
 	if strings.TrimSpace(args.Question) == "" || len([]rune(args.Question)) > 4000 {
-		return nil, InvalidArg("invalid_media_review", "请提供素材版本和审查问题")
+		return nil, InvalidArg("invalid_media_review", "请提供审查问题")
 	}
-	if err := validateMediaReviewTarget(args.NodeID, args.AssetID, args.ResourceID, args.Mode, args.ExpectedVersion, args.Label, args.StartMs, args.EndMs, ""); err != nil {
+	if err := validateMediaReviewTarget(args.NodeID, args.AssetID, args.ResourceID, args.Mode, args.Label, args.StartMs, args.EndMs, ""); err != nil {
 		return nil, err
 	}
 	if len(args.CompareWith) > maxMediaReviewCompareWith {
 		return nil, InvalidArg("invalid_media_review", fmt.Sprintf("compareWith 最多附带 %d 个对照素材", maxMediaReviewCompareWith))
 	}
 	for i, ref := range args.CompareWith {
-		if err := validateMediaReviewTarget(ref.NodeID, ref.AssetID, ref.ResourceID, ref.Mode, ref.ExpectedVersion, ref.Label, ref.StartMs, ref.EndMs, fmt.Sprintf("compareWith[%d]：", i)); err != nil {
+		if err := validateMediaReviewTarget(ref.NodeID, ref.AssetID, ref.ResourceID, ref.Mode, ref.Label, ref.StartMs, ref.EndMs, fmt.Sprintf("compareWith[%d]：", i)); err != nil {
 			return nil, err
 		}
 	}

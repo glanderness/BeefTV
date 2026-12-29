@@ -192,21 +192,23 @@ describe('Pi native 7-namespace host tool organization', () => {
       'canvas.generation.regenerate',
       'media.overview',
       'media.inspect',
+      'media.check',
+      'media.review',
+      'generation.estimate',
+      'task.get',
+      'canvas.digest',
+      'canvas.video.extract_frames',
+      'canvas.video.separate_audio',
       'asset.list',
       'file.read',
     ]) {
       expect(DEFERRED_HOST_TOOL_LABELS.has(directCore)).toBe(false);
     }
     for (const deferredOp of [
-      'canvas.video.extract_frames',
-      'canvas.video.separate_audio',
       'canvas.video.add_label',
       'canvas.media.upscale',
       'canvas.video.smart_erase',
-      'canvas.digest',
       'canvas.ui.control',
-      'media.check',
-      'media.review',
       'canvas.timeline.update',
       'canvas.timeline.render',
       'business.list',
@@ -232,17 +234,17 @@ describe('Pi native 7-namespace host tool organization', () => {
       if (callIdx === 1) {
         frame({
           role: 'assistant',
-          tool_calls: [{ index: 0, id: 'tc_search', type: 'function', function: { name: 'tool_search', arguments: JSON.stringify({ query: 'extract_frames 视频抽帧' }) } }],
+          tool_calls: [{ index: 0, id: 'tc_search', type: 'function', function: { name: 'tool_search', arguments: JSON.stringify({ query: 'add_label 合规角标' }) } }],
         });
         frame({}, 'tool_calls');
       } else if (callIdx === 2) {
         frame({
           role: 'assistant',
-          tool_calls: [{ index: 0, id: 'tc_ext', type: 'function', function: { name: 'canvas_video_extract_frames', arguments: JSON.stringify({ preset: 'first_last' }) } }],
+          tool_calls: [{ index: 0, id: 'tc_ext', type: 'function', function: { name: 'canvas_video_add_label', arguments: JSON.stringify({ text: 'AI生成' }) } }],
         });
         frame({}, 'tool_calls');
       } else {
-        frame({ role: 'assistant', content: 'frames extracted cleanly' });
+        frame({ role: 'assistant', content: 'label added cleanly' });
         frame({}, 'stop');
       }
       res.end('data: [DONE]\n\n');
@@ -277,16 +279,16 @@ describe('Pi native 7-namespace host tool organization', () => {
             execute: async () => ({ content: [{ type: 'text', text: '{}' }] }),
           },
           {
-            name: 'canvas_video_extract_frames',
-            label: 'canvas.video.extract_frames',
+            name: 'canvas_video_add_label',
+            label: 'canvas.video.add_label',
             category: 'media',
             readOnly: false,
             replay: 'safe',
-            description: '从画布视频节点免费提取首帧或尾帧画面并建图片节点',
-            parameters: { type: 'object', properties: { preset: { type: 'string' } } },
+            description: '为画布视频节点叠加合规标识角标',
+            parameters: { type: 'object', properties: { text: { type: 'string' } } },
             execute: async (_id, args) => {
               extractedArgs = args;
-              return { content: [{ type: 'text', text: '{"frames":[{"label":"first"},{"label":"last"}]}' }] };
+              return { content: [{ type: 'text', text: '{"label":"AI生成"}' }] };
             },
           },
         ],
@@ -295,16 +297,16 @@ describe('Pi native 7-namespace host tool organization', () => {
         thinkingLevel: 'off',
       });
       const entry = await store.ensureSession('c1');
-      const sub = await store.submit(entry, { turnId: 't1', requestId: 'r1', content: '提取高潮镜头首尾帧', userText: '提取高潮镜头首尾帧', revisionBefore: 1 });
+      const sub = await store.submit(entry, { turnId: 't1', requestId: 'r1', content: '给视频加 AI 生成角标', userText: '给视频加 AI 生成角标', revisionBefore: 1 });
       const settled = await store.wait(entry, sub);
       expect(settled.error).toBeNull();
-      expect(settled.reply).toBe('frames extracted cleanly');
+      expect(settled.reply).toBe('label added cleanly');
 
-      // Req 1: canvas_video_extract_frames stays deferred; codemode system prompt advertises the 7 namespaces.
+      // Req 1: canvas_video_add_label stays deferred; codemode system prompt advertises the 7 namespaces.
       const req1Names = (seen[0].body?.tools || seen[0].tools || []).map((t) => t.function?.name);
       expect(req1Names).toContain('canvas_get');
       expect(req1Names).toContain('tool_search');
-      expect(req1Names).not.toContain('canvas_video_extract_frames');
+      expect(req1Names).not.toContain('canvas_video_add_label');
 
       const sysMsg = (seen[0].messages || []).filter((m) => m.role === 'system' || m.role === 'developer')
         .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
@@ -312,10 +314,10 @@ describe('Pi native 7-namespace host tool organization', () => {
       expect(sysMsg).toContain('- generate:');
       expect(sysMsg).toContain('- timeline:');
 
-      // Req 2: after tool_search, canvas_video_extract_frames is dynamically attached and executed.
+      // Req 2: after tool_search, canvas_video_add_label is dynamically attached and executed.
       const req2Names = (seen[1].tools || []).map((t) => t.function?.name);
-      expect(req2Names).toContain('canvas_video_extract_frames');
-      expect(extractedArgs).toEqual({ preset: 'first_last' });
+      expect(req2Names).toContain('canvas_video_add_label');
+      expect(extractedArgs).toEqual({ text: 'AI生成' });
     } finally {
       if (store) await store.disposeAll();
       server.closeAllConnections();
