@@ -611,8 +611,7 @@ describe('7-Scenario Offline Creative Harness Regression Eval Suite ($0 spend)',
         compaction: { enabled: false, keepRecentTokens: 80, reserveTokens: 2048, backgroundTokens: 0 },
       },
       skills: {
-        readContext: async (entry) => ({ canvasId: entry.canvasId, sessionId: entry.sessionId, revision: 1, scopeId: 's-eval-7', activePins: [skillPin], lifecycle: 'active' }),
-        changeContext: async (entry) => ({ canvasId: entry.canvasId, sessionId: entry.sessionId, revision: 1, scopeId: 's-eval-7', activePins: [skillPin], lifecycle: 'active' }),
+        recordLoadedPin: async () => ({ pins: [skillPin] }),
         readVersion: async (_entry, pin) => ({
           pin,
           name: '分镜导演规范',

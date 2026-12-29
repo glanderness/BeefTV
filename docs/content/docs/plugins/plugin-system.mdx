@@ -33,7 +33,7 @@ description: 给改 BeefTV 代码的人：插件怎么安装、怎么加载，�
 | 清单校验 | Go `internal/protocol` 和 `internal/plugins`，`.beeftv-plugin` 和 npm 包走同一个校验器 |
 | 装了哪些插件、启用状态、加载错误 | Go 的 `plugin_registry`。`agent-host` 和前端只从后端读 |
 | 画布节点类型 | `capability.BuiltinRegistry()`。手动添加和助手调用 `canvas_nodes_create` 用同一份尺寸、连线和字段校验 |
-| 业务写入 | `/api/ops`。权限模式、付费确认和整组撤销都在后端 |
+| 业务写入 | `/api/ops`。权限模式和付费确认都在后端 |
 | 技能 | `internal/skills`。`pi.skills` 登记进安装包体系，来源记为对应插件 |
 
 ## 安装

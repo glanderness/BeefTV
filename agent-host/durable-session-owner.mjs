@@ -339,13 +339,7 @@ export function createDurableSessionStore({
       return 'unknown';
     }
   }
-  const skillController = createDurableSkillController({
-    skills,
-    state,
-    update,
-    lock,
-    officialSubmission: (entry, requestId) => officialSubmission(entry, requestId),
-  });
+  const skillController = createDurableSkillController({ skills });
 
   const ownedCodemodeSandbox = codemodeSandbox === undefined
     ? new CodemodeSandbox({ timeoutMs: 60_000, memoryLimitBytes: 256 * 1024 * 1024 })

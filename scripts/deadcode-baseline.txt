@@ -138,7 +138,6 @@ internal/modelcatalog.SKUSelectorForIntent
 internal/modelcatalog.ValidateProductSpecWithinRoutes
 internal/modelcatalog.ValidateReferenceDuration
 internal/modelcatalog.ValidateVideoReferenceMedia
-internal/operations.ExternalCaller
 internal/platform.RequireJSONString
 internal/platform.gigabytes
 internal/platform.megabytes

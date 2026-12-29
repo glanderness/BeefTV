@@ -12,7 +12,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AssistantEntry, CompactionEntry, defineDoc } from "@earendil-works/pi-durable";
 
-import { appendExternalReferencesToContent, collectTurnEffects, extendWriteChain, formatExternalReferencesSummary, modelTurnCompletion, newTurnAccumulator, parseHostBaseUrlEnv, rebaseOntoWriteChain, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl,
+import { appendExternalReferencesToContent, collectTurnEffects, extendWriteChain, formatExternalReferencesSummary, newTurnAccumulator, parseHostBaseUrlEnv, rebaseOntoWriteChain, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl,
   resetTurnAccumulator, sessionTitle, turnChange, turnContextPrefix, unflushedSessionHistory } from "./canvas-turn.mjs";
 import { createDurableSessionStore, HOST_STATE_CHECKPOINT_DELTAS } from "./durable-session-owner.mjs";
 import { createDurableTurnProjection } from "./durable-turn-projection.mjs";
@@ -1040,42 +1040,6 @@ describe('会话亲和性透传与升级恢复', () => {
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(directory, { recursive: true, force: true });
     }
-  });
-});
-
-describe('模型终态投影', () => {
-  test('用户停止不变成模型失败，超时保留独立原因', () => {
-    const message = { content: [{ type: 'text', text: '已完成的部分' }], stopReason: 'aborted' };
-    expect(modelTurnCompletion(message, 'AbortError', null, { cancelled: true }))
-      .toEqual({ reply: '已完成的部分', error: null, errorReason: null });
-    expect(modelTurnCompletion(message, 'AbortError', null, { cancelled: true, timedOut: true }).errorReason)
-      .toBe('turn_timeout');
-    expect(modelTurnCompletion(message, 'AbortError', { reason: 'turn_request_budget_exhausted', message: '预算耗尽' }, { cancelled: true }).errorReason)
-      .toBe('turn_request_budget_exhausted');
-  });
-  test('SDK 正常 resolve 但终态为 error 仍然报告失败', () => {
-    const result = modelTurnCompletion({ role: 'assistant', content: [], stopReason: 'error', errorMessage: 'provider failed' });
-    expect(result.error).toBe('provider failed');
-    expect(result.errorReason).toBe('model_request_failed');
-  });
-  test('预算拒绝的稳定原因优先于 SDK 重试包装', () => {
-    const result = modelTurnCompletion(null, 'Connection error', { reason: 'turn_request_budget_exhausted', message: '单轮预算耗尽' });
-    expect(result.errorReason).toBe('turn_request_budget_exhausted');
-    expect(result.error).toBe('单轮预算耗尽');
-  });
-  test('只使用本轮终态，不引用历史助手回复', () => {
-    expect(modelTurnCompletion(null).reply).toBe('');
-    expect(modelTurnCompletion({ content: [{ type: 'text', text: '当前回复' }], stopReason: 'stop' })).toEqual({ reply: '当前回复', error: null, errorReason: null });
-  });
-  test('思考块不进入回复，正文里的标记原样保留', () => {
-    const result = modelTurnCompletion({
-      content: [
-        { type: 'thinking', thinking: 'internal draft' },
-        { type: 'text', text: '<thinking>draft</thinking>可见答复' },
-      ],
-      stopReason: 'stop',
-    });
-    expect(result).toEqual({ reply: '<thinking>draft</thinking>可见答复', error: null, errorReason: null });
   });
 });
 
