@@ -34,13 +34,76 @@ export type ImageSplitPiece = {
 
 export async function cropDataUrl(dataUrl: string, crop?: ImageCropRect) {
     const image = await loadImage(dataUrl);
-    if (crop) {
-        return drawCrop(image, Math.floor(crop.x * image.width), Math.floor(crop.y * image.height), Math.ceil(crop.width * image.width), Math.ceil(crop.height * image.height));
+    const { sx, sy, sw, sh } = resolveCropBounds(image.width, image.height, crop);
+    return drawCrop(image, sx, sy, sw, sh);
+}
+
+const PNG_FALLBACK_TO_WEBP_THRESHOLD_BYTES = 20 * 1024 * 1024;
+
+export async function cropImageBlob(
+    sourceUrl: string,
+    crop?: ImageCropRect,
+    options?: { mimeType?: string },
+): Promise<Blob> {
+    const image = await loadImage(sourceUrl);
+    const { sx, sy, sw, sh } = resolveCropBounds(image.width, image.height, crop);
+    const canvas = document.createElement("canvas");
+    canvas.width = sw;
+    canvas.height = sh;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("无法创建画布上下文，请重试");
+    context.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    const normalizedMime = options?.mimeType?.split(";")[0]?.trim().toLowerCase();
+    if (normalizedMime === "image/jpeg" || normalizedMime === "image/jpg") {
+        return canvasToBlob(canvas, "image/jpeg", 0.95);
     }
-    const size = Math.min(image.width, image.height);
-    const sx = Math.max(0, Math.floor((image.width - size) / 2));
-    const sy = Math.max(0, Math.floor((image.height - size) / 2));
-    return drawCrop(image, sx, sy, size, size);
+    if (normalizedMime === "image/webp") {
+        return canvasToBlob(canvas, "image/webp", 0.95);
+    }
+    const pngBlob = await canvasToBlob(canvas, "image/png");
+    if (pngBlob.size > PNG_FALLBACK_TO_WEBP_THRESHOLD_BYTES) {
+        try {
+            const webpBlob = await canvasToBlob(canvas, "image/webp", 0.95);
+            if (webpBlob.size > 0 && webpBlob.size < pngBlob.size) return webpBlob;
+        } catch {
+            // 浏览器不支持 WebP 编码时保留原始 PNG Blob。
+        }
+    }
+    return pngBlob;
+}
+
+function resolveCropBounds(imageWidth: number, imageHeight: number, crop?: ImageCropRect) {
+    const width = Math.max(1, imageWidth);
+    const height = Math.max(1, imageHeight);
+    if (crop) {
+        const sx = Math.max(0, Math.min(width - 1, Math.floor(crop.x * width)));
+        const sy = Math.max(0, Math.min(height - 1, Math.floor(crop.y * height)));
+        const sw = Math.max(1, Math.min(width - sx, Math.ceil(crop.width * width)));
+        const sh = Math.max(1, Math.min(height - sy, Math.ceil(crop.height * height)));
+        return { sx, sy, sw, sh };
+    }
+    const size = Math.min(width, height);
+    const sx = Math.max(0, Math.floor((width - size) / 2));
+    const sy = Math.max(0, Math.floor((height - size) / 2));
+    return { sx, sy, sw: size, sh: size };
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality?: number): Promise<Blob> {
+    return new Promise<Blob>((resolve, reject) => {
+        try {
+            canvas.toBlob(
+                (blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error("图片导出失败（可能是原图过大），请重试或换一张更小的图片"));
+                },
+                mimeType,
+                quality,
+            );
+        } catch {
+            reject(new Error("裁切导出失败，图片可能受跨域限制或过大"));
+        }
+    });
 }
 
 export async function splitDataUrl(dataUrl: string, params: ImageSplitParams): Promise<ImageSplitPiece[]> {
@@ -159,9 +222,14 @@ function drawResizeCanvas(source: CanvasImageSource, sourceWidth: number, source
 }
 
 function loadImage(dataUrl: string) {
-    return new Promise<HTMLImageElement>((resolve) => {
+    return new Promise<HTMLImageElement>((resolve, reject) => {
         const image = new Image();
+        if (/^https?:\/\//i.test(dataUrl)) {
+            image.crossOrigin = "anonymous";
+        }
         image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("图片加载失败，请重试；若仍失败，请关闭裁切框后重新打开该节点"));
+        image.onabort = () => reject(new Error("图片加载已取消，请重试"));
         image.src = dataUrl;
     });
 }

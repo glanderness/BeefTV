@@ -14,6 +14,7 @@ import { CanvasResourceMentionTextarea } from "./canvas-resource-mention-textare
 import { getExternalAssetSnapshot, rememberExternalAssetSnapshot } from "@/hooks/use-external-asset-sources";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import { CanvasReferenceFeedback, type useCanvasReferenceCheck } from "./canvas-reference-feedback";
+import { removeCanvasReferenceTokens } from "@/lib/canvas/canvas-reference-issues";
 import { CanvasNodePromptWarnings } from "./canvas-node-prompt-panel-controls";
 import { MidjourneyPromptNotice } from "@/components/midjourney-settings";
 import { isMidjourneyImageModel, parseMidjourneyPrompt, stripUnsupportedMidjourneyFlags } from "@/lib/midjourney-image";
@@ -430,11 +431,13 @@ export function CanvasNodePromptEditorSection({
             </div>
             {!expanded && !isAudioTranslation && <PromptResizeHandle height={height} min={bounds.min} max={bounds.manualMax ?? bounds.max} onResize={onManualResize} onReset={onResetManualResize} />}
             <CanvasReferenceFeedback
+                key={node.id}
                 {...referenceCheck}
                 onRetry={referenceCheck.retry}
                 onLocate={(issue) => onReferenceActionChange({ type: "locate", token: issue.token, key: Date.now() })}
                 onReplace={(issue) => onReferenceActionChange({ type: "replace", token: issue.token, key: Date.now() })}
                 onLocateNode={onLocateReferenceNode}
+                onRemoveInvalid={(tokens) => onUpdatePrompt(removeCanvasReferenceTokens(prompt, tokens))}
             />
             {mode === "image" && isMidjourneyImageModel(config.model) ? (
                 <MidjourneyPromptNotice

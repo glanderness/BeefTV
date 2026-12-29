@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { canvasReferenceIssues, replaceCanvasReferenceToken } from "../src/lib/canvas/canvas-reference-issues";
-import type { CanvasResourceReference } from "../src/lib/canvas/canvas-resource-references";
+import { canvasReferenceIssues, removeCanvasReferenceTokens, replaceCanvasReferenceToken } from "../src/lib/canvas/canvas-reference-issues";
+import { buildCanvasNodeMentionReferenceMap, type CanvasResourceReference } from "../src/lib/canvas/canvas-resource-references";
 import { inspectNodeGenerationMentions } from "../src/components/canvas/canvas-node-generation";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 import type { Asset } from "../src/stores/use-asset-store";
@@ -49,4 +49,33 @@ test("reselect replaces every occurrence of one binding and leaves other binding
     const prompt = "@[asset:a] 与 @[asset:ab]，然后 @[asset:a]。IMAGE 1 不改";
     expect(replaceCanvasReferenceToken(prompt, "@[asset:a]", "@[node:image]")).toBe("@[node:image] 与 @[asset:ab]，然后 @[node:image]。IMAGE 1 不改");
     expect(replaceCanvasReferenceToken("@图片1abc @图片1。@图片10", "@图片1", "@[asset:a]")).toBe("@图片1abc @[asset:a]。@图片10");
+});
+
+test("removeCanvasReferenceTokens removes only targeted tokens and preserves line breaks", () => {
+    const prompt = "参考 @[node:dead-1] @[node:dead-2] ，保留 @[node:live-1]\n  第二行保留缩进 @[node:dead-1] 继续。";
+    expect(removeCanvasReferenceTokens(prompt, ["@[node:dead-1]", "@[node:dead-2]"])).toBe(
+        "参考，保留 @[node:live-1]\n  第二行保留缩进 继续。",
+    );
+    expect(removeCanvasReferenceTokens("@[node:live-1] 正常提示词", [])).toBe("@[node:live-1] 正常提示词");
+});
+
+test("batch child inherits upstream references from linked batch root without false disconnected warnings", () => {
+    const refNodes: CanvasNodeData[] = [
+        { id: "ref-1", type: CanvasNodeType.Image, title: "主角正脸", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { content: "data:image/png;base64,AA" } },
+        { id: "ref-2", type: CanvasNodeType.Image, title: "雨夜街景", position: { x: 0, y: 120 }, width: 100, height: 100, metadata: { content: "data:image/png;base64,BB" } },
+        { id: "root", type: CanvasNodeType.Image, title: "批量主图", position: { x: 200, y: 0 }, width: 100, height: 100, metadata: { content: "data:image/png;base64,CC", isBatchRoot: true } },
+        { id: "child-1", type: CanvasNodeType.Image, title: "批量子图 1", position: { x: 400, y: 0 }, width: 100, height: 100, metadata: { content: "data:image/png;base64,DD", batchRootId: "root" } },
+    ];
+    const batchConns = [
+        { id: "c1", fromNodeId: "ref-1", toNodeId: "root" },
+        { id: "c2", fromNodeId: "ref-2", toNodeId: "root" },
+        { id: "c3", fromNodeId: "root", toNodeId: "child-1" },
+    ];
+    expect(inspectNodeGenerationMentions("child-1", refNodes, batchConns, "参考 @[node:ref-1] 和 @[node:ref-2] 与 @[node:root]", []).unresolved).toEqual([]);
+    const mapRefs = buildCanvasNodeMentionReferenceMap(refNodes, batchConns, [refNodes[3]]).get("child-1") || [];
+    expect(mapRefs.map((ref) => `${ref.label}:${ref.nodeId}`)).toEqual(["图片1:ref-1", "图片2:ref-2", "图片3:root"]);
+    const deletedRefUnresolved = inspectNodeGenerationMentions("child-1", refNodes, batchConns, "参考 @[node:ref-1] 和 @[node:gone]", []).unresolved;
+    expect(deletedRefUnresolved).toEqual(["@[node:gone]"]);
+    const [issue] = canvasReferenceIssues(deletedRefUnresolved, [], refNodes);
+    expect(issue.title).toBe("已失效的节点引用");
 });

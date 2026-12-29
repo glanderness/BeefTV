@@ -103,7 +103,7 @@ export function EntityCardModal({
     onClose,
     onSaved,
 }: Props) {
-    const { message } = useFeedback();
+    const { message, confirm } = useFeedback();
     const queryClient = useQueryClient();
     const storeAssets = useAssetStore((state) => state.assets);
     const personalLibraryAssets = usePersonalAssetLibrary(open);
@@ -114,6 +114,12 @@ export function EntityCardModal({
     const initialDraftDefRef = useRef<DefinitionDraft>({});
     const unlockedFromLockedRef = useRef<boolean>(false);
     const dirtyRef = useRef<boolean>(false);
+    const [dirty, setDirty] = useState(false);
+    const confirmCloseOpenRef = useRef(false);
+    const setDirtyState = (next: boolean) => {
+        dirtyRef.current = next;
+        setDirty(next);
+    };
     const loadedAssetRef = useRef<EntityAsset | null | undefined>(asset);
     const assetRef = useRef(asset);
     const initialDraftRef = useRef(initialDraft);
@@ -123,7 +129,7 @@ export function EntityCardModal({
     const { category, draft, resetDrafts, selectCategory, update: rawUpdate } = useEntityCardDrafts(initialCategory, initialFolderId, defaultProjectName);
     const [saveError, setSaveError] = useState<EntityCardSaveErrorState | null>(null);
     const update: typeof rawUpdate = (patch) => {
-        dirtyRef.current = true;
+        setDirtyState(true);
         setSaveError(null);
         rawUpdate(patch);
     };
@@ -197,7 +203,7 @@ export function EntityCardModal({
         const initialDef = buildEntityDefinitionDraft(targetAsset.data?.definition);
         initialDraftDefRef.current = initialDef;
         unlockedFromLockedRef.current = false;
-        dirtyRef.current = false;
+        setDirtyState(false);
         setSaveError(null);
         const defVoiceLang = stringField(targetAsset.data?.definition, "voiceLanguage");
         const defVoiceAge = stringField(targetAsset.data?.definition, "voiceAge");
@@ -238,7 +244,7 @@ export function EntityCardModal({
         setUploadingVoice(false);
         setSaveError(null);
         setDuplicatedAsCreate(false);
-        dirtyRef.current = false;
+        setDirtyState(false);
         const targetAsset = assetRef.current;
         if (mode === "edit" && targetAsset) {
             hydrateFromAsset(targetAsset);
@@ -514,6 +520,7 @@ export function EntityCardModal({
                     ? `${label}已更新${coreChanged && referencedShotCount > 0 ? `，请检查引用此卡的 ${referencedShotCount} 个镜头` : ""}`
                     : `${label}已创建`,
             );
+            setDirtyState(false);
             onSaved?.(savedAsset);
             onClose();
         } catch (error) {
@@ -550,6 +557,33 @@ export function EntityCardModal({
 
     const meta = ENTITY_CATEGORY_META[category];
     const uploading = uploadingImages || uploadingVoice;
+    const handleRequestClose = () => {
+        if (saving) return;
+        if (!dirtyRef.current && !uploading) {
+            onClose();
+            return;
+        }
+        if (confirmCloseOpenRef.current) return;
+        confirmCloseOpenRef.current = true;
+        confirm({
+            title: "放弃未保存的修改？",
+            content: uploading ? "素材仍在上传中，关闭后已填写的表单内容不会保存。" : "关闭后当前未保存的内容将会丢失。",
+            okText: "放弃并关闭",
+            cancelText: "继续编辑",
+            okType: "danger",
+            onOk: () => {
+                confirmCloseOpenRef.current = false;
+                setDirtyState(false);
+                onClose();
+            },
+            onCancel: () => {
+                confirmCloseOpenRef.current = false;
+            },
+            afterClose: () => {
+                confirmCloseOpenRef.current = false;
+            },
+        });
+    };
     const create = effectiveMode === "create";
     const lockedFields = saving;
     const character = category === "character";
@@ -661,17 +695,17 @@ export function EntityCardModal({
                     {!create && referencedShotCount > 0 && (
                         <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
                     )}
-                    <Button variant="text" disabled={saving} onClick={onClose}>取消</Button>
+                    <Button variant="text" disabled={saving} onClick={handleRequestClose}>取消</Button>
                     <Button variant="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
                         {uploading ? "上传中…" : create ? `创建${meta.label}` : "保存修改"}
                     </Button>
                 </>
             }
             closable={!saving}
-            mask={{ closable: !saving }}
+            mask={{ closable: !saving && !dirty && !uploading }}
             keyboard={!saving}
             width="min(804px, calc(100vw - 32px))"
-            onCancel={() => { if (!saving) onClose(); }}
+            onCancel={handleRequestClose}
         >
             <input
                 ref={imageUploadInputRef}
