@@ -7,8 +7,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Harness } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { modelFixture } from './test-support/durable-model-switch-probe.mjs';
-import { durableCompletion, durableToolReplay, publicDurableTurn } from './durable-session-owner.mjs';
+import { modelFixture } from './durable-model-switch-probe.mjs';
+import { durableCompletion, durableToolReplay, publicDurableTurn } from '../durable-session-owner.mjs';
 const worker = fileURLToPath(new URL('./durable-owner-fixture.mjs', import.meta.url));
 const processTest = (name, fn) => test(name, { timeout: 60000 }, fn);
 for (const action of ['create', 'activate']) processTest(`failed Durable ${action} closes candidate and preserves the current owner`, async (t) => {
@@ -192,8 +192,8 @@ processTest('stopped recovery skips persisted but unadmitted supplemental input 
   const resumed = await run(directory, 'persisted-supplement-stop-resume'); assert.equal(resumed.code, 0, resumed.output);
 });
 processTest('actual default Durable host accepts attachment-only steer and blocks writes during image preparation', async () => {
-  const probe = fileURLToPath(new URL('./test-support/durable-attachment-steer-probe.mjs', import.meta.url));
-  const child = spawn(process.execPath, [probe, path.resolve(path.dirname(worker), '..')], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const probe = fileURLToPath(new URL('./durable-attachment-steer-probe.mjs', import.meta.url));
+  const child = spawn(process.execPath, [probe, path.resolve(path.dirname(worker), '../..')], { stdio: ['ignore', 'pipe', 'pipe'] });
   let output = ''; child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { output += chunk; });
   const timer = setTimeout(() => child.kill('SIGKILL'), 25000);
   const code = await new Promise((resolve, reject) => { child.on('exit', resolve); child.on('error', reject); }); clearTimeout(timer);

@@ -215,7 +215,7 @@ export async function cancelBusinessTaskWait(checkpoint, { opsRequest, turnId, c
   }
 }
 
-// Pi 1.11.0 原生 Durable ToolPark 业务任务等待：
+// Pi 1.12.0 原生 Durable ToolPark 业务任务等待：
 // 单次观察后交出执行槽进入 sleeping，由 Go POST /signals 实时唤醒（不提前在 30s 过期信号键）；
 // 仅当 Go 等待登记不可用时退回纯定时器 until 轮询（不挂 signals），每次非停泊退出均显式取消 Go 等待订阅。
 export async function awaitBusinessTasks(data, {

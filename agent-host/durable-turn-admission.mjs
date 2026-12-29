@@ -13,6 +13,7 @@ import {
   isEntryActiveOrDetached,
 } from './durable-watch-observer.mjs';
 import { runWithEntryContext } from './multitenant-context.mjs';
+import { canReuseStudioDigest } from './studio-digest.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 
@@ -168,8 +169,16 @@ export function createDurableTurnAdmission({
           entry.turnProjectionTurnId = null;
           entry.turnProjectionReady = null;
           const expansion = await expandSelectedSkills(entry, existing, admittedInput.skills, admittedInput.content, admittedInput.turnId);
-          const studioDiff = await refreshStudioDigest(entry, admittedInput.turnId, { selectedNodeIds: admittedInput.selectedNodeIds || [], computeDiff: true });
-          refreshedStudioAtAdmit = entry.turn.studioReadAvailable === true;
+          const canSkipAdmitStudioRefresh = canReuseStudioDigest(entry, existing, auth, admittedInput.selectedNodeIds || []);
+          let studioDiff = '';
+          if (canSkipAdmitStudioRefresh) {
+            entry.turn.studioReadAvailable = true;
+            entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: auth.revision };
+            refreshedStudioAtAdmit = true;
+          } else {
+            studioDiff = await refreshStudioDigest(entry, admittedInput.turnId, { selectedNodeIds: admittedInput.selectedNodeIds || [], computeDiff: true });
+            refreshedStudioAtAdmit = entry.turn.studioReadAvailable === true;
+          }
           const submittedContent = prependStudioChanges(expansion.content, studioDiff);
           await update(entry, (doc) => {
             doc.active = {

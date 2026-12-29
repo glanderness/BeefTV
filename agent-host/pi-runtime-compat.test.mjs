@@ -11,8 +11,8 @@ import { BusinessTaskSettled } from './durable-signals.mjs';
 
 const RESULT_FIELDS = ['output', 'structuredOutput', 'isError', 'details', 'diagnostics', 'usage', 'control'];
 
-describe('pi-runtime-compat version guard & Pi 1.11.0 ToolPark contract', () => {
-  test('succeeds against current agent-host package.json and installed 1.11.0 node_modules', () => {
+describe('pi-runtime-compat version guard & Pi 1.12.0 ToolPark contract', () => {
+  test('succeeds against current agent-host package.json and installed 1.12.0 node_modules', () => {
     expect(assertPiRuntimeCompatibility()).toEqual({ ok: true });
   });
 
@@ -24,14 +24,14 @@ describe('pi-runtime-compat version guard & Pi 1.11.0 ToolPark contract', () => 
       const goodInstalled = path.join(dir, 'good.json');
       fs.writeFileSync(fakePkg, JSON.stringify({
         dependencies: {
-          '@earendil-works/pi-durable': '1.11.0',
-          '@earendil-works/pi-coding-agent': '1.11.0',
-          '@earendil-works/pi-ai': '1.11.0',
-          '@earendil-works/chord': '1.11.0',
+          '@earendil-works/pi-durable': '1.12.0',
+          '@earendil-works/pi-coding-agent': '1.12.0',
+          '@earendil-works/pi-ai': '1.12.0',
+          '@earendil-works/chord': '1.12.0',
         },
       }));
       fs.writeFileSync(staleInstalled, JSON.stringify({ version: '1.6.0' }));
-      fs.writeFileSync(goodInstalled, JSON.stringify({ version: '1.11.0' }));
+      fs.writeFileSync(goodInstalled, JSON.stringify({ version: '1.12.0' }));
 
       let caught = null;
       try {
@@ -45,7 +45,7 @@ describe('pi-runtime-compat version guard & Pi 1.11.0 ToolPark contract', () => 
       expect(caught).not.toBeNull();
       expect(caught.code).toBe('PI_RUNTIME_VERSION_MISMATCH');
       expect(caught.message).toContain('@earendil-works/pi-durable');
-      expect(caught.message).toContain('1.11.0');
+      expect(caught.message).toContain('1.12.0');
       expect(caught.message).toContain('1.6.0');
       expect(caught.message).toContain('bun install --frozen-lockfile');
     } finally {
@@ -53,8 +53,8 @@ describe('pi-runtime-compat version guard & Pi 1.11.0 ToolPark contract', () => 
     }
   });
 
-  test('awaitBusinessTasks returns Pi 1.11.0 ToolPark shape and truly parks/wakes inside real Harness ToolTask', async () => {
-    // 1. Direct shape check against Pi 1.11.0 parks.js invariants
+  test('awaitBusinessTasks returns Pi 1.12.0 ToolPark shape and truly parks/wakes inside real Harness ToolTask', async () => {
+    // 1. Direct shape check against Pi 1.12.0 parks.js invariants
     const directPark = await awaitBusinessTasks(
       { result: { taskIds: ['t-shape'], canvasId: 'c1' } },
       {
@@ -82,7 +82,7 @@ describe('pi-runtime-compat version guard & Pi 1.11.0 ToolPark contract', () => 
       expect(field in directPark).toBe(false);
     }
 
-    // 2. End-to-end inside a real @earendil-works/pi-durable 1.11.0 Harness ToolTask
+    // 2. End-to-end inside a real @earendil-works/pi-durable 1.12.0 Harness ToolTask
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-pi-park-contract-'));
     let settled = false;
     let modelStep = 0;

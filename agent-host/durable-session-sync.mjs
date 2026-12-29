@@ -582,7 +582,6 @@ export function createDurableSessionSync({
     const cwd = path.join(workspaceRoot, canvasKey(scopeKey));
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.mkdirSync(cwd, { recursive: true });
-    fs.mkdirSync(path.join(dir, `${uuid}.budget`), { recursive: true, mode: 0o700 });
 
     const tempPrefix = `${uuid}.import-${crypto.randomUUID().slice(0, 8)}`;
     const tempSqlitePath = path.join(dir, `${tempPrefix}.sqlite`);

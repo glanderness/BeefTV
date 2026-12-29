@@ -13,7 +13,14 @@ import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, expandSkillContent, l
 import { createPersonalizationExtension } from './personalization.mjs';
 import { fitRestoredSkills, latestLoadedSkillRecords, restoredSkillMessage, skillBlockVisible, upsertLoadedSkills } from './active-skills.mjs';
 import { PLAN_UPDATE_PARAMETERS, applyPlanUpdate, emptyPlan, planContinuation, publicPlan, renderPlanSection } from './plan.mjs';
-import { buildUnboundMediaReminder, syncMonotoneMediaCutoff, withCurrentStudio } from './studio-digest.mjs';
+import {
+  buildUnboundMediaReminder,
+  canReuseStudioDigest,
+  normalizeCanvasReadResult,
+  studioContextVersionHash,
+  syncMonotoneMediaCutoff,
+  withCurrentStudio,
+} from './studio-digest.mjs';
 import { isToolPark } from './await-business-tasks.mjs';
 import { mutateTurnContinuation, readTurnContinuation } from './durable-signals.mjs';
 import { createCreativeCompactionExtension } from './durable-compaction.mjs';
@@ -511,9 +518,14 @@ export async function installDurableExtensions({
         const dirty = entry.studioDigestDirtyAfterTools === true;
         entry.studioDigestDirtyAfterTools = false;
         const observed = entry._observedCanvasResult;
-        entry._observedCanvasResult = null;
-        if (typeof readCanvas !== 'function') return;
-        if (context?.abortSignal?.aborted || entry.generation?.aborted || entry.turn?.canvasContextChanged) return;
+        if (typeof readCanvas !== 'function') {
+          entry._observedCanvasResult = null;
+          return;
+        }
+        if (context?.abortSignal?.aborted || entry.generation?.aborted || entry.turn?.canvasContextChanged) {
+          entry._observedCanvasResult = null;
+          return;
+        }
         let needsRefresh = dirty;
         const latestWriteRev = entry.turn?.latestWriteRevision?.[entry.canvasId];
         if (!needsRefresh && Number.isSafeInteger(latestWriteRev) && latestWriteRev > 0) {
@@ -524,6 +536,7 @@ export async function installDurableExtensions({
           }
         }
         if (!needsRefresh) return;
+        entry._observedCanvasResult = null;
         await refreshStudioDigest(entry, entry.turn.turnId, {
           selectedNodeIds: entry.input?.selectedNodeIds || [],
           computeDiff: false,
@@ -534,6 +547,7 @@ export async function installDurableExtensions({
       },
       beforeRequest: async (request, _runtime, context) => {
         entry.studioDigestDirtyAfterTools = false;
+        const observed = entry._observedCanvasResult;
         entry._observedCanvasResult = null;
         if (entry.budget?.failure?.reason || (entry.budget?.maxRequests > 0 && entry.budget.requests >= entry.budget.maxRequests)) {
           return;
@@ -564,26 +578,28 @@ export async function installDurableExtensions({
           let nativeDoc = await state(entry);
           const freshFromPriorPhase = entry.studioDigestFreshForNextRequest === true;
           entry.studioDigestFreshForNextRequest = false;
-          const selectedKey = JSON.stringify(entry.input?.selectedNodeIds || []);
-          const revisionMatches =
-            Number.isSafeInteger(auth?.revision)
-            && Number.isSafeInteger(nativeDoc?.lastStudioSnapshotRevision)
-            && auth.revision === nativeDoc.lastStudioSnapshotRevision;
-          const contextVersionMatches =
-            typeof auth?.studioContextVersion === 'string'
-            && auth.studioContextVersion.length > 0
-            && auth.studioContextVersion === entry.lastStudioContextVersion;
           const canSkipStudioRefresh =
             entry.turn.studioReadAvailable === true
             && !entry.turn.canvasContextChanged
-            && Boolean(nativeDoc?.studioDigestText)
-            && entry.lastStudioDigestSelectedKey === selectedKey
-            && (
-              (revisionMatches && contextVersionMatches)
-              || (freshFromPriorPhase && (auth?.revision === undefined || revisionMatches))
-            );
+            && canReuseStudioDigest(entry, nativeDoc, auth, entry.input?.selectedNodeIds || [], {
+              allowFreshWithoutContextVersion: freshFromPriorPhase,
+            });
           if (typeof readCanvas === 'function' && !canSkipStudioRefresh) {
-            studioDiff = await refreshStudioDigest(entry, entry.turn.turnId, { selectedNodeIds: entry.input?.selectedNodeIds || [], computeDiff: true, signal: context.abortSignal });
+            const normalizedObserved = observed ? normalizeCanvasReadResult(observed.result, entry.canvasId) : null;
+            const hasAuthContextVersion =
+              typeof auth?.studioContextVersion === 'string' && auth.studioContextVersion.length > 0;
+            const prefetchedCanvasResult =
+              normalizedObserved
+              && (!Number.isSafeInteger(auth?.revision) || normalizedObserved.revision >= auth.revision)
+              && (!hasAuthContextVersion || studioContextVersionHash(normalizedObserved) === auth.studioContextVersion)
+                ? observed.result
+                : null;
+            studioDiff = await refreshStudioDigest(entry, entry.turn.turnId, {
+              selectedNodeIds: entry.input?.selectedNodeIds || [],
+              computeDiff: true,
+              signal: context.abortSignal,
+              prefetchedCanvasResult,
+            });
             nativeDoc = await state(entry);
           }
           if (entry.generation.aborted) throw fail('aborted');

@@ -11,9 +11,9 @@ import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { BACKGROUND_CONTEXT as CTX } from '@earendil-works/chord/context';
 import { CompactionTask, defineDoc, defineExtension, hook } from '@earendil-works/pi-durable';
-import { agentThinkingLevel, createDurableSessionStore } from './durable-session-owner.mjs';
-import { fixtureSkillContext } from './test-support/skill-context-fixture.mjs';
-import { createOperationBridge } from './operation-bridge.mjs';
+import { agentThinkingLevel, createDurableSessionStore } from '../durable-session-owner.mjs';
+import { fixtureSkillContext } from './skill-context-fixture.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
 
 const STATE = defineDoc({ kind: 'beeftv.host', version: 1, scope: 'session', initial: () => ({}), checkpointWhen: () => true });
 const hash = (c) => c.repeat(64);

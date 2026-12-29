@@ -12,12 +12,12 @@ import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { BACKGROUND_CONTEXT as CTX } from '@earendil-works/chord/context';
 import { CompactionEntry, UsageDoc, defineDoc } from '@earendil-works/pi-durable';
-import { createDurableSessionStore } from './durable-session-owner.mjs';
-import { createOperationBridge } from './operation-bridge.mjs';
-import { readTurnContinuation } from './durable-signals.mjs';
-import { handleEventsRoute } from './events-route.mjs';
-import { deterministicFollowUpTurnId, deterministicWakeTurnId, enqueueFollowUpEvent, resolvePreservedPermissionMode } from './durable-followup.mjs';
-import { fixtureSkillContext } from './test-support/skill-context-fixture.mjs';
+import { createDurableSessionStore } from '../durable-session-owner.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
+import { readTurnContinuation } from '../durable-signals.mjs';
+import { handleEventsRoute } from '../events-route.mjs';
+import { deterministicFollowUpTurnId, deterministicWakeTurnId, enqueueFollowUpEvent, resolvePreservedPermissionMode } from '../durable-followup.mjs';
+import { fixtureSkillContext } from './skill-context-fixture.mjs';
 
 const tempDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beeftv-longrun-${name}-`));
 const deferred = () => {
@@ -411,7 +411,7 @@ test('Flow 6: events-route falls back to recordEvent on submitFollowUpEvent fail
 });
 
 // Flow 7: Aborting a busy session with queued followUp withdraws it in
-// pi-durable 1.11.0, prunes doc.queuedFollowUps across stop() and concurrent
+// pi-durable 1.12.0, prunes doc.queuedFollowUps across stop() and concurrent
 // enqueueFollowUpEvent() lock races, and never resurrects it.
 test('Flow 7: stop() and concurrent enqueueFollowUpEvent race never strand withdrawn queuedFollowUps', { timeout: 45000 }, async () => {
   const dir = tempDir('abort-withdrawn-followup');

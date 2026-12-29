@@ -16,10 +16,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
-import { createDurableSessionStore } from './durable-session-owner.mjs';
-import { createOperationBridge } from './operation-bridge.mjs';
+import { createDurableSessionStore } from '../durable-session-owner.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
 
-const hostDir = path.dirname(fileURLToPath(import.meta.url));
+const hostDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tempDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beeftv-longrun-${name}-`));
 const deferred = () => {
   let resolve, reject;

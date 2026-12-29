@@ -6,8 +6,8 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createOperationBridge } from './operation-bridge.mjs';
-import { modelFixture } from './test-support/durable-model-switch-probe.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
+import { modelFixture } from './durable-model-switch-probe.mjs';
 
 const calls = [
   { id: 'edge-one', name: 'canvas_edge_create', args: { fromNodeId: 'reference', toNodeId: 'shot-one', expectedRevision: 9 } },

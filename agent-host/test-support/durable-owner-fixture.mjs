@@ -7,8 +7,8 @@ import { createServer } from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
-import { createOperationBridge } from './operation-bridge.mjs';
-import { createDurableSessionStore } from './durable-session-owner.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
+import { createDurableSessionStore } from '../durable-session-owner.mjs';
 
 const [directory, phase] = process.argv.slice(2);
 const selectedSkillPin = { skillId: 'selected', versionId: 'v1', contentHash: createHash('sha256').update('selected-fixture-skill-v1').digest('hex') };
@@ -36,7 +36,7 @@ const send = (res, tool, text = 'fixture complete') => {
   frame({}, tool ? 'tool_calls' : 'stop'); res.end('data: [DONE]\n\n');
 };
 const unsafe = phase.startsWith('unsafe');
-const policies = JSON.parse(fs.readFileSync(new URL('./operation-descriptors.fixture.json', import.meta.url), 'utf8'));
+const policies = JSON.parse(fs.readFileSync(new URL('../operation-descriptors.fixture.json', import.meta.url), 'utf8'));
 const descriptors = [unsafe ? 'future.paid.submit' : 'canvas.nodes.create', 'canvas.edge.create'].map((id) => ({
   ...policies.find(descriptor => descriptor.id === id),
   ...(id === 'future.paid.submit' ? { assistantModes: ['full-access'], replay: 'unsafe' } : {}),

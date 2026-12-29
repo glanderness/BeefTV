@@ -477,7 +477,7 @@ const durable = createDurableSessionStore({
         };
         return turnBudgetContext.run(compactBudget, fn);
       }
-      if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN });
+      if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN, persist: !pgPool });
       entry.budget.sessionId = entry.sessionId;
       entry.budget.nativeHistory = entry.nativeHistory;
       entry.budget.generation = entry.generation;
@@ -544,7 +544,7 @@ const durable = createDurableSessionStore({
     ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {})),
   runWithBudget: (entry, fn) => runWithEntryContext(entry, () => {
     const snap = resolveEntrySnapshot(entry, turnBudgetContext);
-    if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN });
+    if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN, persist: !pgPool });
     entry.budget.sessionId = entry.sessionId;
     entry.budget.nativeHistory = entry.nativeHistory;
     entry.budget.generation = entry.generation;

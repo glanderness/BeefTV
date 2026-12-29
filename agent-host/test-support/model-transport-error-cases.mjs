@@ -11,12 +11,12 @@ import {createModels} from '@earendil-works/pi-ai/models';
 import {isRetryableAssistantError} from '@earendil-works/pi-ai/utils/retry';
 import {Harness, LiveDoc} from '@earendil-works/pi-durable';
 import {BACKGROUND_CONTEXT} from '@earendil-works/chord/context';
-import {createDurableSessionStore, durableCompletion, durableStreamEvents, publicDurableTurn} from './durable-session-owner.mjs';
-import {createDurableTurnBudget} from './durable-turn-budget.mjs';
-import {spendModelRequest, budgetError} from './request-budget.mjs';
-import {fetchModelWithProgressIdle, DEFAULT_MODEL_STREAM_IDLE_MS} from './model-stream-idle.mjs';
-import {createDispatchDiagnostics} from './dispatch-diagnostics.mjs';
-import {PARTIAL_OUTPUT_STREAM_INTERRUPTED, classifyModelFailureReason, hasProducedContent} from './model-transport-error.mjs';
+import {createDurableSessionStore, durableCompletion, durableStreamEvents, publicDurableTurn} from '../durable-session-owner.mjs';
+import {createDurableTurnBudget} from '../durable-turn-budget.mjs';
+import {spendModelRequest, budgetError} from '../request-budget.mjs';
+import {fetchModelWithProgressIdle, DEFAULT_MODEL_STREAM_IDLE_MS} from '../model-stream-idle.mjs';
+import {createDispatchDiagnostics} from '../dispatch-diagnostics.mjs';
+import {PARTIAL_OUTPUT_STREAM_INTERRUPTED, classifyModelFailureReason, hasProducedContent} from '../model-transport-error.mjs';
 
 const EOF_MESSAGE = 'upstream stream ended before first response: eof';
 const sse = value => `data: ${JSON.stringify(value)}\n\n`;

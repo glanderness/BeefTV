@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createOperationBridge } from './operation-bridge.mjs';
-import { modelFixture } from './test-support/durable-model-switch-probe.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
+import { modelFixture } from './durable-model-switch-probe.mjs';
 
-const descriptors = JSON.parse(fs.readFileSync(new URL('./operation-descriptors.fixture.json', import.meta.url)));
+const descriptors = JSON.parse(fs.readFileSync(new URL('../operation-descriptors.fixture.json', import.meta.url)));
 const timeline = { version: 2, durationMs: 12000, tracks: [{ id: 'video', kind: 'video' }],
   clips: [{ id: 'shot', kind: 'video', trackId: 'video', nodeId: 'source', startMs: 0, durationMs: 12000 }],
   output: { width: 480, height: 854, fps: 24 } };
