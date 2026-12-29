@@ -177,7 +177,6 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		}
 		assistantHost.NotifyTaskChanged(taskID)
 	})
-	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitterWithWebAuth(svc, assistantHost, beefTVConnection, webAuthSvc))
 
 	var cloudAPIClient, cloudBlobClient *http.Client
 	if cfg.Web.AllowLoopbackHTTP {

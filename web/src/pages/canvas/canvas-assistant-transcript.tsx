@@ -32,7 +32,6 @@ type Props = {
     references?: readonly CanvasResourceReference[];
     proposalFeedback?: Record<string, string>;
     runningProposalIds?: ReadonlySet<string>;
-    continuation?: { pending: boolean; notice: string; stop: () => Promise<void>; refresh: () => void };
     errorElement: ReactNode;
     onLocateNodes: (nodeIds: string[]) => void;
     onOpenInCanvas?: () => void;
@@ -60,7 +59,6 @@ export function CanvasAssistantTranscriptLog({
     references,
     proposalFeedback,
     runningProposalIds,
-    continuation,
     errorElement,
     onLocateNodes,
     onOpenInCanvas,
@@ -97,15 +95,7 @@ export function CanvasAssistantTranscriptLog({
     const runDetails = (
         <>
             {assistant.canvasId ? <AssistantPublicationEntry canvasId={assistant.canvasId} turnCount={turnCount} running={assistant.streaming} /> : null}
-            {continuation?.notice ? (
-                <div className="canvas-assistant-card" aria-label="自动继续状态">
-                    <span role="status">{continuation.notice}</span>
-                    <div className="canvas-assistant-card-actions">
-                        {continuation.pending ? <Button size="sm" onClick={() => void continuation.stop()}>停止自动继续</Button> : null}
-                        <Button size="sm" onClick={continuation.refresh}>重新读取</Button>
-                    </div>
-                </div>
-            ) : currentStep ? (
+            {currentStep ? (
                 <p className="canvas-assistant-meta" role="status">
                     {currentStep.status === "blocked" ? "需要处理" : currentStep.status === "needs_user" ? "待确认" : "当前步骤"} · {currentStep.title}
                     {currentStep.note ? <span> · {currentStep.note}</span> : null}

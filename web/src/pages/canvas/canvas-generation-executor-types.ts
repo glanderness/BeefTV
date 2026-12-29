@@ -54,7 +54,7 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     clientOperationId?: string;
     audioOperation?: "synthesize" | "video_dubbing";
     persistedAudioModel?: string;
-    onSubmissionPlan?: (manifest: import("@/services/api/assistant-continuation").AssistantSubmissionManifest) => Promise<void>;
+    onSubmissionPlan?: (manifest: { sourceNodeId: string; submissions: { operationId: string; outputNodeIds: string[] }[] }) => Promise<void>;
     registerPendingNodeIds: (nodeIds: string[]) => void;
     onTargetSettled?: (targetNodeId: string) => void;
 };

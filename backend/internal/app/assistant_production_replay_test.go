@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"testing"
 
-	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 )
@@ -52,50 +51,25 @@ func TestAssistantProductionConfirmationReplayAfterClaim(t *testing.T) {
 	}
 	accepted := first.(map[string]any)
 	taskIDs := accepted["taskIds"].([]string)
-	continuationID := accepted["continuationId"].(string)
+	if _, hasCont := accepted["continuationId"]; hasCont {
+		t.Fatal("confirmation must not arm cross-turn continuation", accepted)
+	}
 	if err = svc.Database().Model(&model.Task{}).Where("id = ?", taskIDs[0]).Update("status", model.TaskStatusFailed).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err = svc.ClaimAssistantContinuation("local", continuationID); err != nil {
-		t.Fatal(err)
+	replay, err := svc.ConfirmAssistantProduction("local", source, request)
+	if err != nil {
+		t.Fatal("accepted confirmation could not recover its original receipt", err)
 	}
-	manifest := assistantturns.ContinuationManifest{SourceNodeID: "image", Submissions: []assistantturns.ContinuationSubmission{{OperationID: "proposal:gp-confirmation-replay:image", OutputNodeIDs: []string{"image"}}}}
-	for _, state := range []string{"claimed", "running", "done"} {
-		t.Run(state, func(t *testing.T) {
-			if err := svc.Database().Model(&model.AssistantContinuation{}).Where("id = ?", continuationID).Update("state", state).Error; err != nil {
-				t.Fatal(err)
-			}
-			var before model.AssistantContinuation
-			if err := svc.Database().First(&before, "id = ?", continuationID).Error; err != nil {
-				t.Fatal(err)
-			}
-			replay, err := svc.ConfirmAssistantProduction("local", source, request)
-			if err != nil {
-				t.Fatal("accepted confirmation could not recover its original receipt", err)
-			}
-			result := replay.(map[string]any)
-			if !reflect.DeepEqual(result["taskIds"], taskIDs) || result["continuationId"] != continuationID {
-				t.Fatal("confirmation replay replaced accepted identities", result)
-			}
-			var count int64
-			if err := svc.Database().Model(&model.Task{}).Count(&count).Error; err != nil || count != 1 {
-				t.Fatal("confirmation replay duplicated paid tasks", count, err)
-			}
-			changed := manifest
-			changed.Submissions = []assistantturns.ContinuationSubmission{{OperationID: manifest.Submissions[0].OperationID, OutputNodeIDs: []string{"another-node"}}}
-			if err := svc.AssistantTurns().RegisterContinuationManifest("local", continuationID, changed); err == nil {
-				t.Fatal("claimed manifest was changed")
-			}
-			var after model.AssistantContinuation
-			if err := svc.Database().First(&after, "id = ?", continuationID).Error; err != nil {
-				t.Fatal(err)
-			}
-			if before.State != after.State || before.Revision != after.Revision || before.ManifestJSON != after.ManifestJSON {
-				t.Fatal("receipt replay mutated the running continuation")
-			}
-		})
+	result := replay.(map[string]any)
+	if !reflect.DeepEqual(result["taskIds"], taskIDs) {
+		t.Fatal("confirmation replay replaced accepted identities", result)
 	}
-	if err := svc.AssistantTurns().CancelContinuations("local", canvasID, backgroundContinuationSession, false); err != nil {
+	var count int64
+	if err := svc.Database().Model(&model.Task{}).Count(&count).Error; err != nil || count != 1 {
+		t.Fatal("confirmation replay duplicated paid tasks", count, err)
+	}
+	if err := svc.AssistantTurns().InvalidateTurnProposals("local", canvasID, backgroundContinuationSession); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ConfirmAssistantProduction("local", source, request); err == nil {

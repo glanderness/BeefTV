@@ -91,7 +91,6 @@ export function createDurableSessionStore({
   authorizeTurn,
   openTurn = null,
   onFollowUpStarted = null,
-  authorizeContinuation = null,
   completeTurn = async () => {},
   runWithBudget = (_entry, fn) => fn(),
   extensions = () => [],
@@ -169,7 +168,6 @@ export function createDurableSessionStore({
       if (error?.reason) throw error;
       throw Object.assign(fail('turn_authorization_unavailable'), { cause: error });
     }
-    if (result?.continuationRevoked === true && result.canvasId === entry.canvasId && result.turnId === turnId) throw fail('continuation_cancelled');
     if (result?.webMode === true) entry.webMode = true;
     const mode = result?.permissionMode || 'canvas';
     if (!['read-only', 'canvas', 'full-access'].includes(mode)) throw fail('invalid_permission_mode');
@@ -489,7 +487,6 @@ export function createDurableSessionStore({
     update,
     hydrate,
     authorization,
-    authorizeContinuation,
     turnModel,
     skills,
     skillController,

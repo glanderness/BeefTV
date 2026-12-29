@@ -66,7 +66,6 @@ func (s *Service) startGenerationDeliveryRecovery(context.Context) {
 		s.deliveryWakeup.RunSplitLoops(ctx, taskdelivery.ProviderAndContinuationPollInterval, taskdelivery.GenerationDeliveryRecoveryInterval, s.IsDraining, func() {
 			s.startImageRecoveryPass(ctx)
 			s.startVideoRecoveryPass(ctx)
-			s.recoverAssistantContinuations(ctx)
 		}, func() {
 			if err := s.RecoverIncompleteGenerationDeliveries(0); err != nil {
 				log.Printf("generation delivery recovery paused: worker_id=%s error=%v", s.workerID, err)

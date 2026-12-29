@@ -17,20 +17,6 @@ const (
 	sqlBindChunkSize        = 400
 )
 
-type TargetBindingState string
-
-const (
-	TargetBindingWaiting       TargetBindingState = "waiting"
-	TargetBindingReady         TargetBindingState = "ready"
-	TargetBindingFailed        TargetBindingState = "failed"
-	TargetBindingTargetChanged TargetBindingState = "target_changed"
-)
-
-type TaskTargetInspection struct {
-	Projection taskdelivery.Projection
-	State      TargetBindingState
-}
-
 // TaskProjectionBatch caches the fixed bulk queries needed to project and
 // inspect a batch of tasks without N+1 SQL per task.
 type TaskProjectionBatch struct {
@@ -231,7 +217,7 @@ func (b *TaskProjectionBatch) Project(task model.Task) (taskdelivery.Projection,
 	for i := range stored {
 		output := stored[i]
 		if _, duplicate := storedByIndex[output.OutputIndex]; duplicate {
-			return taskdelivery.Projection{}, nil, nil, continuationError("task_mismatch")
+			return taskdelivery.Projection{}, nil, nil, &Error{Reason: "task_mismatch", Message: "任务输出索引重复，无法核对"}
 		}
 		if output.ResourceID != "" && output.MaterializationErrorCode == "" {
 			if b.readyResources[output.ResourceID] {
@@ -262,89 +248,6 @@ func (b *TaskProjectionBatch) Project(task model.Task) (taskdelivery.Projection,
 	failedRetryBlocked := generation.PersistedFailureBlocksRetry(task.Error, task.Stage, task.ErrorCode)
 	proj := taskdelivery.ProjectWithFacts(task, stored, nil, failedRetryBlocked, facts)
 	return proj, storedByIndex, readyResources, nil
-}
-
-// InspectTaskTargets evaluates target node binding state against preloaded
-// batch facts without issuing per-task SQL queries.
-func (b *TaskProjectionBatch) InspectTaskTargets(
-	task model.Task,
-	expectedKind string,
-	primaryNodeID string,
-	targetNodeIDs []string,
-	nodeMeta func(nodeID string) (map[string]any, bool),
-) (TaskTargetInspection, error) {
-	for _, nodeID := range targetNodeIDs {
-		meta, exists := nodeMeta(nodeID)
-		if !exists {
-			return TaskTargetInspection{State: TargetBindingTargetChanged}, nil
-		}
-		nodeTaskID, _ := meta["taskId"].(string)
-		if strings.TrimSpace(nodeTaskID) != task.ID {
-			return TaskTargetInspection{State: TargetBindingTargetChanged}, nil
-		}
-	}
-	proj, storedByIndex, readyResources, err := b.Project(task)
-	if err != nil {
-		return TaskTargetInspection{}, err
-	}
-	if task.Status == model.TaskStatusCancelled {
-		return TaskTargetInspection{Projection: proj, State: TargetBindingFailed}, nil
-	}
-	if task.Status != model.TaskStatusSucceeded {
-		if proj.Outcome.Phase == "running" || proj.Outcome.Phase == "fetching" || proj.Outcome.Phase == "retrievable" {
-			return TaskTargetInspection{Projection: proj, State: TargetBindingWaiting}, nil
-		}
-		return TaskTargetInspection{Projection: proj, State: TargetBindingFailed}, nil
-	}
-	if len(storedByIndex) > len(targetNodeIDs) {
-		return TaskTargetInspection{Projection: proj, State: TargetBindingWaiting}, nil
-	}
-	waiting, failed, targetChanged := false, false, false
-	for index, nodeID := range targetNodeIDs {
-		output, present := storedByIndex[index]
-		if !present {
-			waiting = true
-			continue
-		}
-		if output.MaterializationErrorCode != "" {
-			if output.MediaType == expectedKind && output.TargetBinding != nil && output.TargetBinding.NodeID == primaryNodeID {
-				failed = true
-			} else {
-				waiting = true
-			}
-			continue
-		}
-		meta, _ := nodeMeta(nodeID)
-		key, _ := meta["storageKey"].(string)
-		if output.ResourceID == "" || !strings.HasPrefix(key, "resource:") || meta["status"] != "success" || meta["resourceReloadAvailable"] == true {
-			waiting = true
-			continue
-		}
-		// Delivery keeps the task's primary node on every canonical output.
-		// Native multi-image destinations are the immutable indexed outputNodeIds
-		// checked above, exactly as taskbinding.Bind resolves them.
-		if key != "resource:"+output.ResourceID || output.TargetBinding == nil || output.TargetBinding.NodeID != primaryNodeID || output.MediaType != expectedKind {
-			targetChanged = true
-			continue
-		}
-		if !readyResources[output.ResourceID] {
-			waiting = true
-			continue
-		}
-	}
-	if waiting {
-		return TaskTargetInspection{Projection: proj, State: TargetBindingWaiting}, nil
-	}
-	if targetChanged {
-		return TaskTargetInspection{Projection: proj, State: TargetBindingTargetChanged}, nil
-	}
-	if failed || proj.Outcome.Phase == "failed" {
-		return TaskTargetInspection{Projection: proj, State: TargetBindingFailed}, nil
-	}
-	if proj.Outcome.Phase != "ready" {
-		return TaskTargetInspection{Projection: proj, State: TargetBindingWaiting}, nil
-	}
-	return TaskTargetInspection{Projection: proj, State: TargetBindingReady}, nil
 }
 
 // ProjectTaskInTx computes the canonical task delivery and outcome projection

@@ -196,9 +196,6 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 		return Scope{}, false, nil
 	}
 	readDB := s.readDB()
-	if err := s.continuationTurnAllowed(readDB, turnID); err != nil {
-		return Scope{}, false, err
-	}
 	authorizedTaskIDs, receiptAssetIDs, receiptMediaResourceIDs, err := s.receiptMediaRefsForTurn(rec.UserID, rec, true)
 	if err != nil {
 		return Scope{}, false, err
@@ -538,12 +535,9 @@ func (s *Service) Finalize(turnID string) error {
 		if err := s.persist(tx, rec); err != nil {
 			return err
 		}
-		if err := tx.Model(&model.AgentOpRecord{}).
+		return tx.Model(&model.AgentOpRecord{}).
 			Where("user_id = ? AND op = ? AND turn_id = ? AND status = ?", rec.UserID, "assistant.tool.approval", rec.TurnID, "approval:pending").
-			Update("status", "approval:closed").Error; err != nil {
-			return err
-		}
-		return tx.Model(&model.AssistantContinuation{}).Where("turn_id = ? AND state IN ?", rec.TurnID, []string{"claimed", "running"}).Update("state", "done").Error
+			Update("status", "approval:closed").Error
 	})
 }
 
@@ -612,9 +606,25 @@ func (s *Service) CheckProposalRunnable(userID, canvasID, turnID string) error {
 		return &Error{Reason: ReasonUndone, Message: "这一轮已撤销，不会生成。"}
 	}
 	if rec.ContinuationInvalidated {
-		return continuationError("intent_changed")
+		return &Error{Reason: "continuation_intent_changed", Message: "要求已更新，请让助手重新提出方案。"}
 	}
 	return nil
+}
+
+// InvalidateTurnProposals marks unstarted proposals from prior turns in the
+// given canvas (and optional durable session) as superseded by new user intent.
+func (s *Service) InvalidateTurnProposals(userID, canvasID, sessionID string) error {
+	if err := requireActor(userID, canvasID); err != nil {
+		return err
+	}
+	if !s.storeReady() {
+		return storeUnavailable()
+	}
+	query := s.store.DB().Model(&model.AssistantTurn{}).Where("user_id = ? AND canvas_id = ?", userID, canvasID)
+	if sessionID != "" {
+		query = query.Where("durable_session_id = ?", sessionID)
+	}
+	return query.Update("continuation_invalidated", true).Error
 }
 
 // Undone reports whether the owner-scoped round carries a durable undo marker.
@@ -722,9 +732,6 @@ func (s *Service) lockOpenTurn(tx *gorm.DB, userID, turnID, canvasID string) (Re
 	}
 	if rec.UserID != userID || (canvasID != "" && rec.CanvasID != canvasID && Mode(rec.PermissionMode) != PermissionFullAccess) || rec.Undone || rec.effectiveState() != StateOpen {
 		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
-	}
-	if err := s.continuationTurnAllowed(tx, id); err != nil {
-		return Record{}, err
 	}
 	result := tx.Model(&model.AssistantTurn{}).
 		Where("turn_id = ? AND user_id = ? AND state = ? AND undone = ?", id, userID, StateOpen, false).

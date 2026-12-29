@@ -20,6 +20,10 @@ import (
 	"infinite-canvas/backend/internal/supporttrace"
 )
 
+type assistantTurnFinalizer interface {
+	FinalizeAssistantTurn(turnID string) error
+}
+
 type assistantRuntimeRouteService interface {
 	workspaceOwners
 	ownerCredentialDirs
@@ -135,7 +139,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 				switch turnErr.Reason {
 				case assistantturns.ReasonNotFound:
 					status = http.StatusNotFound
-				case assistantturns.ReasonNotOpen, "skill_version_conflict", "continuation_scope_changed", "continuation_cancelled":
+				case assistantturns.ReasonNotOpen, "skill_version_conflict":
 					status = http.StatusConflict
 				}
 				c.JSON(status, gin.H{"code": status, "reason": turnErr.Reason, "msg": turnErr.Error()})

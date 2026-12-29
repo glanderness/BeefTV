@@ -4,7 +4,6 @@ import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connecti
 import { confirmAssistantProduction, confirmAssistantProposalRunnable, createAssistantMandate, type AssistantGenerationProposal, type AssistantProductionMandate, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { formatBeefTVBudgetAmount } from "@/services/api/beeftv-connection";
 import { ApiError } from "@/services/api/request";
-import { armAssistantContinuation, registerAssistantSubmission } from "@/services/api/assistant-continuation";
 import { hasUnconfirmedCanvasEdits, refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
 import { hydrateLocalModelConfig } from "@/services/local-model-config-hydrator";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
@@ -27,9 +26,6 @@ type UseCanvasAssistantProposalOptions = {
     handledProposals: ReadonlySet<string>;
     markProposalHandled: (proposalId: string) => void;
     handleGenerateNode?: GenerateNode;
-    continuationSessionId?: string | null;
-    continuePlan?: boolean;
-    onContinuationArmed?: () => void;
     onMandateUpdated?: (mandate?: AssistantProductionMandate | null) => void;
 };
 
@@ -127,7 +123,6 @@ export async function prepareProposalSnapshotWithCanvasCatchup(
 
 type ConfirmProposalOrderDeps = {
     createMandate?: typeof createAssistantMandate;
-    armContinuation?: typeof armAssistantContinuation;
     confirmProduction?: typeof confirmAssistantProduction;
     refreshCanvas?: typeof refreshLocalCanvasProjectIfChanged;
 };
@@ -139,12 +134,8 @@ export async function confirmAssistantProposalOrder(
         proposal: AssistantGenerationProposal;
         confirmedInputs: ConfirmedGenerationInputs;
         hasNodeGenerator: boolean;
-        continuePlan?: boolean;
-        sessionId?: string | null;
         mandateInput?: CreateAssistantMandateInput;
         onMandateUpdated?: (mandate?: AssistantProductionMandate | null) => void;
-        onContinuationArmed?: () => void;
-        onContinuationId?: (id: string) => void;
     },
     deps: ConfirmProposalOrderDeps = {},
 ) {
@@ -154,15 +145,10 @@ export async function confirmAssistantProposalOrder(
         proposal,
         confirmedInputs,
         hasNodeGenerator,
-        continuePlan,
-        sessionId,
         mandateInput,
         onMandateUpdated,
-        onContinuationArmed,
-        onContinuationId,
     } = params;
     const createMandateFn = deps.createMandate ?? createAssistantMandate;
-    const armContinuationFn = deps.armContinuation ?? armAssistantContinuation;
     const confirmProductionFn = deps.confirmProduction ?? confirmAssistantProduction;
     const refreshCanvasFn = deps.refreshCanvas ?? refreshLocalCanvasProjectIfChanged;
 
@@ -183,20 +169,11 @@ export async function confirmAssistantProposalOrder(
             const created = await createMandateFn(mandateInput);
             if (created.mandate) onMandateUpdated?.(created.mandate);
         }
-        if (continuePlan && sessionId) {
-            const armed = await armContinuationFn(canvasId, sessionId, turnId, proposal);
-            onContinuationId?.(armed.id);
-            onContinuationArmed?.();
-        }
         return null;
     }
-    const result = await confirmProductionFn(canvasId, turnId, proposal, Boolean(continuePlan && sessionId), mandateInput);
+    const result = await confirmProductionFn(canvasId, turnId, proposal, mandateInput);
     await refreshCanvasFn(canvasId);
     if (result.mandate) onMandateUpdated?.(result.mandate);
-    if (result.continuationId) {
-        onContinuationId?.(result.continuationId);
-        onContinuationArmed?.();
-    }
     return result;
 }
 
@@ -208,9 +185,6 @@ export function useCanvasAssistantProposal({
     handledProposals,
     markProposalHandled,
     handleGenerateNode,
-    continuationSessionId,
-    continuePlan,
-    onContinuationArmed,
     onMandateUpdated,
 }: UseCanvasAssistantProposalOptions) {
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
@@ -237,8 +211,6 @@ export function useCanvasAssistantProposal({
             const owner = lifetime.capture(projectId);
             const generateForThisRun = handleGenerateNodeRef.current;
             const proposalId = proposal.proposalId;
-            const sessionId = continuationSessionId;
-            let continuationId: string | undefined;
             const mandateInput = createMandate
                 ? {
                     ...createMandate,
@@ -268,17 +240,16 @@ export function useCanvasAssistantProposal({
                     // An unknown HTTP result is recovered using the same immutable
                     // plan. The backend rechecks it and reuses accepted task IDs.
                     attemptedProductionsRef.current.add(confirmationKey);
-                    const confirmed = await confirmAssistantProduction(owner.canvasId, turnId, proposal, true, mandateInput);
+                    const confirmed = await confirmAssistantProduction(owner.canvasId, turnId, proposal, mandateInput);
                     await refreshLocalCanvasProjectIfChanged(owner.canvasId);
                     if (!lifetime.matches(owner, projectIdRef.current)) return;
                     markHandledRef.current(proposalId);
-                    onContinuationArmed?.();
                     if (confirmed.mandate) onMandateUpdated?.(confirmed.mandate);
                     setAssistantProposalFeedback(current => ({
                         ...current,
                         [proposalId]: confirmed.mandate
                             ? `已启用本片预算包（上限 ${formatBeefTVBudgetAmount(confirmed.mandate.maxAmountCny, beefConnectionRef.current)}），正在按方案制作，后续镜头将在额度内自动推进。`
-                            : "正在按已确认方案制作，素材保存后会自动继续。",
+                            : "正在按已确认方案制作，完成后可在画布查看结果。",
                     }));
                 })().catch(error => {
                     if (!lifetime.matches(owner, projectIdRef.current)) return;
@@ -314,15 +285,11 @@ export function useCanvasAssistantProposal({
                     proposal,
                     confirmedInputs,
                     hasNodeGenerator: Boolean(generateForThisRun),
-                    continuePlan,
-                    sessionId,
                     mandateInput,
                     onMandateUpdated,
-                    onContinuationArmed,
-                    onContinuationId: (id) => { continuationId = id; },
                 }),
                 generate: generateForThisRun
-                    ? (id, kind, prompt, options) => generateForThisRun(id, kind, prompt, { ...options, ...(continuationId ? { onSubmissionPlan: manifest => registerAssistantSubmission(continuationId!, manifest).then(() => undefined) } : {}) })
+                    ? (id, kind, prompt, options) => generateForThisRun(id, kind, prompt, options)
                     : undefined,
                 stillOwns: () => lifetime.matches(owner, projectIdRef.current),
                 markHandled: (proposalId) => markHandledRef.current(proposalId),
@@ -337,7 +304,7 @@ export function useCanvasAssistantProposal({
                 });
             });
         },
-        [connectionsRef, lifetime, nodesRef, projectId, continuationSessionId, continuePlan, onContinuationArmed, onMandateUpdated],
+        [connectionsRef, lifetime, nodesRef, projectId, onMandateUpdated],
     );
 
     return { runAssistantProposal, assistantProposalFeedback, runningProposalIds };

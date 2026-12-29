@@ -96,20 +96,7 @@ func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, 
 				return err
 			}
 		}
-		var continuationID string
-		if isMultiStage {
-			turns := assistantturns.New(assistantturns.NewStore(domain.repo), assistantCanvasFactory{s})
-			continuation, err := turns.ArmContinuation(userID, assistantturns.ContinuationInput{CanvasID: input.CanvasID, SessionID: source.DurableSessionID, SourceTurnID: turnID, ProposalID: input.ProposalID, Kind: input.Kind, NodeIDs: input.NodeIDs, TeamID: s.beefTV.ActiveTeamIDContext(ctx)})
-			if err != nil {
-				return err
-			}
-			if err = turns.RegisterContinuationManifests(userID, continuation.ID, assistantturns.SingleNodeContinuationManifests(plan.ProposalID, operations.GenerationTargetNodeIDs(batch))); err != nil {
-				return err
-			}
-			continuationID = continuation.ID
-			result.(map[string]any)["continuationId"] = continuation.ID
-		}
-		return operations.MarkGenerationOrderSubmittedInTx(tx, domain, userID, input.CanvasID, turnID, input.ProposalID, input.Kind, input.NodeIDs, current, result, continuationID, approvedBy, shouldRegenerate)
+		return operations.MarkGenerationOrderSubmittedInTx(tx, domain, userID, input.CanvasID, turnID, input.ProposalID, input.Kind, input.NodeIDs, current, result, approvedBy, shouldRegenerate)
 	})
 	return result, err
 }

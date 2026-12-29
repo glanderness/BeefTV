@@ -10,6 +10,8 @@ import (
 	"infinite-canvas/backend/internal/operations"
 )
 
+const backgroundContinuationSession = "durable:11111111-2222-3333-4444-555555555555"
+
 func TestAssistantProductionConfirmsLargeBatchWithContinuePlan(t *testing.T) {
 	svc, canvasID, _ := newAssistantTurnService(t)
 	if err := svc.SaveLocalModelConfig([]byte(`{"imageModel":"custom::image","channels":[{"id":"custom","enabled":true,"baseUrl":"https://example.invalid/v1","apiKey":"test-only","models":["image"],"modelProfiles":[{"model":"image","capability":"image","protocol":"openai-image"}]}]}`)); err != nil {
@@ -73,8 +75,8 @@ func TestAssistantProductionConfirmsLargeBatchWithContinuePlan(t *testing.T) {
 	if len(taskIDs) != 12 {
 		t.Fatalf("应创建 12 个任务，得到 %d", len(taskIDs))
 	}
-	if contID, _ := payload["continuationId"].(string); contID == "" {
-		t.Fatalf("应建立自动继续回执: %#v", payload)
+	if _, hasCont := payload["continuationId"]; hasCont {
+		t.Fatalf("不应再建立跨回合自动继续回执: %#v", payload)
 	}
 }
 
@@ -185,65 +187,11 @@ func TestAssistantProductionAtomicAuthorizationAndReplay(t *testing.T) {
 	if first.(map[string]any)["revision"] != second.(map[string]any)["revision"] {
 		t.Fatal("same confirmation changed canvas revision")
 	}
-	// The next official round (armed by the continuation receipt) resolves the finite grant
-	// directly from canonical GenerationOrder, never from copied turn JSON or transcripts.
-	next := first.(map[string]any)["continuationId"].(string)
-	if _, err = svc.BeginAssistantTurn("local", canvasID, next, AssistantTurnInput{}); err != nil {
+	// Cross-turn continuation arming is removed; verify invalidation revokes proposal confirmation.
+	if err = svc.AssistantTurns().InvalidateTurnProposals("local", canvasID, backgroundContinuationSession); err != nil {
 		t.Fatal(err)
 	}
-	if err = svc.AssistantTurns().BindDurableSession("local", next, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	err = svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", next, canvasID, targets[1:])
-		return e
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc.Database().Model(&model.Task{}).Count(&count)
-	if count != 2 {
-		t.Fatal("next approved stage not admitted", count)
-	}
-	imageTask := first.(map[string]any)["taskIds"].([]string)[0]
-	if err = svc.Database().Model(&model.Task{}).Where("id = ?", imageTask).Updates(map[string]any{"status": "failed", "error": "fixture local preflight failure"}).Error; err != nil {
-		t.Fatal(err)
-	}
-	err = svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", next, canvasID, targets[:1])
-		return e
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	failedDoc, _ := svc.UserCanvasProject("local", canvasID)
-	var failed map[string]any
-	_ = json.Unmarshal(failedDoc, &failed)
-	failedMeta := failed["nodes"].([]any)[0].(map[string]any)["metadata"].(map[string]any)
-	if failedMeta["status"] != "error" || failedMeta["taskStatus"] != "failed" || failedMeta["error"] != "fixture local preflight failure" {
-		t.Fatal("original failed task disguised as generating", failedMeta)
-	}
-	svc.Database().Model(&model.Task{}).Count(&count)
-	if count != 2 {
-		t.Fatal("recovering failed receipt created another purchase", count)
-	}
-	changed := targets[1]
-	changed.Prompt = "新增一段未确认的旁白"
-	err = svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", next, canvasID, []operations.GenerationTarget{changed})
-		return e
-	})
-	if err == nil {
-		t.Fatal("changed paid input accepted")
-	}
-	if err = svc.AssistantTurns().CancelContinuations("local", canvasID, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	err = svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", next, canvasID, targets[1:])
-		return e
-	})
-	if err == nil {
+	if _, err = svc.ConfirmAssistantProduction("local", source, request); err == nil {
 		t.Fatal("stopped authorization revived")
 	}
 }
@@ -303,9 +251,8 @@ func TestAssistantProductionPendingProposalCannotAuthorizeNextTurn(t *testing.T)
 		t.Fatal(err)
 	}
 
-	// A new user turn (question, rejection, or edit request)
-	// invalidates previous continuations on /assistant/chat admission.
-	if err := svc.AssistantTurns().CancelContinuations("local", canvasID, backgroundContinuationSession, true); err != nil {
+	// A new user turn invalidates previous turn proposals on /assistant/chat admission.
+	if err := svc.AssistantTurns().InvalidateTurnProposals("local", canvasID, backgroundContinuationSession); err != nil {
 		t.Fatal(err)
 	}
 	const confirmTurn = "5555666677778888"
@@ -390,9 +337,11 @@ func TestContinuationTurnCanConfirmNewProductionAndSingleBatchProposal(t *testin
 	if err != nil {
 		t.Fatalf("Turn 1 confirm failed: %v", err)
 	}
-	// Continuation Turn 2 is armed by Turn 1's confirmation (no JSON copy onto assistant_turns)
-	// and proposes a NEW production plan P2 (img2 + speech2).
-	turn2 := res1.(map[string]any)["continuationId"].(string)
+	if _, hasCont := res1.(map[string]any)["continuationId"]; hasCont {
+		t.Fatalf("Turn 1 confirm must not arm cross-turn continuation: %#v", res1)
+	}
+	// A subsequent explicit Turn 2 proposes a NEW production plan P2 (img2 + speech2).
+	const turn2 = "202020202020202020202020"
 	if _, err := svc.BeginAssistantTurn("local", canvasID, turn2, AssistantTurnInput{}); err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +383,7 @@ func TestContinuationTurnCanConfirmNewProductionAndSingleBatchProposal(t *testin
 		t.Fatalf("Continuation Turn 2 production confirm failed: %v", err)
 	}
 	res2Map := res2.(map[string]any)
-	if len(res2Map["taskIds"].([]string)) != 1 || res2Map["continuationId"] == "" {
+	if len(res2Map["taskIds"].([]string)) != 1 {
 		t.Fatalf("unexpected Turn 2 confirm result: %#v", res2Map)
 	}
 
@@ -458,39 +407,6 @@ func TestContinuationTurnCanConfirmNewProductionAndSingleBatchProposal(t *testin
 		CanvasID: canvasID, ProposalID: "gp-turn2-conflict", Kind: "image", NodeIDs: []string{"img3"}, Targets: targetsP3, ContinuePlan: true,
 	}); operations.AsError(err) == nil || operations.AsError(err).Reason != "production_changed" {
 		t.Fatalf("expected 409 production_changed for second distinct confirmation on same turn, got: %v", err)
-	}
-
-	// Continuation Turn 3 resolves T2's confirmed GenerationOrder through its continuation link:
-	// (a) T3 can submit already-authorized speech2 from P2 without re-confirmation;
-	// (b) T3 can also propose a single-batch ordinary proposal (omitting inline Targets) and confirm it!
-	turn3 := res2Map["continuationId"].(string)
-	if _, err := svc.BeginAssistantTurn("local", canvasID, turn3, AssistantTurnInput{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.AssistantTurns().BindDurableSession("local", turn3, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", turn3, canvasID, targetsP2[1:])
-		return e
-	}); err != nil {
-		t.Fatalf("Turn 3 authorized submit for P2 stage 2 failed: %v", err)
-	}
-	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
-		return svc.BindDomain(tx).(*operationSession).RecordGenerationOrder("local", operations.GenerationOrder{
-			OrderID: "gp-turn3-single", ProposalID: "gp-turn3-single", CanvasID: canvasID, Status: operations.GenerationOrderPending,
-			Kind: "image", NodeIDs: []string{"img3"}, Targets: targetsP3, SourceTurnID: turn3,
-		})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.FinalizeAssistantTurn(turn3); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ConfirmAssistantProduction("local", turn3, AssistantProductionConfirmation{
-		CanvasID: canvasID, ProposalID: "gp-turn3-single", Kind: "image", NodeIDs: []string{"img3"}, ContinuePlan: false,
-	}); err != nil {
-		t.Fatalf("Continuation Turn 3 single-batch confirm (without inline Targets) failed: %v", err)
 	}
 }
 
@@ -542,18 +458,12 @@ func TestOwnerCLIApprovalGrantsAssistantContinuationAuthorization(t *testing.T) 
 	if err != nil {
 		t.Fatalf("ApproveGenerationOrder(owner-cli) failed: %v", err)
 	}
-	contID := approved.(map[string]any)["continuationId"].(string)
-	if _, err := svc.BeginAssistantTurn("local", canvasID, contID, AssistantTurnInput{}); err != nil {
-		t.Fatal(err)
+	approvedMap := approved.(map[string]any)
+	if taskIDs, _ := approvedMap["taskIds"].([]string); len(taskIDs) != 1 {
+		t.Fatalf("owner-cli approved order expected 1 task, got %+v", approvedMap)
 	}
-	if err := svc.AssistantTurns().BindDurableSession("local", contID, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", contID, canvasID, targets[1:])
-		return e
-	}); err != nil {
-		t.Fatalf("owner-cli approved order failed to authorize continuation turn: %v", err)
+	if _, hasCont := approvedMap["continuationId"]; hasCont {
+		t.Fatalf("owner-cli approved order must not arm cross-turn continuation, got %+v", approvedMap)
 	}
 }
 
@@ -737,60 +647,15 @@ func TestContinuationAuthorizationRejectsUndoneOwnerCrossTurnAndUnconfirmedHop(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn2 := res1.(map[string]any)["continuationId"].(string)
-	if _, err := svc.BeginAssistantTurn("local", canvasID, turn2, AssistantTurnInput{}); err != nil {
-		t.Fatal(err)
+	if taskIDs, _ := res1.(map[string]any)["taskIds"].([]string); len(taskIDs) != 1 {
+		t.Fatalf("expected 1 admitted task, got %+v", res1)
 	}
-	if err := svc.AssistantTurns().BindDurableSession("local", turn2, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	// Cross-turn proposalId reuse on turn2 must fail with 409 production_changed.
-	if err := svc.FinalizeAssistantTurn(turn2); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ConfirmAssistantProduction("local", turn2, AssistantProductionConfirmation{
-		CanvasID: canvasID, ProposalID: "gp-owner-plan", Kind: "image", NodeIDs: []string{"img1"}, Targets: targets,
-	}); operations.AsError(err) == nil || operations.AsError(err).Reason != "production_changed" {
-		t.Fatalf("cross-turn proposalId confirm = %v, want production_changed", err)
-	}
-	// 1-hop strictness: a continuation turn3 pointing to an unconfirmed proposal on turn2
-	// must NOT walk up to turn1's ancestor plan.
-	const turn3 = "9988776655443322"
-	if _, err := svc.BeginAssistantTurn("local", canvasID, turn3, AssistantTurnInput{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.AssistantTurns().BindDurableSession("local", turn3, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
-		if err := operations.UpsertGenerationOrderInTx(tx, "local", operations.GenerationOrder{
-			OrderID: "gp-unconfirmed-hop", ProposalID: "gp-unconfirmed-hop", CanvasID: canvasID,
-			CallerKind: operations.CallerAssistant, ApprovalMode: operations.ApprovalModeAsk,
-			Status: operations.GenerationOrderPending, Kind: "audio", NodeIDs: []string{"speech1"},
-			Targets: targets[1:], SourceTurnID: turn2,
-		}); err != nil {
-			return err
-		}
-		return tx.Create(&model.AssistantContinuation{
-			ID: turn3, UserID: "local", CanvasID: canvasID, SessionID: backgroundContinuationSession,
-			SourceTurnID: turn2, ProposalID: "gp-unconfirmed-hop", Kind: "audio",
-			TurnID: turn3, RequestID: "req-" + turn3, State: "running", PermissionMode: "canvas",
-		}).Error
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", turn3, canvasID, targets[1:])
-		return e
-	}); operations.AsError(err) == nil || operations.AsError(err).Reason != "production_authorization_required" {
-		t.Fatalf("unconfirmed continuation hop fell back to ancestor plan: %v", err)
-	}
-	// Undoing owner turn1 revokes continuation turn2's authorization.
+	// Undoing owner turn1 revokes turn1's authorization.
 	if err := svc.Database().Model(&model.AssistantTurn{}).Where("turn_id = ?", turn1).Update("undone", true).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
-		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", turn2, canvasID, targets[1:])
+		_, e := svc.BindDomain(tx).(*operationSession).SubmitAuthorizedGeneration("local", turn1, canvasID, targets[1:])
 		return e
 	}); operations.AsError(err) == nil || operations.AsError(err).Reason != "production_revoked" {
 		t.Fatalf("undone owner turn still authorized continuation turn2: %v", err)

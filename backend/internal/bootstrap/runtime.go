@@ -331,7 +331,6 @@ func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 			beefTVConnection.ScheduleBalanceRefresh()
 		}
 	})
-	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
 	api := router.Group("/api")
 	statusDB := readDB
 	if statusDB == nil {

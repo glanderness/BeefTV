@@ -358,7 +358,6 @@ test("non-order multi-output proposal without handleGenerateNode fails before ma
         const notices: string[] = [];
         const handled: string[] = [];
         let mandateCalls = 0;
-        let continuationCalls = 0;
         let productionCalls = 0;
         let refreshCalls = 0;
         const claims = new Set<string>();
@@ -372,13 +371,10 @@ test("non-order multi-output proposal without handleGenerateNode fails before ma
                     proposal,
                     confirmedInputs,
                     hasNodeGenerator: false,
-                    continuePlan: true,
-                    sessionId: "sess-1",
                     mandateInput: { canvasId: "canvas-1", maxAmountCny: 20 },
                 },
                 {
                     createMandate: async () => { mandateCalls++; return { mandate: null }; },
-                    armContinuation: async () => { continuationCalls++; throw new Error("must not arm"); },
                     confirmProduction: async () => { productionCalls++; return { taskIds: [] }; },
                     refreshCanvas: async () => { refreshCalls++; return false; },
                 },
@@ -388,7 +384,6 @@ test("non-order multi-output proposal without handleGenerateNode fails before ma
             notify: (text) => { notices.push(text); },
         }));
         expect(mandateCalls).toBe(0);
-        expect(continuationCalls).toBe(0);
         expect(productionCalls).toBe(0);
         expect(refreshCalls).toBe(0);
         expect(handled).toEqual([]);
@@ -410,8 +405,6 @@ test("single-output proposal without handleGenerateNode still confirms through b
                 proposal,
                 confirmedInputs,
                 hasNodeGenerator: false,
-                continuePlan: true,
-                sessionId: "sess-1",
             },
             {
                 confirmProduction: async () => { productionCalls++; return { taskIds: ["task-order-1"] }; },

@@ -32,8 +32,6 @@ type agentProxyService interface {
 	assistantSettingsService
 	assistantOutputsService
 	assistantRuntimeRouteService
-	assistantContinuationService
-	assistantContinuationIntentService
 	assistantSkillScriptService
 	assistantReferenceService
 	ConfirmAssistantProduction(userID, turnID string, input app.AssistantProductionConfirmation) (any, error)
@@ -468,7 +466,6 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		return raw, true
 	}
 
-	registerAssistantContinuationRoutes(r, svc, guard)
 	registerAssistantSkillScriptRoutes(r, svc, host, guard, requireOwnedCanvas)
 	registerAssistantMandateRoutes(r, svc, host, guard, requireOwnedCanvas)
 	r.GET("/assistant/sessions", func(c *gin.Context) {
@@ -500,7 +497,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, "") {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, ""); err != nil {
+			failService(c, err)
 			return
 		}
 		hostJSON(c, http.MethodPost, "/sessions", body)
@@ -520,7 +518,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, "") {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, ""); err != nil {
+			failService(c, err)
 			return
 		}
 		hostJSON(c, http.MethodPost, "/sessions/activate", body)
@@ -545,7 +544,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("请指定要分叉的会话和轮次"))
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, "") {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, ""); err != nil {
+			failService(c, err)
 			return
 		}
 		hostJSON(c, http.MethodPost, "/sessions/fork", body)
@@ -573,7 +573,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		if _, allowed := requireOwnedCanvas(c, canvasID); !allowed {
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, canvasID, sessionID) {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), canvasID, sessionID); err != nil {
+			failService(c, err)
 			return
 		}
 		_ = operations.RevokeSessionScriptAllows(svc.Database(), c.GetString("agentUserId"), canvasID, sessionID)

@@ -500,8 +500,6 @@ const durable = createDurableSessionStore({
     if (MULTI_TENANT) return { provider: PROVIDER_ID, modelId: auth?.modelId || null };
     return { provider: PROVIDER_ID, modelId: auth?.modelId || MODEL_ID };
   },
-  authorizeContinuation: ({ id, turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
-    ops.opsRequest('POST', `/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`, { turnId, sessionId })),
   skills: {
     recordLoadedPin: async (entry, pin, turnId) => runWithEntryContext(entry, () =>
       ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId || entry.turn.turnId)}/skill-pins`, { canvasId: entry.canvasId, pins: [pin] })),

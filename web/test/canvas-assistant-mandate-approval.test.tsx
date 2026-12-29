@@ -526,7 +526,7 @@ describe("PR-5 NDJSON approval_required / heartbeat 流与 Go 预算包 API 契�
             nodeIds: ["n1"],
             model: "m1",
             modelKey: "beeftv::m1",
-        }, true, { maxAmountCny: 50, maxUnquotedCount: 0 });
+        }, { maxAmountCny: 50, maxUnquotedCount: 0 });
 
         expect(calls[0]).toEqual({ method: "GET", url: "/assistant/mandates?canvasId=c1&sessionId=durable%3As1" });
         expect(calls[1]).toMatchObject({ method: "POST", url: "/assistant/mandates", body: { canvasId: "c1", maxAmountCny: 50, maxUnquotedCount: 0, expiresInMinutes: 120 } });
