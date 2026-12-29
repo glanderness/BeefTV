@@ -376,8 +376,8 @@ export function audioSpeechProfile(model = "", declaredMedia?: MediaCapability |
               : [];
         const durationCtrl = controls.duration;
         const showDuration = Boolean(durationCtrl) || opts.has("duration");
-        const durationMin = typeof durationCtrl?.min === "number" ? durationCtrl.min : 120;
-        const durationMax = typeof durationCtrl?.max === "number" ? durationCtrl.max : 300;
+        const durationMin = typeof durationCtrl?.min === "number" && Number.isFinite(durationCtrl.min) ? Math.ceil(durationCtrl.min) : 120;
+        const durationMax = typeof durationCtrl?.max === "number" && Number.isFinite(durationCtrl.max) ? Math.floor(durationCtrl.max) : 300;
         const stylesCtrl = controls.styles;
         const styleOptions = stylesCtrl?.enum?.length
             ? stylesCtrl.enum.map((v) => {
@@ -849,11 +849,14 @@ export function audioSettingsSummary(
 }
 
 export function audioDurationPresetOptions(min?: number, max?: number): string[] {
-    const lo = typeof min === "number" && Number.isFinite(min) ? Math.ceil(min) : 120;
+    const lo = typeof min === "number" && Number.isFinite(min) ? Math.max(1, Math.ceil(min)) : 120;
     const hi = typeof max === "number" && Number.isFinite(max) ? Math.floor(max) : 300;
     if (hi < lo) return [""];
     const candidates = [60, 120, 180, 240, 30];
-    const matched = candidates.filter((v) => v >= lo && v <= hi).slice(0, 2);
+    const matched = candidates
+        .filter((v) => v >= lo && v <= hi)
+        .slice(0, 2)
+        .sort((a, b) => a - b);
     if (matched.length > 0) {
         return ["", ...matched.map(String)];
     }

@@ -98,8 +98,8 @@ export function AudioSettingsPanel({
     const lyricsMaxChars = profile.lyricsMaxChars ?? 5000;
     const gender = config.audioGender || "";
     const duration = config.audioDuration || "";
-    const durationMin = profile.durationMin ?? 120;
-    const durationMax = profile.durationMax ?? 300;
+    const durationMin = typeof profile.durationMin === "number" && Number.isFinite(profile.durationMin) ? Math.max(1, Math.ceil(profile.durationMin)) : 120;
+    const durationMax = typeof profile.durationMax === "number" && Number.isFinite(profile.durationMax) ? Math.floor(profile.durationMax) : 300;
     const durationPresets = audioDurationPresetOptions(durationMin, durationMax);
     const selectedStyles = (config.audioStyles || "")
         .split(",")

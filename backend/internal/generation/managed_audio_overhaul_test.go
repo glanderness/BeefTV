@@ -240,8 +240,8 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 		t.Fatalf("expected lyrics/gender/duration forwarded, got %#v", opts)
 	}
 
-	// Reject out-of-range duration below capability control min (120)
-	for _, badDur := range []any{float64(30), float64(60), float64(301), "abc", float64(150.5)} {
+	// Reject out-of-range duration below capability control min (120) or above max (300)
+	for _, badDur := range []any{float64(0), float64(-5), float64(30), float64(60), float64(119), float64(301), "abc", float64(150.5)} {
 		ctxBadDur := WithSubmissionKey(baseCtx, "task-mureka-v95-bad-dur")
 		_, err := runManagedAudioTask(ctxBadDur, client, Input{
 			Mode:     "audio",
@@ -255,6 +255,27 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 		var userErr PreparationUserError
 		if !errors.As(err, &userErr) || userErr.Category != CategoryInvalidParams {
 			t.Fatalf("expected CategoryInvalidParams for %#v, got %#v", badDur, err)
+		}
+	}
+
+	// Accept boundary durations (120, 300) and empty string (omitted -> auto)
+	for _, okDur := range []any{float64(120), float64(300), ""} {
+		ctxBoundary := WithSubmissionKey(baseCtx, "task-mureka-v95-boundary-dur")
+		if _, err := runManagedAudioTask(ctxBoundary, client, Input{
+			Mode:     "audio",
+			Prompt:   "pop",
+			Config:   Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+			Metadata: map[string]any{"audioOperation": "generate", "audioLyrics": "[Verse]\n星光", "audioDuration": okDur},
+		}); err != nil {
+			t.Fatalf("expected boundary duration %#v to pass, got %v", okDur, err)
+		}
+		bOpts, _ := captured["options"].(map[string]any)
+		if okDur == "" {
+			if _, exists := bOpts["duration"]; exists {
+				t.Fatalf("expected empty duration to be omitted, got %#v", bOpts)
+			}
+		} else if bOpts["duration"] != okDur {
+			t.Fatalf("expected duration %#v forwarded, got %#v", okDur, bOpts["duration"])
 		}
 	}
 
