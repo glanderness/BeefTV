@@ -13,7 +13,7 @@ const interrupted: AssistantTurn = {
 };
 function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
     return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
-        onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
+        onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
 
@@ -39,11 +39,11 @@ describe("自动继续消息只按已确认身份简短展示", () => {
 });
 
 describe("处理未完成仍保留可检查的结果", () => {
-    test("超时保留回复、实际改动与撤销，并提供中性状态和继续入口", () => {
+    test("超时保留回复与实际改动，不显示整轮撤销，并提供中性状态和继续入口", () => {
         const html = render();
         expect(html).toContain("两个草案已创建");
         expect(html).toContain("新建 2 个节点");
-        expect(html).toContain("撤销这一轮");
+        expect(html).not.toContain("撤销这一轮");
         expect(html).not.toContain("尚未完成");
         expect(html).not.toContain("在输入框里确认或补充要求后发送。");
         expect(html).toContain(">继续<");
@@ -86,11 +86,11 @@ describe("处理未完成仍保留可检查的结果", () => {
 describe("停下的回合按实际结果给出下一步", () => {
     const stopped: AssistantTurn = { ...interrupted, turnId: "stopped", error: null, errorReason: null, cancelled: true };
     const continueButtons = (html: string) => (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).filter(button => button.includes(">继续<"));
-    test("停下前已经改动画布：保留改动和撤销，并提供继续入口", () => {
+    test("停下前已经改动画布：保留改动，不显示整轮撤销，并提供继续入口", () => {
         const html = render(stopped);
         expect(html).toContain("已停止");
         expect(html).toContain("新建 2 个节点");
-        expect(html).toContain("撤销这一轮");
+        expect(html).not.toContain("撤销这一轮");
         expect(continueButtons(html)).toHaveLength(1);
         expect(html).not.toContain("在输入框里确认或补充要求后发送。");
     });
@@ -130,7 +130,7 @@ describe("撤销后的生成建议不再可用", () => {
     });
     test("撤销前已经开始的生成仍显示已开始生成", () => {
         const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} handledProposals={new Set(["gp-1"])}
-            onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
+            onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
         expect(html).toContain("已开始生成");
         expect(html).not.toContain("这一轮已撤销，不会生成。");
     });

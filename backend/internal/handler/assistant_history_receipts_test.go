@@ -54,8 +54,4 @@ func TestAssistantHistoryRecoversCommittedChangeWithoutHostTurnEnd(t *testing.T)
 	if !ok || change["revisionAfter"] == nil {
 		t.Fatalf("history ignored durable business receipt: %#v", history)
 	}
-	undo := env.call(t, http.MethodPost, "/assistant/turns/"+turnID+"/undo", `{"canvasId":"`+env.canvasID+`"}`)
-	if undo.Code != 200 {
-		t.Fatalf("recovered turn could not undo: %d %s", undo.Code, undo.Body.String())
-	}
 }

@@ -132,13 +132,6 @@ func TestStoryboardRowUpdateBindsOutputNodesAndUndoRestores(t *testing.T) {
 	if !reflect.DeepEqual(state.Change.UpdatedNodeIDs, []string{"n1"}) || !reflect.DeepEqual(state.Change.CreatedEdgeIDs, created) || !reflect.DeepEqual(state.Change.DeletedEdgeIDs, wantDeleted) {
 		t.Fatalf("change accounting: %+v", state.Change)
 	}
-	if _, err := h.service.AssistantTurns().Undo(h.userID, h.canvasID, turn); err != nil {
-		t.Fatal(err)
-	}
-	restored := h.canvas(t)
-	if !reflect.DeepEqual(before["nodes"], restored["nodes"]) || !reflect.DeepEqual(before["connections"], restored["connections"]) {
-		t.Fatal("undo did not restore rows and output edges")
-	}
 }
 
 func stringList(raw any) []string {
@@ -203,15 +196,6 @@ func TestStoryboardOperationsReceiptReplayAndUndo(t *testing.T) {
 					t.Fatal("removed row left dangling edges or deleted unrelated edges")
 				}
 			}
-			if _, err := h.service.AssistantTurns().Undo(h.userID, h.canvasID, turn); err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(before["nodes"], h.canvas(t)["nodes"]) {
-				t.Fatal("storyboard not restored")
-			}
-			if !reflect.DeepEqual(before["connections"], h.canvas(t)["connections"]) {
-				t.Fatal("undo did not restore row connections")
-			}
 		})
 	}
 }
@@ -261,11 +245,5 @@ func TestStoryboardRowPromptSyncTurnChangeAndUndo(t *testing.T) {
 	state, err := h.service.ReadAssistantTurnHistoryState(h.userID, h.canvasID, turn)
 	if err != nil || state == nil || state.Change == nil || !reflect.DeepEqual(state.Change.UpdatedNodeIDs, []string{"img-bound", "n1"}) {
 		t.Fatalf("expected UpdatedNodeIDs to include synced node and script node, got %+v err=%v", state, err)
-	}
-	if _, err := h.service.AssistantTurns().Undo(h.userID, h.canvasID, turn); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before["nodes"], h.canvas(t)["nodes"]) {
-		t.Fatal("undo did not restore both storyboard row and synced bound node draft")
 	}
 }

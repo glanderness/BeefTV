@@ -1,5 +1,5 @@
 import copy from "copy-to-clipboard";
-import { ArrowUpRight, Check, Copy, Crosshair, GitBranch, Undo2 } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Crosshair, GitBranch } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { splitMentionText } from "@/components/canvas/canvas-mention-editable-dom";
@@ -7,7 +7,7 @@ import { assistantAttachmentMentionReferences, isAssistantVisualAttachment } fro
 import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantTurnErrorText, type AgentToolCall, type AssistantAttachment, type AssistantGenerationProposal, type AssistantPlan, type AssistantScriptProposal, type AssistantTurn, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
-import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalConfirmLabel, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantUndoFailureText, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
+import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalConfirmLabel, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
 import { resolveProposalLowResSampleAction, resolveProposalReproposeAction, type ProposalLowResSampleAction, type ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { ASSISTANT_PROPOSAL_BLOCKED_TEXT } from "./canvas-assistant-proposal-snapshot";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -46,7 +46,6 @@ type Props = {
     generationDisabled?: boolean;
     hasActiveMandate?: boolean;
     onLocate: (nodeIds: string[]) => void;
-    onUndo: (turnId: string) => void;
     onFork?: (turnId: string) => void;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
     onReproposeProposal?: (action: ProposalReproposeAction) => void;
@@ -99,7 +98,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     </>;
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, hasActiveMandate, onLocate, onUndo, onFork, onRunProposal, onReproposeProposal, onRequestLowResSample, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onOpenInCanvas, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, hasActiveMandate, onLocate, onFork, onRunProposal, onReproposeProposal, onRequestLowResSample, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onOpenInCanvas, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = useFeedback();
     const beefConnection = useOptionalBeefTVConnection()?.connection;
     const activeTeamBillingName = isBeefTVAuthenticated(beefConnection) && beefConnection?.activeTeamId
@@ -209,12 +208,6 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
         }
         if (summary && !undone) {
             if (changedNodeIds.length) deliveryActions.push({ key: "locate", label: "在画布上查看", onClick: () => onLocate(changedNodeIds) });
-            deliveryActions.push({
-                key: "undo",
-                label: changedCanvasCount > 1 ? `撤销这一轮（${changedCanvasCount} 个画布）` : "撤销这一轮",
-                disabled: status?.undoing,
-                onClick: () => onUndo(turn.turnId),
-            });
         }
         if (visibleReplyText) deliveryActions.push({ key: "copy", label: copiedReply ? "已复制回复" : "复制回复", onClick: () => void copyReply() });
         if (onFork) deliveryActions.push({ key: "fork", label: "新开分支", disabled: generationDisabled, onClick: () => onFork(turn.turnId) });
@@ -516,31 +509,19 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     ))}
                 </div>
             ) : null}
-            {compactDelivery && status?.undoFailure ? (
-                <p className="canvas-assistant-meta" role="status">{changedCanvasCount > 1 && status.undoFailure === "canvas_changed"
-                    ? "其中一个画布后来又改过，这一轮未撤销。" : assistantUndoFailureText(status.undoFailure)}</p>
-            ) : null}
-
             {summary && !compactDelivery ? (
                 <div className="canvas-assistant-change">
                     <strong>{summary}</strong>
                     {undone ? (
                         <span className="canvas-assistant-meta">{changedCanvasCount > 1 ? "已撤销这一轮全部画布改动" : "已撤销"}</span>
                     ) : (
-                        <>
-                            {changedCanvasCount > 1 ? <span className="canvas-assistant-meta">撤销会恢复这 {changedCanvasCount} 个画布本轮的全部改动。</span> : null}
+                        changedNodeIds.length > 0 ? (
                             <div className="canvas-assistant-card-actions">
-                                {changedNodeIds.length > 0 ? (
-                                    <Button variant="text" size="sm" icon={<Crosshair className="size-3.5" />} onClick={() => onLocate(changedNodeIds)}>
-                                        在画布上查看
-                                    </Button>
-                                ) : null}
-                                <Button variant="text" size="sm" icon={<Undo2 className="size-3.5" />} loading={status?.undoing} onClick={() => onUndo(turn.turnId)}>
-                                    撤销这一轮
+                                <Button variant="text" size="sm" icon={<Crosshair className="size-3.5" />} onClick={() => onLocate(changedNodeIds)}>
+                                    在画布上查看
                                 </Button>
                             </div>
-                            {status?.undoFailure ? <span className="canvas-assistant-meta">{changedCanvasCount > 1 && status.undoFailure === "canvas_changed" ? "其中一个画布后来又改过，这一轮未撤销。" : assistantUndoFailureText(status.undoFailure)}</span> : null}
-                        </>
+                        ) : null
                     )}
                 </div>
             ) : null}
@@ -679,7 +660,6 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         }}>收起</Button>
                     </div>
                     {summary ? <p className="canvas-assistant-meta">{summary}{undone ? " · 已撤销" : ""}</p> : null}
-                    {summary && !undone && changedCanvasCount > 1 ? <p className="canvas-assistant-meta">撤销会恢复这 {changedCanvasCount} 个画布本轮的全部改动。</p> : null}
                     <CanvasAssistantPlan plan={plan} />
                     <CanvasAssistantMediaFacts calls={turn.toolCalls || []} nodes={nodes} />
                     {collapsedProposals.map(renderProposalCard)}

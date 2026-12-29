@@ -77,8 +77,8 @@ func TestFinalizeKeepsSnapshotWhenReceiptQueryFails(t *testing.T) {
 	if record.State != assistantTurnStateOpen {
 		t.Fatalf("查询失败后不应把回合标成已结算，得到 %q", record.State)
 	}
-	if len(record.Document) == 0 {
-		t.Fatal("查询失败后轮前文档必须保留，否则撤销会失效")
+	if len(record.Document) != 0 {
+		t.Fatalf("新回合不应保存整画布快照，得到 %d 字节", len(record.Document))
 	}
 	if record.Change != nil {
 		t.Fatal("查询失败时不应写入不完整的变更摘要")
@@ -101,8 +101,8 @@ func TestFinalizeKeepsSnapshotWithoutReceiptDatabase(t *testing.T) {
 		t.Fatal("missing receipt database must fail settlement")
 	}
 	record, err = service.AssistantTurns().Load(turnID)
-	if err != nil || record.State != assistantTurnStateOpen || len(record.Document) == 0 {
-		t.Fatalf("unavailable receipts must preserve open snapshot: %+v, %v", record, err)
+	if err != nil || record.State != assistantTurnStateOpen || len(record.Document) != 0 {
+		t.Fatalf("unavailable receipts must keep turn open without snapshot: %+v, %v", record, err)
 	}
 	if _, err := service.AssistantTurns().ChangeFromReceipts(assistantTurnRecord{}); err == nil {
 		t.Fatal("missing turn identity must fail receipt lookup")
@@ -124,29 +124,28 @@ func TestFinalizeIsIdempotentAndPreservesEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Change == nil || len(first.Document) == 0 {
-		t.Fatalf("首次结算应留下变更摘要与轮前文档: %+v", first)
+	if first.Change == nil || len(first.Document) != 0 {
+		t.Fatalf("首次结算应留下变更摘要且不存整画布快照: %+v", first)
 	}
-	// 重复结算必须幂等：不能把已经确认的变更摘要或轮前文档清掉。
+	// 重复结算必须幂等：不能把已经确认的变更摘要清掉。
 	settleTurn(t, service, turnID)
 	second, err := service.AssistantTurns().Load(turnID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second.Change == nil || len(second.Document) == 0 || second.State != assistantTurnStateSettled {
+	if second.Change == nil || second.State != assistantTurnStateSettled {
 		t.Fatalf("重复结算清掉了已确认证据: %+v", second)
 	}
-
-	if _, err := service.AssistantTurns().Undo("local", canvasID, turnID); err != nil {
-		t.Fatalf("撤销失败: %v", err)
+	// 历史行已标记 undone 时，重复结算也不能抹掉「已撤销」标记。
+	if err := service.Database().Model(&model.AssistantTurn{}).Where("turn_id = ?", turnID).Update("undone", true).Error; err != nil {
+		t.Fatal(err)
 	}
-	// 撤销之后再结算一次也不能抹掉「已撤销」这件事。
 	settleTurn(t, service, turnID)
 	third, err := service.AssistantTurns().Load(turnID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !third.Undone || len(third.Document) == 0 {
+	if !third.Undone {
 		t.Fatalf("已撤销证据被重复结算清掉: %+v", third)
 	}
 }
@@ -168,11 +167,6 @@ func TestFinalizeIgnoresIdempotentWriteThatDidNotAdvanceRevision(t *testing.T) {
 	}
 	if record.Change != nil {
 		t.Fatalf("没有推进版本的幂等写入不应产生变更摘要: %+v", record.Change)
-	}
-	if _, err := service.AssistantTurns().Undo("local", canvasID, turnID); err == nil {
-		t.Fatal("没有改动的回合应被拒绝撤销")
-	} else if turnErr, ok := err.(*AssistantTurnError); !ok || turnErr.Reason != AssistantTurnReasonNoChange {
-		t.Fatalf("撤销原因应为 %s，得到 %v", AssistantTurnReasonNoChange, err)
 	}
 }
 
@@ -206,12 +200,6 @@ func TestFinalizeDeduplicatesIdempotentReplayOnSameRevision(t *testing.T) {
 	if record.Change.RevisionBefore != before || record.Change.RevisionAfter != second {
 		t.Fatalf("变更区间应为 (%d, %d]，得到 (%d, %d]", before, second,
 			record.Change.RevisionBefore, record.Change.RevisionAfter)
-	}
-	if _, err := service.AssistantTurns().Undo("local", canvasID, turnID); err != nil {
-		t.Fatalf("去重后的多写回合应可撤销: %v", err)
-	}
-	if ids := nodeIDs(t, service, canvasID); len(ids) != 1 || ids[0] != "n1" {
-		t.Fatalf("撤销后应回到轮前节点集合，得到 %v", ids)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/model"
 )
 
 func TestProposalRunRejectedAfterUndo(t *testing.T) {
@@ -30,7 +31,8 @@ func TestProposalRunRejectedAfterUndo(t *testing.T) {
 	if err := fx.turns.CheckProposalRunnable(fx.userID, "other-canvas", turnID); !errors.As(err, &notFound) || notFound.Reason != assistantturns.ReasonNotFound {
 		t.Fatalf("another canvas must read as not found: %v", err)
 	}
-	if _, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
+	// Simulate a historical row previously marked undone in SQLite.
+	if err := fx.db.Model(&model.AssistantTurn{}).Where("turn_id = ?", turnID).Update("undone", true).Error; err != nil {
 		t.Fatal(err)
 	}
 	var undone *assistantturns.Error

@@ -14,7 +14,6 @@ import {
     assistantProposalProgress,
     appendAssistantDraft,
     assistantStatusNotice,
-    assistantUndoFailureText,
 } from "@/pages/canvas/canvas-assistant-copy";
 import { ASSISTANT_DEFAULT_WIDTH, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, clampAssistantWidth, dismissedProposalKey, resolveCanvasRightPanel } from "@/pages/canvas/use-canvas-assistant";
 import { createCanvasRun, isAssistantProviderUnreadyReason, shouldAutoLoadHistory } from "@/pages/canvas/canvas-assistant-recovery";
@@ -157,18 +156,6 @@ describe("按轮改动摘要", () => {
     test("定位的对象包含新建和被改过的，且不重复", () => {
         expect(assistantChangedNodeIds(change({ createdNodeIds: ["a"], updatedNodeIds: ["a", "b"] })).sort()).toEqual(["a", "b"]);
         expect(assistantChangedNodeIds(null)).toEqual([]);
-    });
-});
-
-describe("撤销失败原因映射", () => {
-    test("画布又改过之后说明不能直接撤销", () => {
-        expect(assistantUndoFailureText("canvas_changed")).toBe("这之后画布又改过，不能直接撤销");
-    });
-
-    test("其余原因各有一句话，不出现机器可读值", () => {
-        expect(assistantUndoFailureText("already_undone")).toBe("这一轮已经撤销过了");
-        expect(assistantUndoFailureText("no_change")).toBe("这一轮没有改动画布");
-        expect(assistantUndoFailureText("unknown")).toBe("撤销没有成功，请再试一次");
     });
 });
 

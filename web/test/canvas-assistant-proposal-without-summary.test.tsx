@@ -14,7 +14,7 @@ test("a settled tool-only turn keeps its confirmation card after history seriali
     let actions = 0;
     for (const current of [turn, JSON.parse(JSON.stringify(turn))]) {
         const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={current} handledProposals={new Set()}
-            onLocate={() => actions++} onUndo={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} />);
+            onLocate={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} />);
         expect(html).toContain("canvas-assistant-card");
         expect(html).toContain("fixture-image");
         expect(html).toContain("生成");

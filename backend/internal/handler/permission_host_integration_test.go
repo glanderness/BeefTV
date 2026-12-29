@@ -54,19 +54,4 @@ func TestFullAccessActualDurableCrossCanvasMoveCrashReplayAndGroupUndo(t *testin
 	if err := env.service.Database().Where("turn_id = ? AND status = ?", turn, "succeeded").Find(&receipts).Error; err != nil || len(receipts) != 2 {
 		t.Fatalf("receipts=%d %v", len(receipts), err)
 	}
-	if _, err := env.service.AssistantTurns().Undo(owner.ID, env.canvasID, turn); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{env.canvasID, other} {
-		raw, err := env.service.UserCanvasProject(owner.ID, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var restored map[string]any
-		json.Unmarshal(raw, &restored)
-		position := restored["nodes"].([]any)[0].(map[string]any)["position"].(map[string]any)
-		if position["x"] != float64(0) || position["y"] != float64(0) {
-			t.Fatalf("%s not restored: %v", id, position)
-		}
-	}
 }

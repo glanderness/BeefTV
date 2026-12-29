@@ -37,37 +37,6 @@ func registerAgentProxyTurnRoutes(
 	launchToken func(*gin.Context) string,
 	opsRegistry *agentops.Registry,
 ) {
-	r.POST("/assistant/turns/:turnId/undo", func(c *gin.Context) {
-		if !guard(c, true) {
-			return
-		}
-		_, payload, valid := readAssistantBody(c, struct {
-			CanvasID string `json:"canvasId"`
-		}{})
-		if !valid {
-			return
-		}
-		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
-			return
-		}
-		revision, err := svc.AssistantTurns().UndoContext(c.Request.Context(), c.GetString("agentUserId"), payload.CanvasID, c.Param("turnId"))
-		if err != nil {
-			var turnErr *app.AssistantTurnError
-			if errors.As(err, &turnErr) {
-				status := http.StatusConflict
-				if turnErr.Reason == app.AssistantTurnReasonNotFound {
-					status = http.StatusNotFound
-				}
-				c.JSON(status, gin.H{"code": status, "reason": turnErr.Reason, "msg": turnErr.Error()})
-				return
-			}
-			failService(c, err)
-			return
-		}
-		svc.SkillsDomain().CancelScriptRuns(payload.CanvasID, "", c.Param("turnId"))
-		ok(c, gin.H{"revision": revision})
-	})
-
 	// 生成建议在画布既有生成链路执行；开始前先由这里确认所属的一轮还有效，
 	// 已撤销的一轮不能再开始付费生成。
 	r.POST("/assistant/turns/:turnId/proposals/:proposalId/run", func(c *gin.Context) {

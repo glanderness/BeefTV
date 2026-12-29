@@ -6,7 +6,6 @@ import {
     createAssistantSession,
     deleteAssistantSession,
     forkAssistantSession,
-    undoAssistantTurn,
     type AssistantScriptProposal,
     type AssistantThinkingLevel,
 } from "@/services/api/agent-assistant";
@@ -193,23 +192,6 @@ export function useAssistantSessionActions({
         }
     }, [activeCanvasRef, isLiveRun, loadHistory, namespaceRef, rerenderIfActive, runFor]);
 
-    const undoTurn = useCallback(async (turnId: string) => {
-        const originNamespace = namespaceRef.current;
-        const targetCanvas = activeCanvasRef.current;
-        const run = runFor(targetCanvas);
-        run.turnStatus = { ...run.turnStatus, [turnId]: { undoing: true } };
-        rerenderIfActive(targetCanvas);
-        const result = await undoAssistantTurn(turnId, targetCanvas);
-        if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-        run.turnStatus = { ...run.turnStatus, [turnId]: result.ok ? { undone: true } : { undoFailure: result.failure } };
-        rerenderIfActive(targetCanvas);
-        if (result.ok) {
-            const change = run.turns.find((turn) => turn.turnId === turnId)?.change;
-            const canvasIds = change?.canvasChanges?.length ? [...new Set(change.canvasChanges.map((item) => item.canvasId))] : [targetCanvas];
-            for (const id of canvasIds) onCanvasChangedRef.current?.(id, []);
-        }
-    }, [activeCanvasRef, isLiveRun, namespaceRef, onCanvasChangedRef, rerenderIfActive, runFor]);
-
     const runScriptProposal = useCallback(async (proposal: AssistantScriptProposal, turnId: string, alwaysAllowSession = false) => {
         const originNamespace = namespaceRef.current;
         const targetCanvas = activeCanvasRef.current;
@@ -296,7 +278,6 @@ export function useAssistantSessionActions({
         activateSession,
         forkSession,
         deleteSession,
-        undoTurn,
         runScriptProposal,
         runningScriptProposalIds,
         scriptProposalFeedback,

@@ -21,7 +21,6 @@ const {
     AgentChatNotAdmittedError,
     AgentStreamDetachedError,
     AGENT_STREAM_INCOMPLETE_MESSAGE,
-    assistantUndoFailure,
     cancelAgentChat,
     confirmAssistantProposalRunnable,
     confirmAssistantScriptProposal,
@@ -506,17 +505,5 @@ describe("创作助手回合流边界", () => {
             onDelta: (d) => { delta += d; },
         })).rejects.toBeInstanceOf(AgentStreamDetachedError);
         expect(delta).toBe("片段");
-    });
-});
-
-describe("撤销失败原因", () => {
-    test("三种 409 各自可分辨，未知原因归到 unknown", () => {
-        // 必须用同一个 ApiError 类，instanceof 才会命中（这里复用真实 API 错误类）。
-        const failure = (reason?: string) => new ApiError("failed", { status: 409, reason });
-        expect(assistantUndoFailure(failure("canvas_changed_since_turn"))).toBe("canvas_changed");
-        expect(assistantUndoFailure(failure("turn_already_undone"))).toBe("already_undone");
-        expect(assistantUndoFailure(failure("turn_has_no_change"))).toBe("no_change");
-        expect(assistantUndoFailure(failure("brand_new_reason"))).toBe("unknown");
-        expect(assistantUndoFailure(new Error("boom"))).toBe("unknown");
     });
 });

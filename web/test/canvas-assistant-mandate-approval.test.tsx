@@ -187,7 +187,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 handledProposals={new Set()}
                 hasActiveMandate={false}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
@@ -203,7 +202,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 handledProposals={new Set()}
                 hasActiveMandate={false}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
@@ -216,7 +214,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 handledProposals={new Set()}
                 hasActiveMandate={true}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
@@ -235,7 +232,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 handledProposals={new Set()}
                 hasActiveMandate={false}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
@@ -258,7 +254,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 handledProposals={new Set()}
                 hasActiveMandate={false}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
@@ -280,7 +275,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 handledProposals={new Set()}
                 hasActiveMandate={false}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
@@ -299,7 +293,6 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 proposalFeedback={{ "gp-1": "画布刚有变动，请让助手重新确认方案。" }}
                 hasActiveMandate={false}
                 onLocate={() => {}}
-                onUndo={() => {}}
                 onRunProposal={() => {}}
                 onReproposeProposal={() => {}}
                 onDismissProposal={() => {}}

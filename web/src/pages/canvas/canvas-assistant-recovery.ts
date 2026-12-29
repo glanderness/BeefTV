@@ -15,7 +15,6 @@ import {
     type AssistantThinkingLevel,
     type AssistantToolVisualItem,
     type AssistantTurn,
-    type AssistantUndoFailure,
     type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
 import { ApiError } from "@/services/api/request";
@@ -34,9 +33,7 @@ export type PendingAssistantRecovery = {
 };
 
 export type AssistantTurnStatus = {
-    undoing?: boolean;
     undone?: boolean;
-    undoFailure?: AssistantUndoFailure;
 };
 
 export type CanvasRun = {

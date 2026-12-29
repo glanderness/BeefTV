@@ -24,8 +24,6 @@ import {
     type AssistantScriptRunResult,
     type AssistantSessionList,
     type AssistantThinkingLevel,
-    type AssistantUndoFailure,
-    type AssistantUndoResult,
     type CreateAssistantMandateInput,
     type GenerationOrder,
 } from "./agent-assistant-types";
@@ -277,19 +275,6 @@ export async function compactAssistantSession(
     );
 }
 
-/**
- * 撤销一整回合的改动。后端以新修订号回滚，不倒退历史；
- * 409 的三种原因必须区分，否则用户看不出「能不能再试」。
- */
-export async function undoAssistantTurn(turnId: string, canvasId: string): Promise<AssistantUndoResult> {
-    try {
-        const data = await http.post<{ revision: number }>(`/assistant/turns/${encodeURIComponent(turnId)}/undo`, { canvasId }, await uiSessionConfig());
-        return { ok: true, revision: data?.revision ?? 0 };
-    } catch (error) {
-        return { ok: false, failure: assistantUndoFailure(error) };
-    }
-}
-
 /** 已撤销的一轮不再开始生成；这是后端给出的唯一判定，界面隐藏按钮只是提示。 */
 export const ASSISTANT_PROPOSAL_UNDONE_TEXT = "这一轮已撤销，不会生成。";
 export const ASSISTANT_PROPOSAL_INVALIDATED_TEXT = "已失效，请让助手重新提出生成方案。";
@@ -308,19 +293,5 @@ export async function confirmAssistantProposalRunnable(turnId: string, proposalI
         if (reason === "continuation_intent_changed") return ASSISTANT_PROPOSAL_INVALIDATED_TEXT;
         if (reason === "turn_not_found") return "找不到这一轮对话，未提交生成。请让助手重新提出方案。";
         return "无法确认这项生成是否还能进行，未提交生成。请检查连接后重试。";
-    }
-}
-
-export function assistantUndoFailure(error: unknown): AssistantUndoFailure {
-    const reason = error instanceof ApiError ? error.reason : undefined;
-    switch (reason) {
-        case "canvas_changed_since_turn":
-            return "canvas_changed";
-        case "turn_already_undone":
-            return "already_undone";
-        case "turn_has_no_change":
-            return "no_change";
-        default:
-            return "unknown";
     }
 }

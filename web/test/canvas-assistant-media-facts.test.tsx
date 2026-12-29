@@ -13,7 +13,7 @@ const call = (mode: string, overrides = {}) => ({ tool: mode === "check" ? "medi
 function render(calls: unknown[], reply = "", nodes?: CanvasNodeData[]) {
     const turn = JSON.parse(JSON.stringify({ turnId: "turn", userText: "检查现有成片", selectedNodeIds: [], reply, toolCalls: calls, change: null,
         proposals: [], error: null, cancelled: false, createdAt: "2026-10-19" })) as AssistantTurn;
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} nodes={nodes} handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
+    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} nodes={nodes} handledProposals={new Set()} onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
 }
 
 test("actual turn displays exact read intervals and full-interval silence independently of assistant prose", () => {
@@ -130,7 +130,6 @@ test("transcript keeps active step concise on both in-progress and delivered tur
         lifecycleNotice: "",
         runningScriptProposalIds: new Set<string>(),
         scriptProposalFeedback: {},
-        undoTurn: async () => {},
         forkSession: async () => {},
         runScriptProposal: async () => {},
         markProposalDismissed: () => {},
@@ -201,7 +200,6 @@ test("compact delivery omits the details menu trigger when nothing is collapsed 
             turn={baseTurn}
             handledProposals={new Set()}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -223,7 +221,6 @@ test("compact delivery omits the details menu trigger when nothing is collapsed 
             }}
             handledProposals={new Set([dismissedProposalKey("gp-1")])}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,

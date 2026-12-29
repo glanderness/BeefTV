@@ -82,7 +82,6 @@ test("proposal card reflects started progress when Pi confirms and admits tasks 
                 },
             }]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -93,7 +92,7 @@ test("proposal card reflects started progress when Pi confirms and admits tasks 
 test("started production does not ask the user to manually continue the next step",()=>{
     const turn:AssistantTurn={turnId:"film",userText:"做短片",selectedNodeIds:[],reply:"",toolCalls:[],change:null,error:null,cancelled:false,createdAt:"2026-10-19",proposals:[proposal]};
     const html=renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} handledProposals={new Set([proposal.proposalId])} nodes={[]}
-        onLocate={()=>{}} onUndo={()=>{}} onRunProposal={()=>{}} onDismissProposal={()=>{}} onCheckResults={()=>{}} />);
+        onLocate={()=>{}} onRunProposal={()=>{}} onDismissProposal={()=>{}} onCheckResults={()=>{}} />);
     expect(html).not.toContain("填入检查要求");
     expect(html).not.toContain(">检查结果<");
     expect(html).toContain("0/2");
@@ -117,7 +116,6 @@ test("production proposal card collapses per-item target details by default whil
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -147,7 +145,6 @@ test("legacy proposal without turn reply shows proposal note inside the card wit
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -304,7 +301,6 @@ test("ordinary proposal with generation order targets renders collapsible order 
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -319,7 +315,6 @@ test("ordinary proposal with generation order targets renders collapsible order 
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -366,7 +361,6 @@ test("skill script proposal card renders confirmation actions and collapsible ou
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onRunScriptProposal={() => {}}
             onDismissProposal={() => {}}
@@ -401,7 +395,6 @@ test("skill script proposal card renders confirmation actions and collapsible ou
             handledProposals={new Set(["sp-audio-1"])}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onRunScriptProposal={() => {}}
             onDismissProposal={() => {}}
@@ -468,7 +461,6 @@ test("production proposal tolerates legacy null referenceNodeIds and parameters 
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -531,7 +523,6 @@ test("single-step and single-kind proposals do not label the confirmation button
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -591,7 +582,6 @@ test("single-step and single-kind proposals do not label the confirmation button
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -654,7 +644,6 @@ test("proposal card displays external asset source and title before spend confir
             handledProposals={new Set()}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -702,7 +691,6 @@ test("blocked stale proposal card shows a one-click 重新提出方案 primary a
             proposalFeedback={{ [staleProposal.proposalId]: ASSISTANT_PROPOSAL_BLOCKED_TEXT.settings_changed }}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onReproposeProposal={() => {}}
             onDismissProposal={() => {}}
@@ -718,7 +706,6 @@ test("blocked stale proposal card shows a one-click 重新提出方案 primary a
             proposalFeedback={{ [staleProposal.proposalId]: ASSISTANT_PROPOSAL_BLOCKED_TEXT.canvas_saving }}
             nodes={[]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onReproposeProposal={() => {}}
             onDismissProposal={() => {}}
@@ -813,7 +800,6 @@ test("completed proposal card transitions off active status, video sample card e
             handledProposals={new Set([proposal.proposalId])}
             nodes={[readyVideoNode]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -868,7 +854,6 @@ test("completed proposal card transitions off active status, video sample card e
             handledProposals={new Set([proposal.proposalId])}
             nodes={[failedNode]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,
@@ -893,7 +878,6 @@ test("completed proposal card transitions off active status, video sample card e
             handledProposals={new Set([proposal.proposalId])}
             nodes={[unverifiedRootNode]}
             onLocate={() => {}}
-            onUndo={() => {}}
             onRunProposal={() => {}}
             onDismissProposal={() => {}}
         />,

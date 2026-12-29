@@ -7,7 +7,7 @@ const turn: AssistantTurn = { turnId: "source", userText: "制作首帧", select
     proposals: [{ proposalId: "p1", kind: "image", nodeIds: ["source"], model: "图片模型" }], error: null, cancelled: false, createdAt: "2026-10-18" };
 function render(proposalsInvalidated: boolean, started = false, generationDisabled = false) {
     return renderToStaticMarkup(<CanvasAssistantTurnView turn={{ ...turn, proposalsInvalidated }} handledProposals={new Set(started ? ["p1"] : [])}
-        generationDisabled={generationDisabled} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
+        generationDisabled={generationDisabled} onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
 }
 test("expired unstarted cards cannot generate, while existing outputs remain available", () => {
     const expired = render(true);

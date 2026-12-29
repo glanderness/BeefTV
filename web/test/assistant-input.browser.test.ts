@@ -25,7 +25,6 @@ let browser: Browser, server: ReturnType<typeof Bun.serve>;
 const resources = new Map<string, { bytes: Buffer; kind: string; mimeType: string }>();
 const chats: Record<string, any>[] = [], supplements: Record<string, any>[] = [];
 const externalConnections: Record<string, any>[] = [];
-const undoRequests: Record<string, any>[] = [];
 const sessionConfigRequests: Record<string, any>[] = [];
 const compactRequests: Record<string, any>[] = [];
 const mandateRequests: Record<string, any>[] = [];
@@ -34,7 +33,6 @@ let serverSessionId = "s1";
 let serverThinkingLevel: string | undefined = "low";
 let serverContextUsage: Record<string, any> | null = null;
 let rejectNextSessionConfig = false;
-let rejectNextUndo = false;
 let running = false, cancelled = false, nextId = 0, failNextAsset = false;
 let activePermissionMode: string | undefined;
 let statusPayload: Record<string, any> = { available: true };
@@ -201,11 +199,6 @@ beforeAll(async () => {
         }
         if (pathname.endsWith("/assistant/steer")) { supplements.push(await req.json()); return ok({ accepted: true }); }
         if (pathname.endsWith("/assistant/cancel")) { cancelled = true; running = false; return ok({ accepted: true }); }
-        if (pathname.includes("/assistant/turns/") && pathname.endsWith("/undo")) {
-            undoRequests.push(await req.json());
-            if (rejectNextUndo) { rejectNextUndo = false; return Response.json({ code: 409, reason: "canvas_changed_since_turn" }, { status: 409 }); }
-            return ok({ revision: 3 });
-        }
         if (pathname.endsWith("/assistant/turns") && req.method === "POST") {
             const body = await req.json(); chats.push(body);
             const mainChange = { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["main-new"], updatedNodeIds: [], deletedNodeIds: ["gone"], createdEdgeIds: [], deletedEdgeIds: ["old-edge"] };
@@ -630,22 +623,10 @@ test("cross-canvas receipts report every target and one atomic undo refreshes al
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("改两个画布");
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText("修改了 2 个画布，新建 2 个节点，删除 1 个节点，删除 1 条线，修改时间线", { exact: true }).waitFor();
-    await page.getByText("撤销会恢复这 2 个画布本轮的全部改动。", { exact: true }).waitFor();
     expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas"]);
     await page.getByRole("button", { name: "在画布上查看", exact: true }).click();
     expect(await page.evaluate(() => (window as any).assistantInputFixture.locatedNodes())).toEqual([["main-new"]]);
-    const before = undoRequests.length;
-    rejectNextUndo = true;
-    await page.getByRole("button", { name: "撤销这一轮", exact: true }).click();
-    await page.getByText("其中一个画布后来又改过，这一轮未撤销。", { exact: true }).waitFor();
-    expect(undoRequests).toHaveLength(before + 1);
-    expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas"]);
-    await page.getByRole("button", { name: "撤销这一轮", exact: true }).click();
-    await page.getByText("已撤销这一轮全部画布改动", { exact: true }).waitFor();
-    expect(undoRequests).toHaveLength(before + 2);
-    expect(undoRequests.at(-1)).toEqual({ canvasId: "input-canvas" });
-    expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas", "input-canvas", "other-canvas"]);
-    await page.screenshot({ path: "/tmp/beeftv-assistant-cross-canvas-undo.png" });
+    expect(await page.getByRole("button", { name: "撤销这一轮", exact: true }).count()).toBe(0);
     await page.close();
 }, 15000);
 

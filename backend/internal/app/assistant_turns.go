@@ -15,11 +15,8 @@ import (
 )
 
 const (
-	AssistantTurnReasonNotFound      = assistantturns.ReasonNotFound
-	AssistantTurnReasonNoChange      = assistantturns.ReasonNoChange
-	AssistantTurnReasonAlreadyUndone = assistantturns.ReasonAlreadyUndone
-	AssistantTurnReasonCanvasChanged = assistantturns.ReasonCanvasChanged
-	AssistantTurnReasonUndone        = assistantturns.ReasonUndone
+	AssistantTurnReasonNotFound = assistantturns.ReasonNotFound
+	AssistantTurnReasonUndone   = assistantturns.ReasonUndone
 )
 
 type (

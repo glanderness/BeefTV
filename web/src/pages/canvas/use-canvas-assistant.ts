@@ -810,7 +810,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         activateSession,
         forkSession,
         deleteSession,
-        undoTurn,
         runScriptProposal,
         runningScriptProposalIds,
         scriptProposalFeedback,
@@ -977,7 +976,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         forkSession,
         deleteSession,
         handleDeleteSession: deleteSession,
-        undoTurn,
         restartHost,
     };
 }
