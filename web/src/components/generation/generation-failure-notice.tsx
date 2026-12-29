@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { formatGenerationDiagnostics, formatUpstreamFailureDetail, type GenerationFailureContext, type GenerationFailureExplanation } from "@/lib/generation-error";
-import type { FailureBillingBadge, FailureReferenceTarget } from "@/lib/generation-failure-ux";
+import { resolveFailureDisplayCopy, type FailureBillingBadge, type FailureReferenceTarget } from "@/lib/generation-failure-ux";
 import { getDiagnosticTraceId } from "@/services/diagnostics/client-diagnostics";
 
 export type FailureReferenceTargetAction = FailureReferenceTarget & {
@@ -30,6 +30,7 @@ type GenerationFailureNoticeProps = {
     retryDisabled?: boolean;
     summaryOnly?: boolean;
     billingBadge?: FailureBillingBadge;
+    channelLabel?: string;
     stageHint?: string;
     referenceTargets?: FailureReferenceTargetAction[];
     primaryAction?: FailureNoticeAction;
@@ -48,6 +49,7 @@ export function GenerationFailureNotice({
     retryDisabled,
     summaryOnly,
     billingBadge,
+    channelLabel,
     stageHint,
     referenceTargets,
     primaryAction,
@@ -56,14 +58,21 @@ export function GenerationFailureNotice({
     const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
     const resolvedTone: FailureNoticeTone = tone ?? (explanation.uncertain ? "neutral" : "error");
     const diagnostics = formatGenerationDiagnostics(explanation, { ...context, traceId: context?.traceId || getDiagnosticTraceId(context?.taskId || explanation.taskId) });
-    const upstreamDetail =
+    const rawUpstreamDetail =
         hideUpstreamDetail || summaryOnly || (compact && Boolean(onOpenDetails) && explanation.moderation)
             ? ""
             : formatUpstreamFailureDetail(explanation, context);
+    const displayCopy = resolveFailureDisplayCopy({
+        reason: explanation.reason,
+        action: explanation.action,
+        upstreamDetail: rawUpstreamDetail,
+        channelLabel,
+    });
     const showRetry = Boolean(onRetry) && !explanation.blockManualRetry && !retryDisabled;
     const showInlineCopyDiagnostics = !summaryOnly && Boolean(diagnostics) && !(compact && Boolean(onOpenDetails));
-    const retryIsPrimary = showRetry && !primaryAction && !explanation.uncertain && resolvedTone === "error";
+    const retryIsPrimary = showRetry && !primaryAction && !explanation.uncertain && resolvedTone === "error" && !displayCopy.suggestSwitchChannel;
     const toneClass = resolvedTone !== "error" ? ` is-tone-${resolvedTone}` : "";
+    const reassuringClass = displayCopy.isReassuringOnly ? " is-reassuring" : "";
     const copyDiagnostics = async () => {
         try {
             if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -80,7 +89,7 @@ export function GenerationFailureNotice({
         }
     };
     return (
-        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}`}>
+        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}${reassuringClass}`}>
             {!summaryOnly && billingBadge ? (
                 <div className="generation-failure-meta">
                     <span className="generation-failure-billing-pill">
@@ -95,9 +104,9 @@ export function GenerationFailureNotice({
                 ) : resolvedTone === "reconciling" ? (
                     <Clock3 className="generation-failure-status-icon size-3.5 shrink-0" aria-hidden />
                 ) : null}
-                <span>{explanation.reason}</span>
+                <span>{displayCopy.reason}</span>
             </p>
-            {!summaryOnly && explanation.action ? <p className="generation-failure-action">{explanation.action}</p> : null}
+            {!summaryOnly && displayCopy.action ? <p className="generation-failure-action">{displayCopy.action}</p> : null}
             {!summaryOnly && stageHint ? <p className="generation-failure-stage-hint">{stageHint}</p> : null}
             {!summaryOnly && referenceTargets?.length ? (
                 <div className="generation-failure-ref-list">
@@ -151,7 +160,7 @@ export function GenerationFailureNotice({
                     })}
                 </div>
             ) : null}
-            {upstreamDetail ? <p className="generation-failure-upstream">{upstreamDetail}</p> : null}
+            {displayCopy.detail ? <p className="generation-failure-upstream">{displayCopy.detail}</p> : null}
             <div className="generation-failure-actions">
                 {primaryAction ? (
                     <button

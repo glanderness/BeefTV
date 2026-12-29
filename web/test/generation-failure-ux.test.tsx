@@ -16,7 +16,10 @@ import { explainGenerationError } from "../src/lib/generation-error";
 import {
     confirmCreationRetryIfNeeded,
     isCreativeInputFailureCategory,
+    isThirdPartyChannelProvider,
     resolveFailureBillingBadge,
+    resolveFailureChannelLabel,
+    resolveFailureDisplayCopy,
     resolveModerationStageHint,
     shouldConfirmUnchangedModerationRetry,
 } from "../src/lib/generation-failure-ux";
@@ -727,5 +730,65 @@ describe("generation-failure-ux", () => {
         expect(toggledFrames).toEqual([]);
         expect(assetFolderToggles).toEqual(["folder-linked"]);
         expect(focusedCalls).toEqual([{ id: "folder-linked", options: { openPromptPanel: false, openToolbar: false } }]);
+    });
+
+    test("resolveFailureChannelLabel and resolveFailureDisplayCopy deduplicate retry copy and clarify upstream rejections", () => {
+        const channels = [
+            { id: "beeftv", name: "BeefTV", baseUrl: "https://beeftv.cn", apiKey: "", apiFormat: "openai" as const, models: ["seedance-2.0-fast"] },
+            { id: "lumen-video", name: "光屿 Lumen · 视频", baseUrl: "https://www.lumenyu.xyz", apiKey: "", apiFormat: "openai" as const, models: ["seedance-2.0-fast"] },
+        ];
+        expect(resolveFailureChannelLabel({ channels }, "lumen-video::seedance-2.0-fast")).toBe("光屿 Lumen");
+        expect(resolveFailureChannelLabel({ channels }, "unknown-ch::foo")).toBe("unknown-ch");
+        expect(resolveFailureChannelLabel({ channels }, "seedance-2.0-fast")).toBe("");
+
+        const unavailable = resolveFailureDisplayCopy({
+            reason: "上次请求未扣费，可以直接重新生成",
+            action: "可以直接重新生成",
+            upstreamDetail: "上游返回：Lumen：provider_unavailable",
+            channelLabel: "光屿 Lumen",
+            inDetailsDialog: true,
+        });
+        expect(unavailable).toEqual({
+            reason: "光屿 Lumen 暂不可用",
+            action: "请稍后重试，或切换其他渠道后再生成",
+            detail: "渠道返回：Lumen：provider_unavailable",
+            bareDetail: "Lumen：provider_unavailable",
+            hasUpstreamReason: true,
+            suggestSwitchChannel: true,
+            isReassuringOnly: false,
+        });
+
+        // Specific non-generic errors must never be shadowed by mapped channel tokens.
+        const moderation = resolveFailureDisplayCopy({
+            reason: "提示词未通过内容安全审核",
+            action: "请修改提示词",
+            upstreamDetail: "上游返回：provider_unavailable while checking moderation",
+            channelLabel: "光屿 Lumen",
+        });
+        expect(moderation.reason).toBe("提示词未通过内容安全审核");
+        expect(moderation.suggestSwitchChannel).toBe(false);
+
+        // Sentinel providerIds let decoded model channelId (including legacyIds) win.
+        const legacyChannels = [
+            { id: "new-lumen", legacyIds: ["old-lumen"], name: "光屿 Lumen · 视频", baseUrl: "https://www.lumenyu.xyz", apiKey: "", apiFormat: "openai" as const, models: ["seedance-2.0-fast"] },
+        ];
+        expect(resolveFailureChannelLabel({ channels: legacyChannels }, "old-lumen::seedance-2.0-fast", "managed")).toBe("光屿 Lumen");
+        expect(isThirdPartyChannelProvider("managed")).toBe(false);
+        expect(isThirdPartyChannelProvider("local")).toBe(false);
+        expect(isThirdPartyChannelProvider("lumen-video")).toBe(true);
+
+        const deduped = resolveFailureDisplayCopy({
+            reason: "上次请求未扣费，可以直接重新生成",
+            action: "可以直接重新生成",
+            upstreamDetail: "",
+        });
+        expect(deduped.action).toBe("");
+        expect(deduped.isReassuringOnly).toBe(true);
+
+        const detailFallback = resolveFailureDisplayCopy({
+            reason: "生成失败。请查看详情后再决定是否重试。",
+            inDetailsDialog: true,
+        });
+        expect(detailFallback.reason).toBe("本次生成未完成");
     });
 });

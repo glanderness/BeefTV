@@ -293,6 +293,7 @@ describe("#297 task outcome panel visibility, stop actions, and node status badg
         expect(html).toContain("正在取回结果");
         expect(html).toContain("结果已保留，请勿重复生成");
         expect(html).not.toContain("上游返回：");
+        expect(html).not.toContain("渠道返回：");
         expect(html).not.toContain("系统处理失败，请稍后重试");
         expect(html).toContain("继续取回");
         expect(html).toContain("详情");

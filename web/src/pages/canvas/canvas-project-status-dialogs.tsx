@@ -6,6 +6,8 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
 import { TaskDetailItem } from "./canvas-project-feedback";
 import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
+import { DEFAULT_GENERATION_ERROR_MESSAGE } from "@/lib/generation-error-classifiers";
+import { resolveFailureChannelLabel, resolveFailureDisplayCopy, isThirdPartyChannelProvider } from "@/lib/generation-failure-ux";
 import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems, taskUpstreamFailureDetail } from "@/lib/task-detail-diagnostics";
 import { canRecoverTaskOutcome, isRetrievableActive, isTaskOutcomeReconciling, readTaskOutcome, taskOutcomeCopy, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
@@ -13,7 +15,7 @@ import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type 
 import { CanvasVideoViewer } from "@/components/canvas/image-viewer/canvas-video-viewer";
 import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 
-import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
+import { modelDisplayName, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { resolveImageUrl } from "@/services/image-storage";
 import "./canvas-task-detail-dialog.css";
 import { Button } from "@/components/ui/base/buttons";
@@ -48,6 +50,7 @@ type CanvasProjectStatusDialogsProps = {
 
 export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, taskLogs, taskLoading, taskError, previewNode, previewVideoNodes, onSelectPreviewNode, clearConfirmOpen, onCloseTask, onCancelTask, onRetrieveTask, retrievingTaskId, onClosePreview, onSelectPrimaryImage, onSetBatchPrimary, onRemoveHistoryItem, onSyncDiscoveredHistory, onApplyImageParameters, onOpenNodeInfo, onQuoteMediaRegion, onCancelClear, onConfirmClear }: CanvasProjectStatusDialogsProps) {
     const config = useEffectiveConfig();
+    const rawConfig = useConfigStore((state) => state.config);
     const previewSource = useResolvedPreviewSource(previewNode);
     const hasBatchImagePreview = useMemo(
         () => previewNode?.type === CanvasNodeType.Image && Boolean(resolveCanvasImageBatchPreview(previewNode, previewVideoNodes)),
@@ -89,26 +92,50 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     const statusAction = outcomeCopy?.action || "";
     const rawTaskModel = resolveTaskModelKey(task);
     const modelName = rawTaskModel ? modelDisplayName(config, rawTaskModel) : "默认模型";
+    const channelLabel = task ? resolveFailureChannelLabel(rawConfig, rawTaskModel, task.provider) : "";
     const showRetrieve = Boolean(task && onRetrieveTask && canRecoverTaskOutcome(outcome));
-    const diagnosticCopy = task ? buildTaskDiagnosticCopy(task, { modelName, statusLabel, reason: statusReason }) : "";
     const identifiers = task ? taskQueryIdentifiers(task) : [];
     const timeline = task ? taskTimelineItems(task) : [];
     const lifecycleSteps = task ? taskLifecycleSteps(task, outcome) : [];
+    const isThirdPartyChannel = isThirdPartyChannelProvider(task?.provider);
+    const displaySteps = isThirdPartyChannel
+        ? lifecycleSteps.map((step) => (step.key === "queue" ? { ...step, label: "渠道排队" } : step))
+        : lifecycleSteps;
     const rawError = task?.error?.trim() || "";
     const reconciling = Boolean(outcome && isTaskOutcomeReconciling(outcome));
     const retrievable = outcome?.phase === "retrievable";
     const activeRetrieve = Boolean(task && isRetrievableActive(outcome, task.stage, task));
     const hideRawErrorInHero = reconciling || retrievable;
-    const showRawError = Boolean(rawError && rawError !== statusReason && !statusReason.includes(rawError));
     const upstreamFailureDetail = task && !hideRawErrorInHero ? taskUpstreamFailureDetail(task) : "";
-    const bareUpstreamDetail = upstreamFailureDetail.replace(/^上游返回：/, "").trim();
+    const failureDisplay = resolveFailureDisplayCopy({
+        reason: statusReason,
+        action: statusAction,
+        upstreamDetail: upstreamFailureDetail,
+        channelLabel,
+        inDetailsDialog: true,
+    });
+    const displayReason = hideRawErrorInHero ? statusReason : failureDisplay.reason;
+    const displayAction = hideRawErrorInHero ? statusAction : failureDisplay.action;
+    const bareUpstreamDetail = failureDisplay.bareDetail;
+    const isRedundantFallbackRaw =
+        rawError === DEFAULT_GENERATION_ERROR_MESSAGE ||
+        (Boolean(failureDisplay.suggestSwitchChannel) && rawError === "模型服务暂时不可用");
+    const showRawError = Boolean(
+        rawError &&
+            !isRedundantFallbackRaw &&
+            rawError !== displayReason &&
+            rawError !== statusReason &&
+            !displayReason.includes(rawError) &&
+            !statusReason.includes(rawError),
+    );
     const showUpstreamFailureDetail = Boolean(
-        bareUpstreamDetail &&
-            bareUpstreamDetail !== statusReason &&
+        failureDisplay.detail &&
+            bareUpstreamDetail !== displayReason &&
             bareUpstreamDetail !== rawError &&
-            !statusReason.includes(bareUpstreamDetail) &&
+            !displayReason.includes(bareUpstreamDetail) &&
             !rawError.includes(bareUpstreamDetail),
     );
+    const diagnosticCopy = task ? buildTaskDiagnosticCopy(task, { modelName, channelLabel, statusLabel, reason: displayReason }) : "";
     const badgeTone =
         outcome?.phase === "ready"
             ? "success"
@@ -156,6 +183,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                             <span>{statusLabel}</span>
                                         </span>
                                         <span className="text-xs" style={{ color: "var(--ui-muted)" }}>{modelName}</span>
+                                        {channelLabel ? <span className="text-xs" style={{ color: "var(--ui-muted)" }}>渠道：{channelLabel}</span> : null}
                                         {generationTaskShowsProgress(task) ? <span className="text-xs tabular-nums" style={{ color: "var(--ui-muted)" }}>{task.progress ?? 0}%</span> : null}
                                         {billingPillLabel ? (
                                             <span className="task-detail-billing-pill">
@@ -165,11 +193,11 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                         ) : null}
                                     </div>
                                     <div className="space-y-0.5">
-                                        <p className="task-detail-reason">{statusReason}</p>
-                                        {statusAction ? <p className="task-detail-action-hint">{statusAction}</p> : null}
+                                        <p className="task-detail-reason">{displayReason}</p>
+                                        {displayAction ? <p className="task-detail-action-hint">{displayAction}</p> : null}
                                     </div>
                                     {!hideRawErrorInHero && showRawError ? <p role="status" className="task-detail-inset whitespace-pre-wrap break-words px-2.5 py-1.5 text-xs" style={{ color: "var(--ui-muted)" }}>{rawError}</p> : null}
-                                    {!hideRawErrorInHero && showUpstreamFailureDetail ? <p role="status" className="task-detail-inset whitespace-pre-wrap break-words px-2.5 py-1.5 text-xs" style={{ color: "var(--ui-ink)" }}>{upstreamFailureDetail}</p> : null}
+                                    {!hideRawErrorInHero && showUpstreamFailureDetail ? <p role="status" className="task-detail-inset whitespace-pre-wrap break-words px-2.5 py-1.5 text-xs" style={{ color: "var(--ui-ink)" }}>{failureDisplay.detail}</p> : null}
                                 </div>
                                 {showRetrieve || (onCancelTask && stopLabel) ? (
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -197,7 +225,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                             </div>
 
                             <div className="task-detail-stepper" aria-label="任务阶段">
-                                {lifecycleSteps.map((step, index) => (
+                                {displaySteps.map((step, index) => (
                                     <Fragment key={step.key}>
                                         {index > 0 ? <span className="task-detail-step-line" data-done={step.state === "done" || step.state === "active" || step.state === "warning" || step.state === "error"} aria-hidden /> : null}
                                         <span className="task-detail-step" data-state={step.state}>
