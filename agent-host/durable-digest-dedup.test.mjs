@@ -134,9 +134,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       }));
       expect(res1.error).toBeNull();
       // Expected readCanvas calls for a 10-write tool round + final answer:
-      // 1 (turn admission) + 1 (beforeRequest #1) + 1 (afterTools once for all 10 writes) + 1 (beforeRequest #2) = 4
-      // (Previously this was 1 + 1 + 10 + 1 = 13!)
-      expect(readCount).toBe(4);
+      // 1 (turn admission) + 0 (beforeRequest #1 reuses fresh admission snapshot) + 1 (afterTools once for all 10 writes) + 0 (beforeRequest #2 reuses fresh afterTools snapshot) = 2
+      expect(readCount).toBe(2);
 
       // The 2nd model request within the same turn must NOT treat the agent's own 10 writes as external changes.
       const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
@@ -228,8 +227,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       expect(res1.error).toBeNull();
       expect(res1.scriptProposals[0]?.proposalId).toBe('sp-term');
       expect(seenRequests.length).toBe(1);
-      // 1 (turn admission) + 1 (beforeRequest #1) + 1 (afterTools flush before terminate) = 3
-      expect(readCount).toBe(3);
+      // 1 (turn admission) + 0 (beforeRequest #1 reuses fresh admission snapshot) + 1 (afterTools flush before terminate) = 2
+      expect(readCount).toBe(2);
 
       // Next turn with NO external user edits must NOT falsely report the turn-1 write as external changes.
       const res2 = await store.wait(entry, await store.submit(entry, {
@@ -377,8 +376,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       }));
       expect(res.error).toBeNull();
       // Even though studioDigestDirtyAfterTools was wiped mid-round, persisted turn.revisionAfter (2) > snapRev (1)
-      // triggered the single afterTools refresh: 1 (admission) + 1 (beforeRequest#1) + 1 (afterTools) + 1 (beforeRequest#2) = 4.
-      expect(readCount).toBe(4);
+      // triggered the single afterTools refresh: 1 (admission) + 0 (beforeRequest#1) + 1 (afterTools) + 0 (beforeRequest#2) = 2.
+      expect(readCount).toBe(2);
       const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
       expect(req2Text).not.toContain('<canvas_changes>');
       expect(req2Text).not.toContain('自上次对话结束后：');
@@ -467,8 +466,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       }));
       expect(res.error).toBeNull();
       // afterTools skipped computeDiff:false overwrite because canvasContextChanged=true:
-      // 1 (admission) + 1 (beforeRequest#1) + 0 (afterTools skipped) + 1 (beforeRequest#2 with diff) = 3.
-      expect(readCount).toBe(3);
+      // 1 (admission) + 0 (beforeRequest#1 reuses fresh admission snapshot) + 0 (afterTools skipped) + 1 (beforeRequest#2 with diff) = 2.
+      expect(readCount).toBe(2);
       const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
       // Same-turn beforeRequest injects studioDiff into the transient <beeftv_studio> tail.
       expect(req2Text).toContain('自上次对话结束后：');
@@ -527,4 +526,90 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       operationIds: ['op-real-move'],
     });
   });
+
+  test('authoritative auth revision skips redundant readCanvas when unchanged and refreshes with diff when bumped externally', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-auth-rev-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'AuthRev Canvas',
+      revision: 5,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-r1', name: 'noop_read', arguments: {} }],
+        };
+      }
+      if (idx === 1) {
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-ext', name: 'external_edit', arguments: {} }],
+        };
+      }
+      return { text: '完成' };
+    });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [
+        {
+          name: 'noop_read',
+          label: 'canvas.digest',
+          readOnly: true,
+          replay: 'safe',
+          description: '只读检查',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+        },
+        {
+          name: 'external_edit',
+          label: 'canvas.digest',
+          readOnly: true,
+          replay: 'safe',
+          description: '模拟外部编辑导致 revision 递增',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => {
+            canvasDoc.revision = 6;
+            canvasDoc.nodes.push({ id: 'ext-1', type: 'image', title: '外部新增图', metadata: {} });
+            return { content: [{ type: 'text', text: '{"ok":true}' }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', revision: canvasDoc.revision }),
+      enableImageFitting: false,
+    });
+
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-auth-rev-1',
+        requestId: 'r-auth-rev-1',
+        content: '检查并继续',
+        userText: '检查并继续',
+        revisionBefore: 5,
+      }));
+      expect(res.error).toBeNull();
+      // 1 (admission @ rev 5) + 0 (req #1 @ rev 5, fresh from admission) + 1 (req #2 after read-only tool, picks up any mandate/bible change) + 1 (req #3 @ rev 6 after external bump) = 3
+      expect(readCount).toBe(3);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).not.toContain('外部新增图');
+      const req3Text = JSON.stringify(seenRequests[2]?.messages || []);
+      expect(req3Text).toContain('自上次对话结束后：');
+      expect(req3Text).toContain('外部新增图');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
 });

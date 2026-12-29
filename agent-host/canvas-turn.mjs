@@ -278,7 +278,7 @@ export function toolCallCapabilityContext({ api, modelId }) {
 export function newTurnAccumulator() {
   return { turnId: '', seq: 0, toolSeq: 0, revisionBefore: 0, revisionAfter: 0,
     createdNodeIds: [], updatedNodeIds: [], createdEdgeIds: [], operationIds: [], proposals: [], scriptProposals: [],
-    timelineUpdated: false, writeChains: [], writeRequests: [] };
+    timelineUpdated: false, writeChains: [], writeRequests: [], latestCanvasRevision: {} };
 }
 
 export function resetTurnAccumulator(turn, revisionBefore, turnId = '') {
@@ -300,6 +300,7 @@ export function resetTurnAccumulator(turn, revisionBefore, turnId = '') {
   turn.canvasChanges = {};
   turn.writeChains = [];
   turn.writeRequests = [];
+  turn.latestCanvasRevision = {};
   delete turn.studioReadAvailable;
   delete turn.canvasContextChanged;
   return turn;

@@ -251,7 +251,6 @@ export function createDurableSessionRepository({
       submittedRequest: null,
       submittingRequest: null,
     };
-    if (!readOnly) fs.mkdirSync(entry.budgetDirectory, { recursive: true, mode: 0o700 });
     const registry = createRegistry();
     entry.generation.persistEffects = () => persistEffects(entry);
     entry.generation.permissionMode = 'full-access';
@@ -721,7 +720,6 @@ export function createDurableSessionRepository({
           submittedRequest: null,
           submittingRequest: null,
         };
-        fs.mkdirSync(dstEntry.budgetDirectory, { recursive: true, mode: 0o700 });
         dstEntry.generation.persistEffects = () => persistEffects(dstEntry);
         const ensureRunTurnHandoff = createRunTurnHandoff({
           entry: dstEntry,

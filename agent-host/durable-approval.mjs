@@ -321,7 +321,20 @@ export function createDurableApprovalExtension({
       if (entry?.generation?.pendingInput?.state === 'pending' && !existingMemo?.proposalId) {
         return { block: 'supplement_preparation_pending' };
       }
-      if (turnId && typeof authorization === 'function') {
+      const isPaid = Boolean(resolvePaidOpForTool(call, entry));
+      const isPureReadOnly = call.name !== 'plan_update'
+        && call.name !== 'codemode'
+        && isAllowedInReadOnlyMode(entry, call.name)
+        && !(call.name === 'media_transcribe' && (isWebMode(entry) || readCaseInsensitiveString(call?.arguments, 'model') !== ''));
+      const authRound = entry?._authorizedRound;
+      const roundAuthorized = isPureReadOnly
+        && !isPaid
+        && !existingMemo?.proposalId
+        && Boolean(authRound)
+        && authRound.turnId === turnId
+        && authRound.intentEpoch === (entry?.generation?.intentEpoch || 0)
+        && authRound.modelEpoch === (entry?.generation?.modelEpoch || 0);
+      if (turnId && typeof authorization === 'function' && !roundAuthorized) {
         await authorization(entry, turnId);
       }
       const currentMode = entry?.permissionMode || entry?.generation?.permissionMode || 'canvas';

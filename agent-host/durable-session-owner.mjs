@@ -192,6 +192,8 @@ export function createDurableSessionStore({
       if (!canvas || typeof canvas !== 'object') throw new Error('canvas_snapshot_unavailable');
       const digest = buildStudioDigest(canvas, { selectedNodeIds });
       entry.turn.studioReadAvailable = true;
+      entry.lastStudioDigestSelectedKey = JSON.stringify(selectedNodeIds || []);
+      entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: digest.stats.revision };
       let diffText = '';
       await update(entry, (doc) => {
         if (computeDiff && Number.isSafeInteger(doc.lastStudioSnapshotRevision) && doc.lastStudioSnapshotRevision >= 0) {
@@ -205,6 +207,7 @@ export function createDurableSessionStore({
     } catch {
       await update(entry, (doc) => { doc.studioDigestText = ''; });
       entry.turn.studioReadAvailable = false;
+      entry.studioDigestFreshForNextRequest = false;
       return '';
     }
   }
@@ -252,25 +255,55 @@ export function createDurableSessionStore({
     entry.generation.skillContextFailure = active.skillContextFailure || null;
     entry.generation.toolGateFailure = active.toolGateFailure || null;
     entry.turn.supplements = active.supplements || [];
+    entry.studioDigestFreshForNextRequest = false;
+    entry._authorizedRound = null;
+    entry._lastPersistedEffectsSig = '';
+    entry._persistEffectsQueue ||= Promise.resolve();
   }
-  async function persistEffects(entry) {
-    await update(entry, (doc) => {
-      if (doc.active && doc.active.turnId === entry.turn.turnId) {
-        doc.active.effects = JSON.parse(JSON.stringify(entry.turn));
-        doc.active.log = entry.log.map((item) =>
-          item && typeof item === 'object' && item.args !== undefined
-            ? { ...item, args: redactSensitiveToolArgs(item.args) }
-            : item
-        );
-        doc.active.modelEpoch = entry.generation.modelEpoch;
-        if (entry.generation.skillContextFailure) {
-          doc.active.skillContextFailure = entry.generation.skillContextFailure;
+  async function persistEffects(entry, { force = false } = {}) {
+    const run = async () => {
+      const capturedTurnId = entry.turn.turnId;
+      const redactedLog = entry.log.map((item) =>
+        item && typeof item === 'object' && item.args !== undefined
+          ? { ...item, args: redactSensitiveToolArgs(item.args) }
+          : item
+      );
+      const effectsJson = JSON.stringify(entry.turn);
+      const logJson = JSON.stringify(redactedLog);
+      const sig = JSON.stringify([
+        capturedTurnId,
+        entry.generation.modelEpoch,
+        entry.generation.skillContextFailure || null,
+        entry.generation.toolGateFailure || null,
+        effectsJson,
+        logJson,
+      ]);
+      if (!force && entry._lastPersistedEffectsSig === sig) return;
+      let wrote = false;
+      await update(entry, (doc) => {
+        if (doc.active && doc.active.turnId === capturedTurnId) {
+          wrote = true;
+          doc.active.effects = JSON.parse(effectsJson);
+          doc.active.log = JSON.parse(logJson);
+          doc.active.modelEpoch = entry.generation.modelEpoch;
+          if (entry.generation.skillContextFailure) {
+            doc.active.skillContextFailure = entry.generation.skillContextFailure;
+          }
+          if (entry.generation.toolGateFailure) {
+            doc.active.toolGateFailure = entry.generation.toolGateFailure;
+          }
         }
-        if (entry.generation.toolGateFailure) {
-          doc.active.toolGateFailure = entry.generation.toolGateFailure;
-        }
-      }
-    });
+      });
+      if (wrote) entry._lastPersistedEffectsSig = sig;
+    };
+    const prev = entry._persistEffectsQueue || Promise.resolve();
+    const next = prev.catch(() => {}).then(run);
+    entry._persistEffectsQueue = next;
+    try {
+      await next;
+    } finally {
+      if (entry._persistEffectsQueue === next) entry._persistEffectsQueue = Promise.resolve();
+    }
   }
   async function officialSubmission(entry, requestId) {
     const admitted = await entry.harness.commit((tx) => tx.submissionByRequest(entry.root.id, requestId), CTX);

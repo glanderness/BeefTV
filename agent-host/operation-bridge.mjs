@@ -352,7 +352,48 @@ export function createOperationBridge({
           }
         }
         let rebasedFrom;
-        const chainWrite = REBASABLE_WRITES.has(descriptor.id) && typeof params.canvasId === 'string' && Number.isSafeInteger(params.expectedRevision);
+        const isEstimateOnly = (descriptor.id === 'canvas.media.upscale' || descriptor.id === 'canvas.video.smart_erase') && params.estimateOnly === true;
+        const supportsExpectedRevision = !isEstimateOnly && REBASABLE_WRITES.has(descriptor.id) && typeof params.canvasId === 'string' && Object.hasOwn(descriptor.params?.properties || {}, 'expectedRevision');
+        if (supportsExpectedRevision && params.expectedRevision === undefined) {
+          turn.writeRequests ||= [];
+          const prior = turn.writeRequests.find(item => item.opId === opId);
+          let resolvedRev;
+          if (prior && Number.isSafeInteger(prior.expectedRevision) && prior.expectedRevision >= 0) {
+            resolvedRev = prior.expectedRevision;
+          } else {
+            const chainHead = turn.writeChains?.find(item => item.canvasId === params.canvasId)?.head;
+            const cachedRev = turn.latestCanvasRevision?.[params.canvasId];
+            const hasChain = Number.isSafeInteger(chainHead) && chainHead >= 0;
+            const hasCached = Number.isSafeInteger(cachedRev) && cachedRev >= 0;
+            if (hasChain && hasCached) {
+              resolvedRev = Math.max(chainHead, cachedRev);
+            } else if (hasChain) {
+              resolvedRev = chainHead;
+            } else if (hasCached) {
+              resolvedRev = cachedRev;
+            } else if (params.canvasId === canvasId && Number.isSafeInteger(turn.revisionAfter) && turn.revisionAfter > 0) {
+              resolvedRev = turn.revisionAfter;
+            } else {
+              let fetchedRev;
+              try {
+                const current = await opsRequest('POST', '/ops/canvas.get', { params: { canvasId: params.canvasId } }, signal, turn.turnId);
+                fetchedRev = current?.result?.canvas?.revision ?? current?.result?.revision;
+              } catch (error) {
+                if (signal?.aborted || error?.name === 'AbortError' || error?.reason === 'aborted') throw error;
+                throw Object.assign(new Error(`canvas_snapshot_unavailable: 无法读取当前画布版本（${error?.reason || error?.message || 'unknown'}），已暂停写入`), { reason: 'canvas_snapshot_unavailable', cause: error });
+              }
+              if (Number.isSafeInteger(fetchedRev) && fetchedRev >= 0) {
+                resolvedRev = fetchedRev;
+                turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), [params.canvasId]: fetchedRev };
+              }
+            }
+          }
+          if (!Number.isSafeInteger(resolvedRev) || resolvedRev < 0) {
+            throw Object.assign(new Error('canvas_snapshot_unavailable: 无法解析当前画布版本，已暂停写入'), { reason: 'canvas_snapshot_unavailable' });
+          }
+          params.expectedRevision = resolvedRev;
+        }
+        const chainWrite = !isEstimateOnly && REBASABLE_WRITES.has(descriptor.id) && typeof params.canvasId === 'string' && Number.isSafeInteger(params.expectedRevision);
         if (chainWrite) {
           turn.writeRequests ||= [];
           const prior = turn.writeRequests.find(item => item.opId === opId);
@@ -461,6 +502,17 @@ export function createOperationBridge({
             delete turn.canvasContextChanged;
             turn.studioReadAvailable = true;
           }
+          if (descriptor.id === 'canvas.get' && typeof params.canvasId === 'string') {
+            const readRev = data?.result?.canvas?.revision ?? data?.result?.revision;
+            if (Number.isSafeInteger(readRev) && readRev >= 0) {
+              turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), [params.canvasId]: readRev };
+            }
+          } else if (!descriptor.readOnly && typeof params.canvasId === 'string') {
+            const writeRev = data?.result?.revision;
+            if (Number.isSafeInteger(writeRev) && writeRev >= 0) {
+              turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), [params.canvasId]: writeRev };
+            }
+          }
           let scannedPdfImageParts = [];
           if (descriptor.id === 'file.read' && Array.isArray(data?.result?.images) && data.result.images.length > 0) {
             scannedPdfImageParts = data.result.images
@@ -539,7 +591,9 @@ export function scopedSchema(params, allowReferencedCanvasRead = false, descript
     if (!allowReferencedCanvasRead) delete clone.properties.canvasId;
     delete clone.properties.operationId;
   }
-  if (Array.isArray(clone.required)) clone.required = clone.required.filter((name) => name !== 'canvasId' && name !== 'operationId');
+  if (Array.isArray(clone.required)) {
+    clone.required = clone.required.filter((name) => name !== 'canvasId' && name !== 'operationId' && !(name === 'expectedRevision' && REBASABLE_WRITES.has(descriptorId)));
+  }
   if (descriptorId === CANVAS_NODE_UPDATE) projectCanvasNodeUpdateSchema(clone);
   if (descriptorId === 'canvas.search') {
     clone.properties ||= {};
