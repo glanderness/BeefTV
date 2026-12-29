@@ -399,3 +399,96 @@ func TestTaskWaitRegistryCancelStopsDelivery(t *testing.T) {
 		t.Fatalf("expected 0 signal deliveries after Cancel, got %d", hits.Load())
 	}
 }
+
+type raceCheckTaskWaitStore struct {
+	mu    sync.Mutex
+	items map[string]TaskWaitSubscription
+}
+
+func (s *raceCheckTaskWaitStore) LoadAll() ([]TaskWaitSubscription, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]TaskWaitSubscription, 0, len(s.items))
+	for _, item := range s.items {
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+func (s *raceCheckTaskWaitStore) Upsert(sub TaskWaitSubscription) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.items[taskWaitKey(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID)] = sub
+	return nil
+}
+
+func (s *raceCheckTaskWaitStore) Delete(tenantKey, canvasID, sessionID string, durableTaskID int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.items, taskWaitKey(tenantKey, canvasID, sessionID, durableTaskID))
+	return nil
+}
+
+func TestTaskWaitRegistryConcurrentRegisterCancelNeverResurrects(t *testing.T) {
+	store := &raceCheckTaskWaitStore{items: map[string]TaskWaitSubscription{}}
+	host := New(Options{TaskWaitStore: store})
+	defer func() { _ = host.StopContext(context.Background()) }()
+
+	for i := 0; i < 64; i++ {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			_ = host.TaskWaits().Register(TaskWaitSubscription{
+				UserID:        "u1",
+				CanvasID:      "c1",
+				SessionID:     "durable:race",
+				DurableTaskID: 900,
+				TaskIDs:       []string{"task-r"},
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			host.TaskWaits().Cancel("c1", "durable:race", 900)
+		}()
+		wg.Wait()
+		host.TaskWaits().Cancel("c1", "durable:race", 900)
+		if len(host.TaskWaits().List()) != 0 {
+			t.Fatalf("iter %d: expected empty in-memory registry after final Cancel", i)
+		}
+		if loaded, _ := store.LoadAll(); len(loaded) != 0 {
+			t.Fatalf("iter %d: cancelled wait resurrected in store: %+v", i, loaded)
+		}
+	}
+}
+
+func TestFileTaskWaitStoreLoadAllNormalizesAndDropsExpired(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), taskWaitsFileName)
+	expired := time.Now().UTC().Add(-(taskWaitMaxAge + time.Hour)).Format(time.RFC3339Nano)
+	fresh := time.Now().UTC().Format(time.RFC3339Nano)
+	raw, err := json.Marshal([]TaskWaitSubscription{
+		{TenantKey: " ", CanvasID: "", SessionID: "s1", DurableTaskID: 1, TaskIDs: []string{"t1"}, CreatedAt: fresh},
+		{TenantKey: "t1", CanvasID: "c1", SessionID: "s2", DurableTaskID: 2, TaskIDs: []string{"t2"}, CreatedAt: expired},
+		{TenantKey: " t1 ", CanvasID: " c1 ", SessionID: " s3 ", DurableTaskID: 3, TaskIDs: []string{" t3 ", "t3"}, CreatedAt: fresh},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filePath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newFileTaskWaitStore(filePath)
+	items, err := s.LoadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].TenantKey != "t1" || items[0].CanvasID != "c1" || items[0].SessionID != "s3" || len(items[0].TaskIDs) != 1 {
+		t.Fatalf("unexpected normalized items: %+v", items)
+	}
+	if err := s.Delete("t1", "c1", "s3", 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filePath); !os.IsNotExist(err) {
+		t.Fatalf("expected file removed once last valid item deleted, stat err=%v", err)
+	}
+}

@@ -256,6 +256,12 @@ export function createTurnRouteHandlers({
           throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
         }
       }
+      const bindSubmission = (sub, slot, onBound) => {
+        if (slot) entry.queueSlotKey = slot;
+        const promise = followDurable(entry, sub);
+        onBound?.();
+        return promise;
+      };
       let slotKey = '';
       if (turnQueue?.enabled && !isAlreadyKnown) {
         const admission = await turnQueue.admit(
@@ -273,23 +279,15 @@ export function createTurnRouteHandlers({
             runPromoted: async (record) => {
               let submitted = false;
               let runPromise = null;
+              const onPromotedSubmission = (sub) => {
+                submitted = true;
+                runPromise = bindSubmission(sub, record.slotKey, () => transferQueuedListenersToEntry(record, entry));
+              };
               try {
                 await runWithMergedContext(capturedCtx, async () => {
                   attachEntryEphemeralContext(entry, capturedCtx);
-                  const sub = await durable.submit(entry, submitPayload, {
-                    onSubmitted: (s) => {
-                      submitted = true;
-                      entry.queueSlotKey = record.slotKey;
-                      runPromise = followDurable(entry, s);
-                      transferQueuedListenersToEntry(record, entry);
-                    },
-                  });
-                  if (sub && !submitted) {
-                    submitted = true;
-                    entry.queueSlotKey = record.slotKey;
-                    runPromise = followDurable(entry, sub);
-                    transferQueuedListenersToEntry(record, entry);
-                  }
+                  const sub = await durable.submit(entry, submitPayload, { onSubmitted: onPromotedSubmission });
+                  if (sub && !submitted) onPromotedSubmission(sub);
                 });
                 if (runPromise) {
                   return await runPromise;
@@ -345,17 +343,17 @@ export function createTurnRouteHandlers({
       }
       let result = null;
       let submission = null;
+      const onDirectSubmission = (sub) => {
+        req._turnActiveCommitted = true;
+        result = bindSubmission(sub, slotKey);
+      };
       try {
         submission = await durable.submit(
           entry,
           submitPayload,
           {
             onActiveCommitted: () => { req._turnActiveCommitted = true; },
-            onSubmitted: (sub) => {
-              req._turnActiveCommitted = true;
-              if (slotKey) entry.queueSlotKey = slotKey;
-              result = followDurable(entry, sub);
-            },
+            onSubmitted: onDirectSubmission,
           },
         );
       } catch (error) {
@@ -366,10 +364,7 @@ export function createTurnRouteHandlers({
         throw error;
       }
       req._turnActiveCommitted = true;
-      if (submission && !result) {
-        if (slotKey) entry.queueSlotKey = slotKey;
-        result = followDurable(entry, submission);
-      }
+      if (submission && !result) onDirectSubmission(submission);
       if (slotKey && !result) {
         if (entry.queueSlotKey === slotKey) entry.queueSlotKey = null;
         await turnQueue.release(slotKey);

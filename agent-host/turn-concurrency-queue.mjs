@@ -192,24 +192,27 @@ export function createTurnConcurrencyQueue({
     return { running, live };
   };
 
-  const canRunNow = (counts, tenantKey) => {
-    if (cfg.maxActiveGlobal > 0 && counts.globalRunning >= cfg.maxActiveGlobal) return false;
-    if (cfg.maxActivePerTenant > 0 && counts.tenantRunning >= cfg.maxActivePerTenant) return false;
-    if (cfg.maxLiveGlobal > 0 && (counts.globalRunning + counts.globalParked) >= cfg.maxLiveGlobal) return false;
-    if (cfg.maxLivePerTenant > 0 && (counts.tenantRunning + counts.tenantParked) >= cfg.maxLivePerTenant) return false;
-    return true;
-  };
+  const hasTenantCapacity = (tRun, tLive) => (
+    (cfg.maxActivePerTenant === 0 || tRun < cfg.maxActivePerTenant)
+    && (cfg.maxLivePerTenant === 0 || tLive < cfg.maxLivePerTenant)
+  );
+
+  const hasGlobalCapacity = (gRun, gParked) => (
+    (cfg.maxActiveGlobal === 0 || gRun < cfg.maxActiveGlobal)
+    && (cfg.maxLiveGlobal === 0 || (gRun + gParked) < cfg.maxLiveGlobal)
+  );
+
+  const canRunNow = (counts) => (
+    hasGlobalCapacity(counts.globalRunning, counts.globalParked)
+    && hasTenantCapacity(counts.tenantRunning, counts.tenantParked)
+  );
 
   const hasEarlierEligibleWaiter = (rows, tenantKey) => {
     const { running, live } = countByTenant(rows);
     for (const row of rows) {
       if (row.status !== 'queued') continue;
       if (row.tenantKey === tenantKey) return true;
-      const tRun = running.get(row.tenantKey) || 0;
-      const tLive = live.get(row.tenantKey) || 0;
-      const tenantOk = (cfg.maxActivePerTenant === 0 || tRun < cfg.maxActivePerTenant)
-        && (cfg.maxLivePerTenant === 0 || tLive < cfg.maxLivePerTenant);
-      if (tenantOk) {
+      if (hasTenantCapacity(running.get(row.tenantKey) || 0, live.get(row.tenantKey) || 0)) {
         return true;
       }
     }
@@ -522,15 +525,13 @@ export function createTurnConcurrencyQueue({
         throw fail(409, 'session_busy');
       }
 
-      const tenantAtCap = (cfg.maxActivePerTenant > 0 && counts.tenantRunning >= cfg.maxActivePerTenant)
-        || (cfg.maxLivePerTenant > 0 && (counts.tenantRunning + counts.tenantParked) >= cfg.maxLivePerTenant);
-      const globalAtCap = cfg.maxActiveGlobal > 0 && counts.globalRunning >= cfg.maxActiveGlobal;
-      const liveAtCap = cfg.maxLiveGlobal > 0 && (counts.globalRunning + counts.globalParked) >= cfg.maxLiveGlobal;
+      const tenantAtCap = !hasTenantCapacity(counts.tenantRunning, counts.tenantParked);
+      const globalAtCap = !hasGlobalCapacity(counts.globalRunning, counts.globalParked);
 
       if (tenantAtCap && cfg.maxQueuedPerTenant > 0 && counts.tenantQueued >= cfg.maxQueuedPerTenant) {
         throw fail(429, 'concurrency_limit_reached');
       }
-      if ((globalAtCap || liveAtCap) && cfg.maxQueuedGlobal > 0 && counts.globalQueued >= cfg.maxQueuedGlobal) {
+      if (globalAtCap && cfg.maxQueuedGlobal > 0 && counts.globalQueued >= cfg.maxQueuedGlobal) {
         throw fail(429, 'queue_full');
       }
 
@@ -721,12 +722,8 @@ export function createTurnConcurrencyQueue({
           }
           const tRun = byTenantRun.get(row.tenantKey) || 0;
           const tLive = byTenantLive.get(row.tenantKey) || 0;
-          const canGlobal = cfg.maxActiveGlobal === 0 || globalRunning < cfg.maxActiveGlobal;
-          const canLive = cfg.maxLiveGlobal === 0 || (globalRunning + globalParked) < cfg.maxLiveGlobal;
-          const canTenantRun = cfg.maxActivePerTenant === 0 || tRun < cfg.maxActivePerTenant;
-          const canTenantLive = cfg.maxLivePerTenant === 0 || tLive < cfg.maxLivePerTenant;
           const isLocal = row.hostInstanceId === hostInstanceId && queuedRecords.has(row.slotKey);
-          if (canGlobal && canLive && canTenantRun && canTenantLive) {
+          if (hasGlobalCapacity(globalRunning, globalParked) && hasTenantCapacity(tRun, tLive)) {
             if (isLocal) {
               await tx.setStatus(row.slotKey, 'running', tx.expiresIso);
               const rec = queuedRecords.get(row.slotKey);
@@ -779,37 +776,37 @@ export function createTurnConcurrencyQueue({
     return drainInFlight;
   }
 
+  function findQueuedMatching(predicate) {
+    for (const map of [queuedRecords, promotingRecords]) {
+      for (const rec of map.values()) {
+        if (map === promotingRecords && rec.submitted === true) continue;
+        if (predicate(rec)) return rec;
+      }
+    }
+    return null;
+  }
+
   function findQueuedByTurn(canvasId, turnId = '', requestId = '', tenantKey = '') {
     const cleanCanvas = String(canvasId || '').trim();
     const cleanTurn = String(turnId || '').trim();
     const cleanReq = String(requestId || '').trim();
     const cleanTenant = String(tenantKey || '').trim();
-    for (const map of [queuedRecords, promotingRecords]) {
-      for (const rec of map.values()) {
-        if (map === promotingRecords && rec.submitted === true) continue;
-        if (cleanTenant && rec.tenantKey !== cleanTenant) continue;
-        if (rec.canvasId !== cleanCanvas) continue;
-        if (cleanTurn && rec.turnId === cleanTurn) return rec;
-        if (cleanReq && rec.requestId === cleanReq) return rec;
-      }
-    }
-    return null;
+    return findQueuedMatching((rec) => (
+      (!cleanTenant || rec.tenantKey === cleanTenant)
+      && rec.canvasId === cleanCanvas
+      && ((cleanTurn && rec.turnId === cleanTurn) || (cleanReq && rec.requestId === cleanReq))
+    ));
   }
 
   function findQueuedForCanvas(canvasId, sessionId = '', tenantKey = '') {
     const cleanCanvas = String(canvasId || '').trim();
     const cleanSession = String(sessionId || '').trim();
     const cleanTenant = String(tenantKey || '').trim();
-    for (const map of [queuedRecords, promotingRecords]) {
-      for (const rec of map.values()) {
-        if (map === promotingRecords && rec.submitted === true) continue;
-        if (cleanTenant && rec.tenantKey !== cleanTenant) continue;
-        if (rec.canvasId !== cleanCanvas) continue;
-        if (cleanSession && rec.sessionId !== cleanSession) continue;
-        return rec;
-      }
-    }
-    return null;
+    return findQueuedMatching((rec) => (
+      (!cleanTenant || rec.tenantKey === cleanTenant)
+      && rec.canvasId === cleanCanvas
+      && (!cleanSession || rec.sessionId === cleanSession)
+    ));
   }
 
   async function hasRemoteLiveQueued({ tenantKey = '', canvasId = '', turnId = '', requestId = '' } = {}) {

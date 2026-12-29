@@ -25,7 +25,13 @@ describe('Pi native 7-namespace host tool organization', () => {
     for (const d of descriptors) {
       const cat = resolveHostToolCategory({ label: d.id, category: d.category });
       expect(valid.has(cat)).toBe(true);
+      if (d.timeoutMs !== undefined) {
+        expect(Number.isSafeInteger(d.timeoutMs) && d.timeoutMs > 0).toBe(true);
+      }
+      expect(d.assistantDeferred === true).toBe(DEFERRED_HOST_TOOL_LABELS.has(d.id));
     }
+    expect(descriptors.find((d) => d.id === 'skill.script.run')?.timeoutMs).toBe(1815000);
+    expect(descriptors.find((d) => d.id === 'canvas.video.separate_audio')?.timeoutMs).toBe(960000);
   });
 
   test('buildHostNamespaceExtensions groups tools into 7 named Pi extensions with descriptions', () => {

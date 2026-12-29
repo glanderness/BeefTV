@@ -7,9 +7,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	localtask "infinite-canvas/backend/internal/task"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 // tryAdmitAssistantGenerationViaMandateInTx attempts to authorize and admit a
@@ -471,7 +472,7 @@ func ReconcileTaskReservationInTx(tx *gorm.DB, res model.AssistantMandateReserva
 	if task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning {
 		return nil
 	}
-	proj, _, _, err := assistantturns.ProjectTaskInTx(tx, res.UserID, *task)
+	proj, _, _, err := taskdelivery.ProjectTaskInTx(tx, res.UserID, *task, generation.PersistedFailureBlocksRetry)
 	if err != nil {
 		return nil
 	}

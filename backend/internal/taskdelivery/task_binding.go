@@ -1,16 +1,18 @@
-package assistantturns
+package taskdelivery
 
 import (
 	"errors"
 	"strings"
 
 	"gorm.io/gorm"
-	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
-	"infinite-canvas/backend/internal/taskdelivery"
 )
+
+// ErrTaskOutputDuplicate is returned when stored generation outputs contain
+// duplicate output indices for the same task and cannot be reconciled safely.
+var ErrTaskOutputDuplicate = errors.New("任务输出索引重复，无法核对")
 
 const (
 	taskStageRequestNotSent = "请求尚未提交"
@@ -166,7 +168,7 @@ func LoadTaskProjectionBatchInTx(tx *gorm.DB, userID string, tasks []model.Task)
 	}
 	resourceIDs := make([]string, 0)
 	for _, records := range batch.resultsByTask {
-		stored, err := taskdelivery.DecodeStoredOutputs(records)
+		stored, err := DecodeStoredOutputs(records)
 		if err != nil {
 			continue
 		}
@@ -198,26 +200,27 @@ func LoadTaskProjectionBatchInTx(tx *gorm.DB, userID string, tasks []model.Task)
 }
 
 // Project computes the canonical task delivery and outcome projection from
-// preloaded batch facts.
-func (b *TaskProjectionBatch) Project(task model.Task) (taskdelivery.Projection, map[int]localtask.CanonicalOutput, map[string]bool, error) {
+// preloaded batch facts. Callers inject retryBlocked so taskdelivery stays
+// decoupled from internal/generation.
+func (b *TaskProjectionBatch) Project(task model.Task, retryBlocked func(message, stage, errorCode string) bool) (Projection, map[int]localtask.CanonicalOutput, map[string]bool, error) {
 	if b == nil {
-		return taskdelivery.Projection{}, nil, nil, errors.New("task projection batch is nil")
+		return Projection{}, nil, nil, errors.New("task projection batch is nil")
 	}
 	if (task.Status == model.TaskStatusFailed || task.Status == model.TaskStatusCancelled) && task.ProviderRequestID == "" {
 		if reqID := b.providerRequestIDs[task.ID]; reqID != "" {
 			task.ProviderRequestID = reqID
 		}
 	}
-	stored, err := taskdelivery.DecodeStoredOutputs(b.resultsByTask[task.ID])
+	stored, err := DecodeStoredOutputs(b.resultsByTask[task.ID])
 	if err != nil {
-		return taskdelivery.Projection{}, nil, nil, err
+		return Projection{}, nil, nil, err
 	}
 	storedByIndex := make(map[int]localtask.CanonicalOutput, len(stored))
 	readyResources := make(map[string]bool, len(stored))
 	for i := range stored {
 		output := stored[i]
 		if _, duplicate := storedByIndex[output.OutputIndex]; duplicate {
-			return taskdelivery.Projection{}, nil, nil, &Error{Reason: "task_mismatch", Message: "任务输出索引重复，无法核对"}
+			return Projection{}, nil, nil, ErrTaskOutputDuplicate
 		}
 		if output.ResourceID != "" && output.MaterializationErrorCode == "" {
 			if b.readyResources[output.ResourceID] {
@@ -245,18 +248,18 @@ func (b *TaskProjectionBatch) Project(task model.Task) (taskdelivery.Projection,
 			}
 		}
 	}
-	failedRetryBlocked := generation.PersistedFailureBlocksRetry(task.Error, task.Stage, task.ErrorCode)
-	proj := taskdelivery.ProjectWithFacts(task, stored, nil, failedRetryBlocked, facts)
+	failedRetryBlocked := retryBlocked != nil && retryBlocked(task.Error, task.Stage, task.ErrorCode)
+	proj := ProjectWithFacts(task, stored, nil, failedRetryBlocked, facts)
 	return proj, storedByIndex, readyResources, nil
 }
 
 // ProjectTaskInTx computes the canonical task delivery and outcome projection
 // inside the caller's transaction. Any database or payload error is returned
 // directly so callers defer observation without mutating or replacing tasks.
-func ProjectTaskInTx(tx *gorm.DB, userID string, task model.Task) (taskdelivery.Projection, map[int]localtask.CanonicalOutput, map[string]bool, error) {
+func ProjectTaskInTx(tx *gorm.DB, userID string, task model.Task, retryBlocked func(message, stage, errorCode string) bool) (Projection, map[int]localtask.CanonicalOutput, map[string]bool, error) {
 	batch, err := LoadTaskProjectionBatchInTx(tx, userID, []model.Task{task})
 	if err != nil {
-		return taskdelivery.Projection{}, nil, nil, err
+		return Projection{}, nil, nil, err
 	}
-	return batch.Project(task)
+	return batch.Project(task, retryBlocked)
 }

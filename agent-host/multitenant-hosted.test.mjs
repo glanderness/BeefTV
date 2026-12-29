@@ -28,6 +28,7 @@ import {
 } from './hosted-egress-guard.mjs';
 import {
   attachEntryEphemeralContext,
+  createBudgetContextView,
   createDynamicBeeftvProvider,
   mergeRuntimeAuth,
   normalizeRuntimeAuth,
@@ -1239,4 +1240,64 @@ test('non-explicit steer and signal auth preserve active non-default model and c
   const sonnet = models.find((m) => m.id === 'claude-sonnet-4-6');
   assert.ok(sonnet, 'expected claude-sonnet-4-6 resolved from catalogModels');
   assert.equal(sonnet.api, 'anthropic-messages');
+});
+
+test('createBudgetContextView prevents stale request bleed and runWithEntryContext preserves same-tenant budget', async () => {
+  const budgetView = createBudgetContextView(requestContextStore);
+
+  // 1) Newer same-tenant budget must win over older outer request context.
+  await runWithRequestContext({
+    tenantKey: 'tenant-A',
+    runtimeAuth: { modelId: 'm-old', apiKey: 'sk-old' },
+    opsForwardHeaders: { 'X-Beeftv-User-Id': 'user-old' },
+    _reqSeq: 1,
+  }, async () => {
+    const budget2 = {
+      tenantKey: 'tenant-A',
+      runtimeAuth: { modelId: 'm-new', apiKey: 'sk-new' },
+      opsForwardHeaders: { 'X-Beeftv-User-Id': 'user-new' },
+      _reqSeq: 2,
+      tag: 'b2',
+    };
+    await budgetView.run(budget2, async () => {
+      const active = resolveActiveContext(budgetView);
+      assert.equal(active.tenantKey, 'tenant-A');
+      assert.equal(active.runtimeAuth.apiKey, 'sk-new');
+      assert.equal(active.opsForwardHeaders['X-Beeftv-User-Id'], 'user-new');
+      assert.equal(budgetView.getStore(), budget2);
+
+      // Same-tenant runWithEntryContext with newer entrySeq preserves active budget.
+      await runWithEntryContext({
+        tenantKey: 'tenant-A',
+        runtimeAuth: { modelId: 'm-entry', apiKey: 'sk-entry' },
+        opsForwardHeaders: { 'X-Beeftv-User-Id': 'user-entry' },
+        _reqSeq: 3,
+      }, async () => {
+        assert.equal(budgetView.getStore(), budget2);
+        const snap = resolveEntrySnapshot(null, budgetView);
+        assert.equal(snap.runtimeAuth.apiKey, 'sk-entry');
+      });
+    });
+  });
+
+  // 2) Cross-tenant budget must never inherit outer tenant credentials or headers.
+  await runWithRequestContext({
+    tenantKey: 'tenant-A',
+    runtimeAuth: { modelId: 'm-a', apiKey: 'sk-a' },
+    opsForwardHeaders: { 'X-Beeftv-User-Id': 'user-a' },
+    _reqSeq: 10,
+  }, async () => {
+    const budgetB = {
+      tenantKey: 'tenant-B',
+      runtimeAuth: { modelId: 'm-b', apiKey: 'sk-b' },
+      opsForwardHeaders: { 'X-Beeftv-User-Id': 'user-b' },
+      _reqSeq: 11,
+    };
+    await budgetView.run(budgetB, async () => {
+      const active = resolveActiveContext(budgetView);
+      assert.equal(active.tenantKey, 'tenant-B');
+      assert.equal(active.runtimeAuth.apiKey, 'sk-b');
+      assert.equal(active.opsForwardHeaders['X-Beeftv-User-Id'], 'user-b');
+    });
+  });
 });

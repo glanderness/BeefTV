@@ -156,35 +156,20 @@ export function createOperationBridge({
   const resolvedOpsPipe = String(opsPipe || '').trim();
 
   async function opsRequest(method, apiPath, body, signal, turnId) {
-    const timeoutMs = apiPath === '/ops/skill.script.run'
-      ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS
-      : apiPath === '/ops/canvas.video.separate_audio'
-        || apiPath === '/ops/canvas.video.add_label'
-        || apiPath === '/ops/canvas.video.split_shots'
-        || apiPath === '/ops/media.transcribe'
-        ? 960000
-        : apiPath === '/ops/workspace.cloud_sync.push'
-          || apiPath === '/ops/workspace.cloud_sync.pull'
-          || apiPath === '/ops/workspace.cloud_sync.restore'
-          ? 600000
-          : apiPath.startsWith('/ops/canvas.video.')
-            || apiPath.startsWith('/ops/canvas.media.')
-            || apiPath.startsWith('/ops/canvas.image.')
-            || apiPath === '/ops/director.export.pack'
-            || apiPath === '/ops/director.prop.generate_3d'
-            || apiPath === '/ops/director.stage.create'
-            || apiPath === '/ops/media.review'
-            ? 185000
-          : apiPath === '/ops/workspace.storage.cleanup'
-            ? 120000
-            : apiPath.startsWith('/ops/media.')
-              ? 95000
-              : apiPath.startsWith('/ops/workspace.cloud_sync.')
-                || apiPath === '/ops/workspace.storage.inspect'
-                ? 60000
-                : apiPath === '/assistant/runtime/tool-precheck'
-                  ? 45000
-                  : 30000;
+    let timeoutMs = apiPath === '/assistant/runtime/tool-precheck' ? 45000 : 30000;
+    if (apiPath.startsWith('/ops/')) {
+      const opId = apiPath.slice('/ops/'.length).split('?')[0];
+      const opKey = opId.replace(/\./g, '_');
+      if (descriptors.size === 0) {
+        await ensureDescriptorsLoaded().catch(() => {});
+      }
+      const descTimeout = descriptors.get(opKey)?.timeoutMs;
+      if (Number.isSafeInteger(descTimeout) && descTimeout > 0) {
+        timeoutMs = descTimeout;
+      } else if (opId === 'skill.script.run') {
+        timeoutMs = SKILL_SCRIPT_REQUEST_TIMEOUT_MS;
+      }
+    }
     const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
     const { opsForwardHeaders } = resolveActiveContext(turnBudgetContext);
     const headers = {
@@ -262,6 +247,7 @@ export function createOperationBridge({
       category: descriptor.category || '',
       readOnly: descriptor.readOnly === true,
       noTurnCanvas: descriptor.noTurnCanvas === true,
+      ...(typeof descriptor.assistantDeferred === 'boolean' ? { assistantDeferred: descriptor.assistantDeferred } : {}),
       replay: descriptor.replay === 'safe' ? 'safe' : 'unsafe',
       description: descriptor.summary,
       parameters: scopedSchema(descriptor.params, mode !== 'canvas' || descriptor.id === 'canvas.get' || descriptor.id === 'canvas.nodes.get' || descriptor.id === 'canvas.digest', descriptor.id),
