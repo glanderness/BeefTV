@@ -4,7 +4,7 @@ import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-gene
 import { buildCanvasVideoRetake, canvasVideoRetakeModel } from "@/lib/canvas/canvas-video-retake";
 import { buildVideoGenerationMetadata } from "@/lib/canvas/canvas-project-generation-metadata";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
-import { buildConfirmedGenerationConfig } from "@/pages/canvas/canvas-assistant-proposal-execution";
+import { buildConfirmedGenerationConfig } from "@/lib/canvas/canvas-generation-config";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 

@@ -22,7 +22,7 @@ for (const reason of ["model_error", "provider_error"])
         const before = JSON.stringify(turn);
         let actions = 0;
         const html = renderToStaticMarkup(
-            <CanvasAssistantTurnView turn={turn} handledProposals={new Set(["confirmed-proposal"])} onLocate={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} onContinue={() => actions++} />,
+            <CanvasAssistantTurnView turn={turn} handledProposals={new Set(["confirmed-proposal"])} onLocate={() => actions++} onDismissProposal={() => actions++} onContinue={() => actions++} />,
         );
         expect(html).not.toContain("尚未完成");
         expect(html).toContain("回复中途中断");
@@ -35,7 +35,7 @@ for (const reason of ["model_error", "provider_error"])
         expect(turn.error).toBeTruthy();
     });
 test("continuation stays manual and does not expose an action after undo or without a handler", () => {
-    const props = { turn: makeTurn("model_error"), handledProposals: new Set(["confirmed-proposal"]), onLocate: () => {}, onRunProposal: () => {}, onDismissProposal: () => {} };
+    const props = { turn: makeTurn("model_error"), handledProposals: new Set(["confirmed-proposal"]), onLocate: () => {}, onDismissProposal: () => {} };
     expect(renderToStaticMarkup(<CanvasAssistantTurnView {...props} />)).not.toContain(">继续<");
     expect(
         renderToStaticMarkup(
@@ -60,7 +60,6 @@ test("unknown and fatal policy failures retain existing conservative action elig
             turn={makeTurn("model_network_error")}
             handledProposals={new Set(["confirmed-proposal"])}
             onLocate={() => {}}
-            onRunProposal={() => {}}
             onDismissProposal={() => {}}
             onContinue={() => {}}
         />,
@@ -72,7 +71,7 @@ test("unknown and fatal policy failures retain existing conservative action elig
 test("stream interruption, truncation, content filter and transport reasons render plain Chinese copy and safe continue actions", () => {
     const partialTurn: AssistantTurn = { ...makeTurn("partial_output_stream_interrupted"), reply: "已生成的半截分镜内容", rawStopReason: "error" };
     const partialHtml = renderToStaticMarkup(
-        <CanvasAssistantTurnView turn={partialTurn} handledProposals={new Set()} onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
+        <CanvasAssistantTurnView turn={partialTurn} handledProposals={new Set()} onLocate={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
     );
     expect(partialHtml).toContain("已生成的半截分镜内容");
     expect(partialHtml).toContain("回复中途断开");
@@ -81,7 +80,7 @@ test("stream interruption, truncation, content filter and transport reasons rend
 
     const truncatedTurn: AssistantTurn = { ...makeTurn("model_output_truncated"), reply: "达到长度上限前的现有内容", rawStopReason: "length" };
     const truncatedHtml = renderToStaticMarkup(
-        <CanvasAssistantTurnView turn={truncatedTurn} handledProposals={new Set()} onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
+        <CanvasAssistantTurnView turn={truncatedTurn} handledProposals={new Set()} onLocate={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
     );
     expect(truncatedHtml).toContain("达到长度上限前的现有内容");
     expect(truncatedHtml).toContain("回复达到长度上限");
@@ -90,7 +89,7 @@ test("stream interruption, truncation, content filter and transport reasons rend
 
     const filteredTurn: AssistantTurn = { ...makeTurn("model_content_filtered"), rawStopReason: "content_filter" };
     const filteredHtml = renderToStaticMarkup(
-        <CanvasAssistantTurnView turn={filteredTurn} handledProposals={new Set()} onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
+        <CanvasAssistantTurnView turn={filteredTurn} handledProposals={new Set()} onLocate={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
     );
     expect(filteredHtml).toContain("上游模型触发了安全审核拦截，请调整措辞后重试。");
     expect(filteredHtml).not.toContain(">继续<");
@@ -98,7 +97,7 @@ test("stream interruption, truncation, content filter and transport reasons rend
 
     const quotaTurn: AssistantTurn = { ...makeTurn("provider_quota_exhausted"), rawStopReason: "error" };
     const quotaHtml = renderToStaticMarkup(
-        <CanvasAssistantTurnView turn={quotaTurn} handledProposals={new Set()} onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
+        <CanvasAssistantTurnView turn={quotaTurn} handledProposals={new Set()} onLocate={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
     );
     expect(quotaHtml).toContain("模型服务额度或余额不足，请检查账户余额后再试。");
     expect(quotaHtml).not.toContain(">继续<");
@@ -127,7 +126,6 @@ test("repeated_tool_denied surfaces the readable denial reason instead of generi
             turn={deniedTurn}
             handledProposals={new Set()}
             onLocate={() => {}}
-            onRunProposal={() => {}}
             onDismissProposal={() => {}}
             onContinue={() => {}}
         />,

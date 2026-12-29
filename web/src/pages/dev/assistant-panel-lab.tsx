@@ -193,7 +193,6 @@ export default function AssistantPanelLab() {
                 selectedNodeIds={["n1", "n2"]}
                 references={REFERENCES}
                 onLocateNodes={() => {}}
-                onRunProposal={() => {}}
                 onOpenModelSettings={() => {}}
             />
         </div>

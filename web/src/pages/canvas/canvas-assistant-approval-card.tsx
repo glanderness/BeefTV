@@ -54,6 +54,7 @@ export function describeAssistantApproval(
         rawKinds.every((k) => SINGLE_CALL_APPROVAL_KINDS.has(k));
     const isExternalMcp =
         isSingleCallApproval && rawKinds.every((k) => k === "external_mcp");
+    const supportsMandate = !isSingleCallApproval && approval.opName !== "canvas.generation.order";
     const kindLabels = rawKinds
         .map((k) => KIND_LABELS[k] || k)
         .filter(Boolean);
@@ -143,6 +144,7 @@ export function CanvasAssistantApprovalCard({
         rawKinds.every((k) => SINGLE_CALL_APPROVAL_KINDS.has(k));
     const isExternalMcp =
         isSingleCallApproval && rawKinds.every((k) => k === "external_mcp");
+    const supportsMandate = !isSingleCallApproval && approval.opName !== "canvas.generation.order";
     const kindLabels = rawKinds
         .map((k) => KIND_LABELS[k] || k)
         .filter(Boolean);
@@ -200,7 +202,7 @@ export function CanvasAssistantApprovalCard({
                     </div>
                 </details>
             ) : null}
-            {!isSingleCallApproval ? (
+            {supportsMandate ? (
                 <>
                     <div className="canvas-assistant-mandate-caps" role="group" aria-label={l("预算包上限", "Session budget cap")}>
                         <span className="canvas-assistant-meta">{l("预算上限：", "Budget cap: ")}</span>
@@ -247,7 +249,7 @@ export function CanvasAssistantApprovalCard({
                 >
                     {isSingleCallApproval ? l("确认执行", "Confirm") : l("批准本次", "Approve Once")}
                 </Button>
-                {!isSingleCallApproval ? (
+                {supportsMandate ? (
                     <Button
                         size="sm"
 

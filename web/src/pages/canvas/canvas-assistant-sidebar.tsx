@@ -24,7 +24,7 @@ import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph } from "./launch
 import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
 import { prioritizeSkills, rememberSkill } from "@/pages/extensions/skill-launch";
 import { useAssetStore } from "@/stores/use-asset-store";
-import { DIRECTOR_STYLE_STARTERS, type ProposalLowResSampleAction, type ProposalReproposeAction } from "./canvas-assistant-director-actions";
+import { DIRECTOR_STYLE_STARTERS } from "./canvas-assistant-director-actions";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantTranscriptLog } from "./canvas-assistant-transcript";
@@ -51,7 +51,7 @@ export { CanvasAssistantPlan } from "./canvas-assistant-plan";
 export type { AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 
 export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
-    const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
+    const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onOpenModelSettings } = props;
     const isPage = props.layout === "page";
     const [draft, setDraft] = useState("");
     const draftRef = useRef(draft);
@@ -421,22 +421,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         onConsumeComposerRequest?.(pendingComposerRequest.id);
     }, [addFiles, assistant, enqueueQuotesWithUploads, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
 
-    const requestLowResSample = useCallback((action: ProposalLowResSampleAction) => {
-        if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        followAfterSend();
-        const targetNodeIds = !props.nodes || props.nodes.some((node) => node.id === action.nodeId) ? [action.nodeId] : [];
-        void assistant.send(action.prompt, targetNodeIds, [], {});
-    }, [assistant, followAfterSend, props.nodes, readOnly]);
-
-    const requestReproposeProposal = useCallback((action: ProposalReproposeAction) => {
-        if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        followAfterSend();
-        const targetNodeIds = !props.nodes
-            ? action.nodeIds
-            : action.nodeIds.filter((id) => props.nodes!.some((node) => node.id === id));
-        void assistant.send(action.prompt, targetNodeIds, [], {});
-    }, [assistant, followAfterSend, props.nodes, readOnly]);
-
     const handlePickVersionCandidate = useCallback((candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => {
         if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
         if (candidate.node.metadata?.batchRootId) {
@@ -792,15 +776,10 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             optimisticHandoffText={optimisticHandoffText}
             nodes={props.nodes}
             references={mergedReferences}
-            proposalFeedback={props.proposalFeedback}
-            runningProposalIds={props.runningProposalIds}
             errorElement={errorElement}
             onLocateNodes={onLocateNodes}
             onOpenInCanvas={props.onOpenInCanvas}
-            onRunProposal={onRunProposal}
-            onReproposeProposal={requestReproposeProposal}
             onPickEmptyDraft={prompt => templates.chooseTemplate({ prompt })}
-            onRequestLowResSample={requestLowResSample}
             onPickVersionCandidate={handlePickVersionCandidate}
             onCheckResults={prepareResultCheck}
             onContinueTurn={() => {

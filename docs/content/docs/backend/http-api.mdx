@@ -52,9 +52,9 @@ Wails 和浏览器开发模式共用同一套 `127.0.0.1` HTTP 合同。路由�
 
 `canvas.generation.regenerate` 参数与 `canvas.generation.submit` 相同，向外部客户端及内置助手（需明确授权原地重做方案）开放。目标节点的旧任务已经结束（结果已就绪，或失败且仍可重做）时，它先释放旧回执、清空节点上的旧显示再受理新任务，旧结果仍留在素材库；排队、运行、下载或保存中的任务，以及仍在核对扣费、结果仍可能取回的失败任务，仍返回 `generation_task_exists`（`details.taskOutcome` 给出原因）。生成单会记录 `regenerate` 标记，`ask` 模式要求本次 `nodeIds` 与生成单完全一致，登记后返回 `status=pending_approval`，由 owner 批准时按原地重做规则执行；同一 `operationId` 重放或重复确认均复用原任务，不重复建任务或扣费。
 
-整片提案可用 `productionNodeIds` 列出本批 1–24 项图片、视频和音频草稿，超过 24 项时拆成多次提案，`nodeIds` 仅列首批依赖已就绪的同类素材。返回的 `production.targets` 固定节点、模型、提示词、参数、参考节点与数量。界面 `POST /assistant/turns/:turnId/proposals/:proposalId/production` 接收 `{ canvasId, kind, nodeIds, targets }`，在一个业务事务中校验当前方案、保存原回合授权、创建首批既有任务及自动接续回执；只允许可信界面调用。重复确认复用原素材任务，不会重新付费。
+整片生成由内置助手直接调用 `canvas.generation.submit` / `canvas.generation.regenerate` 执行，并由服务端制作预算包（默认 ¥100 内自动放行）与 `ToolPark` 审批卡片统一放行或等待确认；旧版内置提案确认接口 `POST /assistant/turns/:turnId/proposals/:proposalId/production` 与 `/run` 已下线。历史轮次中的 `turn.proposals` 仅作只读归档展示。
 
-获得同一原回合授权的官方 Pi 接续轮可用 `canvas.generation.submit` 执行已确认素材；未授权、输入变化或旧意图已停止时拒绝。宿主工具等待真实任务终态、资源保存及画布绑定后再交给模型继续，不用模型反复轮询。未知结果保留原任务身份；不自动重生成失败素材。授权约束精确素材计划，并非人民币金额硬封顶，报价未知时不能承诺满足金额预算。
+内置助手通过 `canvas.generation.submit` 执行制作任务，并由制作预算包与 `ToolPark` 审批卡片统一控制授权；宿主工具等待真实任务终态、资源保存及画布绑定后再交给模型继续，不用模型反复轮询。未知结果保留原任务身份；不自动重生成失败素材。
 
 共享操作 `model.catalog` 可传 `capabilities:["image","video","audio"]` 一次读取所需类型，与单个 `capability` 二选一。`canvas.script.prepare` 的 `script:{title,rows}` 可直接创建新分镜（省略 `image`/`video` 时仅建分镜脚本与行，提供 `image`/`video` 时一并创建配置好的媒体草稿；`image`/`video` 可传 `title` 模板指定草稿标题，用 `{n}` 代表镜号且必须包含 `{n}`，省略时默认「镜头 {n} · 首帧」/「镜头 {n} · 视频」），与已有 `nodeId/rowIds` 二选一，整批一次保存。`canvas.generation.submit` 可省略 `kind`，在同一已确认计划内提交独立的混合素材批次；同批不能依赖尚未产出的素材。内置宿主也等待免费 `canvas.timeline.render` 的原任务与资源保存，查询失败返回原任务号和 pending，不重新渲染；停止仍中断等待。
 
@@ -66,7 +66,7 @@ BeefTV 官方算力渠道刷新目录时，直接消费服务端 `/v1/models` �
 
 MiniMax speech 的 OpenAI 音频兼容目录通过 `audioOptions` 提供官方中文男女音色建议、默认音色及语速范围，仍允许用户的有效自定义音色 ID。当前路径未接入自由朗读指令，`instructionsSupported=false`；旁白 prompt 只放台词，不能用编造的音色名或指令承诺情绪效果。
 
-首次确认同时核对这两个持久版本、未保存的编辑和确认期间的变化。旧历史中没有 `source` 的提案需要重新提出。通过核对后，生成沿用已有模型解析规则，并使用确认时复制的提示词、节点、连线和全局参数。此版本合同不包含素材库独立更新、hydrate 时解析的动态角色版本或任意远端 URL 的内容字节变化。
+外部 MCP/CLI 生成单审批仍同时核对画布与模型配置两个持久版本；历史内置提案仅作只读归档展示，不再提供确认按钮。
 
 | 路由组 | 用途 |
 | --- | --- |
@@ -345,11 +345,11 @@ Windows 的运行地址描述文件位于用户目录的 `.beeftv/runtime/`，�
 
 `GET /assistant/history` 的每个轮次包含 `undone`，从当前用户和画布的持久化撤销回执读取。页面重开后仍显示已撤销；回执不存在或不属于该用户/画布时不泄露其状态。
 
-`GET /assistant/history` 的轮次与流式 `turn_end` 还包含 `proposalsInvalidated: boolean`，只投影该轮既有的 `ContinuationInvalidated` 持久意图标记，不新增提案状态存储。宿主提供的同名字段会被丢弃；回执不存在或不属于当前用户/画布时省略。新用户消息、停止或切换会话等使旧意图失效；`/assistant/steer` 补充当前要求不会自行使其失效。页面据此将未开始的旧提案显示为“已失效”，保留已提交任务的进度和结果。发送期间暂停生成入口，消息结束后读取历史回执再开放有效提案；读取失败时保留内容并等待用户重新读取，不用时间或最新轮次猜测有效性。
+`GET /assistant/history` 的轮次与流式 `turn_end` 还包含 `proposalsInvalidated: boolean`，只投影该轮既有的 `ContinuationInvalidated` 持久意图标记，不新增提案状态存储。宿主提供的同名字段会被丢弃；回执不存在或不属于当前用户/画布时省略。新用户消息、停止或切换会话等使旧意图失效；`/assistant/steer` 补充当前要求不会自行使其失效。页面据此将未开始的旧提案显示为“已失效”，未失效的历史提案显示中性“已归档”提示，且均不再渲染确认按钮。
 
 `GET /assistant/history` 与 `turn_end` 中的 `skills` 和 `supplementInputs[].skills` 由后端按该轮保存的技能选择补上 `skillName` 与 `version`（选定时记下的名称和版本号，技能卸载后仍可显示）；宿主自报的名称会被丢弃。没有记录名称的旧轮次不带这两个字段，界面显示“已移除的技能”，不显示技能或版本标识。
 
-`POST /assistant/turns/:turnId/proposals/:proposalId/run`（请求体 `{ canvasId }`）在界面开始一项生成建议之前确认所属轮次仍然有效，本身不创建任务、不扣费。轮次已撤销时返回 HTTP 409、`code=409`、`reason=turn_undone`；既有持久意图已失效时返回 HTTP 409、`reason=continuation_intent_changed`，不依赖是否启用自动继续；轮次不存在或不属于当前用户/画布时返回 HTTP 404、`reason=turn_not_found`；建议标识格式无效返回 400。界面收到拒绝后不提交生成。
+旧版 `POST /assistant/turns/:turnId/proposals/:proposalId/run` 已下线；当前付费生成审批统一走 `POST /assistant/approvals/:proposalId/decide`（`ToolPark` 审批与制作预算包），外部 MCP/CLI 生成单仍通过 `beeftv approve` 或同一审批接口放行。
 
 历史轮次与流式 `turn_end` 均包含 `outputs: [{taskId, kind: "video", sourceRevision?}]`，用于展示本轮提交的免费本地渲染。Go 从成功的渲染操作回执恢复列表，重新校验任务用户、画布、类型及稳定操作编号，并覆盖宿主提供的同名字段。列表按回执创建时间排序，同时间以操作编号保持确定顺序；首版与后续修正版都保留。`sourceRevision` 来自提交渲染时记录的源画布版本，未知时省略。回执成功表示任务已接纳，不能代表成片已完成：页面继续使用已有的所属任务查询与认证资源播放接口。取消、回复失败或重开会话不会抹掉已经提交的渲染；读取列表不扩大助手工具权限。
 

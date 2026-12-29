@@ -14,7 +14,7 @@ function Harness() {
     return <FeedbackProvider><main><button onClick={() => void assistant.send("合成短片", [])}>发送合成要求</button>
         <div className="canvas-assistant-thread">
             <CanvasAssistantTranscriptLog assistant={assistant} isPage readOnly={false} inputReady composerDisabled={false}
-                slowStreamingHint={false} errorElement={null} onLocateNodes={() => {}} onRunProposal={() => {}} onPickEmptyDraft={() => {}} />
+                slowStreamingHint={false} errorElement={null} onLocateNodes={() => {}} onPickEmptyDraft={() => {}} />
         </div>
     </main></FeedbackProvider>;
 }

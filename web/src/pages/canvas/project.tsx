@@ -45,7 +45,6 @@ import { CANVAS_VERSION_SIDEBAR_WIDTH, CanvasVersionHistory, useCanvasVersionHis
 import { CanvasVersionPreview } from "./canvas-version-preview";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { resolveCanvasRightPanel, useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
-import { useCanvasAssistantProposal } from "./use-canvas-assistant-proposal";
 import { useCanvasConnectedNodeVisibility } from "./use-canvas-connected-node-visibility";
 import { useCanvasDocumentState } from "./use-canvas-document-state";
 import { useCanvasGenerationOrchestration } from "./use-canvas-generation-orchestration";
@@ -446,19 +445,6 @@ function InfiniteCanvasPage() {
     });
 
     useExternalMcpActivityToast(!readOnly && !isWebWorkspaceMode());
-    const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
-        projectId,
-        addedSkills,
-        nodesRef,
-        connectionsRef,
-        handledProposals: assistant.handledProposals,
-        markProposalHandled: assistant.markProposalHandled,
-        onMandateUpdated: (mandate) => {
-            if (mandate !== undefined) assistant.applyActiveMandate(mandate);
-            else void assistant.refreshMandate();
-        },
-        handleGenerateNode: generation.handleGenerateNode,
-    });
 
     const uploads = useCanvasUpload({
         pageUi,
@@ -910,8 +896,6 @@ function InfiniteCanvasPage() {
                 />
                 {rightPanel === "assistant" && !focusMode && !versions.preview ? (
                     <CanvasAssistantSidebar
-                        proposalFeedback={assistantProposalFeedback}
-                        runningProposalIds={runningProposalIds}
                         assistant={assistant}
                         nodes={nodes}
                         canvasTitle={displayWorkspaceTitle}
@@ -924,7 +908,6 @@ function InfiniteCanvasPage() {
                         selectedNodeIds={assistantSelectedNodeIds}
                         references={assistantMentionReferences}
                         onLocateNodes={locateAssistantNodes}
-                        onRunProposal={runAssistantProposal}
                         onOpenModelSettings={() => navigateToSettings({ section: "models" })}
                         onImportTemplateBundle={readOnly ? undefined : handleImportTemplateBundle}
                         pendingComposerRequest={pendingComposerRequest}

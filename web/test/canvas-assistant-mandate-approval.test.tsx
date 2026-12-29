@@ -17,7 +17,6 @@ import {
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { assistantLifecycleText } from "@/pages/canvas/canvas-assistant-copy";
 import {
-    confirmAssistantProduction,
     createAssistantMandate,
     decideAssistantApproval,
     ensureAgentUiSession,
@@ -159,7 +158,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).not.toContain("无报价/自带 Key");
     });
 
-    test("CanvasAssistantTurnView 生成方案卡采用服务端 suggestedCapCny，无报价或已有预算包时不静默放行", () => {
+    test("CanvasAssistantTurnView 旧生成方案卡统一只读展示，并保留错误回显与排查信息入口", () => {
         const proposal: AssistantGenerationProposal = {
             proposalId: "gp-1",
             kind: "image",
@@ -181,44 +180,17 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             cancelled: false,
             createdAt: "2026-11-28T00:00:00Z",
         };
-        const withoutMandate = renderToStaticMarkup(
+        const archivedHtml = renderToStaticMarkup(
             <CanvasAssistantTurnView
                 turn={turn}
                 handledProposals={new Set()}
-                hasActiveMandate={false}
                 onLocate={() => {}}
-                onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
         );
-        expect(withoutMandate).toContain("预算内自动放行（上限 ¥50）");
-
-        const withUnknown = renderToStaticMarkup(
-            <CanvasAssistantTurnView
-                turn={{
-                    ...turn,
-                    proposals: [{ ...proposal, estimate: { amount: 0, priced: 0, unknown: 1, text: "暂无价格" } }],
-                }}
-                handledProposals={new Set()}
-                hasActiveMandate={false}
-                onLocate={() => {}}
-                onRunProposal={() => {}}
-                onDismissProposal={() => {}}
-            />,
-        );
-        expect(withUnknown).not.toContain("预算内自动放行");
-
-        const withMandate = renderToStaticMarkup(
-            <CanvasAssistantTurnView
-                turn={turn}
-                handledProposals={new Set()}
-                hasActiveMandate={true}
-                onLocate={() => {}}
-                onRunProposal={() => {}}
-                onDismissProposal={() => {}}
-            />,
-        );
-        expect(withMandate).not.toContain("预算内自动放行");
+        expect(archivedHtml).toContain("已归档");
+        expect(archivedHtml).not.toContain("预算内自动放行");
+        expect(archivedHtml).not.toContain("确认并生成");
 
         const completedTurnWithToolError: AssistantTurn = {
             ...turn,
@@ -230,9 +202,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             <CanvasAssistantTurnView
                 turn={completedTurnWithToolError}
                 handledProposals={new Set()}
-                hasActiveMandate={false}
                 onLocate={() => {}}
-                onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
         );
@@ -252,9 +222,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                     ],
                 }}
                 handledProposals={new Set()}
-                hasActiveMandate={false}
                 onLocate={() => {}}
-                onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
         );
@@ -273,35 +241,12 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                     toolCalls: [{ tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true }],
                 }}
                 handledProposals={new Set()}
-                hasActiveMandate={false}
                 onLocate={() => {}}
-                onRunProposal={() => {}}
                 onDismissProposal={() => {}}
             />,
         );
         expect(erroredTurnHtml).toContain("部分画面未能查看");
         expect(erroredTurnHtml).toContain("复制排查信息");
-
-        const reproposeTurn: AssistantTurn = {
-            ...turn,
-            proposals: [{ ...proposal, regenerate: true }],
-        };
-        const withRepropose = renderToStaticMarkup(
-            <CanvasAssistantTurnView
-                turn={reproposeTurn}
-                handledProposals={new Set()}
-                proposalFeedback={{ "gp-1": "画布刚有变动，请让助手重新确认方案。" }}
-                hasActiveMandate={false}
-                onLocate={() => {}}
-                onRunProposal={() => {}}
-                onReproposeProposal={() => {}}
-                onDismissProposal={() => {}}
-            />,
-        );
-        expect(withRepropose).toContain("重新提出方案");
-        expect(withRepropose).not.toContain("确认并原地重做");
-        expect(withRepropose).not.toContain("确认并生成");
-        expect(withRepropose).not.toContain("预算内自动放行");
     });
 
     test("DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY 默认为 100 且保留显式 0（生成前确认）", () => {
@@ -520,19 +465,11 @@ describe("PR-5 NDJSON approval_required / heartbeat 流与 Go 预算包 API 契�
         await createAssistantMandate({ canvasId: "c1", maxAmountCny: 50, maxUnquotedCount: 0, expiresInMinutes: 120 });
         await revokeAssistantMandate("pm-1");
         const decided = await decideAssistantApproval("ap-1", { decision: "reject", reason: "超出预算" });
-        await confirmAssistantProduction("c1", "t1", {
-            proposalId: "gp-1",
-            kind: "image",
-            nodeIds: ["n1"],
-            model: "m1",
-            modelKey: "beeftv::m1",
-        }, { maxAmountCny: 50, maxUnquotedCount: 0 });
 
         expect(calls[0]).toEqual({ method: "GET", url: "/assistant/mandates?canvasId=c1&sessionId=durable%3As1" });
         expect(calls[1]).toMatchObject({ method: "POST", url: "/assistant/mandates", body: { canvasId: "c1", maxAmountCny: 50, maxUnquotedCount: 0, expiresInMinutes: 120 } });
         expect(calls[2]).toMatchObject({ method: "POST", url: "/assistant/mandates/pm-1/revoke" });
         expect(calls[3]).toMatchObject({ method: "POST", url: "/assistant/approvals/ap-1/decide", body: { decision: "reject", reason: "超出预算" } });
         expect(decided.signaled).toBe(false);
-        expect(calls[4]).toMatchObject({ method: "POST", url: "/assistant/turns/t1/proposals/gp-1/production", body: { createMandate: { maxAmountCny: 50, maxUnquotedCount: 0 } } });
     });
 });

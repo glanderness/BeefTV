@@ -15,7 +15,7 @@ func TestProductionFreezesAndForwardsVideoOperationMetadata(t *testing.T) {
 	}
 	metadata := map[string]any{"prompt": "keep ordered references", "videoEditOperation": "reference_to_video", "videoOperation": "reference_to_video", "videoMiddleFrameTime": 2.5, "videoReferenceOrder": []any{"voice", "subject"}, "videoH3Options": map[string]any{"seed": float64(0), "sync_mode": true}, "providerOptions": map[string]any{"seed": float64(0)}}
 	node := map[string]any{"id": "video", "type": "video", "metadata": metadata}
-	targets, err := operations.GenerationTargets(svc.BindDomain(nil), map[string]any{"nodes": []any{node}}, []string{"video"})
+	targets, err := operations.GenerationTargetsForUser(svc.BindDomain(nil), "", map[string]any{"nodes": []any{node}}, []string{"video"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestProductionFreezesAndForwardsVideoOperationMetadata(t *testing.T) {
 		t.Fatalf("provider operation changed: %q", request.Operation)
 	}
 	metadata["videoEditOperation"] = "image_to_video"
-	changed, err := operations.GenerationTargets(svc.BindDomain(nil), map[string]any{"nodes": []any{node}}, []string{"video"})
+	changed, err := operations.GenerationTargetsForUser(svc.BindDomain(nil), "", map[string]any{"nodes": []any{node}}, []string{"video"}, nil)
 	if err != nil || reflect.DeepEqual(changed, confirmed) {
 		t.Fatal("changed paid operation still matches approved plan", err)
 	}

@@ -20,7 +20,7 @@ function Harness() {
     return <FeedbackProvider>
         <div style={{ height: "100vh", width: "100%", display: "flex" }}>
             <CanvasAssistantSidebar assistant={assistant} canvasTitle="流式显示验证" layout={pageLayout ? "page" : "sidebar"} dockable readOnly={false}
-                selectedNodeIds={[]} references={[]} onLocateNodes={() => {}} onRunProposal={() => {}} onOpenModelSettings={() => {}} />
+                selectedNodeIds={[]} references={[]} onLocateNodes={() => {}} onOpenModelSettings={() => {}} />
         </div>
         <div style={{ position: "fixed", left: 4, top: 4, zIndex: 100, display: "flex", gap: 4 }}>
             <button onClick={() => void assistant.send("慢慢回答", [])}>开始</button>

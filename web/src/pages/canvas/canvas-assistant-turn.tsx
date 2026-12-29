@@ -1,21 +1,17 @@
 import copy from "copy-to-clipboard";
-import { ArrowUpRight, Check, Copy, Crosshair, GitBranch } from "lucide-react";
+import { Check, Copy, Crosshair, GitBranch } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { splitMentionText } from "@/components/canvas/canvas-mention-editable-dom";
 import { assistantAttachmentMentionReferences, isAssistantVisualAttachment } from "@/services/assistant-attachments";
-import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantTurnErrorText, type AgentToolCall, type AssistantAttachment, type AssistantGenerationProposal, type AssistantPlan, type AssistantScriptProposal, type AssistantTurn, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantTurnErrorText, type AgentToolCall, type AssistantAttachment, type AssistantPlan, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
-import { formatMandateCny } from "./canvas-assistant-approval-card";
-import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalConfirmLabel, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
-import { resolveProposalLowResSampleAction, resolveProposalReproposeAction, type ProposalLowResSampleAction, type ProposalReproposeAction } from "./canvas-assistant-director-actions";
-import { ASSISTANT_PROPOSAL_BLOCKED_TEXT } from "./canvas-assistant-proposal-snapshot";
+import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
-import { MANAGED_BEEFTV_CREDENTIAL_REF, modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
-import { isBeefTVAuthenticated, isBeefTVCreditsMode } from "@/services/api/beeftv-connection";
+import { modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
 import { CanvasAssistantAttachments, CanvasAssistantAttachmentThumbnails } from "./canvas-assistant-attachments";
 import { AssistantFileDeliverableCard, CanvasAssistantFileOutputs, CanvasAssistantVideoOutputs, downloadAssistantProject } from "./canvas-assistant-outputs";
@@ -27,7 +23,6 @@ import { resolveTurnComparisonGroup, type AssistantCompareCandidate } from "./ca
 import { CanvasAssistantVersionCompareCard } from "./canvas-assistant-version-compare-card";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { parseShowcaseUserMessageDisplay } from "@/pages/create/create-showcase-cases";
-import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -40,16 +35,9 @@ type Props = {
     turn: AssistantTurn;
     status?: AssistantTurnStatus;
     handledProposals: Set<string>;
-    proposalFeedback?: Record<string, string>;
-    /** Proposals whose 生成 click is still being checked or submitted. */
-    runningProposalIds?: ReadonlySet<string>;
     generationDisabled?: boolean;
-    hasActiveMandate?: boolean;
     onLocate: (nodeIds: string[]) => void;
     onFork?: (turnId: string) => void;
-    onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
-    onReproposeProposal?: (action: ProposalReproposeAction) => void;
-    onRequestLowResSample?: (action: ProposalLowResSampleAction) => void;
     onRunScriptProposal?: (proposal: AssistantScriptProposal, turnId: string, alwaysAllowSession: boolean) => void;
     runningScriptProposalIds?: ReadonlySet<string>;
     scriptProposalFeedback?: Record<string, string>;
@@ -98,12 +86,8 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     </>;
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, hasActiveMandate, onLocate, onFork, onRunProposal, onReproposeProposal, onRequestLowResSample, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onOpenInCanvas, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, generationDisabled, onLocate, onFork, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = useFeedback();
-    const beefConnection = useOptionalBeefTVConnection()?.connection;
-    const activeTeamBillingName = isBeefTVAuthenticated(beefConnection) && beefConnection?.activeTeamId
-        ? (beefConnection.activeTeamName || beefConnection.activeTeamId)
-        : "";
     const [copiedReply, setCopiedReply] = useState(false);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const detailsRef = useRef<HTMLElement>(null);
@@ -176,7 +160,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
         const started = handledProposals.has(proposal.proposalId) || admittedOnCanvas;
         const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId));
         const progress = started && nodes ? assistantProposalProgress(proposal, nodes) : null;
-        const awaitingConfirmation = !started && !skipped && !undone && !turn.proposalsInvalidated;
+        const awaitingConfirmation = false;
         const inactiveProposal = !started && !awaitingConfirmation;
         const progressPhase = started ? (progress?.phase ?? "pending") : null;
         const collapsedInCompact = compactDelivery && (inactiveProposal || progressPhase === "done");
@@ -227,10 +211,8 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
         const selectedModel = proposal.modelKey || proposal.model;
         const resolvedChannel = resolveModelChannel(config, selectedModel);
         const channelProfile = resolvedChannel.modelProfiles?.find((item) => item.model === modelOptionName(selectedModel));
-        const isOfficialProposalChannel = resolvedChannel.id === "beeftv" || resolvedChannel.credentialRef === MANAGED_BEEFTV_CREDENTIAL_REF;
         const profile = proposal.kind === "video" ? channelProfile : undefined;
         const configuredModelLabel = channelProfile?.displayName?.trim();
-        const running = Boolean(runningProposalIds?.has(proposal.proposalId));
         const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
         const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation, config, nodes, references);
         const legacyProposalNote = !visibleReplyText && proposal.note?.trim() ? proposal.note.trim() : "";
@@ -242,9 +224,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     ? "done"
                     : started
                         ? "active"
-                        : awaitingConfirmation
-                            ? "pending"
-                            : "inactive";
+                        : "inactive";
         const statusHeading = progressPhase === "failed"
             ? (proposal.regenerate ? "原地重做失败" : "生成失败")
             : progressPhase === "partial_failed"
@@ -255,48 +235,17 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         ? (proposal.regenerate ? "原地重做完成" : "已完成")
                         : started
                             ? (proposal.regenerate ? "原地重做中" : "生成进行中")
-                            : awaitingConfirmation
-                                ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
-                                : undone
-                                    ? "已撤销"
-                                    : skipped
-                                        ? "已跳过"
-                                        : "已失效";
-        const estimateSummary = proposal.production?.estimate ?? proposal.estimate;
-        const estimateAmount = estimateSummary?.amount;
-        const estimateUnknown = estimateSummary?.unknown ?? 0;
-        const estimateBadge = awaitingConfirmation && estimateUnknown === 0 && typeof estimateAmount === "number" && Number.isFinite(estimateAmount) && estimateAmount > 0
-            ? isBeefTVCreditsMode(beefConnection)
-                ? `约 ${formatMandateCny(estimateAmount, beefConnection)}`
-                : `约 ¥${estimateAmount < 0.1 ? Number(estimateAmount.toFixed(4)).toString() : estimateAmount.toFixed(2)}`
-            : null;
-        const lowResSampleAction = awaitingConfirmation && onRequestLowResSample
-            ? resolveProposalLowResSampleAction(proposal, config, nodes)
-            : null;
-        const reproposeAction = awaitingConfirmation && !running && onReproposeProposal
-            ? resolveProposalReproposeAction(proposal, proposalFeedback?.[proposal.proposalId], nodes)
-            : null;
-        const demoteConfirmButton = Boolean(
-            (proposalFeedback?.[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas)
-            || reproposeAction,
-        );
+                            : undone
+                                ? "已撤销"
+                                : skipped
+                                    ? "已跳过"
+                                    : "已归档";
         return (
             <div key={proposal.proposalId} className={`canvas-assistant-card${inactiveProposal ? " canvas-assistant-card-inactive" : ""}`}>
                 <div className="canvas-assistant-proposal-head">
                     <span className="canvas-assistant-proposal-status-row">
                         <span className="canvas-assistant-status-dot" data-tone={statusTone} aria-hidden="true" />
                         <span>{statusHeading}</span>
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                        {awaitingConfirmation && activeTeamBillingName && isOfficialProposalChannel ? (
-                            <span
-                                className="canvas-assistant-status-pill"
-                                title={`当前工作于「${activeTeamBillingName}」，本次将从团队共享余额池扣费`}
-                            >
-                                团队池扣费
-                            </span>
-                        ) : null}
-                        {estimateBadge ? <span className="canvas-assistant-status-pill">{estimateBadge}</span> : null}
                     </span>
                 </div>
                 {legacyProposalNote ? (
@@ -346,23 +295,11 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         ) : null}
                     </>
                 )}
-                {!skipped && !running && ((!undone && !turn.proposalsInvalidated) || started) && proposalFeedback?.[proposal.proposalId] ? (
-                    <>
-                        <span className="canvas-assistant-meta" role="status" style={{ overflowWrap: "anywhere" }}>{proposalFeedback[proposal.proposalId]}</span>
-                        {proposalFeedback[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas ? (
-                            <div className="canvas-assistant-card-actions">
-                                <Button size="sm" variant="primary" icon={<ArrowUpRight className="size-3.5" />} onClick={onOpenInCanvas}>
-                                    前往画布打开
-                                </Button>
-                            </div>
-                        ) : null}
-                    </>
-                ) : null}
                 {started ? (
                     <>
                         <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
                         {progress && onCheckResults && !undone && !proposal.production ? <div className="canvas-assistant-card-actions">
-                            <Button size="sm" disabled={running || !progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
+                            <Button size="sm" disabled={!progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
                             <span className="canvas-assistant-meta">填入检查要求后，由你发送。</span>
                         </div> : null}
                     </>
@@ -373,62 +310,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 ) : turn.proposalsInvalidated ? (
                     <span className="canvas-assistant-meta" role="status">{ASSISTANT_PROPOSAL_INVALIDATED_TEXT}</span>
                 ) : (
-                    <div className="canvas-assistant-card-actions">
-                        {reproposeAction && onReproposeProposal ? (
-                            <Button
-                                size="sm"
-                                variant="primary"
-
-                                disabled={generationDisabled || running}
-                                onClick={() => onReproposeProposal(reproposeAction)}
-                            >
-                                {reproposeAction.label}
-                            </Button>
-                        ) : (
-                            <Button
-                                size="sm"
-                                variant={demoteConfirmButton ? "default" : "primary"}
-
-                                loading={running}
-                                disabled={generationDisabled}
-                                onClick={() => onRunProposal(proposal, turn.turnId)}
-                            >
-                                {assistantProposalConfirmLabel(proposal)}
-                            </Button>
-                        )}
-                        {!reproposeAction && lowResSampleAction && onRequestLowResSample ? (
-                            <Button
-                                size="sm"
-
-                                disabled={generationDisabled || running}
-                                onClick={() => onRequestLowResSample(lowResSampleAction)}
-                            >
-                                {lowResSampleAction.label}
-                            </Button>
-                        ) : null}
-                        {!reproposeAction && !hasActiveMandate && estimateUnknown === 0 ? (() => {
-                            const suggestedCap = typeof proposal.suggestedCapCny === "number" && Number.isFinite(proposal.suggestedCapCny) && proposal.suggestedCapCny > 0
-                                ? Math.ceil(proposal.suggestedCapCny)
-                                : 20;
-                            return (
-                                <Button
-                                    size="sm"
-
-                                    loading={running}
-                                    disabled={generationDisabled}
-                                    onClick={() => onRunProposal(proposal, turn.turnId, {
-                                        maxAmountCny: suggestedCap,
-                                        maxUnquotedCount: 0,
-                                    })}
-                                >
-                                    {`预算内自动放行（上限 ${formatMandateCny(suggestedCap, beefConnection)}）`}
-                                </Button>
-                            );
-                        })() : null}
-                        <Button size="sm" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
-                            先不用
-                        </Button>
-                    </div>
+                    <span className="canvas-assistant-meta" role="status">旧版生成方案已归档，不再提供确认按钮；如需生成请在对话中重新发起。</span>
                 )}
             </div>
         );
@@ -534,7 +416,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId)) || proposal.status === "skipped";
                 const awaitingConfirmation = !finished && !running && !skipped && !undone && !turn.proposalsInvalidated;
                 const lines = assistantScriptProposalLines(proposal, awaitingConfirmation);
-                const feedback = scriptProposalFeedback?.[proposal.proposalId] || proposalFeedback?.[proposal.proposalId];
+                const feedback = scriptProposalFeedback?.[proposal.proposalId];
                 const hasOutput = Boolean(proposal.result && (proposal.result.stdout || proposal.result.stderr));
                 return (
                     <div key={proposal.proposalId} className="canvas-assistant-card">

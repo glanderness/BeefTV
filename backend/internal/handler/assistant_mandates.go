@@ -411,22 +411,12 @@ func registerAssistantMandateRoutes(
 					var approveErr error
 					if existingOrder.Status == operations.GenerationOrderSubmitted {
 						genResult = operations.SubmittedOrderResponse(existingOrder)
-					} else if payload.CreateMandate != nil && strings.TrimSpace(existingOrder.SourceTurnID) != "" && approvedBy == "ui" {
-						var targets []operations.GenerationTarget
-						if len(existingOrder.ProductionNodeIDs) > 0 {
-							targets = existingOrder.Targets
-						}
-						genResult, approveErr = svc.ConfirmAssistantProduction(userID, existingOrder.SourceTurnID, app.AssistantProductionConfirmation{
-							CanvasID:      existingOrder.CanvasID,
-							ProposalID:    existingOrder.ProposalID,
-							Kind:          existingOrder.Kind,
-							NodeIDs:       existingOrder.NodeIDs,
-							Targets:       targets,
-							ContinuePlan:  len(existingOrder.ProductionNodeIDs) > 0,
-							Regenerate:    existingOrder.Regenerate,
-							CreateMandate: payload.CreateMandate,
-							Context:       c.Request.Context(),
-						})
+					} else if strings.TrimSpace(existingOrder.SourceTurnID) != "" {
+						failAssistantProposal(c, operations.Conflict("generation_order_legacy_archived", "旧版助手生成提案已归档，请让助手重新发起。", nil))
+						return
+					} else if payload.CreateMandate != nil {
+						failAssistantProposal(c, operations.InvalidArg("create_mandate_unsupported", "外部生成单不支持同时创建预算包，请直接批准本次执行。"))
+						return
 					} else {
 						genResult, approveErr = svc.ApproveGenerationOrderContext(c.Request.Context(), userID, proposalID, approvedBy)
 					}

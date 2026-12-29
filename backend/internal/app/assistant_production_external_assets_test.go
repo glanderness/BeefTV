@@ -64,9 +64,9 @@ func TestProductionTaskInputProviderAssetOnlyNodeAndInlineExternalAssets(t *test
 		"connections": []any{map[string]any{"id": "e1", "fromNodeId": "ext-img-node", "toNodeId": "vid-node"}},
 	}
 	domain := svc.BindDomain(nil).(*operationSession)
-	targets, err := operations.GenerationTargets(domain, doc, []string{"vid-node"})
+	targets, err := operations.GenerationTargetsForUser(domain, "", doc, []string{"vid-node"}, nil)
 	if err != nil {
-		t.Fatalf("GenerationTargets failed: %v", err)
+		t.Fatalf("GenerationTargetsForUser failed: %v", err)
 	}
 	if len(targets) != 1 || len(targets[0].ExternalAssets) != 1 {
 		t.Fatalf("expected 1 target with 1 inline external asset, got %+v", targets)
@@ -161,7 +161,7 @@ func TestPrepareAssistantProductionPropagatesTurnExternalAssets(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("BeginAssistantTurn: %v", err)
 	}
-	if err := svc.AssistantTurns().BindDurableSession("local", sourceTurn, backgroundContinuationSession, false); err != nil {
+	if err := svc.AssistantTurns().BindDurableSession("local", sourceTurn, "durable:11111111-2222-3333-4444-555555555555", false); err != nil {
 		t.Fatalf("BindDurableSession: %v", err)
 	}
 	if err := svc.FinalizeAssistantTurn(sourceTurn); err != nil {
@@ -178,20 +178,10 @@ func TestPrepareAssistantProductionPropagatesTurnExternalAssets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerationTargetsForUser: %v", err)
 	}
-	res, err := svc.ConfirmAssistantProduction("local", sourceTurn, AssistantProductionConfirmation{
-		CanvasID:   canvasID,
-		ProposalID: "gp-ext-cont",
-		Kind:       "image",
-		NodeIDs:    []string{"img-root"},
-		Targets:    targets,
-	})
-	if err != nil {
-		t.Fatalf("ConfirmAssistantProduction: %v", err)
+	if len(targets) != 2 {
+		t.Fatalf("expected 2 targets with external asset ref, got %d", len(targets))
 	}
-	if taskIDs, _ := res.(map[string]any)["taskIds"].([]string); len(taskIDs) != 1 {
-		t.Fatalf("expected 1 admitted img-root task, got %+v", res)
-	}
-	if _, hasCont := res.(map[string]any)["continuationId"]; hasCont {
-		t.Fatalf("cross-turn continuationId must no longer be returned: %+v", res)
+	if len(targets[1].ExternalAssets) != 1 || targets[1].ExternalAssets[0].ProviderAsset.URI != "asset://ark-hero-1" {
+		t.Fatalf("expected external asset ref on vid-ext-cont target, got %+v", targets[1].ExternalAssets)
 	}
 }

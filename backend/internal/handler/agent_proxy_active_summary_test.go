@@ -326,13 +326,12 @@ func TestAssistantActiveSummaryIncludesPendingGenerationOrdersAndPersistsDismiss
 		ProposalID:     "gp-live-order",
 		CanvasID:       env.canvasID,
 		CanvasRevision: liveRev,
-		CallerKind:     operations.CallerAssistant,
+		CallerKind:     operations.CallerExternal,
 		Status:         operations.GenerationOrderPending,
 		Kind:           "image",
 		Model:          "doubao-seedream-5.0-lite",
 		Note:           "生成 2 张耳机产品图",
 		NodeIDs:        []string{"n1", "n2"},
-		SourceTurnID:   turnID,
 		EstimatedCNY:   &est,
 	}); err != nil {
 		t.Fatal(err)
@@ -342,6 +341,18 @@ func TestAssistantActiveSummaryIncludesPendingGenerationOrdersAndPersistsDismiss
 		ProposalID:     "gp-stale-rev",
 		CanvasID:       env.canvasID,
 		CanvasRevision: liveRev + 99,
+		CallerKind:     operations.CallerExternal,
+		Status:         operations.GenerationOrderPending,
+		Kind:           "image",
+		NodeIDs:        []string{"n1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := operations.UpsertGenerationOrderInTx(env.service.Database(), owner.ID, operations.GenerationOrder{
+		OrderID:        "gp-legacy-assistant",
+		ProposalID:     "gp-legacy-assistant",
+		CanvasID:       env.canvasID,
+		CanvasRevision: liveRev,
 		CallerKind:     operations.CallerAssistant,
 		Status:         operations.GenerationOrderPending,
 		Kind:           "image",
@@ -383,8 +394,29 @@ func TestAssistantActiveSummaryIncludesPendingGenerationOrdersAndPersistsDismiss
 	if approvals[0].EstimatedCNY == nil || *approvals[0].EstimatedCNY != est {
 		t.Fatalf("expected estimatedCny=%.2f, got %+v", est, approvals[0].EstimatedCNY)
 	}
-	if approvals[0].SessionID != "durable:11111111-2222-3333-4444-555555555555" {
-		t.Fatalf("expected sessionId enriched from owning turn, got %q", approvals[0].SessionID)
+
+	// Legacy built-in assistant order is rejected on approve, never silently routed through external approve.
+	legacyReq := httptest.NewRequest(http.MethodPost, "/api/assistant/approvals/gp-legacy-assistant/decide", bytes.NewReader([]byte(`{"decision":"approve","canvasId":"`+env.canvasID+`"}`)))
+	legacyReq.RemoteAddr = "127.0.0.1:43210"
+	legacyReq.Host = "127.0.0.1:8080"
+	legacyReq.Header.Set("Content-Type", "application/json")
+	legacyReq.Header.Set("X-Beeftv-Ui-Session", env.uiToken)
+	legacyRec := httptest.NewRecorder()
+	env.router.ServeHTTP(legacyRec, legacyReq)
+	if legacyRec.Code != http.StatusConflict || !bytes.Contains(legacyRec.Body.Bytes(), []byte("generation_order_legacy_archived")) {
+		t.Fatalf("expected 409 generation_order_legacy_archived for legacy assistant order, got %d %s", legacyRec.Code, legacyRec.Body.String())
+	}
+
+	// External generation order rejects createMandate instead of silently dropping it.
+	mandateReq := httptest.NewRequest(http.MethodPost, "/api/assistant/approvals/gp-live-order/decide", bytes.NewReader([]byte(`{"decision":"approve","canvasId":"`+env.canvasID+`","createMandate":{"canvasId":"`+env.canvasID+`","maxAmountCny":10}}`)))
+	mandateReq.RemoteAddr = "127.0.0.1:43210"
+	mandateReq.Host = "127.0.0.1:8080"
+	mandateReq.Header.Set("Content-Type", "application/json")
+	mandateReq.Header.Set("X-Beeftv-Ui-Session", env.uiToken)
+	mandateRec := httptest.NewRecorder()
+	env.router.ServeHTTP(mandateRec, mandateReq)
+	if mandateRec.Code != http.StatusBadRequest || !bytes.Contains(mandateRec.Body.Bytes(), []byte("create_mandate_unsupported")) {
+		t.Fatalf("expected 400 create_mandate_unsupported for external order with createMandate, got %d %s", mandateRec.Code, mandateRec.Body.String())
 	}
 
 	// Agent client header cannot reject/approve generation orders.

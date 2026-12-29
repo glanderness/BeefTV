@@ -22,7 +22,6 @@ const {
     AgentStreamDetachedError,
     AGENT_STREAM_INCOMPLETE_MESSAGE,
     cancelAgentChat,
-    confirmAssistantProposalRunnable,
     confirmAssistantScriptProposal,
     observeAssistantTurnStream,
     steerAgentChat,
@@ -102,15 +101,6 @@ afterEach(() => {
 const TURN_END = JSON.stringify({ type: "turn_end", reply: "完成", toolCalls: [], error: null, cancelled: false });
 
 describe("创作助手回合流边界", () => {
-    test("已失效的生成确认返回明确提示，普通可用提案不受影响", async () => {
-        // Establish the UI session before replacing the proposal endpoint response.
-        sessionResponse = () => new Response(JSON.stringify({ data: { token: "ui-token", expiresAt: new Date(Date.now() + 1_800_000).toISOString() } }));
-        await ensureAgentUiSession();
-        httpPostSpy.mockRejectedValueOnce(new ApiError("internal detail", { status: 409, reason: "continuation_intent_changed" }));
-        expect(await confirmAssistantProposalRunnable("old", "gp-old", "canvas")).toBe("已失效，请让助手重新提出生成方案。");
-        httpPostSpy.mockResolvedValueOnce({ runnable: true } as never);
-        expect(await confirmAssistantProposalRunnable("current", "gp-current", "canvas")).toBeNull();
-    });
     test("确认运行技能脚本使用长超时（1830s），不被 4 秒默认 JSON 超时中断", async () => {
         sessionResponse = () => new Response(JSON.stringify({ data: { token: "ui-token", expiresAt: new Date(Date.now() + 1_800_000).toISOString() } }));
         await ensureAgentUiSession();

@@ -57,28 +57,6 @@ export async function confirmAssistantScriptProposal(
     );
 }
 
-export async function confirmAssistantProduction(
-    canvasId: string,
-    turnId: string,
-    proposal: AssistantGenerationProposal,
-    createMandate?: CreateAssistantMandateInput,
-) {
-    const normalized = normalizeAssistantProposal(proposal);
-    return http.post<{
-        taskIds: string[];
-        orderId?: string;
-        order?: GenerationOrder;
-        mandate?: AssistantProductionMandate;
-    }>(`/assistant/turns/${encodeURIComponent(turnId)}/proposals/${encodeURIComponent(normalized.proposalId)}/production`, {
-        canvasId,
-        kind: normalized.kind,
-        nodeIds: normalized.nodeIds,
-        targets: normalized.production?.targets,
-        ...(normalized.regenerate ? { regenerate: true } : {}),
-        ...(createMandate ? { createMandate } : {}),
-    }, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
-}
-
 export async function listAssistantMandates(canvasId: string, sessionId?: string) {
     const query = new URLSearchParams({ canvasId });
     if (sessionId) query.set("sessionId", sessionId);
@@ -275,20 +253,3 @@ export async function compactAssistantSession(
 /** 已撤销的一轮不再开始生成；这是后端给出的唯一判定，界面隐藏按钮只是提示。 */
 export const ASSISTANT_PROPOSAL_UNDONE_TEXT = "这一轮已撤销，不会生成。";
 export const ASSISTANT_PROPOSAL_INVALIDATED_TEXT = "已失效，请让助手重新提出生成方案。";
-
-/**
- * 开始生成前由后端确认生成建议所属的一轮仍然有效。
- * 返回 null 表示可以继续；否则返回给用户看的一句话，不会提交任何生成。
- */
-export async function confirmAssistantProposalRunnable(turnId: string, proposalId: string, canvasId: string): Promise<string | null> {
-    try {
-        await http.post<{ runnable: boolean }>(`/assistant/turns/${encodeURIComponent(turnId)}/proposals/${encodeURIComponent(proposalId)}/run`, { canvasId }, await uiSessionConfig());
-        return null;
-    } catch (error) {
-        const reason = error instanceof ApiError ? error.reason : undefined;
-        if (reason === "turn_undone") return ASSISTANT_PROPOSAL_UNDONE_TEXT;
-        if (reason === "continuation_intent_changed") return ASSISTANT_PROPOSAL_INVALIDATED_TEXT;
-        if (reason === "turn_not_found") return "找不到这一轮对话，未提交生成。请让助手重新提出方案。";
-        return "无法确认这项生成是否还能进行，未提交生成。请检查连接后重试。";
-    }
-}

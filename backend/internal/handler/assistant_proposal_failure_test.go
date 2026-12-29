@@ -29,7 +29,7 @@ func TestAssistantProposalFailureKeepsBusinessStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(recorder)
-			c.Request = httptest.NewRequest(http.MethodPost, "/assistant/turns/t/proposals/p/production", nil)
+			c.Request = httptest.NewRequest(http.MethodPost, "/assistant/approvals/ap-1/decide", nil)
 			failAssistantProposal(c, tc.err)
 			if recorder.Code != tc.want {
 				t.Fatalf("status=%d, want %d: %s", recorder.Code, tc.want, recorder.Body.String())

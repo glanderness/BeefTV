@@ -3,11 +3,21 @@ import type { Dispatch, SetStateAction } from "react";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
 import type { NodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import type { Skill } from "@/services/api/skills";
+import type { Asset } from "@/stores/use-asset-store";
 import type { GenerationTask } from "@/services/api/task-center";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { StyleExecutionPlan } from "@/lib/canvas/style-profile";
 import type { SkillRuntimeMetadata } from "@/services/skill-runtime";
 import type { BoundEntityVersionSnapshot, CanvasConnection, CanvasNodeData } from "@/types/canvas";
+
+export type ConfirmedGenerationInputs = {
+    nodes: CanvasNodeData[];
+    connections: CanvasConnection[];
+    config: AiConfig;
+    assets: Asset[];
+    skills: Skill[];
+};
 
 export const CANVAS_LEAVE_ABORT_REASON = "canvas_leave" as const;
 
