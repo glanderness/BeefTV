@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3395,
-  "maxToolsChars": 42494,
-  "maxHeaderPlusToolsChars": 45889,
+  "maxToolsChars": 43668,
+  "maxHeaderPlusToolsChars": 47063,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -14,10 +14,10 @@
     "canvas_generation_submit": 508,
     "canvas_get": 653,
     "canvas_group_template_manage": 1054,
-    "canvas_node_configure": 4865,
+    "canvas_node_configure": 5452,
     "canvas_node_move": 334,
     "canvas_node_update": 404,
-    "canvas_nodes_configure": 5010,
+    "canvas_nodes_configure": 5597,
     "canvas_nodes_create": 657,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 557,
@@ -235,6 +235,11 @@
       "reason": "在 system-prompt.mjs 补齐「仅发文章/剧本/素材未要求生成时先给方案等确认，勿直接提交付费生成」意图判断（+45 字符，总长 2483 <= 2500）",
       "maxHeaderChars": 3395,
       "maxHeaderPlusToolsChars": 45889
+    },
+    {
+      "reason": "mureka-music-v9.5: canvas_node_configure / canvas_nodes_configure 新增 7 个音乐参数（lyrics/is_instrumental/gender/duration/styles/start/end）",
+      "maxToolsChars": 43668,
+      "maxHeaderPlusToolsChars": 47063
     }
   ]
 }
