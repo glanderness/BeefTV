@@ -101,6 +101,7 @@ type CanvasNodeContextMenuProps = {
     onToggleFrame: () => void;
     onRenameFrame?: () => void;
     onRunFrame?: () => void;
+    onFitFrameToContents?: () => void;
     onSaveFrameAsTemplate?: () => void;
     onExportFrameTemplate?: () => void;
     onSendFrameVideosToTimeline?: () => void;
@@ -173,6 +174,7 @@ export function CanvasNodeContextMenu({
     onToggleFrame,
     onRenameFrame,
     onRunFrame,
+    onFitFrameToContents,
     onSaveFrameAsTemplate,
     onExportFrameTemplate,
     onSendFrameVideosToTimeline,
@@ -538,6 +540,14 @@ export function CanvasNodeContextMenu({
                                                 label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? "打开文件夹" : "展开分组") : (isLinkedAssetFolder ? "收起文件夹" : "收起分组")}
                                                 onClick={() => runAction(onToggleFrame)}
                                             />
+                                            {!isLinkedAssetFolder && !node?.metadata?.frame?.collapsed && !node?.metadata?.locked && onFitFrameToContents ? (
+                                                <MenuButton
+                                                    icon={<Maximize2 />}
+                                                    label="贴合内容"
+                                                    detail="按当前内部节点收紧或撑开分组框"
+                                                    onClick={() => runAction(onFitFrameToContents)}
+                                                />
+                                            ) : null}
                                             {!isLinkedAssetFolder && frameReadyVideoCount > 0 && onSendFrameVideosToTimeline ? (
                                                 <MenuButton
                                                     icon={<Clapperboard />}

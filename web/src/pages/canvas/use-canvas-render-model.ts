@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { buildNodeGenerationInputs, type NodeGenerationInput } from "@/components/canvas/canvas-node-generation";
-import { isFrameNode } from "@/lib/canvas/canvas-frame";
+import { isFrameNode, withEffectiveFrameBounds } from "@/lib/canvas/canvas-frame";
 import { CANVAS_LOD_ENTER_SCREEN_PX, canvasLodTypicalNodeExtent, isCanvasNodeLodEligible, resolveCanvasLodState } from "@/lib/canvas/canvas-lod";
 import { prewarmCanvasLodThumbnails } from "@/lib/canvas/canvas-lod-thumbnails";
 import { sameNodeSemanticData } from "@/lib/canvas/canvas-project-domain";
@@ -190,21 +190,29 @@ export function useCanvasRenderModel({
             retain: { left: viewLeft - retainPadding, top: viewTop - retainPadding, right: viewLeft + viewWidth + retainPadding, bottom: viewTop + viewHeight + retainPadding },
         };
     }, [reduceMediaEffects, viewport, viewportInteracting, viewportSize.height, viewportSize.width]);
-    const geometryNodesRef = useRef(nodes);
+    const effectiveNodes = useMemo(
+        () => withEffectiveFrameBounds(nodes, frameChildrenById),
+        [nodes, frameChildrenById],
+    );
+    const effectiveNodeById = useMemo(
+        () => (effectiveNodes === nodes ? nodeById : new Map(effectiveNodes.map((node) => [node.id, node]))),
+        [effectiveNodes, nodeById, nodes],
+    );
+    const geometryNodesRef = useRef(effectiveNodes);
     const geometryNodes = useMemo(() => {
         const previous = geometryNodesRef.current;
         const geometryUnchanged =
-            previous.length === nodes.length &&
-            nodes.every((node, index) => {
+            previous.length === effectiveNodes.length &&
+            effectiveNodes.every((node, index) => {
                 const old = previous[index];
                 return old === node || (old.id === node.id && old.type === node.type && old.parentId === node.parentId
                     && old.position.x === node.position.x && old.position.y === node.position.y && old.width === node.width && old.height === node.height
                     && old.metadata?.batchRootId === node.metadata?.batchRootId && old.metadata?.imageBatchExpanded === node.metadata?.imageBatchExpanded
                     && old.metadata?.frame?.collapsed === node.metadata?.frame?.collapsed);
             });
-        if (!geometryUnchanged) geometryNodesRef.current = nodes;
+        if (!geometryUnchanged) geometryNodesRef.current = effectiveNodes;
         return geometryNodesRef.current;
-    }, [nodes]);
+    }, [effectiveNodes]);
     const nodeSpatialIndex = useMemo(() => buildCanvasSpatialIndex(geometryNodes.map((node) => ({ id: node.id, bounds: canvasNodeBounds(node), value: node.id }))), [geometryNodes]);
     const renderedNodeIdsRef = useRef<Set<string>>(new Set());
     const retainedNodeIdsRef = useRef<Set<string>>(new Set());
@@ -251,7 +259,8 @@ export function useCanvasRenderModel({
         candidates.forEach((node) => {
             if (renderHiddenNodeIds.has(node.id)) return;
             const retained = forcedNodeIds.has(node.id) || renderedNodeIds.has(node.id) || gestureRetainedIds.has(node.id);
-            const insideEnterBounds = node.position.x + node.width > renderBounds.enter.left && node.position.x < renderBounds.enter.right && node.position.y + node.height > renderBounds.enter.top && node.position.y < renderBounds.enter.bottom;
+            const boundsNode = isFrameNode(node) ? (effectiveNodeById.get(node.id) || node) : node;
+            const insideEnterBounds = boundsNode.position.x + boundsNode.width > renderBounds.enter.left && boundsNode.position.x < renderBounds.enter.right && boundsNode.position.y + boundsNode.height > renderBounds.enter.top && boundsNode.position.y < renderBounds.enter.bottom;
             if (!retained && !insideEnterBounds) return;
             (isFrameNode(node) ? frames : regular).push(node);
         });
@@ -297,7 +306,7 @@ export function useCanvasRenderModel({
                 if (renderHiddenNodeIds.has(node.id)) continue;
                 if (isFrameNode(node)) {
                     if (!node.metadata?.frame?.collapsed && (!nextLodDenseMode || isCanvasNodeLodEligible(node))) {
-                        lodFrames.push(node);
+                        lodFrames.push(effectiveNodeById.get(node.id) || node);
                     }
                 } else if (!nextLodDenseMode || isCanvasNodeLodEligible(node)) {
                     lodRegulars.push(node);

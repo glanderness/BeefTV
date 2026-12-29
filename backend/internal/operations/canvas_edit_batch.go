@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/canvas/capability"
 )
 
@@ -462,6 +463,9 @@ func opCanvasNodesMove(ctx *Context, params json.RawMessage) (any, error) {
 		}
 	}
 	doc["nodes"] = nodes
+	for _, id := range movedNodeIDs {
+		canvas.ExpandParentRegionForNode(doc, id)
+	}
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		return nil, AsError(err)

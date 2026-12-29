@@ -167,6 +167,7 @@ func bindExternalAssetToNode(ctx *Context, canvasID, nodeID, externalAssetID str
 		fw, fh := canvas.FitMediaNodeSizeAvoidingObstacles(doc, node, float64(ext.Width), float64(ext.Height))
 		node["width"] = fw
 		node["height"] = fh
+		canvas.ExpandParentRegionForNode(doc, nodeID)
 	}
 	if ext.DurationMs > 0 {
 		metadata["durationMs"] = ext.DurationMs
@@ -303,6 +304,7 @@ func bindOwnedResourceToNode(ctx *Context, canvasID, nodeID, assetID, kind strin
 		fw, fh := canvas.FitMediaNodeSizeAvoidingObstacles(doc, node, float64(resource.Width), float64(resource.Height))
 		node["width"] = fw
 		node["height"] = fh
+		canvas.ExpandParentRegionForNode(doc, nodeID)
 	}
 	if resource.DurationMs > 0 {
 		metadata["durationMs"] = resource.DurationMs

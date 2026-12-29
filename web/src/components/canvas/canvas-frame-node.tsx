@@ -8,7 +8,7 @@ import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback, useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
-import { FRAME_HEADER_HEIGHT, FRAME_PADDING, isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
+import { FRAME_HEADER_HEIGHT, FRAME_PADDING, FRAME_TOP_PADDING, isCanvasFolderNode, isExpandableLocalRegion, resolveEffectiveFrameBounds } from "@/lib/canvas/canvas-frame";
 import { blurActiveCanvasTextInput } from "@/lib/canvas/canvas-keyboard-scope";
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
@@ -29,6 +29,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onResize,
     onToggleCollapsed,
     onUnpackFolder,
+    onFitToContents,
     onRunRegion,
     runnableCount = 0,
     runningRegion = false,
@@ -49,6 +50,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onResize: (nodeId: string, width: number, height: number, position?: Position) => void;
     onToggleCollapsed: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
+    onFitToContents?: (nodeId: string) => void;
     onRunRegion?: (nodeId: string) => void;
     runnableCount?: number;
     runningRegion?: boolean;
@@ -93,6 +95,13 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
         return { left, top, right, bottom };
     }, [childNodes]);
 
+    const displayBounds = useMemo(
+        () => resolveEffectiveFrameBounds(data, childNodes),
+        [data, childNodes],
+    );
+    const canFitToContents = Boolean(onFitToContents && childNodes.length > 0 && isExpandableLocalRegion(data));
+    const handleFitToContents = canFitToContents ? () => onFitToContents?.(data.id) : undefined;
+
     const handleResizeMove = useCallback(
         (event: MouseEvent) => {
             const state = resizeRef.current;
@@ -111,7 +120,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             if (state.childBounds) {
                 if (fromLeft) left = Math.min(left, state.childBounds.left - FRAME_PADDING);
                 else right = Math.max(right, state.childBounds.right + FRAME_PADDING);
-                if (fromTop) top = Math.min(top, state.childBounds.top - FRAME_HEADER_HEIGHT - FRAME_PADDING);
+                if (fromTop) top = Math.min(top, state.childBounds.top - FRAME_TOP_PADDING);
                 else bottom = Math.max(bottom, state.childBounds.bottom + FRAME_PADDING);
             }
             state.onResize(state.nodeId, right - left, bottom - top, { x: left, y: top });
@@ -144,10 +153,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             corner,
             startX: event.clientX,
             startY: event.clientY,
-            startLeft: data.position.x,
-            startTop: data.position.y,
-            startWidth: data.width,
-            startHeight: data.height,
+            startLeft: displayBounds.x,
+            startTop: displayBounds.y,
+            startWidth: displayBounds.width,
+            startHeight: displayBounds.height,
             nodeId: data.id,
             scale,
             childBounds,
@@ -283,12 +292,12 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             aria-label={collapsedCover ? `${data.title}，可折叠分组，${childNodes.length} 项内容。按回车展开` : undefined}
             className={`absolute z-0 select-none${collapsedCover ? " canvas-folder-node" : ""} ${dragOffset ? "cursor-grabbing" : "cursor-default"}`}
             style={{
-                transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`,
-                width: data.width,
-                height: data.height,
+                transform: `translate(${displayBounds.x + (dragOffset?.x || 0)}px, ${displayBounds.y + (dragOffset?.y || 0)}px)`,
+                width: displayBounds.width,
+                height: displayBounds.height,
                 transition: dragOffset || resizing || reducedMotion
                     ? "none"
-                    : "width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    : "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
             onMouseDown={(event) => onMouseDown(event, data.id)}
             onDoubleClick={(event) => {
@@ -450,10 +459,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             </div>
             {!readOnly && !collapsed && isSelected && !data.metadata?.locked ? (
                 <>
-                    <ResizeHandle corner="top-left" scale={scale} theme={theme} onMouseDown={startResize} />
-                    <ResizeHandle corner="top-right" scale={scale} theme={theme} onMouseDown={startResize} />
-                    <ResizeHandle corner="bottom-left" scale={scale} theme={theme} onMouseDown={startResize} />
-                    <ResizeHandle corner="bottom-right" scale={scale} theme={theme} onMouseDown={startResize} />
+                    <ResizeHandle corner="top-left" scale={scale} theme={theme} onMouseDown={startResize} onDoubleClick={handleFitToContents} />
+                    <ResizeHandle corner="top-right" scale={scale} theme={theme} onMouseDown={startResize} onDoubleClick={handleFitToContents} />
+                    <ResizeHandle corner="bottom-left" scale={scale} theme={theme} onMouseDown={startResize} onDoubleClick={handleFitToContents} />
+                    <ResizeHandle corner="bottom-right" scale={scale} theme={theme} onMouseDown={startResize} onDoubleClick={handleFitToContents} />
                 </>
             ) : null}
         </div>
@@ -505,7 +514,7 @@ function FramePreview({ nodes, frame, theme }: { nodes: CanvasNodeData[]; frame:
     );
 }
 
-function ResizeHandle({ corner, scale, theme, onMouseDown }: { corner: ResizeCorner; scale: number; theme: CanvasTheme; onMouseDown: (event: ReactMouseEvent, corner: ResizeCorner) => void }) {
+function ResizeHandle({ corner, scale, theme, onMouseDown, onDoubleClick }: { corner: ResizeCorner; scale: number; theme: CanvasTheme; onMouseDown: (event: ReactMouseEvent, corner: ResizeCorner) => void; onDoubleClick?: () => void }) {
     const inverseScale = 1 / Math.max(scale, 0.05);
     const size = 14 * inverseScale;
     const offset = -size / 2;
@@ -517,6 +526,7 @@ function ResizeHandle({ corner, scale, theme, onMouseDown }: { corner: ResizeCor
         <button
             type="button"
             aria-label="调整分组尺寸"
+            title={onDoubleClick ? "拖动调整尺寸，双击贴合内容" : "调整分组尺寸"}
             className="pointer-events-auto absolute z-20 rounded-sm shadow-sm"
             style={{
                 top: fromTop ? offset : undefined,
@@ -530,6 +540,11 @@ function ResizeHandle({ corner, scale, theme, onMouseDown }: { corner: ResizeCor
                 border: `${2 * inverseScale}px solid ${theme.canvas.background}`,
             }}
             onMouseDown={(event) => onMouseDown(event, corner)}
+            onDoubleClick={(event) => {
+                if (!onDoubleClick) return;
+                event.stopPropagation();
+                onDoubleClick();
+            }}
         />
     );
 }
