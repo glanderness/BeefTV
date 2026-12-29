@@ -41,6 +41,95 @@ func SeedreamOutputNodeID(task model.Task, index int) string {
 	return "image-output-" + task.ID + "-" + strconv.Itoa(index)
 }
 
+// IsVideoTranslationTask reports whether the task is a video translation
+// operation (primary video + optional companion dubbed audio + subtitles).
+func IsVideoTranslationTask(task model.Task) bool {
+	if strings.TrimSpace(task.Operation) == "video_translation" {
+		return true
+	}
+	if strings.TrimSpace(task.InputJSON) == "" {
+		return false
+	}
+	var input struct {
+		Metadata struct {
+			VideoOperation     string `json:"videoOperation"`
+			VideoEditOperation string `json:"videoEditOperation"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal([]byte(task.InputJSON), &input) != nil {
+		return false
+	}
+	return strings.TrimSpace(input.Metadata.VideoOperation) == "video_translation" ||
+		strings.TrimSpace(input.Metadata.VideoEditOperation) == "video_translation"
+}
+
+// IsStemSeparationTask reports whether the task is an audio stem separation
+// operation (1 primary stem + 0..N sibling stems).
+func IsStemSeparationTask(task model.Task) bool {
+	if strings.TrimSpace(task.Operation) == "stem_separation" {
+		return true
+	}
+	if strings.TrimSpace(task.InputJSON) == "" {
+		return false
+	}
+	var input struct {
+		Metadata struct {
+			AudioOperation string `json:"audioOperation"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal([]byte(task.InputJSON), &input) != nil {
+		return false
+	}
+	return strings.TrimSpace(input.Metadata.AudioOperation) == "stem_separation"
+}
+
+// VariableOutputRoot returns the primary node ID for any single-root task that
+// may expand secondary outputs onto the canvas (image layers/multi-image,
+// audio stem_separation or multi-output music, or video_translation with
+// companion dubbed audio / subtitles).
+func VariableOutputRoot(task model.Task) string {
+	if task.Type != "canvas_image" && task.Type != "canvas_audio" && !(task.Type == "canvas_video" && IsVideoTranslationTask(task)) {
+		return ""
+	}
+	var input struct {
+		Metadata struct {
+			NodeID        string   `json:"nodeId"`
+			OutputNodeIDs []string `json:"outputNodeIds"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal([]byte(task.InputJSON), &input) != nil || len(input.Metadata.OutputNodeIDs) > 1 {
+		return ""
+	}
+	if len(input.Metadata.OutputNodeIDs) == 1 {
+		return strings.TrimSpace(input.Metadata.OutputNodeIDs[0])
+	}
+	return strings.TrimSpace(input.Metadata.NodeID)
+}
+
+// VariableOutputNodeID returns the deterministic canvas node ID for output index
+// of a single-root variable-output task. companionNodeID, if non-empty, is used
+// for the first secondary audio output of a video_translation task.
+func VariableOutputNodeID(task model.Task, index int, mediaType, companionNodeID string) string {
+	root := VariableOutputRoot(task)
+	if root == "" || index < 0 || index > 99 {
+		return ""
+	}
+	if index == 0 {
+		return root
+	}
+	switch mediaType {
+	case "image":
+		return "image-output-" + task.ID + "-" + strconv.Itoa(index)
+	case "audio":
+		if task.Type == "canvas_video" && IsVideoTranslationTask(task) && strings.TrimSpace(companionNodeID) != "" {
+			return strings.TrimSpace(companionNodeID)
+		}
+		return "audio-output-" + task.ID + "-" + strconv.Itoa(index)
+	default:
+		return ""
+	}
+}
+
 func OutputBinding(task model.Task, index int) TargetBinding {
 	binding := TargetBindingFromInput(task.InputJSON)
 	if SeedreamOutputRoot(task) != "" {
@@ -64,23 +153,7 @@ func IsSecondaryMediaToolOutput(task model.Task, index int) bool {
 }
 
 func hasSecondaryMediaToolOutputs(task model.Task) bool {
-	if op := strings.TrimSpace(task.Operation); op == "video_translation" || op == "stem_separation" {
-		return true
-	}
-	if strings.TrimSpace(task.InputJSON) == "" {
-		return false
-	}
-	var input struct {
-		Metadata struct {
-			VideoOperation string `json:"videoOperation"`
-			AudioOperation string `json:"audioOperation"`
-		} `json:"metadata"`
-	}
-	if json.Unmarshal([]byte(task.InputJSON), &input) != nil {
-		return false
-	}
-	return strings.TrimSpace(input.Metadata.VideoOperation) == "video_translation" ||
-		strings.TrimSpace(input.Metadata.AudioOperation) == "stem_separation"
+	return IsVideoTranslationTask(task) || IsStemSeparationTask(task)
 }
 
 // FrozenOutputNodeIDs returns the destination each output of a multi-output

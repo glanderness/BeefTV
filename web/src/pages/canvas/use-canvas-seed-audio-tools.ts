@@ -6,23 +6,18 @@ import type { AudioStemSeparationSubmitOptions } from "@/components/canvas/canva
 import type { VideoDubbingSubmitOptions } from "@/components/canvas/canvas-video-dubbing-dialog";
 import type { VideoTranslationSubmitOptions } from "@/components/canvas/canvas-video-translation-dialog";
 import { registerVideoAudioReferenceExtractor } from "@/components/canvas/canvas-node-generation-hydrate";
-import { audioMimeType } from "@/lib/audio-generation";
-import { clearInPlaceMediaOutputMetadata } from "@/lib/canvas/canvas-project-generation";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { extractReferenceAudioFromVideoForTool } from "@/lib/canvas/extract-video-audio";
 
 registerVideoAudioReferenceExtractor(extractReferenceAudioFromVideoForTool);
 import { generationErrorMessage } from "@/lib/generation-error";
-import { formatSeedAudioStemLabel, translationLanguageLabel } from "@/lib/seed-audio-tools";
-import { parseSubtitleText } from "@/lib/timeline/srt-parser";
+import { translationLanguageLabel } from "@/lib/seed-audio-tools";
 import { runBackendGenerationTask } from "@/services/api/generation-task";
-import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import type { GenerationTask } from "@/services/api/task-center";
 import { bindBackendCanvasGenerationResult } from "@/services/canvas-generation-consumer";
 import { syncLocalCanvasSnapshot } from "@/services/local-workspace-sync";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import { useAssetStore } from "@/stores/use-asset-store";
 import { useConfigStore } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
@@ -59,7 +54,6 @@ export function useCanvasSeedAudioTools({
     startGenerationRequest,
     finishGenerationRequest,
     bindGenerationTask,
-    persistMediaNodes,
     message,
 }: UseCanvasSeedAudioToolsOptions) {
     const [soundDialog, setSoundDialog] = useState<{ nodeId: string; mode: SoundMode } | null>(null);
@@ -291,6 +285,7 @@ export function useCanvasSeedAudioTools({
                     nodeId: placeholderId,
                     sourceNodeId: sourceNode.id,
                     audioOperation: "stem_separation",
+                    audioFormat: options.outputFormat,
                     audioSampleRate: options.sampleRate,
                 },
                 onTaskUpdate: (task) => {
@@ -309,7 +304,8 @@ export function useCanvasSeedAudioTools({
             if (!stems.length) {
                 throw new Error("分轨任务未返回音轨结果");
             }
-            // Bind output 0 through canonical backend task-bind so task_effects settles cleanly.
+            // Bind output 0 through canonical backend task-bind; Go expands all
+            // secondary stem nodes, titles, metadata, and edges in the same doc.
             await bindBackendCanvasGenerationResult({
                 canvasId: projectId,
                 nodeId: placeholderId,
@@ -319,93 +315,9 @@ export function useCanvasSeedAudioTools({
                 isCurrent: () => !controller.signal.aborted && projectIdRef.current === projectId,
                 nodesRef,
                 setNodes,
+                connectionsRef,
+                setConnections,
             });
-            const firstStem = stems[0];
-            const firstDurationMs = typeof firstStem.durationMs === "number" ? firstStem.durationMs : typeof firstStem.duration === "number" ? Math.round(firstStem.duration * 1000) : undefined;
-            const updatePrimary = (items: CanvasNodeData[]) =>
-                items.map((item) =>
-                    item.id === placeholderId
-                        ? {
-                              ...item,
-                              title: formatSeedAudioStemLabel(firstStem.stem_type, firstStem.description, 0),
-                              metadata: {
-                                  ...item.metadata,
-                                  model: persistedModel,
-                                  prompt: firstStem.description || options.prompt,
-                                  ...(firstDurationMs ? { durationMs: firstDurationMs } : {}),
-                                  mimeType: firstStem.mimeType || item.metadata?.mimeType || audioMimeType(options.outputFormat),
-                              },
-                          }
-                        : item,
-                );
-            nodesRef.current = updatePrimary(nodesRef.current);
-            setNodes(updatePrimary);
-
-            const extraStemNodes: CanvasNodeData[] = [];
-            const extraStemConns: CanvasConnection[] = [];
-            const boundPrimaryNode = nodesRef.current.find((item) => item.id === placeholderId);
-            const fallbackStemDurationMs = boundPrimaryNode?.metadata?.durationMs ?? stemSourceAudio.durationMs ?? sourceNode.metadata?.durationMs;
-            const currentAssets = useAssetStore.getState().assets;
-            for (let idx = 1; idx < stems.length; idx++) {
-                const stem = stems[idx];
-                const matchingOutput = latestTask.outputs?.find((o) => (o.outputIndex ?? 0) === idx);
-                const hydratedAsset = matchingOutput?.materializedAssetId
-                    ? currentAssets.find((asset) => asset.id === matchingOutput.materializedAssetId && asset.kind === "audio")
-                    : undefined;
-                const hydratedAudioData = hydratedAsset?.kind === "audio" ? hydratedAsset.data : undefined;
-                const storageKey = stem.storageKey || (matchingOutput?.resourceId ? resourceStorageKey(matchingOutput.resourceId) : "");
-                const resourceId = resourceIdFromStorageKey(storageKey);
-                const contentUrl = resourceId ? resourceFileUrl(resourceId) : stem.url || stem.dataUrl || "";
-                const nodeId = nanoid();
-                const durationMs =
-                    (typeof stem.durationMs === "number" && stem.durationMs > 0 ? stem.durationMs : undefined) ??
-                    (typeof stem.duration === "number" && stem.duration > 0 ? Math.round(stem.duration * 1000) : undefined) ??
-                    hydratedAudioData?.durationMs ??
-                    fallbackStemDurationMs;
-                const position = nextDerivedNodePosition(
-                    [...nodesRef.current, ...extraStemNodes],
-                    sourceNode,
-                    spec.width,
-                    spec.height,
-                );
-                extraStemNodes.push({
-                    id: nodeId,
-                    type: CanvasNodeType.Audio,
-                    title: formatSeedAudioStemLabel(stem.stem_type, stem.description, idx),
-                    position,
-                    width: spec.width,
-                    height: spec.height,
-                    metadata: mediaResultMetadata("derived", {
-                        status: "success",
-                        content: contentUrl,
-                        storageKey: storageKey || undefined,
-                        assetId: matchingOutput?.materializedAssetId || undefined,
-                        bytes: hydratedAudioData?.bytes,
-                        mimeType: stem.mimeType || hydratedAudioData?.mimeType || audioMimeType(options.outputFormat),
-                        durationMs,
-                        model: extra?.persistedBaseModel || options.modelOption,
-                        prompt: stem.description || options.prompt,
-                        audioFormat: options.outputFormat,
-                        audioSampleRate: options.sampleRate,
-                        taskId: latestTask.id,
-                        taskOutputIndex: idx,
-                        ...(hasRealSourceNode
-                            ? { seedAudioToolOperation: "stem_separation" as const, generatedFromNodeId: sourceNode.id }
-                            : {}),
-                    }),
-                });
-                if (hasRealSourceNode) {
-                    extraStemConns.push({ id: nanoid(), fromNodeId: sourceNode.id, toNodeId: nodeId });
-                }
-            }
-            if (extraStemNodes.length > 0) {
-                nodesRef.current = [...nodesRef.current, ...extraStemNodes];
-                connectionsRef.current = [...connectionsRef.current, ...extraStemConns];
-                setNodes(nodesRef.current);
-                setConnections(connectionsRef.current);
-                await persistMediaNodes(extraStemNodes, extraStemConns, { signal: controller.signal });
-            }
-            await persistCanvasSnapshot();
             message.success(`音频分轨完成，已生成 ${stems.length} 条独立音轨`);
         } catch (error) {
             if (controller.signal.aborted) {
@@ -420,7 +332,7 @@ export function useCanvasSeedAudioTools({
             }
         }
         })();
-    }, [appendPendingTarget, bindGenerationTask, connectionsRef, finishGenerationRequest, markTargetFailure, message, nodesRef, persistCanvasSnapshot, persistMediaNodes, projectId, projectIdRef, setConnections, setNodes, startGenerationRequest]);
+    }, [appendPendingTarget, bindGenerationTask, connectionsRef, finishGenerationRequest, markTargetFailure, message, nodesRef, persistCanvasSnapshot, projectId, projectIdRef, setConnections, setNodes, startGenerationRequest]);
 
     const submitVideoDubbing = useCallback(async (sourceNode: CanvasNodeData, options: VideoDubbingSubmitOptions) => {
         const baseConfig = useConfigStore.getState().config;
@@ -628,8 +540,10 @@ export function useCanvasSeedAudioTools({
                     source: "canvas",
                     nodeId: targetId,
                     sourceNodeId: sourceNode.id,
+                    ...(companionTargetId ? { companionNodeId: companionTargetId } : {}),
                     videoOperation: "video_translation",
                     targetLanguage: options.targetLanguage,
+                    targetLanguageLabel: langLabel,
                     dialogueEnhancement: options.dialogueEnhancement,
                     glossaries: options.glossaries,
                     subtitleText: options.subtitleText,
@@ -650,6 +564,8 @@ export function useCanvasSeedAudioTools({
                 }
                 return;
             }
+            // Bind output 0 through canonical backend task-bind; Go attaches translated
+            // subtitles to the video node and expands the companion dubbed audio track.
             await bindBackendCanvasGenerationResult({
                 canvasId: projectId,
                 nodeId: targetId,
@@ -659,103 +575,15 @@ export function useCanvasSeedAudioTools({
                 isCurrent: () => !controller.signal.aborted && projectIdRef.current === projectId,
                 nodesRef,
                 setNodes,
+                connectionsRef,
+                setConnections,
             });
-            const subtitleText =
-                parsed.metadata?.subtitles?.translated_text ||
-                parsed.metadata?.subtitles?.translatedText ||
-                parsed.metadata?.subtitles?.origin_text ||
-                parsed.metadata?.subtitles?.originText ||
-                "";
-            const subtitleEntries = subtitleText ? parseSubtitleText(subtitleText) : [];
-            if (subtitleEntries.length > 0) {
-                const updatedAt = new Date().toISOString();
-                const applySubtitles = (items: CanvasNodeData[]) =>
-                    items.map((item) =>
-                        item.id === targetId
-                            ? {
-                                  ...item,
-                                  metadata: {
-                                      ...item.metadata,
-                                      subtitleEntries,
-                                      subtitleUpdatedAt: updatedAt,
-                                  },
-                              }
-                            : item,
-                    );
-                nodesRef.current = applySubtitles(nodesRef.current);
-                setNodes(applySubtitles);
+            const hasCompanionAudio = Boolean(
+                parsed.audio?.storageKey || parsed.audio?.url || latestTask.outputs?.some((o) => o.mediaType === "audio"),
+            );
+            if (!hasCompanionAudio && companionOrigin) {
+                settleCompanionIdle("idle", undefined, true);
             }
-            const companionAudio = parsed.audio;
-            const audioOutput = latestTask.outputs?.find((o) => o.mediaType === "audio");
-            const audioStorageKey = companionAudio?.storageKey || (audioOutput?.resourceId ? resourceStorageKey(audioOutput.resourceId) : "");
-            if (audioStorageKey || companionAudio?.url) {
-                const audioSpec = DERIVED_AUDIO_CARD_SIZE;
-                const audioResId = resourceIdFromStorageKey(audioStorageKey);
-                const audioNodeId = nanoid();
-                const hydratedAudioAsset = audioOutput?.materializedAssetId
-                    ? useAssetStore.getState().assets.find((asset) => asset.id === audioOutput.materializedAssetId && asset.kind === "audio")
-                    : undefined;
-                const hydratedAudioData = hydratedAudioAsset?.kind === "audio" ? hydratedAudioAsset.data : undefined;
-                const boundTargetNode = nodesRef.current.find((item) => item.id === targetId);
-                const audioDurationMs =
-                    (typeof companionAudio?.duration === "number" && companionAudio.duration > 0 ? Math.round(companionAudio.duration * 1000) : undefined) ??
-                    (typeof companionAudio?.durationMs === "number" && companionAudio.durationMs > 0 ? companionAudio.durationMs : undefined) ??
-                    hydratedAudioData?.durationMs ??
-                    boundTargetNode?.metadata?.durationMs;
-                const reuseCompanionNode = companionTargetId
-                    ? nodesRef.current.find((item) => item.id === companionTargetId && item.type === CanvasNodeType.Audio)
-                    : undefined;
-                const companionMetadata = mediaResultMetadata("derived", {
-                    status: "success",
-                    generationSubmissionState: undefined,
-                    content: audioResId ? resourceFileUrl(audioResId) : companionAudio?.url || "",
-                    storageKey: audioStorageKey || undefined,
-                    assetId: audioOutput?.materializedAssetId || undefined,
-                    bytes: hydratedAudioData?.bytes,
-                    mimeType: companionAudio?.mimeType || hydratedAudioData?.mimeType || audioMimeType(options.outputFormat),
-                    durationMs: audioDurationMs,
-                    model: reuseCompanionNode ? persistedModel : options.modelOption,
-                    taskId: latestTask.id,
-                    taskOutputIndex: audioOutput?.outputIndex ?? 1,
-                    ...(hasDistinctVideoSource
-                        ? { seedAudioToolOperation: "video_translation" as const, generatedFromNodeId: sourceNode.id }
-                        : { seedAudioToolOperation: undefined, generatedFromNodeId: undefined }),
-                });
-                if (reuseCompanionNode) {
-                    const updatedCompanion: CanvasNodeData = {
-                        ...reuseCompanionNode,
-                        title: `${sourceNode.title || "视频"} · ${langLabel} 配音轨`,
-                        metadata: {
-                            ...clearInPlaceMediaOutputMetadata(reuseCompanionNode.metadata),
-                            ...companionMetadata,
-                        },
-                    };
-                    nodesRef.current = mapCanvasNodeById(nodesRef.current, updatedCompanion.id, () => updatedCompanion);
-                    setNodes(nodesRef.current);
-                    await persistMediaNodes([updatedCompanion], [], { signal: controller.signal });
-                } else {
-                    const audioNode: CanvasNodeData = {
-                        id: audioNodeId,
-                        type: CanvasNodeType.Audio,
-                        title: `${sourceNode.title || "视频"} · ${langLabel} 配音轨`,
-                        position: nextDerivedNodePosition(nodesRef.current, sourceNode, audioSpec.width, audioSpec.height, 36),
-                        width: audioSpec.width,
-                        height: audioSpec.height,
-                        metadata: companionMetadata,
-                    };
-                    const audioConns: CanvasConnection[] = hasDistinctVideoSource
-                        ? [{ id: nanoid(), fromNodeId: sourceNode.id, toNodeId: audioNodeId }]
-                        : [];
-                    nodesRef.current = [...nodesRef.current, audioNode];
-                    if (audioConns.length) connectionsRef.current = [...connectionsRef.current, ...audioConns];
-                    setNodes(nodesRef.current);
-                    if (audioConns.length) setConnections(connectionsRef.current);
-                    await persistMediaNodes([audioNode], audioConns, { signal: controller.signal });
-                }
-            } else if (companionOrigin) {
-                settleCompanionIdle("idle");
-            }
-            await persistCanvasSnapshot();
             message.success(`视频翻译配音（${langLabel}）已完成`);
         } catch (error) {
             if (controller.signal.aborted) {
@@ -776,7 +604,7 @@ export function useCanvasSeedAudioTools({
             }
         }
         })();
-    }, [appendPendingTarget, bindGenerationTask, connectionsRef, finishGenerationRequest, markTargetFailure, message, nodesRef, persistCanvasSnapshot, persistMediaNodes, projectId, projectIdRef, setConnections, setNodes, startGenerationRequest]);
+    }, [appendPendingTarget, bindGenerationTask, connectionsRef, finishGenerationRequest, markTargetFailure, message, nodesRef, persistCanvasSnapshot, projectId, projectIdRef, setConnections, setNodes, startGenerationRequest]);
 
     return {
         soundDialog,

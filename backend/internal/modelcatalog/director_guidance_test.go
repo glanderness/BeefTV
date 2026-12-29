@@ -522,3 +522,44 @@ func TestBuildDirectorGuidanceDistinguishesDefaultImageAndVideoRoles(t *testing.
 		t.Fatalf("expected happywan phase-1 tag, got %#v", happywan)
 	}
 }
+
+func TestBuildDirectorGuidanceWarnsTextOnlyMusicModels(t *testing.T) {
+	for _, item := range []PublicChannelModel{
+		{
+			ModelKey:    "minimax-music-v3.0",
+			DisplayName: "MiniMax Music v3.0",
+			Capability:  "audio",
+			CapabilityConfig: map[string]any{
+				"audio": map[string]any{
+					"operations":      []string{"generate"},
+					"reference_kinds": []string{},
+				},
+			},
+		},
+		{
+			ModelKey:    "mureka-music-v8",
+			DisplayName: "Mureka Music v8",
+			Capability:  "audio",
+		},
+	} {
+		g := BuildDirectorGuidance(item)
+		if g == nil || len(g.Cautions) == 0 {
+			t.Fatalf("expected text-only music caution for %s, got %#v", item.ModelKey, g)
+		}
+	}
+
+	withRef := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "mureka-music-v9.5",
+		DisplayName: "Mureka Music v9.5",
+		Capability:  "audio",
+		CapabilityConfig: map[string]any{
+			"audio": map[string]any{
+				"operations":      []string{"generate"},
+				"reference_kinds": []string{"audio"},
+			},
+		},
+	})
+	if withRef != nil && len(withRef.Cautions) > 0 {
+		t.Fatalf("audio-reference-capable music model must not emit text-only caution, got %#v", withRef.Cautions)
+	}
+}
