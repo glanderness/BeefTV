@@ -187,4 +187,3 @@ export function toggleClipOverlayInProject(project: TimelineProject, clipId: str
     });
     return { ...project, tracks, clips: nextClips };
 }
-
