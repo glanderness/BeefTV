@@ -30,8 +30,10 @@ import {
     requiredSourceDurationMs,
 } from "@/lib/timeline/timeline-canonical-plan";
 import { MIN_CLIP_DURATION_MS, formatTimelineTime, getTimelineClipTitle } from "@/lib/timeline/timeline-view";
+import { isOverlayClip } from "@/lib/timeline/timeline-overlay";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineClipFitMode, TimelineProject, TimelineTransitionType } from "@/types/timeline";
+import { TimelineOverlayControls } from "./canvas-timeline-overlay-layer";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Button } from "@/components/ui/base/buttons";
 import { InputNumber } from "@/components/ui/base/input";
@@ -290,7 +292,7 @@ export function CanvasTimelineInspector({
 
 export function TimelineMediaProperties({
     draft, nodes, theme, selectedMediaClip, onUpdateSelectedMediaNumbers,
-    onPreviewSelectedMediaNumbers, onCommitMediaNumberGesture, onSnapAndCrossfade,
+    onPreviewSelectedMediaNumbers, onCommitMediaNumberGesture, onSnapAndCrossfade, onToggleOverlay,
 }: {
     draft: TimelineProject;
     nodes: CanvasNodeData[];
@@ -300,11 +302,13 @@ export function TimelineMediaProperties({
     onPreviewSelectedMediaNumbers: (patch: Partial<TimelineClip>) => void;
     onCommitMediaNumberGesture: () => void;
     onSnapAndCrossfade: (clipId: string) => void;
+    onToggleOverlay?: (clipId: string) => void;
 }) {
     const trackLabel = (trackId: string) => draft.tracks.find((track) => track.id === trackId)?.label || trackId;
     const isImageClip = selectedMediaClip.kind === "image";
     const isVisualClip = selectedMediaClip.kind === "video" || selectedMediaClip.kind === "image";
-    const supportsAudioControls = selectedMediaClip.kind === "video" || selectedMediaClip.kind === "audio";
+    const isOverlay = isOverlayClip(selectedMediaClip, draft.tracks);
+    const supportsAudioControls = !isOverlay && (selectedMediaClip.kind === "video" || selectedMediaClip.kind === "audio");
     const effectiveSpeed = isImageClip ? 1 : effectiveClipSpeed(selectedMediaClip.speed);
 
     const selectedMediaRightEdgeMs = selectedMediaClip.startMs + selectedMediaClip.durationMs;
@@ -523,6 +527,15 @@ export function TimelineMediaProperties({
                 ) : null}
                 {isVisualClip ? (
                     <>
+                        <TimelineOverlayControls
+                            clip={selectedMediaClip}
+                            isOverlay={isOverlay}
+                            theme={theme}
+                            outW={draft.output?.width || 1280}
+                            outH={draft.output?.height || 720}
+                            onToggleOverlay={onToggleOverlay ? () => onToggleOverlay(selectedMediaClip.id) : undefined}
+                            onUpdateOverlay={(overlay) => onUpdateSelectedMediaNumbers({ overlay })}
+                        />
                         <span className="timeline-property timeline-fit-mode">
                             <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>画面填充</span>
                             <SegmentedControl<TimelineClipFitMode>
@@ -536,6 +549,7 @@ export function TimelineMediaProperties({
                                 onChange={(val) => onUpdateSelectedMediaNumbers({ fitMode: val === "cover" ? "cover" : undefined })}
                             />
                         </span>
+                        {!isOverlay ? (
                         <span className="timeline-property timeline-transition">
                         <span className="font-medium" style={{ color: theme.node.muted }}>入场转场</span>
                         <Select
@@ -581,6 +595,7 @@ export function TimelineMediaProperties({
                             </button>
                         ) : null}
                     </span>
+                        ) : null}
                     </>
                 ) : null}
             </div>

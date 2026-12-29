@@ -43,6 +43,7 @@ import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
 import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice, useBizUnauthenticated } from "./canvas-assistant-overlays";
+import { useAssistantComposerRequest } from "./use-assistant-composer-request";
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-motion.css";
 import { Button } from "@/components/ui/base/buttons";
@@ -148,7 +149,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
     });
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
-    const { uploads, addFiles, removeUpload, cancelAllUploads, removeQuote, enqueueQuotesWithUploads, retryUpload, pendingRef } = useCanvasAssistantUploads({
+    const { uploads, addFiles, removeUpload, cancelAllUploads, removeQuote, enqueueQuotesWithUploads, prepareAutoSendQuotes, retryUpload, pendingRef } = useCanvasAssistantUploads({
         inputReady, readOnly, inputGenerationRef: inputGeneration, attachmentCountRef: attachmentCount,
         quotesRef, setAttachments, setQuotes, setInputError,
     });
@@ -360,66 +361,29 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         activeMandate: assistant.activeMandate, pendingUserText: assistant.pendingUserText, streaming: assistant.streaming, turnCount: assistant.turns.length,
     });
 
-    useEffect(() => {
-        if (!pendingComposerRequest || !inputReady || readOnly) return;
-        if (lastConsumedComposerRequestIdRef.current === pendingComposerRequest.id) return;
-        lastConsumedComposerRequestIdRef.current = pendingComposerRequest.id;
-        setActiveSidePanelId("assistant");
-        if (pendingComposerRequest.insertNodeTokens && pendingComposerRequest.nodeIds?.length) {
-            insertDroppedNodeTokens(pendingComposerRequest.nodeIds);
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
-        }
-        if (pendingComposerRequest.focusOnly) {
-            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
-        }
-        setSelectionAttached(true);
-        const canAutoSend = Boolean(
-            pendingComposerRequest.autoSend
-            && assistant.canvasId
-            && !assistant.streaming
-            && !assistant.sessionBusy
-            && !assistant.compacting
-            && !assistant.awaitingReceipt
-            && !assistant.supplementBusy,
-        );
-        if (canAutoSend) {
-            if (pendingComposerRequest.optOutDefaultMandate) {
-                setPendingMandateDraft(null);
-            }
-            followAfterSend();
-            void assistant.send(
-                pendingComposerRequest.text,
-                pendingComposerRequest.nodeIds || [],
-                pendingComposerRequest.references || [],
-                {
-                    ...(pendingComposerRequest.attachments?.length ? { attachments: pendingComposerRequest.attachments } : {}),
-                    ...(pendingComposerRequest.skills?.length ? { skills: pendingComposerRequest.skills } : {}),
-                    ...(pendingComposerRequest.initialMandate ? { initialMandate: pendingComposerRequest.initialMandate } : {}),
-                    ...(pendingComposerRequest.optOutDefaultMandate ? { optOutDefaultMandate: true } : {}),
-                },
-            );
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
-        }
-        if (pendingComposerRequest.files?.length) addFiles(pendingComposerRequest.files);
-        if (pendingComposerRequest.quotes?.length || pendingComposerRequest.quoteUploads?.length) {
-            enqueueQuotesWithUploads(pendingComposerRequest.quotes, pendingComposerRequest.quoteUploads);
-            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
-        }
-        if (pendingComposerRequest.text.trim()) {
-            setDraft((current) => current.trim() ? appendAssistantDraft(current, pendingComposerRequest.text) : pendingComposerRequest.text);
-        }
-        if (pendingComposerRequest.nodeIds?.length && assistant.sessionId) {
-            setResultSelection((current) => ({
-                sessionId: assistant.sessionId!,
-                nodeIds: [...new Set([...(current?.sessionId === assistant.sessionId ? current.nodeIds : []), ...pendingComposerRequest.nodeIds!])],
-            }));
-        }
-        onConsumeComposerRequest?.(pendingComposerRequest.id);
-    }, [addFiles, assistant, enqueueQuotesWithUploads, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
+    useAssistantComposerRequest({
+        pendingComposerRequest,
+        onConsumeComposerRequest,
+        assistant,
+        nodes: props.nodes,
+        inputReady,
+        readOnly,
+        mountedRef,
+        inputGenerationRef: inputGeneration,
+        draftRef,
+        lastConsumedComposerRequestIdRef,
+        setActiveSidePanelId,
+        setSelectionAttached,
+        setPendingMandateDraft,
+        setDraft,
+        setComposerCaretRequest,
+        setResultSelection,
+        insertDroppedNodeTokens,
+        followAfterSend,
+        addFiles,
+        enqueueQuotesWithUploads,
+        prepareAutoSendQuotes,
+    });
 
     const handlePickVersionCandidate = useCallback((candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => {
         if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;

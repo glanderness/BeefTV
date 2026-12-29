@@ -201,9 +201,14 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		audioPost = fmt.Sprintf(",loudnorm=I=-15:TP=-1.5:LRA=11,aresample=%d", rate)
 	}
 	filters = append(filters, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0%s,atrim=duration=%.3f[aout]", mix, len(plan.Audio)+1, audioPost, float64(plan.DurationMs)/1000))
+	nextInputIdx := 2*len(plan.Segments) + len(plan.Audio)
+	vStage, args, filters, nextInputIdx, ok := appendOverlayFilters(plan, files, "[vbase]", nextInputIdx, width, height, fps, args, filters, appendFileInput)
+	if !ok {
+		return nil
+	}
 	if plan.Output.BurnSubtitles && len(opts.SubtitleOverlays) > 0 {
-		baseIdx := 2*len(plan.Segments) + len(plan.Audio)
-		prev := "[vbase]"
+		baseIdx := nextInputIdx
+		prev := vStage
 		for i, ov := range opts.SubtitleOverlays {
 			args = appendFileInput(args, nil, ov.Path)
 			next := "[vout]"
@@ -216,9 +221,9 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 	} else if plan.Output.BurnSubtitles && plan.SubtitleSRT != "" {
 		style := buildLibassForceStyle(width, height, plan.Output.SubtitleStyle)
 		// Only fixed names and computed numbers enter this filter, never text/paths.
-		filters = append(filters, fmt.Sprintf("[vbase]subtitles=filename=%s:force_style='%s'[vout]", SubtitleFileName, style))
+		filters = append(filters, fmt.Sprintf("%ssubtitles=filename=%s:force_style='%s'[vout]", vStage, SubtitleFileName, style))
 	} else {
-		filters = append(filters, "[vbase]null[vout]")
+		filters = append(filters, fmt.Sprintf("%snull[vout]", vStage))
 	}
 	videoCodec := opts.VideoCodecArgs
 	if len(videoCodec) == 0 {

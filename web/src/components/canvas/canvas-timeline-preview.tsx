@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Captions, ChevronDown, Image as ImageIcon, Music2, Pause, Play, StepBack, StepForward, Type, Upload, Video } from "lucide-react";
+import { Captions, ChevronDown, Image as ImageIcon, MessageSquarePlus, Music2, Pause, Play, StepBack, StepForward, Type, Upload, Video } from "lucide-react";
 
 import { resolveEffectiveOutputOptions } from "@/lib/timeline/timeline-output-presets";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { acquireCanvasVideoSource } from "@/services/canvas-video-source";
 import { resolveImageUrl } from "@/services/image-storage";
 import { findAdjacentVisualNeighbors, resolvePreviewCrossfade } from "@/lib/timeline/timeline-canonical-plan";
+import { resolveActiveOverlayClips } from "@/lib/timeline/timeline-overlay";
 import { formatTimelineTime, getTimelineClipTitle, getTimelinePreviewMediaSource, getTimelinePreviewPlaceholder, resolveActiveVisualClip } from "@/lib/timeline/timeline-view";
 import { rasterizeTimelineSubtitle } from "@/lib/timeline/timeline-subtitle-image";
 import { useTimelinePreviewPlayback } from "@/hooks/use-timeline-preview-playback";
-import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
+import type { TimelineClip, TimelineOverlayLayout, TimelineProject, TimelineTrack } from "@/types/timeline";
 import type { CanvasNodeData } from "@/types/canvas";
 
+import { TimelineOverlayPreviewLayer } from "./canvas-timeline-overlay-layer";
 import { TimelineResizeHandle } from "./canvas-timeline-resize";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
@@ -37,6 +39,8 @@ type CanvasTimelinePreviewProps = {
     onStepFrame?: (direction: -1 | 1) => void;
     onSelectClip?: (clipId: string) => void;
     selectedIds?: ReadonlySet<string>;
+    onRequestRegionComment?: () => void;
+    onUpdateClipOverlay?: (clipId: string, next: TimelineOverlayLayout) => void;
 };
 
 const EMPTY_TRACKS: TimelineTrack[] = [];
@@ -141,6 +145,8 @@ export function CanvasTimelinePreview({
     onStepFrame,
     onSelectClip,
     selectedIds,
+    onRequestRegionComment,
+    onUpdateClipOverlay,
 }: CanvasTimelinePreviewProps) {
     const previewRef = useRef<HTMLDivElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
@@ -184,6 +190,14 @@ export function CanvasTimelinePreview({
     const activeVisualClip = useMemo(
         () => resolveActiveVisualClip(clips, tracks, playheadMs),
         [clips, playheadMs, tracks],
+    );
+    const activeOverlayClips = useMemo(
+        () => resolveActiveOverlayClips(clips, tracks, playheadMs),
+        [clips, playheadMs, tracks],
+    );
+    const activeOverlaySummary = useMemo(
+        () => activeOverlayClips.map((ov) => `${getTimelineClipTitle(ov, nodes)}(${ov.id})`).join("、"),
+        [activeOverlayClips, nodes],
     );
     const crossfade = resolvePreviewCrossfade(activeVisualClip, clips, tracks, playheadMs, effectiveOutput.fps);
     const outgoingClip = crossfade?.outgoing;
@@ -298,8 +312,18 @@ export function CanvasTimelinePreview({
                     style={{ containerType: "size", height: "var(--tl-monitor-height, 240px)" }} data-canvas-no-zoom>
                     {hasClips ? (
                         <>
-                            {activeVisualClip || subtitleText ? (
-                                <div className="relative bg-black" data-timeline-output-frame style={previewDisplay}>
+                            {activeVisualClip || activeOverlayClips.length > 0 || subtitleText ? (
+                                <div
+                                    className="relative bg-black"
+                                    data-timeline-output-frame
+                                    data-timeline-playhead-ms={Math.round(playheadMs)}
+                                    data-timeline-active-clip-id={activeVisualClip?.id || ""}
+                                    data-timeline-active-clip-node-id={activeVisualClip?.nodeId || ""}
+                                    data-timeline-active-clip-title={activeVisualClip ? getTimelineClipTitle(activeVisualClip, nodes) : ""}
+                                    data-timeline-active-overlays={activeOverlaySummary}
+                                    data-timeline-active-subtitle-text={subtitleText}
+                                    style={previewDisplay}
+                                >
                                     {[outgoingClip, activeVisualClip].map((clip, index) => clip && (
                                         <TimelinePreviewMedia
                                             key={clip.id}
@@ -313,7 +337,18 @@ export function CanvasTimelinePreview({
                                             onSourceError={handleSourceError}
                                         />
                                     ))}
-                                    {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
+                                    <TimelineOverlayPreviewLayer
+                                        overlays={activeOverlayClips}
+                                        nodes={nodes}
+                                        playheadMs={playheadMs}
+                                        playing={playing}
+                                        outW={outputWidth}
+                                        outH={outputHeight}
+                                        selectedIds={selectedIds}
+                                        onSelectClip={onSelectClip}
+                                        onUpdateClipOverlay={onUpdateClipOverlay}
+                                    />
+                                    {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 z-[8] h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
                                 </div>
                             ) : (
                                 <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
@@ -373,6 +408,22 @@ export function CanvasTimelinePreview({
                             }}
                             onChange={(event) => onSeek(event.target.valueAsNumber)} />
                         <span>{formatTimelineTime(playheadMs)} / {formatTimelineTime(endMs)}</span>
+                        {onRequestRegionComment ? (
+                            <button
+                                type="button"
+                                data-testid="timeline-region-comment-btn"
+                                className="timeline-output-trigger ml-2 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
+                                title="暂停并框选画面添加修改评论（⌘⇧L）"
+                                aria-label="框选画面评论"
+                                onClick={() => {
+                                    onRequestPause();
+                                    onRequestRegionComment();
+                                }}
+                            >
+                                <MessageSquarePlus size={13} />
+                                <span>框选评论</span>
+                            </button>
+                        ) : null}
                     </div>
                 )}
             </div>

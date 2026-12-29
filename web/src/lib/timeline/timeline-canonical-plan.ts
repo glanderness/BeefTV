@@ -1,6 +1,6 @@
 /** Versioned semantic timeline plan compiled by Go internal/editing. */
 
-import type { TimelineClip, TimelineClipFitMode, TimelineSubtitleOutputStyle, TimelineTrack, TimelineTransition, TimelineTransitionType } from "@/types/timeline";
+import type { TimelineClip, TimelineClipFitMode, TimelineOverlayLayout, TimelineSubtitleOutputStyle, TimelineTrack, TimelineTransition, TimelineTransitionType } from "@/types/timeline";
 
 export const CANONICAL_PLAN_VERSION = 1;
 export const MAX_TRANSITION_MS = 2000;
@@ -52,11 +52,26 @@ export type CanonicalSubtitle = {
     text: string;
 };
 
+export type CanonicalOverlayClip = {
+    clipId: string;
+    kind: "video" | "image";
+    sourceId: string;
+    startMs: number;
+    durationMs: number;
+    sourceStartMs?: number;
+    fadeInMs?: number;
+    fadeOutMs?: number;
+    speed?: number;
+    fitMode?: TimelineClipFitMode;
+    layout: TimelineOverlayLayout;
+};
+
 export type CanonicalTimelinePlan = {
     version: number;
     output: CanonicalPlanOutput;
     durationMs: number;
     segments: CanonicalSegment[];
+    overlays?: CanonicalOverlayClip[];
     audio: CanonicalAudioClip[];
     subtitles: CanonicalSubtitle[];
     subtitleSrt?: string;
@@ -93,7 +108,7 @@ export function assertCanonicalPlan(plan: CanonicalTimelinePlan): void {
         throw new Error("不支持的渲染计划版本");
     }
     const hasVisual = plan.segments?.some((segment) => segment.kind !== "gap");
-    if (!hasVisual && !(plan.audio?.length)) {
+    if (!hasVisual && !(plan.audio?.length) && !(plan.overlays?.length)) {
         throw new Error("时间线没有可渲染的媒体片段");
     }
 }
@@ -118,7 +133,12 @@ export function isSubHalfFrameGap(gapMs: number, fps = 30): boolean {
 function orderedVisibleVisualClips(clips: readonly TimelineClip[], tracks: readonly TimelineTrack[]): TimelineClip[] {
     const trackMap = new Map(tracks.map((track) => [track.id, track]));
     return clips
-        .filter((clip) => (clip.kind === "video" || clip.kind === "image") && trackMap.get(clip.trackId)?.visible !== false)
+        .filter((clip) => {
+            if (clip.kind !== "video" && clip.kind !== "image") return false;
+            const track = trackMap.get(clip.trackId);
+            if (track?.visible === false) return false;
+            return track?.kind !== "overlay" && !clip.overlay;
+        })
         .sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
 }
 
@@ -227,6 +247,17 @@ export function applySourceFacts(plan: CanonicalTimelinePlan, facts: Record<stri
             segment.hasAudio = fact.hasAudio && !segment.muted;
         }
     }
+    for (const ov of plan.overlays || []) {
+        const fact = facts[ov.sourceId];
+        if (!fact) throw new Error("找不到素材：" + ov.clipId);
+        if (ov.kind === "video") {
+            if (!fact.hasVideo) throw new Error("素材缺少所需音视频轨：" + ov.clipId);
+            if (fact.durationMs <= 0) throw new Error("无法解析素材：" + ov.clipId);
+            if ((ov.sourceStartMs || 0) + requiredSourceDurationMs(ov.durationMs, ov.speed) > fact.durationMs + DURATION_TOLERANCE_MS) {
+                throw new Error("素材时长不足，请调整裁剪范围：" + ov.clipId);
+            }
+        }
+    }
     for (const clip of plan.audio || []) {
         const fact = facts[clip.sourceId];
         if (!fact) throw new Error("找不到素材：" + clip.clipId);
@@ -242,6 +273,9 @@ export function canonicalSourceIds(plan: CanonicalTimelinePlan): string[] {
     const ids = new Set<string>();
     for (const segment of plan.segments) {
         if (segment.kind !== "gap" && segment.sourceId) ids.add(segment.sourceId);
+    }
+    for (const ov of plan.overlays || []) {
+        if (ov.sourceId) ids.add(ov.sourceId);
     }
     for (const clip of plan.audio || []) {
         if (clip.sourceId) ids.add(clip.sourceId);

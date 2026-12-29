@@ -4,7 +4,6 @@ import "./canvas-timeline.css";
 import "./canvas-timeline-subtitles.css";
 import { TimelineSubtitleEditor } from "./canvas-timeline-subtitles";
 import { AppModal } from "@/components/ui/product/app-modal";
-
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -35,6 +34,7 @@ import {
     snapVisualClipAndCrossfade,
 } from "@/lib/timeline/timeline-ripple";
 import { normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
+import { toggleClipOverlayInProject } from "@/lib/timeline/timeline-overlay";
 import { MIN_CLIP_DURATION_MS, getFitTimelineZoom, getTimelineTrackWidth, resolveNodeTimelineClipTitle, splitSubtitleClip, zoomIn, zoomOut } from "@/lib/timeline/timeline-view";
 import { getVisibleMediaClips } from "@/lib/timeline/timeline-to-ffmpeg";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -78,7 +78,7 @@ export function CanvasTimelineDialog({
     pendingNodesRequest = null, onConsumePendingNodes,
     onClose, onOpenSubtitleDialog, onSave, onSaveSubtitles,
     onOpenAssetLibrary, onOpenProjectAssets, onUploadLocalFiles,
-    addNodeToTimelineRef, addMediaToTimelineRef, onRequestAgentEdit,
+    addNodeToTimelineRef, addMediaToTimelineRef, onRequestAgentEdit, onRequestRegionComment,
 }: CanvasTimelineDialogProps) {
     const { message: appMessage, modal } = useFeedback();
     const [showShortcuts, setShowShortcuts] = useState(false);
@@ -910,6 +910,8 @@ export function CanvasTimelineDialog({
                         onSeek={seekPreview}
                         onRequestPause={() => setPreviewPlaying(false)}
                         onPlayheadChange={(ms) => setPlayheadMs(clampPlayheadMs(ms))}
+                        onRequestRegionComment={onRequestRegionComment}
+                        onUpdateClipOverlay={(clipId, overlay) => updateClip(clipId, { overlay })}
                         subtitleEditor={selectedSubtitleClip && selectedClipIds.length === 1 && (
                             <TimelineSubtitleEditor clip={selectedSubtitleClip} clips={draft.clips} style={draft.output?.subtitleStyle}
                                 focus={autoFocusSubtitleClipId === selectedSubtitleClip.id} onFocused={clearAutoFocusSubtitle}
@@ -924,11 +926,9 @@ export function CanvasTimelineDialog({
                         )}
                         properties={selectedMediaClip && selectedClipIds.length === 1 && (
                             <TimelineMediaProperties key={selectedMediaClip.id} draft={draft} nodes={nodes} theme={theme}
-                                selectedMediaClip={selectedMediaClip}
-                                onUpdateSelectedMediaNumbers={updateSelectedMediaNumbers}
-                                onPreviewSelectedMediaNumbers={previewSelectedMediaNumbers}
-                                onCommitMediaNumberGesture={commitMediaNumberGesture}
-                                onSnapAndCrossfade={handleSnapAndCrossfade}
+                                selectedMediaClip={selectedMediaClip} onUpdateSelectedMediaNumbers={updateSelectedMediaNumbers}
+                                onPreviewSelectedMediaNumbers={previewSelectedMediaNumbers} onCommitMediaNumberGesture={commitMediaNumberGesture}
+                                onSnapAndCrossfade={handleSnapAndCrossfade} onToggleOverlay={(id) => commitDraft((c) => toggleClipOverlayInProject(c, id))}
                             />
                         )}
                         selectedIds={selectedClipIdSet}

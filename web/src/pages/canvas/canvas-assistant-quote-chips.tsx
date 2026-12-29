@@ -52,14 +52,14 @@ function QuoteVisualThumb({
     return (
         <span className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-[6px] border border-white/10 bg-black/25">
             {blobUrl ? (
-                <img src={blobUrl} alt={alt} className="size-full object-cover" />
+                <img src={blobUrl} alt={alt} className="size-full object-contain" />
             ) : storageKey ? (
                 <CachedResourceImage
                     eager
                     storageKey={storageKey}
                     src=""
                     alt={alt}
-                    className="size-full object-cover"
+                    className="size-full object-contain"
                     fallback={<Crop className="size-3.5 opacity-60" aria-hidden="true" />}
                 />
             ) : (
@@ -103,12 +103,16 @@ export function CanvasAssistantQuoteChips({ quotes, pendingUploads, onRetryUploa
                 const hasVisual = Boolean(linkedUpload || quote.attachmentResourceId);
                 const metaLine = [
                     typeof quote.timestampSec === "number" ? formatQuoteTimestamp(quote.timestampSec) : "",
-                    quote.region ? formatNormalizedRegionLabel(quote.region) : "",
                     quote.excerpt ? quote.excerpt.replace(/\s+/g, " ").trim() : "",
                 ]
                     .filter(Boolean)
                     .join(" · ");
-                const fullTooltip = [quote.sourceLabel, metaLine].filter(Boolean).join("： ");
+                const fullTooltip = [
+                    quote.sourceLabel,
+                    typeof quote.timestampSec === "number" ? formatQuoteTimestamp(quote.timestampSec) : "",
+                    quote.region ? formatNormalizedRegionLabel(quote.region) : "",
+                    quote.excerpt ? quote.excerpt.replace(/\s+/g, " ").trim() : "",
+                ].filter(Boolean).join(" · ");
 
                 if (hasVisual) {
                     const busy = Boolean(linkedUpload?.busy);

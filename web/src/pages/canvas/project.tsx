@@ -847,6 +847,7 @@ function InfiniteCanvasPage() {
                                     pendingNodesRequest: dialogs.pendingTimelineNodesRequest,
                                     onConsumePendingNodes: (seq) =>
                                         dialogs.setPendingTimelineNodesRequest((current) => (current?.seq === seq ? null : current)),
+                                    onRequestRegionComment: internalAssistantEnabled && !readOnly ? stageCollab.toggleStageCapture : undefined,
                                 }}
                                 onDeleteNodes={deleteNodes}
                                 onFlush={flushCanvasStorePersistence}

@@ -1,18 +1,20 @@
-import { Crop, Sparkles, X } from "lucide-react";
+import { Crop } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import {
     clampNormalizedRegion,
     computeContainedMediaRect,
     cropMediaRegionToPngFile,
-    formatNormalizedRegionLabel,
     type AssistantComposerQuote,
     type NormalizedMediaRegion,
 } from "@/lib/canvas/canvas-agent-quote";
+import { RegionInlineCommentPopover } from "@/components/canvas/region-inline-comment-popover";
 
 export type MediaRegionQuotePayload = {
     quote: AssistantComposerQuote;
     file: File | null;
+    comment?: string;
+    autoSend?: boolean;
 };
 
 type ActiveRegionTrigger = () => Promise<boolean> | boolean;
@@ -82,11 +84,13 @@ export function CanvasMediaRegionSelector({
     const dragRef = useRef<{ pointerId: number; startX: number; startY: number; mediaRect: RectPx; overlayRect: RectPx } | null>(null);
     const [boxPx, setBoxPx] = useState<RectPx | null>(null);
     const [normalizedBox, setNormalizedBox] = useState<NormalizedMediaRegion | null>(null);
+    const [comment, setComment] = useState("");
     const [quoting, setQuoting] = useState(false);
 
     useEffect(() => {
         setBoxPx(null);
         setNormalizedBox(null);
+        setComment("");
         dragRef.current = null;
     }, [active, resetKey]);
 
@@ -119,6 +123,7 @@ export function CanvasMediaRegionSelector({
             if (normalizedBox || boxPx) {
                 setBoxPx(null);
                 setNormalizedBox(null);
+                setComment("");
                 dragRef.current = null;
             } else {
                 onExitMode?.();
@@ -128,7 +133,7 @@ export function CanvasMediaRegionSelector({
         return () => window.removeEventListener("keydown", onKeyDown, true);
     }, [active, boxPx, normalizedBox, onExitMode]);
 
-    const commitQuote = useCallback(async () => {
+    const commitQuote = useCallback(async (opts?: { comment?: string; autoSend?: boolean }) => {
         if (!normalizedBox || quoting) return false;
         const mediaEl = getMediaElement();
         if (!mediaEl) return false;
@@ -152,15 +157,22 @@ export function CanvasMediaRegionSelector({
                 timestampSec: exactTimestampSec,
                 region: normalizedBox,
             };
-            onQuoteRegion({ quote, file });
+            const trimmedComment = (opts?.comment ?? comment).trim();
+            onQuoteRegion({
+                quote,
+                file,
+                ...(trimmedComment ? { comment: trimmedComment } : {}),
+                ...(opts?.autoSend && trimmedComment ? { autoSend: true } : {}),
+            });
             setBoxPx(null);
             setNormalizedBox(null);
+            setComment("");
             onExitMode?.();
             return true;
         } finally {
             setQuoting(false);
         }
-    }, [getMediaElement, mediaKind, nodeId, normalizedBox, onExitMode, onQuoteRegion, quoting, sourceLabel, timestampSec]);
+    }, [comment, getMediaElement, mediaKind, nodeId, normalizedBox, onExitMode, onQuoteRegion, quoting, sourceLabel, timestampSec]);
 
     useEffect(() => {
         if (!active || !normalizedBox) return;
@@ -305,41 +317,26 @@ export function CanvasMediaRegionSelector({
             ) : null}
 
             {boxPx && normalizedBox ? (
-                <div
-                    data-region-actions="true"
-                    data-testid="media-region-actions"
-                    className="absolute z-40 flex items-center gap-1.5 rounded-lg bg-neutral-950/95 px-2 py-1.5 text-xs text-white shadow-xl backdrop-blur-md"
-                    style={{
-                        left: Math.max(12, Math.min(boxPx.left, (overlayRef.current?.clientWidth || 600) - 270)),
-                        top: Math.max(8, Math.min(boxPx.top + boxPx.height + 8, (overlayRef.current?.clientHeight || 400) - 44)),
+                <RegionInlineCommentPopover
+                    sourceLabel={sourceLabel || (mediaKind === "video" ? "视频画面" : "图片")}
+                    timestampSec={mediaKind === "video" ? timestampSec : undefined}
+                    region={normalizedBox}
+                    comment={comment}
+                    onCommentChange={setComment}
+                    busy={quoting}
+                    box={boxPx}
+                    containerWidth={overlayRef.current?.clientWidth || 600}
+                    containerHeight={overlayRef.current?.clientHeight || 400}
+                    dataAttrName="data-region-actions"
+                    actionsTestId="media-region-actions"
+                    submitTestId="media-region-quote-submit"
+                    onSubmit={(autoSend) => void commitQuote({ comment, autoSend })}
+                    onClear={() => {
+                        setBoxPx(null);
+                        setNormalizedBox(null);
+                        setComment("");
                     }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                >
-                    <span className="px-1 text-[11px] text-white/75" style={{ fontVariantNumeric: "tabular-nums" }}>
-                        {formatNormalizedRegionLabel(normalizedBox)}
-                    </span>
-                    <button
-                        type="button"
-                        data-testid="media-region-quote-submit"
-                        disabled={quoting}
-                        onClick={() => void commitQuote()}
-                        className="inline-flex h-7 items-center gap-1 rounded-md bg-white px-2.5 text-xs font-medium text-black transition hover:bg-neutral-200 disabled:opacity-50"
-                    >
-                        <Sparkles className="size-3.5" />
-                        <span>{quoting ? "截取中…" : "引用到助手 ⌘L"}</span>
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="清除框选"
-                        onClick={() => {
-                            setBoxPx(null);
-                            setNormalizedBox(null);
-                        }}
-                        className="grid size-7 place-items-center rounded-md text-white/75 hover:bg-white/10 hover:text-white"
-                    >
-                        <X className="size-3.5" />
-                    </button>
-                </div>
+                />
             ) : null}
         </div>
     );

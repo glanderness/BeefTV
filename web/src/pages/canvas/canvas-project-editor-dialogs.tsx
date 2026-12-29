@@ -93,6 +93,7 @@ export type CanvasProjectEditorDialogsProps = {
         onConsumeExternalSeek?: (seq: number) => void;
         pendingNodesRequest?: { seq: number; canvasId: string; nodeIds: string[] } | null;
         onConsumePendingNodes?: (seq: number) => void;
+        onRequestRegionComment?: () => void;
     };
     directorOnboardingScope?: string;
     onDeleteNodes: (nodeIds: Set<string>) => void;
@@ -299,6 +300,7 @@ export function CanvasProjectEditorDialogs({
                         addNodeToTimelineRef={timeline.addNodeToTimelineRef}
                         addMediaToTimelineRef={timeline.addMediaToTimelineRef}
                         onRequestAgentEdit={onRequestAssistantDraft}
+                        onRequestRegionComment={timeline.onRequestRegionComment}
                     />
                 </Suspense>
             ) : null}
