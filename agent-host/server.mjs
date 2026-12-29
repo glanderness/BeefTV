@@ -9,6 +9,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
 import { createModels, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
 import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, isCorruptSessionArtifactError, isDurableSessionId } from './durable-session-owner.mjs';
+import { assertPiRuntimeCompatibility } from './pi-runtime-compat.mjs';
 import { createDurableTurnProjection } from './durable-turn-projection.mjs';
 import { handleSignalsRoute, updateParkedToolsState } from './durable-signals.mjs';
 import { createDurableTurnBudget } from './durable-turn-budget.mjs';
@@ -124,6 +125,12 @@ const PROVIDER_ID = 'beeftv';
 for (const [name, value] of Object.entries({ BEEFTV_AGENT_HOST_TOKEN: HOST_TOKEN,
   BEEFTV_AGENT_DATA_DIR: DATA_DIR })) {
   if (!value) { console.error(`agent-host: 缺少 ${name}（由产品启动链注入）`); process.exit(2); }
+}
+try {
+  assertPiRuntimeCompatibility();
+} catch (error) {
+  console.error(`agent-host: ${error?.message || error}`);
+  process.exit(2);
 }
 const SESSION_ROOT = path.join(DATA_DIR, 'sessions');
 const RUN_ID = crypto.randomUUID();

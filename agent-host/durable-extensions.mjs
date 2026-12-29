@@ -362,7 +362,7 @@ export async function installDurableExtensions({
           try {
             const pendingScriptProposalCount = (entry.turn.scriptProposals || []).filter((item) => item?.status === 'pending').length;
             const resolvedArgs = await resolveSkillToolArgs(tool.label, args, String(api.taskId), context.abortSignal);
-            // Bridge tools return {content} or a pure Pi ToolPark ({sleep}/{wait}); never mix result fields into a park.
+            // Bridge tools return {content} or a pure Pi ToolPark ({kind:'sleep'|'wait'}); never mix result fields into a park.
             const rawResult = await runWithBudget(entry, () => tool.execute(String(api.taskId), resolvedArgs, context.abortSignal,
               { executeTool: (name, params, options) => api.executeTool(name, params, context, options),
                 reportProgress: (progress) => api.details({ beeftvProgress: progress }, context),
