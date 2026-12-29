@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
-	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 // generationReleaseRule 决定哪些旧任务的结果允许在原节点被新的付费任务替换。
@@ -77,7 +78,7 @@ func inspectGenerationNodeReleaseInTx(repo *repository.Repository, tx *gorm.DB, 
 	}
 	details := map[string]any{"nodeId": node["id"], "taskId": meta["taskId"]}
 	if task != nil && dependencyString(meta, "generationSubmissionState") != "submitting" {
-		projection, _, _, err := assistantturns.ProjectTaskInTx(tx, userID, *task)
+		projection, _, _, err := taskdelivery.ProjectTaskInTx(tx, userID, *task, generation.PersistedFailureBlocksRetry)
 		if err != nil {
 			return GenerationNodeReleaseState{}, err
 		}

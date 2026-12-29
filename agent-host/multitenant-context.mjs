@@ -185,6 +185,42 @@ export function getRequestContext() {
   return requestContextStore.getStore() || null;
 }
 
+// Single-ALS view exposing the active turn budget stored inside requestContextStore
+// while keeping the { getStore, run } contract shared with standalone test harnesses.
+export function createBudgetContextView(store = requestContextStore) {
+  return {
+    getStore: () => store.getStore()?.budget || null,
+    run: (budget, fn) => {
+      const current = store.getStore() || null;
+      const currentSeq = Number(current?._reqSeq || 0);
+      const budgetSeq = Number.isInteger(budget?._reqSeq) && budget._reqSeq > 0 ? budget._reqSeq : 0;
+      const sameTenant = !current?.tenantKey || !budget?.tenantKey || current.tenantKey === budget.tenantKey;
+      if (!current || !sameTenant || budgetSeq > currentSeq) {
+        const fallback = sameTenant ? current : null;
+        const next = {
+          tenantKey: budget?.tenantKey || fallback?.tenantKey || '',
+          runtimeAuth: budget?.runtimeAuth ?? fallback?.runtimeAuth ?? null,
+          opsForwardHeaders: budget?.opsForwardHeaders
+            ? { ...budget.opsForwardHeaders }
+            : (fallback?.opsForwardHeaders ? { ...fallback.opsForwardHeaders } : {}),
+          budget,
+          _reqSeq: budgetSeq || currentSeq || nextRequestSequence(),
+        };
+        return store.run(next, fn);
+      }
+      const next = {
+        ...current,
+        budget,
+        _reqSeq: currentSeq || nextRequestSequence(),
+        ...(budget?.tenantKey && !current.tenantKey ? { tenantKey: budget.tenantKey } : {}),
+        ...(budget?.runtimeAuth && !current.runtimeAuth ? { runtimeAuth: budget.runtimeAuth } : {}),
+        ...(budget?.opsForwardHeaders && !current.opsForwardHeaders ? { opsForwardHeaders: { ...budget.opsForwardHeaders } } : {}),
+      };
+      return store.run(next, fn);
+    },
+  };
+}
+
 export function runWithRequestContext(ctx, fn) {
   const base = ctx && typeof ctx === 'object' ? ctx : {};
   const next = Number.isInteger(base._reqSeq) && base._reqSeq > 0
@@ -221,6 +257,7 @@ export function runWithEntryContext(entry, fn) {
         tenantKey: entry.tenantKey || current.tenantKey || '',
         opsForwardHeaders: entry.opsForwardHeaders ? { ...entry.opsForwardHeaders } : {},
         runtimeAuth: entry.runtimeAuth || null,
+        ...(current.budget ? { budget: current.budget } : {}),
         _reqSeq: entrySeq,
       }, fn);
     }

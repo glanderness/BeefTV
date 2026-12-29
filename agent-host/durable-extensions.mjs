@@ -252,7 +252,7 @@ export async function installDurableExtensions({
           : ''), parameters: tool.parameters,
         replay: durableToolReplay(tool),
         executionMode: tool.readOnly === true && tool.label !== 'skill.script.run' ? 'parallel' : 'sequential',
-        ...(DEFERRED_HOST_TOOL_LABELS.has(tool.label) ? { deferred: true } : {}),
+        ...((tool.assistantDeferred === true || (tool.assistantDeferred === undefined && DEFERRED_HOST_TOOL_LABELS.has(tool.label))) ? { deferred: true } : {}),
         ...(MODEL_ONLY_HOST_TOOL_LABELS.has(tool.label) ? { callers: ['model'] } : {}),
         ...(['media.overview', 'media.inspect', 'media.check', 'media.review', 'media.analyze_facts', 'media.compile_facts', 'media.transcribe'].includes(tool.label)
           ? { outputLimits: { maxBytes: 64 * 1024 * 1024, maxLines: 100000 } }

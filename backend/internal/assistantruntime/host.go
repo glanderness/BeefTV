@@ -350,14 +350,9 @@ func (h *Host) TestingUseOwnedEndpoint(baseURL, nonce, fingerprint string) {
 	}
 }
 
-// Start 在应用启动时按本机配置拉起内置宿主。
+// StartContext 按本机配置拉起内置宿主；允许调用方（以及 Stop/StopContext/Restart）提前取消子进程就绪等待。
 // 未配置启动命令或模型/凭据还没解析出来时是 no-op（用户没配好助手不应该让应用启动失败）；
 // 之后界面查询 /assistant/status 会按当时的配置补上这次启动。
-func (h *Host) Start(opsURL, desktopToken string) error {
-	return h.StartContext(context.Background(), opsURL, desktopToken)
-}
-
-// StartContext 与 Start 相同，但允许调用方（以及 Stop/StopContext/Restart）提前取消子进程就绪等待。
 func (h *Host) StartContext(ctx context.Context, opsURL, desktopToken string) error {
 	if h == nil {
 		return nil
@@ -369,27 +364,49 @@ func (h *Host) StartContext(ctx context.Context, opsURL, desktopToken string) er
 		return err
 	}
 	gen := h.captureStartGen()
-	if err := h.lockLifecycle(ctx); err != nil {
+	return h.withLifecycleStart(ctx, gen, false, false, func(startCtx context.Context, config HostConfig) error {
+		provider, reason := h.ResolveProvider()
+		if reason != "" {
+			return nil
+		}
+		return h.startOwned(startCtx, config, provider, opsURL, desktopToken)
+	})
+}
+
+func (h *Host) withLifecycleStart(
+	lockCtx context.Context,
+	gen uint64,
+	requireConfig bool,
+	detachedStart bool,
+	fn func(startCtx context.Context, config HostConfig) error,
+) error {
+	if err := h.lockLifecycle(lockCtx); err != nil {
 		return err
 	}
 	defer h.unlockLifecycle()
-	if err := ctx.Err(); err != nil {
+	if err := lockCtx.Err(); err != nil {
 		return err
 	}
-	startCtx, cleanupStart, ok := h.beginStartLocked(ctx, gen)
+	startParent := lockCtx
+	if detachedStart {
+		startParent = context.Background()
+	}
+	startCtx, cleanupStart, ok := h.beginStartLocked(startParent, gen)
 	if !ok {
+		if h.isClosed() && requireConfig {
+			return invalidArg("host_stopping", "应用正在退出，不能启动助手宿主")
+		}
 		return context.Canceled
 	}
 	defer cleanupStart()
 	config, configured := h.EffectiveConfig()
 	if !configured || strings.TrimSpace(config.HostCommand) == "" {
+		if requireConfig {
+			return invalidArg("host_command_missing", "未配置宿主启动命令")
+		}
 		return nil
 	}
-	provider, reason := h.ResolveProvider()
-	if reason != "" {
-		return nil
-	}
-	return h.startOwned(startCtx, config, provider, opsURL, desktopToken)
+	return fn(startCtx, config)
 }
 
 func (h *Host) captureStartGen() uint64 {
@@ -439,27 +456,9 @@ func (h *Host) Launch(provider assistant.Provider, opsURL, desktopToken string) 
 		return invalidArg("host_command_missing", "未配置宿主启动命令")
 	}
 	gen := h.captureStartGen()
-	if err := h.lockLifecycle(context.Background()); err != nil {
-		return err
-	}
-	defer h.unlockLifecycle()
-	startCtx, cleanupStart, ok := h.beginStartLocked(context.Background(), gen)
-	if !ok {
-		if h.isClosed() {
-			return invalidArg("host_stopping", "应用正在退出，不能启动助手宿主")
-		}
-		return context.Canceled
-	}
-	defer cleanupStart()
-	return h.launchLocked(startCtx, provider, opsURL, desktopToken)
-}
-
-func (h *Host) launchLocked(ctx context.Context, provider assistant.Provider, opsURL, desktopToken string) error {
-	config, configured := h.EffectiveConfig()
-	if !configured || strings.TrimSpace(config.HostCommand) == "" {
-		return invalidArg("host_command_missing", "未配置宿主启动命令")
-	}
-	return h.startOwned(ctx, config, provider, opsURL, desktopToken)
+	return h.withLifecycleStart(context.Background(), gen, true, true, func(startCtx context.Context, config HostConfig) error {
+		return h.startOwned(startCtx, config, provider, opsURL, desktopToken)
+	})
 }
 
 func (h *Host) Stop() error {
@@ -647,35 +646,23 @@ func (h *Host) needsRestartState(state State, provider assistant.Provider) bool 
 }
 
 func (h *Host) ensureStart(gen uint64, provider assistant.Provider, opsURL, desktopToken string, idle bool) (launched bool, err error) {
-	if err := h.lockLifecycle(context.Background()); err != nil {
-		return false, err
-	}
-	defer h.unlockLifecycle()
-	startCtx, cleanupStart, ok := h.beginStartLocked(context.Background(), gen)
-	if !ok {
-		if h.isClosed() {
-			return false, invalidArg("host_stopping", "应用正在退出，不能启动助手宿主")
+	err = h.withLifecycleStart(context.Background(), gen, true, true, func(startCtx context.Context, config HostConfig) error {
+		state := h.proc.state()
+		if state.Running {
+			if !h.needsRestartState(state, provider) || !idle {
+				return nil
+			}
+			if stopErr := h.proc.stop(); stopErr != nil {
+				return stopErr
+			}
 		}
-		return false, context.Canceled
-	}
-	defer cleanupStart()
-	config, configured := h.EffectiveConfig()
-	if !configured || strings.TrimSpace(config.HostCommand) == "" {
-		return false, invalidArg("host_command_missing", "未配置宿主启动命令")
-	}
-	state := h.proc.state()
-	if state.Running {
-		if !h.needsRestartState(state, provider) || !idle {
-			return false, nil
+		if startErr := h.startOwned(startCtx, config, provider, opsURL, desktopToken); startErr != nil {
+			return startErr
 		}
-		if stopErr := h.proc.stop(); stopErr != nil {
-			return false, stopErr
-		}
-	}
-	if startErr := h.startOwned(startCtx, config, provider, opsURL, desktopToken); startErr != nil {
-		return false, startErr
-	}
-	return true, nil
+		launched = true
+		return nil
+	})
+	return launched, err
 }
 
 func (h *Host) startOwned(ctx context.Context, config HostConfig, provider assistant.Provider, opsURL, desktopToken string) error {
@@ -782,29 +769,15 @@ func (h *Host) Restart(provider assistant.Provider, opsURL, desktopToken string)
 }
 
 func (h *Host) restartWithGen(gen uint64, provider assistant.Provider, opsURL, desktopToken string, skipIfBusy bool) error {
-	if err := h.lockLifecycle(context.Background()); err != nil {
-		return err
-	}
-	defer h.unlockLifecycle()
-	startCtx, cleanupStart, ok := h.beginStartLocked(context.Background(), gen)
-	if !ok {
-		if h.isClosed() {
-			return invalidArg("host_stopping", "应用正在退出，不能启动助手宿主")
+	return h.withLifecycleStart(context.Background(), gen, true, true, func(startCtx context.Context, config HostConfig) error {
+		if skipIfBusy && h.proc.running() {
+			if health := h.Probe(startCtx); health.OK && health.Busy {
+				return nil
+			}
 		}
-		return context.Canceled
-	}
-	defer cleanupStart()
-	config, configured := h.EffectiveConfig()
-	if !configured || strings.TrimSpace(config.HostCommand) == "" {
-		return invalidArg("host_command_missing", "未配置宿主启动命令")
-	}
-	if skipIfBusy && h.proc.running() {
-		if health := h.Probe(startCtx); health.OK && health.Busy {
-			return nil
+		if err := h.proc.stop(); err != nil {
+			return err
 		}
-	}
-	if err := h.proc.stop(); err != nil {
-		return err
-	}
-	return h.startOwned(startCtx, config, provider, opsURL, desktopToken)
+		return h.startOwned(startCtx, config, provider, opsURL, desktopToken)
+	})
 }

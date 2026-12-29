@@ -336,7 +336,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "business.call",
@@ -404,7 +405,8 @@
       "full-access"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "business.list",
@@ -461,7 +463,8 @@
     "assistantModes": [
       "full-access"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.create",
@@ -501,7 +504,8 @@
       "full-access"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.digest",
@@ -562,7 +566,8 @@
     "assistantModes": [
       "full-access"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.document.patch",
@@ -709,7 +714,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.edges.create",
@@ -806,7 +812,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.external.write.list",
@@ -1241,7 +1248,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.media.upscale",
@@ -1321,7 +1330,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "submitsGeneration": true
+    "submitsGeneration": true,
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.node.bind_asset",
@@ -1368,7 +1379,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.node.configure",
@@ -1858,7 +1870,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.node.move",
@@ -3554,7 +3567,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.timeline.deliver",
@@ -3997,7 +4011,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.timeline.render_adhoc",
@@ -4315,7 +4330,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.ui.control",
@@ -4442,7 +4458,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.add_label",
@@ -4523,7 +4540,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 960000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.extract_frames",
@@ -4588,7 +4607,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000
   },
   {
     "id": "canvas.video.proof_reel",
@@ -4654,7 +4674,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.separate_audio",
@@ -4701,7 +4723,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 960000
   },
   {
     "id": "canvas.video.smart_erase",
@@ -4838,7 +4861,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "submitsGeneration": true
+    "submitsGeneration": true,
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.split_shots",
@@ -4926,7 +4951,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 960000,
+    "assistantDeferred": true
   },
   {
     "id": "conversation.message.attach",
@@ -5091,7 +5118,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "director.cast.block",
@@ -5254,7 +5282,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "director.export.pack",
@@ -5297,7 +5326,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "director.prop.generate_3d",
@@ -5384,7 +5415,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "submitsGeneration": true
+    "submitsGeneration": true,
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "director.stage.create",
@@ -5471,7 +5504,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "director.stage.inspect",
@@ -5502,7 +5537,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "file.export",
@@ -5544,7 +5580,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "file.read",
@@ -5727,7 +5764,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "localmount.list",
@@ -5745,7 +5783,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "localmount.materialize",
@@ -5785,7 +5824,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "media.analyze_facts",
@@ -5865,7 +5905,9 @@
       "read-only",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "timeoutMs": 95000,
+    "assistantDeferred": true
   },
   {
     "id": "media.check",
@@ -5939,7 +5981,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000
   },
   {
     "id": "media.compile_facts",
@@ -6001,7 +6044,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 95000,
+    "assistantDeferred": true
   },
   {
     "id": "media.inspect",
@@ -6077,7 +6122,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000
   },
   {
     "id": "media.overview",
@@ -6156,7 +6202,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000
   },
   {
     "id": "media.quota",
@@ -6174,7 +6221,9 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000,
+    "assistantDeferred": true
   },
   {
     "id": "media.review",
@@ -6295,7 +6344,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "timeoutMs": 185000
   },
   {
     "id": "media.transcribe",
@@ -6344,7 +6394,9 @@
       "read-only",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "timeoutMs": 960000,
+    "assistantDeferred": true
   },
   {
     "id": "model.catalog",
@@ -6410,7 +6462,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.install",
@@ -6445,7 +6498,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "plugin.market.search",
@@ -6472,7 +6526,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.inspect",
@@ -6498,7 +6553,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.install",
@@ -6536,7 +6592,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.try",
@@ -6611,7 +6668,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.validate",
@@ -6636,7 +6694,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.bible.get",
@@ -6662,7 +6721,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.bible.update",
@@ -6845,7 +6905,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.canvas.search",
@@ -6886,7 +6947,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.media.search",
@@ -6927,7 +6989,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.catalog",
@@ -6957,7 +7020,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.draft",
@@ -7021,7 +7085,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.file",
@@ -7160,7 +7225,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.file",
@@ -7198,7 +7264,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.get",
@@ -7226,7 +7293,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.install",
@@ -7262,7 +7330,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.search",
@@ -7289,7 +7358,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.publish.prepare",
@@ -7362,7 +7432,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.publish.status",
@@ -7391,7 +7462,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.script.run",
@@ -7464,7 +7536,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 1815000
   },
   {
     "id": "task.cancel",
@@ -7494,7 +7567,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "task.get",
@@ -7652,7 +7726,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "workspace.channel.probe",
@@ -7691,7 +7766,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "workspace.channel.upsert",
@@ -7793,7 +7869,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.list",
@@ -7817,7 +7894,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.preferences",
@@ -7856,7 +7935,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.pull",
@@ -7894,7 +7975,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 600000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.purge_trash",
@@ -7924,7 +8007,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.push",
@@ -7966,7 +8051,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 600000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.remove",
@@ -8000,7 +8087,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.restore",
@@ -8040,7 +8129,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 600000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.revisions",
@@ -8074,7 +8165,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.set_space",
@@ -8104,7 +8197,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.status",
@@ -8128,7 +8223,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.diagnose",
@@ -8162,7 +8259,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.settings.get",
@@ -8181,7 +8279,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.settings.update",
@@ -8360,7 +8459,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.storage.cleanup",
@@ -8401,7 +8501,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 120000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.storage.inspect",
@@ -8420,7 +8522,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.web_search.configure",
@@ -8481,6 +8585,7 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   }
 ]

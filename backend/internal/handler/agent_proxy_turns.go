@@ -23,6 +23,7 @@ import (
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/skills"
 	"infinite-canvas/backend/internal/supporttrace"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 func registerAgentProxyTurnRoutes(
@@ -573,6 +574,10 @@ func failAssistantProposal(c *gin.Context, err error) {
 	var opErr *agentops.Error
 	if errors.As(err, &opErr) {
 		failAgentOps(c, err)
+		return
+	}
+	if errors.Is(err, taskdelivery.ErrTaskOutputDuplicate) {
+		c.JSON(http.StatusConflict, gin.H{"code": http.StatusConflict, "reason": "task_mismatch", "msg": err.Error()})
 		return
 	}
 	failService(c, err)

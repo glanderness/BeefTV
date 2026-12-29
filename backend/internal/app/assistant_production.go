@@ -7,11 +7,11 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
-	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 	localtask "infinite-canvas/backend/internal/task"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 func (s *operationSession) RecordGenerationOrder(userID string, order operations.GenerationOrder) error {
@@ -56,7 +56,7 @@ func (s *Service) ApproveGenerationOrderContext(ctx context.Context, userID, pro
 // and never wipe this plan's own running or succeeded outputs.
 func (s *operationSession) releaseUnadmittedEndedTargets(userID, canvasID string, plan operations.GenerationAuthorization, targets []operations.GenerationTarget) error {
 	keys := operations.ProductionTaskKeys(plan, targets)
-	existingByOp, err := assistantturns.LoadTasksByClientOperationsInTx(s.tx, userID, "", keys)
+	existingByOp, err := taskdelivery.LoadTasksByClientOperationsInTx(s.tx, userID, "", keys)
 	if err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 	deps.Logs = nil
 	deps.Activity = nil
 	domain := localtask.NewService(localtask.NewStore(s.repo), deps)
-	existingByOp, projBatch, err := assistantturns.LoadTasksAndProjectionBatchInTx(s.tx, userID, "", operations.ProductionTaskKeys(plan, targets))
+	existingByOp, projBatch, err := taskdelivery.LoadTasksAndProjectionBatchInTx(s.tx, userID, "", operations.ProductionTaskKeys(plan, targets))
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 			if (id != "" && id != existing.ID) || (id == "" && ((opID != "" && opID != key) || meta["generationSubmissionState"] == "submitting" || strings.TrimSpace(storage) != "" || strings.TrimSpace(content) != "")) {
 				return nil, operations.Conflict("production_node_changed", "素材节点已使用其他任务，请先检查当前结果", nil)
 			}
-			proj, _, _, err := projBatch.Project(existingTask)
+			proj, _, _, err := projBatch.Project(existingTask, persistedFailureBlocksRetry)
 			if err != nil {
 				return nil, err
 			}

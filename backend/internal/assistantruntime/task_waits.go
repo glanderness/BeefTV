@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -65,8 +63,8 @@ type subControl struct {
 // as subscribed business tasks settle, fail, or cancel.
 type TaskWaitRegistry struct {
 	host            *Host
-	filePath        string
 	store           TaskWaitStore
+	storeMu         sync.Mutex
 	notifyCh        chan struct{}
 	mu              sync.Mutex
 	subs            map[string]TaskWaitSubscription
@@ -87,17 +85,17 @@ type TaskWaitRegistry struct {
 }
 
 func newTaskWaitRegistry(host *Host, dataDir string, stores ...TaskWaitStore) *TaskWaitRegistry {
-	filePath := ""
-	if trimmed := strings.TrimSpace(dataDir); trimmed != "" {
-		filePath = filepath.Join(trimmed, taskWaitsFileName)
-	}
 	var store TaskWaitStore
 	if len(stores) > 0 {
 		store = stores[0]
 	}
+	if store == nil {
+		if trimmed := strings.TrimSpace(dataDir); trimmed != "" {
+			store = newFileTaskWaitStore(filepath.Join(trimmed, taskWaitsFileName))
+		}
+	}
 	reg := &TaskWaitRegistry{
 		host:            host,
-		filePath:        filePath,
 		store:           store,
 		notifyCh:        make(chan struct{}, 1),
 		subs:            map[string]TaskWaitSubscription{},
@@ -238,17 +236,35 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 	delete(r.retryFailures, key)
 	delete(r.nextAttemptAt, key)
 	r.paused = false
-	r.saveFileLocked()
 	r.startWatcherLocked()
 	r.mu.Unlock()
 	if r.store != nil {
-		if err := r.store.Upsert(persistedSub); err != nil {
+		if err := r.syncStoreKey(key, persistedSub); err != nil {
 			log.Printf("task_wait_upsert_failed key=%q err=%v", key, err)
 			return err
 		}
 	}
 	r.signalWake()
 	return nil
+}
+
+// syncStoreKey serializes persistence operations per registry without holding
+// r.mu across store IO, re-reading the authoritative in-memory state under r.mu
+// so concurrent Register/Cancel/markDelivered calls cannot write stale state or
+// resurrect a deleted wait.
+func (r *TaskWaitRegistry) syncStoreKey(key string, fallback TaskWaitSubscription) error {
+	if r.store == nil {
+		return nil
+	}
+	r.storeMu.Lock()
+	defer r.storeMu.Unlock()
+	r.mu.Lock()
+	live, ok := r.subs[key]
+	r.mu.Unlock()
+	if ok {
+		return r.store.Upsert(live)
+	}
+	return r.store.Delete(fallback.TenantKey, fallback.CanvasID, fallback.SessionID, fallback.DurableTaskID)
 }
 
 // Cancel removes either a specific parked tool wait (when durableTaskID > 0) or
@@ -280,13 +296,11 @@ func (r *TaskWaitRegistry) Cancel(canvasID, sessionID string, durableTaskID int6
 			}
 		}
 	}
-	if len(removed) > 0 {
-		r.saveFileLocked()
-	}
 	r.mu.Unlock()
 	if len(removed) > 0 && r.store != nil {
 		for _, sub := range removed {
-			if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+			key := taskWaitKey(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID)
+			if err := r.syncStoreKey(key, sub); err != nil {
 				log.Printf("task_wait_delete_failed canvas=%q session=%q err=%v", sub.CanvasID, sub.SessionID, err)
 			}
 		}
@@ -551,13 +565,11 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 			taskIDs: pending,
 		})
 	}
-	if len(prunedSubs) > 0 {
-		r.saveFileLocked()
-	}
 	r.mu.Unlock()
 	if len(prunedSubs) > 0 && r.store != nil {
 		for _, sub := range prunedSubs {
-			if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+			key := taskWaitKey(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID)
+			if err := r.syncStoreKey(key, sub); err != nil {
 				log.Printf("task_wait_prune_failed canvas=%q session=%q err=%v", sub.CanvasID, sub.SessionID, err)
 			}
 		}
@@ -806,15 +818,14 @@ func (r *TaskWaitRegistry) markDelivered(key string, epoch uint64, taskID string
 	} else {
 		r.subs[key] = sub
 	}
-	r.saveFileLocked()
 	r.mu.Unlock()
 	if r.store != nil {
-		if allDone {
-			if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+		if err := r.syncStoreKey(key, sub); err != nil {
+			if allDone {
 				log.Printf("task_wait_delete_delivered_failed key=%q err=%v", key, err)
+			} else {
+				log.Printf("task_wait_upsert_delivered_failed key=%q err=%v", key, err)
 			}
-		} else if err := r.store.Upsert(sub); err != nil {
-			log.Printf("task_wait_upsert_delivered_failed key=%q err=%v", key, err)
 		}
 	}
 }
@@ -832,34 +843,21 @@ func (r *TaskWaitRegistry) dropSubscription(key string, epoch uint64) {
 		return
 	}
 	r.removeLocked(key)
-	r.saveFileLocked()
 	r.mu.Unlock()
 	if r.store != nil {
-		if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+		if err := r.syncStoreKey(key, sub); err != nil {
 			log.Printf("task_wait_drop_delete_failed key=%q err=%v", key, err)
 		}
 	}
 }
 
 func (r *TaskWaitRegistry) load() {
-	var items []TaskWaitSubscription
-	if r.store != nil {
-		loaded, err := r.store.LoadAll()
-		if err != nil {
-			return
-		}
-		items = loaded
-	} else {
-		if r.filePath == "" {
-			return
-		}
-		raw, err := os.ReadFile(r.filePath)
-		if err != nil {
-			return
-		}
-		if err := json.Unmarshal(raw, &items); err != nil {
-			return
-		}
+	if r.store == nil {
+		return
+	}
+	items, err := r.store.LoadAll()
+	if err != nil {
+		return
 	}
 	now := time.Now().UTC()
 	for _, item := range items {
@@ -882,61 +880,5 @@ func (r *TaskWaitRegistry) load() {
 		key := taskWaitKey(item.TenantKey, item.CanvasID, item.SessionID, item.DurableTaskID)
 		r.subs[key] = item
 		r.ensureControlLocked(key)
-	}
-}
-
-func (r *TaskWaitRegistry) saveFileLocked() {
-	if r.store != nil || r.filePath == "" {
-		return
-	}
-	items := make([]TaskWaitSubscription, 0, len(r.subs))
-	for _, sub := range r.subs {
-		items = append(items, sub)
-	}
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].TenantKey != items[j].TenantKey {
-			return items[i].TenantKey < items[j].TenantKey
-		}
-		if items[i].CanvasID != items[j].CanvasID {
-			return items[i].CanvasID < items[j].CanvasID
-		}
-		if items[i].SessionID != items[j].SessionID {
-			return items[i].SessionID < items[j].SessionID
-		}
-		return items[i].DurableTaskID < items[j].DurableTaskID
-	})
-	if len(r.subs) == 0 {
-		_ = os.Remove(r.filePath)
-		return
-	}
-	raw, err := json.MarshalIndent(items, "", "  ")
-	if err != nil {
-		return
-	}
-	dir := filepath.Dir(r.filePath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(dir, taskWaitsFileName+".*.tmp")
-	if err != nil {
-		return
-	}
-	tmpPath := tmp.Name()
-	if _, err := tmp.Write(raw); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-		return
-	}
-	if err := tmp.Chmod(0o600); err != nil && !errors.Is(err, os.ErrPermission) {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-		return
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return
-	}
-	if err := os.Rename(tmpPath, r.filePath); err != nil {
-		_ = os.Remove(tmpPath)
 	}
 }

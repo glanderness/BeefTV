@@ -96,31 +96,45 @@ func probeOwned(ctx context.Context, baseURL, pipePath, nonce, token string) Hos
 	return probeOwnedWithTransport(ctx, baseURL, pipePath, nonce, token, nil)
 }
 
+func (h *Host) nonEndpointTransport() (http.RoundTripper, bool) {
+	if h != nil && h.opts.RoundTripper != nil {
+		return h.opts.RoundTripper, true
+	}
+	if h.IsMultiTenant() {
+		return http.DefaultTransport, true
+	}
+	if _, ok := http.DefaultTransport.(*http.Transport); !ok {
+		if h == nil {
+			return http.DefaultTransport, true
+		}
+		if pipePath, pipeOnly := h.proc.dialTarget(); pipePath == "" && !pipeOnly {
+			return http.DefaultTransport, true
+		}
+	}
+	return nil, false
+}
+
+func (h *Host) newEndpointTransport(responseHeaderTimeout time.Duration) http.RoundTripper {
+	return localipc.NewEndpointHTTPTransport(func() (string, bool) {
+		if h == nil {
+			return "", true
+		}
+		pipePath, pipeOnly := h.proc.dialTarget()
+		return pipePath, !pipeOnly
+	}, responseHeaderTimeout)
+}
+
 func (h *Host) sharedEndpointTransport() http.RoundTripper {
 	if h == nil {
 		return nil
 	}
-	if h.opts.RoundTripper != nil {
-		return h.opts.RoundTripper
-	}
-	if h.IsMultiTenant() {
-		return http.DefaultTransport
-	}
-	if _, ok := http.DefaultTransport.(*http.Transport); !ok {
-		if pipePath, pipeOnly := h.proc.dialTarget(); pipePath == "" && !pipeOnly {
-			return http.DefaultTransport
-		}
+	if tr, direct := h.nonEndpointTransport(); direct {
+		return tr
 	}
 	h.endpointTransportMu.Lock()
 	defer h.endpointTransportMu.Unlock()
 	if h.endpointTransport == nil {
-		h.endpointTransport = localipc.NewEndpointHTTPTransport(func() (string, bool) {
-			if h == nil {
-				return "", true
-			}
-			pipePath, pipeOnly := h.proc.dialTarget()
-			return pipePath, !pipeOnly
-		}, 0)
+		h.endpointTransport = h.newEndpointTransport(0)
 	}
 	return h.endpointTransport
 }
@@ -231,27 +245,10 @@ func (h *Host) StreamHTTPClient(headerTimeout time.Duration) *http.Client {
 }
 
 func (h *Host) transport(responseHeaderTimeout time.Duration) http.RoundTripper {
-	if h != nil && h.opts.RoundTripper != nil {
-		return h.opts.RoundTripper
+	if tr, direct := h.nonEndpointTransport(); direct {
+		return tr
 	}
-	if h.IsMultiTenant() {
-		return http.DefaultTransport
-	}
-	if _, ok := http.DefaultTransport.(*http.Transport); !ok {
-		if h == nil {
-			return http.DefaultTransport
-		}
-		if pipePath, pipeOnly := h.proc.dialTarget(); pipePath == "" && !pipeOnly {
-			return http.DefaultTransport
-		}
-	}
-	return localipc.NewEndpointHTTPTransport(func() (string, bool) {
-		if h == nil {
-			return "", true
-		}
-		pipePath, pipeOnly := h.proc.dialTarget()
-		return pipePath, !pipeOnly
-	}, responseHeaderTimeout)
+	return h.newEndpointTransport(responseHeaderTimeout)
 }
 
 // HasSignalEndpoint reports whether Go currently owns a live agent-host child

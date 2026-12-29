@@ -111,6 +111,8 @@ type Op struct {
 	SubmitsGeneration bool // 执行一次会创建付费生成任务。
 	ReplaySafe        bool
 	ReplayUnsafe      bool // A read can still incur an external model charge.
+	TimeoutMs         int  // Optional per-operation client timeout override exported to agent-host.
+	AssistantDeferred bool // Optional flag marking low-frequency tools deferred behind tool_search in agent-host.
 }
 
 // Descriptor 是给客户端做能力发现用的稳定描述。
@@ -125,6 +127,8 @@ type Descriptor struct {
 	Replay            string          `json:"replay"`
 	SubmitsGeneration bool            `json:"submitsGeneration,omitempty"`
 	NoTurnCanvas      bool            `json:"noTurnCanvas,omitempty"`
+	TimeoutMs         int             `json:"timeoutMs,omitempty"`
+	AssistantDeferred bool            `json:"assistantDeferred,omitempty"`
 }
 
 // Registry 持有全部操作定义；写操作必须在事务里执行，保证与操作记录同提交。
@@ -296,6 +300,118 @@ func (r *Registry) Descriptor(id string) (Descriptor, bool) {
 	return op.Descriptor(), true
 }
 
+var assistantDeferredOps = map[string]bool{
+	// canvas 低频操作
+	"canvas.ui.control":      true,
+	"canvas.create":          true,
+	"canvas.node.delete":     true,
+	"canvas.edge.delete":     true,
+	"canvas.edges.delete":    true,
+	"canvas.node.bind_asset": true,
+	"canvas.task.bind":       true,
+	"canvas.document.commit": true,
+	// 3D 导演片场专项操作
+	"director.stage.create":     true,
+	"director.cast.block":       true,
+	"director.camera.direct":    true,
+	"director.stage.inspect":    true,
+	"director.export.pack":      true,
+	"director.prop.generate_3d": true,
+	// generate 低频操作
+	"task.cancel": true,
+	// media 加工与专项检测
+	"canvas.video.add_label":   true,
+	"canvas.video.proof_reel":  true,
+	"canvas.video.split_shots": true,
+	"canvas.image.split_grid":  true,
+	"canvas.media.upscale":     true,
+	"canvas.video.smart_erase": true,
+	"media.analyze_facts":      true,
+	"media.compile_facts":      true,
+	"media.transcribe":         true,
+	"media.quota":              true,
+	// timeline 剪辑与渲染
+	"canvas.timeline.update": true,
+	"canvas.timeline.render": true,
+	// library 检索与设定集
+	"asset.organize":         true,
+	"project.media.search":   true,
+	"project.canvas.search":  true,
+	"project.bible.get":      true,
+	"project.bible.update":   true,
+	"file.export":            true,
+	"localmount.list":        true,
+	"localmount.items":       true,
+	"localmount.materialize": true,
+	// workspace 技能市场、投稿、生态配置与底层网关
+	"skill.catalog":                    true,
+	"skill.market.search":              true,
+	"skill.market.get":                 true,
+	"skill.market.file":                true,
+	"skill.market.install":             true,
+	"skill.github.install":             true,
+	"skill.publish.prepare":            true,
+	"skill.publish.status":             true,
+	"skill.draft":                      true,
+	"workspace.channel.list":           true,
+	"workspace.channel.probe":          true,
+	"workspace.channel.upsert":         true,
+	"workspace.web_search.configure":   true,
+	"workspace.settings.get":           true,
+	"workspace.settings.update":        true,
+	"workspace.diagnose":               true,
+	"workspace.storage.inspect":        true,
+	"workspace.storage.cleanup":        true,
+	"workspace.cloud_sync.status":      true,
+	"workspace.cloud_sync.list":        true,
+	"workspace.cloud_sync.push":        true,
+	"workspace.cloud_sync.pull":        true,
+	"workspace.cloud_sync.revisions":   true,
+	"workspace.cloud_sync.restore":     true,
+	"workspace.cloud_sync.remove":      true,
+	"workspace.cloud_sync.purge_trash": true,
+	"workspace.cloud_sync.preferences": true,
+	"workspace.cloud_sync.set_space":   true,
+	"plugin.catalog":                   true,
+	"plugin.market.search":             true,
+	"plugin.protocol.inspect":          true,
+	"plugin.protocol.validate":         true,
+	"plugin.protocol.try":              true,
+	"plugin.protocol.install":          true,
+	"plugin.install":                   true,
+	"business.list":                    true,
+	"business.call":                    true,
+}
+
+func defaultOpTimeoutMs(id string) int {
+	switch id {
+	case "skill.script.run":
+		return 1815000
+	case "canvas.video.separate_audio", "canvas.video.add_label", "canvas.video.split_shots", "media.transcribe":
+		return 960000
+	case "workspace.cloud_sync.push", "workspace.cloud_sync.pull", "workspace.cloud_sync.restore":
+		return 600000
+	case "director.export.pack", "director.prop.generate_3d", "director.stage.create", "media.review":
+		return 185000
+	case "workspace.storage.cleanup":
+		return 120000
+	case "workspace.storage.inspect":
+		return 60000
+	}
+	switch {
+	case strings.HasPrefix(id, "canvas.video."),
+		strings.HasPrefix(id, "canvas.media."),
+		strings.HasPrefix(id, "canvas.image."):
+		return 185000
+	case strings.HasPrefix(id, "media."):
+		return 95000
+	case strings.HasPrefix(id, "workspace.cloud_sync."):
+		return 60000
+	default:
+		return 0
+	}
+}
+
 func (op *Op) Descriptor() Descriptor {
 	replay := "unsafe"
 	if (op.ReadOnly || op.ReplaySafe) && !op.ReplayUnsafe {
@@ -305,7 +421,25 @@ func (op *Op) Descriptor() Descriptor {
 	if category == "" {
 		category = CategoryForOp(op.ID)
 	}
-	return Descriptor{ID: op.ID, Category: category, Summary: op.Summary, ReadOnly: op.ReadOnly, Scope: op.Scope, Params: op.writeAwareParams(), AssistantModes: op.assistantModes(), Replay: replay, SubmitsGeneration: op.SubmitsGeneration, NoTurnCanvas: op.NoTurnCanvas}
+	timeoutMs := op.TimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = defaultOpTimeoutMs(op.ID)
+	}
+	assistantDeferred := op.AssistantDeferred || assistantDeferredOps[op.ID]
+	return Descriptor{
+		ID:                op.ID,
+		Category:          category,
+		Summary:           op.Summary,
+		ReadOnly:          op.ReadOnly,
+		Scope:             op.Scope,
+		Params:            op.writeAwareParams(),
+		AssistantModes:    op.assistantModes(),
+		Replay:            replay,
+		SubmitsGeneration: op.SubmitsGeneration,
+		NoTurnCanvas:      op.NoTurnCanvas,
+		TimeoutMs:         timeoutMs,
+		AssistantDeferred: assistantDeferred,
+	}
 }
 
 func (op *Op) assistantModes() []string {

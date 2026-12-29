@@ -5,7 +5,6 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
 import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, isCorruptSessionArtifactError, isDurableSessionId } from './durable-session-owner.mjs';
@@ -33,6 +32,7 @@ import { createTurnConcurrencyQueue, ensureTurnQueueSchema } from './turn-concur
 import { isHostedMode } from './hosted-egress-guard.mjs';
 import {
   attachEntryEphemeralContext,
+  createBudgetContextView,
   createDynamicBeeftvProvider,
   extractOpsForwardHeaders,
   extractTenantKey,
@@ -216,7 +216,7 @@ const dispatchDiagnostics = createDispatchDiagnostics(ledgerPath, RUN_ID);
 const lifetimeBudgetPath = path.join(DATA_DIR, 'agent-request-budget.json');
 const lifetimeBudget = createDurableRequestBudget({ limit: LIFETIME_REQUEST_BUDGET, file: lifetimeBudgetPath });
 
-const turnBudgetContext = new AsyncLocalStorage();
+const turnBudgetContext = createBudgetContextView();
 const nativePartStore = createNativePartStore({
   directory: path.join(DATA_DIR, 'native-parts'),
   getTenantKey: () => resolveActiveContext(turnBudgetContext).tenantKey,
@@ -438,6 +438,39 @@ function runWithSessionFallback(sessionId, fn) {
   return entry ? runWithEntryContext(entry, fn) : fn();
 }
 
+const runInEntryBudgetContext = (entry, fn, { allowCompactBudget = false } = {}) => runWithEntryContext(entry, () => {
+  const snap = resolveEntrySnapshot(entry, turnBudgetContext);
+  if (allowCompactBudget && (entry.compacting || entry.compactingHookCount > 0) && !entry.busy) {
+    const compactBudget = {
+      sessionId: entry.sessionId,
+      canvasId: entry.canvasId,
+      tenantKey: snap.tenantKey,
+      runtimeAuth: snap.runtimeAuth,
+      opsForwardHeaders: snap.opsForwardHeaders,
+      _reqSeq: snap._reqSeq,
+      requestId: 'compact',
+      maxRequests: 0,
+      requests: 0,
+      generation: { durable: true, aborted: false },
+    };
+    return turnBudgetContext.run(compactBudget, fn);
+  }
+  if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN, persist: !pgPool });
+  entry.budget.sessionId = entry.sessionId;
+  entry.budget.nativeHistory = entry.nativeHistory;
+  entry.budget.generation = entry.generation;
+  entry.budget.turnId = entry.turn.turnId;
+  entry.budget.canvasId = entry.canvasId;
+  entry.budget.requestId = entry.input?.requestId;
+  attachEntryEphemeralContext(entry, {
+    tenantKey: snap.tenantKey,
+    runtimeAuth: snap.runtimeAuth,
+    opsForwardHeaders: snap.opsForwardHeaders,
+    reqSeq: snap._reqSeq,
+  });
+  return turnBudgetContext.run(entry.budget, fn);
+});
+
 const durable = createDurableSessionStore({
   sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT, buildTools: ops.buildTools, getNamespaces: ops.getNamespaces,
   pgPool,
@@ -460,38 +493,7 @@ const durable = createDurableSessionStore({
       ? createDynamicBeeftvProvider({ providerId: PROVIDER_ID, getActiveAuth: getEntryAuth })
       : modelRuntime?.getProvider(PROVIDER_ID);
     if (!provider) return models;
-    const runInEntryBudget = (fn) => runWithEntryContext(entry, () => {
-      const snap = resolveEntrySnapshot(entry, turnBudgetContext);
-      if ((entry.compacting || entry.compactingHookCount > 0) && !entry.busy) {
-        const compactBudget = {
-          sessionId: entry.sessionId,
-          canvasId: entry.canvasId,
-          tenantKey: snap.tenantKey,
-          runtimeAuth: snap.runtimeAuth,
-          opsForwardHeaders: snap.opsForwardHeaders,
-          _reqSeq: snap._reqSeq,
-          requestId: 'compact',
-          maxRequests: 0,
-          requests: 0,
-          generation: { durable: true, aborted: false },
-        };
-        return turnBudgetContext.run(compactBudget, fn);
-      }
-      if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN, persist: !pgPool });
-      entry.budget.sessionId = entry.sessionId;
-      entry.budget.nativeHistory = entry.nativeHistory;
-      entry.budget.generation = entry.generation;
-      entry.budget.turnId = entry.turn.turnId;
-      entry.budget.canvasId = entry.canvasId;
-      entry.budget.requestId = entry.input?.requestId;
-      attachEntryEphemeralContext(entry, {
-        tenantKey: snap.tenantKey,
-        runtimeAuth: snap.runtimeAuth,
-        opsForwardHeaders: snap.opsForwardHeaders,
-        reqSeq: snap._reqSeq,
-      });
-      return turnBudgetContext.run(entry.budget, fn);
-    });
+    const runInEntryBudget = (fn) => runInEntryBudgetContext(entry, fn, { allowCompactBudget: true });
     models.setProvider(wrapProviderWithModelFetch(provider, modelFetchProxy.fetch, runInEntryBudget));
     return models;
   },
@@ -542,23 +544,7 @@ const durable = createDurableSessionStore({
   },
   completeTurn: ({ turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
     ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {})),
-  runWithBudget: (entry, fn) => runWithEntryContext(entry, () => {
-    const snap = resolveEntrySnapshot(entry, turnBudgetContext);
-    if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN, persist: !pgPool });
-    entry.budget.sessionId = entry.sessionId;
-    entry.budget.nativeHistory = entry.nativeHistory;
-    entry.budget.generation = entry.generation;
-    entry.budget.turnId = entry.turn.turnId;
-    entry.budget.canvasId = entry.canvasId;
-    entry.budget.requestId = entry.input?.requestId;
-    attachEntryEphemeralContext(entry, {
-      tenantKey: snap.tenantKey,
-      runtimeAuth: snap.runtimeAuth,
-      opsForwardHeaders: snap.opsForwardHeaders,
-      reqSeq: snap._reqSeq,
-    });
-    return turnBudgetContext.run(entry.budget, fn);
-  }),
+  runWithBudget: (entry, fn) => runInEntryBudgetContext(entry, fn),
 });
 
 function currentId(canvasId) {
