@@ -18,7 +18,7 @@ func TestTurnSkillPinsPersistAndCannotChangeOnReplay(t *testing.T) {
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{SkillPins: []skills.Pin{pin}}); err != nil {
 		t.Fatal(err)
 	}
-	reopened := assistantturns.New(assistantturns.NewStore(repository.New(fx.db)), testCanvasFactory{base: fx.canvas}, "")
+	reopened := assistantturns.New(assistantturns.NewStore(repository.New(fx.db)), testCanvasFactory{base: fx.canvas})
 	scope, ok, err := reopened.ScopeForHost(fx.userID, turnID)
 	if err != nil || !ok || !reflect.DeepEqual(scope.SkillPins, []skills.Pin{pin}) {
 		t.Fatalf("scope=%+v ok=%v err=%v", scope, ok, err)

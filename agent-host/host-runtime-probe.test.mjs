@@ -8,7 +8,7 @@ import { createModels } from '@earendil-works/pi-ai/models';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { newTurnAccumulator } from './canvas-turn.mjs';
 import { createDurableSessionStore, isCorruptSessionArtifactError, isSkippableSessionError } from './durable-session-owner.mjs';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import { createDurableTurnLifecycle } from './durable-watch-observer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -599,7 +599,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       expect([first.sessionId, second.sessionId]).toContain(pureFallback.sessionId);
       expect(store.sessions.has('live-canvas')).toBe(false);
 
-      // 4. Explicit legacy sessionId without handoffLegacy throws session_not_found instead of creating durable session.
+      // 4. Explicit non-durable sessionId throws session_not_found instead of creating durable session.
       await expect(store.ensureSession('live-canvas', 'legacy-readonly-id')).rejects.toMatchObject({ reason: 'session_not_found' });
     } finally {
       await store.disposeAll();

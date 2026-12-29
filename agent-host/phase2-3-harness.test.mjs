@@ -191,7 +191,7 @@ describe('Creative Harness Phase 2.3', () => {
       const canvasId = 'c-term';
       const src = await store.createSession(canvasId);
       const runTurn = async (turnId, message) => {
-        const cur = await store.ensureSession(canvasId, '', { handoffLegacy: false });
+        const cur = await store.ensureSession(canvasId, '');
         const sub = await store.submit(cur, { turnId, requestId: `req-${turnId}`, content: message, userText: message, revisionBefore: 1, permissionMode: 'canvas' });
         await store.wait(cur, sub);
       };
@@ -267,7 +267,7 @@ describe('Creative Harness Phase 2.3', () => {
       const sourceSessionId = entry.sessionId;
 
       const runTurn = async (turnId, message) => {
-        const current = await store.ensureSession(canvasId, '', { handoffLegacy: false });
+        const current = await store.ensureSession(canvasId, '');
         const submission = await store.submit(current, {
           turnId,
           requestId: `req-${turnId}`,

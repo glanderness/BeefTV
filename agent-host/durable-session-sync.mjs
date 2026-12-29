@@ -16,7 +16,7 @@ import {
   createRegistry,
 } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import { sessionTitle } from './canvas-turn.mjs';
 import { emptyPlan, publicPlan } from './plan.mjs';
 import { latestLoadedSkillRecords } from './active-skills.mjs';

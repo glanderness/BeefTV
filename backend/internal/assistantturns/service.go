@@ -18,16 +18,14 @@ import (
 // Service owns assistant business-round algorithms. pi owns model session
 // history; this type never stores a transcript.
 type Service struct {
-	store   Store
-	canvas  CanvasFactory
-	jsonDir string
-	now     func() time.Time
+	store  Store
+	canvas CanvasFactory
+	now    func() time.Time
 }
 
-// New constructs the domain service. jsonDir is the legacy assistant-turns
-// directory; files there are imported on the accessed ID only.
-func New(store Store, canvas CanvasFactory, jsonDir string) *Service {
-	return &Service{store: store, canvas: canvas, jsonDir: jsonDir, now: func() time.Time { return time.Now().UTC() }}
+// New constructs the DB-backed assistant turns domain service.
+func New(store Store, canvas CanvasFactory) *Service {
+	return &Service{store: store, canvas: canvas, now: func() time.Time { return time.Now().UTC() }}
 }
 
 func (s *Service) storeReady() bool {
@@ -39,20 +37,18 @@ func (s *Service) load(tx *gorm.DB, turnID string) (Record, error) {
 	if id == "" {
 		return Record{}, errInvalidID()
 	}
-	if s.storeReady() {
-		row, err := s.store.Get(tx, id)
-		if err == nil {
-			return recordFromModel(row)
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return Record{}, err
-		}
+	if !s.storeReady() {
+		return Record{}, storeUnavailable()
 	}
-	rec, err := s.importLegacyIfMissing(tx, id)
+	row, err := s.store.Get(tx, id)
 	if err != nil {
 		return Record{}, err
 	}
-	return rec, nil
+	return recordFromModel(row)
+}
+
+func isMissing(err error) bool {
+	return err != nil && errors.Is(err, gorm.ErrRecordNotFound)
 }
 
 func (s *Service) persist(tx *gorm.DB, rec Record) error {
@@ -66,10 +62,9 @@ func beginCollision() *Error {
 	return &Error{Reason: ReasonIDCollision, Message: "同一轮次标识已用于不同的范围或身份"}
 }
 
-// Begin captures the pre-turn canvas document and verified references.
+// Begin captures the pre-turn canvas revision and verified references.
 // Replaying the same ID with the same actor and scope returns the original
-// snapshot revision. A different scope on that ID is refused. Legacy files
-// are read-only migration inputs; this method never writes them.
+// revision. A different scope on that ID is refused.
 func (s *Service) Begin(userID, canvasID, turnID string, input Input) (int64, error) {
 	return s.BeginContext(context.Background(), userID, canvasID, turnID, input)
 }
@@ -106,23 +101,20 @@ func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID str
 		return 0, &Error{Reason: "invalid_permission_mode", Message: "助手权限无效"}
 	}
 	err := s.store.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		existing, found, resolveErr := s.resolveIdentity(tx, id)
-		if resolveErr != nil {
-			return resolveErr
-		}
-		if found {
+		row, getErr := s.store.Get(tx, id)
+		if getErr == nil {
+			existing, recErr := recordFromModel(row)
+			if recErr != nil {
+				return recErr
+			}
 			if !existing.sameBeginScope(userID, canvasID, input) {
 				return beginCollision()
 			}
-			if _, getErr := s.store.Get(tx, id); errors.Is(getErr, gorm.ErrRecordNotFound) {
-				if _, insErr := s.store.Insert(tx, recordToModel(existing, s.now())); insErr != nil {
-					return insErr
-				}
-			} else if getErr != nil {
-				return getErr
-			}
 			rec = existing
 			return nil
+		}
+		if !errors.Is(getErr, gorm.ErrRecordNotFound) {
+			return getErr
 		}
 		raw, canvasErr := s.canvas.BoundTo(tx).UserCanvasProject(userID, canvasID)
 		if canvasErr != nil {
@@ -508,13 +500,6 @@ func (s *Service) Finalize(turnID string) error {
 		return nil
 	}
 	if !s.storeReady() {
-		_, err := s.readLegacyFile(id)
-		if isMissing(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
 		return storeUnavailable()
 	}
 	return s.store.DB().Transaction(func(tx *gorm.DB) error {
@@ -725,14 +710,7 @@ func (s *Service) lockOpenTurn(tx *gorm.DB, userID, turnID, canvasID string) (Re
 	var row model.AssistantTurn
 	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("turn_id = ?", id).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		imported, importErr := s.importLegacyIfMissing(tx, id)
-		if importErr != nil {
-			if isMissing(importErr) {
-				return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
-			}
-			return Record{}, importErr
-		}
-		rec = imported
+		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
 	} else if err != nil {
 		return Record{}, err
 	} else {

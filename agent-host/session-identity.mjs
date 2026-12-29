@@ -7,6 +7,12 @@
 // Durable 会话用官方持久会话 id（`durable:<uuid>`）作为前缀：进程重启后同一会话的
 // 未确认动作仍映射到同一 operationId，不会因为换了一次 RUN_ID 而被重复执行。
 
+import crypto from 'node:crypto';
+
+export function canvasKey(canvasId) {
+  return crypto.createHash('sha256').update(canvasId).digest('hex').slice(0, 24);
+}
+
 export function toolOperationId(prefix, toolCallId, fallback) {
   const identity = String(prefix || '').trim();
   const call = String(toolCallId || '').trim() || String(fallback || '').trim();

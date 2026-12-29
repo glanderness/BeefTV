@@ -101,7 +101,6 @@ export function createDurableSessionStore({
   dispatchDiagnostics = null,
   skills = null,
   readCanvas = null,
-  legacy = null,
   maxPlanContinuations = 6,
   thinkingLevel = agentThinkingLevel(),
   opsRequest = null,
@@ -414,7 +413,6 @@ export function createDurableSessionStore({
     touchEntry,
     evictIdleSessions,
     stopIdleEviction,
-    handoffSessionId,
     hasSession,
     hasSessionAsync,
     prepareSession,
@@ -498,7 +496,6 @@ export function createDurableSessionStore({
     refreshStudioDigest,
     completeTurn,
     isDurableSessionId,
-    handoffSessionId,
     hasSession,
     hasSessionAsync,
     scopeOf,
@@ -523,27 +520,6 @@ export function createDurableSessionStore({
     return lockByScopeKey(scopeKey, async () => {
       if (isEntryBusy(sessions.get(scopeKey))) throw fail('session_busy');
       return install(await prepareSession(canvasId));
-    });
-  }
-  async function handoffSession(canvasId, handoffNote = '', handoffSourceId = '') {
-    if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    const scopeKey = scopeOf(canvasId);
-    return lockByScopeKey(scopeKey, async () => {
-      const current = sessions.get(scopeKey);
-      if (isEntryBusy(current)) throw fail('session_busy');
-      const entry = await prepareSession(canvasId, handoffSourceId);
-      if (!(await state(entry)).handoffInitialized) {
-        try {
-          if (handoffNote) await entry.root.reset(handoffNote, CTX);
-          await update(entry, (doc) => { doc.handoffInitialized = true; });
-        } catch (error) {
-          entry.disposed = true;
-          await entry.harness.close(CTX).catch(() => {});
-          throw error;
-        }
-      }
-      if (entry === current) { await publish(entry); return entry; }
-      return install(entry);
     });
   }
   async function activateSession(canvasId, sessionId, { publishPointer = true } = {}) {
@@ -593,21 +569,17 @@ export function createDurableSessionStore({
     hasSession,
     hasSessionAsync,
     activateSession,
-    releaseIdleSession,
-    handoffSession,
     createSession,
     listCanvasSessions,
-    legacy,
     fail,
   });
 
-  async function ensureSession(canvasId, sessionId = '', { handoffLegacy = false } = {}) {
+  async function ensureSession(canvasId, sessionId = '') {
     if (sessionId) {
       if (isDurableSessionId(sessionId)) return activateSession(canvasId, sessionId);
-      if (handoffLegacy) return handoffSession(canvasId, legacy ? legacy.readHandoffNote(canvasId, sessionId) : '', sessionId);
       throw fail('session_not_found');
     }
-    const resolved = await resolveCurrentSession(canvasId, { persist: true, activateDurable: true, createIfMissing: true, handoffLegacy });
+    const resolved = await resolveCurrentSession(canvasId, { persist: true, activateDurable: true, createIfMissing: true });
     if (!resolved.entry) throw fail('session_not_found');
     return resolved.entry;
   }
@@ -767,7 +739,7 @@ export function createDurableSessionStore({
     const cleanLevel = String(nextThinking || '').trim().toLowerCase();
     if (!THINKING_LEVELS.includes(cleanLevel)) throw fail('invalid_thinking_level');
     if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    const entry = await ensureSession(canvasId, sessionId, { handoffLegacy: false });
+    const entry = await ensureSession(canvasId, sessionId);
     return lock(entry, async () => {
       touchEntry(entry);
       if (isEntryBusy(entry)) throw fail('session_busy');
@@ -788,7 +760,7 @@ export function createDurableSessionStore({
   }
   async function compactSession(canvasId, { sessionId = '', instructions = '' } = {}) {
     if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    const entry = await ensureSession(canvasId, sessionId, { handoffLegacy: false });
+    const entry = await ensureSession(canvasId, sessionId);
     const preservation = [
       '压缩较早的对话记录时，请保留：画布 ID、分镜/镜头计划、已确认或引用过的 resourceId 与角色/场景/风格资产、用户约束与画幅台词偏好、在途任务 ID、已激活技能指针及精确错误信息。',
       String(instructions || '').trim(),
@@ -897,8 +869,6 @@ export function createDurableSessionStore({
     refreshCanvasBusy,
     busyState,
     createSession,
-    handoffSession,
-    handoffSessionId,
     activateSession,
     withSession,
     getOpenCount,

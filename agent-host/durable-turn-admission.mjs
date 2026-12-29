@@ -32,7 +32,6 @@ export function createDurableTurnAdmission({
   refreshStudioDigest,
   completeTurn,
   isDurableSessionId,
-  handoffSessionId,
   hasSession,
   hasSessionAsync = async (cId, sId) => hasSession(cId, sId),
   scopeOf = (target) => (typeof target === 'string' ? target : (target?.scopeKey || target?.canvasId || '')),
@@ -254,7 +253,8 @@ export function createDurableTurnAdmission({
   }
 
   async function cancelRequest(canvasId, sessionId, requestId) {
-    const target = isDurableSessionId(sessionId) ? sessionId : handoffSessionId(canvasId, sessionId);
+    if (!isDurableSessionId(sessionId)) return { state: 'unknown', entry: null };
+    const target = sessionId;
     const scopeKey = scopeOf(canvasId);
     rememberStop(canvasId, target, requestId);
     const live = sessions.get(scopeKey);
@@ -268,8 +268,8 @@ export function createDurableTurnAdmission({
         const current = sessions.get(scopeKey);
         if (current?.sessionId === target) return recordStopIntent(current, requestId);
         const exists = await hasSessionAsync(canvasId, target);
-        if (!exists && isDurableSessionId(sessionId)) return false;
-        const entry = exists ? await open(canvasId, target) : await prepareSession(canvasId, sessionId);
+        if (!exists) return false;
+        const entry = await open(canvasId, target);
         try { return await recordStopIntent(entry, requestId); }
         finally { entry.disposed = true; await entry.harness.close(CTX); }
       });

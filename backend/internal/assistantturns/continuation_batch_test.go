@@ -3,7 +3,6 @@ package assistantturns_test
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -242,7 +241,7 @@ func TestListContinuationsReadsViaReadPoolWhileWriteTxBlocked(t *testing.T) {
 	repo := repository.New(writeDB)
 	repo.SetReadDB(readDB)
 	canv := canvas.New(repo, nil)
-	turns := assistantturns.New(assistantturns.NewStore(repo), testCanvasFactory{base: canv}, filepath.Join(dir, "assistant-turns"))
+	turns := assistantturns.New(assistantturns.NewStore(repo), testCanvasFactory{base: canv})
 	fx := &turnFixture{db: writeDB, dir: dir, repo: repo, canvas: canv, turns: turns, userID: "local", canvasID: "canvas-readpool"}
 	fx.writeCanvas(t, map[string]any{
 		"id": fx.canvasID, "title": "读池", "revision": 0,

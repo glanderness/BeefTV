@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { Harness, LiveDoc, ProviderDoc, createRegistry } from '@earendil-works/pi-durable';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import { newTurnAccumulator, sessionTitle } from './canvas-turn.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 import { emptyPlan, publicPlan } from './plan.mjs';
@@ -441,12 +441,6 @@ export function createDurableSessionRepository({
     }
   }
 
-  function handoffSessionId(canvasId, handoffSourceId) {
-    const scopeKey = scopeOf(canvasId);
-    const digest = crypto.createHash('sha256').update(JSON.stringify([scopeKey, handoffSourceId])).digest('hex');
-    return `durable:${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
-  }
-
   function hasSession(canvasId, sessionId) {
     return backend.hasSessionSync(canvasId, sessionId, scopeOf(canvasId));
   }
@@ -455,10 +449,10 @@ export function createDurableSessionRepository({
     return backend.hasSessionAsync(canvasId, sessionId, scopeOf(canvasId));
   }
 
-  async function prepareSession(canvasId, handoffSourceId = '') {
+  async function prepareSession(canvasId) {
     const scopeKey = scopeOf(canvasId);
-    const sessionId = handoffSourceId ? handoffSessionId(canvasId, handoffSourceId) : `durable:${crypto.randomUUID()}`;
-    const { created } = await backend.ensureManifest(canvasId, sessionId, handoffSourceId, scopeKey);
+    const sessionId = `durable:${crypto.randomUUID()}`;
+    const { created } = await backend.ensureManifest(canvasId, sessionId, '', scopeKey);
     const current = sessions.get(scopeKey);
     if (current?.sessionId === sessionId) {
       touchEntry(current);
@@ -929,7 +923,7 @@ export function createDurableSessionRepository({
         return { accepted: true, sessionId: entry.sessionId, submissionId: submission.id, requestId: `event:${requestId}` };
       }, { readOnly: false }));
     }
-    const entry = await ensureSession(cleanCanvasId, requestedSessionId, { handoffLegacy: !requestedSessionId });
+    const entry = await ensureSession(cleanCanvasId, requestedSessionId);
     return lock(entry, async () => {
       const submission = await writeEventEntry(entry);
       return { accepted: true, sessionId: entry.sessionId, submissionId: submission.id, requestId: `event:${requestId}` };
@@ -949,7 +943,6 @@ export function createDurableSessionRepository({
     touchEntry,
     evictIdleSessions,
     stopIdleEviction,
-    handoffSessionId,
     hasSession,
     hasSessionAsync,
     prepareSession,
