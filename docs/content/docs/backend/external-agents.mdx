@@ -18,7 +18,7 @@ description: 通过 BeefTV MCP 将 Codex、Claude Code、Claude Desktop、Antigr
 
 如果页面显示 **「未检测到」**，说明 BeefTV 没有找到可用的 `claude`、`codex` 或 `agy` 命令行。安装对应 Agent 并打开一次，或确认命令行在 PATH 中，再回到这里；也可以在该客户端的侧栏中选择「手动连接」下的「新增连接」，不需要命令行（例如只装了 Antigravity App / IDE 而未装 `agy` 命令行时，可直接复制手动 JSON 合并到 `~/.gemini/config/mcp_config.json`）。
 
-接入时安装的是官方 BeefTV 技能组（`beeftv-canvas`、`beeftv-canvas-guide`、`beeftv-director-stage`、`beeftv-director-styles`、`beeftv-h3-prompt`、`beeftv-happywan-prompt`、`beeftv-seedance25-prompt`、`beeftv-seed-audio-prompt`、`beeftv-seedream-prompt`、`beeftv-wan3-prompt`、`beeftv-kling3-prompt`、`beeftv-kling4-prompt`、`beeftv-climax-first`、`beeftv-media-review`、`beeftv-timeline-deliver`、`beeftv-drama-precheck`、`beeftv-feishu-review`、`beeftv-dcc-handoff`、`beeftv-computer-use` 与 `beeftv-ecosystem`）；画布主说明也可随时通过 `agent_guide` 读取。Claude Code 写入 `~/.claude/skills/beeftv-*`，Codex 写入 `~/.codex/skills/beeftv-*` 和 `~/.agents/skills/beeftv-*`，Antigravity 写入 `~/.gemini/config/skills/beeftv-*`。如果同名技能目录已存在且不是 BeefTV 装的，BeefTV 不会覆盖或删除它；断开时也只移除自己装的那一份。
+接入时安装的是官方 BeefTV 技能组（共 24 个：`beeftv-canvas`、`beeftv-canvas-guide`、`14811816970252`、`beeftv-director-stage`、`beeftv-director-styles`、`beeftv-h3-prompt`、`beeftv-happywan-prompt`、`beeftv-seedance25-prompt`、`beeftv-seed-audio-prompt`、`beeftv-seedream-prompt`、`beeftv-wan3-prompt`、`beeftv-kling3-prompt`、`beeftv-kling4-prompt`、`beeftv-climax-first`、`viral-video-clone`、`product-multilingual-ugc`、`talking-head-auto-edit`、`beeftv-media-review`、`beeftv-timeline-deliver`、`beeftv-drama-precheck`、`beeftv-feishu-review`、`beeftv-dcc-handoff`、`beeftv-computer-use` 与 `beeftv-ecosystem`）；画布主说明也可随时通过 `agent_guide` 读取。Claude Code 写入 `~/.claude/skills/beeftv-*`（及对应目录名），Codex 写入 `~/.codex/skills/` 和 `~/.agents/skills/`，Antigravity 写入 `~/.gemini/config/skills/`。如果同名技能目录已存在且不是 BeefTV 装的，BeefTV 不会覆盖或删除它；断开时也只移除自己装的那一份。
 
 凭据文件在 macOS / Linux 上是 BeefTV 数据目录里的 `agent-clients/claude.token`、`agent-clients/codex.token` 或 `agent-clients/antigravity.token`，权限为仅当前用户可读写（0600）。Windows 上同样放在当前用户的数据目录里，权限沿用该用户目录的访问控制，不额外授予其他用户。
 
@@ -33,19 +33,19 @@ Claude Desktop、Cursor、未装 `agy` 命令行的 Antigravity 和其他 MCP �
 需要注意：
 
 - **手动配置的凭证只展示一次**：服务端只保存 token 哈希，关闭配置面板后无法再次查看明文 token；需要重新配置时，在该客户端的「管理」中点击「断开」或「新增连接」重新生成。一键接入的凭据由 BeefTV 保存在本机数据目录，只把文件路径交给对应 Agent，不经过页面展示。
-- **不必严守启动顺序**：连接本机桌面端时，先打开外部 Agent、后打开 BeefTV 也能正常完成 MCP 握手并常驻；打开 BeefTV 或重启换端口、升级后，无需重启外部 Agent，下一次调用会自动连接并刷新工具目录。未打开 BeefTV 时调用画布工具会提示先打开 BeefTV，不让 MCP 进程异常断开；关闭 BeefTV 期间无法读取或修改画布。
+- **不必严守启动顺序，支持离线看帮助与连接自检**：连接本机桌面端时，先打开外部 Agent、后打开 BeefTV 也能正常完成 MCP 握手并常驻；打开 BeefTV 或重启换端口、升级后，无需重启外部 Agent，下一次调用会自动连接并刷新工具目录。即使 BeefTV 未启动或客户端凭据未配置，新版随包 CLI 仍允许调用 `agent_guide` 和 `beeftv_discover` 读取内置帮助与操作目录；返回体会明确携带 `connectionStatus`（`offline` / `catalog_only` / `connected`）、`desktopRunning`、`authReason`（区分 `client_credentials_required` 未接入与 `invalid_client_credentials` 授权失效）、`hint` 与免费连通自检命令 `beeftv_call(tool="canvas.search", args={})`（较早桌面版在未启动或未配凭据时可能直接返回 `runtime_not_found` / `desktop_token_required`，升级桌面端即可获得离线诊断能力）。
 - **迁移存储目录后自动同步**：在「设置 → 存储与缓存」迁移数据目录后，BeefTV 会自动刷新已有的一键连接记录并尝试同步已检测到的 Codex、Claude Code、Antigravity 配置；如某个外部命令行当时未检测到，回到「外部工具 (MCP)」点一次重连即可。手动配置若仍指向迁移前的默认目录或上一版迁移源目录，也会自动跟随到新目录。
 - **随时断开**：一键接入在该客户端的「管理」→「桌面接入」中点「断开」；手动连接在该客户端的「管理」→「断开」。断开后该客户端无法再读取或修改画布；如果 BeefTV 条目没能从对方那边自动移除，页面会说明可以手动删除。
 
 ## 2. 默认提供的工具（19 个）与 `--all-ops` / `--all-business-tools`
 
-`beeftv mcp serve` 默认采用 **17 个高频核心工具 + 2 个统一分类网关**（共 19 个工具），并在 MCP 握手 `instructions` 中直接提供审片阶梯、多模态模型配置与 `operationId` 规则，所有 MCP 工具名统一采用下划线（如 `canvas_get`、`beeftv_discover`），兼容 Antigravity 等要求 `^[a-zA-Z0-9_-]+$` 工具名的客户端；`tools/call` 与 `beeftv_call` 仍向下兼容旧的点号名称，无需额外开关：
+`beeftv mcp serve` 默认采用 **17 个高频核心工具 + 2 个统一分类入口**（共 19 个工具），并在 MCP 握手 `instructions` 中直接提供审片阶梯、多模态模型配置与 `operationId` 规则，所有 MCP 工具名统一采用下划线（如 `canvas_get`、`beeftv_discover`），兼容 Antigravity 等要求 `^[a-zA-Z0-9_-]+$` 工具名的客户端；`tools/call` 与 `beeftv_call` 仍向下兼容旧的点号名称，无需额外开关：
 
 - **高频核心工具（17 个）**：
-  - 画布与分镜：`canvas_digest`（轻量画布摘要）、`canvas_get`、`canvas_nodes_get`、`canvas_nodes_create`、`canvas_node_update`、`canvas_nodes_configure`（支持视频首尾帧 `videoStartFrameNodeId` / `videoEndFrameNodeId` / `videoMiddleFrameNodeId`、图片规格，以及与界面 1:1 对应的全部音频参数 `audioVoice` / `audioEmotion` / `audioSpeed` / `audioPitch` / `audioVolume` / `audioInstructions` / `audioRefText` / `audioLanguage` / `audioFormat` / `audioSampleRate` / `audioOperation`）、`canvas_edge_create`、`canvas_script_prepare`。
+  - 画布与分镜：`canvas_digest`（轻量画布摘要）、`canvas_get`、`canvas_nodes_get`、`canvas_nodes_create`、`canvas_node_update`、`canvas_nodes_configure`（支持视频首尾帧 `videoStartFrameNodeId` / `videoEndFrameNodeId` / `videoMiddleFrameNodeId`、图片规格，以及与界面 1:1 对应的全部音频与音乐参数 `audioVoice` / `audioEmotion` / `audioSpeed` / `audioPitch` / `audioVolume` / `audioInstructions` / `audioRefText` / `audioLanguage` / `audioFormat` / `audioSampleRate` / `audioOperation` / `audioLyrics` / `audioIsInstrumental` / `audioGender` / `audioDuration` / `audioStyles` / `audioStart` / `audioEnd`）、`canvas_edge_create`、`canvas_script_prepare`。
   - 生成、任务与审片：`model_catalog`、`canvas_generation_propose`、`canvas_generation_submit`、`task_wait`、`media_overview`、`media_inspect`、`media_check`（零费用本机黑场/冻帧/静音/响度/可选切点体检）、`media_review`（≤15 秒独立多模态审片，标注为非幂等外部调用）、`agent_guide`。
-- **统一分类发现与调用网关（2 个）**：
-  - `beeftv_discover`：无参调用返回 7 个能力命名空间的摘要与代表工具；传 `category`（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）、`query` 关键字或 `readOnly` 筛选后，返回延迟工作区操作（如 `canvas.showcase.catalog`、`canvas.project.import`、`canvas.project.export`、`canvas.ui.control`、`canvas.video.extract_frames`、`canvas.video.separate_audio`、`canvas.media.upscale`、`canvas.video.smart_erase`、`canvas.timeline.deliver`、`canvas.timeline.draft_targets`、`canvas.timeline.export_draft`、`canvas.generation.regenerate`、`media.analyze_facts`、`media.transcribe`、`asset.list` 等）和底层业务接口的完整参数结构。
+- **统一分类发现与调用入口（2 个）**：
+  - `beeftv_discover`：无参调用返回 7 个能力命名空间的摘要与代表工具（并附当前连接状态 `connectionStatus` 与自检提示）；传 `category`（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）、`query` 关键字或 `readOnly` 筛选后，返回延迟工作区操作（如 `canvas.showcase.catalog`、`canvas.project.import`、`canvas.project.export`、`canvas.ui.control`、`canvas.video.extract_frames`、`canvas.video.separate_audio`、`canvas.media.upscale`、`canvas.video.smart_erase`、`canvas.timeline.update` / `canvas.timeline.deliver`（均支持 `overlay` 多轨轻叠画与圆形/圆角画中画）、`canvas.timeline.draft_targets`、`canvas.timeline.export_draft`（支持导出叠层与画中画到剪映/CapCut 草稿）、`canvas.generation.regenerate`、`media.analyze_facts`、`media.transcribe`、`asset.list` 等）和底层业务接口的完整参数结构。
   - `beeftv_call`：按 `beeftv_discover` 查到的 `tool` 名称统一调用（同时接受点号与下划线 ID）——工作区操作通过 `args` 传参（自动支持原生 `ImageContent` / `AudioContent` 多模态返回与视频 `localFilePath` 暂存），底层业务接口通过 `path`、`query`、`body`、`filePath`（本地文件上传，单文件上限 64 MiB）或 `file`（base64）传参；写操作须提供 `operationId`。
 
 `task.cancel` 用来取消排队中或进行中的任务。回执会说明取消前的状态，并明确上游已经受理的任务可能已经计费、这里不承诺退款；生成已完成但产物还在取回时，取消会停止继续取回，产物已经取回的不能取消。`canvas.generation.orders` 只读，可按 `canvasId`、`status` 过滤并分页，用来在外部 Agent 重连后找到之前提交的生成单。`canvas.external.write.list` 列出外部客户端最近的改动，`canvas.external.write.undo` 撤销其中一次；外部客户端只能撤销自己发起的改动，画布在那次改动后又被修改时，撤销会返回冲突并说明当前版本，不覆盖别人的修改。
@@ -79,7 +79,7 @@ beeftv mcp serve --all-ops --all-business-tools
 
 配置视频节点前，先从 `model.catalog` 读取该模型的画幅比例、分辨率与时长能力，再调用 `canvas.node.configure`。`patch.size` 表示视频画幅比例，例如 `16:9`，`patch.vquality` 表示视频分辨率，例如 `480p`，`patch.seconds` 以字符串表示输出秒数。一轮里要改多个媒体节点时改用 `canvas.nodes.configure`：一次传入多个 `{ nodeId, kind, patch }`，共用同一个 `expectedRevision`，全部校验通过才写入，画布版本只增加一次；任何一个节点不合法会整批拒绝，错误里写明第几个节点和哪个 `nodeId`。只想读回指定节点时用 `canvas.nodes.get`，按需传入多个 `nodeIds`，返回这些节点和 `missingNodeIds`，不返回整张画布。配置返回里已经包含写入后的节点、参数和版本，直接使用；只有返回缺少字段或改动牵连其他节点时才按节点读回。然后调用 `canvas.generation.propose` 冻结生成单。提交前核对生成单的 `targets.parameters` 与 `estimate`，发现参数或报价与计划有差异时，先修正节点并重新提出生成单。
 
-- **写操作回执自带 `canvasSummary` 与并发局部写自动串行跟进**：外部客户端执行画布写入或外部撤销成功后，响应顶层会自动附带精简的 `canvasSummary`（含 `canvasId`、`revision`、`nodeCount`、`edgeCount` 及各类型/状态计数），通常无需写完立刻再调一轮 `canvas_digest`。大批量连线、删线与排版移动优先使用原子批操作 `canvas.edges.create` / `canvas.edges.delete` / `canvas.nodes.move`，一次校验、单次提交只递增一次 `revision`。同时，`beeftv mcp serve` 会对同一画布的写操作按画布串行排队，并对同一会话内基于同一基准版本并发发出的 16 类安全局部写操作自动跟进到最新 `revision`（返回带 `rebasedFromRevision` 提示，同时严格保留相同 `operationId` 重试的幂等回放与人工改画布后的版本冲突拦截）；整图提交（`canvas_document_commit` / `canvas_document_patch`）与撤销不做自动跟进。
+- **写操作回执自带 `canvasSummary` 与并发局部写自动串行跟进**：外部客户端执行画布写入或外部撤销成功后，响应顶层会自动附带精简的 `canvasSummary`（含 `canvasId`、`revision`、`nodeCount`、`edgeCount` 及各类型/状态计数），通常无需写完立刻再调一轮 `canvas_digest`。大批量连线、删线与排版移动优先使用原子批操作 `canvas.edges.create` / `canvas.edges.delete` / `canvas.nodes.move`，一次校验、单次提交只递增一次 `revision`。同时，`beeftv mcp serve` 会对同一画布的写操作按画布串行排队，并对同一会话内基于同一基准版本并发发出的 19 类安全局部写操作自动跟进到最新 `revision`（返回带 `rebasedFromRevision` 提示，同时严格保留相同 `operationId` 重试的幂等回放与人工改画布后的版本冲突拦截）；整图提交（`canvas_document_commit` / `canvas_document_patch`）与撤销不做自动跟进。
 
 MCP 写调用与命令行生成提交都要求提供幂等键，按调用路径区分如下：
 
@@ -134,7 +134,7 @@ beeftv: missing_operation_id: 提交生成会扣费，必须用 --operation-id �
 如果希望外部 Agent 只能读取画布、素材和任务，不允许修改工作区或提交生成，可以使用以下两种只读方式：
 
 1. **启动命令加 `--read-only`**：在 MCP 配置或启动命令中使用 `beeftv mcp serve --read-only`。此时 MCP 服务只暴露只读业务操作，`beeftv_discover` 只返回只读工具与接口，`beeftv_call` 也只允许调用只读操作与接口。
-2. **登记只读凭据（`read-only`）**：历史「旧版只读连接」或通过 owner 凭据显式登记的只读客户端（`beeftv client register --label "只读客户端" --kind other --mode read-only`），其权限由服务端强制限定为只读。使用只读凭据调用任何写操作都会被服务端拒绝（退出码 6），客户端无法通过本地参数自行提权。
+2. **登记只读凭据（`read-only`）**：历史「旧版只读连接」或通过 `beeftv client register --label "只读客户端" --kind other --mode read-only` 显式登记的只读客户端（独立服务端模式传 `BEEFTV_OWNER_TOKEN` 即可；桌面端模式需要同时持有 `BEEFTV_OWNER_TOKEN` 与 `BEEFTV_DESKTOP_TOKEN`，否则会被 `desktop_token_required` 拒绝，日常建议直接用桌面设置页生成连接）。其权限由服务端强制限定为只读，调用任何写操作都会被服务端拒绝（退出码 6），客户端无法通过本地参数自行提权。
 
 ### 近期调用记录
 

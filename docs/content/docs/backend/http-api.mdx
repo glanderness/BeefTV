@@ -343,7 +343,7 @@ Windows 的运行地址描述文件位于用户目录的 `.beeftv/runtime/`，�
 
 `GET /assistant/history` 在存在尚未结算但因模型配置暂不可恢复的活动回合时，返回可选的 `pausedTurnReason`（`"model_unavailable_for_resume" | "turn_model_frozen" | "model_not_configured"`），并将该回合临时投影进 `turns`（`active: null`），不改写磁盘上的活动记录；待原模型恢复可用后再次读取历史即可无缝续跑，前端在检测到 `/assistant/status` 模型可用性或当前模型标识变化时也会自动重新读取历史。未指定 `sessionId` 的只读历史与会话列表查询遇到损坏会话或损坏指针文件时在内存计算中自动跳过并回退有效会话；显式指定已损坏 Durable `sessionId` 的请求返回 HTTP 409（`reason: "corrupt_session_manifest" | "durable_version_mismatch"`），指针文件因权限或 I/O 暂不可读时返回 HTTP 503（`reason: "session_pointer_unavailable"`）。
 
-`GET /assistant/history` 的每个轮次包含 `undone`，从当前用户和画布的持久化撤销回执读取。页面重开后仍显示已撤销；回执不存在或不属于该用户/画布时不泄露其状态。
+历史轮次的 `change.canvasChanges` 统一由 Go `agent_op_records` 回执投影；整画布回合撤销功能与写前快照已移除，不再向前端返回 `undone` 撤销态。
 
 `GET /assistant/history` 的轮次与流式 `turn_end` 还包含 `proposalsInvalidated: boolean`，只投影该轮既有的 `ContinuationInvalidated` 持久意图标记，不新增提案状态存储。宿主提供的同名字段会被丢弃；回执不存在或不属于当前用户/画布时省略。新用户消息、停止或切换会话等使旧意图失效；`/assistant/steer` 补充当前要求不会自行使其失效。页面据此将未开始的旧提案显示为“已失效”，未失效的历史提案显示中性“已归档”提示，且均不再渲染确认按钮。
 

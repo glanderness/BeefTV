@@ -26,6 +26,7 @@ describe("@beeftv/plugin-sdk contract parity", () => {
         expect(BEEFTV_SLOTS).toContain("timeline.toolbar");
         expect(BEEFTV_SLOTS).toContain("timeline.export");
         expect(BEEFTV_EVENTS).toContain("assistant.turnCompleted");
+        expect(BEEFTV_EVENTS).toContain("canvas.node:activate");
         const fn = () => {};
         expect(definePlugin(fn)).toBe(fn);
         const mod = { submit: async () => ({ status: "pending" as const }), query: async () => ({ status: "pending" as const }) };
