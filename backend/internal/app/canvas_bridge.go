@@ -227,9 +227,9 @@ func (s *operationSession) BindExistingCanvasNode(userID string, patch canvas.Ta
 	if err != nil {
 		return result, err
 	}
-	if patch.OutputIndex == 0 && task != nil && task.ProjectID == patch.CanvasID && localtask.SeedreamOutputRoot(*task) != "" {
-		if outputs, loadErr := operations.GenerationOutputs(s.repo, task.ID); loadErr == nil && len(outputs) >= 2 {
-			expandedResult, expanded, prepErr := operations.PrepareVariableImageOutputNodes(s.repo, s.canvas, *task, outputs)
+	if patch.OutputIndex == 0 && task != nil && task.ProjectID == patch.CanvasID && localtask.VariableOutputRoot(*task) != "" {
+		if outputs, loadErr := operations.GenerationOutputs(s.repo, task.ID); loadErr == nil && (len(outputs) >= 2 || localtask.IsStemSeparationTask(*task) || localtask.IsVideoTranslationTask(*task)) {
+			expandedResult, expanded, prepErr := operations.PrepareVariableOutputNodes(s.repo, s.canvas, *task, outputs)
 			if prepErr != nil {
 				return canvas.TaskOutputBindResult{}, prepErr
 			}

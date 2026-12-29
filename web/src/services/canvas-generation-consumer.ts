@@ -217,6 +217,8 @@ export async function bindBackendCanvasGenerationResult(input: {
     isNodeOwned?: () => boolean;
     nodesRef: { current: CanvasNodeData[] };
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
+    connectionsRef?: { current: CanvasConnection[] };
+    setConnections?: Dispatch<SetStateAction<CanvasConnection[]>>;
     runtime?: BindBackendCanvasGenerationRuntime;
     onPhaseChange?: (phase: "fetching" | "saving") => void;
 }) {
@@ -347,6 +349,10 @@ export async function bindBackendCanvasGenerationResult(input: {
     if (adopted && canProjectToLiveCanvas()) {
         input.nodesRef.current = adopted.nodes;
         input.setNodes(adopted.nodes);
+        if (input.connectionsRef && input.setConnections) {
+            input.connectionsRef.current = adopted.connections;
+            input.setConnections(adopted.connections);
+        }
     }
     recordCanvasBindingDiagnostic({ phase: "confirmed", canvasId: capturedCanvasId, nodeId: input.nodeId, outputIndex, task, project: adopted });
 }

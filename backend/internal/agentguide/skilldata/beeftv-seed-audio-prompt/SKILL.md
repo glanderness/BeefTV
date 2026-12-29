@@ -15,8 +15,12 @@ description: 当使用 Seed Audio 1.5（含全能音频、视频配音、音频�
 | --- | --- | --- |
 | **文生/参考音生全能音频**（多角色广播剧、旁白+配乐+音效） | `seed-audio-1.5`（音频节点，`audioOperation: "synthesize"`，可选 `audioFormat` / `audioSampleRate`） | 提示词 + 最多 6 条参考音频 |
 | **给已有视频配音/配拟音/配乐** | `seed-audio-1.5-video-dubbing`（音频节点，`audioOperation: "video_dubbing"`，可直接连入源视频节点） | 源视频节点 + 提示词（+ 可选参考音色） |
-| **人声 / 伴奏 / 音效分轨** | `seed-audio-1.5-stem-separation`（音频节点，`audioOperation: "stem_separation"`，提示词可留空） | 1 个源音频节点（视频请先用 `canvas.video.separate_audio` 提取音轨） |
-| **视频多语种译制配音**（BeefTV 渠道当前开放 30 语种） | `seed-audio-1.5-video-translation`（**视频节点**，配 `videoEditOperation: "video_translation"` + `videoTranslationTargetLanguage`，可选 `videoTranslationDialogueEnhancement` 取 `off/low/medium/high`，及互斥的 `videoTranslationGlossaries` 或 `videoTranslationSubtitleText`；**不填提示词 `prompt`**） | 1 个源视频节点 + 目标语种（+ 术语表或外挂 `.srt` 二选一） |
+| **人声 / 伴奏 / 音效分轨** | `seed-audio-1.5-stem-separation`（音频节点，`audioOperation: "stem_separation"`，提示词默认留空即可，填了也会按实际识别到的音轨拆出；完成后画布会自动把所有音轨展开成带标签的独立音频节点，如人声、伴奏、音效等） | 1 个源音频节点（视频请先用 `canvas.video.separate_audio` 免费本地提取音轨） |
+| **视频多语种译制配音**（当前开放 30 语种，以 `model.catalog` 为准） | `seed-audio-1.5-video-translation`（**视频节点**，配 `videoEditOperation: "video_translation"` + `videoTranslationTargetLanguage` 如 `"en"`/`"ja"`，可选 `videoTranslationDialogueEnhancement` 取 `off/low/medium/high`，及互斥的 `videoTranslationGlossaries` 或 `videoTranslationSubtitleText`（`.srt` 字幕正文）；**不填提示词 `prompt`**；完成后会在新视频节点写入译制字幕，并在画布展开独立配音轨音频节点） | 1 个源视频节点 + 目标语种（+ 术语表或外挂 `.srt` 二选一） |
+
+音乐生成模型边界提示（**务必先查 `model.catalog` 的 `reference_kinds` 是否包含 `"audio"`**）：
+- 当前纯文本音乐模型（如 `minimax-music-v3.0`、`minimax-music-v2.6`、`mureka-music-v8`）`reference_kinds` 为空，**仅支持根据文字曲风和歌词从头编曲，不支持传入参考音频、伴奏或原曲换词翻唱**。
+- 当用户要求「保留原曲旋律 / 原唱音色直接换词」时，先核对 `model.catalog`：若工作区没有 `reference_kinds` 含 `"audio"` 的音乐模型，**直接如实告知当前不支持**，不要先分轨再承诺把伴奏绑回纯文本音乐模型重唱，也不要在未说明的情况下删掉原曲连线改成纯文字新歌。可主动给出两个真实备选：① 用文字描述类似曲风+新词从头生成一首新歌；② 若用户只是想导出纯伴奏自行使用，再单独做分轨并再次说明无法绑回当前音乐模型重唱。
 
 其他官方 TTS 模型速览（同样通过 `canvas.node.configure` 配置参数）：
 - **`minimax-speech-2.8-turbo` / `minimax-speech-2.8-hd`**：纯文本高表现力旁白，支持 14 个预置 `audioVoice`（如 `male-qn-qingse`、`female-shaonv`、`presenter_male`）与 7 档 `audioEmotion`（`happy/sad/angry/fearful/disgusted/surprised/calm`；注：`fluent`/`whisper` 仅 `speech-2.6` 支持），**不支持**参考图/参考音频和 `audioInstructions`，中文/非 ASCII 按 2 计费字符计。

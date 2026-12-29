@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Service) prepareSeedreamOutputNodes(task model.Task) error {
-	if localtask.SeedreamOutputRoot(task) == "" || task.ProjectID == "" {
+	if localtask.VariableOutputRoot(task) == "" || task.ProjectID == "" {
 		return nil
 	}
 	outputs, err := s.generationDeliverer().LoadedOutputs(task.ID)
@@ -17,6 +17,6 @@ func (s *Service) prepareSeedreamOutputNodes(task model.Task) error {
 		return err
 	}
 	ctx := s.beefTV.WithResolvedUserCredential(context.Background(), task.UserID, localtask.TaskTeamID(task))
-	_, _, err = operations.PrepareVariableImageOutputNodes(s.repo, s.canvasDomain().WithContext(ctx), task, outputs)
+	_, _, err = operations.PrepareVariableOutputNodes(s.repo, s.canvasDomain().WithContext(ctx), task, outputs)
 	return err
 }

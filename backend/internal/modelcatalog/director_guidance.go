@@ -126,7 +126,7 @@ func BuildDirectorGuidance(item PublicChannelModel) *DirectorGuidance {
 		SampleResolution:   deriveSampleResolution(capKind, item.CapabilityConfig),
 		RecommendedSkillID: deriveRecommendedSkillID(capKind, family, item.CapabilityConfig),
 		BestFor:            deriveBestForTags(capKind, family, item.ModelKey, item.DisplayName, item.CapabilityConfig),
-		Cautions:           deriveCautions(capKind, family),
+		Cautions:           deriveCautions(capKind, family, item.ModelKey, item.DisplayName, item.CapabilityConfig),
 	}
 	if g.Role == "" && len(g.BestFor) == 0 && len(g.Cautions) == 0 && g.CostTier == "" && g.SampleResolution == "" && g.RecommendedSkillID == "" {
 		return nil
@@ -521,7 +521,7 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 	return tags
 }
 
-func deriveCautions(capKind, family string) []string {
+func deriveCautions(capKind, family, modelKey, displayName string, capConfig map[string]any) []string {
 	switch capKind {
 	case "video":
 		switch family {
@@ -590,8 +590,35 @@ func deriveCautions(capKind, family string) []string {
 		if family == "seed-audio-1.5" {
 			return []string{"禁传voice字段，视频配音禁写@视频，不混传参考图与参考音频；强动作音效易盖过人声，建议先分轨或在时间线单叠配音轨"}
 		}
+		id := strings.ToLower(strings.TrimSpace(modelKey + " " + displayName))
+		if audioSupportsOp(capConfig, "generate") || strings.Contains(id, "music") || strings.Contains(id, "suno") || strings.Contains(id, "bgm") || strings.Contains(id, "minimax-music") {
+			if supported, declared := audioSupportsRefKind(capConfig, "audio"); !supported && (declared || strings.Contains(id, "minimax-music") || strings.Contains(id, "mureka")) {
+				return []string{"仅支持文字曲风与歌词从头编曲，不支持参考音频、伴奏输入或原曲换词翻唱；遇到保留原曲/原唱换词需求应直接如实告知，勿先分轨再承诺绑定伴奏生成"}
+			}
+		}
 	}
 	return nil
+}
+
+func audioSupportsRefKind(capConfig map[string]any, kind string) (supported bool, declared bool) {
+	if capConfig == nil {
+		return false, false
+	}
+	audioCfg, ok := capConfig["audio"].(map[string]any)
+	if !ok {
+		return false, false
+	}
+	for _, key := range []string{"reference_kinds", "referenceKinds"} {
+		if raw, exists := audioCfg[key]; exists {
+			declared = true
+			for _, item := range stringSliceFromAny(raw) {
+				if strings.EqualFold(item, kind) {
+					return true, true
+				}
+			}
+		}
+	}
+	return false, declared
 }
 
 func stringSliceFromAny(raw any) []string {
