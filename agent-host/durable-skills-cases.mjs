@@ -25,7 +25,7 @@ const bodies = {
 };
 const resourceFor = (pin) => ({ pin, ...bodies[pin.skillId], version: pin.versionId.slice(1), files: [], unsupportedCapabilities: [] });
 
-async function skillFixture(directory, { thinkingLevel, script = () => null, gate = async () => {}, authorizationGate=async()=>{}, versionGate=()=>{}, contextGate=async()=>{}, contextValidation=()=>{}, closedTurns=new Set(), lossy=false, catalogItems=[batches,catalogOnly], buildTools=()=>[] } = {}) {
+async function skillFixture(directory, { thinkingLevel, script = () => null, gate = async () => {}, authorizationGate=async()=>{}, versionGate=()=>{}, contextGate=async()=>{}, contextValidation=()=>{}, closedTurns=new Set(), lossy=false, catalogItems=[batches,catalogOnly], buildTools=()=>[], pinsValidated=false, readContextGate=async()=>{} } = {}) {
   const payloads = [], reads = [], catalogs = [];
   const server = createServer(async (req, res) => {
     let raw = ''; for await (const chunk of req) raw += chunk;
@@ -52,7 +52,7 @@ async function skillFixture(directory, { thinkingLevel, script = () => null, gat
     ...(thinkingLevel ? { thinkingLevel } : {}),
     skills: {
       ...contexts,
-      readContext: async (entry, turnId) => { if (closedTurns.has(turnId)) throw Object.assign(Error('turn_not_found'), {reason:'turn_not_found'}); return contexts.readContext(entry); },
+      readContext: async (entry, turnId) => { if (closedTurns.has(turnId)) throw Object.assign(Error('turn_not_found'), {reason:'turn_not_found'}); await readContextGate(entry, turnId); const ctx = await contexts.readContext(entry); return pinsValidated ? { ...ctx, pinsValidated: true } : ctx; },
       changeContext: async (entry, change, turnId) => {
         if (closedTurns.has(turnId)) throw Object.assign(Error('turn_not_found'), {reason:'turn_not_found'});
         await contextValidation(change);
@@ -616,6 +616,59 @@ test('a newly selected skill that fails before dispatch rolls back (including on
   } finally {
     await fixture?.close();
     delete bodies['broken-skill'];
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('multi-round turn caches verified skill pins (when pinsValidated) and catalog after first round, then fails closed on mid-turn revoke and next turn', { timeout: 60000 }, async () => {
+  const directory = temp('turn-skill-cache');
+  let fixture;
+  let step = 0;
+  let revoked = false;
+  try {
+    fixture = await skillFixture(directory, {
+      pinsValidated: true,
+      readContextGate: async () => {
+        if (revoked) throw Object.assign(new Error('skill_disabled'), { reason: 'skill_disabled' });
+      },
+      buildTools: () => [{
+        name: 'noop_check',
+        label: 'canvas.digest',
+        readOnly: true,
+        replay: 'safe',
+        description: 'noop read',
+        parameters: { type: 'object', properties: {} },
+        execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+      }],
+      script: () => {
+        step += 1;
+        if (step <= 4) return { name: 'noop_check', args: {} };
+        return null;
+      },
+    });
+    const entry = await fixture.store.createSession('canvas');
+    const sub1 = await fixture.store.submit(entry, { turnId: 'turn-cache-1', content: '多轮只读', skills: [batches] });
+    assert.equal((await fixture.store.wait(entry, sub1)).error, null);
+    // 5 LLM rounds inside 1 turn: catalog read once, readVersion strictly 3x (expand + beforeRequest R1 + guard R1), 0x in R2-R5.
+    assert.equal(fixture.catalogs.length, 1, `expected 1 catalog fetch in 5-round turn, got ${fixture.catalogs.length}`);
+    assert.equal(fixture.reads.length, 3, `expected 3 skill reads in 5-round turn (0 on rounds 2-5), got ${fixture.reads.length}`);
+
+    const readsBeforeTurn2 = fixture.reads.length;
+    const catalogsBeforeTurn2 = fixture.catalogs.length;
+    step = 10;
+    const sub2 = await fixture.store.submit(entry, { turnId: 'turn-cache-2', content: '下一轮继续' });
+    assert.equal((await fixture.store.wait(entry, sub2)).error, null);
+    assert.equal(fixture.catalogs.length - catalogsBeforeTurn2, 1, 'new turn refreshes catalog once');
+    assert.equal(fixture.reads.length - readsBeforeTurn2, 2, 'new turn revalidates active skill pin before dispatch');
+
+    // Out-of-band revocation fails closed immediately at admission/context read.
+    revoked = true;
+    await assert.rejects(
+      () => fixture.store.submit(entry, { turnId: 'turn-cache-3', content: '撤销后继续' }),
+      (err) => err?.reason === 'skill_disabled',
+    );
+  } finally {
+    await fixture?.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });

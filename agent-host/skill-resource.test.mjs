@@ -189,6 +189,25 @@ test('catalog mirrors available_skills, is bounded, and stays byte-stable across
   assert.equal(await emptySection.render({}, {}), undefined);
   assert.equal(await emptySection.render({}, {}), undefined);
   assert.equal(emptyCache.items.length, 1);
+
+  // Optional shouldRefresh/onRefreshed lets the host refresh at most once per turn.
+  let turnId = 'turn-1';
+  let refreshedTurn = '';
+  let turnCalls = 0;
+  const turnCache = {};
+  const turnSection = createSkillCatalogSection({
+    cache: turnCache,
+    shouldRefresh: () => refreshedTurn !== turnId,
+    onRefreshed: () => { refreshedTurn = turnId; },
+    readCatalog: async () => { turnCalls += 1; return { skills: items.slice(0, 2) }; },
+  });
+  const t1r1 = await turnSection.render({}, {});
+  const t1r2 = await turnSection.render({}, {});
+  assert.equal(t1r2, t1r1);
+  assert.equal(turnCalls, 1, 'same turn must not re-fetch skill catalog');
+  turnId = 'turn-2';
+  assert.equal(await turnSection.render({}, {}), t1r1);
+  assert.equal(turnCalls, 2, 'new turn refreshes catalog items once');
 });
 
 test('on-demand model skills and unconnected MCP skills are omitted from available_skills while remaining loadable', async () => {

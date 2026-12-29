@@ -1,5 +1,6 @@
 // New conversations have one official Durable owner. Legacy JSONL sessions are
 // deliberately never imported or run here. Go remains the business authority.
+import crypto from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { CodemodeSandbox } from '@earendil-works/pi-codemode';
@@ -192,6 +193,11 @@ export function createDurableSessionStore({
       if (!canvas || typeof canvas !== 'object') throw new Error('canvas_snapshot_unavailable');
       const digest = buildStudioDigest(canvas, { selectedNodeIds });
       entry.turn.studioReadAvailable = true;
+      entry._lastCanvasSnapshot = { revision: digest.stats.revision, canvas };
+      entry.lastStudioContextVersion = crypto
+        .createHash('sha256')
+        .update(`${canvas.creativeBibleDigest || ''}\0${canvas.activeMandateDigest || ''}`)
+        .digest('hex');
       entry.lastStudioDigestSelectedKey = JSON.stringify(selectedNodeIds || []);
       entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: digest.stats.revision };
       let diffText = '';
@@ -207,6 +213,8 @@ export function createDurableSessionStore({
     } catch {
       await update(entry, (doc) => { doc.studioDigestText = ''; });
       entry.turn.studioReadAvailable = false;
+      entry._lastCanvasSnapshot = null;
+      entry.lastStudioContextVersion = '';
       entry.studioDigestFreshForNextRequest = false;
       return '';
     }

@@ -20,8 +20,9 @@ type SkillContext struct {
 	SessionID  string       `json:"sessionId"`
 	ScopeID    string       `json:"scopeId"`
 	Revision   int64        `json:"revision"`
-	ActivePins []skills.Pin `json:"activePins"`
-	Lifecycle  string       `json:"lifecycle"`
+	ActivePins    []skills.Pin `json:"activePins"`
+	Lifecycle     string       `json:"lifecycle"`
+	PinsValidated bool         `json:"pinsValidated,omitempty"`
 }
 
 type SkillContextChange struct {

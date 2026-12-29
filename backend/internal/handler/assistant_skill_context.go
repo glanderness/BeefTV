@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/skills"
 )
 
 func skillContextFailure(c *gin.Context, err error) {
@@ -86,6 +87,17 @@ func registerAssistantRuntimeSkillContextRoutes(r gin.IRouter, svc assistantRunt
 				result, err = svc.AssistantTurns().BoundSkillContext(user.ID, turnID, c.Query("sessionId"))
 				if err == nil && result.CanvasID != canvasID {
 					err = app.Forbidden("画布不匹配")
+				}
+				if err == nil {
+					if provider, okProvider := any(svc).(interface{ SkillsDomain() *skills.Service }); okProvider {
+						if skillSvc := provider.SkillsDomain(); skillSvc != nil {
+							if vErr := skillSvc.ValidateAgentPins(user.ID, result.ActivePins); vErr != nil {
+								failService(c, vErr)
+								return
+							}
+							result.PinsValidated = true
+						}
+					}
 				}
 			} else {
 				result, err = svc.AssistantTurns().SkillContext(user.ID, canvasID, c.Query("sessionId"))

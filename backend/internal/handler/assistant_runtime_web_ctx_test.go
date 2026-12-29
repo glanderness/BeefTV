@@ -119,7 +119,7 @@ func TestAssistantToolPrecheckPropagatesWebRequestCredentialContext(t *testing.T
 		c.Next()
 	})
 	api := r.Group("/api")
-	registerAssistantRuntimeRoutes(api, svc, nil)
+	registerAssistantRuntimeRoutes(api, svc, nil, nil)
 
 	payload, _ := json.Marshal(map[string]any{
 		"canvasId":  canvasID,

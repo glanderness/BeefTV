@@ -86,7 +86,7 @@ function InfiniteCanvasPage() {
     const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
     const cloudSyncAvailable = useCloudSyncAvailable();
     const document = useCanvasDocumentState(projectId);
-    const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
+    const { nodes, nodesRef, setNodes, adoptNodes, passiveMediaUpdatesRef, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
     const viewportState = useCanvasViewportState(projectId, projectLoaded, () => nodesRef.current);
     const { containerRef, containerRectRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
@@ -169,7 +169,7 @@ function InfiniteCanvasPage() {
     const activeTasks = activeTaskQuery.tasks;
     const selectedNodeIdsRef = useRef(selectedNodeIds);
 
-    const { adoptExternalSnapshot, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
+    const { adoptExternalSnapshot, syncPassiveNodesToHistory, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
         pageUi,
         projectId,
         projectLoaded,
@@ -200,6 +200,7 @@ function InfiniteCanvasPage() {
 
     const { loadError, retryLoad, addedSkills, clearCanvasFiles, currentProject, renameCurrentProject, restoreCanvasProjectVersion, saveCanvasProject, updateProject } = useCanvasProjectLifecycle({
         adoptNodes,
+        passiveMediaUpdatesRef,
         projectId,
         projectLoaded,
         nodes,
@@ -227,6 +228,7 @@ function InfiniteCanvasPage() {
         setProjectLoaded,
         resetHistory,
         adoptExternalSnapshot,
+        syncPassiveNodesToHistory,
         cleanupCanvasFiles,
     });
 

@@ -127,7 +127,7 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		summaryReadDB = readDBs[0]
 	}
 	client := assistantChatClient(host, assistantChatHeaderTimeout)
-	registerAssistantRuntimeRoutes(r, svc, host)
+	registerAssistantRuntimeRoutes(r, svc, host, opsRegistry)
 
 	guard := func(c *gin.Context, requireWrite bool) bool {
 		if !allowWebAuthenticatedRequest(c) {

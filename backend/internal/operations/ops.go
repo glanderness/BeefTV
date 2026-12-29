@@ -2,6 +2,7 @@ package operations
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -517,6 +518,17 @@ func opCanvasGet(ctx *Context, params json.RawMessage) (any, error) {
 		out["activeMandateDigest"] = mandateDigest
 	}
 	return out, nil
+}
+
+// AssistantStudioContextVersion returns a deterministic SHA-256 hex digest of
+// the non-document studio context (creative bible + active mandate digests)
+// surfaced alongside canvas.get. Callers compare this alongside canvas revision
+// so external mandate/bible changes invalidate cached digests immediately.
+func AssistantStudioContextVersion(ctx *Context, canvasID string) string {
+	bible := creativeBibleDigestForCanvas(ctx, canvasID)
+	mandate := activeMandateDigestForCanvas(ctx, canvasID)
+	sum := sha256.Sum256([]byte(bible + "\x00" + mandate))
+	return hex.EncodeToString(sum[:])
 }
 
 func opCanvasSearch(ctx *Context, params json.RawMessage) (any, error) {

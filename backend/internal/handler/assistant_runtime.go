@@ -10,8 +10,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantruntime"
+	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/supporttrace"
@@ -53,7 +55,45 @@ func isTransientUpstreamError(err error) bool {
 		appErr.Status == http.StatusGatewayTimeout
 }
 
-func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host) {
+func populateRuntimeStudioContextVersion(c *gin.Context, svc assistantRuntimeRouteService, userID string, state *assistantturns.RuntimeState, opsRegistry *agentops.Registry) {
+	if state == nil || !state.Open {
+		return
+	}
+	binder, okBinder := any(svc).(operations.DomainBinder)
+	if !okBinder {
+		return
+	}
+	var db *gorm.DB
+	if dbProvider, okDB := any(svc).(interface{ Database() *gorm.DB }); okDB {
+		if rawDB := dbProvider.Database(); rawDB != nil {
+			db = rawDB.WithContext(c.Request.Context())
+		}
+	}
+	if db == nil {
+		return
+	}
+	var billingDisplayFn operations.BillingDisplayProvider
+	if opsRegistry != nil {
+		billingDisplayFn = opsRegistry.BillingDisplayProvider()
+	}
+	readOnly := assistantturns.Mode(state.PermissionMode) == assistantturns.PermissionReadOnly
+	opCtx := &operations.Context{
+		Context:          c.Request.Context(),
+		Domain:           binder.BindDomain(db),
+		Tx:               db,
+		UserID:           userID,
+		TurnID:           state.TurnID,
+		TurnCanvasID:     state.CanvasID,
+		BillingDisplayFn: billingDisplayFn,
+		Caller: operations.AssistantCaller(&agentops.AssistantScope{
+			PermissionMode: string(state.PermissionMode),
+			CanvasID:       state.CanvasID,
+		}, readOnly),
+	}
+	state.StudioContextVersion = operations.AssistantStudioContextVersion(opCtx, state.CanvasID)
+}
+
+func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host, opsRegistry *agentops.Registry) {
 	registerAssistantRuntimeSkillContextRoutes(r, svc)
 	if host != nil && !isNilService(svc) {
 		host.ConfigureTaskWaitEvaluator(func(_ context.Context, userID, taskID string) (assistantruntime.TaskWaitEvaluation, error) {
@@ -110,6 +150,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			}
 		}
 		state.WebMode = operations.IsWebMode()
+		populateRuntimeStudioContextVersion(c, svc, user.ID, state, opsRegistry)
 		ok(c, state)
 	}
 
@@ -222,6 +263,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			return
 		}
 		state.WebMode = operations.IsWebMode()
+		populateRuntimeStudioContextVersion(c, svc, user.ID, state, opsRegistry)
 		ok(c, state)
 	})
 	r.POST("/assistant/runtime/task-waits", func(c *gin.Context) {

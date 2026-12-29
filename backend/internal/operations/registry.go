@@ -154,6 +154,13 @@ func (r *Registry) SetBillingDisplayProvider(fn BillingDisplayProvider) {
 	}
 }
 
+func (r *Registry) BillingDisplayProvider() BillingDisplayProvider {
+	if r == nil {
+		return nil
+	}
+	return r.billingDisplay
+}
+
 func NewRegistry(binder DomainBinder, store *Store) *Registry {
 	return &Registry{binder: binder, store: store, ops: map[string]*Op{}}
 }

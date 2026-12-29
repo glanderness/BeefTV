@@ -265,7 +265,20 @@ export function useCanvasHistory({
         if (applyTimerRef.current) clearTimeout(applyTimerRef.current);
     }, [clearCommitTimer]);
 
-    return { adoptExternalSnapshot, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas };
+    const syncPassiveNodesToHistory = useCallback((updatedById: ReadonlyMap<string, CanvasNodeData>) => {
+        if (!lastHistoryRef.current || !updatedById.size) return;
+        let changed = false;
+        const nextNodes = lastHistoryRef.current.nodes.map((node) => {
+            const replacement = updatedById.get(node.id);
+            if (!replacement || replacement === node) return node;
+            changed = true;
+            return replacement;
+        });
+        if (!changed) return;
+        lastHistoryRef.current = { ...lastHistoryRef.current, nodes: nextNodes };
+    }, []);
+
+    return { adoptExternalSnapshot, syncPassiveNodesToHistory, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas };
 }
 
 export type BeginFileBatch = ReturnType<typeof useCanvasHistory>["beginFileBatch"];
@@ -289,7 +302,7 @@ function snapshotsShareReferences(before: CanvasHistorySnapshot, after: CanvasHi
         && before.showImageInfo === after.showImageInfo;
 }
 
-function createCanvasHistoryPatch(before: CanvasHistorySnapshot, after: CanvasHistorySnapshot): CanvasHistoryPatch | null {
+export function createCanvasHistoryPatch(before: CanvasHistorySnapshot, after: CanvasHistorySnapshot): CanvasHistoryPatch | null {
     const patch: CanvasHistoryPatch = {};
     patch.nodes = createEntityPatch(before.nodes, after.nodes);
     patch.connections = createEntityPatch(before.connections, after.connections);

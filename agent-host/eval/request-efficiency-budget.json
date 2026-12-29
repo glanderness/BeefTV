@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3350,
+  "maxHeaderChars": 3395,
   "maxToolsChars": 42494,
-  "maxHeaderPlusToolsChars": 45844,
+  "maxHeaderPlusToolsChars": 45889,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -230,6 +230,11 @@
       "reason": "将高频审片与生成核心工具 media.review/media.check/generation.estimate/task.get/canvas.digest/canvas.video.extract_frames/canvas.video.separate_audio 改为直露，避免单次创作中途触发 tool_search 写入新 system 条目击穿 KV 缓存",
       "maxToolsChars": 42741,
       "maxHeaderPlusToolsChars": 46086
+    },
+    {
+      "reason": "在 system-prompt.mjs 补齐「仅发文章/剧本/素材未要求生成时先给方案等确认，勿直接提交付费生成」意图判断（+45 字符，总长 2483 <= 2500）",
+      "maxHeaderChars": 3395,
+      "maxHeaderPlusToolsChars": 45889
     }
   ]
 }
