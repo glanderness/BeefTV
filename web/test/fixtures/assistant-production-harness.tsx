@@ -17,7 +17,6 @@ function Harness() {
     const [nodes, setNodes] = useState<CanvasNodeData[]>([{ id: "result", type: CanvasNodeType.Image, title: "雨夜街角首帧", position: { x: 0, y: 0 }, width: 100, height: 100,
         metadata: { taskId: "task", taskClientOperationId: "proposal:p1:source", taskStatus: "running", status: "loading" } }]);
     useEffect(() => {
-        assistant.markProposalHandled("p1");
         Object.assign(window, { productionFixture: {
             finish: () => setNodes(current => current.map(node => ({ ...node, metadata: { ...node.metadata, taskStatus: "succeeded", status: "success", storageKey: "resource:fixture" } }))),
             refresh: () => assistant.reloadHistory(),

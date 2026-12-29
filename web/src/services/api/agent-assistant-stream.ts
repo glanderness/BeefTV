@@ -9,6 +9,7 @@ import {
     AgentTurnFailedError,
     agentAssistantFailureText,
     assistantPermissionMode,
+    normalizeAssistantPendingApproval,
     normalizeAssistantProposal,
     type AgentCancelState,
     type AgentChatRequest,
@@ -22,13 +23,6 @@ import {
     type StreamHandlers,
     type SubmittedAssistantTurn,
 } from "./agent-assistant-types";
-
-function liftApprovalTargets(raw: AssistantPendingApproval): AssistantPendingApproval {
-    if (!raw || (Array.isArray(raw.targets) && raw.targets.length > 0)) return raw;
-    const nested = raw.details?.targets;
-    if (!Array.isArray(nested) || nested.length === 0) return raw;
-    return { ...raw, targets: nested };
-}
 
 /** Only persisted resource descriptors cross HTTP; never copy local preview/File data. */
 function attachmentRequestValue({ resourceId, kind, name, mimeType, bytes, purpose, start, end, durationMs, nodeId, assetId }: AssistantAttachment): AssistantAttachment {
@@ -273,13 +267,13 @@ async function readAgentTurnStream(
             return;
         }
         if (payload.type === "approval_required" && typeof payload.proposalId === "string" && payload.proposalId) {
-            handlers.onApprovalRequired?.(liftApprovalTargets(payload as unknown as AssistantPendingApproval));
+            handlers.onApprovalRequired?.(normalizeAssistantPendingApproval(payload as unknown as AssistantPendingApproval));
             return;
         }
         if (payload.type === "tool_parked" && payload.approval && typeof payload.approval === "object") {
             const approval = payload.approval as Record<string, unknown>;
             if (typeof approval.proposalId === "string" && approval.proposalId) {
-                handlers.onApprovalRequired?.(liftApprovalTargets({
+                handlers.onApprovalRequired?.(normalizeAssistantPendingApproval({
                     ...(approval as unknown as AssistantPendingApproval),
                     ...(typeof payload.toolCallId === "string" ? { toolCallId: payload.toolCallId } : {}),
                     ...(typeof payload.toolName === "string" ? { toolName: payload.toolName } : {}),
@@ -289,13 +283,13 @@ async function readAgentTurnStream(
             return;
         }
         if (payload.type === "pending_approvals" && Array.isArray(payload.pendingApprovals)) {
-            handlers.onPendingApprovals?.((payload.pendingApprovals as AssistantPendingApproval[]).map(liftApprovalTargets));
+            handlers.onPendingApprovals?.((payload.pendingApprovals as AssistantPendingApproval[]).map(normalizeAssistantPendingApproval));
             return;
         }
         if (payload.type === "heartbeat") {
             handlers.onHeartbeat?.({
                 pendingApprovals: Array.isArray(payload.pendingApprovals)
-                    ? (payload.pendingApprovals as AssistantPendingApproval[]).map(liftApprovalTargets)
+                    ? (payload.pendingApprovals as AssistantPendingApproval[]).map(normalizeAssistantPendingApproval)
                     : undefined,
             });
             return;

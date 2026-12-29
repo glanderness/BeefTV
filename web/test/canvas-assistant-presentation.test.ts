@@ -9,13 +9,14 @@ import {
     assistantLifecycleText,
     assistantTurnCanContinue,
     assistantFailedActionText,
-    assistantProposalText,
+    assistantArchivedProposalSummary,
     assistantProposalProgress,
     appendAssistantDraft,
     assistantStatusNotice,
 } from "@/pages/canvas/canvas-assistant-copy";
-import { ASSISTANT_DEFAULT_WIDTH, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, clampAssistantWidth, dismissedProposalKey, resolveCanvasRightPanel } from "@/pages/canvas/use-canvas-assistant";
-import { createCanvasRun, isAssistantProviderUnreadyReason, shouldAutoLoadHistory } from "@/pages/canvas/canvas-assistant-recovery";
+import { ASSISTANT_DEFAULT_WIDTH, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, clampAssistantWidth, resolveCanvasRightPanel } from "@/pages/canvas/use-canvas-assistant";
+import { scopedLocalStorage } from "@/lib/user-scope";
+import { DISMISSED_SCRIPTS_STORAGE_KEY, createCanvasRun, isAssistantProviderUnreadyReason, readStoredDismissedScripts, shouldAutoLoadHistory } from "@/pages/canvas/canvas-assistant-recovery";
 import type { AssistantTurnChange } from "@/services/api/agent-assistant";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { removeCanvasNodes } from "@/lib/canvas/canvas-project-domain";
@@ -158,56 +159,53 @@ describe("按轮改动摘要", () => {
     });
 });
 
-describe("付费生成确认", () => {
-    test("整片单图显示将要提交的 Seedream 选项", () => {
-        const text = assistantProposalText({ proposalId: "p", kind: "image", nodeIds: ["a"], model: "seedream", modelKey: "custom::seedream", production: { targets: [{ nodeId: "a", title: "首帧", kind: "image", modelKey: "custom::seedream", prompt: "花店", parameters: { count: "1", seedreamOutputFormat: "jpeg", seedreamOptimize: "fast", seedreamWatermark: "true" }, referenceNodeIds: [] }] } });
-        expect(text).toContain("图片格式：JPEG");
-        expect(text).toContain("提示词优化：快速");
-        expect(text).toContain("图片水印：开启");
-        expect(text).not.toContain("seedreamOptimize");
-    });
-    test("说清数量、用哪个模型、谁扣款", () => {
-        const text = assistantProposalText({ proposalId: "p1", kind: "image", nodeIds: ["a", "b"], model: "seedream-4", modelKey: "ch::seedream-4", note: "" });
-        expect(text).toBe("为 2 个节点生成图片 · seedream-4\n确认后开始，按所选渠道计费。");
-        // 不能把带渠道前缀的内部值显示出来。
+describe("旧版生成方案归档摘要", () => {
+    test("只输出数量、类型和可读模型名，不带渠道前缀或计费提示", () => {
+        const text = assistantArchivedProposalSummary({ proposalId: "p1", kind: "image", nodeIds: ["a", "b"], model: "seedream-4", modelKey: "ch::seedream-4", note: "" });
+        expect(text).toBe("2 项图片方案 · seedream-4");
         expect(text).not.toContain("ch::");
-    });
-
-    test("视频提议说的是视频", () => {
-        const text = assistantProposalText({ proposalId: "p2", kind: "video", nodeIds: ["a"], model: "seedance-1", modelKey: "ch::seedance-1" });
-        expect(text).toContain("为 1 个节点生成视频");
-    });
-    test("已提交或已结束的卡片不再提示确认生成和计费", () => {
-        const text = assistantProposalText({ proposalId: "p2", kind: "video", nodeIds: ["a"], model: "image", modelKey: "ch::image" }, ["报价"], false);
-        expect(text).not.toContain("确认后开始");
         expect(text).not.toContain("计费");
-        expect(text).not.toContain("报价");
     });
 
-    test("视频模型提议按原样展示模型名与服务端下发的展示单价", () => {
-        const text = assistantProposalText({ proposalId: "video-price", kind: "video", nodeIds: ["a"], model: "Seedance 2.0", modelKey: "byok::seedance-2.0" }, ["720p：无视频输入 ¥69，含视频输入 ¥42 / 百万视频 Token"]);
-        expect(text).toContain("Seedance 2.0");
-        expect(text).toContain("¥69");
-        expect(text).toContain("¥42");
-        expect(text).not.toContain("byok::");
-    });
-
-    test("传入可读展示名时替换裸模型 ID", () => {
-        const text = assistantProposalText(
+    test("传入可读展示名时替换裸模型 ID，原地重做保持准确措辞", () => {
+        expect(assistantArchivedProposalSummary(
             { proposalId: "video-display", kind: "video", nodeIds: ["a"], model: "seedance-2.0", modelKey: "beeftv::seedance-2.0" },
-            ["720p：¥46 / 百万视频 Token"],
-            true,
             "Seedance 2.0",
-        );
-        expect(text).toContain("为 1 个节点生成视频 · Seedance 2.0");
-        expect(text).not.toContain("seedance-2.0");
+        )).toBe("1 项视频方案 · Seedance 2.0");
+        expect(assistantArchivedProposalSummary(
+            { proposalId: "regen-1", kind: "image", nodeIds: ["n1"], model: "seedream-4", modelKey: "ch::seedream-4", regenerate: true },
+        )).toBe("原地重做 1 项图片 · seedream-4");
+        expect(assistantArchivedProposalSummary(
+            { proposalId: "mix-1", kind: "mixed", nodeIds: ["n1", "n2"], model: "mixed" },
+        )).toBe("2 项素材方案");
     });
 
-    test("原地重做提议在说明中明确提示在原节点重新生成并保留旧素材", () => {
-        const proposal = { proposalId: "regen-1", kind: "image" as const, nodeIds: ["n1"], model: "seedream-4", modelKey: "ch::seedream-4", regenerate: true };
-        const text = assistantProposalText(proposal);
-        expect(text).toContain("在原节点重新生成 1 个图片 · seedream-4");
-        expect(text).toContain("原有结果会保留在素材库");
+    test("readStoredDismissedScripts 只从旧 key 迁移 :skipped 项，不把已批准项误判为跳过", () => {
+        const prevWindow = (globalThis as Record<string, unknown>).window;
+        const prevStorage = (globalThis as Record<string, unknown>).localStorage;
+        const data = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => data.get(k) ?? null,
+            setItem: (k: string, v: string) => { data.set(k, v); },
+            removeItem: (k: string) => { data.delete(k); },
+            clear: () => { data.clear(); },
+            key: (i: number) => [...data.keys()][i] ?? null,
+            get length() { return data.size; },
+        };
+        (globalThis as Record<string, unknown>).window = { localStorage: storage };
+        (globalThis as Record<string, unknown>).localStorage = storage;
+        try {
+            scopedLocalStorage.setItem("canvas:assistant-proposals", JSON.stringify(["approved-1", "sp-2:skipped", "gp-3:skipped"]));
+            const migrated = readStoredDismissedScripts();
+            expect([...migrated].sort()).toEqual(["gp-3", "sp-2"]);
+            scopedLocalStorage.setItem(DISMISSED_SCRIPTS_STORAGE_KEY, JSON.stringify(["sp-9"]));
+            expect([...readStoredDismissedScripts()]).toEqual(["sp-9"]);
+        } finally {
+            if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+            else (globalThis as Record<string, unknown>).window = prevWindow;
+            if (prevStorage === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+            else (globalThis as Record<string, unknown>).localStorage = prevStorage;
+        }
     });
 });
 
@@ -367,17 +365,6 @@ describe("空态起步提示", () => {
             expect(prompt.length).toBeGreaterThan(5);
             expect(prompt.length).toBeLessThan(20);
         }
-    });
-});
-
-describe("生成提议的两种结果不会互相冒充", () => {
-    test("同意与谢绝各记一个键", () => {
-        expect(dismissedProposalKey("p1")).toBe("p1:skipped");
-        const decided = new Set(["p1", dismissedProposalKey("p2")]);
-        expect(decided.has("p1")).toBe(true);
-        expect(decided.has(dismissedProposalKey("p1"))).toBe(false);
-        expect(decided.has("p2")).toBe(false);
-        expect(decided.has(dismissedProposalKey("p2"))).toBe(true);
     });
 });
 

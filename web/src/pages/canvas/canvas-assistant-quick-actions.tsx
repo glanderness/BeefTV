@@ -36,9 +36,7 @@ const AUDIO_CHOICE_RE = /(?:保留原片原声|要不要保留原声|换(?:成|�
 export function deriveAssistantQuickActions(input: {
     reply: string;
     plan?: AssistantPlan | null;
-    hasPendingProposals?: boolean;
 }): AssistantQuickActionItem[] {
-    if (input.hasPendingProposals) return [];
     const reply = input.reply.trim();
     const needsUserStep = input.plan?.items.find((step) => step.status === "needs_user");
     const combined = `${reply}\n${needsUserStep?.title || ""}\n${needsUserStep?.note || ""}`;

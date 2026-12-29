@@ -8,10 +8,12 @@ import (
 	"regexp"
 )
 
+var durableSessionIDPattern = regexp.MustCompile(`^durable:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+
 // BindDurableSession receives only official persisted identities from the trusted host.
 // Historical bootstrap is never available to model tools. Binding is immutable.
 func (s *Service) BindDurableSession(userID, turnID, sessionID string, historical bool) error {
-	if !regexp.MustCompile(`^durable:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`).MatchString(sessionID) {
+	if !durableSessionIDPattern.MatchString(sessionID) {
 		return errNotFound()
 	}
 	// Fast read-only check avoids acquiring a SQLite write transaction on repeated
@@ -53,15 +55,11 @@ func (s *Service) NativeHistoryScope(userID, currentTurnID, originTurnID, sessio
 	if origin.TurnID != current.TurnID && origin.effectiveState() != StateSettled {
 		return Scope{}, errNotFound()
 	}
-	sessionResources, err := s.sessionResourceIDs(origin)
-	if err != nil {
-		return Scope{}, err
-	}
 	authorizedTaskIDs, receiptAssetIDs, receiptMediaResourceIDs, err := s.receiptMediaRefsForTurn(origin.UserID, origin, false)
 	if err != nil {
 		return Scope{}, err
 	}
-	sessionAssets, sessionMediaResources, sessionTaskIDs, err := s.sessionMediaRefs(origin)
+	sessionRefs, err := s.loadSessionScopeRefs(origin)
 	if err != nil {
 		return Scope{}, err
 	}
@@ -70,20 +68,20 @@ func (s *Service) NativeHistoryScope(userID, currentTurnID, originTurnID, sessio
 		origin.UserID,
 		origin.CanvasID,
 		Mode(origin.PermissionMode) == PermissionFullAccess,
-		append(append([]string{}, authorizedTaskIDs...), sessionTaskIDs...),
+		append(append([]string{}, authorizedTaskIDs...), sessionRefs.TaskIDs...),
 	)
 	if err != nil {
 		return Scope{}, err
 	}
-	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, origin.ReferencedAssetIDs...), receiptAssetIDs...), sessionAssets...), taskOutputAssetIDs...))
-	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionMediaResources...), taskOutputResourceIDs...))
+	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, origin.ReferencedAssetIDs...), receiptAssetIDs...), sessionRefs.AssetIDs...), taskOutputAssetIDs...))
+	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionRefs.MediaResourceIDs...), taskOutputResourceIDs...))
 	return Scope{
 		PermissionMode:     Mode(origin.PermissionMode),
 		CanvasID:           origin.CanvasID,
 		AssetIDs:           uniqueSorted(append(append([]string{}, referencedAssetIDs...), origin.AssociatedAssetIDs...)),
 		ReferencedAssetIDs: referencedAssetIDs,
 		CanvasIDs:          origin.ReferencedCanvasIDs,
-		ResourceIDs:        uniqueSorted(append(append([]string{}, origin.ReferencedResourceIDs...), sessionResources...)),
+		ResourceIDs:        uniqueSorted(append(append([]string{}, origin.ReferencedResourceIDs...), sessionRefs.ResourceIDs...)),
 		MediaResourceIDs:   mediaResourceIDs,
 		TaskIDs:            authorizedTaskIDs,
 	}, nil

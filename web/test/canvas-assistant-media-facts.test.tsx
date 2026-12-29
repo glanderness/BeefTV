@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasAssistantTranscriptLog } from "@/pages/canvas/canvas-assistant-transcript";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasAssistantPlan } from "@/pages/canvas/canvas-assistant-sidebar";
-import { dismissedProposalKey, type CanvasAssistantController } from "@/pages/canvas/use-canvas-assistant";
+import type { CanvasAssistantController } from "@/pages/canvas/use-canvas-assistant";
 import type { AssistantPlan, AssistantTurn } from "@/services/api/agent-assistant";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -13,7 +13,7 @@ const call = (mode: string, overrides = {}) => ({ tool: mode === "check" ? "medi
 function render(calls: unknown[], reply = "", nodes?: CanvasNodeData[]) {
     const turn = JSON.parse(JSON.stringify({ turnId: "turn", userText: "检查现有成片", selectedNodeIds: [], reply, toolCalls: calls, change: null,
         proposals: [], error: null, cancelled: false, createdAt: "2026-10-19" })) as AssistantTurn;
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} nodes={nodes} handledProposals={new Set()} onLocate={() => {}} onDismissProposal={() => {}} />);
+    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} nodes={nodes} dismissedScriptProposals={new Set()} onLocate={() => {}} onDismissScriptProposal={() => {}} />);
 }
 
 test("actual turn displays exact read intervals and full-interval silence independently of assistant prose", () => {
@@ -103,7 +103,7 @@ test("transcript keeps active step concise on both in-progress and delivered tur
             outputs,
         }],
         turnStatus: {},
-        handledProposals: new Set<string>(),
+        dismissedScriptProposals: new Set<string>(),
         plan,
         activeMandate: null,
         mandateBusy: false,
@@ -132,7 +132,7 @@ test("transcript keeps active step concise on both in-progress and delivered tur
         scriptProposalFeedback: {},
         forkSession: async () => {},
         runScriptProposal: async () => {},
-        markProposalDismissed: () => {},
+        dismissScriptProposal: () => {},
         approvePendingTool: async () => {},
         rejectPendingTool: async () => {},
         reloadHistory: async () => false,
@@ -196,9 +196,9 @@ test("compact delivery omits the details menu trigger when nothing is collapsed 
     const noCollapsedHtml = renderToStaticMarkup(
         <CanvasAssistantTurnView
             turn={baseTurn}
-            handledProposals={new Set()}
+            dismissedScriptProposals={new Set()}
             onLocate={() => {}}
-            onDismissProposal={() => {}}
+            onDismissScriptProposal={() => {}}
         />,
     );
     expect(noCollapsedHtml).not.toContain('aria-label="更多交付操作"');
@@ -216,9 +216,9 @@ test("compact delivery omits the details menu trigger when nothing is collapsed 
                     modelKey: "beeftv::m1",
                 }],
             }}
-            handledProposals={new Set([dismissedProposalKey("gp-1")])}
+            dismissedScriptProposals={new Set()}
             onLocate={() => {}}
-            onDismissProposal={() => {}}
+            onDismissScriptProposal={() => {}}
         />,
     );
     expect(withCollapsedProposalHtml).toContain('aria-label="更多交付操作"');

@@ -1,14 +1,12 @@
 // 助手面板里所有用户可见文案的唯一来源：机器可读原因、操作名和改动摘要都在这里
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
-import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
+import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantTurnChange } from "@/services/api/agent-assistant";
 import { assistantActionLabel, knownAssistantActionLabel } from "./canvas-assistant-actions";
 import { l } from "@/i18n";
 import { hasCanvasMentionBoundary } from "@/lib/canvas/canvas-mention-boundary";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { Asset } from "@/stores/use-asset-store";
-import type { AiConfig } from "@/stores/use-config-store";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { authoritativeNodeOutcome } from "@/lib/canvas/canvas-node-failure-state";
 
 export type AssistantStatusAction = "model-settings" | "retry";
@@ -92,87 +90,6 @@ export function assistantChangedNodeIds(change: AssistantTurnChange | null | und
     return [...ids];
 }
 
-export type AssistantProductionScope = "full-production" | "staged-plan" | "single-step";
-
-export type AssistantProductionProposalParts = {
-    scope: AssistantProductionScope;
-    header: string;
-    summaryLabel: string;
-    targetLines: string[];
-    footer: string;
-};
-
-const PROPOSAL_PARAMETER_LABELS: Record<string, string> = {
-    size: "画幅",
-    quality: "质量",
-    vquality: "分辨率",
-    seconds: "时长（秒）",
-    generateAudio: "生成声音",
-    promptExpansionMode: "提示词增强",
-    damageLevel: "磨损程度",
-    seed: "随机种子",
-    videoMiddleFrameTime: "中间帧时间",
-    returnLastFrame: "返回尾帧",
-    videoWebSearch: "联网搜索",
-    videoScenePreset: "场景增强",
-    videoDynamicRange: "动态范围",
-    audioVoice: "音色",
-    audioEmotion: "情绪",
-    audioSpeed: "语速",
-    audioPitch: "声调",
-    audioVolume: "音量",
-    audioFormat: "音频格式",
-    audioSampleRate: "采样率",
-    audioOperation: "音频模式",
-    audioInstructions: "声音指令",
-    audioRefText: "参考音频原文",
-    audioLanguage: "目标语种",
-    audioLyrics: "歌词",
-    audioIsInstrumental: "纯音乐",
-    audioGender: "人声性别",
-    audioDuration: "目标时长",
-    audioStyles: "风格标签",
-    audioStart: "配乐起始",
-    audioEnd: "配乐结束",
-    transparentBackground: "透明背景",
-    imageControls: "图片扩展参数",
-    watermark: "水印",
-    maskRegion: "局部重绘区域",
-    seedreamOutputFormat: "图片格式",
-    seedreamOptimize: "提示词优化",
-    seedreamWatermark: "图片水印",
-};
-
-type ProposalTargetLike = {
-    nodeId: string;
-    title?: string;
-    kind: "image" | "video" | "audio";
-    model?: string;
-    modelKey?: string;
-    prompt: string;
-    parameters?: Record<string, string> | null;
-    referenceNodeIds?: string[] | null;
-    externalAssets?: GenerationExternalAssetTargetView[] | null;
-    estimate?: { text?: string };
-};
-
-function formatProposalExternalAssetLabel(item: GenerationExternalAssetTargetView): string {
-    const kindLabel = item.kind === "video" ? "视频" : item.kind === "audio" ? "音频" : "图片";
-    const sourceName = item.providerAsset?.sourceName?.trim();
-    const title = item.title?.trim() || item.id;
-    return `外部素材：${sourceName ? `${sourceName} · ` : ""}${title}（${kindLabel}）`;
-}
-
-function formatProposalScenePresetLabel(value: string, targetModel: string, config?: AiConfig): string | null {
-    const normalized = value.trim().toLowerCase();
-    if (!normalized || normalized === "none") return null;
-    if (config && targetModel) {
-        const matched = modelCapabilityConfigFor(config, targetModel).video?.scenePresets?.find((item) => item.id === normalized);
-        if (matched?.label) return matched.label;
-    }
-    return normalized === "auto" ? "智能匹配" : value;
-}
-
 export type FormatAssistantMentionOptions = {
     nodes?: readonly CanvasNodeData[];
     references?: readonly CanvasResourceReference[];
@@ -216,180 +133,21 @@ export function formatAssistantMentionText(text: string, options: FormatAssistan
     });
 }
 
-function formatProposalTargetLine(
-    target: ProposalTargetLike,
-    allTargets: readonly ProposalTargetLike[],
-    fallbackModel: string,
-    awaitingConfirmation: boolean,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
-): string {
-    const parameters = target.parameters || {};
-    const targetModelKey = target.modelKey || target.model || fallbackModel;
-    const params = Object.entries(parameters).filter(([key]) => PROPOSAL_PARAMETER_LABELS[key]).flatMap(([key, value]) => {
-        if (key === "videoScenePreset") {
-            const label = formatProposalScenePresetLabel(value, targetModelKey, config);
-            return label ? [`${PROPOSAL_PARAMETER_LABELS[key]}：${label}`] : [];
-        }
-        const display = key === "seedreamOptimize" ? (value === "standard" ? "标准" : value === "fast" ? "快速" : value)
-            : key === "promptExpansionMode" ? ({ balanced: "均衡", quality: "高质量", fast: "快速", disabled: "关闭" }[value] ?? value)
-            : key === "damageLevel" ? ({ light: "轻度", medium: "中度", heavy: "重度" }[value] ?? value)
-            : key === "videoDynamicRange" ? (value.trim().toLowerCase() === "hdr" ? "HDR（高动态范围）" : "SDR")
-            : key === "videoMiddleFrameTime" ? `${value}s`
-            : key === "seedreamWatermark" || key === "returnLastFrame" || key === "videoWebSearch" ? (value === "true" ? "开启" : "关闭")
-            : key === "seedreamOutputFormat" ? value.toUpperCase() : value;
-        return [`${PROPOSAL_PARAMETER_LABELS[key]}：${display}`];
-    }).join(" · ");
-    const targetTitlesById = new Map<string, string>();
-    for (const item of allTargets) {
-        if (item.nodeId && item.title?.trim()) targetTitlesById.set(item.nodeId, item.title.trim());
-    }
-    const nodeRefs = (Array.isArray(target.referenceNodeIds) ? target.referenceNodeIds : [])
-        .map((id) => targetTitlesById.get(id) || nodes?.find((item) => item.id === id)?.title?.trim() || "已有参考素材");
-    const externalRefs = (Array.isArray(target.externalAssets) ? target.externalAssets : [])
-        .filter((item) => item && (item.id || item.title))
-        .map(formatProposalExternalAssetLabel);
-    const refs = [...nodeRefs, ...externalRefs];
-    const modelLabel = target.model || target.modelKey?.split("::").pop() || fallbackModel.split("::").pop() || fallbackModel;
-    const displayPrompt = formatAssistantMentionText(target.prompt, { nodes, references, targetTitlesById, externalAssets: target.externalAssets ?? undefined });
-    return [
-        `${target.title || target.nodeId} · ${modelLabel} · ${parameters.count || "1"} 个`,
-        ...(params ? [params] : []),
-        ...(refs.length ? [`参考：${refs.join("、")}`] : []),
-        ...(awaitingConfirmation && target.estimate?.text ? [`费用：${target.estimate.text}`] : []),
-        `${target.kind === "audio" ? "台词" : "提示词"}：${displayPrompt}`,
-    ].join("\n");
-}
-
-/** 拆出普通生成单的逐项明细（提示词、模型、参数、参考与报价状态），供卡片折叠展开。 */
-export function assistantOrderTargetLines(
+/** 旧版生成提案的只读归档摘要；不再渲染交互式确认详情或报价。 */
+export function assistantArchivedProposalSummary(
     proposal: AssistantGenerationProposal,
-    awaitingConfirmation = true,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
-): string[] {
-    if (proposal.production) return [];
-    const targets = proposal.targets?.length ? proposal.targets : proposal.order?.targetViews || [];
-    if (!targets.length) return [];
-    return targets.map((t) => formatProposalTargetLine(t, targets, proposal.modelKey || proposal.model, awaitingConfirmation, config, nodes, references));
-}
-
-/** 区分整片制作（多模态或带后续依赖的视频管线）、单类型分步方案与单步生成，避免单图生成误显「制作整片」。 */
-export function assistantProductionScope(proposal: AssistantGenerationProposal): AssistantProductionScope | null {
-    if (!proposal.production) return null;
-    const targets = Array.isArray(proposal.production.targets) ? proposal.production.targets : [];
-    const distinctKinds = new Set(targets.map((target) => target.kind));
-    const hasVideo = distinctKinds.has("video");
-    const initialNodeIds = new Set(Array.isArray(proposal.nodeIds) ? proposal.nodeIds : []);
-    const targetNodeIds = new Set(targets.map((target) => target.nodeId));
-    const hasChainedStages = targets.some(
-        (target) =>
-            !initialNodeIds.has(target.nodeId) ||
-            (Array.isArray(target.referenceNodeIds) && target.referenceNodeIds.some((refId) => targetNodeIds.has(refId))),
-    );
-    if (distinctKinds.size > 1 || (hasVideo && hasChainedStages)) return "full-production";
-    if (hasChainedStages) return "staged-plan";
-    return "single-step";
-}
-
-export function isMergedMultiModelProposal(proposal: AssistantGenerationProposal): boolean {
-    if (proposal.kind === "mixed") return true;
-    const orderTargets = proposal.targets?.length ? proposal.targets : proposal.order?.targetViews || [];
-    if (orderTargets.length > 1) {
-        const distinctModels = new Set(orderTargets.map((item) => item.modelKey || item.model).filter(Boolean));
-        if (distinctModels.size > 1 || !proposal.modelKey) return true;
-    }
-    return false;
-}
-
-function formatPresentKindCounts(images: number, videos: number, audio: number): string {
-    const parts: string[] = [];
-    if (images > 0) parts.push(`${images} 张图片`);
-    if (videos > 0) parts.push(`${videos} 段视频`);
-    if (audio > 0) parts.push(`${audio} 段配音`);
-    return parts.join("、") || "0 项素材";
-}
-
-/** 拆出制作/生成方案的概览、逐项明细与确认提示，供卡片默认收起明细、按需展开。 */
-export function assistantProductionProposalParts(
-    proposal: AssistantGenerationProposal,
-    awaitingConfirmation = true,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
-): AssistantProductionProposalParts | null {
-    const scope = assistantProductionScope(proposal);
-    if (!scope || !proposal.production) return null;
-    const targets = Array.isArray(proposal.production.targets) ? proposal.production.targets : [];
-    const images = targets.filter(t => t.kind === "image").length;
-    const videos = targets.filter(t => t.kind === "video");
-    const audio = targets.filter(t => t.kind === "audio");
-    const priceSummary = awaitingConfirmation ? proposal.production.estimate?.text : "";
-    const targetLines = targets.map((t) => formatProposalTargetLine(t, targets, proposal.modelKey || proposal.model, awaitingConfirmation, config, nodes, references));
-    if (scope === "full-production") {
-        const header = `整片制作方案：${images} 张图片、${videos.length} 段视频、${audio.length} 段配音${priceSummary ? `\n${priceSummary}` : ""}`;
-        const footer = awaitingConfirmation ? "确认后将按方案生成素材并完成后续制作，按所选渠道计费。" : "";
-        return { scope, header, summaryLabel: `查看 ${targetLines.length} 项镜头与提示词明细`, targetLines, footer };
-    }
-    const countSummary = formatPresentKindCounts(images, videos.length, audio.length);
-    const titlePrefix = proposal.regenerate
-        ? "原地重做方案"
-        : scope === "staged-plan"
-            ? "分步生成方案"
-            : "生成方案";
-    const header = `${titlePrefix}：${countSummary}${priceSummary ? `\n${priceSummary}` : ""}`;
-    const footer = awaitingConfirmation
-        ? proposal.regenerate
-            ? "确认后将在原节点重新生成，原结果仍保留在素材库。"
-            : "确认后将按方案开始生成，按所选渠道计费。"
-        : "";
-    return { scope, header, summaryLabel: `查看 ${targetLines.length} 项生成明细`, targetLines, footer };
-}
-
-/** 提议可能来自自建渠道，不能把所有费用都归到 BeefTV 官方算力。没有后端估算的旧提议仍显示渠道单价。 */
-export function assistantProposalText(
-    proposal: AssistantGenerationProposal,
-    priceLines: string[] = [],
-    awaitingConfirmation = true,
     modelDisplayLabel?: string,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
 ): string {
-    const count = proposal.nodeIds?.length ?? 0;
-    const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
-    if (productionParts) {
-        return [productionParts.header, ...productionParts.targetLines, ...(productionParts.footer ? [productionParts.footer] : [])].join("\n\n");
-    }
-    if (isMergedMultiModelProposal(proposal)) {
-        const orderTargets = proposal.targets?.length ? proposal.targets : proposal.order?.targetViews || [];
-        const images = orderTargets.filter((item) => item.kind === "image").length;
-        const videos = orderTargets.filter((item) => item.kind === "video").length;
-        const audio = orderTargets.filter((item) => item.kind === "audio").length;
-        const summaryLabel = orderTargets.length ? formatPresentKindCounts(images, videos, audio) : `${count} 项素材`;
-        const distinctModels = [...new Set(orderTargets.map((item) => item.model || item.modelKey?.split("::").pop()).filter(Boolean))];
-        const modelSuffix = distinctModels.length > 1 ? ` · ${distinctModels.length} 个模型合并确认` : distinctModels.length === 1 ? ` · ${distinctModels[0]}` : "";
-        const title = proposal.regenerate
-            ? `合并原地重做：${summaryLabel}${modelSuffix}`
-            : `合并生成方案：${summaryLabel}${modelSuffix}`;
-        const prices = proposal.estimate?.text ? [proposal.estimate.text] : priceLines;
-        const confirmNote = proposal.regenerate
-            ? "确认后一次提交全部重做任务，按所选渠道计费；原有结果保留在素材库。"
-            : "确认后一次提交全部就绪任务，按所选渠道计费。";
-        return awaitingConfirmation ? `${title}\n${prices.length ? prices.join("\n") + "\n" : ""}${confirmNote}` : title;
-    }
-    const target = proposal.kind === "video" ? "视频" : proposal.kind === "audio" ? "音频" : "图片";
-    const modelLabel = modelDisplayLabel?.trim() || proposal.model;
-    const title = proposal.regenerate
-        ? `在原节点重新生成 ${count} 个${target} · ${modelLabel}`
-        : `为 ${count} 个节点生成${target} · ${modelLabel}`;
-    const prices = proposal.estimate?.text ? [proposal.estimate.text] : priceLines;
-    const confirmNote = proposal.regenerate
-        ? "确认后开始，按所选渠道计费；原有结果会保留在素材库。"
-        : "确认后开始，按所选渠道计费。";
-    return awaitingConfirmation ? `${title}\n${prices.length ? prices.join("\n") + "\n" : ""}${confirmNote}` : title;
+    const targets = proposal.production?.targets?.length
+        ? proposal.production.targets
+        : proposal.targets?.length
+            ? proposal.targets
+            : proposal.order?.targetViews || [];
+    const count = targets.length || proposal.nodeIds?.length || 0;
+    const modelLabel = modelDisplayLabel?.trim() || proposal.model || proposal.modelKey?.split("::").pop() || "";
+    const kindLabel = proposal.kind === "video" ? "视频" : proposal.kind === "audio" ? "音频" : proposal.kind === "mixed" ? "素材" : "图片";
+    const action = proposal.regenerate ? `原地重做 ${count} 项${kindLabel}` : `${count} 项${kindLabel}方案`;
+    return modelLabel && proposal.kind !== "mixed" ? `${action} · ${modelLabel}` : action;
 }
 
 /** Match the submitted proposal, including fan-out images; old results on the source node are not receipts. */
@@ -466,7 +224,6 @@ export function assistantProposalProgress(proposal: AssistantGenerationProposal,
         : pending ? `生成中，${complete}/${outputs.size + planned} 个结果已就绪。`
         : retrieving ? `${complete}/${outputs.size} 个结果已就绪，其余结果取回中。`
         : failed ? `${complete} 个结果已就绪，${failed} 个结果因任务失败或取消而未生成。`
-        : assistantProductionScope(proposal) === "full-production" ? `${complete} 个素材已保存，后续制作与交付进度见助手消息。`
         : proposal.production ? `${complete} 个素材已保存，后续进度见助手消息。` : `${complete} 个结果已就绪，可以请助手检查。`;
     return { ready, phase, complete, failed, text, nodeIds: [...outputs.keys()] };
 }

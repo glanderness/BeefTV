@@ -11,6 +11,7 @@ import {
   McpClient,
   StdioTransport,
   StreamableHttpTransport,
+  createMcpResultSchema,
   createMcpToolName,
   limitMcpContent,
   mcpNamespace,
@@ -41,31 +42,6 @@ export {
 
 const DEFAULT_CALL_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_FILES = 64;
-
-const CONTENT_BLOCK_SCHEMA = {
-  type: 'object',
-  properties: {
-    type: { enum: ['text', 'image', 'audio', 'resource_link', 'resource'] },
-    text: { type: 'string' },
-    data: { type: 'string' },
-    mimeType: { type: 'string' },
-  },
-  required: ['type'],
-  additionalProperties: true,
-};
-
-function createMcpResultSchema(structuredContentSchema) {
-  return {
-    type: 'object',
-    properties: {
-      content: { type: 'array', items: CONTENT_BLOCK_SCHEMA },
-      structuredContent: structuredContentSchema && typeof structuredContentSchema === 'object' ? structuredContentSchema : {},
-      isError: { type: 'boolean' },
-    },
-    required: ['content'],
-    additionalProperties: true,
-  };
-}
 
 function expandHome(value) {
   const str = String(value || '');

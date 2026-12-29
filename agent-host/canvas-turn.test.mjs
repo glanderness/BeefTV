@@ -13,7 +13,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AssistantEntry, CompactionEntry, defineDoc } from "@earendil-works/pi-durable";
 
 import { appendExternalReferencesToContent, collectTurnEffects, extendWriteChain, formatExternalReferencesSummary, newTurnAccumulator, parseHostBaseUrlEnv, rebaseOntoWriteChain, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl,
-  resetTurnAccumulator, sessionTitle, turnContextPrefix, unflushedSessionHistory } from "./canvas-turn.mjs";
+  resetTurnAccumulator, sessionTitle, turnContextPrefix } from "./canvas-turn.mjs";
 import { createDurableSessionStore, HOST_STATE_CHECKPOINT_DELTAS } from "./durable-session-owner.mjs";
 import { createDurableTurnProjection } from "./durable-turn-projection.mjs";
 import { SYSTEM_PROMPT } from "./system-prompt.mjs";
@@ -33,12 +33,6 @@ describe("本轮宿主状态累计", () => {
         const turn = resetTurnAccumulator(newTurnAccumulator(), 7);
         collectTurnEffects(turn, "canvas.nodes.create", { revision: 8, created: [{ id: "ignored" }] }, "op-1", { noTurnCanvas: true });
         expect(turn.createdNodeIds).toEqual([]);
-    });
-
-    test("未落盘的当前会话按空历史读取，别的会话仍然缺失", () => {
-        expect(unflushedSessionHistory("s1", "s1")).toEqual({ sessionId: "s1", turns: [] });
-        expect(unflushedSessionHistory("", "s1")).toEqual({ sessionId: null, turns: [] });
-        expect(unflushedSessionHistory("old", "s1")).toBeNull();
     });
 
     test("本轮写入链：连续写入延长链头，断开时重新起链，换轮清空", () => {

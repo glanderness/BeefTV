@@ -101,15 +101,23 @@ func populateRuntimeStudioContextVersion(c *gin.Context, svc assistantRuntimeRou
 	state.StudioContextVersion = operations.AssistantStudioContextVersion(opCtx, state.CanvasID)
 }
 
+func requireAssistantRuntimeUser(c *gin.Context, svc assistantRuntimeRouteService, forbiddenMsg string) (*model.User, bool) {
+	if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
+		fail(c, http.StatusForbidden, app.Forbidden(forbiddenMsg))
+		return nil, false
+	}
+	user, err := currentUser(c, svc)
+	if err != nil {
+		failService(c, err)
+		return nil, false
+	}
+	return user, true
+}
+
 func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host, opsRegistry *agentops.Registry) {
 	r.POST("/assistant/runtime/turns/:turnId/skill-pins", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以登记技能"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以登记技能")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -174,13 +182,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		})
 	}
 	handle := func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以恢复或结束任务"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以恢复或结束任务")
+		if !okUser {
 			return
 		}
 		state, err := svc.AssistantTurns().RuntimeStateContext(c.Request.Context(), user.ID, c.Param("turnId"))
@@ -213,13 +216,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 	}
 
 	r.POST("/assistant/runtime/turns/:turnId/bind-session", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以绑定会话"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以绑定会话")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -247,13 +245,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, map[string]any{"bound": true})
 	})
 	r.POST("/assistant/runtime/turns/:turnId/native-rehydrate", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以恢复历史素材"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以恢复历史素材")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -275,13 +268,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, result)
 	})
 	r.POST("/assistant/runtime/turns", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以开启任务"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以开启任务")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -325,13 +313,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, state)
 	})
 	r.POST("/assistant/runtime/task-waits", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以登记任务等待"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以登记任务等待")
+		if !okUser {
 			return
 		}
 		if host == nil || host.TaskWaits() == nil {
@@ -389,12 +372,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		})
 	})
 	r.POST("/assistant/runtime/task-waits/cancel", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以取消任务等待"))
-			return
-		}
-		if _, err := currentUser(c, svc); err != nil {
-			failService(c, err)
+		if _, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以取消任务等待"); !okUser {
 			return
 		}
 		var body struct {
@@ -419,13 +397,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, map[string]any{"cancelled": true})
 	})
 	r.POST("/assistant/runtime/tool-precheck", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以预检工具授权"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以预检工具授权")
+		if !okUser {
 			return
 		}
 		var req operations.ToolPrecheckRequest

@@ -1,7 +1,7 @@
 // Generic configurable Pi 1.6.0 compaction extension factory.
 // BeefTV-agnostic: domain apps inject their own systemPrompt, prompt builder,
 // post-processor, and lifecycle hooks.
-import { CompactionTask, ProviderDoc, UsageDoc, defineExtension, hook } from '@earendil-works/pi-durable';
+import { CompactionTask, ProviderDoc, defineExtension, hook, recordUsage } from '@earendil-works/pi-durable';
 
 const DEFAULT_TOOL_RESULT_MAX_CHARS = 2400;
 
@@ -49,54 +49,34 @@ export function serializeConversationTranscript(messages, { toolResultMaxChars =
   return parts.join('\n\n');
 }
 
+function normalizeUsage(usage) {
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const cost = usage.cost && typeof usage.cost === 'object' ? usage.cost : {};
+  const out = {
+    input: n(usage.input),
+    output: n(usage.output),
+    cacheRead: n(usage.cacheRead),
+    cacheWrite: n(usage.cacheWrite),
+    totalTokens: n(usage.totalTokens),
+    cost: {
+      input: n(cost.input),
+      output: n(cost.output),
+      cacheRead: n(cost.cacheRead),
+      cacheWrite: n(cost.cacheWrite),
+      total: n(cost.total),
+    },
+  };
+  for (const key of ['cacheWrite1h', 'reasoning', 'imageOutput']) {
+    if (usage[key] !== undefined) out[key] = n(usage[key]);
+  }
+  return out;
+}
+
 export async function recordUsageToUsageDoc(api, message, context) {
   const usage = message?.usage;
   if (!usage || typeof usage !== 'object') return;
   const modelKey = `${message.provider || 'unknown'}/${message.model || 'unknown'}`;
-  await api.commit(async (tx) => {
-    const doc = await tx.doc(UsageDoc, api.conversationId);
-    if (!doc.models || typeof doc.models !== 'object') doc.models = {};
-    const existing = Object.hasOwn(doc.models, modelKey) ? doc.models[modelKey] : undefined;
-    if (!existing) {
-      doc.models[modelKey] = {
-        input: Number(usage.input) || 0,
-        output: Number(usage.output) || 0,
-        cacheRead: Number(usage.cacheRead) || 0,
-        cacheWrite: Number(usage.cacheWrite) || 0,
-        totalTokens: Number(usage.totalTokens) || 0,
-        ...(usage.cacheWrite1h !== undefined ? { cacheWrite1h: Number(usage.cacheWrite1h) || 0 } : {}),
-        ...(usage.reasoning !== undefined ? { reasoning: Number(usage.reasoning) || 0 } : {}),
-        cost: {
-          input: Number(usage.cost?.input) || 0,
-          output: Number(usage.cost?.output) || 0,
-          cacheRead: Number(usage.cost?.cacheRead) || 0,
-          cacheWrite: Number(usage.cost?.cacheWrite) || 0,
-          total: Number(usage.cost?.total) || 0,
-        },
-      };
-      return undefined;
-    }
-    existing.input = (Number(existing.input) || 0) + (Number(usage.input) || 0);
-    existing.output = (Number(existing.output) || 0) + (Number(usage.output) || 0);
-    existing.cacheRead = (Number(existing.cacheRead) || 0) + (Number(usage.cacheRead) || 0);
-    existing.cacheWrite = (Number(existing.cacheWrite) || 0) + (Number(usage.cacheWrite) || 0);
-    existing.totalTokens = (Number(existing.totalTokens) || 0) + (Number(usage.totalTokens) || 0);
-    if (usage.cacheWrite1h !== undefined) {
-      existing.cacheWrite1h = (Number(existing.cacheWrite1h) || 0) + (Number(usage.cacheWrite1h) || 0);
-    }
-    if (usage.reasoning !== undefined) {
-      existing.reasoning = (Number(existing.reasoning) || 0) + (Number(usage.reasoning) || 0);
-    }
-    if (!existing.cost || typeof existing.cost !== 'object') {
-      existing.cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
-    }
-    existing.cost.input = (Number(existing.cost.input) || 0) + (Number(usage.cost?.input) || 0);
-    existing.cost.output = (Number(existing.cost.output) || 0) + (Number(usage.cost?.output) || 0);
-    existing.cost.cacheRead = (Number(existing.cost.cacheRead) || 0) + (Number(usage.cost?.cacheRead) || 0);
-    existing.cost.cacheWrite = (Number(existing.cost.cacheWrite) || 0) + (Number(usage.cost?.cacheWrite) || 0);
-    existing.cost.total = (Number(existing.cost.total) || 0) + (Number(usage.cost?.total) || 0);
-    return undefined;
-  }, context);
+  await api.commit((tx) => recordUsage(tx, api.conversationId, 'models', modelKey, normalizeUsage(usage)), context);
 }
 
 function cleanCompactionSummaryText(message) {

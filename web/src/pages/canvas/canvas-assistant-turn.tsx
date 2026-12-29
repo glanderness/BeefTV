@@ -6,13 +6,12 @@ import { splitMentionText } from "@/components/canvas/canvas-mention-editable-do
 import { assistantAttachmentMentionReferences, isAssistantVisualAttachment } from "@/services/assistant-attachments";
 import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, agentAssistantTurnErrorText, type AgentToolCall, type AssistantAttachment, type AssistantPlan, type AssistantScriptProposal, type AssistantTurn } from "@/services/api/agent-assistant";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
-import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
+import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantArchivedProposalSummary, assistantChangeSummary, assistantChangedNodeIds, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
-import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
+import type { AssistantTurnStatus } from "./use-canvas-assistant";
 import { modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
-import { videoPricingDisplayLines } from "@/lib/video-pricing";
 import { CanvasAssistantAttachments, CanvasAssistantAttachmentThumbnails } from "./canvas-assistant-attachments";
 import { AssistantFileDeliverableCard, CanvasAssistantFileOutputs, CanvasAssistantVideoOutputs, downloadAssistantProject } from "./canvas-assistant-outputs";
 import { CanvasAssistantPlan } from "./canvas-assistant-plan";
@@ -34,14 +33,14 @@ type Props = {
     sessionId?: string | null;
     turn: AssistantTurn;
     status?: AssistantTurnStatus;
-    handledProposals: Set<string>;
+    dismissedScriptProposals: Set<string>;
     generationDisabled?: boolean;
     onLocate: (nodeIds: string[]) => void;
     onFork?: (turnId: string) => void;
     onRunScriptProposal?: (proposal: AssistantScriptProposal, turnId: string, alwaysAllowSession: boolean) => void;
     runningScriptProposalIds?: ReadonlySet<string>;
     scriptProposalFeedback?: Record<string, string>;
-    onDismissProposal: (proposalId: string) => void;
+    onDismissScriptProposal: (proposalId: string) => void;
     onContinue?: () => void;
     plan?: AssistantPlan | null;
     beforeFilm?: ReactNode;
@@ -85,7 +84,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     </>;
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, generationDisabled, onLocate, onFork, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dismissedScriptProposals, generationDisabled, onLocate, onFork, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissScriptProposal, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = useFeedback();
     const [copiedReply, setCopiedReply] = useState(false);
     const [detailsOpen, setDetailsOpen] = useState(false);
@@ -155,15 +154,11 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const hasMediaChecks = turn.toolCalls?.some(call => call.isError === false && (call.mediaFacts || call.mediaEvidence?.length));
     const proposalEntries = (turn.proposals || []).map((proposal) => {
         const prefix = `proposal:${proposal.proposalId}:`;
-        const admittedOnCanvas = Boolean(nodes?.some((node) => (node.metadata?.taskClientOperationId || "").startsWith(prefix)));
-        const started = handledProposals.has(proposal.proposalId) || admittedOnCanvas;
-        const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId));
+        const started = Boolean(nodes?.some((node) => (node.metadata?.taskClientOperationId || "").startsWith(prefix)));
         const progress = started && nodes ? assistantProposalProgress(proposal, nodes) : null;
-        const awaitingConfirmation = false;
-        const inactiveProposal = !started && !awaitingConfirmation;
         const progressPhase = started ? (progress?.phase ?? "pending") : null;
-        const collapsedInCompact = compactDelivery && (inactiveProposal || progressPhase === "done");
-        return { proposal, started, skipped, progress, awaitingConfirmation, inactiveProposal, progressPhase, collapsedInCompact };
+        const collapsedInCompact = compactDelivery && (!started || progressPhase === "done");
+        return { proposal, started, progress, progressPhase, collapsedInCompact };
     });
     const visibleProposals = proposalEntries.filter((entry) => !entry.collapsedInCompact);
     const collapsedProposals = proposalEntries.filter((entry) => entry.collapsedInCompact);
@@ -201,19 +196,11 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const renderProposalCard = ({
         proposal,
         started,
-        skipped,
         progress,
-        awaitingConfirmation,
-        inactiveProposal,
         progressPhase,
     }: (typeof proposalEntries)[number]) => {
         const selectedModel = proposal.modelKey || proposal.model;
-        const resolvedChannel = resolveModelChannel(config, selectedModel);
-        const channelProfile = resolvedChannel.modelProfiles?.find((item) => item.model === modelOptionName(selectedModel));
-        const profile = proposal.kind === "video" ? channelProfile : undefined;
-        const configuredModelLabel = channelProfile?.displayName?.trim();
-        const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
-        const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation, config, nodes, references);
+        const configuredModelLabel = resolveModelChannel(config, selectedModel).modelProfiles?.find((item) => item.model === modelOptionName(selectedModel))?.displayName?.trim();
         const legacyProposalNote = !visibleReplyText && proposal.note?.trim() ? proposal.note.trim() : "";
         const statusTone = progressPhase === "failed"
             ? "error"
@@ -236,11 +223,9 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                             ? (proposal.regenerate ? "原地重做中" : "生成进行中")
                             : undone
                                 ? "已撤销"
-                                : skipped
-                                    ? "已跳过"
-                                    : "已归档";
+                                : "已归档";
         return (
-            <div key={proposal.proposalId} className={`canvas-assistant-card${inactiveProposal ? " canvas-assistant-card-inactive" : ""}`}>
+            <div key={proposal.proposalId} className={`canvas-assistant-card${started ? "" : " canvas-assistant-card-inactive"}`}>
                 <div className="canvas-assistant-proposal-head">
                     <span className="canvas-assistant-proposal-status-row">
                         <span className="canvas-assistant-status-dot" data-tone={statusTone} aria-hidden="true" />
@@ -252,48 +237,9 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                         {legacyProposalNote.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
                     </div>
                 ) : null}
-                {productionParts ? (
-                    <>
-                        <div className="canvas-assistant-proposal-lines">
-                            {productionParts.header.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                        </div>
-                        {productionParts.targetLines.length > 0 ? (
-                            <details className="canvas-assistant-proposal-details">
-                                <summary>{productionParts.summaryLabel}</summary>
-                                <div className="canvas-assistant-proposal-targets">
-                                    {productionParts.targetLines.map((line, index) => (
-                                        <div key={proposal.production?.targets?.[index]?.nodeId || index} className="canvas-assistant-proposal-target">
-                                            {line.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                        </div>
-                                    ))}
-                                </div>
-                            </details>
-                        ) : null}
-                        {productionParts.footer ? (
-                            <div className="canvas-assistant-meta canvas-assistant-proposal-lines">
-                                {productionParts.footer.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                            </div>
-                        ) : null}
-                    </>
-                ) : (
-                    <>
-                        <div className="canvas-assistant-proposal-lines">
-                            {assistantProposalText(proposal, videoPricingDisplayLines(profile?.videoPricing), awaitingConfirmation, configuredModelLabel, config, nodes, references).split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                        </div>
-                        {orderTargetLines.length > 0 ? (
-                            <details className="canvas-assistant-proposal-details">
-                                <summary>查看 {orderTargetLines.length} 项生成单明细</summary>
-                                <div className="canvas-assistant-proposal-targets">
-                                    {orderTargetLines.map((line, index) => (
-                                        <div key={proposal.targets?.[index]?.nodeId || index} className="canvas-assistant-proposal-target">
-                                            {line.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                        </div>
-                                    ))}
-                                </div>
-                            </details>
-                        ) : null}
-                    </>
-                )}
+                <div className="canvas-assistant-proposal-lines">
+                    <div>{assistantArchivedProposalSummary(proposal, configuredModelLabel)}</div>
+                </div>
                 {started ? (
                     <>
                         <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
@@ -304,8 +250,6 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     </>
                 ) : undone ? (
                     <span className="canvas-assistant-meta">{ASSISTANT_PROPOSAL_UNDONE_TEXT}</span>
-                ) : skipped ? (
-                    <span className="canvas-assistant-meta">这次没有生成</span>
                 ) : turn.proposalsInvalidated ? (
                     <span className="canvas-assistant-meta" role="status">{ASSISTANT_PROPOSAL_INVALIDATED_TEXT}</span>
                 ) : (
@@ -412,7 +356,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             {(turn.scriptProposals || []).map((proposal) => {
                 const running = Boolean(runningScriptProposalIds?.has(proposal.proposalId)) || proposal.status === "running";
                 const finished = proposal.status === "completed" || proposal.status === "failed" || proposal.status === "cancelled" || Boolean(proposal.result);
-                const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId)) || proposal.status === "skipped";
+                const skipped = dismissedScriptProposals.has(proposal.proposalId) || proposal.status === "skipped";
                 const awaitingConfirmation = !finished && !running && !skipped && !undone && !turn.proposalsInvalidated;
                 const lines = assistantScriptProposalLines(proposal, awaitingConfirmation);
                 const feedback = scriptProposalFeedback?.[proposal.proposalId];
@@ -478,7 +422,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                 <Button size="sm" disabled={generationDisabled || running} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, true)}>
                                     本对话始终允许
                                 </Button>
-                                <Button size="sm" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
+                                <Button size="sm" disabled={running} onClick={() => onDismissScriptProposal(proposal.proposalId)}>
                                     先不用
                                 </Button>
                             </div>

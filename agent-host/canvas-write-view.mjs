@@ -437,7 +437,3 @@ export function canvasWriteView(data, operation, params = {}) {
     writeView: { complete: false, omittedNodeFields: true, readView },
   } };
 }
-
-export function canvasWriteViewDescription(_operation) {
-  return '';
-}

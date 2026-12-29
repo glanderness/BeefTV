@@ -9,7 +9,7 @@ import { toolOperationId } from './session-identity.mjs';
 import { budgetError, spendToolStep } from './request-budget.mjs';
 import { mediaToolResult, mediaFacts, mediaEvidence } from './media-content.mjs';
 import { canvasReadView, canvasNodesGetView, CANVAS_READ_VIEW_SCHEMA } from './canvas-read-view.mjs';
-import { canvasWriteView, canvasWriteViewDescription } from './canvas-write-view.mjs';
+import { canvasWriteView } from './canvas-write-view.mjs';
 import { awaitBusinessTasks, cancelBusinessTaskWait, isToolPark } from './await-business-tasks.mjs';
 import { timelineDeliveryTool } from './timeline-delivery.mjs';
 import { SKILL_PAGE_MAX_LINES, renderSkillPage } from './skill-resource.mjs';
@@ -263,7 +263,7 @@ export function createOperationBridge({
       readOnly: descriptor.readOnly === true,
       noTurnCanvas: descriptor.noTurnCanvas === true,
       replay: descriptor.replay === 'safe' ? 'safe' : 'unsafe',
-      description: descriptor.summary + canvasWriteViewDescription(descriptor.id),
+      description: descriptor.summary,
       parameters: scopedSchema(descriptor.params, mode !== 'canvas' || descriptor.id === 'canvas.get' || descriptor.id === 'canvas.nodes.get' || descriptor.id === 'canvas.digest', descriptor.id),
       ...(descriptor.readOnly ? {} : { executionMode: 'sequential' }),
       ...(PARKABLE_TASK_OPS.has(descriptor.id)

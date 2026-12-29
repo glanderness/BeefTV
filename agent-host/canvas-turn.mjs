@@ -390,14 +390,6 @@ export function collectTurnEffects(turn, opID, result, _operationId, { noTurnCan
   return turn;
 }
 
-// 刚创建、官方会话文件还没落盘的当前会话，历史应是空对话，而不是 404。
-// 不是当前会话又找不到文件时返回 null，调用方必须保持 session_not_found。
-export function unflushedSessionHistory(sessionId, activeSessionId) {
-  if (!sessionId) return { sessionId: null, turns: [] };
-  if (activeSessionId && sessionId === activeSessionId) return { sessionId, turns: [] };
-  return null;
-}
-
 // sessionTitle 用第一条用户原文当标题（截到 40 字），而不是加过画布前缀的那份。
 export function sessionTitle(turns) {
   const first = (turns || []).find((turn) => String(turn?.userText || '').trim());

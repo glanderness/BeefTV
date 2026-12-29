@@ -146,9 +146,8 @@ func singleCanvasChange(canvasID string, revisionBefore int64, receipts []model.
 			}
 		case "canvas.nodes.create", "canvas.script.prepare":
 			for _, raw := range docItems(item.payload["created"]) {
-				if id, _ := raw["id"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-					change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-				}
+				id, _ := raw["id"].(string)
+				change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 			}
 			if item.op == "canvas.script.prepare" {
 				if id, _ := item.payload["nodeId"].(string); id != "" {
@@ -160,129 +159,97 @@ func singleCanvasChange(canvasID string, revisionBefore int64, receipts []model.
 			change.DocumentUpdated = true
 		case "canvas.video.extract_frames":
 			for _, frame := range docItems(item.payload["frames"]) {
-				if id, _ := frame["nodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-					change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-				}
+				id, _ := frame["nodeId"].(string)
+				change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 			}
 		case "canvas.image.split_grid":
 			for _, cell := range docItems(item.payload["cells"]) {
-				if id, _ := cell["nodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-					change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-				}
+				id, _ := cell["nodeId"].(string)
+				change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 			}
 		case "canvas.video.separate_audio":
 			for _, key := range []string{"audioNodeId", "mutedVideoNodeId"} {
-				if id, _ := item.payload[key].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-					change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-				}
+				id, _ := item.payload[key].(string)
+				change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 			}
 		case "canvas.media.upscale", "canvas.video.smart_erase":
-			if id, _ := item.payload["nodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-				change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-			}
-			if id, _ := item.payload["edgeId"].(string); id != "" && !slices.Contains(change.CreatedEdgeIDs, id) {
-				change.CreatedEdgeIDs = append(change.CreatedEdgeIDs, id)
-			}
+			id, _ := item.payload["nodeId"].(string)
+			edgeID, _ := item.payload["edgeId"].(string)
+			change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
+			change.CreatedEdgeIDs = appendUnique(change.CreatedEdgeIDs, edgeID)
 		case "canvas.video.add_label", "canvas.video.proof_reel":
-			if id, _ := item.payload["nodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-				change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-			}
+			id, _ := item.payload["nodeId"].(string)
+			change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 		case "canvas.nodes.configure":
 			for _, node := range docItems(item.payload["nodes"]) {
-				if id, _ := node["nodeId"].(string); id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
-					change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
-				}
+				id, _ := node["nodeId"].(string)
+				change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, id)
 			}
-			for _, id := range alsoChangedNodeIDs(item.payload) {
-				if id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
-					change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
-				}
-			}
+			change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, alsoChangedNodeIDs(item.payload)...)
 		case "canvas.node.delete", "canvas.edge.delete", "canvas.edges.delete":
 			change.DeletedNodeIDs = uniqueSorted(append(change.DeletedNodeIDs, stringItems(item.payload["deletedNodeIds"])...))
 			change.DeletedEdgeIDs = uniqueSorted(append(change.DeletedEdgeIDs, stringItems(item.payload["deletedEdgeIds"])...))
 		case "canvas.nodes.move":
-			for _, id := range stringItems(item.payload["movedNodeIds"]) {
-				if id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
-					change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
-				}
-			}
+			change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, stringItems(item.payload["movedNodeIds"])...)
 		case "canvas.node.update", "canvas.node.bind_asset", "canvas.node.configure", "canvas.node.move", "canvas.task.bind",
 			"canvas.script.rows.append", "canvas.script.row.update", "canvas.script.row.remove":
 			if item.op == "canvas.script.row.remove" || item.op == "canvas.script.row.update" || item.op == "canvas.script.rows.append" {
 				change.DeletedEdgeIDs = uniqueSorted(append(change.DeletedEdgeIDs, stringItems(item.payload["deletedEdgeIds"])...))
 			}
 			if item.op == "canvas.script.row.update" || item.op == "canvas.script.rows.append" {
-				for _, id := range stringItems(item.payload["createdEdgeIds"]) {
-					if id != "" && !slices.Contains(change.CreatedEdgeIDs, id) {
-						change.CreatedEdgeIDs = append(change.CreatedEdgeIDs, id)
-					}
-				}
+				change.CreatedEdgeIDs = appendUnique(change.CreatedEdgeIDs, stringItems(item.payload["createdEdgeIds"])...)
 			}
-			for _, id := range alsoChangedNodeIDs(item.payload) {
-				if id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
-					change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
-				}
-			}
+			change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, alsoChangedNodeIDs(item.payload)...)
 			if item.op == "canvas.script.row.update" {
 				// 旧回执只有 syncedNodeIds；新回执的 alsoChanged 带字段，两者都算本轮改过的节点。
-				for _, id := range stringItems(item.payload["syncedNodeIds"]) {
-					if id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
-						change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
-					}
-				}
+				change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, stringItems(item.payload["syncedNodeIds"])...)
 			}
-			if id, _ := item.payload["nodeId"].(string); id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
-				change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
-			}
+			id, _ := item.payload["nodeId"].(string)
+			change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, id)
 		case "asset.entity.upsert":
 			if id, _ := item.payload["nodeId"].(string); id != "" {
 				if item.payload["nodeCreated"] == true {
-					if !slices.Contains(change.CreatedNodeIDs, id) {
-						change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-					}
-				} else if !slices.Contains(change.UpdatedNodeIDs, id) {
-					change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
+					change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
+				} else {
+					change.UpdatedNodeIDs = appendUnique(change.UpdatedNodeIDs, id)
 				}
 			}
 		case "canvas.video.split_shots":
 			created := stringItems(item.payload["createdNodeIds"])
 			if len(created) > 0 {
-				for _, id := range created {
-					if id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-						change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-					}
-				}
+				change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, created...)
 			} else {
 				for _, shot := range docItems(item.payload["shots"]) {
 					for _, key := range []string{"videoNodeId", "keyframeNodeId"} {
-						if id, _ := shot[key].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-							change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-						}
+						id, _ := shot[key].(string)
+						change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 					}
 				}
-				if id, _ := item.payload["storyboardNodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
-					change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
-				}
+				id, _ := item.payload["storyboardNodeId"].(string)
+				change.CreatedNodeIDs = appendUnique(change.CreatedNodeIDs, id)
 			}
 		case "canvas.edge.create":
 			if created, _ := item.payload["created"].(bool); created {
-				if id, _ := item.payload["edgeId"].(string); id != "" && !slices.Contains(change.CreatedEdgeIDs, id) {
-					change.CreatedEdgeIDs = append(change.CreatedEdgeIDs, id)
-				}
+				id, _ := item.payload["edgeId"].(string)
+				change.CreatedEdgeIDs = appendUnique(change.CreatedEdgeIDs, id)
 			}
 		case "canvas.edges.create":
-			for _, id := range stringItems(item.payload["createdEdgeIds"]) {
-				if id != "" && !slices.Contains(change.CreatedEdgeIDs, id) {
-					change.CreatedEdgeIDs = append(change.CreatedEdgeIDs, id)
-				}
-			}
+			change.CreatedEdgeIDs = appendUnique(change.CreatedEdgeIDs, stringItems(item.payload["createdEdgeIds"])...)
 		}
 	}
 	if change.RevisionAfter <= change.RevisionBefore {
 		return nil, nil
 	}
 	return change, nil
+}
+
+func appendUnique(dst []string, values ...string) []string {
+	for _, v := range values {
+		if v != "" && !slices.Contains(dst, v) {
+			dst = append(dst, v)
+		}
+	}
+	return dst
 }
 
 func stringItems(raw any) []string {

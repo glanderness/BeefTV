@@ -199,7 +199,7 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 	if err != nil {
 		return Scope{}, false, err
 	}
-	sessionAssets, sessionMediaResources, sessionTaskIDs, err := s.sessionMediaRefs(rec)
+	sessionRefs, err := s.loadSessionScopeRefs(rec)
 	if err != nil {
 		return Scope{}, false, err
 	}
@@ -208,37 +208,25 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 		rec.UserID,
 		rec.CanvasID,
 		Mode(rec.PermissionMode) == PermissionFullAccess,
-		append(append([]string{}, authorizedTaskIDs...), sessionTaskIDs...),
+		append(append([]string{}, authorizedTaskIDs...), sessionRefs.TaskIDs...),
 	)
 	if err != nil {
 		return Scope{}, false, err
 	}
-	sessionPins, err := s.sessionSkillPins(rec)
-	if err != nil {
-		return Scope{}, false, err
-	}
-	sessionResources, err := s.sessionResourceIDs(rec)
-	if err != nil {
-		return Scope{}, false, err
-	}
-	sessionExternals, err := loadSessionExternalAssets(readDB, rec)
-	if err != nil {
-		return Scope{}, false, err
-	}
-	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...), sessionAssets...), taskOutputAssetIDs...))
-	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionMediaResources...), taskOutputResourceIDs...))
+	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...), sessionRefs.AssetIDs...), taskOutputAssetIDs...))
+	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionRefs.MediaResourceIDs...), taskOutputResourceIDs...))
 	return Scope{
 		PermissionMode:     Mode(rec.PermissionMode),
 		CanvasID:           rec.CanvasID,
 		AssetIDs:           uniqueSorted(append(append([]string{}, referencedAssetIDs...), rec.AssociatedAssetIDs...)),
 		ReferencedAssetIDs: referencedAssetIDs,
 		CanvasIDs:          uniqueSorted(rec.ReferencedCanvasIDs),
-		ResourceIDs:        uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionResources...)),
+		ResourceIDs:        uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionRefs.ResourceIDs...)),
 		MediaResourceIDs:   mediaResourceIDs,
-		ExternalAssets:     NormalizeExternalAssetRefs(append(sessionExternals, rec.ExternalAssets...)),
+		ExternalAssets:     NormalizeExternalAssetRefs(append(sessionRefs.ExternalAssets, rec.ExternalAssets...)),
 		TaskIDs:            authorizedTaskIDs,
 		SkillPins:          SortedSkillPins(rec.SkillPins),
-		SessionSkillPins:   sessionPins,
+		SessionSkillPins:   sessionRefs.SkillPins,
 	}, true, nil
 }
 
@@ -382,109 +370,113 @@ func (s *Service) taskOutputMediaRefs(readDB *gorm.DB, userID, canvasID string, 
 	return uniqueSorted(assetIDs), uniqueSorted(resourceIDs), nil
 }
 
-// sessionMediaRefs collects assets, receipt-produced media resource IDs, and
-// prior authorized task IDs from earlier rounds of the same Durable
-// conversation, owner, and canvas in a single pair of queries.
-// Receipt-produced media resources are exposed only via MediaResourceIDs
-// (media.* and canvas.node.bind_asset), never ResourceIDs (file.read).
-func (s *Service) sessionMediaRefs(rec Record) (assetIDs, mediaResourceIDs, taskIDs []string, err error) {
+type sessionScopeRefs struct {
+	AssetIDs         []string
+	MediaResourceIDs []string
+	TaskIDs          []string
+	ResourceIDs      []string
+	ExternalAssets   []ExternalAssetRef
+	SkillPins        []skills.Pin
+}
+
+// loadSessionScopeRefs loads all cross-turn scope references for rec's Durable
+// session in ONE assistant_turns query (plus at most one agent_op_records
+// query when prior same-canvas turns exist), preserving exact per-field scopes:
+// - SkillPins: all turns in session across canvases (undone rounds still count).
+// - ResourceIDs & ExternalAssets: same-canvas turns in session.
+// - Media refs (AssetIDs, TaskIDs, MediaResourceIDs): same-canvas turns with created_at <= rec.CreatedAt.
+func (s *Service) loadSessionScopeRefs(rec Record) (sessionScopeRefs, error) {
 	readDB := s.readDB()
 	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil, nil, nil
+		return sessionScopeRefs{}, nil
 	}
 	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "referenced_asset_ids", "associated_task_ids").
-		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND created_at <= ?", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID, rec.CreatedAt).
+	if err := readDB.Select(
+		"turn_id",
+		"canvas_id",
+		"created_at",
+		"referenced_asset_ids",
+		"associated_task_ids",
+		"referenced_resource_ids",
+		"referenced_external_assets_json",
+		"skill_pins_json",
+	).
+		Where("user_id = ? AND durable_session_id = ? AND turn_id <> ?", rec.UserID, rec.DurableSessionID, rec.TurnID).
+		Order("created_at ASC").
 		Find(&rows).Error; err != nil {
-		return nil, nil, nil, err
+		return sessionScopeRefs{}, err
 	}
 	if len(rows) == 0 {
-		return nil, nil, nil, nil
+		return sessionScopeRefs{}, nil
 	}
+	var out sessionScopeRefs
 	priorTurnIDs := make([]string, 0, len(rows))
+	seenPins := map[skills.Pin]bool{}
 	for _, row := range rows {
-		priorTurnIDs = append(priorTurnIDs, row.TurnID)
-		ids, decErr := decodeStringList(row.ReferencedAssetIDs)
-		if decErr != nil {
-			return nil, nil, nil, decErr
-		}
-		assetIDs = append(assetIDs, ids...)
-		tIDs, decErr := decodeStringList(row.AssociatedTaskIDs)
-		if decErr != nil {
-			return nil, nil, nil, decErr
-		}
-		taskIDs = append(taskIDs, tIDs...)
-	}
-	var receipts []model.AgentOpRecord
-	if err := readDB.Select("turn_id", "op", "result_json").
-		Where("user_id = ? AND turn_id IN ? AND op IN ? AND status = ?", rec.UserID, priorTurnIDs, mediaReceiptOps, "succeeded").
-		Find(&receipts).Error; err != nil {
-		return nil, nil, nil, err
-	}
-	parsedTasks, parsedAssets, parsedMedia, err := parseReceiptMediaRefs(rec.CanvasID, rec.PermissionMode, receipts, false)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	taskIDs = uniqueSorted(append(taskIDs, parsedTasks...))
-	assetIDs = uniqueSorted(append(assetIDs, parsedAssets...))
-	mediaResourceIDs = uniqueSorted(parsedMedia)
-	return assetIDs, mediaResourceIDs, taskIDs, nil
-}
-
-// sessionResourceIDs returns resource IDs attached in earlier rounds of the
-// same Durable conversation, owner, and canvas so follow-up turns can read them
-// without crossing project boundaries.
-func (s *Service) sessionResourceIDs(rec Record) ([]string, error) {
-	readDB := s.readDB()
-	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil
-	}
-	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "referenced_resource_ids").
-		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND referenced_resource_ids <> ''", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID).
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	out := []string{}
-	for _, row := range rows {
-		ids, err := decodeStringList(row.ReferencedResourceIDs)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ids...)
-	}
-	return uniqueSorted(out), nil
-}
-
-// sessionSkillPins returns the exact pins of other rounds bound to the same
-// Durable conversation and owner. Undone rounds still count: their skill text
-// remains in the conversation transcript.
-func (s *Service) sessionSkillPins(rec Record) ([]skills.Pin, error) {
-	readDB := s.readDB()
-	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil
-	}
-	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "skill_pins_json").
-		Where("user_id = ? AND durable_session_id = ? AND turn_id <> ? AND skill_pins_json <> ''", rec.UserID, rec.DurableSessionID, rec.TurnID).
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	seen := map[skills.Pin]bool{}
-	pins := []skills.Pin{}
-	for _, row := range rows {
-		var stored []skills.Pin
-		if json.Unmarshal([]byte(row.SkillPinsJSON), &stored) != nil {
-			return nil, errCorruptStored()
-		}
-		for _, pin := range stored {
-			if identity := pin.Identity(); !seen[identity] {
-				seen[identity] = true
-				pins = append(pins, pin)
+		if strings.TrimSpace(row.SkillPinsJSON) != "" {
+			var stored []skills.Pin
+			if json.Unmarshal([]byte(row.SkillPinsJSON), &stored) != nil {
+				return sessionScopeRefs{}, errCorruptStored()
+			}
+			for _, pin := range stored {
+				if identity := pin.Identity(); !seenPins[identity] {
+					seenPins[identity] = true
+					out.SkillPins = append(out.SkillPins, pin)
+				}
 			}
 		}
+		if row.CanvasID != rec.CanvasID {
+			continue
+		}
+		if strings.TrimSpace(row.ReferencedResourceIDs) != "" {
+			resIDs, err := decodeStringList(row.ReferencedResourceIDs)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.ResourceIDs = append(out.ResourceIDs, resIDs...)
+		}
+		if strings.TrimSpace(row.ReferencedExternalAssetsJSON) != "" {
+			extRefs, err := decodeExternalAssetRefs(row.ReferencedExternalAssetsJSON)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.ExternalAssets = append(out.ExternalAssets, extRefs...)
+		}
+		if !row.CreatedAt.After(rec.CreatedAt) {
+			priorTurnIDs = append(priorTurnIDs, row.TurnID)
+			assetIDs, err := decodeStringList(row.ReferencedAssetIDs)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.AssetIDs = append(out.AssetIDs, assetIDs...)
+			taskIDs, err := decodeStringList(row.AssociatedTaskIDs)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.TaskIDs = append(out.TaskIDs, taskIDs...)
+		}
 	}
-	return SortedSkillPins(pins), nil
+	if len(priorTurnIDs) > 0 {
+		var receipts []model.AgentOpRecord
+		if err := readDB.Select("turn_id", "op", "result_json").
+			Where("user_id = ? AND turn_id IN ? AND op IN ? AND status = ?", rec.UserID, priorTurnIDs, mediaReceiptOps, "succeeded").
+			Find(&receipts).Error; err != nil {
+			return sessionScopeRefs{}, err
+		}
+		parsedTasks, parsedAssets, parsedMedia, err := parseReceiptMediaRefs(rec.CanvasID, rec.PermissionMode, receipts, false)
+		if err != nil {
+			return sessionScopeRefs{}, err
+		}
+		out.TaskIDs = append(out.TaskIDs, parsedTasks...)
+		out.AssetIDs = append(out.AssetIDs, parsedAssets...)
+		out.MediaResourceIDs = uniqueSorted(parsedMedia)
+	}
+	out.AssetIDs = uniqueSorted(out.AssetIDs)
+	out.TaskIDs = uniqueSorted(out.TaskIDs)
+	out.ResourceIDs = uniqueSorted(out.ResourceIDs)
+	out.ExternalAssets = NormalizeExternalAssetRefs(out.ExternalAssets)
+	out.SkillPins = SortedSkillPins(out.SkillPins)
+	return out, nil
 }
 
 // Finalize settles an open round from this round's succeeded receipts.

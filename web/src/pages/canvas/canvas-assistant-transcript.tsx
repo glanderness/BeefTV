@@ -70,7 +70,6 @@ export function CanvasAssistantTranscriptLog({
         ? deriveAssistantQuickActions({
             reply: assistantVisibleReply(latestTurn.reply || ""),
             plan: latestTurn.plan ?? assistant.plan,
-            hasPendingProposals: false,
         })
         : [];
     const showOptimisticHandoff = Boolean(optimisticHandoffText && !hasPendingTurn && turnCount === 0 && !assistant.historyError);
@@ -122,7 +121,7 @@ export function CanvasAssistantTranscriptLog({
                     canvasId={assistant.canvasId}
                     sessionId={assistant.sessionId}
                     status={assistant.turnStatus[turn.turnId]}
-                    handledProposals={assistant.handledProposals}
+                    dismissedScriptProposals={assistant.dismissedScriptProposals}
                     generationDisabled={generationDisabled}
                     onLocate={onLocateNodes}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
@@ -130,7 +129,7 @@ export function CanvasAssistantTranscriptLog({
                     onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}
                     runningScriptProposalIds={assistant.runningScriptProposalIds}
                     scriptProposalFeedback={assistant.scriptProposalFeedback}
-                    onDismissProposal={assistant.markProposalDismissed}
+                    onDismissScriptProposal={assistant.dismissScriptProposal}
                     nodes={nodes}
                     references={references}
                     onCheckResults={interactiveActionsEnabled ? onCheckResults : undefined}
