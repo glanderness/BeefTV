@@ -176,7 +176,7 @@ test("narrow delivery keeps one player, opens details and downloads the editable
         const more = page.getByRole("button", { name: "更多交付操作", exact: true });
         await more.click();
         await page.getByRole("menuitem", { name: "在画布上查看" }).waitFor({ timeout: 5000 });
-        expect(await page.getByRole("menuitem", { name: "撤销这一轮" }).isVisible()).toBe(true);
+        expect(await page.getByRole("menuitem", { name: "撤销这一轮" }).count()).toBe(0);
         await page.getByRole("menuitem", { name: "本轮详情" }).click();
         const details = page.getByRole("region", { name: "本轮详情" });
         await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "本轮详情");
