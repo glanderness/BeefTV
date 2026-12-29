@@ -28,7 +28,6 @@ import { DIRECTOR_STYLE_STARTERS } from "./canvas-assistant-director-actions";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantTranscriptLog } from "./canvas-assistant-transcript";
-import { buildCandidatePickPrompt, type AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
@@ -385,17 +384,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         prepareAutoSendQuotes,
     });
 
-    const handlePickVersionCandidate = useCallback((candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => {
-        if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        if (candidate.node.metadata?.batchRootId) {
-            props.onSetBatchPrimary?.(candidate.node);
-        } else if (candidate.node.metadata?.versionOfNodeId || candidate.node.metadata?.versionPrimary !== undefined) {
-            props.onSetPrimaryVersion?.(candidate.node.id);
-        }
-        followAfterSend();
-        void assistant.send(buildCandidatePickPrompt(candidate, action), [candidate.node.id], [], {});
-    }, [assistant, followAfterSend, props.onSetBatchPrimary, props.onSetPrimaryVersion, readOnly]);
-
     const send = useCallback(async () => {
         const text = formatQuotesForAssistantPrompt(quotes, draft);
         const activeShowcaseCase = showcase.activeCase;
@@ -743,7 +731,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             errorElement={errorElement}
             onLocateNodes={onLocateNodes}
             onPickEmptyDraft={prompt => templates.chooseTemplate({ prompt })}
-            onPickVersionCandidate={handlePickVersionCandidate}
             onCheckResults={prepareResultCheck}
             onContinueTurn={() => {
                 if (continueInFlightRef.current) return;

@@ -14,7 +14,6 @@ import { isAssistantProviderUnreadyReason, isAssistantTransientReason } from "./
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
 import { CanvasAssistantQuickActions, deriveAssistantQuickActions } from "./canvas-assistant-quick-actions";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
-import type { AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { ASSISTANT_LIVE_TURN_KEY, type CanvasAssistantController } from "./use-canvas-assistant";
 import { Button } from "@/components/ui/base/buttons";
 
@@ -31,7 +30,6 @@ type Props = {
     errorElement: ReactNode;
     onLocateNodes: (nodeIds: string[]) => void;
     onPickEmptyDraft: (prompt: string) => void;
-    onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
     onCheckResults?: (nodeIds: string[], prompt?: string) => void;
     onContinueTurn?: () => void;
     onQuickAttachFiles?: (files: File[]) => void;
@@ -52,7 +50,6 @@ export function CanvasAssistantTranscriptLog({
     errorElement,
     onLocateNodes,
     onPickEmptyDraft,
-    onPickVersionCandidate,
     onCheckResults,
     onContinueTurn,
     onQuickAttachFiles,
@@ -125,7 +122,6 @@ export function CanvasAssistantTranscriptLog({
                     generationDisabled={generationDisabled}
                     onLocate={onLocateNodes}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
-                    onPickVersionCandidate={!readOnly ? onPickVersionCandidate : undefined}
                     onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}
                     runningScriptProposalIds={assistant.runningScriptProposalIds}
                     scriptProposalFeedback={assistant.scriptProposalFeedback}

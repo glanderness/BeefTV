@@ -50,7 +50,7 @@ test("continuation stays manual and does not expose an action after undo or with
             />,
         ),
     ).not.toContain(">继续<");
-    expect(ASSISTANT_CONTINUE_PROMPT).toContain("不要重复创建节点或重新提交已开始的生成任务");
+    expect(ASSISTANT_CONTINUE_PROMPT).toContain("保留画布已有结果，勿重复创建");
 });
 test("unknown and fatal policy failures retain existing conservative action eligibility", () => {
     for (const reason of ["forbidden", "native_history_unavailable", "request_budget_storage_unavailable", "unrecognized_reason"]) expect(assistantTurnCanContinue(reason)).toBe(false);

@@ -10,6 +10,7 @@ import {
   isActiveToolStatus,
   isParkedToolStatus,
 } from './durable-turn-projection.mjs';
+import { PARTIAL_OUTPUT_STREAM_INTERRUPTED } from './model-transport-error.mjs';
 
 const SECRET = 'sk-synthetic-upstream-secret';
 /** 供应商给的签名与不透明载荷：可以留在官方记录里，但绝不能进展示投影。 */
@@ -250,6 +251,10 @@ describe('Durable readable reasoning projection', () => {
     expect(durableReasoningSegments([entry(13, [text('这一轮没有思考。')])])).toEqual([]);
     expect(durableReasoningSegments(undefined)).toEqual([]);
     expect(durableReasoningSegments([{ id: 14, model: [{ role: 'user', content: [text('用户输入')] }] }])).toEqual([]);
+    expect(durableReasoningSegments([
+      { id: 15, model: [{ role: 'assistant', stopReason: 'error', errorMessage: 'stream_idle_timeout', content: [thinking('被重试丢弃的思考')] }] },
+      { id: 16, model: [{ role: 'assistant', stopReason: 'error', errorMessage: PARTIAL_OUTPUT_STREAM_INTERRUPTED, content: [thinking('已展示部分输出的思考')] }] },
+    ])).toEqual([{ id: '16:0', text: '已展示部分输出的思考', status: 'done' }]);
   });
 });
 

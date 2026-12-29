@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { connectedNodeVisibleViewport } from "./canvas-viewport-safe-area";
+import { viewportForBounds } from "@/lib/canvas/canvas-viewport";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 function box(id: string, x: number, y: number, width = 720, height = 405): CanvasNodeData {
@@ -91,4 +92,14 @@ test("pans the viewport and leaves node world positions unchanged", () => {
     assert.deepEqual(target.position, { x: 2000, y: 40 });
     assert.deepEqual(source.position, { x: 0, y: 40 });
     assert.equal(next!.k < 1, true);
+});
+
+test("viewportForBounds respects asymmetric top/bottom insets so floating pills do not cover nodes", () => {
+    const vp = viewportForBounds(
+        { left: 0, top: 0, right: 1600, bottom: 1200 },
+        { width: 1200, height: 720 },
+        { padding: 88, paddingTop: 112, paddingBottom: 96, maxScale: 1 },
+    );
+    const screenTop = 0 * vp.k + vp.y;
+    assert.equal(screenTop >= 111.5, true, `expected screenTop >= 112, got ${screenTop}`);
 });

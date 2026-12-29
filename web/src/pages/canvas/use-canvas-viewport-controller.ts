@@ -148,7 +148,8 @@ export function useCanvasViewportController({
     const focusNodesInView = useCallback((targetNodes: CanvasNodeData[], maxScale = 1) => {
         const bounds = getCanvasNodesBounds(targetNodes);
         if (!bounds) return false;
-        transitionViewportTo(viewportForBounds(bounds, size, { padding: 88, maxScale }));
+        // Clear the topbar + floating outline/assistant pills (y ~56-98px) and bottom dock.
+        transitionViewportTo(viewportForBounds(bounds, size, { padding: 88, paddingTop: 112, paddingBottom: 96, maxScale }));
         pageUi.getState().setContextMenu(null);
         return true;
     }, [pageUi, projectId,  size, transitionViewportTo]);

@@ -16,36 +16,31 @@
 .canvas-assistant-jump-latest {
     z-index: 2;
     box-shadow: var(--shadow-sm);
-    animation: assistant-card-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
-}
-
-@keyframes assistant-turn-enter {
-    from { opacity: 0.01; }
-    to { opacity: 1; }
 }
 
 @keyframes assistant-card-enter {
-    from { opacity: 0.01; transform: translate3d(0, 5px, 0) scale(0.985); }
-    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    from { transform: translate3d(0, 4px, 0); }
+    to { transform: translate3d(0, 0, 0); }
 }
 
 @keyframes assistant-reasoning-enter {
-    from { opacity: 0.01; transform: translate3d(0, -3px, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    from { transform: translate3d(0, -2px, 0); }
+    to { transform: translate3d(0, 0, 0); }
 }
 
+/* Keep mounted turns at opacity: 1 so backgrounded macOS WKWebView frames never stall invisible. */
 .canvas-assistant-turn {
-    animation: assistant-turn-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+    animation: none;
 }
 
 .canvas-assistant-card,
 .canvas-assistant-approval-card,
 .canvas-assistant-incomplete {
-    animation: assistant-card-enter var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+    animation: assistant-card-enter var(--motion-panel, 200ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .assistant-reasoning-body {
-    animation: assistant-reasoning-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+    animation: assistant-reasoning-enter var(--motion-state, 160ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .canvas-assistant-quick-actions {
@@ -54,7 +49,7 @@
     align-items: center;
     gap: 6px;
     margin-top: 2px;
-    animation: assistant-card-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+    animation: assistant-card-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .canvas-assistant-quick-btn {
