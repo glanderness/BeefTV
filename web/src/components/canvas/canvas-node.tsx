@@ -589,6 +589,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     />
                     {imageCropActive && hasImageContent ? (
                         <CanvasImageCropEditor
+                            resetKey={data.id}
                             imageUrl={data.metadata?.content || ""}
                             imageDimensions={{ width: Math.max(1, data.metadata?.naturalWidth || data.width), height: Math.max(1, data.metadata?.naturalHeight || data.height) }}
                             onCancel={() => onCancelImageCrop?.()}

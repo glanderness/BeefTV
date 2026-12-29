@@ -12,26 +12,28 @@ const minSize = 0.06;
 const defaultCrop: CanvasImageCropRect = { x: 0.1, y: 0.1, width: 0.8, height: 0.8 };
 
 type CanvasImageCropEditorProps = {
+    resetKey?: string;
     imageUrl: string;
     imageDimensions: { width: number; height: number };
     onCancel: () => void;
     onConfirm: (crop: CanvasImageCropRect) => void | Promise<void>;
 };
 
-export function CanvasImageCropEditor({ imageUrl, imageDimensions, onCancel, onConfirm }: CanvasImageCropEditorProps) {
+export function CanvasImageCropEditor({ resetKey, imageUrl, imageDimensions, onCancel, onConfirm }: CanvasImageCropEditorProps) {
     const theme = canvasThemes[useActiveTheme()];
     const frameRef = useRef<HTMLDivElement>(null);
     const [crop, setCrop] = useState<CanvasImageCropRect>(defaultCrop);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const effectiveResetKey = resetKey ?? imageUrl;
 
-    useEffect(() => setCrop(defaultCrop), [imageDimensions.height, imageDimensions.width, imageUrl]);
+    useEffect(() => setCrop(defaultCrop), [effectiveResetKey]);
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") onCancel();
+            if (event.key === "Escape" && !isSubmitting) onCancel();
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [onCancel]);
+    }, [isSubmitting, onCancel]);
 
     const beginDrag = (event: ReactPointerEvent, handle?: ResizeHandle) => {
         const frame = frameRef.current?.getBoundingClientRect();
@@ -101,10 +103,10 @@ export function CanvasImageCropEditor({ imageUrl, imageDimensions, onCancel, onC
                 </div>
             </div>
             <div data-canvas-live-scale data-canvas-no-zoom className="absolute left-1/2 flex h-11 items-center gap-2 rounded-2xl border p-1.5 pl-2.5 shadow-xl backdrop-blur-xl" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, top: "calc(100% + 12px * var(--canvas-live-inverse-scale, 1))", transform: `translateX(-50%) ${screenScale}`, transformOrigin: "center top" }}>
-                <button type="button" aria-label="取消裁切" title="取消裁切" onClick={onCancel} className="grid size-8 place-items-center rounded-xl transition hover:opacity-85" style={{ color: theme.toolbar.item }}>
+                <button type="button" aria-label="取消裁切" title="取消裁切" disabled={isSubmitting} onClick={onCancel} className="grid size-8 place-items-center rounded-xl transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40" style={{ color: theme.toolbar.item }}>
                     <X className="size-4" />
                 </button>
-                <span className="border-l pl-3 pr-1 text-xs font-medium tabular-nums" style={{ borderColor: theme.toolbar.border, color: theme.node.text }}>{sizeLabel}</span>
+                <span className="whitespace-nowrap border-l pl-3 pr-1 text-xs font-medium tabular-nums" style={{ borderColor: theme.toolbar.border, color: theme.node.text }}>{sizeLabel}</span>
                 <button
                     type="button"
                     aria-label={isSubmitting ? "正在裁切" : "确认裁切"}

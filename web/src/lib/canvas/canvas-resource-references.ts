@@ -541,10 +541,14 @@ export function buildCanvasNodeMentionReferenceMap(nodes: CanvasNodeData[], conn
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     const resourceInputsByTargetId = new Map<string, CanvasNodeData[]>();
     const configTargetBySourceId = new Map<string, string>();
+    const directSourceIdsByTargetId = new Map<string, Set<string>>();
     for (const connection of connections) {
         const source = nodeById.get(connection.fromNodeId);
         const target = nodeById.get(connection.toNodeId);
         if (!source || !target) continue;
+        const directSources = directSourceIdsByTargetId.get(target.id) || new Set<string>();
+        directSources.add(source.id);
+        directSourceIdsByTargetId.set(target.id, directSources);
         if (isResourceNode(source)) {
             const inputs = resourceInputsByTargetId.get(target.id) || [];
             inputs.push(source);
@@ -555,13 +559,29 @@ export function buildCanvasNodeMentionReferenceMap(nodes: CanvasNodeData[], conn
         }
     }
 
+    const resolveUpstream = (id: string) => {
+        const configTargetId = configTargetBySourceId.get(id);
+        const configInputs = configTargetId ? (resourceInputsByTargetId.get(configTargetId) || []).filter((input) => input.id !== id) : [];
+        return configInputs.length ? configInputs : (resourceInputsByTargetId.get(id) || []).filter((input) => input.id !== id);
+    };
+
     const referencesByNodeId = new Map<string, CanvasResourceReference[]>();
     for (const node of targetNodes) {
         const configTargetId = configTargetBySourceId.get(node.id);
         const configInputs = configTargetId ? (resourceInputsByTargetId.get(configTargetId) || []).filter((input) => input.id !== node.id) : [];
-        const ownInputs = resourceInputsByTargetId.get(node.id) || [];
-        const inputs = configInputs.length ? configInputs : ownInputs.filter((input) => input.id !== node.id);
-        referencesByNodeId.set(node.id, labelResourceNodes(inputs, true));
+        if (configInputs.length) {
+            referencesByNodeId.set(node.id, labelResourceNodes(configInputs, true));
+            continue;
+        }
+        const ownInputs = (resourceInputsByTargetId.get(node.id) || []).filter((input) => input.id !== node.id);
+        const batchRootId = node.metadata?.batchRootId;
+        const hasLinkedBatchRoot = Boolean(batchRootId && batchRootId !== node.id && directSourceIdsByTargetId.get(node.id)?.has(batchRootId));
+        if (!hasLinkedBatchRoot || !batchRootId) {
+            referencesByNodeId.set(node.id, labelResourceNodes(ownInputs, true));
+            continue;
+        }
+        const inherited = resolveUpstream(batchRootId).filter((input) => input.id !== node.id);
+        referencesByNodeId.set(node.id, labelResourceNodes(uniqueCanvasNodes([...inherited, ...ownInputs]), true));
     }
     return referencesByNodeId;
 }
@@ -581,7 +601,7 @@ export function imageGenerationReferenceConnections(sourceNodeId: string, target
 export function getMentionResourceNodes(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]) {
     const configInputs = getConnectedConfigResourceNodes(nodeId, nodes, connections);
     if (configInputs.length) return configInputs;
-    const ownInputs = getContextResourceNodes(nodeId, nodes, connections);
+    const ownInputs = getEffectiveContextResourceNodes(nodeId, nodes, connections);
     if (ownInputs.length) return ownInputs;
     // 没有入边时，资源节点可以把自身当作 @图片1 / @视频1，用于图生图、视频再编辑。
     // 有入边时仍只暴露上游，避免自身把槽位序号挤掉。
@@ -592,9 +612,34 @@ export function getMentionResourceNodes(nodeId: string, nodes: CanvasNodeData[],
 export function getGenerationResourceNodes(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]) {
     const configInputs = getConnectedConfigResourceNodes(nodeId, nodes, connections);
     if (configInputs.length) return configInputs;
-    const ownInputs = getContextResourceNodes(nodeId, nodes, connections);
+    const ownInputs = getEffectiveContextResourceNodes(nodeId, nodes, connections);
     if (ownInputs.length) return ownInputs;
     return [];
+}
+
+/**
+ * 批量生成子图（metadata.batchRootId）通常只与主节点相连，提示词里会继承主节点的
+ * `@[node:...]` 引用。这里在保留直接上游边顺序的前提下，展开所连主节点自身的上游素材，
+ * 避免点开子图时把原本有效的参考图误判成「未连接到当前生成节点」。
+ */
+export function getBatchInheritedRootId(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]): string | undefined {
+    const node = nodes.find((item) => item.id === nodeId);
+    const batchRootId = node?.metadata?.batchRootId;
+    if (!batchRootId || batchRootId === nodeId) return undefined;
+    const linkedToRoot = connections.some((connection) => connection.fromNodeId === batchRootId && connection.toNodeId === nodeId);
+    return linkedToRoot ? batchRootId : undefined;
+}
+
+function getEffectiveContextResourceNodes(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]) {
+    const direct = getContextResourceNodes(nodeId, nodes, connections).filter((node) => node.id !== nodeId);
+    const batchRootId = getBatchInheritedRootId(nodeId, nodes, connections);
+    if (!batchRootId) return direct;
+    const rootConfigInputs = getConnectedConfigResourceNodes(batchRootId, nodes, connections);
+    const inherited = (rootConfigInputs.length ? rootConfigInputs : getContextResourceNodes(batchRootId, nodes, connections)).filter(
+        (node) => node.id !== nodeId,
+    );
+    if (!inherited.length) return direct;
+    return uniqueCanvasNodes([...inherited, ...direct]);
 }
 
 /** 收集节点自身及其上游链路中的视频节点，用于时间线片段导入定位真正的视频源。 */
