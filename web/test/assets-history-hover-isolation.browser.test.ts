@@ -645,7 +645,7 @@ test("all entity cards align the reference area and the last visible field on ea
             for (const name of ["基本信息", secondTab, "资产管理"]) {
                 await dialog.getByRole("tab", { name }).click();
                 const panel = dialog.getByRole("tabpanel");
-                const last = panel.locator(".entity-audio-sources, textarea, .entity-note > span, .entity-version-actions").last();
+                const last = panel.locator(".entity-audio-sources, textarea, .entity-note > span, .entity-field").last();
                 const stage = await dialog.locator(".entity-stage").boundingBox();
                 const nav = await dialog.getByRole("tablist").boundingBox();
                 const field = await last.boundingBox();
@@ -751,7 +751,6 @@ test("personal library opens a compact entity editor and preserves optional fiel
         await dialog.getByText("角色卡", { exact: true }).click();
         expect(await field(/外观与特征/).inputValue()).toBe("记者，常戴银框眼镜");
         await tab("资产管理").click();
-        expect(await dialog.getByRole("switch", { name: "允许 AI 助手自动修改" }).getAttribute("aria-checked")).toBe("false");
         for (const name of ["资产管理", "音色与设定", "基本信息"]) {
             await tab(name).click();
             expect(await dialog.evaluate(el => el.clientHeight)).toBe(height);
@@ -816,7 +815,6 @@ for (const [kind, name, direction, note] of [
             expect(await dialog.evaluate(el => el.clientHeight)).toBe(height);
             await tab("资产管理").click();
             await field("别名").fill("旧版");
-            expect(await dialog.getByRole("switch", { name: "允许 AI 助手自动修改" }).getAttribute("aria-checked")).toBe("false");
             await create.click();
             await dialog.waitFor({ state: "hidden" });
             await personal.getByRole("button", { name: "查看素材：" + name }).click();

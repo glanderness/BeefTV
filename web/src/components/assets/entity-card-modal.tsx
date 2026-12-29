@@ -11,7 +11,6 @@ import {
     parseEntityCardSaveError,
     type EntityCardSaveErrorState,
 } from "@/components/assets/entity-card-save";
-import { EntityCardVersionLockBar } from "@/components/assets/entity-card-version-lock-bar";
 import { EntityCardVoiceSection } from "@/components/assets/entity-card-voice-section";
 import {
     clearEntityCardDraft,
@@ -28,7 +27,6 @@ import {
     ENTITY_CATEGORY_META,
     MAX_ENTITY_REPRESENTATIONS,
     buildEntityDefinitionDraft,
-    countCanvasShotsReferencingEntity,
     entityCardIsLocked,
     entityCardIsProjectExclusive,
     entityCardRepresentations,
@@ -336,10 +334,6 @@ export function EntityCardModal({
     );
     const remainingSlots = Math.max(0, MAX_ENTITY_REPRESENTATIONS - representations.length);
     const isLockedReadOnly = false;
-    const referencedShotCount = useMemo(
-        () => (effectiveMode === "edit" && asset ? countCanvasShotsReferencingEntity(asset.id, canvasNodes) : 0),
-        [asset, canvasNodes, effectiveMode],
-    );
 
     const handleCategoryChange = (nextCategory: EntityCategory) => {
         setActiveTab("basic");
@@ -533,7 +527,7 @@ export function EntityCardModal({
             const liveAsset = effectiveMode === "edit" ? (loadedAssetRef.current ?? asset ?? null) : null;
             const targetId = effectiveMode === "edit" && liveAsset ? liveAsset.id : (draftEntityIdRef.current || createClientId());
             draftEntityIdRef.current = targetId;
-            const { candidate, rawExistingDef, coreChanged, expectedVersion } = buildEntityCardSaveCandidate({
+            const { candidate, rawExistingDef, expectedVersion } = buildEntityCardSaveCandidate({
                 mode: effectiveMode,
                 liveAsset,
                 targetId,
@@ -565,11 +559,7 @@ export function EntityCardModal({
                 queryClient.invalidateQueries({ queryKey: assetFolderQueryKey() }),
             ]);
             const label = ENTITY_CATEGORY_META[category].label;
-            message.success(
-                effectiveMode === "edit"
-                    ? `${label}已更新${coreChanged && referencedShotCount > 0 ? `，请检查引用此卡的 ${referencedShotCount} 个镜头` : ""}`
-                    : `${label}已创建`,
-            );
+            message.success(effectiveMode === "edit" ? `${label}已更新` : `${label}已创建`);
             dirtyRef.current = false;
             if (currentDraftStorageKey) dirtyDraftKeysRef.current.delete(currentDraftStorageKey);
             clearEntityCardDraft(currentDraftStorageKey);
@@ -640,18 +630,6 @@ export function EntityCardModal({
         update({ title: nextTitle.slice(0, 80), locked: true });
         message.info(`已复制为新${meta.label}草稿，修改后点击「创建${meta.label}」保存`);
     };
-    const showLockInFooter = false;
-    const versionBar = (
-        <EntityCardVersionLockBar
-            mode={effectiveMode}
-            character={character}
-            locked={locked}
-            projectExclusive={projectExclusive}
-            disabled={saving || uploading}
-            onToggleLocked={(nextLocked) => update({ locked: nextLocked })}
-            onToggleProjectExclusive={value => update({ projectExclusive: value })}
-        />
-    );
     const filing = (
         <>
             <div className="entity-row">
@@ -687,7 +665,6 @@ export function EntityCardModal({
                     onChange={value => update({ tags: value })}
                 />
             </label>
-            {!showLockInFooter && versionBar}
         </>
     );
 
@@ -731,9 +708,6 @@ export function EntityCardModal({
                         <Button variant="text" icon={<Copy size={14} />} disabled={saving || uploading} onClick={handleDuplicateAsNewLook}>
                             复制为新造型
                         </Button>
-                    )}
-                    {!create && referencedShotCount > 0 && (
-                        <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
                     )}
                     <Button variant="text" disabled={saving} onClick={handleCancelAndDiscard}>取消</Button>
                     <Button variant="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
