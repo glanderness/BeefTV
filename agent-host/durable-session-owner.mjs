@@ -6,7 +6,7 @@ import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { CodemodeSandbox } from '@earendil-works/pi-codemode';
 import { defineDoc } from '@earendil-works/pi-durable';
 import { emptyPlan } from './plan.mjs';
-import { buildStudioDigest, describeChangesSince, normalizeCanvasReadResult } from './studio-digest.mjs';
+import { buildStudioDigest, describeChangesSince, normalizeCanvasReadResult, studioContextVersionHash } from './studio-digest.mjs';
 import {
   durableCompletion,
   durableLifecycleState,
@@ -198,10 +198,7 @@ export function createDurableSessionStore({
       const digest = buildStudioDigest(canvas, { selectedNodeIds });
       entry.turn.studioReadAvailable = true;
       entry._lastCanvasSnapshot = { revision: digest.stats.revision, canvas };
-      entry.lastStudioContextVersion = crypto
-        .createHash('sha256')
-        .update(`${canvas.creativeBibleDigest || ''}\0${canvas.activeMandateDigest || ''}`)
-        .digest('hex');
+      entry.lastStudioContextVersion = studioContextVersionHash(canvas);
       entry.lastStudioDigestSelectedKey = JSON.stringify(selectedNodeIds || []);
       entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: digest.stats.revision };
       let diffText = '';

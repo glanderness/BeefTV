@@ -34,7 +34,6 @@ internal/app.imageDataURLs
 internal/app.isBeefTVSeedancePreuploadConfig
 internal/app.isBeefTVVideoConfig
 internal/app.mapConversationAttachError
-internal/app.modelTaskOutputs
 internal/app.newPluginRuntime
 internal/app.newPluginRuntimeWithStore
 internal/app.newProviderPayloadError

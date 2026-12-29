@@ -1,4 +1,4 @@
-// Generic fail-closed durable tool approval, parking, and after-tools termination gate for Pi 1.11.0.
+// Generic fail-closed durable tool approval, parking, and after-tools termination gate for Pi 1.12.0.
 // BeefTV-agnostic: callers supply policy predicates, precheck adapters, and signal definitions.
 import {
   GenerationTask,

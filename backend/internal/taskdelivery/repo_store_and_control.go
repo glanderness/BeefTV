@@ -84,6 +84,10 @@ func (s RepoStore) ForTask(task model.Task) Store {
 	return s
 }
 
+func (s RepoStore) DeferTaskChanged(taskID string) func() {
+	return s.Repo.DeferTaskChangedNotification(taskID)
+}
+
 func (s RepoStore) WithTx(fn func(Store) error) error {
 	if s.Repo == nil {
 		return errors.New("generation delivery store is not initialized")

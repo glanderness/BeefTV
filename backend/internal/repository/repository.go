@@ -43,8 +43,10 @@ var ErrCanvasRevisionConflict = errors.New("canvas revision changed")
 var ErrAssetExpectedStatusMismatch = errors.New("asset expected status mismatch")
 
 type taskChangeHub struct {
-	mu sync.RWMutex
-	fn func(taskID string)
+	mu       sync.Mutex
+	fn       func(taskID string)
+	deferred map[string]int
+	pending  map[string]bool
 }
 
 type canvasChangeEvent struct {
@@ -162,6 +164,47 @@ func (r *Repository) SetOnTaskChanged(fn func(taskID string)) {
 	r.taskHooks.mu.Unlock()
 }
 
+// DeferTaskChangedNotification suppresses task-changed callbacks for taskID
+// until the returned release function runs (ref-counted for nested callers).
+// If any notification occurred while deferred, it is flushed once on release
+// after dropping the internal lock.
+func (r *Repository) DeferTaskChangedNotification(taskID string) func() {
+	if r == nil || r.taskHooks == nil {
+		return func() {}
+	}
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" {
+		return func() {}
+	}
+	r.taskHooks.mu.Lock()
+	if r.taskHooks.deferred == nil {
+		r.taskHooks.deferred = make(map[string]int)
+	}
+	r.taskHooks.deferred[taskID]++
+	r.taskHooks.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			r.taskHooks.mu.Lock()
+			remaining := r.taskHooks.deferred[taskID] - 1
+			var fn func(string)
+			if remaining <= 0 {
+				delete(r.taskHooks.deferred, taskID)
+				if r.taskHooks.pending[taskID] {
+					delete(r.taskHooks.pending, taskID)
+					fn = r.taskHooks.fn
+				}
+			} else {
+				r.taskHooks.deferred[taskID] = remaining
+			}
+			r.taskHooks.mu.Unlock()
+			if fn != nil {
+				fn(taskID)
+			}
+		})
+	}
+}
+
 func (r *Repository) notifyTaskChanged(taskID string) {
 	if r == nil || r.taskHooks == nil {
 		return
@@ -170,9 +213,17 @@ func (r *Repository) notifyTaskChanged(taskID string) {
 	if taskID == "" {
 		return
 	}
-	r.taskHooks.mu.RLock()
+	r.taskHooks.mu.Lock()
+	if r.taskHooks.deferred[taskID] > 0 {
+		if r.taskHooks.pending == nil {
+			r.taskHooks.pending = make(map[string]bool)
+		}
+		r.taskHooks.pending[taskID] = true
+		r.taskHooks.mu.Unlock()
+		return
+	}
 	fn := r.taskHooks.fn
-	r.taskHooks.mu.RUnlock()
+	r.taskHooks.mu.Unlock()
 	if fn != nil {
 		fn(taskID)
 	}

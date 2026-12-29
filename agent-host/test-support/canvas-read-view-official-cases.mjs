@@ -7,8 +7,8 @@ import { createServer } from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
-import { createOperationBridge } from './operation-bridge.mjs';
-import { createDurableSessionStore } from './durable-session-owner.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
+import { createDurableSessionStore } from '../durable-session-owner.mjs';
 
 test('official Durable provider receives complete parseable 23-node view and original field chunk', { timeout: 30000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-canvas-view-'));

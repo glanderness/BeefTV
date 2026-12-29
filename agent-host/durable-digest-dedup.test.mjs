@@ -950,4 +950,213 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20000);
+
+  test('turn 2 admission skips readCanvas when revision, studioContextVersion, and selection are unchanged', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-admit-skip-'));
+    const crypto = await import('node:crypto');
+    const digestVer = (doc) => crypto.createHash('sha256').update(`${doc.creativeBibleDigest || ''}\0${doc.activeMandateDigest || ''}`).digest('hex');
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 5,
+      activeMandateDigest: '预算-A',
+      creativeBibleDigest: '圣经-A',
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models } = makeScriptedModels(() => ({ text: 'ok' }));
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [],
+      authorizeTurn: async () => ({
+        open: true,
+        canvasId: 'c1',
+        permissionMode: 'canvas',
+        revision: canvasDoc.revision,
+        studioContextVersion: digestVer(canvasDoc),
+      }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const r1 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-admit-1', requestId: 'r-admit-1', content: '第一轮', userText: '第一轮', revisionBefore: 5, selectedNodeIds: ['n0'],
+      }));
+      expect(r1.error).toBeNull();
+      expect(readCount).toBe(1);
+
+      const r2 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-admit-2', requestId: 'r-admit-2', content: '第二轮', userText: '第二轮', revisionBefore: 5, selectedNodeIds: ['n0'],
+      }));
+      expect(r2.error).toBeNull();
+      // Turn 2 admission reuses turn 1 digest with 0 extra readCanvas calls.
+      expect(readCount).toBe(1);
+
+      // Selection change forces refresh on turn 3.
+      const r3 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-admit-3', requestId: 'r-admit-3', content: '第三轮', userText: '第三轮', revisionBefore: 5, selectedNodeIds: [],
+      }));
+      expect(r3.error).toBeNull();
+      expect(readCount).toBe(2);
+
+      // Mandate change without revision bump invalidates admission cache on turn 4.
+      canvasDoc.activeMandateDigest = '预算-B';
+      const r4 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-admit-4', requestId: 'r-admit-4', content: '第四轮', userText: '第四轮', revisionBefore: 5, selectedNodeIds: [],
+      }));
+      expect(r4.error).toBeNull();
+      expect(readCount).toBe(3);
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('read-only canvas.get reporting onCanvasObserved is reused by beforeRequest while preserving external diff', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-ro-obs-reuse-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'ReadOnly Reuse Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-get-obs', name: 'canvas_get', arguments: {} }],
+        };
+      }
+      return { text: '已复用观察结果' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: (_c, _l, _g, turn) => [{
+        name: 'canvas_get',
+        label: 'canvas.get',
+        readOnly: true,
+        replay: 'safe',
+        description: '只读读取画布并上报观察快照',
+        parameters: { type: 'object', properties: {} },
+        execute: async (_id, _args, _signal, api) => {
+          canvasDoc.revision = 2;
+          canvasDoc.nodes.push({ id: 'ext-obs', type: 'image', title: '外部新节点观察', metadata: {} });
+          turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), c1: 2 };
+          api.onCanvasObserved?.({ canvasId: 'c1', canvas: JSON.parse(JSON.stringify(canvasDoc)) });
+          return { content: [{ type: 'text', text: JSON.stringify({ canvasId: 'c1', revision: 2 }) }] };
+        },
+      }],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', revision: canvasDoc.revision, permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-ro-obs-1', requestId: 'r-ro-obs-1', content: '看看画布', userText: '看看画布', revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      // 1 (admission) + 0 (afterTools preserves observed; beforeRequest reuses it with computeDiff:true) = 1
+      expect(readCount).toBe(1);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).toContain('自上次对话结束后：');
+      expect(req2Text).toContain('外部新节点观察');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('beforeRequest rejects stale onCanvasObserved when mandate changes without bumping canvas revision', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-ro-obs-mandate-'));
+    const crypto = await import('node:crypto');
+    const digestVer = (doc) => crypto.createHash('sha256').update(`${doc.creativeBibleDigest || ''}\0${doc.activeMandateDigest || ''}`).digest('hex');
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Mandate Guard Canvas',
+      revision: 1,
+      activeMandateDigest: '旧预算-ACTIVE-111',
+      creativeBibleDigest: '圣经-1',
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-get-stale-mandate', name: 'canvas_get', arguments: {} }],
+        };
+      }
+      return { text: '已刷新并丢弃旧预算' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: (_c, _l, _g, turn) => [{
+        name: 'canvas_get',
+        label: 'canvas.get',
+        readOnly: true,
+        replay: 'safe',
+        description: '读取画布后模拟外部撤销预算（revision 不变）',
+        parameters: { type: 'object', properties: {} },
+        execute: async (_id, _args, _signal, api) => {
+          const observedSnapshot = JSON.parse(JSON.stringify(canvasDoc));
+          api.onCanvasObserved?.({
+            canvasId: 'c1',
+            canvas: observedSnapshot,
+            activeMandateDigest: observedSnapshot.activeMandateDigest,
+            creativeBibleDigest: observedSnapshot.creativeBibleDigest,
+          });
+          // Revoke mandate AFTER observation without bumping revision.
+          canvasDoc.activeMandateDigest = '';
+          turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), c1: canvasDoc.revision };
+          return { content: [{ type: 'text', text: JSON.stringify({ canvasId: 'c1', revision: canvasDoc.revision }) }] };
+        },
+      }],
+      authorizeTurn: async () => ({
+        open: true,
+        canvasId: 'c1',
+        revision: canvasDoc.revision,
+        studioContextVersion: digestVer(canvasDoc),
+        permissionMode: 'canvas',
+      }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-ro-obs-mandate', requestId: 'r-ro-obs-mandate', content: '看看画布', userText: '看看画布', revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      expect(readCount).toBe(2);
+      expect(JSON.stringify(seenRequests[0]?.messages || [])).toContain('旧预算-ACTIVE-111');
+      expect(JSON.stringify(seenRequests[1]?.messages || [])).not.toContain('旧预算-ACTIVE-111');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
 });

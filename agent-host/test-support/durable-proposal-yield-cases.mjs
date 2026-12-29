@@ -6,8 +6,8 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { BACKGROUND_CONTEXT as CTX } from '@earendil-works/chord/context';
-import { createOperationBridge } from './operation-bridge.mjs';
-import { modelFixture } from './test-support/durable-model-switch-probe.mjs';
+import { createOperationBridge } from '../operation-bridge.mjs';
+import { modelFixture } from './durable-model-switch-probe.mjs';
 
 const propose = { id: 'propose', name: 'skill_script_run', args: { skillId: 'skill-a', scriptPath: 'scripts/a.mjs' } };
 const configure = { id: 'configure', name: 'canvas_node_configure', args: { nodeId: 'shot', kind: 'image', patch: { size: '9:16' }, expectedRevision: 1 } };

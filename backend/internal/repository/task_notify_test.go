@@ -93,3 +93,44 @@ func TestRepositoryNotifiesTaskChangedOnTerminalWritesAndDelivery(t *testing.T) 
 		}
 	}
 }
+
+func TestDeferTaskChangedNotificationCoalescesAndSupportsNestedCalls(t *testing.T) {
+	repo := New(nil)
+	var mu sync.Mutex
+	var notified []string
+	repo.SetOnTaskChanged(func(taskID string) {
+		mu.Lock()
+		notified = append(notified, taskID)
+		mu.Unlock()
+	})
+
+	releaseOuter := repo.DeferTaskChangedNotification("t-nested")
+	releaseInner := repo.DeferTaskChangedNotification("t-nested")
+	repo.notifyTaskChanged("t-nested")
+	repo.notifyTaskChanged("t-nested")
+	repo.notifyTaskChanged("t-other")
+
+	mu.Lock()
+	if len(notified) != 1 || notified[0] != "t-other" {
+		mu.Unlock()
+		t.Fatalf("during defer expected only [t-other], got %v", notified)
+	}
+	mu.Unlock()
+
+	releaseInner()
+	releaseInner() // idempotent double release
+	mu.Lock()
+	if len(notified) != 1 {
+		mu.Unlock()
+		t.Fatalf("after inner release expected t-nested still deferred, got %v", notified)
+	}
+	mu.Unlock()
+
+	releaseOuter()
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"t-other", "t-nested"}
+	if len(notified) != len(want) || notified[0] != want[0] || notified[1] != want[1] {
+		t.Fatalf("after outer release notified=%v, want %v", notified, want)
+	}
+}

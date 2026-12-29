@@ -10,6 +10,7 @@ import (
 	"time"
 
 	localasset "infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
@@ -1044,7 +1045,7 @@ func TestPersistRemoteArtifactConcurrentFirstPersistKeepsOneResource(t *testing.
 func TestCanonicalOutputJSONRoundTripMatchesFrontendContract(t *testing.T) {
 	output := localtask.BindOutput(localtask.CanonicalOutput{OutputIndex: 0, MediaType: "image", ResourceID: "res-1"}, "task-1", localtask.TargetBinding{NodeID: "node-1"})
 	output.MaterializedAssetID = localtask.MaterializedAssetID("task-1", 0)
-	raw, err := json.Marshal(modelTaskOutputs([]localtask.CanonicalOutput{output}))
+	raw, err := json.Marshal(taskdelivery.ModelTaskOutputs([]localtask.CanonicalOutput{output}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1054,6 +1055,170 @@ func TestCanonicalOutputJSONRoundTripMatchesFrontendContract(t *testing.T) {
 	}
 	if len(decoded) != 1 || decoded[0]["outputIndex"] != float64(0) || decoded[0]["materializedAssetId"] != output.MaterializedAssetID {
 		t.Fatalf("json = %s", raw)
+	}
+}
+
+func TestDeliverSucceededTaskNotifiesOnlyAfterCanvasBinding(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "notify-after-bind.db")+"?_journal_mode=WAL&_busy_timeout=5000"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MigrateLocalSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{repo: repository.New(db)}
+	svc.repo.SetSingleProcess(true)
+	now := time.Now()
+	if err := db.Create(&model.Resource{
+		ID: "res-notify-bind", UserID: "user-1", Kind: "image", Status: model.ResourceStatusReady,
+		MimeType: "image/png", Size: 12, Width: 32, Height: 32, CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	canvasJSON, err := json.Marshal(map[string]any{
+		"id": "canvas-notify", "title": "Notify", "revision": 0,
+		"nodes": []any{map[string]any{
+			"id": "node-notify", "type": "image", "title": "镜头",
+			"position": map[string]any{"x": 0, "y": 0}, "width": 320, "height": 220,
+			"metadata": map[string]any{"taskId": "task-notify-bind", "status": "loading"},
+		}},
+		"connections": []any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpsertUserCanvasProject("user-1", canvasJSON); err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{
+		ID: "task-notify-bind", UserID: "user-1", ProjectID: "canvas-notify", Type: "canvas_image",
+		Status:     model.TaskStatusSucceeded,
+		InputJSON:  `{"metadata":{"source":"canvas","nodeId":"node-notify"}}`,
+		ResultJSON: `{"images":[{"resourceId":"res-notify-bind"}]}`,
+		CreatedAt:  now, UpdatedAt: now, CompletedAt: &now,
+	}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	var events []string
+	var statusAtNotify string
+	var assetAtNotify string
+	svc.repo.SetOnTaskChanged(func(taskID string) {
+		raw, readErr := svc.UserCanvasProject("user-1", "canvas-notify")
+		var doc struct {
+			Nodes []struct {
+				ID       string         `json:"id"`
+				Metadata map[string]any `json:"metadata"`
+			} `json:"nodes"`
+		}
+		if readErr == nil {
+			_ = json.Unmarshal(raw, &doc)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, taskID)
+		for _, node := range doc.Nodes {
+			if node.ID == "node-notify" {
+				statusAtNotify, _ = node.Metadata["status"].(string)
+				assetAtNotify, _ = node.Metadata["assetId"].(string)
+			}
+		}
+	})
+
+	if err := svc.DeliverSucceededTask(task); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 1 || events[0] != "task-notify-bind" {
+		t.Fatalf("events = %v, want [task-notify-bind]", events)
+	}
+	if statusAtNotify != "success" || assetAtNotify != localtask.MaterializedAssetID("task-notify-bind", 0) {
+		t.Fatalf("callback fired before canvas bind: status=%q assetId=%q", statusAtNotify, assetAtNotify)
+	}
+}
+
+func TestRecoverIncompleteGenerationDeliveriesNotifiesOnlyAfterCanvasBinding(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "recover-notify.db")+"?_journal_mode=WAL&_busy_timeout=5000"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MigrateLocalSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{repo: repository.New(db)}
+	svc.repo.SetSingleProcess(true)
+	now := time.Now()
+	if err := db.Create(&model.Resource{
+		ID: "res-recover-bind", UserID: "user-1", Kind: "image", Status: model.ResourceStatusReady,
+		MimeType: "image/png", Size: 12, Width: 32, Height: 32, CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	canvasJSON, err := json.Marshal(map[string]any{
+		"id": "canvas-recover", "title": "Recover", "revision": 0,
+		"nodes": []any{map[string]any{
+			"id": "node-recover", "type": "image", "title": "镜头",
+			"position": map[string]any{"x": 0, "y": 0}, "width": 320, "height": 220,
+			"metadata": map[string]any{"taskId": "task-recover-bind", "status": "loading"},
+		}},
+		"connections": []any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpsertUserCanvasProject("user-1", canvasJSON); err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{
+		ID: "task-recover-bind", UserID: "user-1", ProjectID: "canvas-recover", Type: "canvas_image",
+		Status:     model.TaskStatusSucceeded,
+		InputJSON:  `{"metadata":{"source":"canvas","nodeId":"node-recover"}}`,
+		ResultJSON: `{"images":[{"resourceId":"res-recover-bind"}]}`,
+		CreatedAt:  now, UpdatedAt: now, CompletedAt: &now,
+	}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	var events []string
+	var statusAtNotify string
+	svc.repo.SetOnTaskChanged(func(taskID string) {
+		raw, readErr := svc.UserCanvasProject("user-1", "canvas-recover")
+		var doc struct {
+			Nodes []struct {
+				ID       string         `json:"id"`
+				Metadata map[string]any `json:"metadata"`
+			} `json:"nodes"`
+		}
+		if readErr == nil {
+			_ = json.Unmarshal(raw, &doc)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, taskID)
+		for _, node := range doc.Nodes {
+			if node.ID == "node-recover" {
+				statusAtNotify, _ = node.Metadata["status"].(string)
+			}
+		}
+	})
+
+	if err := svc.RecoverIncompleteGenerationDeliveries(10); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 1 || events[0] != "task-recover-bind" {
+		t.Fatalf("events = %v, want [task-recover-bind]", events)
+	}
+	if statusAtNotify != "success" {
+		t.Fatalf("callback fired before recovery canvas bind: status=%q", statusAtNotify)
 	}
 }
 

@@ -7,8 +7,8 @@ import path from 'node:path';
 import {ModelRuntime} from '@earendil-works/pi-coding-agent';
 import {createModels} from '@earendil-works/pi-ai/models';
 import {BACKGROUND_CONTEXT} from '@earendil-works/chord/context';
-import {createDurableSessionStore, durableStreamEvents} from './durable-session-owner.mjs';
-import {fetchModelWithProgressIdle, DEFAULT_MODEL_STREAM_IDLE_MS} from './model-stream-idle.mjs';
+import {createDurableSessionStore, durableStreamEvents} from '../durable-session-owner.mjs';
+import {fetchModelWithProgressIdle, DEFAULT_MODEL_STREAM_IDLE_MS} from '../model-stream-idle.mjs';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const event = data => `data: ${JSON.stringify(data)}\n\n`;
 async function fixture(t, run, contentType = 'text/event-stream') {

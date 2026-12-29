@@ -9,7 +9,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {serveEmptyHostState} from './test-support/skill-context-fixture.mjs';
+import {serveEmptyHostState} from './skill-context-fixture.mjs';
 
 // Synthetic TLS identity, only trusted by these child processes; never a real credential.
 const key=`-----BEGIN PRIVATE KEY-----
@@ -29,7 +29,7 @@ ghVwcm94eS1maXh0dXJlLmludmFsaWQwCgYIKoZIzj0EAwIDSAAwRQIgZB2oTmYT
 r5vfpYSbOFJSart5WkVoGH1CTpgtVvO2gCgCIQCyVd20LcPddlQDuYBuL8CX05ha
 FG1/yTuS0fKE2xdu9Q==
 -----END CERTIFICATE-----`;
-const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const hostToken='synthetic-loopback-host-token';
 const listen=server=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',()=>resolve(server.address().port));});
 const json=async req=>{let body='';for await(const chunk of req)body+=chunk;return JSON.parse(body||'{}');};
@@ -51,7 +51,7 @@ async function fixture(t,{secure=false,disabled=false,bypassAll=false,rejectProx
     assert.equal(req.headers['x-beeftv-agent-token'],undefined);
     const hasResult=body.messages.some(message=>message.role==='tool');
     assert(body.tools.some(tool=>tool.function?.name==='canvas_get'),'synthetic operation must be registered in actual SDK');
-    if(hasResult)assert.equal(reads,4,'initial snapshot, dispatch snapshots and the explicit tool must reach ops before the final response');
+    if(hasResult)assert.equal(reads,2,'initial snapshot and the explicit canvas.get tool must reach ops before the final response (without redundant dispatch re-reads)');
     res.writeHead(200,{'content-type':'text/event-stream'});
     const frame=(delta,finish_reason=null)=>res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'fixture',choices:[{index:0,delta,finish_reason}]})+'\n\n');
     frame(hasResult?{role:'assistant',content:'local proxy and operation complete'}:{role:'assistant',tool_calls:[{index:0,id:'local-read',type:'function',function:{name:'canvas_get',arguments:'{}'}}]});
@@ -105,16 +105,16 @@ for(const secure of [false,true])test(`actual host SDK + Durable ${secure?'HTTPS
   assert.equal(result.modelRequests,2,JSON.stringify({modelRequests:result.modelRequests,proxyConnections:result.proxyTargets.length,reason:result.end?.errorReason}));
   assert(!result.end?.error,JSON.stringify(result.end));
   assert.equal(result.end?.reply,'local proxy and operation complete');
-  assert.equal(result.reads,4,JSON.stringify({tools:result.end?.toolCalls,opsPaths:result.opsPaths}));
+  assert.equal(result.reads,2,JSON.stringify({tools:result.end?.toolCalls,opsPaths:result.opsPaths}));
   assert(result.opsPaths.includes('/api/ops/canvas.get'));
   assert(result.proxyTargets.length>0,'actual SDK requests must reach proxy');
   assert(result.proxyTargets.every(target=>target===result.destination),'local credentials/ops must never enter proxy');
 });
 for(const setting of ['disabled','bypassAll'])test(`actual SDK respects ${setting==='disabled'?'NODE_USE_ENV_PROXY=0':'NO_PROXY=*'}`,{timeout:30000},async t=>{
   const result=await fixture(t,{[setting]:true});
-  assert.equal(result.end?.reply,'local proxy and operation complete');assert.equal(result.modelRequests,2);assert.equal(result.reads,4);assert.deepEqual(result.proxyTargets,[]);
+  assert.equal(result.end?.reply,'local proxy and operation complete');assert.equal(result.modelRequests,2);assert.equal(result.reads,2);assert.deepEqual(result.proxyTargets,[]);
 });
 test('actual SDK does not bypass a failing explicit proxy',{timeout:30000},async t=>{
   const result=await fixture(t,{rejectProxy:true});
-  assert(result.end?.error,'proxy failure must fail the turn');assert.equal(result.modelRequests,0);assert.equal(result.reads,2);assert(result.proxyTargets.length>0);assert(result.proxyTargets.every(target=>target===result.destination));
+  assert(result.end?.error,'proxy failure must fail the turn');assert.equal(result.modelRequests,0);assert.equal(result.reads,1);assert(result.proxyTargets.length>0);assert(result.proxyTargets.every(target=>target===result.destination));
 });

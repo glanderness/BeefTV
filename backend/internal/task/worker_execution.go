@@ -237,6 +237,9 @@ func ExecuteClaimedTask(deps WorkerExecuteDeps, session taskruntime.Session) tas
 	if session.Lost() {
 		return LeaseLostOutcome(session, true)
 	}
+	if deps.Repo != nil {
+		defer deps.Repo.DeferTaskChangedNotification(task.ID)()
+	}
 	if err := deps.SaveTaskCompletion(task, resultJSON, opsJSON, len(canvasOps) > 0); err != nil {
 		if deps.ShouldDeferImage(*task, err, true) {
 			deferErr := deps.DeferImage(*task)

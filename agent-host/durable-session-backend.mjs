@@ -212,7 +212,7 @@ export function createDurableSessionBackend({
     const uuid = ID_PATTERN.exec(sessionId)?.[1];
     if (!uuid) return;
     const dir = durableDirectoryByScope(scopeKey);
-    const suffixes = isPg ? ['.budget'] : ['.json', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.budget'];
+    const suffixes = isPg ? [] : ['.json', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.budget'];
     for (const suffix of suffixes) {
       fs.rmSync(path.join(dir, `${uuid}${suffix}`), { recursive: true, force: true });
     }

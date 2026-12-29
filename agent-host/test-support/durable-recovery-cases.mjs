@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
-import { createDurableSessionStore } from './durable-session-owner.mjs';
+import { createDurableSessionStore } from '../durable-session-owner.mjs';
 
 // A synthetic model whose first answer waits for the test, so a turn stays live.
 async function gatedFixture(t, { completeTurn, beforeReply = async () => {}, isTurnOpen = () => true } = {}) {

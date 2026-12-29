@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { awaitBusinessTasks, isToolPark } from './await-business-tasks.mjs';
 
-// 模拟 Pi 1.11.0 ToolPark + signals.js（checkSleep / sleepWake / readSignal / memo）状态机，
+// 模拟 Pi 1.12.0 ToolPark + signals.js（checkSleep / sleepWake / readSignal / memo）状态机，
 // 直接驱动 awaitBusinessTasks 的真实停泊、唤醒、信号消费与取消路径。
 function createParkDriver({ now = 1000, taskId = 42 } = {}) {
   let clock = now;
