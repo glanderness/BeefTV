@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3395,
-  "maxToolsChars": 43668,
-  "maxHeaderPlusToolsChars": 47063,
+  "maxToolsChars": 44304,
+  "maxHeaderPlusToolsChars": 47699,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -14,10 +14,10 @@
     "canvas_generation_submit": 508,
     "canvas_get": 653,
     "canvas_group_template_manage": 1054,
-    "canvas_node_configure": 5452,
+    "canvas_node_configure": 5451,
     "canvas_node_move": 334,
     "canvas_node_update": 404,
-    "canvas_nodes_configure": 5597,
+    "canvas_nodes_configure": 5596,
     "canvas_nodes_create": 657,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 557,
@@ -47,7 +47,7 @@
     "task_get": 171,
     "web_fetch": 390,
     "web_search": 356,
-    "canvas_timeline_deliver": 2799,
+    "canvas_timeline_deliver": 3437,
     "plan_update": 487,
     "skill_load": 229,
     "tool_search": 646,
@@ -240,6 +240,11 @@
       "reason": "mureka-music-v9.5: canvas_node_configure / canvas_nodes_configure 新增 7 个音乐参数（lyrics/is_instrumental/gender/duration/styles/start/end）",
       "maxToolsChars": 43668,
       "maxHeaderPlusToolsChars": 47063
+    },
+    {
+      "reason": "canvas_timeline_deliver 新增 overlay 轻叠画与画中画参数",
+      "maxToolsChars": 44304,
+      "maxHeaderPlusToolsChars": 47699
     }
   ]
 }
