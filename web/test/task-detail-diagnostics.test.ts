@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems } from "../src/lib/task-detail-diagnostics";
+import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems, taskUpstreamFailureDetail } from "../src/lib/task-detail-diagnostics";
 import type { GenerationTask } from "../src/services/api/task-center";
 
 function task(overrides: Partial<GenerationTask> = {}): GenerationTask {
@@ -176,5 +176,31 @@ describe("task detail diagnostics", () => {
         expect(taskLifecycleSteps(task({ status: "succeeded", outcome: { phase: "ready", regenerate: "allowed", reason: "result_ready" } })).map((s) => s.state)).toEqual(["done", "done", "done", "done"]);
         expect(taskLifecycleSteps(task({ status: "failed", outcome: { phase: "failed", regenerate: "allowed", reason: "request_not_sent" } })).map((s) => s.state)).toEqual(["error", "pending", "pending", "pending"]);
         expect(taskLifecycleSteps(task({ status: "failed", startedAt: "2026-12-19T06:36:46.000Z", outcome: { phase: "failed", regenerate: "allowed", reason: "refunded" } })).map((s) => s.state)).toEqual(["done", "done", "error", "pending"]);
+    });
+
+    test("taskUpstreamFailureDetail and diagnostic copy expose sanitized plugin failure summary", () => {
+        const failedTask = task({
+            status: "failed",
+            error: "生成失败。请查看详情后再决定是否重试。",
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "Lumen：provider_unavailable",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 2260 }],
+            },
+        });
+        expect(taskUpstreamFailureDetail(failedTask)).toBe("上游返回：Lumen：provider_unavailable");
+        const copied = buildTaskDiagnosticCopy(failedTask, { modelName: "seedance-2.0-fast", statusLabel: "失败", reason: failedTask.error });
+        expect(copied).toContain("错误摘要：Lumen：provider_unavailable");
+
+        const unsentTask = task({
+            status: "failed",
+            error: "生成失败。请查看详情后再决定是否重试。",
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "internal debug detail",
+                requests: [{ operation: "submit", method: "POST", dispatched: false, outcome: "not_dispatched", startedAt: "2026-12-29T15:28:02Z", durationMs: 10 }],
+            },
+        });
+        expect(taskUpstreamFailureDetail(unsentTask)).toBe("");
     });
 });

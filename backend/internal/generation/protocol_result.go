@@ -393,10 +393,35 @@ func ProtocolResultError(message, taskID string, bodies ...[]byte) error {
 	if message == "" {
 		message = "上游返回失败状态"
 	}
-	if taskID == "" {
-		return errors.New(message)
+	if strings.HasPrefix(message, "{") || strings.HasPrefix(message, "[") {
+		if taskID != "" && strings.HasPrefix(message, "{") {
+			var obj map[string]any
+			if json.Unmarshal([]byte(message), &obj) == nil && obj != nil {
+				if stringField(obj, "task_id") == "" && stringField(obj, "taskId") == "" && stringField(obj, "id") == "" {
+					obj["task_id"] = taskID
+					if encoded, err := json.Marshal(obj); err == nil {
+						return NewRawPayloadError(string(encoded))
+					}
+				}
+			}
+		}
+		return NewRawPayloadError(message)
 	}
-	return fmt.Errorf("声明式协议任务失败（任务 %s）：%s", taskID, message)
+	safeRaw := firstNonEmpty(DiagnosticSummary(message), "上游返回失败状态")
+	display := message
+	if taskID != "" {
+		display = fmt.Sprintf("声明式协议任务失败（任务 %s）：%s", taskID, message)
+		// Preserve the accepted job ID in the structured payload so downstream
+		// rejection checks never treat a failed task with a job ID as rejected_no_job.
+		if encoded, err := json.Marshal(map[string]any{
+			"task_id": taskID,
+			"error":   map[string]string{"message": safeRaw},
+		}); err == nil {
+			safeRaw = string(encoded)
+		}
+	}
+	safeDisplay := firstNonEmpty(DiagnosticSummary(display), "上游返回失败状态")
+	return NewPayloadError(safeRaw, safeDisplay)
 }
 
 // ProtocolPollMismatchError surfaces a declarative protocol poll response that
