@@ -1,6 +1,7 @@
 package modelcatalog
 
 import (
+	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/pricing"
@@ -559,7 +560,10 @@ func TestBuildDirectorGuidanceWarnsTextOnlyMusicModels(t *testing.T) {
 			},
 		},
 	})
-	if withRef != nil && len(withRef.Cautions) > 0 {
-		t.Fatalf("audio-reference-capable music model must not emit text-only caution, got %#v", withRef.Cautions)
+	if withRef == nil || len(withRef.Cautions) == 0 {
+		t.Fatalf("expected 5-mode remix/watermark caution for audio-reference-capable music model, got %#v", withRef)
+	}
+	if !strings.Contains(withRef.Cautions[0], "5种音乐模式") || strings.Contains(withRef.Cautions[0], "仅支持文字曲风") {
+		t.Fatalf("unexpected caution for mureka-music-v9.5: %#v", withRef.Cautions)
 	}
 }

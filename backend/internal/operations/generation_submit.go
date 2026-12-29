@@ -643,7 +643,7 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
 		parameters := map[string]string{}
-		for _, key := range []string{"size", "quality", "count", "transparentBackground", "seconds", "vquality", "generateAudio", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+		for _, key := range []string{"size", "quality", "count", "transparentBackground", "seconds", "vquality", "generateAudio", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioLyrics", "audioIsInstrumental", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 			if v, ok := meta[key]; ok && v != nil {
 				text := fmt.Sprint(v)
 				if key == "videoScenePreset" {
@@ -656,6 +656,20 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 					text = strings.ToLower(strings.TrimSpace(text))
 					if text != "hdr" {
 						continue
+					}
+				}
+				if key == "audioStyles" {
+					switch items := v.(type) {
+					case []string:
+						text = strings.Join(items, ",")
+					case []any:
+						parts := make([]string, 0, len(items))
+						for _, item := range items {
+							if s := strings.TrimSpace(fmt.Sprint(item)); s != "" {
+								parts = append(parts, s)
+							}
+						}
+						text = strings.Join(parts, ",")
 					}
 				}
 				parameters[key] = text
@@ -686,8 +700,21 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion", "imageControls"} {
+		audioSanitizedKeys := map[string]bool{
+			"audioLyrics": true, "audioIsInstrumental": true, "audioGender": true,
+			"audioDuration": true, "audioStyles": true, "audioStart": true, "audioEnd": true,
+		}
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
 			if (key == "maskRegion" || key == "imageControls") && kind != "image" {
+				continue
+			}
+			if kind == "audio" && audioSanitizedKeys[key] {
+				if sanitized, ok := parameters[key]; ok {
+					if metadata == nil {
+						metadata = map[string]any{}
+					}
+					metadata[key] = sanitized
+				}
 				continue
 			}
 			if value, ok := meta[key]; ok && value != nil {

@@ -406,7 +406,7 @@ export function useCanvasGenerationRetry({
             }
 
             let retryAudioPersistedModel: string | undefined;
-            let retryAudioOperation: "synthesize" | "video_dubbing" | undefined;
+            let retryAudioOperation: "synthesize" | "generate" | "video_dubbing" | undefined;
             if (retryMode === "audio" && context) {
                 const preparedAudio = prepareAudioRetryConfig({ effectiveConfig, generationSourceNode, generationConfig, context });
                 if ("error" in preparedAudio) {

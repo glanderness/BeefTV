@@ -61,6 +61,7 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "minimax-speech-2.8-turbo": "MiniMax Speech 2.8 Turbo",
     "minimax-music-v3.0": "MiniMax Music 3.0",
     "minimax-music-v2.6": "MiniMax Music 2.6",
+    "mureka-music-v9.5": "Mureka Music V9.5",
     "mureka-music-v8": "Mureka Music V8",
     "qwen3-tts-beeftv": "Qwen3 TTS",
     "hy-asr-3.0-preview": "混元语音识别 3.0",

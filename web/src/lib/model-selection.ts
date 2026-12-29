@@ -348,6 +348,10 @@ export function modelCompatibilityIssue(config: AiConfig, model: string, require
     if (audioRefs.supportsAudioRef && typeof maxAudios === "number" && maxAudios > 0 && audioRefs.totalAudioCount > maxAudios) {
         return { reason: `最多支持 ${maxAudios} 个参考音频`, shortReason: `最多 ${maxAudios} 个参考音频` };
     }
+    const isMusicGen = Boolean(audioCapability.operations?.includes("generate") && !audioCapability.operations?.includes("synthesize"));
+    if (isMusicGen && input.imageCount + input.videoCount + audioRefs.totalAudioCount > 1) {
+        return { reason: "单次仅支持 1 个参考素材（音频、图片或视频三选一）", shortReason: "最多 1 个参考素材" };
+    }
     return null;
 }
 

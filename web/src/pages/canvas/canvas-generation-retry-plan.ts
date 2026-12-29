@@ -297,7 +297,7 @@ export function prepareAudioRetryConfig(params: {
     generationSourceNode: CanvasNodeData;
     generationConfig: ReturnType<typeof buildGenerationConfig>;
     context: HydratedCanvasContext;
-}): { error: string } | { config: ReturnType<typeof buildGenerationConfig>; persistedModel: string; audioOperation?: "synthesize" | "video_dubbing"; notice?: string } {
+}): { error: string } | { config: ReturnType<typeof buildGenerationConfig>; persistedModel: string; audioOperation?: "synthesize" | "generate" | "video_dubbing"; notice?: string } {
     const { effectiveConfig, generationSourceNode, context } = params;
     const characterVoiceAudioCount = (context.characterReferenceBindings || []).filter((item) => item.audioIds.length > 0).length;
     const hydratedAudioInput = {
@@ -314,7 +314,7 @@ export function prepareAudioRetryConfig(params: {
         count: "1",
     };
     const persistedModel = nextConfig.model;
-    let audioOperation: "synthesize" | "video_dubbing" | undefined;
+    let audioOperation: "synthesize" | "generate" | "video_dubbing" | undefined;
     const audioState = resolveEffectiveAudioNodeState({
         config: effectiveConfig,
         modelOption: nextConfig.model,
@@ -340,8 +340,12 @@ export function prepareAudioRetryConfig(params: {
             );
         }
     } else {
+        if (audioState.compatibilityError) return { error: audioState.compatibilityError };
         const compatibilityError = audioSubmissionCompatibilityError(effectiveConfig, nextConfig.model, hydratedAudioInput);
         if (compatibilityError) return { error: compatibilityError };
+        if (audioState.effectiveCapability?.operations?.includes("generate") && !audioState.effectiveCapability.operations.includes("synthesize")) {
+            audioOperation = "generate";
+        }
     }
 
     const audioProfile = resolvedAudioSpeechProfile(effectiveConfig, nextConfig.model);

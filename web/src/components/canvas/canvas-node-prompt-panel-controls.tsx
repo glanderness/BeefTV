@@ -703,5 +703,24 @@ function audioConfigPatch(key: CanvasAudioSettingKey, value: string) {
     if (key === "audioVolume") return { audioVolume: value };
     if (key === "audioRefText") return { audioRefText: value };
     if (key === "audioLanguage") return { audioLanguage: value };
+    if (key === "audioLyrics") return { audioLyrics: value };
+    if (key === "audioIsInstrumental") return { audioIsInstrumental: value === "true" };
+    if (key === "audioGender") return { audioGender: value };
+    if (key === "audioDuration") {
+        const trimmed = value.trim();
+        return { audioDuration: trimmed && Number.isFinite(Number(trimmed)) ? Number(trimmed) : undefined };
+    }
+    if (key === "audioStyles") {
+        const list = value.split(",").map((s) => s.trim()).filter(Boolean);
+        return { audioStyles: list.length ? list : undefined };
+    }
+    if (key === "audioStart") {
+        const trimmed = value.trim();
+        return { audioStart: trimmed && Number.isFinite(Number(trimmed)) ? Number(trimmed) : undefined };
+    }
+    if (key === "audioEnd") {
+        const trimmed = value.trim();
+        return { audioEnd: trimmed && Number.isFinite(Number(trimmed)) ? Number(trimmed) : undefined };
+    }
     return { audioInstructions: value };
 }

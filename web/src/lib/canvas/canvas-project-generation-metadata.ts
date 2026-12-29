@@ -201,6 +201,13 @@ export function buildAudioGenerationMetadata(config: AiConfig): CanvasNodeMetada
         audioInstructions: config.audioInstructions,
         audioRefText: config.audioRefText,
         audioLanguage: config.audioLanguage,
+        ...(config.audioLyrics?.trim() ? { audioLyrics: config.audioLyrics } : {}),
+        ...(config.audioIsInstrumental === "true" ? { audioIsInstrumental: true } : {}),
+        ...(config.audioGender?.trim() ? { audioGender: config.audioGender.trim() } : {}),
+        ...(config.audioDuration?.trim() && Number.isFinite(Number(config.audioDuration)) ? { audioDuration: Number(config.audioDuration) } : {}),
+        ...(config.audioStyles?.trim() ? { audioStyles: config.audioStyles.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
+        ...(config.audioStart?.trim() && Number.isFinite(Number(config.audioStart)) ? { audioStart: Number(config.audioStart) } : {}),
+        ...(config.audioEnd?.trim() && Number.isFinite(Number(config.audioEnd)) ? { audioEnd: Number(config.audioEnd) } : {}),
     };
 }
 

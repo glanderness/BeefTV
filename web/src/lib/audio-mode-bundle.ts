@@ -89,8 +89,9 @@ export function audioModelReferenceLimits(
     if (!caps?.audio || isDedicatedMediaToolCapability(caps)) return undefined;
     const synthCap = caps.audio;
     const maxAudios = synthCap.referenceKinds.includes("audio") ? (synthCap.controls?.audio_urls?.max ?? 6) : 0;
-    const maxImages = synthCap.referenceKinds.includes("image") ? 1 : 0;
-    return { maxImages, maxVideos: 0, maxAudios };
+    const maxImages = synthCap.referenceKinds.includes("image") ? (synthCap.controls?.image_urls?.max ?? 1) : 0;
+    const maxVideos = synthCap.referenceKinds.includes("video") ? (synthCap.controls?.video_urls?.max ?? 1) : 0;
+    return { maxImages, maxVideos, maxAudios };
 }
 
 export function resolveAudioModelBundle(config: AiConfig, modelOption: string | undefined): AudioModeBundle | null {
@@ -303,6 +304,46 @@ export function resolveEffectiveAudioNodeState({
     };
 
     if (!bundle) {
+        const channel = modelOption?.trim() ? resolveModelChannel(config, modelOption.trim()) : undefined;
+        const profile = channel ? channelModelProfile(channel, modelOptionName(modelOption.trim())) : undefined;
+        const declaredAudio = profile?.mediaCapabilitiesVersion?.trim()
+            ? sanitizeMediaCapabilities(profile.mediaCapabilities)?.audio
+            : undefined;
+        const isMusicGen = Boolean(declaredAudio?.operations?.includes("generate") && !declaredAudio.operations.includes("synthesize"));
+        if (isMusicGen && declaredAudio) {
+            const refKinds = declaredAudio.referenceKinds ?? [];
+            const totalRefs = audioCount + imageCount + videoCount;
+            let compatibilityError = "";
+            if (characterCount > 0) {
+                compatibilityError = "音乐生成不支持直接连接角色卡，请改为填写风格提示词或歌词";
+            } else if (refKinds.length === 0 && totalRefs > 0) {
+                compatibilityError = "当前音乐模型仅支持纯文本（曲风/歌词）生成，不支持连接参考素材";
+            } else if (audioCount > 0 && !refKinds.includes("audio")) {
+                compatibilityError = "当前音乐模型不支持连接参考音频";
+            } else if (imageCount > 0 && !refKinds.includes("image")) {
+                compatibilityError = "当前音乐模型不支持连接参考图片";
+            } else if (videoCount > 0 && !refKinds.includes("video")) {
+                compatibilityError = "当前音乐模型不支持连接参考视频";
+            } else if (totalRefs > 1) {
+                compatibilityError = "单次仅支持连接 1 个参考素材（音频、图片或视频三选一）";
+            }
+            const supportsRemix = refKinds.includes("audio") || refKinds.includes("image") || refKinds.includes("video");
+            return {
+                bundle: null,
+                selectedMode: "dubbing",
+                effectiveOperation: "synthesize",
+                effectiveModelOption: modelOption,
+                effectiveMediaKind: "audio",
+                effectiveCapability: declaredAudio,
+                autoVideoDubbing: false,
+                requiresPrompt: true,
+                compatibilityError,
+                placeholder: supportsRemix
+                    ? "描述曲风、情绪与人声（必填）；可连入 1 个参考音频改词重唱，或连入 1 张图/视频生成画面配乐"
+                    : "描述音乐风格、情绪与乐器，或在设置中填写歌词",
+                submitLabel: "生成",
+            };
+        }
         return {
             bundle: null,
             selectedMode: "dubbing",
