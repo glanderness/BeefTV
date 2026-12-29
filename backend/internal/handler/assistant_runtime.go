@@ -16,12 +16,16 @@ import (
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
+	"infinite-canvas/backend/internal/skills"
 	"infinite-canvas/backend/internal/supporttrace"
 )
 
 type assistantRuntimeRouteService interface {
-	assistantRuntimeSkillContextService
+	workspaceOwners
+	ownerCredentialDirs
 	assistantTurnFinalizer
+	AssistantTurns() *assistantturns.Service
+	ValidateAgentSkills(userID string, pins []skills.Pin) ([]skills.Pin, error)
 	SupportTrace() *supporttrace.Recorder
 	RegisterAssistantNativeSource(ctx context.Context, userID, currentTurnID, originTurnID, sessionID string, source operations.MediaSource) error
 	RevalidateAssistantNativeSource(ctx context.Context, userID, currentTurnID, originTurnID, sessionID string, source operations.MediaSource) (any, error)
@@ -94,7 +98,54 @@ func populateRuntimeStudioContextVersion(c *gin.Context, svc assistantRuntimeRou
 }
 
 func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host, opsRegistry *agentops.Registry) {
-	registerAssistantRuntimeSkillContextRoutes(r, svc)
+	r.POST("/assistant/runtime/turns/:turnId/skill-pins", func(c *gin.Context) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
+			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以登记技能"))
+			return
+		}
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		var body struct {
+			CanvasID string       `json:"canvasId"`
+			Pins     []skills.Pin `json:"pins"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16384))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&body) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("技能登记参数无效"))
+			return
+		}
+		body.CanvasID = strings.TrimSpace(body.CanvasID)
+		if body.CanvasID == "" || len(body.Pins) == 0 {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 与 pins 必填"))
+			return
+		}
+		validated, err := svc.ValidateAgentSkills(user.ID, body.Pins)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.AssistantTurns().Extend(user.ID, body.CanvasID, c.Param("turnId"), assistantturns.Input{SkillPins: validated}); err != nil {
+			var turnErr *assistantturns.Error
+			if errors.As(err, &turnErr) {
+				status := http.StatusBadRequest
+				switch turnErr.Reason {
+				case assistantturns.ReasonNotFound:
+					status = http.StatusNotFound
+				case assistantturns.ReasonNotOpen, "skill_version_conflict", "continuation_scope_changed", "continuation_cancelled":
+					status = http.StatusConflict
+				}
+				c.JSON(status, gin.H{"code": status, "reason": turnErr.Reason, "msg": turnErr.Error()})
+				return
+			}
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"pins": validated})
+	})
 	if host != nil && !isNilService(svc) {
 		host.ConfigureTaskWaitEvaluator(func(_ context.Context, userID, taskID string) (assistantruntime.TaskWaitEvaluation, error) {
 			task, err := svc.Task(userID, taskID)

@@ -1,6 +1,5 @@
 // 产品扩展、技能上下文与工具装配：与会话拥有者分离，只负责把业务工具、计划/现场/技能 section
 // 与模型请求前后的钩子装配进官方 Durable Registry。
-import crypto from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { defineExtension, defineTool, GenerationTask, hook } from '@earendil-works/pi-durable';
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
@@ -9,10 +8,10 @@ import { officialNativeHistory } from './native-history.mjs';
 import { downgradeUnpinnedAssistantMessages } from './media-content.mjs';
 import { adaptProviderPromptCache } from './prompt-cache.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
-import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, createTurnSkillCache, expandSkillContent, loadPinnedSkills, loadedSkillRecord,
-  normalizeSkillCatalog, sameSkillPin, skillsToLoad, activeSkillProjection, guardSkillModelRequests } from './skill-resource.mjs';
+import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, expandSkillContent, loadPinnedSkills, loadedSkillRecord,
+  normalizeSkillCatalog, sameSkillPin, skillsToLoad } from './skill-resource.mjs';
 import { createPersonalizationExtension } from './personalization.mjs';
-import { missingSkillResources, restoredSkillMessage } from './active-skills.mjs';
+import { fitRestoredSkills, latestLoadedSkillRecords, restoredSkillMessage, skillBlockVisible, upsertLoadedSkills } from './active-skills.mjs';
 import { PLAN_UPDATE_PARAMETERS, applyPlanUpdate, emptyPlan, planContinuation, publicPlan, renderPlanSection } from './plan.mjs';
 import { buildUnboundMediaReminder, syncMonotoneMediaCutoff, withCurrentStudio } from './studio-digest.mjs';
 import { isToolPark } from './await-business-tasks.mjs';
@@ -50,7 +49,6 @@ import { DEFERRED_HOST_TOOL_LABELS, buildHostNamespaceExtensions } from './tool-
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
-const requestSignature = (messages) => crypto.createHash('sha256').update(JSON.stringify(messages)).digest('hex');
 
 // 需要用户确认卡或控制本轮终止的工具只由模型直接调用，避免被 codemode 脚本文本吞掉。
 const MODEL_ONLY_HOST_TOOL_LABELS = new Set([
@@ -81,176 +79,29 @@ export function durableToolReplay(tool) {
   return tool.replay === 'safe' ? 'safe' : 'unsafe';
 }
 
-export function createDurableSkillController({ skills, state, update, lock, officialSubmission }) {
+export function createDurableSkillController({ skills }) {
   // Every fresh explicit selection expands its fixed version into the user
   // message, as official `/skill:name` does. Request receipts own retry dedup.
-  async function expandSelectedSkills(entry, doc, pins, content, turnId) {
+  async function expandSelectedSkills(entry, _doc, pins, content, turnId) {
     if (!skills || !Array.isArray(pins) || !pins.length) return { content, records: [] };
-    const missing = skillsToLoad(pins, doc?.loadedSkills || []);
+    const missing = skillsToLoad(pins);
     if (!missing.length) return { content, records: [] };
     const resources = await loadPinnedSkills({ pins: missing, readVersion: (pin, signal) => skills.readVersion(entry, pin, signal, turnId) });
     return { content: expandSkillContent(content, resources), records: resources.map((resource) => loadedSkillRecord(resource, 'selected', turnId)) };
   }
 
-  async function readSkillContext(entry, turnId = entry.turn.turnId) {
-    if (typeof skills?.readContext !== 'function') throw fail('skill_context_service_unavailable');
-    const context = await skills.readContext(entry, turnId);
-    if (context.canvasId !== entry.canvasId || context.sessionId !== entry.sessionId) throw fail('skill_context_identity_mismatch');
-    return context;
-  }
-
-  const turnSkillCaches = new WeakMap();
-  const getTurnSkillCache = (entry) => {
-    let cache = turnSkillCaches.get(entry);
-    if (!cache) { cache = createTurnSkillCache(); turnSkillCaches.set(entry, cache); }
-    return cache;
-  };
-  const cacheTurnSkillResources = (entry, turnId, resources) => getTurnSkillCache(entry).setAll(turnId, resources);
-  const invalidateSkillCaches = (entry) => { getTurnSkillCache(entry).clear(); entry._skillCatalogTurnId = ''; };
-  async function resolveActiveSkills(entry, signal, turnId = entry.turn.turnId, { useCache = true } = {}) {
-    const context = await readSkillContext(entry, turnId);
-    if (!useCache || !turnId || context?.pinsValidated !== true || context?.lifecycle !== 'active' || !Array.isArray(context.activePins) || !context.activePins.length) {
-      const projection = await activeSkillProjection({ context, signal,
-        readVersion: (pin, readSignal) => skills.readVersion(entry, pin, readSignal, turnId) });
-      return { ...projection, allFromCache: false };
-    }
-    const cache = getTurnSkillCache(entry);
-    let allFromCache = true;
-    const projection = await activeSkillProjection({
-      context, signal,
-      readVersion: async (pin, readSignal) => {
-        const hit = cache.get(turnId, pin);
-        if (hit) return hit;
-        allFromCache = false;
-        return skills.readVersion(entry, pin, readSignal, turnId);
-      },
-    });
-    return { ...projection, allFromCache };
-  }
-
-  async function resetPendingScope(entry, context) {
-    if (context.lifecycle !== 'reset_pending') return context;
-    // Repeating reset after a crash before acknowledgement is safe: no model
-    // request can pass until the same Go-owned scope has been acknowledged.
-    await entry.root.reset('用户开始一个独立任务。只使用当前明确选择的技能和本轮提供的资源。', CTX);
-    await update(entry, (doc) => { doc.plan = emptyPlan(); doc.lastStudioSnapshot = null; doc.lastStudioSnapshotRevision = null; doc.studioDigestText = ''; });
-    entry.turn.plan = null;
-    entry._lastCanvasSnapshot = null;
-    entry.lastStudioContextVersion = '';
-    invalidateSkillCaches(entry);
-    return skills.changeContext(entry, { action: 'ack_reset', scopeId: context.scopeId, expectedRevision: context.revision }, '');
-  }
-
-  async function prepareSkillContext(entry, pins, requestId, turnId, { append = false, skillLoad = false } = {}) {
-    let context = await resetPendingScope(entry, await readSkillContext(entry, turnId));
-    if (pins?.length) {
-      const values = append ? [...context.activePins.filter((pin) => !pins.some((next) => next.skillId === pin.skillId)), ...pins] : pins;
-      context = await skills.changeContext(entry, { action: 'activate', pins: values, expectedRevision: context.revision, requestId: `select:${requestId}`, ...(skillLoad ? { origin: 'skill_load' } : {}) }, turnId);
-      const current = await readSkillContext(entry, turnId);
-      if (current.scopeId !== context.scopeId || current.revision !== context.revision) throw fail('skill_context_changed');
-    }
-    return context;
-  }
-
-  async function activateTurnSkills(entry) {
-    const active = (await state(entry)).active;
-    if (!skills || !active?.skills?.length || await officialSubmission(entry, active.requestId)) return;
-    let selection = active.skillSelection;
-    if (!selection) {
-      const context = await readSkillContext(entry, active.turnId);
-      selection = { scopeId: context.scopeId, revision: context.revision, previousPins: context.activePins, pins: active.skills };
-      // Journal before the Go write: a Stop or crash can then undo only this
-      // unsubmitted selection, using the same idempotent Go receipt on recovery.
-      await update(entry, (doc) => { doc.active.skillSelection = selection; });
-    }
-    const applied = await skills.changeContext(entry, { action: 'activate', pins: selection.pins,
-      expectedRevision: selection.revision, requestId: `select:${active.requestId}` }, active.turnId);
-    const current = await readSkillContext(entry, active.turnId);
-    if (current.scopeId !== applied.scopeId || current.revision !== applied.revision) throw fail('skill_context_changed');
-  }
-
-  async function undoUnsubmittedSkills(entry, active) {
-    const selection = active.skillSelection;
-    if (!selection || !skills) return;
-    try {
-      // Compensation belongs to the session, including when Stop already closed
-      // its Go turn after a failed official admit. Scope/revision still fence it.
-      let applied;
-      try {
-        applied = await skills.changeContext(entry, { action: 'activate', pins: selection.pins,
-          expectedRevision: selection.revision, requestId: `select:${active.requestId}` }, '');
-      } catch (error) {
-        // Go checks the durable receipt first. A pin rejection here therefore
-        // means this selection never committed, so the old choice needs no undo.
-        if (error?.reason === 'skill_context_pin_unavailable' && selection.pins.some((pin) => pin.skillId === error?.details?.skillId)) return;
-        throw error;
-      }
-      const current = await readSkillContext(entry, '');
-      if (current.scopeId !== selection.scopeId || current.revision !== applied.revision) return;
-      let pins = selection.previousPins;
-      for (;;) {
-        try {
-          await skills.changeContext(entry, { action: 'activate', pins,
-            expectedRevision: current.revision, requestId: `undo-select:${active.requestId}` }, '');
-          break;
-        } catch (error) {
-          // A user may have removed an old package while this input was preparing.
-          // Only Go's explicit pin-validation failure can remove it from the undo.
-          const unavailable = error?.details?.skillId;
-          if (error?.reason !== 'skill_context_pin_unavailable' || !pins.some((pin) => pin.skillId === unavailable)) throw error;
-          pins = pins.filter((pin) => pin.skillId !== unavailable);
-        }
-      }
-    } catch (error) {
-      // A newer explicit choice owns the context. Never overwrite it on Stop.
-      if (error?.reason !== 'skill_context_revision_conflict') throw error;
+  async function recordLoadedPin(entry, pin, turnId = entry.turn.turnId) {
+    if (typeof skills?.recordLoadedPin === 'function' && pin) {
+      await skills.recordLoadedPin(entry, pin, turnId);
     }
   }
 
-  async function flushPendingSkillRollback(entry) {
-    if (!skills) return;
-    const pending = (await state(entry))?.pendingSkillRollback;
-    if (!pending?.skillSelection) return;
-    await undoUnsubmittedSkills(entry, pending);
-    await update(entry, (doc) => {
-      doc.loadedSkills = (doc.loadedSkills || []).filter((skill) => !(skill.source === 'selected' && skill.turnId === pending.turnId));
-      if (doc.pendingSkillRollback?.requestId === pending.requestId) doc.pendingSkillRollback = null;
-    });
-  }
-
-  async function skillContext(entry) {
-    return lock(entry, async () => {
-      if (!entry.busy && !(await state(entry))?.active) await flushPendingSkillRollback(entry);
-      return readSkillContext(entry, '');
-    });
-  }
-
-  async function changeSkillContext(entry, change) {
-    return lock(entry, async () => {
-      if (entry.busy || entry.compacting || (await state(entry)).active) throw fail('session_busy');
-      await flushPendingSkillRollback(entry);
-      await resetPendingScope(entry, await readSkillContext(entry, ''));
-      await skills.changeContext(entry, change, '');
-      invalidateSkillCaches(entry);
-      // A replayed new_scope receipt may predate an already acknowledged reset
-      // or later tasks. Only the live Go record can request another reset.
-      return resetPendingScope(entry, await readSkillContext(entry, ''));
-    });
-  }
+  const invalidateSkillCaches = (entry) => { entry._skillCatalogTurnId = ''; };
 
   return {
     expandSelectedSkills,
-    readSkillContext,
-    resolveActiveSkills,
-    cacheTurnSkillResources,
+    recordLoadedPin,
     invalidateSkillCaches,
-    resetPendingScope,
-    prepareSkillContext,
-    activateTurnSkills,
-    undoUnsubmittedSkills,
-    flushPendingSkillRollback,
-    skillContext,
-    changeSkillContext,
   };
 }
 
@@ -284,15 +135,15 @@ export async function installDurableExtensions({
   instructions = SYSTEM_PROMPT,
   personalizationDataDir = '',
 }) {
-  const { readSkillContext, resolveActiveSkills, cacheTurnSkillResources, invalidateSkillCaches, prepareSkillContext } = skillController;
+  const { recordLoadedPin, invalidateSkillCaches } = skillController;
   const skillHashPattern = /^[a-f0-9]{64}$/;
 
   async function resolveSkillPinById(skillId, signal) {
     const id = String(skillId || '').trim();
     if (!skills || !id) return null;
-    const active = await readSkillContext(entry);
-    const pinned = (active.activePins || []).find((pin) => pin.skillId === id);
-    if (pinned) return { pin: pinned, fromActive: true };
+    const doc = await state(entry);
+    const loaded = (Array.isArray(doc?.loadedSkills) ? doc.loadedSkills : []).findLast((item) => item?.skillId === id && item?.versionId && skillHashPattern.test(item?.contentHash || ''));
+    if (loaded) return { pin: { skillId: loaded.skillId, versionId: loaded.versionId, contentHash: loaded.contentHash }, fromActive: true };
     const find = (list) => (list || []).find((item) => item?.pin?.skillId === id);
     let item = find(entry.skillCatalog?.items);
     if (!item && typeof skills.readCatalog === 'function') {
@@ -301,25 +152,41 @@ export async function installDurableExtensions({
     return item ? { pin: item.pin, fromActive: false } : null;
   }
 
-  async function resolveSkillToolArgs(toolLabel, rawArgs, toolCallId, signal) {
+  async function resolveSkillToolArgs(toolLabel, rawArgs, _toolCallId, signal) {
     if (!skills || !['skill.file', 'skill.script.run'].includes(toolLabel)) return rawArgs;
     if (!rawArgs || typeof rawArgs !== 'object' || Array.isArray(rawArgs)) return rawArgs;
     const skillId = typeof rawArgs.skillId === 'string' ? rawArgs.skillId.trim() : '';
     if (!skillId) return rawArgs;
     const hasValidVersion = typeof rawArgs.versionId === 'string' && rawArgs.versionId.trim().length > 0;
     const hasValidHash = typeof rawArgs.contentHash === 'string' && skillHashPattern.test(rawArgs.contentHash);
-    if (hasValidVersion && hasValidHash) return rawArgs;
-    const resolved = await resolveSkillPinById(skillId, signal);
-    if (!resolved) return rawArgs;
     const currentMode = entry.permissionMode || entry.generation?.permissionMode || 'canvas';
-    if (!resolved.fromActive && toolLabel === 'skill.script.run' && currentMode !== 'read-only') {
-      await prepareSkillContext(entry, [resolved.pin], `tool-pin:${toolCallId}`, entry.turn.turnId, { append: true, skillLoad: true });
+    let targetPin = null;
+    let resolvedName = skillId;
+    if (hasValidVersion && hasValidHash) {
+      targetPin = { skillId, versionId: rawArgs.versionId.trim(), contentHash: rawArgs.contentHash };
+      if (toolLabel !== 'skill.script.run') return rawArgs;
+    } else {
+      const resolved = await resolveSkillPinById(skillId, signal);
+      if (!resolved) return rawArgs;
+      targetPin = resolved.pin;
+      resolvedName = resolved.pin.skillId;
+    }
+    if (toolLabel === 'skill.script.run' && currentMode !== 'read-only') {
+      // Go Extend is idempotent: always register script pins even when loadedSkills already
+      // contains the skill (e.g. after session fork/import) or the model supplied explicit pin fields.
+      await recordLoadedPin(entry, targetPin, entry.turn.turnId);
+      await update(entry, (doc) => {
+        const existing = (Array.isArray(doc.loadedSkills) ? doc.loadedSkills : []).find((record) => sameSkillPin(record, targetPin));
+        if (!existing) {
+          doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, [{ ...targetPin, name: resolvedName, version: '', source: 'tool', turnId: String(entry.turn.turnId || '') }]);
+        }
+      });
     }
     return {
       ...rawArgs,
-      skillId: resolved.pin.skillId,
-      versionId: resolved.pin.versionId,
-      contentHash: resolved.pin.contentHash,
+      skillId: targetPin.skillId,
+      versionId: targetPin.versionId,
+      contentHash: targetPin.contentHash,
     };
   }
 
@@ -357,10 +224,9 @@ export async function installDurableExtensions({
           if (!resolved) throw fail('skill_not_installed: 技能目录里没有这个 id');
           const [resource] = await loadPinnedSkills({ pins: [resolved.pin], signal,
             readVersion: (pin, readSignal) => skills.readVersion(entry, pin, readSignal, entry.turn.turnId) });
-          await prepareSkillContext(entry, [resolved.pin], `tool:${_toolCallId}`, entry.turn.turnId, { append: true, skillLoad: true });
+          await recordLoadedPin(entry, resolved.pin, entry.turn.turnId);
           await update(entry, (doc) => {
-            const loaded = doc.loadedSkills || [];
-            if (!loaded.some((record) => sameSkillPin(record, resource.pin))) doc.loadedSkills = [...loaded, loadedSkillRecord(resource, 'tool', entry.turn.turnId)];
+            doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, [loadedSkillRecord(resource, 'tool', entry.turn.turnId)]);
           });
           return { content: [{ type: 'text', text: expandSkillContent('按上面技能的步骤继续当前任务。', [resource]) }] };
         },
@@ -570,8 +436,6 @@ export async function installDurableExtensions({
   const creativeCompactionExt = createCreativeCompactionExtension({
     entry,
     state,
-    skills,
-    resolveActiveSkills,
   });
 
   function applyPluginExtensionsToRegistry(rawExtensions) {
@@ -659,7 +523,17 @@ export async function installDurableExtensions({
           if (typeof ensureRunTurnHandoff === 'function') {
             await ensureRunTurnHandoff(_runtime, context);
           }
-          const auth = await authorization(entry, entry.turn.turnId);
+          let auth;
+          try {
+            auth = await authorization(entry, entry.turn.turnId);
+          } catch (error) {
+            if (!entry.generation.aborted && !context?.abortSignal?.aborted) {
+              const reason = error?.reason || 'turn_authorization_unavailable';
+              entry.generation.toolGateFailure = { reason, message: error?.message || reason };
+              await persistEffects(entry).catch(() => {});
+            }
+            throw error;
+          }
           entry._authorizedRound = null;
           if (Number.isSafeInteger(auth?.revision) && auth.revision >= 0) {
             entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: auth.revision };
@@ -746,25 +620,37 @@ export async function installDurableExtensions({
             nativePartStore,
           });
           let restoredSkillsText = '';
-          let roundSkillProjection = null;
-          if (skills) {
-            const agent = await _runtime.agent(context);
-            const ref = agent.model;
-            const model = ref ? _runtime.models.getModel(ref.provider, ref.modelId) : undefined;
-            try {
-              const projection = await resolveActiveSkills(entry, context.abortSignal);
-              roundSkillProjection = projection;
-              const missing = missingSkillResources(baseMessages, projection.resources, model?.contextWindow);
-              if (missing.length > 0) {
-                restoredSkillsText = restoredSkillMessage(missing).content[0].text;
+          const latestLoaded = latestLoadedSkillRecords(nativeDoc?.loadedSkills)
+            .filter((rec) => rec?.skillId && rec?.versionId && skillHashPattern.test(rec?.contentHash || ''));
+          if (skills && typeof skills.readVersion === 'function' && latestLoaded.length > 0) {
+            const missingPins = latestLoaded
+              .filter((rec) => !skillBlockVisible(baseMessages, rec))
+              .map((rec) => ({ skillId: rec.skillId, versionId: rec.versionId, contentHash: rec.contentHash }));
+            if (missingPins.length > 0) {
+              const agent = await _runtime.agent(context);
+              const ref = agent.model;
+              const model = ref ? _runtime.models.getModel(ref.provider, ref.modelId) : undefined;
+              const restored = [];
+              for (const pin of missingPins) {
+                try {
+                  const [resource] = await loadPinnedSkills({
+                    pins: [pin],
+                    signal: context.abortSignal,
+                    readVersion: (target, readSignal) => skills.readVersion(entry, target, readSignal, entry.turn.turnId),
+                  });
+                  if (resource) restored.push(resource);
+                } catch (error) {
+                  if (!entry.generation.aborted && !context?.abortSignal?.aborted) {
+                    const reason = error?.reason || 'skill_version_unavailable';
+                    entry.generation.toolGateFailure = { reason, message: error?.message || `技能正文恢复失败: ${pin.skillId}` };
+                    await persistEffects(entry).catch(() => {});
+                  }
+                  throw error;
+                }
               }
-            } catch (error) {
-              entry.generation.skillContextFailure = {
-                reason: error?.reason || 'skill_context_unavailable',
-                message: error?.message || '技能状态不可用',
-              };
-              await persistEffects(entry).catch(() => {});
-              throw error;
+              if (restored.length > 0) {
+                restoredSkillsText = restoredSkillMessage(fitRestoredSkills(restored, model?.contextWindow)).content[0].text;
+              }
             }
           }
           const studioDigest =
@@ -784,16 +670,10 @@ export async function installDurableExtensions({
           if (entry.generation.pendingInput?.state === 'pending') continue;
           if ((active?.intentEpoch || 0) !== entry.generation.intentEpoch) continue;
           if (entry.generation.pendingInputError) throw fail(entry.generation.pendingInputError.reason);
-          // Identify generation requests without treating the SDK's separate
-          // compaction summarizer request as a user-generation prompt.
-          entry.generation.preparedRequests ||= new Set();
-          entry.generation.preparedRequests.add(requestSignature(messages));
           entry._authorizedRound = {
             turnId: entry.turn.turnId,
             intentEpoch: entry.generation.intentEpoch || 0,
             modelEpoch: entry.generation.modelEpoch || 0,
-            skillProjection: roundSkillProjection,
-            skillAllFromCache: Boolean(roundSkillProjection?.allFromCache),
           };
           if (messages !== request.messages) return { messages };
           return;
@@ -941,44 +821,6 @@ export async function installDurableExtensions({
   applyPluginExtensionsToRegistry(await extensions(entry));
 
   let models = await getModels(entry);
-  if (skills) {
-    models = guardSkillModelRequests(models, async (model, request, signal) => {
-      // 空闲手动压缩或后台压缩只做历史摘要，不处于任何 Go 对话回合内，不校验已结束回合授权与技能上下文。
-      if ((entry.compacting || entry.compactingHookCount > 0) && !entry.busy) return;
-      const reqPrepared = Boolean(entry.generation.preparedRequests?.has(requestSignature(request.messages)));
-      const authRound = entry._authorizedRound;
-      const roundMatches = Boolean(
-        authRound
-        && authRound.turnId === entry.turn.turnId
-        && authRound.intentEpoch === (entry.generation.intentEpoch || 0)
-        && authRound.modelEpoch === (entry.generation.modelEpoch || 0)
-        && !entry.generation.aborted
-        && !entry.generation.pendingInputError
-        && entry.generation.pendingInput?.state !== 'pending'
-      );
-      if (!reqPrepared || !roundMatches) {
-        await authorization(entry, entry.turn.turnId);
-      }
-      let projection;
-      if (reqPrepared && roundMatches && authRound.skillAllFromCache && authRound.skillProjection) {
-        projection = authRound.skillProjection;
-      } else {
-        projection = await resolveActiveSkills(entry, signal, entry.turn.turnId, { useCache: false });
-        if (entry.turn.turnId && projection?.context?.lifecycle === 'active') {
-          cacheTurnSkillResources?.(entry, entry.turn.turnId, projection.resources);
-        }
-      }
-      if (reqPrepared) {
-        if (missingSkillResources(request.messages, projection.resources, model?.contextWindow).length > 0) {
-          throw fail('skill_context_changed');
-        }
-      }
-    }, async (error) => {
-      entry.generation.skillContextFailure = { reason: error?.reason || 'skill_context_unavailable', message: error?.message || '技能状态不可用' };
-      await persistEffects(entry).catch(() => {});
-    });
-  }
-
   models = createPartialOutputRetryGuard({ entry, models, ctx: CTX });
 
   return { tools: [...selectedHostTools, ...builtinExtensionTools, ...entry.pluginTools], models };

@@ -193,10 +193,6 @@ test('Flows 1 & 2: ToolPark streams tool_parked + heartbeat, survives /chat disc
     if (url === '/api/plugins/packages/enabled' || url === '/api/plugins' || url === '/api/assistant/runtime/mcp-servers') {
       return json(200, { code: 0, data: { packages: [], plugins: [], servers: [] } });
     }
-    if (url.startsWith('/api/assistant/runtime/canvases/') && url.includes('/skill-context')) {
-      const qs = new URL(url, 'http://127.0.0.1').searchParams;
-      return json(200, { code: 0, data: { canvasId: 'canvas-1', sessionId: qs.get('sessionId') || '', revision: 0, scopeId: 'scope-0', activePins: [], lifecycle: 'active' } });
-    }
     if (url === '/api/ops/skill.catalog') {
       return json(200, { code: 0, data: { result: { skills: [], total: 0 } } });
     }
@@ -676,10 +672,6 @@ test('Flow 3: busy full-access session queues /events via whenBusy:followUp and 
     if (url === '/api/ops') return json(200, { code: 0, data: { ops: descriptors } });
     if (url === '/api/plugins/packages/enabled' || url === '/api/plugins' || url === '/api/assistant/runtime/mcp-servers') {
       return json(200, { code: 0, data: { packages: [], plugins: [], servers: [] } });
-    }
-    if (url.startsWith('/api/assistant/runtime/canvases/') && url.includes('/skill-context')) {
-      const qs = new URL(url, 'http://127.0.0.1').searchParams;
-      return json(200, { code: 0, data: { canvasId: 'canvas-fa', sessionId: qs.get('sessionId') || '', revision: 0, scopeId: 'scope-0', activePins: [], lifecycle: 'active' } });
     }
     if (url === '/api/ops/skill.catalog') {
       return json(200, { code: 0, data: { result: { skills: [], total: 0 } } });

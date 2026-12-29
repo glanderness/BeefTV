@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSkillCatalogSection, expandSkillContent, filterPromptCatalogSkills, formatSkillBlock, formatSkillCatalog, loadPinnedSkills, normalizeSkillCatalog,
-  normalizeSkillPins, paginateSkillText, readPinnedSkillFile, renderSkillPage, skillsToLoad, stripSkillFrontmatter, activeSkillProjection,
+  normalizeSkillPins, paginateSkillText, readPinnedSkillFile, renderSkillPage, skillsToLoad, stripSkillFrontmatter,
   ON_DEMAND_MODEL_SKILL_IDS, SKILL_PAGE_MAX_BYTES, SKILL_PAGE_MAX_LINES } from './skill-resource.mjs';
 
 const pin = { skillId: 'user-skill', versionId: 'v1', contentHash: 'a'.repeat(64) };
@@ -40,27 +40,6 @@ test('fresh explicit selection reads even a historically loaded exact pin', () =
   assert.deepEqual(skillsToLoad([pin], loaded), [pin]);
   assert.deepEqual(skillsToLoad([{ ...pin, versionId: 'v2' }], loaded), [{ ...pin, versionId: 'v2' }]);
   assert.throws(() => skillsToLoad([{ ...pin, contentHash: 'fixture-hash' }], loaded), /invalid_skill_selection/);
-});
-
-test('active projection loads active pins cleanly without homemade token window rejections or dead text formatting', async () => {
-  const context = { scopeId: 'scope', revision: 2, lifecycle: 'active', activePins: [pin] };
-  const mediumBody = '改编镜头规则。\n'.repeat(1200);
-  const projected = await activeSkillProjection({
-    context,
-    readVersion: async () => ({ ...resource, instruction: `---\nname: 外部长技能\ndescription: 长正文\n---\n${mediumBody}` }),
-  });
-  assert.equal(projected.text, undefined);
-  assert.equal(projected.resources.length, 1);
-  assert(formatSkillBlock(projected.resources[0]).includes('改编镜头规则。'));
-  assert(!formatSkillBlock(projected.resources[0]).includes('name: 外部长技能'));
-
-  const hugeBody = Array.from({ length: 3200 }, (_, idx) => `第${idx + 1}条分镜规则`).join('\n');
-  const hugeProjected = await activeSkillProjection({
-    context,
-    readVersion: async () => ({ ...resource, instruction: `---\nname: 超长技能\n---\n${hugeBody}` }),
-  });
-  assert.match(formatSkillBlock(hugeProjected.resources[0]), /offset=2004[\s\S]*skillId="user-skill", path="SKILL\.md"/);
-  await assert.rejects(activeSkillProjection({ context: { ...context, lifecycle: 'reset_pending' }, readVersion: async () => resource }), /skill_scope_reset_pending/);
 });
 
 test('stripSkillFrontmatter, paginateSkillText, and renderSkillPage use unified 2000-line / 50KB paging with UTF-8 rune safety', () => {

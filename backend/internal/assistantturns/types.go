@@ -118,7 +118,6 @@ type Scope struct {
 	ExternalAssets   []ExternalAssetRef
 	TaskIDs          []string
 	SkillPins        []skills.Pin
-	ActiveSkillPins  []skills.Pin
 	// SessionSkillPins are pins of earlier rounds of the same Durable
 	// conversation and owner. Their bodies are already in that transcript.
 	SessionSkillPins []skills.Pin

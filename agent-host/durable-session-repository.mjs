@@ -809,7 +809,6 @@ export function createDurableSessionRepository({
           doc.turns = keptTurns;
           doc.plan = restoredPlan;
           doc.loadedSkills = (doc.loadedSkills || []).filter((item) => keptTurnIds.has(item?.turnId));
-          doc.pendingSkillRollback = null;
           doc.lastStudioSnapshot = null;
           doc.lastStudioSnapshotRevision = null;
           doc.studioDigestText = '';

@@ -2,6 +2,7 @@ package assistantturns_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -12,6 +13,15 @@ import (
 )
 
 const continuationSource = "aabbccdd00112233"
+const contextSession = "durable:11111111-2222-3333-4444-555555555555"
+
+func contextReason(t *testing.T, err error, want string) {
+	t.Helper()
+	var te *assistantturns.Error
+	if !errors.As(err, &te) || te.Reason != want {
+		t.Fatalf("error=%v, want reason %q", err, want)
+	}
+}
 
 func continuationFixture(t *testing.T, kind string) (*turnFixture, *assistantturns.ContinuationView) {
 	t.Helper()
@@ -139,7 +149,7 @@ func TestContinuationStableClaimUsesRealOutputsAndSurvivesReopen(t *testing.T) {
 }
 
 func TestContinuationCancellationBeforeArmInvalidatesSourceIntent(t *testing.T) {
-	for _, event := range []string{"stop", "new-message", "switch-session", "new-scope", "clear", "selection"} {
+	for _, event := range []string{"stop", "new-message", "switch-session"} {
 		t.Run(event, func(t *testing.T) {
 			fx, row := continuationFixture(t, "image")
 			// The source turn exists, but its confirmation is still preparing and
@@ -151,29 +161,12 @@ func TestContinuationCancellationBeforeArmInvalidatesSourceIntent(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			if event == "new-scope" || event == "clear" || event == "selection" {
-				ctx, err := fx.turns.SkillContext(fx.userID, fx.canvasID, contextSession)
-				if err != nil {
-					t.Fatal(err)
-				}
-				action := map[string]string{"new-scope": "new_scope", "clear": "clear", "selection": "activate"}[event]
-				ctx, err = fx.turns.ChangeSkillContext(fx.userID, fx.canvasID, assistantturns.SkillContextChange{SessionID: contextSession, Action: action, ExpectedRevision: ctx.Revision, RequestID: event})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if event == "new-scope" {
-					if _, err = fx.turns.AcknowledgeSkillScope(fx.userID, fx.canvasID, contextSession, ctx.ScopeID, ctx.Revision); err != nil {
-						t.Fatal(err)
-					}
-				}
-			} else {
-				session := contextSession
-				if event == "switch-session" {
-					session = ""
-				}
-				if err := fx.turns.CancelContinuations(fx.userID, fx.canvasID, session, event != "stop"); err != nil {
-					t.Fatal(err)
-				}
+			session := contextSession
+			if event == "switch-session" {
+				session = ""
+			}
+			if err := fx.turns.CancelContinuations(fx.userID, fx.canvasID, session, event != "stop"); err != nil {
+				t.Fatal(err)
 			}
 			// A delayed save of the original record cannot erase the permanent fence.
 			if err := fx.repo.SaveAssistantTurn(nil, stale); err != nil {
@@ -288,7 +281,7 @@ func TestContinuationNativeMultiOutputUsesActualDeliveryPrimaryBindingAndIndexed
 }
 
 func TestContinuationCancellationScopeAndOwnershipRemainDurable(t *testing.T) {
-	for _, action := range []string{"stop-waiting", "stop-claimed", "new-message", "new-scope", "clear"} {
+	for _, action := range []string{"stop-waiting", "stop-claimed", "new-message"} {
 		t.Run(action, func(t *testing.T) {
 			fx, row := continuationFixture(t, "image")
 			if action == "stop-claimed" {
@@ -298,19 +291,7 @@ func TestContinuationCancellationScopeAndOwnershipRemainDurable(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			var err error
-			switch action {
-			case "new-scope", "clear":
-				ctx, _ := fx.turns.SkillContext(fx.userID, fx.canvasID, contextSession)
-				a := "new_scope"
-				if action == "clear" {
-					a = "clear"
-				}
-				_, err = fx.turns.ChangeSkillContext(fx.userID, fx.canvasID, assistantturns.SkillContextChange{SessionID: contextSession, Action: a, RequestID: action, ExpectedRevision: ctx.Revision})
-			default:
-				err = fx.turns.CancelContinuations(fx.userID, fx.canvasID, contextSession, action == "new-message")
-			}
-			if err != nil {
+			if err := fx.turns.CancelContinuations(fx.userID, fx.canvasID, contextSession, action == "new-message"); err != nil {
 				t.Fatal(err)
 			}
 			var stored model.AssistantContinuation

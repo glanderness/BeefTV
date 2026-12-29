@@ -507,10 +507,8 @@ const durable = createDurableSessionStore({
   authorizeContinuation: ({ id, turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
     ops.opsRequest('POST', `/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`, { turnId, sessionId })),
   skills: {
-    readContext: async (entry, turnId) => runWithEntryContext(entry, () =>
-      ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context?sessionId=${encodeURIComponent(entry.sessionId)}${turnId ? `&turnId=${encodeURIComponent(turnId)}` : ''}`)),
-    changeContext: async (entry, change, turnId) => runWithEntryContext(entry, () =>
-      ops.opsRequest('POST', `/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context`, { ...change, sessionId: entry.sessionId, ...(turnId ? { turnId } : {}) })),
+    recordLoadedPin: async (entry, pin, turnId) => runWithEntryContext(entry, () =>
+      ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId || entry.turn.turnId)}/skill-pins`, { canvasId: entry.canvasId, pins: [pin] })),
     readVersion: async (entry, pin, signal, turnId) => runWithEntryContext(entry, async () =>
       (await ops.opsRequest('POST', '/ops/skill.get', { params: pin }, signal, turnId || entry.turn.turnId)).result),
     readCatalog: async (entry, signal, turnId, query = {}) => runWithEntryContext(entry, async () =>

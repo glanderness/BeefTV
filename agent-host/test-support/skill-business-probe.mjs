@@ -108,10 +108,6 @@ try {
   }
   await extra(config.continueTurnId,'CONTINUE_ACTIVE');
   await extra(config.reselectTurnId,'RESELECT_SAME',[config.pin]);
-  const state=await(await api('/skill-context?canvasId='+config.canvasId)).json();
-  assert.equal(state.activePins[0].versionId,config.pin.versionId);
-  const reset=await api('/skill-context',{canvasId:config.canvasId,action:'new_scope',expectedRevision:state.revision,requestId:'independent'});
-  assert.equal(reset.status,200,await reset.text());
   await extra(config.freshTurnId,'FRESH_TASK');assert.equal(modelCalls,initialCalls+3);
   assert.equal(history.turns.length,4,'official reset must preserve UI turn history');
   fs.writeFileSync(path.join(config.directory, 'host-result.json'), JSON.stringify({ modelCalls, history, passed: true,hardkill:{firstPid,resumedPid:child.pid} }));

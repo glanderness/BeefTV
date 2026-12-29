@@ -76,13 +76,6 @@ func (s *Service) ArmContinuation(userID string, input ContinuationInput) (*Cont
 		if source.ContinuationInvalidated {
 			return continuationError("intent_changed")
 		}
-		context, err := s.getContext(tx, userID, input.CanvasID, input.SessionID)
-		if err != nil {
-			return err
-		}
-		if context.Lifecycle != "active" {
-			return continuationError("scope_changed")
-		}
 		err = tx.First(&result, "id = ?", id).Error
 		if err == nil {
 			if result.SessionID != input.SessionID || result.Kind != input.Kind || result.SourceNodeIDs != encodeStringList(input.NodeIDs) {
@@ -123,7 +116,7 @@ func (s *Service) ArmContinuation(userID string, input ContinuationInput) (*Cont
 				return continuationError("target_changed")
 			}
 		}
-		result = model.AssistantContinuation{ID: id, UserID: userID, TeamID: strings.TrimSpace(input.TeamID), CanvasID: input.CanvasID, SessionID: input.SessionID, ScopeID: context.ScopeID, ScopeRevision: context.Revision, SourceTurnID: input.SourceTurnID, ProposalID: input.ProposalID, Kind: input.Kind, PermissionMode: source.PermissionMode, SourceNodeIDs: encodeStringList(input.NodeIDs), ManifestJSON: "{}", RequestID: "generation_" + id, TurnID: id, State: "waiting", Revision: 1, CreatedAt: s.now(), UpdatedAt: s.now()}
+		result = model.AssistantContinuation{ID: id, UserID: userID, TeamID: strings.TrimSpace(input.TeamID), CanvasID: input.CanvasID, SessionID: input.SessionID, ScopeID: "", ScopeRevision: 0, SourceTurnID: input.SourceTurnID, ProposalID: input.ProposalID, Kind: input.Kind, PermissionMode: source.PermissionMode, SourceNodeIDs: encodeStringList(input.NodeIDs), ManifestJSON: "{}", RequestID: "generation_" + id, TurnID: id, State: "waiting", Revision: 1, CreatedAt: s.now(), UpdatedAt: s.now()}
 		return tx.Create(&result).Error
 	})
 	if err != nil {
@@ -139,17 +132,6 @@ func (s *Service) continuationScope(tx *gorm.DB, row *model.AssistantContinuatio
 		return err
 	}
 	if source.Undone || source.DurableSessionID != row.SessionID {
-		return continuationError("scope_changed")
-	}
-	key := contextKey(row.UserID, row.CanvasID, row.SessionID)
-	var ctx model.AssistantSkillContext
-	if err := tx.Where(&key).First(&ctx).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return continuationError("scope_changed")
-		}
-		return err
-	}
-	if ctx.ScopeID != row.ScopeID || ctx.Revision != row.ScopeRevision || ctx.Lifecycle != "active" {
 		return continuationError("scope_changed")
 	}
 	if row.State == "cancelled" || row.State == "stopping" {

@@ -169,14 +169,13 @@ test('installDurableExtensions installs beeftv.personalization.v1 exactly once a
       buildTools: () => [],
       skills: {
         readCatalog: async () => ({ skills: [] }),
-        readContext: async () => ({ canvasId: 'c1', sessionId: entry.sessionId, lifecycle: 'active', scopeId: 's1', revision: 1, activePins: [] }),
-        changeContext: async () => ({}),
+        recordLoadedPin: async () => ({ pins: [] }),
         readVersion: async () => ({}),
       },
       skillController: {
-        readSkillContext: async () => ({}),
-        resolveActiveSkills: async () => ({ resources: [] }),
-        prepareSkillContext: async () => ({}),
+        expandSelectedSkills: async (_e, _d, _p, content) => ({ content, records: [] }),
+        recordLoadedPin: async () => {},
+        invalidateSkillCaches: () => {},
       },
       readCanvas: null,
       maxPlanContinuations: 1,

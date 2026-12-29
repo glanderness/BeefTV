@@ -198,99 +198,47 @@ func TestAssistantContinuationSkillLoadKeepsItsBoundTurnAuthorized(t *testing.T)
 		t.Fatal(err)
 	}
 	pin := installTestSkill(t, env, owner.ID, map[string]string{"SKILL.md": "---\nname: Continue\ndescription: edit\n---\nInspect then edit."})
-	path := "/assistant/runtime/canvases/" + env.canvasID + "/skill-context"
+	path := "/assistant/runtime/turns/" + row.TurnID + "/skill-pins"
 	headers := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken}
 	for _, body := range []string{
-		`{"sessionId":"` + skillSessionOne + `","origin":"skill_load","action":"activate","requestId":"spoof","expectedRevision":0}`,
-		`{"sessionId":"` + skillSessionOne + `","origin":"skill_load","turnId":"` + row.TurnID + `","action":"new_scope","requestId":"spoof","expectedRevision":0}`,
+		`{"canvasId":"` + env.canvasID + `","pins":[]}`,
+		`{"pins":[{"skillId":"x"}]}`,
+		`{"canvasId":"` + env.canvasID + `","pins":[],"unknown":true}`,
 	} {
-		if response := env.callWithHeaders(t, http.MethodPost, path, body, headers); response.Code != 400 {
-			t.Fatal("invalid load identity accepted", response.Code)
+		if response := env.callWithHeaders(t, http.MethodPost, path, body, headers); response.Code != http.StatusBadRequest {
+			t.Fatal("invalid skill-pins payload accepted", response.Code, response.Body.String())
 		}
 	}
-	for index := 0; index < 2; index++ {
-		ctx, err := env.service.AssistantTurns().SkillContext(owner.ID, env.canvasID, skillSessionOne)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, _ := json.Marshal(map[string]any{"sessionId": skillSessionOne, "turnId": row.TurnID, "origin": "skill_load", "action": "activate", "requestId": fmt.Sprintf("select:tool:%d", index), "expectedRevision": ctx.Revision, "pins": []any{pin}})
-		if response := env.call(t, http.MethodPost, path, string(body)); response.Code != http.StatusForbidden {
-			t.Fatal("UI spoofed host skill_load", response.Code)
-		}
+	body, _ := json.Marshal(map[string]any{"canvasId": env.canvasID, "pins": []any{pin}})
+	if response := env.call(t, http.MethodPost, path, string(body)); response.Code != http.StatusForbidden {
+		t.Fatal("UI spoofed host skill-pins", response.Code)
+	}
+	for range 2 {
 		response := env.callWithHeaders(t, http.MethodPost, path, string(body), headers)
-		if response.Code != 200 {
-			t.Fatalf("skill_load %d %s", response.Code, response.Body.String())
-		}
-		// Replay must not advance the scope or revoke the turn, either.
-		replay := env.callWithHeaders(t, http.MethodPost, path, string(body), headers)
-		if replay.Code != 200 {
-			t.Fatal(replay.Code, replay.Body.String())
-		}
-		if _, err = env.service.AssistantTurns().BoundSkillContext(owner.ID, row.TurnID, skillSessionOne); err != nil {
-			t.Fatal("skill_load closed its own turn", err)
+		if response.Code != http.StatusOK {
+			t.Fatalf("skill-pins %d %s", response.Code, response.Body.String())
 		}
 		if _, allowed, scopeErr := env.service.AssistantTurns().ScopeForHost(owner.ID, row.TurnID); scopeErr != nil || !allowed {
-			t.Fatal("skill_load revoked operation authorization", scopeErr)
-		}
-		var stored model.AssistantContinuation
-		env.service.Database().First(&stored, "id = ?", row.ID)
-		if stored.State != "running" || stored.ScopeRevision != ctx.Revision+1 {
-			t.Fatalf("lost continuation %+v", stored)
-		}
-		var waiting, revoked model.AssistantContinuation
-		env.service.Database().First(&waiting, "id = ?", companion.ID)
-		wantState := "waiting"
-		if index > 0 {
-			wantState = "claimed"
-		}
-		if waiting.State != wantState || waiting.ScopeRevision != ctx.Revision+1 {
-			t.Fatalf("skill load stranded the other confirmed proposal: %+v", waiting)
-		}
-		env.service.Database().First(&revoked, "id = ?", cancelled.ID)
-		if revoked.State != "cancelled" || revoked.ScopeRevision != cancelled.ScopeRevision {
-			t.Fatalf("skill load revived cancelled authority: %+v", revoked)
-		}
-		if index == 0 {
-			if _, err = env.service.ClaimAssistantContinuation(owner.ID, companion.ID); err != nil {
-				t.Fatal("other proposal cannot claim after runtime load", err)
-			}
+			t.Fatal("skill-pins revoked operation authorization", scopeErr)
 		}
 	}
+	scope, allowed, err := env.service.AssistantTurns().ScopeForHost(owner.ID, row.TurnID)
+	if err != nil || !allowed || len(scope.SkillPins) != 1 || scope.SkillPins[0].Identity() != pin.Identity() {
+		t.Fatalf("expected pin persisted in scope: %+v allowed=%v err=%v", scope, allowed, err)
+	}
 	if _, err = env.service.ClaimAssistantContinuation(owner.ID, companion.ID); err != nil {
-		t.Fatal("other confirmed result cannot continue after skill load", err)
+		t.Fatal("other proposal cannot claim after runtime skill-pins", err)
 	}
 	if _, err = env.service.ClaimAssistantContinuation(owner.ID, cancelled.ID); err == nil {
 		t.Fatal("cancelled result revived")
 	}
-	ctx, _ := env.service.AssistantTurns().SkillContext(owner.ID, env.canvasID, skillSessionOne)
-	// An explicit user/session selection is not a runtime skill load.
-	body, _ := json.Marshal(map[string]any{"sessionId": skillSessionOne, "action": "activate", "requestId": "user-selection", "expectedRevision": ctx.Revision, "pins": []any{pin}})
-	response := env.callWithHeaders(t, http.MethodPost, path, string(body), headers)
-	if response.Code != 200 {
-		t.Fatal(response.Code, response.Body.String())
+	if response := env.callWithHeaders(t, http.MethodPost, "/assistant/runtime/turns/"+row.TurnID+"/skill-pins", `{"canvasId":"other-canvas","pins":[{"skillId":"`+pin.SkillID+`","versionId":"`+pin.VersionID+`","contentHash":"`+pin.ContentHash+`"}]}`, headers); response.Code != http.StatusConflict {
+		t.Fatalf("foreign canvas skill-pins should fail conflict, got %d %s", response.Code, response.Body.String())
 	}
-	if _, err = env.service.AssistantTurns().BoundSkillContext(owner.ID, row.TurnID, skillSessionOne); err == nil {
-		t.Fatal("user selection did not revoke automatic turn")
-	}
-	if _, err = env.service.ClaimAssistantContinuation(owner.ID, companion.ID); err == nil {
-		t.Fatal("user selection did not revoke companion authority")
-	}
-	// A new normal user turn's own explicit initial selection is valid new intent.
-	fresh := "aabbccddffaa"
-	env.beginTurn(t, fresh, app.AssistantTurnInput{})
-	if err = env.service.AssistantTurns().BindDurableSession(owner.ID, fresh, skillSessionOne, false); err != nil {
+	if err = env.service.FinalizeAssistantTurn(row.TurnID); err != nil {
 		t.Fatal(err)
 	}
-	ctx, _ = env.service.AssistantTurns().SkillContext(owner.ID, env.canvasID, skillSessionOne)
-	body, _ = json.Marshal(map[string]any{"sessionId": skillSessionOne, "turnId": fresh, "action": "activate", "requestId": "select:new-user", "expectedRevision": ctx.Revision, "pins": []any{pin}})
-	response = env.callWithHeaders(t, http.MethodPost, path, string(body), headers)
-	if response.Code != 200 {
-		t.Fatal(response.Code, response.Body.String())
-	}
-	if err = env.service.FinalizeAssistantTurn(fresh); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = env.service.AssistantTurns().ArmContinuation(owner.ID, assistantturns.ContinuationInput{CanvasID: env.canvasID, SessionID: skillSessionOne, SourceTurnID: fresh, ProposalID: "gp-fresh", Kind: "image", NodeIDs: []string{"n1"}}); err != nil {
-		t.Fatal("initial user selection invalidated its new proposals", err)
+	if response := env.callWithHeaders(t, http.MethodPost, path, string(body), headers); response.Code != http.StatusConflict {
+		t.Fatalf("closed turn skill-pins should fail conflict, got %d %s", response.Code, response.Body.String())
 	}
 }

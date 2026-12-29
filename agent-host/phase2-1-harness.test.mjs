@@ -383,13 +383,11 @@ describe('Phase 2.1 Pi 1.6.0 harness upgrades and Phase 1 fixes', () => {
         const compactPromise = store.compactSession('c1', { sessionId: entry.sessionId, instructions: '保留主角服装' });
         await compactStarted;
 
-        // While compacting: entry is marked busy and concurrent configureSession / submit / changeSkillContext fail fast with session_busy!
+        // While compacting: entry is marked busy and concurrent configureSession / submit fail fast with session_busy!
         expect(store.isEntryBusy(entry)).toBe(true);
         await expect(store.configureSession('c1', { sessionId: entry.sessionId, thinkingLevel: 'high' }))
           .rejects.toMatchObject({ reason: 'session_busy' });
         await expect(store.submit(entry, { turnId: 'turn-race', requestId: 'turn-race', content: '压缩中并发消息', userText: '压缩中并发消息', revisionBefore: 1 }))
-          .rejects.toMatchObject({ reason: 'session_busy' });
-        await expect(store.changeSkillContext(entry, { action: 'clear', expectedRevision: 0, requestId: 'clear-race' }))
           .rejects.toMatchObject({ reason: 'session_busy' });
 
         releaseCompact();
