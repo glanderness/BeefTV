@@ -13,7 +13,7 @@
 ## 2. 深度视听拆解（严禁盲拆/聋拆）
 
 1. **客观检测与自动拆镜（桌面版免费本地 FFmpeg）**：
-   - 调用 `media.check(expectedVersion=..., detectScenes=true)`（默认切镜阈值 `sceneThreshold: 0.15`，最低可调至 **`0.05`**——数值越小越敏感，快切漏切可调 `0.08–0.12`，误切多调 `0.25–0.30`；仅返回切点时间 `sceneCutsMs`、静音/黑场区间与响度，不抽帧）。
+   - 调用 `media.check(detectScenes=true)`（可选传 `expectedVersion`；默认切镜阈值 `sceneThreshold: 0.15`，最低可调至 **`0.05`**——数值越小越敏感，快切漏切可调 `0.08–0.12`，误切多调 `0.25–0.30`；仅返回切点时间 `sceneCutsMs`、静音/黑场区间与响度，不抽帧）。
    - 对多镜原片优先调用 **`canvas.video.split_shots`**（桌面版免费，默认 `sceneThreshold: 0.15`、`minShotMs: 1500`、`maxShots: 12`；快切爆款可传 `sceneThreshold: 0.08–0.12, minShotMs: 400, maxShots: 40`，最低 `minShotMs: 300ms`、最高 `maxShots: 60` 镜；自动过滤闪白/纯黑假切点、按清晰度挑选每镜代表帧，并在节点元数据记录 `sourceDurationMs` 供时间线毫秒卡拍裁剪；网页版请传 `createKeyframes: false, extractEndFrames: false`）。高速动作镜发糊时可指定清晰时间戳用 `canvas.video.extract_frames` 补抽；去硬字幕/水印用 `canvas.video.smart_erase`（先 `estimateOnly: true` 询价）。
 2. **结构化视听拆解卡 `media.analyze_facts`（调用多模态模型，会产生模型费用）**：
    - 支持最长 **180 秒**（超 180 秒请按幕分段），自动限并发解析并对齐跨段角色 ID，产出景别、`cameraAngle`（机位仰俯角与焦段）、`blocking`（左右站位防越轴）、`startPose`/`endPose`（起落幅姿态）与 `dialogue`（桌面端若启用本地免费 Whisper 会自动对齐逐字台词时间戳，且只覆盖已分析区间）。

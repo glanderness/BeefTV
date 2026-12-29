@@ -23,8 +23,7 @@ export const DEFAULT_BEEFTV_NAMESPACES = CANONICAL_NAMESPACES.map((item) => ({
 
 // 低频/专项工具默认标为 deferred，平时不塞进模型工具声明，由 Pi 原生 tool_search 或 codemode 按命名空间按需加载。
 export const DEFERRED_HOST_TOOL_LABELS = new Set([
-  // canvas 低频操作（canvas.node.move 保持直露以兼容既有跨画布移动回归）
-  'canvas.digest',
+  // canvas 低频操作（canvas.node.move、canvas.digest 保持直露）
   'canvas.ui.control',
   'canvas.create',
   'canvas.node.delete',
@@ -40,21 +39,15 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'director.stage.inspect',
   'director.export.pack',
   'director.prop.generate_3d',
-  // generate 低频操作
-  'generation.estimate',
-  'task.get',
+  // generate 低频操作（generation.estimate、task.get 保持直露，避免中途触发 tool_search 击穿 KV 缓存）
   'task.cancel',
-  // media 加工与专项检测
-  'canvas.video.extract_frames',
-  'canvas.video.separate_audio',
+  // media 加工与专项检测（media.review、media.check、canvas.video.extract_frames、canvas.video.separate_audio 保持直露）
   'canvas.video.add_label',
   'canvas.video.proof_reel',
   'canvas.video.split_shots',
   'canvas.image.split_grid',
   'canvas.media.upscale',
   'canvas.video.smart_erase',
-  'media.check',
-  'media.review',
   'media.analyze_facts',
   'media.compile_facts',
   'media.transcribe',

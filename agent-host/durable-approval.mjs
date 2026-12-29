@@ -301,7 +301,8 @@ export function createDurableApprovalExtension({
       const key = `${toolName}::${source}::${normReason}`;
       const nextCount = (deniedTracker.counts.get(key) || 0) + 1;
       deniedTracker.counts.set(key, nextCount);
-      if (nextCount >= 2) {
+      const threshold = source === 'precheck_deny' ? 2 : 3;
+      if (nextCount >= threshold) {
         // 仅保留来自后端结构化 decision: "deny" 的业务文案；异常捕获与内部 scope 校验不透传原文。
         deniedTracker.tripped = {
           toolName,

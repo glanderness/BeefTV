@@ -10,7 +10,7 @@ description: 当用户已有 1–5 分钟真人干口播原片，需要免费做
 ## 1. 原片体检、可调阈值静音检测与词级转写（免费阶段）
 
 1. 确认 1–5 分钟口播视频已位于当前画布节点，先调用 `media.overview` 取得真实 `version` 与 `durationMs`。
-2. 调用 `media.check`（传 `expectedVersion`）检测响度与气口静音：
+2. 调用 `media.check`（可选传 `expectedVersion`）检测响度与气口静音：
    - 口播去停顿推荐显式传 `silenceMinMs: 350`（范围 `100–5000`，过滤正常句内换气、只抓明显停顿与卡壳空白）；
    - 先观察返回的 `meanDb` / `peakDb` 与 `silenceIntervals`：若原片存在环境底噪导致静音漏检，可把 `silenceNoiseDb` 上调至 `-28` 到 `-22` dB 复测；若原片人声较轻被误判，可下调至 `-42` 到 `-38` dB（允许范围 `-60` 到 `-10` dB）。
 3. 调用 `media.transcribe` 并传 `wordTimestamps: true` 获取逐字稿、`segments` 与 `srt`：

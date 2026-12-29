@@ -1017,8 +1017,9 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
     }
   }, 20000);
 
-  test('repeated transport/gate errors do not leak raw exception bodies into toolGateFailure.message', async () => {
+  test('repeated transport/gate errors tolerate 2 transient failures before tripping on the 3rd without leaking raw bodies', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-gate-error-mask-'));
+    let calls = 0;
     const { models } = makeScriptedModels(() => ({
       content: [{ type: 'toolCall', id: `tc-err-${Math.random().toString(16).slice(2, 8)}`, name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }],
       stopReason: 'toolUse',
@@ -1038,6 +1039,7 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
         execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
       }],
       precheckTool: async () => {
+        calls += 1;
         throw new Error('http_500: <html>secret internal error</html>');
       },
       authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
@@ -1047,11 +1049,57 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
       const entry = await store.ensureSession('c1');
       const sub = await store.submit(entry, { turnId: 't-gate-err', requestId: 'r-gate-err', content: '帮我生成', userText: '帮我生成', revisionBefore: 1 });
       const res = await store.wait(entry, sub);
+      expect(calls).toBe(3);
       expect(res.errorReason).toBe('repeated_tool_denied');
       expect(res.error).toBe('tool_denied');
     } finally {
       await store.disposeAll();
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-gate-error-recover-'));
+    let calls2 = 0;
+    const { models: models2 } = makeScriptedModels((callIdx) => {
+      if (callIdx < 3) {
+        return {
+          content: [{ type: 'toolCall', id: `tc-rec-${callIdx}`, name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }],
+          stopReason: 'toolUse',
+        };
+      }
+      return { text: '第 3 次已恢复并完成' };
+    });
+    const store2 = createDurableSessionStore({
+      sessionRoot: path.join(dir2, 'sessions'),
+      workspaceRoot: path.join(dir2, 'workspace'),
+      getModels: () => models2,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [{
+        name: 'canvas_generation_submit',
+        label: 'canvas.generation.submit',
+        readOnly: false,
+        replay: 'unsafe',
+        description: '提交生成任务',
+        parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+        execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+      }],
+      precheckTool: async () => {
+        calls2 += 1;
+        if (calls2 < 3) throw new Error('http_500: transient blip');
+        return { decision: 'allow' };
+      },
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry2 = await store2.ensureSession('c1');
+      const sub2 = await store2.submit(entry2, { turnId: 't-gate-recover', requestId: 'r-gate-recover', content: '重试生成', userText: '重试生成', revisionBefore: 1 });
+      const res2 = await store2.wait(entry2, sub2);
+      expect(calls2).toBe(3);
+      expect(res2.error).toBeNull();
+      expect(res2.reply).toBe('第 3 次已恢复并完成');
+    } finally {
+      await store2.disposeAll();
+      fs.rmSync(dir2, { recursive: true, force: true });
     }
   }, 15000);
 });

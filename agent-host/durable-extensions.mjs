@@ -625,8 +625,8 @@ export async function installDurableExtensions({
           if (entry.budget) { entry.budget.nativeHistory = entry.nativeHistory; entry.budget.sessionId = entry.sessionId; }
           if (entry.generation.pendingInput?.state === 'pending') continue;
           if (entry.generation.pendingInputError) throw fail(entry.generation.pendingInputError.reason);
-          // Only a new decision with current evidence can release a conflict
-          // fence. Tool reads and unrelated successful writes cannot release it.
+          // Release the conflict fence once current canvas evidence is available
+          // (either at the next decision boundary or after an explicit canvas.get).
           if (entry.turn.studioReadAvailable === true) entry.turn.canvasContextChanged = false;
           // A recovered generation may already have checkpointed its prepared
           // request before steering was queued. Overlay only missing durable user

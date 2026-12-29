@@ -457,6 +457,10 @@ export function createOperationBridge({
           if (descriptor.id !== 'canvas.task.bind' || !data?.replayed) {
             collectTurnEffects(turn, descriptor.id, data?.result, opId, { noTurnCanvas: descriptor.noTurnCanvas === true });
           }
+          if (descriptor.id === 'canvas.get' && params.canvasId === canvasId && data?.result?.canvasId === canvasId && data?.result?.canvas && typeof data.result.canvas === 'object') {
+            delete turn.canvasContextChanged;
+            turn.studioReadAvailable = true;
+          }
           let scannedPdfImageParts = [];
           if (descriptor.id === 'file.read' && Array.isArray(data?.result?.images) && data.result.images.length > 0) {
             scannedPdfImageParts = data.result.images
