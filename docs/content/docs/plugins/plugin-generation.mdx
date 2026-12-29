@@ -5,7 +5,7 @@ description: 按场景直接套用：同步、异步轮询、两段下载、二�
 
 # 自定义协议插件实战手册（JSON 与 JS）
 
-当你接入的第三方 API 不属于内置的 47+ 协议，也未兼容 [`managed-media-v1`](./third-party-api.mdx#自建模型服务兼容-managed-media-v1-规范) 时，写一份**协议插件**是最干净的做法。
+当你接入的第三方 API 不属于内置主流接口协议，也未兼容 [`managed-media-v1`](./third-party-api.mdx#自建模型服务兼容-managed-media-v1-规范) 时，写一份**协议插件**是最干净的做法。
 
 > **选型原则**：能用纯 JSON 表达的接口（占 90% 以上 REST API）一律推荐写 JSON 声明式协议：BeefTV 宿主直接发请求、不启动额外进程，且可通过 `beeftv plugin try` 离线验证每一个请求字段。只有需要多步串联、动态改写工作流图或自定义拉取模型列表时，再升级为 JS Provider。
 
@@ -23,13 +23,9 @@ description: 按场景直接套用：同步、异步轮询、两段下载、二�
 
 ## 3 分钟跑通第一个 JSON 协议插件
 
-### 1. 用脚手架生成插件目录（或手建 `package.json`）
+### 1. 新建目录与 `package.json`（无需构建或打包）
 
-```bash
-beeftv plugin init my-image --template provider
-```
-
-也可以直接新建 `beeftv-plugin-my-image/package.json`（无需构建或打包）：
+新建文件夹 `beeftv-plugin-my-image/`，放入下面这份 `package.json`（如果要写 JS Provider，请直接跳到下方 [用 JS Provider 插件接入](#用-js-provider-插件接入) 使用 `beeftv plugin init --template provider`）：
 
 ```json
 {
@@ -74,6 +70,8 @@ beeftv plugin init my-image --template provider
 
 ### 2. 离线校验并预览真实 HTTP 请求（不发网络请求、无需 Key）
 
+> **命令行提示**：`beeftv` 随桌面端一起安装（macOS 默认路径 `/Applications/BeefTV.app/Contents/MacOS/cli/beeftv`），首次使用可在「设置 → 外部工具 (MCP) → 命令行工具」一键复制命令加入 `PATH`，详见 [beeftv 命令行基础使用](../backend/beeftv-cli.mdx#1-找到随包-cli)。
+
 ```bash
 beeftv plugin validate ./beeftv-plugin-my-image
 beeftv plugin try ./beeftv-plugin-my-image \
@@ -82,9 +80,11 @@ beeftv plugin try ./beeftv-plugin-my-image \
   --base-url https://api.example.com
 ```
 
+> 多 Provider 清单可加 `--interface <providerId>` 指定要试跑的接口；如果清单里读取了厂商自定义扩展参数 `{ "$ref": "request.providerOptions.<providerId>.<key>" }`，可用 `--options '{"<key>":"..."}'` 传入（注意：`--options` 写入的是 `request.providerOptions.<providerId>.*`，不是顶层 `request.aspectRatio`）。`plugin try` 仅支持纯 JSON 声明式协议，JS Module Provider 请装入 BeefTV 后通过设置页「生成测试」验证。
+
 ### 3. 本地热装并绑定模型
 
-1. 打开 BeefTV **「扩展中心 → 我的 → 插件 → 安装 → 本地插件目录」** 安装目录（修改代码后点「重新加载」即时生效）。
+1. 打开 BeefTV 左侧导航 **「技能与插件 → 我的插件」**，点右上角 **「安装插件」→「本地插件目录」** 安装目录（修改代码后点详情里的「重新加载」即时生效）。
 2. 前往 **「设置 → 模型与渠道 → 添加模型服务 → 第三方模型服务」** 填写地址和 Key，添加模型并在「配置使用」中选定该接口格式。
 
 ---
@@ -134,7 +134,7 @@ beeftv plugin try ./beeftv-plugin-my-image \
 }
 ```
 
-**Multipart 表单图生图（`fields` + `files`）：**
+**Multipart 表单图生图（`body` + `files`）：**
 
 ```json
 {
@@ -147,7 +147,10 @@ beeftv plugin try ./beeftv-plugin-my-image \
     "method": "POST",
     "path": "/v1/images/edits",
     "contentType": "multipart/form-data",
-    "fields": { "model": "{{model}}", "prompt": "{{prompt}}" },
+    "body": {
+      "model": { "$ref": "request.model" },
+      "prompt": { "$ref": "request.prompt" }
+    },
     "files": [
       { "name": "image", "source": { "$first": { "$ref": "request.images" } }, "filename": "source.png" }
     ]
@@ -238,10 +241,10 @@ beeftv plugin try ./beeftv-plugin-my-image \
 
 | BeefTV 归一化状态 | 识别的上游状态文本 |
 | --- | --- |
-| 排队中（`pending`） | `queued`、`pending`、`created`、`submitted`、`in_queue`、`preparing`、`queueing` |
-| 运行中（`processing`） | `running`、`processing`、`in_progress`、`executing` |
-| 成功（`succeeded`） | `succeeded`、`success`、`completed`、`complete`、`done`、`finish`、`finished` |
-| 失败（`failed`） | `failed`、`fail`、`failure`、`error`、`expired` |
+| 排队中（`pending`） | `queued`、`pending`、`created`、`submitted`、`in_queue`、`preparing`、`queueing`、`task_status_queued`、`scheduing` |
+| 运行中（`processing`） | `running`、`processing`、`in_progress`、`executing`、`task_status_running` |
+| 成功（`succeeded`） | `succeeded`、`success`、`completed`、`complete`、`done`、`finish`、`finished`、`task_status_succeed` |
+| 失败（`failed`） | `failed`、`fail`、`failure`、`error`、`expired`、`task_status_fail`、`unknown`、`suspended` |
 | 已取消（`cancelled`） | `cancelled`、`canceled`、`aborted` |
 
 ### 配方 3：同步二进制音频 & 图片 SSE 流式组图
@@ -397,7 +400,14 @@ beeftv plugin try ./beeftv-plugin-my-image \
 
 ## 用 JS Provider 插件接入
 
-当接口需要多步编排、改写 ComfyUI 节点图或动态拉取模型列表时，在 provider 中写 `"module": "./provider.mjs"`：
+当接口需要多步编排、改写 ComfyUI 节点图或动态拉取模型列表时，可用脚手架一键生成 JS Provider 骨架：
+
+```bash
+beeftv plugin init my-service --template provider
+beeftv plugin validate ./beeftv-plugin-my-service
+```
+
+或在 `package.json` 的 provider 中写 `"module": "./provider.js"`（`.js` 与 `.mjs` 均可，仅支持 `image`、`video`、`audio` 能力，不支持用 `beeftv plugin try` 离线试跑）：
 
 ```js
 export async function submit(request, ctx) {
@@ -457,7 +467,7 @@ export async function models(ctx) {
 | `auth.type` | 实际请求行为 | 常用可选字段 |
 | --- | --- | --- |
 | `bearer` | `Authorization: Bearer <key>` | `header`、`prefix` |
-| `header` / `api-key` | 写入指定请求头 | `header`（必填）、`prefix` |
+| `header` / `api-key` / `apikey` | 写入指定请求头 | `header`（必填）、`prefix` |
 | `query` | 写入 URL 查询参数 | `query`、`prefix` |
 | `basic` | HTTP Basic 认证 | `username`（或 `field`）、`secretField` |
 | `none` | 不带密钥 | — |
@@ -484,20 +494,20 @@ export async function models(ctx) {
 | 数组变换 | `$map` / `$filter` / `$flatMap` / `$sortByOrder` | `{ "from", "as": "media", "in" }`（`$filter` 用 `where`） |
 | 数组索引 | `$first` / `$last` / `$len` / `$at` / `$concatArrays` / `$indexObject` | `$at: [arr, idx]`；`$indexObject` 展开为 `image0`、`image1` |
 | 对象与文本 | `$merge` / `$concat` / `$split` / `$lower` / `$upper` / `$trim` | 浅合并与字符串处理 |
-| 数值与转换 | `$add` `$multiply` `$divide` `$min` `$max` `$ceilStep` `$toString` `$toInt` `$toFloat` `$toBool` `$dataMime` `$dataPayload` | 算术与 DataURL 解析 |
+| 数值与转换 | `$add` `$multiply` `$divide` `$min` `$max` `$ceilStep` `$toString` `$toInt` `$toFloat` `$toBool` `$json` `$dataMime` `$dataPayload` | 算术、JSON 序列化与 DataURL 解析（字符串字面量也支持 `${path}` 插值） |
 
 </details>
 
 <details>
 <summary><strong>Provider 顶层字段、请求块高级字段、独立 manifest.json 与分发方式对比</strong></summary>
 
-- **Provider 顶层字段**：`defaultPathPrefix`（Base URL 不带路径时默认补 `"/v1"`）、`legacyAliases`、`scopes`（`user.custom-channel` / `canvas` / `creation` / `agent`）。
-- **请求块高级字段（`create`/`poll`/`result`/`cancel`）**：`path`、`pathTemplate`、`originPath: true`（非 `/v1` 根路径必写，避免自动补 `/v1`）、`headers`、`query`。
-- **独立 `manifest.json`（`beeftv.plugin/v3`）**：顶层为 `{ "apiVersion": "beeftv.plugin/v3", "id": "custom-xxx", "name": "...", "version": "0.1.0", "contributes": { "providers": [{ "id": "custom-xxx-api", ... }] } }`。
+- **Provider 顶层字段**：`legacyAliases`、`scopes`（`user.custom-channel` / `canvas` / `creation` / `agent`）、`operations`、`mediaTransport`、`mediaUpload`、`passthroughMediaSchemes`。
+- **请求块高级字段（`create`/`poll`/`result`/`cancel`/`agent`）**：`path`、`pathTemplate`、`defaultPathPrefix`（Base URL 不带路径时默认补的前缀，例如 `"/v1"`；须写在请求块内，不可写在 Provider 顶层）、`originPath: true`（非 `/v1` 根路径必写，避免自动补 `/v1`）、`contentType`（支持 `application/json`、`multipart/form-data`、`application/x-www-form-urlencoded`、`application/octet-stream`）、`contentTypeTemplate`、`headers`、`query`。
+- **独立 `manifest.json`（`beeftv.plugin/v3`）**：顶层为 `{ "apiVersion": "beeftv.plugin/v3", "id": "custom-xxx", "name": "...", "version": "0.1.0", "contributes": { "providers": [{ "id": "custom-xxx-api", ... }] } }`。只要使用 `variables`、`defaultPathPrefix`、`mediaUpload`、`passthroughMediaSchemes`、`response.stream` 或 `response.detectImageMime` 任意一项，独立清单必须声明 `"apiVersion": "beeftv.plugin/v3"`。
 
 | 分发形态 | 适用场景 | 安装方式 |
 | --- | --- | --- |
-| **npm 插件包（推荐）** | 公开或团队分发，支持 JSON + JS Provider + 一键配渠道 UI | 插件中心本地目录热重载、npm 包名、`github:owner/repo`、`.tgz` |
+| **npm 插件包（推荐）** | 公开或团队分发，支持 JSON + JS Provider + 一键配渠道 UI | 「技能与插件 → 我的插件」本地目录热重载、npm 包名、`github:owner/repo`、`.tgz` |
 | **`.beeftv-plugin` 压缩包** | 纯 JSON 声明式协议（根目录放 `manifest.json`，`apiVersion: "beeftv.plugin/v3"`） | 内置协议构建产物或手动导入 |
 | **助手热装（`plugin.protocol.install`）** | 个人快速对接私有接口；**插件 `id` 与每个 `providers[].id` 均须以 `custom-` 开头** | 把 API 文档交给内置助手校验、试跑并确认热装 |
 

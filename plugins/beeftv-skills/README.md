@@ -2,7 +2,7 @@
 
 提供 BeefTV 官方画布与创作技能组、两个技能市场工作流技能，以及只读的市场 MCP 连接。公共查询不需要模型 Key、投稿凭据或运行中的 BeefTV。投稿通过独立的 CLI 浏览器授权进行；MCP 不提供上传、审批或公开发布工具。
 
-`skills/beeftv-canvas`、`skills/beeftv-canvas-guide`、`skills/beeftv-director-stage`、`skills/beeftv-director-styles`、`skills/beeftv-h3-prompt`、`skills/beeftv-happywan-prompt`、`skills/beeftv-seedance25-prompt`、`skills/beeftv-seed-audio-prompt`、`skills/beeftv-seedream-prompt`、`skills/beeftv-wan3-prompt`、`skills/beeftv-kling3-prompt`、`skills/beeftv-kling4-prompt`、`skills/beeftv-climax-first`、`skills/beeftv-media-review`、`skills/beeftv-timeline-deliver`、`skills/beeftv-drama-precheck`、`skills/beeftv-feishu-review`、`skills/beeftv-dcc-handoff`、`skills/beeftv-computer-use` 与 `skills/beeftv-ecosystem` 是桌面版「一键接入 Claude Code / Codex / Antigravity」同步安装的同一套官方技能，后十九份技能也同步进入内置助手官方技能库（其中 `beeftv-dcc-handoff` 与 `beeftv-computer-use` 默认按需添加，不挤占新手默认 `/` 菜单）。这里的文件是唯一可编辑来源，后端嵌入副本与内置种子由 `scripts/sync-agent-skill.mjs` 同步。
+`skills/beeftv-canvas`、`skills/beeftv-canvas-guide`、`skills/14811816970252`、`skills/beeftv-director-stage`、`skills/beeftv-director-styles`、`skills/beeftv-h3-prompt`、`skills/beeftv-happywan-prompt`、`skills/beeftv-seedance25-prompt`、`skills/beeftv-seed-audio-prompt`、`skills/beeftv-seedream-prompt`、`skills/beeftv-wan3-prompt`、`skills/beeftv-kling3-prompt`、`skills/beeftv-kling4-prompt`、`skills/beeftv-climax-first`、`skills/viral-video-clone`、`skills/product-multilingual-ugc`、`skills/talking-head-auto-edit`、`skills/beeftv-media-review`、`skills/beeftv-timeline-deliver`、`skills/beeftv-drama-precheck`、`skills/beeftv-feishu-review`、`skills/beeftv-dcc-handoff`、`skills/beeftv-computer-use` 与 `skills/beeftv-ecosystem` 共 24 份技能是桌面版「一键接入 Claude Code / Codex / Antigravity」同步安装的同一套官方技能，其余 2 份（`find-beeftv-skill`、`publish-beeftv-skill`）供外部技能市场检索与投稿使用（全目录共 26 份技能）。这里的文件是唯一可编辑来源，后端嵌入副本与内置种子由 `scripts/sync-agent-skill.mjs` 同步。
 
 此目录是待审查的接入包源码，不代表公共目录已上架或生产服务已开放。生产地址在后端和官网完成部署、联调后才可对用户宣传。
 
@@ -12,6 +12,7 @@
 - `skills/`：
   - `beeftv-canvas`：BeefTV 画布工作方法、7 个能力命名空间与按需发现规范。
   - `beeftv-canvas-guide`：BeefTV 画布快捷键、界面入口、提示词增强与常见排障带路说明。
+  - `14811816970252`：一句话创意或剧本从头制作完整短片的多镜编排与交付工作流。
   - `beeftv-director-stage`：V2 3D 导演片场与白模出片指南（本地色块胶囊/高幅人形、云端单图 3D 重建、WAND Previs、混元 3D 道具、一步直出 vs 两步法与主流视频模型配法）。
   - `beeftv-director-styles`：5 套旗舰导演风格模板（电影实拍、暗黑奇幻、自然科技纪录、皮克斯 3D 反转、人物微纪录）与去 AI 味守则。
   - `beeftv-h3-prompt`：MiniMax H3 / H3 Max 英文结构化音视频提示词与五种模式配法。
@@ -23,6 +24,9 @@
   - `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜与自定义多镜（`multi_prompt`）互斥契约及主体音色绑定（Kling Video v3 官方算力已下架，仅 BYOK/旧画布保留）。
   - `beeftv-kling4-prompt`：可灵 Kling 4.5 Preview（`kling-4.5-preview`）3–45s 连续长镜、首尾关键帧图生、480p 样片转 1080p 正片与常驻原生声效契约。
   - `beeftv-climax-first`：高潮优先与双向接镜（抽首尾帧 + L2V/FL2V/I2V）。
+  - `viral-video-clone`：参考爆款视频分流复刻路线（换角/换品、风格动作迁移与结构重拍）。
+  - `product-multilingual-ugc`：基于商品实拍图制作真人手持首帧、480p 钩子试样与多语种带货矩阵。
+  - `talking-head-auto-edit`：真人干口播自动静音去气口、词级转写字幕与无声 B-Roll 升级节奏。
   - `beeftv-media-review`：最低必要媒体审片与单镜原地修复。
   - `beeftv-timeline-deliver`：按真实时长排轨、旁白精剪、多行字幕与一键交付。
   - `beeftv-drama-precheck`：微短剧上线前红线/同质化/穿帮预检、免费本地合规标识补加与分级整改报告导出。

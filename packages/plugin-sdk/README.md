@@ -17,7 +17,7 @@ beeftv plugin init my-subtitle-tools --template timeline
 beeftv plugin validate ./beeftv-plugin-my-subtitle-tools
 ```
 
-可选模板：`timeline`（时间线工具栏与导出格式）、`canvas-node`（自定义画布节点与命令）、`provider`（JS 生成服务）。
+可选模板：`timeline`（时间线扩展菜单按钮与导出格式）、`canvas-node`（自定义画布节点与命令）、`provider`（JS 生成服务模块）。注意：`--template provider` 生成的是 JS Provider，安装后通过设置页「生成测试」验证（`beeftv plugin try` 仅用于纯 JSON 声明式协议）。
 
 ## 安装类型提示
 
@@ -55,9 +55,9 @@ npm i -D @beeftv/plugin-sdk
 
 写了不认识或放错位置的键（如 `beeftv.id`、顶层 `canvasNodes`、节点的 `type`）时，`beeftv plugin validate` 与桌面端安装都会拒绝并逐项指出修改办法。
 
-## 扩展时间线（工具栏与自定义导出）
+## 扩展时间线（左上「扩展」菜单与自定义导出）
 
-完整零耦合示例见仓库内 `plugin-packages/beeftv-plugin-timeline-subtitle-tools/`：
+完整零耦合示例见仓库内 `plugin-packages/beeftv-plugin-timeline-subtitle-tools/`（`timeline.toolbar` 与 `timeline.export` 均收口显示在多轨时间线左上角的「扩展」菜单内）：
 
 ```js
 /** @param {import("@beeftv/plugin-sdk").BeefTVPluginHost} host */

@@ -37,8 +37,8 @@ CLI 与主程序分开放在 `cli` 子目录，是因为 macOS 和 Windows 的�
 | `BEEFTV_BASE_URL` | 显式指定工作区地址；只接受回环 `http`/`https`，拒绝带凭据的 URL 和非本机主机 |
 | `BEEFTV_DATA_DIR` | 指定非默认数据目录，CLI 到该目录找运行描述文件 |
 | `BEEFTV_CLIENT_ID` / `BEEFTV_CLIENT_TOKEN` | 已登记客户端凭据；能力模式由服务端登记决定，不能自我提升 |
-| `BEEFTV_OWNER_TOKEN` | owner 可信通道，只用于登记或吊销客户端等管理操作，不要交给外部脚本或模型 |
-| `BEEFTV_DESKTOP_TOKEN` | 桌面自身调用使用，不要用于外部脚本 |
+| `BEEFTV_OWNER_TOKEN` | owner 可信通道，仅用于独立服务端模式登记/吊销客户端等管理操作；不要交给外部脚本或模型 |
+| `BEEFTV_DESKTOP_TOKEN` | 桌面端启动令牌（桌面模式下执行 `beeftv client register` 时须与 `BEEFTV_OWNER_TOKEN` 同时提供）；不要交给外部脚本 |
 
 运行描述文件的位置：macOS 是 `~/Library/Application Support/BeefTV/runtime.json`，Windows 是 `%USERPROFILE%\.beeftv\runtime\` 下按数据目录哈希命名的文件。它是正在运行的进程写的，进程退出后视为不存在，所以升级或重装后请重新打开 BeefTV。
 
@@ -70,10 +70,10 @@ export BEEFTV_CLIENT_TOKEN=<连接配置里给出的 token>
 
 **不需要启动 MCP**：这三个变量对 `beeftv` 的子命令同样有效，纯脚本批量跑不会拉起任何 MCP 服务。
 
-模式分两种：新连接默认「全部创作工具」（`read-write`，可读写）；`read-only` 只能读，任何写操作都会被拒绝，`ops` 也只列只读操作。界面不提供只读选项，只读是历史连接的模式，也可以用 `beeftv client register --mode read-only` 显式登记（需要 owner 凭据）。
+模式分两种：新连接默认「全部创作工具」（`read-write`，可读写）；`read-only` 只能读，任何写操作都会被拒绝，`ops` 也只列只读操作。界面不提供只读选项，只读是历史连接的模式，也可以用 `beeftv client register --mode read-only` 显式登记（支持 `--approval ask|caller|auto`）。注意：**在桌面端模式下，登记客户端必须同时持有 `BEEFTV_OWNER_TOKEN` 和 `BEEFTV_DESKTOP_TOKEN`**（单传 `BEEFTV_OWNER_TOKEN` 会返回 `403 desktop_token_required`）；仅在独立服务端模式（`BEEFTV_BASE_URL`）下允许单独使用 `BEEFTV_OWNER_TOKEN`。
 
 ```bash
-# 登记需要 owner 凭据；外部客户端凭据不能登记或吊销客户端
+# 独立服务端模式传 BEEFTV_OWNER_TOKEN；桌面模式须同时提供 BEEFTV_DESKTOP_TOKEN
 beeftv client register --label "批量脚本" --kind other --mode read-only
 ```
 
@@ -316,11 +316,19 @@ beeftv mcp serve --all-business-tools  # 把每个底层业务接口单独列成
 
 默认直接暴露 17 个高频核心操作（含 `media_check` 与 `media_review`），外加 `beeftv_discover` 与 `beeftv_call` 两个统一分类入口：工具名统一使用下划线（兼容 Antigravity 等严格校验工具名字符集的客户端，同时 `tools/call` 与 `beeftv_call` 仍兼容旧的点号调用），并在握手 `instructions` 中说明审片双路径与默认审片模型配置方式。按 7 个能力域（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）按需查找并调用其余专项操作（如抽首尾帧、音画分离、原地重做、一键成片交付）和底层业务接口。需要平铺列出全部工作区操作时加 `--all-ops`（`BEEFTV_MCP_ALL_OPS=1`），需要把每个底层接口单独列出来时加 `--all-business-tools`（`BEEFTV_MCP_ALL_BUSINESS_TOOLS=1`）。
 
-启动时 stderr 会打印工具数量和连接的工作区，例如：
+启动时 stderr 会打印工具数量和连接模式（桌面模式采用延迟连接，不阻塞 MCP 握手；仅显式设置 `BEEFTV_BASE_URL` 时直接打印具体地址）：
 
 ```text
-beeftv mcp serve: 19 个工具，base=http://127.0.0.1:<动态端口>/api（运行中的桌面工作区），client=client-xxxxxxxx
+beeftv mcp serve: 19 个工具，base=待连接（将在首次调用时自动连接桌面工作区），client=client-xxxxxxxx
 ```
+
+未打开 BeefTV 或未配置客户端凭据时，新版随包 CLI 依然允许调用 `agent_guide` 和 `beeftv_discover`，并通过返回里的 `connectionStatus` 定位状态（旧版桌面端在未启动或未配凭据时可能直接返回 `runtime_not_found` / `desktop_token_required`）：
+
+| `connectionStatus` | 含义 | 推荐动作 |
+| --- | --- | --- |
+| `connected` | 已连上桌面工作区且凭据有效 | 直接执行画布操作，或跑 `beeftv_call(tool="canvas.search", args={})` 自检 |
+| `catalog_only` | 桌面端已运行但凭据缺失或失效（见 `authReason`：`client_credentials_required` / `invalid_client_credentials`） | 打开「设置 → 外部工具 (MCP)」重新接入或更新凭据 |
+| `offline` | 本机未检测到运行中的 BeefTV 桌面端 | 启动 BeefTV 后直接重试调用，无需重启外部 Agent |
 
 `media_overview` 会同时返回 `mediaReviewAvailable`（未配置审片模型时附带配置指引）；`media_inspect` 读到的图片作为 MCP 图片内容返回，音频作为音频内容加只读 `localFilePath` 返回，视频写入本机只读临时路径 `localFilePath`（支持读本地视频的客户端如 Antigravity 可直接自审）。不支持直接看视频或听音的客户端（如 Codex / Claude Code）先调免费 `media_check`，再调顶层 `media_review`（只读工具免 `operationId`）交给工作区默认审片模型（若未配置，先查 `model_catalog({"capability":"text"})` 取 `<channelId>::<modelId>`，再经 `beeftv_call(tool="workspace.settings.update", args={"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}, operationId="...")` 局部更新；纯 CLI 对应 `beeftv ops call workspace.settings.update --operation-id <id> --params '{"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}'`）。
 
@@ -334,21 +342,21 @@ beeftv skills search 分镜 --target beeftv
 beeftv skills show <skillId> --release <releaseId>
 beeftv skills fetch <skillId> --release <releaseId> --output ./skills
 beeftv diagnostics analyze --file ./diagnostics.zip
+beeftv plugin init my-plugin --template timeline       # 可选模板：timeline | canvas-node | provider（支持 --dir）
 beeftv plugin validate ./my-interface
 beeftv plugin try ./my-interface --model my-model --base-url https://api.example.com/v1
 ```
 
-`plugin validate` 和 `plugin try` 用 BeefTV 安装插件时的同一套校验和请求构造，离线检查接口插件，不发请求也不需要 Key，用法见[接入生成服务](../plugins/plugin-generation.mdx#3-分钟跑通第一个-json-协议插件)。`skills` 的公共查询免登录；投稿要浏览器授权，上传私有草稿和公开发布分别确认，完整子命令见 `beeftv skills help`。`diagnostics analyze` 完全离线，只接受 schema 3 的诊断包，旧格式会明确拒绝，退出码 8：
+`plugin init` 生成可校验的插件目录骨架（`--template provider` 生成的是 JS Module Provider）；`plugin validate` 和 `plugin try` 用 BeefTV 安装插件时的同一套校验和请求构造离线检查插件（`plugin try` 仅支持纯 JSON 声明式协议，支持 `--interface <providerId>` 与 `--options '<json>'`，JS Provider 需装入桌面端后用「生成测试」验证），用法见[接入生成服务](../plugins/plugin-generation.mdx#3-分钟跑通第一个-json-协议插件)。`skills` 的公共查询免登录；投稿要浏览器授权，上传私有草稿和公开发布分别确认，完整子命令见 `beeftv skills help`。`diagnostics analyze` 完全离线，只接受 schema 3 的诊断包，旧格式会明确拒绝，退出码 8：
 
 ```text
 beeftv: diagnostics_bundle_invalid: 诊断包损坏或格式不受支持，需要 schema 3 诊断包
 ```
 
-## 10. 现在还不提供
+## 10. 使用边界与已知粗糙处
 
-- **付费批量生成与成片重跑示例**：等外部客户端付费许可、报价确认和持久操作回执的合同落地后再补。`canvas.generation.submit` 已经存在，但计费与审批口径未定，所以本页不给示例，也不把原始写入口包装成「安全自动重跑」。
-- **没有 `--yes`、费用上限参数或 dry-run**。需要「先预览再执行」时，只能由脚本自己用只读命令实现。
-- **CLI 侧的粗糙处**（本页如实记录，未改代码）：`ops call` 的 `--params` 不是合法 JSON 时按内部错误退出（1），不是用法错误（2）；`business call` 传未知 `--tool` 也退出 1；`business discover` 的读写标注按 HTTP 方法推断，`POST /assets/batch`（按 ID 批量读素材）被标成写；项目、资源、分镜行、时间线等没有专门子命令，只能拼 `ops call` 或 `business call` 的 JSON。
+- **付费生成脚本不鼓励无护栏盲跑**：外部客户端付费护栏、`canvas.generation.propose`、`beeftv orders` 与 `beeftv approve` 均已可用（见 §6.6 与[外部 Agent 接入](./external-agents.mdx)），但纯 shell 批处理没有 `--yes`、单次命令费用上限参数或全局 `--dry-run`；需要「先估价确认再提交」时，请在脚本里显式组合 `generation.estimate`、`canvas.generation.propose` 与人工确认。
+- **CLI 侧的粗糙处**（本页如实记录）：`ops call` 的 `--params` 不是合法 JSON 时按内部错误退出（1），不是用法错误（2）；`business call` 传未知 `--tool` 也退出 1；`business discover` 的读写标注按 HTTP 方法推断，`POST /assets/batch`（按 ID 批量读素材）被标成写；项目、资源、分镜行、时间线等没有专门子命令，只能拼 `ops call` 或 `business call` 的 JSON。
 
 ## 本页命令的核对方式
 
