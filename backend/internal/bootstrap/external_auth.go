@@ -29,10 +29,8 @@ func buildRootRuntimeHandler(
 		}
 		externalPathAllowed := false
 		opsEntryAllowed := false
-		businessMatched := false
 		if tool, allowed := businessCatalog.Match(r.Method, r.URL.Path); allowed && isLoopbackRemote(r.RemoteAddr) {
 			externalPathAllowed = true
-			businessMatched = true
 			if reg, valid := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); valid {
 				if reg.Mode == agentops.ClientReadOnly && !tool.ReadOnly {
 					w.Header().Set("Content-Type", "application/json")
@@ -111,7 +109,7 @@ func buildRootRuntimeHandler(
 		}
 		ownerHdr := strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))
 		desktopHdr := strings.TrimSpace(r.Header.Get("X-Desktop-Token"))
-		if launchToken != "" && desktopHdr == "" && isLoopbackRemote(r.RemoteAddr) {
+		if launchToken != "" && desktopHdr == "" && isLoopbackRemote(r.RemoteAddr) && r.Method != http.MethodOptions {
 			if r.URL.Path == "/api/ops/clients" {
 				if ownerHdr != "" {
 					if !agentops.OwnerTokenMatches(svc.DataDir(), ownerHdr) {
@@ -136,7 +134,7 @@ func buildRootRuntimeHandler(
 				_, _ = w.Write([]byte(`{"code":401,"reason":"invalid_owner_token","msg":"本机 Owner 凭据无效，请在桌面端「设置 → 外部工具 (MCP)」重新接入或核对环境变量"}`))
 				return
 			}
-			if (opsEntryAllowed || businessMatched) && ownerHdr == "" {
+			if opsEntryAllowed && ownerHdr == "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(`{"code":401,"reason":"client_credentials_required","msg":"外部客户端尚未接入 BeefTV，请在桌面端「设置 → 外部工具 (MCP)」一键接入（如接入 Codex、Claude Code 或 Antigravity）并重新连接当前 MCP 客户端"}`))
