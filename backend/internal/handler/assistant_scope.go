@@ -227,7 +227,7 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 		MediaResourceIDs: assistantIDSet(scope.MediaResourceIDs),
 		ExternalAssets:   assistantExternalAssetMap(scope.ExternalAssets),
 		TaskIDs:          assistantIDSet(scope.TaskIDs),
-		SkillPins:        assistantSkillPinSet(scope.SkillPins, scope.SessionSkillPins, scope.ActiveSkillPins),
+		SkillPins:        assistantSkillPinSet(scope.SkillPins, scope.SessionSkillPins),
 		SkillInstalled: func(pin skills.Pin) bool {
 			return assistantSkillInstalled(svc, userID, pin)
 		},

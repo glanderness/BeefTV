@@ -468,7 +468,6 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		return raw, true
 	}
 
-	registerAssistantSkillContextRoutes(r, svc, guard, hostJSON)
 	registerAssistantContinuationRoutes(r, svc, guard)
 	registerAssistantSkillScriptRoutes(r, svc, host, guard, requireOwnedCanvas)
 	registerAssistantMandateRoutes(r, svc, host, guard, requireOwnedCanvas)

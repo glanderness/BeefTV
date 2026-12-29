@@ -1,7 +1,7 @@
-// 助手回合：开回合、按回合权限和画布范围授权每个操作、撤销整轮改动。
+// 助手回合：开回合、按回合权限和画布范围授权每个操作。
 
-import { clone, invalidArg, notFound, conflict, permissionDenied } from './common.mjs';
-import { ensureCanvas, saveCanvas } from './canvas-store.mjs';
+import { clone, invalidArg, conflict, permissionDenied } from './common.mjs';
+import { ensureCanvas } from './canvas-store.mjs';
 
 export function beginTurn(state, {
   turnId,
@@ -73,25 +73,4 @@ export function authorizeTurnForOp(state, turnId, descriptor, params) {
     }
   }
   return rec;
-}
-
-export function undoTurn(state, turnId = null, canvasId = state.defaultCanvasId) {
-  let target = turnId ? state.turns.get(turnId) : null;
-  if (!target) {
-    const candidates = [...state.turns.values()].filter((t) => t.canvasId === canvasId && !t.undone);
-    target = candidates.at(-1) || null;
-  }
-  if (!target) throw notFound('turn_not_found', '未找到可撤销的回合');
-  if (target.undone) return { turnId: target.turnId, undone: true, revision: ensureCanvas(state, target.canvasId).revision };
-
-  const current = ensureCanvas(state, target.canvasId);
-  const restored = clone(target.snapshotBefore);
-  restored.id = target.canvasId;
-  restored.revision = current.revision;
-  const saved = saveCanvas(state, target.canvasId, restored, current.revision, 'turn.undo', target.turnId);
-  target.undone = true;
-  target.open = false;
-  state.counts.undoCalls += 1;
-  state.events.push({ type: 'turn.undone', turnId: target.turnId, canvasId: target.canvasId, revision: saved.revision, at: new Date().toISOString() });
-  return { turnId: target.turnId, canvasId: target.canvasId, undone: true, revision: saved.revision, canvas: clone(saved) };
 }

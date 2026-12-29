@@ -189,20 +189,6 @@ function createFakeOpsServer({ mcpServerUrlForA = '' } = {}) {
       respondJson({ ok: true });
       return;
     }
-    if (url.pathname.includes('/skill-context')) {
-      const canvasId = decodeURIComponent(url.pathname.split('/')[5] || '');
-      const sessionId = url.searchParams.get('sessionId') || body.sessionId || '';
-      respondJson({
-        canvasId,
-        sessionId,
-        scopeId: `${canvasId}:${sessionId}`,
-        revision: 1,
-        lifecycle: 'active',
-        activePins: [],
-        selected: [],
-      });
-      return;
-    }
     if (url.pathname === '/api/ops/skill.catalog') {
       respondJson({ result: { skills: [] } });
       return;

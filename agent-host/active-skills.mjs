@@ -1,7 +1,6 @@
 // 活动技能恢复与指针投影：
 // 1. 压缩阶段由 durable-compaction.mjs 写入持久技能指针（formatActiveSkillPointers），保留技能身份；
-// 2. 当有损压缩导致完整技能正文不在当前可见消息内时，在本次请求前按窗口预算临时补回，
-//    并由 Models 层的 guardSkillModelRequests 继续做安全完整性校验。
+// 2. 当有损压缩导致完整技能正文不在当前可见消息内时，在本次请求前按窗口预算临时补回。
 import { SKILL_PAGE_MAX_BYTES, formatSkillBlock } from './skill-resource.mjs';
 
 function messageText(message) {
@@ -38,9 +37,33 @@ export function skillBlockVisible(messages, recordOrResource) {
   );
 }
 
-export function missingSkillResources(messages, resources = [], contextWindow) {
-  const missing = (resources || []).filter((resource) => !skillBlockVisible(messages, resource));
-  return missing.length > 0 ? fitRestoredSkills(missing, contextWindow) : [];
+// 保留每个 skillId 的最新记录（按最近出现顺序排在末尾），供压缩指针、恢复与同步共用。
+export function latestLoadedSkillRecords(records = []) {
+  const bySkill = new Map();
+  for (const item of Array.isArray(records) ? records : []) {
+    if (!item || typeof item !== 'object') continue;
+    const key = typeof item.skillId === 'string' && item.skillId.trim() ? item.skillId.trim() : '';
+    if (!key) continue;
+    if (bySkill.has(key)) bySkill.delete(key);
+    bySkill.set(key, item);
+  }
+  return [...bySkill.values()];
+}
+
+// 保留已有相同 pin 的原始来源（turnId/source/supplementRequestId），避免重选后的取消/补充回退或分叉误删已激活技能；
+// 新版本则追加保留历史来源，由 latestLoadedSkillRecords 在压缩、恢复与同步导出时按 skillId 取最新版本。
+export function upsertLoadedSkills(existing = [], incoming = []) {
+  const result = Array.isArray(existing) ? [...existing] : [];
+  for (const item of Array.isArray(incoming) ? incoming : []) {
+    if (!item || typeof item !== 'object') continue;
+    const key = typeof item.skillId === 'string' && item.skillId.trim() ? item.skillId.trim() : '';
+    if (!key) continue;
+    const alreadyExact = result.some(
+      (prev) => prev?.skillId === item.skillId && prev?.versionId === item.versionId && prev?.contentHash === item.contentHash,
+    );
+    if (!alreadyExact) result.push(item);
+  }
+  return result;
 }
 
 // 补回消息：用同一个官方格式的技能块，前面写明原因，避免模型当成新要求。

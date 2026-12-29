@@ -260,7 +260,6 @@ export function createDurableSessionStore({
     entry.generation.aborted ||= Boolean(active.stopped);
     entry.generation.intentEpoch = active.intentEpoch || 0;
     entry.generation.modelEpoch = active.modelEpoch || 0;
-    entry.generation.skillContextFailure = active.skillContextFailure || null;
     entry.generation.toolGateFailure = active.toolGateFailure || null;
     entry.turn.supplements = active.supplements || [];
     entry.studioDigestFreshForNextRequest = false;
@@ -281,7 +280,6 @@ export function createDurableSessionStore({
       const sig = JSON.stringify([
         capturedTurnId,
         entry.generation.modelEpoch,
-        entry.generation.skillContextFailure || null,
         entry.generation.toolGateFailure || null,
         effectsJson,
         logJson,
@@ -294,9 +292,6 @@ export function createDurableSessionStore({
           doc.active.effects = JSON.parse(effectsJson);
           doc.active.log = JSON.parse(logJson);
           doc.active.modelEpoch = entry.generation.modelEpoch;
-          if (entry.generation.skillContextFailure) {
-            doc.active.skillContextFailure = entry.generation.skillContextFailure;
-          }
           if (entry.generation.toolGateFailure) {
             doc.active.toolGateFailure = entry.generation.toolGateFailure;
           }
@@ -351,7 +346,6 @@ export function createDurableSessionStore({
     lock,
     officialSubmission: (entry, requestId) => officialSubmission(entry, requestId),
   });
-  const { undoUnsubmittedSkills, flushPendingSkillRollback, skillContext, changeSkillContext } = skillController;
 
   const ownedCodemodeSandbox = codemodeSandbox === undefined
     ? new CodemodeSandbox({ timeoutMs: 60_000, memoryLimitBytes: 256 * 1024 * 1024 })
@@ -431,7 +425,6 @@ export function createDurableSessionStore({
   } = repository;
 
   async function stopBeforeSubmit(entry, active) {
-    await undoUnsubmittedSkills(entry, active);
     const record = {
       ...publicDurableTurn(active),
       reply: '',
@@ -484,8 +477,6 @@ export function createDurableSessionStore({
     submit: (entry, active, opts) => admission.submit(entry, active, opts),
     officialSubmission,
     stopBeforeSubmit,
-    undoUnsubmittedSkills,
-    flushPendingSkillRollback,
     stopIntended,
     forgetStop,
     completeTurn,
@@ -948,7 +939,5 @@ export function createDurableSessionStore({
     refreshHostTools,
     reloadPluginExtensions,
     disposeAll,
-    skillContext,
-    changeSkillContext,
   };
 }

@@ -65,38 +65,6 @@ export function createSessionRouteHandler({
       respond(res, 200, { ok: true, packages: reloaded.packages, errors: reloaded.errors });
       return true;
     }
-    if (url.pathname === '/skill-context' && ['GET', 'POST'].includes(req.method)) {
-      const body = req.method === 'POST' ? await readJsonBody(req) : Object.fromEntries(url.searchParams);
-      const canvasId = String(body.canvasId || '').trim();
-      const requestedSkillSessionId = String(body.sessionId || '').trim();
-      if (!canvasId) { respond(res, 400, { reason: 'invalid_request' }); return true; }
-      if (req.method === 'GET') {
-        if (requestedSkillSessionId && !isDurableSessionId(requestedSkillSessionId)) {
-          if (!await ownsSession(canvasId, requestedSkillSessionId)) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return true; }
-          respond(res, 200, await ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(canvasId)}/skill-context?sessionId=${encodeURIComponent(requestedSkillSessionId)}`));
-          return true;
-        }
-        if (!requestedSkillSessionId) {
-          const resolved = await durable.resolveCurrentSession(canvasId);
-          if (!resolved.entry) {
-            const query = resolved.sessionId ? `?sessionId=${encodeURIComponent(resolved.sessionId)}` : '';
-            respond(res, 200, await ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(canvasId)}/skill-context${query}`));
-            return true;
-          }
-          respond(res, 200, await durable.skillContext(resolved.entry));
-          return true;
-        }
-      }
-      const entry = await durable.ensureSession(canvasId, requestedSkillSessionId);
-      const result = req.method === 'GET' ? await durable.skillContext(entry) : await durable.changeSkillContext(entry, {
-        action: body.action,
-        expectedRevision: body.expectedRevision,
-        requestId: body.requestId,
-        ...(body.pins ? { pins: body.pins } : {}),
-      });
-      respond(res, 200, result);
-      return true;
-    }
     if (req.method === 'GET' && url.pathname === '/active-summary') {
       const sessions = [];
       for (const entry of durable.sessions.values()) {

@@ -251,10 +251,14 @@ export function guardPartialOutputRetry(models, { shouldBlock, onBlocked } = {})
           if (!options?.signal?.aborted) {
             const blocked = await shouldBlock(model, context, options);
             if (blocked) {
-              const rawStopReason = sanitizeRawStopReason(
-                typeof blocked === 'object' ? blocked.rawStopReason : undefined,
-                'aborted',
-              ) || 'aborted';
+              const hasRawStop = typeof blocked === 'object' && 'rawStopReason' in blocked;
+              const rawStopReason = hasRawStop
+                ? sanitizeRawStopReason(blocked.rawStopReason, 'error')
+                : sanitizeRawStopReason(undefined, 'aborted') || 'aborted';
+              const errorMessage =
+                typeof blocked === 'object' && typeof blocked.errorMessage === 'string' && blocked.errorMessage
+                  ? blocked.errorMessage
+                  : PARTIAL_OUTPUT_STREAM_INTERRUPTED;
               await onBlocked?.({ model, rawStopReason });
               const terminal = {
                 role: 'assistant',
@@ -264,8 +268,8 @@ export function guardPartialOutputRetry(models, { shouldBlock, onBlocked } = {})
                 model: model.id,
                 usage: emptyUsage(),
                 stopReason: 'error',
-                rawStopReason,
-                errorMessage: PARTIAL_OUTPUT_STREAM_INTERRUPTED,
+                ...(rawStopReason ? { rawStopReason } : {}),
+                errorMessage,
                 timestamp: Date.now(),
               };
               events.push({ type: 'error', reason: 'error', error: terminal });
@@ -300,21 +304,38 @@ export function createPartialOutputRetryGuard({ entry, models, ctx = BACKGROUND_
   return guardPartialOutputRetry(models, {
     shouldBlock: async (_model, _requestContext, options) => {
       if (typeof options?.onPayload !== 'function') return false;
-      if (!entry?.root || !entry?.harness) return false;
+      const failClosedGate = () => {
+        if (entry?.generation?.toolGateFailure) {
+          return {
+            blocked: true,
+            rawStopReason: undefined,
+            errorMessage: entry.generation.toolGateFailure.reason || 'turn_authorization_unavailable',
+          };
+        }
+        if (entry?.generation?.pendingInputError) {
+          return {
+            blocked: true,
+            rawStopReason: undefined,
+            errorMessage: entry.generation.pendingInputError.reason || 'turn_intent_changed',
+          };
+        }
+        return false;
+      };
+      if (!entry?.root || !entry?.harness) return failClosedGate();
       const live = await entry.harness.snapshot(LiveDoc, entry.root.id, ctx);
       const attempt = Number(live?.generation?.attempt || 0);
       const currentRunTaskId = live?.run?.taskId;
-      if (!(attempt > 1) && currentRunTaskId == null) return false;
+      if (!(attempt > 1) && currentRunTaskId == null) return failClosedGate();
       let cursor;
       for (;;) {
         const page = await entry.root.entries({ order: 'descending' }, 64, cursor, ctx);
         const items = page?.items || [];
-        if (items.length === 0) return false;
+        if (items.length === 0) return failClosedGate();
         for (const item of items) {
           if (!item || item.kind === CompactionEntry.kind || item.kind === SystemEntry.kind) continue;
           const msgs = Array.isArray(item.model) ? item.model : [];
           if (item.kind === UserEntry.kind || msgs.some((m) => m?.role === 'user' || m?.role === 'toolResult')) {
-            return false;
+            return failClosedGate();
           }
           for (let i = msgs.length - 1; i >= 0; i -= 1) {
             const msg = msgs[i];
@@ -326,11 +347,11 @@ export function createPartialOutputRetryGuard({ entry, models, ctx = BACKGROUND_
                 return { blocked: true, rawStopReason: 'aborted' };
               }
             } else if (msg.stopReason && msg.stopReason !== 'error' && msg.stopReason !== 'aborted') {
-              return false;
+              return failClosedGate();
             }
           }
         }
-        if (page?.next === undefined) return false;
+        if (page?.next === undefined) return failClosedGate();
         cursor = page.next;
       }
     },

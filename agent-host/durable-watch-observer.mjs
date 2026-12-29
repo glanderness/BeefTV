@@ -68,8 +68,6 @@ export function createDurableTurnLifecycle({
   submit,
   officialSubmission,
   stopBeforeSubmit,
-  undoUnsubmittedSkills,
-  flushPendingSkillRollback,
   stopIntended,
   forgetStop,
   completeTurn,
@@ -146,19 +144,19 @@ export function createDurableTurnLifecycle({
         .filter((message) => message.role === 'assistant' && (message.stopReason === 'error' || message.stopReason === 'aborted')).at(-1);
       if (failedAssistant) assistant = failedAssistant;
     }
-    const skillFailure = entry.generation.skillContextFailure || active.skillContextFailure || null;
-    const toolGateFailure = entry.generation.toolGateFailure || active.toolGateFailure || null;
+    const toolGateFailure = assistant?.errorMessage === PARTIAL_OUTPUT_STREAM_INTERRUPTED
+      ? null
+      : (entry.generation.toolGateFailure || active.toolGateFailure || null);
     const scopedEntries = turnEntries.length ? turnEntries : (answer ? [{ id: settled.answer ?? 0, ...answer }] : []);
     const replyText = durableTurnReplyText(scopedEntries)
       || ((active.stopped
         || ['aborted', 'interrupted', 'restart_limit'].includes(settled.reason)
         || assistant?.errorMessage === PARTIAL_OUTPUT_STREAM_INTERRUPTED
         || entry.generation.pendingInputError
-        || skillFailure
         || toolGateFailure) && assistant
         ? durableTurnReplyText([{ id: settled.answer ?? 0, model: [assistant] }])
         : '');
-    const preparationError = entry.generation.pendingInputError || skillFailure || toolGateFailure || null;
+    const preparationError = entry.generation.pendingInputError || toolGateFailure || null;
     const completion = preparationError
       ? { reply: replyText, cancelled: false, error: preparationError.message, errorReason: preparationError.reason }
       : durableCompletion(settled, assistant, entry.budget?.failure, active.stopped, replyText);
@@ -187,32 +185,11 @@ export function createDurableTurnLifecycle({
       status: settled.status, sessionId: entry.sessionId };
   }
 
-  async function compensateFailedSkillSelection(entry, active, record) {
-    const skillFailure = entry?.generation?.skillContextFailure || active?.skillContextFailure;
-    if (!skillFailure || !active?.skillSelection || typeof undoUnsubmittedSkills !== 'function') return;
-    if (record.reply || record.toolCalls.length > 0 || record.change || record.proposals.length > 0 || (record.scriptProposals || []).length > 0) return;
-    const pending = { requestId: active.requestId, turnId: active.turnId, skillSelection: active.skillSelection };
-    try {
-      await update(entry, (doc) => { doc.pendingSkillRollback = pending; });
-      if (typeof flushPendingSkillRollback === 'function') await flushPendingSkillRollback(entry);
-      else {
-        await undoUnsubmittedSkills(entry, pending);
-        await update(entry, (doc) => {
-          doc.loadedSkills = (doc.loadedSkills || []).filter((skill) => !(skill.source === 'selected' && skill.turnId === pending.turnId));
-          if (doc.pendingSkillRollback?.requestId === pending.requestId) doc.pendingSkillRollback = null;
-        });
-      }
-    } catch (error) {
-      console.error(`agent-host: 回退未生效的技能选择失败 ${error?.reason || error?.message || error}`);
-    }
-  }
-
   const { settleTurnWithConfirmation, reconcileDetachedEntry, monitorDetachedSubmission } = createDurableDetachedReconciler({
     state,
     update,
     lock,
     completionRecord,
-    compensateFailedSkillSelection,
     settleLocal,
     completeTurn,
     hasLiveLocalOwner,
@@ -329,10 +306,6 @@ export function createDurableTurnLifecycle({
   async function recoverOnce(entry) {
     if (hasLiveLocalOwner(entry)) return null;
     const doc = await state(entry);
-    if (doc?.pendingSkillRollback && typeof flushPendingSkillRollback === 'function') {
-      try { await flushPendingSkillRollback(entry); }
-      catch (error) { console.error(`agent-host: 恢复待定技能回退失败 ${error?.reason || error?.message || error}`); }
-    }
     const active = doc.active;
     if (!active) return null;
     entry.busy = true;
@@ -383,7 +356,6 @@ export function createDurableTurnLifecycle({
         if (!settled || !['done', 'unanswered'].includes(settled.status)) throw fail('turn_not_open');
         // No submit/resume: a closed turn may only reconstruct committed history.
         const record = currentActive.result || await completionRecord(entry, currentActive, settled);
-        if (!currentActive.result) await compensateFailedSkillSelection(entry, currentActive, record);
         await settleLocal(entry, currentActive, record);
         return submission;
       }
@@ -826,7 +798,6 @@ export function createDurableTurnLifecycle({
           try {
             const active = current.active;
             const record = active.result || await completionRecord(entry, active, settled);
-            if (!active.result) await compensateFailedSkillSelection(entry, active, record);
             await update(entry, (doc) => { if (doc.active?.requestId === active.requestId) doc.active.result = record; });
             // Retain active.result until Go acknowledges. Recovery can retry
             // that completion without scheduling any more model work.

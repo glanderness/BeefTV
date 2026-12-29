@@ -19,6 +19,7 @@ import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite
 import { canvasKey } from './session-owner.mjs';
 import { sessionTitle } from './canvas-turn.mjs';
 import { emptyPlan, publicPlan } from './plan.mjs';
+import { latestLoadedSkillRecords } from './active-skills.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 import { publicDurableTurn } from './durable-turn-projection.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
@@ -316,9 +317,7 @@ function normalizePortableSessionPayload({ canvasId, sessionId, source, contextM
     .map(sanitizeSyncedMessage)
     .filter(Boolean);
   const plan = normalizeSyncedPlan(source?.plan);
-  const loadedSkills = Array.isArray(source?.loadedSkills)
-    ? source.loadedSkills.filter((item) => item && typeof item === 'object').slice(-32)
-    : [];
+  const loadedSkills = latestLoadedSkillRecords(source?.loadedSkills).slice(-32);
   const rawPayload = {
     schemaVersion: PORTABLE_SESSION_SCHEMA_VERSION,
     sessionId,
@@ -596,9 +595,7 @@ export function createDurableSessionSync({
       .map(sanitizeSyncedMessage)
       .filter(Boolean);
     const restoredPlan = normalizeSyncedPlan(payload.plan) || emptyPlan();
-    const restoredSkills = Array.isArray(payload.loadedSkills)
-      ? payload.loadedSkills.filter((item) => item && typeof item === 'object').slice(-32)
-      : [];
+    const restoredSkills = latestLoadedSkillRecords(payload.loadedSkills).slice(-32);
     const restoredThinking = typeof payload.thinkingLevel === 'string' && payload.thinkingLevel
       ? payload.thinkingLevel
       : thinkingLevel;
@@ -652,7 +649,6 @@ export function createDurableSessionSync({
         doc.plan = restoredPlan;
         doc.loadedSkills = restoredSkills;
         doc.thinkingLevel = restoredThinking;
-        doc.pendingSkillRollback = null;
         doc.lastStudioSnapshot = null;
         doc.lastStudioSnapshotRevision = null;
         doc.studioDigestText = '';

@@ -3,6 +3,7 @@
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { resetTurnAccumulator } from './canvas-turn.mjs';
 import { skillsToLoad } from './skill-resource.mjs';
+import { upsertLoadedSkills } from './active-skills.mjs';
 import { publicPlan } from './plan.mjs';
 import { prependStudioChanges, supplementContent } from './durable-extensions.mjs';
 import { resetTurnContinuation } from './durable-signals.mjs';
@@ -50,11 +51,6 @@ export function createDurableTurnAdmission({
 }) {
   const {
     expandSelectedSkills,
-    readSkillContext,
-    resetPendingScope,
-    prepareSkillContext,
-    activateTurnSkills,
-    flushPendingSkillRollback,
   } = skillController;
 
   const isEntryBusy = (entry) => Boolean(entry?.busy || entry?.compacting || isEntryActiveOrDetached(entry));
@@ -176,10 +172,6 @@ export function createDurableTurnAdmission({
         }
         let refreshedStudioAtAdmit = false;
         if (!existing.active) {
-          if (skills) {
-            await flushPendingSkillRollback(entry);
-            await resetPendingScope(entry, await readSkillContext(entry, admittedInput.turnId));
-          }
           entry.budget = null;
           resetTurnAccumulator(entry.turn, admittedInput.revisionBefore, admittedInput.turnId);
           entry.turn.canvasId = entry.canvasId;
@@ -192,9 +184,7 @@ export function createDurableTurnAdmission({
             modelEpoch: 0,
             pendingInput: null,
             pendingInputError: null,
-            skillContextFailure: null,
             toolGateFailure: null,
-            preparedRequests: new Set(),
           });
           await resetTurnContinuation(entry, admittedInput.turnId, CTX);
           entry.submittedRequest = null;
@@ -221,14 +211,13 @@ export function createDurableTurnAdmission({
               ...((expansion.records.length || studioDiff) ? { submittedContent } : {}),
             };
             doc.lastPermissionMode = admittedInput.permissionMode;
-            if (expansion.records.length) doc.loadedSkills = [...(doc.loadedSkills || []), ...expansion.records];
+            if (expansion.records.length) doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, expansion.records);
           });
         }
         onActiveCommitted?.();
         const prepared = await state(entry);
         if (stopIntended(entry, prepared, requestId)) return stoppedRequest(entry, prepared.active);
-        await activateTurnSkills(entry);
-        const current = await state(entry);
+        const current = prepared;
         const admitted = current.active;
         hydrate(entry, admitted);
         if (refreshedStudioAtAdmit && entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
@@ -330,7 +319,6 @@ export function createDurableTurnAdmission({
       }
       if (previous) return submitSteer(previous.content);
       const expansion = await expandSelectedSkills(entry, await state(entry), input.skills, content, active.turnId);
-      if (skills) await prepareSkillContext(entry, input.skills, `supplement:${requestId}`, active.turnId, { append: true });
       if (entry.generation.aborted || entry.pendingCompleteRetry) throw fail('session_not_running');
       const prevIntentEpoch = entry.generation.intentEpoch;
       let appendedSupplement = false;
@@ -354,10 +342,10 @@ export function createDurableTurnAdmission({
           doc.active.supplementContents = [...(doc.active.supplementContents || []),
             expansion.records.length ? { requestId, content: expansion.content, rawContent: content } : { requestId, content }];
           if (expansion.records.length) {
-            doc.loadedSkills = [
-              ...(doc.loadedSkills || []),
-              ...expansion.records.map((record) => ({ ...record, supplementRequestId: requestId })),
-            ];
+            doc.loadedSkills = upsertLoadedSkills(
+              doc.loadedSkills,
+              expansion.records.map((record) => ({ ...record, supplementRequestId: requestId })),
+            );
           }
           doc.active.intentEpoch = entry.generation.intentEpoch;
         }

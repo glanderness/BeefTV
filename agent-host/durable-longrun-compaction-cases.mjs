@@ -220,7 +220,6 @@ test('Flow 5: CompactionTask.beforeCompact preserves creative anchors, increment
   const skillContexts = fixtureSkillContext(dir);
 
   const closedTurnIds = new Set();
-  const readContextTurnIds = [];
 
   const store = createDurableSessionStore({
     sessionRoot: path.join(dir, 'sessions'),
@@ -238,13 +237,6 @@ test('Flow 5: CompactionTask.beforeCompact preserves creative anchors, increment
     },
     skills: {
       ...skillContexts,
-      readContext: async (entry, turnId) => {
-        readContextTurnIds.push(turnId);
-        if (turnId && closedTurnIds.has(turnId)) {
-          throw Object.assign(new Error('turn_not_open'), { reason: 'turn_not_open' });
-        }
-        return skillContexts.readContext(entry);
-      },
       readVersion: async (_entry, pin) => ({
         pin,
         name: '短剧资产分批',
@@ -279,12 +271,10 @@ test('Flow 5: CompactionTask.beforeCompact preserves creative anchors, increment
 
     const usageBefore = await entry.harness.snapshot(UsageDoc, entry.root.id, CTX);
     const totalBefore = usageBefore?.models?.['beeftv/studio-test']?.totalTokens || 0;
-    const readCountBeforeCompact = readContextTurnIds.length;
 
-    // 5a: Happy path through production CompactionTask.beforeCompact (idle compaction must pass turnId='' to readContext, not closed compact-turn-3!)
+    // 5a: Happy path through production CompactionTask.beforeCompact (reads active skill pointers locally from STATE.loadedSkills)
     const res1 = await store.compactSession('canvas-studio-99', { sessionId: entry.sessionId });
     assert.equal(res1.compacted, true);
-    assert(readContextTurnIds.slice(readCountBeforeCompact).includes(''), 'idle beforeCompact must query fresh skill context with empty turnId');
     assert.equal(capturedSummaryBodies.length, 1);
     assert.equal(capturedSummaryBodies[0].isCreativeBeforeCompact, true, 'production beforeCompact must handle compaction');
     const promptSent = JSON.stringify(capturedSummaryBodies[0].body.messages);

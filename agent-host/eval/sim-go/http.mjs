@@ -3,9 +3,9 @@
 import http from 'node:http';
 import { clone, OpError, notFound, permissionDenied } from './common.mjs';
 import { ensureCanvas, saveCanvas } from './canvas-store.mjs';
-import { beginTurn, undoTurn } from './turns.mjs';
+import { beginTurn } from './turns.mjs';
 import { confirmProposals } from './generation.mjs';
-import { getOrInitSkillContext, changeSkillContext, registerSkill } from './skills.mjs';
+import { registerSkill } from './skills.mjs';
 import { executeOp, executeHttpOp } from './operations.mjs';
 
 async function readJsonBody(req) {
@@ -168,10 +168,34 @@ export function createSimServer(state) {
           return;
         }
 
-        if (req.method === 'POST' && action === 'undo') {
+        if (req.method === 'POST' && action === 'skill-pins') {
           const body = await readJsonBody(req);
-          const undone = undoTurn(state, turnId, body.canvasId || state.defaultCanvasId);
-          sendOk(res, undone);
+          const canvasId = String(body.canvasId || '').trim();
+          const pins = Array.isArray(body.pins) ? body.pins : [];
+          if (!canvasId || pins.length === 0) {
+            sendEnvelope(res, 400, 400, null, 'canvasId 与 pins 必填', 'invalid_request');
+            return;
+          }
+          const rec = state.turns.get(turnId);
+          if (!rec) throw notFound('turn_not_found', '回合不存在');
+          if (!rec.open || rec.undone || rec.canvasId !== canvasId) {
+            throw permissionDenied('turn_not_open', '助手当前回合未开启或已结束');
+          }
+          for (const pin of pins) {
+            if (!pin?.skillId || !pin?.versionId || !pin?.contentHash) {
+              sendEnvelope(res, 400, 400, null, '技能 pin 参数无效', 'invalid_skill_pin');
+              return;
+            }
+            const registered = state.skills.get(pin.skillId);
+            if (!registered || registered.pin.versionId !== pin.versionId || registered.pin.contentHash !== pin.contentHash) {
+              sendEnvelope(res, 400, 400, null, '技能版本不存在', 'skill_version_unavailable');
+              return;
+            }
+            if (!rec.skillPins.some((p) => p.skillId === pin.skillId && p.versionId === pin.versionId && p.contentHash === pin.contentHash)) {
+              rec.skillPins.push(clone(pin));
+            }
+          }
+          sendOk(res, { pins: clone(pins) });
           return;
         }
 
@@ -249,22 +273,7 @@ export function createSimServer(state) {
         }
       }
 
-      // 4. 技能与活动技能上下文端点 (/api/assistant/skills, /api/assistant/skills/active, /api/assistant/runtime/canvases/:canvasId/skill-context)
-      const skillCtxMatch = /^(\/api)?\/assistant\/(runtime\/)?canvases\/([^/]+)\/skill-context$/.exec(pathname);
-      if (skillCtxMatch) {
-        const canvasId = decodeURIComponent(skillCtxMatch[3]);
-        if (req.method === 'GET') {
-          const sessionId = url.searchParams.get('sessionId') || 'default';
-          sendOk(res, clone(getOrInitSkillContext(state, canvasId, sessionId)));
-          return;
-        }
-        if (req.method === 'POST') {
-          const body = await readJsonBody(req);
-          sendOk(res, changeSkillContext(state, canvasId, body));
-          return;
-        }
-      }
-
+      // 4. 技能目录端点 (/api/assistant/skills)
       if (pathname === '/api/assistant/skills') {
         if (req.method === 'GET') {
           const data = executeOp(state, 'skill.catalog', Object.fromEntries(url.searchParams));
@@ -274,21 +283,6 @@ export function createSimServer(state) {
         if (req.method === 'POST') {
           const body = await readJsonBody(req);
           sendOk(res, registerSkill(state, body));
-          return;
-        }
-      }
-
-      if (pathname === '/api/assistant/skills/active') {
-        if (req.method === 'GET') {
-          const canvasId = url.searchParams.get('canvasId') || state.defaultCanvasId;
-          const sessionId = url.searchParams.get('sessionId') || 'default';
-          sendOk(res, clone(getOrInitSkillContext(state, canvasId, sessionId)));
-          return;
-        }
-        if (req.method === 'POST' || req.method === 'PUT') {
-          const body = await readJsonBody(req);
-          const canvasId = String(body.canvasId || state.defaultCanvasId);
-          sendOk(res, changeSkillContext(state, canvasId, body));
           return;
         }
       }

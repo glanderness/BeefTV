@@ -59,7 +59,6 @@ export function createDurableDetachedReconciler({
   update,
   lock,
   completionRecord,
-  compensateFailedSkillSelection,
   settleLocal,
   completeTurn,
   hasLiveLocalOwner,
@@ -137,7 +136,6 @@ export function createDurableDetachedReconciler({
               };
           try {
             record = await completionRecord(entry, active, settlement);
-            await compensateFailedSkillSelection(entry, active, record);
             await update(entry, (doc) => {
               if (doc.active?.requestId === active.requestId) doc.active.result = record;
             });

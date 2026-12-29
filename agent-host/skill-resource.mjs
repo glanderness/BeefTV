@@ -1,10 +1,6 @@
-// Go owns both installed packages and the active version selection. The
-// transcript records explicit selections; an official section reconstructs
-// active rules after compaction and process restart.
+// Go owns installed packages and turn-level pin authorization for skill scripts.
+// The Durable transcript and STATE.loadedSkills track loaded skills locally.
 import { section } from '@earendil-works/pi-durable';
-import { createModels } from '@earendil-works/pi-ai/models';
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
-import { buildStreamErrorAssistant, forwardModelEventStream } from './model-transport-error.mjs';
 
 const fail = (reason) => Object.assign(new Error(reason), { reason });
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -234,71 +230,6 @@ export function skillsToLoad(pins, loaded = []) {
   // A fresh explicit request must re-read even a historically loaded pin.
   // Durable request receipts, rather than this package helper, deduplicate retries.
   return normalizeSkillPins(pins);
-}
-
-export async function activeSkillProjection({ context, readVersion, signal }) {
-  if (!context || context.lifecycle !== 'active' || typeof context.scopeId !== 'string' || !Number.isSafeInteger(context.revision)) throw fail('skill_scope_reset_pending');
-  const resources = await loadPinnedSkills({ pins: context.activePins, readVersion, signal });
-  return { resources, context };
-}
-
-export function skillPinCacheKey(pin) {
-  return `${pin.skillId}\0${pin.versionId}\0${pin.contentHash}`;
-}
-
-export function createTurnSkillCache() {
-  let state = null;
-  const ensure = (turnId) => {
-    if (!state || state.turnId !== turnId) {
-      state = { turnId, resources: new Map() };
-    }
-    return state;
-  };
-  return {
-    get(turnId, pin) {
-      if (!turnId || !state || state.turnId !== turnId) return undefined;
-      return state.resources.get(skillPinCacheKey(pin));
-    },
-    setAll(turnId, resources) {
-      if (!turnId || !Array.isArray(resources) || !resources.length) return;
-      const bucket = ensure(turnId);
-      for (const resource of resources) {
-        if (resource?.pin) bucket.resources.set(skillPinCacheKey(resource.pin), resource);
-      }
-    },
-    clear() {
-      state = null;
-    },
-  };
-}
-
-// Section and hook exceptions are deliberately contained by Durable. Enforce
-// admission at the provider boundary as well, using Pi's own Models/stream API;
-// an invalid package returns a local error stream before the provider runs.
-export function guardSkillModelRequests(models, validate, onFailure) {
-  const guarded=createModels();
-  for (const provider of models.getProviders()) {
-    const wrap=fn=>(model,context,options)=>{
-      const events=createAssistantMessageEventStream();
-      void (async()=>{
-        let admitted=false;
-        try {
-          await validate(model,context,options?.signal);
-          admitted=true;
-          const source=fn.call(provider,model,context,options);
-          await forwardModelEventStream(source,events,model,options,{fallbackReason:'skill_context_unavailable'});
-        } catch(error) {
-          if(!admitted)await onFailure?.(error);
-          const terminal=buildStreamErrorAssistant(model,null,error,options,'skill_context_unavailable');
-          events.push({type:'error',reason:terminal.stopReason,error:terminal});
-          events.end();
-        }
-      })();
-      return events;
-    };
-    guarded.setProvider({...provider,stream:wrap(provider.stream),streamSimple:wrap(provider.streamSimple)});
-  }
-  return guarded;
 }
 
 export function loadedSkillRecord(resource, source, turnId) {
