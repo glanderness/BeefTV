@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import {
   openPgSessionStorage,
   pgClearCurrentPointer,

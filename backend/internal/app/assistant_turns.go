@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
@@ -36,13 +35,6 @@ func ValidAssistantTurnID(turnID string) bool {
 	return assistantturns.ValidTurnID(turnID)
 }
 
-func (s *Service) assistantTurnDir() string {
-	if s == nil {
-		return ""
-	}
-	return filepath.Join(s.dataDir, "assistant-turns")
-}
-
 // AssistantTurns exposes the domain service to the HTTP composition layer.
 func (s *Service) AssistantTurns() *assistantturns.Service { return s.assistantTurnsOrInit() }
 
@@ -53,7 +45,7 @@ func (s *Service) assistantTurnsOrInit() *assistantturns.Service {
 	if s.assistantTurns != nil {
 		return s.assistantTurns
 	}
-	return assistantturns.New(assistantturns.NewStore(s.repo), assistantCanvasFactory{s}, s.assistantTurnDir())
+	return assistantturns.New(assistantturns.NewStore(s.repo), assistantCanvasFactory{s})
 }
 
 func (s *Service) BeginAssistantTurn(userID, canvasID, turnID string, input AssistantTurnInput) (int64, error) {

@@ -16,7 +16,7 @@ func TestTurnSkillPinLabelsPersistIntoHistory(t *testing.T) {
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{SkillPins: []skills.Pin{pin}}); err != nil {
 		t.Fatal(err)
 	}
-	reopened := assistantturns.New(assistantturns.NewStore(repository.New(fx.db)), testCanvasFactory{base: fx.canvas}, "")
+	reopened := assistantturns.New(assistantturns.NewStore(repository.New(fx.db)), testCanvasFactory{base: fx.canvas})
 	state, err := reopened.History(fx.userID, fx.canvasID, turnID)
 	if err != nil || state == nil || len(state.SkillPins) != 1 || state.SkillPins[0] != pin {
 		t.Fatalf("history must return the stored name and version: %+v %v", state, err)

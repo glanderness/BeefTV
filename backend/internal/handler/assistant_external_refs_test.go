@@ -310,7 +310,7 @@ func TestAssistantTurnsExternalAssetsPersistAcrossSessionTurns(t *testing.T) {
 	if _, err := canv.UpsertUserCanvasProject("local", []byte(`{"id":"c1","title":"t","revision":0,"nodes":[],"connections":[]}`)); err != nil {
 		t.Fatal(err)
 	}
-	turns := assistantturns.New(assistantturns.NewStore(repo), testTurnCanvasFactory{svc: canv}, filepath.Join(dir, "turns"))
+	turns := assistantturns.New(assistantturns.NewStore(repo), testTurnCanvasFactory{svc: canv})
 
 	ext1 := assistantturns.ExternalAssetRef{
 		ID:    "external:partner:folder/item-1",

@@ -25,11 +25,8 @@ export function createDurablePointerResolver({
   hasSession,
   hasSessionAsync = async (cId, sId) => hasSession(cId, sId),
   activateSession,
-  releaseIdleSession,
-  handoffSession,
   createSession,
   listCanvasSessions,
-  legacy,
   fail,
 }) {
   const scopeOf = (canvasId) => scopeKeyOf(canvasId);
@@ -95,7 +92,7 @@ export function createDurablePointerResolver({
 
   async function resolveCurrentSession(
     canvasId,
-    { persist = false, activateDurable = false, createIfMissing = false, handoffLegacy = false, preloadedList = null, skipSessionId = '' } = {},
+    { persist = false, activateDurable = false, createIfMissing = false, preloadedList = null, skipSessionId = '' } = {},
   ) {
     const scopeKey = scopeOf(canvasId);
     const live = sessions.get(scopeKey) || null;
@@ -130,11 +127,8 @@ export function createDurablePointerResolver({
         }
       }
     } else if (pointerId) {
-      if (handoffLegacy) {
-        const entry = await handoffSession(canvasId, legacy ? legacy.readHandoffNote(canvasId, pointerId) : '', pointerId);
-        return { sessionId: entry.sessionId, entry, kind: 'durable' };
-      }
-      return { sessionId: pointerId, entry: null, kind: 'legacy' };
+      console.error(`agent-host: 忽略非 Durable 当前会话指针 ${pointerId}`);
+      if (persist) clearCorruptPointer(canvasId);
     }
 
     const currentLive = sessions.get(scopeKey) || null;
@@ -143,26 +137,16 @@ export function createDurablePointerResolver({
     }
     const candidates = [...(Array.isArray(preloadedList)
       ? preloadedList
-      : [...(legacy ? await legacy.listCanvasSessions(canvasId) : []), ...await listCanvasSessions(canvasId)])]
+      : await listCanvasSessions(canvasId))]
+      .filter((item) => isDurableSessionId(item?.sessionId))
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     const fallback = candidates[0]?.sessionId || '';
     if (fallback) {
-      if (isDurableSessionId(fallback)) {
-        if (!persist && !activateDurable) {
-          return { sessionId: fallback, entry: null, kind: 'durable' };
-        }
-        const entry = await activateSession(canvasId, fallback);
-        return { sessionId: entry.sessionId, entry, kind: 'durable' };
+      if (!persist && !activateDurable) {
+        return { sessionId: fallback, entry: null, kind: 'durable' };
       }
-      if (persist) {
-        if (currentLive) await releaseIdleSession(canvasId);
-        legacy?.writeCurrentSessionId(canvasId, fallback);
-      }
-      if (handoffLegacy) {
-        const entry = await handoffSession(canvasId, legacy ? legacy.readHandoffNote(canvasId, fallback) : '', fallback);
-        return { sessionId: entry.sessionId, entry, kind: 'durable' };
-      }
-      return { sessionId: fallback, entry: null, kind: 'legacy' };
+      const entry = await activateSession(canvasId, fallback);
+      return { sessionId: entry.sessionId, entry, kind: 'durable' };
     }
     if (currentLive) {
       return { sessionId: currentLive.sessionId, entry: currentLive, kind: 'durable' };

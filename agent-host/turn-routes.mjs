@@ -1,6 +1,5 @@
 // Durable 回合命令、只读观测流与权威历史查询路由：
 // 提交（POST /turns）与观测（GET /turns/stream）彻底分离，POST /chat 复用同一实现以兼容旧调用方。
-import { SessionManager } from '@earendil-works/pi-coding-agent';
 import {
   isCorruptSessionArtifactError,
   isDurableSessionId,
@@ -11,7 +10,6 @@ import { attachParkedStreamHeartbeat } from './durable-signals.mjs';
 import {
   toolCallCapabilityContext,
   turnContextPrefix,
-  unflushedSessionHistory,
 } from './canvas-turn.mjs';
 import { attachmentContent, mediaCapabilityContext } from './media-content.mjs';
 import { prepareUserMessageBody } from './personalization.mjs';
@@ -27,7 +25,6 @@ import {
 
 export function createTurnRouteHandlers({
   durable,
-  legacy,
   ops,
   turnQueue = null,
   currentId,
@@ -217,7 +214,7 @@ export function createTurnRouteHandlers({
       }
       const entry = body.continuationId
         ? await durable.ensureCurrentSession(canvasId, chosen)
-        : await durable.ensureSession(canvasId, requestedSessionId, { handoffLegacy: Boolean(legacy) });
+        : await durable.ensureSession(canvasId, requestedSessionId);
       attachEntryEphemeralContext(entry, {
         tenantKey: activeCtx.tenantKey || '',
         runtimeAuth,
@@ -434,8 +431,6 @@ export function createTurnRouteHandlers({
     const requested = String(url.searchParams.get('sessionId') || '').trim();
     const requestedRequestId = String(url.searchParams.get('requestId') || '').trim();
     if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-    const cwd = legacy ? legacy.canvasWorkspace(canvasId) : '';
-    const sessionDir = legacy ? legacy.canvasSessionDir(canvasId) : '';
     const attachRequestStatus = async (entry, value) => {
       if (!requestedRequestId) return value;
       if (value.active?.requestId === requestedRequestId) {
@@ -510,7 +505,6 @@ export function createTurnRouteHandlers({
         : await durable.activateSession(canvasId, targetSessionId, { publishPointer: false });
       return readDurableHistoryEntry(entry, { isMounted: true });
     };
-    let sessionId = requested;
     if (requested) {
       if (isDurableSessionId(requested)) {
         const ptr = await currentId(canvasId);
@@ -520,24 +514,8 @@ export function createTurnRouteHandlers({
         }
         respond(res, 200, await readMountedDurableHistory(requested)); return;
       }
-      // 旧 JSONL 会话只由桌面单租户支持；多租户模式无 legacy 会话。
-      if (!legacy) {
-        respond(res, 404, { code: 404, reason: 'session_not_found' });
-        return;
-      }
-      // 旧 JSONL 会话首次发送会交接到确定性的 handoff Durable 会话：
-      // 若交接已创建且客户端带着 requestId 来查，直接查对应的 handoff Durable 会话，避免误判 not_found。
-      const handoffId = durable.handoffSessionId?.(canvasId, requested) || '';
-      const hasHandoff = handoffId && (durable.hasSessionAsync ? await durable.hasSessionAsync(canvasId, handoffId) : durable.hasSession(canvasId, handoffId));
-      if (requestedRequestId && hasHandoff) {
-        const ptr = await currentId(canvasId);
-        if (handoffId !== ptr && liveEntry(canvasId)?.sessionId !== handoffId) {
-          respond(res, 200, await durable.withSession(canvasId, handoffId, (entry, isMounted) => readDurableHistoryEntry(entry, { isMounted })));
-          return;
-        }
-        respond(res, 200, await readMountedDurableHistory(handoffId));
-        return;
-      }
+      respond(res, 404, { code: 404, reason: 'session_not_found' });
+      return;
     } else {
       const pointerAtRead = await currentId(canvasId);
       let skipSessionId = '';
@@ -550,35 +528,13 @@ export function createTurnRouteHandlers({
         }
       }
       const resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false, skipSessionId });
-      if (!resolved.sessionId) {
+      if (!resolved.sessionId || resolved.kind !== 'durable') {
         respond(res, 200, { sessionId: null, turns: [], ...(requestedRequestId ? { requestStatus: 'not_found' } : {}) });
         return;
       }
-      if (resolved.kind === 'durable') {
-        respond(res, 200, await readMountedDurableHistory(resolved.sessionId, resolved.entry));
-        return;
-      }
-      if (!legacy) {
-        respond(res, 200, { sessionId: null, turns: [], ...(requestedRequestId ? { requestStatus: 'not_found' } : {}) });
-        return;
-      }
-      sessionId = resolved.sessionId;
+      respond(res, 200, await readMountedDurableHistory(resolved.sessionId, resolved.entry));
+      return;
     }
-    const file = legacy ? SessionManager.findById(cwd, sessionId, sessionDir) : null;
-    if (!file) {
-      const active = liveEntry(canvasId)?.sessionId || (await currentId(canvasId)) || '';
-      const empty = unflushedSessionHistory(sessionId, active);
-      if (empty) {
-        respond(res, 200, { ...empty, ...(requestedRequestId ? { requestStatus: 'unknown' } : {}) });
-        return;
-      }
-      respond(res, 404, { code: 404, reason: 'session_not_found' }); return;
-    }
-    respond(res, 200, {
-      sessionId,
-      turns: legacy.turnEntries(SessionManager.open(file, sessionDir, cwd)),
-      ...(requestedRequestId ? { requestStatus: 'unknown' } : {}),
-    });
   }
 
   async function handleTurnsRoute(req, res) {

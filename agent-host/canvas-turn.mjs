@@ -779,34 +779,3 @@ export function resolveHostModelRequestUrl(rawUrl, { baseUrl, isRaw, api }) {
     return rawUrl;
   }
 }
-
-// Starts and completions share the official SessionManager journal; no second chat database.
-// A missing completion after restart is an interrupted turn, not an empty history.
-export function projectTurnHistory(entries, turnType, activeTurnId = '') {
-  const turns = new Map();
-  const supplements = new Map();
-  for (const entry of entries) {
-    if (entry.type !== 'custom' || !entry.data?.turnId) continue;
-    const data = entry.data;
-    if (entry.customType === `${turnType}.supplement`) {
-      const list = supplements.get(data.turnId) || [];
-      list.push(data.message);
-      supplements.set(data.turnId, list);
-      continue;
-    }
-    if (entry.customType === turnType) {
-      turns.set(data.turnId, { finished: true, data });
-    } else if (entry.customType === `${turnType}.started` && !turns.has(data.turnId)) {
-      turns.set(data.turnId, { finished: false, data: {
-        ...data, reply: '', toolCalls: [], change: null, proposals: [], cancelled: false,
-        error: '上一轮执行中断，请核对已落地的改动。', errorReason: 'turn_interrupted',
-      } });
-    }
-  }
-  return [...turns.values()]
-    .filter((entry) => entry.finished || entry.data.turnId !== activeTurnId)
-    .map((entry) => {
-      const accepted = supplements.get(entry.data.turnId) || entry.data.supplements;
-      return accepted ? { ...entry.data, supplements: accepted } : entry.data;
-    });
-}

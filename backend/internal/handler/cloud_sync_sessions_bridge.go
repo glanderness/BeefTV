@@ -43,7 +43,7 @@ func NewWebAgentHostSessionBridge(host *assistantruntime.Host) cloudsync.Assista
 	return newAgentHostSessionBridge(host, "")
 }
 
-// canvasSessionDirKey matches agent-host/session-owner.mjs canvasKey(canvasId).
+// canvasSessionDirKey matches agent-host/session-identity.mjs canvasKey(canvasId).
 func canvasSessionDirKey(canvasID string) string {
 	sum := sha256.Sum256([]byte(canvasID))
 	return hex.EncodeToString(sum[:])[:24]

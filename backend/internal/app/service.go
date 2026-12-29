@@ -27,7 +27,6 @@ import (
 	localtask "infinite-canvas/backend/internal/task"
 	"infinite-canvas/backend/internal/taskdelivery"
 	"infinite-canvas/backend/internal/textreplay"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -182,7 +181,7 @@ func newService(repo *repository.Repository, dataDir string, options serviceOpti
 	service.prompts = prompts.New(service.repo)
 	service.projects = localproject.New(repo, localproject.Dependencies{})
 	service.canvas = canvas.New(service.repo, newCanvasHost(service))
-	service.assistantTurns = assistantturns.New(assistantturns.NewStore(service.repo), assistantCanvasFactory{service}, filepath.Join(dataDir, "assistant-turns"))
+	service.assistantTurns = assistantturns.New(assistantturns.NewStore(service.repo), assistantCanvasFactory{service})
 	service.assets = localasset.NewService(localasset.Dependencies{
 		DataDir:      dataDir,
 		Repository:   localasset.NewRepository(repo),

@@ -1,12 +1,12 @@
 // BeefTV 内置 pi 会话宿主（正式）：HTTP 适配器。
-// 执行运行时只有 durable-session-owner.mjs 一套；旧 JSONL 会话只读历史在 session-owner.mjs。
+// 执行运行时只有 durable-session-owner.mjs 一套。
 // 画布操作桥在 operation-bridge.mjs。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
 import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, isCorruptSessionArtifactError, isDurableSessionId } from './durable-session-owner.mjs';
 import { assertPiRuntimeCompatibility } from './pi-runtime-compat.mjs';
@@ -16,7 +16,6 @@ import { createDurableTurnBudget } from './durable-turn-budget.mjs';
 import { normalizeReasoningEfforts, parseHostBaseUrlEnv, parseHostHeadersEnv, providerRegistration, providerUnavailableReason } from './canvas-turn.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
 import { createOperationBridge } from './operation-bridge.mjs';
-import { createLegacyHistory } from './session-owner.mjs';
 import { normalizeInputModalities } from './extensions/pi-creative-media/media-payload.mjs';
 import { createNativePartStore } from './native-part-store.mjs';
 import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
@@ -250,9 +249,6 @@ const ops = createOperationBridge({
   nativePartStore,
 });
 
-const legacy = createLegacyHistory({ sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT });
-const effectiveLegacy = MULTI_TENANT ? null : legacy;
-
 const getReservedToolNames = () => new Set([
   ...ops.descriptors.keys(),
   'plan_update',
@@ -454,7 +450,6 @@ const durable = createDurableSessionStore({
   opsRequest: ops.opsRequest,
   nativePartStore,
   personalizationDataDir: DATA_DIR,
-  legacy: effectiveLegacy,
   telemetry: hostTelemetry.telemetry,
   dispatchDiagnostics,
   extensions: (entry) => getExtensionHost(entry?.tenantKey || '', entry?.opsForwardHeaders || {}).combinedExtensions(),
@@ -579,12 +574,10 @@ async function isLiveEntryBusy(canvasId) {
   if (turnQueue.findQueuedForCanvas(canvasId, '', tenantKey)) return true;
   return (await durable.busyState(canvasId)).busy;
 }
-// A conversation of this canvas: a durable session created for it, or one of its legacy sessions.
+// A conversation of this canvas: a durable session created for it.
 async function ownsSession(canvasId, sessionId) {
-  if (isDurableSessionId(sessionId)) return durable.hasSessionAsync(canvasId, sessionId);
-  if (MULTI_TENANT) return false;
-  try { return sessionId === (await currentId(canvasId)) || Boolean(SessionManager.findById(legacy.canvasWorkspace(canvasId), sessionId, legacy.canvasSessionDir(canvasId))); }
-  catch { return false; }
+  if (!isDurableSessionId(sessionId)) return false;
+  return durable.hasSessionAsync(canvasId, sessionId);
 }
 function emitDurable(entry, event) {
   // History reads restore this progress. It lives in memory only; the official task persists itself.
@@ -666,7 +659,6 @@ function anySessionBusy() {
 
 const turnRoutes = createTurnRouteHandlers({
   durable,
-  legacy: effectiveLegacy,
   ops,
   turnQueue,
   currentId,
@@ -685,7 +677,6 @@ const turnRoutes = createTurnRouteHandlers({
 
 const handleSessionRoute = createSessionRouteHandler({
   durable,
-  legacy: effectiveLegacy,
   ops,
   turnQueue,
   getExtensionHost,
