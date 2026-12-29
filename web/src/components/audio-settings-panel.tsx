@@ -5,6 +5,7 @@ import { GenerationSettingsOption } from "@/components/generation/generation-set
 import "./image-size-picker.css";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
 import {
+    audioDurationPresetOptions,
     audioFormatLabel,
     audioPitchLabel,
     audioSampleRateLabel,
@@ -97,6 +98,9 @@ export function AudioSettingsPanel({
     const lyricsMaxChars = profile.lyricsMaxChars ?? 5000;
     const gender = config.audioGender || "";
     const duration = config.audioDuration || "";
+    const durationMin = profile.durationMin ?? 120;
+    const durationMax = profile.durationMax ?? 300;
+    const durationPresets = audioDurationPresetOptions(durationMin, durationMax);
     const selectedStyles = (config.audioStyles || "")
         .split(",")
         .map((item) => item.trim().toLowerCase())
@@ -235,8 +239,8 @@ export function AudioSettingsPanel({
                 ) : null}
                 {profile.showDuration ? (
                     <SettingGroup title="目标时长（秒，可选）" color={theme.node.muted}>
-                        <div className="grid grid-cols-4 gap-1.5">
-                            {["", "60", "120"].map((preset) => (
+                        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${durationPresets.length + 1}, minmax(0, 1fr))` }}>
+                            {durationPresets.map((preset) => (
                                 <GenerationSettingsOption
                                     key={preset || "auto"}
                                     selected={duration.trim() === preset}
@@ -252,10 +256,10 @@ export function AudioSettingsPanel({
                                     data-canvas-keyboard-scope
                                     aria-label="自定义时长（秒）"
                                     type="number"
-                                    min={profile.durationMin ?? 15}
-                                    max={profile.durationMax ?? 300}
+                                    min={durationMin}
+                                    max={durationMax}
                                     step={1}
-                                    placeholder="15-300"
+                                    placeholder={`${durationMin}-${durationMax}`}
                                     defaultValue={duration}
                                     className="min-w-0 flex-1 bg-transparent px-2 text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                     onKeyDown={(event) => {
@@ -271,10 +275,8 @@ export function AudioSettingsPanel({
                                             return;
                                         }
                                         const num = Math.round(Number(raw));
-                                        const min = profile.durationMin ?? 15;
-                                        const max = profile.durationMax ?? 300;
                                         if (!Number.isFinite(num)) return;
-                                        const clamped = String(Math.max(min, Math.min(max, num)));
+                                        const clamped = String(Math.max(durationMin, Math.min(durationMax, num)));
                                         event.currentTarget.value = clamped;
                                         if (clamped !== duration) onConfigChange("audioDuration", clamped);
                                     }}

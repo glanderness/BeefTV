@@ -3,6 +3,7 @@ package generation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -178,7 +179,7 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 								"is_instrumental":{"type":"boolean"},
 								"gender":{"type":"string","enum":["female","male"]},
 								"styles":{"type":"array","enum":["pop","rock","jazz"]},
-								"duration":{"type":"number","min":15,"max":300},
+								"duration":{"type":"number","min":120,"max":300},
 								"audio_start":{"type":"number","min":0},
 								"audio_end":{"type":"number","min":1},
 								"audio_urls":{"type":"array","max":1},
@@ -228,15 +229,33 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 			"audioOperation": "generate",
 			"audioLyrics":    "[Verse]\n夜晚霓虹照亮街头",
 			"audioGender":    "male",
-			"audioDuration":  float64(90),
+			"audioDuration":  float64(180),
 			"audioStyles":    []string{"pop"},
 		},
 	}); err != nil {
 		t.Fatalf("mureka runManagedAudioTask failed: %v", err)
 	}
 	opts, _ := captured["options"].(map[string]any)
-	if opts["lyrics"] != "[Verse]\n夜晚霓虹照亮街头" || opts["gender"] != "male" || opts["duration"] != float64(90) {
+	if opts["lyrics"] != "[Verse]\n夜晚霓虹照亮街头" || opts["gender"] != "male" || opts["duration"] != float64(180) {
 		t.Fatalf("expected lyrics/gender/duration forwarded, got %#v", opts)
+	}
+
+	// Reject out-of-range duration below capability control min (120)
+	for _, badDur := range []any{float64(30), float64(60), float64(301), "abc", float64(150.5)} {
+		ctxBadDur := WithSubmissionKey(baseCtx, "task-mureka-v95-bad-dur")
+		_, err := runManagedAudioTask(ctxBadDur, client, Input{
+			Mode:     "audio",
+			Prompt:   "pop",
+			Config:   Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+			Metadata: map[string]any{"audioOperation": "generate", "audioLyrics": "[Verse]\n星光", "audioDuration": badDur},
+		})
+		if err == nil {
+			t.Fatalf("expected invalid duration error for %#v", badDur)
+		}
+		var userErr PreparationUserError
+		if !errors.As(err, &userErr) || userErr.Category != CategoryInvalidParams {
+			t.Fatalf("expected CategoryInvalidParams for %#v, got %#v", badDur, err)
+		}
 	}
 
 	// Reject >1 mixed references on generate
