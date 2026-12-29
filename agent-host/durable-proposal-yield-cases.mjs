@@ -103,8 +103,9 @@ test('writes and plan_update before proposing persist without a post-proposal mo
   assert.equal(record.reply, '已按你的要求把首帧画幅调整为 9:16，并更新了制作方案。');
   assert.equal(record.error, null);
   assert.equal(record.scriptProposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
-  assert.equal(record.change.revisionAfter, 2); assert.deepEqual(record.change.updatedNodeIds, ['shot']);
-  assert.deepEqual(f.state.completions[0].record.change, record.change);
+  assert.equal(record.change, null);
+  assert.equal(f.state.posts.length, 2);
+  assert.equal(f.state.completions[0].record.change, null);
   assert.equal(f.state.completions[0].record.reply, '已按你的要求把首帧画幅调整为 9:16，并更新了制作方案。');
   const history = await store.history('canvas', entry.sessionId);
   assert.deepEqual(history.plan.items, plan.items); assert.deepEqual(history.turns[0].plan.items, plan.items);
@@ -128,8 +129,7 @@ test('a mixed proposal and write round executes the remaining tool and keeps the
   const { store } = f.current, entry = await store.createSession('canvas');
   const record = await store.wait(entry, await store.submit(entry, input));
   assert.equal(f.state.models.length, 2); assert.equal(f.state.posts.length, 2);
-  assert.equal(record.scriptProposals.length, 1); assert.equal(record.change.revisionAfter, 2);
-  assert.deepEqual(record.change.updatedNodeIds, ['shot']); assert.equal(record.error, null);
+  assert.equal(record.scriptProposals.length, 1); assert.equal(record.change, null); assert.equal(record.error, null);
 });
 
 test('an accepted supplement at the proposal boundary completes before the host settles', { timeout: 30000 }, async t => {

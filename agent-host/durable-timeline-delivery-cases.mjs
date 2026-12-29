@@ -106,8 +106,7 @@ for (const scenario of ['delivery', 'refresh', 'lines', 'large-bind', 'foreign-e
         assert.equal(delivered.result.project.resourceId, 'project-zip');
         assert.equal(delivered.result.nodeId, 'result-node');
         assert.equal(delivered.result.revision, 8);
-        assert.equal(result.change.timelineUpdated, true);
-        assert.deepEqual(result.change.createdNodeIds, ['result-node']);
+        assert.equal(result.change, null);
       } else {
         assert.equal(delivered.result.status, 'incomplete');
         assert.equal(delivered.result.taskId, 'original-render');

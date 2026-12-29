@@ -2,7 +2,6 @@
 // 使用官方 Conversation.watch 与 LiveDoc 驱动流式事件投影，保持与 durable-session-owner 解耦。
 import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context';
 import { AssistantEntry, CompactionEntry, LiveDoc, ToolResultEntry, UserEntry } from '@earendil-works/pi-durable';
-import { turnChange } from './canvas-turn.mjs';
 import { publicPlan } from './plan.mjs';
 import { collectTurnToolPreviews, pruneSessionTurnPreviews } from './mcp-preview.mjs';
 import { runWithEntryContext } from './multitenant-context.mjs';
@@ -177,7 +176,7 @@ export function createDurableTurnLifecycle({
       }
     }
     return { ...publicDurableTurn(active), ...completion, reasoning,
-      toolCalls: [...entry.log], change: turnChange(entry.turn), proposals: [...entry.turn.proposals],
+      toolCalls: [...entry.log], change: null, proposals: [],
       scriptProposals: [...(entry.turn.scriptProposals || [])],
       ...(planView ? { plan: planView } : {}),
       ...(lastEntryId != null ? { lastEntryId } : {}),
@@ -787,9 +786,12 @@ export function createDurableTurnLifecycle({
             await update(entry, (doc) => { if (doc.active?.requestId === active.requestId) doc.active.result = record; });
             // Retain active.result until Go acknowledges. Recovery can retry
             // that completion without scheduling any more model work.
-            await runWithEntryContext(entry, () => completeTurn({ canvasId: entry.canvasId, turnId: active.turnId, sessionId: entry.sessionId, record }));
-            await settleLocal(entry, active, record);
-            return { done: true, record };
+            const completion = await runWithEntryContext(entry, () => completeTurn({ canvasId: entry.canvasId, turnId: active.turnId, sessionId: entry.sessionId, record }));
+            const settledRecord = completion && typeof completion === 'object' && Object.prototype.hasOwnProperty.call(completion, 'change')
+              ? { ...record, change: completion.change ?? null }
+              : record;
+            await settleLocal(entry, active, settledRecord);
+            return { done: true, record: settledRecord };
           } finally { entry.completing = false; }
         });
         if (result.done) return result.record;

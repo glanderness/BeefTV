@@ -30,6 +30,7 @@ import { createDurableTurnAdmission } from './durable-turn-admission.mjs';
 import { deliverDurableSignal, resolveSignalToken } from './durable-signals.mjs';
 import { enqueueFollowUpEvent, resolvePreservedPermissionMode } from './durable-followup.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
+import { TURN_ACCUMULATOR_KEYS } from './canvas-turn.mjs';
 import { promoteCatalogModel, requestContextStore, runWithEntryContext } from './multitenant-context.mjs';
 
 export {
@@ -254,7 +255,10 @@ export function createDurableSessionStore({
   function hydrate(entry, active) {
     entry.busy = Boolean(active);
     if (!active) return;
-    Object.assign(entry.turn, active.effects ? JSON.parse(JSON.stringify(active.effects)) : {});
+    const restored = active.effects ? JSON.parse(JSON.stringify(active.effects)) : {};
+    for (const key of TURN_ACCUMULATOR_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(restored, key)) entry.turn[key] = restored[key];
+    }
     entry.turn.turnId = active.turnId;
     entry.input = active;
     entry.permissionMode = active.permissionMode || 'canvas';

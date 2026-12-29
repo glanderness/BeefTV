@@ -17,19 +17,30 @@ type assistantOutputsService interface {
 	ReadAssistantTurnHistoryState(userID, canvasID, turnID string) (*app.AssistantTurnHistoryState, error)
 }
 
-// enrichAssistantTurnRecord replaces host-provided outputs, invalidation,
-// script proposals, and skill labels with Go-authoritative records for turnID.
+// enrichAssistantTurnRecord replaces host-provided outputs, change,
+// invalidation, script proposals, and skill labels with Go-authoritative
+// records for turnID.
 func enrichAssistantTurnRecord(event map[string]any, svc assistantOutputsService, userID, canvasID, turnID string) {
 	outputs := []app.AssistantOutput{}
 	delete(event, "proposalsInvalidated")
+	delete(event, "undone")
+	delete(event, "permissionMode")
+	event["change"] = nil
 	var pins []skills.Pin
 	if event["turnId"] == turnID {
 		if verified, err := svc.AssistantTurnOutputs(userID, canvasID, turnID); err == nil {
 			outputs = verified
 		}
-		if state, err := svc.ReadAssistantTurnHistoryState(userID, canvasID, turnID); err == nil && state != nil {
-			event["proposalsInvalidated"] = state.ContinuationInvalidated
-			pins = state.SkillPins
+		if state, err := svc.ReadAssistantTurnHistoryState(userID, canvasID, turnID); err == nil {
+			if state != nil {
+				event["proposalsInvalidated"] = state.ContinuationInvalidated
+				event["undone"] = state.Undone
+				event["change"] = state.Change
+				event["permissionMode"] = state.PermissionMode
+				pins = state.SkillPins
+			} else if assistantTurnHasProposals(event) {
+				event["proposalsInvalidated"] = true
+			}
 		}
 		if scriptProposals, err := operations.ListTurnSkillScriptProposals(svc.Database(), userID, canvasID, turnID); err == nil && len(scriptProposals) > 0 {
 			event["scriptProposals"] = scriptProposals

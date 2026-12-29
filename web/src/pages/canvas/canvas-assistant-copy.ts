@@ -304,16 +304,6 @@ export function isMergedMultiModelProposal(proposal: AssistantGenerationProposal
     return false;
 }
 
-export function assistantProposalConfirmLabel(proposal: AssistantGenerationProposal): string {
-    if (proposal.regenerate) return l("确认并原地重做", "Confirm & Regenerate");
-    const scope = assistantProductionScope(proposal);
-    if (scope === "full-production") return l("确认并制作整片", "Approve Full Production");
-    if (scope === "staged-plan") return l("确认制作方案", "Approve Plan");
-    if (scope === "single-step") return l("确认并生成", "Approve & Generate");
-    if (isMergedMultiModelProposal(proposal)) return l("一键确认生成", "Approve All");
-    return l("生成", "Generate");
-}
-
 function formatPresentKindCounts(images: number, videos: number, audio: number): string {
     const parts: string[] = [];
     if (images > 0) parts.push(`${images} 张图片`);

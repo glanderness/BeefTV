@@ -788,7 +788,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
             void tx;
           }).catch(() => {});
           richSession.log.push({ id: 'call-1', name: 'synthetic_tool', status: 'done' });
-          richSession.turn.proposals.push({ id: 'prop-1', title: 'Shot 1' });
+          richSession.turn.scriptProposals.push({ proposalId: 'sp-1', status: 'pending', title: 'Shot 1' });
           await richSession.generation.persistEffects();
           richSession.submittingRequest = null;
           richSession.submittedRequest = null;
@@ -801,7 +801,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
           });
           expect(roRich.unresumableReason).toBe('model_unavailable_for_resume');
           expect(roRich.unresumableTurn?.toolCalls).toEqual([{ id: 'call-1', name: 'synthetic_tool', status: 'done' }]);
-          expect(roRich.unresumableTurn?.proposals).toEqual([{ id: 'prop-1', title: 'Shot 1' }]);
+          expect(roRich.unresumableTurn?.scriptProposals).toEqual([{ proposalId: 'sp-1', status: 'pending', title: 'Shot 1' }]);
           activePermissionMode = 'full-access';
         } finally {
           await storePerm.disposeAll();

@@ -371,8 +371,6 @@ export function createOperationBridge({
               resolvedRev = chainHead;
             } else if (hasCached) {
               resolvedRev = cachedRev;
-            } else if (params.canvasId === canvasId && Number.isSafeInteger(turn.revisionAfter) && turn.revisionAfter > 0) {
-              resolvedRev = turn.revisionAfter;
             } else {
               let fetchedRev;
               try {
@@ -509,10 +507,17 @@ export function createOperationBridge({
             if (Number.isSafeInteger(readRev) && readRev >= 0) {
               turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), [params.canvasId]: readRev };
             }
-          } else if (!descriptor.readOnly && typeof params.canvasId === 'string') {
+          } else if (!descriptor.readOnly && descriptor.noTurnCanvas !== true && typeof params.canvasId === 'string') {
             const writeRev = data?.result?.revision;
-            if (Number.isSafeInteger(writeRev) && writeRev >= 0) {
+            const prevRev = turn.latestCanvasRevision?.[params.canvasId];
+            if (Number.isSafeInteger(writeRev) && writeRev >= 0 && (!Number.isSafeInteger(prevRev) || writeRev > prevRev)) {
               turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), [params.canvasId]: writeRev };
+            }
+            if (descriptor.id !== 'canvas.task.bind' || !data?.replayed) {
+              const prevWriteRev = turn.latestWriteRevision?.[params.canvasId];
+              if (Number.isSafeInteger(writeRev) && writeRev >= 0 && (!Number.isSafeInteger(prevWriteRev) || writeRev > prevWriteRev)) {
+                turn.latestWriteRevision = { ...(turn.latestWriteRevision || {}), [params.canvasId]: writeRev };
+              }
             }
           }
           let scannedPdfImageParts = [];

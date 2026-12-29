@@ -144,9 +144,7 @@ describe('node write receipts keep their identity within official tool output li
       if (operation.endsWith('configure')) expect(output.result.node.metadata).toEqual({ model: 'resolved-model', size: '9:16' });
       if (operation.endsWith('bind_asset')) expect(output.result).toMatchObject({ assetId: 'asset', resourceId: 'rendered', referenceBound: true });
       expect(output.result.writeView).toEqual({ complete: false, omittedNodeFields: true, readView: { nodeId: 'shot', expectedRevision: 42 } });
-      expect(turn.revisionAfter).toBe(42);
-      expect(turn.updatedNodeIds).toContain('shot');
-      expect(turn.operationIds).toHaveLength(1);
+      expect(turn.latestCanvasRevision.canvas).toBe(42);
       const replay = retainedJSON(await call(operation, args));
       expect(replay.replayed).toBe(true);
       expect(replay.result).toEqual(output.result);

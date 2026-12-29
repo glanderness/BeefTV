@@ -30,7 +30,6 @@ type Props = {
     references?: readonly CanvasResourceReference[];
     errorElement: ReactNode;
     onLocateNodes: (nodeIds: string[]) => void;
-    onOpenInCanvas?: () => void;
     onPickEmptyDraft: (prompt: string) => void;
     onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
     onCheckResults?: (nodeIds: string[], prompt?: string) => void;
@@ -52,7 +51,6 @@ export function CanvasAssistantTranscriptLog({
     references,
     errorElement,
     onLocateNodes,
-    onOpenInCanvas,
     onPickEmptyDraft,
     onPickVersionCandidate,
     onCheckResults,
@@ -127,7 +125,6 @@ export function CanvasAssistantTranscriptLog({
                     handledProposals={assistant.handledProposals}
                     generationDisabled={generationDisabled}
                     onLocate={onLocateNodes}
-                    onOpenInCanvas={onOpenInCanvas}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
                     onPickVersionCandidate={!readOnly ? onPickVersionCandidate : undefined}
                     onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}

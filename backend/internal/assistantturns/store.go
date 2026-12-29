@@ -21,11 +21,7 @@ type Store interface {
 	Get(tx *gorm.DB, turnID string) (*model.AssistantTurn, error)
 	Insert(tx *gorm.DB, row *model.AssistantTurn) (bool, error)
 	Save(tx *gorm.DB, row *model.AssistantTurn) error
-	CompactDocuments(tx *gorm.DB, turnIDs []string) error
-	ListPrunable(tx *gorm.DB, retain int) ([]string, error)
-	CountReceipts(tx *gorm.DB, turnID string) (int64, error)
 	SucceededByTurn(tx *gorm.DB, userID, turnID string) ([]model.AgentOpRecord, error)
-	OpsByIDs(tx *gorm.DB, userID string, ids []string) ([]model.AgentOpRecord, error)
 }
 
 type gormStore struct {
@@ -84,24 +80,8 @@ func (s gormStore) Save(tx *gorm.DB, row *model.AssistantTurn) error {
 	return s.repo.SaveAssistantTurn(tx, row)
 }
 
-func (s gormStore) CompactDocuments(tx *gorm.DB, turnIDs []string) error {
-	return s.repo.CompactAssistantTurnDocuments(tx, turnIDs)
-}
-
-func (s gormStore) ListPrunable(tx *gorm.DB, retain int) ([]string, error) {
-	return s.repo.ListPrunableAssistantTurns(tx, retain)
-}
-
-func (s gormStore) CountReceipts(tx *gorm.DB, turnID string) (int64, error) {
-	return s.repo.CountAgentOpReceiptsByTurn(tx, turnID)
-}
-
 func (s gormStore) SucceededByTurn(tx *gorm.DB, userID, turnID string) ([]model.AgentOpRecord, error) {
 	return s.repo.SucceededAgentOpsByTurn(tx, userID, turnID)
-}
-
-func (s gormStore) OpsByIDs(tx *gorm.DB, userID string, ids []string) ([]model.AgentOpRecord, error) {
-	return s.repo.AgentOpsByIDs(tx, userID, ids)
 }
 
 func encodeStringList(values []string) string {
@@ -222,17 +202,6 @@ func recordFromModel(row *model.AssistantTurn) (Record, error) {
 	if !ValidMode(rec.PermissionMode) {
 		return Record{}, errCorruptStored()
 	}
-	if strings.TrimSpace(row.CanvasSnapshotsJSON) != "" {
-		if json.Unmarshal([]byte(row.CanvasSnapshotsJSON), &rec.CanvasSnapshots) != nil {
-			return Record{}, errCorruptStored()
-		}
-	}
-	if strings.TrimSpace(row.Document) != "" {
-		if !json.Valid([]byte(row.Document)) {
-			return Record{}, errCorruptStored()
-		}
-		rec.Document = json.RawMessage(row.Document)
-	}
 	if strings.TrimSpace(row.ChangeJSON) != "" {
 		var change Change
 		if err := json.Unmarshal([]byte(row.ChangeJSON), &change); err != nil {
@@ -245,18 +214,12 @@ func recordFromModel(row *model.AssistantTurn) (Record, error) {
 
 func recordToModel(rec Record, now time.Time) *model.AssistantTurn {
 	pinsJSON, _ := json.Marshal(SortedSkillPins(rec.SkillPins))
-	var snapshotsJSON string
-	if len(rec.CanvasSnapshots) > 0 {
-		raw, _ := json.Marshal(rec.CanvasSnapshots)
-		snapshotsJSON = string(raw)
-	}
 	row := &model.AssistantTurn{
 		ContinuationInvalidated: rec.ContinuationInvalidated,
 
 		DurableNativeSources:         rec.DurableNativeSources,
 		DurableSessionID:             rec.DurableSessionID,
 		PermissionMode:               Mode(rec.PermissionMode),
-		CanvasSnapshotsJSON:          snapshotsJSON,
 		TurnID:                       rec.TurnID,
 		UserID:                       rec.UserID,
 		CanvasID:                     rec.CanvasID,
@@ -273,7 +236,6 @@ func recordToModel(rec Record, now time.Time) *model.AssistantTurn {
 		AssociatedTaskIDs:            encodeStringList(rec.AssociatedTaskIDs),
 		SkillPinsJSON:                string(pinsJSON),
 		Undone:                       rec.Undone,
-		Document:                     string(rec.Document),
 	}
 	if rec.CreatedAt.IsZero() {
 		row.CreatedAt = now

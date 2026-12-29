@@ -275,10 +275,50 @@ export function toolCallCapabilityContext({ api, modelId }) {
     : '';
 }
 
+const LEGACY_TURN_ACCUMULATOR_KEYS = [
+  'proposals',
+  'revisionAfter',
+  'updatedNodeIds',
+  'createdEdgeIds',
+  'deletedNodeIds',
+  'deletedEdgeIds',
+  'operationIds',
+  'timelineUpdated',
+  'documentUpdated',
+  'canvasChanges',
+];
+
+export const TURN_ACCUMULATOR_KEYS = [
+  'turnId',
+  'seq',
+  'toolSeq',
+  'revisionBefore',
+  'canvasId',
+  'createdNodeIds',
+  'scriptProposals',
+  'writeChains',
+  'writeRequests',
+  'latestCanvasRevision',
+  'latestWriteRevision',
+  'plan',
+  'supplements',
+  'studioReadAvailable',
+  'canvasContextChanged',
+];
+
 export function newTurnAccumulator() {
-  return { turnId: '', seq: 0, toolSeq: 0, revisionBefore: 0, revisionAfter: 0,
-    createdNodeIds: [], updatedNodeIds: [], createdEdgeIds: [], operationIds: [], proposals: [], scriptProposals: [],
-    timelineUpdated: false, writeChains: [], writeRequests: [], latestCanvasRevision: {} };
+  return {
+    turnId: '',
+    seq: 0,
+    toolSeq: 0,
+    revisionBefore: 0,
+    createdNodeIds: [],
+    scriptProposals: [],
+    writeChains: [],
+    writeRequests: [],
+    latestCanvasRevision: {},
+    latestWriteRevision: {},
+  };
 }
 
 export function resetTurnAccumulator(turn, revisionBefore, turnId = '') {
@@ -286,23 +326,15 @@ export function resetTurnAccumulator(turn, revisionBefore, turnId = '') {
   turn.toolSeq = 0;
   turn.turnId = String(turnId || '');
   turn.revisionBefore = Number(revisionBefore || 0);
-  turn.revisionAfter = 0;
-  turn.createdNodeIds.length = 0;
-  turn.updatedNodeIds.length = 0;
-  turn.createdEdgeIds.length = 0;
-  turn.operationIds.length = 0;
-  turn.proposals.length = 0;
+  turn.createdNodeIds = [];
   turn.scriptProposals = [];
-  turn.timelineUpdated = false;
-  turn.deletedNodeIds=[];
-  turn.deletedEdgeIds=[];
-  turn.documentUpdated=false;
-  turn.canvasChanges = {};
   turn.writeChains = [];
   turn.writeRequests = [];
   turn.latestCanvasRevision = {};
+  turn.latestWriteRevision = {};
   delete turn.studioReadAvailable;
   delete turn.canvasContextChanged;
+  for (const key of LEGACY_TURN_ACCUMULATOR_KEYS) delete turn[key];
   return turn;
 }
 
@@ -336,154 +368,24 @@ export function rebaseOntoWriteChain(turn, canvasId, expectedRevision) {
   return expectedRevision;
 }
 
-function asStringList(value) {
-  return Array.isArray(value) ? value.map((item) => String(item)).filter(Boolean) : [];
-}
-
-// 统一回执里的连带节点：操作显式改了别的节点时，模型和撤销都必须知道。
-function alsoChangedNodeIds(result) {
-  return Array.isArray(result?.alsoChanged)
-    ? result.alsoChanged.map((item) => String(item?.nodeId || '')).filter(Boolean)
-    : [];
-}
-
-function pushUpdatedNodeIds(turn, ids) {
-  for (const id of ids) {
-    if (!turn.updatedNodeIds.includes(id)) turn.updatedNodeIds.push(id);
+// 仅保留宿主本轮控制流需要的最小状态：新建节点 ID（供未绑定媒体提醒）和技能脚本提议。
+// 画布变更摘要（turn.change）以 Go 服务端回执为准。
+export function collectTurnEffects(turn, opID, result, _operationId, { noTurnCanvas = false } = {}) {
+  if (!turn || !result || typeof result !== 'object' || noTurnCanvas) return turn;
+  if (turn.canvasId && result.canvasId && result.canvasId !== turn.canvasId) return turn;
+  if (opID === 'canvas.nodes.create' || opID === 'canvas.script.prepare') {
+    turn.createdNodeIds ||= [];
+    for (const node of Array.isArray(result.created) ? result.created : []) {
+      const id = node && node.id ? String(node.id) : '';
+      if (id && !turn.createdNodeIds.includes(id)) turn.createdNodeIds.push(id);
+    }
+    return turn;
   }
-}
-
-export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanvas = false } = {}) {
-  if (!turn || !result || typeof result !== 'object') return turn;
-  if (noTurnCanvas || opID === 'canvas.timeline.render') return turn;
-  if (opID === 'canvas.edge.create' && result.created !== true) return turn;
-  if (opID === 'canvas.edges.create' && asStringList(result.createdEdgeIds).length === 0) return turn;
-  if (turn.canvasId && result.canvasId && typeof result.revision==='number') {
-    turn.canvasChanges ||= {};
-    const target=turn.canvasChanges[result.canvasId] ||= {...newTurnAccumulator(),revisionBefore:result.canvasId===turn.canvasId ? turn.revisionBefore : result.revision-1};
-    collectTurnEffects(target,opID,result,operationId);
-    if(result.canvasId!==turn.canvasId) return turn;
-  }
-  if (typeof result.revision === 'number' && result.revision > turn.revisionAfter) {
-    turn.revisionAfter = result.revision;
-    if (operationId) turn.operationIds.push(String(operationId));
-  }
-  switch (opID) {
-    case 'canvas.timeline.update':
-      if (result.timelineUpdated === true) turn.timelineUpdated = true;
-      break;
-    case 'canvas.nodes.create':
-    case 'canvas.script.prepare':
-      for (const node of Array.isArray(result.created) ? result.created : []) {
-        if (node && node.id) turn.createdNodeIds.push(String(node.id));
-      }
-      if (opID === 'canvas.script.prepare') {
-        if (result.nodeId) turn.updatedNodeIds.push(String(result.nodeId));
-      }
-      turn.createdEdgeIds.push(...asStringList(result.createdEdgeIds));
-      break;
-    case 'canvas.video.extract_frames':
-      for (const frame of Array.isArray(result.frames) ? result.frames : []) {
-        if (frame && frame.nodeId) turn.createdNodeIds.push(String(frame.nodeId));
-      }
-      break;
-    case 'canvas.image.split_grid':
-      for (const cell of Array.isArray(result.cells) ? result.cells : []) {
-        if (cell && cell.nodeId) turn.createdNodeIds.push(String(cell.nodeId));
-      }
-      break;
-    case 'canvas.video.separate_audio':
-      if (result.audioNodeId) turn.createdNodeIds.push(String(result.audioNodeId));
-      if (result.mutedVideoNodeId) turn.createdNodeIds.push(String(result.mutedVideoNodeId));
-      break;
-    case 'canvas.video.add_label':
-    case 'canvas.video.proof_reel':
-      if (result.nodeId) turn.createdNodeIds.push(String(result.nodeId));
-      break;
-    case 'canvas.video.split_shots':
-      if (Array.isArray(result.createdNodeIds)) {
-        for (const id of result.createdNodeIds) {
-          if (id) turn.createdNodeIds.push(String(id));
-        }
-      } else {
-        for (const shot of Array.isArray(result.shots) ? result.shots : []) {
-          if (shot?.videoNodeId) turn.createdNodeIds.push(String(shot.videoNodeId));
-          if (shot?.keyframeNodeId) turn.createdNodeIds.push(String(shot.keyframeNodeId));
-        }
-        if (result.storyboardNodeId) turn.createdNodeIds.push(String(result.storyboardNodeId));
-      }
-      break;
-    case 'canvas.media.upscale':
-    case 'canvas.video.smart_erase':
-      if (result.nodeId) turn.createdNodeIds.push(String(result.nodeId));
-      if (result.edgeId) turn.createdEdgeIds.push(String(result.edgeId));
-      break;
-    case 'canvas.nodes.configure':
-      for (const item of Array.isArray(result.nodes) ? result.nodes : []) {
-        if (item && item.nodeId) turn.updatedNodeIds.push(String(item.nodeId));
-      }
-      pushUpdatedNodeIds(turn, alsoChangedNodeIds(result));
-      break;
-    case 'canvas.node.update':
-    case 'canvas.node.bind_asset':
-    case 'canvas.node.configure':
-    case 'canvas.node.move':
-    case 'canvas.task.bind':
-      if (result.nodeId) turn.updatedNodeIds.push(String(result.nodeId));
-      pushUpdatedNodeIds(turn, alsoChangedNodeIds(result));
-      break;
-    case 'canvas.nodes.move':
-      pushUpdatedNodeIds(turn, asStringList(result.movedNodeIds));
-      break;
-    case 'canvas.node.delete':
-    case 'canvas.edge.delete':
-    case 'canvas.edges.delete':
-      turn.deletedNodeIds=[...new Set([...(turn.deletedNodeIds || []),...asStringList(result.deletedNodeIds)])];
-      turn.deletedEdgeIds=[...new Set([...(turn.deletedEdgeIds || []),...asStringList(result.deletedEdgeIds)])];
-      break;
-    case 'canvas.script.rows.append':
-    case 'canvas.script.row.update':
-    case 'canvas.script.row.remove':
-      // 行绑定会改写产出连线；回执里的连线增删与 Go 撤销用的变更摘要保持一致。
-      if (result.nodeId) turn.updatedNodeIds.push(String(result.nodeId));
-      pushUpdatedNodeIds(turn, alsoChangedNodeIds(result));
-      // 旧回执兼容：syncedNodeIds 只给 ID；新回执 alsoChanged 带字段。
-      pushUpdatedNodeIds(turn, asStringList(result.syncedNodeIds));
-      turn.createdEdgeIds.push(...asStringList(result.createdEdgeIds));
-      turn.deletedEdgeIds=[...new Set([...(turn.deletedEdgeIds || []),...asStringList(result.deletedEdgeIds)])];
-      break;
-    case 'canvas.document.commit': turn.documentUpdated=true; break;
-    case 'canvas.edge.create':
-      // 重复连线会幂等返回（没有新增），这时不能算作本轮新建了连线。
-      if (result.created && result.edgeId) turn.createdEdgeIds.push(String(result.edgeId));
-      break;
-    case 'canvas.edges.create':
-      turn.createdEdgeIds.push(...asStringList(result.createdEdgeIds));
-      break;
-    case 'canvas.generation.propose':
-      if (result.proposalId) {
-        turn.proposals.push({ proposalId: String(result.proposalId), kind: String(result.kind || ''),
-          nodeIds: asStringList(result.nodeIds), model: String(result.model || ''),
-          modelKey: String(result.modelKey || ''), note: String(result.note || ''),
-          ...(Array.isArray(result.targets) ? { targets: result.targets } : {}),
-          ...(result.estimate ? { estimate: result.estimate } : {}),
-          ...(result.production ? { production: result.production } : {}),
-          ...(typeof result.suggestedCapCny === 'number' && result.suggestedCapCny > 0 ? { suggestedCapCny: result.suggestedCapCny } : {}),
-          ...(result.regenerate ? { regenerate: true } : {}),
-          ...(result.source ? { source: { canvasId: result.source.canvasId,
-            canvasRevision: result.source.canvasRevision, modelConfigRevision: result.source.modelConfigRevision } } : {}) });
-      }
-      break;
-    case 'skill.script.run':
-      if (result.proposal?.proposalId) {
-        turn.scriptProposals ||= [];
-        const index = turn.scriptProposals.findIndex((item) => item?.proposalId === result.proposal.proposalId);
-        if (index >= 0) turn.scriptProposals[index] = result.proposal;
-        else turn.scriptProposals.push(result.proposal);
-      }
-      break;
-    default:
-      break;
+  if (opID === 'skill.script.run' && result.proposal?.proposalId) {
+    turn.scriptProposals ||= [];
+    const index = turn.scriptProposals.findIndex((item) => item?.proposalId === result.proposal.proposalId);
+    if (index >= 0) turn.scriptProposals[index] = result.proposal;
+    else turn.scriptProposals.push(result.proposal);
   }
   return turn;
 }
@@ -494,23 +396,6 @@ export function unflushedSessionHistory(sessionId, activeSessionId) {
   if (!sessionId) return { sessionId: null, turns: [] };
   if (activeSessionId && sessionId === activeSessionId) return { sessionId, turns: [] };
   return null;
-}
-
-// turnChange 只在这一轮真的推进了画布版本时给出变更摘要；没写过画布时是 null。
-export function turnChange(turn) {
-  if (!turn) return null;
-  const canvasChanges=Object.entries(turn.canvasChanges || {}).map(([canvasId,effect])=>({canvasId,...turnChange(effect)})).filter(c=>c.revisionAfter>c.revisionBefore);
-  if (turn.revisionAfter <= turn.revisionBefore && !canvasChanges.length) return null;
-  const change = { revisionBefore: turn.revisionBefore, revisionAfter: turn.revisionAfter,
-    createdNodeIds: [...new Set(turn.createdNodeIds)], updatedNodeIds: [...new Set(turn.updatedNodeIds)],
-    createdEdgeIds: [...new Set(turn.createdEdgeIds)] };
-  if (turn.operationIds.length) change.operationIds = [...turn.operationIds];
-  if (turn.timelineUpdated) change.timelineUpdated = true;
-  if(turn.deletedNodeIds?.length) change.deletedNodeIds=[...turn.deletedNodeIds];
-  if(turn.deletedEdgeIds?.length) change.deletedEdgeIds=[...turn.deletedEdgeIds];
-  if(turn.documentUpdated) change.documentUpdated=true;
-  if(canvasChanges.length) change.canvasChanges=canvasChanges;
-  return change;
 }
 
 // sessionTitle 用第一条用户原文当标题（截到 40 字），而不是加过画布前缀的那份。

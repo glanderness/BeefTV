@@ -37,14 +37,6 @@ func (s testCanvasSession) UserCanvasProject(userID, canvasID string) (json.RawM
 	return s.svc.UserCanvasProject(userID, canvasID)
 }
 
-func (s testCanvasSession) UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error) {
-	summary, err := s.svc.UpsertUserCanvasProject(userID, raw)
-	if err != nil {
-		return 0, err
-	}
-	return summary.Revision, nil
-}
-
 type turnFixture struct {
 	db       *gorm.DB
 	path     string
@@ -212,9 +204,6 @@ func TestForeignOwnerCannotReadScope(t *testing.T) {
 	if _, ok, err := fx.turns.ScopeForHost("other", turnID); err != nil || ok {
 		t.Fatalf("foreign scope leaked: ok=%v err=%v", ok, err)
 	}
-	if fx.turns.Undone("other", fx.canvasID, turnID) {
-		t.Fatal("foreign undone leaked")
-	}
 }
 
 func TestStaleClosedScopeRejected(t *testing.T) {
@@ -329,8 +318,36 @@ func TestInterruptedFinalizeKeepsTurnOpenWithoutCanvasSnapshot(t *testing.T) {
 	if err != nil || rec.State != assistantturns.StateOpen {
 		t.Fatalf("turn did not stay open: %+v %v", rec, err)
 	}
-	if len(rec.Document) != 0 || len(rec.CanvasSnapshots) != 0 {
-		t.Fatalf("new turns must not snapshot full canvas JSON: doc=%d snaps=%d", len(rec.Document), len(rec.CanvasSnapshots))
+	var row model.AssistantTurn
+	if err := fx.db.Where("turn_id = ?", turnID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Document != "" || row.CanvasSnapshotsJSON != "" {
+		t.Fatalf("new turns must not snapshot full canvas JSON: doc=%d snaps=%d", len(row.Document), len(row.CanvasSnapshotsJSON))
+	}
+}
+
+func TestFinalizePreservesLegacySnapshotColumns(t *testing.T) {
+	fx := openTurnFixture(t)
+	turnID := "aabbccdd11223350"
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	const legacyDoc = `{"id":"legacy-doc","nodes":[]}`
+	const legacySnaps = `{"c1":{"revisionBefore":1,"document":{"id":"legacy-doc"}}}`
+	if err := fx.db.Model(&model.AssistantTurn{}).Where("turn_id = ?", turnID).
+		Updates(map[string]any{"document": legacyDoc, "canvas_snapshots_json": legacySnaps}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.Finalize(turnID); err != nil {
+		t.Fatal(err)
+	}
+	var row model.AssistantTurn
+	if err := fx.db.Where("turn_id = ?", turnID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Document != legacyDoc || row.CanvasSnapshotsJSON != legacySnaps {
+		t.Fatalf("Finalize wiped legacy snapshot columns: doc=%q snaps=%q", row.Document, row.CanvasSnapshotsJSON)
 	}
 }
 
@@ -382,30 +399,6 @@ func TestSimultaneousUnrelatedWorkspacesHaveNoGlobalLock(t *testing.T) {
 	}
 	if _, ok, _ := right.turns.ScopeForHost(right.userID, "bbbbbbbbbbbbbbbb"); !ok {
 		t.Fatal("right turn missing")
-	}
-}
-
-func TestRetentionSkipsOpenTurns(t *testing.T) {
-	fx := openTurnFixture(t)
-	openID := "ffffffffffffffff"
-	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, openID, assistantturns.Input{}); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 70; i++ {
-		id := hexID(i)
-		if _, err := fx.turns.Begin(fx.userID, fx.canvasID, id, assistantturns.Input{}); err != nil {
-			t.Fatal(err)
-		}
-		if err := fx.turns.Finalize(id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, "eeeeeeeeeeeeeeee", assistantturns.Input{}); err != nil {
-		t.Fatal(err)
-	}
-	rec, err := fx.turns.Load(openID)
-	if err != nil || rec.State != assistantturns.StateOpen {
-		t.Fatalf("open turn pruned: %+v %v", rec, err)
 	}
 }
 
@@ -463,20 +456,6 @@ func TestVerifyOpenTurnInTxAllowsOpenRound(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func hexID(n int) string {
-	const digits = "0123456789abcdef"
-	out := make([]byte, 16)
-	for i := range out {
-		out[i] = '0'
-	}
-	for i := 15; n > 0 && i >= 0; i-- {
-		out[i] = digits[n%16]
-		n /= 16
-	}
-	out[0] = 'c'
-	return string(out)
 }
 
 func contains(values []string, want string) bool {

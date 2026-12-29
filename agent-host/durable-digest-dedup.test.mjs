@@ -6,7 +6,7 @@ import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { createModels, createProvider } from '@earendil-works/pi-ai/models';
 import { createDurableSessionStore } from './durable-session-owner.mjs';
 import { closeSharedPhotonImages } from './durable-approval.mjs';
-import { collectTurnEffects, newTurnAccumulator, resetTurnAccumulator, turnChange } from './canvas-turn.mjs';
+import { collectTurnEffects, newTurnAccumulator, resetTurnAccumulator } from './canvas-turn.mjs';
 import { canvasWriteView } from './canvas-write-view.mjs';
 
 afterAll(async () => {
@@ -248,22 +248,7 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
     }
   }, 20000);
 
-  test('collectTurnEffects and canvasWriteView handle batch edges/move ops and bound 500-edge receipts', () => {
-    const turn = {
-      createdNodeIds: [],
-      updatedNodeIds: [],
-      deletedNodeIds: [],
-      createdEdgeIds: [],
-      deletedEdgeIds: [],
-      proposals: [],
-    };
-    collectTurnEffects(turn, 'canvas.edges.create', { revision: 5, createdEdgeIds: ['e1', 'e2'] });
-    collectTurnEffects(turn, 'canvas.nodes.move', { revision: 6, movedNodeIds: ['n1', 'n2'] });
-    collectTurnEffects(turn, 'canvas.edges.delete', { revision: 7, deletedEdgeIds: ['e0'] });
-    expect(turn.createdEdgeIds).toEqual(['e1', 'e2']);
-    expect(turn.updatedNodeIds).toEqual(['n1', 'n2']);
-    expect(turn.deletedEdgeIds).toEqual(['e0']);
-
+  test('canvasWriteView bounds 500-edge, 3000-move, and 3000-delete receipts', () => {
     const manyEdges = Array.from({ length: 500 }, (_, i) => ({
       fromNodeId: 'src-node-very-long-identifier-0001',
       toNodeId: `dst-node-very-long-identifier-${String(i).padStart(4, '0')}`,
@@ -300,7 +285,7 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
     expect(projectedDel.result.omittedDeletedEdgeIdCount).toBeGreaterThan(0);
   });
 
-  test('afterTools falls back to persisted turn.revisionAfter when in-memory dirty flag is lost (restart / codemode replay)', async () => {
+  test('afterTools falls back to persisted turn.latestWriteRevision when in-memory dirty flag is lost (restart / codemode replay)', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-replay-'));
     const canvasDoc = {
       id: 'c1',
@@ -345,6 +330,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
             canvasDoc.revision += 1;
             canvasDoc.nodes[0].title = args.title;
             collectTurnEffects(turn, 'canvas.node.update', { canvasId: 'c1', revision: canvasDoc.revision, nodeId: 'n0' }, 'op-replay-1');
+            turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), c1: canvasDoc.revision };
+            turn.latestWriteRevision = { ...(turn.latestWriteRevision || {}), c1: canvasDoc.revision };
             return { content: [{ type: 'text', text: JSON.stringify({ revision: canvasDoc.revision }) }] };
           },
         },
@@ -375,7 +362,7 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
         revisionBefore: 1,
       }));
       expect(res.error).toBeNull();
-      // Even though studioDigestDirtyAfterTools was wiped mid-round, persisted turn.revisionAfter (2) > snapRev (1)
+      // Even though studioDigestDirtyAfterTools was wiped mid-round, persisted turn.latestWriteRevision.c1 (2) > snapRev (1)
       // triggered the single afterTools refresh: 1 (admission) + 0 (beforeRequest#1) + 1 (afterTools) + 0 (beforeRequest#2) = 2.
       expect(readCount).toBe(2);
       const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
@@ -431,6 +418,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
             canvasDoc.revision += 1;
             canvasDoc.nodes[0].title = args.title;
             collectTurnEffects(turn, 'canvas.node.update', { canvasId: 'c1', revision: canvasDoc.revision, nodeId: 'n0' }, 'op-c1');
+            turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), c1: canvasDoc.revision };
+            turn.latestWriteRevision = { ...(turn.latestWriteRevision || {}), c1: canvasDoc.revision };
             return { content: [{ type: 'text', text: JSON.stringify({ revision: canvasDoc.revision }) }] };
           },
         },
@@ -478,54 +467,75 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
     }
   }, 20000);
 
-  test('all-duplicate canvas.edges.create and canvas.edge.create no-ops never pollute operationIds or forge cross-canvas changes', () => {
-    const turn = resetTurnAccumulator(newTurnAccumulator(), 10, 'c1');
-    // First op is an all-duplicate batch edge create on the current canvas.
-    collectTurnEffects(turn, 'canvas.edges.create', {
-      canvasId: 'c1',
-      revision: 10,
-      createdCount: 0,
-      duplicateCount: 2,
-      createdEdgeIds: [],
-    }, 'op-dup-batch');
-    // Cross-canvas all-duplicate batch edge create (full-access mode).
-    collectTurnEffects(turn, 'canvas.edges.create', {
-      canvasId: 'c-other',
-      revision: 15,
-      createdCount: 0,
-      duplicateCount: 3,
-      createdEdgeIds: [],
-    }, 'op-dup-other');
-    // Cross-canvas duplicate single edge create.
-    collectTurnEffects(turn, 'canvas.edge.create', {
-      canvasId: 'c-other-2',
-      revision: 8,
-      created: false,
-      duplicate: true,
-      edgeId: 'e-existing',
-    }, 'op-dup-single');
-
-    expect(turn.revisionAfter).toBe(0);
-    expect(turn.operationIds).toEqual([]);
-    expect(turn.canvasChanges).toEqual({});
-    expect(turnChange(turn)).toBeNull();
-
-    // Subsequent real write only records its own operationId.
-    collectTurnEffects(turn, 'canvas.nodes.move', {
-      canvasId: 'c1',
-      revision: 11,
-      movedCount: 1,
-      movedNodeIds: ['n1'],
-    }, 'op-real-move');
-    expect(turnChange(turn)).toEqual({
-      revisionBefore: 10,
-      revisionAfter: 11,
-      createdNodeIds: [],
-      updatedNodeIds: ['n1'],
-      createdEdgeIds: [],
-      operationIds: ['op-real-move'],
+  test('read-only canvas.get after external edit does not swallow <canvas_changes> diff in next request', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-readonly-diff-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'ReadOnly Diff Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [{ type: 'toolCall', id: 'tc-get', name: 'canvas_get', arguments: {} }],
+        };
+      }
+      return { text: '已看到外部修改' };
     });
-  });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: (_c, _l, _g, turn) => [
+        {
+          name: 'canvas_get',
+          label: 'canvas.get',
+          readOnly: true,
+          replay: 'safe',
+          description: '只读读取画布',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => {
+            canvasDoc.revision = 2;
+            canvasDoc.nodes.push({ id: 'ext-ro', type: 'image', title: '用户外部新增图', metadata: {} });
+            // Read-only canvas.get updates latestCanvasRevision only, never latestWriteRevision.
+            turn.latestCanvasRevision = { ...(turn.latestCanvasRevision || {}), c1: 2 };
+            return { content: [{ type: 'text', text: JSON.stringify({ canvasId: 'c1', revision: 2 }) }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', revision: canvasDoc.revision, permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-ro-diff-1',
+        requestId: 'r-ro-diff-1',
+        content: '看看画布',
+        userText: '看看画布',
+        revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      expect(readCount).toBe(2);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).toContain('自上次对话结束后：');
+      expect(req2Text).toContain('用户外部新增图');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
 
   test('authoritative auth revision skips redundant readCanvas when unchanged and refreshes with diff when bumped externally', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-auth-rev-'));

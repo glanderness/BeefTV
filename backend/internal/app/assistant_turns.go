@@ -62,10 +62,6 @@ func (s *Service) FinalizeAssistantTurn(turnID string) error {
 	return err
 }
 
-func (s *Service) AssistantTurnUndone(userID, canvasID, turnID string) bool {
-	return s.assistantTurnsOrInit().Undone(userID, canvasID, turnID)
-}
-
 // VerifyOpenAssistantTurnInTx is the operation-transaction contract for Lead
 // and the common-ops worker. Call it inside the same *gorm.DB transaction that
 // writes AgentOpRecord and the canvas mutation. ScopeForHost preflight does
@@ -105,12 +101,4 @@ func (s assistantCanvasSession) UserCanvasProject(userID, canvasID string) (json
 
 func (s assistantCanvasSession) UserCanvasProjectRevision(userID, canvasID string) (int64, error) {
 	return s.canvas.UserCanvasProjectRevision(userID, canvasID)
-}
-
-func (s assistantCanvasSession) UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error) {
-	summary, err := s.canvas.UpsertUserCanvasProject(userID, raw)
-	if err != nil {
-		return 0, err
-	}
-	return summary.Revision, nil
 }

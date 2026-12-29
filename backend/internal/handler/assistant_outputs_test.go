@@ -142,3 +142,92 @@ func TestAssistantRenderOutputsUseRealAdmissionsOnCancelledTerminalAndHistory(t 
 		})
 	}
 }
+
+func TestAssistantTurnEndUsesAuthoritativeChangeFromReceipts(t *testing.T) {
+	var turnID string
+	var createdID string
+	env := newAssistantTestEnv(t, func(env *assistantTestEnv) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/chat" {
+				w.WriteHeader(404)
+				return
+			}
+			var body struct {
+				TurnID         string `json:"turnId"`
+				RevisionBefore int64  `json:"revisionBefore"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+				w.WriteHeader(400)
+				return
+			}
+			turnID = body.TurnID
+			params, _ := json.Marshal(map[string]any{
+				"canvasId":         env.canvasID,
+				"expectedRevision": body.RevisionBefore,
+				"nodes":            []any{map[string]any{"type": "text", "title": "Go receipt node"}},
+			})
+			code, result := env.opsRaw("canvas.nodes.create", "op-create-1", turnID, string(params))
+			if code != 200 {
+				t.Errorf("canvas.nodes.create failed: %d %s", code, result)
+				w.WriteHeader(500)
+				return
+			}
+			var out struct {
+				Data struct {
+					Result struct {
+						Created []struct {
+							ID string `json:"id"`
+						} `json:"created"`
+					} `json:"result"`
+				} `json:"data"`
+			}
+			if json.Unmarshal([]byte(result), &out) != nil || len(out.Data.Result.Created) != 1 {
+				t.Errorf("unexpected create result: %s", result)
+				w.WriteHeader(500)
+				return
+			}
+			createdID = out.Data.Result.Created[0].ID
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"type":   "turn_end",
+				"turnId": turnID,
+				"change": map[string]any{"revisionBefore": 0, "revisionAfter": 999, "createdNodeIds": []string{"forged"}},
+			})
+		})
+	})
+	owner, err := env.service.LocalWorkspaceOwner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := env.call(t, http.MethodPost, "/assistant/chat", `{"canvasId":"`+env.canvasID+`","message":"create a node"}`)
+	if response.Code != 200 {
+		t.Fatalf("chat failed: %d %s", response.Code, response.Body.String())
+	}
+	var end map[string]any
+	for _, line := range strings.Split(response.Body.String(), "\n") {
+		var value map[string]any
+		if json.Unmarshal([]byte(line), &value) == nil && value["type"] == "turn_end" {
+			end = value
+		}
+	}
+	change, ok := end["change"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected authoritative change map, got %#v", end["change"])
+	}
+	created, ok := change["createdNodeIds"].([]any)
+	if !ok || len(created) != 1 || created[0] != createdID {
+		t.Fatalf("createdNodeIds = %#v, want [%s]", change["createdNodeIds"], createdID)
+	}
+	if _, hasRevAfter := change["revisionAfter"]; !hasRevAfter || change["revisionAfter"] == float64(999) {
+		t.Fatalf("expected Go revisionAfter, got %#v", change["revisionAfter"])
+	}
+	if end["permissionMode"] != "canvas" || end["undone"] != false {
+		t.Fatalf("expected permissionMode/undone from Go, got mode=%#v undone=%#v", end["permissionMode"], end["undone"])
+	}
+	foreign := assistantOutputsLine([]byte(`{"type":"turn_end","turnId":"other","change":{"revisionAfter":999,"createdNodeIds":["forged"]}}`), env.service, owner.ID, env.canvasID, turnID)
+	var stripped map[string]any
+	if json.Unmarshal(foreign, &stripped) != nil || stripped["change"] != nil {
+		t.Fatalf("foreign terminal retained change: %s", foreign)
+	}
+}
