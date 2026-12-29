@@ -81,7 +81,7 @@ test('a rejected canvas write returns current evidence and fences queued writes 
     const resumed = bridge.buildTools('canvas', [], generation, restored, 'session')[0];
     await assert.rejects(resumed.execute('after-restart', { expectedRevision: 23, nodes: [] }), /canvas_context_changed/);
     assert.equal(requests.filter(r => r.url.endsWith('/canvas.nodes.create')).length, 1);
-    assert.equal(turn.operationIds.length, 0);
+    assert.deepEqual(turn.latestCanvasRevision, {});
     resetTurnAccumulator(turn, 23, 'new-turn');
     assert.equal(turn.canvasContextChanged, undefined);
     turn.studioReadAvailable = false;
@@ -107,7 +107,7 @@ test('duplicate_node_title 409 preserves exact server message and does not fence
     const renamed = await tool.execute('fresh-2', { expectedRevision: 22, nodes: [{ title: '镜头 B2 · 视频', type: 'video' }] });
     assert.equal(requests.filter(r => r.url.endsWith('/canvas.nodes.create')).length, 2);
     assert.match(JSON.stringify(renamed), /node-b2/);
-    assert.equal(turn.revisionAfter, 23);
+    assert.equal(turn.latestCanvasRevision['canvas'], 23);
   }, {
     createResponse: (body) => {
       const title = body?.params?.nodes?.[0]?.title;
@@ -145,7 +145,7 @@ test('unknown network outcomes neither rebase nor retry a potentially committed 
     assert.equal(requests.filter(r => r.url.endsWith('/canvas.get')).length, 0);
     assert.equal(turn.canvasContextChanged, undefined);
     assert.equal(turn.writeRequests[0].sentRevision, 22);
-    assert.equal(turn.operationIds.length, 0);
+    assert.deepEqual(turn.latestCanvasRevision, {});
   }, { unknownOutcome: true });
 });
 

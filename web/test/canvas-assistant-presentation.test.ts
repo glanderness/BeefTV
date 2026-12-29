@@ -9,7 +9,6 @@ import {
     assistantLifecycleText,
     assistantTurnCanContinue,
     assistantFailedActionText,
-    assistantProposalConfirmLabel,
     assistantProposalText,
     assistantProposalProgress,
     appendAssistantDraft,
@@ -204,9 +203,8 @@ describe("付费生成确认", () => {
         expect(text).not.toContain("seedance-2.0");
     });
 
-    test("原地重做提议在按钮和说明中明确提示在原节点重新生成并保留旧素材", () => {
+    test("原地重做提议在说明中明确提示在原节点重新生成并保留旧素材", () => {
         const proposal = { proposalId: "regen-1", kind: "image" as const, nodeIds: ["n1"], model: "seedream-4", modelKey: "ch::seedream-4", regenerate: true };
-        expect(assistantProposalConfirmLabel(proposal)).toBe("确认并原地重做");
         const text = assistantProposalText(proposal);
         expect(text).toContain("在原节点重新生成 1 个图片 · seedream-4");
         expect(text).toContain("原有结果会保留在素材库");

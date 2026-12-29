@@ -9,14 +9,15 @@ import (
 // RuntimeState rechecks current ownership before a persisted host resumes.
 // Reading a historical transcript never grants permission to resume writes.
 type RuntimeState struct {
-	PermissionMode       string `json:"permissionMode"`
-	TurnID               string `json:"turnId"`
-	CanvasID             string `json:"canvasId"`
-	DurableSessionID     string `json:"durableSessionId,omitempty"`
-	Open                 bool   `json:"open"`
-	WebMode              bool   `json:"webMode,omitempty"`
-	Revision             int64  `json:"revision"`
-	StudioContextVersion string `json:"studioContextVersion,omitempty"`
+	PermissionMode       string  `json:"permissionMode"`
+	TurnID               string  `json:"turnId"`
+	CanvasID             string  `json:"canvasId"`
+	DurableSessionID     string  `json:"durableSessionId,omitempty"`
+	Open                 bool    `json:"open"`
+	WebMode              bool    `json:"webMode,omitempty"`
+	Revision             int64   `json:"revision"`
+	Change               *Change `json:"change,omitempty"`
+	StudioContextVersion string  `json:"studioContextVersion,omitempty"`
 }
 
 func (s *Service) RuntimeState(userID, turnID string) (*RuntimeState, error) {

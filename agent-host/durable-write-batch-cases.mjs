@@ -133,8 +133,7 @@ test('one official response serializes mixed independent writes and chains their
     assert.deepEqual(replies.map(reply => JSON.parse(text(reply)).result.revision), [10, 11, 12]);
     assert.deepEqual(result.toolCalls.map(call => call.isError), [false, false, false]);
     assert.deepEqual(result.toolCalls.map(call => call.rebasedFrom), [undefined, 9, 9]);
-    assert.equal(result.change.revisionAfter, 12);
-    assert.equal(result.change.operationIds.length, 3);
+    assert.equal(result.change, null);
   });
 });
 
@@ -149,7 +148,6 @@ test('a foreign edit stays intact and a CAS conflict fences later same-response 
     assert.match(text(replies[1]), /4:3/);
     assert.match(text(replies[2]), /canvas_context_changed/);
     assert.deepEqual(result.toolCalls.map(call => call.isError), [false, true, true]);
-    assert.equal(result.change.revisionAfter, 10);
-    assert.equal(result.change.operationIds.length, 1);
+    assert.equal(result.change, null);
   });
 });

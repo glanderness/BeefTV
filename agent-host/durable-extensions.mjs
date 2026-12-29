@@ -515,10 +515,11 @@ export async function installDurableExtensions({
         if (typeof readCanvas !== 'function') return;
         if (context?.abortSignal?.aborted || entry.generation?.aborted || entry.turn?.canvasContextChanged) return;
         let needsRefresh = dirty;
-        if (!needsRefresh && Number.isSafeInteger(entry.turn?.revisionAfter) && entry.turn.revisionAfter > 0) {
+        const latestWriteRev = entry.turn?.latestWriteRevision?.[entry.canvasId];
+        if (!needsRefresh && Number.isSafeInteger(latestWriteRev) && latestWriteRev > 0) {
           const currentState = await state(entry);
           const snapRev = currentState?.lastStudioSnapshotRevision;
-          if (!Number.isSafeInteger(snapRev) || entry.turn.revisionAfter > snapRev) {
+          if (!Number.isSafeInteger(snapRev) || latestWriteRev > snapRev) {
             needsRefresh = true;
           }
         }
@@ -703,7 +704,7 @@ export async function installDurableExtensions({
       onYield: async (message, _runtime, context) => {
         if (message?.stopReason === 'length') return;
         if (entry.generation.aborted || entry.generation.pendingInput?.state === 'pending' || entry.generation.pendingInputError) return;
-        if (entry.turn.proposals?.length || (entry.turn.scriptProposals || []).some((item) => item?.status === 'pending')) return;
+        if ((entry.turn.scriptProposals || []).some((item) => item?.status === 'pending')) return;
         const doc = await state(entry);
         if (doc?.active?.stopped || (doc?.active?.supplementIds?.length || 0) > 0) return;
         const cont = await readTurnContinuation(entry, context);

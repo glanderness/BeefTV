@@ -19,7 +19,6 @@ export type CanvasAssistantSidebarProps = {
     selectedNodeIds: string[];
     references: CanvasResourceReference[];
     onLocateNodes: (nodeIds: string[]) => void;
-    onOpenInCanvas?: () => void;
     onOpenModelSettings: () => void;
     nodes?: CanvasNodeData[];
     layout?: "sidebar" | "page";

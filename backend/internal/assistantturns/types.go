@@ -1,7 +1,6 @@
 package assistantturns
 
 import (
-	"encoding/json"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/skills"
 	"reflect"
@@ -25,8 +24,6 @@ const (
 	StateOpen    = "open"
 	StateSettled = "settled"
 )
-
-const retainSettled = 64
 
 // Error carries a stable reason so HTTP handlers can project 409/404.
 type Error struct {
@@ -133,15 +130,14 @@ type HistoryState struct {
 	SkillPins               []skills.Pin
 }
 
-// Record is the in-memory business round. Document is the pre-turn canvas
-// snapshot, not a chat transcript.
+// Record is the in-memory business round. It never stores a transcript or a
+// full pre-turn canvas snapshot.
 type Record struct {
 	ContinuationInvalidated bool
 
 	DurableNativeSources  string
 	DurableSessionID      string
 	PermissionMode        string
-	CanvasSnapshots       map[string]CanvasSnapshot
 	TurnID                string
 	UserID                string
 	CanvasID              string
@@ -158,7 +154,6 @@ type Record struct {
 	SkillPins             []skills.Pin
 	Undone                bool
 	Change                *Change
-	Document              json.RawMessage
 }
 
 func (r Record) effectiveState() string {
@@ -197,11 +192,6 @@ func ValidMode(value string) bool {
 		return true
 	}
 	return false
-}
-
-type CanvasSnapshot struct {
-	RevisionBefore int64           `json:"revisionBefore"`
-	Document       json.RawMessage `json:"document"`
 }
 
 // skillPinIdentities ignores display labels: a skill renamed between a

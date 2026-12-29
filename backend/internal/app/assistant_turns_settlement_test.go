@@ -77,8 +77,12 @@ func TestFinalizeKeepsSnapshotWhenReceiptQueryFails(t *testing.T) {
 	if record.State != assistantTurnStateOpen {
 		t.Fatalf("查询失败后不应把回合标成已结算，得到 %q", record.State)
 	}
-	if len(record.Document) != 0 {
-		t.Fatalf("新回合不应保存整画布快照，得到 %d 字节", len(record.Document))
+	var row model.AssistantTurn
+	if err := reopened.Database().Where("turn_id = ?", turnID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Document != "" {
+		t.Fatalf("新回合不应保存整画布快照，得到 %d 字节", len(row.Document))
 	}
 	if record.Change != nil {
 		t.Fatal("查询失败时不应写入不完整的变更摘要")
@@ -101,8 +105,10 @@ func TestFinalizeKeepsSnapshotWithoutReceiptDatabase(t *testing.T) {
 		t.Fatal("missing receipt database must fail settlement")
 	}
 	record, err = service.AssistantTurns().Load(turnID)
-	if err != nil || record.State != assistantTurnStateOpen || len(record.Document) != 0 {
-		t.Fatalf("unavailable receipts must keep turn open without snapshot: %+v, %v", record, err)
+	var row model.AssistantTurn
+	rowErr := service.Database().Where("turn_id = ?", turnID).First(&row).Error
+	if err != nil || rowErr != nil || record.State != assistantTurnStateOpen || row.Document != "" {
+		t.Fatalf("unavailable receipts must keep turn open without snapshot: %+v, %v, %v", record, err, rowErr)
 	}
 	if _, err := service.AssistantTurns().ChangeFromReceipts(assistantTurnRecord{}); err == nil {
 		t.Fatal("missing turn identity must fail receipt lookup")
@@ -124,7 +130,11 @@ func TestFinalizeIsIdempotentAndPreservesEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Change == nil || len(first.Document) != 0 {
+	var row model.AssistantTurn
+	if err := service.Database().Where("turn_id = ?", turnID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if first.Change == nil || row.Document != "" {
 		t.Fatalf("首次结算应留下变更摘要且不存整画布快照: %+v", first)
 	}
 	// 重复结算必须幂等：不能把已经确认的变更摘要清掉。
@@ -309,7 +319,7 @@ func writeLegacyTurnFixture(t *testing.T, dataDir string, record assistantTurnRe
 		"state": record.State, "selectedNodeIds": record.SelectedNodeIDs,
 		"referencedAssetIds": record.ReferencedAssetIDs, "referencedCanvasIds": record.ReferencedCanvasIDs,
 		"associatedAssetIds": record.AssociatedAssetIDs, "associatedTaskIds": record.AssociatedTaskIDs,
-		"undone": record.Undone, "change": record.Change, "document": record.Document,
+		"undone": record.Undone, "change": record.Change, "document": "",
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -778,7 +778,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             references={mergedReferences}
             errorElement={errorElement}
             onLocateNodes={onLocateNodes}
-            onOpenInCanvas={props.onOpenInCanvas}
             onPickEmptyDraft={prompt => templates.chooseTemplate({ prompt })}
             onPickVersionCandidate={handlePickVersionCandidate}
             onCheckResults={prepareResultCheck}

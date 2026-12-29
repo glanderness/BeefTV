@@ -161,8 +161,9 @@ export function createDurableDetachedReconciler({
     if (prepared.kind === 'busy') return { settled: false, busy: true, record: null };
     if (prepared.kind === 'idle') return { settled: true, busy: prepared.busy, record: null };
 
+    let completion = null;
     try {
-      await runWithEntryContext(entry, () => completeTurn(prepared.payload));
+      completion = await runWithEntryContext(entry, () => completeTurn(prepared.payload));
     } catch (error) {
       if (!permanentUnresumableReasons.has(error?.reason || '')) {
         console.error(`agent-host: 回合完成回调暂未成功，保留重试标记 ${error?.reason || error?.message || error}`);
@@ -173,6 +174,10 @@ export function createDurableDetachedReconciler({
       }
     }
 
+    const settledRecord = completion && typeof completion === 'object' && Object.prototype.hasOwnProperty.call(completion, 'change')
+      ? { ...prepared.record, change: completion.change ?? null }
+      : prepared.record;
+
     try {
       const busyAfter = await lock(entry, async () => {
         if (entry.disposed) {
@@ -182,7 +187,7 @@ export function createDurableDetachedReconciler({
         }
         const latest = await state(entry);
         if (latest?.active?.requestId === prepared.active.requestId) {
-          await settleLocal(entry, latest.active, prepared.record);
+          await settleLocal(entry, latest.active, settledRecord);
         }
         entry.pendingCompleteRetry = false;
         if (!hasLiveLocalOwner(entry) && !entry.recovering && !entry.detachedRunning) {
@@ -191,13 +196,13 @@ export function createDurableDetachedReconciler({
         }
         return Boolean(entry.busy || isEntryActiveOrDetached(entry));
       });
-      return { settled: true, busy: busyAfter, record: prepared.record };
+      return { settled: true, busy: busyAfter, record: settledRecord };
     } catch (error) {
-      if (error?.reason === 'session_store_closed') return { settled: false, busy: false, record: prepared.record };
+      if (error?.reason === 'session_store_closed') return { settled: false, busy: false, record: settledRecord };
       if (!entry.disposed && !entry.readOnlyHandle) {
         monitorDetachedSubmission(entry, null, prepared.active.requestId);
       }
-      return { settled: false, busy: true, record: prepared.record };
+      return { settled: false, busy: true, record: settledRecord };
     }
   }
 

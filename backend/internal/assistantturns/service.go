@@ -167,7 +167,6 @@ func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID str
 	if err != nil {
 		return 0, err
 	}
-	s.prune()
 	return rec.RevisionBefore, nil
 }
 
@@ -489,7 +488,7 @@ func (s *Service) sessionSkillPins(rec Record) ([]skills.Pin, error) {
 }
 
 // Finalize settles an open round from this round's succeeded receipts.
-// Receipt query failure keeps the snapshot. Already settled or undone rounds
+// Receipt query failure leaves the turn open. Already settled or undone rounds
 // are left unchanged.
 func (s *Service) Finalize(turnID string) error {
 	id := NormalizeTurnID(turnID)
@@ -627,18 +626,6 @@ func (s *Service) InvalidateTurnProposals(userID, canvasID, sessionID string) er
 	return query.Update("continuation_invalidated", true).Error
 }
 
-// Undone reports whether the owner-scoped round carries a durable undo marker.
-func (s *Service) Undone(userID, canvasID, turnID string) bool {
-	if err := requireActor(userID, canvasID); err != nil {
-		return false
-	}
-	if NormalizeTurnID(turnID) == "" {
-		return false
-	}
-	rec, err := s.load(nil, turnID)
-	return err == nil && rec.UserID == userID && rec.CanvasID == canvasID && rec.Undone
-}
-
 // ChangeFromReceipts reconstructs canvas changes from succeeded receipts for this turn.
 func (s *Service) ChangeFromReceipts(rec Record) (*Change, error) {
 	if strings.TrimSpace(rec.TurnID) == "" {
@@ -652,17 +639,6 @@ func (s *Service) ChangeFromReceipts(rec Record) (*Change, error) {
 		return nil, err
 	}
 	return changeFromReceipts(rec, receipts)
-}
-
-func (s *Service) prune() {
-	if !s.storeReady() {
-		return
-	}
-	ids, err := s.store.ListPrunable(nil, retainSettled)
-	if err != nil || len(ids) == 0 {
-		return
-	}
-	_ = s.store.CompactDocuments(nil, ids)
 }
 
 // Load is used by app tests that previously inspected JSON files.

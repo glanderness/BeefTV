@@ -198,6 +198,9 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 				return
 			}
 			state.Open = false
+			if hist, hErr := svc.AssistantTurns().History(user.ID, state.CanvasID, state.TurnID); hErr == nil && hist != nil {
+				state.Change = hist.Change
+			}
 			if deps, okDeps := runtimeDependencies(c); okDeps && deps.CloudSpace != nil {
 				if p, hasP := WebPrincipalFromContext(c); hasP {
 					deps.CloudSpace.ScheduleCanvasSessionsPush(c.Request.Context(), p.User.ID, p.EffectiveTeamID, state.CanvasID)

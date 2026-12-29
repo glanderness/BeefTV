@@ -42,7 +42,6 @@ type Props = {
     runningScriptProposalIds?: ReadonlySet<string>;
     scriptProposalFeedback?: Record<string, string>;
     onDismissProposal: (proposalId: string) => void;
-    onOpenInCanvas?: () => void;
     onContinue?: () => void;
     plan?: AssistantPlan | null;
     beforeFilm?: ReactNode;

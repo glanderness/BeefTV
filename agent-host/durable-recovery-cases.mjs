@@ -168,7 +168,6 @@ test('recover while the official wait is live keeps in-memory turn state and wri
   await fixture.started;
   // A live tool may have changed the canvas after the last persisted effects.
   entry.turn.createdNodeIds.push('live-node');
-  entry.turn.revisionAfter = 2;
   const authorized = fixture.authorizations.length;
   const counts = countWrites(entry);
   for (let read = 0; read < 3; read += 1) assert.equal(await fixture.store.recover(entry), null);
@@ -178,7 +177,8 @@ test('recover while the official wait is live keeps in-memory turn state and wri
   fixture.release();
   const record = await waiting;
   assert.equal(record.reply, 'Live reply');
-  assert.deepEqual(record.change?.createdNodeIds, ['live-node']);
+  assert.equal(record.change, null);
+  assert.deepEqual(entry.turn.createdNodeIds, ['live-node']);
   assert.equal(fixture.modelCalls(), 1);
 });
 
