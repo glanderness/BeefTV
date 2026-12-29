@@ -18,8 +18,6 @@ import { CanvasAssistantPlan } from "./canvas-assistant-plan";
 import { CanvasAssistantTurnMenu, type AssistantTurnMenuItems } from "./canvas-assistant-turn-menu";
 import { CanvasAssistantMediaFacts } from "./canvas-assistant-media-facts";
 import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
-import { resolveTurnComparisonGroup, type AssistantCompareCandidate } from "./canvas-assistant-version-compare";
-import { CanvasAssistantVersionCompareCard } from "./canvas-assistant-version-compare-card";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { parseShowcaseUserMessageDisplay } from "@/pages/create/create-showcase-cases";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
@@ -47,7 +45,6 @@ type Props = {
     nodes?: CanvasNodeData[];
     references?: readonly CanvasResourceReference[];
     onCheckResults?: (nodeIds: string[]) => void;
-    onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
     /** 思考区域是否展开；展开状态由调用方按回合持有，这里只负责显示。 */
     reasoningOpen?: boolean;
     onReasoningOpenChange?: (open: boolean) => void;
@@ -84,14 +81,13 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     </>;
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dismissedScriptProposals, generationDisabled, onLocate, onFork, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissScriptProposal, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dismissedScriptProposals, generationDisabled, onLocate, onFork, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissScriptProposal, onContinue, nodes, references, onCheckResults, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = useFeedback();
     const [copiedReply, setCopiedReply] = useState(false);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const detailsRef = useRef<HTMLElement>(null);
     const deliveryMenuTriggerRef = useRef<HTMLButtonElement>(null);
     const downloadingProjects = useRef(new Set<string>());
-    const [pickedCandidateId, setPickedCandidateId] = useState<string | null>(null);
     const copyTimerRef = useRef<number | null>(null);
     useEffect(() => () => {
         if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -109,7 +105,6 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
     const toolCardEntries = usePluginSlot("assistant.toolCard");
     const summary = assistantChangeSummary(turn.change);
     const changedNodeIds = assistantChangedNodeIds(turn.change);
-    const comparisonGroup = nodes?.length ? resolveTurnComparisonGroup(turn, nodes) : null;
     const changedCanvasCount = new Set(turn.change?.canvasChanges?.map(item => item.canvasId) || []).size;
     const failedActions = assistantUnresolvedFailures(
         turn.toolCalls,
@@ -290,18 +285,6 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                 );
             })}
             {turn.outputs?.length ? <CanvasAssistantFileOutputs outputs={turn.outputs} includeProjects={!hasFilm} /> : null}
-            {comparisonGroup && !undone ? (
-                <CanvasAssistantVersionCompareCard
-                    group={comparisonGroup}
-                    disabled={generationDisabled}
-                    selectedCandidateId={pickedCandidateId}
-                    onLocate={onLocate}
-                    onPickCandidate={onPickVersionCandidate ? (candidate, action) => {
-                        setPickedCandidateId(candidate.node.id);
-                        onPickVersionCandidate(candidate, action);
-                    } : undefined}
-                />
-            ) : null}
             {turn.cancelled && stoppedWithChanges ? (
                 onContinue ? (
                     <div className="canvas-assistant-incomplete" role="status">

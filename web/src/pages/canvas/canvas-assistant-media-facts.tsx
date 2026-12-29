@@ -30,7 +30,7 @@ export function CanvasAssistantMediaFacts({ calls, nodes = [] }: { calls: AgentT
         }
     }
     if (!groups.size) return null;
-    return <details className="canvas-assistant-proposal-details" aria-label="媒体检查记录">
+    return <details className="canvas-assistant-disclosure" aria-label="媒体检查记录">
         <summary>媒体检查记录（{groups.size} 项）</summary>
         <div className="canvas-assistant-proposal-targets">
             {[...groups].map(([key, group], groupIndex) => {

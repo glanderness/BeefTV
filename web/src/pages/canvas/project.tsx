@@ -916,8 +916,6 @@ function InfiniteCanvasPage() {
                         nodeDropActive={assistantDropActive}
                         stageCaptureActive={stageCollab.stageCaptureActive}
                         onToggleStageCapture={stageCollab.toggleStageCapture}
-                        onSetPrimaryVersion={readOnly ? undefined : setPrimaryVersion}
-                        onSetBatchPrimary={readOnly ? undefined : mediaSelection.nodeEditor.setBatchPrimary}
                     />
                 ) : null}
                 <CanvasVersionHistory history={versions} modalAbove={modalAbove} />

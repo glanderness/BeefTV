@@ -47,6 +47,27 @@ export function hasProducedContent(message) {
   return Number(message.usage?.output || 0) > 0;
 }
 
+export function hasVisibleAssistantText(message) {
+  if (!message || typeof message !== 'object' || !Array.isArray(message.content)) return false;
+  return message.content.some((block) => block?.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0);
+}
+
+const PRE_VISIBLE_STREAM_RETRY_REASONS = new Set([
+  'stream_idle_timeout',
+  'upstream_eof_before_first_byte',
+]);
+
+// Intentional UX-vs-token tradeoff: aborted SSE streams omit their final usage
+// chunk, so usage.output stays 0 even when thinking/toolCall tokens were emitted
+// upstream. Retrying before any visible text avoids freezing turns mid-stream
+// (with prompt caching keeping retry cost minimal), while still blocking retries
+// once any visible assistant text or reported usage.output > 0 is present.
+export function isSafePreVisibleStreamRetry(message, originalReason) {
+  return !hasVisibleAssistantText(message)
+    && Number(message?.usage?.output || 0) === 0
+    && PRE_VISIBLE_STREAM_RETRY_REASONS.has(originalReason);
+}
+
 export function sanitizeRawStopReason(rawStopReason, stopReason) {
   const raw = typeof rawStopReason === 'string' ? rawStopReason.trim().toLowerCase() : '';
   switch (raw) {
@@ -142,6 +163,12 @@ export function normalizeModelTransportError(message) {
   if (hasProducedContent(message)) {
     const originalReason = classifyModelFailureReason(originalDetail, message) || 'model_error';
     if (rawStopReason) message.rawStopReason = rawStopReason;
+    if (isSafePreVisibleStreamRetry(message, originalReason)) {
+      if (typeof message.errorMessage === 'string' && (FIRST_RESPONSE_EOF.test(message.errorMessage) || (NORMALIZED_FIRST_RESPONSE_EOF.test(message.errorMessage) && !/^network error:/i.test(message.errorMessage)))) {
+        message.errorMessage = `Network error: ${message.errorMessage}`;
+      }
+      return { kind: 'pre_visible_stream_retry', originalReason, rawStopReason };
+    }
     // Replace the ENTIRE errorMessage so zero patterns in pi-ai/dist/utils/retry.js match.
     message.errorMessage = PARTIAL_OUTPUT_STREAM_INTERRUPTED;
     return { kind: 'partial_output_interrupted', originalReason, rawStopReason };
@@ -187,6 +214,8 @@ export function recordModelResponseDiagnostics(dispatchDiagnostics, entry, messa
     dispatchDiagnostics.record({ ...baseDiag, reason: 'model_output_truncated', rawStopReason });
   } else if (normalized?.kind === 'content_filtered') {
     dispatchDiagnostics.record({ ...baseDiag, reason: 'model_content_filtered', rawStopReason: 'content_filter' });
+  } else if (normalized?.kind === 'pre_visible_stream_retry') {
+    dispatchDiagnostics.record({ ...baseDiag, reason: normalized.originalReason || 'stream_idle_timeout' });
   } else if (normalized?.kind === 'partial_output_interrupted') {
     if (normalized.originalReason && normalized.originalReason !== PARTIAL_OUTPUT_STREAM_INTERRUPTED && normalized.originalReason !== 'model_error') {
       dispatchDiagnostics.record({ ...baseDiag, reason: normalized.originalReason });

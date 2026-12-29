@@ -45,8 +45,6 @@ export type CanvasAssistantSidebarProps = {
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
     nodeDropActive?: boolean;
-    onSetPrimaryVersion?: (nodeId: string) => void;
-    onSetBatchPrimary?: (child: CanvasNodeData) => void;
     stageCaptureActive?: boolean;
     onToggleStageCapture?: () => void;
 };

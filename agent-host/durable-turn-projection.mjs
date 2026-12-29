@@ -71,6 +71,7 @@ export function durableTurnReplyText(entries, liveMessage = null) {
  */
 export function readableThinking(message) {
   if (message?.role !== 'assistant') return [];
+  if (message.stopReason === 'error' && message.errorMessage !== PARTIAL_OUTPUT_STREAM_INTERRUPTED) return [];
   return (message.content || []).flatMap((block, contentIndex) => block?.type === 'thinking' && block.redacted !== true
     && typeof block.thinking === 'string' && block.thinking.trim() ? [{ contentIndex, text: block.thinking }] : []);
 }

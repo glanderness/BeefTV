@@ -687,3 +687,62 @@ test('anchored turn_timeout and bare terminated classifications never shadow sta
   assert.equal(classifyModelFailureReason('401 Unauthorized: API key terminated'), null);
   assert.equal(classifyModelFailureReason('403 Forbidden: account terminated'), null);
 });
+
+test('pre-visible stream_idle_timeout with thinking/truncated toolCall auto-retries; visible text stays blocked', {timeout: 15000}, async t => {
+  const retryMsg = {
+    role: 'assistant',
+    content: [
+      {type: 'thinking', thinking: 'internal draft before timeout'},
+      {type: 'toolCall', id: 'tc_1', name: 'canvas_node_update', arguments: {nodeId: 'node-trunc'}},
+    ],
+    stopReason: 'error',
+    errorMessage: 'Model stream idle timeout: no text or tool progress for 95000 ms',
+    usage: {output: 0},
+  };
+  assert.equal(hasProducedContent(retryMsg), true);
+  assert.equal(isRetryableAssistantError(retryMsg), true);
+
+  const visibleMsg = {
+    role: 'assistant',
+    content: [{type: 'text', text: '已经给用户看到的半截回复'}],
+    stopReason: 'error',
+    errorMessage: 'Model stream idle timeout: no text or tool progress for 95000 ms',
+    usage: {output: 12},
+  };
+  const {normalizeModelTransportError} = await import('../model-transport-error.mjs');
+  const retryNorm = normalizeModelTransportError(retryMsg);
+  assert.equal(retryNorm.kind, 'pre_visible_stream_retry');
+  assert.equal(retryNorm.originalReason, 'stream_idle_timeout');
+  assert.equal(isRetryableAssistantError(retryMsg), true);
+
+  const visibleNorm = normalizeModelTransportError(visibleMsg);
+  assert.equal(visibleNorm.kind, 'partial_output_interrupted');
+  assert.equal(visibleMsg.errorMessage, PARTIAL_OUTPUT_STREAM_INTERRUPTED);
+  assert.equal(isRetryableAssistantError(visibleMsg), false);
+
+  // usage.output > 0 must stay blocked even without visible text (zero double-billing guard).
+  const billedThinkingMsg = {
+    role: 'assistant',
+    content: [{type: 'thinking', thinking: 'billed reasoning tokens'}],
+    stopReason: 'error',
+    errorMessage: 'Model stream idle timeout: no text or tool progress for 95000 ms',
+    usage: {output: 250},
+  };
+  const billedNorm = normalizeModelTransportError(billedThinkingMsg);
+  assert.equal(billedNorm.kind, 'partial_output_interrupted');
+  assert.equal(isRetryableAssistantError(billedThinkingMsg), false);
+
+  // upstream_eof_before_first_byte with zero output & no visible text rewrites to retryable Network error.
+  const preVisibleEofMsg = {
+    role: 'assistant',
+    content: [{type: 'thinking', thinking: 'short pre-EOF draft'}],
+    stopReason: 'error',
+    errorMessage: 'upstream stream ended before first response: unexpected EOF',
+    usage: {output: 0},
+  };
+  const eofNorm = normalizeModelTransportError(preVisibleEofMsg);
+  assert.equal(eofNorm.kind, 'pre_visible_stream_retry');
+  assert.equal(eofNorm.originalReason, 'upstream_eof_before_first_byte');
+  assert.match(preVisibleEofMsg.errorMessage, /^Network error:/);
+  assert.equal(isRetryableAssistantError(preVisibleEofMsg), true);
+});
