@@ -37,7 +37,6 @@ describe("canvas document read and default request timeouts", () => {
             await http.get("/tasks/task-123/logs");
             await http.get("/plugins");
             await http.get("/plugins/partners");
-            await http.get("/assistant/continuations?canvasId=c1&sessionId=s1");
             await http.get("/assistant/generation-orders?canvasId=c1");
             await http.get("/agent-clients/guardrails");
             await http.get("/agent-clients/activity");
@@ -76,7 +75,6 @@ describe("canvas document read and default request timeouts", () => {
         const taskLogs = captured.find((item) => item.method === "get" && item.url === "/tasks/task-123/logs");
         const listPlugins = captured.find((item) => item.method === "get" && item.url === "/plugins");
         const partnerPlugins = captured.find((item) => item.method === "get" && item.url === "/plugins/partners");
-        const continuations = captured.find((item) => item.method === "get" && item.url === "/assistant/continuations?canvasId=c1&sessionId=s1");
         const generationOrders = captured.find((item) => item.method === "get" && item.url === "/assistant/generation-orders?canvasId=c1");
         const guardrails = captured.find((item) => item.method === "get" && item.url === "/agent-clients/guardrails");
         const agentActivity = captured.find((item) => item.method === "get" && item.url === "/agent-clients/activity");
@@ -107,7 +105,6 @@ describe("canvas document read and default request timeouts", () => {
         expect(taskLogs?.timeout).toBe(20_000);
         expect(listPlugins?.timeout).toBe(20_000);
         expect(partnerPlugins?.timeout).toBe(20_000);
-        expect(continuations?.timeout).toBe(20_000);
         expect(generationOrders?.timeout).toBe(20_000);
         expect(guardrails?.timeout).toBe(20_000);
         expect(agentActivity?.timeout).toBe(20_000);

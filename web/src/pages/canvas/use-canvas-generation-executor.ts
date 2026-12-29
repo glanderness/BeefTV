@@ -83,7 +83,7 @@ export type CanvasNodeGenerationOptions = {
     context?: { conversationId?: string; messageId?: string };
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     onTaskUpdate?: (task: GenerationTask) => void;
-    onSubmissionPlan?: (manifest: import("@/services/api/assistant-continuation").AssistantSubmissionManifest) => Promise<void>;
+    onSubmissionPlan?: (manifest: { sourceNodeId: string; submissions: { operationId: string; outputNodeIds: string[] }[] }) => Promise<void>;
     skipDuplicateConfirmation?: boolean;
 };
 

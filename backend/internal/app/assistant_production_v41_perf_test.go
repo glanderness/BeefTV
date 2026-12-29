@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 
 	"infinite-canvas/backend/internal/database"
-	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/workspace"
 )
@@ -87,16 +86,12 @@ func TestAssistantProductionConfirmSucceedsAfterV40ToV41Upgrade(t *testing.T) {
 		t.Fatalf("ConfirmAssistantProduction after v40->v41 upgrade failed: %v", err)
 	}
 	payload := res.(map[string]any)
-	contID, _ := payload["continuationId"].(string)
-	if contID == "" {
-		t.Fatalf("expected continuationId to be armed, got %#v", payload)
+	taskIDs, _ := payload["taskIds"].([]string)
+	if len(taskIDs) != 1 {
+		t.Fatalf("expected 1 task created, got %#v", payload)
 	}
-	var saved model.AssistantContinuation
-	if err := db.First(&saved, "id = ?", contID).Error; err != nil {
-		t.Fatalf("load armed continuation: %v", err)
-	}
-	if saved.ProposalID != req.ProposalID || saved.TeamID != "" {
-		t.Fatalf("unexpected continuation row: %+v", saved)
+	if _, hasCont := payload["continuationId"]; hasCont {
+		t.Fatalf("expected no continuationId armed, got %#v", payload)
 	}
 }
 

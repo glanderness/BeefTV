@@ -211,7 +211,7 @@ func tryAdmitAssistantGenerationViaMandateInTx(
 			kind = "mixed"
 		}
 	}
-	_ = MarkGenerationOrderSubmittedInTx(tx, ctx.Domain, ctx.UserID, canvasID, ctx.TurnID, orderProposalID, kind, nodeIDs, targets, out, "", approvedBy, releaseEnded)
+	_ = MarkGenerationOrderSubmittedInTx(tx, ctx.Domain, ctx.UserID, canvasID, ctx.TurnID, orderProposalID, kind, nodeIDs, targets, out, approvedBy, releaseEnded)
 	return out, true, nil
 }
 

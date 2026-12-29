@@ -27,7 +27,6 @@ import {
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
-const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_scope_changed'].includes(error?.reason);
 export const PERMANENT_UNRESUMABLE_REASONS = new Set(['turn_not_open', 'turn_not_found', 'permission_mode_frozen']);
 export const TRANSIENT_UNRESUMABLE_REASONS = new Set(['model_unavailable_for_resume', 'turn_model_frozen', 'model_not_configured']);
 
@@ -314,20 +313,7 @@ export function createDurableTurnLifecycle({
     };
     try {
       // Opening/reading never schedules pending work. Only validated recovery does.
-      let auth;
-      try { auth = await authorization(entry, active.turnId, true); }
-      catch (error) {
-        if (active.continuationId && continuationRevoked(error)) {
-          const latest = await state(entry);
-          if (!latest.active || latest.active.requestId !== active.requestId || hasLiveLocalOwner(entry)) {
-            syncIdleIfSettled(latest);
-            return null;
-          }
-          hydrate(entry, latest.active);
-          return stoppedRequest(entry, latest.active);
-        }
-        throw error;
-      }
+      const auth = await authorization(entry, active.turnId, true);
       const currentDoc = await state(entry);
       if (!currentDoc.active || currentDoc.active.requestId !== active.requestId || hasLiveLocalOwner(entry)) {
         syncIdleIfSettled(currentDoc);

@@ -235,7 +235,7 @@ function isWorkspaceListRead(method: string, url: string) {
     // or media writes; give them a dedicated budget instead of the 4s startup health-probe default.
     return (
         method === "get" &&
-        /^\/(?:canvas-projects|assets|tasks(?:\/[^/?#]+(?:\/(?:logs|text-deltas))?|\/by-operation\/[^/?#]+)?|plugins(?:\/[^/?#]+)*|assistant\/(?:continuations|generation-orders|turns(?:\/[^/?#]+)*|mandates(?:\/[^/?#]+)*|memory|lessons)|agent-clients\/(?:guardrails|activity))\/?(?:[?#]|$)/.test(url)
+        /^\/(?:canvas-projects|assets|tasks(?:\/[^/?#]+(?:\/(?:logs|text-deltas))?|\/by-operation\/[^/?#]+)?|plugins(?:\/[^/?#]+)*|assistant\/(?:generation-orders|turns(?:\/[^/?#]+)*|mandates(?:\/[^/?#]+)*|memory|lessons)|agent-clients\/(?:guardrails|activity))\/?(?:[?#]|$)/.test(url)
     );
 }
 

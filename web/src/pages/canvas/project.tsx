@@ -45,7 +45,6 @@ import { CANVAS_VERSION_SIDEBAR_WIDTH, CanvasVersionHistory, useCanvasVersionHis
 import { CanvasVersionPreview } from "./canvas-version-preview";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { resolveCanvasRightPanel, useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
-import { useCanvasAssistantContinuation } from "./use-canvas-assistant-continuation";
 import { useCanvasAssistantProposal } from "./use-canvas-assistant-proposal";
 import { useCanvasConnectedNodeVisibility } from "./use-canvas-connected-node-visibility";
 import { useCanvasDocumentState } from "./use-canvas-document-state";
@@ -446,7 +445,6 @@ function InfiniteCanvasPage() {
         getCanvasCenter,
     });
 
-    const assistantContinuation = useCanvasAssistantContinuation(assistant, !readOnly && internalAssistantEnabled);
     useExternalMcpActivityToast(!readOnly && !isWebWorkspaceMode());
     const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
         projectId,
@@ -455,9 +453,6 @@ function InfiniteCanvasPage() {
         connectionsRef,
         handledProposals: assistant.handledProposals,
         markProposalHandled: assistant.markProposalHandled,
-        continuationSessionId: assistant.sessionId,
-        continuePlan: Boolean(assistant.plan?.items.some((item) => item.status !== "done")),
-        onContinuationArmed: assistantContinuation.refresh,
         onMandateUpdated: (mandate) => {
             if (mandate !== undefined) assistant.applyActiveMandate(mandate);
             else void assistant.refreshMandate();
@@ -918,7 +913,6 @@ function InfiniteCanvasPage() {
                         proposalFeedback={assistantProposalFeedback}
                         runningProposalIds={runningProposalIds}
                         assistant={assistant}
-                        continuation={assistantContinuation}
                         nodes={nodes}
                         canvasTitle={displayWorkspaceTitle}
                         dockable={assistantDockable}

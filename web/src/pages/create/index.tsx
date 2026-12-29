@@ -25,7 +25,6 @@ import {
 export { COMMERCIAL_WORKFLOW_STARTERS };
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
-import { useCanvasAssistantContinuation } from "@/pages/canvas/use-canvas-assistant-continuation";
 import { useCanvasAssistantProposal } from "@/pages/canvas/use-canvas-assistant-proposal";
 import type { Skill } from "@/services/api/skills";
 import { CREATE_LAUNCHPAD_DRAFT_KEY, readAssistantInputDraft, type PreparedAssistantInputDraft } from "@/services/assistant-attachments";
@@ -216,8 +215,6 @@ function CreatePageContent() {
         }
     }, [assistant.streaming, requestedCanvasId, embedded]);
 
-    const continuation = useCanvasAssistantContinuation(assistant, Boolean(canvasId) && !embedded);
-
     const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
         projectId: canvasId,
         addedSkills,
@@ -225,9 +222,6 @@ function CreatePageContent() {
         connectionsRef,
         handledProposals: assistant.handledProposals,
         markProposalHandled: assistant.markProposalHandled,
-        continuationSessionId: assistant.sessionId,
-        continuePlan: Boolean(assistant.plan?.items.some((item) => item.status !== "done")),
-        onContinuationArmed: continuation.refresh,
         onMandateUpdated: (mandate) => {
             if (mandate !== undefined) assistant.applyActiveMandate(mandate);
             else void assistant.refreshMandate();
@@ -437,7 +431,6 @@ function CreatePageContent() {
                 selectedNodeIds={[]}
                 references={references}
                 nodes={nodes}
-                continuation={canvasId ? continuation : undefined}
                 proposalFeedback={assistantProposalFeedback}
                 runningProposalIds={runningProposalIds}
                 onLocateNodes={handleLocateNodes}

@@ -186,11 +186,6 @@ export function createTurnRouteHandlers({
       const turnId = String(body.turnId || '').trim();
       const revisionBefore = Number(body.revisionBefore || 0);
       const requestedSessionId = String(body.sessionId || '').trim();
-      const currentSessionId = await currentId(canvasId);
-      const chosen = requestedSessionId || currentSessionId;
-      if (body.continuationId && (!requestedSessionId || chosen !== currentSessionId)) {
-        throw Object.assign(new Error('session_not_current'), { reason: 'session_not_current', status: 409 });
-      }
       if (!canvasId || (!userText && !body.attachments?.length) || !turnId) {
         throw Object.assign(new Error('invalid_request'), { reason: 'invalid_request', status: 400 });
       }
@@ -209,12 +204,8 @@ export function createTurnRouteHandlers({
       await ensureDescriptorsLoaded().catch((error) => {
         console.error(`agent-host: 回合前能力发现重试失败：${error?.message || error}`);
       });
-      if (!body.continuationId) {
-        await syncExtensionsIfChanged();
-      }
-      const entry = body.continuationId
-        ? await durable.ensureCurrentSession(canvasId, chosen)
-        : await durable.ensureSession(canvasId, requestedSessionId);
+      await syncExtensionsIfChanged();
+      const entry = await durable.ensureSession(canvasId, requestedSessionId);
       attachEntryEphemeralContext(entry, {
         tenantKey: activeCtx.tenantKey || '',
         runtimeAuth,

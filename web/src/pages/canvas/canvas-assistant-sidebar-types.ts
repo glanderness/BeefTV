@@ -25,7 +25,6 @@ export type CanvasAssistantSidebarProps = {
     proposalFeedback?: Record<string, string>;
     runningProposalIds?: ReadonlySet<string>;
     nodes?: CanvasNodeData[];
-    continuation?: { pending: boolean; notice: string; stop: () => Promise<void>; refresh: () => void };
     layout?: "sidebar" | "page";
     heroEyebrow?: ReactNode;
     heroTitle?: ReactNode;

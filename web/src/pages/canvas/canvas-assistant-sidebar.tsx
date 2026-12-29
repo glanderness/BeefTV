@@ -794,7 +794,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             references={mergedReferences}
             proposalFeedback={props.proposalFeedback}
             runningProposalIds={props.runningProposalIds}
-            continuation={props.continuation}
             errorElement={errorElement}
             onLocateNodes={onLocateNodes}
             onOpenInCanvas={props.onOpenInCanvas}

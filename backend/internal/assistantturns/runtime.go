@@ -3,22 +3,20 @@ package assistantturns
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"gorm.io/gorm"
 )
 
 // RuntimeState rechecks current ownership before a persisted host resumes.
 // Reading a historical transcript never grants permission to resume writes.
 type RuntimeState struct {
-	PermissionMode      string `json:"permissionMode"`
-	TurnID              string `json:"turnId"`
-	CanvasID            string `json:"canvasId"`
-	DurableSessionID    string `json:"durableSessionId,omitempty"`
-	Open                bool   `json:"open"`
-	WebMode             bool   `json:"webMode,omitempty"`
+	PermissionMode       string `json:"permissionMode"`
+	TurnID               string `json:"turnId"`
+	CanvasID             string `json:"canvasId"`
+	DurableSessionID     string `json:"durableSessionId,omitempty"`
+	Open                 bool   `json:"open"`
+	WebMode              bool   `json:"webMode,omitempty"`
 	Revision             int64  `json:"revision"`
 	StudioContextVersion string `json:"studioContextVersion,omitempty"`
-	ContinuationRevoked  bool   `json:"continuationRevoked,omitempty"`
 }
 
 func (s *Service) RuntimeState(userID, turnID string) (*RuntimeState, error) {
@@ -35,15 +33,6 @@ func (s *Service) RuntimeStateContext(ctx context.Context, userID, turnID string
 	}
 	if rec.UserID != userID || userID == "" {
 		return nil, errNotFound()
-	}
-	revoked := false
-	if err := s.continuationTurnAllowed(s.readDB(), turnID); err != nil {
-		var typed *Error
-		if errors.As(err, &typed) && (typed.Reason == "continuation_cancelled" || typed.Reason == "continuation_scope_changed") {
-			revoked = true
-		} else {
-			return nil, err
-		}
 	}
 	var session CanvasSession
 	if db := s.readDB(); db != nil {
@@ -71,9 +60,8 @@ func (s *Service) RuntimeStateContext(ctx context.Context, userID, turnID string
 		revision = DocumentRevision(doc)
 	}
 	return &RuntimeState{TurnID: rec.TurnID, CanvasID: rec.CanvasID, DurableSessionID: rec.DurableSessionID, PermissionMode: Mode(rec.PermissionMode),
-		Open:                !revoked && !rec.Undone && rec.effectiveState() == StateOpen,
-		ContinuationRevoked: revoked,
-		Revision:            revision}, nil
+		Open:     !rec.Undone && rec.effectiveState() == StateOpen,
+		Revision: revision}, nil
 }
 
 // Extend authorizes only references already verified by the HTTP boundary.

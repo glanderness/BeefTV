@@ -209,9 +209,8 @@ func registerAgentProxyTurnRoutes(
 		if !allowed {
 			return nil, false
 		}
-		// Automatic continuation turns are started only by the backend worker.
-		// A client-supplied continuationId is never read here.
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, payload.SessionID) {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, payload.SessionID); err != nil {
+			failService(c, err)
 			return nil, false
 		}
 		if !assistantturns.ValidMode(payload.PermissionMode) {
@@ -456,7 +455,7 @@ func registerAgentProxyTurnRoutes(
 			target["requestId"] = *payload.RequestID
 		}
 		svc.SkillsDomain().CancelScriptRuns(payload.CanvasID, cancelSession, "")
-		if err := svc.AssistantTurns().CancelContinuations(c.GetString("agentUserId"), payload.CanvasID, cancelSession, false); err != nil {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, cancelSession); err != nil {
 			failService(c, err)
 			return
 		}
@@ -600,9 +599,6 @@ func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, referenc
 	payload["turnId"] = turnID
 	payload["revisionBefore"] = revisionBefore
 	payload["permissionMode"] = permissionMode
-	// Display identity comes only from the backend worker's claimed receipt;
-	// never forward a client key ignored by struct decoding.
-	delete(payload, "continuationId")
 	delete(payload, "pendingCanvasSync")
 	if len(references) > 0 {
 		payload["references"] = references

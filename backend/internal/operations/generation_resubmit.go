@@ -52,35 +52,6 @@ type GenerationNodeReleaseState struct {
 	Details          map[string]any
 }
 
-// InspectGenerationNodeReleaseInTx performs a read-only check of whether a
-// single canvas node may be released under submit (regenerate=false) or
-// regenerate (regenerate=true). It shares the exact release rule used by
-// ReleaseFailedGenerationNodes / ReleaseEndedGenerationNodes.
-func InspectGenerationNodeReleaseInTx(tx *gorm.DB, userID string, node map[string]any, regenerate bool) (GenerationNodeReleaseState, error) {
-	rule := releaseFailedOnly
-	if regenerate {
-		rule = releaseEnded
-	}
-	return inspectGenerationNodeReleaseInTx(repository.New(tx), tx, userID, node, rule)
-}
-
-// CanAdmitPendingProductionNodeInTx reports whether an unadmitted node in a
-// confirmed multi-wave production plan is still clean (for submit) or holds a
-// replaceable ended task (for regenerate) so continuation may advance Wave 2+.
-func CanAdmitPendingProductionNodeInTx(tx *gorm.DB, userID string, node map[string]any, regenerate bool) (bool, error) {
-	if node == nil {
-		return false, nil
-	}
-	state, err := InspectGenerationNodeReleaseInTx(tx, userID, node, regenerate)
-	if err != nil {
-		return false, err
-	}
-	if regenerate {
-		return state.Releasable, nil
-	}
-	return !state.HasTaskState, nil
-}
-
 func inspectGenerationNodeReleaseInTx(repo *repository.Repository, tx *gorm.DB, userID string, node map[string]any, rule generationReleaseRule) (GenerationNodeReleaseState, error) {
 	if node == nil {
 		return GenerationNodeReleaseState{Releasable: false}, nil

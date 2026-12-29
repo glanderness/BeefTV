@@ -11,12 +11,10 @@ import { isTerminalSubmissionStatus, rollbackSupplementsInDoc } from './durable-
 import {
   hasLiveLocalOwner,
   isEntryActiveOrDetached,
-  PERMANENT_UNRESUMABLE_REASONS,
 } from './durable-watch-observer.mjs';
 import { runWithEntryContext } from './multitenant-context.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
-const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_scope_changed'].includes(error?.reason);
 
 export function createDurableTurnAdmission({
   sessions,
@@ -25,7 +23,6 @@ export function createDurableTurnAdmission({
   update,
   hydrate,
   authorization,
-  authorizeContinuation,
   turnModel,
   skills,
   skillController,
@@ -100,26 +97,14 @@ export function createDurableTurnAdmission({
       snap = await state(entry);
       if (!snap?.active || snap.active.requestId === requestId) return;
     }
-    if (input.continuationId) {
-      let staleOpen = true;
-      try {
-        const staleAuth = await authorization(entry, snap.active.turnId, true);
-        staleOpen = staleAuth?.open !== false;
-      } catch (error) {
-        if (!PERMANENT_UNRESUMABLE_REASONS.has(error?.reason || '')) throw fail('session_busy');
-        staleOpen = false;
-      }
-      if (staleOpen) throw fail('session_busy');
-    }
     const settled = await settleTurnWithConfirmation(entry, snap.active.requestId, { abortIfRunning: true });
     if (!settled.settled) throw fail('session_busy');
   }
 
   async function submit(entry, input, { fromRecovery = false, onSubmitted = null, onActiveCommitted = null } = {}) {
     touchEntry(entry);
-    if (input.continuationId && sessions.get(scopeOf(entry)) !== entry) throw fail('session_not_current');
     if (!fromRecovery && entry.compacting) throw fail('session_busy');
-    if (!fromRecovery && !input.continuationId && entry.recovering) {
+    if (!fromRecovery && entry.recovering) {
       await entry.recovering.catch(() => null);
     }
     const requestId = String(input.requestId || input.turnId || '').trim();
@@ -127,7 +112,6 @@ export function createDurableTurnAdmission({
       await settleStaleActiveBeforeSubmit(entry, input, requestId);
     }
     return lock(entry, async () => {
-      if (input.continuationId && sessions.get(scopeOf(entry)) !== entry) throw fail('session_not_current');
       if (entry.compacting) throw fail('session_busy');
       const existing = await state(entry);
       if (!requestId || !input.turnId || !input.content) throw fail('invalid_request');
@@ -153,15 +137,7 @@ export function createDurableTurnAdmission({
         }
         if (existing.active && (existing.active.turnId !== input.turnId || JSON.stringify(existing.active.content) !== JSON.stringify(input.content) ||
           JSON.stringify(skillsToLoad(existing.active.skills || [])) !== JSON.stringify(skillsToLoad(input.skills || [])))) throw fail('submission_request_conflict');
-        let auth;
-        try { auth = await authorization(entry, input.turnId); }
-        catch (error) {
-          if (input.continuationId && continuationRevoked(error)) {
-            onActiveCommitted?.();
-            return stoppedRequest(entry, existing.active || { ...input, requestId });
-          }
-          throw error;
-        }
+        const auth = await authorization(entry, input.turnId);
         const modelRef = await turnModel(entry, existing.active);
         const admittedInput = { ...input, modelRef, permissionMode: auth?.permissionMode || 'canvas' };
         if (stopIntended(entry, await state(entry), requestId)) {
@@ -221,15 +197,6 @@ export function createDurableTurnAdmission({
         hydrate(entry, admitted);
         if (refreshedStudioAtAdmit && entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
         if (stopIntended(entry, current, requestId)) return stoppedRequest(entry, admitted);
-        if (admittedInput.continuationId) {
-          if (!authorizeContinuation) throw fail('continuation_unavailable');
-          try { await runWithEntryContext(entry, () => authorizeContinuation({ id: admittedInput.continuationId, turnId: admitted.turnId, sessionId: entry.sessionId })); }
-          catch (error) {
-            if (continuationRevoked(error)) return stoppedRequest(entry, admitted);
-            throw error;
-          }
-          if (stopIntended(entry, await state(entry), requestId)) return stoppedRequest(entry, admitted);
-        }
         entry.submittedRequest = requestId;
         const official = await entry.root.submit({ type: 'input', requestId, content: admitted.submittedContent ?? admitted.content, whenBusy: 'reject' }, CTX);
         await update(entry, (doc) => { if (doc.active) doc.active.submissionId = official.id; });

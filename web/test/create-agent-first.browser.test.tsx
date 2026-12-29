@@ -205,9 +205,6 @@ beforeAll(async () => {
             if (pathname === "/api/assistant/mandates") {
                 return ok({ activeMandate: null });
             }
-            if (pathname === "/api/assistant/continuations") {
-                return ok([]);
-            }
             if (pathname === "/api/assistant/turns" && req.method === "POST") {
                 const body = (await req.json()) as { canvasId: string; message: string; requestId?: string; skills?: { skillId: string }[]; references?: { kind: string; id: string }[] };
                 chatRequests.push({

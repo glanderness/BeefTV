@@ -61,13 +61,11 @@ export async function confirmAssistantProduction(
     canvasId: string,
     turnId: string,
     proposal: AssistantGenerationProposal,
-    continuePlan = false,
     createMandate?: CreateAssistantMandateInput,
 ) {
     const normalized = normalizeAssistantProposal(proposal);
     return http.post<{
         taskIds: string[];
-        continuationId: string;
         orderId?: string;
         order?: GenerationOrder;
         mandate?: AssistantProductionMandate;
@@ -76,7 +74,6 @@ export async function confirmAssistantProduction(
         kind: normalized.kind,
         nodeIds: normalized.nodeIds,
         targets: normalized.production?.targets,
-        continuePlan,
         ...(normalized.regenerate ? { regenerate: true } : {}),
         ...(createMandate ? { createMandate } : {}),
     }, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
@@ -148,7 +145,7 @@ export async function listGenerationOrders(canvasId: string) {
 }
 
 export async function approveGenerationOrder(proposalId: string) {
-    return http.post<{ taskIds: string[]; continuationId?: string; order?: GenerationOrder }>(`/assistant/generation-orders/${encodeURIComponent(proposalId)}/approve`, {}, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
+    return http.post<{ taskIds: string[]; order?: GenerationOrder }>(`/assistant/generation-orders/${encodeURIComponent(proposalId)}/approve`, {}, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
 }
 
 export async function getAssistantActiveSummary(options?: { signal?: AbortSignal }): Promise<AssistantActiveSummaryResponse> {

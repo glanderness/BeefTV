@@ -164,7 +164,7 @@ func MarkGenerationOrderSubmittedInTx(
 	nodeIDs []string,
 	targets []GenerationTarget,
 	admitResult any,
-	continuationID, approvedBy string,
+	approvedBy string,
 	regenerate bool,
 ) error {
 	if strings.TrimSpace(proposalID) == "" {
@@ -188,7 +188,6 @@ func MarkGenerationOrderSubmittedInTx(
 		order.ApprovedBy = approvedBy
 		order.ApprovedAt = now
 		order.TaskIDs = taskIDs
-		order.ContinuationID = continuationID
 		if strings.TrimSpace(order.SourceTurnID) == "" {
 			order.SourceTurnID = turnID
 		}
@@ -238,7 +237,6 @@ func MarkGenerationOrderSubmittedInTx(
 			SourceTurnID:   turnID,
 			Regenerate:     regenerate,
 			TaskIDs:        taskIDs,
-			ContinuationID: continuationID,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}
@@ -265,14 +263,13 @@ func MarkGenerationOrderSubmittedInTx(
 
 func SubmittedOrderResponse(order *GenerationOrder) map[string]any {
 	return map[string]any{
-		"canvasId":       order.CanvasID,
-		"orderId":        order.OrderID,
-		"proposalId":     order.ProposalID,
-		"status":         string(order.Status),
-		"taskIds":        order.TaskIDs,
-		"nodeIds":        order.NodeIDs,
-		"continuationId": order.ContinuationID,
-		"order":          order,
+		"canvasId":   order.CanvasID,
+		"orderId":    order.OrderID,
+		"proposalId": order.ProposalID,
+		"status":     string(order.Status),
+		"taskIds":    order.TaskIDs,
+		"nodeIds":    order.NodeIDs,
+		"order":      order,
 	}
 }
 
@@ -742,14 +739,6 @@ func ProductionTaskKeys(plan GenerationAuthorization, targets []GenerationTarget
 		keys[i] = ProductionTaskKey(plan, target.NodeID)
 	}
 	return keys
-}
-
-func GenerationTargetNodeIDs(targets []GenerationTarget) []string {
-	ids := make([]string, len(targets))
-	for i, target := range targets {
-		ids[i] = target.NodeID
-	}
-	return ids
 }
 
 func ProductionTargetHash(target GenerationTarget) string {

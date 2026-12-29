@@ -212,7 +212,9 @@ const PUBLIC_TURN_ERROR_TEXT = {
 
 export function publicDurableTurn(active, running = false) {
   if (!active) return null;
-  // Go canonicalizes continuationId from a claimed receipt before forwarding.
+  // Keep continuationId strictly as a display-only historical field so old
+  // automatic-continuation turns keep their friendly chip instead of exposing
+  // the raw internal prompt; no runtime path consumes it anymore.
   // `reasoning` is the curated thinking projection (id/text/status only), not a raw
   // provider block; history and turn_end must both carry it or the panel would show
   // thinking while streaming and lose it on reload.
