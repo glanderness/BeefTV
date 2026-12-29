@@ -204,7 +204,7 @@ func TestBeginRequiresActorIdentity(t *testing.T) {
 	}
 }
 
-func TestForeignOwnerCannotUndoOrReadScope(t *testing.T) {
+func TestForeignOwnerCannotReadScope(t *testing.T) {
 	fx := openTurnFixture(t)
 	turnID := "aabbccdd11223347"
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
@@ -214,9 +214,6 @@ func TestForeignOwnerCannotUndoOrReadScope(t *testing.T) {
 	fx.receipt(t, turnID, "op-n2", "canvas.nodes.create", map[string]any{"canvasId": fx.canvasID, "revision": after, "created": []any{map[string]any{"id": "n2"}}})
 	if _, ok, err := fx.turns.ScopeForHost("other", turnID); err != nil || ok {
 		t.Fatalf("foreign scope leaked: ok=%v err=%v", ok, err)
-	}
-	if _, err := fx.turns.Undo("other", fx.canvasID, turnID); err == nil {
-		t.Fatal("foreign undo must fail")
 	}
 	if fx.turns.Undone("other", fx.canvasID, turnID) {
 		t.Fatal("foreign undone leaked")
@@ -279,10 +276,9 @@ func TestHistoryCountsRepeatedEditsOnceAndRetainsEveryReceipt(t *testing.T) {
 	}
 }
 
-func TestTaskBindingHistoryAndUndoRetainOriginalReceiptOwnership(t *testing.T) {
+func TestTaskBindingHistoryRetainsOriginalReceiptOwnership(t *testing.T) {
 	fx := openTurnFixture(t)
 	fx.appendNode(t, "bound-image")
-	before := fx.readCanvas(t)
 	turnID := "aabbccdd11223400"
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
 		t.Fatal(err)
@@ -306,7 +302,7 @@ func TestTaskBindingHistoryAndUndoRetainOriginalReceiptOwnership(t *testing.T) {
 	if err != nil || history == nil || history.Change == nil || !reflect.DeepEqual(history.Change.UpdatedNodeIDs, []string{"bound-image"}) {
 		t.Fatalf("binding update missing from durable history: %+v %v", history, err)
 	}
-	// A replay belongs to the original operation's turn; it must not make a later read-only turn undoable.
+	// A replay belongs to the original operation's turn; it must not leak onto a later read-only turn.
 	replayTurn := "aabbccdd11223401"
 	if _, err := reopened.turns.Begin(fx.userID, fx.canvasID, replayTurn, assistantturns.Input{}); err != nil {
 		t.Fatal(err)
@@ -318,15 +314,9 @@ func TestTaskBindingHistoryAndUndoRetainOriginalReceiptOwnership(t *testing.T) {
 	if err != nil || replay == nil || replay.Change != nil {
 		t.Fatalf("prior binding must not become a later turn's change: %+v %v", replay, err)
 	}
-	if _, err := reopened.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
-		t.Fatal(err)
-	}
-	if restored := reopened.readCanvas(t); !reflect.DeepEqual(restored["nodes"], before["nodes"]) {
-		t.Fatalf("binding undo did not restore original nodes: %+v", restored["nodes"])
-	}
 }
 
-func TestInterruptedFinalizeKeepsOpenSnapshot(t *testing.T) {
+func TestInterruptedFinalizeKeepsTurnOpenWithoutCanvasSnapshot(t *testing.T) {
 	fx := openTurnFixture(t)
 	turnID := "aabbccdd11223349"
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
@@ -339,8 +329,11 @@ func TestInterruptedFinalizeKeepsOpenSnapshot(t *testing.T) {
 		t.Fatal("corrupt receipt must fail finalize")
 	}
 	rec, err := fx.turns.Load(turnID)
-	if err != nil || rec.State != assistantturns.StateOpen || len(rec.Document) == 0 {
-		t.Fatalf("snapshot lost: %+v %v", rec, err)
+	if err != nil || rec.State != assistantturns.StateOpen {
+		t.Fatalf("turn did not stay open: %+v %v", rec, err)
+	}
+	if len(rec.Document) != 0 || len(rec.CanvasSnapshots) != 0 {
+		t.Fatalf("new turns must not snapshot full canvas JSON: doc=%d snaps=%d", len(rec.Document), len(rec.CanvasSnapshots))
 	}
 }
 
@@ -384,82 +377,6 @@ func (fx *turnFixture) rowCount(t *testing.T, turnID string) int64 {
 		t.Fatal(err)
 	}
 	return count
-}
-
-func TestFailedUndoMarkerRollsBackCanvas(t *testing.T) {
-	fx := openTurnFixture(t)
-	turnID := "aabbccdd1122334a"
-	before, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	after := fx.appendNode(t, "n2")
-	fx.receipt(t, turnID, "op-n2", "canvas.nodes.create", map[string]any{"canvasId": fx.canvasID, "revision": after, "created": []any{map[string]any{"id": "n2"}}})
-	if err := fx.turns.Finalize(turnID); err != nil {
-		t.Fatal(err)
-	}
-	injected := errors.New("injected marker failure")
-	_, err = fx.turns.WithUndoMarkerHook(func() error { return injected }).Undo(fx.userID, fx.canvasID, turnID)
-	if !errors.Is(err, injected) {
-		t.Fatalf("got %v", err)
-	}
-	if fx.revision(t) != after {
-		t.Fatalf("canvas restore survived marker failure: %d (before %d after %d)", fx.revision(t), before, after)
-	}
-	if fx.turns.Undone(fx.userID, fx.canvasID, turnID) {
-		t.Fatal("undone marker committed after rollback")
-	}
-	nodes, _ := fx.readCanvas(t)["nodes"].([]any)
-	if len(nodes) != 2 {
-		t.Fatalf("node set changed: %v", nodes)
-	}
-	fx.assertNoLegacyFiles(t)
-}
-
-func TestLaterEditsNotLostOnUndo(t *testing.T) {
-	fx := openTurnFixture(t)
-	turnID := "aabbccdd1122334b"
-	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
-		t.Fatal(err)
-	}
-	after := fx.appendNode(t, "n2")
-	fx.receipt(t, turnID, "op-n2", "canvas.nodes.create", map[string]any{"canvasId": fx.canvasID, "revision": after, "created": []any{map[string]any{"id": "n2"}}})
-	if err := fx.turns.Finalize(turnID); err != nil {
-		t.Fatal(err)
-	}
-	fx.appendNode(t, "n3")
-	_, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID)
-	var turnErr *assistantturns.Error
-	if !errors.As(err, &turnErr) || turnErr.Reason != assistantturns.ReasonCanvasChanged {
-		t.Fatalf("got %v", err)
-	}
-	nodes, _ := fx.readCanvas(t)["nodes"].([]any)
-	if len(nodes) != 3 {
-		t.Fatalf("later edit lost: %v", nodes)
-	}
-}
-
-func TestReopenReadsDurableState(t *testing.T) {
-	fx := openTurnFixture(t)
-	turnID := "aabbccdd1122334c"
-	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
-		t.Fatal(err)
-	}
-	after := fx.appendNode(t, "n2")
-	fx.receipt(t, turnID, "op-n2", "canvas.nodes.create", map[string]any{"canvasId": fx.canvasID, "revision": after, "created": []any{map[string]any{"id": "n2"}}})
-	if err := fx.turns.Finalize(turnID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
-		t.Fatal(err)
-	}
-	reopened := fx.reopen(t)
-	if !reopened.turns.Undone(fx.userID, fx.canvasID, turnID) {
-		t.Fatal("undo marker missing after reopen")
-	}
-	if _, ok, _ := reopened.turns.ScopeForHost(fx.userID, turnID); ok {
-		t.Fatal("undone turn still open after reopen")
-	}
 }
 
 func TestLegacyJSONImportIsIdempotent(t *testing.T) {
@@ -742,8 +659,8 @@ func TestRetentionCompactsSnapshotsWithoutResurrectingLegacy(t *testing.T) {
 	}
 
 	openRec, err := fx.turns.Load(openID)
-	if err != nil || openRec.State != assistantturns.StateOpen || len(openRec.Document) == 0 {
-		t.Fatalf("open turn compacted: %+v %v", openRec, err)
+	if err != nil || openRec.State != assistantturns.StateOpen || len(openRec.Document) != 0 {
+		t.Fatalf("open turn unexpected: %+v %v", openRec, err)
 	}
 	if fx.rowCount(t, overflowID) != 1 {
 		t.Fatal("overflow identity row was deleted")
@@ -806,7 +723,7 @@ func TestCorruptStoredScopeJSONIsObservable(t *testing.T) {
 	}
 }
 
-func TestCorruptStoredChangeJSONDoesNotInventUndo(t *testing.T) {
+func TestCorruptStoredChangeJSONIsObservableInHistory(t *testing.T) {
 	fx := openTurnFixture(t)
 	turnID := "aabbccdd11223365"
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
@@ -819,14 +736,6 @@ func TestCorruptStoredChangeJSONDoesNotInventUndo(t *testing.T) {
 	}
 	if err := fx.db.Model(&model.AssistantTurn{}).Where("turn_id = ?", turnID).Update("change_json", "{broken").Error; err != nil {
 		t.Fatal(err)
-	}
-	_, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID)
-	var turnErr *assistantturns.Error
-	if !errors.As(err, &turnErr) || turnErr.Reason != assistantturns.ReasonCorruptFile {
-		t.Fatalf("corrupt change reconstructed undo: %v", err)
-	}
-	if fx.revision(t) != after {
-		t.Fatalf("corrupt undo mutated canvas: %d", fx.revision(t))
 	}
 	if _, histErr := fx.turns.History(fx.userID, fx.canvasID, turnID); histErr == nil {
 		t.Fatal("history must surface corrupt change json")
@@ -869,8 +778,8 @@ func contains(values []string, want string) bool {
 	return false
 }
 
-// Row binding receipts declare the output edges they rewired; undo restores the row and edges.
-func TestStoryboardRowUpdateReceiptEdgesReconstructAndUndo(t *testing.T) {
+// Row binding receipts declare the output edges they rewired.
+func TestStoryboardRowUpdateReceiptEdgesReconstruct(t *testing.T) {
 	fx := openTurnFixture(t)
 	doc := fx.readCanvas(t)
 	at := map[string]any{"x": 0, "y": 0}
@@ -885,7 +794,6 @@ func TestStoryboardRowUpdateReceiptEdgesReconstructAndUndo(t *testing.T) {
 		map[string]any{"id": "keep", "fromNodeId": "old", "toNodeId": "new"},
 	}
 	fx.writeCanvas(t, doc)
-	before := fx.readCanvas(t)
 	turnID := "abcdabcd12345678"
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
 		t.Fatal(err)
@@ -907,13 +815,6 @@ func TestStoryboardRowUpdateReceiptEdgesReconstructAndUndo(t *testing.T) {
 	}
 	if !reflect.DeepEqual(state.Change.UpdatedNodeIDs, []string{"script"}) || !reflect.DeepEqual(state.Change.CreatedEdgeIDs, []string{"out-new"}) || !reflect.DeepEqual(state.Change.DeletedEdgeIDs, []string{"out-old"}) {
 		t.Fatalf("change: %+v", state.Change)
-	}
-	if _, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
-		t.Fatal(err)
-	}
-	restored := fx.readCanvas(t)
-	if !reflect.DeepEqual(restored["nodes"], before["nodes"]) || !reflect.DeepEqual(restored["connections"], before["connections"]) {
-		t.Fatalf("undo restore: %#v", restored)
 	}
 }
 
@@ -947,9 +848,8 @@ func TestFinalizeAndHistoryIgnoreNonCanvasMutationReceipts(t *testing.T) {
 		}
 	})
 
-	t.Run("mixed non-canvas and canvas receipts settle and undo canvas edits", func(t *testing.T) {
+	t.Run("mixed non-canvas and canvas receipts settle and record canvas edits", func(t *testing.T) {
 		fx := openTurnFixture(t)
-		before := fx.readCanvas(t)
 		turnID := "aabbccdd11223371"
 		if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
 			t.Fatal(err)
@@ -967,12 +867,6 @@ func TestFinalizeAndHistoryIgnoreNonCanvasMutationReceipts(t *testing.T) {
 		state, err := fx.turns.History(fx.userID, fx.canvasID, turnID)
 		if err != nil || state == nil || state.Change == nil || !reflect.DeepEqual(state.Change.CreatedNodeIDs, []string{"n2"}) {
 			t.Fatalf("mixed turn history = %+v err=%v", state, err)
-		}
-		if _, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
-			t.Fatalf("undo mixed turn failed: %v", err)
-		}
-		if !reflect.DeepEqual(fx.readCanvas(t)["nodes"], before["nodes"]) {
-			t.Fatalf("undo did not restore nodes: %#v", fx.readCanvas(t)["nodes"])
 		}
 	})
 
@@ -1011,9 +905,8 @@ func TestFinalizeAndHistoryIgnoreNonCanvasMutationReceipts(t *testing.T) {
 	})
 }
 
-func TestCanvasVideoSplitShotsTurnHistoryAndUndo(t *testing.T) {
+func TestCanvasVideoSplitShotsTurnHistory(t *testing.T) {
 	fx := openTurnFixture(t)
-	before := fx.readCanvas(t)
 	turnID := "aabbccdd11223388"
 	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
 		t.Fatal(err)
@@ -1030,12 +923,6 @@ func TestCanvasVideoSplitShotsTurnHistoryAndUndo(t *testing.T) {
 	state, err := fx.turns.History(fx.userID, fx.canvasID, turnID)
 	if err != nil || state == nil || state.Change == nil || !reflect.DeepEqual(state.Change.CreatedNodeIDs, []string{"node-shot-1"}) {
 		t.Fatalf("split_shots turn history = %+v err=%v", state, err)
-	}
-	if _, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
-		t.Fatalf("undo split_shots turn failed: %v", err)
-	}
-	if !reflect.DeepEqual(fx.readCanvas(t)["nodes"], before["nodes"]) {
-		t.Fatalf("undo did not restore nodes: %#v", fx.readCanvas(t)["nodes"])
 	}
 }
 

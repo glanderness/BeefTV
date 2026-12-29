@@ -11,17 +11,14 @@ import (
 )
 
 const (
-	ReasonNotFound      = "turn_not_found"
-	ReasonNoChange      = "turn_has_no_change"
-	ReasonAlreadyUndone = "turn_already_undone"
-	ReasonCanvasChanged = "canvas_changed_since_turn"
-	ReasonIDCollision   = "turn_id_conflict"
-	ReasonCorruptFile   = "turn_file_corrupt"
-	ReasonOwnership     = "turn_file_ownership"
-	ReasonNotOpen       = "turn_not_open"
-	ReasonIdentity      = "turn_identity_required"
-	ReasonStore         = "turn_store_unavailable"
-	ReasonUndone        = "turn_undone"
+	ReasonNotFound    = "turn_not_found"
+	ReasonIDCollision = "turn_id_conflict"
+	ReasonCorruptFile = "turn_file_corrupt"
+	ReasonOwnership   = "turn_file_ownership"
+	ReasonNotOpen     = "turn_not_open"
+	ReasonIdentity    = "turn_identity_required"
+	ReasonStore       = "turn_store_unavailable"
+	ReasonUndone      = "turn_undone"
 )
 
 const (

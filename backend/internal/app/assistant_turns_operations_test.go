@@ -3,7 +3,6 @@ package app_test
 import (
 	"encoding/json"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"gorm.io/driver/sqlite"
@@ -80,8 +79,8 @@ func (h *turnOperations) run(t *testing.T, op, id string, turnID string, params 
 	return result
 }
 
-// 多写回合：轮前快照 + 两次真实写入 + 只靠回执结算，撤销必须覆盖中间每个版本。
-func TestUndoAssistantTurnVerifiedSequentialOperations(t *testing.T) {
+// 多写回合：两次真实写入后结算，变更摘要来自回执且不再保存整画布快照。
+func TestAssistantTurnVerifiedSequentialOperations(t *testing.T) {
 	h := newTurnOperations(t)
 	before, err := h.s.BeginAssistantTurn("local", "c", "aabbcc", app.AssistantTurnInput{})
 	if err != nil {
@@ -93,18 +92,24 @@ func TestUndoAssistantTurnVerifiedSequentialOperations(t *testing.T) {
 	if err := h.s.FinalizeAssistantTurn("aabbcc"); err != nil {
 		t.Fatal(err)
 	}
-	revision, err := h.s.AssistantTurns().Undo("local", "c", "aabbcc")
-	if err != nil {
-		t.Fatalf("two committed assistant writes must undo: %v", err)
+	state, err := h.s.ReadAssistantTurnHistoryState("local", "c", "aabbcc")
+	if err != nil || state == nil || state.Change == nil {
+		t.Fatalf("expected durable receipt change, got %+v err=%v", state, err)
 	}
-	doc := h.document(t)
-	if revision != before+3 || len(doc["nodes"].([]any)) != 1 {
-		t.Fatalf("restore failed: %v", doc)
+	if state.Change.RevisionBefore != before || state.Change.RevisionAfter != before+2 || len(state.Change.CreatedNodeIDs) != 2 {
+		t.Fatalf("unexpected sequential change summary: %+v", state.Change)
+	}
+	var row model.AssistantTurn
+	if err := h.s.Database().Where("turn_id = ?", "aabbcc").First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if row.Document != "" || row.CanvasSnapshotsJSON != "" {
+		t.Fatalf("expected empty snapshot columns, got doc=%d snaps=%d", len(row.Document), len(row.CanvasSnapshotsJSON))
 	}
 }
 
-// 没有结算也要能撤销：模拟后端在回合中途退出，只在磁盘上留下轮前快照与回执。
-func TestUndoAssistantTurnRecoversWhenSettlementNeverRan(t *testing.T) {
+// 没有结算也能从回执读回变更摘要：模拟后端在回合中途退出。
+func TestAssistantTurnHistoryRecoversWhenSettlementNeverRan(t *testing.T) {
 	h := newTurnOperations(t)
 	before, err := h.s.BeginAssistantTurn("local", "c", "00112233aabbccdd", app.AssistantTurnInput{})
 	if err != nil {
@@ -112,19 +117,12 @@ func TestUndoAssistantTurnRecoversWhenSettlementNeverRan(t *testing.T) {
 	}
 	h.run(t, "canvas.nodes.create", "recovered", "00112233aabbccdd",
 		map[string]any{"nodes": []any{map[string]any{"title": "恢复", "type": "text"}}})
-	// 刻意不调用 FinalizeAssistantTurn：撤销必须自己从回执重建这一轮的改动。
-	restored, err := h.s.AssistantTurns().Undo("local", "c", "00112233aabbccdd")
-	if err != nil {
-		t.Fatalf("unsettled turn must still undo from receipts: %v", err)
+	// 刻意不调用 FinalizeAssistantTurn：历史查询必须从回执重建这一轮的改动。
+	state, err := h.s.ReadAssistantTurnHistoryState("local", "c", "00112233aabbccdd")
+	if err != nil || state == nil || state.Change == nil {
+		t.Fatalf("unsettled turn must still project durable receipts: %+v err=%v", state, err)
 	}
-	if restored <= before {
-		t.Fatalf("undo must produce a new revision: %d <= %d", restored, before)
-	}
-	doc := h.document(t)
-	if len(doc["nodes"].([]any)) != 1 {
-		t.Fatalf("restore failed: %v", doc)
-	}
-	if raw, err := h.s.UserCanvasProject("local", "c"); err != nil || !strings.Contains(string(raw), "original") {
-		t.Fatalf("pre-turn document not restored: %s %v", raw, err)
+	if state.Change.RevisionAfter <= before || len(state.Change.CreatedNodeIDs) != 1 {
+		t.Fatalf("unexpected recovered change summary: %+v", state.Change)
 	}
 }

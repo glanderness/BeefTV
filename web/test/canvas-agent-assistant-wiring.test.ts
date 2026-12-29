@@ -40,13 +40,13 @@ describe("助手前端接线", () => {
         expect(source).toContain('http.post<{ token: string; expiresAt: string }>("/assistant/ui-session"');
     });
 
-    test("会话、历史、撤销、重启走契约里的路由，并带 UI 会话头", () => {
+    test("会话、历史、重启走契约里的路由，并带 UI 会话头，整轮撤销路由已移除", () => {
         expect(source).toContain('"/assistant/host/restart"');
         expect(source).toContain("/assistant/sessions?canvasId=");
         expect(source).toContain('"/assistant/sessions"');
         expect(source).toContain('"/assistant/sessions/activate"');
         expect(source).toContain("/assistant/history?");
-        expect(source).toContain("/undo");
+        expect(source).not.toContain("/undo");
         expect(source).toContain('"X-Beeftv-Ui-Session": token');
     });
 

@@ -349,42 +349,24 @@ func TestAssistantChatRecordsTurnChangeAndUndoRestoresDocument(t *testing.T) {
 		t.Fatalf("这轮应写入了一个节点，得到 %v", before)
 	}
 
-	undo := decodeEnvelope(t, env.call(t, http.MethodPost, "/assistant/turns/"+captured.TurnID+"/undo",
-		`{"canvasId":"`+env.canvasID+`"}`))
-	revision, _ := undo["revision"].(float64)
-	if int64(revision) <= captured.RevisionBefore {
-		t.Fatalf("撤销必须产生新版本，得到 %v", undo)
-	}
-	if after := canvasNodeIDs(t, env.service, owner.ID, env.canvasID); len(after) != 1 || after[0] != "n1" {
-		t.Fatalf("撤销后应回到轮前节点集合，得到 %v", after)
-	}
 	history := decodeEnvelope(t, env.call(t, http.MethodGet, "/assistant/history?canvasId="+env.canvasID, ""))
 	turns, _ := history["turns"].([]any)
-	if len(turns) != 1 || turns[0].(map[string]any)["undone"] != true {
-		t.Fatalf("history did not include durable undo state: %v", history)
+	if len(turns) != 1 {
+		t.Fatalf("history missing turn: %v", history)
 	}
-
-	// 已撤销的轮次不能再撤一次。
-	recorder = env.call(t, http.MethodPost, "/assistant/turns/"+captured.TurnID+"/undo", `{"canvasId":"`+env.canvasID+`"}`)
-	if recorder.Code != http.StatusConflict {
-		t.Fatalf("重复撤销应是 409，得到 %d %s", recorder.Code, recorder.Body.String())
-	}
-	if reason := decodeEnvelope(t, recorder)["__reason"]; reason != app.AssistantTurnReasonAlreadyUndone {
-		t.Fatalf("reason 应为 %s，得到 %v", app.AssistantTurnReasonAlreadyUndone, reason)
+	change, ok := turns[0].(map[string]any)["change"].(map[string]any)
+	if !ok || change["revisionAfter"] == nil {
+		t.Fatalf("history missing durable receipt change: %v", history)
 	}
 }
 
-// 未知轮次与不属于当前工作区的画布都必须被拒绝：撤销是写路径，不接受空 scope。
-func TestAssistantUndoRejectsUnknownTurnAndForeignCanvas(t *testing.T) {
+// 整轮画布撤销接口已移除，必须返回 404。
+func TestAssistantTurnUndoRouteRemoved(t *testing.T) {
 	env := newAssistantTestEnv(t, nil)
 
 	recorder := env.call(t, http.MethodPost, "/assistant/turns/00112233445566/undo", `{"canvasId":"`+env.canvasID+`"}`)
 	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("未知轮次应是 404，得到 %d %s", recorder.Code, recorder.Body.String())
-	}
-	recorder = env.call(t, http.MethodPost, "/assistant/turns/00112233445566/undo", `{"canvasId":"not-mine"}`)
-	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("外部画布应是 404，得到 %d", recorder.Code)
+		t.Fatalf("已移除的撤销接口应返回 404，得到 %d %s", recorder.Code, recorder.Body.String())
 	}
 }
 

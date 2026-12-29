@@ -18,29 +18,16 @@ import (
 // Service owns assistant business-round algorithms. pi owns model session
 // history; this type never stores a transcript.
 type Service struct {
-	store          Store
-	canvas         CanvasFactory
-	jsonDir        string
-	now            func() time.Time
-	undoMarkerHook func() error
+	store   Store
+	canvas  CanvasFactory
+	jsonDir string
+	now     func() time.Time
 }
 
 // New constructs the domain service. jsonDir is the legacy assistant-turns
 // directory; files there are imported on the accessed ID only.
 func New(store Store, canvas CanvasFactory, jsonDir string) *Service {
 	return &Service{store: store, canvas: canvas, jsonDir: jsonDir, now: func() time.Time { return time.Now().UTC() }}
-}
-
-// WithUndoMarkerHook injects a failure after canvas restore and before the
-// undone marker is written. Tests use it to prove the shared transaction
-// rolls the canvas write back.
-func (s *Service) WithUndoMarkerHook(fn func() error) *Service {
-	if s == nil {
-		return nil
-	}
-	clone := *s
-	clone.undoMarkerHook = fn
-	return &clone
 }
 
 func (s *Service) storeReady() bool {
@@ -154,7 +141,6 @@ func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID str
 			RevisionBefore:        DocumentRevision(doc),
 			CreatedAt:             s.now(),
 			State:                 StateOpen,
-			Document:              raw,
 			SelectedNodeIDs:       uniqueSorted(input.SelectedNodeIDs),
 			ReferencedAssetIDs:    uniqueSorted(input.AssetIDs),
 			ReferencedCanvasIDs:   uniqueSorted(input.CanvasIDs),
@@ -583,14 +569,7 @@ func (s *Service) Finalize(turnID string) error {
 			return err
 		}
 		rec.State = StateSettled
-		if err := s.declareDocumentChanges(tx, rec, change); err != nil {
-			return err
-		}
 		rec.Change = change
-		if change == nil {
-			rec.Document = nil
-			rec.CanvasSnapshots = nil
-		}
 		if err := s.persist(tx, rec); err != nil {
 			return err
 		}
@@ -685,10 +664,10 @@ func (s *Service) Undone(userID, canvasID, turnID string) bool {
 	return err == nil && rec.UserID == userID && rec.CanvasID == canvasID && rec.Undone
 }
 
-// ChangeFromReceipts is the receipt reconstruction used by Finalize and Undo.
+// ChangeFromReceipts reconstructs canvas changes from succeeded receipts for this turn.
 func (s *Service) ChangeFromReceipts(rec Record) (*Change, error) {
 	if strings.TrimSpace(rec.TurnID) == "" {
-		return nil, errors.New("助手操作回执不可用，已保留撤销快照")
+		return nil, errors.New("助手操作回执不可用")
 	}
 	if !s.storeReady() {
 		return nil, storeUnavailable()
@@ -757,28 +736,46 @@ func (s *Service) VerifyOpenTurnInTx(tx *gorm.DB, userID, turnID, canvasID strin
 	if Mode(rec.PermissionMode) == PermissionReadOnly {
 		return &Error{Reason: "scope_denied", Message: "本轮助手只能读取"}
 	}
-	if strings.TrimSpace(canvasID) == "" {
-		return nil
-	}
-	if rec.CanvasSnapshots == nil {
-		rec.CanvasSnapshots = map[string]CanvasSnapshot{}
-	}
-	if _, exists := rec.CanvasSnapshots[canvasID]; !exists {
-		raw, err := s.canvas.BoundTo(tx).UserCanvasProject(userID, canvasID)
-		if err != nil {
-			return err
-		}
-		var doc map[string]any
-		if json.Unmarshal(raw, &doc) != nil {
-			return errCorruptStored()
-		}
-		if canvasID == rec.CanvasID {
-			raw = rec.Document
-			rec.CanvasSnapshots[canvasID] = CanvasSnapshot{rec.RevisionBefore, raw}
-		} else {
-			rec.CanvasSnapshots[canvasID] = CanvasSnapshot{DocumentRevision(doc), raw}
-		}
-		return s.persist(tx, rec)
-	}
 	return nil
+}
+
+func (s *Service) lockOpenTurn(tx *gorm.DB, userID, turnID, canvasID string) (Record, error) {
+	id := NormalizeTurnID(turnID)
+	var rec Record
+	var row model.AssistantTurn
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("turn_id = ?", id).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		imported, importErr := s.importLegacyIfMissing(tx, id)
+		if importErr != nil {
+			if isMissing(importErr) {
+				return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
+			}
+			return Record{}, importErr
+		}
+		rec = imported
+	} else if err != nil {
+		return Record{}, err
+	} else {
+		decoded, recErr := recordFromModel(&row)
+		if recErr != nil {
+			return Record{}, recErr
+		}
+		rec = decoded
+	}
+	if rec.UserID != userID || (canvasID != "" && rec.CanvasID != canvasID && Mode(rec.PermissionMode) != PermissionFullAccess) || rec.Undone || rec.effectiveState() != StateOpen {
+		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
+	}
+	if err := s.continuationTurnAllowed(tx, id); err != nil {
+		return Record{}, err
+	}
+	result := tx.Model(&model.AssistantTurn{}).
+		Where("turn_id = ? AND user_id = ? AND state = ? AND undone = ?", id, userID, StateOpen, false).
+		Update("updated_at", s.now())
+	if result.Error != nil {
+		return Record{}, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
+	}
+	return rec, nil
 }

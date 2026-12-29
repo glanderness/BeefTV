@@ -3,8 +3,9 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
-	"reflect"
 	"testing"
+
+	"infinite-canvas/backend/internal/model"
 )
 
 func TestConfigureRealBusinessReceiptReplayCASAndUndo(t *testing.T) {
@@ -50,13 +51,11 @@ func TestConfigureRealBusinessReceiptReplayCASAndUndo(t *testing.T) {
 	if err := env.service.FinalizeAssistantTurn(turnID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.service.AssistantTurns().Undo(owner.ID, env.canvasID, turnID); err != nil {
+	var turn model.AssistantTurn
+	if err := env.service.Database().Where("turn_id = ?", turnID).First(&turn).Error; err != nil {
 		t.Fatal(err)
 	}
-	raw, _ = env.service.UserCanvasProject(owner.ID, env.canvasID)
-	var restored map[string]any
-	json.Unmarshal(raw, &restored)
-	if !reflect.DeepEqual(original["nodes"], restored["nodes"]) {
-		t.Fatalf("undo changed original generation/result fields: %s", raw)
+	if turn.Document != "" || turn.CanvasSnapshotsJSON != "" {
+		t.Fatalf("expected empty pre-turn snapshot, got doc=%d snaps=%d", len(turn.Document), len(turn.CanvasSnapshotsJSON))
 	}
 }

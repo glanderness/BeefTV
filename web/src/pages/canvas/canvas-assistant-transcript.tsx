@@ -153,7 +153,6 @@ export function CanvasAssistantTranscriptLog({
                     hasActiveMandate={Boolean(assistant.activeMandate && assistant.activeMandate.status === "active")}
                     onLocate={onLocateNodes}
                     onOpenInCanvas={onOpenInCanvas}
-                    onUndo={(turnId) => void assistant.undoTurn(turnId)}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
                     onRunProposal={onRunProposal}
                     onReproposeProposal={!readOnly ? onReproposeProposal : undefined}

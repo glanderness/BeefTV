@@ -288,7 +288,7 @@ func TestContinuationNativeMultiOutputUsesActualDeliveryPrimaryBindingAndIndexed
 }
 
 func TestContinuationCancellationScopeAndOwnershipRemainDurable(t *testing.T) {
-	for _, action := range []string{"stop-waiting", "stop-claimed", "new-message", "new-scope", "clear", "undo"} {
+	for _, action := range []string{"stop-waiting", "stop-claimed", "new-message", "new-scope", "clear"} {
 		t.Run(action, func(t *testing.T) {
 			fx, row := continuationFixture(t, "image")
 			if action == "stop-claimed" {
@@ -307,8 +307,6 @@ func TestContinuationCancellationScopeAndOwnershipRemainDurable(t *testing.T) {
 					a = "clear"
 				}
 				_, err = fx.turns.ChangeSkillContext(fx.userID, fx.canvasID, assistantturns.SkillContextChange{SessionID: contextSession, Action: a, RequestID: action, ExpectedRevision: ctx.Revision})
-			case "undo":
-				_, err = fx.turns.Undo(fx.userID, fx.canvasID, continuationSource)
 			default:
 				err = fx.turns.CancelContinuations(fx.userID, fx.canvasID, contextSession, action == "new-message")
 			}

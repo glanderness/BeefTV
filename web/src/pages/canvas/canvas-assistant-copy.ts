@@ -1,6 +1,6 @@
 // 助手面板里所有用户可见文案的唯一来源：机器可读原因、操作名和改动摘要都在这里
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
-import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, AssistantUndoFailure, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
+import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
 import { assistantActionLabel, knownAssistantActionLabel } from "./canvas-assistant-actions";
 import { l } from "@/i18n";
 import { hasCanvasMentionBoundary } from "@/lib/canvas/canvas-mention-boundary";
@@ -90,19 +90,6 @@ export function assistantChangedNodeIds(change: AssistantTurnChange | null | und
     for (const id of change.createdNodeIds || []) if (!deleted.has(id)) ids.add(id);
     for (const id of change.updatedNodeIds || []) if (!deleted.has(id)) ids.add(id);
     return [...ids];
-}
-
-export function assistantUndoFailureText(failure: AssistantUndoFailure): string {
-    switch (failure) {
-        case "canvas_changed":
-            return "这之后画布又改过，不能直接撤销";
-        case "already_undone":
-            return "这一轮已经撤销过了";
-        case "no_change":
-            return "这一轮没有改动画布";
-        default:
-            return "撤销没有成功，请再试一次";
-    }
 }
 
 export type AssistantProductionScope = "full-production" | "staged-plan" | "single-step";

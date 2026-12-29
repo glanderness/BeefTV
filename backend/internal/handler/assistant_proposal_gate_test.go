@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/skills"
 )
 
@@ -53,8 +54,9 @@ func TestAssistantProposalRunRejectedAfterUndo(t *testing.T) {
 	if response := run(turnID, "bad%20id", env.canvasID); response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid proposal id should be 400: %d %s", response.Code, response.Body.String())
 	}
-	if response := env.call(t, http.MethodPost, "/assistant/turns/"+turnID+"/undo", `{"canvasId":"`+env.canvasID+`"}`); response.Code != http.StatusOK {
-		t.Fatalf("undo failed: %d %s", response.Code, response.Body.String())
+	// Simulate a historical row previously marked undone in SQLite.
+	if err := env.service.Database().Model(&model.AssistantTurn{}).Where("turn_id = ?", turnID).Update("undone", true).Error; err != nil {
+		t.Fatalf("mark historical turn undone failed: %v", err)
 	}
 	response := run(turnID, "gp-0011223344556677", env.canvasID)
 	if response.Code != http.StatusConflict {

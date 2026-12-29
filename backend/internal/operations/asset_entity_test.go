@@ -683,17 +683,6 @@ func TestAssetEntityAssistantScopeAndUndo(t *testing.T) {
 	if finalized.Change == nil || len(finalized.Change.CreatedNodeIDs) != 1 || finalized.Change.CreatedNodeIDs[0] != placedNodeID {
 		t.Fatalf("expected CreatedNodeIDs=[%s], got %+v", placedNodeID, finalized.Change)
 	}
-
-	if _, err := h.service.AssistantTurns().Undo(h.userID, h.canvasID, turnID); err != nil {
-		t.Fatalf("Undo failed after asset.entity.upsert: %v", err)
-	}
-	afterRaw, err := h.service.UserCanvasProject(h.userID, h.canvasID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(afterRaw), placedNodeID) {
-		t.Fatalf("expected node %s to be removed after Undo", placedNodeID)
-	}
 }
 
 func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {

@@ -626,11 +626,6 @@ export type AssistantHistory = {
         toolPreviews?: AssistantToolVisualItem[]; } | null;
 };
 
-/** 撤销失败的机器可读原因，映射到卡片里的一句话。 */
-export type AssistantUndoFailure = "canvas_changed" | "already_undone" | "no_change" | "unknown";
-
-export type AssistantUndoResult = { ok: true; revision: number } | { ok: false; failure: AssistantUndoFailure };
-
 /**
  * 停止的结果：stopped 正在执行，已停下；finished 已经结束；
  * pending 助手还没开始处理它，之后到达也不会执行。

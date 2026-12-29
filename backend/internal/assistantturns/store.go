@@ -245,14 +245,18 @@ func recordFromModel(row *model.AssistantTurn) (Record, error) {
 
 func recordToModel(rec Record, now time.Time) *model.AssistantTurn {
 	pinsJSON, _ := json.Marshal(SortedSkillPins(rec.SkillPins))
-	snapshotsJSON, _ := json.Marshal(rec.CanvasSnapshots)
+	var snapshotsJSON string
+	if len(rec.CanvasSnapshots) > 0 {
+		raw, _ := json.Marshal(rec.CanvasSnapshots)
+		snapshotsJSON = string(raw)
+	}
 	row := &model.AssistantTurn{
 		ContinuationInvalidated: rec.ContinuationInvalidated,
 
 		DurableNativeSources:         rec.DurableNativeSources,
 		DurableSessionID:             rec.DurableSessionID,
 		PermissionMode:               Mode(rec.PermissionMode),
-		CanvasSnapshotsJSON:          string(snapshotsJSON),
+		CanvasSnapshotsJSON:          snapshotsJSON,
 		TurnID:                       rec.TurnID,
 		UserID:                       rec.UserID,
 		CanvasID:                     rec.CanvasID,
@@ -283,7 +287,7 @@ func recordToModel(rec Record, now time.Time) *model.AssistantTurn {
 }
 
 func storeUnavailable() error {
-	return errors.New("助手操作回执不可用，已保留撤销快照")
+	return errors.New("助手操作回执不可用")
 }
 
 func loadSessionExternalAssets(db *gorm.DB, rec Record) ([]ExternalAssetRef, error) {

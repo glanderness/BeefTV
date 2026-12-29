@@ -55,17 +55,4 @@ func TestDurableActualHostRestartsAgainstRealGoTurnAndUndo(t *testing.T) {
 	if len(doc.Nodes) != 3 || len(doc.Connections) != 2 {
 		t.Fatalf("duplicate/missing effects: %s", raw)
 	}
-	if _, err := env.service.AssistantTurns().Undo(owner.ID, env.canvasID, turnID); err != nil {
-		t.Fatal(err)
-	}
-	raw, err = env.service.UserCanvasProject(owner.ID, env.canvasID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if len(doc.Nodes) != 1 || len(doc.Connections) != 0 {
-		t.Fatalf("undo did not restore original: %s", raw)
-	}
 }

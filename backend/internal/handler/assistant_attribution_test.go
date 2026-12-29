@@ -227,18 +227,6 @@ func TestAssistantUndoRecoversAfterStreamBreakWithoutTurnEnd(t *testing.T) {
 	if _, open, err := env.service.AssistantTurns().ScopeForHost(owner.ID, captured.TurnID); err != nil || !open {
 		t.Fatalf("宿主断流后应保留恢复权限: open=%v err=%v", open, err)
 	}
-
-	undo := decodeEnvelope(t, env.call(t, http.MethodPost, "/assistant/turns/"+captured.TurnID+"/undo",
-		`{"canvasId":"`+env.canvasID+`"}`))
-	if _, ok := undo["revision"].(float64); !ok {
-		t.Fatalf("没有 turn_end 的回合也必须能从回执撤销: %#v", undo)
-	}
-	if _, nodes := env.canvasSnapshot(t); nodes != 1 {
-		t.Fatalf("撤销后应回到轮前节点集合，得到 %d 个节点", nodes)
-	}
-	if _, open, err := env.service.AssistantTurns().ScopeForHost(owner.ID, captured.TurnID); err != nil || open {
-		t.Fatalf("明确撤销后不得恢复写入: open=%v err=%v", open, err)
-	}
 }
 
 // 界面显式引用的额外画布必须由对话入口校验归属后写入这一轮的范围：
