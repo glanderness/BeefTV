@@ -1406,7 +1406,7 @@
           "minProperties": 1,
           "properties": {
             "audioDuration": {
-              "description": "目标音乐时长（秒，整数 15–300）",
+              "description": "音乐时长（秒，整数 120–300）",
               "type": "string"
             },
             "audioEmotion": {
@@ -2001,7 +2001,7 @@
                 "minProperties": 1,
                 "properties": {
                   "audioDuration": {
-                    "description": "目标音乐时长（秒，整数 15–300）",
+                    "description": "音乐时长（秒，整数 120–300）",
                     "type": "string"
                   },
                   "audioEmotion": {

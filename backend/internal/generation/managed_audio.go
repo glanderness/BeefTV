@@ -3,6 +3,7 @@ package generation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -200,8 +201,30 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 			}
 		}
 		if capability.SupportsOption("duration") {
-			if dur, ok := parseOptionalPositiveInt(input.Metadata["audioDuration"]); ok {
-				request.Options["duration"] = dur
+			if rawDur, exists := input.Metadata["audioDuration"]; exists && rawDur != nil {
+				rawStr, isStr := rawDur.(string)
+				if !isStr || strings.TrimSpace(rawStr) != "" {
+					dur, ok := parseOptionalPositiveInt(rawDur)
+					if !ok {
+						return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "目标音乐时长须为正整数秒", Action: "请调整目标时长或留空由模型自动决定后重试"}}
+					}
+					if ctrl, hasCtrl := capability.Controls["duration"]; hasCtrl {
+						tooLow := ctrl.Min != nil && float64(dur) < *ctrl.Min
+						tooHigh := ctrl.Max != nil && float64(dur) > *ctrl.Max
+						if tooLow || tooHigh {
+							reason := "目标音乐时长超出当前模型支持范围"
+							if ctrl.Min != nil && ctrl.Max != nil {
+								reason = fmt.Sprintf("目标音乐时长须为 %d～%d 秒之间的整数", int(math.Ceil(*ctrl.Min)), int(math.Floor(*ctrl.Max)))
+							} else if ctrl.Min != nil {
+								reason = fmt.Sprintf("目标音乐时长不能小于 %d 秒", int(math.Ceil(*ctrl.Min)))
+							} else if ctrl.Max != nil {
+								reason = fmt.Sprintf("目标音乐时长不能大于 %d 秒", int(math.Floor(*ctrl.Max)))
+							}
+							return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: reason, Action: "请调整目标时长或留空由模型自动决定后重试"}}
+						}
+					}
+					request.Options["duration"] = dur
+				}
 			}
 		}
 		if !isInstrumental && capability.SupportsOption("styles") {
