@@ -17,6 +17,11 @@ const (
 	mcpCallToolName           = "beeftv_call"
 	mcpCallLegacyToolName     = "beeftv.call"
 	mcpOfflineDiscoverNote    = "当前未检测到运行中的 BeefTV 桌面端，以上为内置操作目录；打开 BeefTV 后将自动连接并加载底层业务接口"
+	mcpOfflineUnauthNote      = "当前未检测到运行中的 BeefTV 桌面端，且尚未完成接入；以上为内置操作目录，打开桌面端并完成接入后将自动加载底层业务接口"
+	mcpUnauthDiscoverNote     = "当前仅目录可用，尚未连接 BeefTV 工作区；以上为内置操作目录，完成接入并重新连接后将自动加载底层业务接口与工作区数据"
+	mcpConnectHint            = "请在 BeefTV 桌面端打开「设置 → 外部工具 (MCP)」，选择对应工具（如接入 Codex、Claude Code 或 Antigravity）完成一键接入，然后重新连接当前 MCP 客户端。"
+	mcpOfflineConnectHint     = "请先打开 BeefTV 桌面端，并在「设置 → 外部工具 (MCP)」完成一键接入，然后重新连接当前 MCP 客户端。"
+	mcpSelfCheckHint          = "接入并重新连接后，请调用 beeftv_call(tool=\"canvas.search\", args={}) 或确认 beeftv_discover 返回 connected: true，才算真正连上工作区（以上均不收费）。"
 )
 
 // mcpToolName 把内部操作 ID（如 canvas.get）转成所有 MCP 客户端与模型接口都接受的
@@ -78,11 +83,20 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		desktopRunning, syncErr := cat.ensureSynced(ctx)
+		catalogOnly := false
+		authReason := ""
 		if desktopRunning && syncErr != nil {
-			return toolError(syncErr), nil
+			if cat.isUnauthFallback(syncErr) {
+				catalogOnly = true
+				if cliErr, ok := syncErr.(*cliError); ok {
+					authReason = cliErr.reason
+				}
+			} else {
+				return toolError(syncErr), nil
+			}
 		}
 		offline := !cat.fixedBase && !desktopRunning
-		deferredByID, _, _, bizByID, _ := cat.snapshotForGateway(includeBusiness && !offline)
+		deferredByID, _, _, bizByID, _ := cat.snapshotForGateway(includeBusiness && !offline && !catalogOnly)
 
 		var filter struct {
 			Category string `json:"category"`
@@ -100,11 +114,7 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 		// 无筛选参数时返回极精简的 7 个能力命名空间目录，避免一次倒出上百个接口定义撑爆上下文。
 		if catName == "" && q == "" && filter.ReadOnly == nil {
 			payload := buildDiscoverSummary(deferredByID, bizByID)
-			if offline {
-				payload["desktopRunning"] = false
-				payload["hint"] = "当前未打开 BeefTV 桌面端；打开后无需重启当前工具，即可通过 beeftv_call 执行。"
-				payload["note"] = mcpOfflineDiscoverNote
-			}
+			applyConnectionStatus(payload, c, desktopRunning || cat.fixedBase, catalogOnly, authReason, true)
 			encoded, err := json.Marshal(payload)
 			if err != nil {
 				return toolError(err), nil
@@ -186,10 +196,8 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 			"count":    len(results),
 			"tools":    results,
 		}
-		if offline {
-			response["desktopRunning"] = false
-			response["note"] = mcpOfflineDiscoverNote
-		} else if readOnly && len(results) == 0 {
+		applyConnectionStatus(response, c, desktopRunning || cat.fixedBase, catalogOnly, authReason, false)
+		if !offline && !catalogOnly && readOnly && len(results) == 0 {
 			response["note"] = "当前为只读模式，已隐藏写操作。"
 		}
 		encoded, err := json.Marshal(response)
@@ -241,19 +249,6 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 		if request == nil || request.Params == nil {
 			return toolError(fmt.Errorf("missing tool arguments")), nil
 		}
-		desktopRunning, syncErr := cat.ensureSynced(ctx)
-		if desktopRunning && syncErr != nil {
-			return toolError(syncErr), nil
-		}
-		if !cat.fixedBase && !desktopRunning {
-			return toolError(&cliError{
-				code:   exitTransportFailure,
-				reason: "runtime_not_found",
-				msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV（打开后无需重启当前工具，直接重试即可）；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL",
-			}), nil
-		}
-		_, opByID, opByToolName, bizByID, bizByToolName := cat.snapshotForGateway(includeBusiness)
-
 		raw, err := json.Marshal(request.Params.Arguments)
 		if err != nil {
 			return toolError(err), nil
@@ -267,6 +262,20 @@ func registerUnifiedMCPGatewayDynamic(server *mcp.Server, cat *mcpCatalog, inclu
 			return toolError(err), nil
 		}
 		toolID := strings.TrimSpace(payload.Tool)
+		desktopRunning, syncErr := cat.ensureSynced(ctx)
+		if desktopRunning && syncErr != nil {
+			if (toolID == "agent.guide" || toolID == "agent_guide") && cat.isUnauthFallback(syncErr) {
+				return bundledAgentGuideResult(c, true, syncErr), nil
+			}
+			return toolError(syncErr), nil
+		}
+		if !cat.fixedBase && !desktopRunning {
+			if toolID == "agent.guide" || toolID == "agent_guide" {
+				return bundledAgentGuideResult(c, false, nil), nil
+			}
+			return toolError(c.runtimeNotFoundError()), nil
+		}
+		_, opByID, opByToolName, bizByID, bizByToolName := cat.snapshotForGateway(includeBusiness)
 		op, opFound := opByID[toolID]
 		if !opFound {
 			op, opFound = opByToolName[toolID]
@@ -336,6 +345,9 @@ func buildDiscoverSummary(deferredByID map[string]opDescriptor, bizByID map[stri
 		biz := bizGroups[ns.Name]
 		sort.Strings(biz)
 		sampleBiz := biz
+		if sampleBiz == nil {
+			sampleBiz = []string{}
+		}
 		if len(sampleBiz) > 6 {
 			sampleBiz = sampleBiz[:6]
 		}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"infinite-canvas/backend/internal/agentguide"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/runtimeinfo"
 )
@@ -396,7 +397,13 @@ func (cat *mcpCatalog) registerDirectOpTool(toolName string, initial opDescripto
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		desktopRunning, syncErr := cat.ensureSynced(ctx)
 		if desktopRunning && syncErr != nil {
+			if initial.ID == "agent.guide" && cat.isUnauthFallback(syncErr) {
+				return bundledAgentGuideResult(cat.client, true, syncErr), nil
+			}
 			return toolError(syncErr), nil
+		}
+		if initial.ID == "agent.guide" && !cat.fixedBase && !desktopRunning {
+			return bundledAgentGuideResult(cat.client, false, nil), nil
 		}
 		descriptor := initial
 		if current, ok := cat.lookupDirectOp(initial.ID); ok {
@@ -512,10 +519,24 @@ func prepareBusinessToolSchema(descriptor businessTool) (string, map[string]any)
 }
 
 func runMCP(c *client, args []string) error {
+	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Fprintln(os.Stderr, "用法: beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]")
+		fmt.Fprintln(os.Stderr)
+		fmt.Fprintln(os.Stderr, "启动 BeefTV 本机 MCP 服务。普通接入请在桌面端「设置 → 外部工具 (MCP)」一键接入；未接入时仍可读取内置帮助与工具目录。")
+		return nil
+	}
 	if len(args) == 0 || args[0] != "serve" {
 		return &cliError{code: exitUsage, reason: "missing_subcommand", msg: "mcp 需要 serve"}
 	}
 	fs := flag.NewFlagSet("mcp serve", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "用法: beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]\n\n")
+		fmt.Fprintf(fs.Output(), "启动 BeefTV 本机 MCP 服务。未接入凭据时仅内置帮助与目录可用；请在桌面端「设置 → 外部工具 (MCP)」完成一键接入并重新连接。\n\n")
+		fmt.Fprintf(fs.Output(), "参数：\n")
+		fmt.Fprintf(fs.Output(), "  --read-only            只暴露只读工具\n")
+		fmt.Fprintf(fs.Output(), "  --all-ops              把全部工作区操作平铺为独立工具\n")
+		fmt.Fprintf(fs.Output(), "  --all-business-tools   把每个底层业务接口注册成单独的工具\n")
+	}
 	readOnly := fs.Bool("read-only", false, "只暴露只读工具")
 	allOps := fs.Bool("all-ops", os.Getenv("BEEFTV_MCP_ALL_OPS") == "1", "把全部工作区操作平铺为独立工具（默认只直接暴露高频核心工具，其余经 beeftv_discover / beeftv_call 按 7 个能力标签发现与调用）")
 	allBusiness := fs.Bool("all-business-tools", os.Getenv("BEEFTV_MCP_ALL_BUSINESS_TOOLS") == "1", "把每个底层业务接口注册成单独的工具（默认经 beeftv_discover / beeftv_call 发现与调用）")
@@ -552,7 +573,7 @@ func runMCP(c *client, args []string) error {
 		if *allBusiness {
 			extra = "，底层业务接口将在打开 BeefTV 后自动加载"
 		}
-		fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=待连接（将在首次调用时自动连接桌面工作区%s），client=%s\n", cat.toolCount(), extra, orNone(c.clientID))
+		fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=待连接（将在首次调用时自动连接桌面工作区%s），client=%s\n", cat.toolCount(), extra, startupClientStatus(c))
 	}
 
 	c.servingMCP = true
@@ -568,6 +589,78 @@ func orNone(value string) string {
 		return "(未登记的本机调用)"
 	}
 	return value
+}
+
+func startupClientStatus(c *client) string {
+	if c.clientID != "" {
+		return c.clientID
+	}
+	if !c.hasAuthCredentials() {
+		return "未接入（仅本地目录与内置帮助可用；请在桌面端「设置 → 外部工具 (MCP)」完成一键接入）"
+	}
+	return "(本机凭据调用)"
+}
+
+func (cat *mcpCatalog) isUnauthFallback(syncErr error) bool {
+	return !cat.fixedBase && !cat.client.hasAuthCredentials() && isExternalAuthCLIError(syncErr)
+}
+
+func applyConnectionStatus(payload map[string]any, c *client, desktopRunning, catalogOnly bool, authReason string, isSummary bool) {
+	payload["desktopRunning"] = desktopRunning
+	switch {
+	case !desktopRunning:
+		payload["connected"] = false
+		payload["connectionStatus"] = "offline"
+		if !c.hasAuthCredentials() {
+			payload["note"] = mcpOfflineUnauthNote
+			payload["hint"] = mcpOfflineConnectHint
+		} else {
+			payload["note"] = mcpOfflineDiscoverNote
+			if isSummary {
+				payload["hint"] = "当前未打开 BeefTV 桌面端；打开后无需重启当前工具，即可直接重试并执行。"
+			}
+		}
+		payload["selfCheck"] = mcpSelfCheckHint
+	case catalogOnly:
+		payload["connected"] = false
+		payload["connectionStatus"] = "catalog_only"
+		if authReason != "" {
+			payload["authReason"] = authReason
+		}
+		payload["hint"] = mcpConnectHint
+		payload["note"] = mcpUnauthDiscoverNote
+		payload["selfCheck"] = mcpSelfCheckHint
+	default:
+		payload["connected"] = true
+		payload["connectionStatus"] = "connected"
+	}
+}
+
+func bundledAgentGuideResult(c *client, desktopRunning bool, syncErr error) *mcp.CallToolResult {
+	g := agentguide.Current()
+	payload := map[string]any{
+		"name":        g.Name,
+		"version":     g.Version,
+		"contentHash": g.ContentHash,
+		"text":        g.Text,
+	}
+	authReason := ""
+	if cliErr, ok := syncErr.(*cliError); ok {
+		authReason = cliErr.reason
+	}
+	applyConnectionStatus(payload, c, desktopRunning, desktopRunning, authReason, false)
+	if !desktopRunning && c.hasAuthCredentials() {
+		payload["note"] = "当前未检测到运行中的 BeefTV 桌面端，以上为内置使用说明；打开 BeefTV 后即可连接工作区并调用全部工具。"
+	} else if !desktopRunning {
+		payload["note"] = "当前未检测到运行中的 BeefTV 桌面端，且尚未完成接入；以上为内置使用说明，打开桌面端并完成一键接入后再重新连接即可使用全部工具。"
+	} else {
+		payload["note"] = "当前仅本地目录与内置帮助可用，尚未连接 BeefTV 工作区。"
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return toolError(err)
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(encoded)}}}
 }
 
 // toolError 把失败以结构化 JSON 返回，模型可以按 code/reason 决定是否重试或澄清。

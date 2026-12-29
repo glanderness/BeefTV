@@ -183,6 +183,79 @@ func TestOpsGateRejectsBogusClientCredentials(t *testing.T) {
 	}
 }
 
+// 外部客户端完全未带凭据访问操作层时，返回 401 client_credentials_required；
+// 带错 Owner 凭据返回 401 invalid_owner_token；只有真的携带无效桌面令牌才返回 403 desktop_token_required。
+func TestOpsGateDistinguishesMissingClientCredentialsFromDesktopToken(t *testing.T) {
+	harness := newDesktopHarness(t)
+
+	noCreds := harness.call(requestOptions{method: "GET", path: "/ops"})
+	if noCreds.Code != http.StatusUnauthorized {
+		t.Fatalf("未带凭据访问 /ops 应返回 401，得到 %d %s", noCreds.Code, noCreds.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, noCreds); reason != "client_credentials_required" {
+		t.Fatalf("未带凭据原因应为 client_credentials_required，得到 %q (%s)", reason, noCreds.Body.String())
+	}
+	if !strings.Contains(noCreds.Body.String(), "设置 → 外部工具 (MCP)") {
+		t.Fatalf("未带凭据提示应指向设置页：%s", noCreds.Body.String())
+	}
+
+	badOwner := harness.call(requestOptions{method: "GET", path: "/ops", extraHeaders: map[string]string{"X-Beeftv-Owner": "wrong-owner"}})
+	if badOwner.Code != http.StatusUnauthorized {
+		t.Fatalf("错误 Owner 凭据应返回 401，得到 %d %s", badOwner.Code, badOwner.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, badOwner); reason != "invalid_owner_token" {
+		t.Fatalf("错误 Owner 凭据原因应为 invalid_owner_token，得到 %q", reason)
+	}
+
+	badDesktop := harness.call(requestOptions{method: "GET", path: "/ops", launchToken: "expired-desktop-token"})
+	if badDesktop.Code != http.StatusForbidden {
+		t.Fatalf("无效桌面令牌应返回 403，得到 %d %s", badDesktop.Code, badDesktop.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, badDesktop); reason != "desktop_token_required" {
+		t.Fatalf("无效桌面令牌原因应为 desktop_token_required，得到 %q", reason)
+	}
+
+	// 仅空白字符的头应按未携带处理，避免把空白当成有效/无效凭据。
+	whitespaceHeaders := harness.call(requestOptions{
+		method:       "GET",
+		path:         "/ops",
+		launchToken:  "   ",
+		extraHeaders: map[string]string{"X-Beeftv-Owner": "   "},
+	})
+	if whitespaceHeaders.Code != http.StatusUnauthorized {
+		t.Fatalf("空白头访问 /ops 应返回 401，得到 %d %s", whitespaceHeaders.Code, whitespaceHeaders.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, whitespaceHeaders); reason != "client_credentials_required" {
+		t.Fatalf("空白头原因应为 client_credentials_required，得到 %q", reason)
+	}
+
+	// /api/ops/clients 在桌面端模式下同样区分未带凭据、错误 Owner、仅有有效 Owner（缺桌面令牌）、无效桌面令牌与双凭据成功。
+	ownerTok, err := agentops.EnsureOwnerToken(harness.dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regNoCreds := harness.call(requestOptions{method: "POST", path: "/ops/clients", body: `{"kind":"codex","label":"x","mode":"read-only"}`})
+	if _, reason := decodeEnvelope(t, regNoCreds); regNoCreds.Code != http.StatusForbidden || reason != "client_register_requires_desktop_trust" {
+		t.Fatalf("/ops/clients 无凭据应返回 403 client_register_requires_desktop_trust，得到 %d %q (%s)", regNoCreds.Code, reason, regNoCreds.Body.String())
+	}
+	regBadOwner := harness.call(requestOptions{method: "POST", path: "/ops/clients", body: `{"kind":"codex","label":"x","mode":"read-only"}`, extraHeaders: map[string]string{"X-Beeftv-Owner": "wrong-owner"}})
+	if _, reason := decodeEnvelope(t, regBadOwner); regBadOwner.Code != http.StatusUnauthorized || reason != "invalid_owner_token" {
+		t.Fatalf("/ops/clients 错误 Owner 应返回 401 invalid_owner_token，得到 %d %q (%s)", regBadOwner.Code, reason, regBadOwner.Body.String())
+	}
+	regOwnerOnly := harness.call(requestOptions{method: "POST", path: "/ops/clients", body: `{"kind":"codex","label":"x","mode":"read-only"}`, extraHeaders: map[string]string{"X-Beeftv-Owner": ownerTok}})
+	if _, reason := decodeEnvelope(t, regOwnerOnly); regOwnerOnly.Code != http.StatusForbidden || reason != "desktop_token_required" || !strings.Contains(regOwnerOnly.Body.String(), "BEEFTV_DESKTOP_TOKEN") {
+		t.Fatalf("/ops/clients 仅 Owner 应返回 403 desktop_token_required 并提示 BEEFTV_DESKTOP_TOKEN，得到 %d %q (%s)", regOwnerOnly.Code, reason, regOwnerOnly.Body.String())
+	}
+	regBadDesktop := harness.call(requestOptions{method: "POST", path: "/ops/clients", body: `{"kind":"codex","label":"x","mode":"read-only"}`, launchToken: "bad-desktop", extraHeaders: map[string]string{"X-Beeftv-Owner": ownerTok}})
+	if _, reason := decodeEnvelope(t, regBadDesktop); regBadDesktop.Code != http.StatusForbidden || reason != "desktop_token_required" {
+		t.Fatalf("/ops/clients 无效桌面令牌应返回 403 desktop_token_required，得到 %d %q", regBadDesktop.Code, reason)
+	}
+	regOK := harness.call(requestOptions{method: "POST", path: "/ops/clients", body: `{"kind":"codex","label":"ok","mode":"read-only"}`, launchToken: harness.rt.LaunchToken(), extraHeaders: map[string]string{"X-Beeftv-Owner": ownerTok}})
+	if regOK.Code != http.StatusOK {
+		t.Fatalf("/ops/clients 双凭据应成功，得到 %d %s", regOK.Code, regOK.Body.String())
+	}
+}
+
 // 凭据发行与助手运行面继续要求桌面身份，完整业务客户端不能进入。
 func TestClientCredentialsOnOtherRoutesStillNeedLaunchToken(t *testing.T) {
 	harness := newDesktopHarness(t)
