@@ -6,7 +6,7 @@ import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
 import { TaskDetailItem } from "./canvas-project-feedback";
 import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
-import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems } from "@/lib/task-detail-diagnostics";
+import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems, taskUpstreamFailureDetail } from "@/lib/task-detail-diagnostics";
 import { canRecoverTaskOutcome, isRetrievableActive, isTaskOutcomeReconciling, readTaskOutcome, taskOutcomeCopy, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
@@ -100,6 +100,15 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     const activeRetrieve = Boolean(task && isRetrievableActive(outcome, task.stage, task));
     const hideRawErrorInHero = reconciling || retrievable;
     const showRawError = Boolean(rawError && rawError !== statusReason && !statusReason.includes(rawError));
+    const upstreamFailureDetail = task && !hideRawErrorInHero ? taskUpstreamFailureDetail(task) : "";
+    const bareUpstreamDetail = upstreamFailureDetail.replace(/^上游返回：/, "").trim();
+    const showUpstreamFailureDetail = Boolean(
+        bareUpstreamDetail &&
+            bareUpstreamDetail !== statusReason &&
+            bareUpstreamDetail !== rawError &&
+            !statusReason.includes(bareUpstreamDetail) &&
+            !rawError.includes(bareUpstreamDetail),
+    );
     const badgeTone =
         outcome?.phase === "ready"
             ? "success"
@@ -160,6 +169,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                         {statusAction ? <p className="task-detail-action-hint">{statusAction}</p> : null}
                                     </div>
                                     {!hideRawErrorInHero && showRawError ? <p role="status" className="task-detail-inset whitespace-pre-wrap break-words px-2.5 py-1.5 text-xs" style={{ color: "var(--ui-muted)" }}>{rawError}</p> : null}
+                                    {!hideRawErrorInHero && showUpstreamFailureDetail ? <p role="status" className="task-detail-inset whitespace-pre-wrap break-words px-2.5 py-1.5 text-xs" style={{ color: "var(--ui-ink)" }}>{upstreamFailureDetail}</p> : null}
                                 </div>
                                 {showRetrieve || (onCancelTask && stopLabel) ? (
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">

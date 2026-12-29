@@ -1,3 +1,4 @@
+import { explainGenerationError, formatUpstreamFailureDetail } from "@/lib/generation-error";
 import { isCloudQueuedStage } from "@/lib/generation-task-display";
 import { isRetrievableActive, isTaskOutcomeReconciling, readTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import { getDiagnosticTraceId } from "@/services/diagnostics/client-diagnostics";
@@ -172,6 +173,23 @@ function taskDurationText(task: GenerationTask, nowMs = Date.now()): string {
     return minutes ? `${minutes}分 ${seconds}秒` : `${seconds}秒`;
 }
 
+export function taskUpstreamFailureDetail(task: GenerationTask): string {
+    if (!task.failureDiagnostics?.summary?.trim()) return "";
+    const explanation = explainGenerationError({
+        code: task.errorCode,
+        message: task.error,
+        stage: task.stage,
+        taskId: task.id,
+        requestId: task.providerRequestId,
+    });
+    return formatUpstreamFailureDetail(explanation, {
+        taskId: task.id,
+        stage: task.stage,
+        providerRequestId: task.providerRequestId,
+        failureDiagnostics: task.failureDiagnostics,
+    });
+}
+
 export function buildTaskDiagnosticCopy(
     task: GenerationTask,
     options: { modelName?: string; statusLabel?: string; reason?: string } = {},
@@ -181,6 +199,9 @@ export function buildTaskDiagnosticCopy(
         const trimmed = value?.trim();
         if (trimmed) lines.push(`${label}：${trimmed}`);
     };
+    const bareDetail = taskUpstreamFailureDetail(task).replace(/^上游返回：/, "").trim();
+    const reasonText = options.reason?.trim() || "";
+    const errorText = task.error?.trim() || "";
     add("任务 ID", task.id);
     add("上游任务 ID", providerTaskId(task));
     add("请求 ID", latestRequestId(task));
@@ -192,7 +213,10 @@ export function buildTaskDiagnosticCopy(
     add("阶段", task.stage);
     add("错误码", task.errorCode);
     add("说明", options.reason);
-    if (task.error && task.error.trim() !== options.reason?.trim()) add("原始错误", task.error);
+    if (errorText && errorText !== reasonText) add("原始错误", task.error);
+    if (bareDetail && bareDetail !== reasonText && bareDetail !== errorText && !reasonText.includes(bareDetail) && !errorText.includes(bareDetail)) {
+        add("错误摘要", bareDetail);
+    }
     for (const item of taskTimelineItems(task)) add(item.label, item.value);
     return lines.join("\n");
 }

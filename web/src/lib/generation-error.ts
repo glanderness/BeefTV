@@ -307,7 +307,16 @@ export function formatUpstreamFailureDetail(explanation: GenerationFailureExplan
     if (LOCAL_ONLY_FAILURE_CATEGORIES.has(explanation.category)) return "";
     const evidence = context.failureDiagnostics;
     if (evidence?.source && LOCAL_DIAGNOSTIC_SOURCES.has(evidence.source)) return "";
-    const upstreamEvidence = evidence && ["upstream_http", "upstream_response"].includes(evidence.source);
+    const lastGenerationRequest =
+        evidence?.source === "unknown" && evidence.executionResult !== "completed"
+            ? [...(evidence.requests ?? [])].reverse().find((request) => !request.operation?.startsWith("reference_"))
+            : undefined;
+    const upstreamEvidence = Boolean(
+        evidence &&
+            (["upstream_http", "upstream_response"].includes(evidence.source) ||
+                (lastGenerationRequest?.dispatched === true &&
+                    (lastGenerationRequest.outcome === "response_received" || lastGenerationRequest.outcome === "business_error"))),
+    );
     if (!upstreamEvidence && explanation.category === "unknown" && !explanation.httpStatus && !explanation.providerCode && !context.providerCode) return "";
     const detail = [upstreamEvidence ? evidence?.summary : "", context.errorSummary, explanation.summary]
         .map((candidate) => cleanUpstreamCandidate(candidate, explanation))

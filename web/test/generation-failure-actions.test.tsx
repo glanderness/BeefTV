@@ -243,3 +243,79 @@ test("canvas node success clears stale upstream failure metadata accurately", ()
     expect(overwrittenDepthFailure.taskFailureDiagnostics).toBeUndefined();
     expect(formatUpstreamFailureDetail(explainGenerationError(overwrittenDepthFailure.errorDetails), { errorSummary: overwrittenDepthFailure.generationErrorSummary, providerCode: overwrittenDepthFailure.generationProviderCode, failureDiagnostics: overwrittenDepthFailure.taskFailureDiagnostics })).toBe("");
 });
+
+test("formatUpstreamFailureDetail surfaces sanitized plugin failures for upstream_response and legacy response_received tasks", () => {
+    const genericExplanation = explainGenerationError("生成失败。请查看详情后再决定是否重试。");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "upstream_response",
+                summary: "Lumen：provider_unavailable",
+                httpStatus: 200,
+            },
+        }),
+    ).toBe("上游返回：Lumen：provider_unavailable");
+
+    // Legacy tasks persisted before ProtocolResultError returned PayloadError still carry dispatched response evidence.
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "Lumen：provider_unavailable",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 2260 }],
+            },
+        }),
+    ).toBe("上游返回：Lumen：provider_unavailable");
+
+    // Requests that never received a response or had local failures stay hidden.
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "Lumen：provider_unavailable",
+                requests: [{ operation: "submit", method: "POST", dispatched: false, outcome: "not_dispatched", startedAt: "2026-12-29T15:28:02Z", durationMs: 12 }],
+            },
+        }),
+    ).toBe("");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "open /Users/private/a.png: permission denied",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 200 }],
+            },
+        }),
+    ).toBe("");
+    // Reference prep HTTP 200s, prior responses followed by transport failures, and post-completion errors stay hidden.
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "prep error",
+                requests: [{ operation: "reference_put", method: "PUT", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 120 }],
+            },
+        }),
+    ).toBe("");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "later poll failed",
+                requests: [
+                    { operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 120 },
+                    { operation: "query_or_download", method: "GET", dispatched: true, outcome: "transport_error", startedAt: "2026-12-29T15:28:04Z", durationMs: 500 },
+                ],
+            },
+        }),
+    ).toBe("");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                executionResult: "completed",
+                summary: "post-completion failure",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 120 }],
+            },
+        }),
+    ).toBe("");
+});
