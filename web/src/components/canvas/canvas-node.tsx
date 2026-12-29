@@ -1,22 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Lock, Maximize2, Palette } from "lucide-react";
 
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { BatchChildActionBar, BatchPrimaryBadge, BatchRootActionBar, BatchToggleBadge } from "./canvas-node-batch-controls";
 import { CanvasHistoryStackBadge } from "./canvas-node-history-stack";
-import { StaleEntityBadge } from "./canvas-stale-entity-badge";
 import { hasCanvasImagePreviewMedia } from "@/lib/canvas/canvas-batch-preview";
 import { resolveCanvasNodeImageHistory, stepCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { nodeBadgeFromOutcome, taskStopActionKind, type CanvasNodeStatusBadge } from "@/lib/task-outcome";
-import {
-    detectStaleEntityVersionsForNode,
-    entityCardVersionLabel,
-    getLiveEntityCardsSnapshot,
-    subscribeLiveEntityCards,
-    type StaleEntityVersionNotice,
-} from "@/lib/entity-card";
 import { useAssetStore } from "@/stores/use-asset-store";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -106,7 +98,6 @@ type CanvasNodeProps = {
     onContextMenu: (event: React.MouseEvent, nodeId: string) => void;
 };
 
-const EMPTY_STALE_ENTITY_ITEMS: StaleEntityVersionNotice[] = [];
 
 export const CanvasNode = React.memo(function CanvasNode({
     data,
@@ -206,22 +197,7 @@ export const CanvasNode = React.memo(function CanvasNode({
             status: data.metadata?.taskStatus,
             stage: data.metadata?.taskStage,
         }) !== null;
-    const hasBoundEntityVersions = Boolean(data.metadata?.boundEntityVersions?.length);
-    const liveEntityCards = useSyncExternalStore(
-        subscribeLiveEntityCards,
-        getLiveEntityCardsSnapshot,
-        getLiveEntityCardsSnapshot,
-    );
-    const storeAssets = useAssetStore((state) => state.assets);
-    const staleEntityItems = useMemo<StaleEntityVersionNotice[]>(() => {
-        if (!hasBoundEntityVersions) return EMPTY_STALE_ENTITY_ITEMS;
-        const sourceAssets = liveEntityCards.length
-            ? [...storeAssets, ...liveEntityCards]
-            : storeAssets;
-        const items = detectStaleEntityVersionsForNode(data, sourceAssets);
-        return items.length ? items : EMPTY_STALE_ENTITY_ITEMS;
-    }, [data, hasBoundEntityVersions, liveEntityCards, storeAssets]);
-    const showStatusTrack = Boolean(data.metadata?.locked || isBatchRoot || hasImageHistory || (isBatchChild && !readOnly) || staleEntityItems.length > 0);
+    const showStatusTrack = Boolean(data.metadata?.locked || isBatchRoot || hasImageHistory || (isBatchChild && !readOnly));
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
     const showInputConnection = canNodeAcceptInputConnection(data);
@@ -681,31 +657,6 @@ export const CanvasNode = React.memo(function CanvasNode({
                             />
                         ) : null}
                         {isBatchChild && !readOnly ? <BatchPrimaryBadge visible={batchPrimary || hovered || isSelected} selected={batchPrimary} theme={theme} onSelect={() => onSetBatchPrimary?.(data)} /> : null}
-                        {staleEntityItems.length > 0 ? (
-                            <StaleEntityBadge
-                                items={staleEntityItems}
-                                readOnly={readOnly}
-                                onDismiss={updateNode && !readOnly ? () => {
-                                    const latestById = new Map(staleEntityItems.map((item) => [item.assetId, item]));
-                                    updateNode(data.id, (current) => {
-                                        const prev = current.metadata?.boundEntityVersions;
-                                        if (!Array.isArray(prev) || !prev.length) return current;
-                                        const nextSnaps = prev.map((snap) => {
-                                            const latest = latestById.get(snap.assetId);
-                                            if (!latest) return snap;
-                                            return {
-                                                ...snap,
-                                                title: latest.title,
-                                                version: latest.currentVersion,
-                                                versionLabel: entityCardVersionLabel(latest.currentVersion),
-                                            };
-                                        });
-                                        return { ...current, metadata: { ...current.metadata, boundEntityVersions: nextSnaps } };
-                                    });
-                                } : undefined}
-                                onRegenerate={onRetry && !readOnly ? () => onRetry(data) : undefined}
-                            />
-                        ) : null}
                         {data.metadata?.locked ? <NodeLockBadge theme={theme} /> : null}
                     </div>
                 ) : null}
