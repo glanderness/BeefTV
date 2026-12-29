@@ -3639,7 +3639,7 @@
           "type": "array"
         },
         "timeline": {
-          "description": "时间线 v2（毫秒）；可见 video/image 不可重叠",
+          "description": "时间线 v2（毫秒）；主轨道可见 video/image 不可重叠；overlay 轨可在主画面上方叠加透明图片、动效视频或圆形画中画",
           "properties": {
             "clips": {
               "items": {
@@ -3674,6 +3674,59 @@
                   },
                   "nodeId": {
                     "type": "string"
+                  },
+                  "overlay": {
+                    "description": "轻叠画布局（仅 overlay 轨上的 video/image 片段）",
+                    "properties": {
+                      "borderColor": {
+                        "type": "string"
+                      },
+                      "borderWidth": {
+                        "maximum": 24,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "height": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "opacity": {
+                        "maximum": 1,
+                        "minimum": 0.05,
+                        "type": "number"
+                      },
+                      "shape": {
+                        "enum": [
+                          "rect",
+                          "rounded",
+                          "circle"
+                        ],
+                        "type": "string"
+                      },
+                      "width": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "x": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "y": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "type": "object"
                   },
                   "sourceStartMs": {
                     "type": "integer"
@@ -3798,12 +3851,19 @@
                       "audio",
                       "subtitle",
                       "text",
-                      "image"
+                      "image",
+                      "overlay"
                     ],
+                    "type": "string"
+                  },
+                  "label": {
                     "type": "string"
                   },
                   "muted": {
                     "type": "boolean"
+                  },
+                  "order": {
+                    "type": "integer"
                   },
                   "visible": {
                     "type": "boolean"
@@ -4110,7 +4170,7 @@
           "type": "array"
         },
         "timeline": {
-          "description": "时间线 v2（毫秒）；可见 video/image 不可重叠",
+          "description": "时间线 v2（毫秒）；主轨道可见 video/image 不可重叠；overlay 轨可在主画面上方叠加透明图片、动效视频或圆形画中画",
           "properties": {
             "clips": {
               "items": {
@@ -4145,6 +4205,59 @@
                   },
                   "nodeId": {
                     "type": "string"
+                  },
+                  "overlay": {
+                    "description": "轻叠画布局（仅 overlay 轨上的 video/image 片段）",
+                    "properties": {
+                      "borderColor": {
+                        "type": "string"
+                      },
+                      "borderWidth": {
+                        "maximum": 24,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "height": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "opacity": {
+                        "maximum": 1,
+                        "minimum": 0.05,
+                        "type": "number"
+                      },
+                      "shape": {
+                        "enum": [
+                          "rect",
+                          "rounded",
+                          "circle"
+                        ],
+                        "type": "string"
+                      },
+                      "width": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "x": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "y": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "type": "object"
                   },
                   "sourceStartMs": {
                     "type": "integer"
@@ -4269,12 +4382,19 @@
                       "audio",
                       "subtitle",
                       "text",
-                      "image"
+                      "image",
+                      "overlay"
                     ],
+                    "type": "string"
+                  },
+                  "label": {
                     "type": "string"
                   },
                   "muted": {
                     "type": "boolean"
+                  },
+                  "order": {
+                    "type": "integer"
                   },
                   "visible": {
                     "type": "boolean"

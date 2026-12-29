@@ -43,7 +43,7 @@ export { CanvasTimelineInspector } from "./canvas-timeline-inspector";
 const TRACK_ROW_HEIGHT = 38;
 const MEDIA_TRACK_ROW_HEIGHT = 50;
 function trackRowHeight(track: TimelineTrack) {
-    return track.kind === "video" || track.kind === "image" ? MEDIA_TRACK_ROW_HEIGHT : TRACK_ROW_HEIGHT;
+    return track.kind === "video" || track.kind === "image" || track.kind === "overlay" ? MEDIA_TRACK_ROW_HEIGHT : TRACK_ROW_HEIGHT;
 }
 export const TIMELINE_UPLOAD_ACCEPT = ".mp4,.mov,.m4v,.mkv,.webm,.avi,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.png,.jpg,.jpeg,.webp";
 
@@ -513,7 +513,7 @@ export function CanvasTimelineTrackArea({
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>
                             <span className="timeline-kind grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
-                                {track.kind === "video" ? "V" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
+                                {track.kind === "video" ? "V" : track.kind === "overlay" ? "O" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
                             </span>
                             <span className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{track.label}</span>
                             {isSubTrack && onAddManualSubtitle ? (
@@ -697,6 +697,18 @@ function TimelineClipItem({
                 </div>
             ) : null}
             <span className={`pointer-events-none relative z-[1] flex min-w-0 flex-1 items-center gap-1 overflow-hidden ${isCompactClip ? "px-2" : "px-2.5"}`}>
+                {clip.overlay ? (
+                    <span
+                        data-timeline-clip-overlay={clip.overlay.shape || "rect"}
+                        className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium leading-none"
+                        style={{
+                            background: showFilmstripStyle ? "rgba(14,165,233,0.75)" : "color-mix(in srgb, currentColor 16%, transparent)",
+                            color: showFilmstripStyle ? "#ffffff" : "inherit",
+                        }}
+                    >
+                        {clip.overlay.shape === "circle" ? "画中画" : "叠画"}
+                    </span>
+                ) : null}
                 {clip.transitionIn ? (
                     <span
                         data-timeline-clip-transition={clip.transitionIn.type}

@@ -36,8 +36,9 @@ description: 当用户已有 1–5 分钟真人干口播原片，需要免费做
 ## 4. 生成无声 B-Roll 并以 Timeline v2 标准 L-cut 无缝叠入
 
 1. 用户批准后，为确认的 4–6 个段落创建视频节点，用 `canvas.nodes.configure` 配置 H3 模型、匹配口播画幅、`seconds: "5"` 与目标 `vquality`；按 `beeftv-h3-prompt` 写出高质感纯视觉空镜/演示动作提示词。若当前模型支持关闭声音则设 `generateAudio: "false"`；若线路默认带声，后续在时间线将 B-Roll 片段静音处理，绝不干扰原口播人声。提交生成并用 `task.wait` 等待，经 `media.overview` 逐段验收画面。
-2. **标准无重叠 L-cut 排轨（严守 Timeline v2 可见画面不可重叠规则）**：
+2. **L-cut 排轨与可选圆形画中画 / 叠画卡片（Timeline v2）**：
    - 先对原口播视频节点调用 `canvas.video.separate_audio` 免费拆出「独立音频节点」与「静音视频节点」；
    - 在 `audio` 轨上连续保留全部跳剪后的原口播人声片段（人声流畅不中断）；
-   - 在 `video` 轨上，于每个 B-Roll 覆盖时间段将静音口播画面切开并**替换为对应的 B-Roll 视频片段**（同时将 B-Roll 片段 `volume` 设为 `0`，保证同一时间点只有一层可见画面），完整保留字幕轨。
+   - 在主 `video` 轨上，于每个 B-Roll / 资料画面覆盖时间段将静音口播画面切开并**替换为对应的 B-Roll 或实景图片片段**（同时将 B-Roll 片段 `volume` 设为 `0`）；
+   - 如需在全屏 B-Roll 或数据卡片期间保留口播人物，或需在口播画面上叠加透明卡片/角标，可直接添加一条 `kind: "overlay"` 叠画轨：把静音口播视频放到 `overlay` 轨设 `overlay: { x: 0.04, y: 0.68, width: 0.16, height: 0.28, shape: "circle", opacity: 1, borderWidth: 4, borderColor: "#FFFFFF" }` 做成左下角圆形画中画，或把透明 PNG 数据卡/Logo 放到 `overlay` 轨设 `shape: "rounded" | "rect"` 叠在主画面上方，完整保留字幕轨。
 3. 调用 `canvas.timeline.deliver`（或 `canvas.timeline.update` + `canvas.timeline.render`）重新免费渲染并将最终包装 MP4 成片绑定到画布节点，经 `media.overview` / `media.check` 核对人声连贯、B-Roll 切入自然与字幕清晰后交付；按需用 `canvas.project.export` 导出工程 ZIP，或用 `file.export` 导出最终 `.srt` 字幕与口播文稿。

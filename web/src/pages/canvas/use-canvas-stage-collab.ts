@@ -87,9 +87,11 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
     const requestAssistantMediaRegion = useCallback((payload: MediaRegionQuotePayload) => {
         if (readOnly || !internalAssistantEnabled) return;
         openAssistant();
+        const trimmedComment = payload.comment?.trim() || "";
         setPendingComposerRequest({
             id: ++composerRequestSeqRef.current,
-            text: "",
+            text: trimmedComment,
+            autoSend: Boolean(payload.autoSend && trimmedComment),
             quotes: [payload.quote],
             quoteUploads: payload.file ? [{ quoteId: payload.quote.id, file: payload.file }] : undefined,
         });

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { createClientId } from "@/lib/client-id";
 import { appQueryClient } from "@/lib/query-client";
-import { mergeAssistantComposerQuotes, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
+import { formatQuotesForAssistantPrompt, mergeAssistantComposerQuotes, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
 import type { AssistantAttachment } from "@/services/api/agent-assistant";
 import { uploadAssistantAttachment } from "@/services/assistant-attachments";
 import type { PendingAssistantUpload } from "./canvas-assistant-attachments";
@@ -149,6 +149,41 @@ export function useCanvasAssistantUploads({
         void upload(item.id, item.file, { quoteId: item.quoteId, skipAssetLibrary: item.skipAssetLibrary });
     }, [upload]);
 
+    const prepareAutoSendQuotes = useCallback(async (
+        text: string,
+        incomingQuotes?: readonly AssistantComposerQuote[],
+        quoteUploads?: ReadonlyArray<{ quoteId: string; file: File }>,
+    ): Promise<{
+        prompt: string;
+        attachments: AssistantAttachment[];
+        nodeIds: string[];
+        resourceReferences: Array<{ kind: "resource"; id: string }>;
+    }> => {
+        const uploadedAttachments: AssistantAttachment[] = [];
+        const resourceByQuote = new Map<string, string>();
+        if (quoteUploads?.length) {
+            for (const entry of quoteUploads) {
+                const attachment = await uploadAssistantAttachment(entry.file, createClientId(), { skipAssetLibrary: true, silent: true });
+                uploadedAttachments.push(attachment);
+                resourceByQuote.set(entry.quoteId, attachment.resourceId);
+            }
+        }
+        const resolvedQuotes = (incomingQuotes || []).map((q) => {
+            const rid = resourceByQuote.get(q.id);
+            return rid ? { ...q, attachmentResourceId: rid } : q;
+        });
+        const nodeIds = [...new Set(resolvedQuotes.flatMap((q) => [...(q.nodeId ? [q.nodeId] : []), ...(q.nodeIds || [])]))];
+        const resourceReferences = [...new Set(
+            uploadedAttachments.flatMap((item) => ((!item.assetId && !item.nodeId) || item.kind === "file") && item.resourceId ? [item.resourceId] : []),
+        )].map((id) => ({ kind: "resource" as const, id }));
+        return {
+            prompt: resolvedQuotes.length ? formatQuotesForAssistantPrompt(resolvedQuotes, text) : text,
+            attachments: uploadedAttachments,
+            nodeIds,
+            resourceReferences,
+        };
+    }, []);
+
     return {
         uploads,
         setUploads,
@@ -157,6 +192,7 @@ export function useCanvasAssistantUploads({
         cancelAllUploads,
         removeQuote,
         enqueueQuotesWithUploads,
+        prepareAutoSendQuotes,
         retryUpload,
         pendingRef,
     };

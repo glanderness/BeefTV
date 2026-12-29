@@ -52,7 +52,11 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 1. **区分工具错与素材错**：检查工具报错（超时、版本过期、格式不可读）时先重取 `version` 或重试，不要误判成素材不合格而花钱重生成。
 2. **头尾瑕疵直接剪**：仅首帧过锐、尾帧突跳或开头 0.5 秒有杂音时，优先在时间线用 `sourceStartMs` + `durationMs` 裁掉问题头尾，不重拍整镜。
 3. **响度过爆或偏轻直接归一**：例如 Wan 3.0 I2V 音轨偏响（-7 ~ -10 LUFS 削波）或各镜音量跳变时，直接在 `canvas.timeline.deliver` 开启 `normalizeLoudness: true` 压回 -14 LUFS，不重拍。
-4. **硬字幕/水印/隐私瑕疵用智能擦除**：调用 `canvas.video.smart_erase`（`eraseType: "subtitle" | "watermark" | "privacy"`，可先 `estimateOnly: true` 估价）。**去角标/文字水印时优先传 `eraseMethod: "custom"` + 精确归一化 `region` + `watermarkModel: "basic"`**（实测 `auto` 模式仅识别常见电视台台标，普通文字角标易漏检）。
+4. **硬字幕/水印/隐私瑕疵与「框选评论」定向修改**：
+   - 当用户通过画布/看图器/多轨时间线预览的**框选直接评论**引用了画面局部区域（引用头会附带精确时间点 `时间 MM:SS.s`、`region={"x":...,"y":...,"width":...,"height":...}` 或 `maskRegion`、以及时间线命中的主画面/叠画层/字幕片段 ID）：
+     - **去角标/水印/字幕/隐私目标**：直接调用 `canvas.video.smart_erase`（`eraseType: "subtitle" | "watermark" | "privacy"`，可先 `estimateOnly: true` 估价），把引用里的归一化 `region` 原样传入 `eraseMethod: "custom"` + `region`（去角标/文字水印首选 `watermarkModel: "basic"`）；
+     - **叠画卡片/画中画挡字或位置不对**：直接根据命中的叠画片段 ID 调 `canvas.timeline.update` 调整该片段 `overlay.x / y / width / height / shape / opacity`，0 元立改；
+     - **局部物体替换/换装/去穿帮物体（非字幕水印）**：按 `region` 与 `timestampSec` 对对应视频节点发起视频编辑（如 `happywan` 的元素替换 `replace_element` / `seedance-2.5` 多模态视频参考编辑），或先修对应关键帧图片再局部重拍，费用先透明报价确认后提交。
 5. **表演构图已过关仅清晰度不够 → 只升清、绝不新种子重渲**：调用 `canvas.media.upscale` 提清（同提示词换高清从头重渲会变成另一场表演，保不住已通过的演技）。
 
 ### 3.2 外科手术式单变量改词表（必须重拍时，一次只动 1 个词段）

@@ -201,6 +201,13 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			}
 		}
 	}
+	for _, ov := range req.Plan.Overlays {
+		if ov.SourceID != "" {
+			if _, ok := sourceKind[ov.SourceID]; !ok {
+				sourceKind[ov.SourceID] = ov.Kind
+			}
+		}
+	}
 	for _, a := range req.Plan.Audio {
 		if a.SourceID != "" {
 			if _, ok := sourceKind[a.SourceID]; !ok {
@@ -563,6 +570,114 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 		textTotal++
 	}
 
+	overlayTrackOrder := []string{}
+	overlaySeenTrack := map[string]bool{}
+	overlayByTrack := map[string][]timedDraftSegment{}
+	overlayTotal := 0
+	for idx, ov := range req.Plan.Overlays {
+		if ov.SourceID == "" || ov.DurationMs <= 0 {
+			continue
+		}
+		mat, ok := materialBySource[ov.SourceID]
+		if !ok {
+			continue
+		}
+		speedVal := ov.Speed
+		if speedVal <= 0 {
+			speedVal = 1.0
+		}
+		srcDurMs := int64(math.Round(float64(ov.DurationMs) * speedVal))
+		matID, exists := videoMatIDBySource[ov.SourceID]
+		if !exists {
+			matID = newDraftUUID()
+			videoMatIDBySource[ov.SourceID] = matID
+			matType := "video"
+			if ov.Kind == KindImage {
+				matType = "photo"
+			}
+			matW, matH := outW, outH
+			matDurMs := maxVideoDurMs[ov.SourceID]
+			if probed, ok := req.SourceMeta[ov.SourceID]; ok {
+				if probed.Width > 0 {
+					matW = probed.Width
+				}
+				if probed.Height > 0 {
+					matH = probed.Height
+				}
+				if probed.DurationMs > matDurMs {
+					matDurMs = probed.DurationMs
+				}
+			}
+			videos = append(videos, map[string]any{
+				"id":            matID,
+				"type":          matType,
+				"path":          mat.LocalAbs,
+				"material_name": mat.Name,
+				"duration":      msToUs(matDurMs),
+				"width":         matW,
+				"height":        matH,
+				"category_name": "local",
+				"check_flag":    63487,
+			})
+		}
+		speedID := newDraftUUID()
+		speeds = append(speeds, map[string]any{"id": speedID, "type": "speed", "mode": 0, "speed": speedVal, "curve_speed": nil})
+		canvasID := newDraftUUID()
+		canvases = append(canvases, map[string]any{"id": canvasID, "type": "canvas_color", "color": ""})
+		trackKey := ov.TrackID
+		if trackKey == "" {
+			trackKey = "overlay-1"
+		}
+		if !overlaySeenTrack[trackKey] {
+			overlaySeenTrack[trackKey] = true
+			overlayTrackOrder = append(overlayTrackOrder, trackKey)
+		}
+		// Map exact OverlayPixelBox to Jianying centered [-1, 1] transform coordinates and uniform scale.
+		ox, oy, ow, oh := OverlayPixelBox(ov.Layout, outW, outH)
+		cx := ((float64(ox)+float64(ow)/2.0)/float64(outW))*2.0 - 1.0
+		cy := 1.0 - ((float64(oy)+float64(oh)/2.0)/float64(outH))*2.0
+		srcW, srcH := outW, outH
+		if probed, ok := req.SourceMeta[ov.SourceID]; ok {
+			if probed.Width > 0 {
+				srcW = probed.Width
+			}
+			if probed.Height > 0 {
+				srcH = probed.Height
+			}
+		}
+		fitRatio := math.Min(float64(outW)/float64(srcW), float64(outH)/float64(srcH))
+		baseW := math.Max(1.0, float64(srcW)*fitRatio)
+		baseH := math.Max(1.0, float64(srcH)*fitRatio)
+		scale := math.Min(float64(ow)/baseW, float64(oh)/baseH)
+		scale = math.Max(0.01, math.Min(10.0, scale))
+		alpha := ov.Layout.Opacity
+		if alpha <= 0 {
+			alpha = 1
+		}
+		overlayTotal++
+		overlayByTrack[trackKey] = append(overlayByTrack[trackKey], timedDraftSegment{
+			startMs: ov.StartMs,
+			endMs:   ov.StartMs + ov.DurationMs,
+			data: map[string]any{
+				"id":                  newDraftUUID(),
+				"material_id":         matID,
+				"target_timerange":    draftTimeRange{Start: msToUs(ov.StartMs), Duration: msToUs(ov.DurationMs)},
+				"source_timerange":    draftTimeRange{Start: msToUs(ov.SourceStartMs), Duration: msToUs(srcDurMs)},
+				"speed":               speedVal,
+				"volume":              0,
+				"extra_material_refs": []string{speedID, canvasID},
+				"render_index":        1000 + idx,
+				"visible":             true,
+				"clip": map[string]any{
+					"alpha":     alpha,
+					"rotation":  0.0,
+					"scale":     map[string]any{"x": scale, "y": scale},
+					"transform": map[string]any{"x": cx, "y": cy},
+				},
+			},
+		})
+	}
+
 	tracks := []map[string]any{}
 	if len(videoTrackSegs) > 0 {
 		tracks = append(tracks, map[string]any{
@@ -571,6 +686,15 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 			"attribute": 0,
 			"flag":      0,
 			"segments":  videoTrackSegs,
+		})
+	}
+	for _, lane := range packTrackLanes(overlayTrackOrder, overlayByTrack) {
+		tracks = append(tracks, map[string]any{
+			"id":        newDraftUUID(),
+			"type":      "video",
+			"attribute": 0,
+			"flag":      0,
+			"segments":  lane,
 		})
 	}
 	for _, lane := range packTrackLanes(audioTrackOrder, audioByTrack) {
@@ -657,7 +781,7 @@ func ExportDesktopDraft(req DraftExportRequest) (*DraftExportResult, error) {
 		DraftRoot:     safeRoot,
 		Name:          safeTitle,
 		DurationMs:    req.Plan.DurationMs,
-		VideoCount:    len(videoTrackSegs),
+		VideoCount:    len(videoTrackSegs) + overlayTotal,
 		AudioCount:    audioTotal,
 		SubtitleCount: textTotal,
 		MaterialCount: len(materialBySource),

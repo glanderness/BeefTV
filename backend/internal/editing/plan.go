@@ -37,9 +37,13 @@ const (
 	FitModeCover              = "cover"
 	KindVideo                 = "video"
 	KindImage                 = "image"
+	KindOverlay               = "overlay"
 	KindAudio                 = "audio"
 	KindSubtitle              = "subtitle"
 	KindGap                   = "gap"
+	OverlayShapeRect          = "rect"
+	OverlayShapeRounded       = "rounded"
+	OverlayShapeCircle        = "circle"
 )
 
 // Project is the TimelineProject v2 snapshot shared with the frontend.
@@ -67,25 +71,38 @@ type Transition struct {
 	DurationMs int64  `json:"durationMs"`
 }
 
+// OverlayLayout describes normalized placement and mask styling for a foreground overlay clip.
+type OverlayLayout struct {
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Width       float64 `json:"width"`
+	Height      float64 `json:"height"`
+	Shape       string  `json:"shape,omitempty"`
+	Opacity     float64 `json:"opacity,omitempty"`
+	BorderWidth int     `json:"borderWidth,omitempty"`
+	BorderColor string  `json:"borderColor,omitempty"`
+}
+
 type Clip struct {
-	ID                 string       `json:"id"`
-	Kind               string       `json:"kind"`
-	NodeID             string       `json:"nodeId"`
-	TrackID            string       `json:"trackId"`
-	StartMs            int64        `json:"startMs"`
-	DurationMs         int64        `json:"durationMs"`
-	SourceStartMs      int64        `json:"sourceStartMs"`
-	SourceDurationMs   int64        `json:"sourceDurationMs"`
-	Volume             float64      `json:"volume"`
-	FadeInMs           int64        `json:"fadeInMs"`
-	FadeOutMs          int64        `json:"fadeOutMs"`
-	Speed              float64      `json:"speed,omitempty"`
-	FitMode            string       `json:"fitMode,omitempty"`
-	TransitionIn       *Transition  `json:"transitionIn,omitempty"`
-	Text               string       `json:"text"`
-	DirectMedia        *DirectMedia `json:"directMedia"`
-	Title              string       `json:"title,omitempty"`
-	SubtitleEntryIndex *int         `json:"subtitleEntryIndex,omitempty"`
+	ID                 string         `json:"id"`
+	Kind               string         `json:"kind"`
+	NodeID             string         `json:"nodeId"`
+	TrackID            string         `json:"trackId"`
+	StartMs            int64          `json:"startMs"`
+	DurationMs         int64          `json:"durationMs"`
+	SourceStartMs      int64          `json:"sourceStartMs"`
+	SourceDurationMs   int64          `json:"sourceDurationMs"`
+	Volume             float64        `json:"volume"`
+	FadeInMs           int64          `json:"fadeInMs"`
+	FadeOutMs          int64          `json:"fadeOutMs"`
+	Speed              float64        `json:"speed,omitempty"`
+	FitMode            string         `json:"fitMode,omitempty"`
+	TransitionIn       *Transition    `json:"transitionIn,omitempty"`
+	Overlay            *OverlayLayout `json:"overlay,omitempty"`
+	Text               string         `json:"text"`
+	DirectMedia        *DirectMedia   `json:"directMedia"`
+	Title              string         `json:"title,omitempty"`
+	SubtitleEntryIndex *int           `json:"subtitleEntryIndex,omitempty"`
 }
 
 // Volume 缺省为 1；显式的 0 必须保留为静音；字幕支持 lines 字符串数组自动拼成多行 text。
@@ -147,13 +164,30 @@ type Output struct {
 
 // Plan is the versioned semantic timeline render plan.
 type Plan struct {
-	Version     int         `json:"version"`
-	Output      Output      `json:"output"`
-	DurationMs  int64       `json:"durationMs"`
-	Segments    []Segment   `json:"segments"`
-	Audio       []AudioClip `json:"audio"`
-	Subtitles   []Subtitle  `json:"subtitles"`
-	SubtitleSRT string      `json:"subtitleSrt,omitempty"`
+	Version     int           `json:"version"`
+	Output      Output        `json:"output"`
+	DurationMs  int64         `json:"durationMs"`
+	Segments    []Segment     `json:"segments"`
+	Overlays    []OverlayClip `json:"overlays,omitempty"`
+	Audio       []AudioClip   `json:"audio"`
+	Subtitles   []Subtitle    `json:"subtitles"`
+	SubtitleSRT string        `json:"subtitleSrt,omitempty"`
+}
+
+type OverlayClip struct {
+	ClipID        string        `json:"clipId"`
+	TrackID       string        `json:"-"`
+	TrackOrder    int           `json:"-"`
+	Kind          string        `json:"kind"`
+	SourceID      string        `json:"sourceId"`
+	StartMs       int64         `json:"startMs"`
+	DurationMs    int64         `json:"durationMs"`
+	SourceStartMs int64         `json:"sourceStartMs,omitempty"`
+	FadeInMs      int64         `json:"fadeInMs,omitempty"`
+	FadeOutMs     int64         `json:"fadeOutMs,omitempty"`
+	Speed         float64       `json:"speed,omitempty"`
+	FitMode       string        `json:"fitMode,omitempty"`
+	Layout        OverlayLayout `json:"layout"`
 }
 
 type Segment struct {
@@ -239,7 +273,7 @@ func (p Plan) HasMedia() bool {
 			return true
 		}
 	}
-	return len(p.Audio) > 0
+	return len(p.Audio) > 0 || len(p.Overlays) > 0
 }
 
 func (p Plan) VisualSourceIDs() []string {
@@ -251,6 +285,13 @@ func (p Plan) VisualSourceIDs() []string {
 		}
 		seen[seg.SourceID] = true
 		ids = append(ids, seg.SourceID)
+	}
+	for _, ov := range p.Overlays {
+		if ov.SourceID == "" || seen[ov.SourceID] {
+			continue
+		}
+		seen[ov.SourceID] = true
+		ids = append(ids, ov.SourceID)
 	}
 	for _, clip := range p.Audio {
 		if clip.SourceID == "" || seen[clip.SourceID] {

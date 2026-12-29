@@ -34,4 +34,5 @@ export type CanvasTimelineDialogProps = {
     addNodeToTimelineRef?: MutableRefObject<((node: CanvasNodeData) => void) | null>;
     addMediaToTimelineRef?: MutableRefObject<((media: TimelineDirectMedia) => void) | null>;
     onRequestAgentEdit?: (prompt: string) => void;
+    onRequestRegionComment?: () => void;
 };

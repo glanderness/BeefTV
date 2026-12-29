@@ -100,6 +100,8 @@ export function formatQuotesForAssistantPrompt(quotes: readonly AssistantCompose
             metaParts.push(formatNormalizedRegionLabel(clamped));
             if (quote.kind === "image-region") {
                 metaParts.push(`maskRegion=${JSON.stringify(clamped)}`);
+            } else if (quote.kind === "video-frame" || quote.kind === "timeline") {
+                metaParts.push(`region=${JSON.stringify(clamped)}`);
             }
         }
         const header = `> [引用 · ${metaParts.join(" · ")}]`;
@@ -565,16 +567,55 @@ export async function compositeStageRegionToPngFile(
         const iy2 = Math.min(rendered.top + rendered.height, boxVp.top + boxVp.height);
         if (ix2 <= ix1 || iy2 <= iy1) continue;
 
-        const sx = Math.max(0, Math.min(natW - 1, Math.round(((ix1 - rendered.left) / rendered.width) * natW)));
-        const sy = Math.max(0, Math.min(natH - 1, Math.round(((iy1 - rendered.top) / rendered.height) * natH)));
-        const sw = Math.max(1, Math.min(natW - sx, Math.round(((ix2 - ix1) / rendered.width) * natW)));
-        const sh = Math.max(1, Math.min(natH - sy, Math.round(((iy2 - iy1) / rendered.height) * natH)));
+        let cropLeft = 0;
+        let cropTop = 0;
+        let cropW = natW;
+        let cropH = natH;
+        if (style.objectFit === "cover") {
+            const elemAspect = rendered.width / rendered.height;
+            const mediaAspect = natW / natH;
+            if (mediaAspect > elemAspect) {
+                cropW = natH * elemAspect;
+                cropLeft = (natW - cropW) / 2;
+            } else if (mediaAspect < elemAspect) {
+                cropH = natW / elemAspect;
+                cropTop = (natH - cropH) / 2;
+            }
+        }
+
+        const sx = Math.max(0, Math.min(natW - 1, Math.round(cropLeft + ((ix1 - rendered.left) / rendered.width) * cropW)));
+        const sy = Math.max(0, Math.min(natH - 1, Math.round(cropTop + ((iy1 - rendered.top) / rendered.height) * cropH)));
+        const sw = Math.max(1, Math.min(natW - sx, Math.round(((ix2 - ix1) / rendered.width) * cropW)));
+        const sh = Math.max(1, Math.min(natH - sy, Math.round(((iy2 - iy1) / rendered.height) * cropH)));
         const dx = (ix1 - boxVp.left) * scale;
         const dy = (iy1 - boxVp.top) * scale;
         const dw = (ix2 - ix1) * scale;
         const dh = (iy2 - iy1) * scale;
         try {
+            const clipHost = el.closest<HTMLElement>("[data-timeline-overlay-clip-id]") || el;
+            const clipStyle = clipHost === el ? style : getComputedStyle(clipHost);
+            const hostRect = clipHost.getBoundingClientRect();
+            const radiusPx = parseFloat(clipStyle.borderTopLeftRadius || "0") || 0;
+            const hostOpacity = Math.max(0, Math.min(1, Number(clipStyle.opacity) || 1));
+            const elemOpacity = Math.max(0, Math.min(1, Number(style.opacity) || 1));
+            ctx.save();
+            ctx.globalAlpha = clipHost === el ? elemOpacity : hostOpacity * elemOpacity;
+            if (radiusPx > 0.5 && hostRect.width > 0 && hostRect.height > 0) {
+                const rx = (hostRect.left - boxVp.left) * scale;
+                const ry = (hostRect.top - boxVp.top) * scale;
+                const rw = hostRect.width * scale;
+                const rh = hostRect.height * scale;
+                const r = Math.min(radiusPx * scale, rw / 2, rh / 2);
+                ctx.beginPath();
+                if (typeof ctx.roundRect === "function") {
+                    ctx.roundRect(rx, ry, rw, rh, r);
+                } else {
+                    ctx.rect(rx, ry, rw, rh);
+                }
+                ctx.clip();
+            }
             ctx.drawImage(el, sx, sy, sw, sh, dx, dy, dw, dh);
+            ctx.restore();
             drewMedia = true;
         } catch {
             // Skip cross-origin tainted element gracefully while keeping other elements.
