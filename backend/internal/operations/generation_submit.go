@@ -686,7 +686,7 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion", "imageControls"} {
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
 			if (key == "maskRegion" || key == "imageControls") && kind != "image" {
 				continue
 			}

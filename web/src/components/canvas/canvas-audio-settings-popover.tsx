@@ -16,7 +16,14 @@ export type CanvasAudioSettingKey =
     | "audioVolume"
     | "audioInstructions"
     | "audioRefText"
-    | "audioLanguage";
+    | "audioLanguage"
+    | "audioLyrics"
+    | "audioIsInstrumental"
+    | "audioGender"
+    | "audioDuration"
+    | "audioStyles"
+    | "audioStart"
+    | "audioEnd";
 
 type CanvasAudioSettingsPopoverProps = {
     config: AiConfig;

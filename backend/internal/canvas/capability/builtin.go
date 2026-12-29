@@ -278,12 +278,14 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Description: "术语表（最多 20 组，与字幕互斥）", Clearable: true,
 		}
 	case "audio":
-		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation")
+		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd")
 	}
 	for index, name := range names {
 		maxRunes := 256
 		if name == "audioInstructions" {
 			maxRunes = 4096
+		} else if name == "audioLyrics" {
+			maxRunes = 5000
 		} else if name == "audioRefText" {
 			maxRunes = 500
 		}
@@ -305,7 +307,11 @@ func generatedDraftFields(kind string) map[string]PatchField {
 		case "audioFormat":
 			field.Enum = []string{"mp3", "wav", "pcm", "flac", "aac", "opus", "ogg", "ogg_opus", "m4a"}
 		case "audioOperation":
-			field.Enum = []string{"synthesize", "video_dubbing", "stem_separation"}
+			field.Enum = []string{"synthesize", "generate", "video_dubbing", "stem_separation"}
+		case "audioIsInstrumental":
+			field.Enum = []string{"true", "false"}
+		case "audioGender":
+			field.Enum = []string{"female", "male"}
 		case "seedreamMode":
 			field.Enum = []string{"image", "layers"}
 		case "seedreamOptimize":
@@ -372,6 +378,20 @@ func draftFieldDescription(name string) string {
 		return "音频采样率（Hz）"
 	case "audioOperation":
 		return "音频模型工作模式"
+	case "audioLyrics":
+		return "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）"
+	case "audioIsInstrumental":
+		return "是否生成纯音乐（true/false）"
+	case "audioGender":
+		return "人声性别倾向（female/male，仅歌词生曲支持）"
+	case "audioDuration":
+		return "目标音乐时长（秒，整数 15–300）"
+	case "audioStyles":
+		return "曲风标签（逗号分隔，如 pop,lo-fi；仅提示词生曲支持）"
+	case "audioStart":
+		return "画面配乐截取参考素材起始时间（毫秒）"
+	case "audioEnd":
+		return "画面配乐截取参考素材结束时间（毫秒）"
 	case "audioRefText":
 		return "克隆参考音频原文"
 	case "audioLanguage":

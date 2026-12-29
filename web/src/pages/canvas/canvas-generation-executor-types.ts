@@ -52,7 +52,7 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     taskContext?: { conversationId?: string; messageId?: string };
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     clientOperationId?: string;
-    audioOperation?: "synthesize" | "video_dubbing";
+    audioOperation?: "synthesize" | "generate" | "video_dubbing";
     persistedAudioModel?: string;
     onSubmissionPlan?: (manifest: import("@/services/api/assistant-continuation").AssistantSubmissionManifest) => Promise<void>;
     registerPendingNodeIds: (nodeIds: string[]) => void;

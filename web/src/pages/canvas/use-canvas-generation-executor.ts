@@ -310,7 +310,7 @@ export function useCanvasGenerationExecutor({
                         const isPreparingEmptyImage = mode === "image" && sourceNode?.type === CanvasNodeType.Image && !sourceNode.metadata?.content;
 
                         let rawGenerationContext: Awaited<ReturnType<typeof hydrateNodeGenerationContext>>;
-                        let audioOperation: "synthesize" | "video_dubbing" | undefined;
+                        let audioOperation: "synthesize" | "generate" | "video_dubbing" | undefined;
                         let persistedAudioModel: string | undefined;
                         startGenerationRequest(nodeId, nodeId, nodeId, controller);
                         preparing = true;
@@ -391,8 +391,12 @@ export function useCanvasGenerationExecutor({
                                         selectedModel = generationConfig.model;
                                     }
                                 } else {
+                                    if (audioState.compatibilityError) throw new Error(audioState.compatibilityError);
                                     const compatibilityError = audioSubmissionCompatibilityError(inputConfig, generationConfig.model, hydratedRequirements.input);
                                     if (compatibilityError) throw new Error(compatibilityError);
+                                    if (audioState.effectiveCapability?.operations?.includes("generate") && !audioState.effectiveCapability.operations.includes("synthesize")) {
+                                        audioOperation = "generate";
+                                    }
                                 }
                             }
                         } catch (error) {

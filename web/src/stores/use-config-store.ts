@@ -103,6 +103,13 @@ export type AiConfig = {
     audioInstructions: string;
     audioRefText?: string;
     audioLanguage?: string;
+    audioLyrics?: string;
+    audioIsInstrumental?: string;
+    audioGender?: string;
+    audioDuration?: string;
+    audioStyles?: string;
+    audioStart?: string;
+    audioEnd?: string;
     videoSeconds: string;
     vquality: string;
     videoGenerateAudio: string;
@@ -165,6 +172,13 @@ export const defaultConfig: AiConfig = {
     audioInstructions: "",
     audioRefText: "",
     audioLanguage: "",
+    audioLyrics: "",
+    audioIsInstrumental: "false",
+    audioGender: "",
+    audioDuration: "",
+    audioStyles: "",
+    audioStart: "",
+    audioEnd: "",
     videoSeconds: "6",
     vquality: "720",
     videoGenerateAudio: "true",

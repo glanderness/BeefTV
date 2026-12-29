@@ -387,7 +387,7 @@ func validateDeclaredFrameOnlyReferences(visualCount, videoCount, audioCount int
 
 func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]any, hasMediaRefs bool) map[string]string {
 	paramsMap := map[string]string{}
-	for _, key := range []string{"size", "quality", "count", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoTranslationTargetLanguage", "videoTranslationDialogueEnhancement", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioOperation", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+	for _, key := range []string{"size", "quality", "count", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoTranslationTargetLanguage", "videoTranslationDialogueEnhancement", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 		if v, ok := meta[key]; ok && v != nil && fmt.Sprint(v) != "" {
 			text := fmt.Sprint(v)
 			if key == "videoScenePreset" {

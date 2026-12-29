@@ -84,6 +84,13 @@ export function buildCanvasGenerationRequirements(
         audioInstructions: node?.metadata?.audioInstructions ?? config.audioInstructions,
         audioRefText: node?.metadata?.audioRefText ?? config.audioRefText,
         audioLanguage: node?.metadata?.audioLanguage ?? config.audioLanguage,
+        audioLyrics: node?.metadata?.audioLyrics ?? config.audioLyrics,
+        audioIsInstrumental: node?.metadata?.audioIsInstrumental !== undefined ? String(Boolean(node.metadata.audioIsInstrumental)) : config.audioIsInstrumental,
+        audioGender: node?.metadata?.audioGender ?? config.audioGender,
+        audioDuration: node?.metadata?.audioDuration !== undefined ? String(node.metadata.audioDuration) : config.audioDuration,
+        audioStyles: Array.isArray(node?.metadata?.audioStyles) ? node.metadata.audioStyles.join(",") : config.audioStyles,
+        audioStart: node?.metadata?.audioStart !== undefined ? String(node.metadata.audioStart) : config.audioStart,
+        audioEnd: node?.metadata?.audioEnd !== undefined ? String(node.metadata.audioEnd) : config.audioEnd,
     };
     return resolvedCanvasGenerationRequirements(requestedConfig, node, mode, input, preferredReferenceMode, connectedImageNodeIds);
 }
@@ -222,6 +229,13 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         videoScenePreset: node?.metadata?.videoScenePreset ?? config.videoScenePreset ?? "none",
         videoDynamicRange: node?.metadata?.videoDynamicRange ?? config.videoDynamicRange ?? "sdr",
         videoArkPrivateAssetUpload: node?.metadata?.arkPrivateAssetUpload ?? config.videoArkPrivateAssetUpload ?? defaultConfig.videoArkPrivateAssetUpload,
+        audioLyrics: node?.metadata?.audioLyrics ?? config.audioLyrics ?? "",
+        audioIsInstrumental: node?.metadata?.audioIsInstrumental !== undefined ? String(Boolean(node.metadata.audioIsInstrumental)) : (config.audioIsInstrumental ?? "false"),
+        audioGender: node?.metadata?.audioGender ?? config.audioGender ?? "",
+        audioDuration: node?.metadata?.audioDuration !== undefined ? String(node.metadata.audioDuration) : (config.audioDuration ?? ""),
+        audioStyles: Array.isArray(node?.metadata?.audioStyles) ? node.metadata.audioStyles.join(",") : (config.audioStyles ?? ""),
+        audioStart: node?.metadata?.audioStart !== undefined ? String(node.metadata.audioStart) : (config.audioStart ?? ""),
+        audioEnd: node?.metadata?.audioEnd !== undefined ? String(node.metadata.audioEnd) : (config.audioEnd ?? ""),
         ...resolveAudioSpeechSettings(
             preferredModel,
             {

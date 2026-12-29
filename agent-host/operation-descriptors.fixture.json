@@ -1405,8 +1405,16 @@
           "additionalProperties": false,
           "minProperties": 1,
           "properties": {
+            "audioDuration": {
+              "description": "目标音乐时长（秒，整数 15–300）",
+              "type": "string"
+            },
             "audioEmotion": {
               "description": "配音情绪（空串自动）",
+              "type": "string"
+            },
+            "audioEnd": {
+              "description": "画面配乐截取参考素材结束时间（毫秒）",
               "type": "string"
             },
             "audioFormat": {
@@ -1424,18 +1432,39 @@
               ],
               "type": "string"
             },
+            "audioGender": {
+              "description": "人声性别倾向（female/male，仅歌词生曲支持）",
+              "enum": [
+                "female",
+                "male"
+              ],
+              "type": "string"
+            },
             "audioInstructions": {
               "description": "草稿参数",
+              "type": "string"
+            },
+            "audioIsInstrumental": {
+              "description": "是否生成纯音乐（true/false）",
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             },
             "audioLanguage": {
               "description": "语音合成目标语种",
               "type": "string"
             },
+            "audioLyrics": {
+              "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
+              "type": "string"
+            },
             "audioOperation": {
               "description": "音频模型工作模式",
               "enum": [
                 "synthesize",
+                "generate",
                 "video_dubbing",
                 "stem_separation"
               ],
@@ -1455,6 +1484,14 @@
             },
             "audioSpeed": {
               "description": "音频语速倍率",
+              "type": "string"
+            },
+            "audioStart": {
+              "description": "画面配乐截取参考素材起始时间（毫秒）",
+              "type": "string"
+            },
+            "audioStyles": {
+              "description": "曲风标签（逗号分隔，如 pop,lo-fi；仅提示词生曲支持）",
               "type": "string"
             },
             "audioVoice": {
@@ -1963,8 +2000,16 @@
                 "additionalProperties": false,
                 "minProperties": 1,
                 "properties": {
+                  "audioDuration": {
+                    "description": "目标音乐时长（秒，整数 15–300）",
+                    "type": "string"
+                  },
                   "audioEmotion": {
                     "description": "配音情绪（空串自动）",
+                    "type": "string"
+                  },
+                  "audioEnd": {
+                    "description": "画面配乐截取参考素材结束时间（毫秒）",
                     "type": "string"
                   },
                   "audioFormat": {
@@ -1982,18 +2027,39 @@
                     ],
                     "type": "string"
                   },
+                  "audioGender": {
+                    "description": "人声性别倾向（female/male，仅歌词生曲支持）",
+                    "enum": [
+                      "female",
+                      "male"
+                    ],
+                    "type": "string"
+                  },
                   "audioInstructions": {
                     "description": "草稿参数",
+                    "type": "string"
+                  },
+                  "audioIsInstrumental": {
+                    "description": "是否生成纯音乐（true/false）",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
                     "type": "string"
                   },
                   "audioLanguage": {
                     "description": "语音合成目标语种",
                     "type": "string"
                   },
+                  "audioLyrics": {
+                    "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
+                    "type": "string"
+                  },
                   "audioOperation": {
                     "description": "音频模型工作模式",
                     "enum": [
                       "synthesize",
+                      "generate",
                       "video_dubbing",
                       "stem_separation"
                     ],
@@ -2013,6 +2079,14 @@
                   },
                   "audioSpeed": {
                     "description": "音频语速倍率",
+                    "type": "string"
+                  },
+                  "audioStart": {
+                    "description": "画面配乐截取参考素材起始时间（毫秒）",
+                    "type": "string"
+                  },
+                  "audioStyles": {
+                    "description": "曲风标签（逗号分隔，如 pop,lo-fi；仅提示词生曲支持）",
                     "type": "string"
                   },
                   "audioVoice": {

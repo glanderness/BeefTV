@@ -248,15 +248,31 @@ func sanitizeAudioParametersForModel(domain Domain, modelKey string, parameters 
 	}
 
 	for paramKey, optKey := range map[string]string{
-		"audioInstructions": "instructions",
-		"audioRefText":      "ref_text",
-		"audioSpeed":        "speed",
-		"audioPitch":        "pitch",
-		"audioVolume":       "volume",
-		"audioSampleRate":   "sample_rate",
+		"audioInstructions":   "instructions",
+		"audioRefText":        "ref_text",
+		"audioSpeed":          "speed",
+		"audioPitch":          "pitch",
+		"audioVolume":         "volume",
+		"audioSampleRate":     "sample_rate",
+		"audioLyrics":         "lyrics",
+		"audioIsInstrumental": "is_instrumental",
+		"audioGender":         "gender",
+		"audioDuration":       "duration",
+		"audioStyles":         "styles",
+		"audioStart":          "audio_start",
+		"audioEnd":            "audio_end",
 	} {
 		if !cap.supportsOption(optKey) {
 			delete(parameters, paramKey)
+		}
+	}
+	if v := strings.TrimSpace(parameters["audioGender"]); v != "" {
+		if allowed := cap.enumValues("gender"); len(allowed) > 0 {
+			if canonical, matched := matchEnumCaseInsensitive(v, allowed); matched {
+				parameters["audioGender"] = canonical
+			} else {
+				delete(parameters, "audioGender")
+			}
 		}
 	}
 

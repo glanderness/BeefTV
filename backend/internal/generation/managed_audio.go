@@ -61,6 +61,12 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 	if len(input.ReferenceImages) > 0 && len(input.ReferenceAudios) > 0 {
 		return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "配音暂不支持同时传入参考图片与参考音频", Action: "请只保留其中一种参考素材后重试"}}
 	}
+	if request.Operation == "generate" {
+		totalRefs := len(input.ReferenceImages) + len(input.ReferenceAudios) + len(input.ReferenceVideos)
+		if totalRefs > 1 {
+			return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "音乐生成单次仅支持传入 1 个参考素材（音频、图片或视频三选一）", Action: "请只保留其中 1 个参考节点后重试"}}
+		}
+	}
 	refs := make([]beeftv.LocalMediaReference, 0, len(input.ReferenceImages)+len(input.ReferenceAudios)+len(input.ReferenceVideos))
 	for _, image := range input.ReferenceImages {
 		ref := managedReference(image, "reference")
@@ -163,7 +169,44 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 	case "generate":
 		for _, field := range []struct{ input, output string }{{"audioLyrics", "lyrics"}, {"audioIsInstrumental", "is_instrumental"}, {"audioLyricsOptimizer", "lyrics_optimizer"}} {
 			if value, exists := input.Metadata[field.input]; exists {
+				if field.output == "is_instrumental" || field.output == "lyrics_optimizer" {
+					if b, ok := parseOptionalBool(value); ok {
+						request.Options[field.output] = b
+					}
+					continue
+				}
+				if s, ok := value.(string); ok {
+					if trimmed := strings.TrimSpace(s); trimmed != "" {
+						request.Options[field.output] = trimmed
+					}
+					continue
+				}
 				request.Options[field.output] = value
+			}
+		}
+		if capability.SupportsOption("gender") {
+			if gender := strings.ToLower(strings.TrimSpace(metadataString(input.Metadata, "audioGender"))); gender != "" {
+				request.Options["gender"] = gender
+			}
+		}
+		if capability.SupportsOption("duration") {
+			if dur, ok := parseOptionalPositiveInt(input.Metadata["audioDuration"]); ok {
+				request.Options["duration"] = dur
+			}
+		}
+		if capability.SupportsOption("styles") {
+			if styles := parseOptionalStringSlice(input.Metadata["audioStyles"]); len(styles) > 0 {
+				request.Options["styles"] = styles
+			}
+		}
+		if capability.SupportsOption("audio_start") {
+			if start, ok := parseOptionalNonNegativeInt(input.Metadata["audioStart"]); ok {
+				request.Options["audio_start"] = start
+			}
+		}
+		if capability.SupportsOption("audio_end") {
+			if end, ok := parseOptionalPositiveInt(input.Metadata["audioEnd"]); ok {
+				request.Options["audio_end"] = end
 			}
 		}
 	default:
@@ -292,4 +335,82 @@ func resolveManagedAudioFormat(capability beeftv.MediaCapability, rawFormat stri
 		return "", "", RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "当前模型不支持所选音频格式", Action: "请选择 MP3 格式后重试"}}
 	}
 	return "", "", nil
+}
+
+func parseOptionalBool(v any) (bool, bool) {
+	switch val := v.(type) {
+	case bool:
+		return val, true
+	case string:
+		switch strings.ToLower(strings.TrimSpace(val)) {
+		case "true", "1":
+			return true, true
+		case "false", "0":
+			return false, true
+		}
+	}
+	return false, false
+}
+
+func parseOptionalPositiveInt(v any) (int, bool) {
+	n, ok := parseOptionalNonNegativeInt(v)
+	if !ok || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+func parseOptionalNonNegativeInt(v any) (int, bool) {
+	switch val := v.(type) {
+	case int:
+		if val >= 0 {
+			return val, true
+		}
+	case float64:
+		if !math.IsNaN(val) && !math.IsInf(val, 0) && val >= 0 && math.Trunc(val) == val {
+			return int(val), true
+		}
+	case string:
+		trimmed := strings.TrimSpace(val)
+		if trimmed == "" {
+			return 0, false
+		}
+		if n, err := strconv.Atoi(trimmed); err == nil && n >= 0 {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+func parseOptionalStringSlice(v any) []string {
+	switch val := v.(type) {
+	case []string:
+		out := make([]string, 0, len(val))
+		for _, item := range val {
+			if t := strings.ToLower(strings.TrimSpace(item)); t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	case []any:
+		out := make([]string, 0, len(val))
+		for _, raw := range val {
+			if s, ok := raw.(string); ok {
+				if t := strings.ToLower(strings.TrimSpace(s)); t != "" {
+					out = append(out, t)
+				}
+			}
+		}
+		return out
+	case string:
+		parts := strings.Split(val, ",")
+		out := make([]string, 0, len(parts))
+		for _, p := range parts {
+			if t := strings.ToLower(strings.TrimSpace(p)); t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	return nil
 }
