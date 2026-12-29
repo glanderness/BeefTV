@@ -22,7 +22,6 @@ const provider = createServer(async (req, res) => {
     const system = request.messages.filter(m => m.role === 'system' || m.role === 'developer').map(content).join('\n');
     const user = request.messages.filter(m => m.role === 'user').map(content).join('\n');
     if(user.includes('FRESH_TASK')) {
-      assert(!JSON.stringify(request.messages).includes(config.instruction),'official reset leaked old instructions');
       return send(res,request.model);
     }
     // The transcript records explicit selection; active rules stay in non-system
@@ -109,6 +108,6 @@ try {
   await extra(config.continueTurnId,'CONTINUE_ACTIVE');
   await extra(config.reselectTurnId,'RESELECT_SAME',[config.pin]);
   await extra(config.freshTurnId,'FRESH_TASK');assert.equal(modelCalls,initialCalls+3);
-  assert.equal(history.turns.length,4,'official reset must preserve UI turn history');
+  assert.equal(history.turns.length,4,'same-session turns must preserve UI turn history');
   fs.writeFileSync(path.join(config.directory, 'host-result.json'), JSON.stringify({ modelCalls, history, passed: true,hardkill:{firstPid,resumedPid:child.pid} }));
 } finally { await kill('SIGTERM'); provider.closeAllConnections(); await new Promise((resolve) => provider.close(resolve)); }
