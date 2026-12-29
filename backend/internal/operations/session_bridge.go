@@ -147,12 +147,6 @@ func PrepareCanvasNodeBind(repo *repository.Repository, userID string, patch can
 	return patch, task, nil
 }
 
-// PrepareVariableImageOutputNodes is retained as a compatibility wrapper over
-// PrepareVariableOutputNodes.
-func PrepareVariableImageOutputNodes(repo *repository.Repository, canvasSvc *canvas.Service, task model.Task, outputs []localtask.CanonicalOutput) (canvas.TaskOutputBindResult, bool, error) {
-	return PrepareVariableOutputNodes(repo, canvasSvc, task, outputs)
-}
-
 // PrepareVariableOutputNodes expands a single-root task that produced multiple
 // ready outputs (image layers/multi-image, audio stem_separation or multi-audio
 // music, video_translation companion audio + subtitles) into task-scoped

@@ -25,14 +25,6 @@ type VariableOutputOptions struct {
 	SubtitleUpdatedAt         string
 }
 
-// PrepareSeedreamOutputs expands a variable image response once, in the same
-// owned canvas document as its original node. Persisted IDs also act as
-// tombstones: deleting a generated sibling must not make the recovery worker
-// recreate it.
-func (s *Service) PrepareSeedreamOutputs(userID, canvasID, rootID, taskID string, outputs []TaskOutputBind, layers map[int]map[string]any) (TaskOutputBindResult, bool, error) {
-	return s.PrepareVariableOutputs(userID, canvasID, rootID, taskID, outputs, VariableOutputOptions{Layers: layers})
-}
-
 // PrepareVariableOutputs expands a single-root multi-output task (images,
 // audio stems, multi-output music, or video_translation companion audio and
 // subtitles) once inside the same owned canvas document as its root node.
@@ -63,10 +55,6 @@ func (s *Service) PrepareVariableOutputs(userID, canvasID, rootID, taskID string
 		}
 	}
 	return TaskOutputBindResult{}, false, canvasRevisionConflict()
-}
-
-func prepareSeedreamOutputs(doc map[string]any, rootID, taskID string, outputs []TaskOutputBind, layers map[int]map[string]any) bool {
-	return prepareVariableOutputs(doc, rootID, taskID, outputs, VariableOutputOptions{Layers: layers})
 }
 
 func prepareVariableOutputs(doc map[string]any, rootID, taskID string, outputs []TaskOutputBind, opts VariableOutputOptions) bool {
