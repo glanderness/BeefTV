@@ -242,6 +242,27 @@ func (c *client) currentToken() string {
 	return c.token
 }
 
+func (c *client) hasAuthCredentials() bool {
+	return c.clientID != "" ||
+		c.currentToken() != "" ||
+		strings.TrimSpace(os.Getenv("BEEFTV_CLIENT_TOKEN_FILE")) != "" ||
+		c.ownerToken != "" ||
+		c.desktopToken != ""
+}
+
+func isExternalAuthCLIError(err error) bool {
+	cliErr, ok := err.(*cliError)
+	if !ok || cliErr.code != exitForbidden {
+		return false
+	}
+	switch cliErr.reason {
+	case "client_credentials_required", "desktop_token_required", "invalid_client_credentials", "invalid_client_token", "invalid_owner_token", "unauthorized", "forbidden":
+		return true
+	default:
+		return false
+	}
+}
+
 // Re-read the runtime before dispatch, including business uploads. A failed
 // write is never replayed: it may already have reached the previous process.
 func (c *client) currentBaseURL() string {
@@ -340,6 +361,13 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 		Details map[string]any `json:"details"`
 	}
 	_ = json.Unmarshal(raw, &failure)
+	if !c.hasAuthCredentials() && failure.Reason == "desktop_token_required" && path != "/ops/clients" {
+		return nil, &cliError{
+			code:   exitForbidden,
+			reason: "client_credentials_required",
+			msg:    "外部客户端尚未接入 BeefTV，请在桌面端「设置 → 外部工具 (MCP)」一键接入（如接入 Codex、Claude Code 或 Antigravity）后重试",
+		}
+	}
 	return nil, mapEnvelopeError(resp.StatusCode, failure.Reason, failure.Msg, failure.Details)
 }
 
@@ -591,7 +619,7 @@ func usage() {
   beeftv approve <proposalId> [--json]
   beeftv writes [--canvas <id>] [--json]
   beeftv undo <opId|latest> [--canvas <id>] [--json]
-  beeftv client register --label <label> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto]
+  beeftv client register --label <label> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto]  （需桌面端或 BEEFTV_OWNER_TOKEN；普通接入请在「设置 → 外部工具 (MCP)」操作）
   beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]
 
 连接哪个工作区：不设 BEEFTV_BASE_URL 时自动连正在运行的 BeefTV 桌面应用，端口是动态的。
@@ -904,6 +932,12 @@ func runClient(c *client, args []string) error {
 		return &cliError{code: exitUsage, reason: "missing_subcommand", msg: "client 需要 register"}
 	}
 	fs := flag.NewFlagSet("client register", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "用法: beeftv client register --label <名称> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto] [--json]\n\n")
+		fmt.Fprintf(fs.Output(), "前提条件：此命令只能由受信任的桌面端或本机 owner 凭据（BEEFTV_OWNER_TOKEN）调用，外部 Agent 不能自行注册。\n")
+		fmt.Fprintf(fs.Output(), "普通接入请打开 BeefTV 桌面端，在「设置 → 外部工具 (MCP)」选择对应工具一键接入，无需复制或发送任何令牌。\n\n")
+		fs.PrintDefaults()
+	}
 	label := fs.String("label", "", "客户端名称")
 	mode := fs.String("mode", "read-write", "read-only 或 read-write")
 	approval := fs.String("approval", "caller", "生成审批模式：ask（每次问我）、caller（调用方自己批）或 auto（自动）")
@@ -919,6 +953,13 @@ func runClient(c *client, args []string) error {
 		"kind":         *kind,
 	})
 	if err != nil {
+		if cliErr, ok := err.(*cliError); ok && cliErr.code == exitForbidden && c.ownerToken == "" && c.desktopToken == "" {
+			return &cliError{
+				code:   exitForbidden,
+				reason: "client_register_requires_desktop_trust",
+				msg:    "外部客户端不能自行注册连接。请打开 BeefTV 桌面端，进入「设置 → 外部工具 (MCP)」一键接入对应工具（如接入 Codex、Claude Code 或 Antigravity）；自动化脚本需由本机受信任环境提供 BEEFTV_OWNER_TOKEN。",
+			}
+		}
 		return err
 	}
 	return printResult(raw, *jsonOut)

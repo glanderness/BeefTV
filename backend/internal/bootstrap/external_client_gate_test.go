@@ -183,6 +183,39 @@ func TestOpsGateRejectsBogusClientCredentials(t *testing.T) {
 	}
 }
 
+// 外部客户端完全未带凭据访问操作层时，返回 401 client_credentials_required；
+// 带错 Owner 凭据返回 401 invalid_owner_token；只有真的携带无效桌面令牌才返回 403 desktop_token_required。
+func TestOpsGateDistinguishesMissingClientCredentialsFromDesktopToken(t *testing.T) {
+	harness := newDesktopHarness(t)
+
+	noCreds := harness.call(requestOptions{method: "GET", path: "/ops"})
+	if noCreds.Code != http.StatusUnauthorized {
+		t.Fatalf("未带凭据访问 /ops 应返回 401，得到 %d %s", noCreds.Code, noCreds.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, noCreds); reason != "client_credentials_required" {
+		t.Fatalf("未带凭据原因应为 client_credentials_required，得到 %q (%s)", reason, noCreds.Body.String())
+	}
+	if !strings.Contains(noCreds.Body.String(), "设置 → 外部工具 (MCP)") {
+		t.Fatalf("未带凭据提示应指向设置页：%s", noCreds.Body.String())
+	}
+
+	badOwner := harness.call(requestOptions{method: "GET", path: "/ops", extraHeaders: map[string]string{"X-Beeftv-Owner": "wrong-owner"}})
+	if badOwner.Code != http.StatusUnauthorized {
+		t.Fatalf("错误 Owner 凭据应返回 401，得到 %d %s", badOwner.Code, badOwner.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, badOwner); reason != "invalid_owner_token" {
+		t.Fatalf("错误 Owner 凭据原因应为 invalid_owner_token，得到 %q", reason)
+	}
+
+	badDesktop := harness.call(requestOptions{method: "GET", path: "/ops", launchToken: "expired-desktop-token"})
+	if badDesktop.Code != http.StatusForbidden {
+		t.Fatalf("无效桌面令牌应返回 403，得到 %d %s", badDesktop.Code, badDesktop.Body.String())
+	}
+	if _, reason := decodeEnvelope(t, badDesktop); reason != "desktop_token_required" {
+		t.Fatalf("无效桌面令牌原因应为 desktop_token_required，得到 %q", reason)
+	}
+}
+
 // 凭据发行与助手运行面继续要求桌面身份，完整业务客户端不能进入。
 func TestClientCredentialsOnOtherRoutesStillNeedLaunchToken(t *testing.T) {
 	harness := newDesktopHarness(t)

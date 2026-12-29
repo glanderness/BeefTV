@@ -105,6 +105,18 @@ func buildRootRuntimeHandler(
 			_, _ = w.Write([]byte(`{"code":403,"reason":"external_business_forbidden","msg":"该接口不支持外部调用"}`))
 			return
 		}
+		if externalPathAllowed && launchToken != "" && r.Header.Get("X-Desktop-Token") == "" {
+			if r.Header.Get("X-Beeftv-Owner") != "" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"code":401,"reason":"invalid_owner_token","msg":"本机 Owner 凭据无效，请在桌面端「设置 → 外部工具 (MCP)」重新接入或核对环境变量"}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"code":401,"reason":"client_credentials_required","msg":"外部客户端尚未接入 BeefTV，请在桌面端「设置 → 外部工具 (MCP)」一键接入（如接入 Codex、Claude Code 或 Antigravity）后重试"}`))
+			return
+		}
 		if r.Method == http.MethodGet && (r.URL.Path == "/api/workspace/bootstrap" || r.URL.Path == "/workspace/bootstrap") {
 			rec := &bootstrapStatusWriter{ResponseWriter: w, status: http.StatusOK}
 			protected.ServeHTTP(rec, r)

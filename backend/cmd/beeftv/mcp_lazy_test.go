@@ -377,3 +377,134 @@ func TestMCPLazySyncSurfacesAuthErrorInsteadOfUnknownTool(t *testing.T) {
 		t.Fatalf("expected invalid_client_token on discover, got %s", toolText(discRes))
 	}
 }
+
+func connectUnauthenticatedDesktopMCP(t *testing.T, ctx context.Context, dataDir string, args ...string) *mcp.ClientSession {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestMCPProcessHelper$", "--", "mcp", "serve"}, args...)...)
+	env := make([]string, 0, len(os.Environ())+4)
+	for _, entry := range os.Environ() {
+		if strings.HasPrefix(entry, "BEEFTV_BASE_URL=") ||
+			strings.HasPrefix(entry, "BEEFTV_DATA_DIR=") ||
+			strings.HasPrefix(entry, "BEEFTV_OWNER_TOKEN=") ||
+			strings.HasPrefix(entry, "BEEFTV_DESKTOP_TOKEN=") ||
+			strings.HasPrefix(entry, "BEEFTV_CLIENT_ID=") ||
+			strings.HasPrefix(entry, "BEEFTV_CLIENT_TOKEN=") ||
+			strings.HasPrefix(entry, "BEEFTV_CLIENT_TOKEN_FILE=") {
+			continue
+		}
+		env = append(env, entry)
+	}
+	cmd.Env = append(env, "BEEFTV_TEST_PROCESS=1", "BEEFTV_BASE_URL=", "BEEFTV_DATA_DIR="+dataDir)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "unauth-fixture", Version: "1"}, nil).Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+	if err != nil {
+		t.Fatalf("unauthenticated MCP handshake failed: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+func TestMCPUnauthenticatedGuideAndCatalogFallback(t *testing.T) {
+	home := t.TempDir()
+	dataDir := t.TempDir()
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	t.Setenv("BEEFTV_DATA_DIR", dataDir)
+	t.Setenv("BEEFTV_BASE_URL", "")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	session := connectUnauthenticatedDesktopMCP(t, ctx, dataDir)
+
+	// Offline: agent_guide returns bundled guide with offline status.
+	offlineGuide, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "agent_guide", Arguments: map[string]any{}})
+	if err != nil || offlineGuide.IsError {
+		t.Fatalf("offline agent_guide failed: err=%v res=%+v", err, offlineGuide)
+	}
+	offlineGuideText := toolText(offlineGuide)
+	if !strings.Contains(offlineGuideText, `"connectionStatus":"offline"`) || !strings.Contains(offlineGuideText, `"connected":false`) || !strings.Contains(offlineGuideText, `"text":`) {
+		t.Fatalf("unexpected offline agent_guide payload: %s", offlineGuideText)
+	}
+
+	// Simulate an older desktop (e.g. 3.0.6) returning 403 desktop_token_required.
+	legacyDesktop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"code":403,"reason":"desktop_token_required","msg":"桌面运行时授权无效"}`))
+	}))
+	defer legacyDesktop.Close()
+	if err := runtimeinfo.Write(dataDir, legacyDesktop.URL, "", "v3.0.6-test"); err != nil {
+		t.Fatal(err)
+	}
+
+	guideRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "agent_guide", Arguments: map[string]any{}})
+	if err != nil || guideRes.IsError {
+		t.Fatalf("unauthenticated agent_guide failed: err=%v res=%+v", err, guideRes)
+	}
+	guideText := toolText(guideRes)
+	if !strings.Contains(guideText, `"connectionStatus":"catalog_only"`) ||
+		!strings.Contains(guideText, `"authReason":"client_credentials_required"`) ||
+		!strings.Contains(guideText, "设置 → 外部工具 (MCP)") {
+		t.Fatalf("unexpected unauthenticated agent_guide payload: %s", guideText)
+	}
+
+	callGuideRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_call", Arguments: map[string]any{"tool": "agent_guide"}})
+	if err != nil || callGuideRes.IsError || !strings.Contains(toolText(callGuideRes), `"connectionStatus":"catalog_only"`) {
+		t.Fatalf("beeftv_call(agent_guide) failed: err=%v res=%+v", err, callGuideRes)
+	}
+
+	discSummary, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_discover", Arguments: map[string]any{}})
+	if err != nil || discSummary.IsError {
+		t.Fatalf("unauthenticated beeftv_discover summary failed: err=%v res=%+v", err, discSummary)
+	}
+	summaryText := toolText(discSummary)
+	if !strings.Contains(summaryText, `"connectionStatus":"catalog_only"`) ||
+		!strings.Contains(summaryText, `"desktopRunning":true`) ||
+		!strings.Contains(summaryText, `"connected":false`) ||
+		!strings.Contains(summaryText, "设置 → 外部工具 (MCP)") {
+		t.Fatalf("unexpected discover summary payload: %s", summaryText)
+	}
+
+	discGen, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_discover", Arguments: map[string]any{"category": "generate"}})
+	if err != nil || discGen.IsError {
+		t.Fatalf("unauthenticated beeftv_discover(generate) failed: err=%v res=%+v", err, discGen)
+	}
+	if !strings.Contains(toolText(discGen), `"connectionStatus":"catalog_only"`) {
+		t.Fatalf("unexpected discover(generate) payload: %s", toolText(discGen))
+	}
+
+	// Workspace tools must still fail loudly with client_credentials_required (rewritten from legacy desktop_token_required).
+	canvasRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "canvas_get", Arguments: map[string]any{"canvasId": "c1"}})
+	if err != nil {
+		t.Fatalf("transport error: %v", err)
+	}
+	canvasText := toolText(canvasRes)
+	if !canvasRes.IsError || !strings.Contains(canvasText, "client_credentials_required") || strings.Contains(canvasText, "desktop_token_required") || !strings.Contains(canvasText, "设置 → 外部工具 (MCP)") {
+		t.Fatalf("expected rewritten client_credentials_required on canvas_get, got %s", canvasText)
+	}
+
+	// When connected, beeftv_discover reports connected:true.
+	authedServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/ops":
+			_, _ = w.Write([]byte(`{"code":0,"data":{"ops":[{"id":"canvas.get","category":"canvas","summary":"读画布","readOnly":true,"params":{"type":"object"}}]}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/business/tools":
+			_, _ = w.Write([]byte(`{"code":0,"data":{"tools":[]}}`))
+		default:
+			_, _ = w.Write([]byte(`{"code":0,"data":{"ok":true}}`))
+		}
+	}))
+	defer authedServer.Close()
+	if err := runtimeinfo.Write(dataDir, authedServer.URL, "", "v-connected"); err != nil {
+		t.Fatal(err)
+	}
+	authedSession := connectDesktopDiscoveryMCP(t, ctx, dataDir)
+	connectedDisc, err := authedSession.CallTool(ctx, &mcp.CallToolParams{Name: "beeftv_discover", Arguments: map[string]any{}})
+	if err != nil || connectedDisc.IsError {
+		t.Fatalf("connected beeftv_discover failed: err=%v res=%+v", err, connectedDisc)
+	}
+	if !strings.Contains(toolText(connectedDisc), `"connectionStatus":"connected"`) || !strings.Contains(toolText(connectedDisc), `"connected":true`) {
+		t.Fatalf("expected connected status in discover summary, got %s", toolText(connectedDisc))
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -390,5 +391,46 @@ func TestWorkspaceResponseSizeLimitAndOversizedHint(t *testing.T) {
 	}
 	if !strings.Contains(cliErr.msg, "canvas.digest") || !strings.Contains(cliErr.msg, "canvas.nodes.get") {
 		t.Fatalf("response_too_large hint must suggest canvas.digest and canvas.nodes.get, got %q", cliErr.msg)
+	}
+}
+
+func TestClientRegisterAuthErrorAndHelpGuidance(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"code":403,"reason":"desktop_token_required","msg":"桌面运行时授权无效"}`))
+	}))
+	defer server.Close()
+
+	t.Setenv("BEEFTV_BASE_URL", server.URL)
+	t.Setenv("BEEFTV_OWNER_TOKEN", "")
+	t.Setenv("BEEFTV_DESKTOP_TOKEN", "")
+	t.Setenv("BEEFTV_CLIENT_ID", "")
+	t.Setenv("BEEFTV_CLIENT_TOKEN", "")
+	t.Setenv("BEEFTV_CLIENT_TOKEN_FILE", "")
+
+	err := run([]string{"client", "register", "--label", "codex", "--kind", "codex"})
+	cliErr, ok := err.(*cliError)
+	if !ok || cliErr.code != exitForbidden || cliErr.reason != "client_register_requires_desktop_trust" {
+		t.Fatalf("expected client_register_requires_desktop_trust (exit 6), got %#v", err)
+	}
+	if !strings.Contains(cliErr.msg, "设置 → 外部工具 (MCP)") || !strings.Contains(cliErr.msg, "BEEFTV_OWNER_TOKEN") {
+		t.Fatalf("unexpected client register error message: %q", cliErr.msg)
+	}
+
+	// When BEEFTV_OWNER_TOKEN was supplied and rejected, keep the real server error.
+	t.Setenv("BEEFTV_OWNER_TOKEN", "bad-owner-token")
+	err = run([]string{"client", "register", "--label", "codex", "--kind", "codex"})
+	cliErr, ok = err.(*cliError)
+	if !ok || cliErr.code != exitForbidden || cliErr.reason != "desktop_token_required" {
+		t.Fatalf("expected server error when owner token is supplied, got %#v", err)
+	}
+
+	// Help output must explain the prerequisite upfront.
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMCPProcessHelper$", "--", "client", "register", "--help")
+	cmd.Env = append(os.Environ(), "BEEFTV_TEST_PROCESS=1")
+	out, _ := cmd.CombinedOutput()
+	if !strings.Contains(string(out), "设置 → 外部工具 (MCP)") || !strings.Contains(string(out), "BEEFTV_OWNER_TOKEN") {
+		t.Fatalf("client register --help missing prerequisite guidance: %s", string(out))
 	}
 }
