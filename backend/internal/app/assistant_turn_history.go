@@ -19,9 +19,3 @@ func (s *Service) ReadAssistantTurnHistoryState(userID, canvasID, turnID string)
 	}
 	return &AssistantTurnHistoryState{Change: state.Change, Undone: state.Undone, ContinuationInvalidated: state.ContinuationInvalidated, PermissionMode: state.PermissionMode, SkillPins: state.SkillPins}, nil
 }
-
-// CheckAssistantProposalRunnable rejects undone rounds and invalidated intents.
-
-func (s *Service) CheckAssistantProposalRunnable(userID, canvasID, turnID string) error {
-	return s.assistantTurnsOrInit().CheckProposalRunnable(userID, canvasID, turnID)
-}

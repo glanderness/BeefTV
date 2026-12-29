@@ -151,14 +151,6 @@ func (o GenerationOrder) IsOwnerConfirmed() bool {
 	}
 }
 
-type AuthorizedGenerationAdmission interface {
-	SubmitAuthorizedGeneration(userID, turnID, canvasID string, targets []GenerationTarget) (any, error)
-}
-
-type AuthorizedGenerationRegenerator interface {
-	RegenerateAuthorizedGeneration(userID, turnID, canvasID string, targets []GenerationTarget) (any, error)
-}
-
 // External clients own execution approval; they still use the same task admission.
 // releaseEnded 为 true 时按 regenerate 的规则释放节点上已经结束的结果。
 type ExternalGenerationAdmission interface {
@@ -462,18 +454,7 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 	if out, handled, err := tryAdmitAssistantGenerationViaMandateInTx(ctx, args.CanvasID, proposalID, nodes, targets, mode == generationRegenerate); handled {
 		return out, err
 	}
-	if mode == generationRegenerate {
-		port, ok := ctx.Domain.(AuthorizedGenerationRegenerator)
-		if !ok {
-			return nil, Unsupported("generation_unavailable", "当前工作区不能自动原地重做")
-		}
-		return port.RegenerateAuthorizedGeneration(ctx.UserID, ctx.TurnID, args.CanvasID, targets)
-	}
-	port, ok := ctx.Domain.(AuthorizedGenerationAdmission)
-	if !ok {
-		return nil, Unsupported("generation_unavailable", "当前工作区不能自动执行制作")
-	}
-	return port.SubmitAuthorizedGeneration(ctx.UserID, ctx.TurnID, args.CanvasID, targets)
+	return nil, PreconditionFailed("production_authorization_required", "请先在确认卡片中确认本次制作方案", nil)
 }
 
 func generationTargetsContainBatch(planned, batch []GenerationTarget) bool {
@@ -594,12 +575,6 @@ func extractSubmittedTaskIDs(submitResult any) []string {
 		return ids
 	}
 	return nil
-}
-
-// GenerationTargets is shared by proposal, UI confirmation and submission so
-// the model cannot replace approved prompt/model/quantity between those steps.
-func GenerationTargets(domain Domain, doc map[string]any, ids []string) ([]GenerationTarget, error) {
-	return GenerationTargetsForUser(domain, "", doc, ids, nil)
 }
 
 // GenerationTargetsForUser builds canonical generation targets while resolving

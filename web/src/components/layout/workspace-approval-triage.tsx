@@ -147,8 +147,8 @@ export function useApprovalFeedbackActions() {
         }
         message.success(
             decision === "approve"
-                ? createMandate
-                    ? `已开启预算内自动放行（上限 ${formatMandateCny(createMandate.maxAmountCny, beefConnection)}），后台继续执行`
+                ? result.mandate
+                    ? `已开启预算内自动放行（上限 ${formatMandateCny(result.mandate.maxAmountCny, beefConnection)}），后台继续执行`
                     : "已放行，后台继续执行"
                 : "已拒绝本次请求",
         );
@@ -196,7 +196,7 @@ export function ApprovalAutoBudgetRow({
 }) {
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const info = describeAssistantApproval(approval, beefConnection);
-    if (info.isSingleCallApproval) return null;
+    if (info.isSingleCallApproval || approval.opName === "canvas.generation.order") return null;
     const suggestedCap = resolveSuggestedCap(approval.suggestedCapCny);
     const activeCap = selectedCap ?? suggestedCap;
     const capOptions = buildCapOptions(suggestedCap);

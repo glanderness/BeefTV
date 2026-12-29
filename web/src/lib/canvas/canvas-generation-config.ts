@@ -621,3 +621,18 @@ export function videoModelSelectionPatch(
         ...(clearUnsupportedOperation ? { videoEditOperation: undefined } : {}),
     };
 }
+
+/** 兼容性解析可能改选模型，所以每次解析之后都再核对确认过的模型。 */
+export function buildConfirmedGenerationConfig(
+    config: Parameters<typeof buildGenerationConfig>[0],
+    node: Parameters<typeof buildGenerationConfig>[1],
+    mode: Parameters<typeof buildGenerationConfig>[2],
+    requirements: Parameters<typeof buildGenerationConfig>[3],
+    confirmedModelKey?: string,
+) {
+    const result = buildGenerationConfig(config, node, mode, requirements);
+    if (confirmedModelKey !== undefined && (!confirmedModelKey.trim() || result.model !== confirmedModelKey)) {
+        throw new Error("当前模型与生成提案不一致。请让助手重新提出生成方案，核对模型后再确认。");
+    }
+    return result;
+}

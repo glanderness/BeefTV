@@ -13,7 +13,7 @@ const interrupted: AssistantTurn = {
 };
 function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
     return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
-        onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
+        onLocate={() => {}} onDismissProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
 
@@ -116,11 +116,12 @@ function buttons(html: string) {
     return (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).map(button => button.replace(/<[^>]+>/g, "").replace(/\s+/g, ""));
 }
 
-describe("撤销后的生成建议不再可用", () => {
-    test("未撤销时仍提供生成与先不用", () => {
-        const labels = buttons(render(proposalTurn));
-        expect(labels).toContain("生成");
-        expect(labels).toContain("先不用");
+describe("历史生成建议统一只读展示", () => {
+    test("未开始的旧生成建议只读归档，不提供生成或先不用按钮", () => {
+        const html = render(proposalTurn);
+        expect(html).toContain("已归档");
+        expect(buttons(html)).not.toContain("生成");
+        expect(buttons(html)).not.toContain("先不用");
     });
     test("撤销后未开始的建议只说明不会生成，没有按钮", () => {
         const html = render(proposalTurn, { undone: true });
@@ -130,7 +131,7 @@ describe("撤销后的生成建议不再可用", () => {
     });
     test("撤销前已经开始的生成仍显示已开始生成", () => {
         const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} handledProposals={new Set(["gp-1"])}
-            onLocate={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
+            onLocate={() => {}} onDismissProposal={() => {}} />);
         expect(html).toContain("已开始生成");
         expect(html).not.toContain("这一轮已撤销，不会生成。");
     });

@@ -1,10 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { CANVAS_OWNER_CHANGED_PROPOSAL_MESSAGE, executeAssistantProposal } from "@/pages/canvas/canvas-assistant-proposal-execution";
 import { rebaseInsertedCanvasNode, runOwnedCanvasHistoryInsert } from "@/pages/canvas/canvas-generation-orchestration";
 import { captureCanvasOwnerEpoch, canvasOwnerEpochMatches, createCanvasOwnerLifetime, readOwnedCanvasNodes, runOwnedCanvasCreatedNodes, runOwnedCanvasEnsureQueue, runOwnedCanvasPageCommit } from "@/pages/canvas/canvas-owner-epoch";
 import { applyArchivedCanvasNodeAssets, CANVAS_HANDOFF_PERSIST_FAILED_MESSAGE, commitOwnedCanvasAssetHandoff, rebaseCreatedCanvasNodes } from "@/pages/canvas/canvas-resource-handoff-commit";
-import { defaultConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { GenerationTask } from "@/services/api/task-center";
 
@@ -606,80 +604,5 @@ describe("project asset insert ownership", () => {
         createGate.resolve([node("created")]);
         expect(await pending).toBe("abandoned");
         expect(applied).toBe(false);
-    });
-});
-
-describe("assistant proposal ownership", () => {
-    test("refuses generate after a canvas switch during prepare and never uses a later executor", async () => {
-        const owner = captureCanvasOwnerEpoch("canvas-a", "user-a");
-        let liveCanvasId = "canvas-a";
-        const prepareGate = deferred();
-        const image = node("node-1", { prompt: "test image" });
-        const proposal = { proposalId: "proposal-1", kind: "image" as const, nodeIds: [image.id], model: "Confirmed", modelKey: "channel::confirmed" };
-        const capturedCalls: string[] = [];
-        const liveCalls: string[] = [];
-        const notices: string[] = [];
-        const capturedGenerate = async () => {
-            capturedCalls.push("captured");
-        };
-        let liveGenerate = capturedGenerate;
-        const pending = executeAssistantProposal({
-            proposal,
-            nodes: [image],
-            claims: new Set(),
-            isHandled: false,
-            prepare: async () => {
-                await prepareGate.promise;
-                return { nodes: [image], connections: [], config: defaultConfig, assets: [], skills: [] };
-            },
-            generate: (...args) => liveGenerate(...args),
-            stillOwns: () => canvasOwnerEpochMatches(owner, liveCanvasId, "user-a"),
-            markHandled: () => {},
-            notify: (content) => {
-                notices.push(content);
-            },
-        });
-        liveCanvasId = "canvas-b";
-        liveGenerate = async () => {
-            liveCalls.push("live");
-        };
-        prepareGate.resolve();
-        await pending;
-        expect(capturedCalls).toEqual([]);
-        expect(liveCalls).toEqual([]);
-        expect(notices).toEqual([CANVAS_OWNER_CHANGED_PROPOSAL_MESSAGE]);
-    });
-
-    test("prepare failures after a canvas switch are not mapped to the generic retry copy", async () => {
-        const owner = captureCanvasOwnerEpoch("canvas-a", "user-a");
-        let liveCanvasId = "canvas-a";
-        const prepareGate = deferred();
-        const image = node("node-1", { prompt: "test image" });
-        const proposal = { proposalId: "proposal-2", kind: "image" as const, nodeIds: [image.id], model: "Confirmed", modelKey: "channel::confirmed" };
-        const notices: string[] = [];
-        let submissions = 0;
-        const pending = executeAssistantProposal({
-            proposal,
-            nodes: [image],
-            claims: new Set(),
-            isHandled: false,
-            prepare: async () => {
-                await prepareGate.promise;
-                throw new Error("offline");
-            },
-            generate: async () => {
-                submissions += 1;
-            },
-            stillOwns: () => canvasOwnerEpochMatches(owner, liveCanvasId, "user-a"),
-            markHandled: () => {},
-            notify: (content) => {
-                notices.push(content);
-            },
-        });
-        liveCanvasId = "canvas-b";
-        prepareGate.resolve();
-        await pending;
-        expect(submissions).toBe(0);
-        expect(notices).toEqual([CANVAS_OWNER_CHANGED_PROPOSAL_MESSAGE]);
     });
 });

@@ -25,7 +25,6 @@ import {
 export { COMMERCIAL_WORKFLOW_STARTERS };
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
-import { useCanvasAssistantProposal } from "@/pages/canvas/use-canvas-assistant-proposal";
 import type { Skill } from "@/services/api/skills";
 import { CREATE_LAUNCHPAD_DRAFT_KEY, readAssistantInputDraft, type PreparedAssistantInputDraft } from "@/services/assistant-attachments";
 import {
@@ -214,19 +213,6 @@ function CreatePageContent() {
             void useWorkspaceMultiProjectStore.getState().refreshSummary({ activeCanvasId: requestedCanvasId });
         }
     }, [assistant.streaming, requestedCanvasId, embedded]);
-
-    const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
-        projectId: canvasId,
-        addedSkills,
-        nodesRef,
-        connectionsRef,
-        handledProposals: assistant.handledProposals,
-        markProposalHandled: assistant.markProposalHandled,
-        onMandateUpdated: (mandate) => {
-            if (mandate !== undefined) assistant.applyActiveMandate(mandate);
-            else void assistant.refreshMandate();
-        },
-    });
 
     const handleEnsureCanvas = useCallback(
         async (input: {
@@ -431,10 +417,7 @@ function CreatePageContent() {
                 selectedNodeIds={[]}
                 references={references}
                 nodes={nodes}
-                proposalFeedback={assistantProposalFeedback}
-                runningProposalIds={runningProposalIds}
                 onLocateNodes={handleLocateNodes}
-                onRunProposal={runAssistantProposal}
                 onOpenModelSettings={() => navigateToSettings({ section: "models" })}
             />
             {!embedded ? (

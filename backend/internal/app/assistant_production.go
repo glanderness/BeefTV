@@ -14,93 +14,6 @@ import (
 	localtask "infinite-canvas/backend/internal/task"
 )
 
-type AssistantProductionConfirmation struct {
-	CanvasID      string                                   `json:"canvasId"`
-	ProposalID    string                                   `json:"proposalId"`
-	Kind          string                                   `json:"kind"`
-	NodeIDs       []string                                 `json:"nodeIds"`
-	Targets       []operations.GenerationTarget            `json:"targets"`
-	ContinuePlan  bool                                     `json:"continuePlan,omitempty"`
-	Regenerate    bool                                     `json:"regenerate,omitempty"`
-	CreateMandate *operations.CreateProductionMandateInput `json:"createMandate,omitempty"`
-	Context       context.Context                          `json:"-"`
-}
-
-func (s *Service) ConfirmAssistantProduction(userID, turnID string, input AssistantProductionConfirmation) (any, error) {
-	return s.confirmAssistantProductionWithApprover(userID, turnID, input, "ui")
-}
-
-func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, input AssistantProductionConfirmation, approvedBy string) (any, error) {
-	if err := s.CheckAssistantProposalRunnable(userID, input.CanvasID, turnID); err != nil {
-		return nil, err
-	}
-	ctx := input.Context
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	var result any
-	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		domain := s.BindDomain(tx).(*operationSession)
-		raw, err := domain.UserCanvasProject(userID, input.CanvasID)
-		if err != nil {
-			return err
-		}
-		var doc map[string]any
-		if err = json.Unmarshal(raw, &doc); err != nil {
-			return err
-		}
-		var source model.AssistantTurn
-		if err = tx.First(&source, "turn_id = ? AND user_id = ? AND canvas_id = ?", turnID, userID, input.CanvasID).Error; err != nil {
-			return err
-		}
-		expectedTargets, err := operations.ResolveProposalTargetsForConfirmInTx(tx, userID, input.CanvasID, turnID, input.ProposalID, input.Targets)
-		if err != nil {
-			return err
-		}
-		ids := input.NodeIDs
-		if len(expectedTargets) > 0 {
-			ids = make([]string, 0, len(expectedTargets))
-			for _, target := range expectedTargets {
-				ids = append(ids, target.NodeID)
-			}
-		}
-		current, err := operations.GenerationTargetsForUser(domain, userID, doc, ids, operations.ExternalAssetResolverForTurn(tx, userID, turnID))
-		if err != nil {
-			return err
-		}
-		if len(expectedTargets) > 0 && !operations.GenerationTargetsEqual(current, expectedTargets) {
-			return operations.Conflict("production_changed", "制作方案已变化，请重新确认", nil)
-		}
-		isMultiStage := len(input.Targets) > 0 || input.ContinuePlan || len(current) > len(input.NodeIDs)
-		if source.Undone || source.ContinuationInvalidated || (isMultiStage && source.DurableSessionID == "") {
-			return operations.PreconditionFailed("production_revoked", "这次制作授权已停止，请重新确认", nil)
-		}
-		shouldRegenerate, err := operations.ResolveProposalRegenerateInTx(tx, userID, input.ProposalID, input.Regenerate)
-		if err != nil {
-			return err
-		}
-		plan := operations.GenerationAuthorization{SourceTurnID: turnID, ProposalID: input.ProposalID, Targets: current, Regenerate: shouldRegenerate}
-		if err = operations.ValidateTurnOrderConflictInTx(tx, userID, input.CanvasID, turnID, plan); err != nil {
-			return err
-		}
-		batch, err := operations.SelectProductionBatchTargets(current, input.NodeIDs, input.Kind)
-		if err != nil {
-			return err
-		}
-		result, err = domain.admitProductionTargets(userID, input.CanvasID, plan, batch)
-		if err != nil {
-			return err
-		}
-		if input.CreateMandate != nil {
-			if err = operations.AttachMandateForProductionConfirmInTx(tx, domain, userID, input.CanvasID, source.DurableSessionID, input.ProposalID, approvedBy, input.CreateMandate, doc, batch, result); err != nil {
-				return err
-			}
-		}
-		return operations.MarkGenerationOrderSubmittedInTx(tx, domain, userID, input.CanvasID, turnID, input.ProposalID, input.Kind, input.NodeIDs, current, result, approvedBy, shouldRegenerate)
-	})
-	return result, err
-}
-
 func (s *operationSession) RecordGenerationOrder(userID string, order operations.GenerationOrder) error {
 	return operations.UpsertGenerationOrderInTx(s.tx, userID, order)
 }
@@ -131,63 +44,11 @@ func (s *Service) ApproveGenerationOrderContext(ctx context.Context, userID, pro
 	if existing.Status == operations.GenerationOrderSubmitted {
 		return operations.SubmittedOrderResponse(existing), nil
 	}
-	if strings.TrimSpace(existing.SourceTurnID) != "" {
-		var targets []operations.GenerationTarget
-		if len(existing.ProductionNodeIDs) > 0 {
-			targets = existing.Targets
-		}
-		return s.confirmAssistantProductionWithApprover(userID, existing.SourceTurnID, AssistantProductionConfirmation{CanvasID: existing.CanvasID, ProposalID: existing.ProposalID, Kind: existing.Kind, NodeIDs: existing.NodeIDs, Targets: targets, ContinuePlan: len(existing.ProductionNodeIDs) > 0, Regenerate: existing.Regenerate, Context: ctx}, approvedBy)
-	}
 	var out any
 	return out, s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) (approveErr error) {
 		out, approveErr = operations.ApproveExternalGenerationOrderInTx(tx, s.BindDomain(tx), userID, proposalID, approvedBy)
 		return approveErr
 	})
-}
-
-func (s *operationSession) SubmitAuthorizedGeneration(userID, turnID, canvasID string, targets []operations.GenerationTarget) (any, error) {
-	return s.submitAuthorizedGeneration(userID, turnID, canvasID, targets, false)
-}
-
-func (s *operationSession) RegenerateAuthorizedGeneration(userID, turnID, canvasID string, targets []operations.GenerationTarget) (any, error) {
-	return s.submitAuthorizedGeneration(userID, turnID, canvasID, targets, true)
-}
-
-func (s *operationSession) submitAuthorizedGeneration(userID, turnID, canvasID string, targets []operations.GenerationTarget, releaseEnded bool) (any, error) {
-	var source model.AssistantTurn
-	if err := s.tx.First(&source, "turn_id = ? AND user_id = ? AND canvas_id = ?", turnID, userID, canvasID).Error; err != nil {
-		return nil, err
-	}
-	plan, err := operations.ResolveAuthorizedOrderForTurnInTx(s.tx, userID, canvasID, turnID)
-	if err != nil {
-		return nil, err
-	}
-	if plan == nil || plan.SourceTurnID == "" {
-		// Only the trusted confirmation endpoint can create a spend grant.
-		// A later model call cannot promote a recorded, unconfirmed proposal.
-		return nil, operations.PreconditionFailed("production_authorization_required", "请先在确认卡片中确认本次制作方案", nil)
-	}
-	if releaseEnded && !plan.Regenerate {
-		return nil, operations.PreconditionFailed("production_authorization_required", "该制作方案未授权原地重做，请重新提出原地重做方案并确认", nil)
-	}
-	var owner model.AssistantTurn
-	if err := s.tx.First(&owner, "turn_id = ? AND user_id = ? AND canvas_id = ?", plan.SourceTurnID, userID, canvasID).Error; err != nil {
-		return nil, err
-	}
-	if source.Undone || source.ContinuationInvalidated || owner.Undone || owner.ContinuationInvalidated || owner.DurableSessionID != source.DurableSessionID {
-		return nil, operations.PreconditionFailed("production_revoked", "本次制作授权已停止", nil)
-	}
-	approved := map[string]operations.GenerationTarget{}
-	for _, target := range plan.Targets {
-		approved[target.NodeID] = target
-	}
-	for _, target := range targets {
-		expected, ok := approved[target.NodeID]
-		if !ok || !operations.GenerationTargetEqual(expected, target) {
-			return nil, operations.PreconditionFailed("production_changed", "素材或参数超出已确认的制作方案，请重新确认", nil)
-		}
-	}
-	return s.admitProductionTargets(userID, canvasID, *plan, targets)
 }
 
 // releaseUnadmittedEndedTargets skips targets that already have an admitted

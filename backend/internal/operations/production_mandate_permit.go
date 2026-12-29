@@ -30,27 +30,6 @@ func tryAdmitAssistantGenerationViaMandateInTx(
 	if tx == nil || strings.TrimSpace(ctx.TurnID) == "" {
 		return nil, false, nil
 	}
-	if plan, err := ResolveAuthorizedOrderForTurnInTx(tx, ctx.UserID, canvasID, ctx.TurnID); err != nil {
-		return nil, true, err
-	} else if plan != nil && plan.SourceTurnID != "" {
-		if !releaseEnded || plan.Regenerate {
-			approvedMap := make(map[string]GenerationTarget, len(plan.Targets))
-			for _, t := range plan.Targets {
-				approvedMap[t.NodeID] = t
-			}
-			allCovered := len(targets) > 0
-			for _, t := range targets {
-				exp, ok := approvedMap[t.NodeID]
-				if !ok || !GenerationTargetEqual(exp, t) {
-					allCovered = false
-					break
-				}
-			}
-			if allCovered {
-				return nil, false, nil
-			}
-		}
-	}
 
 	var source model.AssistantTurn
 	if err := tx.First(&source, "turn_id = ? AND user_id = ? AND canvas_id = ?", ctx.TurnID, ctx.UserID, canvasID).Error; err != nil {
@@ -213,63 +192,6 @@ func tryAdmitAssistantGenerationViaMandateInTx(
 	}
 	_ = MarkGenerationOrderSubmittedInTx(tx, ctx.Domain, ctx.UserID, canvasID, ctx.TurnID, orderProposalID, kind, nodeIDs, targets, out, approvedBy, releaseEnded)
 	return out, true, nil
-}
-
-// AttachMandateForProductionConfirmInTx atomically creates a ProductionMandate
-// inside ConfirmAssistantProduction's transaction, deducts the confirmed batch
-// from that new mandate (binding submitted taskIds), and attaches the updated
-// mandate view to result. Any validation or budget error fails and rolls back the tx.
-func AttachMandateForProductionConfirmInTx(
-	tx *gorm.DB,
-	domain Domain,
-	userID, canvasID, sessionID, proposalID, approvedBy string,
-	createMandate *CreateProductionMandateInput,
-	doc map[string]any,
-	batch []GenerationTarget,
-	result any,
-) error {
-	if createMandate == nil {
-		return nil
-	}
-	in := *createMandate
-	if strings.TrimSpace(in.CanvasID) == "" {
-		in.CanvasID = canvasID
-	} else if strings.TrimSpace(in.CanvasID) != strings.TrimSpace(canvasID) {
-		return InvalidArg("canvas_mismatch", "预算包画布与当前生成方案所属画布不一致")
-	}
-	if strings.TrimSpace(in.SessionID) == "" {
-		in.SessionID = sessionID
-	}
-	in.ApprovedBy = approvedBy
-
-	m, err := CreateProductionMandateInTx(tx, userID, in)
-	if err != nil {
-		return err
-	}
-	nodes := map[string]map[string]any{}
-	for _, v := range canvasNodes(doc) {
-		if n, ok := v.(map[string]any); ok {
-			nodes[dependencyString(n, "id")] = n
-		}
-	}
-	now := time.Now().UTC()
-	items, _, _, _ := buildGenerationReserveItems(domain, nodes, batch, "confirm:"+strings.TrimSpace(proposalID))
-	reservations, updatedMandate, err := ReserveMandateBatchInTx(tx, userID, m.ID, items, now)
-	if err != nil {
-		return err
-	}
-	taskIDs := extractSubmittedTaskIDs(result)
-	for i := range reservations {
-		if i < len(taskIDs) && strings.TrimSpace(taskIDs[i]) != "" {
-			if bindErr := BindMandateReservationTaskInTx(tx, reservations[i].ID, taskIDs[i]); bindErr != nil {
-				return AsError(bindErr)
-			}
-		}
-	}
-	if resMap, ok := result.(map[string]any); ok && updatedMandate != nil {
-		resMap["mandate"] = ProjectProductionMandate(*updatedMandate)
-	}
-	return nil
 }
 
 // paidSyncPermit holds an in-flight synchronous paid-op reservation (e.g. cloud

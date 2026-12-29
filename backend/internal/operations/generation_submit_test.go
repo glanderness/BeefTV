@@ -16,7 +16,7 @@ type mixedGenerationProbe struct {
 	admitted []GenerationTarget
 }
 
-func (p *mixedGenerationProbe) SubmitAuthorizedGeneration(_, _, _ string, targets []GenerationTarget) (any, error) {
+func (p *mixedGenerationProbe) SubmitExternalGeneration(_, _, _ string, targets []GenerationTarget, _ bool) (any, error) {
 	p.admitted = targets
 	return map[string]any{"taskIds": []string{"video-task", "voice-task"}}, nil
 }
@@ -37,7 +37,9 @@ func TestGenerationSubmitMixedReadyTargetsAndDependencyRejection(t *testing.T) {
 			p.resolve = func(kind, selected string) (AssistantGenerationModel, error) {
 				return AssistantGenerationModel{ModelKey: selected}, nil
 			}
-			_, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["video","voice"]}`))
+			caller := ExternalCaller(false)
+			caller.ApprovalMode = ApprovalModeAuto
+			_, err := opGenerationSubmit(&Context{Caller: caller, OperationID: "op-mixed", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["video","voice"]}`))
 			if pending {
 				if err == nil || len(p.admitted) != 0 {
 					t.Fatal("unready dependency admitted paid work", err)
@@ -98,7 +100,9 @@ func TestProductionSeedreamModernLayersAndSeedAudioToolsReachAdmission(t *testin
 			p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 				return AssistantGenerationModel{Display: selected, ModelKey: selected}, nil
 			}
-			if _, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["image"]}`)); err != nil {
+			caller := ExternalCaller(false)
+			caller.ApprovalMode = ApprovalModeAuto
+			if _, err := opGenerationSubmit(&Context{Caller: caller, OperationID: "op-seedream-layers-" + model, UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["image"]}`)); err != nil {
 				t.Fatalf("modern seedream layers rejected: %v", err)
 			}
 			if len(p.admitted) != 1 || p.admitted[0].Parameters["seedreamMode"] != "layers" {
@@ -140,7 +144,9 @@ func TestProductionSeedreamModernLayersAndSeedAudioToolsReachAdmission(t *testin
 		p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 			return AssistantGenerationModel{Display: selected, ModelKey: selected}, nil
 		}
-		if _, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["vtrans"]}`)); err != nil {
+		caller := ExternalCaller(false)
+		caller.ApprovalMode = ApprovalModeAuto
+		if _, err := opGenerationSubmit(&Context{Caller: caller, OperationID: "op-video-translation", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["vtrans"]}`)); err != nil {
 			t.Fatalf("video_translation submit rejected: %v", err)
 		}
 		if len(p.admitted) != 1 {
@@ -177,7 +183,9 @@ func TestProductionSeedreamModernLayersAndSeedAudioToolsReachAdmission(t *testin
 		p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 			return AssistantGenerationModel{Display: selected, ModelKey: selected}, nil
 		}
-		if _, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["adub"]}`)); err != nil {
+		caller := ExternalCaller(false)
+		caller.ApprovalMode = ApprovalModeAuto
+		if _, err := opGenerationSubmit(&Context{Caller: caller, OperationID: "op-video-dubbing", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["adub"]}`)); err != nil {
 			t.Fatalf("video_dubbing submit rejected: %v", err)
 		}
 		if len(p.admitted) != 1 || p.admitted[0].Parameters["audioSampleRate"] != "48000" || p.admitted[0].Metadata["audioOperation"] != "video_dubbing" {
@@ -212,7 +220,9 @@ func TestProductionSeedreamModernLayersAndSeedAudioToolsReachAdmission(t *testin
 		p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 			return AssistantGenerationModel{Display: selected, ModelKey: selected}, nil
 		}
-		if _, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["astem"]}`)); err != nil {
+		caller := ExternalCaller(false)
+		caller.ApprovalMode = ApprovalModeAuto
+		if _, err := opGenerationSubmit(&Context{Caller: caller, OperationID: "op-stem-separation", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["astem"]}`)); err != nil {
 			t.Fatalf("stem_separation submit rejected: %v", err)
 		}
 		if len(p.admitted) != 1 || p.admitted[0].Metadata["audioOperation"] != "stem_separation" {
@@ -237,7 +247,9 @@ func TestProductionSeedreamSingleImageKeepsConfirmedOptions(t *testing.T) {
 			p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 				return AssistantGenerationModel{ModelKey: selected}, nil
 			}
-			_, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["image"]}`))
+			caller := ExternalCaller(false)
+			caller.ApprovalMode = ApprovalModeAuto
+			_, err := opGenerationSubmit(&Context{Caller: caller, OperationID: "op-seedream-single-" + model, UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["image"]}`))
 			if err != nil || len(p.admitted) != 1 {
 				t.Fatalf("single-image admission: %+v %v", p.admitted, err)
 			}
@@ -711,7 +723,7 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 		"custom-h3max-shot", "custom-kling-shot", "partial-opref-h3", "empty-opref-h3", "stale-removed-h3",
 		"unqualified-kling-shot", "unqualified-h3max-shot",
 	}
-	targets, err := GenerationTargets(probe, doc, shotIDs)
+	targets, err := GenerationTargetsForUser(probe, "", doc, shotIDs, nil)
 	if err != nil {
 		t.Fatalf("GenerationTargets error: %v", err)
 	}
@@ -888,7 +900,7 @@ func TestGenerationTargetsReconcilesStaleVideoOperationWithModelCapabilities(t *
 	if got := byID["unqualified-h3max-shot"].Parameters["videoMiddleFrameNodeId"]; got != "img-2" {
 		t.Fatalf("unqualified-h3max-shot stripped middle frame as declared model: %q", got)
 	}
-	if _, err := GenerationTargets(probe, doc, []string{"frame9-over-limit"}); err == nil || !strings.Contains(err.Error(), "最多支持 2 张首尾帧参考图") {
+	if _, err := GenerationTargetsForUser(probe, "", doc, []string{"frame9-over-limit"}, nil); err == nil || !strings.Contains(err.Error(), "最多支持 2 张首尾帧参考图") {
 		t.Fatalf("frame9-over-limit expected frame image limit error, got %v", err)
 	}
 }
@@ -940,7 +952,7 @@ func TestGenerationTargetsPreferReferenceModeDefaultsUntaggedImages(t *testing.T
 	probe.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 		return AssistantGenerationModel{ModelKey: selected, Display: selected}, nil
 	}
-	targets, err := GenerationTargets(probe, doc, []string{"shot-untagged", "shot-frame", "shot-i2v"})
+	targets, err := GenerationTargetsForUser(probe, "", doc, []string{"shot-untagged", "shot-frame", "shot-i2v"}, nil)
 	if err != nil {
 		t.Fatalf("GenerationTargets failed: %v", err)
 	}
@@ -1050,7 +1062,7 @@ func TestGenerationTargetsDeclaredClosedWorldAndUndeclaredOpaqueControls(t *test
 	probe.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 		return AssistantGenerationModel{ModelKey: selected, Display: selected}, nil
 	}
-	targets, err := GenerationTargets(probe, doc, []string{"declared-omitted", "undeclared-opaque", "strict-partial", "strict-dropped"})
+	targets, err := GenerationTargetsForUser(probe, "", doc, []string{"declared-omitted", "undeclared-opaque", "strict-partial", "strict-dropped"}, nil)
 	if err != nil {
 		t.Fatalf("GenerationTargets failed: %v", err)
 	}
@@ -1233,7 +1245,7 @@ func TestGenerationTargetsUntaggedReferencesDefaultOperationAndFrameSlots(t *tes
 	probe.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 		return AssistantGenerationModel{ModelKey: selected, Display: selected}, nil
 	}
-	targets, err := GenerationTargets(probe, doc, []string{"shot-one-img", "shot-two-imgs", "shot-img-aud", "shot-aud-only", "shot-single-cap", "shot-end-only", "shot-opaque", "shot-min-two-one-img", "shot-mention-order"})
+	targets, err := GenerationTargetsForUser(probe, "", doc, []string{"shot-one-img", "shot-two-imgs", "shot-img-aud", "shot-aud-only", "shot-single-cap", "shot-end-only", "shot-opaque", "shot-min-two-one-img", "shot-mention-order"}, nil)
 	if err != nil {
 		t.Fatalf("GenerationTargets failed: %v", err)
 	}
@@ -1298,13 +1310,13 @@ func TestGenerationTargetsUntaggedReferencesDefaultOperationAndFrameSlots(t *tes
 	if got := byID["shot-mention-order"].Parameters["videoEndFrameNodeId"]; got != "img-a" {
 		t.Fatalf("shot-mention-order end frame = %q, want img-a", got)
 	}
-	if _, err := GenerationTargets(probe, doc, []string{"shot-over-audio"}); err == nil || !strings.Contains(err.Error(), "最多支持 1 段参考音频") {
+	if _, err := GenerationTargetsForUser(probe, "", doc, []string{"shot-over-audio"}, nil); err == nil || !strings.Contains(err.Error(), "最多支持 1 段参考音频") {
 		t.Fatalf("shot-over-audio expected audio limit error, got %v", err)
 	}
-	if _, err := GenerationTargets(probe, doc, []string{"shot-zero-audio"}); err == nil || !strings.Contains(err.Error(), "音频") {
+	if _, err := GenerationTargetsForUser(probe, "", doc, []string{"shot-zero-audio"}, nil); err == nil || !strings.Contains(err.Error(), "音频") {
 		t.Fatalf("shot-zero-audio expected declared maxAudios=0 rejection, got %v", err)
 	}
-	if _, err := GenerationTargets(probe, doc, []string{"shot-video-ref"}); err == nil || !strings.Contains(err.Error(), "参考视频") {
+	if _, err := GenerationTargetsForUser(probe, "", doc, []string{"shot-video-ref"}, nil); err == nil || !strings.Contains(err.Error(), "参考视频") {
 		t.Fatalf("shot-video-ref expected unsupported reference video rejection, got %v", err)
 	}
 }
@@ -1330,7 +1342,7 @@ func TestGenerationTargetsSerializesEmptyReferenceNodeIDsAsJSONArray(t *testing.
 	probe.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 		return AssistantGenerationModel{ModelKey: selected, Display: selected}, nil
 	}
-	targets, err := GenerationTargets(probe, doc, []string{"img-solo"})
+	targets, err := GenerationTargetsForUser(probe, "", doc, []string{"img-solo"}, nil)
 	if err != nil {
 		t.Fatalf("GenerationTargets error: %v", err)
 	}
@@ -1423,25 +1435,25 @@ func TestGenerationTargetsRejectsExtraVisualReferenceWithExplicitImageToVideoFra
 		{"videoEditOperation": "image_to_video", "videoStartFrameNodeId": "img-1"},
 		{"videoStartFrameNodeId": "img-1"},
 	} {
-		_, err := GenerationTargets(probe, buildDoc(videoMeta), []string{"shot-1"})
+		_, err := GenerationTargetsForUser(probe, "", buildDoc(videoMeta), []string{"shot-1"}, nil)
 		if AsError(err) == nil || AsError(err).Reason != "video_frame_reference_conflict" {
 			t.Fatalf("expected video_frame_reference_conflict for meta=%+v, got: %v", videoMeta, err)
 		}
 	}
 
 	// 2. Explicitly binding the second image as videoEndFrameNodeId succeeds cleanly.
-	if _, err := GenerationTargets(probe, buildDoc(map[string]any{
+	if _, err := GenerationTargetsForUser(probe, "", buildDoc(map[string]any{
 		"videoEditOperation":    "image_to_video",
 		"videoStartFrameNodeId": "img-1",
 		"videoEndFrameNodeId":   "img-2",
-	}), []string{"shot-1"}); err != nil {
+	}), []string{"shot-1"}, nil); err != nil {
 		t.Fatalf("explicit start+end frame should succeed, got: %v", err)
 	}
 
 	// 3. Switching to reference_to_video also succeeds cleanly.
-	if _, err := GenerationTargets(probe, buildDoc(map[string]any{
+	if _, err := GenerationTargetsForUser(probe, "", buildDoc(map[string]any{
 		"videoEditOperation": "reference_to_video",
-	}), []string{"shot-1"}); err != nil {
+	}), []string{"shot-1"}, nil); err != nil {
 		t.Fatalf("reference_to_video with multiple refs should succeed, got: %v", err)
 	}
 }

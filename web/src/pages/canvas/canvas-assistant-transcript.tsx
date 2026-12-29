@@ -5,11 +5,9 @@ import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connecti
 import { isBizEdition } from "@/services/api/beeftv-connection";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { AssistantGenerationProposal, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 import { CanvasAssistantApprovalCard } from "./canvas-assistant-approval-card";
 import { assistantVisibleReply } from "./canvas-assistant-copy";
-import type { ProposalLowResSampleAction, ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantSidebarEmptyState } from "./canvas-assistant-page-launchpad";
 import { isAssistantProviderUnreadyReason, isAssistantTransientReason } from "./canvas-assistant-recovery";
@@ -30,15 +28,10 @@ type Props = {
     optimisticHandoffText?: string;
     nodes?: CanvasNodeData[];
     references?: readonly CanvasResourceReference[];
-    proposalFeedback?: Record<string, string>;
-    runningProposalIds?: ReadonlySet<string>;
     errorElement: ReactNode;
     onLocateNodes: (nodeIds: string[]) => void;
     onOpenInCanvas?: () => void;
-    onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
-    onReproposeProposal?: (action: ProposalReproposeAction) => void;
     onPickEmptyDraft: (prompt: string) => void;
-    onRequestLowResSample?: (action: ProposalLowResSampleAction) => void;
     onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
     onCheckResults?: (nodeIds: string[], prompt?: string) => void;
     onContinueTurn?: () => void;
@@ -57,15 +50,10 @@ export function CanvasAssistantTranscriptLog({
     optimisticHandoffText,
     nodes,
     references,
-    proposalFeedback,
-    runningProposalIds,
     errorElement,
     onLocateNodes,
     onOpenInCanvas,
-    onRunProposal,
-    onReproposeProposal,
     onPickEmptyDraft,
-    onRequestLowResSample,
     onPickVersionCandidate,
     onCheckResults,
     onContinueTurn,
@@ -84,7 +72,7 @@ export function CanvasAssistantTranscriptLog({
         ? deriveAssistantQuickActions({
             reply: assistantVisibleReply(latestTurn.reply || ""),
             plan: latestTurn.plan ?? assistant.plan,
-            hasPendingProposals: Boolean(latestTurn.proposals?.some((p) => !assistant.handledProposals.has(p.proposalId))),
+            hasPendingProposals: false,
         })
         : [];
     const showOptimisticHandoff = Boolean(optimisticHandoffText && !hasPendingTurn && turnCount === 0 && !assistant.historyError);
@@ -137,16 +125,10 @@ export function CanvasAssistantTranscriptLog({
                     sessionId={assistant.sessionId}
                     status={assistant.turnStatus[turn.turnId]}
                     handledProposals={assistant.handledProposals}
-                    proposalFeedback={proposalFeedback}
-                    runningProposalIds={runningProposalIds}
                     generationDisabled={generationDisabled}
-                    hasActiveMandate={Boolean(assistant.activeMandate && assistant.activeMandate.status === "active")}
                     onLocate={onLocateNodes}
                     onOpenInCanvas={onOpenInCanvas}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
-                    onRunProposal={onRunProposal}
-                    onReproposeProposal={!readOnly ? onReproposeProposal : undefined}
-                    onRequestLowResSample={!readOnly ? onRequestLowResSample : undefined}
                     onPickVersionCandidate={!readOnly ? onPickVersionCandidate : undefined}
                     onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}
                     runningScriptProposalIds={assistant.runningScriptProposalIds}

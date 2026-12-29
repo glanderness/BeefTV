@@ -58,49 +58,40 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => { await browser?.close(); server?.stop(true); });
 
-test("a new message disables generation until authoritative history expires old cards; the new card stays runnable", async () => {
+test("historical proposal cards stay read-only archived and reflect server invalidation after a new turn", async () => {
     const page = await browser.newPage();
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
-        const generate = page.getByRole("button", { name: "生成", exact: true });
-        await generate.nth(1).waitFor();
-        expect(await generate.nth(0).isEnabled()).toBe(true);
-        expect(await generate.nth(1).isEnabled()).toBe(true);
+        const archivedText = page.getByText("旧版生成方案已归档，不再提供确认按钮；如需生成请在对话中重新发起。", { exact: true });
+        await archivedText.nth(1).waitFor();
+        expect(await page.getByRole("button", { name: "生成", exact: true }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "先不用", exact: true }).count()).toBe(0);
         await page.getByRole("textbox", { name: "给助手的消息" }).fill("改成新的方案");
         await page.getByRole("button", { name: "发送", exact: true }).click();
         await page.getByRole("button", { name: "停止", exact: true }).waitFor();
-        expect(await generate.nth(0).isDisabled()).toBe(true);
-        expect(await page.getByRole("button", { name: "先不用", exact: true }).nth(0).isEnabled()).toBe(true);
         for (let i = 0; i < 100 && !stream; i++) await new Promise(resolve => setTimeout(resolve, 10));
         expect(stream).not.toBeNull();
         holdHistory = true;
         const fresh = turn("fresh"); turns.push(fresh);
         stream.enqueue(new TextEncoder().encode(JSON.stringify({ type: "turn_end", ...fresh, sessionId: "s1" }) + "\n")); stream.close(); stream = null;
         await page.getByText("方案fresh", { exact: true }).waitFor();
-        expect(await generate.nth(0).isDisabled()).toBe(true);
-        expect(await generate.nth(2).isDisabled()).toBe(true);
-        // The history request is held after turn_end to exercise the validity readback gap.
         for (let i = 0; i < 100 && !historyReads.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
         expect(historyReads.length).toBe(1);
-        // A manual refresh can supersede the final readback. Its pending result
-        // must not briefly reopen stale cards when the first request finishes.
         await page.evaluate(() => { void (window as any).proposalFixture.refresh(); });
         for (let i = 0; i < 100 && historyReads.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 10));
-        expect(historyReads.length).toBe(2); historyReads.shift()!();
-        await page.getByRole("button", { name: "停止", exact: true }).waitFor({ state: "hidden" });
-        expect(await generate.nth(0).isDisabled()).toBe(true);
+        historyReads.shift()!();
         holdHistory = false; historyReads.shift()!();
         await page.getByText("已失效，请让助手重新提出生成方案。", { exact: true }).nth(1).waitFor();
-        expect(await generate.count()).toBe(1);
-        expect(await generate.isEnabled()).toBe(true);
+        expect(await page.getByRole("button", { name: "生成", exact: true }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "先不用", exact: true }).count()).toBe(0);
         expect(chats).toBe(1); expect(taskSubmissions).toBe(0);
         await page.reload();
         await page.getByText("已失效，请让助手重新提出生成方案。", { exact: true }).nth(1).waitFor();
-        expect(await generate.count()).toBe(1); expect(await generate.isEnabled()).toBe(true);
+        expect(await page.getByRole("button", { name: "生成", exact: true }).count()).toBe(0);
     } finally { holdHistory = false; historyReads.forEach(resolve => resolve()); try { stream?.close(); } catch {} await page.close(); }
 }, 20000);
 
-test("a steer supplement keeps the server-valid proposal usable after the active turn settles", async () => {
+test("a steer supplement keeps historical archived cards non-invalidated and read-only after refresh", async () => {
     active = { turnId: "active", userText: "继续制作", selectedNodeIds: [], status: "running", createdAt: "2026-10-18" };
     const page = await browser.newPage();
     try {
@@ -112,11 +103,9 @@ test("a steer supplement keeps the server-valid proposal usable after the active
         active = null; turns.push({ ...turn("active"), userText: "继续制作", proposals: [], supplements: ["补充：保留暖色"] });
         await page.evaluate(() => (window as any).proposalFixture.refresh());
         await page.getByRole("button", { name: "停止", exact: true }).waitFor({ state: "hidden" });
-        const generate = page.getByRole("button", { name: "生成", exact: true });
-        expect(await generate.count()).toBe(2);
-        expect(await generate.nth(0).isEnabled()).toBe(true);
-        expect(await generate.nth(1).isEnabled()).toBe(true);
+        expect(await page.getByText("旧版生成方案已归档，不再提供确认按钮；如需生成请在对话中重新发起。", { exact: true }).count()).toBe(2);
         expect(await page.getByText("已失效，请让助手重新提出生成方案。", { exact: true }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "生成", exact: true }).count()).toBe(0);
         expect(supplements).toBe(1); expect(chats).toBe(0); expect(taskSubmissions).toBe(0);
     } finally { await page.close(); }
 }, 20000);

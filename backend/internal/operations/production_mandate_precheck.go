@@ -254,28 +254,6 @@ func EvaluatePaidToolPrecheckInTx(
 				opErr := AsError(err)
 				return ToolPrecheckResult{Decision: "deny", Reason: opErr.Reason, Message: opErr.Message}, nil
 			}
-			// Legacy owner-confirmed GenerationOrder already authorizes this turn's exact targets.
-			if turnID != "" && tx != nil {
-				if plan, planErr := ResolveAuthorizedOrderForTurnInTx(tx, userID, canvasID, turnID); planErr == nil && plan != nil {
-					if opName != "canvas.generation.regenerate" || plan.Regenerate {
-						approvedMap := map[string]GenerationTarget{}
-						for _, t := range plan.Targets {
-							approvedMap[t.NodeID] = t
-						}
-						allCovered := len(targets) > 0
-						for _, t := range targets {
-							exp, ok := approvedMap[t.NodeID]
-							if !ok || !GenerationTargetEqual(exp, t) {
-								allCovered = false
-								break
-							}
-						}
-						if allCovered {
-							return ToolPrecheckResult{Decision: "allow", Reason: "confirmed_generation_order"}, nil
-						}
-					}
-				}
-			}
 			// Fail fast before popping an approval card if any target node cannot be
 			// accepted by submit/regenerate (e.g. already has a succeeded or running task).
 			if tx != nil {

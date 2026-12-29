@@ -50,40 +50,27 @@ func TestAssistantProductionConfirmSucceedsAfterV40ToV41Upgrade(t *testing.T) {
 	if _, err := svc.UpsertUserCanvasProject("local", raw); err != nil {
 		t.Fatal(err)
 	}
-	const source = "aabbccdd41410001"
-	if _, err := svc.BeginAssistantTurn("local", canvasID, source, AssistantTurnInput{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.AssistantTurns().BindDurableSession("local", source, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.FinalizeAssistantTurn(source); err != nil {
-		t.Fatal(err)
-	}
 	raw, _ = svc.UserCanvasProject("local", canvasID)
 	_ = json.Unmarshal(raw, &doc)
 	nodeIDs := []string{"upgrade-img-1"}
-	targets, err := operations.GenerationTargets(svc.BindDomain(nil), doc, nodeIDs)
+	targets, err := operations.GenerationTargetsForUser(svc.BindDomain(nil), "", doc, nodeIDs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := AssistantProductionConfirmation{
-		CanvasID: canvasID, ProposalID: "gp-v41-upgrade", Kind: "image",
-		NodeIDs: nodeIDs, Targets: targets, ContinuePlan: true,
+	reqOrder := operations.GenerationOrder{
+		OrderID: "gp-v41-upgrade", ProposalID: "gp-v41-upgrade", CanvasID: canvasID,
+		CallerKind: operations.CallerExternal, ApprovalMode: operations.ApprovalModeAsk,
+		Status: operations.GenerationOrderPending, Kind: "image", NodeIDs: nodeIDs,
+		Targets: targets,
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		return operations.UpsertGenerationOrderInTx(tx, "local", operations.GenerationOrder{
-			OrderID: req.ProposalID, ProposalID: req.ProposalID, CanvasID: canvasID,
-			CallerKind: operations.CallerAssistant, ApprovalMode: operations.ApprovalModeAsk,
-			Status: operations.GenerationOrderPending, Kind: "image", NodeIDs: nodeIDs,
-			ProductionNodeIDs: nodeIDs, Targets: targets, SourceTurnID: source,
-		})
+		return operations.UpsertGenerationOrderInTx(tx, "local", reqOrder)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	res, err := svc.ConfirmAssistantProduction("local", source, req)
+	res, err := svc.ApproveGenerationOrder("local", reqOrder.ProposalID, "ui")
 	if err != nil {
-		t.Fatalf("ConfirmAssistantProduction after v40->v41 upgrade failed: %v", err)
+		t.Fatalf("ApproveGenerationOrder after v40->v41 upgrade failed: %v", err)
 	}
 	payload := res.(map[string]any)
 	taskIDs, _ := payload["taskIds"].([]string)
@@ -169,39 +156,25 @@ func TestOperationSessionCachesLocalModelConfigAcross90NodeBatch(t *testing.T) {
 	if _, err := svc.UpsertUserCanvasProject("local", raw); err != nil {
 		t.Fatal(err)
 	}
-	const source = "aabbccdd90900090"
-	if _, err := svc.BeginAssistantTurn("local", canvasID, source, AssistantTurnInput{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.AssistantTurns().BindDurableSession("local", source, backgroundContinuationSession, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.FinalizeAssistantTurn(source); err != nil {
-		t.Fatal(err)
-	}
 	raw, _ = svc.UserCanvasProject("local", canvasID)
 	_ = json.Unmarshal(raw, &doc)
-	targets, err := operations.GenerationTargets(svc.BindDomain(nil), doc, nodeIDs)
+	targets, err := operations.GenerationTargetsForUser(svc.BindDomain(nil), "", doc, nodeIDs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := AssistantProductionConfirmation{
-		CanvasID: canvasID, ProposalID: "gp-batch-90", Kind: "image",
-		NodeIDs: nodeIDs, Targets: targets, ContinuePlan: true,
-	}
 	if err := svc.Database().Transaction(func(tx *gorm.DB) error {
 		return operations.UpsertGenerationOrderInTx(tx, "local", operations.GenerationOrder{
-			OrderID: req.ProposalID, ProposalID: req.ProposalID, CanvasID: canvasID,
-			CallerKind: operations.CallerAssistant, ApprovalMode: operations.ApprovalModeAsk,
+			OrderID: "gp-batch-90", ProposalID: "gp-batch-90", CanvasID: canvasID,
+			CallerKind: operations.CallerExternal, ApprovalMode: operations.ApprovalModeAsk,
 			Status: operations.GenerationOrderPending, Kind: "image", NodeIDs: nodeIDs,
-			ProductionNodeIDs: nodeIDs, Targets: targets, SourceTurnID: source,
+			ProductionNodeIDs: nodeIDs, Targets: targets,
 		})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	res, err := svc.ConfirmAssistantProduction("local", source, req)
+	res, err := svc.ApproveGenerationOrder("local", "gp-batch-90", "ui")
 	if err != nil {
-		t.Fatalf("90-node ConfirmAssistantProduction failed: %v", err)
+		t.Fatalf("90-node ApproveGenerationOrder failed: %v", err)
 	}
 	payload := res.(map[string]any)
 	taskIDs, _ := payload["taskIds"].([]string)

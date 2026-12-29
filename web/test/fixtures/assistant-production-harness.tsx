@@ -27,7 +27,7 @@ function Harness() {
     }, []);
     return <FeedbackProvider><div style={{ height: "100vh", display: "flex", justifyContent: "flex-end" }}>
         {visible ? <CanvasAssistantSidebar assistant={assistant} nodes={nodes} canvasTitle="双镜头创作验收（测试数据）" dockable readOnly={false} selectedNodeIds={["original"]} references={[]}
-            onLocateNodes={() => {}} onRunProposal={() => {}} onOpenModelSettings={() => {}} /> : null}
+            onLocateNodes={() => {}} onOpenModelSettings={() => {}} /> : null}
     </div></FeedbackProvider>;
 }
 createRoot(document.getElementById("root")!).render(<MemoryRouter><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></MemoryRouter>);

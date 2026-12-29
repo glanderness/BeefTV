@@ -34,7 +34,6 @@ type agentProxyService interface {
 	assistantRuntimeRouteService
 	assistantSkillScriptService
 	assistantReferenceService
-	ConfirmAssistantProduction(userID, turnID string, input app.AssistantProductionConfirmation) (any, error)
 	ListGenerationOrders(userID, canvasID string) ([]operations.GenerationOrder, error)
 	ApproveGenerationOrderContext(ctx context.Context, userID, proposalID, approvedBy string) (any, error)
 	ValidateAssistantAttachments(userID, canvasID string, items []app.AssistantAttachment) error
@@ -43,9 +42,6 @@ type agentProxyService interface {
 
 // agentProxyMaxBody 限制转发体积；解析失败或超限都按真实失败返回。
 const agentProxyMaxBody = 64 << 10
-
-// agentProductionConfirmMaxBody 放宽整片制作确认请求体上限，支持任意大批量生成方案。
-const agentProductionConfirmMaxBody = 8 << 20
 
 // agentAssistantTurnMaxBody 放宽创作助手对话回合请求体上限，支持整集剧本与完整制作指令，同时防止异常大包耗尽本机内存。
 const agentAssistantTurnMaxBody = 8 << 20
@@ -711,6 +707,9 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 			}
 			if orders, err := operations.ListPendingGenerationOrdersInTx(db, userID, ""); err == nil && len(orders) > 0 {
 				for _, order := range orders {
+					if strings.TrimSpace(order.SourceTurnID) != "" {
+						continue
+					}
 					cid := strings.TrimSpace(order.CanvasID)
 					if cid == "" {
 						continue

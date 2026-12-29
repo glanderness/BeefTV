@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { fileURLToPath } from "node:url";
 import { canvasUnconfirmedDiagnostic, canvasUnconfirmedReason, type CanvasUnconfirmedState } from "@/lib/canvas/canvas-unconfirmed-edits";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 
@@ -56,41 +55,6 @@ test("malformed legacy baseline nodes do not make diagnostics throw or unblock e
         expect(() => canvasUnconfirmedDiagnostic({ ...clean, confirmed })).not.toThrow();
         expect(canvasUnconfirmedDiagnostic({ ...clean, confirmed })?.reason).toBe("confirmed-diff");
     }
-});
-
-
-test("diagnostic collection and logger failures never replace the original canvas-dirty rejection", () => {
-    // Separate process prevents module mocks from contaminating other repository tests.
-    const script = `
-        import { mock } from "bun:test";
-        let failCollection = true;
-        mock.module("@/services/local-workspace-repository", () => ({
-            getUnconfirmedCanvasDiagnostic() {
-                if (failCollection) throw new Error("damaged legacy journal");
-                return { reason: "confirmed-diff", fields: ["nodes"], nodeFields: [], metadataFields: [] };
-            },
-            hasUnconfirmedCanvasEdits() { return true; },
-            readLocalCanvasProjectFromBackend() { throw new Error("not used"); }
-        }));
-        let writes = 0;
-        mock.module("@/services/diagnostics/client-diagnostics", () => ({
-            getDiagnosticTraceId() { return ""; },
-            recordDiagnosticEvent() { writes++; throw new Error("diagnostic storage unavailable"); }
-        }));
-        const { recordAssistantProposalCanvasRejection } = await import("@/pages/canvas/canvas-assistant-proposal-source");
-        const original = new Error("canvas-dirty");
-        for (const failure of [true, false]) {
-            failCollection = failure;
-            let actual;
-            try {
-                try { throw original; } catch (error) { recordAssistantProposalCanvasRejection("private-canvas"); throw error; }
-            } catch (error) { actual = error; }
-            if (actual !== original) throw new Error("diagnostic replaced original rejection");
-        }
-        if (writes !== 1) throw new Error("logger failure branch not exercised");
-    `;
-    const result = Bun.spawnSync([process.execPath, "-e", script], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdout: "pipe", stderr: "pipe" });
-    expect(result.exitCode, new TextDecoder().decode(result.stderr)).toBe(0);
 });
 
 
