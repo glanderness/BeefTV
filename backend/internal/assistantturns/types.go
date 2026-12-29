@@ -112,10 +112,16 @@ type Scope struct {
 	ReferencedAssetIDs []string
 	CanvasIDs          []string
 	ResourceIDs        []string
-	ExternalAssets     []ExternalAssetRef
-	TaskIDs            []string
-	SkillPins          []skills.Pin
-	ActiveSkillPins    []skills.Pin
+	// MediaResourceIDs holds media resources produced by verified turn/session
+	// receipts (e.g. localmount.materialize, director.prop.generate_3d previews)
+	// or secondary multi-output task artifacts (outputIndex > 0). Unlike
+	// ResourceIDs (explicit chat attachments), these are authorized for media.*
+	// and canvas.node.bind_asset only, never file.read.
+	MediaResourceIDs []string
+	ExternalAssets   []ExternalAssetRef
+	TaskIDs          []string
+	SkillPins        []skills.Pin
+	ActiveSkillPins  []skills.Pin
 	// SessionSkillPins are pins of earlier rounds of the same Durable
 	// conversation and owner. Their bodies are already in that transcript.
 	SessionSkillPins []skills.Pin

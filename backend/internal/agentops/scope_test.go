@@ -414,3 +414,28 @@ func TestAssistantScopeEnforcesCompareWithTargetsOnMediaReview(t *testing.T) {
 		}
 	}
 }
+
+func TestAssistantScopeMediaResourceIDsAllowMediaButNotFileRead(t *testing.T) {
+	scope := &agentops.AssistantScope{
+		PermissionMode:   "canvas",
+		CanvasID:         "canvas-a",
+		ResourceIDs:      map[string]bool{"res-chat": true},
+		MediaResourceIDs: map[string]bool{"res-stem": true},
+	}
+	for _, opID := range []string{"media.overview", "media.inspect", "media.check", "media.review", "media.transcribe"} {
+		op := registeredScopeOp(t, opID)
+		if err := scope.Allows(op, json.RawMessage(`{"canvasId":"canvas-a","resourceId":"res-stem"}`)); err != nil {
+			t.Fatalf("%s should allow MediaResourceIDs resource: %v", opID, err)
+		}
+		if err := scope.Allows(op, json.RawMessage(`{"canvasId":"canvas-a","resourceId":"res-unrelated"}`)); err == nil {
+			t.Fatalf("%s must deny unrelated resource", opID)
+		}
+	}
+	fileReadOp := registeredScopeOp(t, "file.read")
+	if err := scope.Allows(fileReadOp, json.RawMessage(`{"resourceId":"res-stem"}`)); err == nil {
+		t.Fatal("file.read must remain denied for resources only in MediaResourceIDs")
+	}
+	if err := scope.Allows(fileReadOp, json.RawMessage(`{"resourceId":"res-chat"}`)); err != nil {
+		t.Fatalf("file.read should still allow chat-attached ResourceIDs: %v", err)
+	}
+}

@@ -323,7 +323,7 @@ function readMedia(state, rawParams, ctx) {
     }
   }
   if (opIdName !== 'media.overview' && expectedVersion && expectedVersion !== version) {
-    throw conflict('stale_media_version', '素材内容已变化，请重新读取 overview', { currentVersion: version });
+    throw conflict('stale_media_version', '素材内容已变化，请将 expectedVersion 设为 details.currentVersion（或省略 expectedVersion）后重试；如需先确认最新素材内容，可重新读取 media.overview', { currentVersion: version });
   }
   state.counts.mediaInspections += 1;
   const source = {

@@ -83,21 +83,21 @@ type MediaPart struct {
 }
 
 type MediaResult struct {
-	Source           MediaSource            `json:"source"`
-	DurationMs       int64                  `json:"durationMs"`
-	HasVideo         bool                   `json:"hasVideo"`
-	HasAudio         bool                   `json:"hasAudio"`
-	Content          []MediaPart            `json:"content"`
-	BlackIntervals   []MediaInterval        `json:"blackIntervals,omitempty"`
-	FreezeIntervals  []MediaInterval        `json:"freezeIntervals,omitempty"`
-	SilenceIntervals []MediaInterval        `json:"silenceIntervals,omitempty"`
-	SilenceDetection *MediaSilenceDetection `json:"silenceDetection,omitempty"`
-	SceneCutsMs      []int64                `json:"sceneCutsMs,omitempty"`
-	SceneDetection   *MediaSceneDetection   `json:"sceneDetection,omitempty"`
-	MeanDB           *float64               `json:"meanDb,omitempty"`
-	PeakDB           *float64               `json:"peakDb,omitempty"`
-	LoudnessLUFS     *float64               `json:"loudnessLufs,omitempty"`
-	TruePeakDBFS     *float64               `json:"truePeakDbfs,omitempty"`
+	Source               MediaSource            `json:"source"`
+	DurationMs           int64                  `json:"durationMs"`
+	HasVideo             bool                   `json:"hasVideo"`
+	HasAudio             bool                   `json:"hasAudio"`
+	Content              []MediaPart            `json:"content"`
+	BlackIntervals       []MediaInterval        `json:"blackIntervals,omitempty"`
+	FreezeIntervals      []MediaInterval        `json:"freezeIntervals,omitempty"`
+	SilenceIntervals     []MediaInterval        `json:"silenceIntervals,omitempty"`
+	SilenceDetection     *MediaSilenceDetection `json:"silenceDetection,omitempty"`
+	SceneCutsMs          []int64                `json:"sceneCutsMs,omitempty"`
+	SceneDetection       *MediaSceneDetection   `json:"sceneDetection,omitempty"`
+	MeanDB               *float64               `json:"meanDb,omitempty"`
+	PeakDB               *float64               `json:"peakDb,omitempty"`
+	LoudnessLUFS         *float64               `json:"loudnessLufs,omitempty"`
+	TruePeakDBFS         *float64               `json:"truePeakDbfs,omitempty"`
 	Note                 string                 `json:"note,omitempty"`
 	Evidence             []string               `json:"evidence,omitempty"`
 	Image                *MediaImageRead        `json:"image,omitempty"`
@@ -556,7 +556,7 @@ func runMedia(opCtx *Context, operation string, raw json.RawMessage) (any, error
 	}
 	version := hex.EncodeToString(hash.Sum(nil))
 	if operation != "media.overview" && args.ExpectedVersion != "" && args.ExpectedVersion != version {
-		return nil, Conflict("stale_media_version", "素材内容已变化，请重新读取 overview", map[string]any{"currentVersion": version})
+		return nil, Conflict("stale_media_version", "素材内容已变化，请将 expectedVersion 设为 details.currentVersion（或省略 expectedVersion）后重试；如需先确认最新素材内容，可重新读取 media.overview", map[string]any{"currentVersion": version})
 	}
 	facts, err := probeMediaFacts(ctx, input, isImage)
 	if err != nil {

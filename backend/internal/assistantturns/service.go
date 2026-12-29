@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/skills"
+	localtask "infinite-canvas/backend/internal/task"
 	"strings"
 	"time"
 
@@ -219,43 +221,23 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 	if err := s.continuationTurnAllowed(readDB, turnID); err != nil {
 		return Scope{}, false, err
 	}
-	taskIDs := append([]string{}, rec.AssociatedTaskIDs...)
-	receiptAssetIDs := []string{}
-	receipts, err := s.store.SucceededByTurn(nil, rec.UserID, rec.TurnID)
+	authorizedTaskIDs, receiptAssetIDs, receiptMediaResourceIDs, err := s.receiptMediaRefsForTurn(rec.UserID, rec, true)
 	if err != nil {
 		return Scope{}, false, err
 	}
-	for _, receipt := range receipts {
-		if receipt.Op == "asset.entity.upsert" {
-			var result struct {
-				AssetID string `json:"assetId"`
-			}
-			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil && strings.TrimSpace(result.AssetID) != "" {
-				receiptAssetIDs = append(receiptAssetIDs, strings.TrimSpace(result.AssetID))
-			}
-			continue
-		}
-		if receipt.Op != "canvas.timeline.render" &&
-			receipt.Op != "canvas.generation.submit" &&
-			receipt.Op != "canvas.generation.regenerate" &&
-			receipt.Op != "canvas.media.upscale" &&
-			receipt.Op != "canvas.video.smart_erase" {
-			continue
-		}
-		var result struct {
-			CanvasID string   `json:"canvasId"`
-			TaskID   string   `json:"taskId"`
-			TaskIDs  []string `json:"taskIds"`
-		}
-		if json.Unmarshal([]byte(receipt.ResultJSON), &result) != nil {
-			return Scope{}, false, errors.New("本地渲染回执损坏")
-		}
-		if (result.CanvasID == rec.CanvasID || Mode(rec.PermissionMode) == PermissionFullAccess) && strings.TrimSpace(result.TaskID) != "" {
-			taskIDs = append(taskIDs, result.TaskID)
-		}
-		if result.CanvasID == rec.CanvasID {
-			taskIDs = append(taskIDs, result.TaskIDs...)
-		}
+	sessionAssets, sessionMediaResources, sessionTaskIDs, err := s.sessionMediaRefs(rec)
+	if err != nil {
+		return Scope{}, false, err
+	}
+	taskOutputAssetIDs, taskOutputResourceIDs, err := s.taskOutputMediaRefs(
+		readDB,
+		rec.UserID,
+		rec.CanvasID,
+		Mode(rec.PermissionMode) == PermissionFullAccess,
+		append(append([]string{}, authorizedTaskIDs...), sessionTaskIDs...),
+	)
+	if err != nil {
+		return Scope{}, false, err
 	}
 	sessionPins, err := s.sessionSkillPins(rec)
 	if err != nil {
@@ -288,10 +270,8 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 	if err != nil {
 		return Scope{}, false, err
 	}
-	referencedAssetIDs, err := s.referencedAssetIDsForTurn(rec, receiptAssetIDs)
-	if err != nil {
-		return Scope{}, false, err
-	}
+	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...), sessionAssets...), taskOutputAssetIDs...))
+	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionMediaResources...), taskOutputResourceIDs...))
 	return Scope{
 		PermissionMode:     Mode(rec.PermissionMode),
 		CanvasID:           rec.CanvasID,
@@ -299,84 +279,202 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 		ReferencedAssetIDs: referencedAssetIDs,
 		CanvasIDs:          uniqueSorted(rec.ReferencedCanvasIDs),
 		ResourceIDs:        uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionResources...)),
+		MediaResourceIDs:   mediaResourceIDs,
 		ExternalAssets:     NormalizeExternalAssetRefs(append(sessionExternals, rec.ExternalAssets...)),
-		TaskIDs:            uniqueSorted(taskIDs),
+		TaskIDs:            authorizedTaskIDs,
 		SkillPins:          SortedSkillPins(rec.SkillPins),
 		ActiveSkillPins:    activePins,
 		SessionSkillPins:   sessionPins,
 	}, true, nil
 }
 
-func (s *Service) receiptAssetIDsForTurn(userID, turnID string) ([]string, error) {
-	receipts, err := s.store.SucceededByTurn(nil, userID, turnID)
+var mediaReceiptOps = []string{
+	"asset.entity.upsert",
+	"localmount.materialize",
+	"director.prop.generate_3d",
+	"canvas.timeline.render",
+	"canvas.generation.submit",
+	"canvas.generation.regenerate",
+	"canvas.media.upscale",
+	"canvas.video.smart_erase",
+}
+
+func (s *Service) receiptMediaRefsForTurn(userID string, rec Record, strict bool) (taskIDs, assetIDs, mediaResourceIDs []string, err error) {
+	receipts, err := s.store.SucceededByTurn(nil, userID, rec.TurnID)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	out := []string{}
+	parsedTasks, parsedAssets, parsedMedia, err := parseReceiptMediaRefs(rec.CanvasID, rec.PermissionMode, receipts, strict)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return uniqueSorted(append(append([]string{}, rec.AssociatedTaskIDs...), parsedTasks...)), parsedAssets, parsedMedia, nil
+}
+
+func parseReceiptMediaRefs(canvasID, permissionMode string, receipts []model.AgentOpRecord, strict bool) (taskIDs, assetIDs, mediaResourceIDs []string, err error) {
+	fullAccess := Mode(permissionMode) == PermissionFullAccess
 	for _, receipt := range receipts {
-		if receipt.Op != "asset.entity.upsert" {
-			continue
-		}
-		var result struct {
-			AssetID string `json:"assetId"`
-		}
-		if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil && strings.TrimSpace(result.AssetID) != "" {
-			out = append(out, strings.TrimSpace(result.AssetID))
-		}
-	}
-	return out, nil
-}
-
-func (s *Service) referencedAssetIDsForTurn(rec Record, receiptAssetIDs []string) ([]string, error) {
-	sessionAssets, err := s.sessionAssetIDs(rec)
-	if err != nil {
-		return nil, err
-	}
-	return uniqueSorted(append(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...), sessionAssets...)), nil
-}
-
-// sessionAssetIDs returns assets explicitly referenced or created in earlier
-// rounds of the same Durable conversation, owner, and canvas. This keeps
-// uploaded chat attachments and assistant-created entity cards readable after
-// a continuation turn ("继续处理") without widening cross-session access.
-func (s *Service) sessionAssetIDs(rec Record) ([]string, error) {
-	readDB := s.readDB()
-	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil
-	}
-	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "referenced_asset_ids").
-		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND created_at <= ?", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID, rec.CreatedAt).
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	out := []string{}
-	priorTurnIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		priorTurnIDs = append(priorTurnIDs, row.TurnID)
-		ids, err := decodeStringList(row.ReferencedAssetIDs)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ids...)
-	}
-	if len(priorTurnIDs) > 0 {
-		var receipts []model.AgentOpRecord
-		if err := readDB.Select("turn_id", "op", "result_json").
-			Where("user_id = ? AND turn_id IN ? AND op = ? AND status = ?", rec.UserID, priorTurnIDs, "asset.entity.upsert", "succeeded").
-			Find(&receipts).Error; err != nil {
-			return nil, err
-		}
-		for _, receipt := range receipts {
+		switch receipt.Op {
+		case "asset.entity.upsert":
 			var result struct {
 				AssetID string `json:"assetId"`
 			}
 			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil && strings.TrimSpace(result.AssetID) != "" {
-				out = append(out, strings.TrimSpace(result.AssetID))
+				assetIDs = append(assetIDs, strings.TrimSpace(result.AssetID))
+			}
+		case "localmount.materialize":
+			var result struct {
+				ResourceID string `json:"resourceId"`
+				AssetID    string `json:"assetId"`
+			}
+			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil {
+				if id := strings.TrimSpace(result.ResourceID); id != "" {
+					mediaResourceIDs = append(mediaResourceIDs, id)
+				}
+				if id := strings.TrimSpace(result.AssetID); id != "" {
+					assetIDs = append(assetIDs, id)
+				}
+			}
+		case "director.prop.generate_3d":
+			var result struct {
+				CanvasID          string `json:"canvasId"`
+				PreviewResourceID string `json:"previewResourceId"`
+			}
+			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil &&
+				(result.CanvasID == canvasID || fullAccess) {
+				if id := strings.TrimSpace(result.PreviewResourceID); id != "" {
+					mediaResourceIDs = append(mediaResourceIDs, id)
+				}
+			}
+		case "canvas.timeline.render",
+			"canvas.generation.submit",
+			"canvas.generation.regenerate",
+			"canvas.media.upscale",
+			"canvas.video.smart_erase":
+			var result struct {
+				CanvasID string   `json:"canvasId"`
+				TaskID   string   `json:"taskId"`
+				TaskIDs  []string `json:"taskIds"`
+			}
+			if json.Unmarshal([]byte(receipt.ResultJSON), &result) != nil {
+				if strict {
+					return nil, nil, nil, errors.New("本地渲染回执损坏")
+				}
+				continue
+			}
+			if (result.CanvasID == canvasID || fullAccess) && strings.TrimSpace(result.TaskID) != "" {
+				taskIDs = append(taskIDs, result.TaskID)
+			}
+			if result.CanvasID == canvasID {
+				taskIDs = append(taskIDs, result.TaskIDs...)
 			}
 		}
 	}
-	return uniqueSorted(out), nil
+	return uniqueSorted(taskIDs), uniqueSorted(assetIDs), uniqueSorted(mediaResourceIDs), nil
+}
+
+// taskOutputMediaRefs extracts secondary (outputIndex > 0) multi-output
+// generation artifacts (e.g. extra stems from stem_separation, companion audio
+// from video_translation, or extra images from multi-image/layers tasks) that
+// cannot bind to the task's primary node. Primary (outputIndex == 0) outputs
+// intentionally continue requiring node binding before media inspection.
+// When !fullAccess and the tasks table exists, candidateTaskIDs are filtered
+// to rows owned by (userID, canvasID) so cross-canvas task IDs cannot leak.
+func (s *Service) taskOutputMediaRefs(readDB *gorm.DB, userID, canvasID string, fullAccess bool, candidateTaskIDs []string) (assetIDs, resourceIDs []string, err error) {
+	authorizedTaskIDs := uniqueSorted(candidateTaskIDs)
+	if len(authorizedTaskIDs) == 0 || readDB == nil {
+		return nil, nil, nil
+	}
+	if !readDB.Migrator().HasTable(&model.Result{}) {
+		return nil, nil, nil
+	}
+	if !fullAccess && readDB.Migrator().HasTable(&model.Task{}) {
+		var ownedTaskIDs []string
+		if err := readDB.Model(&model.Task{}).
+			Where("user_id = ? AND project_id = ? AND id IN ?", userID, canvasID, authorizedTaskIDs).
+			Pluck("id", &ownedTaskIDs).Error; err != nil {
+			return nil, nil, err
+		}
+		authorizedTaskIDs = uniqueSorted(ownedTaskIDs)
+		if len(authorizedTaskIDs) == 0 {
+			return nil, nil, nil
+		}
+	}
+	var rows []model.Result
+	if err := readDB.Select("url", "payload").
+		Where("user_id = ? AND task_id IN ? AND kind = ?", userID, authorizedTaskIDs, localtask.ResultKindGenerationOutput).
+		Find(&rows).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range rows {
+		out, decodeErr := localtask.DecodeOutputPayload(row.Payload)
+		if decodeErr != nil {
+			continue
+		}
+		if out.OutputIndex <= 0 || strings.TrimSpace(out.MaterializationErrorCode) != "" {
+			continue
+		}
+		if id := strings.TrimSpace(out.MaterializedAssetID); id != "" {
+			assetIDs = append(assetIDs, id)
+		}
+		resID := strings.TrimSpace(out.ResourceID)
+		if resID == "" {
+			resID = assets.ResourceID(row.URL)
+		}
+		if resID != "" {
+			resourceIDs = append(resourceIDs, resID)
+		}
+	}
+	return uniqueSorted(assetIDs), uniqueSorted(resourceIDs), nil
+}
+
+// sessionMediaRefs collects assets, receipt-produced media resource IDs, and
+// prior authorized task IDs from earlier rounds of the same Durable
+// conversation, owner, and canvas in a single pair of queries.
+// Receipt-produced media resources are exposed only via MediaResourceIDs
+// (media.* and canvas.node.bind_asset), never ResourceIDs (file.read).
+func (s *Service) sessionMediaRefs(rec Record) (assetIDs, mediaResourceIDs, taskIDs []string, err error) {
+	readDB := s.readDB()
+	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
+		return nil, nil, nil, nil
+	}
+	var rows []model.AssistantTurn
+	if err := readDB.Select("turn_id", "referenced_asset_ids", "associated_task_ids").
+		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND created_at <= ?", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID, rec.CreatedAt).
+		Find(&rows).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil, nil, nil
+	}
+	priorTurnIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		priorTurnIDs = append(priorTurnIDs, row.TurnID)
+		ids, decErr := decodeStringList(row.ReferencedAssetIDs)
+		if decErr != nil {
+			return nil, nil, nil, decErr
+		}
+		assetIDs = append(assetIDs, ids...)
+		tIDs, decErr := decodeStringList(row.AssociatedTaskIDs)
+		if decErr != nil {
+			return nil, nil, nil, decErr
+		}
+		taskIDs = append(taskIDs, tIDs...)
+	}
+	var receipts []model.AgentOpRecord
+	if err := readDB.Select("turn_id", "op", "result_json").
+		Where("user_id = ? AND turn_id IN ? AND op IN ? AND status = ?", rec.UserID, priorTurnIDs, mediaReceiptOps, "succeeded").
+		Find(&receipts).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	parsedTasks, parsedAssets, parsedMedia, err := parseReceiptMediaRefs(rec.CanvasID, rec.PermissionMode, receipts, false)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	taskIDs = uniqueSorted(append(taskIDs, parsedTasks...))
+	assetIDs = uniqueSorted(append(assetIDs, parsedAssets...))
+	mediaResourceIDs = uniqueSorted(parsedMedia)
+	return assetIDs, mediaResourceIDs, taskIDs, nil
 }
 
 // sessionResourceIDs returns resource IDs attached in earlier rounds of the
