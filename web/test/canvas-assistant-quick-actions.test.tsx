@@ -41,11 +41,6 @@ describe("deriveAssistantQuickActions", () => {
         expect(uploadAction?.label).toBe("上传口播视频");
 
         expect(deriveAssistantQuickActions({
-            reply: "请上传主角参考图",
-            hasPendingProposals: true,
-        })).toEqual([]);
-
-        expect(deriveAssistantQuickActions({
             reply: "已经为你生成好了成片节点，可以直接点击查看。",
         })).toEqual([]);
     });

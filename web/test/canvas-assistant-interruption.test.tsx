@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasAssistantComposer } from "@/pages/canvas/canvas-assistant-composer";
+import { CanvasNodeType } from "@/types/canvas";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
 
 const interrupted: AssistantTurn = {
@@ -12,8 +13,8 @@ const interrupted: AssistantTurn = {
     error: "raw provider error", errorReason: "turn_timeout", cancelled: false, createdAt: "2026-10-08",
 };
 function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
-        onLocate={() => {}} onDismissProposal={() => {}}
+    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} dismissedScriptProposals={new Set()}
+        onLocate={() => {}} onDismissScriptProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
 
@@ -130,9 +131,10 @@ describe("历史生成建议统一只读展示", () => {
         expect(buttons(html)).not.toContain("先不用");
     });
     test("撤销前已经开始的生成仍显示已开始生成", () => {
-        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} handledProposals={new Set(["gp-1"])}
-            onLocate={() => {}} onDismissProposal={() => {}} />);
-        expect(html).toContain("已开始生成");
+        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} dismissedScriptProposals={new Set()}
+            nodes={[{ id: "a", type: CanvasNodeType.Image, title: "首帧", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { taskClientOperationId: "proposal:gp-1:a", taskStatus: "running", status: "loading" } }]}
+            onLocate={() => {}} onDismissScriptProposal={() => {}} />);
+        expect(html).toContain("生成中");
         expect(html).not.toContain("这一轮已撤销，不会生成。");
     });
 });

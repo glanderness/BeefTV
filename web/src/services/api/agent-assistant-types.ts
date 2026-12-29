@@ -287,6 +287,13 @@ export type AssistantScriptProposal = {
     result?: AssistantScriptRunResult;
 };
 
+export function normalizeAssistantPendingApproval(raw: AssistantPendingApproval): AssistantPendingApproval {
+    if (!raw || (Array.isArray(raw.targets) && raw.targets.length > 0)) return raw;
+    const nested = raw.details?.targets;
+    if (!Array.isArray(nested) || nested.length === 0) return raw;
+    return { ...raw, targets: nested };
+}
+
 export function normalizeAssistantProposal(proposal: AssistantGenerationProposal): AssistantGenerationProposal {
     const normalizeTarget = <T extends { parameters?: Record<string, string> | null; referenceNodeIds?: string[] | null }>(target: T): T => ({
         ...target,

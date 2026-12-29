@@ -54,13 +54,12 @@ import {
     ASSISTANT_MAX_WIDTH,
     ASSISTANT_MIN_WIDTH,
     ASSISTANT_STOPPED_UNPROCESSED_TEXT,
-    PROPOSAL_STORAGE_KEY,
+    DISMISSED_SCRIPTS_STORAGE_KEY,
     clampAssistantWidth,
     clearRunPendingDraft,
     createCanvasRun,
-    dismissedProposalKey,
     markStoppedBeforeSend,
-    readStoredProposals,
+    readStoredDismissedScripts,
     resolveCanvasRightPanel,
     shouldSuppressAssistantHistoryError,
     turnMutatedModelConfig,
@@ -81,7 +80,6 @@ export {
     ASSISTANT_MAX_WIDTH,
     ASSISTANT_MIN_WIDTH,
     clampAssistantWidth,
-    dismissedProposalKey,
     resolveCanvasRightPanel,
     useCanvasAssistantDockable,
     type AssistantTurnStatus,
@@ -152,7 +150,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         if (previous.state === connectionState && previous.revision === connectionCatalogRevision) return;
         void refreshStatus();
     }, [effectiveOpen, connectionState, connectionCatalogRevision, refreshStatus]);
-    const [handledProposals, setHandledProposals] = useState<Set<string>>(readStoredProposals);
+    const [dismissedScriptProposals, setDismissedScriptProposals] = useState<Set<string>>(readStoredDismissedScripts);
     const [, forceRender] = useState(0);
 
     const namespace = useSyncExternalStore(onStorageNamespaceChange, getActiveUserScope, () => "guest");
@@ -191,7 +189,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         }
         setOpenState(readStoredOpen(embedded));
         setWidthState(readStoredWidth());
-        setHandledProposals(readStoredProposals());
+        setDismissedScriptProposals(readStoredDismissedScripts());
         setPreferredPermissionMode(assistantPermissionMode(scopedLocalStorage.getItem(PERMISSION_STORAGE_KEY)));
         setPreferredThinkingLevel(readStoredThinkingLevel());
     }, [embedded, namespace]);
@@ -755,13 +753,15 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         rerenderIfActive(activeCanvasRef.current);
     }, [rerenderIfActive, runFor]);
 
-    const rememberProposal = useCallback((key: string) => {
-        setHandledProposals((current) => {
-            if (current.has(key)) return current;
+    const rememberDismissedScript = useCallback((proposalId: string) => {
+        const clean = proposalId.trim();
+        if (!clean) return;
+        setDismissedScriptProposals((current) => {
+            if (current.has(clean)) return current;
             const next = new Set(current);
-            next.add(key);
+            next.add(clean);
             const kept = [...next].slice(-PROPOSAL_MEMORY);
-            scopedLocalStorage.setItem(PROPOSAL_STORAGE_KEY, JSON.stringify(kept));
+            scopedLocalStorage.setItem(DISMISSED_SCRIPTS_STORAGE_KEY, JSON.stringify(kept));
             return new Set(kept);
         });
     }, []);
@@ -769,41 +769,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     const storeDecidingProposalIds = useWorkspaceMultiProjectStore((state) => state.decidingProposalIds);
     const externallyDecidedProposals = useWorkspaceMultiProjectStore((state) => state.decidedProposals);
     const storeLatestMandate = useWorkspaceMultiProjectStore((state) => (canvasId ? state.latestMandateByCanvas[canvasId] : undefined));
-    const effectiveHandledProposals = useMemo(() => {
-        const entries = Object.entries(externallyDecidedProposals);
-        if (entries.length === 0) return handledProposals;
-        const merged = new Set(handledProposals);
-        for (const [id, decision] of entries) {
-            merged.add(decision === "reject" ? dismissedProposalKey(id) : id);
-        }
-        return merged;
-    }, [externallyDecidedProposals, handledProposals]);
-    const markProposalHandled = useCallback((proposalId: string) => {
-        rememberProposal(proposalId);
-        void useWorkspaceMultiProjectStore.getState().refreshSummary({ activeCanvasId: activeCanvasRef.current });
-    }, [rememberProposal]);
-    const markProposalDismissed = useCallback((proposalId: string) => {
-        const clean = proposalId.trim();
-        if (!clean) return;
-        const isBackendOrder = clean.startsWith("gp-") || clean.startsWith("ap-");
-        if (!isBackendOrder) {
-            rememberProposal(dismissedProposalKey(clean));
-            return;
-        }
-        const targetCanvas = activeCanvasRef.current;
-        void useWorkspaceMultiProjectStore
-            .getState()
-            .decideApprovalInPlace(clean, "reject", targetCanvas ? { canvasId: targetCanvas } : undefined)
-            .then((outcome) => {
-                if (outcome.ok) {
-                    rememberProposal(dismissedProposalKey(clean));
-                } else {
-                    const run = runFor(targetCanvas);
-                    run.error = "未能取消该生成方案，请重试";
-                    rerenderIfActive(targetCanvas);
-                }
-            });
-    }, [rememberProposal, rerenderIfActive, runFor]);
 
     const {
         startNewSession,
@@ -823,7 +788,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         isLiveRun,
         rerenderIfActive,
         loadHistory,
-        rememberProposal,
         onSessionFailure: () => { void refreshStatus(); },
     });
 
@@ -961,9 +925,8 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         error: run.error,
         canRetry: Boolean(run.lastSent) && !run.dispatched,
         turnStatus: run.turnStatus,
-        handledProposals: effectiveHandledProposals,
-        markProposalHandled,
-        markProposalDismissed,
+        dismissedScriptProposals,
+        dismissScriptProposal: rememberDismissedScript,
         runScriptProposal,
         runningScriptProposalIds,
         scriptProposalFeedback,

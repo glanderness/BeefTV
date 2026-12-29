@@ -13,8 +13,8 @@ test("a settled tool-only turn keeps its archived read-only proposal card after 
     };
     let actions = 0;
     for (const current of [turn, JSON.parse(JSON.stringify(turn))]) {
-        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={current} handledProposals={new Set()}
-            onLocate={() => actions++} onDismissProposal={() => actions++} />);
+        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={current} dismissedScriptProposals={new Set()}
+            onLocate={() => actions++} onDismissScriptProposal={() => actions++} />);
         expect(html).toContain("canvas-assistant-card");
         expect(html).toContain("fixture-image");
         expect(html).toContain("已归档");

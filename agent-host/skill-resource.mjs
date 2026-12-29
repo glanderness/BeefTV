@@ -355,14 +355,4 @@ export const SKILL_LOAD_PARAMETERS = {
   additionalProperties: false,
 };
 
-// Shared Go skill_file operations remain the sole tool execution path, so their
-// scope, budget, logs, cancellation and Durable safe replay are unchanged.
-export async function readPinnedSkillFile({ pins, pin, path, readFile, signal }) {
-  if (!normalizeSkillPins(pins).some((selected) => sameSkillPin(selected, pin))) throw fail('skill_not_selected');
-  if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\') || path.split('/').some((part) => !part || part === '.' || part === '..')) throw fail('invalid_skill_path');
-  const result = await readFile(pin, path, signal);
-  if (!sameSkillPin(result?.pin, pin) || result?.file?.path !== path || typeof result.content !== 'string' || typeof result.executionSupported !== 'boolean') throw fail('skill_file_unavailable');
-  return result;
-}
-
 export { checkResource as checkSkillResource };

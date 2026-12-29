@@ -183,9 +183,9 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         const archivedHtml = renderToStaticMarkup(
             <CanvasAssistantTurnView
                 turn={turn}
-                handledProposals={new Set()}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
         expect(archivedHtml).toContain("已归档");
@@ -201,9 +201,9 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         const completedHtml = renderToStaticMarkup(
             <CanvasAssistantTurnView
                 turn={completedTurnWithToolError}
-                handledProposals={new Set()}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
         expect(completedHtml).not.toContain("canvas-assistant-failed");
@@ -221,9 +221,9 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                         { tool: "canvas.node.update", args: { nodeId: "n1" }, isError: true },
                     ],
                 }}
-                handledProposals={new Set()}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
         expect(completedWithWriteError).toContain("canvas-assistant-failed");
@@ -240,9 +240,9 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                     cancelled: false,
                     toolCalls: [{ tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true }],
                 }}
-                handledProposals={new Set()}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
         expect(erroredTurnHtml).toContain("部分画面未能查看");

@@ -12,6 +12,7 @@ import {
     ASSISTANT_STATUS_TIMEOUT_MS,
     agentAssistantTurnErrorText,
     assistantThinkingLevel,
+    normalizeAssistantPendingApproval,
     normalizeAssistantProposal,
     type AgentHostStatus,
     type AssistantActiveSummaryResponse,
@@ -91,12 +92,7 @@ export async function optOutAssistantMandate(canvasId: string) {
     );
 }
 
-export function normalizeAssistantPendingApproval(raw: AssistantPendingApproval): AssistantPendingApproval {
-    if (!raw || (Array.isArray(raw.targets) && raw.targets.length > 0)) return raw;
-    const nested = raw.details?.targets;
-    if (!Array.isArray(nested) || nested.length === 0) return raw;
-    return { ...raw, targets: nested };
-}
+export { normalizeAssistantPendingApproval };
 
 export async function decideAssistantApproval(
     proposalId: string,
@@ -120,10 +116,6 @@ export async function decideAssistantApproval(
 
 export async function listGenerationOrders(canvasId: string) {
     return http.get<{ orders: GenerationOrder[] }>(`/assistant/generation-orders?canvasId=${encodeURIComponent(canvasId)}`, await uiSessionConfig());
-}
-
-export async function approveGenerationOrder(proposalId: string) {
-    return http.post<{ taskIds: string[]; order?: GenerationOrder }>(`/assistant/generation-orders/${encodeURIComponent(proposalId)}/approve`, {}, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
 }
 
 export async function getAssistantActiveSummary(options?: { signal?: AbortSignal }): Promise<AssistantActiveSummaryResponse> {

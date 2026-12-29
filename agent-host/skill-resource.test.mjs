@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSkillCatalogSection, expandSkillContent, filterPromptCatalogSkills, formatSkillBlock, formatSkillCatalog, loadPinnedSkills, normalizeSkillCatalog,
-  normalizeSkillPins, paginateSkillText, readPinnedSkillFile, renderSkillPage, skillsToLoad, stripSkillFrontmatter,
+  normalizeSkillPins, paginateSkillText, renderSkillPage, skillsToLoad, stripSkillFrontmatter,
   ON_DEMAND_MODEL_SKILL_IDS, SKILL_PAGE_MAX_BYTES, SKILL_PAGE_MAX_LINES } from './skill-resource.mjs';
 
 const pin = { skillId: 'user-skill', versionId: 'v1', contentHash: 'a'.repeat(64) };
@@ -97,24 +97,6 @@ test('stripSkillFrontmatter, paginateSkillText, and renderSkillPage use unified 
 test('update does not replace a pinned version and uninstall cannot silently use cached instructions', async () => {
   await assert.rejects(loadPinnedSkills({ pins: [pin], readVersion: async () => ({ ...resource, pin: { ...pin, versionId: 'v2' } }) }), /skill_version_unavailable/);
   await assert.rejects(loadPinnedSkills({ pins: [pin], readVersion: async () => { throw Error('skill_uninstalled'); } }), /skill_uninstalled/);
-});
-
-test('auxiliary files require selected version and package relative path; supported scripts expose executionSupported', async () => {
-  const readFile = async (selected, path) => ({
-    pin: selected,
-    file: { path },
-    content: path.startsWith('scripts/') ? 'console.log("ok")' : '原话来自采访素材',
-    executionSupported: path.startsWith('scripts/'),
-  });
-  const result = await readPinnedSkillFile({ pins: [pin], pin, path: 'references/interview.md', readFile });
-  assert.equal(result.content, '原话来自采访素材');
-  assert.equal(result.executionSupported, false);
-  const scriptResult = await readPinnedSkillFile({ pins: [pin], pin, path: 'scripts/run.js', readFile });
-  assert.equal(scriptResult.executionSupported, true);
-  for (const path of ['../secrets', '/etc/passwd', 'https://example.com', 'scripts\\run.js']) {
-    await assert.rejects(readPinnedSkillFile({ pins: [pin], pin, path, readFile }), /invalid_skill_path/);
-  }
-  await assert.rejects(readPinnedSkillFile({ pins: [], pin, path: 'SKILL.md', readFile }), /skill_not_selected/);
 });
 
 test('no selection performs no package discovery; skill block advertises skill_script_run and unsupported capabilities', async () => {

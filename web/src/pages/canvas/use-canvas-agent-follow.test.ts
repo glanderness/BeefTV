@@ -15,7 +15,6 @@ import {
     extractAgentPromptPreview,
     resolveAgentSpotlightRenderState,
 } from "./canvas-agent-choreography";
-import { assistantOrderTargetLines } from "./canvas-assistant-copy";
 import { applyAgentSpotlightDimming, highlightAssistantNodes } from "./canvas-assistant-highlight";
 import { activityBadgeLabel, formatAgentActivityText } from "./use-canvas-agent-follow";
 
@@ -164,42 +163,6 @@ test("highlightAssistantNodes preserves active live spotlight and cancels stale 
         if (prevCss === undefined) delete (globalThis as Record<string, unknown>).CSS;
         else (globalThis as Record<string, unknown>).CSS = prevCss;
     }
-});
-
-test("proposal summary renders H3 video controls and extra flags cleanly", () => {
-    const lines = assistantOrderTargetLines({
-        proposalId: "p-1",
-        kind: "video",
-        model: "h3-max",
-        modelKey: "beeftv::h3-max",
-        nodeIds: ["v1"],
-        targets: [
-            {
-                nodeId: "v1",
-                title: "镜1视频",
-                kind: "video",
-                model: "h3-max",
-                modelKey: "beeftv::h3-max",
-                prompt: "镜头缓缓推进",
-                referenceNodeIds: [],
-                parameters: {
-                    promptExpansionMode: "quality",
-                    damageLevel: "light",
-                    seed: "123456789",
-                    videoMiddleFrameTime: "2.5",
-                    returnLastFrame: "true",
-                    videoWebSearch: "false",
-                },
-            },
-        ],
-    });
-    const line = lines[0] || "";
-    assert.match(line, /提示词增强：高质量/);
-    assert.match(line, /磨损程度：轻度/);
-    assert.match(line, /随机种子：123456789/);
-    assert.match(line, /中间帧时间：2\.5s/);
-    assert.match(line, /返回尾帧：开启/);
-    assert.match(line, /联网搜索：关闭/);
 });
 
 function makeNode(id: string, type: CanvasNodeType, title: string, x: number, y: number): CanvasNodeData {
