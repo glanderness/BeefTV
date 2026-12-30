@@ -129,6 +129,9 @@ func TokenBaseURL(origin string) string {
 // while preserving loopback/custom test origins.
 func WalletOrigin(origin string) string {
 	base := ProviderBaseURL(origin)
+	if canonical, ok := channelurl.CanonicalBeefTVOrigin(base); ok {
+		base = canonical
+	}
 	if strings.EqualFold(base, LegacyProductionOrigin) {
 		return ProductionOrigin
 	}
@@ -158,7 +161,11 @@ func ValidateVerificationURL(origin, raw string) (*url.URL, error) {
 	if parsed.User != nil {
 		return nil, fmt.Errorf("授权地址无效")
 	}
-	if !strings.EqualFold(parsed.Scheme+"://"+parsed.Host, origin) {
+	expectedOrigin := origin
+	if canonical, ok := channelurl.CanonicalBeefTVOrigin(origin); ok && canonical == channelurl.BeefTVGlobalAPIOrigin {
+		expectedOrigin = channelurl.BeefTVGlobalOrigin
+	}
+	if !strings.EqualFold(parsed.Scheme+"://"+parsed.Host, expectedOrigin) {
 		return nil, fmt.Errorf("授权地址不属于当前企业源")
 	}
 	path := parsed.EscapedPath()

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -782,28 +783,37 @@ func TestOAuthClientGlobalAPIRoutesAuthorizeToWebOrigin(t *testing.T) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
-				Body:       http.NoBody,
+				Body:       io.NopCloser(strings.NewReader(`{"success":true,"password_enabled":true,"wechat_enabled":false,"phone_sms_enabled":false}`)),
 			}, nil
 		}),
 	}
-	client := newOAuthClient(Config{
-		BeefTVOrigin: "https://api.beeftv.ai",
-		ClientSecret: "secret-1234",
-	}, hc)
+	for _, rawOrigin := range []string{"https://api.beeftv.ai", "https://api.beeftv.ai:443"} {
+		seenMethodPath = ""
+		client := newOAuthClient(Config{
+			BeefTVOrigin: rawOrigin,
+			ClientSecret: "secret-1234",
+		}, hc)
 
-	rawAuth := client.BuildAuthorizeURL("https://app.beeftv.ai/api/auth/callback", "chal", "st")
-	parsed, err := url.Parse(rawAuth)
-	if err != nil {
-		t.Fatalf("parse authorize url: %v", err)
-	}
-	if parsed.Scheme != "https" || parsed.Host != "beeftv.ai" || parsed.Path != "/oauth/web/authorize" {
-		t.Fatalf("unexpected authorize url: %s", rawAuth)
-	}
+		rawAuth := client.BuildAuthorizeURL("https://app.beeftv.ai/api/auth/callback", "chal", "st")
+		parsed, err := url.Parse(rawAuth)
+		if err != nil {
+			t.Fatalf("parse authorize url for %s: %v", rawOrigin, err)
+		}
+		if parsed.Scheme != "https" || parsed.Host != "beeftv.ai" || parsed.Path != "/oauth/web/authorize" {
+			t.Fatalf("unexpected authorize url for %s: %s", rawOrigin, rawAuth)
+		}
 
-	// S2S calls must continue targeting api.beeftv.ai directly.
-	_, _, _ = client.doJSON(context.Background(), http.MethodGet, "/api/oauth/web/methods", "", nil, false)
-	if seenMethodPath != "GET https://api.beeftv.ai/api/oauth/web/methods" {
-		t.Fatalf("S2S request target = %q, want GET https://api.beeftv.ai/api/oauth/web/methods", seenMethodPath)
+		// S2S calls must continue targeting api.beeftv.ai directly (without :443).
+		methods, err := client.GetLoginMethods(context.Background())
+		if err != nil {
+			t.Fatalf("GetLoginMethods(%s) failed: %v", rawOrigin, err)
+		}
+		if !methods.PasswordEnabled || methods.WeChatEnabled {
+			t.Fatalf("unexpected methods for %s: %+v", rawOrigin, methods)
+		}
+		if seenMethodPath != "GET https://api.beeftv.ai/api/oauth/web/methods" {
+			t.Fatalf("S2S request target for %s = %q, want GET https://api.beeftv.ai/api/oauth/web/methods", rawOrigin, seenMethodPath)
+		}
 	}
 }
 

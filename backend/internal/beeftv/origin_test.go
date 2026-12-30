@@ -58,6 +58,15 @@ func TestCanonicalOriginAllowsGlobalAPIAndMapsWalletOrigin(t *testing.T) {
 	if got := WalletOrigin("https://api.beeftv.ai"); got != "https://beeftv.ai" {
 		t.Fatalf("WalletOrigin(https://api.beeftv.ai) = %q, want https://beeftv.ai", got)
 	}
+	if got := WalletOrigin("https://api.beeftv.ai:443"); got != "https://beeftv.ai" {
+		t.Fatalf("WalletOrigin(https://api.beeftv.ai:443) = %q, want https://beeftv.ai", got)
+	}
+	if _, err := ValidateVerificationURL("https://api.beeftv.ai", "https://beeftv.ai/desktop-auth?user_code=ABCD"); err != nil {
+		t.Fatalf("ValidateVerificationURL(global api -> beeftv.ai): %v", err)
+	}
+	if _, err := ValidateVerificationURL("https://api.beeftv.ai", "https://api.beeftv.ai/desktop-auth?user_code=ABCD"); err == nil {
+		t.Fatal("expected api.beeftv.ai verification URL to be rejected when WalletOrigin maps to beeftv.ai")
+	}
 	if got := WalletURL("https://api.beeftv.ai"); got != "https://beeftv.ai/console/topup" {
 		t.Fatalf("WalletURL(https://api.beeftv.ai) = %q, want https://beeftv.ai/console/topup", got)
 	}

@@ -8,12 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"infinite-canvas/backend/internal/beeftv"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"infinite-canvas/backend/internal/beeftv"
 )
 
 var (
@@ -103,8 +104,12 @@ func newOAuthClient(cfg Config, httpClient *http.Client) *oauthClient {
 			},
 		}
 	}
+	origin := strings.TrimRight(strings.TrimSpace(cfg.BeefTVOrigin), "/")
+	if norm, err := NormalizeWebOrigin(origin, cfg.AllowLoopbackHTTP); err == nil {
+		origin = norm
+	}
 	return &oauthClient{
-		origin:       strings.TrimRight(strings.TrimSpace(cfg.BeefTVOrigin), "/"),
+		origin:       origin,
 		clientID:     DefaultClientID,
 		clientSecret: strings.TrimSpace(cfg.ClientSecret),
 		httpClient:   hc,
