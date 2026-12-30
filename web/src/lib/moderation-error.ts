@@ -47,16 +47,16 @@ export function moderationErrorCopy(code: string, message: string, locale: AppLo
                 ? "Please revise your prompt and try again"
                 : `Please replace the ${label.toLowerCase()} and try again`;
         if (cause === "policyviolation") {
-            reason = `${label} did not pass upstream copyright review`;
+            reason = `${label} did not pass copyright review`;
             if (direction === "output" && media === "audio") {
-                action = "Please adjust music or audio prompts, or replace any reference audio or video with audio and try again";
+                action = "Please adjust music or audio prompts, or replace any reference audio (or video with sound) and try again";
             }
         } else if (cause === "privacyinformation") {
             reason = direction === "input" && (media === "image" || media === "video")
                 ? `${label} appears to contain a real person, which this model does not allow`
                 : `${label} did not pass privacy review`;
         } else if (cause === "deepfake") {
-            reason = `${label} did not pass synthetic media verification`;
+            reason = `${label} was flagged by authenticity or deepfake review`;
         }
         return { category, reason, action };
     }

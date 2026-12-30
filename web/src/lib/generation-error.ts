@@ -296,7 +296,7 @@ function cleanUpstreamCandidate(raw: string | undefined, explanation: Generation
         .replace(/\{\s*\[已隐藏\]/g, "")
         .replace(/\[已隐藏\]/g, "")
         .replace(/\s*\(request\s*id:\s*[A-Za-z0-9._:-]{6,127}\)\s*$/i, "")
-        .replace(/(?:[。.\s]*排查编号：[^。]+)。?$/u, "")
+        .replace(/(?:[。.\s]*(?:排查编号：[^。]+|(?:Diagnostic ID|Support reference ID):\s*[^.]+))[。.]?$/iu, "")
         .replace(/[:：,，\s[[{}]+$/g, "")
         .replace(/\s+/g, " ")
         .trim();
@@ -351,67 +351,160 @@ export function formatUpstreamFailureDetail(explanation: GenerationFailureExplan
 }
 
 export function formatGenerationDiagnostics(explanation: GenerationFailureExplanation, context: GenerationFailureContext = {}) {
+    const locale = context.locale ?? getActiveLocale();
+    const isEn = locale === "en";
     const evidence = context.failureDiagnostics;
     const taskId = sanitizeDebugId(context.taskId) || sanitizeDebugId(explanation.taskId);
     const requestId = sanitizeDebugId(evidence?.requestId) || sanitizeDebugId(explanation.requestId);
     const model = sanitizeProviderCode(evidence?.input?.model || context.model || "");
     const createdAt = context.createdAt && /^\d{4}-\d{2}-\d{2}[T ][\d:.+Z-]{5,35}$/.test(context.createdAt) ? context.createdAt : "";
+    const unrecorded = isEn ? DIAGNOSTIC_LABELS_EN.unrecorded : "未记录";
+    const sep = isEn ? ": " : "：";
+    const sourceMapZh: Record<string, string> = {
+        local_validation: "本地参数校验",
+        local_network: "本地网络",
+        upstream_http: "上游 HTTP 响应",
+        upstream_response: "上游业务响应",
+        local_result: "本地结果处理",
+        local_response: "本地响应大小限制",
+        local_render: "本地剪辑渲染",
+        local_media: "本地媒体处理",
+        reference_upload: "参考素材上传",
+        client_result: "画布应用结果",
+        unknown: "未记录",
+    };
+    const sourceMapEn: Record<string, string> = {
+        local_validation: "Local parameter validation",
+        local_network: "Local network",
+        upstream_http: "Upstream HTTP response",
+        upstream_response: "Upstream business response",
+        local_result: "Local result processing",
+        local_response: "Local response size limit",
+        local_render: "Local timeline render",
+        local_media: "Local media processing",
+        reference_upload: "Reference asset upload",
+        client_result: "Canvas apply result",
+        unknown: DIAGNOSTIC_LABELS_EN.unrecorded,
+    };
+    const errorSource =
+        explanation.category === "local_credential"
+            ? (isEn ? "Account connection" : "本地算力连接")
+            : explanation.category === "local_disk_full"
+              ? (isEn ? "Local disk write" : "本地磁盘写入")
+              : explanation.category === "local_storage"
+                ? (isEn ? "Task storage" : "本地任务存储")
+                : explanation.category === "reference_upload_failed" && (!evidence?.source || evidence.source === "unknown")
+                  ? (isEn ? "Reference asset upload" : "参考素材上传")
+                  : (isEn ? sourceMapEn : sourceMapZh)[evidence?.source || "unknown"] || unrecorded;
+    const executionLabel = evidence?.executionResult
+        ? evidence.executionResult === "completed"
+            ? (isEn ? "Completed" : "完成")
+            : evidence.executionResult === "pending"
+              ? (isEn ? "Pending status check" : "等待回查")
+              : evidence.executionResult === "failed"
+                ? (isEn ? "Did not finish" : "未完成")
+                : (isEn ? DIAGNOSTIC_LABELS_EN.unknown : "未知")
+        : "";
+    const timestampEntries: Array<[string, string | undefined]> = isEn
+        ? [
+              [DIAGNOSTIC_LABELS_EN.capturedAt, evidence?.capturedAt],
+              [DIAGNOSTIC_LABELS_EN.completedAt, context.completedAt],
+              [DIAGNOSTIC_LABELS_EN.updatedAt, context.updatedAt],
+          ]
+        : [
+              ["错误记录时间", evidence?.capturedAt],
+              ["任务结束时间", context.completedAt],
+              ["任务更新时间", context.updatedAt],
+          ];
     const lines = [
-        "排查信息版本：3",
-        ...supportDiagnosticIdentity(context, { appVersion: import.meta.env.VITE_APP_VERSION, buildCommit: import.meta.env.VITE_BUILD_COMMIT }),
-        `原因：${sanitizeProviderText(explanation.reason)}`,
-        explanation.action ? `下一步：${sanitizeProviderText(explanation.action)}` : "",
-        `类别：${explanation.category}`,
-        explanation.category === "local_credential" ? `失败阶段：读取本地算力凭据${explanation.summary?.includes("尚未提交生成") ? "（尚未提交生成）" : ""}` : "",
-        `错误来源：${explanation.category === "local_credential" ? "本地算力连接" : explanation.category === "local_disk_full" ? "本地磁盘写入" : explanation.category === "local_storage" ? "本地任务存储" : explanation.category === "reference_upload_failed" && (!evidence?.source || evidence.source === "unknown") ? "参考素材上传" : ({ local_validation: "本地参数校验", local_network: "本地网络", upstream_http: "上游 HTTP 响应", upstream_response: "上游业务响应", local_result: "本地结果处理", local_response: "本地响应大小限制", local_render: "本地剪辑渲染", local_media: "本地媒体处理", reference_upload: "参考素材上传", client_result: "画布应用结果", unknown: "未记录" } as Record<string, string>)[evidence?.source || "unknown"] || "未记录"}`,
-        `错误摘要：${sanitizeProviderText(evidence?.summary || context.errorSummary || explanation.summary || "") || "未记录"}`,
-        evidence && ["upstream_http", "upstream_response", "reference_upload"].includes(evidence.source) && sanitizeProviderCode(evidence.providerCode || "") ? `${evidence.source === "reference_upload" ? "存储返回代码" : "上游代码"}：${sanitizeProviderCode(evidence.providerCode || "")}` : "",
-        evidence?.httpStatus && Number.isInteger(evidence.httpStatus) && evidence.httpStatus >= 100 && evidence.httpStatus <= 599 ? `HTTP 状态：${evidence.httpStatus}` : "",
-        !evidence?.httpStatus && explanation.httpStatus ? `HTTP 状态：${explanation.httpStatus}` : "",
-        sanitizeProviderCode(evidence?.param || "") ? `参数：${sanitizeProviderCode(evidence?.param || "")}` : "",
-        sanitizeProviderText(evidence?.stage || context.stage || "") ? `失败阶段：${sanitizeProviderText(evidence?.stage || context.stage || "")}` : "",
-        taskId ? `任务 ID：${taskId}` : "",
-        `请求 ID：${requestId || "未记录"}`,
-        sanitizeDebugId(evidence?.providerTaskId) ? `上游任务 ID：${sanitizeDebugId(evidence?.providerTaskId)}` : "",
-        sanitizeDebugId(context.providerRequestId) ? `服务端关联 ID：${sanitizeDebugId(context.providerRequestId)}` : "",
-        model ? `模型：${model}` : "",
-        evidence?.version ? `运行版本：${diagnosticToken(evidence.version)} (${diagnosticToken(evidence.platform || "")})` : "",
-        evidence?.executionResult ? `生成执行：${evidence.executionResult === "completed" ? "完成" : evidence.executionResult === "pending" ? "等待回查" : evidence.executionResult === "failed" ? "未完成" : "未知"}` : "",
-        ...formatExecutionEvidence(evidence),
-        createdAt ? `任务创建时间：${createdAt}` : "",
-        ...[["错误记录时间", evidence?.capturedAt], ["任务结束时间", context.completedAt], ["任务更新时间", context.updatedAt]].flatMap(([label, value]) => value && /^\d{4}-\d{2}-\d{2}[T ][\d:.+Z-]{5,35}$/.test(value) ? [`${label}：${value}`] : []),
+        isEn ? DIAGNOSTIC_LABELS_EN.version : "排查信息版本：3",
+        ...supportDiagnosticIdentity(context, { appVersion: import.meta.env.VITE_APP_VERSION, buildCommit: import.meta.env.VITE_BUILD_COMMIT, locale }),
+        `${isEn ? DIAGNOSTIC_LABELS_EN.reason : "原因"}${sep}${sanitizeProviderText(explanation.reason)}`,
+        explanation.action ? `${isEn ? DIAGNOSTIC_LABELS_EN.nextStep : "下一步"}${sep}${sanitizeProviderText(explanation.action)}` : "",
+        `${isEn ? DIAGNOSTIC_LABELS_EN.category : "类别"}${sep}${explanation.category}`,
+        explanation.category === "local_credential"
+            ? isEn
+                ? `${DIAGNOSTIC_LABELS_EN.stage}: Verify saved account connection${explanation.summary?.includes("尚未提交生成") ? " (not submitted)" : ""}`
+                : `失败阶段：读取本地算力凭据${explanation.summary?.includes("尚未提交生成") ? "（尚未提交生成）" : ""}`
+            : "",
+        `${isEn ? DIAGNOSTIC_LABELS_EN.source : "错误来源"}${sep}${errorSource}`,
+        `${isEn ? DIAGNOSTIC_LABELS_EN.summary : "错误摘要"}${sep}${sanitizeProviderText(evidence?.summary || context.errorSummary || explanation.summary || "") || unrecorded}`,
+        evidence && ["upstream_http", "upstream_response", "reference_upload"].includes(evidence.source) && sanitizeProviderCode(evidence.providerCode || "")
+            ? `${evidence.source === "reference_upload" ? (isEn ? DIAGNOSTIC_LABELS_EN.storageCode : "存储返回代码") : (isEn ? DIAGNOSTIC_LABELS_EN.upstreamCode : "上游代码")}${sep}${sanitizeProviderCode(evidence.providerCode || "")}`
+            : "",
+        evidence?.httpStatus && Number.isInteger(evidence.httpStatus) && evidence.httpStatus >= 100 && evidence.httpStatus <= 599
+            ? `${isEn ? DIAGNOSTIC_LABELS_EN.httpStatus : "HTTP 状态"}${sep}${evidence.httpStatus}`
+            : "",
+        !evidence?.httpStatus && explanation.httpStatus ? `${isEn ? DIAGNOSTIC_LABELS_EN.httpStatus : "HTTP 状态"}${sep}${explanation.httpStatus}` : "",
+        sanitizeProviderCode(evidence?.param || "") ? `${isEn ? DIAGNOSTIC_LABELS_EN.param : "参数"}${sep}${sanitizeProviderCode(evidence?.param || "")}` : "",
+        sanitizeProviderText(evidence?.stage || context.stage || "") ? `${isEn ? DIAGNOSTIC_LABELS_EN.stage : "失败阶段"}${sep}${sanitizeProviderText(evidence?.stage || context.stage || "")}` : "",
+        taskId ? `${isEn ? DIAGNOSTIC_LABELS_EN.taskId : "任务 ID"}${sep}${taskId}` : "",
+        `${isEn ? DIAGNOSTIC_LABELS_EN.requestId : "请求 ID"}${sep}${requestId || unrecorded}`,
+        sanitizeDebugId(evidence?.providerTaskId) ? `${isEn ? DIAGNOSTIC_LABELS_EN.providerTaskId : "上游任务 ID"}${sep}${sanitizeDebugId(evidence?.providerTaskId)}` : "",
+        sanitizeDebugId(context.providerRequestId) ? `${isEn ? DIAGNOSTIC_LABELS_EN.serverRequestId : "服务端关联 ID"}${sep}${sanitizeDebugId(context.providerRequestId)}` : "",
+        model ? `${isEn ? DIAGNOSTIC_LABELS_EN.model : "模型"}${sep}${model}` : "",
+        evidence?.version ? `${isEn ? DIAGNOSTIC_LABELS_EN.runtimeVersion : "运行版本"}${sep}${diagnosticToken(evidence.version, locale)} (${diagnosticToken(evidence.platform || "", locale)})` : "",
+        executionLabel ? `${isEn ? DIAGNOSTIC_LABELS_EN.executionResult : "生成执行"}${sep}${executionLabel}` : "",
+        ...formatExecutionEvidence(evidence, locale),
+        createdAt ? `${isEn ? DIAGNOSTIC_LABELS_EN.createdAt : "任务创建时间"}${sep}${createdAt}` : "",
+        ...timestampEntries.flatMap(([label, value]) => (value && /^\d{4}-\d{2}-\d{2}[T ][\d:.+Z-]{5,35}$/.test(value) ? [`${label}${sep}${value}`] : [])),
     ].filter(Boolean);
     return lines.join("\n");
 }
 
-function formatExecutionEvidence(evidence?: GenerationFailureDiagnostics): string[] {
+function formatExecutionEvidence(evidence?: GenerationFailureDiagnostics, locale: AppLocale = getActiveLocale()): string[] {
+    const isEn = locale === "en";
     const lines: string[] = [];
-    const number = (n: number | undefined) => Number.isSafeInteger(n) && n! >= 0 ? String(n) : "未知";
+    const unknownText = isEn ? DIAGNOSTIC_LABELS_EN.unknown : "未知";
+    const unrecorded = isEn ? DIAGNOSTIC_LABELS_EN.unrecorded : "未记录";
+    const number = (n: number | undefined) => (Number.isSafeInteger(n) && n! >= 0 ? String(n) : unknownText);
     const input = evidence?.input;
     if (input) {
-        lines.push(`任务配置（协议可能转换或省略）：协议=${diagnosticToken(input.protocol)}，模型=${diagnosticToken(input.model)}，尺寸=${diagnosticToken(input.size)}，质量=${diagnosticToken(input.quality)}，数量=${diagnosticToken(input.count)}`);
-        lines.push(`输入统计：提示词 ${number(input.promptChars)} 字；图片/视频/音频 ${number(input.imageCount)}/${number(input.videoCount)}/${number(input.audioCount)}`);
-        if (input.imageLimitsRecorded) lines.push(`本地参考图限制：最多 ${number(input.maxImages)} 张，单图字节上限=${number(input.maxImageBytes)}（字节上限为 0 表示未设置大小限制）`);
-        input.images?.slice(0, 16).forEach((media, i) => lines.push(`参考图 ${i + 1}：${number(media.width)}×${number(media.height)}，${number(media.bytes)} 字节`));
+        if (isEn) {
+            lines.push(`Task config (protocol may convert or omit): protocol=${diagnosticToken(input.protocol, locale)}, model=${diagnosticToken(input.model, locale)}, size=${diagnosticToken(input.size, locale)}, quality=${diagnosticToken(input.quality, locale)}, count=${diagnosticToken(input.count, locale)}`);
+            lines.push(`Input stats: prompt ${number(input.promptChars)} chars; images/videos/audio ${number(input.imageCount)}/${number(input.videoCount)}/${number(input.audioCount)}`);
+            if (input.imageLimitsRecorded) lines.push(`Local reference image limits: max ${number(input.maxImages)}, max bytes per image=${number(input.maxImageBytes)} (0 means unset)`);
+            input.images?.slice(0, 16).forEach((media, i) => lines.push(`Reference image ${i + 1}: ${number(media.width)}×${number(media.height)}, ${number(media.bytes)} bytes`));
+        } else {
+            lines.push(`任务配置（协议可能转换或省略）：协议=${diagnosticToken(input.protocol, locale)}，模型=${diagnosticToken(input.model, locale)}，尺寸=${diagnosticToken(input.size, locale)}，质量=${diagnosticToken(input.quality, locale)}，数量=${diagnosticToken(input.count, locale)}`);
+            lines.push(`输入统计：提示词 ${number(input.promptChars)} 字；图片/视频/音频 ${number(input.imageCount)}/${number(input.videoCount)}/${number(input.audioCount)}`);
+            if (input.imageLimitsRecorded) lines.push(`本地参考图限制：最多 ${number(input.maxImages)} 张，单图字节上限=${number(input.maxImageBytes)}（字节上限为 0 表示未设置大小限制）`);
+            input.images?.slice(0, 16).forEach((media, i) => lines.push(`参考图 ${i + 1}：${number(media.width)}×${number(media.height)}，${number(media.bytes)} 字节`));
+        }
     }
-    const outcomes: Record<string, string> = { response_received: "收到响应（业务结果另判）", transport_error: "传输或读取失败", not_dispatched: "请求未发送", http_error: "HTTP 错误", cancelled: "取消", timeout: "超时", business_error: "业务错误", response_limit: "本地响应大小限制" };
-    const phases: Record<string, string> = { dns: "DNS 解析", connect: "建立连接", tls: "TLS 握手", request: "发送请求", response_wait: "等待响应", response: "读取响应" };
-    const routes: Record<string, string> = { direct: "直连", proxy: "代理" };
-    const preparationOperations: Record<string, string> = { reference_create: "申请素材上传", reference_put: "上传素材文件", reference_complete: "确认素材上传" };
+    const outcomes: Record<string, string> = isEn
+        ? { response_received: "Response received", transport_error: "Transport or read error", not_dispatched: "Not sent", http_error: "HTTP error", cancelled: "Cancelled", timeout: "Timed out", business_error: "Business error", response_limit: "Response size limit" }
+        : { response_received: "收到响应（业务结果另判）", transport_error: "传输或读取失败", not_dispatched: "请求未发送", http_error: "HTTP 错误", cancelled: "取消", timeout: "超时", business_error: "业务错误", response_limit: "本地响应大小限制" };
+    const phases: Record<string, string> = isEn
+        ? { dns: "DNS lookup", connect: "Connect", tls: "TLS handshake", request: "Send request", response_wait: "Wait for response", response: "Read response" }
+        : { dns: "DNS 解析", connect: "建立连接", tls: "TLS 握手", request: "发送请求", response_wait: "等待响应", response: "读取响应" };
+    const routes: Record<string, string> = isEn ? { direct: "Direct", proxy: "Proxy" } : { direct: "直连", proxy: "代理" };
+    const preparationOperations: Record<string, string> = isEn
+        ? { reference_create: "Create asset upload", reference_put: "Upload asset file", reference_complete: "Finalize asset upload" }
+        : { reference_create: "申请素材上传", reference_put: "上传素材文件", reference_complete: "确认素材上传" };
     evidence?.requests?.slice(0, 8).forEach((request, i) => {
-        lines.push(`请求 ${i + 1}：${preparationOperations[request.operation] || sanitizeProviderCode(request.operation)}；${outcomes[request.outcome] || "未知"}；已发起=${request.dispatched === true ? "是" : "否"}；HTTP=${number(request.httpStatus)}；ID=${sanitizeDebugId(request.requestId) || "未记录"}；耗时=${number(request.durationMs)}ms`);
-        lines.push(`请求 ${i + 1} 字节：请求体大小=${number(request.requestBytes)}（不代表已发送）；响应声明=${number(request.declaredResponseBytes)}；已读=${number(request.receivedBytes)}；响应上限=${number(request.responseLimitBytes)}`);
-        if (phases[request.transportPhase || ""]) lines.push(`请求 ${i + 1} 连接：${routes[request.transportRoute || ""] || "未记录"}；阶段=${phases[request.transportPhase!]}`);
-        if (/^\d{4}-\d{2}-\d{2}[T ][\d:.+Z-]{5,35}$/.test(request.startedAt)) lines.push(`请求 ${i + 1} 时间：${request.startedAt}`);
-        if (sanitizeProviderCode(request.providerCode || "")) lines.push(`请求 ${i + 1} 上游代码：${sanitizeProviderCode(request.providerCode || "")}`);
-        if (request.summary) lines.push(`请求 ${i + 1} 摘要：${sanitizeProviderText(request.summary)}`);
+        if (isEn) {
+            lines.push(`Request ${i + 1}: ${preparationOperations[request.operation] || sanitizeProviderCode(request.operation)}; ${outcomes[request.outcome] || unknownText}; dispatched=${request.dispatched === true ? "yes" : "no"}; HTTP=${number(request.httpStatus)}; ID=${sanitizeDebugId(request.requestId) || unrecorded}; duration=${number(request.durationMs)}ms`);
+            lines.push(`Request ${i + 1} bytes: body=${number(request.requestBytes)} (does not imply sent); declaredResponse=${number(request.declaredResponseBytes)}; received=${number(request.receivedBytes)}; limit=${number(request.responseLimitBytes)}`);
+            if (phases[request.transportPhase || ""]) lines.push(`Request ${i + 1} connection: ${routes[request.transportRoute || ""] || unrecorded}; phase=${phases[request.transportPhase!]}`);
+            if (/^\d{4}-\d{2}-\d{2}[T ][\d:.+Z-]{5,35}$/.test(request.startedAt)) lines.push(`Request ${i + 1} time: ${request.startedAt}`);
+            if (sanitizeProviderCode(request.providerCode || "")) lines.push(`Request ${i + 1} upstream code: ${sanitizeProviderCode(request.providerCode || "")}`);
+            if (request.summary) lines.push(`Request ${i + 1} summary: ${sanitizeProviderText(request.summary)}`);
+        } else {
+            lines.push(`请求 ${i + 1}：${preparationOperations[request.operation] || sanitizeProviderCode(request.operation)}；${outcomes[request.outcome] || "未知"}；已发起=${request.dispatched === true ? "是" : "否"}；HTTP=${number(request.httpStatus)}；ID=${sanitizeDebugId(request.requestId) || "未记录"}；耗时=${number(request.durationMs)}ms`);
+            lines.push(`请求 ${i + 1} 字节：请求体大小=${number(request.requestBytes)}（不代表已发送）；响应声明=${number(request.declaredResponseBytes)}；已读=${number(request.receivedBytes)}；响应上限=${number(request.responseLimitBytes)}`);
+            if (phases[request.transportPhase || ""]) lines.push(`请求 ${i + 1} 连接：${routes[request.transportRoute || ""] || "未记录"}；阶段=${phases[request.transportPhase!]}`);
+            if (/^\d{4}-\d{2}-\d{2}[T ][\d:.+Z-]{5,35}$/.test(request.startedAt)) lines.push(`请求 ${i + 1} 时间：${request.startedAt}`);
+            if (sanitizeProviderCode(request.providerCode || "")) lines.push(`请求 ${i + 1} 上游代码：${sanitizeProviderCode(request.providerCode || "")}`);
+            if (request.summary) lines.push(`请求 ${i + 1} 摘要：${sanitizeProviderText(request.summary)}`);
+        }
     });
-    if (evidence?.omittedRequests) lines.push(`中间请求省略：${number(evidence.omittedRequests)}`);
+    if (evidence?.omittedRequests) lines.push(isEn ? `Omitted intermediate requests: ${number(evidence.omittedRequests)}` : `中间请求省略：${number(evidence.omittedRequests)}`);
     return lines;
 }
 
-function diagnosticToken(value?: string): string {
-    return value && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(value) && !value.includes("://") && !/(?:bearer|api[_-]?key|secret|token|sk-|^[a-z]:[\\/]|\/+(?:Users|home|private|tmp|var|Volumes|mnt|media|run|root|opt|srv|etc|data|app|workspace|usr|proc|sys|dev|lib|bin|sbin)\/)/i.test(value) ? value : "未记录";
+function diagnosticToken(value?: string, locale: AppLocale = getActiveLocale()): string {
+    return value && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(value) && !value.includes("://") && !/(?:bearer|api[_-]?key|secret|token|sk-|^[a-z]:[\\/]|\/+(?:Users|home|private|tmp|var|Volumes|mnt|media|run|root|opt|srv|etc|data|app|workspace|usr|proc|sys|dev|lib|bin|sbin)\/)/i.test(value) ? value : (locale === "en" ? DIAGNOSTIC_LABELS_EN.unrecorded : "未记录");
 }
 
 export function isGenerationErrorCode(code: string) {
@@ -419,6 +512,7 @@ export function isGenerationErrorCode(code: string) {
 }
 
 function classifyUnknown(error: unknown, context: GenerationFailureContext): Classified {
+    const locale = context.locale ?? getActiveLocale();
     if (context.stage === "submission_unknown") {
         const classified = classifyUnknown(error, { ...context, stage: undefined });
         if (classified.fromCode && classified.uncertain) return classified;
@@ -469,7 +563,7 @@ function classifyUnknown(error: unknown, context: GenerationFailureContext): Cla
         const status = numericStatus(record.status) ?? numericStatus(record.statusCode) ?? numericStatus(response?.status);
         const data = record.data ?? record.body ?? response?.data ?? record.response;
         if (status || data) {
-            const classified = classifyHttp(status, data ?? record);
+            const classified = classifyHttp(status, data ?? record, locale);
             if (!classified.fromCode && typeof record.reason === "string" && record.reason.trim() && !isNonAuthoritativeInvalidParamsCode(record.reason)) {
                 const fromReasonCode = categoryFromProviderCode(record.reason);
                 if (fromReasonCode) {
@@ -486,17 +580,17 @@ function classifyUnknown(error: unknown, context: GenerationFailureContext): Cla
             }
             if (classified.category !== "unknown" || status) return classified;
         }
-        const structured = classifyText(stringifyAllowlisted(record));
+        const structured = classifyText(stringifyAllowlisted(record), locale);
         if (structured.fromCode || structured.category !== "unknown") return structured;
         if (typeof record.reason === "string" && record.reason) {
-            const fromReason = classifyText(record.reason);
+            const fromReason = classifyText(record.reason, locale);
             if (fromReason.category !== "unknown") return fromReason;
         }
-        if (typeof record.message === "string" && record.message) return classifyText(record.message);
+        if (typeof record.message === "string" && record.message) return classifyText(record.message, locale);
     }
-    if (error instanceof Error) return classifyText(error.message);
-    if (typeof error === "string") return classifyText(error);
-    return classifyText(providerPayloadMessage(error));
+    if (error instanceof Error) return classifyText(error.message, locale);
+    if (typeof error === "string") return classifyText(error, locale);
+    return classifyText(providerPayloadMessage(error), locale);
 }
 
 // 后端任务失败：code 是后端给出的失败类别（task.errorCode / 节点 taskErrorCode），
@@ -541,12 +635,12 @@ function backendTaskFailure(record: Record<string, unknown>): Classified | undef
     };
 }
 
-function classifyHttp(status: number | undefined, body: unknown): Classified {
+function classifyHttp(status: number | undefined, body: unknown, locale: AppLocale = getActiveLocale()): Classified {
     const text = typeof body === "string" ? body : providerPayloadMessage(body) || (body && typeof body === "object" ? JSON.stringify(body) : "");
     if (text.includes(UNSENT_PREPARATION_MARKER)) return { category: "submission_uncertain", status, uncertain: true, retryable: false };
-    let classified = classifyText(text || (body && typeof body === "object" ? stringifyAllowlisted(body) : ""));
+    let classified = classifyText(text || (body && typeof body === "object" ? stringifyAllowlisted(body) : ""), locale);
     if (body && typeof body === "object") {
-        const fromObject = classifyText(stringifyAllowlisted(body));
+        const fromObject = classifyText(stringifyAllowlisted(body), locale);
         if (fromObject.fromCode || fromObject.preserveOverHttpStatus || (fromObject.category !== "unknown" && classified.category === "unknown")) {
             classified = fromObject;
         } else {
@@ -588,7 +682,7 @@ function classifyHttp(status: number | undefined, body: unknown): Classified {
     return classified;
 }
 
-function classifyText(raw: string): Classified {
+function classifyText(raw: string, locale: AppLocale = getActiveLocale()): Classified {
     const text = raw.trim();
     if (!text) return { category: "unknown", retryable: false };
     if (text === LOCAL_TASK_ADMISSION_FAILURE.reason || text.startsWith(`${LOCAL_TASK_ADMISSION_FAILURE.reason}。`)) {
@@ -659,6 +753,7 @@ function classifyText(raw: string): Classified {
                     taskId: sanitizeDebugId(fields.taskId),
                 },
                 fields,
+                locale,
             );
             if (specialized.category !== "invalid_params") specialized.fromCode = true;
             if (!specialized.fromCode && specialized.category === "invalid_params" && !specialized.reason) {
@@ -668,7 +763,7 @@ function classifyText(raw: string): Classified {
             return specialized;
         }
         const fromMessage = categoryFromProviderMessage(`${fields.message} ${fields.type} ${fields.status}`);
-        if (fromMessage) return specialize({ category: fromMessage, providerCode: sanitizeProviderCode(fields.code), requestId: sanitizeDebugId(fields.requestId), taskId: sanitizeDebugId(fields.taskId) }, fields);
+        if (fromMessage) return specialize({ category: fromMessage, providerCode: sanitizeProviderCode(fields.code), requestId: sanitizeDebugId(fields.requestId), taskId: sanitizeDebugId(fields.taskId) }, fields, locale);
         const terminal = terminalMessageClassified(fields);
         if (terminal) return terminal;
         const chineseCopy = userFacingChineseCopy(fields.message);
@@ -686,7 +781,7 @@ function classifyText(raw: string): Classified {
     if (/^[{[]/.test(text)) return { category: "unknown", providerCode: sanitizeProviderCode(fields.code), requestId: sanitizeDebugId(fields.requestId), taskId: sanitizeDebugId(fields.taskId), retryable: false };
     if (isMalformedText(text)) return { category: "malformed_response", retryable: false };
     const fromFull = categoryFromProviderMessage(text);
-    if (fromFull) return specialize({ category: fromFull }, { ...emptyFields(), message: text });
+    if (fromFull) return specialize({ category: fromFull }, { ...emptyFields(), message: text }, locale);
     if (isNetworkText(text)) return { category: "network", retryable: true };
     if (isDownloadText(text)) return { category: "download_failed", uncertain: true, retryable: false };
     if (isCancelledText(text)) return { category: "cancelled", retryable: false };
@@ -740,7 +835,7 @@ function hasAuthoritativeProviderCode(fields: ExtractedFields) {
     );
 }
 
-function specialize(classified: Classified, fields: ExtractedFields): Classified {
+function specialize(classified: Classified, fields: ExtractedFields, locale: AppLocale = getActiveLocale()): Classified {
     const rawMessage = fields.message;
     fields = { ...fields, message: sanitizeProviderText(fields.message) };
     classified.requestId ||= sanitizeDebugId(fields.message.match(EMBEDDED_REQUEST_ID)?.[1]);
@@ -754,14 +849,14 @@ function specialize(classified: Classified, fields: ExtractedFields): Classified
         }
     }
     if (isModerationCategory(classified.category) || (genericCode && ["unknown", "invalid_params"].includes(classified.category))) {
-        const moderationCopy = moderationErrorCopy(fields.code, fields.message);
+        const moderationCopy = moderationErrorCopy(fields.code, fields.message, locale);
         if (moderationCopy) return { ...classified, ...moderationCopy, fromCode: true, retryable: false };
     }
     const audioOrDuration = referenceAudioCopy(fields.message, normalizeCode(fields.code) === "invalid_reference_audio") || referenceDurationCopy(fields.message);
     if (audioOrDuration) return { ...classified, category: "invalid_params", ...audioOrDuration, fromCode: true, retryable: false };
     const mediaCopy = ["unknown", "invalid_params", "input_too_large", "input_inaccessible"].includes(classified.category) ? referenceMediaConstraintCopy(fields.message) : undefined;
     if (mediaCopy) return { ...classified, category: mediaCopy.reason.includes("过大") ? "input_too_large" : "invalid_params", ...mediaCopy, fromCode: true, retryable: false };
-    const providerConstraint = ["unknown", "invalid_params", "input_too_large", "input_inaccessible"].includes(classified.category) ? matchUpstreamProviderConstraint(fields.message) : undefined;
+    const providerConstraint = ["unknown", "invalid_params", "input_too_large", "input_inaccessible"].includes(classified.category) ? matchUpstreamProviderConstraint(fields.message, locale) : undefined;
     if (providerConstraint) return { ...classified, ...providerConstraint, fromCode: true, retryable: false };
     if (classified.category === "invalid_params") {
         const refined = categoryFromProviderMessage(fields.message);

@@ -82,10 +82,11 @@ export function matchUpstreamProviderConstraint(message: string, locale: AppLoca
 
     const pxMax = trimmed.match(PIXEL_AT_MOST);
     if (pxMax) {
+        const limitFmt = Number(pxMax[1]).toLocaleString("en-US");
         return {
             category: "invalid_params",
             reason: isEn
-                ? `Reference image has too many pixels (got ${pxMax[2]}×${pxMax[3]}, max ${pxMax[1]} px)`
+                ? `Reference image has too many pixels (got ${pxMax[2]}×${pxMax[3]}, max ${limitFmt} total pixels)`
                 : `参考图片总像素过高（当前 ${pxMax[2]}×${pxMax[3]}，上限 ${pxMax[1]} 像素）`,
             action: isEn ? "Please reduce the image resolution and try again" : "请缩小图片分辨率后重试",
         };
@@ -93,10 +94,11 @@ export function matchUpstreamProviderConstraint(message: string, locale: AppLoca
 
     const pxMin = trimmed.match(PIXEL_AT_LEAST);
     if (pxMin) {
+        const limitFmt = Number(pxMin[1]).toLocaleString("en-US");
         return {
             category: "invalid_params",
             reason: isEn
-                ? `Reference image resolution is too low (got ${pxMin[2]}×${pxMin[3]}, min ${pxMin[1]} px)`
+                ? `Reference image resolution is too low (got ${pxMin[2]}×${pxMin[3]}, min ${limitFmt} total pixels)`
                 : `参考图片分辨率过低（当前 ${pxMin[2]}×${pxMin[3]}，最低要求 ${pxMin[1]} 像素）`,
             action: isEn ? "Please use a higher-resolution reference image and try again" : "请更换更高清的参考图片后重试",
         };
@@ -118,7 +120,7 @@ export function matchUpstreamProviderConstraint(message: string, locale: AppLoca
         return {
             category: "invalid_params",
             reason: isEn ? "Transparent background generation requires a PNG reference with transparent pixels" : "透明背景生成要求 PNG 参考图包含透明区域",
-            action: isEn ? "Please use a PNG image with an alpha channel and try again" : "请更换带透明通道的 PNG 图片后重试",
+            action: isEn ? "Please use a PNG image with transparent areas (alpha channel) and try again" : "请更换带透明通道的 PNG 图片后重试",
         };
     }
     if (lower.includes("transparent background requires a png")) {

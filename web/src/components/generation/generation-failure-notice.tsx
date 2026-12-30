@@ -234,7 +234,7 @@ export function GenerationFailureNotice({
                     >
                         <Eye className="size-3.5 shrink-0" aria-hidden />
                         {isEnglishLocale()
-                            ? (explanation.uncertain ? "View original task" : "View details")
+                            ? (explanation.uncertain ? "Check task status" : "View details")
                             : (explanation.uncertain ? "查看原任务" : "查看详情")}
                     </button>
                 ) : null}

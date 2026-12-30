@@ -4,13 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { GenerationFailureNotice } from "@/components/generation/generation-failure-notice";
 import { useLocaleStore } from "@/i18n/store";
-import { explainGenerationError } from "@/lib/generation-error";
+import { explainGenerationError, formatGenerationDiagnostics } from "@/lib/generation-error";
 import { CATEGORY_COPY_EN } from "@/lib/generation-error-copy-en";
 import { GENERATION_ERROR_CATEGORIES } from "@/lib/generation-error-classifiers";
 import { matchUpstreamProviderConstraint } from "@/lib/generation-error-provider-constraints";
 import {
     buildUnchangedModerationConfirmDialog,
     resolveFailureBillingBadge,
+    resolveFailureChannelLabel,
+    resolveFailureDisplayCopy,
     resolveModerationStageHint,
 } from "@/lib/generation-failure-ux";
 import { moderationErrorCopy } from "@/lib/moderation-error";
@@ -107,7 +109,7 @@ describe("generation error English localization", () => {
             outcome: { phase: "failed", regenerate: "allowed", reason: "refunded" },
             taskId: "task_abc",
         });
-        expect(badge?.label).toBe("Not charged · Refunded");
+        expect(badge?.label).toBe("No charge · Refunded");
 
         const html = renderToStaticMarkup(
             createElement(GenerationFailureNotice, {
@@ -119,7 +121,8 @@ describe("generation error English localization", () => {
             }),
         );
         expect(HAN_RE.test(html)).toBe(false);
-        expect(html).toContain("Not charged · Refunded");
+        expect(html).toContain("No charge · Refunded");
+        expect(html).toContain("Your prompt was accepted");
         expect(html).toContain("View details");
         expect(html).toContain("Copy diagnostics");
 
@@ -134,5 +137,72 @@ describe("generation error English localization", () => {
         expect(HAN_RE.test(retryHtml)).toBe(false);
         expect(retryHtml).toContain("Regenerate");
         expect(retryHtml).toContain("View details");
+    });
+
+    test("resolveFailureDisplayCopy, formatGenerationDiagnostics, and explicit locale override stay isolated", () => {
+        useLocaleStore.getState().setPreference("en");
+
+        const enDisplay = resolveFailureDisplayCopy({
+            reason: "Generation failed. Please check the details before trying again.",
+            upstreamDetail: "Upstream response: provider_unavailable",
+            channelLabel: "Kling",
+        });
+        expect(enDisplay.detail).toBe("Provider response: provider_unavailable");
+        expect(enDisplay.reason).toBe("Kling is temporarily unavailable");
+        expect(HAN_RE.test(enDisplay.reason)).toBe(false);
+        expect(HAN_RE.test(enDisplay.action)).toBe(false);
+        expect(HAN_RE.test(enDisplay.detail)).toBe(false);
+
+        const enDetailsDialog = resolveFailureDisplayCopy({
+            reason: "Generation failed. Please check the details before trying again.",
+            inDetailsDialog: true,
+        });
+        expect(enDetailsDialog.reason).toBe("This generation did not finish");
+
+        const label = resolveFailureChannelLabel(
+            { channels: [{ id: "kling", name: "Kling · Video", enabled: true }] as never },
+            "kling/v4",
+            "kling",
+        );
+        expect(label).toBe("Kling");
+
+        const explainedEn = explainGenerationError({
+            code: "provider_unavailable",
+            message: "service unavailable",
+            requestId: "req_123456",
+        });
+        const diagEn = formatGenerationDiagnostics(explainedEn, {
+            taskId: "task_999999",
+            providerRequestId: "srv_111111",
+            model: "seedance-2.5",
+            locale: "en",
+        });
+        expect(HAN_RE.test(diagEn)).toBe(false);
+        expect(diagEn).toContain("Diagnostics version: 3");
+        expect(diagEn).toContain("Support reference ID: srv_111111");
+
+        // Explicit locale override under mismatched active locale
+        const zhOverride = explainGenerationError(
+            { code: "OutputAudioSensitiveContentDetected.PolicyViolation", message: "policy violation" },
+            { locale: "zh-CN" },
+        );
+        expect(HAN_RE.test(zhOverride.reason)).toBe(true);
+        expect(zhOverride.reason).not.toContain("copyright review");
+
+        useLocaleStore.getState().setPreference("zh-CN");
+        const enOverride = explainGenerationError(
+            { code: "OutputAudioSensitiveContentDetected.PolicyViolation", message: "policy violation" },
+            { locale: "en" },
+        );
+        expect(HAN_RE.test(enOverride.reason)).toBe(false);
+        expect(enOverride.reason).toContain("copyright review");
+
+        const zhDisplay = resolveFailureDisplayCopy({
+            reason: "生成失败。请查看详情后再决定是否重试。",
+            upstreamDetail: "上游返回：provider_unavailable",
+            channelLabel: "可灵",
+        });
+        expect(zhDisplay.detail).toBe("渠道返回：provider_unavailable");
+        expect(zhDisplay.reason).toBe("可灵暂不可用");
     });
 });
