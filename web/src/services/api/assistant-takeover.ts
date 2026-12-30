@@ -1,4 +1,5 @@
-import { apiClient } from "./request";
+import { http } from "./request";
+import { assistantMutationConfig } from "./agent-assistant-session";
 
 export type AssistantTakeoverTrigger = "manual" | "auto_edit";
 
@@ -48,13 +49,13 @@ export async function requestAssistantTakeover(input: {
     triggerNodeId?: string;
     triggerNodeTitle?: string;
 }): Promise<{ ok: boolean; alreadyActive?: boolean; takeover: AssistantPendingTakeover }> {
-    return apiClient.post("/assistant/takeover", {
+    return http.post("/assistant/takeover", {
         canvasId: input.canvasId,
         ...(input.sessionId ? { sessionId: input.sessionId } : {}),
         trigger: input.trigger ?? "manual",
         ...(input.triggerNodeId ? { triggerNodeId: input.triggerNodeId } : {}),
         ...(input.triggerNodeTitle ? { triggerNodeTitle: input.triggerNodeTitle } : {}),
-    });
+    }, await assistantMutationConfig());
 }
 
 export async function handbackAssistantTakeover(input: {
@@ -65,12 +66,12 @@ export async function handbackAssistantTakeover(input: {
     userNote?: string;
     revisionBefore?: number;
 }): Promise<{ ok: boolean; mode?: string; handback: AssistantTakeoverHandback; diff?: AssistantTakeoverDiff }> {
-    return apiClient.post("/assistant/handback", {
+    return http.post("/assistant/handback", {
         canvasId: input.canvasId,
         ...(input.sessionId ? { sessionId: input.sessionId } : {}),
         takeoverId: input.takeoverId,
         action: input.action ?? "resume",
         ...(input.userNote?.trim() ? { userNote: input.userNote.trim() } : {}),
         ...(typeof input.revisionBefore === "number" ? { revisionBefore: input.revisionBefore } : {}),
-    });
+    }, await assistantMutationConfig());
 }
