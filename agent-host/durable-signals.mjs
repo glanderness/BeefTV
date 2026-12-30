@@ -140,23 +140,27 @@ export async function mutateTakeoverState(entry, mutate, context = CTX) {
 
 export async function clearTakeoverState(entry, context = CTX) {
   if (entry) entry.pendingTakeover = null;
-  if (!entry?.root) return;
-  await entry.root.commit(async (tx) => {
-    const doc = await tx.doc(TakeoverStateDoc, entry.root.id);
-    doc.active = false;
-    doc.takeoverId = '';
-    doc.turnId = '';
-    doc.trigger = 'manual';
-    doc.triggerNodeId = '';
-    doc.triggerNodeTitle = '';
-    doc.requestedAt = '';
-    doc.revisionBefore = 0;
-    doc.parkedToolCallId = '';
-    doc.parkedToolName = '';
-    doc.durableTaskId = 0;
-    doc.resolvedTakeoverId = '';
-    doc.resolvedPayload = null;
-  }, context).catch(() => {});
+  if (typeof entry?.root?.commit !== 'function') return;
+  try {
+    await entry.root.commit(async (tx) => {
+      const doc = await tx.doc(TakeoverStateDoc, entry.root.id);
+      doc.active = false;
+      doc.takeoverId = '';
+      doc.turnId = '';
+      doc.trigger = 'manual';
+      doc.triggerNodeId = '';
+      doc.triggerNodeTitle = '';
+      doc.requestedAt = '';
+      doc.revisionBefore = 0;
+      doc.parkedToolCallId = '';
+      doc.parkedToolName = '';
+      doc.durableTaskId = 0;
+      doc.resolvedTakeoverId = '';
+      doc.resolvedPayload = null;
+    }, context);
+  } catch {
+    // Non-fatal during mocked or closing sessions.
+  }
 }
 
 export async function readTurnContinuation(entry, context = CTX) {
