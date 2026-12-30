@@ -124,12 +124,16 @@ func TokenBaseURL(origin string) string {
 	return ProviderBaseURL(origin) + "/v1"
 }
 
-// WalletOrigin canonicalizes legacy beeftv.app connections to the official
-// beeftv.cn console while preserving loopback/custom test origins.
+// WalletOrigin canonicalizes legacy beeftv.app connections to beeftv.cn and
+// global API-only api.beeftv.ai connections to the beeftv.ai web console,
+// while preserving loopback/custom test origins.
 func WalletOrigin(origin string) string {
 	base := ProviderBaseURL(origin)
 	if strings.EqualFold(base, LegacyProductionOrigin) {
 		return ProductionOrigin
+	}
+	if strings.EqualFold(base, channelurl.BeefTVGlobalAPIOrigin) {
+		return channelurl.BeefTVGlobalOrigin
 	}
 	return base
 }

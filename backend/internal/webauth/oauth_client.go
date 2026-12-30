@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"infinite-canvas/backend/internal/beeftv"
 	"io"
 	"net/http"
 	"net/url"
@@ -122,7 +123,7 @@ func (c *oauthClient) BuildAuthorizeURL(redirectURI, codeChallenge, state string
 	q.Set("code_challenge", codeChallenge)
 	q.Set("code_challenge_method", "S256")
 	q.Set("state", state)
-	return c.origin + "/oauth/web/authorize?" + q.Encode()
+	return beeftv.WalletOrigin(c.origin) + "/oauth/web/authorize?" + q.Encode()
 }
 
 func (c *oauthClient) ExchangeCode(ctx context.Context, code, redirectURI, codeVerifier string) (*OAuthTokenExchangeResult, error) {

@@ -773,3 +773,42 @@ func TestParseAllowedUserIDsAndBetaAllowlistEnforcement(t *testing.T) {
 		t.Fatalf("expected strict AuthenticateCallbackToken rejected with ErrWebBetaInviteOnly, got %v", err)
 	}
 }
+
+func TestOAuthClientGlobalAPIRoutesAuthorizeToWebOrigin(t *testing.T) {
+	var seenMethodPath string
+	hc := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			seenMethodPath = r.Method + " " + r.URL.Scheme + "://" + r.URL.Host + r.URL.Path
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       http.NoBody,
+			}, nil
+		}),
+	}
+	client := newOAuthClient(Config{
+		BeefTVOrigin: "https://api.beeftv.ai",
+		ClientSecret: "secret-1234",
+	}, hc)
+
+	rawAuth := client.BuildAuthorizeURL("https://app.beeftv.ai/api/auth/callback", "chal", "st")
+	parsed, err := url.Parse(rawAuth)
+	if err != nil {
+		t.Fatalf("parse authorize url: %v", err)
+	}
+	if parsed.Scheme != "https" || parsed.Host != "beeftv.ai" || parsed.Path != "/oauth/web/authorize" {
+		t.Fatalf("unexpected authorize url: %s", rawAuth)
+	}
+
+	// S2S calls must continue targeting api.beeftv.ai directly.
+	_, _, _ = client.doJSON(context.Background(), http.MethodGet, "/api/oauth/web/methods", "", nil, false)
+	if seenMethodPath != "GET https://api.beeftv.ai/api/oauth/web/methods" {
+		t.Fatalf("S2S request target = %q, want GET https://api.beeftv.ai/api/oauth/web/methods", seenMethodPath)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}

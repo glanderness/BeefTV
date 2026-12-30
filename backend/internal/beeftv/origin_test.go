@@ -47,6 +47,33 @@ func TestCanonicalOriginAllowsEnterpriseLocalhostPreview(t *testing.T) {
 	}
 }
 
+func TestCanonicalOriginAllowsGlobalAPIAndMapsWalletOrigin(t *testing.T) {
+	origin, err := CanonicalOrigin("https://api.beeftv.ai")
+	if err != nil {
+		t.Fatalf("CanonicalOrigin(https://api.beeftv.ai): %v", err)
+	}
+	if origin != "https://api.beeftv.ai" {
+		t.Fatalf("origin = %q, want https://api.beeftv.ai", origin)
+	}
+	if got := WalletOrigin("https://api.beeftv.ai"); got != "https://beeftv.ai" {
+		t.Fatalf("WalletOrigin(https://api.beeftv.ai) = %q, want https://beeftv.ai", got)
+	}
+	if got := WalletURL("https://api.beeftv.ai"); got != "https://beeftv.ai/console/topup" {
+		t.Fatalf("WalletURL(https://api.beeftv.ai) = %q, want https://beeftv.ai/console/topup", got)
+	}
+	if _, err := ValidateWalletURL("https://api.beeftv.ai", "https://beeftv.ai/console/topup"); err != nil {
+		t.Fatalf("ValidateWalletURL(global api -> beeftv.ai): %v", err)
+	}
+	if _, err := ValidateWalletURL("https://api.beeftv.ai", "https://api.beeftv.ai/console/topup"); err == nil {
+		t.Fatal("expected api.beeftv.ai console URL to be rejected when WalletOrigin maps to beeftv.ai")
+	}
+	for _, invalid := range []string{"http://api.beeftv.ai", "https://evil.beeftv.ai"} {
+		if _, err := CanonicalOrigin(invalid); err == nil {
+			t.Fatalf("CanonicalOrigin(%q) unexpectedly accepted", invalid)
+		}
+	}
+}
+
 func TestCanonicalOriginRejectsLookalikePreviewHosts(t *testing.T) {
 	for _, raw := range []string{
 		"http://enterprise.localhost.evil.com",
