@@ -220,10 +220,10 @@ func generatedDraftFields(kind string) map[string]PatchField {
 	names := []string{"model"}
 	switch kind {
 	case "image":
-		names = append(names, "size", "quality", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark")
+		names = append(names, "size", "quality", "outputFormat", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode")
 		fields["count"] = PatchField{
 			Path: "metadata.count", Kind: patchKindNumber, Label: "生成数量", Order: 30,
-			Description: "生成数量（1..8 整数）", IntegerOnly: true,
+			Description: "生成数量（普通模型 1..8 整数且单节点建议 1；固定多图模型如 midjourney-v8.2 单节点固定 1 批 4 张，请传 4 或省略，传 1/8 会拒绝）", IntegerOnly: true,
 			Minimum: NumberBound(1), Maximum: NumberBound(8),
 		}
 		fields["maskRegion"] = PatchField{
@@ -278,7 +278,7 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Description: "术语表（最多 20 组，与字幕互斥）", Clearable: true,
 		}
 	case "audio":
-		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd")
+		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd")
 	}
 	for index, name := range names {
 		maxRunes := 256
@@ -286,7 +286,7 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			maxRunes = 4096
 		} else if name == "audioLyrics" {
 			maxRunes = 5000
-		} else if name == "audioRefText" {
+		} else if name == "audioRefText" || name == "mjNo" || name == "mjStyleCode" {
 			maxRunes = 500
 		}
 		field := PatchField{
@@ -296,6 +296,22 @@ func generatedDraftFields(kind string) map[string]PatchField {
 		switch name {
 		case "generateAudio", "draft", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
 			field.Enum = []string{"true", "false"}
+		case "outputFormat":
+			field.Enum = []string{"png", "jpeg", "webp", "gif", "svg"}
+			field.CaseInsensitive = true
+			field.Clearable = true
+			field.ClearOnEmpty = true
+		case "mjRaw":
+			field.Enum = []string{"true", "false"}
+			field.Clearable = true
+			field.ClearOnEmpty = true
+		case "mjQuality":
+			field.Enum = []string{"1", "2", "4"}
+			field.Clearable = true
+			field.ClearOnEmpty = true
+		case "mjStylize", "mjChaos", "mjNo", "mjStyleCode":
+			field.Clearable = true
+			field.ClearOnEmpty = true
 		case "videoDraftTaskId":
 			field.Clearable = true
 			field.ClearOnEmpty = true
@@ -308,7 +324,7 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			field.Enum = []string{"mp3", "wav", "pcm", "flac", "aac", "opus", "ogg", "ogg_opus", "m4a"}
 		case "audioOperation":
 			field.Enum = []string{"synthesize", "generate", "video_dubbing", "stem_separation"}
-		case "audioIsInstrumental":
+		case "audioIsInstrumental", "audioLyricsOptimizer":
 			field.Enum = []string{"true", "false"}
 		case "audioGender":
 			field.Enum = []string{"female", "male"}
@@ -350,6 +366,20 @@ func draftFieldDescription(name string) string {
 		return "中帧图片节点 ID（空串清除）"
 	case "transparentBackground":
 		return "透明背景图片"
+	case "outputFormat":
+		return "图片输出格式（按所选模型支持项填写，如 png/jpeg/gif/svg；空串清除）"
+	case "mjRaw":
+		return "Midjourney Raw 原片模式（true/false，空串清除）"
+	case "mjQuality":
+		return "Midjourney 精细度 --q（1/2/4，空串清除）"
+	case "mjStylize":
+		return "Midjourney 风格化强度 --s（0..1000 整数字符串，默认 100，空串清除）"
+	case "mjChaos":
+		return "Midjourney 构图多样性 --c（0..100 整数字符串，默认 0，空串清除）"
+	case "mjNo":
+		return "Midjourney 排除元素 --no（逗号分隔关键词，空串清除）"
+	case "mjStyleCode":
+		return "Midjourney 风格参考码 --sref 或个性化代码 --p（空串清除）"
 	case "seedreamMode":
 		return "Seedream 输出模式"
 	case "seedreamOptimize":
@@ -382,6 +412,8 @@ func draftFieldDescription(name string) string {
 		return "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）"
 	case "audioIsInstrumental":
 		return "是否生成纯音乐（true/false）"
+	case "audioLyricsOptimizer":
+		return "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）"
 	case "audioGender":
 		return "人声性别倾向（female/male，仅歌词生曲支持）"
 	case "audioDuration":

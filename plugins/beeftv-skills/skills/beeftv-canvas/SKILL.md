@@ -15,7 +15,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 1. `canvas`：画布摘要（`canvas.digest`）、官方案例模板检索（`canvas.showcase.catalog`）、案例或工程 ZIP 导入为新画布（`canvas.project.import`）、节点与连线读写、定位移动、界面视图引导（`canvas.ui.control`：聚焦/选中节点、缩放适配、打开或跳转时间线播放头、打开节点预览/云同步弹窗与设置分区）、3D 导演片场 V2（`director.stage.create` / `director.cast.block` / `director.camera.direct` / `director.stage.inspect` / `director.export.pack` / `director.prop.generate_3d`）、素材绑定与外部改动撤销。
 2. `storyboard`：分镜脚本准备（`canvas.script.prepare`）与按行增删改。
-3. `generate`：模型目录（`model.catalog`）、节点参数与首尾帧绑定配置（`canvas.node.configure` / `canvas.nodes.configure`，与界面 1:1 覆盖图片/视频/音频全量参数，含 `audioVoice`、`audioEmotion`、`audioSpeed`、`audioPitch`、`audioVolume`、`audioInstructions`、`audioRefText`、`audioLanguage`、`audioFormat`、`audioSampleRate`、`audioOperation`）、生成提案/提交/原地重做与任务等待。
+3. `generate`：模型目录（`model.catalog`）、节点参数与首尾帧绑定配置（`canvas.node.configure` / `canvas.nodes.configure`，与界面 1:1 覆盖图片/视频/音频全量参数，含图片 `outputFormat` 与 Midjourney `mj*`、视频 `draft`/`videoDraftTaskId`、以及音频与音乐参数 `audioVoice`、`audioEmotion`、`audioSpeed`、`audioPitch`、`audioVolume`、`audioInstructions`、`audioRefText`、`audioLanguage`、`audioFormat`、`audioSampleRate`、`audioOperation`、`audioLyrics`、`audioIsInstrumental`、`audioLyricsOptimizer`、`audioGender`、`audioDuration`、`audioStyles`、`audioStart`、`audioEnd`）、生成提案/提交/原地重做与任务等待。
 4. `media`：视频抽首尾帧建画布图片节点（`canvas.video.extract_frames`）、音画分离（`canvas.video.separate_audio`）、免费本地合规标识角标（`canvas.video.add_label`）、AI 画质超分（`canvas.media.upscale`）、视频智能擦除/去字幕/去水印/隐私打码（`canvas.video.smart_erase`）、媒体概览/抽帧看图/黑场静音检测/连续审片与转写。
 5. `timeline`：时间线编排、局部刷新重做镜头、免费本地渲染、一键成片交付（`canvas.timeline.deliver`）、桌面端剪映专业版 / CapCut 草稿检测与导出（`canvas.timeline.draft_targets` / `canvas.timeline.export_draft`）与免费导出可编辑工程 ZIP（`canvas.project.export`）。
 6. `library`：素材库与项目检索、批量整理文件夹/分类/标签与入库状态（`asset.organize`）、创作设定集（Creative Bible）、本地文档分页读取与文件导出。
@@ -72,6 +72,30 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
   - 清除方式：传 `{"imageControls": null}` 清空全部扩展参数；传 `{"imageControls": {"seed": null}}` 清除单个键。
   - 透明背景字段名为 `transparentBackground`（字符串 `"true"` / `"false"`），与 `imageControls.consistent_edit: true` **互斥**：同时为真时操作会拒绝并返回参数错误；切换时需显式关闭另一项，例如 `{"transparentBackground":"false","imageControls":{"consistent_edit":true}}`。
   - 桥接提示：BeefTV 官方渠道画布节点配置使用 `imageControls` + `transparentBackground`；自带百炼 Key 插件直调则填入 `providerOptions["dashscope-qwen-image"]`（透明背景对应 `force_rgba` 或 `output.options.transparent`）。
+- **模型专属参数与固定多图输出（与界面 1:1；节点 `patch.count` 为整数，`generation.estimate` 的 `parameters` 为全字符串映射故传 `"count":"4"`，其余 `mj*`/`draft`/`audioLyricsOptimizer` 等均为字符串；外部 MCP 调用须在顶层附带 `operationId`，渠道前缀如 `beeftv::` 以 `model_catalog` 返回为准）**：
+  - **Midjourney（`midjourney-v8.2`）**：单节点固定 1 批 `4` 张（切到该模型或省略 `count` 自动补齐 `4`，按整批 4 张计费，提交后自动在画布展开 4 个结果节点；显式传 `count: 1` 或 `count: 8` 会被拒绝）。画幅比例写 `size: "16:9"`（2K 清晰度可在 `prompt` 加 `--hd`）；风格参数全部用**字符串**：`mjRaw`（`"true"`/`"false"`）、`mjQuality`（`"1"`/`"2"`/`"4"`）、`mjStylize`（`"0"`–`"1000"`，默认 `"100"`）、`mjChaos`（`"0"`–`"100"`，默认 `"0"`）、`mjStyleCode`（纯码 `"123456"` 默认按 `--sref`，个性化码如 `"m1234"` 自动按 `--p`，也可直接写 `"--sref 123456 --p m1234"`）、`mjNo`（如 `"blur, text"`，始终追加在末尾）。若 `prompt` 内已手写同名 flag（如 `--s 300`），以内联为准不重复追加；传空串 `""` 或 `null` 清除。示例（估价调 `beeftv_call(tool="generation.estimate", args={"targets":[{"modelKey":"beeftv::midjourney-v8.2","kind":"image","parameters":{"size":"16:9","count":"4"}}]})`）：
+    ```json
+    {"canvasId":"<id>","expectedRevision":1,"nodes":[{"nodeId":"<id>","kind":"image","patch":{"model":"beeftv::midjourney-v8.2","size":"16:9","prompt":"cyberpunk rainy alley","mjRaw":"true","mjQuality":"2","mjStylize":"250","mjChaos":"30","mjStyleCode":"123456","mjNo":"blur"}}]}
+    ```
+  - **图片输出格式（`outputFormat`）**：字符串枚举，按 `model.catalog` 支持项填写，传 `""` 或 `null` 清除（切换到不支持该格式的模型时自动清理）：
+    - `gpt-image-2.6` 系列：`"png"` / `"jpeg"` / `"gif"` / `"svg"`（支持 `transparentBackground` 与 `imageControls`）；
+    - `nano-banana-3`：`"png"` / `"jpeg"` / `"svg"`（**不支持 `gif`**）。
+    ```json
+    {"canvasId":"<id>","expectedRevision":1,"nodes":[{"nodeId":"<id>","kind":"image","patch":{"model":"beeftv::gpt-image-2.6","size":"1024x1024","outputFormat":"gif","prompt":"bouncing neon cat"}}]}
+    ```
+  - **视频试样与升清（`draft` / `videoDraftTaskId`，分两次调用）**：
+    - 第 1 步（低价试样）：在支持试样的模型（如 `seedance-2.5`、`kling-4.5-preview`）设 `draft: "true"`，同时设 `vquality: "480p"` 或留空 `vquality`（同时传 `"1080p"`/`"720p"` 会被拒绝；估价自动按 `480p` 计算）。
+      ```json
+      {"canvasId":"<id>","expectedRevision":1,"nodes":[{"nodeId":"<id>","kind":"video","patch":{"model":"beeftv::seedance-2.5","vquality":"480p","seconds":"5","draft":"true","prompt":"slow dolly in"}}]}
+      ```
+    - 第 2 步（升清正片）：提交并拿到第 1 步返回的 `taskIds[0]` 后，在**新建或原视频节点**单独再调用一次配置，设 `videoDraftTaskId: "<taskId>"` 与 `draft: "false"`（默认沿用目标正片分辨率如 `1080p`，无需手传 `videoEditOperation`，`prompt` 可留空；若只是把任意模型的 `480p` 成品放大到 `1080p` 或草稿已过保留期，请改用 `canvas.media.upscale`）。
+      ```json
+      {"canvasId":"<id>","expectedRevision":2,"nodes":[{"nodeId":"<id2>","kind":"video","patch":{"model":"beeftv::seedance-2.5","videoDraftTaskId":"<draftTaskId>","draft":"false","vquality":"1080p"}}]}
+      ```
+  - **音乐歌词优化（`audioLyricsOptimizer`）**：`minimax-music-v3.0` 等声明 `lyrics_optimizer` 的模型可传字符串 `"true"` / `"false"`；留空 `audioLyrics` 并在 `prompt` 写主题即可自动生成/优化歌词（纯音乐 `audioIsInstrumental: "true"` 时请设为 `"false"`）。
+    ```json
+    {"canvasId":"<id>","expectedRevision":1,"nodes":[{"nodeId":"<id>","kind":"audio","patch":{"model":"beeftv::minimax-music-v3.0","audioOperation":"generate","audioLyricsOptimizer":"true","prompt":"upbeat synthwave night drive"}}]}
+    ```
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。
 - **图片像素级局部重绘（`maskRegion`）**：当用户用「框选问助手」发来 `maskRegion={"x":...,"y":...,"width":...,"height":...}` 且需要严格锁死未改区域（改招牌文字、修瑕疵/手部/道具、连续多轮修图不变糊）时，在新建的图片节点上连入恰好 1 张原图，并通过 `canvas.node.configure` 写入 `maskRegion`（传 `null` 清除）；后端会自动对 `gpt-image-2.5/2.6` 走原生蒙版，对 `nano-banana-3` / `Seedream` / `kling-image-4.0` / `hy-image-v3` / `midjourney-v8.2` 走羽化本地蒙版融合（未改区 100% 像素级保真）。若本次修改需要联动全图光影、倒影或人物姿势，则不传 `maskRegion`、按常规参考图生图执行。
 - 用户给的数量、画幅和风格是硬约束；「完善」「细化」只改写现有条目，不擅自增删。

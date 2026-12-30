@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gorm.io/gorm"
@@ -851,6 +852,7 @@ func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[stri
 		return nil, PreconditionFailed("generation_model_unavailable", "制作模型已不可用", nil)
 	}
 	config["model"] = modelID
+	matchedFixedOutputs := 0
 	for _, profile := range modelcatalog.ParseLocalChannelModels(body) {
 		if profile.ChannelID == channelID && profile.Model == modelID && profile.Enabled {
 			if profile.Protocol != "" {
@@ -858,6 +860,9 @@ func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[stri
 			}
 			if profile.CapabilityConfig != nil {
 				config["capabilityConfig"] = profile.CapabilityConfig
+				if capMap, ok := profile.CapabilityConfig.(map[string]any); ok {
+					matchedFixedOutputs = fixedOutputsFromCapabilityMap(capMap)
+				}
 			}
 			if target.Kind == "video" {
 				if _, protocol, ok := providerpreset.HostedBeefTVVideoProfile(profile.BaseURL, modelID); ok {
@@ -875,7 +880,10 @@ func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[stri
 			key = "videoGenerateAudio"
 		case "watermark":
 			key = "videoWatermark"
-		case "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId":
+		case "draft":
+			key = "videoDraft"
+		case "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId",
+			"mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode":
 			continue
 		}
 		config[key] = value
@@ -890,7 +898,19 @@ func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[stri
 		}
 	}
 	if count, _ := config["count"].(string); strings.TrimSpace(count) == "" {
-		config["count"] = "1"
+		defaultCount := "1"
+		if target.Kind == "image" {
+			fixed := matchedFixedOutputs
+			if fixed <= 0 && channelID == beeftv.ChannelID {
+				if contract, ok := providerpreset.BeefTVImageContract(modelID); ok {
+					fixed = contract.FixedOutputs
+				}
+			}
+			if fixed > 1 {
+				defaultCount = strconv.Itoa(fixed)
+			}
+		}
+		config["count"] = defaultCount
 	}
 	return config, nil
 }

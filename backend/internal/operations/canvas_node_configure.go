@@ -174,6 +174,14 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 	}
 	if kind == "image" {
 		mergeImageControlsPatchWithNode(node, raw, patch)
+		newModel, hasModel := patch["model"].(string)
+		effectiveModel := nodeSelectedModel(node)
+		if hasModel && newModel != "" {
+			effectiveModel = newModel
+		}
+		if hasModel && newModel != "" && newModel != nodeSelectedModel(node) {
+			applyImageModelChangeCleanup(ctx.Domain, base, dependencyMetadata(node), raw, effectiveModel, patch)
+		}
 		if err := validateImageMaskRegionMutualExclusion(node, patch); err != nil {
 			return nil, err
 		}
@@ -246,12 +254,15 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 	if _, hasModel := patch["model"]; !hasModel {
 		// 只改尺寸这类参数时 patch 里没有 model，用节点当前模型补上再校验，
 		// 否则同一份规则只在换模型时才生效。
-		merged := mergeParameters(base, stringParameters(patch))
+		merged := mergeParametersWithPatch(base, patch)
 		if err := validateModelGenerationParameters(ctx.Domain, kind, nodeSelectedModel(node), merged); err != nil {
 			return nil, err
 		}
 		if kind == "image" {
 			if err := validateImageControlsForModel(ctx.Domain, nodeSelectedModel(node), patch); err != nil {
+				return nil, err
+			}
+			if err := validateImageModelParameters(ctx.Domain, nodeSelectedModel(node), patch, merged); err != nil {
 				return nil, err
 			}
 		}
@@ -377,7 +388,7 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 		if err := validateDraftValue(name, text, field); err != nil {
 			return nil, err
 		}
-		if name == "videoScenePreset" || name == "videoDynamicRange" {
+		if name == "videoScenePreset" || name == "videoDynamicRange" || name == "outputFormat" {
 			text = strings.ToLower(strings.TrimSpace(text))
 		}
 		patch[name] = text
@@ -399,12 +410,18 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 			return nil, PreconditionFailed("generation_model_unavailable", "所选模型当前不可用", nil)
 		}
 		patch["model"] = choice.ModelKey
-		merged := mergeParameters(base, stringParameters(patch))
+		if kind == "image" && base["model"] != "" && base["model"] != choice.ModelKey {
+			applyImageModelChangeCleanup(ctx.Domain, base, nil, raw, choice.ModelKey, patch)
+		}
+		merged := mergeParametersWithPatch(base, patch)
 		if err := validateModelGenerationParameters(ctx.Domain, kind, choice.ModelKey, merged); err != nil {
 			return nil, err
 		}
 		if kind == "image" {
 			if err := validateImageControlsForModel(ctx.Domain, choice.ModelKey, patch); err != nil {
+				return nil, err
+			}
+			if err := validateImageModelParameters(ctx.Domain, choice.ModelKey, patch, merged); err != nil {
 				return nil, err
 			}
 		}
@@ -428,6 +445,9 @@ func validateModelGenerationParameters(domain Domain, kind, modelKey string, par
 	}
 	if kind != "image" {
 		return nil
+	}
+	if err := validateImageOutputFormat(domain, modelKey, params["outputFormat"]); err != nil {
+		return err
 	}
 	modelName := strings.TrimSpace(modelKey)
 	if i := strings.LastIndex(modelName, "::"); i >= 0 {
@@ -693,6 +713,25 @@ func mergeParameters(base, patch map[string]string) map[string]string {
 	return merged
 }
 
+// mergeParametersWithPatch 与 mergeParameters 相同，但将 patch 中显式置为 nil
+// 的字段从 merged 删除，确保清空 outputFormat 等参数时校验不会误读旧值。
+func mergeParametersWithPatch(base map[string]string, patch map[string]any) map[string]string {
+	merged := make(map[string]string, len(base)+len(patch))
+	for key, value := range base {
+		merged[key] = value
+	}
+	for key, value := range patch {
+		if value == nil {
+			delete(merged, key)
+			continue
+		}
+		if text, ok := value.(string); ok {
+			merged[key] = text
+		}
+	}
+	return merged
+}
+
 func validateDraftValue(name, value string, field capability.PatchField) error {
 	if len(field.Enum) > 0 {
 		candidate := value
@@ -729,6 +768,18 @@ func validateDraftValue(name, value string, field capability.PatchField) error {
 			if number < 0 || number > 10 {
 				return InvalidArg("invalid_parameter", "audioVolume 必须在 0..10 之间")
 			}
+		}
+	case "mjStylize", "mjChaos":
+		num, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil {
+			return InvalidArg("invalid_parameter", name+" 必须是整数字符串")
+		}
+		maxVal := 1000
+		if name == "mjChaos" {
+			maxVal = 100
+		}
+		if num < 0 || num > maxVal {
+			return InvalidArg("invalid_parameter", fmt.Sprintf("%s 必须在 0..%d 之间", name, maxVal))
 		}
 	case "audioSampleRate":
 		rate, err := strconv.Atoi(strings.TrimSpace(value))

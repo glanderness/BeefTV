@@ -387,7 +387,7 @@ func validateDeclaredFrameOnlyReferences(visualCount, videoCount, audioCount int
 
 func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]any, hasMediaRefs bool) map[string]string {
 	paramsMap := map[string]string{}
-	for _, key := range []string{"size", "quality", "count", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoTranslationTargetLanguage", "videoTranslationDialogueEnhancement", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+	for _, key := range []string{"size", "quality", "outputFormat", "count", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode", "seconds", "vquality", "generateAudio", "draft", "videoDraftTaskId", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoTranslationTargetLanguage", "videoTranslationDialogueEnhancement", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 		if v, ok := meta[key]; ok && v != nil && fmt.Sprint(v) != "" {
 			text := fmt.Sprint(v)
 			if key == "videoScenePreset" {
@@ -408,9 +408,16 @@ func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]a
 					continue
 				}
 			}
+			if key == "outputFormat" {
+				text = strings.ToLower(strings.TrimSpace(text))
+			}
 			paramsMap[key] = text
 		}
 	}
+	if fixed := modelFixedImageOutputs(domain, modelKey); fixed > 1 && strings.TrimSpace(paramsMap["count"]) == "" {
+		paramsMap["count"] = strconv.Itoa(fixed)
+	}
+	sanitizeAudioParametersForModel(domain, modelKey, paramsMap)
 	if h3, ok := meta["videoH3Options"].(map[string]any); ok {
 		if mode := dependencyString(h3, "prompt_expansion_mode"); mode != "" {
 			paramsMap["promptExpansionMode"] = mode

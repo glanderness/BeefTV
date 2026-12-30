@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3395,
-  "maxToolsChars": 44304,
-  "maxHeaderPlusToolsChars": 47699,
+  "maxToolsChars": 45962,
+  "maxHeaderPlusToolsChars": 49357,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -14,10 +14,10 @@
     "canvas_generation_submit": 508,
     "canvas_get": 653,
     "canvas_group_template_manage": 1054,
-    "canvas_node_configure": 5451,
+    "canvas_node_configure": 6280,
     "canvas_node_move": 334,
     "canvas_node_update": 404,
-    "canvas_nodes_configure": 5596,
+    "canvas_nodes_configure": 6425,
     "canvas_nodes_create": 657,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 557,
@@ -245,6 +245,11 @@
       "reason": "canvas_timeline_deliver 新增 overlay 轻叠画与画中画参数",
       "maxToolsChars": 44304,
       "maxHeaderPlusToolsChars": 47699
+    },
+    {
+      "reason": "补齐 Midjourney 风格参数（mjRaw/mjQuality/mjStylize/mjChaos/mjNo/mjStyleCode）、图片 outputFormat、音乐 audioLyricsOptimizer 及固定四图说明",
+      "maxToolsChars": 45962,
+      "maxHeaderPlusToolsChars": 49357
     }
   ]
 }

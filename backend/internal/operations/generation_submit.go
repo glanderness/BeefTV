@@ -613,12 +613,13 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		}
 		prompt := effectiveGenerationPrompt(meta)
 		isVideoTranslation := kind == "video" && isVideoTranslationTarget(choice.ModelKey, meta)
+		isVideoDraftToFinal := kind == "video" && strings.TrimSpace(dependencyString(meta, "videoDraftTaskId")) != ""
 		isAudioStemSeparation := kind == "audio" && isAudioStemSeparationTarget(choice.ModelKey, meta)
-		if prompt == "" && !isVideoTranslation && !isAudioStemSeparation {
+		if prompt == "" && !isVideoTranslation && !isVideoDraftToFinal && !isAudioStemSeparation {
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
 		parameters := map[string]string{}
-		for _, key := range []string{"size", "quality", "count", "transparentBackground", "seconds", "vquality", "generateAudio", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioLyrics", "audioIsInstrumental", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+		for _, key := range []string{"size", "quality", "outputFormat", "count", "transparentBackground", "mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode", "seconds", "vquality", "generateAudio", "draft", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 			if v, ok := meta[key]; ok && v != nil {
 				text := fmt.Sprint(v)
 				if key == "videoScenePreset" {
@@ -646,6 +647,9 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 						}
 						text = strings.Join(parts, ",")
 					}
+				}
+				if key == "outputFormat" {
+					text = strings.ToLower(strings.TrimSpace(text))
 				}
 				parameters[key] = text
 			}
@@ -676,10 +680,10 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		}
 		var metadata map[string]any
 		audioSanitizedKeys := map[string]bool{
-			"audioLyrics": true, "audioIsInstrumental": true, "audioGender": true,
+			"audioLyrics": true, "audioIsInstrumental": true, "audioLyricsOptimizer": true, "audioGender": true,
 			"audioDuration": true, "audioStyles": true, "audioStart": true, "audioEnd": true,
 		}
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoDraftTaskId", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
 			if (key == "maskRegion" || key == "imageControls") && kind != "image" {
 				continue
 			}
@@ -782,7 +786,22 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 				metadata["audioOperation"] = "video_dubbing"
 			}
 		}
-		if count := parameters["count"]; count != "" && count != "1" {
+		if kind == "image" {
+			if providerpreset.IsMidjourneyImageModel(choice.ModelKey) {
+				prompt = providerpreset.ComposeMidjourneyPrompt(prompt, midjourneyOptionsFromParameters(parameters))
+			}
+			if fixedOutputs := modelFixedImageOutputs(domain, choice.ModelKey); fixedOutputs > 1 {
+				fixedStr := strconv.Itoa(fixedOutputs)
+				count := strings.TrimSpace(parameters["count"])
+				if count == "" {
+					parameters["count"] = fixedStr
+				} else if count != fixedStr {
+					return nil, InvalidArg("production_image_count", fmt.Sprintf("当前图片模型每次固定生成 %d 张（单批 %d 张），请将 count 设为 %d 或省略 count", fixedOutputs, fixedOutputs, fixedOutputs))
+				}
+			} else if count := parameters["count"]; count != "" && count != "1" {
+				return nil, InvalidArg("production_image_count", "整片制作请为每张图片建立独立节点")
+			}
+		} else if count := parameters["count"]; count != "" && count != "1" {
 			return nil, InvalidArg("production_image_count", "整片制作请为每张图片建立独立节点")
 		}
 		rawRefs := graph.references(id, kind)
