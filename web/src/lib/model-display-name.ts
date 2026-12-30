@@ -5,6 +5,7 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "glm-5.4": "GLM-5.4",
     "glm-5.3-flash": "GLM-5.3 Flash",
     "kimi-k3.1-pro": "Kimi K3.1 Pro",
+    "kimi-k3.2-flash": "Kimi K3.2 Flash",
     "minimax-m4": "MiniMax M4",
     "qwen3.8-omni-flash": "Qwen 3.8 Omni Flash",
     "coze-2-2-turbo": "Coze 2.2 Turbo",
