@@ -1,7 +1,9 @@
+import { isEnglishLocale } from "@/i18n/store";
 import { channelForId } from "@/lib/channel-identity";
 import {
     DEFAULT_GENERATION_ERROR_MESSAGE,
 } from "@/lib/generation-error-classifiers";
+import { DEFAULT_GENERATION_ERROR_MESSAGE_EN } from "@/lib/generation-error-copy-en";
 import {
     INPUT_REJECTED_ERROR_CATEGORIES,
     type GenerationErrorCategory,
@@ -62,6 +64,18 @@ export function buildUnchangedModerationConfirmDialog({
     onEditInput,
     costWarning,
 }: UnchangedModerationConfirmOptions = {}) {
+    if (isEnglishLocale()) {
+        const baseContent =
+            "The last attempt was blocked by content safety review. Retrying without changing the prompt or reference assets will likely fail again.";
+        const extraWarning = costWarning?.trim();
+        return {
+            title: "Retry without editing input?",
+            content: extraWarning ? `${baseContent}\n\n${extraWarning}` : baseContent,
+            okText: "Retry anyway",
+            cancelText: onEditInput ? "Edit input" : "Cancel",
+            centered: true,
+        };
+    }
     const baseContent =
         "上次因提示词或参考素材未通过审核被拦截，未修改直接重试大概率仍会失败。建议先修改提示词或更换问题素材。";
     const extraWarning = costWarning?.trim();
@@ -113,13 +127,14 @@ export function confirmCreationRetryIfNeeded({
             settled = true;
             resolve(accepted);
         };
+        const isEn = isEnglishLocale();
         const dialogConfig = unchangedModeration
             ? buildUnchangedModerationConfirmDialog({ onEditInput: onEditDraft, costWarning })
             : {
-                  title: copy.confirmTitle || "确认重新生成？",
+                  title: copy.confirmTitle || (isEn ? "Regenerate?" : "确认重新生成？"),
                   content: copy.confirmContent || copy.message,
-                  okText: "确认重新生成",
-                  cancelText: "取消",
+                  okText: isEn ? "Regenerate" : "确认重新生成",
+                  cancelText: isEn ? "Cancel" : "取消",
                   centered: true,
               };
         modalConfirm({
@@ -142,6 +157,7 @@ export function resolveFailureBillingBadge({
 }: BillingBadgeInput): FailureBillingBadge | undefined {
     if (isLocalTool) return undefined;
     const hasTask = Boolean(taskId?.trim() || explanation.taskId?.trim());
+    const isEn = isEnglishLocale();
     if (outcome) {
         if (outcome.phase !== "failed" || outcome.regenerate !== "allowed") return undefined;
         if (
@@ -150,25 +166,29 @@ export function resolveFailureBillingBadge({
             explanation.category === "request_not_sent" ||
             !hasTask
         ) {
-            return { label: "本次未扣费", tone: "safe" };
+            return { label: isEn ? "Not charged" : "本次未扣费", tone: "safe" };
         }
-        return { label: "未扣费 · 已自动退回", tone: "safe" };
+        return { label: isEn ? "No charge · Refunded" : "未扣费 · 已自动退回", tone: "safe" };
     }
     if (!hasTask && LOCAL_UNSENT_CATEGORIES.has(explanation.category)) {
-        return { label: "本次未扣费", tone: "safe" };
+        return { label: isEn ? "Not charged" : "本次未扣费", tone: "safe" };
     }
     return undefined;
 }
 
 export function resolveModerationStageHint(explanation: GenerationFailureExplanation): string | undefined {
     if (explanation.category === "moderation_output") {
-        return "已通过前置检查，仅成片画面触发审核；微调描述或直接重试即可";
+        return isEnglishLocale()
+            ? "Your prompt was accepted, but the generated result triggered content safety review. Try adjusting your prompt or reference assets, or regenerate."
+            : "已通过前置检查，仅成片画面触发审核；微调描述或直接重试即可";
     }
     return undefined;
 }
 
 const GENERIC_OUTCOME_RETRY_RE =
     /^(?:上次(?:请求|生成)(?:未扣费|未完成)(?:，费用已退回)?，可以直接重新生成|生成失败。请查看详情后再决定是否重试。)$/;
+const GENERIC_OUTCOME_RETRY_EN_RE =
+    /^(?:Last (?:request|generation) (?:was not charged|did not finish)(?: and was refunded)?\. You can regenerate directly\.?|Generation failed\. Please check the details before trying again\.)$/i;
 
 const INTERNAL_PROVIDER_SENTINELS: ReadonlySet<string> = new Set([
     "default",
@@ -211,7 +231,7 @@ export function resolveFailureChannelLabel(
         channelForId(channels, targetId) ||
         (modelChannelId && modelChannelId !== targetId ? channelForId(channels, modelChannelId) : undefined);
     const label = matched?.name?.trim() || targetId;
-    return label.replace(/\s*·\s*(?:视频|图片|音频|文本|生图|配音)\s*$/, "").trim() || label;
+    return label.replace(/\s*·\s*(?:视频|图片|音频|文本|生图|配音|Video|Image|Audio|Text)\s*$/i, "").trim() || label;
 }
 
 /**
@@ -226,20 +246,75 @@ export function resolveFailureDisplayCopy(input: {
     channelLabel?: string;
     inDetailsDialog?: boolean;
 }): ResolvedFailureDisplayCopy {
+    const isEn = isEnglishLocale();
     const rawReason = input.reason.trim();
     const rawAction = (input.action || "").trim();
-    const bareDetail = (input.upstreamDetail || "").replace(/^(?:上游返回|渠道返回)：/, "").trim();
+    const bareDetail = (input.upstreamDetail || "")
+        .replace(/^(?:上游返回|渠道返回|Upstream response|Provider response)[：:]\s*/i, "")
+        .trim();
     const channelLabel = input.channelLabel?.trim() || "";
     const isGenericReason =
         GENERIC_OUTCOME_RETRY_RE.test(rawReason) ||
+        GENERIC_OUTCOME_RETRY_EN_RE.test(rawReason) ||
         rawReason === DEFAULT_GENERATION_ERROR_MESSAGE ||
-        rawReason === "模型服务暂时不可用";
-    const isReassuringCopy = /^上次(?:请求|生成)(?:未扣费|未完成)(?:，费用已退回)?，可以直接重新生成$/.test(rawReason);
+        rawReason === DEFAULT_GENERATION_ERROR_MESSAGE_EN ||
+        rawReason === "模型服务暂时不可用" ||
+        rawReason === "The model service is temporarily unavailable";
+    const isReassuringCopy =
+        /^上次(?:请求|生成)(?:未扣费|未完成)(?:，费用已退回)?，可以直接重新生成$/.test(rawReason) ||
+        /^Last (?:request|generation) (?:was not charged|did not finish)(?: and was refunded)?\. You can regenerate directly\.?$/i.test(rawReason);
 
     if (bareDetail) {
-        const detail = `渠道返回：${bareDetail}`;
+        const detail = isEn ? `Provider response: ${bareDetail}` : `渠道返回：${bareDetail}`;
         if (isGenericReason) {
             const lower = bareDetail.toLowerCase();
+            if (isEn) {
+                const prefix = channelLabel || "The model provider";
+                const matchedEn: Array<[RegExp, string, string]> = [
+                    [
+                        /\b(?:provider_unavailable|model_unavailable|config_unavailable)\b/,
+                        `${prefix} is temporarily unavailable`,
+                        "Please try again later, or switch to another model or provider.",
+                    ],
+                    [
+                        /\bmodel_on_hold\b/,
+                        `${prefix} is temporarily paused`,
+                        "Please try again later, or switch to another model or provider.",
+                    ],
+                    [
+                        /\binsufficient_points\b/,
+                        `${prefix} has insufficient balance or credits`,
+                        "Please top up this provider account, or switch to another model or provider.",
+                    ],
+                    [
+                        /\bpricing_revision_stale\b/,
+                        `${prefix} pricing has been updated`,
+                        "Please refresh the model catalog and try again, or switch to another model or provider.",
+                    ],
+                ];
+                for (const [pattern, mappedReason, mappedAction] of matchedEn) {
+                    if (pattern.test(lower)) {
+                        return {
+                            reason: mappedReason,
+                            action: mappedAction,
+                            detail,
+                            bareDetail,
+                            hasUpstreamReason: true,
+                            suggestSwitchChannel: true,
+                            isReassuringOnly: false,
+                        };
+                    }
+                }
+                return {
+                    reason: `${prefix} returned an error`,
+                    action: "Check the details below, or switch to another model or provider and try again.",
+                    detail,
+                    bareDetail,
+                    hasUpstreamReason: true,
+                    suggestSwitchChannel: false,
+                    isReassuringOnly: false,
+                };
+            }
             const rawPrefix = channelLabel || "当前模型渠道";
             const prefix = /[A-Za-z0-9]$/.test(rawPrefix) ? `${rawPrefix} ` : rawPrefix;
             const matched: Array<[RegExp, string, string]> = [
@@ -288,7 +363,10 @@ export function resolveFailureDisplayCopy(input: {
     }
 
     const dedupedAction = rawAction && !rawReason.includes(rawAction) ? rawAction : "";
-    const reason = input.inDetailsDialog && rawReason === DEFAULT_GENERATION_ERROR_MESSAGE ? "本次生成未完成" : rawReason;
+    const reason =
+        input.inDetailsDialog && (rawReason === DEFAULT_GENERATION_ERROR_MESSAGE || rawReason === DEFAULT_GENERATION_ERROR_MESSAGE_EN)
+            ? (isEn ? "This generation did not finish" : "本次生成未完成")
+            : rawReason;
     return {
         reason,
         action: dedupedAction,

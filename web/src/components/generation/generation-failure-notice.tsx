@@ -1,6 +1,7 @@
 import { ArrowUpRight, CheckCircle2, Clock3, Copy, CopyPlus, Eye, Image as ImageIcon, LoaderCircle, Music2, Pencil, RefreshCw, Video } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { isEnglishLocale } from "@/i18n/store";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { formatGenerationDiagnostics, formatUpstreamFailureDetail, type GenerationFailureContext, type GenerationFailureExplanation } from "@/lib/generation-error";
 import { resolveFailureDisplayCopy, type FailureBillingBadge, type FailureReferenceTarget } from "@/lib/generation-failure-ux";
@@ -122,13 +123,18 @@ export function GenerationFailureNotice({
                             ) : (
                                 <ImageIcon className="size-3 shrink-0" aria-hidden />
                             );
-                            const actionVerb = target.exact === false ? "排查" : "定位";
+                            const isEn = isEnglishLocale();
+                            const actionVerb = target.exact === false ? (isEn ? "Check" : "排查") : (isEn ? "Locate" : "定位");
                             return (
                             <button
                                 key={target.nodeId}
                                 type="button"
                                 className="generation-failure-ref-chip"
-                                title={target.exact === false ? `排查关联素材 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}` : `定位到 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}`}
+                                title={
+                                    isEn
+                                        ? `${target.exact === false ? "Check related asset" : "Locate"} @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}`
+                                        : (target.exact === false ? `排查关联素材 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}` : `定位到 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}`)
+                                }
                                 onClick={(event) => {
                                     event.stopPropagation();
                                     target.onLocate();
@@ -199,7 +205,7 @@ export function GenerationFailureNotice({
                         onMouseDown={(event) => event.stopPropagation()}
                     >
                         <RefreshCw className="size-3.5 shrink-0" aria-hidden />
-                        {retryLabel || "重新生成"}
+                        {retryLabel || (isEnglishLocale() ? "Regenerate" : "重新生成")}
                     </button>
                 ) : null}
                 {branchAction ? (
@@ -227,7 +233,9 @@ export function GenerationFailureNotice({
                         onMouseDown={(event) => event.stopPropagation()}
                     >
                         <Eye className="size-3.5 shrink-0" aria-hidden />
-                        {explanation.uncertain ? "查看原任务" : "查看详情"}
+                        {isEnglishLocale()
+                            ? (explanation.uncertain ? "Check task status" : "View details")
+                            : (explanation.uncertain ? "查看原任务" : "查看详情")}
                     </button>
                 ) : null}
                 {showInlineCopyDiagnostics ? (
@@ -241,7 +249,9 @@ export function GenerationFailureNotice({
                         onMouseDown={(event) => event.stopPropagation()}
                     >
                         <Copy className="size-3.5 shrink-0" aria-hidden />
-                        {copyState === "copied" ? "已复制" : copyState === "failed" ? "复制失败" : "复制排查信息"}
+                        {isEnglishLocale()
+                            ? (copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy diagnostics")
+                            : (copyState === "copied" ? "已复制" : copyState === "failed" ? "复制失败" : "复制排查信息")}
                     </button>
                 ) : null}
             </div>
