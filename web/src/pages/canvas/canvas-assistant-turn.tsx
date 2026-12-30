@@ -24,6 +24,7 @@ import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Button } from "@/components/ui/base/buttons";
+import { useI18n } from "@/i18n";
 import { useFeedback } from "@/components/ui/product/feedback";
 
 type Props = {
@@ -51,6 +52,7 @@ type Props = {
 };
 
 export function CanvasAssistantUserMessage({ text, selectedCount, continuationId, attachments = [], nodes, references, assets }: { text: string; selectedCount: number; continuationId?: string | null; attachments?: AssistantAttachment[]; nodes?: readonly CanvasNodeData[]; references?: readonly CanvasResourceReference[]; assets?: readonly Asset[] }) {
+    const { l } = useI18n();
     const storeAssets = useAssetStore((state) => state.assets);
     const resolvedAssets = assets ?? (storeAssets.length ? storeAssets : useAssetStore.getState().assets);
     const hasBody = Boolean(text || selectedCount);
@@ -58,15 +60,15 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     if (!hasBody && !attachments.length) return null;
     const automatic = Boolean(continuationId);
     const parsedDisplay = automatic ? { visibleText: text } : parseShowcaseUserMessageDisplay(text);
-    const displayText = automatic ? "生成已结束，继续检查结果和制作。" : parsedDisplay.visibleText;
+    const displayText = automatic ? l("生成已结束，继续检查结果和制作。", "Generation finished — continuing review and production.") : parsedDisplay.visibleText;
     return <>
         {hasBody || hasMedia ? <div className="canvas-assistant-user-message">
             {hasMedia ? <CanvasAssistantAttachmentThumbnails attachments={attachments} /> : null}
             {hasBody ? <div className="canvas-assistant-user">
-                {automatic ? <span className="canvas-assistant-chip">自动继续</span> : null}
+                {automatic ? <span className="canvas-assistant-chip">{l("自动继续", "Auto-continue")}</span> : null}
                 {parsedDisplay.templateTitle ? (
-                    <span className="canvas-assistant-chip" title={parsedDisplay.templateSlug ? `模板 · ${parsedDisplay.templateSlug}` : undefined}>
-                        案例 · {parsedDisplay.templateTitle}
+                    <span className="canvas-assistant-chip" title={parsedDisplay.templateSlug ? l(`模板 · ${parsedDisplay.templateSlug}`, `Template · ${parsedDisplay.templateSlug}`) : undefined}>
+                        {l(`案例 · ${parsedDisplay.templateTitle}`, `Case · ${parsedDisplay.templateTitle}`)}
                     </span>
                 ) : null}
                 <span style={{ whiteSpace: "pre-wrap" }}>{splitMentionText(displayText, assistantAttachmentMentionReferences(attachments)).map((part, index) =>
@@ -74,7 +76,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
                         ? formatAssistantMentionText(part.text, { nodes, references, assets: resolvedAssets })
                         : <span key={index} className="canvas-resource-inline-mention" title={part.reference.text}>@{part.reference.label}</span>
                 )}</span>
-                {selectedCount > 0 ? <span className="canvas-assistant-meta">{automatic ? `关联了本次生成的 ${selectedCount} 个节点` : `带上了已选的 ${selectedCount} 个节点`}</span> : null}
+                {selectedCount > 0 ? <span className="canvas-assistant-meta">{automatic ? l(`关联了本次生成的 ${selectedCount} 个节点`, `Linked ${selectedCount} generated node${selectedCount === 1 ? "" : "s"}`) : l(`带上了已选的 ${selectedCount} 个节点`, `Attached ${selectedCount} selected node${selectedCount === 1 ? "" : "s"}`)}</span> : null}
             </div> : null}
         </div> : null}
         {attachments.length ? <CanvasAssistantAttachments attachments={attachments} /> : null}
@@ -82,6 +84,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
 }
 
 export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dismissedScriptProposals, generationDisabled, onLocate, onFork, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissScriptProposal, onContinue, nodes, references, onCheckResults, plan, beforeFilm, reasoningOpen, onReasoningOpenChange }: Props) {
+    const { l } = useI18n();
     const { message } = useFeedback();
     const [copiedReply, setCopiedReply] = useState(false);
     const [detailsOpen, setDetailsOpen] = useState(false);
@@ -113,8 +116,8 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
     );
     const undone = Boolean(status?.undone);
     const failureText = undone
-        ? ASSISTANT_UNDONE_INCOMPLETE_TEXT
-        : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, "回复中途中断");
+        ? l(ASSISTANT_UNDONE_INCOMPLETE_TEXT, "Turn undone before completion")
+        : agentAssistantTurnErrorText(turn.errorReason ?? undefined, turn.error, l("回复中途中断", "Reply interrupted"));
     const canContinue = Boolean(turn.error && assistantTurnCanContinue(turn.errorReason));
     // 停下前已经改了画布：保留改动，支持一键继续；不自动重发。
     const stoppedWithChanges = Boolean(turn.cancelled && !turn.error && summary && !undone);
@@ -130,17 +133,17 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                     setCopiedReply(false);
                 }, 1600);
             } else {
-                message.error("复制失败");
+                message.error(l("复制失败", "Copy failed"));
             }
         } catch {
-            message.error("复制失败");
+            message.error(l("复制失败", "Copy failed"));
         }
     };
     const copyDiagnostics = async () => {
         try {
             const text = formatAssistantDiagnostics(turn, { canvasId, assistantSessionId: sessionId || undefined, traceId: turn.traceId });
-            if (await copy(text)) message.success("排查信息已复制"); else message.error("复制失败，请导出诊断包");
-        } catch { message.error("复制失败，请导出诊断包"); }
+            if (await copy(text)) message.success(l("排查信息已复制", "Diagnostics copied")); else message.error(l("复制失败，请导出诊断包", "Copy failed — please export the diagnostic bundle"));
+        } catch { message.error(l("复制失败，请导出诊断包", "Copy failed — please export the diagnostic bundle")); }
     };
 
     const hasFilm = Boolean(turn.outputs?.some(output => output.kind === "video"));
@@ -180,12 +183,12 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
             });
         }
         if (summary && !undone) {
-            if (changedNodeIds.length) deliveryActions.push({ key: "locate", label: "在画布上查看", onClick: () => onLocate(changedNodeIds) });
+            if (changedNodeIds.length) deliveryActions.push({ key: "locate", label: l("在画布上查看", "Locate on canvas"), onClick: () => onLocate(changedNodeIds) });
         }
-        if (visibleReplyText) deliveryActions.push({ key: "copy", label: copiedReply ? "已复制回复" : "复制回复", onClick: () => void copyReply() });
-        if (onFork) deliveryActions.push({ key: "fork", label: "新开分支", disabled: generationDisabled, onClick: () => onFork(turn.turnId) });
-        if (turn.error || turn.cancelled || failedActions.length) deliveryActions.push({ key: "diagnostics", label: "复制排查信息", onClick: () => void copyDiagnostics() });
-        if (hasDetails) deliveryActions.push({ key: "details", label: detailsOpen ? "收起本轮详情" : "本轮详情", onClick: () => setDetailsOpen(open => !open) });
+        if (visibleReplyText) deliveryActions.push({ key: "copy", label: copiedReply ? l("已复制回复", "Reply copied") : l("复制回复", "Copy reply"), onClick: () => void copyReply() });
+        if (onFork) deliveryActions.push({ key: "fork", label: l("新开分支", "Fork"), disabled: generationDisabled, onClick: () => onFork(turn.turnId) });
+        if (turn.error || turn.cancelled || failedActions.length) deliveryActions.push({ key: "diagnostics", label: l("复制排查信息", "Copy diagnostics"), onClick: () => void copyDiagnostics() });
+        if (hasDetails) deliveryActions.push({ key: "details", label: detailsOpen ? l("收起本轮详情", "Hide turn details") : l("本轮详情", "Turn details"), onClick: () => setDetailsOpen(open => !open) });
     }
 
     const renderProposalCard = ({
@@ -207,18 +210,18 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                         ? "active"
                         : "inactive";
         const statusHeading = progressPhase === "failed"
-            ? (proposal.regenerate ? "原地重做失败" : "生成失败")
+            ? (proposal.regenerate ? l("原地重做失败", "Regeneration failed") : l("生成失败", "Generation failed"))
             : progressPhase === "partial_failed"
-                ? "部分失败"
+                ? l("部分失败", "Partially failed")
                 : progressPhase === "unverified"
-                    ? (proposal.regenerate ? "原地重做待确认" : "待确认")
+                    ? (proposal.regenerate ? l("原地重做待确认", "Regeneration pending") : l("待确认", "Pending"))
                     : progressPhase === "done"
-                        ? (proposal.regenerate ? "原地重做完成" : "已完成")
+                        ? (proposal.regenerate ? l("原地重做完成", "Regeneration done") : l("已完成", "Completed"))
                         : started
-                            ? (proposal.regenerate ? "原地重做中" : "生成进行中")
+                            ? (proposal.regenerate ? l("原地重做中", "Regenerating") : l("生成进行中", "Generating"))
                             : undone
-                                ? "已撤销"
-                                : "已归档";
+                                ? l("已撤销", "Undone")
+                                : l("已归档", "Archived");
         return (
             <div key={proposal.proposalId} className={`canvas-assistant-card${started ? "" : " canvas-assistant-card-inactive"}`}>
                 <div className="canvas-assistant-proposal-head">
@@ -237,18 +240,18 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                 </div>
                 {started ? (
                     <>
-                        <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
+                        <span className="canvas-assistant-meta" role="status">{progress?.text || l("已开始生成", "Generation started")}</span>
                         {progress && onCheckResults && !undone && !proposal.production ? <div className="canvas-assistant-card-actions">
-                            <Button size="sm" disabled={!progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
-                            <span className="canvas-assistant-meta">填入检查要求后，由你发送。</span>
+                            <Button size="sm" disabled={!progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>{l("检查结果", "Inspect results")}</Button>
+                            <span className="canvas-assistant-meta">{l("填入检查要求后，由你发送。", "Prefills the review prompt for you to send.")}</span>
                         </div> : null}
                     </>
                 ) : undone ? (
-                    <span className="canvas-assistant-meta">{ASSISTANT_PROPOSAL_UNDONE_TEXT}</span>
+                    <span className="canvas-assistant-meta">{l(ASSISTANT_PROPOSAL_UNDONE_TEXT, "Proposal undone")}</span>
                 ) : turn.proposalsInvalidated ? (
-                    <span className="canvas-assistant-meta" role="status">{ASSISTANT_PROPOSAL_INVALIDATED_TEXT}</span>
+                    <span className="canvas-assistant-meta" role="status">{l(ASSISTANT_PROPOSAL_INVALIDATED_TEXT, "Proposal invalidated — please ask the assistant to regenerate.")}</span>
                 ) : (
-                    <span className="canvas-assistant-meta" role="status">旧版生成方案已归档，不再提供确认按钮；如需生成请在对话中重新发起。</span>
+                    <span className="canvas-assistant-meta" role="status">{l("旧版生成方案已归档，不再提供确认按钮；如需生成请在对话中重新发起。", "This legacy generation proposal is archived. Ask the assistant in chat to start a new generation.")}</span>
                 )}
             </div>
         );
@@ -288,16 +291,16 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
             {turn.cancelled && stoppedWithChanges ? (
                 onContinue ? (
                     <div className="canvas-assistant-incomplete" role="status">
-                        <span>已停止</span>
-                        <Button size="sm" onClick={onContinue}>继续</Button>
+                        <span>{l("已停止", "Stopped")}</span>
+                        <Button size="sm" onClick={onContinue}>{l("继续", "Continue")}</Button>
                     </div>
-                ) : <p className="canvas-assistant-meta" role="status">已停止</p>
-            ) : turn.cancelled ? <p className="canvas-assistant-meta">已停止</p> : null}
+                ) : <p className="canvas-assistant-meta" role="status">{l("已停止", "Stopped")}</p>
+            ) : turn.cancelled ? <p className="canvas-assistant-meta">{l("已停止", "Stopped")}</p> : null}
             {turn.error ? (
                 canContinue && onContinue && !undone ? (
                     <div className="canvas-assistant-incomplete" role="status">
                         <span>{failureText}</span>
-                        <Button size="sm" onClick={onContinue}>继续</Button>
+                        <Button size="sm" onClick={onContinue}>{l("继续", "Continue")}</Button>
                     </div>
                 ) : canContinue ? (
                     <p className="canvas-assistant-meta" role="status">{failureText}</p>
@@ -321,12 +324,12 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                 <div className="canvas-assistant-change">
                     <strong>{summary}</strong>
                     {undone ? (
-                        <span className="canvas-assistant-meta">{changedCanvasCount > 1 ? "已撤销这一轮全部画布改动" : "已撤销"}</span>
+                        <span className="canvas-assistant-meta">{changedCanvasCount > 1 ? l("已撤销这一轮全部画布改动", "Undid all canvas changes from this turn") : l("已撤销", "Undone")}</span>
                     ) : (
                         changedNodeIds.length > 0 ? (
                             <div className="canvas-assistant-card-actions">
                                 <Button variant="text" size="sm" icon={<Crosshair className="size-3.5" />} onClick={() => onLocate(changedNodeIds)}>
-                                    在画布上查看
+                                    {l("在画布上查看", "Locate on canvas")}
                                 </Button>
                             </div>
                         ) : null
@@ -385,17 +388,17 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                                 ) : null}
                                 {hasOutput ? (
                                     <details className="canvas-assistant-proposal-details">
-                                        <summary>查看脚本输出</summary>
+                                        <summary>{l("查看脚本输出", "View script output")}</summary>
                                         <div className="canvas-assistant-proposal-targets">
                                             {proposal.result?.stdout ? (
                                                 <div className="canvas-assistant-proposal-target">
-                                                    <div className="canvas-assistant-meta">标准输出：</div>
+                                                    <div className="canvas-assistant-meta">{l("标准输出：", "stdout:")}</div>
                                                     <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 }}>{proposal.result.stdout}</pre>
                                                 </div>
                                             ) : null}
                                             {proposal.result?.stderr ? (
                                                 <div className="canvas-assistant-proposal-target">
-                                                    <div className="canvas-assistant-meta">错误输出：</div>
+                                                    <div className="canvas-assistant-meta">{l("错误输出：", "stderr:")}</div>
                                                     <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 }}>{proposal.result.stderr}</pre>
                                                 </div>
                                             ) : null}
@@ -404,23 +407,23 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                                 ) : null}
                             </>
                         ) : running ? (
-                            <span className="canvas-assistant-meta" role="status">正在运行脚本…</span>
+                            <span className="canvas-assistant-meta" role="status">{l("正在运行脚本…", "Running script…")}</span>
                         ) : undone ? (
-                            <span className="canvas-assistant-meta">这一轮已撤销，不会运行脚本。</span>
+                            <span className="canvas-assistant-meta">{l("这一轮已撤销，不会运行脚本。", "Turn undone — script will not run.")}</span>
                         ) : skipped ? (
-                            <span className="canvas-assistant-meta">这次没有运行脚本</span>
+                            <span className="canvas-assistant-meta">{l("这次没有运行脚本", "Script skipped")}</span>
                         ) : turn.proposalsInvalidated ? (
-                            <span className="canvas-assistant-meta" role="status">已失效，请让助手重新提出脚本运行请求。</span>
+                            <span className="canvas-assistant-meta" role="status">{l("已失效，请让助手重新提出脚本运行请求。", "Expired — ask the assistant to propose running the script again.")}</span>
                         ) : (
                             <div className="canvas-assistant-card-actions">
                                 <Button size="sm" variant="primary" loading={running} disabled={generationDisabled} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, false)}>
-                                    运行脚本
+                                    {l("运行脚本", "Run script")}
                                 </Button>
                                 <Button size="sm" disabled={generationDisabled || running} onClick={() => onRunScriptProposal?.(proposal, turn.turnId, true)}>
-                                    本对话始终允许
+                                    {l("本对话始终允许", "Always allow in chat")}
                                 </Button>
                                 <Button size="sm" disabled={running} onClick={() => onDismissScriptProposal(proposal.proposalId)}>
-                                    先不用
+                                    {l("先不用", "Not now")}
                                 </Button>
                             </div>
                         )}
@@ -431,15 +434,15 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
             {!compactDelivery && (visibleReplyText || onFork || showCopyDiagnostics) ? (
                 <div className="canvas-assistant-turn-actions">
                     {visibleReplyText ? (
-                        <Tooltip title={copiedReply ? "已复制回复" : "复制回复"}>
+                        <Tooltip title={copiedReply ? l("已复制回复", "Reply copied") : l("复制回复", "Copy reply")}>
                             <button
                                 type="button"
                                 className="canvas-assistant-micro-btn"
-                                aria-label="复制回复"
+                                aria-label={l("复制回复", "Copy reply")}
                                 onClick={() => void copyReply()}
                             >
                                 {copiedReply ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-                                <span>{copiedReply ? "已复制" : "复制"}</span>
+                                <span>{copiedReply ? l("已复制", "Copied") : l("复制", "Copy")}</span>
                             </button>
                         </Tooltip>
                     ) : null}
@@ -447,24 +450,24 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
                         <button
                             type="button"
                             className="canvas-assistant-micro-btn"
-                            aria-label="复制排查信息"
+                            aria-label={l("复制排查信息", "Copy diagnostics")}
                             onClick={() => void copyDiagnostics()}
                         >
                             <Copy size={13} aria-hidden="true" />
-                            <span>复制排查信息</span>
+                            <span>{l("复制排查信息", "Copy diagnostics")}</span>
                         </button>
                     ) : null}
                     {onFork ? (
-                        <Tooltip title="从这一轮新开分支，保留当前对话不变">
+                        <Tooltip title={l("从这一轮新开分支，保留当前对话不变", "Branch from this turn without changing the current chat")}>
                             <button
                                 type="button"
                                 className="canvas-assistant-micro-btn"
-                                aria-label="从此处新开分支"
+                                aria-label={l("从此处新开分支", "Fork from this turn")}
                                 disabled={generationDisabled}
                                 onClick={() => onFork(turn.turnId)}
                             >
                                 <GitBranch size={13} aria-hidden="true" />
-                                <span>新开分支</span>
+                                <span>{l("新开分支", "Fork")}</span>
                             </button>
                         </Tooltip>
                     ) : null}
@@ -473,15 +476,15 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
             {beforeFilm}
             {compactDelivery && !hasFilm && deliveryActions.length > 0 ? <div className="canvas-assistant-film-actions"><CanvasAssistantTurnMenu items={deliveryActions} triggerRef={deliveryMenuTriggerRef} /></div> : null}
             {compactDelivery && detailsOpen && hasDetails ? (
-                <section ref={detailsRef} tabIndex={-1} className="canvas-assistant-card canvas-assistant-delivery-details" aria-label="本轮详情">
+                <section ref={detailsRef} tabIndex={-1} className="canvas-assistant-card canvas-assistant-delivery-details" aria-label={l("本轮详情", "Turn details")}>
                     <div className="canvas-assistant-film-heading">
-                        <strong>本轮详情</strong>
+                        <strong>{l("本轮详情", "Turn details")}</strong>
                         <Button variant="text" size="sm" onClick={() => {
                             deliveryMenuTriggerRef.current?.focus();
                             setDetailsOpen(false);
-                        }}>收起</Button>
+                        }}>{l("收起", "Collapse")}</Button>
                     </div>
-                    {summary ? <p className="canvas-assistant-meta">{summary}{undone ? " · 已撤销" : ""}</p> : null}
+                    {summary ? <p className="canvas-assistant-meta">{summary}{undone ? l(" · 已撤销", " · Undone") : ""}</p> : null}
                     <CanvasAssistantPlan plan={plan} />
                     <CanvasAssistantMediaFacts calls={turn.toolCalls || []} nodes={nodes} />
                     {collapsedProposals.map(renderProposalCard)}

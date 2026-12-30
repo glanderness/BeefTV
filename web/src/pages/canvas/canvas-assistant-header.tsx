@@ -170,7 +170,7 @@ export function CanvasAssistantHeader({
                                 className: "canvas-assistant-sidebar-menu",
                             }}
                         >
-                            <button type="button" className="canvas-assistant-icon-btn" aria-label="Agent 更多操作"
+                            <button type="button" className="canvas-assistant-icon-btn" aria-label={l("Agent 更多操作", "More agent actions")}
                                 aria-haspopup="menu" aria-expanded={sessionsMenuOpen} data-active={sessionsMenuOpen ? "true" : undefined}>
                                 <Ellipsis size={17} aria-hidden="true" />
                             </button>

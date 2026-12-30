@@ -1,3 +1,4 @@
+import { l } from "@/i18n/store";
 import type { ProviderExternalAssetRef, ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import type { CostEstimate, CostSummary } from "./cost-estimate";
 
@@ -697,128 +698,129 @@ export const AGENT_STREAM_INCOMPLETE_MESSAGE = "创作助手的回复没有完�
  * 服务端失败原因只用于分支，展示给用户的永远是用户语。
  * 这些 reason 由后端给出（见 handler/agent_proxy.go 与 agent_host_lifecycle.go）。
  */
-export function agentAssistantFailureText(reason: string | undefined, fallback = "创作助手暂时不可用，请稍后再试") {
+export function agentAssistantFailureText(reason: string | undefined, fallback?: string) {
+    const resolvedFallback = fallback ?? l("创作助手暂时不可用，请稍后再试", "Creative Assistant is temporarily unavailable. Please try again later.");
     switch (reason) {
         case "model_not_configured":
         case "model_protocol_unsupported":
-            return "还没有可用的助手模型，请先到设置里配置助手模型。";
+            return l("还没有可用的助手模型，请先到设置里配置助手模型。", "No assistant model is available yet. Configure one in Settings first.");
         case "credential_missing":
-            return "BeefTV 还没连接好，请先完成连接后再使用助手。";
+            return l("BeefTV 还没连接好，请先完成连接后再使用助手。", "BeefTV is not connected yet. Connect your account before using the assistant.");
         case "forbidden":
         case "unauthorized":
         case "unauthenticated":
-            return "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试。";
+            return l("当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试。", "Creative Assistant is unavailable on this page. Sign in again or refresh the page and retry.");
         case "desktop_token_required":
-            return "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口。";
+            return l("当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口。", "Connection to the desktop app expired. Restart BeefTV or reopen the window.");
         case "skill_instruction_too_large":
-            return "所选技能包超出解压上限或不可读取，请检查技能包后重试。";
+            return l("所选技能包超出解压上限或不可读取，请检查技能包后重试。", "The selected skill package is too large or unreadable. Check the package and retry.");
         case "skill_context_budget_exceeded":
         case "skill_context_model_unavailable":
-            return "当前所选技能内容超出模型单次可处理的范围，请精简技能内容或更换上下文更大的助手模型后重试。";
+            return l("当前所选技能内容超出模型单次可处理的范围，请精简技能内容或更换上下文更大的助手模型后重试。", "The selected skill exceeds the model's context limit. Trim it or switch to a larger-context model.");
         case "skill_version_unavailable":
         case "skill_context_pin_unavailable":
         case "skill_package_unreadable":
         case "skill_file_unavailable":
-            return "所选技能不可用或版本已变化，请在输入框移除该技能后重新添加再试。";
+            return l("所选技能不可用或版本已变化，请在输入框移除该技能后重新添加再试。", "The selected skill is unavailable or changed version. Remove and re-add it in the composer.");
         case "skill_not_installed":
         case "skill_not_selected":
         case "invalid_skill_selection":
-            return "所选技能未安装或已停用，请重新选择可用技能后再试。";
+            return l("所选技能未安装或已停用，请重新选择可用技能后再试。", "The selected skill is not installed or is disabled. Choose an available skill and retry.");
         case "skill_capability_unavailable":
-            return "当前技能需要多模态理解等能力，请先在模型设置中配置对应模型后再试。";
+            return l("当前技能需要多模态理解等能力，请先在模型设置中配置对应模型后再试。", "This skill requires multimodal capabilities. Configure a matching model in Settings first.");
         case "skill_context_unavailable":
         case "skill_context_service_unavailable":
         case "skill_scope_reset_pending":
-            return "技能状态正在更新或暂时不可用，请重试或移除当前技能后再试。";
+            return l("技能状态正在更新或暂时不可用，请重试或移除当前技能后再试。", "Skill state is updating or temporarily unavailable. Retry or remove the skill.");
         case "script_interpreter_missing":
-            return "本机缺少运行该技能脚本所需的解释器环境（如 Python 或 Bash），请安装后再试。";
+            return l("本机缺少运行该技能脚本所需的解释器环境（如 Python 或 Bash），请安装后再试。", "Required script interpreter (such as Python or Bash) is missing on this machine.");
         case "script_interpreter_unsupported":
         case "unsupported_script_interpreter":
-            return "该技能包含暂不支持直接运行的脚本类型（目前支持 Python、Bash、Node.js）。";
+            return l("该技能包含暂不支持直接运行的脚本类型（目前支持 Python、Bash、Node.js）。", "This skill contains an unsupported script runtime (Python, Bash, and Node.js are supported).");
         case "body_too_large":
         case "http_413":
-            return "本次消息内容过大，请缩短消息或减少附件后重试。";
+            return l("本次消息内容过大，请缩短消息或减少附件后重试。", "This message is too large. Shorten it or remove attachments and retry.");
         case "turn_timeout":
-            return "模型响应超时";
+            return l("模型响应超时", "Model request timed out");
         case "turn_interrupted":
-            return "上一轮已中断";
+            return l("上一轮已中断", "Previous turn was interrupted");
         case "turn_request_budget_exhausted":
         case "turn_tool_step_budget_exhausted":
-            return "这一轮已达到调用上限，已停止继续执行。可以发送新消息继续。";
+            return l("这一轮已达到调用上限，已停止继续执行。可以发送新消息继续。", "This turn reached its step limit and stopped. Send a new message to continue.");
         case "request_budget_exhausted":
-            return "当前配置的总调用预算已用完，请检查助手运行配置。";
+            return l("当前配置的总调用预算已用完，请检查助手运行配置。", "The configured request budget is exhausted. Check your assistant runtime settings.");
         case "request_budget_storage_unavailable":
-            return "本地记录读取异常，请重启软件后重试；如仍失败请检查磁盘空间。";
+            return l("本地记录读取异常，请重启软件后重试；如仍失败请检查磁盘空间。", "Could not read local usage records. Restart the app and check disk space if this persists.");
         case "partial_output_stream_interrupted":
-            return "回复中途断开";
+            return l("回复中途断开", "Reply disconnected mid-stream");
         case "model_output_truncated":
-            return "回复达到长度上限";
+            return l("回复达到长度上限", "Reply reached the length limit");
         case "model_content_filtered":
-            return "上游模型触发了安全审核拦截，请调整措辞后重试。";
+            return l("上游模型触发了安全审核拦截，请调整措辞后重试。", "Blocked by the model's safety filter. Adjust your prompt and try again.");
         case "stream_ended_without_finish_reason":
-            return "回复意外中断";
+            return l("回复意外中断", "Reply ended unexpectedly");
         case "upstream_eof_before_first_byte":
-            return "模型服务连接中断";
+            return l("模型服务连接中断", "Connection to the model service was dropped");
         case "stream_idle_timeout":
-            return "模型长时间未响应";
+            return l("模型长时间未响应", "Model stopped responding");
         case "provider_rate_limited":
-            return "当前请求较多（限流），稍后点继续即可。";
+            return l("当前请求较多（限流），稍后点继续即可。", "Too many requests (rate limited). Wait a moment and click Continue.");
         case "provider_unavailable":
-            return "模型服务暂时繁忙";
+            return l("模型服务暂时繁忙", "Model service is temporarily busy");
         case "provider_quota_exhausted":
-            return "模型服务额度或余额不足，请检查账户余额后再试。";
+            return l("模型服务额度或余额不足，请检查账户余额后再试。", "Insufficient balance or credit. Please check your account balance and top up before trying again.");
         case "model_network_error":
-            return "网络连接中断，开代理请检查「通用设置 → 网络代理」";
+            return l("网络连接中断，开代理请检查「通用设置 → 网络代理」", "Network connection interrupted. Check your connection or proxy settings and retry.");
         case "model_error":
         case "provider_error":
         case "model_request_failed":
-            return "回复中途中断";
+            return l("回复中途中断", "Reply interrupted");
         case "host_unreachable":
         case "host_unhealthy":
         case "host_token_missing":
         case "host_command_missing":
         case "host_start_failed":
-            return "创作助手还没准备好，请稍后再试";
+            return l("创作助手还没准备好，请稍后再试", "Creative Assistant is not ready yet. Please try again shortly.");
         case "read_only_client":
-            return "当前连接仅支持读取，不能通过助手执行写操作。";
+            return l("当前连接仅支持读取，不能通过助手执行写操作。", "This connection is read-only. The assistant cannot make edits.");
         case "session_busy":
-            return "上一条消息还在处理中，请等它结束";
+            return l("上一条消息还在处理中，请等它结束", "The previous message is still running. Please wait for it to finish.");
         case "session_not_found":
-            return "没找到这条对话记录，可能已经被删除";
+            return l("没找到这条对话记录，可能已经被删除", "This conversation could not be found. It may have been deleted.");
         case "session_not_current":
-            return "你已经换到别的对话了，请重新发送这条消息";
+            return l("你已经换到别的对话了，请重新发送这条消息", "You switched to another conversation. Please resend this message.");
         case "session_not_running":
-            return "这一轮已经结束，请查看最新结果后发送新消息";
+            return l("这一轮已经结束，请查看最新结果后发送新消息", "This turn has already ended. Review the latest result and send a new message.");
         case "invalid_thinking_level":
-            return "思考深度设置不受支持，请重新选择后再试。";
+            return l("思考深度设置不受支持，请重新选择后再试。", "Selected thinking effort is not supported. Choose another option and retry.");
         case "compaction_failed":
-            return "压缩上下文失败，当前对话内容已保留，请稍后再试。";
+            return l("压缩上下文失败，当前对话内容已保留，请稍后再试。", "Failed to compact context. Your conversation is preserved—please try again later.");
         case "host_timeout":
-            return "助手处理耗时过长，请稍后重新读取对话查看结果。";
+            return l("助手处理耗时过长，请稍后重新读取对话查看结果。", "The assistant took too long to respond. Reload the conversation shortly to check the result.");
         case "concurrency_limit_reached":
-            return "你同时进行的对话已达上限，请等待其中一个完成或先停掉后再发。";
+            return l("你同时进行的对话已达上限，请等待其中一个完成或先停掉后再发。", "You reached the concurrent conversation limit. Wait for one to finish or stop it first.");
         case "queue_full":
-            return "当前创作人数较多，排队已满，请稍后再试。";
+            return l("当前创作人数较多，排队已满，请稍后再试。", "The queue is full right now. Please try again shortly.");
         case "queue_timeout":
-            return "排队等待时间过长，本次发送未开始，请重新发送。";
+            return l("排队等待时间过长，本次发送未开始，请重新发送。", "Queued too long before starting. Please resend your message.");
         case "host_draining":
-            return "系统正在平滑更新，请稍等几秒后重试。";
+            return l("系统正在平滑更新，请稍等几秒后重试。", "The system is updating. Please wait a few seconds and retry.");
         case "queued_on_other_host":
-            return "任务正在平滑切换排队，请稍等几秒…";
+            return l("任务正在平滑切换排队，请稍等几秒…", "Task is transitioning smoothly in queue. Please wait a few seconds…");
         case "invalid_reference":
-            return "引用到的素材无效或当前渠道暂不支持，请重新选择后再试。";
+            return l("引用到的素材无效或当前渠道暂不支持，请重新选择后再试。", "A referenced asset is invalid or unsupported by the current channel. Reselect and retry.");
         case "agent_token_cannot_approve":
-            return "该预算包或审批操作只能由当前用户在界面确认。";
+            return l("该预算包或审批操作只能由当前用户在界面确认。", "This budget or approval must be confirmed directly by the user in the UI.");
         case "mandate_exhausted":
-            return "当前制作预算包额度已用尽，请批准本次调用或重新开启预算包。";
+            return l("当前制作预算包额度已用尽，请批准本次调用或重新开启预算包。", "The active production budget is exhausted. Approve this call or start a new budget.");
         case "stale_revision":
-            return "画布刚刚在其他窗口更新了，请稍后重试。";
+            return l("画布刚刚在其他窗口更新了，请稍后重试。", "This canvas was just updated in another window. Please retry.");
         case "canvas_sync_unavailable":
-            return "画布同步暂时不可用，请稍后重试。";
+            return l("画布同步暂时不可用，请稍后重试。", "Canvas sync is temporarily unavailable. Please retry.");
         case "repeated_tool_denied":
-            return "同一步操作连续没通过检查，已先暂停。请看看相关节点有没有缺素材、报错或还在生成中，处理完再继续。";
+            return l("同一步操作连续没通过检查，已先暂停。请看看相关节点有没有缺素材、报错或还在生成中，处理完再继续。", "The same action failed validation repeatedly, so the assistant paused. Check related nodes for missing assets, errors, or pending jobs.");
         default:
-            return fallback;
+            return resolvedFallback;
     }
 }
 
@@ -829,9 +831,10 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
 export function agentAssistantTurnErrorText(
     reason: string | undefined,
     error: string | null | undefined,
-    fallback = "回复中途中断",
+    fallback?: string,
 ): string {
-    const mapped = agentAssistantFailureText(reason, fallback);
+    const resolvedFallback = fallback ?? l("回复中途中断", "Reply interrupted");
+    const mapped = agentAssistantFailureText(reason, resolvedFallback);
     if (reason !== "repeated_tool_denied") return mapped;
     const raw = typeof error === "string" ? error.replace(/\s+/g, " ").trim() : "";
     if (!raw || !/[\u4e00-\u9fff]/.test(raw) || /^[a-z0-9_.-]+$/i.test(raw)) return mapped;
@@ -844,7 +847,7 @@ export function agentAssistantTurnErrorText(
 /** 已收到回合终态的业务失败，不等同于断流后的「执行结果未知」。 */
 export class AgentTurnFailedError extends Error {
     constructor(readonly reason?: string | null) {
-        super(agentAssistantFailureText(reason ?? undefined, "这一回合没有完成，请再试一次"));
+        super(agentAssistantFailureText(reason ?? undefined, l("这一回合没有完成，请再试一次", "This turn did not finish. Please try again.")));
         this.name = "AgentTurnFailedError";
     }
 }
@@ -852,7 +855,7 @@ export class AgentTurnFailedError extends Error {
 /** 宿主明确说明只是这条观察流断开（observer_error），回合仍由宿主持有：应改为读取结果，而不是报失败。 */
 export class AgentStreamDetachedError extends Error {
     constructor(readonly reason: string) {
-        super(AGENT_STREAM_INCOMPLETE_MESSAGE);
+        super(l(AGENT_STREAM_INCOMPLETE_MESSAGE, "The assistant reply did not finish cleanly. Please try again."));
         this.name = "AgentStreamDetachedError";
     }
 }

@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { Crosshair, Eye, EyeOff, Hand, Play, Square } from "lucide-react";
 
+import { useI18n } from "@/i18n";
 import type { AssistantPendingTakeover } from "@/services/api/assistant-takeover";
 import "./canvas-agent-follow-hud.css";
 
@@ -37,6 +38,7 @@ export function CanvasAgentFollowHud({
     onRequestTakeover,
     onHandbackTakeover,
 }: CanvasAgentFollowHudProps) {
+    const { l } = useI18n();
     const [handbackNote, setHandbackNote] = useState("");
 
     if (!visible && !pendingTakeover) return null;
@@ -44,8 +46,8 @@ export function CanvasAgentFollowHud({
 
     if (pendingTakeover) {
         const heading = pendingTakeover.trigger === "auto_edit" && pendingTakeover.triggerNodeTitle
-            ? `你正在修改「${pendingTakeover.triggerNodeTitle}」· 助手已暂停`
-            : "你正在接管画布 · 助手已暂停";
+            ? l(`你正在修改「${pendingTakeover.triggerNodeTitle}」· 助手已暂停`, `Editing "${pendingTakeover.triggerNodeTitle}" · Assistant paused`)
+            : l("你正在接管画布 · 助手已暂停", "You have control · Assistant paused");
 
         const submitHandback = async () => {
             if (takeoverBusy || !onHandbackTakeover) return;
@@ -68,7 +70,7 @@ export function CanvasAgentFollowHud({
                 <div
                     className="canvas-agent-follow-hud canvas-agent-follow-hud-takeover"
                     role="region"
-                    aria-label="画布接管控制条"
+                    aria-label={l("画布接管控制条", "Canvas takeover controls")}
                 >
                     <div className="canvas-agent-takeover-row">
                         <span className="canvas-agent-follow-dot" data-state="takeover" aria-hidden="true" />
@@ -81,20 +83,20 @@ export function CanvasAgentFollowHud({
                                 onClick={submitHandback}
                             >
                                 <Play className="size-3 shrink-0" aria-hidden="true" />
-                                <span>{takeoverBusy ? "交还中…" : "交还助手"}</span>
+                                <span>{takeoverBusy ? l("交还中…", "Handing back…") : l("交还助手", "Hand back")}</span>
                             </button>
                             <button
                                 type="button"
                                 className="canvas-agent-follow-toggle"
                                 disabled={takeoverBusy || !onHandbackTakeover}
-                                title="结束接管并停止本轮助手执行"
+                                title={l("结束接管并停止本轮助手执行", "End takeover and stop this turn")}
                                 onClick={() => {
                                     setHandbackNote("");
                                     onHandbackTakeover?.({ action: "cancel" });
                                 }}
                             >
                                 <Square className="size-3 shrink-0" aria-hidden="true" />
-                                <span>结束本轮</span>
+                                <span>{l("结束本轮", "Stop turn")}</span>
                             </button>
                         </div>
                     </div>
@@ -104,8 +106,8 @@ export function CanvasAgentFollowHud({
                             className="canvas-agent-takeover-input"
                             value={handbackNote}
                             disabled={takeoverBusy}
-                            placeholder="改完点「交还助手」，或输入说明后回车交还"
-                            aria-label="交还给助手的附言"
+                            placeholder={l("改完点「交还助手」，或输入说明后回车交还", "Click Hand back when done, or type a note and press Enter")}
+                            aria-label={l("交还给助手的附言", "Note when handing back to assistant")}
                             onChange={(event) => setHandbackNote(event.target.value)}
                             onKeyDown={handleKeyDown}
                             onPointerDown={(event) => event.stopPropagation()}
@@ -121,12 +123,16 @@ export function CanvasAgentFollowHud({
 
     const isFollowing = followEnabled && !pausedByUser;
     const toggleState = isFollowing ? "following" : pausedByUser && followEnabled ? "resume" : "paused";
-    const toggleLabel = isFollowing ? "跟随中" : pausedByUser && followEnabled ? "回到视角" : "暂停跟随";
-    const toggleTitle = isFollowing
-        ? "正在自动跟随助手视角，拖动画布或点击可暂停"
+    const toggleLabel = isFollowing
+        ? l("跟随中", "Following")
         : pausedByUser && followEnabled
-          ? "你已接管画布视角，点击回到助手正在操作的节点"
-          : "点击开启自动跟随助手视角";
+          ? l("回到视角", "Recenter")
+          : l("暂停跟随", "Paused");
+    const toggleTitle = isFollowing
+        ? l("正在自动跟随助手视角，拖动画布或点击可暂停", "Following the assistant view. Drag the canvas or click to pause.")
+        : pausedByUser && followEnabled
+          ? l("你已接管画布视角，点击回到助手正在操作的节点", "Camera paused. Click to jump back to the assistant's active node.")
+          : l("点击开启自动跟随助手视角", "Click to follow the assistant view automatically");
 
     return (
         <div className="canvas-agent-follow-hud-anchor" data-canvas-no-zoom>
@@ -136,7 +142,7 @@ export function CanvasAgentFollowHud({
                     type="button"
                     className="canvas-agent-follow-summary"
                     data-clickable={hasTargetNodes ? "true" : "false"}
-                    title={hasTargetNodes ? `${statusText}（点击定位到节点）` : statusText}
+                    title={hasTargetNodes ? l(`${statusText}（点击定位到节点）`, `${statusText} (Click to locate node)`) : statusText}
                     disabled={!hasTargetNodes}
                     onClick={onJumpToActive}
                 >
@@ -164,11 +170,11 @@ export function CanvasAgentFollowHud({
                         type="button"
                         className="canvas-agent-follow-toggle canvas-agent-takeover-trigger"
                         disabled={takeoverBusy}
-                        title="暂停助手对画布的写入，你来手动调整后再交还"
+                        title={l("暂停助手对画布的写入，你来手动调整后再交还", "Pause assistant edits so you can adjust the canvas manually")}
                         onClick={onRequestTakeover}
                     >
                         <Hand className="size-3.5 shrink-0" aria-hidden="true" />
-                        <span>{takeoverBusy ? "接管中…" : "我来接管"}</span>
+                        <span>{takeoverBusy ? l("接管中…", "Taking over…") : l("我来接管", "Take over")}</span>
                     </button>
                 ) : null}
             </div>

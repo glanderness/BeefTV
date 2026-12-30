@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useI18n } from "@/i18n";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { isBizEdition } from "@/services/api/beeftv-connection";
@@ -57,6 +58,7 @@ export function CanvasAssistantTranscriptLog({
     onQuickOpenAssets,
     onQuickReply,
 }: Props) {
+    const { l } = useI18n();
     const bizMode = isBizEdition(useOptionalBeefTVConnection()?.connection);
     const turnCount = assistant.turns.length;
     const generationDisabled = assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt || !assistant.historyLoaded || Boolean(assistant.historyError);
@@ -219,7 +221,7 @@ export function CanvasAssistantTranscriptLog({
                                     disabled={readOnly || assistant.takeoverBusy}
                                     onClick={() => void assistant.handbackTakeover({ action: "cancel" })}
                                 >
-                                    结束本轮
+                                    {l("结束本轮", "Stop turn")}
                                 </Button>
                             </div>
                         </div>
@@ -234,15 +236,15 @@ export function CanvasAssistantTranscriptLog({
                                 </span>
                                 <span className="canvas-assistant-working-text">
                                     {assistant.pendingTakeover
-                                        ? "等待你修改完成…"
-                                        : (assistant.lifecycleNotice || "助手正在处理…")}
+                                        ? l("等待你修改完成…", "Waiting for your edits…")
+                                        : (assistant.lifecycleNotice || l("助手正在处理…", "Assistant is working…"))}
                                 </span>
                             </div>
                             {slowStreamingHint && assistant.pendingApprovals.length === 0 ? (
                                 <p className="canvas-assistant-meta" role="status">
                                     {bizMode
-                                        ? "当前处理较慢，可稍等或点击停止后重试。"
-                                        : "处理较慢，可稍等、检查网络代理，或点击停止后重试。"}
+                                        ? l("当前处理较慢，可稍等或点击停止后重试。", "Taking longer than usual — wait a moment or stop and retry.")
+                                        : l("处理较慢，可稍等、检查网络代理，或点击停止后重试。", "Taking longer than usual — wait a moment, check your proxy, or stop and retry.")}
                                 </p>
                             ) : null}
                         </>

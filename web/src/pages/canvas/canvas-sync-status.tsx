@@ -1,6 +1,7 @@
 import { Popover } from "@/components/ui/base/popover";
 import { CheckCircle2, CircleAlert, LoaderCircle, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/i18n";
 import { appHref } from "@/lib/app-routing";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
@@ -74,6 +75,7 @@ function syncStatusIcon(tone: CanvasSyncStatusView["tone"]) {
 }
 
 export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: string; onOpenVersions?: () => void }) {
+    const { l } = useI18n();
     const { message } = useFeedback();
     const progress = useSyncProgressStore((state) => state.syncingProjects[canvasSyncProgressKey(projectId)]);
     const localOnly = workspaceCapabilities().local;
@@ -339,7 +341,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                         variant="text"
                         size="sm"
                         danger={view.tone === "failed"}
-                        aria-label={`画布保存状态：${label}`}
+                        aria-label={l(`画布保存状态：${label}`, `Canvas save status: ${label}`)}
                         icon={syncStatusIcon(view.tone)}
                     >
                         <span className="canvas-sync-status-label text-xs">{label}</span>
