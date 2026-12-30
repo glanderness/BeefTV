@@ -53,10 +53,13 @@ func TestJoinRawAndVersionedParity(t *testing.T) {
 }
 
 func TestBeefTVGlobalDomainRecognition(t *testing.T) {
-	for _, host := range []string{"beeftv.ai", "beeftv.cn", "biz.beeftv.cn", "beeftv.app"} {
+	for _, host := range []string{"beeftv.ai", "api.beeftv.ai", "beeftv.cn", "biz.beeftv.cn", "beeftv.app"} {
 		if !IsBeefTVHost(host) {
 			t.Fatalf("IsBeefTVHost(%q) = false, want true", host)
 		}
+	}
+	if IsBeefTVHost("evil.beeftv.ai") {
+		t.Fatal("IsBeefTVHost(evil.beeftv.ai) = true, want false")
 	}
 	for _, host := range []string{"beeftv.ai", "www.beeftv.ai", "studio.beeftv.ai", "media.beeftv.ai", "beeftv.cn", "cdn.beeftv.cn"} {
 		if !IsBeefTVManagedDomain(host) {
@@ -68,6 +71,29 @@ func TestBeefTVGlobalDomainRecognition(t *testing.T) {
 	}
 	if got, ok := CanonicalBeefTVOrigin("https://beeftv.ai/"); !ok || got != BeefTVGlobalOrigin {
 		t.Fatalf("CanonicalBeefTVOrigin(beeftv.ai) = (%q, %v), want (%q, true)", got, ok, BeefTVGlobalOrigin)
+	}
+	if got, ok := CanonicalBeefTVOrigin("https://api.beeftv.ai/"); !ok || got != BeefTVGlobalAPIOrigin {
+		t.Fatalf("CanonicalBeefTVOrigin(api.beeftv.ai) = (%q, %v), want (%q, true)", got, ok, BeefTVGlobalAPIOrigin)
+	}
+	if got, ok := CanonicalBeefTVOrigin("https://API.BEEFTV.AI:443"); !ok || got != BeefTVGlobalAPIOrigin {
+		t.Fatalf("CanonicalBeefTVOrigin(API.BEEFTV.AI:443) = (%q, %v), want (%q, true)", got, ok, BeefTVGlobalAPIOrigin)
+	}
+	for _, invalid := range []string{
+		"http://api.beeftv.ai",
+		"https://evil.beeftv.ai",
+		"https://api.beeftv.ai.evil.com",
+		"https://user@api.beeftv.ai",
+		"https://api.beeftv.ai/v1",
+		"https://api.beeftv.ai?x=1",
+		"https://api.beeftv.ai#frag",
+		"https://api.beeftv.ai:8443",
+	} {
+		if got, ok := CanonicalBeefTVOrigin(invalid); ok || got != "" {
+			t.Fatalf("CanonicalBeefTVOrigin(%q) = (%q, %v), want (\"\", false)", invalid, got, ok)
+		}
+	}
+	if got, ok := CanonicalBeefTVOrigin("https://api.beeftv.ai./"); !ok || got != BeefTVGlobalAPIOrigin {
+		t.Fatalf("CanonicalBeefTVOrigin(trailing dot) = (%q, %v), want (%q, true)", got, ok, BeefTVGlobalAPIOrigin)
 	}
 	if got, ok := CanonicalBeefTVOrigin("https://beeftv.cn"); !ok || got != BeefTVProductionOrigin {
 		t.Fatalf("CanonicalBeefTVOrigin(beeftv.cn) = (%q, %v), want (%q, true)", got, ok, BeefTVProductionOrigin)

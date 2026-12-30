@@ -10,20 +10,22 @@ import (
 const (
 	BeefTVProductionHost   = "beeftv.cn"
 	BeefTVGlobalHost       = "beeftv.ai"
+	BeefTVGlobalAPIHost    = "api.beeftv.ai"
 	BeefTVLegacyHost       = "beeftv.app"
 	BeefTVBizHost          = "biz.beeftv.cn"
 	BeefTVProductionOrigin = "https://" + BeefTVProductionHost
 	BeefTVGlobalOrigin     = "https://" + BeefTVGlobalHost
+	BeefTVGlobalAPIOrigin  = "https://" + BeefTVGlobalAPIHost
 	BeefTVLegacyOrigin     = "https://" + BeefTVLegacyHost
 	BeefTVBizOrigin        = "https://" + BeefTVBizHost
 	skillHubAPIPath        = "/api/beeftv/skillhub/v1"
 )
 
 // IsBeefTVHost reports whether host is an official BeefTV production host
-// (primary beeftv.cn, global beeftv.ai, enterprise biz.beeftv.cn, or legacy compatibility beeftv.app).
+// (primary beeftv.cn, global beeftv.ai / api.beeftv.ai, enterprise biz.beeftv.cn, or legacy compatibility beeftv.app).
 func IsBeefTVHost(host string) bool {
 	normalized := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	return normalized == BeefTVProductionHost || normalized == BeefTVGlobalHost || normalized == BeefTVBizHost || normalized == BeefTVLegacyHost
+	return normalized == BeefTVProductionHost || normalized == BeefTVGlobalHost || normalized == BeefTVGlobalAPIHost || normalized == BeefTVBizHost || normalized == BeefTVLegacyHost
 }
 
 // IsBeefTVManagedDomain reports whether host is an official BeefTV host or subdomain.
@@ -35,9 +37,9 @@ func IsBeefTVManagedDomain(host string) bool {
 }
 
 // CanonicalBeefTVOrigin validates and normalizes an exact official BeefTV HTTPS
-// origin (beeftv.cn or legacy beeftv.app), allowing an explicit default :443
-// port and rejecting userinfo, non-HTTPS schemes, custom ports, paths, queries,
-// or fragments.
+// origin (beeftv.cn, beeftv.ai, api.beeftv.ai, biz.beeftv.cn, or legacy beeftv.app),
+// allowing an explicit default :443 port and rejecting userinfo, non-HTTPS schemes,
+// custom ports, paths, queries, or fragments.
 func CanonicalBeefTVOrigin(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -62,6 +64,8 @@ func CanonicalBeefTVOrigin(raw string) (string, bool) {
 		return BeefTVProductionOrigin, true
 	case BeefTVGlobalHost:
 		return BeefTVGlobalOrigin, true
+	case BeefTVGlobalAPIHost:
+		return BeefTVGlobalAPIOrigin, true
 	case BeefTVBizHost:
 		return BeefTVBizOrigin, true
 	case BeefTVLegacyHost:
