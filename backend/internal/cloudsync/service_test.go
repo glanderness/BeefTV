@@ -624,17 +624,51 @@ func TestCOSPresignedURLSSRFAndAllowlistValidation(t *testing.T) {
 
 	rejected := []string{
 		"http://bucket-123.cos.ap-guangzhou.myqcloud.com/obj",
+		"http://acct123.r2.cloudflarestorage.com/bucket/obj",
 		"https://169.254.169.254/latest/meta-data/",
 		"https://127.0.0.1/secret",
 		"https://localhost/secret",
 		"https://evil.example.com/blob",
 		"https://myqcloud.com/no-subdomain",
+		"https://r2.cloudflarestorage.com/no-subdomain",
 		"https://user:pass@bucket.cos.ap-guangzhou.myqcloud.com/obj",
 		"https://bucket.cos.ap-guangzhou.myqcloud.com/obj#frag",
+		"https://user:pass@acct123.r2.cloudflarestorage.com/bucket/obj",
+		"https://acct123.r2.cloudflarestorage.com/bucket/obj#frag",
 	}
 	for _, raw := range rejected {
 		if _, err := c.validateCOSPresignedURL(ctx, raw); err == nil {
-			t.Fatalf("expected COS URL %q to be rejected", raw)
+			t.Fatalf("expected COS/R2 URL %q to be rejected", raw)
+		}
+	}
+
+	allowedHosts := []string{
+		"bucket-123.cos.ap-guangzhou.myqcloud.com",
+		"acct123.r2.cloudflarestorage.com",
+		"media.beeftv.ai",
+		"media.beeftv.app",
+	}
+	for _, host := range allowedHosts {
+		if !isAllowedCloudStorageHost(host) {
+			t.Fatalf("expected cloud storage host %q to be allowed", host)
+		}
+	}
+	rejectedHosts := []string{
+		"myqcloud.com",
+		"r2.cloudflarestorage.com",
+		"beeftv.ai",
+		"api.beeftv.ai",
+		"app.beeftv.ai",
+		"www.beeftv.ai",
+		"evil.beeftv.ai",
+		"beeftv.app",
+		"evil-r2.cloudflarestorage.com",
+		"evil.beeftv.app",
+		"evil.example.com",
+	}
+	for _, host := range rejectedHosts {
+		if isAllowedCloudStorageHost(host) {
+			t.Fatalf("expected cloud storage host %q to be rejected", host)
 		}
 	}
 
