@@ -145,3 +145,85 @@ beeftv: missing_operation_id: 提交生成会扣费，必须用 --operation-id �
 ### 近期调用记录
 
 MCP 客户端列表下方显示最近十次到达工作区的工具调用，按调用时间倒序排列。客户端名称来自已验证的连接类型。握手、启动发现和普通 CLI 操作不计入。模型和任务费用属于 BeefTV 侧，客户端自身的对话模型与订阅费用不在记录范围内。关联生成收到完整结算回执后显示人民币金额，外部渠道或尚无回执时显示“暂无账单”。
+
+## 6. 远程或云端 Agent 接入（Streamable HTTP 模式）
+
+如果你需要让运行在其他机器、容器或云端的 Agent（例如 Muse、远程 OpenClaw）连接本机正在运行的 BeefTV 桌面版，可以使用 Streamable HTTP 模式。
+
+### 前置条件：准备桌面工作区客户端凭据
+
+`beeftv mcp serve --transport http` 自己负责对远程 Agent 做 HTTP Bearer 鉴权；要读写本机 BeefTV 画布，启动它的进程还需要携带一份桌面工作区客户端凭据（从桌面端 **「设置 → 外部工具 (MCP)」** 的现有连接获取，推荐直接复用一键接入生成的文件路径，避免把明文令牌写进命令参数）：
+
+```bash
+# 示例：复用已有桌面连接凭据启动 Streamable HTTP 服务
+# BEEFTV_CLIENT_ID 与 BEEFTV_CLIENT_TOKEN_FILE 可在对应 Agent 配置或「外部工具 (MCP)」面板查看
+BEEFTV_CLIENT_ID="<你的 client id>" \
+BEEFTV_CLIENT_TOKEN_FILE="<BeefTV 数据目录>/agent-clients/<kind>.token" \
+  beeftv mcp serve --transport http
+```
+
+- 如果只跑 `beeftv mcp serve --transport http` 而未传上述凭据，MCP 握手仍会成功，但只能读取内置帮助与工具目录（桌面端未打开时返回 `connectionStatus: "offline"`，桌面端已打开但缺凭据时返回 `connectionStatus: "catalog_only"`）。
+- 默认只监听本机回环地址 `127.0.0.1:18390`，并强制校验 `Authorization: Bearer <token>`。`--listen` 会明确拒绝 `0.0.0.0`、`::`、`:18390` 或局域网/公网 IP，避免把本机工作区直接暴露在明文网络上。
+
+### 启动参数与环境变量
+
+| 参数 | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--transport` | `BEEFTV_MCP_TRANSPORT` | `stdio` | `stdio`（默认）或 `http`（也接受 `streamable-http`） |
+| `--listen` | `BEEFTV_MCP_HTTP_LISTEN` | `127.0.0.1:18390` | 监听地址，仅允许 `127.0.0.1`、`::1` 或 `localhost` |
+| `--http-path` | `BEEFTV_MCP_HTTP_PATH` | `/mcp` | MCP 端点路径（不能与 `/healthz` 冲突） |
+| `--http-token-file` | `BEEFTV_MCP_HTTP_TOKEN_FILE` | `<BEEFTV_DATA_DIR>/mcp-http.token` | Bearer 令牌文件路径（未指定且未设 `BEEFTV_MCP_HTTP_TOKEN` 时自动生成，Unix 为 `0600`、Windows 收紧为仅当前用户可访问的受保护 DACL；显式指定的令牌文件在 Unix 下须为仅属主可读权限如 `600`/`400`） |
+| — | `BEEFTV_MCP_HTTP_TOKEN` | 无 | 直接通过环境变量传入 Bearer 令牌（至少 16 位；显式指定 `--http-token-file` 时优先读文件且失败不回退） |
+
+- 令牌不会出现在命令行参数、终端日志或 `/healthz` 响应里；启动时 stderr 只会打印令牌来源或实际文件路径（多平台及迁移过数据目录时均以 stderr 打印的路径为准）。
+- 该模式直接复用 `--read-only`、`--all-ops`、`--all-business-tools` 参数。
+- **「设置 → 外部工具 (MCP)」** 中的付费护栏（`allow` / `propose_only`、单次上限与每日累计限额）同样完整生效。
+- 多个远程 Agent 共用同一个 HTTP 服务时，画布局部写自动跟进（rebase）与 `seenOp` 按各自 MCP 会话独立隔离，不同会话基于同一旧版本并发写入时仍会返回版本冲突，不会静默互相覆盖。
+
+### 本地自检
+
+服务启动后，可以先做四步本地检查（若客户端显式设置 `Accept` 请求头，必须同时包含 `application/json` 和 `text/event-stream`；`curl` 默认 `*/*` 也可通过）：
+
+```bash
+# 1. 健康检查（无需令牌，只返回最小状态）
+curl -sS http://127.0.0.1:18390/healthz
+
+# 2. 不带令牌应返回 401
+curl -sS -o /dev/null -w "%{http_code}\n" \
+  -X POST http://127.0.0.1:18390/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0"}}}'
+
+# 3. 带令牌完成握手（把路径替换成启动日志「鉴权令牌」一行打印的实际路径）
+TOKEN_FILE="<启动日志打印的 mcp-http.token 路径>"
+curl -sS -D - -X POST http://127.0.0.1:18390/mcp \
+  -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")") \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1.0"}}}'
+
+# 4. 后续请求带上响应头返回的 Mcp-Session-Id
+SESSION_ID="<上一步响应头里的 Mcp-Session-Id>"
+curl -sS -X POST http://127.0.0.1:18390/mcp \
+  -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")") \
+  -H "Mcp-Session-Id: $SESSION_ID" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+```
+
+### 通过 Tailscale Serve / Cloudflare Tunnel 安全暴露
+
+保持 `beeftv mcp serve --transport http` 监听 `127.0.0.1:18390`，再用 HTTPS 反向代理或私网隧道转发即可：
+
+```bash
+# Tailscale Serve（推荐，仅限你的 tailnet 内网 HTTPS 访问）
+tailscale serve --bg http://127.0.0.1:18390
+```
+
+在远程 Agent 的 MCP 配置里填入 `https://<你的设备名>.<tailnet>.ts.net/mcp` 并附带请求头 `Authorization: Bearer <令牌>`。服务端已兼容反向代理转发的 `Host` 头，同时继续拒绝非回环 `Origin` 与跨站浏览器请求（`Sec-Fetch-Site: cross-site`）。
+
+- **请求体上限提示**：单个 Streamable HTTP JSON 请求体上限为 `4 MiB`（内联 base64 上传大于约 `3 MiB` 会返回 `413`）；远程 Agent 上传大素材时请改走分片上传接口。
+- **远程媒体读取提示**：图片和音频仍会通过 MCP 原生内容块传给远程 Agent；但视频 `localFilePath` 落在运行 BeefTV 的那台机器本地，远程 Agent 无法直接读取，建议改用 `media_inspect(mode="frames")` 抽帧看图，或调用 `media_review` 让工作区默认审片模型检查片段。
+- **长任务不会中途断连**：HTTP 服务未设置短写超时，支持 `task_wait`（单次最长 90 秒）与 SSE 进度通知，并在收到 `SIGINT` / `SIGTERM` 时优雅退出。
