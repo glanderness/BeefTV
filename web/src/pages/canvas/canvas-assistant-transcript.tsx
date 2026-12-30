@@ -250,14 +250,14 @@ export function CanvasAssistantTranscriptLog({
                 </div>
             ) : null}
 
-            {assistant.pendingDecisionCards.map((card) => (
+            {(assistant.pendingDecisionCards ?? []).map((card) => (
                 <CanvasAssistantDecisionCard
                     key={card.cardId}
                     card={card}
                     nodes={nodes}
-                    busy={assistant.submittingDecisionCardIds.has(card.cardId)}
+                    busy={assistant.submittingDecisionCardIds?.has(card.cardId) ?? false}
                     disabled={readOnly}
-                    feedback={assistant.decisionCardFeedback[card.cardId]}
+                    feedback={assistant.decisionCardFeedback?.[card.cardId]}
                     onLocateNodes={onLocateNodes}
                     onQuickAttachFiles={onQuickAttachFiles}
                     onQuickOpenAssets={onQuickOpenAssets}
