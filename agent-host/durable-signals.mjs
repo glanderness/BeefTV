@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { defineDoc, defineSignal } from '@earendil-works/pi-durable';
 import { bool, num, obj, opt, str } from '@earendil-works/pi-schema';
 import { readJsonBody, respond, sendLine } from './http-utils.mjs';
-import { extractParkedToolsFromLive, projectPendingApproval, projectPendingTakeover } from './durable-turn-projection.mjs';
+import { extractParkedToolsFromLive, projectPendingApproval, projectPendingDecisionCard, projectPendingTakeover } from './durable-turn-projection.mjs';
 import {
   attachEntryEphemeralContext,
   getRequestContext,
@@ -21,6 +21,7 @@ const CTX = BACKGROUND_CONTEXT;
 export const BUSINESS_TASK_SETTLED_SIGNAL = 'business_task_settled';
 export const APPROVAL_DECISION_SIGNAL = 'approval_decision';
 export const USER_TAKEOVER_RESUMED_SIGNAL = 'user_takeover_resumed';
+export const DECISION_CARD_SUBMITTED_SIGNAL = 'decision_card_submitted';
 
 // 业务生成/渲染任务到达终态（成功物化完成、失败、取消或物化永久失败）时由 Go 侧投递。
 export const BusinessTaskSettled = defineSignal({
@@ -65,11 +66,24 @@ export const UserTakeoverResumed = defineSignal({
   }, { open: true }),
 });
 
+// 原生交互决策卡提交信号：用户在对话流卡片（问答选择/素材供给/媒体挑拣/对比审片/方案拍板）中
+// 点选提交或跳过后由 Go 侧验权投递，原地唤醒休眠中的 assistant_decision_card 工具。
+export const DecisionCardSubmitted = defineSignal({
+  name: DECISION_CARD_SUBMITTED_SIGNAL,
+  version: 1,
+  schema: obj({
+    action: str(),
+    cardId: str(),
+    note: opt(str()),
+  }, { open: true }),
+});
+
 // 静态白名单：严格映射到 defineSignal() 构建出的 token 实例（满足 Pi signals.js internalsOf WeakMap 校验）。
 const SIGNAL_TOKENS = new Map([
   [BUSINESS_TASK_SETTLED_SIGNAL, BusinessTaskSettled],
   [APPROVAL_DECISION_SIGNAL, ApprovalDecision],
   [USER_TAKEOVER_RESUMED_SIGNAL, UserTakeoverResumed],
+  [DECISION_CARD_SUBMITTED_SIGNAL, DecisionCardSubmitted],
 ]);
 
 export function resolveSignalToken(signalName) {
@@ -332,6 +346,10 @@ function parkedApprovalsOf(list) {
   return (Array.isArray(list) ? list : []).map(projectPendingApproval).filter(Boolean);
 }
 
+function parkedDecisionCardsOf(list) {
+  return (Array.isArray(list) ? list : []).map(projectPendingDecisionCard).filter(Boolean);
+}
+
 function parkedTakeoverOf(list) {
   const items = Array.isArray(list) ? list : [];
   for (const item of items) {
@@ -347,8 +365,13 @@ export function updateParkedToolsState(entry, event) {
     const live = event.docs?.['pi.live'] || event;
     entry.parkedTools = extractParkedToolsFromLive(live);
     entry.pendingApprovals = parkedApprovalsOf(entry.parkedTools);
+    entry.pendingDecisionCards = parkedDecisionCardsOf(entry.parkedTools);
     const parkedTakeover = parkedTakeoverOf(entry.parkedTools);
     if (parkedTakeover) entry.pendingTakeover = parkedTakeover;
+    return;
+  }
+  if (event?.type === 'pending_decision_cards') {
+    entry.pendingDecisionCards = Array.isArray(event.pendingDecisionCards) ? event.pendingDecisionCards : [];
     return;
   }
   if (event?.type === 'takeover_state') {
@@ -370,6 +393,7 @@ export function updateParkedToolsState(entry, event) {
       ...(event.saved !== undefined ? { saved: event.saved } : {}),
       ...(event.total !== undefined ? { total: event.total } : {}),
       ...(event.approval ? { approval: event.approval } : {}),
+      ...(event.decisionCard ? { decisionCard: event.decisionCard } : {}),
       ...(event.takeover ? { takeover: event.takeover } : {}),
     };
     const idx = list.findIndex((item) => item.toolCallId === next.toolCallId);
@@ -377,6 +401,7 @@ export function updateParkedToolsState(entry, event) {
     else list.push(next);
     entry.parkedTools = list;
     entry.pendingApprovals = parkedApprovalsOf(list);
+    entry.pendingDecisionCards = parkedDecisionCardsOf(list);
     const parkedTakeover = parkedTakeoverOf(list);
     if (parkedTakeover) entry.pendingTakeover = parkedTakeover;
     return;
@@ -384,6 +409,7 @@ export function updateParkedToolsState(entry, event) {
   if (event?.type === 'tool_unparked' && event.toolCallId && Array.isArray(entry.parkedTools)) {
     entry.parkedTools = entry.parkedTools.filter((item) => item.toolCallId !== event.toolCallId);
     entry.pendingApprovals = parkedApprovalsOf(entry.parkedTools);
+    entry.pendingDecisionCards = parkedDecisionCardsOf(entry.parkedTools);
     return;
   }
   if (event?.type === 'pending_approvals') {
@@ -393,6 +419,7 @@ export function updateParkedToolsState(entry, event) {
   if (event?.type === 'tool_execution_end' && event.toolCallId && Array.isArray(entry.parkedTools)) {
     entry.parkedTools = entry.parkedTools.filter((item) => item.toolCallId !== event.toolCallId);
     entry.pendingApprovals = parkedApprovalsOf(entry.parkedTools);
+    entry.pendingDecisionCards = parkedDecisionCardsOf(entry.parkedTools);
   }
 }
 
@@ -406,6 +433,9 @@ export function attachParkedStreamHeartbeat(res, entry, { turnId, intervalMs, li
     const pendingApprovals = Array.isArray(entry.pendingApprovals)
       ? entry.pendingApprovals
       : parkedApprovalsOf(entry.parkedTools);
+    const pendingDecisionCards = Array.isArray(entry.pendingDecisionCards)
+      ? entry.pendingDecisionCards
+      : parkedDecisionCardsOf(entry.parkedTools);
     sendLine(res, {
       type: 'heartbeat',
       parked: true,
@@ -413,6 +443,7 @@ export function attachParkedStreamHeartbeat(res, entry, { turnId, intervalMs, li
       turnId,
       parkedTools: entry.parkedTools,
       pendingApprovals,
+      pendingDecisionCards,
       at: Date.now(),
     });
   }, intervalMs);

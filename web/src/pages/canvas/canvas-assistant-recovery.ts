@@ -6,6 +6,7 @@ import {
     type AssistantContextUsage,
     type AssistantHistory,
     type AssistantPendingApproval,
+    type AssistantPendingDecisionCard,
     type AssistantPendingTakeover,
     type AssistantPermissionMode,
     type AssistantPlan,
@@ -78,6 +79,7 @@ export type CanvasRun = {
     streaming: boolean;
     lifecycleNotice: string | null;
     pendingTakeover: AssistantPendingTakeover | null;
+    pendingDecisionCards: AssistantPendingDecisionCard[];
     takeoverHandbacks: AssistantTakeoverHandback[];
     supplementBusy: boolean;
     supplements: { text: string; status: "sending" | "accepted" | "unconfirmed"; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] }[];
@@ -124,6 +126,7 @@ export function markStoppedBeforeSend(run: CanvasRun, text = ASSISTANT_STOPPED_B
     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
     run.lifecycleNotice = null;
     run.pendingTakeover = null;
+    run.pendingDecisionCards = [];
     run.takeoverHandbacks = [];
     run.toolPreviews = [];
     run.recovery = null;
@@ -167,6 +170,7 @@ export const createCanvasRun = (): CanvasRun => ({
     streaming: false,
     lifecycleNotice: null,
     pendingTakeover: null,
+    pendingDecisionCards: [],
     takeoverHandbacks: [],
     supplementBusy: false,
     supplements: [],
@@ -308,6 +312,7 @@ export function clearRunPendingDraft(run: CanvasRun) {
     run.reasoning = [];
     run.lifecycleNotice = null;
     run.pendingTakeover = null;
+    run.pendingDecisionCards = [];
     run.takeoverHandbacks = [];
     run.toolPreviews = [];
 }

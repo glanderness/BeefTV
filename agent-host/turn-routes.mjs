@@ -391,6 +391,9 @@ export function createTurnRouteHandlers({
     if (Array.isArray(entry.pendingApprovals)) {
       listener({ type: 'pending_approvals', pendingApprovals: entry.pendingApprovals });
     }
+    if (Array.isArray(entry.pendingDecisionCards)) {
+      listener({ type: 'pending_decision_cards', pendingDecisionCards: entry.pendingDecisionCards });
+    }
     if (entry.pendingTakeover) {
       listener({ type: 'takeover_state', takeover: entry.pendingTakeover });
     }
@@ -472,6 +475,10 @@ export function createTurnRouteHandlers({
         if (takeover) {
           value.pendingTakeover = takeover;
           value.active.pendingTakeover = takeover;
+        }
+        if (Array.isArray(entry.pendingDecisionCards) && entry.pendingDecisionCards.length > 0) {
+          value.pendingDecisionCards = [...entry.pendingDecisionCards];
+          value.active.pendingDecisionCards = [...entry.pendingDecisionCards];
         }
       }
       if (turnQueue?.enabled) {

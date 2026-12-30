@@ -336,6 +336,20 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
 
             {visibleProposals.map(renderProposalCard)}
 
+            {(turn.resolvedDecisionCards || []).map((card) => (
+                <div key={`resolved-dc:${card.cardId}`} className="canvas-assistant-card canvas-assistant-card-inactive" role="status">
+                    <div className="canvas-assistant-proposal-head">
+                        <span className="canvas-assistant-proposal-status-row">
+                            <span className="canvas-assistant-status-dot" data-tone={card.action === "cancel" ? "inactive" : "done"} aria-hidden="true" />
+                            <span>{card.title}</span>
+                        </span>
+                    </div>
+                    <div className="canvas-assistant-proposal-lines">
+                        <div className="canvas-assistant-meta">{card.summary}</div>
+                    </div>
+                </div>
+            ))}
+
             {(turn.scriptProposals || []).map((proposal) => {
                 const running = Boolean(runningScriptProposalIds?.has(proposal.proposalId)) || proposal.status === "running";
                 const finished = proposal.status === "completed" || proposal.status === "failed" || proposal.status === "cancelled" || Boolean(proposal.result);

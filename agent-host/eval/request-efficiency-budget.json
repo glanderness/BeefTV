@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3395,
-  "maxToolsChars": 45962,
-  "maxHeaderPlusToolsChars": 49357,
+  "maxHeaderChars": 3527,
+  "maxToolsChars": 48430,
+  "maxHeaderPlusToolsChars": 51957,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -49,6 +49,7 @@
     "web_search": 356,
     "canvas_timeline_deliver": 3437,
     "plan_update": 487,
+    "assistant_decision_card": 2467,
     "skill_load": 229,
     "tool_search": 646,
     "codemode": 1362
@@ -250,6 +251,12 @@
       "reason": "补齐 Midjourney 风格参数（mjRaw/mjQuality/mjStylize/mjChaos/mjNo/mjStyleCode）、图片 outputFormat、音乐 audioLyricsOptimizer 及固定四图说明",
       "maxToolsChars": 45962,
       "maxHeaderPlusToolsChars": 49357
+    },
+    {
+      "reason": "新增 assistant_decision_card 原生交互决策卡工具及 5 类卡片使用规则",
+      "maxHeaderChars": 3527,
+      "maxToolsChars": 48430,
+      "maxHeaderPlusToolsChars": 51957
     }
   ]
 }

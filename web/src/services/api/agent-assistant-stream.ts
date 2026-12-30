@@ -17,6 +17,7 @@ import {
     type AgentTurnEnd,
     type AssistantAttachment,
     type AssistantPendingApproval,
+    type AssistantPendingDecisionCard,
     type AssistantPendingTakeover,
     type AssistantPlan,
     type AssistantReasoningSegment,
@@ -288,6 +289,26 @@ async function readAgentTurnStream(
             handlers.onPendingApprovals?.((payload.pendingApprovals as AssistantPendingApproval[]).map(normalizeAssistantPendingApproval));
             return;
         }
+        if (payload.type === "decision_card_required" && payload.card && typeof payload.card === "object") {
+            handlers.onDecisionCardRequired?.(payload.card as AssistantPendingDecisionCard);
+            return;
+        }
+        if (payload.type === "pending_decision_cards" && Array.isArray(payload.pendingDecisionCards)) {
+            handlers.onPendingDecisionCards?.(payload.pendingDecisionCards as AssistantPendingDecisionCard[]);
+            return;
+        }
+        if (payload.type === "tool_parked" && payload.decisionCard && typeof payload.decisionCard === "object") {
+            const card = payload.decisionCard as Record<string, unknown>;
+            if (typeof card.cardId === "string" && card.cardId) {
+                handlers.onDecisionCardRequired?.({
+                    ...(card as unknown as AssistantPendingDecisionCard),
+                    ...(typeof payload.toolCallId === "string" ? { toolCallId: payload.toolCallId } : {}),
+                    ...(typeof payload.toolName === "string" ? { toolName: payload.toolName } : {}),
+                    ...(typeof payload.durableTaskId === "number" ? { durableTaskId: payload.durableTaskId } : {}),
+                });
+            }
+            return;
+        }
         if (payload.type === "takeover_state") {
             handlers.onTakeoverState?.((payload.takeover as AssistantPendingTakeover | null) ?? null);
             return;
@@ -300,6 +321,9 @@ async function readAgentTurnStream(
             handlers.onHeartbeat?.({
                 pendingApprovals: Array.isArray(payload.pendingApprovals)
                     ? (payload.pendingApprovals as AssistantPendingApproval[]).map(normalizeAssistantPendingApproval)
+                    : undefined,
+                pendingDecisionCards: Array.isArray(payload.pendingDecisionCards)
+                    ? (payload.pendingDecisionCards as AssistantPendingDecisionCard[])
                     : undefined,
             });
             return;

@@ -26,6 +26,7 @@ const READ_ONLY_BUILTIN_TOOLS = new Set([
   'codemode',
   'read_mcp_resource',
   'plan_update',
+  'assistant_decision_card',
 ]);
 
 const CANVAS_MULTI_READ_TOOLS = new Set([

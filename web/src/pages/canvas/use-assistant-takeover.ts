@@ -130,10 +130,33 @@ export function useAssistantTakeover({
         }
     }, [activeCanvasRef, canvasId, isLiveRun, namespaceRef, onStopTurn, rerenderIfActive, runFor]);
 
+    const applyTakeoverStreamState = useCallback((targetCanvas: string, originNs: string, run: CanvasRun, takeover: AssistantPendingTakeover | null) => {
+        if (!isLiveRun(originNs, targetCanvas, run)) return;
+        run.pendingTakeover = takeover;
+        if (takeover) {
+            run.lifecycleNotice = takeover.trigger === "auto_edit" && takeover.triggerNodeTitle
+                ? `检测到你正在修改「${takeover.triggerNodeTitle}」，助手已暂停等待。`
+                : "你已接管画布，助手已暂停等待。";
+        }
+        rerenderIfActive(targetCanvas);
+    }, [isLiveRun, rerenderIfActive]);
+
+    const applyTakeoverStreamResumed = useCallback((targetCanvas: string, originNs: string, run: CanvasRun, handback: AssistantTakeoverHandback | null) => {
+        if (!isLiveRun(originNs, targetCanvas, run)) return;
+        run.pendingTakeover = null;
+        if (handback && !run.takeoverHandbacks.some((item) => item.takeoverId === handback.takeoverId)) {
+            run.takeoverHandbacks = [...run.takeoverHandbacks, handback];
+        }
+        run.lifecycleNotice = handback?.action === "cancel" ? "已结束接管并取消当前步骤。" : "已交还画布，助手继续处理中…";
+        rerenderIfActive(targetCanvas);
+    }, [isLiveRun, rerenderIfActive]);
+
     return {
         takeoverBusy,
         takeoverFeedback,
         requestTakeover,
         handbackTakeover,
+        applyTakeoverStreamState,
+        applyTakeoverStreamResumed,
     };
 }

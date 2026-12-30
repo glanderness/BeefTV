@@ -19,6 +19,10 @@ export type AssistantModelInfo = {
 };
 
 import type { AssistantPendingTakeover, AssistantTakeoverHandback } from "./assistant-takeover";
+import type {
+    AssistantPendingDecisionCard,
+    AssistantResolvedDecisionCard,
+} from "./assistant-decision-cards";
 
 export type {
     AssistantPendingTakeover,
@@ -26,6 +30,17 @@ export type {
     AssistantTakeoverHandback,
     AssistantTakeoverTrigger,
 } from "./assistant-takeover";
+
+export type {
+    AssistantDecisionCardType,
+    AssistantPendingDecisionCard,
+    AssistantResolvedDecisionCard,
+    DecisionCardSubmissionPayload,
+    DecisionMediaItem,
+    DecisionPlanOption,
+    DecisionQuestion,
+    DecisionQuestionOption,
+} from "./assistant-decision-cards";
 
 export type AssistantPermissionMode = "read-only" | "canvas" | "full-access";
 
@@ -448,9 +463,11 @@ export type StreamHandlers = {
     onLifecycle?: (event: AgentLifecycleEvent) => void;
     onApprovalRequired?: (approval: AssistantPendingApproval) => void;
     onPendingApprovals?: (approvals: AssistantPendingApproval[]) => void;
+    onDecisionCardRequired?: (card: AssistantPendingDecisionCard) => void;
+    onPendingDecisionCards?: (cards: AssistantPendingDecisionCard[]) => void;
     onTakeoverState?: (takeover: AssistantPendingTakeover | null) => void;
     onTakeoverResumed?: (handback: AssistantTakeoverHandback | null) => void;
-    onHeartbeat?: (payload: { pendingApprovals?: AssistantPendingApproval[] }) => void;
+    onHeartbeat?: (payload: { pendingApprovals?: AssistantPendingApproval[]; pendingDecisionCards?: AssistantPendingDecisionCard[] }) => void;
 };
 
 /**
@@ -526,6 +543,7 @@ export type AgentTurnEnd = {
     toolCalls: AgentToolCall[];
     /** 本回合模型返回的思考片段；宿主总是写这个字段（没有可读思考时是空数组），旧记录可能没有。 */
     reasoning?: AssistantReasoningSegment[];
+    resolvedDecisionCards?: AssistantResolvedDecisionCard[];
     change?: AssistantTurnChange | null;
     proposals?: AssistantGenerationProposal[];
     scriptProposals?: AssistantScriptProposal[];
@@ -559,6 +577,7 @@ export type AssistantTurn = {
     change: AssistantTurnChange | null;
     proposals: AssistantGenerationProposal[];
     scriptProposals?: AssistantScriptProposal[];
+    resolvedDecisionCards?: AssistantResolvedDecisionCard[];
     outputs?: AssistantTurnOutput[];
     plan?: AssistantPlan | null;
     error: string | null;
@@ -631,6 +650,7 @@ export type AssistantHistory = {
     activeMandate?: AssistantProductionMandate | null;
     hasPriorMandate?: boolean;
     pendingApprovals?: AssistantPendingApproval[];
+    pendingDecisionCards?: AssistantPendingDecisionCard[];
     pendingTakeover?: AssistantPendingTakeover | null;
     turns: (AssistantTurn & { undone?: boolean })[];
     active?: { turnId: string; requestId?: string; continuationId?: string; userText: string; selectedNodeIds: string[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[];
@@ -641,6 +661,8 @@ export type AssistantHistory = {
         reasoning?: AssistantReasoningSegment[];
         /** 正在休眠等待用户确认的付费工具审批单。 */
         pendingApprovals?: AssistantPendingApproval[];
+        /** 正在休眠等待用户选择的原生交互决策卡。 */
+        pendingDecisionCards?: AssistantPendingDecisionCard[];
         /** 正在休眠等待用户交还的画布接管态。 */
         pendingTakeover?: AssistantPendingTakeover | null;
         /** 本轮已完成的外部 MCP 视觉工具缩略图（如本机软件窗口截图）。 */
