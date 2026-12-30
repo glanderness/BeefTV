@@ -71,6 +71,7 @@ export type UseCanvasAgentFollowOptions = {
     nodesRef: { current: CanvasNodeData[] };
     connections: CanvasConnection[];
     assistantStreaming: boolean;
+    awaitingDecision?: boolean;
     takeoverActive?: boolean;
     onAutoTakeover?: (info: { nodeId: string; nodeTitle?: string }) => void;
     forceAutoFollow?: boolean;
@@ -89,6 +90,7 @@ export function useCanvasAgentFollow({
     nodesRef,
     connections,
     assistantStreaming,
+    awaitingDecision = false,
     takeoverActive = false,
     onAutoTakeover,
     forceAutoFollow = false,
@@ -580,7 +582,9 @@ export function useCanvasAgentFollow({
         || (activeActivity
             ? formatAgentActivityText(activeActivity, nodes)
             : assistantStreaming
-              ? l("创作助手正在查看画布…", "Assistant is inspecting the canvas…")
+              ? awaitingDecision
+                ? l("等待你确认选择…", "Waiting for your selection…")
+                : l("创作助手正在查看画布…", "Assistant is inspecting the canvas…")
               : forceAutoFollow && hudVisible
                 ? l("正在进入导演工作台…", "Opening Director Workspace…")
                 : "");

@@ -23,7 +23,7 @@ export function CanvasLinkedProjectEmptyState({ projectName, hasChapter, onAddFi
     );
 }
 
-export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantWorking = false }: { commands: CanvasCreateCommand[]; onOpenAssistant?: () => void; assistantWorking?: boolean }) {
+export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantWorking = false, awaitingDecision = false }: { commands: CanvasCreateCommand[]; onOpenAssistant?: () => void; assistantWorking?: boolean; awaitingDecision?: boolean }) {
     const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const [connectionsHintOpen, setConnectionsHintOpen] = useState(true);
@@ -41,7 +41,9 @@ export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantW
                 {assistantWorking ? (
                     <div className="flex items-center justify-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-md" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }}>
                         <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
-                        <span>{l("导演正在为你搭建画布与分镜…", "Director is building your canvas & storyboard…")}</span>
+                        <span>{awaitingDecision
+                            ? l("等待你在右侧确认选择…", "Waiting for your choice in the sidebar…")
+                            : l("导演正在为你搭建画布与分镜…", "Director is building your canvas & storyboard…")}</span>
                     </div>
                 ) : (
                     <>

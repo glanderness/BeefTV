@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 
+import { useI18n } from "@/i18n";
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
 import type { AssistantReasoningSegment } from "@/services/api/agent-assistant";
 
@@ -27,6 +28,7 @@ function ReasoningShell({ open, label, onToggle, testId, children }: { open: boo
 }
 
 export function MessageReasoning({ reasoning, isStreaming }: { reasoning: string; isStreaming: boolean }) {
+    const { l } = useI18n();
     const [open, setOpen] = useState(isStreaming);
     const [durationSeconds, setDurationSeconds] = useState<number>();
     const startedAtRef = useRef<number | undefined>(undefined);
@@ -53,7 +55,7 @@ export function MessageReasoning({ reasoning, isStreaming }: { reasoning: string
         return () => window.clearTimeout(timer);
     }, [durationSeconds, isStreaming, open]);
 
-    return <ReasoningShell open={open} onToggle={() => setOpen((value) => !value)} label={isStreaming ? <>正在思考<LiveReasoningCount /></> : durationSeconds ? <>已思考 <span className="font-mono tabular-nums">{durationSeconds}</span> 秒</> : "思考过程"}>
+    return <ReasoningShell open={open} onToggle={() => setOpen((value) => !value)} label={isStreaming ? <>{l("正在思考", "Thinking")}<LiveReasoningCount /></> : durationSeconds ? <>{l("已思考 ", "Thought for ")}<span className="font-mono tabular-nums">{durationSeconds}</span>{l(" 秒", "s")}</> : l("思考过程", "Reasoning")}>
         <AIMessageMarkdown isStreaming={isStreaming}>{reasoning}</AIMessageMarkdown>
     </ReasoningShell>;
 }
@@ -65,9 +67,10 @@ export function MessageReasoning({ reasoning, isStreaming }: { reasoning: string
  * 不应该被当成正文样式展示，复制回复也只复制正文。
  */
 export function AssistantReasoning({ segments, open, onOpenChange }: { segments: AssistantReasoningSegment[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const { l } = useI18n();
     if (!segments.length) return null;
     const thinking = segments.at(-1)?.status === "streaming";
-    return <ReasoningShell open={open} onToggle={() => onOpenChange(!open)} testId="assistant-reasoning" label={thinking ? "正在思考…" : "思考过程"}>
+    return <ReasoningShell open={open} onToggle={() => onOpenChange(!open)} testId="assistant-reasoning" label={thinking ? l("正在思考…", "Thinking…") : l("思考过程", "Reasoning")}>
         <div className="whitespace-pre-wrap break-words">{segments.map((segment) => segment.text).join("\n\n")}</div>
     </ReasoningShell>;
 }

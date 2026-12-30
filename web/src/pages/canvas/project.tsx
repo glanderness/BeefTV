@@ -516,6 +516,7 @@ function InfiniteCanvasPage() {
         nodesRef,
         connections,
         assistantStreaming: assistant.streaming,
+        awaitingDecision: (assistant.pendingDecisionCards?.length ?? 0) > 0,
         takeoverActive: Boolean(assistant.pendingTakeover),
         onAutoTakeover: ({ nodeId, nodeTitle }) => {
             if (readOnly || !internalAssistantEnabled) return;
@@ -543,6 +544,7 @@ function InfiniteCanvasPage() {
         readOnly,
         internalAssistantEnabled,
         assistantWorking: Boolean(assistant.streaming || agentFollow.working || pendingComposerRequest?.autoSend),
+        assistantAwaitingDecision: (assistant.pendingDecisionCards?.length ?? 0) > 0,
         projectLoaded,
         focusMode,
         config,
