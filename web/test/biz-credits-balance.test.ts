@@ -23,9 +23,11 @@ import { summarizeApprovalsBatch } from "../src/components/layout/workspace-appr
 import { isManagedGatewayEndpoint, BEEFTV_OFFICIAL_HOSTS } from "../src/lib/channel-url";
 
 describe("BeefTV Biz credits balance formatting and host recognition", () => {
-    test("recognizes biz.beeftv.cn as an official BeefTV host", () => {
+    test("recognizes biz.beeftv.cn and api.beeftv.ai as official BeefTV hosts", () => {
         expect(BEEFTV_OFFICIAL_HOSTS).toContain("biz.beeftv.cn");
+        expect(BEEFTV_OFFICIAL_HOSTS).toContain("api.beeftv.ai");
         expect(isManagedGatewayEndpoint("https://biz.beeftv.cn/v1")).toBe(true);
+        expect(isManagedGatewayEndpoint("https://api.beeftv.ai")).toBe(true);
     });
 
     test("renders integer credits, Shanghai expiry date, and 3-day client derivation", () => {

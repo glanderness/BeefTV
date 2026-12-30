@@ -448,3 +448,50 @@ func assertModelError(t *testing.T, err error, code ModelErrorCode, contains str
 		t.Fatalf("error = %q, want substring %q", err.Error(), contains)
 	}
 }
+
+func TestRequireTaskCustomChannelsManagedOnly(t *testing.T) {
+	sentinel := errors.New("custom_channels_blocked")
+	requireBlocked := func(string) error { return sentinel }
+
+	allowed := []string{
+		"https://api.beeftv.ai",
+		"https://api.beeftv.ai/v1",
+		"https://beeftv.ai",
+		"https://beeftv.cn",
+		"https://biz.beeftv.cn",
+		"https://beeftv.app",
+		"http://127.0.0.1:18300",
+		"http://localhost:8080",
+		"http://enterprise.localhost",
+	}
+	for _, baseURL := range allowed {
+		input := map[string]any{"config": map[string]any{
+			"credentialRef": managedCredentialRef,
+			"channelId":     managedChannelID,
+			"baseUrl":       baseURL,
+		}}
+		if err := RequireTaskCustomChannels(true, input, "customChannels", requireBlocked); err != nil {
+			t.Fatalf("expected baseUrl %q to be allowed, got %v", baseURL, err)
+		}
+	}
+
+	rejected := []struct {
+		name   string
+		config map[string]any
+	}{
+		{"spoof api.beeftv.ai prefix", map[string]any{"credentialRef": managedCredentialRef, "channelId": managedChannelID, "baseUrl": "https://api.beeftv.ai.evil.com"}},
+		{"spoof beeftv.cn prefix", map[string]any{"credentialRef": managedCredentialRef, "channelId": managedChannelID, "baseUrl": "https://beeftv.cn.evil.com"}},
+		{"http api.beeftv.ai", map[string]any{"credentialRef": managedCredentialRef, "channelId": managedChannelID, "baseUrl": "http://api.beeftv.ai"}},
+		{"userinfo api.beeftv.ai", map[string]any{"credentialRef": managedCredentialRef, "channelId": managedChannelID, "baseUrl": "https://user@api.beeftv.ai"}},
+		{"non-443 port api.beeftv.ai", map[string]any{"credentialRef": managedCredentialRef, "channelId": managedChannelID, "baseUrl": "https://api.beeftv.ai:8443"}},
+		{"custom external host", map[string]any{"credentialRef": managedCredentialRef, "channelId": managedChannelID, "baseUrl": "https://custom.example.com/v1"}},
+		{"non-managed credentialRef", map[string]any{"credentialRef": "custom-ref", "channelId": managedChannelID, "baseUrl": "https://api.beeftv.ai"}},
+		{"non-managed channelId", map[string]any{"credentialRef": managedCredentialRef, "channelId": "other", "baseUrl": "https://api.beeftv.ai"}},
+	}
+	for _, tc := range rejected {
+		err := RequireTaskCustomChannels(true, map[string]any{"config": tc.config}, "customChannels", requireBlocked)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("%s: got %v, want %v", tc.name, err, sentinel)
+		}
+	}
+}
