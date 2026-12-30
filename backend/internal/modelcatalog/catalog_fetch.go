@@ -48,6 +48,8 @@ type catalogPayloadItem struct {
 	SupportedEndpointTypes   []string                 `json:"supported_endpoint_types"`
 	InputModalities          []string                 `json:"input_modalities"`
 	InputModalitiesCamel     []string                 `json:"inputModalities"`
+	SupportsMediaReview      *bool                    `json:"supports_media_review"`
+	SupportsMediaReviewCamel *bool                    `json:"supportsMediaReview"`
 	ReasoningEfforts         json.RawMessage          `json:"reasoning_efforts"`
 	ReasoningEffortsCamel    json.RawMessage          `json:"reasoningEfforts"`
 	DefaultParameters        catalogPayloadParameters `json:"default_parameters"`
@@ -183,6 +185,7 @@ func ParseChannelModelCatalog(data []byte, apiFormat string) ([]ChannelModelCata
 			ModelType:              NormalizeCatalogModelType(item.ModelType),
 			SupportedEndpointTypes: endpointTypes,
 			InputModalities:        NormalizeCatalogInputModalities(item.InputModalities, item.InputModalitiesCamel),
+			SupportsMediaReview:    cloneOptionalBool(item.SupportsMediaReview, item.SupportsMediaReviewCamel),
 			ReasoningEfforts:       NormalizeCatalogReasoningEfforts(ParseCatalogReasoningEfforts(item.ReasoningEfforts), ParseCatalogReasoningEfforts(item.ReasoningEffortsCamel)),
 			DefaultParameters: ChannelModelCatalogDefaultParameters{
 				AspectRatio:     strings.TrimSpace(item.DefaultParameters.AspectRatio),

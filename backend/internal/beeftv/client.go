@@ -489,12 +489,18 @@ func (s *Service) fetchModelsConditional(ctx context.Context, apiKey, ifNoneMatc
 		if item.MediaCapabilitiesVersion != nil {
 			mediaVersion = strings.TrimSpace(*item.MediaCapabilitiesVersion)
 		}
+		var supportsMediaReview *bool
+		if item.SupportsMediaReview != nil {
+			v := *item.SupportsMediaReview
+			supportsMediaReview = &v
+		}
 		models = append(models, CatalogModel{
 			ID:                       item.ID,
 			DisplayName:              item.DisplayName,
 			ModelType:                item.ModelType,
 			SupportedEndpointTypes:   item.SupportedEndpointTypes,
 			InputModalities:          append([]string(nil), item.InputModalities...),
+			SupportsMediaReview:      supportsMediaReview,
 			ReasoningEfforts:         append([]string(nil), item.ReasoningEfforts...),
 			ImageCapabilities:        append(json.RawMessage(nil), item.ImageCapabilities...),
 			ImageCapabilitiesVersion: imageVersion,

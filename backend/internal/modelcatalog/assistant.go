@@ -37,7 +37,8 @@ type AssistantModelProfile struct {
 	Protocol         string                 `json:"protocol"`
 	ContextWindow    int                    `json:"contextWindow,omitempty"`
 	MaxTokens        int                    `json:"maxTokens,omitempty"`
-	InputModalities  []string               `json:"inputModalities,omitempty"`
+	InputModalities   []string               `json:"inputModalities,omitempty"`
+	SupportsMediaReview *bool                `json:"supportsMediaReview,omitempty"`
 	ReasoningEfforts  []string               `json:"reasoningEfforts,omitempty"`
 	CapabilityConfig  *ModelCapabilityConfig `json:"capabilityConfig,omitempty"`
 	MediaCapabilities json.RawMessage        `json:"mediaCapabilities,omitempty"`

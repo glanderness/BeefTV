@@ -287,13 +287,17 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
                   ? defaultModelCapabilityConfig(usable.value, item.id, protocols)
                   : undefined;
             const inputModalities = item.inputModalities?.length ? item.inputModalities : existing.inputModalities;
+            const catalogHasMetadata = Object.keys(item).length > 1;
+            const supportsMediaReview = catalogHasMetadata ? item.supportsMediaReview : existing.supportsMediaReview;
             const reasoningEfforts = item.reasoningEfforts?.length ? item.reasoningEfforts : existing.reasoningEfforts;
+            const { supportsMediaReview: _existingReview, ...existingBase } = existing;
             return {
-                ...existing,
+                ...existingBase,
                 displayName: item.displayName || existing.displayName,
                 capability: nextCapability,
                 protocol: usable?.value ?? existing.protocol,
                 ...(inputModalities?.length ? { inputModalities } : {}),
+                ...(supportsMediaReview !== undefined ? { supportsMediaReview } : {}),
                 ...(reasoningEfforts?.length ? { reasoningEfforts } : {}),
                 authType: usable ? usable.authType : existing.authType,
                 capabilitySource: keepUser ? "user" : undefined,
@@ -313,28 +317,36 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
                 : existing.capabilityConfig;
         const nextInputModalities = item.inputModalities?.length ? item.inputModalities : existing.inputModalities;
         const inputModalitiesChanged = JSON.stringify(nextInputModalities || []) !== JSON.stringify(existing.inputModalities || []);
+        const catalogHasMetadata = Object.keys(item).length > 1;
+        const nextSupportsMediaReview = catalogHasMetadata ? item.supportsMediaReview : existing.supportsMediaReview;
+        const supportsMediaReviewChanged = nextSupportsMediaReview !== existing.supportsMediaReview;
         const nextReasoningEfforts = item.reasoningEfforts?.length ? item.reasoningEfforts : existing.reasoningEfforts;
         const reasoningEffortsChanged = JSON.stringify(nextReasoningEfforts || []) !== JSON.stringify(existing.reasoningEfforts || []);
+        const { supportsMediaReview: _existingReview, ...existingBase } = existing;
         // 旧 ID 落盘时换成现在的 ID，下次打开就是新 ID。
-        if (usable && (usable.value !== existing.protocol || usable.authType !== existing.authType || repairedCapabilityConfig !== existing.capabilityConfig || inputModalitiesChanged || reasoningEffortsChanged)) {
-            return { ...existing, protocol: usable.value, authType: usable.authType, capabilityConfig: repairedCapabilityConfig, ...(nextInputModalities?.length ? { inputModalities: nextInputModalities } : {}), ...(nextReasoningEfforts?.length ? { reasoningEfforts: nextReasoningEfforts } : {}) };
+        if (usable && (usable.value !== existing.protocol || usable.authType !== existing.authType || repairedCapabilityConfig !== existing.capabilityConfig || inputModalitiesChanged || supportsMediaReviewChanged || reasoningEffortsChanged)) {
+            return { ...existingBase, protocol: usable.value, authType: usable.authType, capabilityConfig: repairedCapabilityConfig, ...(nextInputModalities?.length ? { inputModalities: nextInputModalities } : {}), ...(nextSupportsMediaReview !== undefined ? { supportsMediaReview: nextSupportsMediaReview } : {}), ...(nextReasoningEfforts?.length ? { reasoningEfforts: nextReasoningEfforts } : {}) };
         }
         const currentProtocol = existing.protocol;
         const fromBuiltin = plugin?.protocolPrefixes.some((prefix) => currentProtocol.startsWith(prefix)) ?? false;
         if (usable || !fromBuiltin) {
-            return (inputModalitiesChanged || reasoningEffortsChanged) ? { ...existing, ...(nextInputModalities?.length ? { inputModalities: nextInputModalities } : {}), ...(nextReasoningEfforts?.length ? { reasoningEfforts: nextReasoningEfforts } : {}) } : existing;
+            return (inputModalitiesChanged || supportsMediaReviewChanged || reasoningEffortsChanged) ? { ...existingBase, ...(nextInputModalities?.length ? { inputModalities: nextInputModalities } : {}), ...(nextSupportsMediaReview !== undefined ? { supportsMediaReview: nextSupportsMediaReview } : {}), ...(nextReasoningEfforts?.length ? { reasoningEfforts: nextReasoningEfforts } : {}) } : existing;
         }
     }
     const presetModel = plugin?.models.find((presetItem) => presetItem.model === item.id);
     if (presetModel && (!explicitCapability || explicitCapability === presetModel.capability)) {
         const definition = protocols.find((protocol) => protocol.value === presetModel.protocol && protocol.capability === presetModel.capability && protocol.enabled !== false);
+        const catalogHasMetadata = Object.keys(item).length > 1;
+        const nextSupportsMediaReview = catalogHasMetadata ? item.supportsMediaReview : existing?.supportsMediaReview;
+        const { supportsMediaReview: _existingPresetReview, ...existingPresetBase } = existing ?? {};
         return {
-            ...existing,
+            ...existingPresetBase,
             model: presetModel.model,
             displayName: existing?.displayName || presetModel.displayName,
             capability: presetModel.capability as ModelCapability,
             protocol: definition?.value,
             authType: definition ? definition.authType : existing?.authType,
+            ...(nextSupportsMediaReview !== undefined ? { supportsMediaReview: nextSupportsMediaReview } : {}),
             ...("defaultOptions" in presetModel && presetModel.defaultOptions ? { defaultOptions: presetModel.defaultOptions } : {}),
             capabilityConfig: existing?.capability === presetModel.capability && existing?.capabilityConfig
                 ? existing.capabilityConfig
@@ -369,10 +381,13 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
     const definition = protocols.find((p) => p.value === proposed && p.capability === capability && p.enabled !== false);
     const protocol = definition?.value;
     const inputModalities = item.inputModalities?.length ? item.inputModalities : existing?.inputModalities;
+    const catalogHasMetadata = Object.keys(item).length > 1;
+    const supportsMediaReview = catalogHasMetadata ? item.supportsMediaReview : existing?.supportsMediaReview;
     const reasoningEfforts = item.reasoningEfforts?.length ? item.reasoningEfforts : existing?.reasoningEfforts;
     const supportedEndpointTypes = item.supportedEndpointTypes?.length ? item.supportedEndpointTypes : existing?.supportedEndpointTypes;
     const mediaProtocolVersion = item.mediaProtocolVersion === "managed-media-v1" ? "managed-media-v1" : existing?.mediaProtocolVersion;
-    return { ...existing, model: item.id, displayName: existing?.displayName || item.displayName, capability, protocol, ...(inputModalities?.length ? { inputModalities } : {}), ...(reasoningEfforts?.length ? { reasoningEfforts } : {}), ...(supportedEndpointTypes?.length ? { supportedEndpointTypes } : {}), ...(mediaProtocolVersion ? { mediaProtocolVersion } : {}), authType: definition ? definition.authType : existing?.authType, capabilitySource: existing?.capability === capability ? existing.capabilitySource : undefined, capabilityConfig: existing?.capability === capability && existing.capabilityConfig ? existing.capabilityConfig : (capability === "image" || capability === "video") && protocol ? defaultModelCapabilityConfig(protocol, item.id, protocols) : undefined };
+    const { supportsMediaReview: _existingFallbackReview, ...existingFallbackBase } = existing ?? {};
+    return { ...existingFallbackBase, model: item.id, displayName: existing?.displayName || item.displayName, capability, protocol, ...(inputModalities?.length ? { inputModalities } : {}), ...(supportsMediaReview !== undefined ? { supportsMediaReview } : {}), ...(reasoningEfforts?.length ? { reasoningEfforts } : {}), ...(supportedEndpointTypes?.length ? { supportedEndpointTypes } : {}), ...(mediaProtocolVersion ? { mediaProtocolVersion } : {}), authType: definition ? definition.authType : existing?.authType, capabilitySource: existing?.capability === capability ? existing.capabilitySource : undefined, capabilityConfig: existing?.capability === capability && existing.capabilityConfig ? existing.capabilityConfig : (capability === "image" || capability === "video") && protocol ? defaultModelCapabilityConfig(protocol, item.id, protocols) : undefined };
 }
 
 export function channelAllowsEmptyAPIKey(channel: Pick<ModelChannel, "models" | "modelProfiles" | "interfaceType">, protocols?: ModelProtocolDefinition[]) {

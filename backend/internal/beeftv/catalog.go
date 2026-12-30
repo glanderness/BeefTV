@@ -80,6 +80,9 @@ func buildManagedCatalogProfiles(models []CatalogModel, previousVideos map[strin
 			if modalities := catalogInputModalities(model, capability, protocol); len(modalities) > 0 {
 				profile["inputModalities"] = modalities
 			}
+			if model.SupportsMediaReview != nil {
+				profile["supportsMediaReview"] = *model.SupportsMediaReview
+			}
 			if efforts := modelcatalog.NormalizeCatalogReasoningEfforts(model.ReasoningEfforts); len(efforts) > 0 {
 				profile["reasoningEfforts"] = efforts
 			}
@@ -224,6 +227,9 @@ func resolveManagedCatalogDefaults(models []CatalogModel, channelAliases map[str
 	for _, model := range models {
 		if model.ID != preferredReview {
 			continue
+		}
+		if model.SupportsMediaReview != nil && !*model.SupportsMediaReview {
+			break
 		}
 		capability, protocol := catalogCapabilityAndProtocol(model)
 		modalities := catalogInputModalities(model, capability, protocol)
@@ -570,6 +576,15 @@ func mergeProfiles(existing any, incoming []any) []any {
 		}
 	}
 	for _, item := range incoming {
+		if profile, ok := item.(map[string]any); ok {
+			if model, _ := profile["model"].(string); strings.TrimSpace(model) != "" {
+				if existingProfile, exists := byModel[model]; exists {
+					if _, hasFlag := profile["supportsMediaReview"]; !hasFlag {
+						delete(existingProfile, "supportsMediaReview")
+					}
+				}
+			}
+		}
 		add(item)
 	}
 	result := make([]any, 0, len(order))

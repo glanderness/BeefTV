@@ -23,6 +23,7 @@ type LocalChannelModel struct {
 	CapabilitySource         string
 	CapabilityConfig         any
 	InputModalities          []string
+	SupportsMediaReview      *bool
 	ModelAliases             map[string]string
 	ImageCapabilitiesVersion *string
 	VideoCapabilitiesVersion *string
@@ -138,6 +139,8 @@ func ParseLocalChannelModels(body []byte) []LocalChannelModel {
 				CapabilityConfig         json.RawMessage `json:"capabilityConfig"`
 				InputModalities          []string        `json:"inputModalities"`
 				InputModalitiesSnake     []string        `json:"input_modalities"`
+				SupportsMediaReview      *bool           `json:"supportsMediaReview"`
+				SupportsMediaReviewSnake *bool           `json:"supports_media_review"`
 				ImageCapabilitiesVersion *string         `json:"imageCapabilitiesVersion"`
 				VideoCapabilitiesVersion *string         `json:"videoCapabilitiesVersion"`
 				MediaCapabilitiesVersion *string         `json:"mediaCapabilitiesVersion"`
@@ -170,6 +173,7 @@ func ParseLocalChannelModels(body []byte) []LocalChannelModel {
 				Capability: profile.Capability, Protocol: proto,
 				CapabilitySource:         strings.TrimSpace(profile.CapabilitySource),
 				InputModalities:          NormalizeCatalogInputModalities(profile.InputModalities, profile.InputModalitiesSnake),
+				SupportsMediaReview:      cloneOptionalBool(profile.SupportsMediaReview, profile.SupportsMediaReviewSnake),
 				ModelAliases:             channel.ModelAliases,
 				VideoPricing:             profile.VideoPricing,
 				Pricing:                  profile.Pricing,
@@ -284,7 +288,7 @@ func PublicCatalogFromLocalSnapshot(body []byte, workflow ...WorkflowLookup) (*C
 				}
 			}
 			var reviewModalities []string
-			if strings.TrimSpace(item.Capability) == "text" {
+			if strings.TrimSpace(item.Capability) == "text" && SupportsMediaReviewEnabled(item.SupportsMediaReview) {
 				reviewModalities = ResolveModelReviewModalities(string(cm.Protocol), item.Model, item.InputModalities, rawCapCfg, item.ModelAliases)
 			}
 			capabilityConfig := item.CapabilityConfig

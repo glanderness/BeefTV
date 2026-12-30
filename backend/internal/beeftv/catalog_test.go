@@ -536,3 +536,42 @@ func TestApplyCatalogClassifiesWandPrevisAs3DAndPreservesPrevisContract(t *testi
 		t.Fatalf("expected videoPricing reserve_cny=5 preserved, got %#v", vp)
 	}
 }
+
+func TestManagedCatalogPropagatesAndClearsSupportsMediaReview(t *testing.T) {
+	store, err := workspace.NewProviderConfig(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled := false
+	first := []CatalogModel{{
+		ID:                     "kimi-k3.2-flash",
+		DisplayName:            "Kimi K3.2 Flash",
+		ModelType:              "text",
+		SupportedEndpointTypes: []string{"openai"},
+		InputModalities:        []string{"text", "image", "video"},
+		SupportsMediaReview:    &disabled,
+	}}
+	if err := applyCatalog(store, first, "42", "42", ""); err != nil {
+		t.Fatal(err)
+	}
+	profile := catalogProfile(t, store, "kimi-k3.2-flash")
+	if flag, ok := profile["supportsMediaReview"].(bool); !ok || flag {
+		t.Fatalf("expected supportsMediaReview=false persisted, got %#v", profile["supportsMediaReview"])
+	}
+
+	// Subsequent refresh omitting supportsMediaReview must clear stale false.
+	second := []CatalogModel{{
+		ID:                     "kimi-k3.2-flash",
+		DisplayName:            "Kimi K3.2 Flash",
+		ModelType:              "text",
+		SupportedEndpointTypes: []string{"openai"},
+		InputModalities:        []string{"text", "image", "video"},
+	}}
+	if err := applyCatalog(store, second, "42", "42", ""); err != nil {
+		t.Fatal(err)
+	}
+	refreshed := catalogProfile(t, store, "kimi-k3.2-flash")
+	if _, exists := refreshed["supportsMediaReview"]; exists {
+		t.Fatalf("expected stale supportsMediaReview cleared when omitted, got %#v", refreshed["supportsMediaReview"])
+	}
+}

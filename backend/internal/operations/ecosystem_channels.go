@@ -630,6 +630,7 @@ var allowedChannelModelProfileFields = map[string]bool{
 	"contextWindow":            true,
 	"maxTokens":                true,
 	"inputModalities":          true,
+	"supportsMediaReview":      true,
 	"referenceMediaTransport":  true,
 	"authType":                 true,
 	"capabilityConfig":         true,
