@@ -1,7 +1,10 @@
+import { getActiveLocale } from "@/i18n/store";
+import type { AppLocale } from "@/i18n/types";
 import { LocalImageUnavailableError } from "@/lib/local-image-unavailable";
 import {
     allowlistedString,
     CATEGORY_COPY,
+    CATEGORY_COPY_EN,
     categoryFromHttpStatus,
     categoryFromProviderCode,
     categoryFromProviderMessage,
@@ -10,6 +13,7 @@ import {
     CONTENT_MODERATION_MESSAGE,
     debugIdLine,
     DEFAULT_GENERATION_ERROR_MESSAGE,
+    DEFAULT_GENERATION_ERROR_MESSAGE_EN,
     EMBEDDED_REQUEST_ID,
     emptyFields,
     explanationCopy,
@@ -25,7 +29,7 @@ import {
     isModerationCategory,
     isNetworkText,
     isResultsMissingText,
-    joinSentences,
+    joinSentencesForLocale,
     LOCAL_DATABASE_ERROR,
     LOCAL_TASK_ADMISSION_FAILURE,
     moderationCategoryFromMessage,
@@ -44,11 +48,11 @@ import {
     trustProviderMessageStatus,
     UNSENT_PREPARATION_MARKER,
     userFacingChineseCopy,
-    type CategoryCopy,
     type Classified,
     type ExtractedFields,
     type GenerationErrorCategory,
 } from "./generation-error-classifiers";
+import { DIAGNOSTIC_LABELS_EN, resolveEnglishDisplayCopy } from "./generation-error-copy-en";
 import { moderationErrorCopy } from "./moderation-error";
 import { matchUpstreamProviderConstraint } from "./generation-error-provider-constraints";
 import { supportDiagnosticIdentity, type SupportDiagnosticContext } from "./support-diagnostics";
@@ -89,6 +93,7 @@ export type GenerationFailureMetadata = {
 };
 
 export type GenerationFailureContext = SupportDiagnosticContext & {
+    locale?: AppLocale;
     errorSummary?: string;
     providerCode?: string;
     failureDiagnostics?: GenerationFailureDiagnostics;
@@ -127,15 +132,25 @@ export function preserveGenerationFailure(error: Error, explanation: GenerationF
 }
 
 export function explainGenerationError(error: unknown, context: GenerationFailureContext = {}): GenerationFailureExplanation {
+    const locale = context.locale ?? getActiveLocale();
+    const fallbackMessage = locale === "en" ? DEFAULT_GENERATION_ERROR_MESSAGE_EN : DEFAULT_GENERATION_ERROR_MESSAGE;
     const saved = error instanceof Error ? normalizedFailures.get(error) : undefined;
     if (saved) {
         const taskId = saved.taskId || context.taskId;
         const requestId = saved.requestId || context.providerRequestId;
-        return { ...saved, taskId, requestId, message: joinSentences(saved.reason, saved.action, debugIdLine(taskId, requestId)) || DEFAULT_GENERATION_ERROR_MESSAGE };
+        const localized = resolveEnglishDisplayCopy(locale, saved.category, { reason: saved.reason, action: saved.action });
+        return {
+            ...saved,
+            reason: localized.reason,
+            action: localized.action,
+            taskId,
+            requestId,
+            message: joinSentencesForLocale(locale, localized.reason, localized.action, debugIdLine(taskId, requestId, locale)) || fallbackMessage,
+        };
     }
     const classified = classifyUnknown(error, context);
-    const copy = explanationCopy(classified);
-    const message = joinSentences(copy.reason, copy.action, debugIdLine(classified.taskId || context.taskId, classified.requestId || context.providerRequestId));
+    const copy = explanationCopy(classified, locale);
+    const message = joinSentencesForLocale(locale, copy.reason, copy.action, debugIdLine(classified.taskId || context.taskId, classified.requestId || context.providerRequestId, locale));
     const moderation = isModerationCategory(classified.category);
     const uncertain = classified.uncertain || classified.category === "submission_uncertain" || classified.category === "download_failed" || (classified.category === "timeout" && classified.status === 524);
     const preparation = !uncertain && classified.category === "reference_upload_failed";
@@ -148,7 +163,7 @@ export function explainGenerationError(error: unknown, context: GenerationFailur
         summary: ["local_storage", "local_disk_full", "reference_upload_failed"].includes(classified.category) || Boolean(resourceStorageFailureMessage(rawSummary)) ? copy.reason : sanitizedSummary.includes("[已隐藏]") || sanitizedSummary.includes("[路径已隐藏]") || /[{}]/.test(sanitizedSummary) || UNSAFE_SLASH_PATH_PATTERN.test(sanitizedSummary) ? "" : sanitizedSummary,
         reason: copy.reason,
         action: copy.action,
-        message: message || DEFAULT_GENERATION_ERROR_MESSAGE,
+        message: message || fallbackMessage,
         errorCode: classified.category,
         providerCode: classified.providerCode || undefined,
         requestId: sanitizeDebugId(classified.requestId || (error && typeof error === "object" && "requestId" in error && typeof error.requestId === "string" ? error.requestId : "") || context.providerRequestId) || undefined,
@@ -297,7 +312,7 @@ function cleanUpstreamCandidate(raw: string | undefined, explanation: Generation
     const combined = normalizeComparableText(`${explanation.reason}${explanation.action}`);
     if (normalized === reason || normalized === action || normalized === combined) return "";
     if (reason && normalized.startsWith(reason) && (!action || normalized.includes(action))) return "";
-    for (const copy of [LOCAL_TASK_ADMISSION_FAILURE, ...Object.values(CATEGORY_COPY)]) {
+    for (const copy of [LOCAL_TASK_ADMISSION_FAILURE, ...Object.values(CATEGORY_COPY), ...Object.values(CATEGORY_COPY_EN)]) {
         if (normalized === normalizeComparableText(copy.reason) || normalized === normalizeComparableText(`${copy.reason}${copy.action}`)) return "";
     }
     return cleaned;
@@ -330,7 +345,9 @@ export function formatUpstreamFailureDetail(explanation: GenerationFailureExplan
             !isGenericProviderCode(rawCode) &&
             !detail.toLowerCase().includes(rawCode.toLowerCase()),
     );
-    return `上游返回：${detail}${showCode ? ` (${rawCode})` : ""}`;
+    const locale = context.locale ?? getActiveLocale();
+    if (locale === "en" && /[\u4e00-\u9fff]/.test(detail)) return "";
+    return `${locale === "en" ? DIAGNOSTIC_LABELS_EN.upstreamPrefix + ": " : "上游返回："}${detail}${showCode ? ` (${rawCode})` : ""}`;
 }
 
 export function formatGenerationDiagnostics(explanation: GenerationFailureExplanation, context: GenerationFailureContext = {}) {

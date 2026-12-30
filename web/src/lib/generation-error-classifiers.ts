@@ -1,7 +1,15 @@
+import { getActiveLocale } from "@/i18n/store";
+import type { AppLocale } from "@/i18n/types";
 import { isLocalRuntimeMode } from "@/lib/runtime-mode";
 import { hasLocalPath, redactLocalPaths } from "./local-path-redaction";
 import { moderationErrorCopy } from "./moderation-error";
 import { matchUpstreamProviderConstraint } from "./generation-error-provider-constraints";
+import {
+    CATEGORY_COPY_EN,
+    DEFAULT_GENERATION_ERROR_MESSAGE_EN,
+    DIAGNOSTIC_LABELS_EN,
+    resolveEnglishDisplayCopy,
+} from "./generation-error-copy-en";
 
 export const CONTENT_MODERATION_ERROR_CODE = "sensitive_words_detected";
 
@@ -587,22 +595,42 @@ export function extractExplicitHttpStatus(raw: string) {
     return status >= 400 && status <= 599 ? status : 0;
 }
 
-export function explanationCopy(classified: Classified): CategoryCopy {
-    if (classified.reason) return { reason: classified.reason, action: classified.action || "" };
-    return CATEGORY_COPY[classified.category] || CATEGORY_COPY.unknown;
+export function explanationCopy(classified: Classified, locale: AppLocale = getActiveLocale()): CategoryCopy {
+    const raw = classified.reason
+        ? { reason: classified.reason, action: classified.action || "" }
+        : CATEGORY_COPY[classified.category] || CATEGORY_COPY.unknown;
+    return resolveEnglishDisplayCopy(locale, classified.category, raw);
 }
 
-export function debugIdLine(taskId?: string, requestId?: string) {
-    const parts = [sanitizeDebugId(taskId) ? `任务 ${sanitizeDebugId(taskId)}` : "", sanitizeDebugId(requestId) ? `请求 ${sanitizeDebugId(requestId)}` : ""].filter(Boolean);
+export function debugIdLine(taskId?: string, requestId?: string, locale: AppLocale = getActiveLocale()) {
+    const tId = sanitizeDebugId(taskId);
+    const rId = sanitizeDebugId(requestId);
+    if (locale === "en") {
+        const parts = [tId ? `${DIAGNOSTIC_LABELS_EN.taskPrefix} ${tId}` : "", rId ? `${DIAGNOSTIC_LABELS_EN.requestPrefix} ${rId}` : ""].filter(Boolean);
+        return parts.length ? `${DIAGNOSTIC_LABELS_EN.debugIdPrefix}: ${parts.join(" · ")}` : "";
+    }
+    const parts = [tId ? `任务 ${tId}` : "", rId ? `请求 ${rId}` : ""].filter(Boolean);
     return parts.length ? `排查编号：${parts.join(" · ")}` : "";
 }
 
 export function joinSentences(...parts: Array<string | undefined>): string {
+    const isEn = getActiveLocale() === "en";
     const out = parts.map((part) => (part || "").trim().replace(/[。.;；]+$/u, "")).filter(Boolean);
-    if (!out.length) return DEFAULT_GENERATION_ERROR_MESSAGE;
+    if (!out.length) return isEn ? DEFAULT_GENERATION_ERROR_MESSAGE_EN : DEFAULT_GENERATION_ERROR_MESSAGE;
     if (out.length === 1) return out[0];
+    if (isEn) return `${out.join(". ")}.`;
     return `${out.join("。")}。`;
 }
+
+export function joinSentencesForLocale(locale: AppLocale, ...parts: Array<string | undefined>): string {
+    const out = parts.map((part) => (part || "").trim().replace(/[。.;；]+$/u, "")).filter(Boolean);
+    if (!out.length) return locale === "en" ? DEFAULT_GENERATION_ERROR_MESSAGE_EN : DEFAULT_GENERATION_ERROR_MESSAGE;
+    if (out.length === 1) return out[0];
+    if (locale === "en") return `${out.join(". ")}.`;
+    return `${out.join("。")}。`;
+}
+
+export { CATEGORY_COPY_EN, DEFAULT_GENERATION_ERROR_MESSAGE_EN };
 
 export function sanitizeDebugId(value?: string) {
     const text = (value || "").trim();
