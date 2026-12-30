@@ -31,6 +31,7 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "hy-image-v3": "混元生图 3.0",
     "kling-image-4.0": "Kling Image 4.0",
     "kling-long-image-4.0": "Kling Long Image 4.0",
+    "qwen-image-3.5": "Qwen Image 3.5",
 
     // Video / 3D / Previs
     "minimax-h3-beeftv": "MiniMax H3 BeefTV",
