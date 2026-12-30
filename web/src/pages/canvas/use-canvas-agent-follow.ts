@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useI18n } from "@/i18n";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { subscribeCanvasAgentActivity, type CanvasAgentActivity } from "@/services/canvas-external-writes";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
@@ -94,6 +95,7 @@ export function useCanvasAgentFollow({
     followCanvasNodes,
     cancelViewportTransition,
 }: UseCanvasAgentFollowOptions) {
+    const { l } = useI18n();
     const [followEnabled, setFollowEnabled] = useState<boolean>(readStoredAgentFollow);
     const settingsLoaded = useWorkspaceSettingsStore((state) => state.loaded);
     const settingsRevision = useWorkspaceSettingsStore((state) => state.revision);
@@ -578,9 +580,9 @@ export function useCanvasAgentFollow({
         || (activeActivity
             ? formatAgentActivityText(activeActivity, nodes)
             : assistantStreaming
-              ? "创作助手正在查看画布…"
+              ? l("创作助手正在查看画布…", "Assistant is inspecting the canvas…")
               : forceAutoFollow && hudVisible
-                ? "正在进入导演工作台…"
+                ? l("正在进入导演工作台…", "Opening Director Workspace…")
                 : "");
 
     const hasTargetNodes = Boolean(

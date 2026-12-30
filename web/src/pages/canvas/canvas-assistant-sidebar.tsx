@@ -28,6 +28,7 @@ import { DIRECTOR_STYLE_STARTERS } from "./canvas-assistant-director-actions";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantTranscriptLog } from "./canvas-assistant-transcript";
+import { useI18n } from "@/i18n";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
@@ -51,6 +52,7 @@ export { CanvasAssistantPlan } from "./canvas-assistant-plan";
 export type { AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 
 export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
+    const { l } = useI18n();
     const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onOpenModelSettings } = props;
     const isPage = props.layout === "page";
     const [draft, setDraft] = useState("");
@@ -835,12 +837,12 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     {!isPage ? noticeElement : null}
 
                     <div className="canvas-assistant-transcript">
-                        <div ref={logRef} className="canvas-assistant-log" role="region" aria-label="对话消息" tabIndex={0} onScroll={onScroll}>
+                        <div ref={logRef} className="canvas-assistant-log" role="region" aria-label={l("对话消息", "Conversation messages")} tabIndex={0} onScroll={onScroll}>
                             <div ref={threadRef} className={isPage ? "canvas-assistant-thread canvas-assistant-page-thread" : "canvas-assistant-thread"}>
                                 {logChildren}
                             </div>
                         </div>
-                        {scrolledBack ? <button type="button" className="canvas-assistant-jump-latest" aria-label="回到最新消息"
+                        {scrolledBack ? <button type="button" className="canvas-assistant-jump-latest" aria-label={l("回到最新消息", "Jump to latest message")}
                             onClick={() => { followLatest(); logRef.current?.focus({ preventScroll: true }); }}>
                             <ArrowDown size={16} aria-hidden="true" />
                         </button> : null}
@@ -915,7 +917,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             <button
                 type="button"
                 className="canvas-assistant-resize"
-                aria-label="调整 Agent 宽度"
+                aria-label={l("调整 Agent 宽度", "Resize Agent panel")}
                 onPointerDown={startResize}
                 onKeyDown={(event) => {
                     if (event.key === "ArrowLeft") assistant.setWidth(Math.min(ASSISTANT_MAX_WIDTH, assistant.width + 16));

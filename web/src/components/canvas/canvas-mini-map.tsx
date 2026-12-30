@@ -7,6 +7,7 @@ import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
 import { buildLibTVImagePreviewUrl } from "@/lib/canvas/libtv-import";
 import { getNodeLabel } from "@/lib/canvas/node-registry/node-registry";
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
+import { useI18n } from "@/i18n";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 
@@ -15,6 +16,7 @@ const MINIMAP_HEIGHT = 160;
 const MINIMAP_IMAGE_PREVIEW_LIMIT = 24;
 
 export function Minimap({ nodes, viewport, viewportSize, canvasContainerRef, onViewportPreviewChange, onViewportChange }: { nodes: CanvasNodeData[]; viewport: ViewportTransform; viewportSize: { width: number; height: number }; canvasContainerRef?: RefObject<HTMLDivElement | null>; onViewportPreviewChange?: (viewport: ViewportTransform) => void; onViewportChange: (viewport: ViewportTransform) => void }) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const containerRef = useRef<HTMLDivElement>(null);
     const viewportRectRef = useRef<HTMLDivElement>(null);
@@ -146,7 +148,7 @@ export function Minimap({ nodes, viewport, viewportSize, canvasContainerRef, onV
         <div
             data-canvas-minimap
             role="dialog"
-            aria-label="画布小地图"
+            aria-label={l("画布小地图", "Canvas minimap")}
             className="canvas-minimap absolute bottom-[calc(var(--canvas-inset-y)+var(--space-12))] left-6 z-[var(--z-panel)] overflow-hidden rounded-[var(--panel-radius)] border shadow-2xl"
             style={{ width, height, background: theme.toolbar.panel, borderColor: theme.toolbar.border }}
         >
