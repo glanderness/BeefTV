@@ -356,7 +356,7 @@ export function CloudSyncMembershipQRStage({
                     <div>
                         {isUSD
                             ? l("支付成功后自动开通（通常 1 分钟内生效），与美元余额分开。", "Already paid? Status usually updates within a minute. Billed separately from your USD balance.")
-                            : l("支付成功后自动开通，不扣减算力余额", "Activates automatically after payment — separate from your USD balance.")}
+                            : l("支付成功后自动开通，不扣减算力余额", "Activates automatically after payment — separate from your credits balance.")}
                     </div>
                 </div>
 

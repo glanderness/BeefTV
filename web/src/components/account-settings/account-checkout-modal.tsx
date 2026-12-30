@@ -377,8 +377,8 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
     const pendingCurrency = pendingOrder?.amount.currency === "USD" ? "USD" : "CNY";
     const pendingCreditCurrency = pendingOrder?.credit.currency === "USD" ? "USD" : "CNY";
     const payment = showingWaitingOrder
-        ? (pendingCurrency === "USD" ? "$" : "¥ ") + formatMoney(Number(pendingOrder.amount.value), pendingCurrency)
-        : (currencySymbol === "$" ? "$" : "¥ ") + (validAmount ? formatMoney(selectedAmount!, isDirectUSD ? "USD" : "CNY") : "—");
+        ? (pendingCurrency === "USD" ? (isDirectUSD ? "$" : "$ ") : "¥ ") + formatMoney(Number(pendingOrder.amount.value), pendingCurrency)
+        : (currencySymbol === "$" ? (isDirectUSD ? "$" : "$ ") : "¥ ") + (validAmount ? formatMoney(selectedAmount!, isDirectUSD ? "USD" : "CNY") : "—");
     const safePendingCheckoutUrl = pendingOrder && isSafeTopUpCheckoutUrl(pendingOrder.checkoutUrl) ? pendingOrder.checkoutUrl : "";
 
     return (

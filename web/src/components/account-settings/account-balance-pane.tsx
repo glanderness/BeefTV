@@ -47,7 +47,8 @@ import { useFeedback } from "@/components/ui/product/feedback";
 type TopUpLoadState = "idle" | "loading" | "ready" | "error";
 
 const DEFAULT_CNY_PRESETS = [50, 100, 200, 500];
-const DEFAULT_USD_PRESETS = [10, 29, 79, 249];
+const DEFAULT_USD_PRESETS = [5, 10, 20, 50];
+const DEFAULT_GLOBAL_USD_PRESETS = [10, 29, 79, 249];
 const STATUS_POLL_INTERVAL_MS = 3_000;
 const FALLBACK_RECONCILE_INTERVAL_MS = 20_000;
 
@@ -248,9 +249,10 @@ export function AccountBalancePane() {
     }, [topUpInfo, cnyMin, cnyMax]);
 
     const usdPresets = useMemo(() => {
-        const raw = isUSD && topUpInfo?.amountOptions?.length ? topUpInfo.amountOptions : DEFAULT_USD_PRESETS;
+        const defaults = isUSD ? DEFAULT_GLOBAL_USD_PRESETS : DEFAULT_USD_PRESETS;
+        const raw = isUSD && topUpInfo?.amountOptions?.length ? topUpInfo.amountOptions : defaults;
         const filtered = raw.filter((v) => Number.isFinite(v) && v >= usdMin && v <= usdMax).slice(0, 4);
-        return filtered.length ? filtered : DEFAULT_USD_PRESETS.filter((v) => v >= usdMin && v <= usdMax);
+        return filtered.length ? filtered : defaults.filter((v) => v >= usdMin && v <= usdMax);
     }, [isUSD, topUpInfo, usdMin, usdMax]);
 
     const bonusTiers = useMemo(() => {
@@ -759,7 +761,7 @@ export function AccountBalancePane() {
                                     if (isCard) setUsdSelection(value); else setCnySelection(value);
                                 }}
                             >
-                                <span>{currencySymbol === "$" ? `$${value}` : `¥ ${value}`}</span>
+                                <span>{isUSD && currencySymbol === "$" ? `$${value}` : `${currencySymbol} ${value}`}</span>
                                 {isCreditsMode && creditsPerCny > 0
                                     ? (() => {
                                         const cnyVal = isCard ? estimateCardCredit(value) : value;
@@ -826,7 +828,7 @@ export function AccountBalancePane() {
                             ) : (
                                 <>
                                     <span>{l("支付金额", "Amount due")}</span>
-                                    <strong>{currencySymbol === "$" ? "$" : "¥ "}{validAmount ? formatMoney(selectedAmount!, isCard ? "USD" : "CNY") : "—"}</strong>
+                                    <strong>{isDirectUSD && currencySymbol === "$" ? "$" : `${currencySymbol} `}{validAmount ? formatMoney(selectedAmount!, isCard ? "USD" : "CNY") : "—"}</strong>
                                     {canResumeQR ? (
                                         <span className="account-recharge-hint">
                                             {isCreditsMode && creditsPerCny > 0
