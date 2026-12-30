@@ -214,7 +214,7 @@ export function CanvasAssistantDecisionCard({
                     <span className="canvas-assistant-status-dot" data-tone="pending" aria-hidden="true" />
                     <strong className="dc-title">{card.title}</strong>
                 </span>
-                <span className="dc-badge">{l(badgePair[0], badgePair[1])}</span>
+                <span className="dc-badge">{badgePair ? l(badgePair[0], badgePair[1]) : card.cardType}</span>
             </div>
             {card.summary ? <p className="dc-summary">{card.summary}</p> : null}
 

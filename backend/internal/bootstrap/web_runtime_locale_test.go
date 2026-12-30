@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -59,7 +60,7 @@ func TestWebCORSMiddlewareLocalizesForbiddenMessage(t *testing.T) {
 	reqEN.Header.Set("Origin", "https://evil.example")
 	wEN := httptest.NewRecorder()
 	r.ServeHTTP(wEN, reqEN)
-	if wEN.Code != http.StatusForbidden || wEN.Body.String() == "" || !containsSubstring(wEN.Body.String(), "Cross-origin request is not allowed") {
+	if wEN.Code != http.StatusForbidden || !strings.Contains(wEN.Body.String(), "Cross-origin request is not allowed") {
 		t.Fatalf("expected English CORS message, got %d %s", wEN.Code, wEN.Body.String())
 	}
 
@@ -68,20 +69,7 @@ func TestWebCORSMiddlewareLocalizesForbiddenMessage(t *testing.T) {
 	reqZH.Header.Set("Origin", "https://evil.example")
 	wZH := httptest.NewRecorder()
 	r.ServeHTTP(wZH, reqZH)
-	if wZH.Code != http.StatusForbidden || !containsSubstring(wZH.Body.String(), "不允许的跨域来源") {
+	if wZH.Code != http.StatusForbidden || !strings.Contains(wZH.Body.String(), "不允许的跨域来源") {
 		t.Fatalf("expected Chinese CORS message, got %d %s", wZH.Code, wZH.Body.String())
 	}
-}
-
-func containsSubstring(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || indexOf(s, sub) >= 0)
-}
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
 }
