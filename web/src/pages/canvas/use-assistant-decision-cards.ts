@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 
+import { l } from "@/i18n";
 import {
     submitAssistantDecisionCard,
     type DecisionCardSubmissionPayload,
@@ -49,12 +50,14 @@ export function useAssistantDecisionCards({
             });
             if (!isLiveRun(originNs, targetCanvas, run)) return true;
             run.pendingDecisionCards = run.pendingDecisionCards.filter((item) => item.cardId !== cardId);
-            run.lifecycleNotice = payload.action === "cancel" ? "已跳过选择，等待你的自由回复…" : "已收到你的选择，助手继续处理中…";
+            run.lifecycleNotice = payload.action === "cancel"
+                ? l("已跳过选择，等待你的自由回复…", "Skipped — waiting for your reply…")
+                : l("已收到你的选择，助手继续处理中…", "Choice received — continuing…");
             rerenderIfActive(targetCanvas);
             return true;
         } catch (error) {
             if (isLiveRun(originNs, targetCanvas, run)) {
-                const msg = error instanceof ApiError ? error.message : "提交失败，请重试。";
+                const msg = error instanceof ApiError ? error.message : l("提交失败，请重试。", "Failed to submit. Please try again.");
                 setCardFeedback((prev) => ({ ...prev, [cardId]: msg }));
             }
             return false;
@@ -74,7 +77,7 @@ export function useAssistantDecisionCards({
         run.pendingDecisionCards = exists
             ? run.pendingDecisionCards.map((item) => (item.cardId === card.cardId ? card : item))
             : [...run.pendingDecisionCards, card];
-        run.lifecycleNotice = "等待你确认选择…";
+        run.lifecycleNotice = l("等待你确认选择…", "Waiting for your selection…");
         rerenderIfActive(targetCanvas);
     }, [isLiveRun, rerenderIfActive]);
 

@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Check, Crosshair, Eye, FolderOpen, Sparkles, Upload } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import { useI18n } from "@/i18n";
 import type {
     AssistantPendingDecisionCard,
     DecisionCardSubmissionPayload,
@@ -23,12 +24,12 @@ type Props = {
     onSubmit: (cardId: string, payload: DecisionCardSubmissionPayload) => Promise<boolean> | void;
 };
 
-const CARD_TYPE_BADGES: Record<AssistantPendingDecisionCard["cardType"], string> = {
-    question: "方向确认",
-    asset_input: "素材供给",
-    media_pick: "候选挑拣",
-    media_compare: "对比审片",
-    plan_choice: "方案拍板",
+const CARD_TYPE_BADGES: Record<AssistantPendingDecisionCard["cardType"], [string, string]> = {
+    question: ["方向确认", "Direction"],
+    asset_input: ["素材供给", "Assets"],
+    media_pick: ["候选挑拣", "Pick media"],
+    media_compare: ["对比审片", "Compare"],
+    plan_choice: ["方案拍板", "Choose plan"],
 };
 
 function resolveNodePreview(node: CanvasNodeData | undefined): {
@@ -60,9 +61,11 @@ export function CanvasAssistantDecisionCard({
     onQuickOpenAssets,
     onSubmit,
 }: Props) {
+    const { l } = useI18n();
     const fileInputId = useId();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+    const badgePair = CARD_TYPE_BADGES[card.cardType];
 
     // 1. question state
     const [answers, setAnswers] = useState<Record<string, { selectedIds: string[]; useCustom?: boolean; customText?: string }>>(() => {
@@ -211,7 +214,7 @@ export function CanvasAssistantDecisionCard({
                     <span className="canvas-assistant-status-dot" data-tone="pending" aria-hidden="true" />
                     <strong className="dc-title">{card.title}</strong>
                 </span>
-                <span className="dc-badge">{CARD_TYPE_BADGES[card.cardType]}</span>
+                <span className="dc-badge">{badgePair ? l(badgePair[0], badgePair[1]) : card.cardType}</span>
             </div>
             {card.summary ? <p className="dc-summary">{card.summary}</p> : null}
 
@@ -224,7 +227,7 @@ export function CanvasAssistantDecisionCard({
                                 <div className="dc-question-prompt">
                                     {(card.questions?.length || 0) > 1 ? `${qIndex + 1}. ` : ""}
                                     {q.prompt}
-                                    {q.multiSelect ? <span className="dc-hint">（可多选）</span> : null}
+                                    {q.multiSelect ? <span className="dc-hint">{l("（可多选）", " (multi-select)")}</span> : null}
                                 </div>
                                 <div className="dc-options-grid">
                                     {q.options.map((opt) => {
@@ -241,7 +244,7 @@ export function CanvasAssistantDecisionCard({
                                             >
                                                 <span className="dc-option-top">
                                                     <span className="dc-option-label">{opt.label}</span>
-                                                    {opt.recommended ? <span className="dc-rec-pill">推荐</span> : null}
+                                                    {opt.recommended ? <span className="dc-rec-pill">{l("推荐", "Recommended")}</span> : null}
                                                 </span>
                                                 {opt.description ? <span className="dc-option-desc">{opt.description}</span> : null}
                                             </button>
@@ -262,7 +265,7 @@ export function CanvasAssistantDecisionCard({
                                             },
                                         }))}
                                     >
-                                        <span className="dc-option-label">其他（自己写）</span>
+                                        <span className="dc-option-label">{l("其他（自己写）", "Other (custom)")}</span>
                                     </button>
                                 </div>
                                 {ans.useCustom ? (
@@ -270,7 +273,7 @@ export function CanvasAssistantDecisionCard({
                                         type="text"
                                         className="dc-input"
                                         disabled={busy || disabled}
-                                        placeholder="写下你的想法…"
+                                        placeholder={l("写下你的想法…", "Write your idea…")}
                                         value={ans.customText || ""}
                                         onChange={(e) => setAnswers((prev) => ({
                                             ...prev,
@@ -298,7 +301,7 @@ export function CanvasAssistantDecisionCard({
                                 const files = e.target.files ? Array.from(e.target.files) : [];
                                 if (files.length > 0) {
                                     onQuickAttachFiles(files);
-                                    void onSubmit(card.cardId, { action: "cancel", note: "用户正在通过对话框上传本地素材，请等待下一条带素材的消息后再继续。" });
+                                    void onSubmit(card.cardId, { action: "cancel", note: l("用户正在通过对话框上传本地素材，请等待下一条带素材的消息后再继续。", "The user is uploading local assets in the composer. Wait for the next message with attachments before continuing.") });
                                 }
                                 e.target.value = "";
                             }}
@@ -312,7 +315,7 @@ export function CanvasAssistantDecisionCard({
                             onClick={() => fileInputRef.current?.click()}
                         >
                             <Upload size={14} aria-hidden="true" />
-                            <span>上传本地素材</span>
+                            <span>{l("上传本地素材", "Upload local assets")}</span>
                         </button>
                         <button
                             type="button"
@@ -320,11 +323,11 @@ export function CanvasAssistantDecisionCard({
                             disabled={busy || disabled || !onQuickOpenAssets}
                             onClick={() => {
                                 onQuickOpenAssets?.();
-                                void onSubmit(card.cardId, { action: "cancel", note: "用户正在从资产库挑选素材，请等待下一条带素材的消息后再继续。" });
+                                void onSubmit(card.cardId, { action: "cancel", note: l("用户正在从资产库挑选素材，请等待下一条带素材的消息后再继续。", "The user is picking assets from the library. Wait for the next message with attachments before continuing.") });
                             }}
                         >
                             <FolderOpen size={14} aria-hidden="true" />
-                            <span>从资产库挑选</span>
+                            <span>{l("从资产库挑选", "Pick from Library")}</span>
                         </button>
                         {card.allowAiFallback !== false ? (
                             <button
@@ -334,13 +337,13 @@ export function CanvasAssistantDecisionCard({
                                 onClick={() => void onSubmit(card.cardId, { action: "submit", source: "ai_fallback", note: note.trim() || undefined })}
                             >
                                 <Sparkles size={14} aria-hidden="true" />
-                                <span>{card.fallbackLabel || "先让 AI 帮我生成"}</span>
+                                <span>{card.fallbackLabel || l("先让 AI 帮我生成", "Let AI generate a placeholder")}</span>
                             </button>
                         ) : null}
                     </div>
                     {candidateCanvasNodes.length > 0 ? (
                         <div className="dc-canvas-pick-section">
-                            <span className="dc-hint">或直接选用当前画布已有素材：</span>
+                            <span className="dc-hint">{l("或直接选用当前画布已有素材：", "Or pick existing canvas assets:")}</span>
                             <div className="dc-chip-row">
                                 {candidateCanvasNodes.map((n) => {
                                     const active = selectedCanvasNodeIds.includes(n.id);
@@ -353,7 +356,7 @@ export function CanvasAssistantDecisionCard({
                                             disabled={busy || disabled}
                                             onClick={() => setSelectedCanvasNodeIds((prev) => prev.includes(n.id) ? prev.filter((id) => id !== n.id) : [...prev, n.id])}
                                         >
-                                            {n.title || "画布素材"}
+                                            {n.title || l("画布素材", "Canvas asset")}
                                         </button>
                                     );
                                 })}
@@ -392,19 +395,19 @@ export function CanvasAssistantDecisionCard({
                                     <div className="dc-media-meta">
                                         <span className="dc-option-label">
                                             {item.label}
-                                            {item.recommended ? <span className="dc-rec-pill">推荐</span> : null}
+                                            {item.recommended ? <span className="dc-rec-pill">{l("推荐", "Recommended")}</span> : null}
                                         </span>
                                         {item.caption ? <span className="dc-option-desc">{item.caption}</span> : null}
                                     </div>
                                 </button>
                                 <div className="dc-media-tools">
                                     {preview.kind !== "none" ? (
-                                        <button type="button" className="dc-mini-btn" title="放大预览" onClick={() => setZoomedItem(item)}>
+                                        <button type="button" className="dc-mini-btn" title={l("放大预览", "Preview larger")} onClick={() => setZoomedItem(item)}>
                                             <Eye size={12} />
                                         </button>
                                     ) : null}
                                     {onLocateNodes ? (
-                                        <button type="button" className="dc-mini-btn" title="在画布定位" onClick={() => onLocateNodes([item.nodeId])}>
+                                        <button type="button" className="dc-mini-btn" title={l("在画布定位", "Locate on canvas")} onClick={() => onLocateNodes([item.nodeId])}>
                                             <Crosshair size={12} />
                                         </button>
                                     ) : null}
@@ -455,14 +458,14 @@ export function CanvasAssistantDecisionCard({
                     </div>
                     <div className="dc-compare-bar">
                         <button type="button" className="dc-tag-chip" data-active={compareVerdict === "pick" ? "true" : "false"} onClick={() => setCompareVerdict("pick")}>
-                            采用选中版本
+                            {l("采用选中版本", "Use selected")}
                         </button>
                         <button type="button" className="dc-tag-chip" data-active={compareVerdict === "rework" ? "true" : "false"} onClick={() => setCompareVerdict("rework")}>
-                            需要局部返工
+                            {l("需要局部返工", "Needs rework")}
                         </button>
                         <button type="button" className="dc-mini-btn dc-ml-auto" onClick={() => setCompareModalOpen(true)}>
                             <Eye size={12} />
-                            <span>大图对比</span>
+                            <span>{l("大图对比", "Compare side by side")}</span>
                         </button>
                     </div>
                     {card.issueTags?.length ? (
@@ -507,7 +510,7 @@ export function CanvasAssistantDecisionCard({
                                 <div className="dc-plan-top">
                                     <span className="dc-option-label">
                                         {opt.title}
-                                        {opt.recommended ? <span className="dc-rec-pill">推荐</span> : null}
+                                        {opt.recommended ? <span className="dc-rec-pill">{l("推荐", "Recommended")}</span> : null}
                                         {opt.badge ? <span className="dc-badge-sub">{opt.badge}</span> : null}
                                     </span>
                                     {opt.estimateText ? <span className="dc-estimate">{opt.estimateText}</span> : null}
@@ -516,7 +519,7 @@ export function CanvasAssistantDecisionCard({
                             </button>
                         );
                     })}
-                    <div className="dc-disclaimer">仅确认制作方向，后续付费生成仍会按你的审批或预算设置再次确认。</div>
+                    <div className="dc-disclaimer">{l("仅确认制作方向，后续付费生成仍会按你的审批或预算设置再次确认。", "This only confirms direction. Paid generations will still follow your approval and budget settings.")}</div>
                 </div>
             ) : null}
 
@@ -525,7 +528,7 @@ export function CanvasAssistantDecisionCard({
                     type="text"
                     className="dc-input"
                     disabled={busy || disabled}
-                    placeholder="补充一句说明（可选）…"
+                    placeholder={l("补充一句说明（可选）…", "Add a short note (optional)…")}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                 />
@@ -541,7 +544,7 @@ export function CanvasAssistantDecisionCard({
                         disabled={!canSubmit}
                         onClick={handlePrimarySubmit}
                     >
-                        {busy ? "提交中…" : "确认提交"}
+                        {busy ? l("提交中…", "Submitting…") : l("确认提交", "Submit")}
                     </button>
                 ) : null}
                 <button
@@ -550,7 +553,7 @@ export function CanvasAssistantDecisionCard({
                     disabled={busy || disabled}
                     onClick={() => void onSubmit(card.cardId, { action: "cancel" })}
                 >
-                    跳过，我直接打字说
+                    {l("跳过，我直接打字说", "Skip and reply in chat")}
                 </button>
             </div>
 
@@ -559,7 +562,7 @@ export function CanvasAssistantDecisionCard({
                 onCancel={() => setZoomedItem(null)}
                 footer={null}
                 width={760}
-                title={zoomedItem?.label || "素材预览"}
+                title={zoomedItem?.label || l("素材预览", "Media preview")}
                 destroyOnHidden
             >
                 {zoomedItem ? (() => {
@@ -576,7 +579,7 @@ export function CanvasAssistantDecisionCard({
                 onCancel={() => setCompareModalOpen(false)}
                 footer={null}
                 width={960}
-                title={`${card.title} · 并排大图对比`}
+                title={l(`${card.title} · 并排大图对比`, `${card.title} · Side-by-side compare`)}
                 destroyOnHidden
             >
                 <div className="grid grid-cols-2 gap-3">
