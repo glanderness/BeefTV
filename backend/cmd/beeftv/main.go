@@ -641,7 +641,7 @@ func usage() {
   beeftv writes [--canvas <id>] [--json]
   beeftv undo <opId|latest> [--canvas <id>] [--json]
   beeftv client register --label <label> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto]  （桌面版需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN，独立服务需 BEEFTV_OWNER_TOKEN；普通接入请在「设置 → 外部工具 (MCP)」一键接入）
-  beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]
+  beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools] [--transport stdio|http] [--listen 127.0.0.1:18390] [--http-path /mcp] [--http-token-file <path>]
 
 连接哪个工作区：不设 BEEFTV_BASE_URL 时自动连正在运行的 BeefTV 桌面应用，端口是动态的。
 beeftv mcp serve 在桌面端尚未打开时也会先完成 MCP 握手并暴露内置工具目录，打开或重启 BeefTV 后下一次调用自动连接并刷新目录。
@@ -660,6 +660,7 @@ MCP 默认只直接暴露 17 个高频核心操作，外加 beeftv_discover 与 
 business call 提交生成（会扣费）时 --operation-id 必填，并作为任务的 clientOperationId。
 
 环境变量：BEEFTV_BASE_URL、BEEFTV_DATA_DIR、BEEFTV_CLIENT_ID、BEEFTV_CLIENT_TOKEN、BEEFTV_CLIENT_TOKEN_FILE、
+BEEFTV_MCP_TRANSPORT、BEEFTV_MCP_HTTP_LISTEN、BEEFTV_MCP_HTTP_PATH、BEEFTV_MCP_HTTP_TOKEN_FILE、BEEFTV_MCP_HTTP_TOKEN、
 BEEFTV_OWNER_TOKEN（owner 可信通道）、BEEFTV_DESKTOP_TOKEN（桌面自身调用）
 退出码：0 成功；2 用法；3 未找到；4 冲突；5 前置条件；6 只读/未授权；7 不支持；8 参数；9 连接失败；1 内部
 `)

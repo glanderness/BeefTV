@@ -520,9 +520,10 @@ func prepareBusinessToolSchema(descriptor businessTool) (string, map[string]any)
 
 func runMCP(c *client, args []string) error {
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(os.Stderr, "用法: beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]")
+		fmt.Fprintln(os.Stderr, "用法: beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools] [--transport stdio|http] [--listen 127.0.0.1:18390] [--http-path /mcp] [--http-token-file <path>]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "启动 BeefTV 本机 MCP 服务。普通接入请在桌面端「设置 → 外部工具 (MCP)」一键接入；未接入时仍可读取内置帮助与工具目录。")
+		fmt.Fprintln(os.Stderr, "默认走 stdio；需要让远程/云端 Agent（如配合 Tailscale Serve / Cloudflare Tunnel）接入时使用 --transport http（仅监听回环地址，强制 Bearer 令牌并复用桌面端付费护栏）。")
 		return nil
 	}
 	if len(args) == 0 || args[0] != "serve" {
@@ -530,19 +531,56 @@ func runMCP(c *client, args []string) error {
 	}
 	fs := flag.NewFlagSet("mcp serve", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "用法: beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]\n\n")
+		fmt.Fprintf(fs.Output(), "用法: beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools] [--transport stdio|http] [--listen 127.0.0.1:18390] [--http-path /mcp] [--http-token-file <path>]\n\n")
 		fmt.Fprintf(fs.Output(), "启动 BeefTV 本机 MCP 服务。未接入凭据时仅内置帮助与目录可用；请在桌面端「设置 → 外部工具 (MCP)」完成一键接入并重新连接。\n\n")
 		fmt.Fprintf(fs.Output(), "参数：\n")
-		fmt.Fprintf(fs.Output(), "  --read-only            只暴露只读工具\n")
-		fmt.Fprintf(fs.Output(), "  --all-ops              把全部工作区操作平铺为独立工具\n")
-		fmt.Fprintf(fs.Output(), "  --all-business-tools   把每个底层业务接口注册成单独的工具\n")
+		fmt.Fprintf(fs.Output(), "  --read-only               只暴露只读工具\n")
+		fmt.Fprintf(fs.Output(), "  --all-ops                 把全部工作区操作平铺为独立工具\n")
+		fmt.Fprintf(fs.Output(), "  --all-business-tools      把每个底层业务接口注册成单独的工具\n")
+		fmt.Fprintf(fs.Output(), "  --transport string        传输模式：stdio（默认）或 http（Streamable HTTP；也可用 BEEFTV_MCP_TRANSPORT）\n")
+		fmt.Fprintf(fs.Output(), "  --listen string           HTTP 监听地址，仅允许本机回环地址（默认 127.0.0.1:18390；也可用 BEEFTV_MCP_HTTP_LISTEN）\n")
+		fmt.Fprintf(fs.Output(), "  --http-path string        HTTP MCP 路径（默认 /mcp，不可与 /healthz 冲突；也可用 BEEFTV_MCP_HTTP_PATH）\n")
+		fmt.Fprintf(fs.Output(), "  --http-token-file string  Bearer 令牌文件路径（默认 <BEEFTV_DATA_DIR>/mcp-http.token，自动生成并限制仅当前用户可读；也可用 BEEFTV_MCP_HTTP_TOKEN_FILE 或 ≥16 位的 BEEFTV_MCP_HTTP_TOKEN）\n")
 	}
 	readOnly := fs.Bool("read-only", false, "只暴露只读工具")
 	allOps := fs.Bool("all-ops", os.Getenv("BEEFTV_MCP_ALL_OPS") == "1", "把全部工作区操作平铺为独立工具（默认只直接暴露高频核心工具，其余经 beeftv_discover / beeftv_call 按 7 个能力标签发现与调用）")
 	allBusiness := fs.Bool("all-business-tools", os.Getenv("BEEFTV_MCP_ALL_BUSINESS_TOOLS") == "1", "把每个底层业务接口注册成单独的工具（默认经 beeftv_discover / beeftv_call 发现与调用）")
+	transportFlag := fs.String("transport", strings.TrimSpace(os.Getenv("BEEFTV_MCP_TRANSPORT")), "传输模式：stdio 或 http")
+	listenFlag := fs.String("listen", "", "HTTP 监听地址（仅允许本机回环地址）")
+	httpPathFlag := fs.String("http-path", "", "HTTP MCP 路径（默认 /mcp）")
+	httpTokenFileFlag := fs.String("http-token-file", "", "HTTP Bearer 令牌文件路径")
 	if err := fs.Parse(args[1:]); err != nil {
 		return flagError(err)
 	}
+	transport, err := normalizeMCPTransport(*transportFlag)
+	if err != nil {
+		return err
+	}
+	httpFlagProvided := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "listen", "http-path", "http-token-file":
+			httpFlagProvided = true
+		}
+	})
+	if transport == "stdio" && httpFlagProvided {
+		return &cliError{
+			code:   exitUsage,
+			reason: "http_flag_requires_http_transport",
+			msg:    "--listen / --http-path / --http-token-file 仅在 --transport http 下生效",
+		}
+	}
+
+	var httpCfg mcpHTTPConfig
+	if transport == "http" {
+		// Validate listen addr, path, and resolve token once before connecting to the desktop workspace.
+		httpCfg, err = prepareMCPHTTPConfig(*listenFlag, *httpPathFlag, *httpTokenFileFlag)
+		if err != nil {
+			return err
+		}
+		httpCfg.MissingCredsHint = !c.hasAuthCredentials()
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -553,6 +591,7 @@ func runMCP(c *client, args []string) error {
 	cat := newMCPCatalog(c, server, rt, *readOnly, *allOps, *allBusiness)
 	server.AddReceivingMiddleware(mcpToolAliasMiddleware(cat.resolveAlias))
 
+	var statusLine string
 	if c.fixedBaseURL {
 		startupCtx, cancel := context.WithTimeout(ctx, mcpStartupTimeout)
 		err := cat.syncLive(startupCtx, nil)
@@ -564,7 +603,7 @@ func runMCP(c *client, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=%s（BEEFTV_BASE_URL），client=%s\n", cat.toolCount(), c.currentBaseURL(), orNone(c.clientID))
+		statusLine = fmt.Sprintf("%d 个工具，base=%s（BEEFTV_BASE_URL），client=%s", cat.toolCount(), c.currentBaseURL(), orNone(c.clientID))
 	} else {
 		// Implicit local desktop discovery never blocks MCP initialize on /ops.
 		// Apply the compiled catalog immediately and let the first tool call sync live.
@@ -573,10 +612,14 @@ func runMCP(c *client, args []string) error {
 		if *allBusiness {
 			extra = "，底层业务接口将在打开 BeefTV 后自动加载"
 		}
-		fmt.Fprintf(os.Stderr, "beeftv mcp serve: %d 个工具，base=待连接（将在首次调用时自动连接桌面工作区%s），client=%s\n", cat.toolCount(), extra, startupClientStatus(c))
+		statusLine = fmt.Sprintf("%d 个工具，base=待连接（将在首次调用时自动连接桌面工作区%s），client=%s", cat.toolCount(), extra, startupClientStatus(c))
 	}
 
 	c.servingMCP = true
+	if transport == "http" {
+		return serveMCPHTTP(ctx, server, httpCfg, statusLine, nil)
+	}
+	fmt.Fprintf(os.Stderr, "beeftv mcp serve: %s\n", statusLine)
 	return server.Run(ctx, &mcp.StdioTransport{})
 }
 

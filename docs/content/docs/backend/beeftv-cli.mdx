@@ -312,7 +312,10 @@ beeftv mcp serve                       # 17 个高频核心工具 + beeftv_disco
 beeftv mcp serve --read-only           # 只暴露只读工具
 beeftv mcp serve --all-ops             # 平铺列出全部工作区操作
 beeftv mcp serve --all-business-tools  # 把每个底层业务接口单独列成工具
+beeftv mcp serve --transport http      # 本机回环 Streamable HTTP 模式（默认 127.0.0.1:18390，强制 Bearer 令牌）
 ```
+
+需要让远程或云端 Agent（配合 Tailscale Serve / Cloudflare Tunnel）接入本机桌面版时，使用 `--transport http`（支持 `--listen`、`--http-path`、`--http-token-file` 与 `BEEFTV_MCP_HTTP_TOKEN`），完整步骤、安全校验与自检命令见 [外部 Agent 接入 §6](./external-agents.mdx#6-远程或云端-agent-接入streamable-http-模式)。
 
 默认直接暴露 17 个高频核心操作（含 `media_check` 与 `media_review`），外加 `beeftv_discover` 与 `beeftv_call` 两个统一分类入口：工具名统一使用下划线（兼容 Antigravity 等严格校验工具名字符集的客户端，同时 `tools/call` 与 `beeftv_call` 仍兼容旧的点号调用），并在握手 `instructions` 中说明审片双路径与默认审片模型配置方式。按 7 个能力域（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）按需查找并调用其余专项操作（如抽首尾帧、音画分离、原地重做、一键成片交付）和底层业务接口。需要平铺列出全部工作区操作时加 `--all-ops`（`BEEFTV_MCP_ALL_OPS=1`），需要把每个底层接口单独列出来时加 `--all-business-tools`（`BEEFTV_MCP_ALL_BUSINESS_TOOLS=1`）。
 
