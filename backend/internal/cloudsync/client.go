@@ -147,12 +147,12 @@ func (c *Client) ValidateDownloadRedirectURL(ctx context.Context, rawURL string)
 
 func isAllowedCloudStorageHost(host string) bool {
 	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	for _, suffix := range []string{".myqcloud.com", ".r2.cloudflarestorage.com", ".beeftv.ai"} {
+	for _, suffix := range []string{".myqcloud.com", ".r2.cloudflarestorage.com"} {
 		if len(h) > len(suffix) && strings.HasSuffix(h, suffix) {
 			return true
 		}
 	}
-	return h == "media.beeftv.app"
+	return h == "media.beeftv.ai" || h == "media.beeftv.app"
 }
 
 func (c *Client) validateCOSPresignedURL(ctx context.Context, rawURL string) (*url.URL, error) {
