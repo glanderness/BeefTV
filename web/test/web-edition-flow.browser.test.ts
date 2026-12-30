@@ -444,7 +444,8 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     await page.getByRole("button", { name: "打开设置中心" }).click();
     await page.locator('[data-testid="web-media-quota-card"]').waitFor();
     const quotaText = await page.locator('[data-testid="web-media-quota-card"]').textContent();
-    expect(quotaText).toContain("剩余 25.5 / 30 分钟");
+    expect(quotaText).toContain("已用 4.5 / 30 分钟");
+    expect(quotaText).toContain("本月剩余 25.5 分钟");
     const nav = page.locator('nav[aria-label="设置分类"]');
     await nav.getByRole("button", { name: "通用设置" }).waitFor();
     await nav.getByRole("button", { name: "账号与额度" }).waitFor();

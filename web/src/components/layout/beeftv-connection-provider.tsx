@@ -352,6 +352,7 @@ function useConnectionState() {
                 activeTeamName: summary.activeTeamName || current.activeTeamName,
                 keyName: summary.keyName || current.keyName,
                 market: summary.market || current.market,
+                currency: summary.currency || current.currency,
             }
             : summary;
         void applyConnection(merged);

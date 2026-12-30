@@ -12,19 +12,23 @@ import (
 )
 
 type MembershipPlanView struct {
-	Code                 string `json:"code"`
-	Name                 string `json:"name"`
-	Description          string `json:"description"`
-	Scope                string `json:"scope"`
-	MonthlyPriceFen      int64  `json:"monthly_price_fen"`
-	YearlyPriceFen       int64  `json:"yearly_price_fen"`
-	ExtraSeatMonthlyFen  int64  `json:"extra_seat_monthly_fen"`
-	ExtraSeatYearlyFen   int64  `json:"extra_seat_yearly_fen"`
-	StorageLimitBytes    int64  `json:"storage_limit_bytes"`
-	MonthlyDownloadBytes int64  `json:"monthly_download_bytes"`
-	VersionHistoryDays   int    `json:"version_history_days"`
-	IncludedSeats        int    `json:"included_seats"`
-	MaxSeats             int    `json:"max_seats"`
+	Code                     string `json:"code"`
+	Name                     string `json:"name"`
+	Description              string `json:"description"`
+	Scope                    string `json:"scope"`
+	MonthlyPriceFen          int64  `json:"monthly_price_fen"`
+	YearlyPriceFen           int64  `json:"yearly_price_fen"`
+	ExtraSeatMonthlyFen      int64  `json:"extra_seat_monthly_fen"`
+	ExtraSeatYearlyFen       int64  `json:"extra_seat_yearly_fen"`
+	MonthlyPriceUSDCents     int64  `json:"monthly_price_usd_cents,omitempty"`
+	YearlyPriceUSDCents      int64  `json:"yearly_price_usd_cents,omitempty"`
+	ExtraSeatMonthlyUSDCents int64  `json:"extra_seat_monthly_usd_cents,omitempty"`
+	ExtraSeatYearlyUSDCents  int64  `json:"extra_seat_yearly_usd_cents,omitempty"`
+	StorageLimitBytes        int64  `json:"storage_limit_bytes"`
+	MonthlyDownloadBytes     int64  `json:"monthly_download_bytes"`
+	VersionHistoryDays       int    `json:"version_history_days"`
+	IncludedSeats            int    `json:"included_seats"`
+	MaxSeats                 int    `json:"max_seats"`
 }
 
 type MembershipPaymentMethod struct {
@@ -72,6 +76,9 @@ type MembershipOrderView struct {
 	AddSeats            int    `json:"add_seats,omitempty"`
 	AmountFen           int64  `json:"amount_fen"`
 	AmountCNY           string `json:"amount_cny"`
+	Currency            string `json:"currency,omitempty"`
+	AmountUSDCents      int64  `json:"amount_usd_cents,omitempty"`
+	AmountUSD           string `json:"amount_usd,omitempty"`
 	PaymentMethod       string `json:"payment_method"`
 	Status              string `json:"status"`
 	ExpiresAt           int64  `json:"expires_at,omitempty"`
@@ -80,6 +87,7 @@ type MembershipOrderView struct {
 }
 
 type MembershipOverview struct {
+	Currency           string                    `json:"currency,omitempty"`
 	Plans              []MembershipPlanView      `json:"plans"`
 	PersonalMembership *MembershipActiveSummary  `json:"personal_membership,omitempty"`
 	Teams              []MembershipTeamItem      `json:"teams"`
@@ -99,15 +107,19 @@ type MembershipCheckoutInput struct {
 }
 
 type MembershipCheckoutResult struct {
-	TradeNo       string               `json:"tradeNo"`
-	PaymentMethod string               `json:"paymentMethod"`
-	AmountFen     int64                `json:"amountFen"`
-	AmountCNY     string               `json:"amountCny"`
-	Description   string               `json:"description"`
-	QRCodeURL     string               `json:"qrCodeUrl,omitempty"`
-	QREmbed       *TopUpEmbedForm      `json:"qrEmbed,omitempty"`
-	ExpiresAt     string               `json:"expiresAt,omitempty"`
-	Order         *MembershipOrderView `json:"order,omitempty"`
+	TradeNo        string               `json:"tradeNo"`
+	PaymentMethod  string               `json:"paymentMethod"`
+	Currency       string               `json:"currency,omitempty"`
+	AmountFen      int64                `json:"amountFen"`
+	AmountCNY      string               `json:"amountCny"`
+	AmountUSDCents int64                `json:"amountUsdCents,omitempty"`
+	AmountUSD      string               `json:"amountUsd,omitempty"`
+	Description    string               `json:"description"`
+	CheckoutURL    string               `json:"checkoutUrl,omitempty"`
+	QRCodeURL      string               `json:"qrCodeUrl,omitempty"`
+	QREmbed        *TopUpEmbedForm      `json:"qrEmbed,omitempty"`
+	ExpiresAt      string               `json:"expiresAt,omitempty"`
+	Order          *MembershipOrderView `json:"order,omitempty"`
 }
 
 type MembershipOrderStatusResult struct {
@@ -169,8 +181,8 @@ func (s *Service) StartMembershipCheckout(ctx context.Context, input MembershipC
 		return MembershipCheckoutResult{}, kernel.BadAuthRequest("不支持的会员订单类型")
 	}
 	method := strings.ToLower(strings.TrimSpace(input.PaymentMethod))
-	if method != "wechat_native" && method != "alipay_direct" {
-		return MembershipCheckoutResult{}, kernel.BadAuthRequest("请选择微信支付或支付宝")
+	if method != "wechat_native" && method != "alipay_direct" && method != "anyway_card" {
+		return MembershipCheckoutResult{}, kernel.BadAuthRequest("Please select a valid payment method")
 	}
 	payload := map[string]any{
 		"action":         action,
@@ -218,15 +230,19 @@ func (s *Service) StartMembershipCheckout(ctx context.Context, input MembershipC
 		Success bool   `json:"success"`
 		Message string `json:"message"`
 		Data    struct {
-			TradeNo       string               `json:"trade_no"`
-			PaymentMethod string               `json:"payment_method"`
-			AmountFen     int64                `json:"amount_fen"`
-			AmountCNY     string               `json:"amount_cny"`
-			Description   string               `json:"description"`
-			CodeURL       string               `json:"code_url"`
-			QREmbed       json.RawMessage      `json:"qr_embed"`
-			ExpiresAt     string               `json:"expires_at"`
-			Order         *MembershipOrderView `json:"order"`
+			TradeNo        string               `json:"trade_no"`
+			PaymentMethod  string               `json:"payment_method"`
+			Currency       string               `json:"currency"`
+			AmountFen      int64                `json:"amount_fen"`
+			AmountCNY      string               `json:"amount_cny"`
+			AmountUSDCents int64                `json:"amount_usd_cents"`
+			AmountUSD      string               `json:"amount_usd"`
+			Description    string               `json:"description"`
+			CheckoutURL    string               `json:"checkout_url"`
+			CodeURL        string               `json:"code_url"`
+			QREmbed        json.RawMessage      `json:"qr_embed"`
+			ExpiresAt      string               `json:"expires_at"`
+			Order          *MembershipOrderView `json:"order"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -242,13 +258,16 @@ func (s *Service) StartMembershipCheckout(ctx context.Context, input MembershipC
 	}
 	resolvedMethod := firstNonEmpty(strings.ToLower(strings.TrimSpace(d.PaymentMethod)), method)
 	result := MembershipCheckoutResult{
-		TradeNo:       tradeNo,
-		PaymentMethod: resolvedMethod,
-		AmountFen:     d.AmountFen,
-		AmountCNY:     strings.TrimSpace(d.AmountCNY),
-		Description:   strings.TrimSpace(d.Description),
-		ExpiresAt:     strings.TrimSpace(d.ExpiresAt),
-		Order:         d.Order,
+		TradeNo:        tradeNo,
+		PaymentMethod:  resolvedMethod,
+		Currency:       strings.ToUpper(strings.TrimSpace(d.Currency)),
+		AmountFen:      d.AmountFen,
+		AmountCNY:      strings.TrimSpace(d.AmountCNY),
+		AmountUSDCents: d.AmountUSDCents,
+		AmountUSD:      strings.TrimSpace(d.AmountUSD),
+		Description:    strings.TrimSpace(d.Description),
+		ExpiresAt:      strings.TrimSpace(d.ExpiresAt),
+		Order:          d.Order,
 	}
 	switch resolvedMethod {
 	case "wechat_native":
@@ -267,6 +286,12 @@ func (s *Service) StartMembershipCheckout(ctx context.Context, input MembershipC
 			return MembershipCheckoutResult{}, kernel.NewAppError(http.StatusBadGateway, "支付宝内嵌二维码校验失败，请稍后重试")
 		}
 		result.QREmbed = embedForm
+	case "anyway_card":
+		checkoutURL, err := ValidateHostedCardCheckoutURL(d.CheckoutURL)
+		if err != nil {
+			return MembershipCheckoutResult{}, kernel.NewAppError(http.StatusBadGateway, "Card checkout URL is invalid. Please try again later.")
+		}
+		result.CheckoutURL = checkoutURL.String()
 	default:
 		return MembershipCheckoutResult{}, kernel.NewAppError(http.StatusBadGateway, "不支持的会员支付方式："+resolvedMethod)
 	}

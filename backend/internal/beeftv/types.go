@@ -70,6 +70,8 @@ type Summary struct {
 	WalletURL       string   `json:"walletUrl,omitempty"`
 	Balance                 string             `json:"balance,omitempty"`
 	BalanceCNY              string             `json:"balanceCny,omitempty"`
+	Currency                string             `json:"currency,omitempty"`
+	BalanceUSD              string             `json:"balanceUsd,omitempty"`
 	Edition                 string             `json:"edition,omitempty"`
 	BillingUnit             string             `json:"billingUnit,omitempty"`
 	CreditsPerCNY           int                `json:"creditsPerCny,omitempty"`
@@ -173,6 +175,8 @@ type persistedState struct {
 	AssistantDefaultPending bool             `json:"assistantDefaultPending,omitempty"`
 	Balance                 string             `json:"balance,omitempty"`
 	BalanceCNY              string             `json:"balanceCny,omitempty"`
+	Currency                string             `json:"currency,omitempty"`
+	BalanceUSD              string             `json:"balanceUsd,omitempty"`
 	Edition                 string             `json:"edition,omitempty"`
 	BillingUnit             string             `json:"billingUnit,omitempty"`
 	CreditsPerCNY           int                `json:"creditsPerCny,omitempty"`

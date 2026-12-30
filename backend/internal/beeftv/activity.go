@@ -22,10 +22,12 @@ type AccountActivityView struct {
 	Total               int64           `json:"total"`
 	HasMore             bool            `json:"hasMore"`
 	Items               json.RawMessage `json:"items"`
+	Currency            string          `json:"currency,omitempty"`
 	BillingUnit         string          `json:"billingUnit,omitempty"`
 	CreditsPerCNY       int             `json:"creditsPerCny,omitempty"`
 	CreditsBalance      *int64          `json:"creditsBalance,omitempty"`
 	BalanceCNY          string          `json:"balanceCny,omitempty"`
+	BalanceUSD          string          `json:"balanceUsd,omitempty"`
 	Edition             string          `json:"edition,omitempty"`
 	CreditsExpiryPolicy string          `json:"creditsExpiryPolicy,omitempty"`
 }
@@ -75,7 +77,9 @@ func (s *Service) AccountActivity(ctx context.Context, tab string, page, pageSiz
 			Total      int64           `json:"total"`
 			HasMore    bool            `json:"has_more"`
 			Items      json.RawMessage `json:"items"`
+			Currency   string          `json:"currency"`
 			BalanceCNY string          `json:"balance_cny"`
+			BalanceUSD string          `json:"balance_usd"`
 			bizWalletFields
 		} `json:"data"`
 	}
@@ -101,10 +105,12 @@ func (s *Service) AccountActivity(ctx context.Context, tab string, page, pageSiz
 		Total:               envelope.Data.Total,
 		HasMore:             envelope.Data.HasMore,
 		Items:               items,
+		Currency:            strings.TrimSpace(envelope.Data.Currency),
 		BillingUnit:         envelope.Data.BillingUnit,
 		CreditsPerCNY:       envelope.Data.CreditsPerCNY,
 		CreditsBalance:      envelope.Data.CreditsBalance,
 		BalanceCNY:          envelope.Data.BalanceCNY,
+		BalanceUSD:          envelope.Data.BalanceUSD,
 		Edition:             envelope.Data.Edition,
 		CreditsExpiryPolicy: envelope.Data.CreditsExpiryPolicy,
 	}, nil

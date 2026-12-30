@@ -128,4 +128,27 @@ describe("account-activity-view formatting", () => {
         expect(grouped[6].kind).toBe("single");
         expect(grouped[7].kind).toBe("single");
     });
+
+    test("formats USD global billing items cleanly in English without CNY symbols or Han text", () => {
+        expect(formatUsageDelta({ id: 1, created_at: 1, kind: "consume", summary: "Model call", quota: 125000, amount_cny: "0.00", amount_usd: "0.25" }, false, 100, "USD", true)).toEqual({ text: "-$0.25", tone: "debit" });
+        expect(formatUsageDelta({ id: 2, created_at: 1, kind: "refund", summary: "Refund", quota: 50000, amount_cny: "0.00", amount_usd: "0.10" }, false, 100, "USD", true)).toEqual({ text: "+$0.10", tone: "credit" });
+        expect(formatUsageDelta({ id: 3, created_at: 1, kind: "error", summary: "Request failed", quota: 0, amount_cny: "0.00", amount_usd: "0.00" }, false, 100, "USD", true)).toEqual({ text: "No charge", tone: "muted" });
+        expect(formatTopUpAmount({ id: 4, trade_no: "GLB1", payment_method: "anyway", payment_currency: "USD", payment_amount: "29.00", status: "success", amount_cny: "0.00", credit_cny: "0.00", amount_usd: "29.00", credit_usd: "29.00", created_at: 1 }, false, "USD", true)).toBe("+$29.00");
+        expect(formatTopUpPayLabel({ id: 5, trade_no: "GLB1", payment_method: "anyway", payment_currency: "USD", payment_amount: "29.00", status: "success", amount_cny: "0.00", credit_cny: "0.00", amount_usd: "29.00", credit_usd: "29.00", created_at: 1 }, true)).toBe("Card · $29.00");
+        expect(usagePurposeTag("seedance-2.5", true)).toBe("Video");
+        expect(usagePurposeTag("dola-seedream-5-0-flash-260915", true)).toBe("Image");
+        expect(resolveUsageEntryDisplay({
+            id: 6,
+            created_at: 1735300000,
+            kind: "consume",
+            model_name: "seedance-2.5",
+            summary: "模型调用",
+            quota: 500000,
+            amount_cny: "0.00",
+            amount_usd: "1.00",
+        }, undefined, true)).toEqual({
+            primary: "Seedance 2.5",
+            secondaryParts: [formatActivityTimestamp(1735300000), "Video"],
+        });
+    });
 });
