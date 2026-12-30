@@ -2,8 +2,10 @@ package modelcatalog
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
+	"infinite-canvas/backend/internal/channelurl"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 )
@@ -307,13 +309,28 @@ func hasNonEmptyMapOrSlice(v any) bool {
 }
 
 func isOfficialBeefTVManagedURL(raw string) bool {
-	lower := strings.ToLower(strings.TrimSpace(raw))
-	return strings.HasPrefix(lower, "https://beeftv.cn") ||
-		strings.HasPrefix(lower, "https://biz.beeftv.cn") ||
-		strings.HasPrefix(lower, "https://beeftv.app") ||
-		strings.HasPrefix(lower, "http://127.0.0.1:") ||
-		strings.HasPrefix(lower, "http://localhost:") ||
-		strings.HasPrefix(lower, "http://enterprise.localhost")
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	if _, official := channelurl.CanonicalBeefTVOrigin(trimmed); official {
+		return true
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.User != nil || parsed.Opaque != "" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(parsed.Hostname()), "."))
+	if strings.EqualFold(parsed.Scheme, "https") && (parsed.Port() == "" || parsed.Port() == "443") && channelurl.IsBeefTVHost(host) {
+		return true
+	}
+	if strings.EqualFold(parsed.Scheme, "http") {
+		switch host {
+		case "127.0.0.1", "localhost", "enterprise.localhost":
+			return true
+		}
+	}
+	return false
 }
 
 func TaskInputUsesCustomChannel(input map[string]any) bool {
