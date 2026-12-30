@@ -1472,6 +1472,14 @@
               "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
               "type": "string"
             },
+            "audioLyricsOptimizer": {
+              "description": "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            },
             "audioOperation": {
               "description": "音频模型工作模式",
               "enum": [
@@ -1597,9 +1605,69 @@
                 "null"
               ]
             },
+            "mjChaos": {
+              "description": "Midjourney 构图多样性 --c（0..100 整数字符串，默认 0，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjNo": {
+              "description": "Midjourney 排除元素 --no（逗号分隔关键词，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjQuality": {
+              "description": "Midjourney 精细度 --q（1/2/4，空串清除）",
+              "enum": [
+                "1",
+                "2",
+                "4",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjRaw": {
+              "description": "Midjourney Raw 原片模式（true/false，空串清除）",
+              "enum": [
+                "true",
+                "false",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjStyleCode": {
+              "description": "Midjourney 风格参考码 --sref 或个性化代码 --p（空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjStylize": {
+              "description": "Midjourney 风格化强度 --s（0..1000 整数字符串，默认 100，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "model": {
               "description": "模型键 channelId::modelKey",
               "type": "string"
+            },
+            "outputFormat": {
+              "description": "图片输出格式（按所选模型支持项填写，如 png/jpeg/gif/svg；空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "prompt": {
               "description": "下次生成提示词草稿，不覆盖现有成品",
@@ -2068,6 +2136,14 @@
                     "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
                     "type": "string"
                   },
+                  "audioLyricsOptimizer": {
+                    "description": "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "type": "string"
+                  },
                   "audioOperation": {
                     "description": "音频模型工作模式",
                     "enum": [
@@ -2193,9 +2269,69 @@
                       "null"
                     ]
                   },
+                  "mjChaos": {
+                    "description": "Midjourney 构图多样性 --c（0..100 整数字符串，默认 0，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjNo": {
+                    "description": "Midjourney 排除元素 --no（逗号分隔关键词，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjQuality": {
+                    "description": "Midjourney 精细度 --q（1/2/4，空串清除）",
+                    "enum": [
+                      "1",
+                      "2",
+                      "4",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjRaw": {
+                    "description": "Midjourney Raw 原片模式（true/false，空串清除）",
+                    "enum": [
+                      "true",
+                      "false",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjStyleCode": {
+                    "description": "Midjourney 风格参考码 --sref 或个性化代码 --p（空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjStylize": {
+                    "description": "Midjourney 风格化强度 --s（0..1000 整数字符串，默认 100，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "model": {
                     "description": "模型键 channelId::modelKey",
                     "type": "string"
+                  },
+                  "outputFormat": {
+                    "description": "图片输出格式（按所选模型支持项填写，如 png/jpeg/gif/svg；空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "prompt": {
                     "description": "下次生成提示词草稿，不覆盖现有成品",

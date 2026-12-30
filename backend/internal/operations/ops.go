@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/canvas/capability"
+	"infinite-canvas/backend/internal/providerpreset"
 )
 
 type CanvasProjectCreator interface {
@@ -272,6 +274,16 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		}
 		hasMediaRefs := item.kind == "video" && videoRefsContainMedia(graph, refs, externalAssets)
 		paramsMap := buildProposalTargetParams(ctx.Domain, item.choice.ModelKey, meta, hasMediaRefs)
+		if item.kind == "image" && providerpreset.IsMidjourneyImageModel(item.choice.ModelKey) {
+			prompt = providerpreset.ComposeMidjourneyPrompt(prompt, midjourneyOptionsFromParameters(paramsMap))
+		}
+		if item.kind == "image" {
+			if fixed := modelFixedImageOutputs(ctx.Domain, item.choice.ModelKey); fixed > 1 {
+				if count := strings.TrimSpace(paramsMap["count"]); count != "" && count != strconv.Itoa(fixed) {
+					return nil, InvalidArg("production_image_count", fmt.Sprintf("当前图片模型每次固定生成 %d 张（单批 %d 张），请将 count 设为 %d 或省略 count", fixed, fixed, fixed))
+				}
+			}
+		}
 		if err := validateTargetProviderAssets(ctx.Domain, item.choice.ModelKey, refs, owned, externalAssets); err != nil {
 			return nil, err
 		}

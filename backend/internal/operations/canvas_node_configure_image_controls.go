@@ -4,10 +4,192 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/modelcatalog"
+	"infinite-canvas/backend/internal/providerpreset"
 )
+
+var midjourneySettingKeys = []string{"mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode"}
+
+func midjourneyOptionsFromParameters(params map[string]string) providerpreset.MidjourneyPromptOptions {
+	return providerpreset.MidjourneyPromptOptions{
+		Raw:       params["mjRaw"],
+		Quality:   params["mjQuality"],
+		Stylize:   params["mjStylize"],
+		Chaos:     params["mjChaos"],
+		No:        params["mjNo"],
+		StyleCode: params["mjStyleCode"],
+	}
+}
+
+func fixedOutputsFromCapabilityMap(capConfig map[string]any) int {
+	capCfg := estimateCapability(capConfig)
+	if capCfg == nil || capCfg.Image == nil {
+		return 0
+	}
+	return capCfg.Image.FixedOutputs
+}
+
+// fixedOutputsForCatalogModel resolves fixed batch output count for a catalog
+// entry (preferring declared capabilityConfig.image.fixedOutputs and falling
+// back to the built-in BeefTV contract when the model is managed by BeefTV).
+func fixedOutputsForCatalogModel(channelID, shortKey string, found bool, model modelcatalog.PublicChannelModel) int {
+	managedBeefTV := strings.EqualFold(strings.TrimSpace(channelID), beeftv.ChannelID)
+	if found {
+		if model.ManagedBeefTV != nil {
+			managedBeefTV = *model.ManagedBeefTV
+		}
+		if fixed := fixedOutputsFromCapabilityMap(model.CapabilityConfig); fixed > 0 {
+			return fixed
+		}
+	}
+	if managedBeefTV {
+		if contract, ok := providerpreset.BeefTVImageContract(shortKey); ok && contract.FixedOutputs > 0 {
+			return contract.FixedOutputs
+		}
+	}
+	return 0
+}
+
+// modelFixedImageOutputs returns the declared fixed batch output count (>0) for
+// an image model from the live catalog, falling back to the built-in BeefTV
+// contract when the catalog is offline or lacks the model entry.
+func modelFixedImageOutputs(domain Domain, modelKey string) int {
+	channelID, shortKey := splitEstimateModelKey(modelKey)
+	if shortKey == "" {
+		return 0
+	}
+	var found bool
+	var foundModel modelcatalog.PublicChannelModel
+	if reader, ok := domain.(ModelCatalogReader); ok && reader != nil {
+		if catalog, err := reader.AgentModelCatalog(); err == nil && catalog != nil {
+			if foundChID, model, ok := findEstimateModel(catalog, modelKey); ok {
+				channelID, foundModel, found = foundChID, model, true
+			}
+		}
+	}
+	return fixedOutputsForCatalogModel(channelID, shortKey, found, foundModel)
+}
+
+func applyImageModelChangeCleanup(domain Domain, base map[string]string, prevMeta map[string]any, raw map[string]json.RawMessage, effectiveModel string, patch map[string]any) {
+	if fixed := modelFixedImageOutputs(domain, effectiveModel); fixed > 1 {
+		if _, hasExplicitCount := raw["count"]; !hasExplicitCount {
+			patch["count"] = float64(fixed)
+		}
+	} else if _, hasExplicitCount := raw["count"]; !hasExplicitCount {
+		prevCountRaw := base["count"]
+		if prevMeta != nil && prevMeta["count"] != nil {
+			prevCountRaw = fmt.Sprint(prevMeta["count"])
+		}
+		if prevCount, _ := strconv.Atoi(strings.TrimSpace(prevCountRaw)); prevCount > 1 {
+			patch["count"] = float64(1)
+		}
+	}
+	if !providerpreset.IsMidjourneyImageModel(effectiveModel) {
+		for _, mjKey := range midjourneySettingKeys {
+			if _, hasExplicit := raw[mjKey]; !hasExplicit && strings.TrimSpace(base[mjKey]) != "" {
+				patch[mjKey] = nil
+			}
+		}
+	}
+	if _, hasExplicitFmt := raw["outputFormat"]; !hasExplicitFmt && strings.TrimSpace(base["outputFormat"]) != "" {
+		if !modelSupportsImageOutputFormat(domain, effectiveModel, base["outputFormat"]) {
+			patch["outputFormat"] = nil
+		}
+	}
+}
+
+func modelImageCapability(domain Domain, modelKey string) *modelcatalog.ImageCapabilityConfig {
+	if strings.TrimSpace(modelKey) == "" {
+		return nil
+	}
+	reader, ok := domain.(ModelCatalogReader)
+	if !ok || reader == nil {
+		return nil
+	}
+	catalog, err := reader.AgentModelCatalog()
+	if err != nil || catalog == nil {
+		return nil
+	}
+	_, model, found := findEstimateModel(catalog, modelKey)
+	if !found {
+		return nil
+	}
+	capCfg := estimateCapability(model.CapabilityConfig)
+	if capCfg == nil {
+		return nil
+	}
+	return capCfg.Image
+}
+
+func modelSupportsImageOutputFormat(domain Domain, modelKey, rawFormat string) bool {
+	return validateImageOutputFormat(domain, modelKey, rawFormat) == nil
+}
+
+func validateImageOutputFormat(domain Domain, modelKey, rawFormat string) error {
+	fmtVal := strings.TrimSpace(rawFormat)
+	if fmtVal == "" {
+		return nil
+	}
+	imgCap := modelImageCapability(domain, modelKey)
+	if imgCap == nil {
+		return nil
+	}
+	if !imgCap.OutputFormat.Supported {
+		return InvalidArg("invalid_parameter", "当前图片模型不支持自定义输出格式 outputFormat")
+	}
+	if len(imgCap.OutputFormat.Values) == 0 {
+		return nil
+	}
+	for _, allowed := range imgCap.OutputFormat.Values {
+		if strings.EqualFold(strings.TrimSpace(allowed), fmtVal) {
+			return nil
+		}
+	}
+	return InvalidArg("invalid_parameter", "当前图片模型不支持 outputFormat="+fmtVal+"，可选 "+strings.Join(imgCap.OutputFormat.Values, "、"))
+}
+
+func validateImageModelParameters(domain Domain, modelKey string, patch map[string]any, merged map[string]string) error {
+	if strings.TrimSpace(modelKey) == "" {
+		return nil
+	}
+	if !providerpreset.IsMidjourneyImageModel(modelKey) {
+		for _, key := range midjourneySettingKeys {
+			rawVal, exists := patch[key]
+			if !exists || rawVal == nil {
+				continue
+			}
+			if strings.TrimSpace(fmt.Sprint(rawVal)) != "" {
+				return InvalidArg("invalid_parameter", "Midjourney 风格参数（mjRaw/mjQuality/mjStylize/mjChaos/mjNo/mjStyleCode）仅适用于 Midjourney 图片模型")
+			}
+		}
+	}
+	if rawFmt, cleared := patch["outputFormat"]; !cleared || rawFmt != nil {
+		if err := validateImageOutputFormat(domain, modelKey, merged["outputFormat"]); err != nil {
+			return err
+		}
+	}
+	if fixed := modelFixedImageOutputs(domain, modelKey); fixed > 1 {
+		if rawCount, explicit := patch["count"]; explicit && rawCount != nil {
+			var count int
+			switch typed := rawCount.(type) {
+			case float64:
+				count = int(typed)
+			case int:
+				count = typed
+			default:
+				count, _ = strconv.Atoi(strings.TrimSpace(fmt.Sprint(typed)))
+			}
+			if count != fixed {
+				return InvalidArg("invalid_parameter", fmt.Sprintf("当前图片模型每次固定生成 %d 张（单节点固定 1 批 %d 张），请省略 count 或设为 %d", fixed, fixed, fixed))
+			}
+		}
+	}
+	return nil
+}
 
 func normalizeImageControlsPatch(raw json.RawMessage) (map[string]any, error) {
 	var parsed map[string]any

@@ -585,6 +585,11 @@ func deriveCautions(capKind, family, modelKey, displayName string, capConfig map
 			return []string{"画内文字放双引号，单轮改图只改一处并写明保持不变区域；常规首帧优先 GPT Image 2.5/2.6，仅需原生透明底或 layers 拆层时选用 Seedream 5.5"}
 		case "matting":
 			return []string{"输出真Alpha透明PNG，核验透明底以media.overview的hasTransparentPixels为准"}
+		case "midjourney":
+			return []string{
+				"固定每批输出4张（count自动补齐为4，单节点提交后自动展开4个结果节点，按整批计费）",
+				"支持结构化mjRaw/mjQuality/mjStylize/mjChaos/mjNo/mjStyleCode或提示词内联--ar/--hd/--raw/--q/--s/--c/--sref/--p/--no；不支持--v/--niji/--fast/--turbo/--relax/--repeat",
+			}
 		}
 	case "audio":
 		if family == "seed-audio-1.5" {

@@ -226,6 +226,9 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 		if outputs := generation.SequentialMaxImages(params["seedreamMaxImages"], target.ReferenceImages); outputs > 1 && (image == nil || image.SequentialGeneration.Supported) {
 			request.Count = outputs
 		}
+		if fixedOutputs := fixedOutputsForCatalogModel(channelID, modelKey, found, model); fixedOutputs > 0 {
+			request.Count = fixedOutputs
+		}
 	case "video":
 		resolution, seconds := params["vquality"], params["seconds"]
 		if request.Operation == "" {
@@ -243,6 +246,9 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 			if strings.TrimSpace(seconds) == "" && request.SourceDurationSeconds <= 0 && capability.Video.Duration.Default > 0 {
 				seconds = strconv.Itoa(capability.Video.Duration.Default)
 			}
+		}
+		if strings.EqualFold(strings.TrimSpace(params["draft"]), "true") && (capability == nil || capability.Video == nil || capability.Video.Draft.Supported) {
+			resolution = "480p"
 		}
 		request.Resolution = strings.TrimSpace(resolution)
 		if dr := strings.ToLower(strings.TrimSpace(params["videoDynamicRange"])); dr == "hdr" {
@@ -459,6 +465,9 @@ func estimateGenerationTargets(nodes map[string]map[string]any, targets []Genera
 }
 
 func estimateVideoOperation(target GenerationTarget) string {
+	if strings.TrimSpace(dependencyString(target.Metadata, "videoDraftTaskId")) != "" || strings.TrimSpace(target.Parameters["videoDraftTaskId"]) != "" {
+		return "draft_to_final"
+	}
 	for _, candidate := range []string{
 		dependencyString(target.Metadata, "videoEditOperation"),
 		dependencyString(target.Metadata, "videoOperation"),
