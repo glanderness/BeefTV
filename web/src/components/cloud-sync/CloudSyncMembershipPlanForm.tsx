@@ -122,7 +122,7 @@ export function CloudSyncMembershipPlanForm({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs" style={{ color: "var(--user-ink-muted)" }}>
                     {isUSD
-                        ? l("国际银行卡独立结算，与算力余额分开、无自动续费", "Billed by card separately from your credits balance. No auto-renewal.")
+                        ? l("国际银行卡独立结算，与美元余额分开、无自动续费", "Billed by card separately from your USD balance. No auto-renewal.")
                         : l("微信或支付宝独立扫码结算，与算力余额完全分开、无自动续费", "Billed via WeChat Pay or Alipay separately from credits. No auto-renewal.")}
                 </span>
                 {showBillingCycleToggle ? (
@@ -213,7 +213,7 @@ export function CloudSyncMembershipPlanForm({
                                 <span>
                                     {l(
                                         `云空间 ${formatCloudSyncBytes(plan.storage_limit_bytes)} · 月下载 ${formatCloudSyncBytes(plan.monthly_download_bytes)}`,
-                                        `Storage ${formatCloudSyncBytes(plan.storage_limit_bytes)} · ${formatCloudSyncBytes(plan.monthly_download_bytes)}/mo download`,
+                                        `${formatCloudSyncBytes(plan.storage_limit_bytes)} storage · ${formatCloudSyncBytes(plan.monthly_download_bytes).replace(/\.0 TB$/, " TB")}/mo download`,
                                     )}
                                 </span>
                                 <span>
@@ -404,10 +404,14 @@ export function CloudSyncMembershipPlanForm({
             >
                 <div className="flex flex-col">
                     <span className="text-xs" style={{ color: "var(--user-ink-muted)" }}>
-                        {l("应付金额（独立结算，不扣算力余额）", "Amount due (billed separately from credits)")}
+                        {isUSD
+                            ? l("应付金额（独立结算，不扣美元余额）", "Amount due (billed separately from USD balance)")
+                            : l("应付金额（独立结算，不扣算力余额）", "Amount due (billed separately from credits)")}
                     </span>
                     <span className="text-xl font-semibold tabular-nums" style={{ color: "var(--user-ink)" }}>
-                        {formatMembershipPrice(payableFen, currency)}
+                        {isUSD
+                            ? `$${(Math.max(0, Number(payableFen) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : formatMembershipPrice(payableFen, currency)}
                     </span>
                 </div>
                 <div className="flex items-center gap-2">

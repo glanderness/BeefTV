@@ -332,13 +332,18 @@ export function CloudSyncMembershipQRStage({
                                 : l("已在新的浏览器标签页打开安全收银台。", "Secure checkout opened in a new browser tab.")}
                     </p>
                     {safeCheckoutUrl && !qrExpired ? (
-                        <Button
-                            variant="default"
-                            icon={<ExternalLink size={14} aria-hidden="true" />}
-                            onClick={() => window.open(safeCheckoutUrl, "_blank", "noopener,noreferrer")}
-                        >
-                            {l("打开收银台", "Open Checkout Page")}
-                        </Button>
+                        <>
+                            <span className="text-xs" style={{ color: "var(--user-ink-muted)" }}>
+                                {l("未自动打开？", "Didn't open automatically?")}
+                            </span>
+                            <Button
+                                variant="default"
+                                icon={<ExternalLink size={14} aria-hidden="true" />}
+                                onClick={() => window.open(safeCheckoutUrl, "_blank", "noopener,noreferrer")}
+                            >
+                                {l("打开收银台", "Open Checkout Page")}
+                            </Button>
+                        </>
                     ) : null}
                     {!qrExpired && countdownSec > 0 ? (
                         <span className="text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
@@ -348,7 +353,11 @@ export function CloudSyncMembershipQRStage({
                 </div>
                 <div className="text-xs" style={{ color: "var(--user-ink-muted)" }}>
                     <div>{l(`订单号：${result.tradeNo}`, `Order ID: ${result.tradeNo}`)}</div>
-                    <div>{l("支付成功后自动开通，不扣减算力余额", "Activates automatically after payment — separate from your credits balance.")}</div>
+                    <div>
+                        {isUSD
+                            ? l("支付成功后自动开通（通常 1 分钟内生效），与美元余额分开。", "Already paid? Status usually updates within a minute. Billed separately from your USD balance.")
+                            : l("支付成功后自动开通，不扣减算力余额", "Activates automatically after payment — separate from your USD balance.")}
+                    </div>
                 </div>
 
                 {checkError ? <Callout tone="error" title={checkError} className="w-full text-left" /> : null}
@@ -358,7 +367,7 @@ export function CloudSyncMembershipQRStage({
                         {qrExpired ? l("重新发起支付", "Start Over") : l("更换方案", "Change Plan")}
                     </Button>
                     <Button variant="primary" loading={checkingOrder} onClick={() => void handleManualReconcile()}>
-                        {l("我已付款，立即查单", "I've Completed Payment")}
+                        {l("查询支付状态", "Check Payment Status")}
                     </Button>
                 </div>
             </div>

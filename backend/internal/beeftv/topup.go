@@ -164,10 +164,12 @@ func ValidateHostedCardCheckoutURL(raw string) (*url.URL, error) {
 		return nil, kernel.BadAuthRequest("Invalid checkout URL")
 	}
 	host := strings.ToLower(parsed.Hostname())
-	if host != "app.anyway.sh" && host != "checkout.stripe.com" {
+	switch host {
+	case "app.anyway.sh", "pay.anyway.sh", "checkout.anyway.sh", "checkout.stripe.com":
+		return parsed, nil
+	default:
 		return nil, kernel.BadAuthRequest("Checkout URL host is not allowed")
 	}
-	return parsed, nil
 }
 
 // ValidateCheckoutURL restricts desktop browser launch strictly to the
@@ -756,6 +758,9 @@ func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInp
 	payload := map[string]any{"payment_method": method}
 	if tradeNo := strings.TrimSpace(input.TradeNo); tradeNo != "" {
 		payload["trade_no"] = tradeNo
+		if method == "card" && strings.TrimSpace(input.AmountUSD) != "" {
+			payload["amount_usd"] = strings.TrimSpace(input.AmountUSD)
+		}
 	} else if method == "card" {
 		amountUSD := strings.TrimSpace(input.AmountUSD)
 		if amountUSD == "" {

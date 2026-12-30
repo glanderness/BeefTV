@@ -49,7 +49,12 @@ const ALIPAY_ALLOWED_HOSTS = new Set([
     "openapi-sandbox.dl.alipaydev.com",
 ]);
 const ALIPAY_FIELD_KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
-const HOSTED_CARD_CHECKOUT_HOSTS = new Set(["app.anyway.sh", "checkout.stripe.com"]);
+const HOSTED_CARD_CHECKOUT_HOSTS = new Set([
+    "app.anyway.sh",
+    "pay.anyway.sh",
+    "checkout.anyway.sh",
+    "checkout.stripe.com",
+]);
 
 export function isSafeHostedCardCheckoutUrl(value?: string): value is string {
     if (typeof value !== "string" || !value.trim()) return false;
@@ -62,6 +67,33 @@ export function isSafeHostedCardCheckoutUrl(value?: string): value is string {
     if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.hash) return false;
     const host = parsed.hostname.toLowerCase();
     return HOSTED_CARD_CHECKOUT_HOSTS.has(host) && (!parsed.port || parsed.port === "443");
+}
+
+/**
+ * Allows hosted card checkout pages (Anyway / Stripe) and domestic BeefTV
+ * same-origin / enterprise top-up launch URLs.
+ */
+export function isSafeTopUpCheckoutUrl(value?: string): value is string {
+    if (typeof value !== "string") return false;
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    if (isSafeHostedCardCheckoutUrl(trimmed)) return true;
+    let parsed: URL;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        return false;
+    }
+    if (parsed.username || parsed.password || parsed.hash) return false;
+    if (parsed.pathname !== "/api/payments/enterprise/topup-launch") return false;
+    const host = parsed.hostname.toLowerCase();
+    const isSameOrigin = typeof window !== "undefined" && window.location?.origin
+        ? parsed.origin === window.location.origin
+        : false;
+    if (parsed.protocol === "https:") {
+        return isSameOrigin || host === "beeftv.cn" || host.endsWith(".beeftv.cn") || host === "beeftv.ai" || host.endsWith(".beeftv.ai") || isSafeLocalPreviewHost(host);
+    }
+    return parsed.protocol === "http:" && isSafeLocalPreviewHost(host);
 }
 
 function isSafeLocalPreviewHost(host: string): boolean {
@@ -347,7 +379,7 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
     const payment = showingWaitingOrder
         ? (pendingCurrency === "USD" ? "$" : "¥ ") + formatMoney(Number(pendingOrder.amount.value), pendingCurrency)
         : (currencySymbol === "$" ? "$" : "¥ ") + (validAmount ? formatMoney(selectedAmount!, isDirectUSD ? "USD" : "CNY") : "—");
-    const safePendingCheckoutUrl = pendingOrder && isSafeHostedCardCheckoutUrl(pendingOrder.checkoutUrl) ? pendingOrder.checkoutUrl : "";
+    const safePendingCheckoutUrl = pendingOrder && isSafeTopUpCheckoutUrl(pendingOrder.checkoutUrl) ? pendingOrder.checkoutUrl : "";
 
     return (
         <AppModal

@@ -254,12 +254,12 @@ export function AccountCloudQuota({ cloudQuota, isUSD = false, onOpenMembership 
             <div className="account-quota-main">
                 <strong className="tabular-nums">
                     {l(
-                        `剩余 ${cloudQuota.included_minutes_remaining.toFixed(1)} / ${cloudQuota.included_minutes_limit} 分钟`,
-                        `${cloudQuota.included_minutes_remaining.toFixed(1)} / ${cloudQuota.included_minutes_limit} min remaining`,
+                        `已用 ${cloudQuota.included_minutes_used.toFixed(1)} / ${cloudQuota.included_minutes_limit} 分钟`,
+                        `${cloudQuota.included_minutes_used.toFixed(1)} / ${cloudQuota.included_minutes_limit} min used`,
                     )}
                 </strong>
                 <span className="account-quota-used tabular-nums">
-                    {l(`本月已用 ${cloudQuota.included_minutes_used.toFixed(1)} 分钟`, `${cloudQuota.included_minutes_used.toFixed(1)} min used this month`)}
+                    {l(`本月剩余 ${cloudQuota.included_minutes_remaining.toFixed(1)} 分钟`, `${cloudQuota.included_minutes_remaining.toFixed(1)} min remaining`)}
                     {cloudQuota.overage_minutes_used > 0 ? l(` · 超额 ${cloudQuota.overage_minutes_used.toFixed(1)} 分钟`, ` · Overage ${cloudQuota.overage_minutes_used.toFixed(1)} min`) : ""}
                 </span>
             </div>
@@ -268,7 +268,10 @@ export function AccountCloudQuota({ cloudQuota, isUSD = false, onOpenMembership 
             </div>
             {isUSD ? (
                 <p className="account-quota-pricing-text">
-                    {l("超出部分从美元算力余额扣除 · 每月 1 日重置", "Overage usage is billed from your USD balance · Resets on the 1st of each month")}
+                    {l(
+                        "用于云端转码、渲染与转写（AI 生成另计）· 超出部分从美元算力余额扣除 · 每月 1 日重置",
+                        "For cloud rendering, transcoding & transcription (AI generation billed separately). Overage is charged to your USD balance. Resets on the 1st of each month.",
+                    )}
                 </p>
             ) : cloudQuota.pricing ? (
                 <details className="account-quota-pricing-details">

@@ -117,7 +117,7 @@ export function formatUsageDelta(
     const rawValue = creditsMode
         ? Number(item.credits ?? 0)
         : isUSD
-            ? Number(item.amount_usd ?? item.amount_cny ?? 0)
+            ? Number(item.amount_usd ?? 0)
             : Number(item.amount_cny ?? 0);
     const isCredit = item.kind === "topup" || item.kind === "refund" || (item.kind === "system" && rawValue > 0);
     const isDebit = item.kind === "consume" || (item.kind === "system" && rawValue < 0);
@@ -155,7 +155,7 @@ export function formatTopUpAmount(
     }
     const isUSD = currency === "USD" || item.payment_currency === "USD" || Boolean(item.credit_usd);
     if (isUSD) {
-        const creditValue = item.credit_usd || item.amount_usd || item.credit_cny || item.amount_cny;
+        const creditValue = item.credit_usd || item.amount_usd || "0.00";
         return `${prefix}$${safeMoney(creditValue)}`;
     }
     const creditValue = item.credit_cny || item.amount_cny;

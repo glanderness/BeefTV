@@ -17,6 +17,7 @@ mock.module("@/i18n", () => ({
     }),
 }));
 
+import { isSafeTopUpCheckoutUrl } from "@/components/account-settings/account-checkout-modal";
 import { AccountCloudQuota } from "@/components/account-settings/account-balance-summary";
 import { CloudSyncMembershipPlanForm } from "@/components/cloud-sync/CloudSyncMembershipPlanForm";
 import { CloudSyncMembershipQRStage } from "@/components/cloud-sync/CloudSyncMembershipQRStage";
@@ -111,7 +112,8 @@ describe("Global USD in-app billing & membership UI", () => {
                 },
             }),
         );
-        expect(html).toContain("101.5 / 120 min remaining");
+        expect(html).toContain("18.5 / 120 min used");
+        expect(html).toContain("101.5 min remaining");
         expect(html).toContain("USD balance");
         expect(html).toContain("Upgrade");
         expect(html).not.toContain("¥");
@@ -163,7 +165,11 @@ describe("Global USD in-app billing & membership UI", () => {
                 onSubmit: () => {},
             }),
         );
-        expect(html).toContain("$9");
+        expect(html).toContain("$9.00");
+        expect(html).toContain("50 GB storage");
+        expect(html).toContain("1 TB/mo download");
+        expect(html).toContain("USD balance");
+        expect(html).not.toContain("credits balance");
         expect(html).toContain("Continue to Checkout");
         expect(html).toContain("Card");
         expect(html).not.toContain("Billing Portal");
@@ -196,9 +202,21 @@ describe("Global USD in-app billing & membership UI", () => {
         );
         expect(html).toContain("$9.00");
         expect(html).toContain("Open Checkout Page");
-        expect(html).toContain("I&#x27;ve Completed Payment");
+        expect(html).toContain("Check Payment Status");
+        expect(html).toContain("USD balance");
+        expect(html).not.toContain("credits balance");
         expect(html).toContain("GLBMEM20261230001");
         expect(html).not.toContain("¥");
         expect(html).not.toMatch(HAN_RE);
+    });
+
+    it("allows both hosted card URLs and domestic BeefTV topup-launch URLs in isSafeTopUpCheckoutUrl", () => {
+        expect(isSafeTopUpCheckoutUrl("https://app.anyway.sh/pay/PL_TEST")).toBe(true);
+        expect(isSafeTopUpCheckoutUrl("https://pay.anyway.sh/c/test")).toBe(true);
+        expect(isSafeTopUpCheckoutUrl("https://checkout.stripe.com/c/pay/cs_123")).toBe(true);
+        expect(isSafeTopUpCheckoutUrl("https://beeftv.cn/api/payments/enterprise/topup-launch?token=abc")).toBe(true);
+        expect(isSafeTopUpCheckoutUrl("http://127.0.0.1:18300/api/payments/enterprise/topup-launch?token=abc")).toBe(true);
+        expect(isSafeTopUpCheckoutUrl("https://evil.example.com/api/payments/enterprise/topup-launch?token=abc")).toBe(false);
+        expect(isSafeTopUpCheckoutUrl("http://app.anyway.sh/pay/PL_TEST")).toBe(false);
     });
 });

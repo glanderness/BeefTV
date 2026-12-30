@@ -11,7 +11,7 @@ import {
     InlinePaymentQR,
     PaymentMethodPicker,
     WechatPayIcon,
-    isSafeHostedCardCheckoutUrl,
+    isSafeTopUpCheckoutUrl,
     isValidAlipayQREmbedForm,
     isValidWeChatQRCodeUrl,
     type PaymentMethodKey,
@@ -77,7 +77,7 @@ function readStoredPendingOrder(accountId?: string): BeefTVTopUpCheckoutResult |
             qrCodeUrl: isValidWeChatQRCodeUrl(parsed.qrCodeUrl) ? parsed.qrCodeUrl : undefined,
             qrEmbed: isValidAlipayQREmbedForm(parsed.qrEmbed) ? parsed.qrEmbed : undefined,
             qrExpiresAt: typeof parsed.qrExpiresAt === "string" && parsed.qrExpiresAt.trim() ? parsed.qrExpiresAt.trim() : undefined,
-            checkoutUrl: isSafeHostedCardCheckoutUrl(parsed.checkoutUrl) ? parsed.checkoutUrl : undefined,
+            checkoutUrl: isSafeTopUpCheckoutUrl(parsed.checkoutUrl) ? parsed.checkoutUrl : undefined,
             checkoutMode: typeof parsed.checkoutMode === "string" && parsed.checkoutMode.trim() ? parsed.checkoutMode.trim() : undefined,
             opened: Boolean(parsed.opened),
             openError: parsed.openError,
@@ -512,7 +512,13 @@ export function AccountBalancePane() {
         abortAllReconciles();
         try {
             const basePayload = resumeTradeNo
-                ? { paymentMethod: (pendingOrder?.paymentMethod as PaymentMethodKey) || method, tradeNo: resumeTradeNo }
+                ? {
+                    paymentMethod: (pendingOrder?.paymentMethod as PaymentMethodKey) || method,
+                    tradeNo: resumeTradeNo,
+                    ...((pendingOrder?.paymentMethod === "card" || method === "card") && pendingOrder?.amount?.currency === "USD" && pendingOrder.amount.value
+                        ? { amountUsd: pendingOrder.amount.value }
+                        : {}),
+                }
                 : effectiveMethod === "card"
                     ? { paymentMethod: "card" as const, amountUsd: effectiveAmount!.toFixed(2) }
                     : { paymentMethod: effectiveMethod, amount: effectiveAmount! };
@@ -525,7 +531,7 @@ export function AccountBalancePane() {
                 setOrderHint("");
             } else if (created.checkoutMode === "inline_qr") {
                 setOrderHint(l("付款码加载失败，请在浏览器中继续支付。", "Could not load QR code. Please continue in a browser tab."));
-            } else if (webMode && isSafeHostedCardCheckoutUrl(created.checkoutUrl) && !created.opened) {
+            } else if (webMode && isSafeTopUpCheckoutUrl(created.checkoutUrl) && !created.opened) {
                 const openedWin = window.open(created.checkoutUrl, "_blank", "noopener,noreferrer");
                 if (openedWin) {
                     setOrderHint(l("已打开新窗口，到账后自动更新余额。", "Checkout opened in a new tab. Your balance updates automatically once confirmed."));
