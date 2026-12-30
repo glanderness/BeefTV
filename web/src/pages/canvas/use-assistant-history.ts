@@ -163,7 +163,10 @@ export function useAssistantHistory({
             useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
             if (!history.active && !run.controller) {
                 syncApprovals(targetCanvas, Array.isArray(history.pendingApprovals) ? history.pendingApprovals : [], { mode: "replace", sessionId: nextSession });
+                run.pendingTakeover = null;
                 run.toolPreviews = [];
+            } else if (history.active) {
+                run.pendingTakeover = history.pendingTakeover ?? history.active.pendingTakeover ?? null;
             }
             run.turns = mergedTurns;
             // A history read started before turn_end may omit that newer turn and its plan.

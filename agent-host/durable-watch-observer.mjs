@@ -7,6 +7,7 @@ import { collectTurnToolPreviews, pruneSessionTurnPreviews } from './mcp-preview
 import { runWithEntryContext } from './multitenant-context.mjs';
 import { supplementContent } from './durable-extensions.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
+import { clearTakeoverState } from './durable-signals.mjs';
 import {
   durableCompletion,
   durableReasoningSegments,
@@ -101,6 +102,7 @@ export function createDurableTurnLifecycle({
     entry.detachedRunning = false;
     entry.pendingCompleteRetry = false;
     entry.busy = false;
+    await clearTakeoverState(entry);
     if (entry.pendingPluginExtensions && typeof entry.reloadPluginExtensions === 'function') {
       const pending = entry.pendingPluginExtensions;
       entry.pendingPluginExtensions = null;

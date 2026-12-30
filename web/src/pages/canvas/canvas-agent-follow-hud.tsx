@@ -1,5 +1,7 @@
-import { Crosshair, Eye, EyeOff } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
+import { Crosshair, Eye, EyeOff, Hand, Play, Square } from "lucide-react";
 
+import type { AssistantPendingTakeover } from "@/services/api/assistant-takeover";
 import "./canvas-agent-follow-hud.css";
 
 type CanvasAgentFollowHudProps = {
@@ -9,8 +11,14 @@ type CanvasAgentFollowHudProps = {
     pausedByUser: boolean;
     statusText: string;
     hasTargetNodes: boolean;
+    canTakeover?: boolean;
+    pendingTakeover?: AssistantPendingTakeover | null;
+    takeoverBusy?: boolean;
+    takeoverFeedback?: string | null;
     onJumpToActive: () => void;
     onToggleFollow: () => void;
+    onRequestTakeover?: () => void;
+    onHandbackTakeover?: (options: { action?: "resume" | "cancel"; userNote?: string }) => Promise<unknown> | void;
 };
 
 export function CanvasAgentFollowHud({
@@ -20,10 +28,96 @@ export function CanvasAgentFollowHud({
     pausedByUser,
     statusText,
     hasTargetNodes,
+    canTakeover = false,
+    pendingTakeover = null,
+    takeoverBusy = false,
+    takeoverFeedback = null,
     onJumpToActive,
     onToggleFollow,
+    onRequestTakeover,
+    onHandbackTakeover,
 }: CanvasAgentFollowHudProps) {
-    if (!visible || !statusText) return null;
+    const [handbackNote, setHandbackNote] = useState("");
+
+    if (!visible && !pendingTakeover) return null;
+    if (!statusText && !pendingTakeover) return null;
+
+    if (pendingTakeover) {
+        const heading = pendingTakeover.trigger === "auto_edit" && pendingTakeover.triggerNodeTitle
+            ? `你正在修改「${pendingTakeover.triggerNodeTitle}」· 助手已暂停`
+            : "你正在接管画布 · 助手已暂停";
+
+        const submitHandback = async () => {
+            if (takeoverBusy || !onHandbackTakeover) return;
+            const note = handbackNote.trim();
+            const result = await onHandbackTakeover({ action: "resume", userNote: note || undefined });
+            if (result !== null) setHandbackNote("");
+        };
+
+        const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+            event.stopPropagation();
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                submitHandback();
+            }
+        };
+
+        return (
+            <div className="canvas-agent-follow-hud-anchor" data-canvas-no-zoom>
+                <div
+                    className="canvas-agent-follow-hud canvas-agent-follow-hud-takeover"
+                    role="region"
+                    aria-label="画布接管控制条"
+                >
+                    <div className="canvas-agent-takeover-row">
+                        <span className="canvas-agent-follow-dot" data-state="takeover" aria-hidden="true" />
+                        <span className="canvas-agent-follow-summary-text canvas-agent-takeover-title">{heading}</span>
+                        <div className="canvas-agent-takeover-actions">
+                            <button
+                                type="button"
+                                className="canvas-agent-follow-toggle canvas-agent-takeover-primary"
+                                disabled={takeoverBusy || !onHandbackTakeover}
+                                onClick={submitHandback}
+                            >
+                                <Play className="size-3 shrink-0" aria-hidden="true" />
+                                <span>{takeoverBusy ? "交还中…" : "交还助手"}</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="canvas-agent-follow-toggle"
+                                disabled={takeoverBusy || !onHandbackTakeover}
+                                title="结束接管并停止本轮助手执行"
+                                onClick={() => {
+                                    setHandbackNote("");
+                                    onHandbackTakeover?.({ action: "cancel" });
+                                }}
+                            >
+                                <Square className="size-3 shrink-0" aria-hidden="true" />
+                                <span>结束本轮</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div className="canvas-agent-takeover-note-row">
+                        <input
+                            type="text"
+                            className="canvas-agent-takeover-input"
+                            value={handbackNote}
+                            disabled={takeoverBusy}
+                            placeholder="改完点「交还助手」，或输入说明后回车交还"
+                            aria-label="交还给助手的附言"
+                            onChange={(event) => setHandbackNote(event.target.value)}
+                            onKeyDown={handleKeyDown}
+                            onPointerDown={(event) => event.stopPropagation()}
+                        />
+                    </div>
+                    {takeoverFeedback ? (
+                        <div className="canvas-agent-takeover-feedback" role="alert">{takeoverFeedback}</div>
+                    ) : null}
+                </div>
+            </div>
+        );
+    }
 
     const isFollowing = followEnabled && !pausedByUser;
     const toggleState = isFollowing ? "following" : pausedByUser && followEnabled ? "resume" : "paused";
@@ -65,6 +159,18 @@ export function CanvasAgentFollowHud({
                     )}
                     <span>{toggleLabel}</span>
                 </button>
+                {working && canTakeover && onRequestTakeover ? (
+                    <button
+                        type="button"
+                        className="canvas-agent-follow-toggle canvas-agent-takeover-trigger"
+                        disabled={takeoverBusy}
+                        title="暂停助手对画布的写入，你来手动调整后再交还"
+                        onClick={onRequestTakeover}
+                    >
+                        <Hand className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>{takeoverBusy ? "接管中…" : "我来接管"}</span>
+                    </button>
+                ) : null}
             </div>
         </div>
     );

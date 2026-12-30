@@ -74,9 +74,11 @@ export function createSessionRouteHandler({
         if (!busy) continue;
         const parkedTools = Array.isArray(entry.parkedTools) ? entry.parkedTools : [];
         const pendingApprovals = parkedTools.filter((item) => item?.approval).map((item) => item.approval);
-        const hasGpuPark = parkedTools.some((item) => !item?.approval);
+        const hasTakeover = Boolean(entry.pendingTakeover) || parkedTools.some((item) => item?.takeover);
+        const hasGpuPark = parkedTools.some((item) => !item?.approval && !item?.takeover);
         let phase = 'running';
-        if (pendingApprovals.length > 0) phase = 'approval';
+        if (hasTakeover) phase = 'takeover';
+        else if (pendingApprovals.length > 0) phase = 'approval';
         else if (entry.lifecycle?.phase === 'retry') phase = 'retrying';
         else if (hasGpuPark) phase = 'gpu_parked';
         sessions.push({

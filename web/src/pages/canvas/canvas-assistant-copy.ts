@@ -325,6 +325,7 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
 export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total" | "ahead" | "estimatedWaitSec"> | string | null | undefined): string | null {
     const phase = typeof event === "string" ? event : event?.phase;
     switch (phase) {
+        case "takeover": return "你已接管画布，助手已暂停等待。";
         case "business": {
             if (!event || typeof event === "string") return null;
             const count = Number.isSafeInteger(event.total) && event.total! > 0 && event.total! <= 1000 &&

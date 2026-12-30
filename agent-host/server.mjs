@@ -11,6 +11,7 @@ import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, 
 import { assertPiRuntimeCompatibility } from './pi-runtime-compat.mjs';
 import { createDurableTurnProjection } from './durable-turn-projection.mjs';
 import { handleSignalsRoute, updateParkedToolsState } from './durable-signals.mjs';
+import { handleHandbackRoute, handleTakeoverRoute } from './durable-takeover.mjs';
 import { createDurableTurnBudget } from './durable-turn-budget.mjs';
 import { normalizeReasoningEfforts, parseHostBaseUrlEnv, parseHostHeadersEnv, providerRegistration, providerUnavailableReason } from './canvas-turn.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
@@ -684,6 +685,14 @@ async function handleAuthenticatedRequest(req, res, url, tenantKey) {
     }
     if (req.method === 'POST' && url.pathname === '/signals') {
       await handleSignalsRoute(req, res, { durable, ops, ensureDescriptorsLoaded, followDurable });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/takeover') {
+      await handleTakeoverRoute(req, res, { durable, liveEntry });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/handback') {
+      await handleHandbackRoute(req, res, { durable, ops, ensureDescriptorsLoaded, liveEntry, followDurable });
       return;
     }
     if (req.method === 'POST' && url.pathname === '/events') {

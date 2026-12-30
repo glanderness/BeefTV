@@ -70,6 +70,8 @@ export type UseCanvasAgentFollowOptions = {
     nodesRef: { current: CanvasNodeData[] };
     connections: CanvasConnection[];
     assistantStreaming: boolean;
+    takeoverActive?: boolean;
+    onAutoTakeover?: (info: { nodeId: string; nodeTitle?: string }) => void;
     forceAutoFollow?: boolean;
     followCanvasNodes: (
         nodeIds: readonly string[],
@@ -86,6 +88,8 @@ export function useCanvasAgentFollow({
     nodesRef,
     connections,
     assistantStreaming,
+    takeoverActive = false,
+    onAutoTakeover,
     forceAutoFollow = false,
     followCanvasNodes,
     cancelViewportTransition,
@@ -442,6 +446,46 @@ export function useCanvasAgentFollow({
             pending.appliedMatchKey = outcome.matchKey;
         }
     }, [applySpotlightAndCamera, connections, nodes]);
+
+    const onAutoTakeoverRef = useRef(onAutoTakeover);
+    onAutoTakeoverRef.current = onAutoTakeover;
+    const takeoverActiveRef = useRef(takeoverActive);
+    takeoverActiveRef.current = takeoverActive;
+
+    // 一旦进入接管态，立刻停止镜头巡演与聚光灯压暗，把完整画布控制权交给人。
+    useEffect(() => {
+        if (!takeoverActive) return;
+        pendingActivityRef.current = null;
+        clearChoreography();
+        cancelViewportTransition();
+        pausedByUserRef.current = true;
+        setPausedByUser(true);
+    }, [cancelViewportTransition, clearChoreography, takeoverActive]);
+
+    // 三档接管：仅在用户真正编辑「助手本轮触碰过的节点」时自动触发软暂停让手；
+    // 拖拽画布、缩放或点击看图/播视频绝不触发。
+    useEffect(() => {
+        if (!projectLoaded) return;
+        const container = containerRef.current;
+        if (!container) return;
+        const handleUserInputOnTouchedNode = (event: Event) => {
+            if (!assistantStreamingRef.current || takeoverActiveRef.current) return;
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target || target.closest(".canvas-agent-follow-hud")) return;
+            const nodeEl = target.closest<HTMLElement>("[data-node-id], [data-canvas-panel-node-id]");
+            const nodeId = (nodeEl?.dataset?.nodeId || nodeEl?.dataset?.canvasPanelNodeId || "").trim();
+            if (!nodeId) return;
+            const isTouched = turnTouchedNodeIdsRef.current.has(nodeId)
+                || Boolean(activeActivityRef.current?.focusNodeIds?.includes(nodeId));
+            if (!isTouched) return;
+            const matched = nodesRef.current.find((n) => n.id === nodeId);
+            onAutoTakeoverRef.current?.({ nodeId, nodeTitle: matched?.title?.trim() || undefined });
+        };
+        container.addEventListener("input", handleUserInputOnTouchedNode, { capture: true });
+        return () => {
+            container.removeEventListener("input", handleUserInputOnTouchedNode, true);
+        };
+    }, [containerRef, nodesRef, projectId, projectLoaded]);
 
     // 用户一旦自己在画布上拖拽或滚轮缩放，立刻停止巡演与镜头飞行，绝不抢鼠标。
     useEffect(() => {

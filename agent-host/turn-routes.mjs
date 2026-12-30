@@ -6,7 +6,8 @@ import {
   publicDurableTurn,
   TRANSIENT_UNRESUMABLE_REASONS,
 } from './durable-session-owner.mjs';
-import { attachParkedStreamHeartbeat } from './durable-signals.mjs';
+import { attachParkedStreamHeartbeat, readTakeoverState } from './durable-signals.mjs';
+import { projectTakeoverFromDoc } from './durable-takeover.mjs';
 import {
   toolCallCapabilityContext,
   turnContextPrefix,
@@ -390,6 +391,9 @@ export function createTurnRouteHandlers({
     if (Array.isArray(entry.pendingApprovals)) {
       listener({ type: 'pending_approvals', pendingApprovals: entry.pendingApprovals });
     }
+    if (entry.pendingTakeover) {
+      listener({ type: 'takeover_state', takeover: entry.pendingTakeover });
+    }
     const detach = attachParkedStreamHeartbeat(res, entry, { turnId, intervalMs: parkedHeartbeatMs, listener });
     let cleaned = false;
     const cleanup = () => {
@@ -462,6 +466,13 @@ export function createTurnRouteHandlers({
       if (ownsProjection && entry.turnProjection?.initialized) value.active.reasoning = entry.turnProjection.reasoning;
       if (ownsProjection && entry.liveToolPreviews?.length > 0 && !value.active.toolPreviews?.length) {
         value.active.toolPreviews = entry.liveToolPreviews;
+      }
+      if (value.active) {
+        const takeover = entry.pendingTakeover || projectTakeoverFromDoc(await readTakeoverState(entry).catch(() => null), entry);
+        if (takeover) {
+          value.pendingTakeover = takeover;
+          value.active.pendingTakeover = takeover;
+        }
       }
       if (turnQueue?.enabled) {
         const tenantKey = String(getRequestContext()?.tenantKey || '').trim();

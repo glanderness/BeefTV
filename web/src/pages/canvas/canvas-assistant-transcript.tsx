@@ -168,6 +168,61 @@ export function CanvasAssistantTranscriptLog({
                         <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
                         <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
                     </div>)}
+                    {assistant.takeoverHandbacks.map((hb) => (
+                        <div key={`handback:${hb.takeoverId}`} className="canvas-assistant-card" role="status">
+                            <div className="canvas-assistant-proposal-head">
+                                <span className="canvas-assistant-proposal-status-row">
+                                    <span className="canvas-assistant-status-dot" data-tone="done" aria-hidden="true" />
+                                    <span>{hb.action === "cancel" ? "已结束接管" : "已交还画布给助手"}</span>
+                                </span>
+                            </div>
+                            <div className="canvas-assistant-proposal-lines">
+                                <div>{hb.diffSummary || (hb.canvasChanged ? "你在接管期间修改了画布，助手将基于最新状态继续。" : "接管期间未改动画布，助手已继续原步骤。")}</div>
+                                {hb.userNote ? <div className="canvas-assistant-meta">附言：{hb.userNote}</div> : null}
+                            </div>
+                        </div>
+                    ))}
+                    {assistant.pendingTakeover ? (
+                        <div className="canvas-assistant-card" role="region" aria-label="画布接管中">
+                            <div className="canvas-assistant-proposal-head">
+                                <span className="canvas-assistant-proposal-status-row">
+                                    <span className="canvas-assistant-status-dot" data-tone="pending" aria-hidden="true" />
+                                    <span>
+                                        {assistant.pendingTakeover.trigger === "auto_edit" && assistant.pendingTakeover.triggerNodeTitle
+                                            ? `检测到你正在修改「${assistant.pendingTakeover.triggerNodeTitle}」，助手已自动暂停`
+                                            : "你已接管画布，助手已暂停等待"}
+                                    </span>
+                                </span>
+                            </div>
+                            <div className="canvas-assistant-proposal-lines">
+                                <div className="canvas-assistant-meta">
+                                    你可以放心在画布中修改节点或提示词，助手不会覆盖你的改动；改完后点「交还助手」即可顺着你的调整继续。
+                                </div>
+                            </div>
+                            {assistant.takeoverFeedback ? (
+                                <span className="canvas-assistant-meta canvas-assistant-failed" role="status">{assistant.takeoverFeedback}</span>
+                            ) : null}
+                            <div className="canvas-assistant-card-actions">
+                                <Button
+                                    size="sm"
+                                    variant="primary"
+                                    loading={assistant.takeoverBusy}
+                                    disabled={readOnly}
+                                    onClick={() => void assistant.handbackTakeover({ action: "resume" })}
+                                >
+                                    交还助手
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="text"
+                                    disabled={readOnly || assistant.takeoverBusy}
+                                    onClick={() => void assistant.handbackTakeover({ action: "cancel" })}
+                                >
+                                    结束本轮
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null}
                     {assistant.streaming ? (
                         <>
                             <div className="canvas-assistant-working" role="status" aria-live="polite">
@@ -176,7 +231,11 @@ export function CanvasAssistantTranscriptLog({
                                     <span />
                                     <span />
                                 </span>
-                                <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
+                                <span className="canvas-assistant-working-text">
+                                    {assistant.pendingTakeover
+                                        ? "等待你修改完成…"
+                                        : (assistant.lifecycleNotice || "助手正在处理…")}
+                                </span>
                             </div>
                             {slowStreamingHint && assistant.pendingApprovals.length === 0 ? (
                                 <p className="canvas-assistant-meta" role="status">
