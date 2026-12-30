@@ -517,7 +517,7 @@ export function AccountBalancePane() {
                 ? {
                     paymentMethod: (pendingOrder?.paymentMethod as PaymentMethodKey) || method,
                     tradeNo: resumeTradeNo,
-                    ...((pendingOrder?.paymentMethod === "card" || method === "card") && pendingOrder?.amount?.currency === "USD" && pendingOrder.amount.value
+                    ...(pendingOrder?.paymentMethod === "card" && pendingOrder?.amount?.currency === "USD" && pendingOrder?.credit?.currency === "USD" && pendingOrder.amount.value
                         ? { amountUsd: pendingOrder.amount.value }
                         : {}),
                 }
