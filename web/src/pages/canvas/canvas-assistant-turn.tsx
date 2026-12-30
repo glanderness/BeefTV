@@ -260,6 +260,19 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
     return (
         <div className="canvas-assistant-turn">
             <CanvasAssistantUserMessage text={turn.userText} selectedCount={turn.selectedNodeIds?.length ?? 0} continuationId={turn.continuationId} attachments={turn.attachments} nodes={nodes} references={references} />
+            {(turn.resolvedDecisionCards || []).map((card) => (
+                <div key={`resolved-dc:${card.cardId}`} className="canvas-assistant-card canvas-assistant-card-inactive" role="status">
+                    <div className="canvas-assistant-proposal-head">
+                        <span className="canvas-assistant-proposal-status-row">
+                            <span className="canvas-assistant-status-dot" data-tone={card.action === "cancel" ? "inactive" : "done"} aria-hidden="true" />
+                            <span>{card.title}</span>
+                        </span>
+                    </div>
+                    <div className="canvas-assistant-proposal-lines">
+                        <div className="canvas-assistant-meta">{card.summary}</div>
+                    </div>
+                </div>
+            ))}
             {/* 思考过程默认折叠，与下面的正文分开；工具活动和改动卡片仍在正文之后。 */}
             <AssistantReasoning segments={turn.reasoning || []} open={Boolean(reasoningOpen)} onOpenChange={(open) => onReasoningOpenChange?.(open)} />
             <CanvasAssistantReply text={visibleReplyText} />
@@ -338,20 +351,6 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, dis
             ) : null}
 
             {visibleProposals.map(renderProposalCard)}
-
-            {(turn.resolvedDecisionCards || []).map((card) => (
-                <div key={`resolved-dc:${card.cardId}`} className="canvas-assistant-card canvas-assistant-card-inactive" role="status">
-                    <div className="canvas-assistant-proposal-head">
-                        <span className="canvas-assistant-proposal-status-row">
-                            <span className="canvas-assistant-status-dot" data-tone={card.action === "cancel" ? "inactive" : "done"} aria-hidden="true" />
-                            <span>{card.title}</span>
-                        </span>
-                    </div>
-                    <div className="canvas-assistant-proposal-lines">
-                        <div className="canvas-assistant-meta">{card.summary}</div>
-                    </div>
-                </div>
-            ))}
 
             {(turn.scriptProposals || []).map((proposal) => {
                 const running = Boolean(runningScriptProposalIds?.has(proposal.proposalId)) || proposal.status === "running";

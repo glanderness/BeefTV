@@ -321,33 +321,50 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     workspace_cloud_sync_set_space: ["正在切换工作空间与算力余额池。", "已切换工作空间"],
 };
 
+const ASSISTANT_TOOL_ACTIVITY_EN: Record<string, [string, string]> = {
+    web_search: ["Searching the web for references.", "Web search complete"],
+    web_fetch: ["Reading reference webpage.", "Webpage fetched"],
+    canvas_get: ["Inspecting the canvas.", "Canvas inspected"],
+    canvas_nodes_create: ["Creating canvas nodes.", "Nodes created"],
+    canvas_node_update: ["Updating canvas node.", "Node updated"],
+    canvas_generation_propose: ["Preparing generation plan.", "Generation plan ready"],
+    canvas_generation_submit: ["Submitting generation task.", "Generation submitted"],
+    canvas_timeline_update: ["Updating editing timeline.", "Timeline saved"],
+    canvas_timeline_render: ["Rendering final video.", "Render submitted"],
+    canvas_timeline_deliver: ["Rendering video and saving project.", "Delivery complete"],
+    task_wait: ["Waiting for generation task to finish.", "Task finished"],
+    task_get: ["Checking task status.", "Task status read"],
+};
+
 /** 只显示官方活动和已核对的操作回执，不把工具完成等同于创作质量验收。 */
 export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total" | "ahead" | "estimatedWaitSec"> | string | null | undefined): string | null {
     const phase = typeof event === "string" ? event : event?.phase;
     switch (phase) {
-        case "takeover": return "你已接管画布，助手已暂停等待。";
-        case "decision_card": return "等待你确认选择…";
+        case "takeover": return l("你已接管画布，助手已暂停等待。", "You have control — assistant paused.");
+        case "decision_card": return l("等待你确认选择…", "Waiting for your selection…");
         case "business": {
             if (!event || typeof event === "string") return null;
-            const count = Number.isSafeInteger(event.total) && event.total! > 0 && event.total! <= 1000 &&
-                Number.isSafeInteger(event.saved) && event.saved! >= 0 && event.saved! <= event.total!
-                ? ` ${event.saved}/${event.total} 个任务的结果已保存。` : "";
+            const hasCount = Number.isSafeInteger(event.total) && event.total! > 0 && event.total! <= 1000 &&
+                Number.isSafeInteger(event.saved) && event.saved! >= 0 && event.saved! <= event.total!;
+            const count = hasCount
+                ? l(` ${event.saved}/${event.total} 个任务的结果已保存。`, ` ${event.saved}/${event.total} task results saved.`)
+                : "";
             switch (event.stage) {
-                case "processing": return `正在生成素材。${count}`;
-                case "downloading": return `正在取回生成结果。${count}`;
-                case "saving": return `生成已有结果，正在保存文件。${count}`;
-                case "saved": return "文件已保存，正在继续处理。";
-                case "binding": return "文件已保存，正在更新画布。";
-                case "rendering": return "正在合成视频。";
-                case "exporting": return "视频已可用，正在导出可编辑工程。";
-                case "checking": return "正在检查时间线。";
-                case "observation_unavailable": return "原任务已保留，进度暂时无法读取。";
+                case "processing": return l(`正在生成素材。${count}`, `Generating media.${count}`);
+                case "downloading": return l(`正在取回生成结果。${count}`, `Downloading generated results.${count}`);
+                case "saving": return l(`生成已有结果，正在保存文件。${count}`, `Saving generated files.${count}`);
+                case "saved": return l("文件已保存，正在继续处理。", "Files saved — continuing.");
+                case "binding": return l("文件已保存，正在更新画布。", "Files saved — updating canvas.");
+                case "rendering": return l("正在合成视频。", "Rendering video.");
+                case "exporting": return l("视频已可用，正在导出可编辑工程。", "Video ready — exporting editable project.");
+                case "checking": return l("正在检查时间线。", "Checking timeline.");
+                case "observation_unavailable": return l("原任务已保留，进度暂时无法读取。", "Task is still running, progress temporarily unavailable.");
                 default: return null;
             }
         }
         case "tool": case "tool_end": {
             const tool = typeof event === "string" ? "" : (event?.toolName?.trim().replaceAll(".", "_") || "");
-            const activity = (Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool) ? ASSISTANT_TOOL_ACTIVITY[tool] : undefined) || (() => {
+            const zhActivity = (Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool) ? ASSISTANT_TOOL_ACTIVITY[tool] : undefined) || (() => {
                 if (tool.startsWith("mcp__")) {
                     const label = assistantActionLabel(tool);
                     return [`正在${label}。`, `已完成${label}`] as [string, string];
@@ -355,10 +372,12 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
                 const known = knownAssistantActionLabel(tool);
                 return known ? [`正在${known}。`, `已完成${known}`] as [string, string] : undefined;
             })();
-            if (!activity) return null;
-            if (phase === "tool") return activity[0];
+            const enActivity = Object.hasOwn(ASSISTANT_TOOL_ACTIVITY_EN, tool) ? ASSISTANT_TOOL_ACTIVITY_EN[tool] : undefined;
+            if (!zhActivity && !enActivity) return null;
+            if (phase === "tool") return l(zhActivity?.[0] || "正在处理…", enActivity?.[0] || "Working…");
             return typeof event !== "string" && event?.success === true
-                ? `${activity[1]}，正在继续制作。` : "正在核对操作结果，继续处理。";
+                ? l(`${zhActivity?.[1] || "已完成"}，正在继续制作。`, `${enActivity?.[1] || "Step done"} — continuing.`)
+                : l("正在核对操作结果，继续处理。", "Verifying result and continuing.");
         }
         case "compaction":
             return l("正在整理对话内容，方便继续。", "Compacting earlier turns to keep context clean.");
