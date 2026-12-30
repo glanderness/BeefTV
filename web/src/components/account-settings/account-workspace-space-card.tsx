@@ -1,10 +1,12 @@
 import { Select } from "@/components/ui/base/select";
 import { AlertTriangle, Check, ChevronDown, UserRound, Users } from "lucide-react";
 
+import { useI18n } from "@/i18n";
 import {
     findActiveBeefTVTeam,
     hasBeefTVTeamSpaces,
     isBeefTVCreditsMode,
+    isBeefTVUSDMode,
     teamSpaceInvalidReasonLabel,
     type BeefTVConnectionSummary,
     type BeefTVTeamSpaceSummary,
@@ -59,6 +61,13 @@ export function workspaceBalance(connection: BeefTVConnectionSummary | null) {
 }
 
 function personalBalance(connection: BeefTVConnectionSummary | null) {
+    if (isBeefTVUSDMode(connection)) {
+        const raw = connection?.balanceUsd;
+        const value = raw && /^-?\d+(?:\.\d{2})?$/.test(raw) && Number.isFinite(Number(raw))
+            ? Number(raw).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            : connection?.balance === "zero" ? "0.00" : "";
+        return { label: "Available Balance", value: value || "—", amount: Boolean(value), unit: "usd" as const };
+    }
     if (isBeefTVCreditsMode(connection)) {
         const hasCredits = typeof connection?.creditsBalance === "number" && Number.isFinite(connection.creditsBalance);
         const value = hasCredits
@@ -108,12 +117,21 @@ type SpaceProps = {
 export function accountSpaceOptions(connection: BeefTVConnectionSummary | null) {
     const teams = connection?.teams || [];
     const personal = personalBalance(connection);
+    const isUSD = isBeefTVUSDMode(connection);
     return [
         {
             value: "",
-            label: "个人空间",
-            title: formatPersonalBalanceMeta(connection?.balanceCny, connection),
-            detail: personal.amount ? ("unit" in personal && personal.unit === "credits" ? personal.value : "¥" + personal.value) : "",
+            label: isUSD ? "Personal Space" : "个人空间",
+            title: isUSD
+                ? connection?.balanceUsd ? `Personal balance $${connection.balanceUsd}` : "Uses your personal USD balance"
+                : formatPersonalBalanceMeta(connection?.balanceCny, connection),
+            detail: personal.amount
+                ? "unit" in personal && personal.unit === "credits"
+                    ? personal.value
+                    : "unit" in personal && personal.unit === "usd"
+                        ? "$" + personal.value
+                        : "¥" + personal.value
+                : "",
             icon: UserRound,
             disabled: false,
         },
@@ -149,15 +167,17 @@ export function AccountSpaceOption({ option }: { option: SpaceOption }) {
 }
 
 export function AccountSpacePicker({ connection, busy, onSwitchSpace }: SpaceProps) {
+    const { l } = useI18n();
     if (!hasBeefTVTeamSpaces(connection)) return null;
+    const isUSD = isBeefTVUSDMode(connection);
     const activeId = connection?.activeTeamId?.trim() || "";
     const active = findActiveBeefTVTeam(connection);
-    const name = activeId ? active?.name || connection?.activeTeamName || activeId : "个人空间";
+    const name = activeId ? active?.name || connection?.activeTeamName || activeId : (isUSD ? "Personal Space" : l("个人空间", "Personal Space"));
     const Icon = activeId ? Users : UserRound;
     return (
         <Select
             className="account-space-picker"
-            aria-label={"切换工作空间与扣费池，当前为" + name}
+            aria-label={l(`切换工作空间与扣费池，当前为${name}`, `Switch workspace and billing pool, currently ${name}`)}
             title={name}
             prefix={<Icon size={15} aria-hidden />}
             suffixIcon={<ChevronDown size={14} aria-hidden />}
@@ -180,17 +200,22 @@ export function AccountSpacePicker({ connection, busy, onSwitchSpace }: SpacePro
 }
 
 export function AccountSpaceWarning({ connection, busy, onSwitchSpace }: SpaceProps) {
+    const { l } = useI18n();
     const reason = connection?.activeTeamInvalidReason?.trim();
     if (!reason || !connection?.activeTeamId) return null;
+    const teamLabel = connection.activeTeamName || connection.activeTeamId;
     return (
         <div className="account-space-invalid-banner" role="alert">
             <div className="account-space-invalid-text">
                 <AlertTriangle size={16} aria-hidden />
                 <span>
-                    当前所选团队「{connection.activeTeamName || connection.activeTeamId}」暂不可用（{teamSpaceInvalidReasonLabel(reason)}），官方算力调用已暂停。
+                    {l(
+                        `当前所选团队「${teamLabel}」暂不可用（${teamSpaceInvalidReasonLabel(reason)}），官方算力调用已暂停。`,
+                        `Selected team "${teamLabel}" is unavailable (${teamSpaceInvalidReasonLabel(reason)}). Generations are paused.`,
+                    )}
                 </span>
             </div>
-            <Button loading={busy} onClick={() => void onSwitchSpace("")}>切回个人空间</Button>
+            <Button loading={busy} onClick={() => void onSwitchSpace("")}>{l("切回个人空间", "Switch to Personal")}</Button>
         </div>
     );
 }

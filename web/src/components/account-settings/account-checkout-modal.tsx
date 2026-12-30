@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "
 import "./account-settings.css";
 import "./account-checkout-modal.css";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { useI18n } from "@/i18n";
 import type { BeefTVTopUpCheckoutResult, BeefTVTopUpEmbedForm } from "@/services/api/beeftv-connection";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { Button } from "@/components/ui/base/buttons";
@@ -48,6 +49,20 @@ const ALIPAY_ALLOWED_HOSTS = new Set([
     "openapi-sandbox.dl.alipaydev.com",
 ]);
 const ALIPAY_FIELD_KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
+const HOSTED_CARD_CHECKOUT_HOSTS = new Set(["app.anyway.sh", "checkout.stripe.com"]);
+
+export function isSafeHostedCardCheckoutUrl(value?: string): value is string {
+    if (typeof value !== "string" || !value.trim()) return false;
+    let parsed: URL;
+    try {
+        parsed = new URL(value.trim());
+    } catch {
+        return false;
+    }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.hash) return false;
+    const host = parsed.hostname.toLowerCase();
+    return HOSTED_CARD_CHECKOUT_HOSTS.has(host) && (!parsed.port || parsed.port === "443");
+}
 
 function isSafeLocalPreviewHost(host: string): boolean {
     return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]" || host === "enterprise.localhost";
@@ -100,11 +115,12 @@ export function isValidAlipayQREmbedForm(raw?: BeefTVTopUpEmbedForm | null): raw
     return true;
 }
 
-function formatMoney(value: number) {
-    return value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function formatMoney(value: number, currency = "CNY") {
+    return value.toLocaleString(currency === "USD" ? "en-US" : "zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export function AlipayQREmbedFrame({ form, tradeNo }: { form: BeefTVTopUpEmbedForm; tradeNo: string }) {
+    const { l } = useI18n();
     const formRef = useRef<HTMLFormElement | null>(null);
     const submittedRef = useRef(false);
     const [loaded, setLoaded] = useState(false);
@@ -138,10 +154,10 @@ export function AlipayQREmbedFrame({ form, tradeNo }: { form: BeefTVTopUpEmbedFo
 
     return (
         <div className="account-checkout-qr-embed-wrap">
-            {!loaded ? <span className="account-checkout-qr-loading" aria-live="polite">正在加载二维码…</span> : null}
+            {!loaded ? <span className="account-checkout-qr-loading" aria-live="polite">{l("正在加载二维码…", "Loading QR code…")}</span> : null}
             <iframe
                 name={frameName}
-                title="支付宝支付二维码"
+                title={l("支付宝支付二维码", "Alipay QR code")}
                 className="account-checkout-qr-iframe"
                 style={{ width: frameSize, height: frameSize, flexShrink: 0, transform: "scale(" + Math.min(1, 184 / frameSize) + ")" }}
                 sandbox="allow-scripts allow-forms allow-same-origin"
@@ -166,7 +182,8 @@ export function AlipayQREmbedFrame({ form, tradeNo }: { form: BeefTVTopUpEmbedFo
 }
 
 export function PaymentMethodPicker({ options, value, onChange, disabled }: { disabled?: boolean; options: readonly PaymentOption[]; value: PaymentMethodKey; onChange: (value: PaymentMethodKey) => void }) {
-    return <div className="account-payment-methods" role="group" aria-label="支付方式">
+    const { l } = useI18n();
+    return <div className="account-payment-methods" role="group" aria-label={l("支付方式", "Payment method")}>
         {options.map(({ key, label, icon: Icon }) => (
             <button type="button" key={key} disabled={disabled} aria-pressed={value === key} onClick={() => onChange(key)}>
                 <Icon aria-hidden="true" /><span>{label}</span>
@@ -185,6 +202,7 @@ type AccountCheckoutModalProps = {
     selectedMethodInlineQR: boolean;
     inAppWindowSupported: boolean;
     isCard: boolean;
+    isDirectUSD?: boolean;
     currencySymbol: string;
     selectedAmount: number | null;
     validAmount: boolean;
@@ -216,6 +234,7 @@ function remainingQRSeconds(expiresAt: number) {
 }
 
 function QRCountdown({ expiresAt }: { expiresAt: number }) {
+    const { l } = useI18n();
     const [remaining, setRemaining] = useState(() => remainingQRSeconds(expiresAt));
 
     useEffect(() => {
@@ -225,18 +244,23 @@ function QRCountdown({ expiresAt }: { expiresAt: number }) {
 
     const minutes = String(Math.floor(remaining / 60)).padStart(2, "0");
     const seconds = String(remaining % 60).padStart(2, "0");
-    return <p role="timer" className="account-checkout-countdown">剩余 {minutes}:{seconds}</p>;
+    return <p role="timer" className="account-checkout-countdown">{l(`剩余 ${minutes}:${seconds}`, `Expires in ${minutes}:${seconds}`)}</p>;
 }
 
 export function InlinePaymentQR({
     order, method, amount, expired, hint, busy,
     onClose, onRegenerate,
 }: InlinePaymentProps) {
+    const { l } = useI18n();
     const panel = useRef<HTMLDivElement>(null);
     const channel = order?.paymentMethod ?? method;
-    const name = channel === "alipay" ? "支付宝" : "微信";
+    const name = channel === "alipay" ? l("支付宝", "Alipay") : l("微信", "WeChat Pay");
     const expiresAt = order?.qrExpiresAt ? Date.parse(order.qrExpiresAt) : Number.NaN;
-    const status = !order ? "正在获取付款码…" : expired ? name + "付款码已过期" : hint;
+    const status = !order
+        ? l("正在获取付款码…", "Loading QR code…")
+        : expired
+            ? l(`${name}付款码已过期`, `${name} QR code expired`)
+            : hint;
 
     useEffect(() => {
         const element = panel.current;
@@ -249,7 +273,7 @@ export function InlinePaymentQR({
             ref={panel}
             className="account-inline-payment account-checkout-content"
             role="region"
-            aria-label={name + "扫码支付"}
+            aria-label={l(`${name}扫码支付`, `Scan to pay with ${name}`)}
             onKeyDown={(event) => {
                 if (event.key !== "Escape") return;
                 event.stopPropagation();
@@ -257,19 +281,19 @@ export function InlinePaymentQR({
             }}
         >
             <div className="account-payment-code">
-                <button type="button" aria-label="关闭二维码" className="account-payment-close" onClick={onClose}>
+                <button type="button" aria-label={l("关闭二维码", "Close QR code")} className="account-payment-close" onClick={onClose}>
                     <X size={15} aria-hidden />
                 </button>
                 {!order ? (
                     <div className="account-checkout-qr-placeholder"><Spin /></div>
                 ) : expired ? (
                     <div className="account-checkout-qr-placeholder">
-                        <Button loading={busy} onClick={onRegenerate}>重新生成二维码</Button>
+                        <Button loading={busy} onClick={onRegenerate}>{l("重新生成二维码", "Generate New QR Code")}</Button>
                     </div>
                 ) : (
                     <div key={order.tradeNo} className="account-checkout-qr-box">
                         {channel === "wxpay" && isValidWeChatQRCodeUrl(order.qrCodeUrl) ? (
-                            <div role="img" aria-label="微信支付二维码">
+                            <div role="img" aria-label={l("微信支付二维码", "WeChat Pay QR code")}>
                                 <QRCode type="svg" bordered={false} value={order.qrCodeUrl} size={184} bgColor="#ffffff" color="#111111" errorLevel="M" style={{ padding: 0, border: 0 }} />
                             </div>
                         ) : channel === "alipay" && isValidAlipayQREmbedForm(order.qrEmbed) ? (
@@ -279,7 +303,7 @@ export function InlinePaymentQR({
                 )}
             </div>
             <div className="account-checkout-receipt">
-                <span>{name}扫码支付</span>
+                <span>{l(`${name}扫码支付`, `Pay with ${name}`)}</span>
                 <strong>¥ {formatMoney(order ? Number(order.amount.value) : amount)}</strong>
                 {!expired && Number.isFinite(expiresAt) && (
                     <QRCountdown key={expiresAt} expiresAt={expiresAt} />
@@ -294,28 +318,36 @@ export function InlinePaymentQR({
 export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
     const {
         open, pendingOrder, accountName, availableMethods, method, onMethodChange,
-        selectedMethodInlineQR, inAppWindowSupported, isCard, currencySymbol, selectedAmount, validAmount,
+        selectedMethodInlineQR, inAppWindowSupported, isCard, isDirectUSD = false, currencySymbol, selectedAmount, validAmount,
         estimatedCardCNY, matchedBonus, rechargeReady, submitting, checkingOrder,
         orderHint, currentMethodLabel, onDismiss, onPay, onReconcile,
     } = props;
 
+    const { l } = useI18n();
     const webMode = isWebWorkspaceMode();
     const showingWaitingOrder = pendingOrder !== null;
     const showingInAppWindow = showingWaitingOrder && pendingOrder.checkoutMode === "in_app_window";
-    const modalTitle = showingWaitingOrder ? "等待支付确认" : "确认充值";
+    const modalTitle = showingWaitingOrder ? l("等待支付确认", "Waiting for Payment") : l("确认充值", "Confirm Top-Up");
 
     const confirmHint = !validAmount
-        ? "请返回修改充值金额"
+        ? l("请返回修改充值金额", "Go back to adjust the amount")
         : selectedMethodInlineQR
-            ? (method === "alipay" ? "下一步使用支付宝扫码" : "下一步使用微信扫码")
-            : inAppWindowSupported ? "将在应用内打开收银台" : webMode ? "将在新窗口打开收银台" : "将在系统浏览器打开收银台";
+            ? (method === "alipay" ? l("下一步使用支付宝扫码", "Scan with Alipay in the next step") : l("下一步使用微信扫码", "Scan with WeChat Pay in the next step"))
+            : inAppWindowSupported
+                ? l("将在应用内打开收银台", "Checkout opens in an in-app window")
+                : webMode
+                    ? l("将在新窗口打开收银台", "Checkout opens in a new tab")
+                    : l("将在系统浏览器打开收银台", "Checkout opens in your browser");
     const waitingDefaultHint = !pendingOrder?.opened
-        ? pendingOrder?.openError || "收银台未打开，请重新打开支付页"
-        : "等待付款，到账后自动更新余额";
-    const estimate = isCard ? estimatedCardCNY : selectedAmount ?? 0;
+        ? pendingOrder?.openError || l("收银台未打开，请重新打开支付页", "Checkout didn't open. Please click Open Checkout Page.")
+        : l("等待付款，到账后自动更新余额", "Waiting for payment. Your balance updates automatically once confirmed.");
+    const estimate = isDirectUSD ? (selectedAmount ?? 0) : isCard ? estimatedCardCNY : selectedAmount ?? 0;
+    const pendingCurrency = pendingOrder?.amount.currency === "USD" ? "USD" : "CNY";
+    const pendingCreditCurrency = pendingOrder?.credit.currency === "USD" ? "USD" : "CNY";
     const payment = showingWaitingOrder
-        ? (pendingOrder.amount.currency === "USD" ? "$" : "¥") + " " + formatMoney(Number(pendingOrder.amount.value))
-        : currencySymbol + " " + (validAmount ? formatMoney(selectedAmount!) : "—");
+        ? (pendingCurrency === "USD" ? "$" : "¥ ") + formatMoney(Number(pendingOrder.amount.value), pendingCurrency)
+        : (currencySymbol === "$" ? "$" : "¥ ") + (validAmount ? formatMoney(selectedAmount!, isDirectUSD ? "USD" : "CNY") : "—");
+    const safePendingCheckoutUrl = pendingOrder && isSafeHostedCardCheckoutUrl(pendingOrder.checkoutUrl) ? pendingOrder.checkoutUrl : "";
 
     return (
         <AppModal
@@ -328,35 +360,44 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
             onCancel={onDismiss}
             footer={showingWaitingOrder ? (
                 <div className="account-checkout-actions">
-                    <Button variant="text" disabled={submitting} onClick={onDismiss}>稍后查看</Button>
-                    <Button variant="primary" loading={checkingOrder} disabled={submitting} onClick={() => onReconcile(pendingOrder.tradeNo)}>我已完成支付</Button>
+                    <Button variant="text" disabled={submitting} onClick={onDismiss}>{l("稍后查看", "Check Later")}</Button>
+                    <Button variant="primary" loading={checkingOrder} disabled={submitting} onClick={() => onReconcile(pendingOrder.tradeNo)}>{l("我已完成支付", "I've Completed Payment")}</Button>
                 </div>
             ) : (
                 <div className="account-checkout-actions">
-                    <Button variant="text" disabled={submitting} onClick={onDismiss}>返回修改</Button>
-                    <Button variant="primary" loading={submitting} disabled={!rechargeReady || !validAmount} onClick={() => onPay()}>立即支付</Button>
+                    <Button variant="text" disabled={submitting} onClick={onDismiss}>{l("返回修改", "Back")}</Button>
+                    <Button variant="primary" loading={submitting} disabled={!rechargeReady || !validAmount} onClick={() => onPay()}>{l("立即支付", "Continue to Checkout")}</Button>
                 </div>
             )}
         >
             <div className="account-checkout-content">
                 <div className="account-checkout-amount">
-                    <span>支付金额</span>
+                    <span>{l("支付金额", "Amount due")}</span>
                     <strong>{payment}</strong>
                 </div>
                 <dl>
-                    <div><dt>充值账户</dt><dd>{accountName}</dd></div>
+                    <div><dt>{l("充值账户", "Account")}</dt><dd>{accountName}</dd></div>
                     {showingWaitingOrder ? (
                         <>
-                            <div><dt>支付方式</dt><dd>{currentMethodLabel}</dd></div>
-                            <div><dt>到账额度</dt><dd>¥ {formatMoney(Number(pendingOrder.credit.value))}</dd></div>
-                            <div><dt>充值单号</dt><dd>{pendingOrder.tradeNo}</dd></div>
+                            <div><dt>{l("支付方式", "Payment method")}</dt><dd>{currentMethodLabel}</dd></div>
+                            <div>
+                                <dt>{l("到账额度", "Credits added")}</dt>
+                                <dd>
+                                    {pendingCreditCurrency === "USD"
+                                        ? `$${formatMoney(Number(pendingOrder.credit.value), "USD")}`
+                                        : `¥ ${formatMoney(Number(pendingOrder.credit.value), "CNY")}`}
+                                </dd>
+                            </div>
+                            <div><dt>{l("充值单号", "Order ID")}</dt><dd>{pendingOrder.tradeNo}</dd></div>
                         </>
                     ) : validAmount && estimate > 0 ? (
                         <div>
-                            <dt>预计到账</dt>
+                            <dt>{l("预计到账", "Estimated credit")}</dt>
                             <dd>
-                                {matchedBonus > 0 && <small>含赠 ¥{formatMoney(matchedBonus)}</small>}
-                                ¥ {formatMoney(estimate + matchedBonus)}
+                                {!isDirectUSD && matchedBonus > 0 && <small>{l(`含赠 ¥${formatMoney(matchedBonus)}`, `Incl. ¥${formatMoney(matchedBonus)} bonus`)}</small>}
+                                {isDirectUSD
+                                    ? `$${formatMoney(estimate, "USD")}`
+                                    : `¥ ${formatMoney(estimate + matchedBonus, "CNY")}`}
                             </dd>
                         </div>
                     ) : null}
@@ -370,23 +411,23 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
                         {showingInAppWindow ? (
                             <>
                                 <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>
-                                    重新打开支付窗口
+                                    {l("重新打开支付窗口", "Reopen Checkout Window")}
                                 </Button>
                                 <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
-                                    在系统浏览器中打开
+                                    {l("在系统浏览器中打开", "Open in Browser")}
                                 </Button>
                             </>
                         ) : pendingOrder.checkoutMode === "inline_qr" ? (
                             <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
-                                {webMode ? "在新窗口打开支付页" : "在系统浏览器中打开"}
+                                {webMode ? l("在新窗口打开支付页", "Open Checkout Page") : l("在系统浏览器中打开", "Open in Browser")}
                             </Button>
-                        ) : webMode && pendingOrder.checkoutUrl ? (
-                            <Button variant="text" onClick={() => window.open(pendingOrder.checkoutUrl!, "_blank", "noopener,noreferrer")}>
-                                打开支付页
+                        ) : webMode && safePendingCheckoutUrl ? (
+                            <Button variant="text" onClick={() => window.open(safePendingCheckoutUrl, "_blank", "noopener,noreferrer")}>
+                                {l("打开支付页", "Open Checkout Page")}
                             </Button>
                         ) : (
                             <Button variant="text" loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>
-                                重新打开支付页
+                                {l("重新打开支付页", "Reopen Checkout Page")}
                             </Button>
                         )}
                     </div>

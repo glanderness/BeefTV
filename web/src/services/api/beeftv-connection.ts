@@ -53,9 +53,11 @@ export type BeefTVConnectionSummary = {
     keyName?: string;
     tokenId?: string;
     market?: string;
+    currency?: string;
     walletUrl?: string;
     balance?: "unknown" | "zero" | "available" | string;
     balanceCny?: string;
+    balanceUsd?: string;
     edition?: string;
     billingUnit?: "credits" | "cny" | string;
     creditsPerCny?: number;
@@ -112,6 +114,7 @@ export type BeefTVTopUpInfo = {
     enableCardTopup: boolean;
     card?: BeefTVTopUpCardInfo | null;
     balanceCny?: string;
+    balanceUsd?: string;
     inAppWindowSupported?: boolean;
 };
 
@@ -148,7 +151,9 @@ export type BeefTVTopUpStatusResult = {
     tradeNo: string;
     status: "pending" | "success" | "expired" | "failed" | string;
     settled: boolean;
+    currency?: string;
     balanceCny?: string;
+    balanceUsd?: string;
     windowError?: string;
     connection: BeefTVConnectionSummary;
 };
@@ -159,7 +164,9 @@ export type BeefTVTopUpReconcileResult = {
     settled?: boolean;
     retryAfter?: number;
     message?: string;
+    currency?: string;
     balanceCny?: string;
+    balanceUsd?: string;
     connection: BeefTVConnectionSummary;
 };
 
@@ -186,6 +193,7 @@ export type BeefTVActivityUsageItem = {
     summary: string;
     quota: number;
     amount_cny: string;
+    amount_usd?: string;
     credits?: number;
 };
 
@@ -198,6 +206,8 @@ export type BeefTVActivityTopUpItem = {
     status: string;
     amount_cny: string;
     credit_cny: string;
+    amount_usd?: string;
+    credit_usd?: string;
     credits?: number;
     created_at: number;
     completed_at?: number;
@@ -222,9 +232,11 @@ export type BeefTVAccountActivityResponse<T = BeefTVActivityUsageItem | BeefTVAc
     hasMore: boolean;
     items: T[];
     billingUnit?: "credits" | "cny" | string;
+    currency?: string;
     creditsPerCny?: number;
     creditsBalance?: number;
     balanceCny?: string;
+    balanceUsd?: string;
     edition?: string;
     creditsExpiryPolicy?: string;
 };
@@ -276,6 +288,15 @@ const DEFAULT_BIZ_CREDITS_PER_CNY = 100;
 
 export function isBeefTVCreditsMode(summary: BeefTVConnectionSummary | null | undefined): boolean {
     return summary?.billingUnit === "credits";
+}
+
+export function isBeefTVUSDMode(
+    summaryOrInfo: { currency?: string; market?: string } | null | undefined,
+): boolean {
+    return (
+        String(summaryOrInfo?.currency || "").toUpperCase() === "USD" ||
+        String(summaryOrInfo?.market || "").toLowerCase() === "global"
+    );
 }
 
 export function canManageCustomChannels(

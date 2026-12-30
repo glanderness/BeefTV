@@ -196,10 +196,12 @@ type oauthError struct {
 
 type connectionView struct {
 	Market       string                `json:"market"`
+	Currency     string                `json:"currency,omitempty"`
 	Account      Account               `json:"account"`
 	TokenID      wireID                `json:"token_id"`
 	KeyName      string                `json:"key_name"`
 	BalanceCNY   string                `json:"balance_cny"`
+	BalanceUSD   string                `json:"balance_usd,omitempty"`
 	Quota        *int64                `json:"quota"`
 	QuotaPerUnit int64                 `json:"quota_per_unit"`
 	CatalogETag  string                `json:"catalog_etag,omitempty"`

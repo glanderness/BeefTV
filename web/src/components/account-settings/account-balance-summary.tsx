@@ -6,7 +6,7 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { useI18n } from "@/i18n";
 import { officialMembershipUrl } from "@/lib/official-site-urls";
-import { beefTVConnectionLabel, bizExpiryPolicyLabel, formatInlinePartnerLabel, isBeefTVCreditsMode, isBizEdition, isBizExpiringSoon, isInternalPartnerUsername } from "@/services/api/beeftv-connection";
+import { beefTVConnectionLabel, bizExpiryPolicyLabel, formatInlinePartnerLabel, isBeefTVCreditsMode, isBeefTVUSDMode, isBizEdition, isBizExpiringSoon, isInternalPartnerUsername } from "@/services/api/beeftv-connection";
 import type { CloudMediaQuota } from "@/services/api/web-edition";
 
 import { AccountSpacePicker, AccountSpaceWarning, formatBizExpiryDate, workspaceBalance } from "./account-workspace-space-card";
@@ -79,11 +79,12 @@ type SummaryProps = {
     busy: boolean;
     syncFailed: boolean;
     onOpenActivity?: () => void;
+    onOpenMembership?: () => void;
     onSwitch: () => void;
     onLogout: () => void;
 };
 
-export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, onOpenActivity, onSwitch, onLogout }: SummaryProps) {
+export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, onOpenActivity, onOpenMembership, onSwitch, onLogout }: SummaryProps) {
     const { locale, l } = useI18n();
     const { connection, openAccount, switchActiveSpace } = useBeefTVConnection();
     const [menuOpen, setMenuOpen] = useState(false);
@@ -104,8 +105,16 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
     const email = rawEmail && !(bizMode && isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
     const balance = workspaceBalance(connection);
     const isCreditsBalance = "unit" in balance && balance.unit === "credits";
-    const balanceText = balance.amount ? (isCreditsBalance ? balance.value : `¥ ${balance.value}`) : balance.value;
+    const isUSDBalance = "unit" in balance && balance.unit === "usd";
+    const balanceText = balance.amount
+        ? isCreditsBalance
+            ? balance.value
+            : isUSDBalance
+                ? `$${balance.value}`
+                : `¥ ${balance.value}`
+        : balance.value;
     const creditsMode = isBeefTVCreditsMode(connection);
+    const usdMode = isBeefTVUSDMode(connection);
     const expiryDate = creditsMode ? formatBizExpiryDate(connection?.nextExpiringAt) : "";
     const expiringCredits = typeof connection?.nextExpiringCredits === "number" && connection.nextExpiringCredits > 0
         ? Math.round(connection.nextExpiringCredits).toLocaleString(locale === "en" ? "en-US" : "zh-CN")
@@ -113,12 +122,16 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
     const expiringSoon = isBizExpiringSoon(connection);
     const expiryPolicyText = bizExpiryPolicyLabel(connection?.creditsExpiryPolicy);
     const spaceProps = { connection, busy, onSwitchSpace: switchActiveSpace };
+    const handleManageMembership = () => {
+        if (onOpenMembership) onOpenMembership();
+        else window.open(officialMembershipUrl(connection?.walletUrl), "_blank", "noopener,noreferrer");
+    };
     const actions: MenuProps["items"] = [
-        webMode ? {
+        webMode || onOpenMembership ? {
             key: "membership",
             label: l("管理会员", "Manage Plan"),
             icon: <CreditCard size={16} aria-hidden />,
-            onClick: () => window.open(officialMembershipUrl(connection?.walletUrl), "_blank", "noopener,noreferrer"),
+            onClick: handleManageMembership,
         } : null,
         !bizMode ? { key: "switch", label: l("切换账号", "Switch Account"), icon: <Repeat2 size={16} aria-hidden />, onClick: onSwitch } : null,
         { key: "logout", label: l("退出登录", "Sign Out"), icon: <LogOut size={16} aria-hidden />, onClick: onLogout, danger: true },
@@ -141,6 +154,11 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                     <div className="account-balance-identity-title-row">
                         <h3 title={name}>{name}</h3>
                         {plan ? <span className="account-balance-plan-badge">{plan}</span> : null}
+                        {webMode && onOpenMembership ? (
+                            <Button size="sm" variant="text" onClick={handleManageMembership}>
+                                {l("管理会员", "Manage Plan")}
+                            </Button>
+                        ) : null}
                     </div>
                     {email && name !== email ? <p title={email}>{email}</p> : null}
                     {connection?.state !== "connected" ? <p role="status">{beefTVConnectionLabel(connection)}</p> : null}
@@ -175,10 +193,10 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
                         className="account-balance-link"
                         variant="text"
                         aria-label={l(`余额与用量，${balance.label} ${balanceText}`, `Balance and usage, ${balance.label} ${balanceText}`)}
-                        title={creditsMode && onOpenActivity ? l("查看消费与积分明细", "View credits & usage history") : l("查看用量", "View usage")}
+                        title={(creditsMode || webMode || usdMode) && onOpenActivity ? l("查看消费与充值明细", "View credits & usage history") : l("查看用量", "View usage")}
                         disabled={busy}
                         onClick={() => {
-                            if (creditsMode && onOpenActivity) onOpenActivity();
+                            if ((creditsMode || webMode || usdMode) && onOpenActivity) onOpenActivity();
                             else void openAccount();
                         }}
                     >
@@ -213,7 +231,7 @@ export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, o
     );
 }
 
-export function AccountCloudQuota({ cloudQuota }: { cloudQuota: CloudMediaQuota }) {
+export function AccountCloudQuota({ cloudQuota, isUSD = false, onOpenMembership }: { cloudQuota: CloudMediaQuota; isUSD?: boolean; onOpenMembership?: () => void }) {
     const { l } = useI18n();
     const limit = Number(cloudQuota.included_minutes_limit || 0);
     const used = Number(cloudQuota.included_minutes_used || 0);
@@ -224,7 +242,14 @@ export function AccountCloudQuota({ cloudQuota }: { cloudQuota: CloudMediaQuota 
                 <span className="account-balance-label">
                     {l("云端影音处理额度", "Cloud Media Processing Quota")}{!cloudQuota.plan_name && cloudQuota.plan_code ? " · " + cloudQuota.plan_code : ""}
                 </span>
-                <span className="account-quota-month tabular-nums">{cloudQuota.usage_month}</span>
+                <div className="flex items-center gap-2">
+                    <span className="account-quota-month tabular-nums">{cloudQuota.usage_month}</span>
+                    {onOpenMembership ? (
+                        <Button size="sm" variant="text" onClick={onOpenMembership}>
+                            {l("升级 / 续费", "Upgrade")}
+                        </Button>
+                    ) : null}
+                </div>
             </div>
             <div className="account-quota-main">
                 <strong className="tabular-nums">
@@ -241,7 +266,11 @@ export function AccountCloudQuota({ cloudQuota }: { cloudQuota: CloudMediaQuota 
             <div className="account-quota-bar" role="progressbar" aria-label={l("本月已用额度", "Monthly usage")} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
                 <span style={{ width: `${pct}%` }} />
             </div>
-            {cloudQuota.pricing ? (
+            {isUSD ? (
+                <p className="account-quota-pricing-text">
+                    {l("超出部分从美元算力余额扣除 · 每月 1 日重置", "Overage usage is billed from your USD balance · Resets on the 1st of each month")}
+                </p>
+            ) : cloudQuota.pricing ? (
                 <details className="account-quota-pricing-details">
                     <summary>{l("超额计费标准 · 每月 1 日重置", "Overage rates · Resets on the 1st of each month")}</summary>
                     <p className="account-quota-pricing-text tabular-nums">

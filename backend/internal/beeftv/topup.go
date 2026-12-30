@@ -67,6 +67,7 @@ type TopUpInfoView struct {
 	EnableCardTopUp      bool             `json:"enableCardTopup"`
 	Card                 *TopUpCardInfo   `json:"card,omitempty"`
 	BalanceCNY           string           `json:"balanceCny,omitempty"`
+	BalanceUSD           string           `json:"balanceUsd,omitempty"`
 	InAppWindowSupported bool             `json:"inAppWindowSupported,omitempty"`
 }
 
@@ -102,7 +103,9 @@ type TopUpStatusResult struct {
 	TradeNo     string  `json:"tradeNo"`
 	Status      string  `json:"status"`
 	Settled     bool    `json:"settled"`
+	Currency    string  `json:"currency,omitempty"`
 	BalanceCNY  string  `json:"balanceCny,omitempty"`
+	BalanceUSD  string  `json:"balanceUsd,omitempty"`
 	WindowError string  `json:"windowError,omitempty"`
 	Connection  Summary `json:"connection"`
 }
@@ -113,7 +116,9 @@ type TopUpReconcileResult struct {
 	Settled    bool    `json:"settled"`
 	RetryAfter int     `json:"retryAfter,omitempty"`
 	Message    string  `json:"message,omitempty"`
+	Currency   string  `json:"currency,omitempty"`
 	BalanceCNY string  `json:"balanceCny,omitempty"`
+	BalanceUSD string  `json:"balanceUsd,omitempty"`
 	Connection Summary `json:"connection"`
 }
 
@@ -149,6 +154,20 @@ func normalizeRemoteBalance(rawCNY string, quota *int64, fallbackBalance, fallba
 		fallbackBalance = BalanceUnknown
 	}
 	return fallbackBalance, fallbackCNY
+}
+
+// ValidateHostedCardCheckoutURL restricts external card checkout launches
+// strictly to HTTPS URLs hosted by Anyway or Stripe Checkout.
+func ValidateHostedCardCheckoutURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" {
+		return nil, kernel.BadAuthRequest("Invalid checkout URL")
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "app.anyway.sh" && host != "checkout.stripe.com" {
+		return nil, kernel.BadAuthRequest("Checkout URL host is not allowed")
+	}
+	return parsed, nil
 }
 
 // ValidateCheckoutURL restricts desktop browser launch strictly to the
@@ -227,7 +246,7 @@ func hasBizWalletFields(fields bizWalletFields) bool {
 		strings.TrimSpace(fields.Edition) != ""
 }
 
-func (s *Service) topupSummaryForContext(ctx context.Context, balanceCNY string, quota *int64) Summary {
+func (s *Service) topupSummaryForContext(ctx context.Context, currency, balanceCNY, balanceUSD string, quota *int64) Summary {
 	if !s.IsWebMode() {
 		return s.Status()
 	}
@@ -236,14 +255,22 @@ func (s *Service) topupSummaryForContext(ctx context.Context, balanceCNY string,
 		origin = s.origin
 	}
 	cred, ok := RequestCredentialFromContext(ctx)
+	cur := strings.ToUpper(strings.TrimSpace(currency))
 	summary := Summary{
 		State:         StateConnected,
+		Currency:      cur,
 		WalletURL:     WalletURL(origin),
 		CredentialRef: CredentialRef,
 		HasCredential: ok && strings.TrimSpace(cred.APIKey) != "",
 		ActiveTeamID:  strings.TrimSpace(cred.ActiveTeamID),
 	}
-	if strings.TrimSpace(balanceCNY) != "" || quota != nil {
+	if cur == "USD" {
+		summary.Market = "global"
+		if strings.TrimSpace(balanceUSD) != "" || quota != nil {
+			summary.Balance, summary.BalanceUSD = normalizeRemoteBalance(balanceUSD, quota, "", "")
+			return summary
+		}
+	} else if strings.TrimSpace(balanceCNY) != "" || quota != nil {
 		summary.Balance, summary.BalanceCNY = normalizeRemoteBalance(balanceCNY, quota, "", "")
 		return summary
 	}
@@ -274,7 +301,14 @@ func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connection
 	if view.QuotaPerUnit > 0 {
 		s.state.QuotaPerUnit = view.QuotaPerUnit
 	}
-	s.state.Balance, s.state.BalanceCNY = normalizeRemoteBalance(view.BalanceCNY, view.Quota, s.state.Balance, s.state.BalanceCNY)
+	if cur := strings.ToUpper(strings.TrimSpace(view.Currency)); cur != "" {
+		s.state.Currency = cur
+	}
+	if strings.EqualFold(strings.TrimSpace(view.Currency), "USD") || strings.EqualFold(strings.TrimSpace(view.Market), "global") {
+		s.state.Balance, s.state.BalanceUSD = normalizeRemoteBalance(view.BalanceUSD, view.Quota, s.state.Balance, s.state.BalanceUSD)
+	} else {
+		s.state.Balance, s.state.BalanceCNY = normalizeRemoteBalance(view.BalanceCNY, view.Quota, s.state.Balance, s.state.BalanceCNY)
+	}
 	s.applyBizWalletFieldsLocked(view.bizWalletFields)
 	if view.Teams != nil {
 		s.state.Teams = normalizeConnectionTeams(view.Teams, s.state.QuotaPerUnit)
@@ -516,6 +550,7 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 				USDCNYRate      string `json:"usd_cny_rate"`
 			} `json:"card"`
 			BalanceCNY string `json:"balance_cny"`
+			BalanceUSD string `json:"balance_usd"`
 			Quota      *int64 `json:"quota"`
 			bizWalletFields
 		} `json:"data"`
@@ -526,7 +561,11 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 	if !envelope.Success {
 		return TopUpInfoView{}, s.mapUpstreamEnvelopeError(raw, "读取充值配置失败")
 	}
-	if !s.IsWebMode() {
+	resolvedCurrency := strings.ToUpper(strings.TrimSpace(envelope.Data.Currency))
+	if resolvedCurrency == "" {
+		resolvedCurrency = "CNY"
+	}
+	if !s.IsWebMode() && resolvedCurrency != "USD" {
 		s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota, envelope.Data.bizWalletFields)
 	}
 	methods := make([]TopUpMethod, 0, len(envelope.Data.PayMethods))
@@ -549,7 +588,11 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 	}
 	minTopUp := envelope.Data.MinTopUp
 	if minTopUp < 1 {
-		minTopUp = 20
+		if resolvedCurrency == "USD" {
+			minTopUp = 5
+		} else {
+			minTopUp = 20
+		}
 	}
 	maxTopUp := envelope.Data.MaxTopUp
 	if maxTopUp <= 0 {
@@ -557,7 +600,11 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 	}
 	options := envelope.Data.AmountOptions
 	if len(options) == 0 {
-		options = []int{50, 100, 200, 500}
+		if resolvedCurrency == "USD" {
+			options = []int{10, 29, 79, 249}
+		} else {
+			options = []int{50, 100, 200, 500}
+		}
 	}
 	var card *TopUpCardInfo
 	if envelope.Data.EnableCardTopUp && envelope.Data.Card != nil {
@@ -569,9 +616,13 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 			USDCNYRate:      strings.TrimSpace(envelope.Data.Card.USDCNYRate),
 		}
 	}
-	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	summary := s.topupSummaryForContext(ctx, resolvedCurrency, envelope.Data.BalanceCNY, envelope.Data.BalanceUSD, envelope.Data.Quota)
+	balanceUSD := strings.TrimSpace(summary.BalanceUSD)
+	if balanceUSD == "" && resolvedCurrency == "USD" {
+		balanceUSD = strings.TrimSpace(envelope.Data.BalanceUSD)
+	}
 	return TopUpInfoView{
-		Currency:             "CNY",
+		Currency:             resolvedCurrency,
 		EnableOnlineTopUp:    envelope.Data.EnableOnlineTopUp && len(methods) > 0,
 		PayMethods:           methods,
 		MinTopUp:             minTopUp,
@@ -582,6 +633,7 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 		EnableCardTopUp:      card != nil,
 		Card:                 card,
 		BalanceCNY:           summary.BalanceCNY,
+		BalanceUSD:           balanceUSD,
 		InAppWindowSupported: s.openCheckoutWindow != nil,
 	}, nil
 }
@@ -772,6 +824,9 @@ func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInp
 		}
 	}
 	validatedURL, err := ValidateCheckoutURL(s.Origin(), envelope.Data.CheckoutURL)
+	if err != nil && method == "card" {
+		validatedURL, err = ValidateHostedCardCheckoutURL(envelope.Data.CheckoutURL)
+	}
 	if err != nil {
 		result.Opened = false
 		result.OpenError = "支付地址校验失败，请点击“重新打开支付页”重试"
@@ -827,7 +882,9 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 			TradeNo    string `json:"trade_no"`
 			Status     string `json:"status"`
 			Settled    bool   `json:"settled"`
+			Currency   string `json:"currency"`
 			BalanceCNY string `json:"balance_cny"`
+			BalanceUSD string `json:"balance_usd"`
 			Quota      *int64 `json:"quota"`
 			bizWalletFields
 		} `json:"data"`
@@ -855,7 +912,7 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 		if resolvedStatus == "" {
 			resolvedStatus = "success"
 		}
-		if !s.IsWebMode() {
+		if !s.IsWebMode() && !strings.EqualFold(envelope.Data.Currency, "USD") {
 			applied := false
 			if strings.TrimSpace(envelope.Data.BalanceCNY) != "" || envelope.Data.Quota != nil {
 				applied = s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota, envelope.Data.bizWalletFields)
@@ -868,12 +925,14 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 	} else if !s.IsWebMode() && (resolvedStatus == "expired" || resolvedStatus == "failed") {
 		s.CloseCheckoutWindow(resolvedTradeNo)
 	}
-	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	summary := s.topupSummaryForContext(ctx, envelope.Data.Currency, envelope.Data.BalanceCNY, envelope.Data.BalanceUSD, envelope.Data.Quota)
 	return TopUpStatusResult{
 		TradeNo:     resolvedTradeNo,
 		Status:      resolvedStatus,
 		Settled:     envelope.Data.Settled,
+		Currency:    strings.ToUpper(strings.TrimSpace(envelope.Data.Currency)),
 		BalanceCNY:  summary.BalanceCNY,
+		BalanceUSD:  summary.BalanceUSD,
 		WindowError: s.checkoutWindowErrorForTrade(resolvedTradeNo),
 		Connection:  summary,
 	}, nil
@@ -900,7 +959,9 @@ func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReco
 			Settled    *bool  `json:"settled"`
 			RetryAfter int    `json:"retry_after"`
 			Message    string `json:"message"`
+			Currency   string `json:"currency"`
 			BalanceCNY string `json:"balance_cny"`
+			BalanceUSD string `json:"balance_usd"`
 			Quota      *int64 `json:"quota"`
 			bizWalletFields
 		} `json:"data"`
@@ -911,10 +972,10 @@ func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReco
 	if !envelope.Success {
 		return TopUpReconcileResult{}, s.mapUpstreamEnvelopeError(raw, "查询支付结果失败，请稍后重试")
 	}
-	if !s.IsWebMode() {
+	if !s.IsWebMode() && !strings.EqualFold(envelope.Data.Currency, "USD") {
 		s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota, envelope.Data.bizWalletFields)
 	}
-	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	summary := s.topupSummaryForContext(ctx, envelope.Data.Currency, envelope.Data.BalanceCNY, envelope.Data.BalanceUSD, envelope.Data.Quota)
 	settled := envelope.Data.Credited || (envelope.Data.Settled != nil && *envelope.Data.Settled)
 	reconcileStatus := strings.TrimSpace(envelope.Data.Status)
 	if !s.IsWebMode() && (settled || reconcileStatus == "expired" || reconcileStatus == "failed") {
@@ -926,7 +987,9 @@ func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReco
 		Settled:    settled,
 		RetryAfter: envelope.Data.RetryAfter,
 		Message:    strings.TrimSpace(envelope.Data.Message),
+		Currency:   strings.ToUpper(strings.TrimSpace(envelope.Data.Currency)),
 		BalanceCNY: summary.BalanceCNY,
+		BalanceUSD: summary.BalanceUSD,
 		Connection: summary,
 	}, nil
 }

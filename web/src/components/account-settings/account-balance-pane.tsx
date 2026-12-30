@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { CloudSyncMembershipModal } from "@/components/cloud-sync/CloudSyncMembershipModal";
 import { useI18n } from "@/i18n";
 import { officialTopupUrl } from "@/lib/official-site-urls";
 import {
@@ -10,6 +11,7 @@ import {
     InlinePaymentQR,
     PaymentMethodPicker,
     WechatPayIcon,
+    isSafeHostedCardCheckoutUrl,
     isValidAlipayQREmbedForm,
     isValidWeChatQRCodeUrl,
     type PaymentMethodKey,
@@ -22,6 +24,7 @@ import {
     getBeefTVTopUpStatus,
     isBeefTVAuthenticated,
     isBeefTVCreditsMode,
+    isBeefTVUSDMode,
     bizExpiryPolicyLabel,
     reconcileBeefTVTopUp,
     safeAccountDisplayName,
@@ -44,16 +47,12 @@ import { useFeedback } from "@/components/ui/product/feedback";
 type TopUpLoadState = "idle" | "loading" | "ready" | "error";
 
 const DEFAULT_CNY_PRESETS = [50, 100, 200, 500];
-const DEFAULT_USD_PRESETS = [5, 10, 20, 50];
+const DEFAULT_USD_PRESETS = [10, 29, 79, 249];
 const STATUS_POLL_INTERVAL_MS = 3_000;
 const FALLBACK_RECONCILE_INTERVAL_MS = 20_000;
-const ALL_PAYMENT_OPTIONS: readonly PaymentOption[] = [
-    { key: "wxpay", label: "微信支付", icon: WechatPayIcon },
-    { key: "alipay", label: "支付宝", icon: AlipayIcon },
-    { key: "card", label: "国际银行卡", icon: BankCardIcon },
-];
 
-const formatMoney = (value: number) => value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const formatMoney = (value: number, currency = "CNY") =>
+    value.toLocaleString(currency === "USD" ? "en-US" : "zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function pendingTopUpStorageKey(accountId?: string) {
     return accountId ? `beeftv:pending-topup:${accountId}` : "";
@@ -78,6 +77,7 @@ function readStoredPendingOrder(accountId?: string): BeefTVTopUpCheckoutResult |
             qrCodeUrl: isValidWeChatQRCodeUrl(parsed.qrCodeUrl) ? parsed.qrCodeUrl : undefined,
             qrEmbed: isValidAlipayQREmbedForm(parsed.qrEmbed) ? parsed.qrEmbed : undefined,
             qrExpiresAt: typeof parsed.qrExpiresAt === "string" && parsed.qrExpiresAt.trim() ? parsed.qrExpiresAt.trim() : undefined,
+            checkoutUrl: isSafeHostedCardCheckoutUrl(parsed.checkoutUrl) ? parsed.checkoutUrl : undefined,
             checkoutMode: typeof parsed.checkoutMode === "string" && parsed.checkoutMode.trim() ? parsed.checkoutMode.trim() : undefined,
             opened: Boolean(parsed.opened),
             openError: parsed.openError,
@@ -97,15 +97,22 @@ function writeStoredPendingOrder(accountId: string | undefined, order: BeefTVTop
 }
 
 export function AccountBalancePane() {
-    const { l } = useI18n();
+    const { locale, l } = useI18n();
+    const isEn = locale === "en";
+    const paymentOptions = useMemo<readonly PaymentOption[]>(() => [
+        { key: "wxpay", label: l("微信支付", "WeChat Pay"), icon: WechatPayIcon },
+        { key: "alipay", label: l("支付宝", "Alipay"), icon: AlipayIcon },
+        { key: "card", label: l("国际银行卡", "Card"), icon: BankCardIcon },
+    ], [l]);
     const webMode = isWebWorkspaceMode();
     const { message, modal } = useFeedback();
     const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
+    const [cloudQuotaSeq, setCloudQuotaSeq] = useState(0);
     const account = useBeefTVConnection();
     const { connection, busy, balanceRefreshFailed } = account;
     const connected = isBeefTVAuthenticated(connection);
     const accountId = connection?.account?.id;
-    const name = safeAccountDisplayName(connection);
+    const name = safeAccountDisplayName(connection, l("BeefTV 账户", "BeefTV Account"));
 
     const accountRef = useRef(account);
     accountRef.current = account;
@@ -123,9 +130,11 @@ export function AccountBalancePane() {
     const [usdSelection, setUsdSelection] = useState<number | "custom">(10);
     const [usdCustom, setUsdCustom] = useState("");
     const [checkoutOpen, setCheckoutOpen] = useState(false);
+    const [membershipOpen, setMembershipOpen] = useState(false);
     const [activityOpen, setActivityOpen] = useState(false);
     useEffect(() => {
         setActivityOpen(false);
+        setMembershipOpen(false);
     }, [accountId, connected]);
     const rechargeButton = useRef<HTMLButtonElement>(null);
     const [submitting, setSubmitting] = useState(false);
@@ -189,7 +198,7 @@ export function AccountBalancePane() {
                 if (controller.signal.aborted || epoch !== getBeefTVConnectionEpoch()) return;
                 setTopUpInfo(info);
                 setTopUpState("ready");
-                if (info.balanceCny) {
+                if (info.currency !== "USD" && info.balanceCny) {
                     accountRef.current.applyBalanceCnyIfCurrent(seq, info.balanceCny);
                 }
             })
@@ -212,8 +221,8 @@ export function AccountBalancePane() {
             }
         }
         if (topUpInfo.enableCardTopup) enabled.add("card");
-        return ALL_PAYMENT_OPTIONS.filter((opt) => enabled.has(opt.key));
-    }, [connected, topUpState, topUpInfo]);
+        return paymentOptions.filter((opt) => enabled.has(opt.key));
+    }, [connected, topUpState, topUpInfo, paymentOptions]);
 
     useEffect(() => {
         if (availableMethods.length > 0 && !availableMethods.some((item) => item.key === method)) {
@@ -221,12 +230,14 @@ export function AccountBalancePane() {
         }
     }, [availableMethods, method]);
 
+    const isUSD = isBeefTVUSDMode(topUpInfo) || isBeefTVUSDMode(connection);
     const isCard = method === "card";
+    const isDirectUSD = isCard && (isUSD || String(topUpInfo?.card?.creditCurrency || "").toUpperCase() === "USD");
     const cnyMin = Math.max(1, topUpInfo?.minTopup || 20);
     const cnyMax = Math.max(cnyMin, topUpInfo?.maxTopup || 100000);
     const usdMin = Math.max(1, topUpInfo?.card?.minAmount || 5);
     const usdMax = Math.max(usdMin, topUpInfo?.card?.maxAmount || 10000);
-    const usdRate = Number(topUpInfo?.card?.usdCnyRate || 0);
+    const usdRate = isDirectUSD ? 0 : Number(topUpInfo?.card?.usdCnyRate || 0);
     const estimateCardCredit = (amountUsd: number) =>
         Number.isFinite(usdRate) && usdRate > 0 ? Number((amountUsd * usdRate).toFixed(2)) : 0;
 
@@ -236,14 +247,19 @@ export function AccountBalancePane() {
         return filtered.length ? filtered : DEFAULT_CNY_PRESETS.filter((v) => v >= cnyMin);
     }, [topUpInfo, cnyMin, cnyMax]);
 
-    const usdPresets = useMemo(() => DEFAULT_USD_PRESETS.filter((v) => v >= usdMin && v <= usdMax), [usdMin, usdMax]);
+    const usdPresets = useMemo(() => {
+        const raw = isUSD && topUpInfo?.amountOptions?.length ? topUpInfo.amountOptions : DEFAULT_USD_PRESETS;
+        const filtered = raw.filter((v) => Number.isFinite(v) && v >= usdMin && v <= usdMax).slice(0, 4);
+        return filtered.length ? filtered : DEFAULT_USD_PRESETS.filter((v) => v >= usdMin && v <= usdMax);
+    }, [isUSD, topUpInfo, usdMin, usdMax]);
 
     const bonusTiers = useMemo(() => {
-        if (!topUpInfo?.bonusEnabled || !Array.isArray(topUpInfo.bonusTiers)) return [];
+        if (isDirectUSD || !topUpInfo?.bonusEnabled || !Array.isArray(topUpInfo.bonusTiers)) return [];
         return [...topUpInfo.bonusTiers].filter((t) => t.threshold > 0 && t.bonus > 0).sort((a, b) => a.threshold - b.threshold);
-    }, [topUpInfo]);
+    }, [isDirectUSD, topUpInfo]);
 
     const computeBonus = (cnyValue: number) => {
+        if (isDirectUSD) return 0;
         let matched = 0;
         for (const tier of bonusTiers) {
             if (cnyValue >= tier.threshold) matched = tier.bonus;
@@ -261,8 +277,8 @@ export function AccountBalancePane() {
             ? selectedAmount >= usdMin && selectedAmount <= usdMax && Math.round(selectedAmount * 100) === Number((selectedAmount * 100).toFixed(4))
             : Number.isInteger(selectedAmount) && selectedAmount >= cnyMin && selectedAmount <= cnyMax
     );
-    const estimatedCardCNY = isCard && validAmount ? estimateCardCredit(selectedAmount) : 0;
-    const matchedBonus = validAmount ? computeBonus(isCard ? estimatedCardCNY : selectedAmount) : 0;
+    const estimatedCardCNY = isCard && !isDirectUSD && validAmount ? estimateCardCredit(selectedAmount) : 0;
+    const matchedBonus = !isDirectUSD && validAmount ? computeBonus(isCard ? estimatedCardCNY : selectedAmount) : 0;
     const isCreditsMode = isBeefTVCreditsMode(connection);
     const creditsPerCny = connection?.creditsPerCny && connection.creditsPerCny > 0 ? connection.creditsPerCny : 0;
     const expiryPolicyText = bizExpiryPolicyLabel(connection?.creditsExpiryPolicy);
@@ -313,18 +329,18 @@ export function AccountBalancePane() {
             updatePendingOrder(null);
             setCheckoutOpen(false);
             setOrderHint("");
-            messageRef.current.success("充值已到账，账户余额已更新");
+            messageRef.current.success(l("充值已到账，账户余额已更新", "Top-up confirmed — your balance has been updated."));
             return true;
         }
         if (result.status === "success") {
-            setOrderHint(result.message || "订单已完成支付，正在同步入账额度，请稍候…");
+            setOrderHint(result.message || l("订单已完成支付，正在同步入账额度，请稍候…", "Payment received. Syncing your balance…"));
             return false;
         }
         if (result.status === "expired" || result.status === "failed") {
             updatePendingOrder(null);
             setCheckoutOpen(false);
             setOrderHint("");
-            messageRef.current.info("订单已关闭，请重新发起支付。");
+            messageRef.current.info(l("订单已关闭，请重新发起支付。", "Order closed. Please start a new payment."));
             return true;
         }
         if (result.windowError) {
@@ -332,10 +348,10 @@ export function AccountBalancePane() {
             return false;
         }
         if (manual) {
-            setOrderHint(result.message || "暂未收到支付成功通知，如已完成付款请稍候，系统会自动同步余额。");
+            setOrderHint(result.message || l("暂未收到支付成功通知，如已完成付款请稍候，系统会自动同步余额。", "Payment confirmation not received yet. Your balance will update automatically once confirmed."));
         }
         return false;
-    }, [updatePendingOrder]);
+    }, [updatePendingOrder, l]);
 
     const runReconcile = useCallback(async (tradeNo: string, manual: boolean) => {
         if (!tradeNo || activeTradeNoRef.current !== tradeNo) return;
@@ -360,7 +376,7 @@ export function AccountBalancePane() {
             applyOrderOutcome(result, manual);
         } catch (error) {
             if (!controller.signal.aborted && manual) {
-                messageRef.current.error(error instanceof Error ? error.message : "查询支付结果失败，请稍后重试");
+                messageRef.current.error(error instanceof Error ? error.message : l("查询支付结果失败，请稍后重试", "Failed to check payment status. Please try again."));
             }
         } finally {
             if (manual && manualReconcileAbortRef.current === controller) {
@@ -372,7 +388,7 @@ export function AccountBalancePane() {
             reconcileBusy.current = Boolean(manualReconcileAbortRef.current || autoReconcileAbortRef.current);
             if (manual) setCheckingOrder(false);
         }
-    }, [applyOrderOutcome]);
+    }, [applyOrderOutcome, l]);
 
     const runStatusCheck = useCallback(async (tradeNo: string): Promise<"ok" | "fallback" | "needs-reconcile"> => {
         if (!tradeNo || activeTradeNoRef.current !== tradeNo) return "ok";
@@ -508,33 +524,28 @@ export function AccountBalancePane() {
             if ((created.paymentMethod === "wxpay" && isValidWeChatQRCodeUrl(created.qrCodeUrl)) || (created.paymentMethod === "alipay" && isValidAlipayQREmbedForm(created.qrEmbed))) {
                 setOrderHint("");
             } else if (created.checkoutMode === "inline_qr") {
-                setOrderHint("付款码加载失败，请在浏览器中继续支付。");
-            } else if (webMode && created.checkoutUrl && !created.opened) {
-                const openedWin = window.open(created.checkoutUrl, "_blank");
+                setOrderHint(l("付款码加载失败，请在浏览器中继续支付。", "Could not load QR code. Please continue in a browser tab."));
+            } else if (webMode && isSafeHostedCardCheckoutUrl(created.checkoutUrl) && !created.opened) {
+                const openedWin = window.open(created.checkoutUrl, "_blank", "noopener,noreferrer");
                 if (openedWin) {
-                    try {
-                        openedWin.opener = null;
-                    } catch {
-                        // Cross-origin opener assignment may throw in restricted contexts.
-                    }
-                    setOrderHint("已打开新窗口，到账后自动更新余额。");
+                    setOrderHint(l("已打开新窗口，到账后自动更新余额。", "Checkout opened in a new tab. Your balance updates automatically once confirmed."));
                 } else {
-                    setOrderHint("收银台未打开，请点击「打开支付页」。");
+                    setOrderHint(l("收银台未打开，请点击「打开支付页」。", "Checkout popup was blocked. Click Open Checkout Page to continue."));
                 }
             } else if (!created.opened) {
-                const errHint = created.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。";
+                const errHint = created.openError || l("无法自动打开支付窗口，请点击“重新打开支付页”继续付款。", "Could not open checkout automatically. Click Reopen Checkout Page to continue.");
                 setOrderHint(errHint);
                 messageRef.current.warning(errHint);
             } else if (!webMode && created.checkoutMode === "in_app_window") {
-                setOrderHint("已打开应用内收银台，付款后自动关闭并更新余额。");
+                setOrderHint(l("已打开应用内收银台，付款后自动关闭并更新余额。", "Checkout opened in an in-app window. It closes automatically after payment."));
             } else {
                 setOrderHint(webMode
-                    ? "已打开新窗口，到账后自动更新余额。"
-                    : "已打开系统浏览器，到账后自动更新余额。");
+                    ? l("已打开新窗口，到账后自动更新余额。", "Checkout opened in a new tab. Your balance updates automatically once confirmed.")
+                    : l("已打开系统浏览器，到账后自动更新余额。", "Checkout opened in your browser. Your balance updates automatically once confirmed."));
             }
         } catch (error) {
             if (epoch !== getBeefTVConnectionEpoch() || accountIdRef.current !== accountId) return;
-            const reason = error instanceof Error ? error.message : "拉起支付失败，请稍后重试";
+            const reason = error instanceof Error ? error.message : l("拉起支付失败，请稍后重试", "Failed to start checkout. Please try again.");
             if (replaceExpired && showingInlineQR) {
                 setOrderHint(reason);
             } else if (!pendingExternal && selectedMethodInlineQR) {
@@ -568,7 +579,7 @@ export function AccountBalancePane() {
     };
 
     const activeMethodKey = pendingOrder?.paymentMethod ?? method;
-    const currentMethodLabel = ALL_PAYMENT_OPTIONS.find((item) => item.key === activeMethodKey)?.label || "在线支付";
+    const currentMethodLabel = paymentOptions.find((item) => item.key === activeMethodKey)?.label || l("在线支付", "Online payment");
     const actionBusy = busy || accountActionBusy;
 
     useEffect(() => {
@@ -587,7 +598,7 @@ export function AccountBalancePane() {
                 /* keep last known quota */
             });
         return () => controller.abort();
-    }, [webMode, connected, connection?.activeTeamId]);
+    }, [webMode, connected, connection?.activeTeamId, cloudQuotaSeq]);
 
     const handleSwitchAccount = async () => {
         if (actionBusy) return;
@@ -606,7 +617,7 @@ export function AccountBalancePane() {
         if (actionBusy) return;
         const identity = safeAccountIdentity(connection, name);
         modal.confirm({
-            title: "退出登录？",
+            title: l("退出登录？", "Sign out?"),
             icon: null,
             width: 368,
             focusable: { autoFocusButton: "cancel" },
@@ -614,12 +625,12 @@ export function AccountBalancePane() {
                 <div className="account-logout-message">
                     <strong>{identity}</strong>
                     <span>{webMode
-                        ? "当前会话将结束，云端画布与素材会保留。"
-                        : "将断开官方算力连接，本地画布与素材会保留。"}</span>
+                        ? l("当前会话将结束，云端画布与素材会保留。", "Your session will end. Cloud canvases and assets will be kept.")
+                        : l("将断开官方算力连接，本地画布与素材会保留。", "Your BeefTV connection will end. Local canvases and assets will be kept.")}</span>
                 </div>
             ),
-            okText: "退出登录",
-            cancelText: "取消",
+            okText: l("退出登录", "Sign Out"),
+            cancelText: l("取消", "Cancel"),
             okButtonProps: { danger: true },
             onOk: async () => {
                 setAccountActionBusy(true);
@@ -643,10 +654,13 @@ export function AccountBalancePane() {
                     key={accountId || "default"}
                     creditsMode={isCreditsMode}
                     creditsPerCny={creditsPerCny || 100}
+                    currency={isUSD ? "USD" : "CNY"}
                     isTeamSpace={Boolean(connection?.activeTeamId)}
                     balanceText={isCreditsMode && safeCredits !== null
-                        ? `${safeCredits.toLocaleString("zh-CN")} 积分`
-                        : connection?.balanceCny ? `¥ ${connection.balanceCny}` : ""}
+                        ? l(`${safeCredits.toLocaleString("zh-CN")} 积分`, `${safeCredits.toLocaleString("en-US")} credits`)
+                        : isUSD && connection?.balanceUsd
+                            ? `$${connection.balanceUsd}`
+                            : connection?.balanceCny ? `¥ ${connection.balanceCny}` : ""}
                     onRefreshBalance={() => void accountRef.current.refreshBalance()}
                     onBack={() => setActivityOpen(false)}
                 />
@@ -662,22 +676,33 @@ export function AccountBalancePane() {
             busy={actionBusy}
             syncFailed={balanceRefreshFailed && topUpState !== "ready"}
             onOpenActivity={() => setActivityOpen(true)}
+            onOpenMembership={() => setMembershipOpen(true)}
             onSwitch={() => void handleSwitchAccount()}
             onLogout={handleLogout}
         />
-        {webMode && cloudQuota ? <AccountCloudQuota cloudQuota={cloudQuota} /> : null}
+        {webMode && cloudQuota ? (
+            <AccountCloudQuota
+                cloudQuota={cloudQuota}
+                isUSD={isUSD}
+                onOpenMembership={() => setMembershipOpen(true)}
+            />
+        ) : null}
         {webMode && serviceClosed ? (
             <section className="account-recharge account-recharge-web-card" aria-labelledby="account-recharge-title">
                 <div>
                     <h3 id="account-recharge-title">{l("算力充值", "Top Up Credits")}</h3>
-                    <p>{l("官网支持微信和支付宝，充值后各端同步。", "Top up on the official website — your balance syncs across Web and Desktop.")}</p>
+                    <p>{isUSD
+                        ? l("在线充值暂未开放，请稍后重试。", "Card top-up is temporarily unavailable. Please try again later.")
+                        : l("官网支持微信和支付宝，充值后各端同步。", "Top up on the official website — your balance syncs across Web and Desktop.")}</p>
                 </div>
-                <Button
-                    variant="primary"
-                    onClick={() => window.open(officialTopupUrl(connection?.walletUrl), "_blank", "noopener,noreferrer")}
-                >
-                    {l("前往官网充值", "Go to Top Up")}
-                </Button>
+                {!isUSD ? (
+                    <Button
+                        variant="primary"
+                        onClick={() => window.open(officialTopupUrl(connection?.walletUrl), "_blank", "noopener,noreferrer")}
+                    >
+                        {l("前往官网充值", "Go to Top Up")}
+                    </Button>
+                ) : null}
             </section>
         ) : (
             <section className={`account-recharge${serviceClosed ? " account-recharge-disabled" : ""}`} aria-labelledby="account-recharge-title" aria-disabled={serviceClosed || undefined}>
@@ -699,12 +724,12 @@ export function AccountBalancePane() {
                 {pendingExternal && !checkoutOpen ? (
                     <div className="account-pending-order" role="status">
                         <div>
-                            <strong>{currentMethodLabel} · {pendingOrder.amount.currency === "USD" ? "$" : "¥"} {formatMoney(Number(pendingOrder.amount.value))}</strong>
-                            <span>待确认订单 {pendingOrder.tradeNo}</span>
+                            <strong>{currentMethodLabel} · {pendingOrder.amount.currency === "USD" ? "$" : "¥ "}{formatMoney(Number(pendingOrder.amount.value), pendingOrder.amount.currency)}</strong>
+                            <span>{l(`待确认订单 ${pendingOrder.tradeNo}`, `Pending order ${pendingOrder.tradeNo}`)}</span>
                         </div>
                         <div className="account-pending-order-actions">
-                            <Button variant="text" size="sm" onClick={abandonPendingOrder}>放弃跟踪</Button>
-                            <Button size="sm" variant="primary" onClick={() => setCheckoutOpen(true)}>继续查看</Button>
+                            <Button variant="text" size="sm" onClick={abandonPendingOrder}>{l("放弃跟踪", "Dismiss")}</Button>
+                            <Button size="sm" variant="primary" onClick={() => setCheckoutOpen(true)}>{l("继续查看", "View Order")}</Button>
                         </div>
                     </div>
                 ) : null}
@@ -714,7 +739,7 @@ export function AccountBalancePane() {
                         setMethod(next);
                     }} />
                 ) : null}
-                <div className="account-recharge-options" role="group" aria-label="充值金额">
+                <div className="account-recharge-options" role="group" aria-label={l("充值金额", "Top-up amount")}>
                     {(isCard ? usdPresets : cnyPresets).map((value) => {
                         const bonus = computeBonus(isCard ? estimateCardCredit(value) : value);
                         return (
@@ -728,15 +753,15 @@ export function AccountBalancePane() {
                                     if (isCard) setUsdSelection(value); else setCnySelection(value);
                                 }}
                             >
-                                <span>{currencySymbol} {value}</span>
+                                <span>{currencySymbol === "$" ? `$${value}` : `¥ ${value}`}</span>
                                 {isCreditsMode && creditsPerCny > 0
                                     ? (() => {
                                         const cnyVal = isCard ? estimateCardCredit(value) : value;
                                         return cnyVal > 0
-                                            ? <small>{Math.round(cnyVal * creditsPerCny).toLocaleString("zh-CN")} 积分{bonus > 0 ? ` +赠 ${Math.round(bonus * creditsPerCny).toLocaleString("zh-CN")}` : ""}</small>
+                                            ? <small>{Math.round(cnyVal * creditsPerCny).toLocaleString(isEn ? "en-US" : "zh-CN")} {l("积分", "credits")}{bonus > 0 ? ` +${Math.round(bonus * creditsPerCny).toLocaleString(isEn ? "en-US" : "zh-CN")}` : ""}</small>
                                             : null;
                                     })()
-                                    : bonus > 0 ? <small>+赠 ¥{bonus}</small> : null}
+                                    : bonus > 0 ? <small>{l(`+赠 ¥${bonus}`, `+¥${bonus} bonus`)}</small> : null}
                             </button>
                         );
                     })}
@@ -747,11 +772,11 @@ export function AccountBalancePane() {
                                 type="text"
                                 autoFocus
                                 inputMode={isCard ? "decimal" : "numeric"}
-                                aria-label="自定义充值金额"
+                                aria-label={l("自定义充值金额", "Custom top-up amount")}
                                 aria-invalid={Boolean(customAmount.trim()) && !validAmount}
-                                title={isCard ? `$${usdMin}–$${usdMax}，最多两位小数` : `¥${cnyMin}–¥${cnyMax}，整数`}
+                                title={isCard ? l(`$${usdMin}–$${usdMax}，最多两位小数`, `$${usdMin}–$${usdMax}, up to 2 decimal places`) : l(`¥${cnyMin}–¥${cnyMax}，整数`, `¥${cnyMin}–¥${cnyMax}, whole number`)}
                                 value={customAmount}
-                                placeholder={`最低 ${isCard ? usdMin : cnyMin}`}
+                                placeholder={l(`最低 ${isCard ? usdMin : cnyMin}`, `Min ${isCard ? usdMin : cnyMin}`)}
                                 disabled={submitting || serviceClosed}
                                 onChange={(event) => {
                                     setCheckoutOpen(false);
@@ -769,7 +794,7 @@ export function AccountBalancePane() {
                                 if (isCard) setUsdSelection("custom"); else setCnySelection("custom");
                             }}
                         >
-                            自定义
+                            {l("自定义", "Custom")}
                         </button>
                     )}
                 </div>
@@ -794,25 +819,38 @@ export function AccountBalancePane() {
                                 <span className="account-recharge-hint">{l("在线充值恢复后可在此选择金额", "Select an amount once top-up is back online")}</span>
                             ) : (
                                 <>
-                                    <span>支付金额</span>
-                                    <strong>{currencySymbol} {validAmount ? formatMoney(selectedAmount!) : "—"}</strong>
+                                    <span>{l("支付金额", "Amount due")}</span>
+                                    <strong>{currencySymbol === "$" ? "$" : "¥ "}{validAmount ? formatMoney(selectedAmount!, isCard ? "USD" : "CNY") : "—"}</strong>
                                     {canResumeQR ? (
                                         <span className="account-recharge-hint">
                                             {isCreditsMode && creditsPerCny > 0
-                                                ? `预计到账 ${Math.round(Number(pendingOrder.credit.value) * creditsPerCny).toLocaleString("zh-CN")} 积分 · ${expiryPolicyText}`
-                                                : `预计到账 ¥ ${formatMoney(Number(pendingOrder.credit.value))}`}
+                                                ? l(
+                                                    `预计到账 ${Math.round(Number(pendingOrder.credit.value) * creditsPerCny).toLocaleString("zh-CN")} 积分 · ${expiryPolicyText}`,
+                                                    `Estimated ${Math.round(Number(pendingOrder.credit.value) * creditsPerCny).toLocaleString("en-US")} credits`,
+                                                )
+                                                : l(
+                                                    `预计到账 ¥ ${formatMoney(Number(pendingOrder.credit.value))}`,
+                                                    `Estimated credit ¥ ${formatMoney(Number(pendingOrder.credit.value))}`,
+                                                )}
                                         </span>
                                     ) : isCreditsMode && creditsPerCny > 0 && validAmount && (!isCard || estimatedCardCNY > 0) ? (
                                         <span className="account-recharge-hint">
-                                            预计到账 {Math.round((((isCard ? estimatedCardCNY : selectedAmount!) + matchedBonus) * creditsPerCny)).toLocaleString("zh-CN")} 积分 · {expiryPolicyText}
+                                            {l(
+                                                `预计到账 ${Math.round((((isCard ? estimatedCardCNY : selectedAmount!) + matchedBonus) * creditsPerCny)).toLocaleString("zh-CN")} 积分 · ${expiryPolicyText}`,
+                                                `Estimated ${Math.round((((isCard ? estimatedCardCNY : selectedAmount!) + matchedBonus) * creditsPerCny)).toLocaleString("en-US")} credits`,
+                                            )}
+                                        </span>
+                                    ) : isDirectUSD && validAmount ? (
+                                        <span className="account-recharge-hint">
+                                            {l(`到账 $${formatMoney(selectedAmount!, "USD")}（1:1 美元余额）`, `$${formatMoney(selectedAmount!, "USD")} credited to your USD balance`)}
                                         </span>
                                     ) : isCard && estimatedCardCNY > 0 ? (
                                         <span className="account-recharge-hint">
-                                            预计到账 ¥ {formatMoney(estimatedCardCNY + matchedBonus)}
-                                            {matchedBonus > 0 ? `（含赠 ¥${formatMoney(matchedBonus)}）` : null}
+                                            {l(`预计到账 ¥ ${formatMoney(estimatedCardCNY + matchedBonus)}`, `Estimated credit ¥ ${formatMoney(estimatedCardCNY + matchedBonus)}`)}
+                                            {matchedBonus > 0 ? l(`（含赠 ¥${formatMoney(matchedBonus)}）`, ` (incl. ¥${formatMoney(matchedBonus)} bonus)`) : null}
                                         </span>
                                     ) : matchedBonus > 0 ? (
-                                        <span className="account-recharge-hint">含赠送 ¥ {formatMoney(matchedBonus)}</span>
+                                        <span className="account-recharge-hint">{l(`含赠送 ¥ ${formatMoney(matchedBonus)}`, `Includes ¥ ${formatMoney(matchedBonus)} bonus`)}</span>
                                     ) : null}
                                 </>
                             )}
@@ -830,7 +868,7 @@ export function AccountBalancePane() {
                                 if (selectedMethodInlineQR) void handlePay();
                             }}
                         >
-                            {canResumeQR ? "继续支付" : "充值"}
+                            {canResumeQR ? l("继续支付", "Continue Payment") : l("充值", "Top Up")}
                         </Button>
                     </div>
                 )}
@@ -846,6 +884,7 @@ export function AccountBalancePane() {
             selectedMethodInlineQR={selectedMethodInlineQR}
             inAppWindowSupported={!webMode && Boolean(topUpInfo?.inAppWindowSupported)}
             isCard={isCard}
+            isDirectUSD={isDirectUSD}
             currencySymbol={currencySymbol}
             selectedAmount={selectedAmount}
             validAmount={validAmount}
@@ -859,6 +898,14 @@ export function AccountBalancePane() {
             onDismiss={dismissModal}
             onPay={(resumeTradeNo, replaceExpired, forceBrowser) => void handlePay(resumeTradeNo, replaceExpired, forceBrowser)}
             onReconcile={(tradeNo) => void runReconcile(tradeNo, true)}
+        />
+        <CloudSyncMembershipModal
+            open={membershipOpen}
+            onClose={() => setMembershipOpen(false)}
+            onSettled={() => {
+                void accountRef.current.refreshBalance();
+                setCloudQuotaSeq((seq) => seq + 1);
+            }}
         />
     </div>;
 }
