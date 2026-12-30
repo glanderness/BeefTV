@@ -483,3 +483,83 @@ func TestMediaReviewUsesResponsesAPIAndBuildsArkPayload(t *testing.T) {
 		t.Fatalf("unexpected image part: %#v", imgPart)
 	}
 }
+
+func TestSupportsMediaReviewFalseExcludesReviewButKeepsAssistantModalities(t *testing.T) {
+	raw := []byte(`{"data":[{"id":"kimi-k3.2-flash","model_type":"text","supported_endpoint_types":["openai"],"input_modalities":["text","image","video"],"supports_media_review":false},{"id":"qwen3.8-omni-flash","model_type":"text","supported_endpoint_types":["openai"],"input_modalities":["text","image","audio","video"]}]}`)
+	parsed, err := ParseChannelModelCatalog(raw, "openai")
+	if err != nil {
+		t.Fatalf("ParseChannelModelCatalog: %v", err)
+	}
+	byID := map[string]ChannelModelCatalogItem{}
+	for _, item := range parsed {
+		byID[item.ID] = item
+	}
+	kimi := byID["kimi-k3.2-flash"]
+	if kimi.SupportsMediaReview == nil || *kimi.SupportsMediaReview {
+		t.Fatalf("expected kimi-k3.2-flash SupportsMediaReview=false, got %v", kimi.SupportsMediaReview)
+	}
+	if len(kimi.InputModalities) != 3 {
+		t.Fatalf("expected kimi-k3.2-flash InputModalities preserved, got %v", kimi.InputModalities)
+	}
+	if byID["qwen3.8-omni-flash"].SupportsMediaReview != nil {
+		t.Fatalf("expected qwen3.8-omni-flash SupportsMediaReview=nil, got %v", byID["qwen3.8-omni-flash"].SupportsMediaReview)
+	}
+
+	disabled := false
+	snapshot := AssistantConfigSnapshot{
+		AssistantModel:   "beeftv::kimi-k3.2-flash",
+		MediaReviewModel: "beeftv::kimi-k3.2-flash",
+		Channels: []AssistantChannel{
+			{
+				ID:        "beeftv",
+				Name:      "BeefTV",
+				BaseURL:   "https://beeftv.cn/v1",
+				APIKey:    "sk-test",
+				Enabled:   true,
+				APIFormat: "openai",
+				Models:    []string{"kimi-k3.2-flash"},
+				ModelProfiles: []AssistantModelProfile{
+					{
+						Model:               "kimi-k3.2-flash",
+						Capability:          "text",
+						Protocol:            "chat-completion",
+						InputModalities:     []string{"text", "image", "video"},
+						SupportsMediaReview: &disabled,
+					},
+				},
+			},
+		},
+	}
+
+	if _, reason := ResolveMediaReviewProviderForModality(snapshot, "video", nil); reason != AssistantReasonProtocolUnsupported {
+		t.Fatalf("expected media_review to reject supportsMediaReview=false with %q, got %q", AssistantReasonProtocolUnsupported, reason)
+	}
+	assistantProvider, reason := ResolveAssistantChannelModel(snapshot, "beeftv::kimi-k3.2-flash", nil)
+	if reason != "" {
+		t.Fatalf("expected assistant model to remain eligible, got reason=%q", reason)
+	}
+	if len(assistantProvider.InputModalities) != 3 {
+		t.Fatalf("expected assistant InputModalities preserved, got %v", assistantProvider.InputModalities)
+	}
+
+	localSnapshot := []byte(`{"channels":[{"id":"beeftv","name":"BeefTV","enabled":true,"models":["kimi-k3.2-flash","qwen3.8-omni-flash"],"modelProfiles":[{"model":"kimi-k3.2-flash","capability":"text","protocol":"chat-completion","inputModalities":["text","image","video"],"supportsMediaReview":false},{"model":"qwen3.8-omni-flash","capability":"text","protocol":"chat-completion","inputModalities":["text","image","audio","video"]}]}]}`)
+	localModels := ParseLocalChannelModels(localSnapshot)
+	if len(localModels) != 2 || localModels[0].SupportsMediaReview == nil || *localModels[0].SupportsMediaReview {
+		t.Fatalf("expected ParseLocalChannelModels to preserve supportsMediaReview=false, got %#v", localModels)
+	}
+	publicCatalog, err := PublicCatalogFromLocalSnapshot(localSnapshot)
+	if err != nil {
+		t.Fatalf("PublicCatalogFromLocalSnapshot: %v", err)
+	}
+	if len(publicCatalog.Channels) != 1 || len(publicCatalog.Channels[0].Models) != 2 {
+		t.Fatalf("unexpected public catalog: %#v", publicCatalog)
+	}
+	for _, m := range publicCatalog.Channels[0].Models {
+		if m.ModelKey == "kimi-k3.2-flash" && len(m.ReviewModalities) != 0 {
+			t.Fatalf("expected kimi-k3.2-flash ReviewModalities empty, got %v", m.ReviewModalities)
+		}
+		if m.ModelKey == "qwen3.8-omni-flash" && len(m.ReviewModalities) != 3 {
+			t.Fatalf("expected qwen3.8-omni-flash ReviewModalities=3, got %v", m.ReviewModalities)
+		}
+	}
+}

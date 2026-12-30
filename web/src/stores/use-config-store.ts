@@ -62,6 +62,7 @@ export type ModelChannel = {
         protocol?: ModelProtocol;
         supportedEndpointTypes?: string[];
         inputModalities?: string[];
+        supportsMediaReview?: boolean;
         reasoningEfforts?: string[];
         referenceMediaTransport?: ReferenceMediaTransport;
         authType?: string;
@@ -722,17 +723,19 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
             const inputModalities = Array.isArray(item.inputModalities)
                 ? Array.from(new Set(item.inputModalities.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)))
                 : undefined;
+            const supportsMediaReview = typeof item.supportsMediaReview === "boolean" ? item.supportsMediaReview : undefined;
             const reasoningEfforts = Array.isArray(item.reasoningEfforts)
                 ? Array.from(new Set(item.reasoningEfforts.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)))
                 : undefined;
             const supportedEndpointTypes = Array.isArray(item.supportedEndpointTypes)
                 ? Array.from(new Set(item.supportedEndpointTypes.map((v) => String(v || "").trim()).filter(Boolean)))
                 : undefined;
-            const { inputModalities: _rawMod, reasoningEfforts: _rawEff, supportedEndpointTypes: _rawEp, ...restItem } = item;
+            const { inputModalities: _rawMod, supportsMediaReview: _rawReview, reasoningEfforts: _rawEff, supportedEndpointTypes: _rawEp, ...restItem } = item;
             return {
                 ...restItem,
                 protocol: normalizeModelProtocol(item.protocol),
                 ...(inputModalities?.length ? { inputModalities } : {}),
+                ...(supportsMediaReview !== undefined ? { supportsMediaReview } : {}),
                 ...(reasoningEfforts?.length ? { reasoningEfforts } : {}),
                 ...(supportedEndpointTypes?.length ? { supportedEndpointTypes } : {}),
                 ...(item.mediaCapabilities !== undefined ? { mediaCapabilities } : {}),

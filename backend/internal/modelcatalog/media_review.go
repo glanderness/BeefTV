@@ -46,6 +46,23 @@ func IsSupportedMediaReviewProtocol(protocol, modelID string) bool {
 	}
 }
 
+// SupportsMediaReviewEnabled reports whether a profile's optional server
+// media-review eligibility flag allows standalone URL-staged media_review.
+// Omitted (nil) defaults to true so existing catalogs stay backwards-compatible.
+func SupportsMediaReviewEnabled(flag *bool) bool {
+	return flag == nil || *flag
+}
+
+func cloneOptionalBool(values ...*bool) *bool {
+	for _, value := range values {
+		if value != nil {
+			copied := *value
+			return &copied
+		}
+	}
+	return nil
+}
+
 // MediaReviewCapabilities describes the normalized multimodal review input
 // modalities derived from profile capability metadata.
 type MediaReviewCapabilities struct {
@@ -218,7 +235,7 @@ func ResolveMediaReviewProviderForModalities(snapshot AssistantConfigSnapshot, m
 		return assistant.Provider{}, AssistantReasonProtocolUnsupported
 	}
 	profile, hasProfile := findAssistantModelProfile(channel, resolved)
-	if !hasProfile {
+	if !hasProfile || !SupportsMediaReviewEnabled(profile.SupportsMediaReview) {
 		return assistant.Provider{}, AssistantReasonProtocolUnsupported
 	}
 	reviewModalities := ResolveModelReviewModalities(protocol, resolved, profile.InputModalities, profile.CapabilityConfig, channel.ModelAliases)
