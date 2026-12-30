@@ -17,8 +17,10 @@ import {
     type AgentTurnEnd,
     type AssistantAttachment,
     type AssistantPendingApproval,
+    type AssistantPendingTakeover,
     type AssistantPlan,
     type AssistantReasoningSegment,
+    type AssistantTakeoverHandback,
     type AssistantToolVisualItem,
     type StreamHandlers,
     type SubmittedAssistantTurn,
@@ -284,6 +286,14 @@ async function readAgentTurnStream(
         }
         if (payload.type === "pending_approvals" && Array.isArray(payload.pendingApprovals)) {
             handlers.onPendingApprovals?.((payload.pendingApprovals as AssistantPendingApproval[]).map(normalizeAssistantPendingApproval));
+            return;
+        }
+        if (payload.type === "takeover_state") {
+            handlers.onTakeoverState?.((payload.takeover as AssistantPendingTakeover | null) ?? null);
+            return;
+        }
+        if (payload.type === "takeover_resumed") {
+            handlers.onTakeoverResumed?.((payload.handback as AssistantTakeoverHandback | null) ?? null);
             return;
         }
         if (payload.type === "heartbeat") {

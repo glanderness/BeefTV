@@ -464,6 +464,7 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 
 	registerAssistantSkillScriptRoutes(r, svc, host, guard, requireOwnedCanvas)
 	registerAssistantMandateRoutes(r, svc, host, guard, requireOwnedCanvas)
+	registerAssistantTakeoverRoutes(r, svc, host, guard, requireOwnedCanvas)
 	r.GET("/assistant/sessions", func(c *gin.Context) {
 		if !guard(c, false) {
 			return

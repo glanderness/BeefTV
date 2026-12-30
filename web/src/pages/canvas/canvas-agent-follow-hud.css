@@ -120,6 +120,93 @@
     opacity: 0.85;
 }
 
+.canvas-agent-follow-dot[data-state="takeover"] {
+    background: #d97706;
+}
+
+.canvas-agent-follow-hud-takeover {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    border-radius: 14px;
+    padding: 8px 10px;
+    max-width: min(580px, 100%);
+    border-color: color-mix(in srgb, #d97706 45%, var(--border));
+    background: color-mix(in srgb, var(--bg-secondary) 94%, #fef3c7 6%);
+}
+
+.dark .canvas-agent-follow-hud-takeover {
+    background: color-mix(in srgb, var(--card) 92%, #78350f 8%);
+    border-color: color-mix(in srgb, #f59e0b 40%, var(--border));
+}
+
+.canvas-agent-takeover-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.canvas-agent-takeover-title {
+    flex: 1;
+    font-weight: 600;
+}
+
+.canvas-agent-takeover-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.canvas-agent-takeover-trigger {
+    border-color: color-mix(in srgb, #d97706 42%, var(--border));
+    color: #b45309;
+    background: color-mix(in srgb, #fef3c7 60%, var(--surface-hover));
+}
+
+.dark .canvas-agent-takeover-trigger {
+    color: #fbbf24;
+    background: color-mix(in srgb, #78350f 45%, var(--surface-hover));
+}
+
+.canvas-agent-takeover-primary {
+    border-color: #d97706;
+    background: #d97706;
+    color: #ffffff;
+}
+
+.dark .canvas-agent-takeover-primary {
+    border-color: #f59e0b;
+    background: #f59e0b;
+    color: #18181b;
+}
+
+.canvas-agent-takeover-note-row {
+    display: flex;
+    align-items: center;
+}
+
+.canvas-agent-takeover-input {
+    width: 100%;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-primary, var(--background)) 82%, transparent);
+    color: var(--user-ink);
+    font-size: 12px;
+    outline: none;
+}
+
+.canvas-agent-takeover-input:focus {
+    border-color: color-mix(in srgb, #d97706 55%, var(--ring));
+}
+
+.canvas-agent-takeover-feedback {
+    font-size: 11px;
+    color: #dc2626;
+}
+
 .canvas-agent-follow-toggle[data-state="following"] {
     border-color: color-mix(in srgb, var(--cn-active-stroke, var(--ring)) 42%, var(--border));
 }

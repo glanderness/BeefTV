@@ -6,12 +6,14 @@ import {
     type AssistantContextUsage,
     type AssistantHistory,
     type AssistantPendingApproval,
+    type AssistantPendingTakeover,
     type AssistantPermissionMode,
     type AssistantPlan,
     type AssistantProductionMandate,
     type AssistantReasoningSegment,
     type AssistantSessionSummary,
     type AssistantSkillSelection,
+    type AssistantTakeoverHandback,
     type AssistantThinkingLevel,
     type AssistantToolVisualItem,
     type AssistantTurn,
@@ -75,6 +77,8 @@ export type CanvasRun = {
     reasoningOpen: Record<string, boolean>;
     streaming: boolean;
     lifecycleNotice: string | null;
+    pendingTakeover: AssistantPendingTakeover | null;
+    takeoverHandbacks: AssistantTakeoverHandback[];
     supplementBusy: boolean;
     supplements: { text: string; status: "sending" | "accepted" | "unconfirmed"; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] }[];
     controller: AbortController | null;
@@ -119,6 +123,8 @@ export function markStoppedBeforeSend(run: CanvasRun, text = ASSISTANT_STOPPED_B
     run.reasoning = [];
     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
     run.lifecycleNotice = null;
+    run.pendingTakeover = null;
+    run.takeoverHandbacks = [];
     run.toolPreviews = [];
     run.recovery = null;
     run.error = text;
@@ -160,6 +166,8 @@ export const createCanvasRun = (): CanvasRun => ({
     reasoningOpen: {},
     streaming: false,
     lifecycleNotice: null,
+    pendingTakeover: null,
+    takeoverHandbacks: [],
     supplementBusy: false,
     supplements: [],
     controller: null,
@@ -299,6 +307,8 @@ export function clearRunPendingDraft(run: CanvasRun) {
     run.streamed = "";
     run.reasoning = [];
     run.lifecycleNotice = null;
+    run.pendingTakeover = null;
+    run.takeoverHandbacks = [];
     run.toolPreviews = [];
 }
 

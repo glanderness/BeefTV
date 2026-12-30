@@ -516,6 +516,15 @@ function InfiniteCanvasPage() {
         nodesRef,
         connections,
         assistantStreaming: assistant.streaming,
+        takeoverActive: Boolean(assistant.pendingTakeover),
+        onAutoTakeover: ({ nodeId, nodeTitle }) => {
+            if (readOnly || !internalAssistantEnabled) return;
+            void assistant.requestTakeover({
+                trigger: "auto_edit",
+                triggerNodeId: nodeId,
+                triggerNodeTitle: nodeTitle,
+            });
+        },
         forceAutoFollow: Boolean(navState.autoFollow),
         followCanvasNodes: viewportController.followCanvasNodes,
         cancelViewportTransition: viewportController.cancelViewportTransition,
@@ -753,8 +762,14 @@ function InfiniteCanvasPage() {
                                 pausedByUser={agentFollow.pausedByUser}
                                 statusText={agentFollow.statusText}
                                 hasTargetNodes={agentFollow.hasTargetNodes}
+                                canTakeover={!readOnly && internalAssistantEnabled && assistant.streaming}
+                                pendingTakeover={assistant.pendingTakeover}
+                                takeoverBusy={assistant.takeoverBusy}
+                                takeoverFeedback={assistant.takeoverFeedback}
                                 onJumpToActive={agentFollow.jumpToActive}
                                 onToggleFollow={agentFollow.toggleFollow}
+                                onRequestTakeover={() => void assistant.requestTakeover({ trigger: "manual" })}
+                                onHandbackTakeover={(opts) => assistant.handbackTakeover(opts)}
                             />
 
                             <CanvasProjectStage

@@ -28,6 +28,7 @@ import {
   createDurableApprovalExtension,
   redactSensitiveToolArgs,
 } from './durable-approval.mjs';
+import { createDurableTakeoverExtension } from './durable-takeover.mjs';
 import {
   closeSharedPhotonImages,
   createSharedFitImagesExtension,
@@ -756,6 +757,7 @@ export async function installDurableExtensions({
     })],
   });
 
+  const takeoverExtension = createDurableTakeoverExtension({ entry });
   const approvalExtension = createDurableApprovalExtension({
     entry,
     opsRequest,
@@ -773,6 +775,7 @@ export async function installDurableExtensions({
 
   registry.install(operationExtension);
   installHostNamespaceExtensions(selectedHostTools);
+  registry.install(takeoverExtension);
   registry.install(approvalExtension);
   if (enableImageFitting) {
     try {

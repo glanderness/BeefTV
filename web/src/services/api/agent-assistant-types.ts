@@ -18,6 +18,15 @@ export type AssistantModelInfo = {
     supportedThinkingLevels?: AssistantThinkingLevel[];
 };
 
+import type { AssistantPendingTakeover, AssistantTakeoverHandback } from "./assistant-takeover";
+
+export type {
+    AssistantPendingTakeover,
+    AssistantTakeoverDiff,
+    AssistantTakeoverHandback,
+    AssistantTakeoverTrigger,
+} from "./assistant-takeover";
+
 export type AssistantPermissionMode = "read-only" | "canvas" | "full-access";
 
 export function assistantPermissionMode(value: unknown): AssistantPermissionMode {
@@ -439,6 +448,8 @@ export type StreamHandlers = {
     onLifecycle?: (event: AgentLifecycleEvent) => void;
     onApprovalRequired?: (approval: AssistantPendingApproval) => void;
     onPendingApprovals?: (approvals: AssistantPendingApproval[]) => void;
+    onTakeoverState?: (takeover: AssistantPendingTakeover | null) => void;
+    onTakeoverResumed?: (handback: AssistantTakeoverHandback | null) => void;
     onHeartbeat?: (payload: { pendingApprovals?: AssistantPendingApproval[] }) => void;
 };
 
@@ -620,6 +631,7 @@ export type AssistantHistory = {
     activeMandate?: AssistantProductionMandate | null;
     hasPriorMandate?: boolean;
     pendingApprovals?: AssistantPendingApproval[];
+    pendingTakeover?: AssistantPendingTakeover | null;
     turns: (AssistantTurn & { undone?: boolean })[];
     active?: { turnId: string; requestId?: string; continuationId?: string; userText: string; selectedNodeIds: string[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[];
         references?: AgentChatReference[]; supplements?: string[]; supplementInputs?: AssistantSupplementInput[]; permissionMode?: AssistantPermissionMode; createdAt: string; status: "running";
@@ -629,6 +641,8 @@ export type AssistantHistory = {
         reasoning?: AssistantReasoningSegment[];
         /** 正在休眠等待用户确认的付费工具审批单。 */
         pendingApprovals?: AssistantPendingApproval[];
+        /** 正在休眠等待用户交还的画布接管态。 */
+        pendingTakeover?: AssistantPendingTakeover | null;
         /** 本轮已完成的外部 MCP 视觉工具缩略图（如本机软件窗口截图）。 */
         toolPreviews?: AssistantToolVisualItem[]; } | null;
 };

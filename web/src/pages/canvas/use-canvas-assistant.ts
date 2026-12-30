@@ -71,6 +71,7 @@ import { useAssistantHistory } from "./use-assistant-history";
 import { ASSISTANT_DOCK_MIN_SHELL_WIDTH, useAssistantHostStatus, useCanvasAssistantDockable } from "./use-assistant-host-status";
 import { useAssistantMandateActions } from "./use-assistant-mandates";
 import { useAssistantSessionActions } from "./use-assistant-sessions";
+import { useAssistantTakeover } from "./use-assistant-takeover";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 
 export {
@@ -349,6 +350,8 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
         run.streaming = true;
         run.lifecycleNotice = null;
+        run.pendingTakeover = null;
+        run.takeoverHandbacks = [];
         run.toolPreviews = [];
         run.supplements = [];
         run.controller = controller;
@@ -464,6 +467,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 // 旧 JSONL 会话首次发消息会交接给新的 Durable 会话：后续回合都走它。
                 if (end.sessionId && end.sessionId !== run.sessionId) run.sessionId = end.sessionId;
                 run.backgroundActive = false;
+                run.pendingTakeover = null;
                 run.historyError = null;
                 clearRunPendingDraft(run);
                 useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(targetCanvas, [], { mode: "replace", sessionId: run.sessionId });
@@ -621,6 +625,25 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 onPendingApprovals: (pendingApprovals) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     applyAuthoritativePendingApprovals(pendingApprovals);
+                },
+                onTakeoverState: (takeover) => {
+                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.pendingTakeover = takeover;
+                    if (takeover) {
+                        run.lifecycleNotice = takeover.trigger === "auto_edit" && takeover.triggerNodeTitle
+                            ? `检测到你正在修改「${takeover.triggerNodeTitle}」，助手已暂停等待。`
+                            : "你已接管画布，助手已暂停等待。";
+                    }
+                    rerenderIfActive(targetCanvas);
+                },
+                onTakeoverResumed: (handback) => {
+                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    run.pendingTakeover = null;
+                    if (handback && !run.takeoverHandbacks.some((item) => item.takeoverId === handback.takeoverId)) {
+                        run.takeoverHandbacks = [...run.takeoverHandbacks, handback];
+                    }
+                    run.lifecycleNotice = handback?.action === "cancel" ? "已结束接管并取消当前步骤。" : "已交还画布，助手继续处理中…";
+                    rerenderIfActive(targetCanvas);
                 },
                 onHeartbeat: ({ pendingApprovals }) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run) || !Array.isArray(pendingApprovals)) return;
@@ -863,6 +886,16 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         }
     }, [loadHistory, restartHostStatus, runFor, statusRef]);
 
+    const { takeoverBusy, takeoverFeedback, requestTakeover, handbackTakeover } = useAssistantTakeover({
+        canvasId,
+        namespaceRef,
+        activeCanvasRef,
+        runFor,
+        isLiveRun,
+        rerenderIfActive,
+        onStopTurn: stop,
+    });
+
     const nsPrefix = `${namespace}:`;
 
     return {
@@ -882,6 +915,12 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         hasPriorMandate: run.hasPriorMandate,
         mandateLoaded: canvasId ? run.mandateLoaded : true,
         pendingApprovals: canvasPendingApprovals,
+        pendingTakeover: run.pendingTakeover,
+        takeoverHandbacks: run.takeoverHandbacks,
+        takeoverBusy,
+        takeoverFeedback,
+        requestTakeover,
+        handbackTakeover,
         liveToolPreviews: run.toolPreviews,
         decidingApprovalIds,
         approvalFeedback,

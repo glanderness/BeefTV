@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
+import { CanvasAgentFollowHud } from "@/pages/canvas/canvas-agent-follow-hud";
 import type { CanvasAssistantController } from "@/pages/canvas/use-canvas-assistant";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AgentHostStatus, AssistantReasoningSegment, AssistantTurn } from "@/services/api/agent-assistant";
@@ -70,6 +71,12 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         hasPriorMandate: false,
         mandateLoaded: true,
         pendingApprovals: [],
+        pendingTakeover: null,
+        takeoverHandbacks: [],
+        takeoverBusy: false,
+        takeoverFeedback: null,
+        requestTakeover: async () => null,
+        handbackTakeover: async () => null,
         liveToolPreviews: [],
         decidingApprovalIds: new Set<string>(),
         approvalFeedback: {},
@@ -178,10 +185,61 @@ export default function AssistantPanelLab() {
         assistant.supplements = [{ text: "不要删除片尾的两秒停顿", status: "accepted" }];
         assistant.lifecycleNotice = "正在检查媒体";
     }
+    if (state === "takeover") {
+        assistant.streaming = true;
+        assistant.canSupplement = true;
+        assistant.pendingUserText = "按雨夜风格帮我调整镜 2 到镜 4 的首帧提示词并连线";
+        assistant.streamed = "已更新镜 1 与镜 2 的首帧草稿，接下来准备处理镜 3。";
+        assistant.takeoverHandbacks = [
+            {
+                takeoverId: "to_prev",
+                action: "resume",
+                canvasChanged: true,
+                revisionBefore: 8,
+                revisionAfter: 10,
+                diffSummary: "修改了 1 个节点：「镜1首帧」（提示词）",
+                userNote: "雨滴反光再克制一点",
+                at: new Date().toISOString(),
+            },
+        ];
+        assistant.pendingTakeover = {
+            takeoverId: "to_live",
+            canvasId: "lab",
+            sessionId: "s1",
+            turnId: "t_live",
+            trigger: "auto_edit",
+            triggerNodeId: "n2",
+            triggerNodeTitle: "镜2首帧",
+            requestedAt: new Date().toISOString(),
+            revisionBefore: 10,
+            parked: true,
+            toolCallId: "call_2",
+            toolName: "canvas_node_update",
+        };
+        assistant.lifecycleNotice = "检测到你正在修改「镜2首帧」，助手已暂停等待。";
+    }
 
     return (
         <div className="flex h-screen min-h-0" style={{ background: "var(--background)", color: "var(--foreground)" }}>
-            <div className="flex min-w-0 flex-1 items-center justify-center" style={{ background: "var(--muted)" }}>
+            <div className="relative flex min-w-0 flex-1 items-center justify-center" style={{ background: "var(--muted)" }}>
+                {(state === "streaming" || state === "takeover") ? (
+                    <CanvasAgentFollowHud
+                        visible
+                        working
+                        followEnabled
+                        pausedByUser={state === "takeover"}
+                        statusText="创作助手 · 正在配置「镜2首帧」"
+                        hasTargetNodes
+                        canTakeover
+                        pendingTakeover={assistant.pendingTakeover}
+                        takeoverBusy={false}
+                        takeoverFeedback={null}
+                        onJumpToActive={() => {}}
+                        onToggleFollow={() => {}}
+                        onRequestTakeover={() => {}}
+                        onHandbackTakeover={() => {}}
+                    />
+                ) : null}
                 <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>画布区域（实验室占位）</p>
             </div>
             <CanvasAssistantSidebar
