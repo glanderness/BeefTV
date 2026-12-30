@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+    applyDocumentLocale,
     l,
     normalizeAppLocale,
     normalizeLocalePreference,
@@ -49,11 +50,40 @@ describe("i18n locale normalization and resolution", () => {
         expect(resolveSiteDefaultLocale("studio.beeftv.ai")).toBe("en");
         expect(resolveSiteDefaultLocale("beeftv.cn")).toBeNull();
         expect(resolveEffectiveLocale(null, "beeftv.ai")).toBe("en");
+        expect(resolveEffectiveLocale(null, "app.beeftv.ai")).toBe("en");
         expect(resolveEffectiveLocale("auto", "beeftv.ai")).toBe("en");
         expect(resolveEffectiveLocale("zh-CN", "beeftv.ai")).toBe("zh-CN");
         expect(resolveEffectiveLocale("en", "beeftv.cn")).toBe("en");
         expect(resolveEffectiveLocale(null, "beeftv.cn")).toBe("zh-CN");
+        expect(resolveEffectiveLocale(null, "web.beeftv.cn")).toBe("zh-CN");
         expect(resolveEffectiveLocale("auto", "beeftv.cn")).toBe("zh-CN");
+    });
+
+    test("applyDocumentLocale keeps html lang and meta description in sync", () => {
+        const prevDocument = globalThis.document;
+        let metaContent = "";
+        const docEl = { lang: "", dataset: {} as Record<string, string> };
+        const fakeDoc = {
+            documentElement: docEl,
+            querySelector: (selector: string) =>
+                selector === 'meta[name="description"]'
+                    ? { setAttribute: (name: string, value: string) => { if (name === "content") metaContent = value; } }
+                    : null,
+        };
+        globalThis.document = fakeDoc as unknown as Document;
+        try {
+            applyDocumentLocale("en");
+            expect(docEl.lang).toBe("en");
+            expect(docEl.dataset.locale).toBe("en");
+            expect(metaContent).toBe("AI filmmaking & short-drama creation workspace");
+
+            applyDocumentLocale("zh-CN");
+            expect(docEl.lang).toBe("zh-CN");
+            expect(docEl.dataset.locale).toBe("zh-CN");
+            expect(metaContent).toBe("AI 影视与短剧创作工作台");
+        } finally {
+            globalThis.document = prevDocument;
+        }
     });
 
     test("translates keys and interpolates parameters in both locales", () => {

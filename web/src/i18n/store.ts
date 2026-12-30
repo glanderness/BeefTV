@@ -112,10 +112,19 @@ function clearUrlLocaleOverride(): void {
     }
 }
 
+const DOCUMENT_DESCRIPTIONS: Record<AppLocale, string> = {
+    en: "AI filmmaking & short-drama creation workspace",
+    "zh-CN": "AI 影视与短剧创作工作台",
+};
+
 export function applyDocumentLocale(locale: AppLocale): void {
     if (typeof document === "undefined") return;
     document.documentElement.lang = locale;
     document.documentElement.dataset.locale = locale;
+    const desc = document.querySelector?.('meta[name="description"]');
+    if (desc) {
+        desc.setAttribute("content", DOCUMENT_DESCRIPTIONS[locale]);
+    }
 }
 
 type LocaleStore = {

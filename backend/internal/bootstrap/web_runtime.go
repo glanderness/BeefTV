@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/channelurl"
 	"infinite-canvas/backend/internal/cloudmedia"
 	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
@@ -261,7 +264,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	for _, middleware := range cfg.RouterMiddleware {
 		router.Use(middleware)
 	}
-	router.Use(webCORSMiddleware(cfg.Web.AllowedOriginSet(), cfg.Web.AllowLoopbackHTTP))
+	router.Use(webCORSMiddleware(cfg.Web.AllowedOriginSet(), cfg.Web.AllowLoopbackHTTP, cfg.Web.BeefTVOrigin))
 	router.Use(canvasHandler.MarkWebMode())
 	router.Use(canvasHandler.WebModeGuardMiddleware())
 
@@ -290,7 +293,11 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		WebAuth:            webAuthSvc,
 	})
 	router.NoRoute(func(c *gin.Context) {
-		c.JSON(http.StatusNotFound, gin.H{"code": http.StatusNotFound, "msg": "请求不存在"})
+		msg := "请求不存在"
+		if webRequestPrefersEnglish(c, cfg.Web.BeefTVOrigin) {
+			msg = "Not found"
+		}
+		c.JSON(http.StatusNotFound, gin.H{"code": http.StatusNotFound, "msg": msg})
 	})
 
 	succeeded = true
@@ -312,16 +319,79 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	}, nil
 }
 
-func webCORSMiddleware(allowedOrigins map[string]struct{}, allowLoopbackHTTP bool) gin.HandlerFunc {
+func webNormalizeHost(raw string) string {
+	host := strings.TrimSpace(raw)
+	if idx := strings.Index(host, ","); idx >= 0 {
+		host = strings.TrimSpace(host[:idx])
+	}
+	if host == "" {
+		return ""
+	}
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		host = parsed
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+}
+
+func isBeefTVGlobalHost(host string) bool {
+	return host == channelurl.BeefTVGlobalHost || strings.HasSuffix(host, "."+channelurl.BeefTVGlobalHost)
+}
+
+func webAcceptLanguagePrefersEnglish(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		tag := strings.ToLower(strings.TrimSpace(part))
+		if semi := strings.Index(tag, ";"); semi >= 0 {
+			tag = strings.TrimSpace(tag[:semi])
+		}
+		if tag == "" {
+			continue
+		}
+		if tag == "en" || strings.HasPrefix(tag, "en-") {
+			return true
+		}
+		if tag == "zh" || strings.HasPrefix(tag, "zh-") {
+			return false
+		}
+	}
+	return false
+}
+
+func webRequestPrefersEnglish(c *gin.Context, beefTVOrigin string) bool {
+	if c != nil && c.Request != nil {
+		host := webNormalizeHost(c.GetHeader("X-Forwarded-Host"))
+		if host == "" {
+			host = webNormalizeHost(c.Request.Host)
+		}
+		if isBeefTVGlobalHost(host) {
+			return true
+		}
+		if host != "" && (host == channelurl.BeefTVProductionHost || strings.HasSuffix(host, "."+channelurl.BeefTVProductionHost)) {
+			return false
+		}
+	}
+	if parsed, err := url.Parse(strings.TrimSpace(beefTVOrigin)); err == nil && isBeefTVGlobalHost(webNormalizeHost(parsed.Host)) {
+		return true
+	}
+	if c != nil && c.Request != nil {
+		return webAcceptLanguagePrefersEnglish(c.GetHeader("Accept-Language"))
+	}
+	return false
+}
+
+func webCORSMiddleware(allowedOrigins map[string]struct{}, allowLoopbackHTTP bool, beefTVOrigin string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		if origin != "" {
+			corsMsg := "不允许的跨域来源"
+			if webRequestPrefersEnglish(c, beefTVOrigin) {
+				corsMsg = "Cross-origin request is not allowed"
+			}
 			norm, err := webauth.NormalizeWebOrigin(origin, allowLoopbackHTTP)
 			if err != nil {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 					"code":   http.StatusForbidden,
 					"reason": "cors_origin_forbidden",
-					"msg":    "不允许的跨域来源",
+					"msg":    corsMsg,
 				})
 				return
 			}
@@ -329,7 +399,7 @@ func webCORSMiddleware(allowedOrigins map[string]struct{}, allowLoopbackHTTP boo
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 					"code":   http.StatusForbidden,
 					"reason": "cors_origin_forbidden",
-					"msg":    "不允许的跨域来源",
+					"msg":    corsMsg,
 				})
 				return
 			}
