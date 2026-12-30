@@ -72,6 +72,7 @@ import { ASSISTANT_DOCK_MIN_SHELL_WIDTH, useAssistantHostStatus, useCanvasAssist
 import { useAssistantMandateActions } from "./use-assistant-mandates";
 import { useAssistantSessionActions } from "./use-assistant-sessions";
 import { useAssistantTakeover } from "./use-assistant-takeover";
+import { useAssistantDecisionCards } from "./use-assistant-decision-cards";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 
 export {
@@ -302,6 +303,26 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         notAdmittedConfirmedText: ASSISTANT_NOT_ADMITTED_CONFIRMED_TEXT,
     });
 
+    const stopRef = useRef<(() => Promise<void> | void) | null>(null);
+    const { takeoverBusy, takeoverFeedback, requestTakeover, handbackTakeover, applyTakeoverStreamState, applyTakeoverStreamResumed } = useAssistantTakeover({
+        canvasId,
+        namespaceRef,
+        activeCanvasRef,
+        runFor,
+        isLiveRun,
+        rerenderIfActive,
+        onStopTurn: () => stopRef.current?.(),
+    });
+
+    const { submittingCardIds, cardFeedback, submitDecisionCard, applyDecisionCardRequired, applyPendingDecisionCards } = useAssistantDecisionCards({
+        canvasId,
+        namespaceRef,
+        activeCanvasRef,
+        runFor,
+        isLiveRun,
+        rerenderIfActive,
+    });
+
     const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; canvasId?: string; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean } = {}) => {
         if (unmountedRef.current) return;
         const message = text.trim();
@@ -351,6 +372,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         run.streaming = true;
         run.lifecycleNotice = null;
         run.pendingTakeover = null;
+        run.pendingDecisionCards = [];
         run.takeoverHandbacks = [];
         run.toolPreviews = [];
         run.supplements = [];
@@ -440,6 +462,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     change: end.change ?? null,
                     proposals: end.proposals || [],
                     scriptProposals: end.scriptProposals || [],
+                    resolvedDecisionCards: end.resolvedDecisionCards,
                     proposalsInvalidated: end.proposalsInvalidated,
                     outputs: end.outputs || [],
                     plan: end.plan ?? null,
@@ -468,6 +491,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 if (end.sessionId && end.sessionId !== run.sessionId) run.sessionId = end.sessionId;
                 run.backgroundActive = false;
                 run.pendingTakeover = null;
+                run.pendingDecisionCards = [];
                 run.historyError = null;
                 clearRunPendingDraft(run);
                 useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(targetCanvas, [], { mode: "replace", sessionId: run.sessionId });
@@ -626,28 +650,17 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     applyAuthoritativePendingApprovals(pendingApprovals);
                 },
-                onTakeoverState: (takeover) => {
+                onDecisionCardRequired: (card) => applyDecisionCardRequired(targetCanvas, originNamespace, run, card),
+                onPendingDecisionCards: (cards) => applyPendingDecisionCards(targetCanvas, originNamespace, run, cards),
+                onTakeoverState: (takeover) => applyTakeoverStreamState(targetCanvas, originNamespace, run, takeover),
+                onTakeoverResumed: (handback) => applyTakeoverStreamResumed(targetCanvas, originNamespace, run, handback),
+                onHeartbeat: ({ pendingApprovals, pendingDecisionCards }) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    run.pendingTakeover = takeover;
-                    if (takeover) {
-                        run.lifecycleNotice = takeover.trigger === "auto_edit" && takeover.triggerNodeTitle
-                            ? `检测到你正在修改「${takeover.triggerNodeTitle}」，助手已暂停等待。`
-                            : "你已接管画布，助手已暂停等待。";
+                    if (Array.isArray(pendingApprovals)) applyAuthoritativePendingApprovals(pendingApprovals);
+                    if (Array.isArray(pendingDecisionCards)) {
+                        run.pendingDecisionCards = pendingDecisionCards;
+                        rerenderIfActive(targetCanvas);
                     }
-                    rerenderIfActive(targetCanvas);
-                },
-                onTakeoverResumed: (handback) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    run.pendingTakeover = null;
-                    if (handback && !run.takeoverHandbacks.some((item) => item.takeoverId === handback.takeoverId)) {
-                        run.takeoverHandbacks = [...run.takeoverHandbacks, handback];
-                    }
-                    run.lifecycleNotice = handback?.action === "cancel" ? "已结束接管并取消当前步骤。" : "已交还画布，助手继续处理中…";
-                    rerenderIfActive(targetCanvas);
-                },
-                onHeartbeat: ({ pendingApprovals }) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run) || !Array.isArray(pendingApprovals)) return;
-                    applyAuthoritativePendingApprovals(pendingApprovals);
                 },
                 onTurnEnd: (end) => { turnEndPromise = handleTurnEnd(end); },
             }, controller.signal);
@@ -704,7 +717,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 await loadHistory(targetCanvas, run.sessionId ?? undefined);
             }
         }
-    }, [isLiveRun, loadHistory, notifyCanvasChanged, rerenderIfActive, runFor, preferredPermissionMode]);
+    }, [applyDecisionCardRequired, applyPendingDecisionCards, applyTakeoverStreamResumed, applyTakeoverStreamState, isLiveRun, loadHistory, notifyCanvasChanged, preferredPermissionMode, rerenderIfActive, runFor]);
 
     // 停止只作用于当前正在查看的画布，不会取消别的画布。
     const stop = useCallback(async () => {
@@ -886,15 +899,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         }
     }, [loadHistory, restartHostStatus, runFor, statusRef]);
 
-    const { takeoverBusy, takeoverFeedback, requestTakeover, handbackTakeover } = useAssistantTakeover({
-        canvasId,
-        namespaceRef,
-        activeCanvasRef,
-        runFor,
-        isLiveRun,
-        rerenderIfActive,
-        onStopTurn: stop,
-    });
+    stopRef.current = stop;
 
     const nsPrefix = `${namespace}:`;
 
@@ -915,6 +920,10 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         hasPriorMandate: run.hasPriorMandate,
         mandateLoaded: canvasId ? run.mandateLoaded : true,
         pendingApprovals: canvasPendingApprovals,
+        pendingDecisionCards: run.pendingDecisionCards,
+        submittingDecisionCardIds: submittingCardIds,
+        decisionCardFeedback: cardFeedback,
+        submitDecisionCard,
         pendingTakeover: run.pendingTakeover,
         takeoverHandbacks: run.takeoverHandbacks,
         takeoverBusy,

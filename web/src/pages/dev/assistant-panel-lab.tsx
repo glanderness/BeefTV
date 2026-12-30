@@ -71,6 +71,10 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         hasPriorMandate: false,
         mandateLoaded: true,
         pendingApprovals: [],
+        pendingDecisionCards: [],
+        submittingDecisionCardIds: new Set<string>(),
+        decisionCardFeedback: {},
+        submitDecisionCard: async () => true,
         pendingTakeover: null,
         takeoverHandbacks: [],
         takeoverBusy: false,
@@ -217,6 +221,46 @@ export default function AssistantPanelLab() {
             toolName: "canvas_node_update",
         };
         assistant.lifecycleNotice = "检测到你正在修改「镜2首帧」，助手已暂停等待。";
+    }
+    if (state === "decision-cards") {
+        assistant.streaming = true;
+        assistant.pendingUserText = "帮我拍一条 15 秒的咖啡品牌短视频，先定方向和选角";
+        assistant.lifecycleNotice = "等待你确认选择…";
+        assistant.pendingDecisionCards = [
+            {
+                cardId: "dc_q1",
+                cardType: "question",
+                title: "开拍前先定 2 个核心方向",
+                summary: "选完后我立刻按你的偏好出分镜和角色定妆。",
+                questions: [
+                    {
+                        id: "ratio",
+                        prompt: "画幅比例",
+                        options: [
+                            { id: "9_16", label: "9:16 竖屏", description: "适合抖音 / 小红书 / Reels", recommended: true },
+                            { id: "16_9", label: "16:9 横屏", description: "适合 B 站 / YouTube 电影感" },
+                        ],
+                    },
+                    {
+                        id: "audio",
+                        prompt: "声音路线",
+                        options: [
+                            { id: "native", label: "原生音画同出", description: "咖啡倾倒拟音 + 轻快爵士", recommended: true },
+                            { id: "cn_vo", label: "中文旁白配音", description: "温和女声口播 + 氛围底噪" },
+                        ],
+                    },
+                ],
+            },
+            {
+                cardId: "dc_plan1",
+                cardType: "plan_choice",
+                title: "选择生成档位",
+                options: [
+                    { id: "draft", title: "480p 快速试样", description: "先出 3 版 5 秒钩子挑最抓人的，再升 1080p", estimateText: "参考 ¥2–3", recommended: true },
+                    { id: "hd", title: "1080p 一步直出", description: "直接按全高清出正片，省去试样步骤", estimateText: "参考 ¥12" },
+                ],
+            },
+        ];
     }
 
     return (

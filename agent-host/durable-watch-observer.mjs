@@ -180,6 +180,9 @@ export function createDurableTurnLifecycle({
     return { ...publicDurableTurn(active), ...completion, reasoning,
       toolCalls: [...entry.log], change: null, proposals: [],
       scriptProposals: [...(entry.turn.scriptProposals || [])],
+      ...(Array.isArray(entry.turn.resolvedDecisionCards) && entry.turn.resolvedDecisionCards.length > 0
+        ? { resolvedDecisionCards: [...entry.turn.resolvedDecisionCards] }
+        : {}),
       ...(planView ? { plan: planView } : {}),
       ...(lastEntryId != null ? { lastEntryId } : {}),
       status: settled.status, sessionId: entry.sessionId };

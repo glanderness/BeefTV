@@ -29,6 +29,7 @@ import {
   redactSensitiveToolArgs,
 } from './durable-approval.mjs';
 import { createDurableTakeoverExtension } from './durable-takeover.mjs';
+import { createDecisionCardHostTool } from './decision-card.mjs';
 import {
   closeSharedPhotonImages,
   createSharedFitImagesExtension,
@@ -221,7 +222,7 @@ export async function installDurableExtensions({
           throw error;
         }
       },
-    }];
+    }, createDecisionCardHostTool({ entry, readCanvas })];
     if (skills) {
       items.push({
         name: 'skill_load', label: 'skill.load', readOnly: false, replay: 'safe',

@@ -7,6 +7,7 @@ import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
 import { CanvasAssistantApprovalCard } from "./canvas-assistant-approval-card";
+import { CanvasAssistantDecisionCard } from "./canvas-assistant-decision-card";
 import { assistantVisibleReply } from "./canvas-assistant-copy";
 import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantSidebarEmptyState } from "./canvas-assistant-page-launchpad";
@@ -248,6 +249,21 @@ export function CanvasAssistantTranscriptLog({
                     ) : null}
                 </div>
             ) : null}
+
+            {assistant.pendingDecisionCards.map((card) => (
+                <CanvasAssistantDecisionCard
+                    key={card.cardId}
+                    card={card}
+                    nodes={nodes}
+                    busy={assistant.submittingDecisionCardIds.has(card.cardId)}
+                    disabled={readOnly}
+                    feedback={assistant.decisionCardFeedback[card.cardId]}
+                    onLocateNodes={onLocateNodes}
+                    onQuickAttachFiles={onQuickAttachFiles}
+                    onQuickOpenAssets={onQuickOpenAssets}
+                    onSubmit={(cardId, payload) => assistant.submitDecisionCard(cardId, payload)}
+                />
+            ))}
 
             {assistant.pendingApprovals.map((approval) => (
                 <CanvasAssistantApprovalCard
