@@ -747,7 +747,8 @@ test('pre-visible stream_idle_timeout with thinking/truncated toolCall auto-retr
   assert.equal(isRetryableAssistantError(preVisibleEofMsg), true);
 });
 
-test('classifies insufficient credit and Chinese balance errors as provider_quota_exhausted without retries', () => {
+test('classifies insufficient credit and Chinese balance errors as provider_quota_exhausted without retries', async () => {
+  const {normalizeModelTransportError} = await import('../model-transport-error.mjs');
   const globalCreditMsg = {
     role: 'assistant',
     content: [],
@@ -756,6 +757,11 @@ test('classifies insufficient credit and Chinese balance errors as provider_quot
     usage: {output: 0},
   };
   assert.equal(classifyModelFailureReason(globalCreditMsg.errorMessage, globalCreditMsg), 'provider_quota_exhausted');
+  const globalNorm = normalizeModelTransportError(globalCreditMsg);
+  assert.equal(globalNorm.kind, 'quota_or_billing');
+  assert.equal(globalCreditMsg.errorMessage, 'provider_quota_exhausted');
+  assert.equal(isRetryableAssistantError(globalCreditMsg), false);
+
   const cnBalanceMsg = {
     role: 'assistant',
     content: [],
@@ -764,4 +770,7 @@ test('classifies insufficient credit and Chinese balance errors as provider_quot
     usage: {output: 0},
   };
   assert.equal(classifyModelFailureReason(cnBalanceMsg.errorMessage, cnBalanceMsg), 'provider_quota_exhausted');
+  const cnNorm = normalizeModelTransportError(cnBalanceMsg);
+  assert.equal(cnNorm.kind, 'quota_or_billing');
+  assert.equal(isRetryableAssistantError(cnBalanceMsg), false);
 });

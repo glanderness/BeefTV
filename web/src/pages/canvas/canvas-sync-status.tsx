@@ -2,6 +2,7 @@ import { Popover } from "@/components/ui/base/popover";
 import { CheckCircle2, CircleAlert, LoaderCircle, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
+import { l } from "@/i18n/store";
 import { appHref } from "@/lib/app-routing";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
@@ -34,30 +35,31 @@ export function canvasSyncStatusView(
 ): CanvasSyncStatusView {
     const phase = progress?.phase;
     if (phase === "error") {
-        const fallbackDetail = webMode ? GENERIC_WEB_SYNC_ERROR : GENERIC_LOCAL_SAVE_ERROR;
         const rawReason = typeof progress?.message === "string" ? progress.message.trim() : "";
         const reason = rawReason && rawReason !== GENERIC_LOCAL_SAVE_ERROR && rawReason !== GENERIC_WEB_SYNC_ERROR
             ? rawReason
             : undefined;
         return {
-            label: webMode ? "同步失败" : "保存失败",
+            label: webMode ? l("同步失败", "Sync failed") : l("保存失败", "Save failed"),
             tone: "failed",
-            detail: fallbackDetail,
+            detail: webMode
+                ? l(GENERIC_WEB_SYNC_ERROR, "Cloud sync failed. Check your connection and retry.")
+                : l(GENERIC_LOCAL_SAVE_ERROR, "Save failed. Changes remain stored locally."),
             ...(reason ? { reason } : {}),
             action: "retry-save",
         };
     }
     if (phase === "pending" || phase === "saving" || phase === "uploading") {
         return {
-            label: webMode ? "正在同步" : "正在保存",
+            label: webMode ? l("正在同步", "Syncing") : l("正在保存", "Saving"),
             tone: "saving",
-            detail: webMode ? "正在同步画布到云空间。" : "正在保存到本机。",
+            detail: webMode ? l("正在同步画布到云空间。", "Syncing canvas to cloud storage.") : l("正在保存到本机。", "Saving locally."),
         };
     }
     return {
-        label: webMode ? "已同步到云端" : "已保存在本地",
+        label: webMode ? l("已同步到云端", "Synced to cloud") : l("已保存在本地", "Saved locally"),
         tone: "saved",
-        detail: webMode ? "画布已实时保存在云空间。" : "画布已保存在本机。",
+        detail: webMode ? l("画布已实时保存在云空间。", "Canvas is saved in cloud storage.") : l("画布已保存在本机。", "Canvas is saved locally."),
     };
 }
 

@@ -95,6 +95,7 @@ export function useCanvasAgentFollow({
     followCanvasNodes,
     cancelViewportTransition,
 }: UseCanvasAgentFollowOptions) {
+    const { l } = useI18n();
     const [followEnabled, setFollowEnabled] = useState<boolean>(readStoredAgentFollow);
     const settingsLoaded = useWorkspaceSettingsStore((state) => state.loaded);
     const settingsRevision = useWorkspaceSettingsStore((state) => state.revision);
@@ -575,7 +576,6 @@ export function useCanvasAgentFollow({
         }
     }, [applySpotlightAndCamera, cancelViewportTransition, clearChoreography]);
 
-    const { l } = useI18n();
     const statusText = beatHudText
         || (activeActivity
             ? formatAgentActivityText(activeActivity, nodes)
