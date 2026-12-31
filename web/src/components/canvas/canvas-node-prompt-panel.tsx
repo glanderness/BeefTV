@@ -437,6 +437,17 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         />
     );
 
+    const handleLocateReferenceNode = useMemo(
+        () => (onLocateReferenceNode
+            ? (nodeId: string) => {
+                  setExpandedPresetOpen(false);
+                  setExpandedPromptOpen(false);
+                  onLocateReferenceNode(nodeId);
+              }
+            : undefined),
+        [onLocateReferenceNode],
+    );
+
     const renderPromptEditor = (expanded: boolean, fill = false) => (
         <CanvasNodePromptEditorSection
             expanded={expanded}
@@ -483,7 +494,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             onContentSizeChange={expanded ? setExpandedPromptContentHeight : setPromptContentHeight}
             onManualResize={handleManualPromptHeightChange}
             onResetManualResize={() => handleManualPromptHeightChange(null)}
-            onLocateReferenceNode={onLocateReferenceNode}
+            onLocateReferenceNode={handleLocateReferenceNode}
             onOpenGenerationHistory={onOpenGenerationHistory}
             onCreateGenerationReplacement={onCreateGenerationReplacement}
         />

@@ -371,7 +371,7 @@ function ResolvedReferencePreview({ reference }: { reference: CanvasResourceRefe
     );
 }
 
-export function InlineReferencePreview({ reference, onClose }: { reference: CanvasResourceReference; onClose: () => void }) {
+export function InlineReferencePreview({ reference, onClose, onLocate }: { reference: CanvasResourceReference; onClose: () => void; onLocate?: () => void }) {
     const url = referencePreviewUrl(reference);
     useEffect(() => {
         if (!url) return;
@@ -394,8 +394,18 @@ export function InlineReferencePreview({ reference, onClose }: { reference: Canv
             data-canvas-keyboard-scope
             onClick={onClose}
         >
-            <div className="relative max-h-[92vh] max-w-[92vw]" onClick={(event) => event.stopPropagation()}>
-                <img src={url} alt={reference.label} className="max-h-[88vh] max-w-[88vw] rounded-xl object-contain shadow-2xl" />
+            <div className="relative flex max-h-[92vh] max-w-[92vw] flex-col items-center gap-3" onClick={(event) => event.stopPropagation()}>
+                <img src={url} alt={reference.label} className="max-h-[84vh] max-w-[88vw] rounded-xl object-contain shadow-2xl" />
+                {onLocate ? (
+                    <button
+                        type="button"
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3.5 text-xs font-medium text-white shadow-lg transition-colors hover:bg-black/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                        onClick={onLocate}
+                    >
+                        <MapPin className="size-3.5" strokeWidth={2} aria-hidden />
+                        <span>定位原节点</span>
+                    </button>
+                ) : null}
                 <button
                     type="button"
                     className="absolute -right-3 -top-3 grid size-8 place-items-center rounded-full border border-white/15 bg-black/75 text-white shadow-lg transition-colors hover:bg-black/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"

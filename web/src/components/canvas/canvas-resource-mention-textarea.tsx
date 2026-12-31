@@ -15,13 +15,14 @@ import {
     createEditableFocusScheduler,
     focusMentionEditorSurface,
     getEditableSelection,
+    isMacLocatePlatform,
     measureEditableContentHeight,
     mentionCaretRect,
     normalizeCaretBeforeTrailingSentinelBr,
     pruneDisplacedSentinelBrs,
-    referencePreviewUrl,
     renderEditableContent,
     resolveEditableMentionRemoval,
+    resolveInlineMentionChipAction,
     selectEditableReferenceToken,
     serializeEditableValue,
     setEditableSelection,
@@ -71,6 +72,7 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "val
     referenceAction?: CanvasReferenceAction | null;
     onReferenceActionHandled?: () => void;
     onSelectionRangeChange?: (range: { start: number; end: number }) => void;
+    onLocateReferenceNode?: (nodeId: string) => void;
     caretRequest?: { offset: number; key: number } | null;
     insertReferenceRequest?: CanvasReferenceInsertRequest | null;
     fallbackSelection?: { start: number; end: number };
@@ -82,7 +84,7 @@ const EMPTY_ISSUES: CanvasReferenceIssue[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 
 export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function CanvasResourceMentionTextarea(
-    { value, references, onSelectReference, onSelectExternalReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, includeExternalAssets = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, persistedExternalReferences, referenceAction, onReferenceActionHandled, onSelectionRangeChange, caretRequest, insertReferenceRequest, fallbackSelection, onBeforeKeyDown, richPlaceholder, ...props },
+    { value, references, onSelectReference, onSelectExternalReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, includeExternalAssets = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, persistedExternalReferences, referenceAction, onReferenceActionHandled, onSelectionRangeChange, onLocateReferenceNode, caretRequest, insertReferenceRequest, fallbackSelection, onBeforeKeyDown, richPlaceholder, ...props },
     forwardedRef,
 ) {
     const rawTheme = useActiveTheme();
@@ -115,6 +117,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const [autoLinkPosition, setAutoLinkPosition] = useState<{ left: number; top: number } | null>(null);
     const [nativeDropReferenceId, setNativeDropReferenceId] = useState<string | null>(null);
     const [previewReference, setPreviewReference] = useState<CanvasResourceReference | null>(null);
+    const [locateModifierHeld, setLocateModifierHeld] = useState(false);
     const externalSources = useExternalAssetSources(includeExternalAssets && Boolean(mention));
 
     useLayoutEffect(() => {
@@ -275,9 +278,30 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             ...externalMentionReferences.filter((item) => value.includes(canvasResourceMentionToken(item))),
         ];
     }, [activeCanvasReferences, assetReferences, externalMentionReferences, highlightLabels, value]);
+    const canLocateReferenceNode = Boolean(onLocateReferenceNode);
+    useEffect(() => {
+        if (!highlightLabels || !canLocateReferenceNode) {
+            setLocateModifierHeld(false);
+            return;
+        }
+        const isMac = isMacLocatePlatform();
+        const syncModifier = (event: globalThis.KeyboardEvent) => {
+            const next = isMac ? event.metaKey : event.ctrlKey;
+            setLocateModifierHeld((current) => (current === next ? current : next));
+        };
+        const resetModifier = () => setLocateModifierHeld(false);
+        window.addEventListener("keydown", syncModifier);
+        window.addEventListener("keyup", syncModifier);
+        window.addEventListener("blur", resetModifier);
+        return () => {
+            window.removeEventListener("keydown", syncModifier);
+            window.removeEventListener("keyup", syncModifier);
+            window.removeEventListener("blur", resetModifier);
+        };
+    }, [canLocateReferenceNode, highlightLabels]);
     const referenceSignature = useMemo(
-        () => activeReferences.map((item) => `${canvasResourceMentionToken(item)}\x1f${item.label}\x1f${item.title}`).join("\x00"),
-        [activeReferences],
+        () => `${activeReferences.map((item) => `${canvasResourceMentionToken(item)}\x1f${item.label}\x1f${item.title}\x1f${item.nodeId}`).join("\x00")}\x01${canLocateReferenceNode ? "1" : "0"}`,
+        [activeReferences, canLocateReferenceNode],
     );
     // Keep the same editing surface when the first/last mention changes.
     // Replacing textarea/contenteditable loses focus and leaks subsequent keys to the canvas.
@@ -298,15 +322,16 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         if (!editor || composingRef.current) return;
         const isFocused = document.activeElement === editor;
         const currentValue = serializeEditableValue(editor);
+        const mentionChipOptions = { canLocate: canLocateReferenceNode };
         if (currentValue === value && lastRenderedValueRef.current === value && lastIssueKeyRef.current === issueKey && lastReferenceSignatureRef.current === referenceSignature) {
-            syncInlineMentionPreviews(editor, activeReferences);
+            syncInlineMentionPreviews(editor, activeReferences, mentionChipOptions);
             pendingSelectionRef.current = null;
             return;
         }
         const hasPendingSelection = pendingSelectionRef.current !== null;
         const selection = pendingSelectionRef.current ?? (isFocused ? getEditableSelection(editor)?.start ?? null : null);
         const scrollTop = pendingScrollTopRef.current;
-        renderEditableContent(editor, value, activeReferences, referenceIssues);
+        renderEditableContent(editor, value, activeReferences, referenceIssues, mentionChipOptions);
         lastIssueKeyRef.current = issueKey;
         lastRenderedValueRef.current = value;
         lastReferenceSignatureRef.current = referenceSignature;
@@ -315,7 +340,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         reportContentSize(editor);
         if (scrollTop !== null) editor.scrollTop = scrollTop;
         pendingScrollTopRef.current = null;
-    }, [activeReferences, referenceSignature, reportContentSize, useRichEditor, value, issueKey]);
+    }, [activeReferences, canLocateReferenceNode, referenceSignature, reportContentSize, useRichEditor, value, issueKey]);
 
     useLayoutEffect(() => {
         const anchor = useRichEditor ? editorRef.current : textareaRef.current;
@@ -650,6 +675,12 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         />
     ) : null;
 
+    const resolveChipReference = (target: EventTarget | null) => {
+        const chip = target instanceof Element ? target.closest<HTMLElement>("[data-mention-reference-id]") : null;
+        if (!chip || chip.classList.contains("is-invalid")) return undefined;
+        return activeReferences.find((item) => item.id === chip.dataset.mentionReferenceId);
+    };
+
     if (useRichEditor) {
         return (
             <div ref={containerRef} data-canvas-no-zoom className={`relative w-full min-h-0 overflow-hidden ${containerClassName || "h-full"}`}>
@@ -668,6 +699,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     aria-multiline="true"
                     aria-label={props["aria-label"]}
                     aria-disabled={props.disabled}
+                    data-locate-modifier={locateModifierHeld ? "true" : undefined}
                     contentEditable={!props.disabled && !props.readOnly}
                     suppressContentEditableWarning
                     spellCheck={props.spellCheck}
@@ -765,15 +797,53 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                         if (event.key !== "Escape") syncEditableMentionFromSelection();
                         props.onKeyUp?.(event as unknown as React.KeyboardEvent<HTMLTextAreaElement>);
                     }}
-                    onMouseDown={(event) => props.onMouseDown?.(event as unknown as React.MouseEvent<HTMLTextAreaElement>)}
+                    onMouseDown={(event) => {
+                        const reference = resolveChipReference(event.target);
+                        if (reference && resolveInlineMentionChipAction(reference, "click", {
+                            metaKey: event.metaKey,
+                            ctrlKey: event.ctrlKey,
+                            altKey: event.altKey,
+                            button: event.button,
+                            canLocate: canLocateReferenceNode,
+                        }) === "locate") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            return;
+                        }
+                        props.onMouseDown?.(event as unknown as React.MouseEvent<HTMLTextAreaElement>);
+                    }}
+                    onClick={(event) => {
+                        const reference = resolveChipReference(event.target);
+                        if (reference?.nodeId && resolveInlineMentionChipAction(reference, "click", {
+                            metaKey: event.metaKey,
+                            ctrlKey: event.ctrlKey,
+                            altKey: event.altKey,
+                            button: event.button,
+                            canLocate: canLocateReferenceNode,
+                        }) === "locate") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onLocateReferenceNode?.(reference.nodeId);
+                            return;
+                        }
+                        props.onClick?.(event as unknown as React.MouseEvent<HTMLTextAreaElement>);
+                    }}
                     onPointerDown={(event) => props.onPointerDown?.(event as unknown as React.PointerEvent<HTMLTextAreaElement>)}
                     onDoubleClick={(event) => {
-                        const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mention-reference-id]") : null;
-                        const reference = chip ? activeReferences.find((item) => item.id === chip.dataset.mentionReferenceId) : undefined;
-                        if (!reference || !referencePreviewUrl(reference)) return;
+                        if (event.metaKey || event.ctrlKey) return;
+                        const reference = resolveChipReference(event.target);
+                        if (!reference) return;
+                        const action = resolveInlineMentionChipAction(reference, "doubleClick", {
+                            canLocate: canLocateReferenceNode,
+                        });
+                        if (!action) return;
                         event.preventDefault();
                         event.stopPropagation();
-                        setPreviewReference(reference);
+                        if (action === "preview") {
+                            setPreviewReference(reference);
+                            return;
+                        }
+                        if (reference.nodeId) onLocateReferenceNode?.(reference.nodeId);
                     }}
                     onPointerUp={(event) => {
                         syncEditableMentionFromSelection();
@@ -791,7 +861,19 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                 </div>
                 {autoLinkSuggestion}
                 {menu}
-                {previewReference ? <InlineReferencePreview reference={previewReference} onClose={() => setPreviewReference(null)} /> : null}
+                {previewReference ? (
+                    <InlineReferencePreview
+                        reference={previewReference}
+                        onClose={() => setPreviewReference(null)}
+                        onLocate={canLocateReferenceNode && previewReference.nodeId && previewReference.kind !== "skill"
+                            ? () => {
+                                  const targetNodeId = previewReference.nodeId;
+                                  setPreviewReference(null);
+                                  onLocateReferenceNode?.(targetNodeId);
+                              }
+                            : undefined}
+                    />
+                ) : null}
             </div>
         );
     }

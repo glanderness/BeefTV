@@ -375,6 +375,7 @@ export function CanvasNodePromptEditorSection({
                     pickConnectActive={pickConnectActive}
                     onTogglePickConnect={onTogglePickConnect}
                     onInsert={onInsertReference}
+                    onLocateReferenceNode={onLocateReferenceNode}
                     onRemove={(reference) => onRemoveReference?.(node.id, reference)}
                     onReorder={onReorderReferences ? (orderedNodeIds) => onReorderReferences(node.id, orderedNodeIds) : undefined}
                     onReplaceReference={onReplaceReference ? (oldReference, sourceNodeId) => onReplaceReference(node.id, oldReference, sourceNodeId) : undefined}
@@ -423,6 +424,7 @@ export function CanvasNodePromptEditorSection({
                             onSelectionChange(range);
                             setCanvasNodePromptSelection(node.id, range);
                         }}
+                        onLocateReferenceNode={onLocateReferenceNode}
                         onSelectReference={onAddReference ? (reference) => onAddReference(node.id, reference) : undefined}
                         onSelectExternalReference={(reference) => {
                             if (!reference.externalAssetId) return;

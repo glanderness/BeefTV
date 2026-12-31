@@ -11,6 +11,7 @@ import { acceptsReferenceReplacementDrop, matchingReferenceReplacementFiles } fr
 import { imageSupportsTransparency } from "@/lib/media-transparency";
 import { buildVideoFrameChangePatch, type VideoReferenceModeState } from "@/lib/canvas/video-reference-mode";
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
+import { isMentionReferenceLocatable, mentionLocateModifierLabel, resolveInlineMentionChipAction } from "./canvas-mention-editable-dom";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 type ReferenceReorderActions = Pick<ComponentProps<"button">, "draggable" | "onDragStart" | "onDragEnd" | "onKeyDown">;
@@ -223,6 +224,7 @@ export function ConnectedReferenceShelf({
     references,
     theme,
     onInsert,
+    onLocateReferenceNode,
     onRemove,
     onReorder,
     onReplaceReference,
@@ -240,6 +242,7 @@ export function ConnectedReferenceShelf({
     references: CanvasResourceReference[];
     theme: CanvasTheme;
     onInsert: (reference: CanvasResourceReference) => void;
+    onLocateReferenceNode?: (nodeId: string) => void;
     onRemove?: (reference: CanvasResourceReference) => void;
     onReorder?: (orderedNodeIds: string[]) => void;
     onReplaceReference?: (oldReference: CanvasResourceReference, sourceNodeId: string) => void;
@@ -695,6 +698,7 @@ export function ConnectedReferenceShelf({
                                             previewEnabled={!draggedReferenceId}
                                             reorderActions={reorderActions}
                                             onInsert={onInsert}
+                                            onLocateReferenceNode={onLocateReferenceNode}
                                         />
                                         {removeButton}
                                     </span>
@@ -761,7 +765,7 @@ export function ConnectedReferenceShelf({
     );
 }
 
-function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previewEnabled, reorderActions, onInsert }: {
+function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previewEnabled, reorderActions, onInsert, onLocateReferenceNode }: {
     reference: CanvasResourceReference;
     theme: CanvasTheme;
     order: number;
@@ -769,6 +773,7 @@ function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previ
     previewEnabled: boolean;
     reorderActions?: ReferenceReorderActions;
     onInsert: (reference: CanvasResourceReference) => void;
+    onLocateReferenceNode?: (nodeId: string) => void;
 }) {
     const [open, setOpen] = useState(false);
     const displayName = canvasResourceDisplayName(reference);
@@ -778,9 +783,11 @@ function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previ
     const entityKindLabel = reference.category === "environment" ? "场景卡" : reference.category === "prop" ? "道具卡" : "角色卡";
     const EntityIcon = reference.category === "environment" ? MapPin : reference.category === "prop" ? Package : UserRound;
     const repCount = isEntity && reference.representationCount && reference.representationCount > 1 ? reference.representationCount : 0;
+    const canLocate = isMentionReferenceLocatable(reference, Boolean(onLocateReferenceNode));
+    const locateHint = canLocate ? ` · ${mentionLocateModifierLabel()}+点击定位` : "";
     const hoverCaption = isEntity
-        ? `${displayName} · ${entityKindLabel}${repCount ? `（${repCount} 张图）` : ""}${hasStandardImages ? " · 追加在普通图后，不占普通图编号" : ` · 点击插入 @${displayName}`}`
-        : `${displayName}${slot && slot !== displayName ? ` · ${slot}` : ""}`;
+        ? `${displayName} · ${entityKindLabel}${repCount ? `（${repCount} 张图）` : ""}${hasStandardImages ? " · 追加在普通图后，不占普通图编号" : ` · 点击插入 @${displayName}`}${locateHint}`
+        : `${displayName}${slot && slot !== displayName ? ` · ${slot}` : ""}${locateHint}`;
     const previewStorageKey = reference.kind === "video" ? reference.previewStorageKey : reference.drawingId ? undefined : reference.storageKey;
     const hasPreview = (reference.kind === "image" || reference.kind === "video" || reference.kind === "character") &&
         Boolean(reference.previewUrl || previewStorageKey);
@@ -792,16 +799,36 @@ function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previ
             className="canvas-node-reference-insert"
             aria-label={insertLabel}
             aria-description={reorderActions ? "可拖动或使用左右方向键调整顺序" : undefined}
-            title={hasPreview ? undefined : insertLabel}
+            title={hasPreview ? undefined : `${insertLabel}${locateHint}`}
             style={{ outlineColor: theme.node.activeStroke }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => {
-                if (!reorderActions) event.preventDefault();
+                const shouldLocate = resolveInlineMentionChipAction(reference, "click", {
+                    metaKey: event.metaKey,
+                    ctrlKey: event.ctrlKey,
+                    altKey: event.altKey,
+                    button: event.button,
+                    canLocate,
+                }) === "locate";
+                if (!reorderActions || shouldLocate) {
+                    event.preventDefault();
+                }
                 event.stopPropagation();
             }}
             onClick={(event) => {
                 event.stopPropagation();
                 setOpen(false);
+                if (reference.nodeId && resolveInlineMentionChipAction(reference, "click", {
+                    metaKey: event.metaKey,
+                    ctrlKey: event.ctrlKey,
+                    altKey: event.altKey,
+                    button: event.button,
+                    canLocate,
+                }) === "locate") {
+                    event.preventDefault();
+                    onLocateReferenceNode?.(reference.nodeId);
+                    return;
+                }
                 onInsert(reference);
             }}
             onKeyDown={(event) => {
