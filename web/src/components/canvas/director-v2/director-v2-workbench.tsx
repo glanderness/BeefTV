@@ -23,7 +23,7 @@ import {
     useDirectorCloudProp,
 } from "./director-v2-cloud-panels";
 import { DirectorV2TopHud } from "./director-v2-top-hud";
-import { DirectorV2RenderPanel, type DirectorInStageRenderState } from "./director-v2-render-panel";
+import { DirectorV2ExportPopover } from "./director-v2-export-popover";
 import { DirectorV2StatusChips, DirectorV2ViewfinderHud } from "./director-v2-viewfinder-hud";
 import { DirectorV2ShotPreview } from "./director-v2-shot-preview";
 import { DirectorV2PipViewfinder } from "./director-v2-pip-viewfinder";
@@ -69,16 +69,12 @@ type DirectorV2WorkbenchProps = {
     exporting?: boolean;
     readOnly?: boolean;
     allowLocalEngine?: boolean;
-    inStageRenderState?: DirectorInStageRenderState;
     onClose: () => void;
     onChangeSpec: (next: DirectorStageSpec) => void;
     onAppendProp?: (prop: StageProp) => void;
     onUploadReferenceImage?: (file: File) => Promise<DirectorImageOption | null>;
     onReconstruct: (mode: ReconstructionMode, sourceNodeId?: string) => void;
     onExportDrafts: (sequence?: boolean) => void;
-    onStartInStageRender?: (params: { stylePrompt: string; styleReferenceNodeId?: string; sequence: boolean }) => void;
-    onResetInStageRender?: () => void;
-    onRevealCanvasDrafts?: () => void;
     onAskAssistant?: (prompt: string) => void;
     onCreateCloudPrevisDraft?: (model: CloudPrevisModelId) => void;
 };
@@ -95,22 +91,19 @@ export function DirectorV2Workbench({
     exporting = false,
     readOnly = false,
     allowLocalEngine = !isWebWorkspaceMode(),
-    inStageRenderState = { stage: "idle" },
     onClose,
     onChangeSpec,
     onAppendProp,
     onUploadReferenceImage,
     onReconstruct,
     onExportDrafts,
-    onStartInStageRender,
-    onResetInStageRender,
-    onRevealCanvasDrafts,
     onAskAssistant,
     onCreateCloudPrevisDraft,
 }: DirectorV2WorkbenchProps) {
     const [cameraView, setCameraView] = useState<CameraViewMode>("camera");
     const [viewMode, setViewMode] = useState<DirectorViewMode>("scene_plus_clay");
     const [selectedActorId, setSelectedActorId] = useState<string | null>(null);
+    const [selectedPropId, setSelectedPropId] = useState<string | null>(null);
     const [readOnlyShotId, setReadOnlyShotId] = useState<string | null>(null);
     const [playbackShotId, setPlaybackShotId] = useState<string | null>(null);
     const [playing, setPlaying] = useState(false);
@@ -142,6 +135,8 @@ export function DirectorV2Workbench({
     sequenceTimeRef.current = sequenceTimeSec;
     const shotsRef = useRef(spec.shots);
     shotsRef.current = spec.shots;
+    const specRef = useRef(spec);
+    specRef.current = spec;
     const totalDurationRef = useRef(0);
 
     const recordLocalSig = (sig: string) => {
@@ -173,6 +168,7 @@ export function DirectorV2Workbench({
         readOnly,
         onChangeSpec: emitLocalChange,
         onAppendProp: handleAppendProp,
+        onSelectProp: setSelectedPropId,
     });
 
     const isSequencePlayback = playAllShots && spec.shots.length > 1;
@@ -239,6 +235,12 @@ export function DirectorV2Workbench({
             setSelectedActorId(null);
         }
     }, [spec.cast, selectedActorId]);
+
+    useEffect(() => {
+        if (selectedPropId && !spec.props.some((p) => p.id === selectedPropId)) {
+            setSelectedPropId(null);
+        }
+    }, [spec.props, selectedPropId]);
 
     useEffect(() => {
         const prevCount = prevShotCountRef.current;
@@ -456,15 +458,22 @@ export function DirectorV2Workbench({
         emitLocalChange(nextSpec);
     };
 
+    const updateActorById = (actorId: string, patch: Partial<DirectorStageSpec["cast"][number]>) => {
+        if (readOnly) return;
+        const latest = specRef.current;
+        if (!latest.cast.some((c) => c.id === actorId)) return;
+        const needsMannequin =
+            Boolean(patch.pose && patch.pose !== "stand") && (latest.stage.actorStyle || "capsule") !== "mannequin";
+        emitLocalChange({
+            ...latest,
+            stage: needsMannequin ? { ...latest.stage, actorStyle: "mannequin" } : latest.stage,
+            cast: latest.cast.map((c) => (c.id === actorId ? { ...c, ...patch } : c)),
+        });
+    };
+
     const updateSelectedActor = (patch: Partial<DirectorStageSpec["cast"][number]>) => {
         if (readOnly || !selectedActor) return;
-        const needsMannequin =
-            Boolean(patch.pose && patch.pose !== "stand") && (spec.stage.actorStyle || "capsule") !== "mannequin";
-        emitLocalChange({
-            ...spec,
-            stage: needsMannequin ? { ...spec.stage, actorStyle: "mannequin" } : spec.stage,
-            cast: spec.cast.map((c) => (c.id === selectedActor.id ? { ...c, ...patch } : c)),
-        });
+        updateActorById(selectedActor.id, patch);
     };
 
     const moveActor = (actorId: string, pos: Vec3) => {
@@ -472,6 +481,22 @@ export function DirectorV2Workbench({
         emitLocalChange({
             ...spec,
             cast: spec.cast.map((c) => (c.id === actorId ? { ...c, position: [pos[0], 0, pos[2]] } : c)),
+        });
+    };
+
+    const updateProp = (propId: string, patch: Partial<StageProp>) => {
+        if (readOnly) return;
+        emitLocalChange({
+            ...spec,
+            props: spec.props.map((p) => (p.id === propId ? { ...p, ...patch } : p)),
+        });
+    };
+
+    const moveProp = (propId: string, pos: Vec3) => {
+        if (readOnly) return;
+        emitLocalChange({
+            ...spec,
+            props: spec.props.map((p) => (p.id === propId ? { ...p, position: [pos[0], pos[1], pos[2]] } : p)),
         });
     };
 
@@ -599,6 +624,11 @@ export function DirectorV2Workbench({
                             else if (openPopover === "actor") setOpenPopover(null);
                         }}
                         onMoveActor={moveActor}
+                        onSelectProp={(id) => {
+                            setSelectedPropId(id);
+                            if (id) setOpenPopover("cloud");
+                        }}
+                        onMoveProp={moveProp}
                         onOverrideCamera={handleOverrideCamera}
                         onKeyframesCaptured={setKeyframeThumbs}
                     />
@@ -631,8 +661,7 @@ export function DirectorV2Workbench({
                         openPopover={openPopover}
                         readOnly={readOnly}
                         exporting={exporting}
-                        inStageRenderStage={inStageRenderState.stage}
-                        generatingProp={cloudProp.generatingProp}
+                        generatingProp={cloudProp.generatingProp || cloudProp.uploadingGlb}
                         customPropCount={customProps.length}
                         sceneTriggerRef={sceneTriggerRef}
                         cloudTriggerRef={cloudTriggerRef}
@@ -671,9 +700,12 @@ export function DirectorV2Workbench({
                             theme={theme}
                             imageOptions={imageOptions}
                             customProps={customProps}
+                            selectedPropId={selectedPropId}
                             readOnly={readOnly}
                             propController={cloudProp}
                             onUploadReferenceImage={onUploadReferenceImage}
+                            onSelectProp={setSelectedPropId}
+                            onUpdateProp={updateProp}
                             onRemoveProp={(propId) => {
                                 if (readOnly) return;
                                 emitLocalChange({ ...spec, props: spec.props.filter((p) => p.id !== propId) });
@@ -682,33 +714,15 @@ export function DirectorV2Workbench({
                     ) : null}
 
                     {openPopover === "export" ? (
-                        <DirectorV2RenderPanel
+                        <DirectorV2ExportPopover
                             shotCount={spec.shots.length}
                             totalDurationSec={totalDurationSec}
-                            lightingMood={spec.stage.lightingMood}
                             exportSequence={exportSequence}
                             exporting={exporting}
                             readOnly={readOnly}
-                            imageOptions={imageOptions}
                             previsModel={previsModel}
-                            renderState={inStageRenderState}
                             onChangePrevisModel={setPrevisModel}
                             onToggleExportSequence={setExportSequence}
-                            onUploadReferenceImage={onUploadReferenceImage}
-                            onStartInStageRender={(params) => {
-                                if (onStartInStageRender) {
-                                    onStartInStageRender(params);
-                                } else {
-                                    setOpenPopover(null);
-                                    onExportDrafts(params.sequence);
-                                }
-                            }}
-                            onResetInStageRender={() => onResetInStageRender?.()}
-                            onRevealCanvasDrafts={() => {
-                                setOpenPopover(null);
-                                if (onRevealCanvasDrafts) onRevealCanvasDrafts();
-                                else onClose();
-                            }}
                             onExportLocalDrafts={() => {
                                 setOpenPopover(null);
                                 onExportDrafts(exportSequence);
@@ -800,6 +814,7 @@ export function DirectorV2Workbench({
                             cast={compiled.cast}
                             selectedActor={selectedActor}
                             actorStyle={spec.stage.actorStyle || "capsule"}
+                            imageOptions={imageOptions}
                             readOnly={readOnly}
                             onSelectActor={setSelectedActorId}
                             onAddActor={addActor}
@@ -807,10 +822,12 @@ export function DirectorV2Workbench({
                                 if (!readOnly) emitLocalChange({ ...spec, stage: { ...spec.stage, actorStyle: style } });
                             }}
                             onUpdateSelectedActor={updateSelectedActor}
+                            onUpdateActorById={updateActorById}
                             onRemoveSelectedActor={() => {
                                 if (readOnly || !selectedActor) return;
                                 emitLocalChange({ ...spec, cast: spec.cast.filter((c) => c.id !== selectedActor.id) });
                             }}
+                            onUploadReferenceImage={onUploadReferenceImage}
                             onClose={() => setOpenPopover(null)}
                         />
                     ) : null}

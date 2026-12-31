@@ -31,6 +31,7 @@ type UseCanvasDirectorOptions = {
     nodesRef: { current: CanvasNodeData[] };
     connectionsRef: { current: CanvasConnection[] };
     getCanvasCenter: () => Position;
+    focusNodesInView?: (targetNodes: CanvasNodeData[], maxScale?: number) => boolean;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setDirectorNodeId: Dispatch<SetStateAction<string | null>>;
@@ -106,6 +107,7 @@ export function useCanvasDirector({
     nodesRef,
     connectionsRef,
     getCanvasCenter,
+    focusNodesInView,
     setNodes,
     setConnections,
     setDirectorNodeId,
@@ -334,9 +336,6 @@ export function useCanvasDirector({
         targetNodeId?: string,
         options?: {
             sequence?: boolean;
-            keepStageOpen?: boolean;
-            stylePrompt?: string;
-            styleReferenceNodeId?: string;
         },
     ) => {
         const resolvedId = targetNodeId || directorNodeId;
@@ -435,7 +434,7 @@ export function useCanvasDirector({
 
             if (firstFrameUploaded) {
                 firstFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                firstFrameRefNode.title = `首帧图${shotSuffix}`;
+                firstFrameRefNode.title = `首帧白模（¥0）${shotSuffix}`;
                 firstFrameRefNode.metadata = {
                     ...firstFrameRefNode.metadata,
                     status: "success",
@@ -449,7 +448,7 @@ export function useCanvasDirector({
             }
             if (endFrameUploaded) {
                 endFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                endFrameRefNode.title = `尾帧图${shotSuffix}`;
+                endFrameRefNode.title = `尾帧白模（构图参考）${shotSuffix}`;
                 endFrameRefNode.metadata = {
                     ...endFrameRefNode.metadata,
                     status: "success",
@@ -463,7 +462,7 @@ export function useCanvasDirector({
             }
             if (clayVideoUploaded) {
                 clayVideoRefNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                clayVideoRefNode.title = `3D 白模${shotSuffix}`;
+                clayVideoRefNode.title = `3D 白模（¥0）${shotSuffix}`;
                 clayVideoRefNode.metadata = {
                     ...clayVideoRefNode.metadata,
                     status: "success",
@@ -478,26 +477,27 @@ export function useCanvasDirector({
             }
 
             const heroRefs: string[] = [];
-            if (firstFrameRefNode) heroRefs.push(`@[node:${firstFrameRefNode.id}]`);
-            if (spec.stage.sourceImageNodeId) heroRefs.push(`@[node:${spec.stage.sourceImageNodeId}]`);
-            if (
-                options?.styleReferenceNodeId &&
-                options.styleReferenceNodeId !== spec.stage.sourceImageNodeId &&
-                nodesRef.current.some((item) => item.id === options.styleReferenceNodeId)
-            ) {
-                heroRefs.push(`@[node:${options.styleReferenceNodeId}]`);
+            const pushHeroRef = (id?: string) => {
+                if (!id) return;
+                const token = `@[node:${id}]`;
+                if (!heroRefs.includes(token)) heroRefs.push(token);
+            };
+            pushHeroRef(firstFrameRefNode?.id);
+            if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {
+                pushHeroRef(spec.stage.sourceImageNodeId);
             }
             for (const member of spec.cast) {
-                if (member.characterNodeId) heroRefs.push(`@[node:${member.characterNodeId}]`);
+                if (member.characterNodeId && nodesRef.current.some((item) => item.id === member.characterNodeId)) {
+                    pushHeroRef(member.characterNodeId);
+                }
             }
-            const styleAddon = options?.stylePrompt?.trim() ? `画面风格：${options.stylePrompt.trim()}。` : "";
             const heroPrompt = heroRefs.length > 0
-                ? `参考构图与主体：${heroRefs.join(" ")}。${styleAddon}${prompts.heroFramePrompt}`
-                : `${styleAddon}${prompts.heroFramePrompt}`;
+                ? `参考构图与主体：${heroRefs.join(" ")}。${prompts.heroFramePrompt}`
+                : prompts.heroFramePrompt;
             const baseMotionPrompt = prompts.videoMotionPrompt;
             const videoPrompt = clayVideoRefNode
-                ? `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${clayVideoRefNode.id}]。${styleAddon}${baseMotionPrompt}`
-                : `${styleAddon}${baseMotionPrompt}`;
+                ? `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
+                : baseMotionPrompt;
 
             heroNode.position = { x: layout.heroX, y: baseY };
             heroNode.title = `精修首帧${shotSuffix}`;
@@ -506,7 +506,6 @@ export function useCanvasDirector({
                 composerContent: heroPrompt,
                 prompt: heroPrompt,
                 directorFirstFrameStorageKey: firstFrameUploaded?.storageKey,
-                ...(options?.keepStageOpen ? { count: 1 } : {}),
                 status: "idle",
             };
 
@@ -559,9 +558,6 @@ export function useCanvasDirector({
             if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {
                 nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, heroNode.id);
             }
-            if (options?.styleReferenceNodeId && nodesRef.current.some((item) => item.id === options.styleReferenceNodeId)) {
-                nextConnections = ensureEdge(nextConnections, options.styleReferenceNodeId, heroNode.id);
-            }
             for (const member of spec.cast) {
                 if (member.characterNodeId && nodesRef.current.some((item) => item.id === member.characterNodeId)) {
                     nextConnections = ensureEdge(nextConnections, member.characterNodeId, heroNode.id);
@@ -596,10 +592,14 @@ export function useCanvasDirector({
             setNodes(nextNodes);
             setConnections(nextConnections);
             pageUi.getState().setSelectedNodeIds(new Set([heroNode.id]));
-            if (!options?.keepStageOpen) {
-                setDirectorNodeId(null);
-                message.success("已导出到画布分组：先生成当前选中的「精修首帧」，再生成右侧「电影成片」", 5);
+            setDirectorNodeId(null);
+            if (focusNodesInView) {
+                const focusTargets = [latestDirector, ...exportedNodes];
+                requestAnimationFrame(() => {
+                    focusNodesInView(focusTargets, 1);
+                });
             }
+            message.success("已免费导出到画布：先生成当前选中的「精修首帧」验脸，满意再生成右侧「电影成片」", 5);
             return {
                 heroNodeId: heroNode.id,
                 videoNodeId: videoNode.id,
@@ -618,7 +618,7 @@ export function useCanvasDirector({
                 setExporting(false);
             }
         }
-    }, [connectionsRef, directorNodeId, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
+    }, [connectionsRef, directorNodeId, focusNodesInView, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
 
     const createCloudPrevisDraft = useCallback((targetNodeId?: string, model: CloudPrevisModelId = "wand-vega-previs-1.0-flash") => {
         const resolvedId = targetNodeId || directorNodeId;

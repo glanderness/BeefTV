@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { sampleActorAtTime, sampleCameraAtTime } from "@/lib/director-v2/compiler";
 import { buildStageGroup, type DirectorViewMode } from "@/lib/director-v2/depth-scene";
 import { applyActorFramePose, buildActorMannequinAsync } from "@/lib/director-v2/mannequin";
-import type { CameraOverride, CompiledStage, Vec3 } from "@/lib/director-v2/types";
+import type { CameraOverride, CompiledStage, StageProp, Vec3 } from "@/lib/director-v2/types";
 import {
     createCameraMotionPath,
     createCameraRigGizmo,
@@ -41,6 +41,8 @@ type DirectorV2ViewportProps = {
     pipCanvasRef?: RefObject<HTMLCanvasElement | null>;
     onSelectActor: (actorId: string | null) => void;
     onMoveActor: (actorId: string, pos: Vec3) => void;
+    onSelectProp?: (propId: string | null) => void;
+    onMoveProp?: (propId: string, pos: Vec3) => void;
     onOverrideCamera?: (override: CameraOverride) => void;
     onKeyframesCaptured?: (frames: DirectorKeyframeThumbs) => void;
 };
@@ -49,6 +51,31 @@ function shouldReduceMotion(): boolean {
     if (typeof window === "undefined") return true;
     if (document.documentElement.classList.contains("no-motion")) return true;
     return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+}
+
+/**
+ * Syncs custom GLB prop position/scale/rotation (degrees -> radians) in place without reloading the GLB.
+ * Skips fallback primitive boxes (which lack userData.isGlbPropHolder) to prevent double-scaling or ground clipping.
+ */
+export function syncCustomPropTransforms(
+    stageGroup: import("three").Object3D | undefined,
+    props: readonly StageProp[],
+): boolean {
+    if (!stageGroup) return false;
+    let changed = false;
+    for (const prop of props) {
+        if (!prop.glbResourceId) continue;
+        const holder = stageGroup.getObjectByName(`prop:${prop.id}`);
+        if (!holder || !holder.userData?.isGlbPropHolder) continue;
+        const sx = prop.scale?.[0] ?? 1;
+        const sy = prop.scale?.[1] ?? 1;
+        const sz = prop.scale?.[2] ?? 1;
+        holder.position.set(prop.position[0], Math.max(0, prop.position[1]), prop.position[2]);
+        holder.scale.set(Math.max(0.1, sx), Math.max(0.1, sy), Math.max(0.1, sz));
+        holder.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
+        changed = true;
+    }
+    return changed;
 }
 
 export function DirectorV2Viewport({
@@ -67,6 +94,8 @@ export function DirectorV2Viewport({
     pipCanvasRef,
     onSelectActor,
     onMoveActor,
+    onSelectProp,
+    onMoveProp,
     onOverrideCamera,
     onKeyframesCaptured,
 }: DirectorV2ViewportProps) {
@@ -126,6 +155,8 @@ export function DirectorV2Viewport({
         pipCanvasRef,
         onSelectActor,
         onMoveActor,
+        onSelectProp,
+        onMoveProp,
         onOverrideCamera,
         onKeyframesCaptured,
     });
@@ -144,6 +175,8 @@ export function DirectorV2Viewport({
         pipCanvasRef,
         onSelectActor,
         onMoveActor,
+        onSelectProp,
+        onMoveProp,
         onOverrideCamera,
         onKeyframesCaptured,
     };
@@ -152,7 +185,9 @@ export function DirectorV2Viewport({
         () =>
             JSON.stringify({
                 stage: compiled.spec.stage,
-                props: compiled.spec.props,
+                props: compiled.spec.props.map((p) =>
+                    p.glbResourceId ? { id: p.id, preset: p.preset, glbResourceId: p.glbResourceId, shape: p.shape } : p,
+                ),
                 viewMode,
                 themeMode,
                 sourceImageUrl: sourceImageUrl || "",
@@ -250,7 +285,7 @@ export function DirectorV2Viewport({
 
             const computeTargetPose = (): CameraPose => {
                 const { compiled: cur, cameraView: mode, playheadSec: tSec } = latestRef.current;
-                if (dragRef.current.actorId && dragRef.current.frozenPose && mode === "camera") {
+                if ((dragRef.current.actorId || dragRef.current.propId) && dragRef.current.frozenPose && mode === "camera") {
                     return dragRef.current.frozenPose;
                 }
                 if (dragRef.current.cameraDrag && dragRef.current.frozenPose && mode === "topdown") {
@@ -481,6 +516,7 @@ export function DirectorV2Viewport({
                 renderCam,
                 camGizmo,
                 actorMeshes: runtimeRef.current.actorMeshes,
+                getStageGroup: () => runtimeRef.current.stageGroup,
                 dragRef,
                 hoveredActorIdRef,
                 hoveredGizmoRef,
@@ -533,6 +569,7 @@ export function DirectorV2Viewport({
             }
             rt.stageGroup = stageGroup;
             rt.scene.add(stageGroup);
+            syncCustomPropTransforms(stageGroup, latestRef.current.compiled.spec.props);
 
             if (rt.motionPath) {
                 rt.scene.remove(rt.motionPath.group);
@@ -611,6 +648,7 @@ export function DirectorV2Viewport({
             }
             runtimeRef.current.stageGroup = group;
             runtimeRef.current.scene.add(group);
+            syncCustomPropTransforms(group, latestRef.current.compiled.spec.props);
             runtimeRef.current.applyAndRender?.({ animate: false });
             runtimeRef.current.captureKeyframes?.();
         });
@@ -632,6 +670,15 @@ export function DirectorV2Viewport({
         rt.scene.add(nextPath.group);
         rt.applyAndRender?.({ animate: false });
     }, [shotPathKey, themeMode]);
+
+    // 2c. Fast in-place transform sync for custom GLB props (no GLB reload during drag or stepper edits).
+    useEffect(() => {
+        const rt = runtimeRef.current;
+        if (!rt.ready || !rt.stageGroup) return;
+        if (syncCustomPropTransforms(rt.stageGroup, compiled.spec.props)) {
+            rt.applyAndRender?.({ animate: false });
+        }
+    }, [compiled.spec.props]);
 
     // 3. Rebuild actor meshes when cast topology/style/pose changes.
     useEffect(() => {
@@ -687,6 +734,7 @@ export function DirectorV2Viewport({
 
         const shouldAnimate = Boolean(
             !dragRef.current.actorId &&
+            !dragRef.current.propId &&
             !dragRef.current.cameraDrag &&
             !dragRef.current.orbiting &&
             (viewChanged || (!playing && shotChanged) || syncedByAgent || discreteTimeJump),
@@ -697,7 +745,7 @@ export function DirectorV2Viewport({
     // 5. Capture Start/Mid/End thumbnails only when stage composition changes (not per-frame playback).
     useEffect(() => {
         const rt = runtimeRef.current;
-        if (!rt.ready || dragRef.current.actorId || dragRef.current.cameraDrag) return;
+        if (!rt.ready || dragRef.current.actorId || dragRef.current.propId || dragRef.current.cameraDrag) return;
         rt.captureKeyframes?.();
     }, [compiled, viewMode, themeMode]);
 

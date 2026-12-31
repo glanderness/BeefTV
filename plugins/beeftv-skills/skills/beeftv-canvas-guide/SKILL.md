@@ -80,7 +80,7 @@ description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口�
 当用户问「BeefTV 怎么用」「3D 导演台怎么用」「怎么剪辑导出」「怎么开云同步」，或找不到某个按钮、想跟着实操学一遍时，**优先用 `canvas.ui.control` 直接在真实界面上呼出交互式动画聚光灯教程**（高亮真实按钮 + 点击/拖拽动画手势 + 气泡说明，不甩干巴巴的长说明书）；凡是工具能直接代办的，也同时提供帮用户直接做：
 - **交互式动画聚光灯教程（`start_tour` / `stop_tour`）**：
   - 呼出内置动画教程：`canvas.ui.control(canvasId=..., action="start_tour", tourId="director_3d" | "canvas_basics" | "first_video" | "cloud_sync" | "timeline_deliver")`（其中 `director_3d` 在画布已有 3D 导演片场节点时会自动打开片场再高亮步骤）。
-  - 呼出自定义步骤引导：传 `tourSteps: [{ target, title, body, gesture: "click"|"drag"|"type"|"spotlight", placement }]`（最多 8 步，常用界面锚点含 `canvas-toolbar-add`、`canvas-toolbar-assistant`、`canvas-toolbar-timeline`、`canvas-header-cloud-sync`、`director-prompt-bar`、`director-actor-toggle`、`director-view-switcher`、`director-cinema-render`）。
+  - 呼出自定义步骤引导：传 `tourSteps: [{ target, title, body, gesture: "click"|"drag"|"type"|"spotlight", placement }]`（最多 8 步，常用界面锚点含 `canvas-toolbar-add`、`canvas-toolbar-assistant`、`canvas-toolbar-timeline`、`canvas-header-cloud-sync`、`director-prompt-bar`、`director-actor-toggle`、`director-view-switcher`、`director-export-btn`）。
   - 结束引导：`canvas.ui.control(canvasId=..., action="stop_tour")`。
 - 定位/框选/缩放：`focus_node`（可附带 `openPromptPanel: true` 直接展开提示词输入面板）、`select_nodes`、`fit_view`、`set_zoom`。
 - 时间线控制：`open_timeline`、`seek_timeline`（跳到指定毫秒并可选播放）、`close_timeline`。

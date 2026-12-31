@@ -218,12 +218,17 @@ async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp, enableShado
         const gltf = await loader.loadAsync(loaded.url);
         const root = gltf.scene || gltf.scenes?.[0];
         if (!root) return null;
-        normalizeGLBPropTransform(THREE, root, prop.scale);
+        normalizeGLBPropTransform(THREE, root, [1, 1, 1]);
         const holder = new THREE.Group();
         holder.add(root);
+        const sx = prop.scale && Number.isFinite(prop.scale[0]) && prop.scale[0] > 0 ? prop.scale[0] : 1;
+        const sy = prop.scale && Number.isFinite(prop.scale[1]) && prop.scale[1] > 0 ? prop.scale[1] : 1;
+        const sz = prop.scale && Number.isFinite(prop.scale[2]) && prop.scale[2] > 0 ? prop.scale[2] : 1;
+        holder.scale.set(sx, sy, sz);
         holder.position.set(prop.position[0], Math.max(0, prop.position[1]), prop.position[2]);
         holder.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
         holder.name = `prop:${prop.id}`;
+        holder.userData.isGlbPropHolder = true;
         if (enableShadows) {
             holder.traverse((child) => {
                 const mesh = child as import("three").Mesh;

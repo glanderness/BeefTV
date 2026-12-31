@@ -1,4 +1,4 @@
-import { Camera, Clapperboard, Cloud, Cpu, Layers3, Sparkles, Users } from "lucide-react";
+import { Camera, Clapperboard, Cloud, Cpu, Download, Layers3, Users } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { angleLabel, moveLabel, shotSizeLabel, templateLabel } from "@/lib/director-v2/presets";
@@ -142,12 +142,12 @@ export function DirectorNodeCard({
                         style={{ borderColor: theme.node.stroke, color: theme.node.text }}
                         title={
                             shotCount > 1
-                                ? `一键导出全部 ${shotCount} 镜连贯白模与精修首帧、电影成片草稿节点`
-                                : "生成两步法精修首帧与电影成片草稿节点"
+                                ? `免费导出全部 ${shotCount} 镜连贯 3D 白模与精修首帧、电影成片草稿节点（¥0）`
+                                : "免费导出 3D 白模与精修首帧、电影成片草稿节点（¥0）"
                         }
                     >
-                        <Sparkles className="size-3.5" />
-                        <span>生成首帧+视频</span>
+                        <Download className="size-3.5" />
+                        <span>导出白模 (¥0)</span>
                     </button>
                 ) : null}
             </div>

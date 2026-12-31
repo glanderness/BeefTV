@@ -11,6 +11,7 @@ export type CameraPose = {
 
 export type ViewportDragState = {
     actorId: string | null;
+    propId: string | null;
     cameraDrag: "camera_body" | "camera_target" | null;
     orbiting: boolean;
     lastX: number;
@@ -25,6 +26,7 @@ export type ViewportDragState = {
 export function createInitialDragState(): ViewportDragState {
     return {
         actorId: null,
+        propId: null,
         cameraDrag: null,
         orbiting: false,
         lastX: 0,
@@ -43,6 +45,7 @@ type BindViewportInteractionParams = {
     renderCam: import("three").PerspectiveCamera;
     camGizmo: CameraRigGizmo;
     actorMeshes: Map<string, import("three").Object3D>;
+    getStageGroup?: () => import("three").Object3D | undefined;
     dragRef: { current: ViewportDragState };
     hoveredActorIdRef: { current: string | null };
     hoveredGizmoRef: { current: "camera_body" | "camera_target" | null };
@@ -57,6 +60,8 @@ type BindViewportInteractionParams = {
             readOnly: boolean;
             onSelectActor: (actorId: string | null) => void;
             onMoveActor: (actorId: string, pos: Vec3) => void;
+            onSelectProp?: (propId: string | null) => void;
+            onMoveProp?: (propId: string, pos: Vec3) => void;
             onOverrideCamera?: (override: CameraOverride) => void;
         };
     };
@@ -81,6 +86,7 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
         renderCam,
         camGizmo,
         actorMeshes,
+        getStageGroup,
         dragRef,
         hoveredActorIdRef,
         hoveredGizmoRef,
@@ -143,6 +149,34 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
             }
         }
         return bestId && bestPt ? { actorId: bestId, point: bestPt } : null;
+    };
+
+    const hitCustomPropAt = (ev: PointerEvent): { propId: string; obj: import("three").Object3D; point: import("three").Vector3 } | null => {
+        const stageGroup = getStageGroup?.();
+        if (!stageGroup) return null;
+        const propRoots: import("three").Object3D[] = [];
+        const propRootIds = new Map<import("three").Object3D, string>();
+        for (const p of latestRef.current.compiled.spec.props) {
+            if (!p.glbResourceId) continue;
+            const obj = stageGroup.getObjectByName(`prop:${p.id}`);
+            if (obj) {
+                propRoots.push(obj);
+                propRootIds.set(obj, p.id);
+            }
+        }
+        if (propRoots.length === 0) return null;
+        toNdc(ev);
+        renderCam.updateMatrixWorld(true);
+        raycaster.setFromCamera(pointer, renderCam);
+        const hits = raycaster.intersectObjects(propRoots, true);
+        if (hits.length === 0) return null;
+        let obj: import("three").Object3D | null = hits[0].object;
+        while (obj && !propRootIds.has(obj)) obj = obj.parent;
+        const propId = obj ? propRootIds.get(obj) : undefined;
+        if (obj && propId) {
+            return { propId, obj, point: hits[0].point.clone() };
+        }
+        return null;
     };
 
     const onPointerDown = (ev: PointerEvent) => {
@@ -228,6 +262,28 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
                 dom.setPointerCapture(ev.pointerId);
             }
         } else {
+            const propHit = hitCustomPropAt(ev);
+            if (propHit && latestRef.current.onMoveProp) {
+                ev.stopPropagation();
+                latestRef.current.onSelectActor(null);
+                latestRef.current.onSelectProp?.(propHit.propId);
+                if (!latestRef.current.readOnly) {
+                    const frozenPose = transitionRef.current.current ? { ...transitionRef.current.current } : computeTargetPose();
+                    dragRef.current = {
+                        ...createInitialDragState(),
+                        propId: propHit.propId,
+                        lastX: ev.clientX,
+                        lastY: ev.clientY,
+                        planeY: Math.max(0, propHit.point.y),
+                        offsetX: propHit.obj.position.x - propHit.point.x,
+                        offsetZ: propHit.obj.position.z - propHit.point.z,
+                        frozenPose,
+                    };
+                    setDraggingActor(true);
+                    dom.setPointerCapture(ev.pointerId);
+                }
+                return;
+            }
             const isFree = latestRef.current.cameraView === "free";
             dragRef.current = {
                 ...createInitialDragState(),
@@ -285,6 +341,50 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
                 };
                 latestRef.current.onOverrideCamera(nextOverride);
             }
+            return;
+        }
+        if (dragRef.current.propId && !latestRef.current.readOnly && latestRef.current.onMoveProp) {
+            const propId = dragRef.current.propId;
+            const propObj = getStageGroup?.()?.getObjectByName(`prop:${propId}`);
+            const curProp = latestRef.current.compiled.spec.props.find((p) => p.id === propId);
+            const curX = propObj ? propObj.position.x : curProp?.position[0] ?? 0;
+            const curY = curProp?.position[1] ?? 0;
+            const curZ = propObj ? propObj.position.z : curProp?.position[2] ?? 0;
+
+            toNdc(ev);
+            renderCam.updateMatrixWorld(true);
+            raycaster.setFromCamera(pointer, renderCam);
+            dragPlane.constant = -dragRef.current.planeY;
+
+            let rawX: number | null = null;
+            let rawZ: number | null = null;
+            if (raycaster.ray.intersectPlane(dragPlane, intersectPt) && intersectPt.distanceTo(renderCam.position) < 28) {
+                rawX = intersectPt.x + dragRef.current.offsetX;
+                rawZ = intersectPt.z + dragRef.current.offsetZ;
+            }
+            if (rawX === null || rawZ === null) {
+                const dx = ev.clientX - dragRef.current.lastX;
+                const dy = ev.clientY - dragRef.current.lastY;
+                renderCam.getWorldDirection(camForward);
+                camForward.y = 0;
+                if (camForward.lengthSq() < 1e-4) camForward.set(0, 0, -1);
+                else camForward.normalize();
+                camRight.set(-camForward.z, 0, camForward.x);
+                const camDist = Math.max(2.2, Math.hypot(renderCam.position.x - curX, renderCam.position.z - curZ));
+                const scale = camDist * 0.0022;
+                rawX = curX + (camRight.x * dx - camForward.x * dy) * scale;
+                rawZ = curZ + (camRight.z * dx - camForward.z * dy) * scale;
+            }
+            dragRef.current.lastX = ev.clientX;
+            dragRef.current.lastY = ev.clientY;
+            const clampedX = Math.max(-10, Math.min(10, +rawX.toFixed(2)));
+            const clampedZ = Math.max(-10, Math.min(10, +rawZ.toFixed(2)));
+            if (propObj) {
+                propObj.position.x = clampedX;
+                propObj.position.z = clampedZ;
+            }
+            if (dragRef.current.frozenPose) renderFrame(dragRef.current.frozenPose);
+            latestRef.current.onMoveProp(propId, [clampedX, curY, clampedZ]);
             return;
         }
         if (dragRef.current.actorId && !latestRef.current.readOnly) {
@@ -352,21 +452,25 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
         }
         const hovered = hitActorAt(ev);
         const nextHoverId = hovered?.actorId ?? null;
+        const hoveringProp = !nextHoverId && !latestRef.current.readOnly && Boolean(latestRef.current.onMoveProp && hitCustomPropAt(ev));
         if (hoveredActorIdRef.current !== nextHoverId) {
             hoveredActorIdRef.current = nextHoverId;
-            setHoveringActor(Boolean(nextHoverId || hoveredGizmoRef.current));
+            setHoveringActor(Boolean(nextHoverId || hoveringProp || hoveredGizmoRef.current));
             applyAndRender({ animate: false });
+        } else if (!nextHoverId && !hoveredGizmoRef.current) {
+            setHoveringActor(hoveringProp);
         }
     };
 
     const onPointerUp = (ev: PointerEvent) => {
         const wasDraggingActor = Boolean(dragRef.current.actorId);
+        const wasDraggingProp = Boolean(dragRef.current.propId);
         const wasDraggingCam = Boolean(dragRef.current.cameraDrag);
-        if ((wasDraggingActor || wasDraggingCam || dragRef.current.orbiting) && dom.hasPointerCapture(ev.pointerId)) {
+        if ((wasDraggingActor || wasDraggingProp || wasDraggingCam || dragRef.current.orbiting) && dom.hasPointerCapture(ev.pointerId)) {
             dom.releasePointerCapture(ev.pointerId);
         }
         dragRef.current = createInitialDragState();
-        if (wasDraggingActor || wasDraggingCam) {
+        if (wasDraggingActor || wasDraggingProp || wasDraggingCam) {
             setDraggingActor(false);
             applyAndRender({ animate: wasDraggingActor });
             captureKeyframes();
