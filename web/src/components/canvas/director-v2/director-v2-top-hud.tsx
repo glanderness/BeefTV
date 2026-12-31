@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Box, Camera, ChevronDown, Clapperboard, Eye, Loader2, X } from "lucide-react";
+import { Box, Camera, ChevronDown, Clapperboard, Eye, Layers, Loader2, X } from "lucide-react";
 
 import type { DirectorViewMode } from "@/lib/director-v2/depth-scene";
 import type { CameraViewMode } from "./director-v2-viewport";
@@ -73,7 +73,7 @@ export function DirectorV2TopHud({
                     disabled={readOnly}
                     onChange={(e) => onChangeTitle(e.target.value)}
                     aria-label="片场名称"
-                    className="h-7 w-32 rounded-lg border border-transparent bg-transparent px-2 text-[12px] font-semibold outline-none transition-colors hover:bg-[var(--director-chip-bg)] focus:border-[var(--director-glass-border-strong)] focus:bg-[var(--director-chip-bg)] disabled:opacity-50 sm:w-40"
+                    className="h-7 w-28 rounded-lg border border-transparent bg-transparent px-2 text-[12px] font-semibold outline-none transition-colors hover:bg-[var(--director-chip-bg)] focus:border-[var(--director-glass-border-strong)] focus:bg-[var(--director-chip-bg)] disabled:opacity-50 sm:w-36"
                 />
 
                 <button
@@ -87,7 +87,8 @@ export function DirectorV2TopHud({
                         background: openPopover === "scene" ? "var(--director-chip-hover)" : "var(--director-chip-bg)",
                     }}
                 >
-                    <span>{sceneTriggerLabel}</span>
+                    <Layers className="size-3 opacity-70" />
+                    <span>场景：{sceneTriggerLabel}</span>
                     <ChevronDown className="size-3 opacity-70" />
                 </button>
             </div>
@@ -144,13 +145,14 @@ export function DirectorV2TopHud({
                 ) : null}
             </div>
 
-            {/* Right: Cloud Props/Previs + Unified Export CTA + Antigravity-Style Sidebar Toggle & Close */}
+            {/* Right: 3D Props (Objects) + Export / Previs (Video Drafts) + Close */}
             <div className="flex items-center gap-1.5">
                 <button
                     ref={cloudTriggerRef}
                     type="button"
                     aria-expanded={openPopover === "cloud"}
                     onClick={() => onTogglePopover("cloud")}
+                    title="生成单件 3D 立体道具放进片场（豆包 Seed3D / 混元 3D）"
                     className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-medium"
                     style={{
                         borderColor: openPopover === "cloud" || generatingProp ? "var(--director-glass-border-strong)" : "transparent",
@@ -162,8 +164,8 @@ export function DirectorV2TopHud({
                         {generatingProp
                             ? "道具生成中…"
                             : customPropCount > 0
-                              ? `道具/预演(${customPropCount})`
-                              : "道具/预演"}
+                              ? `3D 道具(${customPropCount})`
+                              : "3D 道具"}
                     </span>
                     <ChevronDown className="size-3 opacity-70" />
                 </button>
@@ -174,12 +176,12 @@ export function DirectorV2TopHud({
                     aria-expanded={openPopover === "export"}
                     disabled={readOnly || exporting}
                     onClick={() => onTogglePopover("export")}
-                    title="导出 3D 白模与精修首帧+视频草稿"
+                    title="导出本地免费白模草稿，或创建云端 AI 动态预演视频"
                     className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold disabled:opacity-50"
                     style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
                 >
                     {exporting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                    <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出草稿"}</span>
+                    <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出 / 预演"}</span>
                     {!readOnly && !exporting ? <ChevronDown className="size-3 opacity-75" /> : null}
                 </button>
 

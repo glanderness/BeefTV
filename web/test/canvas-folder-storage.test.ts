@@ -6,6 +6,7 @@ import { getActiveUserScope, setActiveUserScope } from "@/lib/user-scope";
 import {
     createCanvasLibraryFolder,
     deleteCanvasLibraryFolder,
+    ensureCanvasLibraryFolderSynced,
     hydrateCanvasLibraryFolders,
     persistCanvasFolderCover,
     renameCanvasLibraryFolder,
@@ -508,6 +509,30 @@ describe("canvas folder storage", () => {
                 await deleteCanvasLibraryFolder(id);
                 expect(useCanvasStore.getState().folders).toEqual([]);
             });
+        } finally {
+            restoreWindow();
+            restore();
+        }
+    });
+
+    test("ensureCanvasLibraryFolderSynced persists browser-local folder to backend before creating a canvas inside it", async () => {
+        const restore = switchScope("browser-proxy");
+        const restoreWindow = installWindow();
+        browserLocalMode();
+        const syncedUrls: string[] = [];
+        try {
+            const id = await createCanvasLibraryFolder("未命名项目");
+            await withAdapter(async (config) => {
+                if (String(config.method).toLowerCase() === "put" && String(config.url).includes(`/canvas-folders/${id}`)) {
+                    syncedUrls.push(String(config.url));
+                    const body = requestBody(config) as { folder: CanvasFolder };
+                    return envelope({ folder: body.folder });
+                }
+                throw new Error(`unexpected ${config.method} ${config.url}`);
+            }, async () => {
+                await ensureCanvasLibraryFolderSynced(id);
+            });
+            expect(syncedUrls).toHaveLength(1);
         } finally {
             restoreWindow();
             restore();

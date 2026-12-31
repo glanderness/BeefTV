@@ -394,6 +394,7 @@ export function CanvasProjectEditorDialogs({
                         onClose={() => dialogs.setDirectorNodeId(null)}
                         onChangeSpec={(next) => director.saveDirectorSpec(activeDirectorNode.id, next)}
                         onAppendProp={(prop) => director.appendDirectorProp(activeDirectorNode.id, prop)}
+                        onUploadReferenceImage={readOnly ? undefined : (file) => director.uploadDirectorReferenceImage(activeDirectorNode.id, file)}
                         onReconstruct={(mode, srcId) => void director.reconstructDirectorStage(activeDirectorNode.id, mode, srcId)}
                         onExportDrafts={(sequence) => void director.exportDirectorDrafts(activeDirectorNode.id, { sequence })}
                         onCreateCloudPrevisDraft={(model) => director.createCloudPrevisDraft(activeDirectorNode.id, model)}

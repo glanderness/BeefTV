@@ -1,4 +1,4 @@
-import { deleteCanvasLibraryFolder } from "@/lib/canvas/canvas-folder-storage";
+import { deleteCanvasLibraryFolder, ensureCanvasLibraryFolderSynced } from "@/lib/canvas/canvas-folder-storage";
 import { suggestNextCanvasTitleInProject } from "@/lib/canvas/canvas-project-groups";
 import { setCanvasProjectArchived } from "@/services/api/workspace-data";
 import { PartialCanvasDeleteError } from "@/services/local-workspace-delete";
@@ -31,12 +31,16 @@ export async function createCanvasInProjectFolder(
 ): Promise<{ id: string; title: string }> {
     const cleanFolderId = folderId.trim();
     if (!cleanFolderId) throw new Error("缺少目标项目");
-    const state = useCanvasStore.getState();
-    if (!state.folders.some((folder) => folder.id === cleanFolderId)) {
+    if (!useCanvasStore.getState().folders.some((folder) => folder.id === cleanFolderId)) {
         throw new Error("目标项目不存在或已被删除");
     }
-    const existingInFolder = state.projects.filter((project) => project.folderId === cleanFolderId && !project.archivedAt);
-    const resolvedTitle = title?.trim() || suggestNextCanvasTitleInProject(existingInFolder, state.projects);
+    await ensureCanvasLibraryFolderSynced(cleanFolderId);
+    const latestState = useCanvasStore.getState();
+    if (!latestState.folders.some((folder) => folder.id === cleanFolderId)) {
+        throw new Error("目标项目不存在或已被删除");
+    }
+    const existingInFolder = latestState.projects.filter((project) => project.folderId === cleanFolderId && !project.archivedAt);
+    const resolvedTitle = title?.trim() || suggestNextCanvasTitleInProject(existingInFolder, latestState.projects);
     const { id, saved } = beginLocalCanvasProject(resolvedTitle, undefined, { folderId: cleanFolderId });
     try {
         await saved;

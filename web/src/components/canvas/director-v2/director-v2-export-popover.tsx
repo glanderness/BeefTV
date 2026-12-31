@@ -35,14 +35,14 @@ export function DirectorV2ExportPopover({
             data-canvas-no-zoom="true"
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="director-glass-panel director-popover-down absolute top-full right-0 z-[var(--z-popover)] mt-2 flex w-[min(368px,100%)] flex-col gap-3 rounded-2xl p-3.5 text-[12px]"
+            className="director-glass-panel director-popover-down absolute top-full right-0 z-[var(--z-popover)] mt-2 flex w-[min(384px,100%)] flex-col gap-3 rounded-2xl p-3.5 text-[12px]"
         >
-            {/* Primary Free Local White-Model Flow */}
+            {/* Route 1: Primary Free Local White-Model Export */}
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold">
                         <Layers className="size-3.5" />
-                        <span>本地 3D 白模出片草稿</span>
+                        <span>本地 3D 白模草稿</span>
                     </span>
                     <span
                         className="rounded-full px-2 py-0.5 text-[11px] font-medium"
@@ -52,7 +52,7 @@ export function DirectorV2ExportPopover({
                     </span>
                 </div>
                 <p className="text-[11px] leading-relaxed" style={{ color: "var(--director-hud-muted)" }}>
-                    自动导出 3D 首尾帧 + 24fps 白模视频，并排好「精修首帧 → 电影成片」全部连线。
+                    把当前片场的 3D 首尾帧 + 24fps 白模运镜视频导出到画布，并自动连好「精修首帧 → 电影成片」。
                 </p>
 
                 {shotCount > 1 ? (
@@ -88,27 +88,34 @@ export function DirectorV2ExportPopover({
                     style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
                 >
                     {exporting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                    <span>{exporting ? "正在渲染白模草稿…" : "立即导出到画布"}</span>
+                    <span>{exporting ? "正在渲染白模草稿…" : "立即免费导出到画布"}</span>
                 </button>
             </div>
 
-            {/* AI Dynamic Previs Closed Loop */}
+            {/* Route 2: Cloud AI Dynamic Previs (WAND Previs — single canonical entry) */}
             {onCreateCloudPrevisDraft ? (
                 <div
+                    data-testid="director-v2-previs-panel"
                     className="flex flex-col gap-2 border-t pt-3"
                     style={{ borderColor: "var(--director-glass-border)" }}
                 >
                     <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold">
                             <Film className="size-3.5" />
-                            <span>AI 动态预演</span>
+                            <span>云端 AI 动态预演</span>
                         </span>
-                        <span className="text-[11px]" style={{ color: "var(--director-hud-muted)" }}>
-                            复杂动作 / 大动态
+                        <span
+                            className="rounded-full px-2 py-0.5 text-[11px]"
+                            style={{ background: "var(--director-chip-bg)", color: "var(--director-hud-muted)" }}
+                        >
+                            付费 · 生成 720p 视频
                         </span>
                     </div>
+                    <p className="text-[11px] leading-relaxed" style={{ color: "var(--director-hud-muted)" }}>
+                        适合武打、腾空、巨兽等复杂大动态：由云端 WAND Previs 直接生成整段 720p 动态白模视频，并在画布排好后续精修连线（在画布点生成后按实耗结算）。
+                    </p>
 
-                    <div className="grid grid-cols-3 gap-1">
+                    <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="AI 动态预演档位">
                         {previsModels.map((m) => {
                             const active = previsModel === m.id;
                             const tier = formatPrevisTier(m);
@@ -120,14 +127,16 @@ export function DirectorV2ExportPopover({
                                     disabled={readOnly}
                                     onClick={() => onChangePrevisModel(m.id)}
                                     title={m.label}
-                                    className="director-btn-spring flex flex-col items-center rounded-lg border px-1.5 py-1.5 text-[11px] disabled:opacity-45"
+                                    className="director-btn-spring flex flex-col items-center rounded-xl border px-1.5 py-1.5 text-[11px] disabled:opacity-45"
                                     style={{
                                         borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
-                                        background: active ? "var(--director-chip-hover)" : "transparent",
+                                        background: active ? "var(--director-chip-hover)" : "var(--director-chip-bg)",
                                     }}
                                 >
                                     <span className="font-semibold">{tier.title}</span>
-                                    <span style={{ color: "var(--director-hud-muted)" }}>{tier.sub}</span>
+                                    <span className="director-tabular" style={{ color: "var(--director-hud-muted)" }}>
+                                        {tier.priceHint}
+                                    </span>
                                 </button>
                             );
                         })}
@@ -144,7 +153,7 @@ export function DirectorV2ExportPopover({
                         }}
                     >
                         <Film className="size-3.5" />
-                        <span>生成动态预演草稿</span>
+                        <span>在画布创建预演视频草稿（暂不扣费）</span>
                     </button>
                 </div>
             ) : null}

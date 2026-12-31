@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
-import { compileDirectorStage, normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import { compileDirectorStage } from "@/lib/director-v2/compiler";
 import type { DirectorViewMode } from "@/lib/director-v2/depth-scene";
 import { ACTOR_COLOR_ORDER, templateLabel } from "@/lib/director-v2/presets";
 import { hasHigherOverlay } from "@/lib/canvas/canvas-keyboard-scope";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { resourceFileUrl } from "@/services/api/resources";
-import type { DirectorShot, DirectorStageSpec, ReconstructionMode, StageProp, Vec3 } from "@/lib/director-v2/types";
+import type { CameraOverride, DirectorShot, DirectorStageSpec, ReconstructionMode, StageProp, Vec3 } from "@/lib/director-v2/types";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import {
     applyMultiCutPreset,
@@ -24,20 +24,30 @@ import { DirectorV2TopHud } from "./director-v2-top-hud";
 import { DirectorV2ExportPopover } from "./director-v2-export-popover";
 import { DirectorV2StatusChips, DirectorV2ViewfinderHud } from "./director-v2-viewfinder-hud";
 import { DirectorV2ShotPreview } from "./director-v2-shot-preview";
+import { DirectorV2PipViewfinder } from "./director-v2-pip-viewfinder";
+import { DirectorV2EmptyGuide } from "./director-v2-empty-guide";
 import { DirectorV2BottomDock } from "./director-v2-bottom-dock";
 import { DirectorV2ShotInspector } from "./director-v2-shot-inspector";
 import { DirectorV2ActorBar } from "./director-v2-actor-bar";
+import {
+    buildSampleStandoffSpec,
+    computeShotStartSec,
+    resolveDirectorEscapeAction,
+    resolveSequenceShotAtTime,
+    specSyncSignature,
+    syncExportSequenceForShotCount,
+    type DirectorWorkbenchPopover,
+} from "./director-v2-workbench-helpers";
 import "./director-v2-workbench.css";
 
-const LazyViewport = lazy(() => import("./director-v2-viewport").then((m) => ({ default: m.DirectorV2Viewport })));
+export {
+    resolveDirectorEscapeAction,
+    resolveSequenceShotAtTime,
+    syncExportSequenceForShotCount,
+    type DirectorWorkbenchPopover,
+};
 
-function specSyncSignature(rawSpec: DirectorStageSpec): string {
-    const normalized = normalizeDirectorStageSpec(rawSpec, rawSpec.title);
-    return JSON.stringify({
-        ...normalized,
-        shots: normalized.shots.map((s) => ({ ...s, exported: undefined })),
-    });
-}
+const LazyViewport = lazy(() => import("./director-v2-viewport").then((m) => ({ default: m.DirectorV2Viewport })));
 
 export type DirectorImageOption = {
     nodeId: string;
@@ -45,27 +55,6 @@ export type DirectorImageOption = {
     resourceId?: string;
     url?: string;
 };
-
-export type DirectorWorkbenchPopover = "scene" | "cloud" | "export" | "shot" | "actor" | null;
-
-export function resolveDirectorEscapeAction(input: {
-    defaultPrevented: boolean;
-    isComposing: boolean;
-    hasHigherOverlay: boolean;
-    focusOutsideWorkbench: boolean;
-    openPopover: DirectorWorkbenchPopover;
-}): "ignore" | "close_popover" | "close_workbench" {
-    if (input.defaultPrevented || input.isComposing || input.hasHigherOverlay || input.focusOutsideWorkbench) {
-        return "ignore";
-    }
-    return input.openPopover ? "close_popover" : "close_workbench";
-}
-
-export function syncExportSequenceForShotCount(current: boolean, prevShotCount: number, nextShotCount: number): boolean {
-    if (nextShotCount <= 1) return false;
-    if (prevShotCount <= 1 && nextShotCount > 1) return true;
-    return current;
-}
 
 type DirectorV2WorkbenchProps = {
     open: boolean;
@@ -82,6 +71,7 @@ type DirectorV2WorkbenchProps = {
     onClose: () => void;
     onChangeSpec: (next: DirectorStageSpec) => void;
     onAppendProp?: (prop: StageProp) => void;
+    onUploadReferenceImage?: (file: File) => Promise<DirectorImageOption | null>;
     onReconstruct: (mode: ReconstructionMode, sourceNodeId?: string) => void;
     onExportDrafts: (sequence?: boolean) => void;
     onCreateCloudPrevisDraft?: (model: CloudPrevisModelId) => void;
@@ -102,6 +92,7 @@ export function DirectorV2Workbench({
     onClose,
     onChangeSpec,
     onAppendProp,
+    onUploadReferenceImage,
     onReconstruct,
     onExportDrafts,
     onCreateCloudPrevisDraft,
@@ -110,11 +101,15 @@ export function DirectorV2Workbench({
     const [viewMode, setViewMode] = useState<DirectorViewMode>("scene_plus_clay");
     const [selectedActorId, setSelectedActorId] = useState<string | null>(null);
     const [readOnlyShotId, setReadOnlyShotId] = useState<string | null>(null);
+    const [playbackShotId, setPlaybackShotId] = useState<string | null>(null);
     const [playing, setPlaying] = useState(false);
+    const [playAllShots, setPlayAllShots] = useState(spec.shots.length > 1);
     const [playheadSec, setPlayheadSec] = useState(0);
+    const [sequenceTimeSec, setSequenceTimeSec] = useState(0);
     const [keyframeThumbs, setKeyframeThumbs] = useState<DirectorKeyframeThumbs>({});
     const [exportSequence, setExportSequence] = useState(spec.shots.length > 1);
     const [openPopover, setOpenPopover] = useState<DirectorWorkbenchPopover>(null);
+    const [emptyGuideDismissed, setEmptyGuideDismissed] = useState(false);
     const [previsModel, setPrevisModel] = useState<CloudPrevisModelId>("wand-vega-previs-1.0-flash");
     const [syncPulseNonce, setSyncPulseNonce] = useState(0);
     const [agentSyncedNotice, setAgentSyncedNotice] = useState(false);
@@ -125,9 +120,15 @@ export function DirectorV2Workbench({
     const sceneTriggerRef = useRef<HTMLButtonElement | null>(null);
     const cloudTriggerRef = useRef<HTMLButtonElement | null>(null);
     const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const pipCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const prevShotCountRef = useRef(spec.shots.length);
     const recentLocalSigsRef = useRef<Set<string>>(new Set([specSyncSignature(spec)]));
     const wasPipelineBusyRef = useRef<boolean>(reconstructing || exporting);
+    const sequenceTimeRef = useRef(sequenceTimeSec);
+    sequenceTimeRef.current = sequenceTimeSec;
+    const shotsRef = useRef(spec.shots);
+    shotsRef.current = spec.shots;
+    const totalDurationRef = useRef(0);
 
     const recordLocalSig = (sig: string) => {
         const set = recentLocalSigsRef.current;
@@ -160,16 +161,23 @@ export function DirectorV2Workbench({
         onAppendProp: handleAppendProp,
     });
 
-    const effectiveActiveShotId = readOnly && readOnlyShotId && spec.shots.some((s) => s.id === readOnlyShotId)
+    const isSequencePlayback = playAllShots && spec.shots.length > 1;
+    const baseShotId = readOnly && readOnlyShotId && spec.shots.some((s) => s.id === readOnlyShotId)
         ? readOnlyShotId
         : spec.activeShotId;
+    const effectiveActiveShotId =
+        isSequencePlayback && playbackShotId && spec.shots.some((s) => s.id === playbackShotId)
+            ? playbackShotId
+            : baseShotId;
+
     const compiled = useMemo(() => compileDirectorStage(spec, effectiveActiveShotId), [spec, effectiveActiveShotId]);
     const activeShot = spec.shots.find((s) => s.id === effectiveActiveShotId) || spec.shots[0];
     const engineMode: ReconstructionMode = allowLocalEngine && spec.stage.reconstructionMode === "local" ? "local" : "cloud";
     const totalDurationSec = useMemo(
-        () => spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0),
+        () => spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 5), 0),
         [spec.shots],
     );
+    totalDurationRef.current = totalDurationSec;
 
     const characterImageUrls = useMemo(() => {
         const urls: Record<string, string> = {};
@@ -182,6 +190,7 @@ export function DirectorV2Workbench({
     }, [imageOptions, spec.cast]);
     const depthMapUrl = spec.stage.depthMapResourceId ? resourceFileUrl(spec.stage.depthMapResourceId) : undefined;
     const selectedActor = compiled.cast.find((c) => c.id === selectedActorId) || compiled.cast[0] || null;
+    const customProps = useMemo(() => spec.props.filter((p) => Boolean(p.glbResourceId)), [spec.props]);
 
     // Detect external spec edits (e.g. side-by-side Agent updates) and animate camera + show subtle sync chip.
     useEffect(() => {
@@ -212,30 +221,60 @@ export function DirectorV2Workbench({
         if (prevCount !== nextCount) {
             prevShotCountRef.current = nextCount;
             setExportSequence((current) => syncExportSequenceForShotCount(current, prevCount, nextCount));
+            setPlayAllShots((current) => syncExportSequenceForShotCount(current, prevCount, nextCount));
         }
     }, [spec.shots.length]);
 
     useEffect(() => {
         if (!activeShot) return;
+        if (isSequencePlayback) {
+            if (sequenceTimeRef.current > totalDurationSec) {
+                const clamped = Math.max(0, totalDurationSec);
+                const resolved = resolveSequenceShotAtTime(spec.shots, clamped);
+                sequenceTimeRef.current = clamped;
+                setSequenceTimeSec(clamped);
+                setPlaybackShotId(resolved.shotId);
+                setPlayheadSec(resolved.localTimeSec);
+            }
+            return;
+        }
         setPlayheadSec((prev) => (prev > activeShot.durationSec ? 0 : prev));
-    }, [activeShot?.id, activeShot?.durationSec]);
+    }, [activeShot?.id, activeShot?.durationSec, isSequencePlayback, totalDurationSec, spec.shots]);
 
     useEffect(() => {
-        if (!playing || !activeShot) return;
+        if (!playing) return;
         let raf = 0;
         let last = performance.now();
+        if (isSequencePlayback) {
+            const step = (now: number) => {
+                const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+                last = now;
+                const total = Math.max(1, totalDurationRef.current);
+                let seqCursor = sequenceTimeRef.current + dt;
+                if (seqCursor >= total) seqCursor = 0;
+                sequenceTimeRef.current = seqCursor;
+                const resolved = resolveSequenceShotAtTime(shotsRef.current, seqCursor);
+                setSequenceTimeSec(seqCursor);
+                setPlaybackShotId((prev) => (prev === resolved.shotId ? prev : resolved.shotId));
+                setPlayheadSec(resolved.localTimeSec);
+                raf = requestAnimationFrame(step);
+            };
+            raf = requestAnimationFrame(step);
+            return () => cancelAnimationFrame(raf);
+        }
+        const singleDur = Math.max(1, activeShot?.durationSec || 5);
         const step = (now: number) => {
-            const dt = (now - last) / 1000;
+            const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
             last = now;
             setPlayheadSec((prev) => {
                 const next = prev + dt;
-                return next >= activeShot.durationSec ? 0 : next;
+                return next >= singleDur ? 0 : next;
             });
             raf = requestAnimationFrame(step);
         };
         raf = requestAnimationFrame(step);
         return () => cancelAnimationFrame(raf);
-    }, [playing, activeShot]);
+    }, [playing, isSequencePlayback, isSequencePlayback ? "" : activeShot?.id, isSequencePlayback ? 0 : activeShot?.durationSec]);
 
     useEffect(() => {
         if (!openPopover) return;
@@ -295,10 +334,33 @@ export function DirectorV2Workbench({
         });
     };
 
+    const handleOverrideCamera = (override: CameraOverride) => {
+        if (readOnly || !activeShot) return;
+        updateShot({ cameraOverride: override });
+    };
+
     const handleApplyPreset = (presetId: MultiCutPresetId) => {
         if (readOnly) return;
+        setPlaying(false);
+        setPlaybackShotId(null);
+        setPlayheadSec(0);
+        setSequenceTimeSec(0);
         emitLocalChange(applyMultiCutPreset(spec, presetId));
         if (!exportSequence) setExportSequence(true);
+        setPlayAllShots(true);
+    };
+
+    const handleLoadSampleScene = () => {
+        if (readOnly) return;
+        setEmptyGuideDismissed(true);
+        setPlaying(false);
+        setPlaybackShotId(null);
+        setPlayheadSec(0);
+        setSequenceTimeSec(0);
+        setSelectedActorId("actor-hero");
+        setPlayAllShots(true);
+        setExportSequence(true);
+        emitLocalChange(buildSampleStandoffSpec(spec, customProps));
     };
 
     const handleAddShot = () => {
@@ -319,6 +381,10 @@ export function DirectorV2Workbench({
             exported: undefined,
             cameraOverride: undefined,
         };
+        setPlaying(false);
+        setPlaybackShotId(newId);
+        setPlayheadSec(0);
+        setSequenceTimeSec(totalDurationSec);
         emitLocalChange({
             ...spec,
             activeShotId: newId,
@@ -330,6 +396,10 @@ export function DirectorV2Workbench({
     const handleRemoveActiveShot = () => {
         if (readOnly || spec.shots.length <= 1 || !activeShot) return;
         const nextShots = spec.shots.filter((s) => s.id !== activeShot.id);
+        setPlaying(false);
+        setPlaybackShotId(null);
+        setPlayheadSec(0);
+        setSequenceTimeSec(0);
         emitLocalChange({
             ...spec,
             activeShotId: nextShots[0]?.id || "shot-1",
@@ -339,6 +409,7 @@ export function DirectorV2Workbench({
 
     const addActor = () => {
         if (readOnly) return;
+        setEmptyGuideDismissed(true);
         const idx = spec.cast.length;
         const id = `actor-${Date.now().toString(36).slice(-4)}`;
         const offsetX = idx === 0 ? -0.45 : idx === 1 ? 0.65 : idx % 2 === 0 ? -1.2 : 1.2;
@@ -390,19 +461,62 @@ export function DirectorV2Workbench({
         });
     };
 
+    const handleScrub = (timeSec: number) => {
+        setPlaying(false);
+        if (isSequencePlayback) {
+            const resolved = resolveSequenceShotAtTime(spec.shots, timeSec);
+            sequenceTimeRef.current = timeSec;
+            setSequenceTimeSec(timeSec);
+            setPlaybackShotId(resolved.shotId);
+            setPlayheadSec(resolved.localTimeSec);
+            if (!readOnly && resolved.shotId && resolved.shotId !== spec.activeShotId) {
+                emitLocalChange({ ...spec, activeShotId: resolved.shotId });
+            }
+            return;
+        }
+        setPlayheadSec(timeSec);
+        if (activeShot) {
+            const nextSeq = computeShotStartSec(spec.shots, activeShot.id) + timeSec;
+            sequenceTimeRef.current = nextSeq;
+            setSequenceTimeSec(nextSeq);
+        }
+    };
+
+    const handleSelectShot = (shotId: string) => {
+        setPlaying(false);
+        const startSec = computeShotStartSec(spec.shots, shotId);
+        sequenceTimeRef.current = startSec;
+        setPlaybackShotId(shotId);
+        setPlayheadSec(0);
+        setSequenceTimeSec(startSec);
+        if (readOnly) {
+            setReadOnlyShotId(shotId);
+            return;
+        }
+        emitLocalChange({ ...spec, activeShotId: shotId });
+    };
+
     const sceneTriggerLabel =
         spec.stage.kind === "metric_3d"
             ? engineMode === "local"
                 ? "本地 3D 空间"
                 : "单图 3D 空间"
             : templateLabel(spec.stage.templateId);
-    const customPropCount = spec.props.filter((p) => Boolean(p.glbResourceId)).length;
     const sourceImgOption = spec.stage.sourceImageNodeId
         ? imageOptions.find((i) => i.nodeId === spec.stage.sourceImageNodeId)
         : undefined;
     const resolvedSourceImageUrl = sourceImgOption?.resourceId
         ? resourceFileUrl(sourceImgOption.resourceId)
         : sourceImgOption?.url;
+
+    const showEmptyGuide =
+        !readOnly &&
+        !emptyGuideDismissed &&
+        !openPopover &&
+        spec.cast.length === 0 &&
+        customProps.length === 0 &&
+        spec.stage.kind === "template" &&
+        (spec.stage.templateId || "empty_studio") === "empty_studio";
 
     return (
         <div
@@ -441,16 +555,31 @@ export function DirectorV2Workbench({
                         sourceImageUrl={resolvedSourceImageUrl}
                         depthMapUrl={depthMapUrl}
                         characterImageUrls={characterImageUrls}
+                        pipCanvasRef={pipCanvasRef}
                         onSelectActor={(id) => {
                             setSelectedActorId(id);
                             if (id) setOpenPopover("actor");
                             else if (openPopover === "actor") setOpenPopover(null);
                         }}
                         onMoveActor={moveActor}
+                        onOverrideCamera={handleOverrideCamera}
                         onKeyframesCaptured={setKeyframeThumbs}
                     />
                 </Suspense>
             </div>
+
+            {/* Cold-Start Quick-Start Guide on a fresh empty stage */}
+            {showEmptyGuide ? (
+                <DirectorV2EmptyGuide
+                    onLoadSampleScene={handleLoadSampleScene}
+                    onAddFirstActor={addActor}
+                    onOpenPropGenerator={() => {
+                        setEmptyGuideDismissed(true);
+                        setOpenPopover("cloud");
+                    }}
+                    onDismiss={() => setEmptyGuideDismissed(true)}
+                />
+            ) : null}
 
             {/* Cinema Viewfinder Reticles & Minimal Telemetry */}
             <DirectorV2ViewfinderHud
@@ -479,7 +608,7 @@ export function DirectorV2Workbench({
                         readOnly={readOnly}
                         exporting={exporting}
                         generatingProp={cloudProp.generatingProp}
-                        customPropCount={customPropCount}
+                        customPropCount={customProps.length}
                         sceneTriggerRef={sceneTriggerRef}
                         cloudTriggerRef={cloudTriggerRef}
                         exportTriggerRef={exportTriggerRef}
@@ -507,6 +636,7 @@ export function DirectorV2Workbench({
                             readOnly={readOnly}
                             onChangeSpec={emitLocalChange}
                             onReconstruct={onReconstruct}
+                            onUploadReferenceImage={onUploadReferenceImage}
                         />
                     ) : null}
 
@@ -514,9 +644,14 @@ export function DirectorV2Workbench({
                         <DirectorV2CloudPopover
                             theme={theme}
                             imageOptions={imageOptions}
+                            customProps={customProps}
                             readOnly={readOnly}
                             propController={cloudProp}
-                            onCreateCloudPrevisDraft={onCreateCloudPrevisDraft}
+                            onUploadReferenceImage={onUploadReferenceImage}
+                            onRemoveProp={(propId) => {
+                                if (readOnly) return;
+                                emitLocalChange({ ...spec, props: spec.props.filter((p) => p.id !== propId) });
+                            }}
                         />
                     ) : null}
 
@@ -567,22 +702,34 @@ export function DirectorV2Workbench({
                     ) : null}
                 </div>
 
-                {/* Sub-Row Below Top HUD: Zero-Overlap Warnings/Sync Chip (Left) + Start/Mid/End Filmstrip (Right) */}
+                {/* Sub-Row Below Top HUD: Warnings/Sync Chip (Left) + Live PiP / Start-Mid-End Filmstrip (Right) */}
                 <div className="pointer-events-none flex items-start justify-between gap-2 px-1">
                     <div className="min-w-0 flex-1">
                         <DirectorV2StatusChips warnings={compiled.warnings} agentSyncedNotice={agentSyncedNotice} />
                     </div>
-                    {activeShot ? (
-                        <DirectorV2ShotPreview
-                            thumbs={keyframeThumbs}
-                            playheadSec={playheadSec}
-                            durationSec={activeShot.durationSec}
-                            onJumpToTime={(t) => {
-                                setPlaying(false);
-                                setPlayheadSec(t);
-                            }}
-                        />
-                    ) : null}
+                    <div className="flex flex-col items-end gap-2">
+                        {cameraView !== "camera" ? (
+                            <DirectorV2PipViewfinder
+                                canvasRef={pipCanvasRef}
+                                hasCameraOverride={Boolean(activeShot?.cameraOverride)}
+                                readOnly={readOnly}
+                                onReturnToCamera={() => setCameraView("camera")}
+                                onResetCameraOverride={() => updateShot({ cameraOverride: undefined })}
+                            />
+                        ) : null}
+                        {activeShot ? (
+                            <DirectorV2ShotPreview
+                                thumbs={keyframeThumbs}
+                                playheadSec={playheadSec}
+                                durationSec={activeShot.durationSec}
+                                onJumpToTime={(t) => {
+                                    setPlaying(false);
+                                    setPlayheadSec(t);
+                                    setSequenceTimeSec(computeShotStartSec(spec.shots, activeShot.id) + t);
+                                }}
+                            />
+                        ) : null}
+                    </div>
                 </div>
             </div>
 
@@ -608,9 +755,13 @@ export function DirectorV2Workbench({
                         <DirectorV2ActorBar
                             cast={compiled.cast}
                             selectedActor={selectedActor}
+                            actorStyle={spec.stage.actorStyle || "capsule"}
                             readOnly={readOnly}
                             onSelectActor={setSelectedActorId}
                             onAddActor={addActor}
+                            onChangeActorStyle={(style) => {
+                                if (!readOnly) emitLocalChange({ ...spec, stage: { ...spec.stage, actorStyle: style } });
+                            }}
                             onUpdateSelectedActor={updateSelectedActor}
                             onRemoveSelectedActor={() => {
                                 if (readOnly || !selectedActor) return;
@@ -626,22 +777,31 @@ export function DirectorV2Workbench({
                         activeShot={activeShot}
                         cast={compiled.cast}
                         playheadSec={playheadSec}
+                        sequenceTimeSec={sequenceTimeSec}
+                        totalDurationSec={totalDurationSec}
+                        playAllShots={playAllShots}
                         playing={playing}
                         readOnly={readOnly}
                         shotInspectorOpen={openPopover === "shot"}
                         actorBarOpen={openPopover === "actor"}
                         onTogglePlay={() => setPlaying((p) => !p)}
-                        onScrub={(t) => {
+                        onTogglePlayAllShots={() => {
                             setPlaying(false);
-                            setPlayheadSec(t);
-                        }}
-                        onSelectShot={(shotId) => {
-                            if (readOnly) {
-                                setReadOnlyShotId(shotId);
-                                return;
+                            const nextAll = !playAllShots;
+                            setPlayAllShots(nextAll);
+                            if (activeShot) {
+                                const nextSeq = computeShotStartSec(spec.shots, activeShot.id) + playheadSec;
+                                sequenceTimeRef.current = nextSeq;
+                                setSequenceTimeSec(nextSeq);
+                                if (!nextAll && !readOnly && activeShot.id !== spec.activeShotId) {
+                                    emitLocalChange({ ...spec, activeShotId: activeShot.id });
+                                } else if (!nextAll && readOnly) {
+                                    setReadOnlyShotId(activeShot.id);
+                                }
                             }
-                            emitLocalChange({ ...spec, activeShotId: shotId });
                         }}
+                        onScrub={handleScrub}
+                        onSelectShot={handleSelectShot}
                         onToggleShotInspector={() => setOpenPopover(openPopover === "shot" ? null : "shot")}
                         onAddShot={handleAddShot}
                         onToggleActorBar={() => setOpenPopover(openPopover === "actor" ? null : "actor")}
