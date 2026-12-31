@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -615,11 +616,38 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		isVideoTranslation := kind == "video" && isVideoTranslationTarget(choice.ModelKey, meta)
 		isVideoDraftToFinal := kind == "video" && strings.TrimSpace(dependencyString(meta, "videoDraftTaskId")) != ""
 		isAudioStemSeparation := kind == "audio" && isAudioStemSeparationTarget(choice.ModelKey, meta)
-		if prompt == "" && !isVideoTranslation && !isVideoDraftToFinal && !isAudioStemSeparation {
+		hasConnectedVisualRef := false
+		if kind == "audio" {
+			for _, refID := range graph.incoming[id] {
+				refType := dependencyString(nodes[refID], "type")
+				if refType == "image" || refType == "video" {
+					hasConnectedVisualRef = true
+					break
+				}
+			}
+		}
+		resolvedAudioLyrics := ""
+		if kind == "audio" {
+			resolvedAudioLyrics = strings.TrimSpace(dependencyString(meta, "audioLyrics"))
+			if lyricsNodeID := strings.TrimSpace(dependencyString(meta, "audioLyricsNodeId")); lyricsNodeID != "" && slices.Contains(graph.incoming[id], lyricsNodeID) {
+				if src := nodes[lyricsNodeID]; src != nil && dependencyString(src, "type") == "text" {
+					srcMeta := dependencyMetadata(src)
+					for _, k := range []string{"content", "composerContent", "prompt"} {
+						if txt := strings.TrimSpace(dependencyString(srcMeta, k)); txt != "" {
+							resolvedAudioLyrics = txt
+							break
+						}
+					}
+				}
+			}
+		}
+		musicModeMeta := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioMusicMode")))
+		isAudioMusicOptionalPrompt := kind == "audio" && ((musicModeMeta == "soundtrack" && hasConnectedVisualRef) || (hasConnectedVisualRef && musicModeMeta == "") || (resolvedAudioLyrics != "" && (musicModeMeta == "lyrics" || musicModeMeta == "")))
+		if prompt == "" && !isVideoTranslation && !isVideoDraftToFinal && !isAudioStemSeparation && !isAudioMusicOptionalPrompt {
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
 		parameters := map[string]string{}
-		for _, key := range []string{"size", "quality", "outputFormat", "count", "transparentBackground", "mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode", "seconds", "vquality", "generateAudio", "draft", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+		for _, key := range []string{"size", "quality", "outputFormat", "count", "transparentBackground", "mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode", "seconds", "vquality", "generateAudio", "draft", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioMusicMode", "audioLyrics", "audioLyricsNodeId", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 			if v, ok := meta[key]; ok && v != nil {
 				text := fmt.Sprint(v)
 				if key == "videoScenePreset" {
@@ -676,6 +704,19 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			}
 		}
 		if kind == "audio" {
+			if lyricsNodeID := strings.TrimSpace(parameters["audioLyricsNodeId"]); lyricsNodeID != "" && slices.Contains(graph.incoming[id], lyricsNodeID) {
+				if src := nodes[lyricsNodeID]; src != nil && dependencyString(src, "type") == "text" {
+					srcMeta := dependencyMetadata(src)
+					boundText := ""
+					for _, k := range []string{"content", "composerContent", "prompt"} {
+						if txt := strings.TrimSpace(dependencyString(srcMeta, k)); txt != "" {
+							boundText = txt
+							break
+						}
+					}
+					parameters["audioLyrics"] = boundText
+				}
+			}
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
@@ -683,7 +724,7 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			"audioLyrics": true, "audioIsInstrumental": true, "audioLyricsOptimizer": true, "audioGender": true,
 			"audioDuration": true, "audioStyles": true, "audioStart": true, "audioEnd": true,
 		}
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoDraftTaskId", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoDraftTaskId", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioMusicMode", "audioLyrics", "audioLyricsNodeId", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
 			if (key == "maskRegion" || key == "imageControls") && kind != "image" {
 				continue
 			}

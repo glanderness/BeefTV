@@ -62,6 +62,8 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     taskContext?: { conversationId?: string; messageId?: string };
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     clientOperationId?: string;
+    snapshotNodes?: CanvasNodeData[];
+    snapshotConnections?: CanvasConnection[];
     audioOperation?: "synthesize" | "generate" | "video_dubbing";
     persistedAudioModel?: string;
     onSubmissionPlan?: (manifest: { sourceNodeId: string; submissions: { operationId: string; outputNodeIds: string[] }[] }) => Promise<void>;

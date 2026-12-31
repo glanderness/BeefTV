@@ -35,6 +35,8 @@ import { useCanvasReferenceCheck } from "./canvas-reference-feedback";
 import type { CanvasReferenceAction } from "@/lib/canvas/canvas-reference-issues";
 import { VideoReferenceModeSwitch } from "./canvas-node-reference-shelf";
 import { CanvasAudioModeSwitcher } from "./canvas-audio-mode-controls";
+import { CanvasMusicModeSwitcher } from "./canvas-music-mode-controls";
+import { musicModeDisabledReason, type CanvasMusicMode } from "@/lib/audio-music-modes";
 import { isAudioNodeVideoTranslationMode } from "@/lib/audio-mode-bundle";
 import { CanvasNodePromptFooterControls, useCanvasNodeGenerationPreview } from "./canvas-node-prompt-panel-controls";
 import {
@@ -359,14 +361,17 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         if (!trimmed) return null;
         const effectiveModel = audioNodeState?.effectiveModelOption || config.model || config.audioModel;
         const profile = resolvedAudioSpeechProfile(config, effectiveModel);
-        if (!profile.promptMaxChars || profile.promptMaxChars <= 0) return null;
+        const modeCap = audioNodeState?.musicMeta && audioNodeState.musicMeta.mode !== "prompt" && profile.promptMaxChars
+            ? Math.min(profile.promptMaxChars, 1024)
+            : profile.promptMaxChars;
+        if (!modeCap || modeCap <= 0) return null;
         const chars = Array.from(trimmed).length;
-        const exceeded = chars > profile.promptMaxChars;
-        const nearLimit = !exceeded && chars > profile.promptMaxChars * 0.85;
-        const label = `${chars}/${profile.promptMaxChars}`;
-        const tooltip = `当前 ${chars} / ${profile.promptMaxChars} 字`;
+        const exceeded = chars > modeCap;
+        const nearLimit = !exceeded && chars > modeCap * 0.85;
+        const label = `${chars}/${modeCap}`;
+        const tooltip = `当前 ${chars} / ${modeCap} 字`;
         return { label, tooltip, exceeded, nearLimit };
-    }, [audioNodeState?.effectiveModelOption, audioNodeState?.effectiveOperation, config, mode, prompt]);
+    }, [audioNodeState?.effectiveModelOption, audioNodeState?.effectiveOperation, audioNodeState?.musicMeta, config, mode, prompt]);
 
     const renderComposerHeader = (expanded: boolean) => (
         <CanvasNodePromptComposerHeader
@@ -446,6 +451,8 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             theme={theme}
             videoModeState={videoModeState}
             audioNodeState={audioNodeState}
+            referenceNodes={referenceNodes}
+            referenceConnections={referenceConnections}
             pickConnectActive={pickConnectActive}
             hasConnectedVideo={(requirements.input?.videoCount || 0) > 0}
             onTogglePickConnect={() => togglePickConnectTargetNodeId(node.id)}
@@ -517,6 +524,35 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                                 selectedMode={audioNodeState.selectedMode}
                                 theme={theme}
                                 onChange={(nextMode) => onConfigChange(node.id, { audioMode: nextMode })}
+                            />
+                        </div>
+                    ) : mode === "audio" && audioNodeState?.musicCaps && audioNodeState.musicMeta && audioNodeState.musicCaps.availableModes.length > 1 ? (
+                        <div className="mr-auto flex min-w-0 items-center">
+                            <CanvasMusicModeSwitcher
+                                availableModes={audioNodeState.musicCaps.availableModes}
+                                selectedMode={audioNodeState.musicMeta.mode}
+                                disabledModes={Object.fromEntries(
+                                    audioNodeState.musicCaps.availableModes.flatMap((candidate) => {
+                                        const reason = musicModeDisabledReason(candidate, {
+                                            audioCount: requirements.input?.audioCount ?? 0,
+                                            imageCount: requirements.input?.imageCount ?? 0,
+                                            videoCount: requirements.input?.videoCount ?? 0,
+                                        });
+                                        return reason ? [[candidate, reason]] : [];
+                                    }),
+                                ) as Partial<Record<CanvasMusicMode, string>>}
+                                theme={theme}
+                                onChange={(nextMode) => {
+                                    const hasConnectedMedia =
+                                        (requirements.input?.audioCount ?? 0) > 0 ||
+                                        (requirements.input?.imageCount ?? 0) > 0 ||
+                                        (requirements.input?.videoCount ?? 0) > 0;
+                                    if (hasConnectedMedia) return;
+                                    onConfigChange(node.id, {
+                                        audioMusicMode: nextMode,
+                                        audioIsInstrumental: nextMode === "instrumental",
+                                    });
+                                }}
                             />
                         </div>
                     ) : null}

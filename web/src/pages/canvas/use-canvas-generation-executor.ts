@@ -310,6 +310,7 @@ export function useCanvasGenerationExecutor({
 
                         let rawGenerationContext: Awaited<ReturnType<typeof hydrateNodeGenerationContext>>;
                         let audioOperation: "synthesize" | "generate" | "video_dubbing" | undefined;
+                        let audioRequiresPrompt = true;
                         let persistedAudioModel: string | undefined;
                         startGenerationRequest(nodeId, nodeId, nodeId, controller);
                         preparing = true;
@@ -370,7 +371,10 @@ export function useCanvasGenerationExecutor({
                                     inputSummary: hydratedRequirements.input,
                                     referenceVideos: rawGenerationContext.referenceVideos,
                                     referenceAudios: rawGenerationContext.referenceAudios,
+                                    referenceNodes: inputNodes,
+                                    referenceConnections: inputConnections,
                                 });
+                                audioRequiresPrompt = audioState.requiresPrompt;
                                 if (audioState.bundle) {
                                     if (audioState.compatibilityError) throw new Error(audioState.compatibilityError);
                                     if (audioState.effectiveOperation === "stem_separation") {
@@ -558,7 +562,7 @@ export function useCanvasGenerationExecutor({
                                 };
                             }
                         }
-                        if (!effectivePrompt && (mode === "text" || mode === "audio")) {
+                        if (!effectivePrompt && (mode === "text" || (mode === "audio" && audioRequiresPrompt))) {
                             reportError(new Error("请输入生成内容"));
                             return;
                         }
@@ -701,6 +705,8 @@ export function useCanvasGenerationExecutor({
                             // 另一目标可能已在重复生成确认等待期间完成，不能把整图回滚到旧结果。
                             canvasNodes: nodesRef.current,
                             canvasConnections: connectionsRef.current,
+                            snapshotNodes: inputNodes,
+                            snapshotConnections: inputConnections,
                             prompt,
                             effectivePrompt,
                             generationConfig,

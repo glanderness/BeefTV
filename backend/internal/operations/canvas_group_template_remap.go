@@ -69,7 +69,7 @@ func remapTemplateNodeReferences(node map[string]any, idMap map[string]string, d
 			meta[field] = remapTemplatePromptMentions(raw, idMap)
 		}
 	}
-	for _, field := range []string{"videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId", "generatedFromNodeId"} {
+	for _, field := range []string{"videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId", "audioLyricsNodeId", "generatedFromNodeId"} {
 		if oldID, ok := meta[field].(string); ok && strings.TrimSpace(oldID) != "" {
 			if newID := idMap[strings.TrimSpace(oldID)]; newID != "" {
 				meta[field] = newID

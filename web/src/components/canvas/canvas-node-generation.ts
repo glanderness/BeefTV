@@ -191,6 +191,10 @@ function computeNodeGenerationContext(
 ) {
     const connectedInputs = withArkAssetReferenceInputs(buildNodeGenerationInputs(nodeId, nodes, connections), nodes, assets);
     const sourceNode = nodes.find((node) => node.id === nodeId);
+    const lyricsNodeId = sourceNode?.type === CanvasNodeType.Audio ? sourceNode.metadata?.audioLyricsNodeId?.trim() || "" : "";
+    const filteredConnectedInputs = lyricsNodeId
+        ? connectedInputs.filter((input) => !(input.type === "text" && input.nodeId === lyricsNodeId))
+        : connectedInputs;
     if (sourceNode?.metadata?.videoEditOperation === "draft_to_final" || Boolean(sourceNode?.metadata?.videoDraftTaskId?.trim())) {
         return {
             context: {
@@ -214,10 +218,13 @@ function computeNodeGenerationContext(
     }
     // 显式 @ 引用必须与提示词面板展示的资源集合一致；默认自动输入仍只取入边，
     // 避免已有图片在没有 @图片N 时被悄悄当作自身参考图。
-    const mentionInputs = nodeGenerationMentionInputs(nodeId, nodes, connections, assets, prompt);
+    const rawMentionInputs = nodeGenerationMentionInputs(nodeId, nodes, connections, assets, prompt);
+    const mentionInputs = lyricsNodeId
+        ? rawMentionInputs.filter((input) => !(input.type === "text" && input.nodeId === lyricsNodeId))
+        : rawMentionInputs;
     const storyboardInputs = getConnectedStoryboardRows(nodeId, nodes, connections);
     const hasExplicitResourceMention = hasResolvableGenerationMention(prompt, mentionInputs);
-    const hasConnectedMedia = connectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
+    const hasConnectedMedia = filteredConnectedInputs.some((input) => input.type === "image" || input.type === "video" || input.type === "audio" || input.type === "character");
     if ((promptOnly && hasConnectedMedia) || (Boolean(sourceNode?.metadata?.composerContent?.trim()) && sourceNode?.type === CanvasNodeType.Config) || hasExplicitResourceMention) {
         const includeConnectedMedia = (promptOnly || sourceNode?.type === CanvasNodeType.Config) && hasConnectedMedia;
         const preserveConnectedImages = !includeConnectedMedia && sourceNode?.type === CanvasNodeType.Image && hasConnectedMedia && hasResolvedCharacterMention(prompt, mentionInputs);
@@ -229,7 +236,7 @@ function computeNodeGenerationContext(
             includeConnectedMedia ? [] : [sourceNode?.metadata?.videoStartFrameNodeId, sourceNode?.metadata?.videoEndFrameNodeId].filter((id): id is string => Boolean(id)),
             promptOnly,
             includeConnectedMedia,
-            connectedInputs,
+            filteredConnectedInputs,
             preserveMediaBindings,
             preserveConnectedVideos,
             preserveConnectedImages,
@@ -241,15 +248,15 @@ function computeNodeGenerationContext(
 
     const isStoryboardMedia = sourceNode?.type === CanvasNodeType.Image || sourceNode?.type === CanvasNodeType.Video;
     const basePrompt = isStoryboardMedia && storyboardInputs.length ? removeTrailingInputBlocks(prompt, storyboardInputs) : prompt;
-    const textInputs = connectedInputs.filter((input) => input.type === "text");
-    const characterReferences = connectedInputs.map((input) => input.character).filter((item): item is CharacterGenerationReference => Boolean(item));
+    const textInputs = filteredConnectedInputs.filter((input) => input.type === "text");
+    const characterReferences = filteredConnectedInputs.map((input) => input.character).filter((item): item is CharacterGenerationReference => Boolean(item));
     const upstreamText = textInputs
         .map((input) => input.text)
         .filter(Boolean)
         .join("\n\n");
-    const referenceImages = connectedInputs.map((input) => input.image).filter((image): image is ReferenceImage => Boolean(image));
-    const referenceVideos = connectedInputs.map((input) => input.video).filter((video): video is ReferenceVideo => Boolean(video));
-    const referenceAudios = connectedInputs.map((input) => input.audio).filter((audio): audio is ReferenceAudio => Boolean(audio));
+    const referenceImages = filteredConnectedInputs.map((input) => input.image).filter((image): image is ReferenceImage => Boolean(image));
+    const referenceVideos = filteredConnectedInputs.map((input) => input.video).filter((video): video is ReferenceVideo => Boolean(video));
+    const referenceAudios = filteredConnectedInputs.map((input) => input.audio).filter((audio): audio is ReferenceAudio => Boolean(audio));
 
     const composedPrompt = promptOnly ? prompt : upstreamText ? `${basePrompt}\n\n${upstreamText}` : basePrompt;
     const tableReferences = generationImageTableReferences(referenceImages, connectedInputs);

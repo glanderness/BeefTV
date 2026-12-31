@@ -278,7 +278,7 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Description: "术语表（最多 20 组，与字幕互斥）", Clearable: true,
 		}
 	case "audio":
-		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd")
+		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation", "audioMusicMode", "audioLyrics", "audioLyricsNodeId", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd")
 	}
 	for index, name := range names {
 		maxRunes := 256
@@ -324,6 +324,13 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			field.Enum = []string{"mp3", "wav", "pcm", "flac", "aac", "opus", "ogg", "ogg_opus", "m4a"}
 		case "audioOperation":
 			field.Enum = []string{"synthesize", "generate", "video_dubbing", "stem_separation"}
+		case "audioMusicMode":
+			field.Enum = []string{"prompt", "lyrics", "instrumental", "remix", "soundtrack"}
+			field.Clearable = true
+			field.ClearOnEmpty = true
+		case "audioLyricsNodeId":
+			field.Clearable = true
+			field.ClearOnEmpty = true
 		case "audioIsInstrumental", "audioLyricsOptimizer":
 			field.Enum = []string{"true", "false"}
 		case "audioGender":
@@ -408,8 +415,12 @@ func draftFieldDescription(name string) string {
 		return "音频采样率（Hz）"
 	case "audioOperation":
 		return "音频模型工作模式"
+	case "audioMusicMode":
+		return "音乐创作模式（prompt 灵感写歌 / lyrics 歌词写歌 / instrumental 纯音乐 / remix 改词翻唱 / soundtrack 画面配乐）"
+	case "audioLyricsNodeId":
+		return "绑定为歌词来源的相连文本节点 ID（避免混入风格提示词）"
 	case "audioLyrics":
-		return "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）"
+		return "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字；改词翻唱模式必填）"
 	case "audioIsInstrumental":
 		return "是否生成纯音乐（true/false）"
 	case "audioLyricsOptimizer":

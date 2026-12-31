@@ -1469,8 +1469,15 @@
               "type": "string"
             },
             "audioLyrics": {
-              "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
+              "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字；改词翻唱模式必填）",
               "type": "string"
+            },
+            "audioLyricsNodeId": {
+              "description": "绑定为歌词来源的相连文本节点 ID（避免混入风格提示词）",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "audioLyricsOptimizer": {
               "description": "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）",
@@ -1479,6 +1486,21 @@
                 "false"
               ],
               "type": "string"
+            },
+            "audioMusicMode": {
+              "description": "音乐创作模式（prompt 灵感写歌 / lyrics 歌词写歌 / instrumental 纯音乐 / remix 改词翻唱 / soundtrack 画面配乐）",
+              "enum": [
+                "prompt",
+                "lyrics",
+                "instrumental",
+                "remix",
+                "soundtrack",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "audioOperation": {
               "description": "音频模型工作模式",
@@ -2133,8 +2155,15 @@
                     "type": "string"
                   },
                   "audioLyrics": {
-                    "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
+                    "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字；改词翻唱模式必填）",
                     "type": "string"
+                  },
+                  "audioLyricsNodeId": {
+                    "description": "绑定为歌词来源的相连文本节点 ID（避免混入风格提示词）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "audioLyricsOptimizer": {
                     "description": "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）",
@@ -2143,6 +2172,21 @@
                       "false"
                     ],
                     "type": "string"
+                  },
+                  "audioMusicMode": {
+                    "description": "音乐创作模式（prompt 灵感写歌 / lyrics 歌词写歌 / instrumental 纯音乐 / remix 改词翻唱 / soundtrack 画面配乐）",
+                    "enum": [
+                      "prompt",
+                      "lyrics",
+                      "instrumental",
+                      "remix",
+                      "soundtrack",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "audioOperation": {
                     "description": "音频模型工作模式",

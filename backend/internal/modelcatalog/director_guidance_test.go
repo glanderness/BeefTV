@@ -566,4 +566,16 @@ func TestBuildDirectorGuidanceWarnsTextOnlyMusicModels(t *testing.T) {
 	if !strings.Contains(withRef.Cautions[0], "5种音乐模式") || strings.Contains(withRef.Cautions[0], "仅支持文字曲风") {
 		t.Fatalf("unexpected caution for mureka-music-v9.5: %#v", withRef.Cautions)
 	}
+
+	// Non-dedicated audio models populate MediaCapabilities without CapabilityConfig;
+	// BuildDirectorGuidance must still read MediaCapabilities so agents never get stale cautions.
+	fromMediaCaps := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:          "mureka-music-v9.5",
+		DisplayName:       "Mureka Music v9.5",
+		Capability:        "audio",
+		MediaCapabilities: []byte(`{"audio":{"operations":["generate"],"reference_kinds":["audio","image","video"]}}`),
+	})
+	if fromMediaCaps == nil || len(fromMediaCaps.Cautions) == 0 || !strings.Contains(fromMediaCaps.Cautions[0], "5种音乐模式") || strings.Contains(fromMediaCaps.Cautions[0], "仅支持文字曲风") {
+		t.Fatalf("expected MediaCapabilities fallback caution for mureka-music-v9.5, got %#v", fromMediaCaps)
+	}
 }

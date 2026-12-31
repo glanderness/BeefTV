@@ -1,5 +1,6 @@
 import { AudioSettingsPanel } from "@/components/audio-settings-panel";
 import { audioSettingsSummary } from "@/lib/audio-generation";
+import type { MusicModeMeta } from "@/lib/audio-music-modes";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { resolvedAudioSpeechProfile } from "@/lib/model-selection";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -32,6 +33,7 @@ type CanvasAudioSettingsPopoverProps = {
     placement?: CanvasSettingsPlacement;
     summaryOverride?: string;
     hasReferenceAudio?: boolean;
+    musicMeta?: MusicModeMeta;
 };
 
 export function CanvasAudioSettingsPopover({
@@ -41,6 +43,7 @@ export function CanvasAudioSettingsPopover({
     placement = "topLeft",
     summaryOverride,
     hasReferenceAudio = false,
+    musicMeta,
 }: CanvasAudioSettingsPopoverProps) {
     const theme = canvasThemes[useActiveTheme()];
     const resolvedProfile = resolvedAudioSpeechProfile(config, config.model || config.audioModel);
@@ -54,6 +57,7 @@ export function CanvasAudioSettingsPopover({
                 onConfigChange={onConfigChange}
                 theme={theme}
                 hasReferenceAudio={hasReferenceAudio}
+                musicMeta={musicMeta}
                 className="space-y-3"
             />
         </CanvasGenerationSettingsPopover>

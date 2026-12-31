@@ -233,6 +233,8 @@ export function ConnectedReferenceShelf({
     pickConnectActive = false,
     onTogglePickConnect,
     onVideoMetadataChange,
+    audioLyricsNodeId,
+    onAudioLyricsNodeChange,
 }: {
     targetNodeId?: string;
     references: CanvasResourceReference[];
@@ -248,6 +250,8 @@ export function ConnectedReferenceShelf({
     pickConnectActive?: boolean;
     onTogglePickConnect?: () => void;
     onVideoMetadataChange?: (patch: Partial<CanvasNodeMetadata>) => void;
+    audioLyricsNodeId?: string;
+    onAudioLyricsNodeChange?: (nodeId: string | undefined) => void;
 }) {
     const activeReferences = references.filter((item) => item.active && item.kind !== "skill");
     const standardReferences = activeReferences.filter((item) => item.kind !== "character");
@@ -387,6 +391,37 @@ export function ConnectedReferenceShelf({
     };
 
     const renderVideoRoleAction = (reference: CanvasResourceReference) => {
+        if (reference.kind === "text" && onAudioLyricsNodeChange) {
+            const isLyrics = audioLyricsNodeId === reference.nodeId;
+            return (
+                <Tooltip title={isLyrics ? "当前作为歌曲新歌词传入（不混入风格描述）；点击解除" : "将此文本节点作为新歌词传入（不混入风格描述）"}>
+                    <button
+                        type="button"
+                        aria-pressed={isLyrics}
+                        data-reference-text-lyrics={isLyrics ? "true" : "false"}
+                        className="mr-1.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 self-center rounded px-1.5 text-xs font-medium leading-none transition-colors hover:opacity-85"
+                        style={
+                            isLyrics
+                                ? { background: theme.node.activeStroke, color: theme.canvas.background }
+                                : {
+                                      background: theme.node.panel,
+                                      color: theme.node.muted,
+                                      boxShadow: "inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent)",
+                                  }
+                        }
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onAudioLyricsNodeChange(isLyrics ? undefined : reference.nodeId);
+                        }}
+                    >
+                        <FileText className="size-2.5" aria-hidden="true" />
+                        <span>{isLyrics ? "已作歌词" : "用作歌词"}</span>
+                    </button>
+                </Tooltip>
+            );
+        }
         if (reference.kind === "video" && !reference.providerAsset && onVideoMetadataChange) {
             const isAudioOnly = audioOnlyVideoSet.has(reference.nodeId);
             return (

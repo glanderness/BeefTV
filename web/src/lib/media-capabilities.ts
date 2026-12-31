@@ -10,6 +10,7 @@ export type MediaControlSpec = {
     default?: string | number | boolean;
     required?: boolean;
     visible_when?: Record<string, string | number | boolean>;
+    required_when?: Record<string, string | number | boolean>;
 };
 
 export type MediaCapability = {
@@ -116,6 +117,14 @@ function sanitizeMediaControls(value: unknown): Record<string, MediaControlSpec>
             }
             if (Object.keys(visibleWhen).length) spec.visible_when = visibleWhen;
         }
+        const rawRequiredWhen = record.required_when ?? record.requiredWhen;
+        if (rawRequiredWhen && typeof rawRequiredWhen === "object" && !Array.isArray(rawRequiredWhen)) {
+            const requiredWhen: Record<string, string | number | boolean> = {};
+            for (const [depKey, depVal] of Object.entries(rawRequiredWhen as Record<string, unknown>)) {
+                if (depKey.trim() && isMediaControlPrimitive(depVal)) requiredWhen[depKey.trim()] = depVal;
+            }
+            if (Object.keys(requiredWhen).length) spec.required_when = requiredWhen;
+        }
         out[cleanKey] = spec;
     }
     return Object.keys(out).length ? out : undefined;
@@ -124,4 +133,47 @@ function sanitizeMediaControls(value: unknown): Record<string, MediaControlSpec>
 function stringList(value: unknown): string[] | undefined {
     if (!Array.isArray(value) || value.some(item => typeof item !== "string" || !item.trim())) return;
     return [...new Set(value.map(item => item.trim()))];
+}
+
+function coerceConditionBool(value: unknown): boolean | undefined {
+    if (typeof value === "boolean") return value;
+    if (typeof value === "string") {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === "true" || normalized === "1") return true;
+        if (normalized === "false" || normalized === "0") return false;
+    }
+    return undefined;
+}
+
+export function mediaControlMatchesCondition(
+    condition: Record<string, string | number | boolean> | undefined,
+    context: Record<string, string | number | boolean | undefined>,
+): boolean {
+    if (!condition || !Object.keys(condition).length) return true;
+    return Object.entries(condition).every(([depKey, expected]) => {
+        const actual = context[depKey];
+        const actualBool = coerceConditionBool(actual);
+        const expectedBool = coerceConditionBool(expected);
+        if (actualBool !== undefined && expectedBool !== undefined) return actualBool === expectedBool;
+        if (typeof actual === "number" && typeof expected === "number") return actual === expected;
+        return String(actual ?? "").trim().toLowerCase() === String(expected ?? "").trim().toLowerCase();
+    });
+}
+
+export function isMediaControlRequired(
+    spec: MediaControlSpec | undefined,
+    context: Record<string, string | number | boolean | undefined>,
+): boolean {
+    if (!spec) return false;
+    if (spec.required) return true;
+    if (!spec.required_when || !Object.keys(spec.required_when).length) return false;
+    return mediaControlMatchesCondition(spec.required_when, context);
+}
+
+export function isMediaControlVisible(
+    spec: MediaControlSpec | undefined,
+    context: Record<string, string | number | boolean | undefined>,
+): boolean {
+    if (!spec?.visible_when || !Object.keys(spec.visible_when).length) return true;
+    return mediaControlMatchesCondition(spec.visible_when, context);
 }

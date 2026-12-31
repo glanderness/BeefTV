@@ -20,7 +20,7 @@ description: 当使用 Seed Audio 1.5（含全能音频、视频配音、音频�
 
 音乐生成模型选型与边界提示（**务必先查 `model.catalog` 的 `reference_kinds` 是否包含 `"audio"`**）：
 - **`mureka-music-v9.5`（全能音乐 / 改词重唱 / 画面配乐，`audioOperation: "generate"`）**：当 `model.catalog` 显示其 `reference_kinds` 含 `["audio","image","video"]` 时，按输入自动分发 **5 种模式**（**单次最多连 1 个参考素材，音频/图片/视频三选一，不可混传**）：
-  1. **歌曲混音 / 改词重唱**：连入 **1 段参考音频** + **必填 `prompt`**（风格/人声/伴奏描述，≤1,024 字；上游会拒绝空 `prompt`）+ 可选 `audioLyrics`（新歌词，≤5,000 字）。**如实告知预期**：会参考原曲风格与接近的人声质感**重新编曲重唱**（非逐毫秒原轨无缝替换），且**不支持** `audioIsInstrumental`/`audioGender`/`audioStyles`/`audioDuration`/`audioStart`/`audioEnd`。
+  1. **歌曲混音 / 改词重唱**：连入 **1 段参考音频** + **必填 `prompt`**（风格/人声/伴奏描述，≤1,024 字）+ **必填 `audioLyrics`**（新歌词，≤5,000 字；画布中也可直接把相连文本节点设为「用作歌词」或传 `audioLyricsNodeId`）。**如实告知预期**：会参考原曲风格与接近的人声质感**重新编曲重唱**（非逐毫秒原轨无缝替换），且**不支持** `audioIsInstrumental`/`audioGender`/`audioStyles`/`audioDuration`/`audioStart`/`audioEnd`。
   2. **图 / 视频画面配乐**：连入 **1 张参考图或 1 段参考视频** + 可选 `prompt`（≤1,024 字）+ 可选 `audioStart`/`audioEnd`（毫秒，`audioEnd > audioStart`）；不支持 `audioLyrics`/`audioIsInstrumental`/`audioGender`/`audioStyles`/`audioDuration`。
   3. **歌词生曲**：无参考素材 + 填 `audioLyrics`（≤5,000 字）+ 可选 `prompt`（≤1,024 字）+ 可选 `audioGender`（`female`/`male`）/`audioDuration`（120–300 秒整数，留空自动）。
   4. **纯音乐**：无参考素材 + 设 `audioIsInstrumental: "true"`（注意 `canvas.node.configure` 参数一律传字符串 `"true"` / `"false"`，数字与标签同样传字符串如 `audioDuration: "180"`、`audioStyles: "pop,lo-fi"`）+ 必填 `prompt`（≤1,024 字）+ 可选 `audioDuration`（120–300 秒整数，留空自动）；不要填 `audioLyrics`/`audioGender`/`audioStyles`。

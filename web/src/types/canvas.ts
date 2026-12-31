@@ -377,6 +377,8 @@ export type CanvasNodeMetadata = {
     audioRefText?: string;
     audioLanguage?: string;
     audioLyrics?: string;
+    audioLyricsNodeId?: string;
+    audioMusicMode?: "prompt" | "lyrics" | "instrumental" | "remix" | "soundtrack";
     audioIsInstrumental?: boolean;
     audioGender?: string;
     audioDuration?: number | string;
