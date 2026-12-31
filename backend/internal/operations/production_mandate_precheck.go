@@ -148,14 +148,50 @@ func mediaTranscribeTargetDigest(canvasID, nodeID, assetID, resourceID, expected
 	})
 }
 
-func directorPropGenerate3DTargetDigest(canvasID, nodeID, modelName, prompt, srcNodeID, imgResID string) string {
+func directorPropGenerate3DTargetDigest(canvasID, nodeID, modelName, prompt, srcNodeID, imgResID string, enablePBR *bool, geometryQuality, textureResolution string) string {
+	pbrVal := ""
+	if enablePBR != nil {
+		if *enablePBR {
+			pbrVal = "true"
+		} else {
+			pbrVal = "false"
+		}
+	}
 	return ComputeApprovalTargetDigest("director.prop.generate_3d", canvasID, nil, map[string]any{
 		"nodeId":            strings.TrimSpace(nodeID),
 		"model":             strings.TrimSpace(modelName),
 		"prompt":            strings.TrimSpace(prompt),
 		"sourceImageNodeId": strings.TrimSpace(srcNodeID),
 		"imageResourceId":   strings.TrimSpace(imgResID),
+		"enablePbr":         pbrVal,
+		"geometryQuality":   strings.ToLower(strings.TrimSpace(geometryQuality)),
+		"textureResolution": strings.ToLower(strings.TrimSpace(textureResolution)),
 	})
+}
+
+func seed3DEstimatedCNYRange(geometryQuality string, enablePBR *bool, textureResolution string) string {
+	geomK := 14.0
+	switch strings.ToLower(strings.TrimSpace(geometryQuality)) {
+	case "medium":
+		geomK = 18.0
+	case "high":
+		geomK = 34.0
+	case "xhigh":
+		geomK = 42.0
+	case "ultra":
+		geomK = 182.0
+	}
+	texK := 0.0
+	// Server defaults texture=true (4k) when enablePbr is omitted.
+	if enablePBR == nil || *enablePBR {
+		if strings.EqualFold(strings.TrimSpace(textureResolution), "8k") {
+			texK = 36.0
+		} else {
+			texK = 24.0
+		}
+	}
+	est := (geomK + texK) * 0.08
+	return fmt.Sprintf("¥%.2f", est)
 }
 
 // EvaluatePaidToolPrecheckInTx evaluates a paid tool call before execution inside
@@ -428,6 +464,9 @@ func EvaluatePaidToolPrecheckInTx(
 			Prompt            string `json:"prompt"`
 			SourceImageNodeID string `json:"sourceImageNodeId"`
 			ImageResourceID   string `json:"imageResourceId"`
+			EnablePBR         *bool  `json:"enablePbr"`
+			GeometryQuality   string `json:"geometryQuality"`
+			TextureResolution string `json:"textureResolution"`
 		}
 		_ = json.Unmarshal(req.Params, &args)
 		if strings.TrimSpace(args.CanvasID) != "" {
@@ -439,12 +478,27 @@ func EvaluatePaidToolPrecheckInTx(
 		}
 		kinds = []string{model.MandateKindImage}
 		unquotedCount = 1
-		priceRange := "¥1.20–¥3.60"
-		if strings.EqualFold(modelName, "hy-3d-3.6") {
-			priceRange = "¥3.00–¥9.00"
+		targetDigest = directorPropGenerate3DTargetDigest(
+			canvasID,
+			args.NodeID,
+			modelName,
+			args.Prompt,
+			args.SourceImageNodeID,
+			args.ImageResourceID,
+			args.EnablePBR,
+			args.GeometryQuality,
+			args.TextureResolution,
+		)
+		if strings.EqualFold(modelName, "doubao-seed3d-3.0") {
+			est := seed3DEstimatedCNYRange(args.GeometryQuality, args.EnablePBR, args.TextureResolution)
+			summary = fmt.Sprintf("调用云端豆包 Seed3D 3.0（%s，约 %s/次，按 Token 实扣）生成片场 3D 道具", modelName, est)
+		} else {
+			priceRange := "¥1.20–¥3.60"
+			if strings.EqualFold(modelName, "hy-3d-3.6") {
+				priceRange = "¥3.00–¥9.00"
+			}
+			summary = fmt.Sprintf("调用云端混元 3D（%s，约 %s/次）生成片场 3D 道具", modelName, priceRange)
 		}
-		targetDigest = directorPropGenerate3DTargetDigest(canvasID, args.NodeID, modelName, args.Prompt, args.SourceImageNodeID, args.ImageResourceID)
-		summary = fmt.Sprintf("调用云端混元 3D（%s，约 %s/次）生成片场 3D 道具", modelName, priceRange)
 
 	case "business.call":
 		var args struct {

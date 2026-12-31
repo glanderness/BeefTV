@@ -490,17 +490,34 @@ function transcribeApprovalReason(args = {}) {
 }
 
 const directorPropArgKeys = new Map(
-  ['propName', 'model', 'enablePbr', 'prompt', 'sourceImageNodeId', 'imageResourceId', 'position', 'scale', 'rotationY'].map(key => [key.toLowerCase(), key]),
+  ['propName', 'model', 'enablePbr', 'geometryQuality', 'textureResolution', 'prompt', 'sourceImageNodeId', 'imageResourceId', 'position', 'scale', 'rotationY'].map(key => [key.toLowerCase(), key]),
 )
+
+function estimateSeed3DPriceCny(args = {}) {
+  const geomMap = { low: 14, medium: 18, high: 34, xhigh: 42, ultra: 182 }
+  const gq = typeof args?.geometryQuality === 'string' ? args.geometryQuality.trim().toLowerCase() : 'low'
+  const geomK = geomMap[gq] ?? 14
+  const pbrEnabled = args?.enablePbr !== false
+  const tr = typeof args?.textureResolution === 'string' ? args.textureResolution.trim().toLowerCase() : '4k'
+  const texK = pbrEnabled ? (tr === '8k' ? 36 : 24) : 0
+  return ((geomK + texK) * 0.08).toFixed(2)
+}
 
 function directorProp3DApprovalReason(args = {}) {
   if (hasNonCanonicalKey(args, directorPropArgKeys)) {
-    return 'BeefTV 将调用云端混元 3D 生成道具，但参数包含非规范大小写字段，无法完整展示模型与费用档位，请核对原始参数后再允许。'
+    return 'BeefTV 将调用云端 3D 模型生成道具，但参数包含非规范大小写字段，无法完整展示模型与费用档位，请核对原始参数后再允许。'
   }
   const hints = []
   const propName = sanitizeDisplayText(args?.propName, 48)
   if (propName) hints.push(`道具：${propName}`)
   const model = sanitizeDisplayText(args?.model, 48) || 'hy-3d-3.6-flash'
+  const isSeed3D = model.toLowerCase() === 'doubao-seed3d-3.0'
+  if (isSeed3D) {
+    const gq = sanitizeDisplayText(args?.geometryQuality, 16) || 'low'
+    const pbrLabel = args?.enablePbr === false ? '仅白模' : `${(sanitizeDisplayText(args?.textureResolution, 8) || '4k').toUpperCase()} PBR`
+    hints.push(`模型：${model}（${gq} / ${pbrLabel}，约 ¥${estimateSeed3DPriceCny(args)}/次，按 Token 实扣）`)
+    return `BeefTV 将调用云端豆包 Seed3D 3.0 生成道具并挂载到导演片场（${hints.join('，')}）。请核对本次付费操作。`
+  }
   const priceHint = model.toLowerCase() === 'hy-3d-3.6' ? '约 ¥3.00–¥9.00/次' : '约 ¥1.20–¥3.60/次'
   hints.push(`模型：${model}（${priceHint}）`)
   if (args?.enablePbr === true) hints.push('开启 PBR 材质')

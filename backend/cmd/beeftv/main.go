@@ -293,8 +293,9 @@ func (c *client) currentBaseURL() string {
 
 func requestTimeoutForPath(path string) time.Duration {
 	switch path {
+	case "/ops/director.prop.generate_3d":
+		return 400 * time.Second
 	case "/ops/director.export.pack",
-		"/ops/director.prop.generate_3d",
 		"/ops/director.stage.create",
 		"/ops/media.review",
 		"/ops/media.analyze_facts",

@@ -177,6 +177,8 @@ func RegisterDirectorRoutes(
 			EnablePBR         *bool  `json:"enablePbr"`
 			FaceCount         int    `json:"faceCount"`
 			GenerateType      string `json:"generateType"`
+			GeometryQuality   string `json:"geometryQuality"`
+			TextureResolution string `json:"textureResolution"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("请求体 JSON 无效"))
@@ -200,16 +202,18 @@ func RegisterDirectorRoutes(
 		}
 
 		res, genErr := reconstructor.GenerateCloud3DProp(c.Request.Context(), director.GenerateCloud3DPropRequest{
-			UserID:          user.ID,
-			IdempotencyKey:  strings.TrimSpace(c.GetHeader("Idempotency-Key")),
-			Model:           req.Model,
-			Prompt:          req.Prompt,
-			PropName:        req.PropName,
-			ImageResourceID: imgResID,
-			ImageURL:        imgURL,
-			EnablePBR:       req.EnablePBR,
-			FaceCount:       req.FaceCount,
-			GenerateType:    req.GenerateType,
+			UserID:            user.ID,
+			IdempotencyKey:    strings.TrimSpace(c.GetHeader("Idempotency-Key")),
+			Model:             req.Model,
+			Prompt:            req.Prompt,
+			PropName:          req.PropName,
+			ImageResourceID:   imgResID,
+			ImageURL:          imgURL,
+			EnablePBR:         req.EnablePBR,
+			FaceCount:         req.FaceCount,
+			GenerateType:      req.GenerateType,
+			GeometryQuality:   req.GeometryQuality,
+			TextureResolution: req.TextureResolution,
 		})
 		if genErr != nil {
 			fail(c, http.StatusBadGateway, genErr)

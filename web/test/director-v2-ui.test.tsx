@@ -35,6 +35,10 @@ function makeStubCloudPropController(overrides?: Partial<DirectorCloudPropContro
         setPropImageNodeId: () => {},
         enablePbr: false,
         setEnablePbr: () => {},
+        geometryQuality: "low",
+        setGeometryQuality: () => {},
+        textureResolution: "4k",
+        setTextureResolution: () => {},
         generatingProp: false,
         confirmingProp: false,
         setConfirmingProp: () => {},
@@ -256,22 +260,65 @@ describe("director-v2 UI components", () => {
             />,
         );
         expect(html).toContain('data-testid="director-v2-cloud-popover"');
-        expect(html).toContain("w-[min(368px,100%)]");
+        expect(html).toContain("w-[min(384px,100%)]");
         expect(html).toContain('data-testid="director-v2-previs-panel"');
         expect(html).toContain('data-testid="director-v2-hy3d-panel"');
         expect(html).toContain("3D 道具");
         expect(html).toContain("AI 动态预演");
         expect(html).toContain("生成动态预演草稿");
-        expect(html).toContain("标准快速");
+        expect(html).toContain("混元快速");
+        expect(html).toContain("混元精细");
+        expect(html).toContain("豆包精雕");
         expect(html).toContain("精细质感贴图");
         expect(html).not.toContain(">云端 WAND 动态预演");
         expect(html).not.toContain(">混元 3D 道具");
         expect(html).toContain("¥1.20–¥3.60");
         expect(html).toContain("¥3.00–¥9.00");
+        expect(html).toContain("图生 · ¥1.12 起");
         expect(html).toContain('role="switch"');
         expect(html).not.toContain("<select");
         expect(html).toContain("text-amber-700 dark:text-amber-300");
         expect(html).toContain("text-emerald-700 dark:text-emerald-400");
+
+        const seed3dClayHtml = renderToStaticMarkup(
+            <DirectorV2CloudPopover
+                theme={canvasThemes.dark}
+                imageOptions={[{ nodeId: "img-1", title: "纽约街景" }]}
+                propController={makeStubCloudPropController({
+                    hy3dModel: "doubao-seed3d-3.0",
+                    propImageNodeId: "img-1",
+                    enablePbr: false,
+                    geometryQuality: "low",
+                    confirmingProp: true,
+                })}
+            />,
+        );
+        expect(seed3dClayHtml).toContain("仅支持参考图");
+        expect(seed3dClayHtml).toContain("彩色材质贴图");
+        expect(seed3dClayHtml).toContain("关=仅白模");
+        expect(seed3dClayHtml).toContain('data-testid="director-v2-seed3d-options"');
+        expect(seed3dClayHtml).toContain("约 ¥1.12（仅白模）");
+        expect(seed3dClayHtml).toContain("仅无色白模约 ¥1.12");
+        expect(seed3dClayHtml).not.toContain('aria-label="3D 道具描述"');
+
+        const seed3dPbrHtml = renderToStaticMarkup(
+            <DirectorV2CloudPopover
+                theme={canvasThemes.dark}
+                imageOptions={[{ nodeId: "img-1", title: "纽约街景" }]}
+                propController={makeStubCloudPropController({
+                    hy3dModel: "doubao-seed3d-3.0",
+                    propImageNodeId: "img-1",
+                    enablePbr: true,
+                    geometryQuality: "ultra",
+                    textureResolution: "8k",
+                    confirmingProp: true,
+                })}
+            />,
+        );
+        expect(seed3dPbrHtml).toContain("4K");
+        expect(seed3dPbrHtml).toContain("8K");
+        expect(seed3dPbrHtml).toContain("约 ¥17.44（8K 贴图）");
+        expect(seed3dPbrHtml).toContain("含 8K 彩色贴图约 ¥17.44");
 
         const readOnlyHtml = renderToStaticMarkup(
             <DirectorV2CloudPopover

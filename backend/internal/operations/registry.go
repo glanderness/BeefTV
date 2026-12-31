@@ -391,7 +391,9 @@ func defaultOpTimeoutMs(id string) int {
 		return 960000
 	case "workspace.cloud_sync.push", "workspace.cloud_sync.pull", "workspace.cloud_sync.restore":
 		return 600000
-	case "director.export.pack", "director.prop.generate_3d", "director.stage.create", "media.review":
+	case "director.prop.generate_3d":
+		return 400000
+	case "director.export.pack", "director.stage.create", "media.review":
 		return 185000
 	case "workspace.storage.cleanup":
 		return 120000
