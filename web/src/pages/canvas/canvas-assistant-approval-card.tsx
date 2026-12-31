@@ -86,6 +86,7 @@ export function describeAssistantApproval(
             rawKinds.every((k) => CLOUD_MEDIA_APPROVAL_KINDS.has(k))
         ) || (
             !hasQuotedAmount &&
+            (rawKinds.length === 0 || rawKinds.every((k) => k === "cloud_media" || k === "video")) &&
             (CLOUD_MEDIA_OP_NAMES.has(approval.opName || "") || (approval.summary || "").trim() === "调用网页版云端媒体处理服务")
         );
     const badgeText = isCloudMediaApproval

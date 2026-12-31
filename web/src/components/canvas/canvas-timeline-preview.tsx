@@ -65,7 +65,8 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
     const key = JSON.stringify([clip.kind, storageKey, fallback]);
     const [resolved, setResolved] = useState<{ key: string; url: string; usedPreview?: boolean }>();
     const [loadedUrl, setLoadedUrl] = useState("");
-    const fallbackAttemptedRef = useRef<string>("");
+    const [forceFullUrlKey, setForceFullUrlKey] = useState("");
+    const imgRef = useRef<HTMLImageElement>(null);
     const sourceContext = useRef({ clip, outgoing, onSourceError });
     sourceContext.current = { clip, outgoing, onSourceError };
 
@@ -88,7 +89,7 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
             }).catch(fail);
         } else {
             const loadImage = async () => {
-                if (storageKey) {
+                if (storageKey && forceFullUrlKey !== key) {
                     const previewUrl = await cacheResourceImagePreviewObjectUrl(storageKey, 1024).catch(() => "");
                     if (controller.signal.aborted) return;
                     if (previewUrl) {
@@ -104,29 +105,27 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
             void loadImage().catch(fail);
         }
         return () => { controller.abort(); release?.(); };
-    }, [clip.kind, fallback, hasSource, key, storageKey]);
+    }, [clip.kind, fallback, forceFullUrlKey, hasSource, key, storageKey]);
 
     const current = resolved?.key === key ? resolved : undefined;
     const url = current?.url || "";
     const imageLoaded = Boolean(url && loadedUrl === url);
+
+    useLayoutEffect(() => {
+        if (clip.kind === "video" || !url) return;
+        const el = imgRef.current;
+        if (el && el.complete && el.naturalWidth > 0) {
+            setLoadedUrl(url);
+        }
+    }, [clip.kind, url]);
+
     const fitClass = clip.fitMode === "cover" ? "object-cover" : "object-contain";
     const handleImageError = () => {
-        if (current?.usedPreview && fallbackAttemptedRef.current !== key) {
-            fallbackAttemptedRef.current = key;
-            void resolveImageUrl(storageKey, fallback)
-                .then((fullUrl) => {
-                    if (fullUrl) setResolved({ key, url: fullUrl, usedPreview: false });
-                    else {
-                        setResolved({ key, url: "" });
-                        sourceContext.current.onSourceError(sourceContext.current.clip, sourceContext.current.outgoing, hasSource);
-                    }
-                })
-                .catch(() => {
-                    setResolved({ key, url: "" });
-                    sourceContext.current.onSourceError(sourceContext.current.clip, sourceContext.current.outgoing, hasSource);
-                });
+        if (current?.usedPreview && forceFullUrlKey !== key) {
+            setForceFullUrlKey(key);
             return;
         }
+        setResolved({ key, url: "" });
         sourceContext.current.onSourceError(sourceContext.current.clip, sourceContext.current.outgoing, hasSource);
     };
     return (
@@ -152,11 +151,7 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
                         </div>
                     ) : null}
                     <img
-                        ref={(el) => {
-                            if (el && el.complete && el.naturalWidth > 0 && loadedUrl !== url) {
-                                setLoadedUrl(url);
-                            }
-                        }}
+                        ref={imgRef}
                         className={`block h-full w-full ${fitClass} transition-opacity duration-150`}
                         style={{ opacity: imageLoaded ? mediaOpacity : 0 }}
                         src={url}
