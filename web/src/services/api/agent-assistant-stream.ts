@@ -160,8 +160,6 @@ export async function observeAssistantTurnStream(
 const STREAM_RECONNECT_BACKOFFS_MS = [800, 1500];
 const RETRYABLE_STREAM_DETACH_REASONS = new Set([
     "stream_disconnected",
-    "interrupted",
-    "observer_error",
     "host_unreachable",
     "queued_on_other_host",
     "model_unavailable_for_resume",
