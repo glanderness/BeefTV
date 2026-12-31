@@ -323,14 +323,20 @@ func (s *Service) WebSummary(beefUserID int, username, displayName, email, activ
 		DisplayName: strings.TrimSpace(displayName),
 		Email:       strings.TrimSpace(email),
 	}
+	allowCustom := false
 	summary := Summary{
-		State:         StateConnected,
-		Account:       acct,
-		WalletURL:     WalletURL(origin),
-		CredentialRef: CredentialRef,
-		HasCredential: true,
-		ActiveTeamID:  strings.TrimSpace(activeTeamID),
-		Teams:         teams,
+		State:               StateConnected,
+		Account:             acct,
+		WalletURL:           WalletURL(origin),
+		CredentialRef:       CredentialRef,
+		HasCredential:       true,
+		AllowCustomChannels: &allowCustom,
+		ActiveTeamID:        strings.TrimSpace(activeTeamID),
+		Teams:               teams,
+	}
+	if IsGlobalOrigin(origin) {
+		summary.Market = "global"
+		summary.Currency = "USD"
 	}
 	for _, tm := range teams {
 		if tm.ID == summary.ActiveTeamID && summary.ActiveTeamID != "" {

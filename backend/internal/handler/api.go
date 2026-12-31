@@ -292,7 +292,9 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 					}
 					return operations.BillingDisplay{Unit: "credits", CreditsPerCNY: rate}
 				}
-				if strings.EqualFold(strings.TrimSpace(summary.Currency), "USD") || strings.EqualFold(strings.TrimSpace(summary.Market), "global") {
+				if strings.EqualFold(strings.TrimSpace(summary.Currency), "USD") ||
+					strings.EqualFold(strings.TrimSpace(summary.Market), "global") ||
+					beeftv.IsGlobalOrigin(conn.Origin()) {
 					return operations.BillingDisplay{Unit: "usd"}
 				}
 				if beeftv.IsBizEditionEnv() {

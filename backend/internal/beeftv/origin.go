@@ -145,6 +145,10 @@ func WalletURL(origin string) string {
 	return WalletOrigin(origin) + WalletPath
 }
 
+func IsGlobalOrigin(origin string) bool {
+	return strings.EqualFold(WalletOrigin(origin), channelurl.BeefTVGlobalOrigin)
+}
+
 func ValidateReturnedBaseURL(origin, baseURL string) error {
 	normalized := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if normalized != TokenBaseURL(origin) {
