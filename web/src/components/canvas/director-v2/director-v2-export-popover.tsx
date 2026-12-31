@@ -52,7 +52,7 @@ export function DirectorV2ExportPopover({
                     </span>
                 </div>
                 <p className="text-[11px] leading-relaxed" style={{ color: "var(--director-hud-muted)" }}>
-                    把当前片场的 3D 首尾帧 + 24fps 白模运镜视频导出到画布，并自动连好「精修首帧 → 电影成片」。
+                    免费导出 3D 首尾帧与 30fps MP4 白模运镜视频到画布，并自动连好草稿节点；回画布可先花几毛钱精修首帧验脸，再手动或直接让右侧助手出正片。
                 </p>
 
                 {shotCount > 1 ? (

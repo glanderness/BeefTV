@@ -31,20 +31,20 @@ export const BUILTIN_INTERACTIVE_TOURS: Record<BuiltinTourId, InteractiveTourDef
     director_3d: {
         id: "director_3d",
         title: "3D 导演片场互动教程",
-        subtitle: "4 步从零摆好机位并原地出成片",
+        subtitle: "4 步从零摆好机位并免费导出到画布",
         steps: [
             {
                 target: "director-prompt-bar",
-                title: "第 1 步 · 一句话自动摆戏",
-                body: "直接输入剧情，或点旁边的灵感词，3 秒自动排好场景、角色动作和多镜运镜。",
+                title: "第 1 步 · 一句话摆戏或上传实景图",
+                body: "输入剧情可快速排好草稿，也可点左上「场景」上传自己的实景图一键重建 3D 空间。",
                 gesture: "type",
                 placement: "top",
                 fallbackHint: "请先在画布新建或双击打开一个「3D 导演片场」节点。",
             },
             {
                 target: "director-actor-toggle",
-                title: "第 2 步 · 选角色姿势与走位",
-                body: "点开「角色」可切换写实人形、挑常用动作姿态，也能在场景里直接拖角色调整站位。",
+                title: "第 2 步 · 绑定主角图、调姿势与站位",
+                body: "点开「角色」可绑定画布主角定妆照、挑动作姿态，也能在场景里直接拖拽小人调整站位。",
                 gesture: "click",
                 placement: "top",
             },
@@ -56,9 +56,9 @@ export const BUILTIN_INTERACTIVE_TOURS: Record<BuiltinTourId, InteractiveTourDef
                 placement: "bottom",
             },
             {
-                target: "director-cinema-render",
-                title: "第 4 步 · 原地一键出成片",
-                body: "机位满意后点「一键出片」，选一个画面风格即可原地生成高清首帧和电影成片，不用回画布折腾连线。",
+                target: "director-export-btn",
+                title: "第 4 步 · 免费导出到画布",
+                body: "机位满意后点「导出到画布」，¥0 生成白模运镜与首尾帧草稿；回画布后先精修首帧确认人物画风，再手动或让右侧助手出正片。",
                 gesture: "click",
                 placement: "bottom",
             },

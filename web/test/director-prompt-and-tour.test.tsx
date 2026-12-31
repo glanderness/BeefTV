@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { DirectorV2RenderPanel } from "@/components/canvas/director-v2/director-v2-render-panel";
+import { DirectorV2ActorBar } from "@/components/canvas/director-v2/director-v2-actor-bar";
+import { DirectorV2CloudPopover, type DirectorCloudPropController } from "@/components/canvas/director-v2/director-v2-cloud-panels";
+import { DirectorV2ExportPopover } from "@/components/canvas/director-v2/director-v2-export-popover";
 import { InteractiveTourOverlay } from "@/components/canvas/interactive-tour/interactive-tour-overlay";
 import { resolveInteractiveTour } from "@/components/canvas/interactive-tour/tour-catalog";
 import { useInteractiveTourStore } from "@/components/canvas/interactive-tour/tour-store";
 import { buildStageFromPrompt } from "@/lib/director-v2/prompt-stage";
-import { defaultStageSpec } from "@/lib/director-v2/compiler";
+import { compileDirectorStage, defaultStageSpec } from "@/lib/director-v2/compiler";
 
 describe("prompt-to-stage choreography compiler", () => {
     test("compiles Chinese standoff multi-shot prompt into articulated mannequins with 2 shots", () => {
@@ -53,11 +55,12 @@ describe("interactive animated spotlight tour store & overlay", () => {
         const directorTour = resolveInteractiveTour({ tourId: "director_3d" });
         expect(directorTour?.steps.length).toBe(4);
         expect(directorTour?.steps[0].target).toBe("director-prompt-bar");
+        expect(directorTour?.steps[3].target).toBe("director-export-btn");
 
         const customTour = resolveInteractiveTour({
             tourTitle: "自定义演示",
             tourSteps: [
-                { target: "director-cinema-render", title: "点一键出片", body: "原地生成电影成片", gesture: "click" },
+                { target: "director-export-btn", title: "导出到画布", body: "免费导出 3D 白模草稿到画布", gesture: "click" },
             ],
         });
         expect(customTour?.title).toBe("自定义演示");
@@ -74,7 +77,7 @@ describe("interactive animated spotlight tour store & overlay", () => {
         );
         expect(html).toContain('data-testid="interactive-tour-overlay"');
         expect(html).toContain("助手指引 · 3D 导演片场互动教程");
-        expect(html).toContain("第 1 步 · 一句话自动摆戏");
+        expect(html).toContain("第 1 步 · 一句话摆戏或上传实景图");
         expect(html).toContain("1/4");
 
         useInteractiveTourStore.getState().nextStep();
@@ -86,61 +89,118 @@ describe("interactive animated spotlight tour store & overlay", () => {
     });
 });
 
-describe("DirectorV2RenderPanel in-stage cinema render states", () => {
-    test("renders idle style presets, live progress states, done video player, and error recovery", () => {
-        const idleHtml = renderToStaticMarkup(
-            <DirectorV2RenderPanel
+describe("DirectorV2ExportPopover, manual character binding & local GLB prop controls", () => {
+    test("renders free canvas export popover without in-stage blind cinema render", () => {
+        const html = renderToStaticMarkup(
+            <DirectorV2ExportPopover
                 shotCount={2}
                 totalDurationSec={8}
-                lightingMood="night"
                 exportSequence
                 exporting={false}
                 readOnly={false}
-                imageOptions={[{ nodeId: "img-1", title: "风格图" }]}
                 previsModel="wand-vega-previs-1.0-flash"
-                renderState={{ stage: "idle" }}
                 onChangePrevisModel={() => {}}
                 onToggleExportSequence={() => {}}
-                onStartInStageRender={() => {}}
-                onResetInStageRender={() => {}}
-                onRevealCanvasDrafts={() => {}}
                 onExportLocalDrafts={() => {}}
                 onCreateCloudPrevisDraft={() => {}}
             />,
         );
-        expect(idleHtml).toContain("原地一键出成片");
-        expect(idleHtml).toContain("电影实拍");
-        expect(idleHtml).toContain("雨夜霓虹");
-        expect(idleHtml).toContain('data-testid="director-cinema-cost-hint"');
-        expect(idleHtml).toContain("约 ¥5–¥16");
-        expect(idleHtml).toContain("立即原地出成片");
-        expect(idleHtml).toContain("仅导出免费白模到画布（¥0）");
+        expect(html).toContain("¥0 免费导出");
+        expect(html).toContain("30fps MP4");
+        expect(html).toContain("立即免费导出到画布");
+        expect(html).toContain("云端 AI 动态预演");
+        expect(html).not.toContain("原地一键出成片");
+    });
 
-        const doneHtml = renderToStaticMarkup(
-            <DirectorV2RenderPanel
-                shotCount={2}
-                totalDurationSec={8}
-                lightingMood="night"
-                exportSequence
-                exporting={false}
+    test("renders manual character portrait binding in actor bar", () => {
+        const base = defaultStageSpec("对峙");
+        base.cast = [
+            {
+                id: "actor-1",
+                name: "主角A",
+                colorTag: "blue",
+                bodyPreset: "standard_male",
+                position: [0, 0, -1],
+                facing: "camera",
+                pose: "stand",
+                characterNodeId: "char-img-1",
+            },
+        ];
+        const compiled = compileDirectorStage(base, base.activeShotId);
+        const html = renderToStaticMarkup(
+            <DirectorV2ActorBar
+                cast={compiled.cast}
+                selectedActor={compiled.cast[0]}
+                actorStyle="mannequin"
+                imageOptions={[{ nodeId: "char-img-1", title: "女主定妆照", url: "https://example.com/char.png" }]}
                 readOnly={false}
-                imageOptions={[]}
-                previsModel="wand-vega-previs-1.0-flash"
-                renderState={{
-                    stage: "done",
-                    heroImageUrl: "https://example.com/hero.png",
-                    finalVideoUrl: "https://example.com/final.mp4",
-                }}
-                onChangePrevisModel={() => {}}
-                onToggleExportSequence={() => {}}
-                onStartInStageRender={() => {}}
-                onResetInStageRender={() => {}}
-                onRevealCanvasDrafts={() => {}}
-                onExportLocalDrafts={() => {}}
+                onSelectActor={() => {}}
+                onAddActor={() => {}}
+                onChangeActorStyle={() => {}}
+                onUpdateSelectedActor={() => {}}
+                onRemoveSelectedActor={() => {}}
+                onUploadReferenceImage={async () => null}
+                onClose={() => {}}
             />,
         );
-        expect(doneHtml).toContain("https://example.com/final.mp4");
-        expect(doneHtml).toContain("下载成片");
-        expect(doneHtml).toContain("展开到画布细调");
+        expect(html).toContain('data-testid="director-actor-character-binding"');
+        expect(html).toContain("主角定妆图");
+        expect(html).toContain("女主定妆照");
+        expect(html).toContain("已绑图");
+        expect(html).toContain("传主角图");
+    });
+
+    test("renders local GLB upload button and inline prop transform controls", () => {
+        const stubController: DirectorCloudPropController = {
+            hy3dModel: "hy-3d-3.6-flash",
+            setHy3dModel: () => {},
+            propInputMode: "prompt",
+            setPropInputMode: () => {},
+            propPrompt: "",
+            setPropPrompt: () => {},
+            propImageNodeId: "",
+            setPropImageNodeId: () => {},
+            enablePbr: false,
+            setEnablePbr: () => {},
+            geometryQuality: "low",
+            setGeometryQuality: () => {},
+            textureResolution: "4k",
+            setTextureResolution: () => {},
+            generatingProp: false,
+            uploadingGlb: false,
+            confirmingProp: false,
+            setConfirmingProp: () => {},
+            propNotice: null,
+            propError: null,
+            handleGenerateProp: async () => {},
+            handleUploadGlbFile: async () => {},
+        };
+        const html = renderToStaticMarkup(
+            <DirectorV2CloudPopover
+                imageOptions={[]}
+                customProps={[
+                    {
+                        id: "prop-car",
+                        name: "复古跑车",
+                        preset: "crate",
+                        shape: "box",
+                        position: [1.2, 0, -2.4],
+                        scale: [1.4, 1.4, 1.4],
+                        rotationY: Math.PI / 6,
+                        glbResourceId: "res-glb-1",
+                    },
+                ]}
+                selectedPropId="prop-car"
+                propController={stubController}
+                onSelectProp={() => {}}
+                onUpdateProp={() => {}}
+                onRemoveProp={() => {}}
+            />,
+        );
+        expect(html).toContain('data-testid="director-upload-glb-prop"');
+        expect(html).toContain("上传 .glb · ¥0");
+        expect(html).toContain('data-testid="director-prop-transform-controls"');
+        expect(html).toContain("摆放微调：复古跑车");
+        expect(html).toContain("朝向角度");
     });
 });
