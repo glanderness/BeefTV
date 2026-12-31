@@ -270,6 +270,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 			if workspaceSettingsHost != nil {
 				opsRegistry.SetWorkspaceSettingsHost(workspaceSettingsHost)
 			}
+			opsRegistry.SetAccountActivityHost(beeftvAccountActivityAdapter{svc: svc})
 			if storageCleanupSvc != nil {
 				opsRegistry.SetStorageCleanupHost(storageCleanupSvc)
 			}
