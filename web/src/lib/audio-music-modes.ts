@@ -161,7 +161,6 @@ export function resolveMusicModeMeta(
         reference_kind: resolvedRefKind,
         is_instrumental: mode === "instrumental",
     });
-    const supportsRemix = caps.supportsAudioRef;
     switch (mode) {
         case "remix":
             return {
@@ -174,7 +173,7 @@ export function resolveMusicModeMeta(
                 lyricsLabel: lyricsRequired ? "新歌词（必填）" : "新歌词",
                 lyricsRequired,
                 lyricsPlaceholder: "填入要重唱的完整新歌词（支持 [Verse] / [Chorus] 段落标记）",
-                helperNote: "参考原曲风格与接近人声重新编曲重唱（非原轨逐毫秒替换），尾部带约 5 秒官方 AI 水印",
+                helperNote: "参考原曲风格重新编曲重唱（短旋律会扩编为整首，建议写足主/副歌并试听）；末尾约 3.9s 静音后带「当前内容由 AI 生成」播报（剪辑可裁尾约 5.7s）",
                 submitLabel: "开始改词",
                 showGender: false,
                 showDuration: false,
@@ -239,9 +238,7 @@ export function resolveMusicModeMeta(
                 mode: "prompt",
                 label: musicModeLabel("prompt"),
                 promptLabel: "音乐描述（必填）",
-                promptPlaceholder: supportsRemix
-                    ? "描述想听的歌曲主题、曲风与情绪，AI 自动作词作曲；也可切到「改词翻唱」或「歌词写歌」"
-                    : "描述音乐风格、情绪与乐器；也可切到「歌词写歌」填写自定义歌词",
+                promptPlaceholder: "描述曲风、主题与情绪，AI 自动作词作曲",
                 promptRequired: true,
                 lyricsVisible: false,
                 lyricsLabel: "歌词",

@@ -251,6 +251,11 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 			}
 		}
 	}
+	if kind == "audio" {
+		if err := validateAudioLyricsNodeBinding(doc, nodeID, patch); err != nil {
+			return nil, err
+		}
+	}
 	if _, hasModel := patch["model"]; !hasModel {
 		// 只改尺寸这类参数时 patch 里没有 model，用节点当前模型补上再校验，
 		// 否则同一份规则只在换模型时才生效。
@@ -919,6 +924,43 @@ func validateVideoFrameNodeBindings(doc map[string]any, selfNodeID string, patch
 		if refType != "image" && refType != "drawing" {
 			return InvalidArg("frame_node_kind_mismatch", key+" 只能绑定图片或绘图节点")
 		}
+	}
+	return nil
+}
+
+func validateAudioLyricsNodeBinding(doc map[string]any, selfNodeID string, patch map[string]any) error {
+	rawVal, exists := patch["audioLyricsNodeId"]
+	if !exists || rawVal == nil {
+		return nil
+	}
+	refID := strings.TrimSpace(fmt.Sprint(rawVal))
+	patch["audioLyricsNodeId"] = refID
+	if refID == "" {
+		patch["audioLyricsNodeId"] = nil
+		return nil
+	}
+	if refID == selfNodeID {
+		return InvalidArg("invalid_lyrics_node", "audioLyricsNodeId 不能指向音频节点自身")
+	}
+	refNode := findDocNode(doc, refID)
+	if refNode == nil {
+		return NotFound("lyrics_node_not_found", "audioLyricsNodeId 指向的文本节点不在当前画布: "+refID)
+	}
+	refType, _ := refNode["type"].(string)
+	if refType != "text" {
+		return InvalidArg("lyrics_node_kind_mismatch", "audioLyricsNodeId 只能绑定文本节点")
+	}
+	nodesByID := map[string]map[string]any{}
+	for _, rawNode := range canvasNodes(doc) {
+		if m, ok := rawNode.(map[string]any); ok {
+			if nid := dependencyString(m, "id"); nid != "" {
+				nodesByID[nid] = m
+			}
+		}
+	}
+	graph := newGenerationDependencyGraph(doc, nodesByID)
+	if !slices.Contains(graph.incoming[selfNodeID], refID) {
+		return InvalidArg("lyrics_node_not_connected", "audioLyricsNodeId 指向的文本节点尚未连线到当前音频节点，请先连线后再绑定")
 	}
 	return nil
 }

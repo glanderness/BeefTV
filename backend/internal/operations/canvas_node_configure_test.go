@@ -630,3 +630,87 @@ func TestConfigureSchemaAndValidationShareFieldMetadata(t *testing.T) {
 		t.Fatalf("enum validation error should list allowed values, got %v", err)
 	}
 }
+
+func TestAudioLyricsNodeBindingValidation(t *testing.T) {
+	audioCap := modelcatalog.CatalogResponse{
+		Channels: []modelcatalog.PublicChannelCatalog{{
+			ID: "beeftv",
+			Models: []modelcatalog.PublicChannelModel{{
+				ID: "music-v9", ModelKey: "music-v9", DisplayName: "Music V9", Capability: "audio",
+				MediaCapabilities: []byte(`{"audio":{"operations":["generate"],"reference_kinds":["audio"],"options":["lyrics"],"controls":{"lyrics":{"type":"string","max_chars":5000,"required_when":{"reference_kind":"audio"}}}}}`),
+			}},
+		}},
+	}
+	makeDoc := func(edges []map[string]any) json.RawMessage {
+		raw, _ := json.Marshal(map[string]any{
+			"id": "c1", "revision": 4,
+			"nodes": []map[string]any{
+				{"id": "n", "type": "audio", "title": "Song", "metadata": map[string]any{"model": "beeftv::music-v9"}},
+				{"id": "txt", "type": "text", "title": "Lyrics", "metadata": map[string]any{"content": "[Verse]\nHello"}},
+				{"id": "img", "type": "image", "title": "Pic", "metadata": map[string]any{}},
+			},
+			"connections": edges,
+		})
+		return raw
+	}
+	probe := &configureCatalogProbe{
+		configureProbe: configureFixture(t, "audio"),
+		catalog:        &audioCap,
+	}
+	probe.doc = makeDoc(nil)
+	probe.resolve = func(_, selected string) (AssistantGenerationModel, error) {
+		return AssistantGenerationModel{Display: selected, ModelKey: selected, Revision: 1}, nil
+	}
+
+	for _, tc := range []struct {
+		name string
+		ref  string
+		code string
+	}{
+		{"self", "n", "invalid_lyrics_node"},
+		{"missing", "does-not-exist", "lyrics_node_not_found"},
+		{"non-text", "img", "lyrics_node_kind_mismatch"},
+		{"unconnected", "txt", "lyrics_node_not_connected"},
+	} {
+		raw, _ := json.Marshal(map[string]any{
+			"canvasId": "c1", "nodeId": "n", "kind": "audio", "expectedRevision": 4,
+			"patch": map[string]any{"audioLyricsNodeId": tc.ref},
+		})
+		_, err := opCanvasNodeConfigure(&Context{UserID: "owner", Domain: probe}, raw)
+		if err == nil || !strings.Contains(err.Error(), tc.code) {
+			t.Fatalf("%s: expected error containing %q, got %v", tc.name, tc.code, err)
+		}
+	}
+
+	probe.doc = makeDoc([]map[string]any{{"id": "e1", "fromNodeId": "txt", "toNodeId": "n"}})
+	okRaw, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": "n", "kind": "audio", "expectedRevision": 4,
+		"patch": map[string]any{"audioLyricsNodeId": "txt"},
+	})
+	if _, err := opCanvasNodeConfigure(&Context{UserID: "owner", Domain: probe}, okRaw); err != nil {
+		t.Fatalf("connected text node should succeed: %v", err)
+	}
+	rev := 5
+	for _, tc := range []struct {
+		name string
+		val  any
+	}{
+		{"empty", ""},
+		{"null", nil},
+		{"whitespace", "   "},
+	} {
+		clearExtra, _ := json.Marshal(map[string]any{
+			"canvasId": "c1", "nodeId": "n", "kind": "audio", "expectedRevision": rev,
+			"patch": map[string]any{"audioLyricsNodeId": tc.val},
+		})
+		res, err := opCanvasNodeConfigure(&Context{UserID: "owner", Domain: probe}, clearExtra)
+		if err != nil {
+			t.Fatalf("%s clear audioLyricsNodeId failed: %v", tc.name, err)
+		}
+		meta := res.(map[string]any)["node"].(map[string]any)["metadata"].(map[string]any)
+		if _, exists := meta["audioLyricsNodeId"]; exists {
+			t.Fatalf("%s clear should delete audioLyricsNodeId, got %#v", tc.name, meta["audioLyricsNodeId"])
+		}
+		rev++
+	}
+}

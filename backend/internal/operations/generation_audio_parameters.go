@@ -8,6 +8,7 @@ import (
 )
 
 type parsedAudioCapability struct {
+	Operations     []string
 	ReferenceKinds []string
 	Options        []string
 	OutputFormats  []string
@@ -15,10 +16,11 @@ type parsedAudioCapability struct {
 }
 
 type parsedAudioControl struct {
-	Max      *int  `json:"max"`
-	Enum     []any `json:"enum"`
-	Default  any   `json:"default"`
-	Required bool  `json:"required"`
+	Max          *int           `json:"max"`
+	Enum         []any          `json:"enum"`
+	Default      any            `json:"default"`
+	Required     bool           `json:"required"`
+	RequiredWhen map[string]any `json:"required_when"`
 }
 
 func parseAudioModelCapability(domain Domain, modelKey string) (*parsedAudioCapability, bool) {
@@ -46,6 +48,7 @@ func parseAudioCapabilityJSON(raw json.RawMessage) (*parsedAudioCapability, bool
 	}
 	var parsed struct {
 		Audio *struct {
+			Operations          []string                      `json:"operations"`
 			ReferenceKinds      []string                      `json:"reference_kinds"`
 			ReferenceKindsCamel []string                      `json:"referenceKinds"`
 			Options             []string                      `json:"options"`
@@ -66,6 +69,7 @@ func parseAudioCapabilityJSON(raw json.RawMessage) (*parsedAudioCapability, bool
 		formats = parsed.Audio.OutputFormatsCamel
 	}
 	return &parsedAudioCapability{
+		Operations:     parsed.Audio.Operations,
 		ReferenceKinds: refKinds,
 		Options:        parsed.Audio.Options,
 		OutputFormats:  formats,
@@ -248,20 +252,20 @@ func sanitizeAudioParametersForModel(domain Domain, modelKey string, parameters 
 	}
 
 	for paramKey, optKey := range map[string]string{
-		"audioInstructions":   "instructions",
-		"audioRefText":        "ref_text",
-		"audioSpeed":          "speed",
-		"audioPitch":          "pitch",
-		"audioVolume":         "volume",
-		"audioSampleRate":     "sample_rate",
+		"audioInstructions":    "instructions",
+		"audioRefText":         "ref_text",
+		"audioSpeed":           "speed",
+		"audioPitch":           "pitch",
+		"audioVolume":          "volume",
+		"audioSampleRate":      "sample_rate",
 		"audioLyrics":          "lyrics",
 		"audioIsInstrumental":  "is_instrumental",
 		"audioLyricsOptimizer": "lyrics_optimizer",
 		"audioGender":          "gender",
-		"audioDuration":       "duration",
-		"audioStyles":         "styles",
-		"audioStart":          "audio_start",
-		"audioEnd":            "audio_end",
+		"audioDuration":        "duration",
+		"audioStyles":          "styles",
+		"audioStart":           "audio_start",
+		"audioEnd":             "audio_end",
 	} {
 		if !cap.supportsOption(optKey) {
 			delete(parameters, paramKey)
@@ -293,4 +297,151 @@ func sanitizeAudioParametersForModel(domain Domain, modelKey string, parameters 
 			}
 		}
 	}
+}
+
+// resolveBoundAudioLyricsText resolves the effective lyrics text for an audio
+// node. When audioLyricsNodeId points to a connected text node, that node's
+// text is authoritative even when empty (never falling back to stale inline
+// audioLyrics).
+func resolveBoundAudioLyricsText(graph generationDependencyGraph, nodes map[string]map[string]any, nodeID string, meta map[string]any) (string, bool) {
+	if lyricsNodeID := strings.TrimSpace(dependencyString(meta, "audioLyricsNodeId")); lyricsNodeID != "" && slices.Contains(graph.incoming[nodeID], lyricsNodeID) {
+		if src := nodes[lyricsNodeID]; src != nil && dependencyString(src, "type") == "text" {
+			srcMeta := dependencyMetadata(src)
+			for _, k := range []string{"content", "composerContent", "prompt"} {
+				if txt := strings.TrimSpace(dependencyString(srcMeta, k)); txt != "" {
+					return txt, true
+				}
+			}
+			return "", true
+		}
+	}
+	return strings.TrimSpace(dependencyString(meta, "audioLyrics")), false
+}
+
+func matchesAudioRequiredWhen(cond map[string]any, values map[string]any) bool {
+	if len(cond) == 0 {
+		return false
+	}
+	for key, expected := range cond {
+		actual, ok := values[key]
+		if !ok {
+			return false
+		}
+		if expectedBool, isBool := expected.(bool); isBool {
+			actualBool, okBool := actual.(bool)
+			if !okBool {
+				actualBool = strings.EqualFold(strings.TrimSpace(fmt.Sprint(actual)), "true") || strings.TrimSpace(fmt.Sprint(actual)) == "1"
+			}
+			if actualBool != expectedBool {
+				return false
+			}
+			continue
+		}
+		if !strings.EqualFold(strings.TrimSpace(fmt.Sprint(actual)), strings.TrimSpace(fmt.Sprint(expected))) {
+			return false
+		}
+	}
+	return true
+}
+
+func activeAudioReferenceKind(refs []string, nodes map[string]map[string]any, externalAssets []ExternalAssetTargetRef) string {
+	hasAudio, hasVideo, hasImage := false, false, false
+	for _, refID := range refs {
+		switch dependencyString(nodes[refID], "type") {
+		case "audio":
+			hasAudio = true
+		case "video":
+			hasVideo = true
+		case "image", "drawing":
+			hasImage = true
+		}
+	}
+	for _, ext := range externalAssets {
+		switch strings.ToLower(strings.TrimSpace(ext.Kind)) {
+		case "audio":
+			hasAudio = true
+		case "video":
+			hasVideo = true
+		case "image":
+			hasImage = true
+		}
+	}
+	if hasAudio {
+		return "audio"
+	}
+	if hasVideo {
+		return "video"
+	}
+	if hasImage {
+		return "image"
+	}
+	return ""
+}
+
+func validateProposalAudioLyrics(domain Domain, modelKey string, meta map[string]any, refs []string, nodes map[string]map[string]any, externalAssets []ExternalAssetTargetRef, resolvedLyrics string) error {
+	audioCap, ok := parseAudioModelCapability(domain, modelKey)
+	if !ok {
+		return nil
+	}
+	audioOp := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioOperation")))
+	if audioOp != "" && audioOp != "generate" {
+		return nil
+	}
+	lyricsCtrl, hasLyrics := audioCap.Controls["lyrics"]
+	if !hasLyrics {
+		return nil
+	}
+	musicMode := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioMusicMode")))
+	activeRefKind := activeAudioReferenceKind(refs, nodes, externalAssets)
+	if musicMode == "remix" && activeRefKind != "audio" {
+		return InvalidArg("missing_audio_reference", "改词翻唱模式请先连入 1 段参考音频")
+	}
+	if strings.TrimSpace(resolvedLyrics) != "" {
+		return nil
+	}
+	isInstrumental := strings.EqualFold(strings.TrimSpace(dependencyString(meta, "audioIsInstrumental")), "true") || musicMode == "instrumental"
+	required := lyricsCtrl.Required || matchesAudioRequiredWhen(lyricsCtrl.RequiredWhen, map[string]any{
+		"reference_kind":  activeRefKind,
+		"is_instrumental": isInstrumental,
+	})
+	if !required && musicMode == "remix" {
+		required = true
+	}
+	if !required {
+		return nil
+	}
+	if activeRefKind == "audio" || musicMode == "remix" {
+		return InvalidArg("missing_audio_lyrics", "改词翻唱模式必须填写新歌词：请直填 audioLyrics 或将相连文本节点 ID 填入 audioLyricsNodeId")
+	}
+	return InvalidArg("missing_audio_lyrics", "当前参数条件下必须填写新歌词：请直填 audioLyrics 或将相连文本节点 ID 填入 audioLyricsNodeId")
+}
+
+func validateAudioRemixPrompt(meta map[string]any, refs []string, nodes map[string]map[string]any, externalAssets []ExternalAssetTargetRef) error {
+	musicMode := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioMusicMode")))
+	activeRefKind := activeAudioReferenceKind(refs, nodes, externalAssets)
+	if (musicMode == "remix" || (musicMode == "" && activeRefKind == "audio")) && effectiveGenerationPrompt(meta) == "" {
+		return InvalidArg("missing_prompt", "改词翻唱模式必须填写风格与人声提示词（prompt）")
+	}
+	return nil
+}
+
+func applyProposalAudioLyricsAndValidate(domain Domain, modelKey string, graph generationDependencyGraph, nodes map[string]map[string]any, nodeID string, meta map[string]any, refs []string, externalAssets []ExternalAssetTargetRef, paramsMap map[string]string) error {
+	resolvedLyrics, usedBinding := resolveBoundAudioLyricsText(graph, nodes, nodeID, meta)
+	if usedBinding {
+		if resolvedLyrics != "" {
+			paramsMap["audioLyrics"] = resolvedLyrics
+		} else {
+			delete(paramsMap, "audioLyrics")
+		}
+		sanitizeAudioParametersForModel(domain, modelKey, paramsMap)
+	}
+	if err := validateProposalAudioLyrics(domain, modelKey, meta, refs, nodes, externalAssets, resolvedLyrics); err != nil {
+		return err
+	}
+	if isMusicGenerateTarget(domain, modelKey, meta) {
+		if err := validateAudioRemixPrompt(meta, refs, nodes, externalAssets); err != nil {
+			return err
+		}
+	}
+	return nil
 }

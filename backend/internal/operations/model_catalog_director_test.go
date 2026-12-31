@@ -240,3 +240,46 @@ func TestModelCatalogCompactListAvoidsTruncationAndSupportsModelDetailFilter(t *
 		}
 	}
 }
+
+func TestModelCatalogDetailExposesMediaCapabilitiesAndAudioTokenCostTier(t *testing.T) {
+	inRate := 20.0
+	resp := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{{
+		ID: "beeftv", Name: "BeefTV",
+		Models: []modelcatalog.PublicChannelModel{{
+			ID: "mureka-music-v9.5", ModelKey: "mureka-music-v9.5", DisplayName: "Mureka Music v9.5",
+			Capability:        "audio",
+			Pricing:           &pricing.Table{Mode: "tokens", Unit: "audio_tokens", InputPerMillion: &inRate},
+			MediaCapabilities: []byte(`{"audio":{"operations":["generate"],"reference_kinds":["audio","image","video"],"controls":{"lyrics":{"type":"string","required_when":{"reference_kind":"audio"}}}}}`),
+			Available:         true,
+		}},
+	}})
+	registry := &Registry{}
+	registerModelCatalogOp(registry)
+
+	// Compact list omits mediaCapabilities and marks audio_tokens (¥20/M → ¥2/100k) as high costTier.
+	listRes, err := registry.ops["model.catalog"].Handler(&Context{Domain: stubDirectorCatalogDomain{catalog: &resp}}, json.RawMessage(`{"capability":"audio"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listRaw, _ := json.Marshal(listRes)
+	listBody := string(listRaw)
+	if strings.Contains(listBody, `"mediaCapabilities"`) {
+		t.Fatalf("compact list should omit mediaCapabilities, got: %s", listBody)
+	}
+	if !strings.Contains(listBody, `"costTier":"high"`) {
+		t.Fatalf("expected audio_tokens ¥20/M to derive costTier=high, got: %s", listBody)
+	}
+
+	// Single-model detail includes decoded mediaCapabilities with required_when.
+	detailRes, err := registry.ops["model.catalog"].Handler(&Context{Domain: stubDirectorCatalogDomain{catalog: &resp}}, json.RawMessage(`{"model":"beeftv::mureka-music-v9.5"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailRaw, _ := json.Marshal(detailRes)
+	detailBody := string(detailRaw)
+	for _, want := range []string{`"mediaCapabilities"`, `"required_when"`, `"reference_kind":"audio"`, `"costTier":"high"`} {
+		if !strings.Contains(detailBody, want) {
+			t.Fatalf("expected %s in detail response, got: %s", want, detailBody)
+		}
+	}
+}

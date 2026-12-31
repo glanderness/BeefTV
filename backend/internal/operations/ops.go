@@ -274,6 +274,11 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		}
 		hasMediaRefs := item.kind == "video" && videoRefsContainMedia(graph, refs, externalAssets)
 		paramsMap := buildProposalTargetParams(ctx.Domain, item.choice.ModelKey, meta, hasMediaRefs)
+		if item.kind == "audio" {
+			if err := applyProposalAudioLyricsAndValidate(ctx.Domain, item.choice.ModelKey, graph, owned, id, meta, refs, externalAssets, paramsMap); err != nil {
+				return nil, err
+			}
+		}
 		if item.kind == "image" && providerpreset.IsMidjourneyImageModel(item.choice.ModelKey) {
 			prompt = providerpreset.ComposeMidjourneyPrompt(prompt, midjourneyOptionsFromParameters(paramsMap))
 		}

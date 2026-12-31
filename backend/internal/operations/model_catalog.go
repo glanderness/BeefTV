@@ -72,6 +72,11 @@ func registerModelCatalogOp(r *Registry) {
 					// raw price rows would only enlarge every catalog read.
 					// VideoPricing stays on direct Go catalog reads (agent-host canvasWriteView strips it for assistants).
 					item.Pricing = nil
+					if detailed && len(item.MediaCapabilities) > 0 && json.Valid(item.MediaCapabilities) {
+						item.MediaCapabilitiesJSON = json.RawMessage(item.MediaCapabilities)
+					} else {
+						item.MediaCapabilitiesJSON = nil
+					}
 					models = append(models, item)
 				}
 				if len(models) > 0 || (all && !detailed && len(channel.Models) == 0) {

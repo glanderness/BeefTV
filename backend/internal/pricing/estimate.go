@@ -89,9 +89,13 @@ func Quote(table *Table, target Target) Estimate {
 
 func Summarize(items []Estimate) Summary {
 	var summary Summary
+	variableCount := 0
 	for _, item := range items {
 		if item.Amount == nil {
 			summary.Unknown++
+			if item.Variable {
+				variableCount++
+			}
 			continue
 		}
 		summary.Priced++
@@ -103,11 +107,20 @@ func Summarize(items []Estimate) Summary {
 	if summary.Approx {
 		label = "约 "
 	}
+	trulyUnknown := summary.Unknown - variableCount
 	switch {
+	case summary.Priced == 0 && variableCount > 0 && trulyUnknown == 0:
+		summary.Text = "预计费用：按实际用量结算（详见各项单价说明）"
+	case summary.Priced == 0 && variableCount > 0:
+		summary.Text = fmt.Sprintf("预计费用：%d 项按实际用量结算，另有 %d 项暂无价格", variableCount, trulyUnknown)
 	case summary.Priced == 0:
 		summary.Text = "预计费用：暂无价格，按所选渠道实际计费"
 	case summary.Unknown == 0:
 		summary.Text = "预计费用：" + label + total(summary.Amount)
+	case trulyUnknown == 0:
+		summary.Text = fmt.Sprintf("预计费用：已知部分%s%s，另有 %d 项按实际用量结算", label, total(summary.Amount), summary.Unknown)
+	case variableCount > 0:
+		summary.Text = fmt.Sprintf("预计费用：已知部分%s%s，另有 %d 项按实际用量结算、%d 项暂无价格", label, total(summary.Amount), variableCount, trulyUnknown)
 	default:
 		summary.Text = fmt.Sprintf("预计费用：已知部分%s%s，另有 %d 项暂无价格", label, total(summary.Amount), summary.Unknown)
 	}

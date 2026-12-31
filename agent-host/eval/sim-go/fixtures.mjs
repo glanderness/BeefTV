@@ -38,7 +38,7 @@ export const NODE_CAPABILITIES = {
   audio: {
     defaultWidth: 340, defaultHeight: 120, inputKind: 'audio', generationMode: 'audio',
     canSource: true, canTarget: true, acceptedInputKinds: ['text', 'image', 'audio', 'video'], maxInputCount: 0,
-    patchFields: new Set(['title', 'content', 'prompt', 'model', 'audioVoice', 'audioEmotion', 'audioFormat', 'audioSampleRate', 'audioOperation', 'audioSpeed', 'audioPitch', 'audioVolume', 'audioInstructions', 'audioRefText', 'audioLanguage']),
+    patchFields: new Set(['title', 'content', 'prompt', 'model', 'audioVoice', 'audioEmotion', 'audioFormat', 'audioSampleRate', 'audioOperation', 'audioMusicMode', 'audioLyrics', 'audioLyricsNodeId', 'audioIsInstrumental', 'audioLyricsOptimizer', 'audioGender', 'audioDuration', 'audioStyles', 'audioStart', 'audioEnd', 'audioSpeed', 'audioPitch', 'audioVolume', 'audioInstructions', 'audioRefText', 'audioLanguage']),
   },
   frame: {
     defaultWidth: 760, defaultHeight: 520, inputKind: '', generationMode: '',

@@ -186,6 +186,17 @@ func deriveCostTier(capKind string, table *pricing.Table, legacyVideo map[string
 			return "high"
 		}
 		if table.InputPerMillion != nil && *table.InputPerMillion > 0 {
+			if table.Unit == "audio_tokens" {
+				// 实测单首音乐约 100k 音频 tokens（预扣 300k 后自动退差），按代表单首成本分档避免误标为 low。
+				estSong := *table.InputPerMillion * 0.1
+				if estSong <= 0.30 {
+					return "low"
+				}
+				if estSong <= 1.20 {
+					return "medium"
+				}
+				return "high"
+			}
 			return "low"
 		}
 		return ""
