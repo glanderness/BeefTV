@@ -6,6 +6,8 @@ import type { EffectiveAudioNodeState } from "@/lib/audio-mode-bundle";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { CanvasAudioAutoDubbingBanner, CanvasAudioTranslationInlineControls } from "./canvas-audio-mode-controls";
+import { CanvasMusicLyricsInlineField, CanvasMusicReferenceBanner } from "./canvas-music-mode-controls";
+import { connectedTextNodesForNode, resolveEffectiveMusicLyrics } from "@/lib/audio-music-modes";
 import { CanvasVideoPromptTools } from "./canvas-video-prompt-tools";
 import { CanvasH3ReferenceOrder } from "./canvas-h3-reference-order";
 import { CanvasPortraitTexturePopover } from "./canvas-portrait-texture-popover";
@@ -23,7 +25,7 @@ import { PromptResizeHandle } from "./canvas-prompt-resize-handles";
 import { setCanvasNodePromptSelection } from "@/lib/canvas/canvas-text-mention";
 import type { usePluginSlot } from "@/lib/plugins/slot-registry";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasGenerationMode, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import type { CanvasReferenceAction } from "@/lib/canvas/canvas-reference-issues";
 
 export type { CanvasTheme };
@@ -249,6 +251,8 @@ type PromptEditorSectionProps = {
     theme: CanvasTheme;
     videoModeState?: Parameters<typeof VideoReferenceModeSwitch>[0]["state"];
     audioNodeState?: EffectiveAudioNodeState;
+    referenceNodes?: CanvasNodeData[];
+    referenceConnections?: CanvasConnection[];
     pickConnectActive?: boolean;
     hasConnectedVideo?: boolean;
     onTogglePickConnect?: () => void;
@@ -295,6 +299,8 @@ export function CanvasNodePromptEditorSection({
     theme,
     videoModeState,
     audioNodeState,
+    referenceNodes = [],
+    referenceConnections,
     pickConnectActive = false,
     hasConnectedVideo = false,
     onTogglePickConnect,
@@ -328,8 +334,17 @@ export function CanvasNodePromptEditorSection({
     onCreateGenerationReplacement,
 }: PromptEditorSectionProps) {
     const isAudioTranslation = mode === "audio" && audioNodeState?.effectiveOperation === "video_translation";
+    const musicMeta = mode === "audio" ? audioNodeState?.musicMeta : undefined;
+    const musicCaps = mode === "audio" ? audioNodeState?.musicCaps : undefined;
+    const showMusicRefBanner = Boolean(
+        musicMeta?.requiresRefKind && currentModelCompatibilityError.startsWith("请先连接"),
+    );
     const hideMissingVideoDuplicateWarning =
-        isAudioTranslation && !hasConnectedVideo && currentModelCompatibilityError.startsWith("请先连接");
+        (isAudioTranslation && !hasConnectedVideo && currentModelCompatibilityError.startsWith("请先连接")) || showMusicRefBanner;
+    const connectedTextNodes = connectedTextNodesForNode(node.id, referenceNodes, referenceConnections);
+    const effectiveMusicLyrics = musicMeta?.lyricsVisible
+        ? resolveEffectiveMusicLyrics(node, referenceNodes, "", referenceConnections)
+        : undefined;
     const isDirectKeyframeLimitMessage =
         mode === "video" && currentModelCompatibilityError.startsWith("首尾帧模式");
     const canSwitchToOmniReference =
@@ -365,9 +380,24 @@ export function CanvasNodePromptEditorSection({
                     onReplaceReference={onReplaceReference ? (oldReference, sourceNodeId) => onReplaceReference(node.id, oldReference, sourceNodeId) : undefined}
                     onReplaceReferenceFiles={onReplaceReferenceFiles ? (oldReference, files) => onReplaceReferenceFiles(node.id, oldReference, files) : undefined}
                     onVideoMetadataChange={mode === "video" ? (patch) => onConfigChange(node.id, patch) : undefined}
+                    audioLyricsNodeId={musicMeta?.lyricsVisible ? effectiveMusicLyrics?.boundNodeId : undefined}
+                    onAudioLyricsNodeChange={musicMeta?.lyricsVisible ? (nextId) => onConfigChange(node.id, { audioLyricsNodeId: nextId }) : undefined}
                 />
                 {mode === "audio" && audioNodeState?.autoVideoDubbing ? (
                     <CanvasAudioAutoDubbingBanner theme={theme} />
+                ) : null}
+                {showMusicRefBanner && musicMeta?.requiresRefKind ? (
+                    <CanvasMusicReferenceBanner
+                        kind={musicMeta.requiresRefKind}
+                        pickConnectActive={pickConnectActive}
+                        theme={theme}
+                        onTogglePickConnect={() => onTogglePickConnect?.()}
+                    />
+                ) : null}
+                {musicMeta?.lyricsVisible ? (
+                    <div className="px-2.5 pt-1 text-xs font-medium" style={{ color: musicMeta.promptRequired && !prompt.trim() ? "var(--status-warning)" : theme.node.muted }}>
+                        {musicMeta.promptLabel}
+                    </div>
                 ) : null}
                 {isAudioTranslation ? (
                     <CanvasAudioTranslationInlineControls
@@ -429,6 +459,19 @@ export function CanvasNodePromptEditorSection({
                     />
                 )}
             </div>
+            {musicMeta?.lyricsVisible && effectiveMusicLyrics ? (
+                <CanvasMusicLyricsInlineField
+                    meta={musicMeta}
+                    lyrics={node.metadata?.audioLyrics || ""}
+                    maxChars={musicCaps?.lyricsMaxChars ?? 5000}
+                    boundTextNode={effectiveMusicLyrics.boundNode}
+                    availableTextNodes={connectedTextNodes}
+                    theme={theme}
+                    onLyricsChange={(val) => onConfigChange(node.id, { audioLyrics: val, audioLyricsNodeId: undefined })}
+                    onBindTextNode={(textNodeId) => onConfigChange(node.id, { audioLyricsNodeId: textNodeId })}
+                    onClearBoundTextNode={() => onConfigChange(node.id, { audioLyricsNodeId: undefined })}
+                />
+            ) : null}
             {!expanded && !isAudioTranslation && <PromptResizeHandle height={height} min={bounds.min} max={bounds.manualMax ?? bounds.max} onResize={onManualResize} onReset={onResetManualResize} />}
             <CanvasReferenceFeedback
                 key={node.id}
@@ -449,7 +492,7 @@ export function CanvasNodePromptEditorSection({
             <CanvasNodePromptWarnings
                 config={config}
                 currentModelCompatibilityError={hideMissingVideoDuplicateWarning ? "" : currentModelCompatibilityError}
-                directCompatibilityMessage={Boolean(mode === "audio" && audioNodeState?.bundle) || isDirectKeyframeLimitMessage}
+                directCompatibilityMessage={Boolean(mode === "audio" && (audioNodeState?.bundle || audioNodeState?.musicMeta)) || isDirectKeyframeLimitMessage}
                 livePreflightError={livePreflightError}
                 persistedPreflightError={node.metadata?.generationPreflightError}
                 needsRecoverySection={needsRecoverySection}

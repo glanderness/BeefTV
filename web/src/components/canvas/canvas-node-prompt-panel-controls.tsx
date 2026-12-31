@@ -7,6 +7,7 @@ import { ModelPicker } from "@/components/model-picker";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { AUDIO_GENERATION_PARAM_KEYS } from "@/lib/audio-generation";
 import { isAudioNodeVideoTranslationMode, resolveEffectiveAudioNodeState, type EffectiveAudioNodeState } from "@/lib/audio-mode-bundle";
+import { resolveEffectiveMusicLyrics } from "@/lib/audio-music-modes";
 import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeConfig, canvasVideoOperationPreference, imageModelSelectionPatch, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
 import { hasConnectedExplicitVideoFrame } from "@/lib/canvas/video-reference-mode";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -114,16 +115,31 @@ export function useCanvasNodeGenerationPreview({
                       inputSummary,
                       referenceVideos,
                       referenceAudios,
+                      referenceNodes,
+                      referenceConnections,
                   })
                 : undefined,
-        [config, inputSummary, mode, node, referenceAudios, referenceVideos, simpleMode],
+        [config, inputSummary, mode, node, referenceAudios, referenceConnections, referenceNodes, referenceVideos, simpleMode],
     );
     const baseModelCompatibilityError = !simpleMode && availableModels.length && config.model
         ? modelCompatibilityError(config, config.model, { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined })
         : "";
+    const effectiveMusicLyrics = useMemo(
+        () =>
+            mode === "audio" && audioNodeState?.musicMeta?.lyricsVisible
+                ? resolveEffectiveMusicLyrics(node, referenceNodes, "", referenceConnections)
+                : undefined,
+        [audioNodeState?.musicMeta?.lyricsVisible, mode, node, referenceConnections, referenceNodes],
+    );
+    const musicLyricsMissingError =
+        mode === "audio" && audioNodeState?.musicMeta?.lyricsRequired && !effectiveMusicLyrics?.text.trim()
+            ? "改词翻唱需要先填写新歌词（可在上方输入，或把相连文本节点设为「用作歌词」）"
+            : mode === "audio" && audioNodeState?.musicMeta?.mode === "lyrics" && !effectiveMusicLyrics?.text.trim() && !prompt.trim()
+              ? "歌词写歌模式请先填写歌词"
+              : "";
     const currentModelCompatibilityError =
-        mode === "audio" && audioNodeState?.bundle
-            ? audioNodeState.compatibilityError
+        mode === "audio" && (audioNodeState?.bundle || audioNodeState?.musicMeta)
+            ? (audioNodeState.compatibilityError || musicLyricsMissingError)
             : baseModelCompatibilityError;
     const externalAssetCompatibilityError = useMemo(() => {
         if (!providerExternalReferences.length || !config.model) return "";
@@ -529,6 +545,7 @@ export function CanvasNodePromptFooterControls({
     ) : mode === "audio" ? (
         <CanvasAudioSettingsPopover
             config={effectiveAudioConfig}
+            musicMeta={audioNodeState?.musicMeta}
             hasReferenceAudio={Boolean(
                 (requirements.input?.audioCount || 0) > 0 ||
                     (requirements.input?.characterVoiceAudioCount || 0) > 0,

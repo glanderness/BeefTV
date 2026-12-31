@@ -367,3 +367,72 @@ func TestSwitchAwayFromOutputFormatAndStaleMidjourneyEstimate(t *testing.T) {
 		t.Fatal("expected read-only propose to reject stale count=1 on Midjourney")
 	}
 }
+
+func TestAudioLyricsNodeBindingAndOptionalPrompt(t *testing.T) {
+	probe := mcpParityProbe(t, []map[string]any{
+		{"id": "txt-bound", "type": "text", "title": "Bound", "metadata": map[string]any{"content": "[Verse]\n已连线新词"}},
+		{"id": "txt-unrelated", "type": "text", "title": "Unrelated", "metadata": map[string]any{"content": "未连线文本"}},
+		{"id": "img-ref", "type": "image", "title": "RefImg", "metadata": map[string]any{"content": "https://example.com/a.png"}},
+		{
+			"id": "a-override", "type": "audio", "title": "Override",
+			"metadata": map[string]any{
+				"model":             "beeftv::minimax-music-v3.0",
+				"composerContent":   "mandarin pop",
+				"audioMusicMode":    "remix",
+				"audioLyrics":       "stale inline lyrics",
+				"audioLyricsNodeId": "txt-bound",
+			},
+		},
+		{
+			"id": "a-disconnected", "type": "audio", "title": "Disconnected",
+			"metadata": map[string]any{
+				"model":             "beeftv::minimax-music-v3.0",
+				"composerContent":   "mandarin pop",
+				"audioLyrics":       "visible inline",
+				"audioLyricsNodeId": "txt-unrelated",
+			},
+		},
+		{
+			"id": "a-lyrics-no-prompt", "type": "audio", "title": "LyricsOnly",
+			"metadata": map[string]any{
+				"model":             "beeftv::minimax-music-v3.0",
+				"audioMusicMode":    "lyrics",
+				"audioLyricsNodeId": "txt-bound",
+			},
+		},
+		{
+			"id": "a-soundtrack-no-prompt", "type": "audio", "title": "SoundtrackOnly",
+			"metadata": map[string]any{
+				"model":          "beeftv::minimax-music-v3.0",
+				"audioMusicMode": "soundtrack",
+			},
+		},
+	})
+	var doc map[string]any
+	_ = json.Unmarshal(probe.doc, &doc)
+	doc["connections"] = []any{
+		map[string]any{"id": "c1", "fromNodeId": "txt-bound", "toNodeId": "a-override"},
+		map[string]any{"id": "c2", "fromNodeId": "txt-bound", "toNodeId": "a-lyrics-no-prompt"},
+		map[string]any{"id": "c3", "fromNodeId": "img-ref", "toNodeId": "a-soundtrack-no-prompt"},
+	}
+	targets, err := GenerationTargetsForUser(probe, "owner", doc, []string{"a-override", "a-disconnected", "a-lyrics-no-prompt", "a-soundtrack-no-prompt"}, nil)
+	if err != nil {
+		t.Fatalf("GenerationTargetsForUser failed: %v", err)
+	}
+	byID := map[string]GenerationTarget{}
+	for _, tgt := range targets {
+		byID[tgt.NodeID] = tgt
+	}
+	if got := byID["a-override"].Parameters["audioLyrics"]; got != "[Verse]\n已连线新词" {
+		t.Fatalf("expected connected bound lyrics node to override stale inline lyrics, got %q", got)
+	}
+	if got := byID["a-disconnected"].Parameters["audioLyrics"]; got != "visible inline" {
+		t.Fatalf("expected disconnected audioLyricsNodeId to be ignored, got %q", got)
+	}
+	if got := byID["a-lyrics-no-prompt"].Parameters["audioLyrics"]; got != "[Verse]\n已连线新词" {
+		t.Fatalf("expected lyrics-only mode without prompt to resolve bound lyrics, got %q", got)
+	}
+	if byID["a-soundtrack-no-prompt"].Parameters["audioMusicMode"] != "soundtrack" {
+		t.Fatalf("expected soundtrack mode without prompt to succeed, got %+v", byID["a-soundtrack-no-prompt"])
+	}
+}

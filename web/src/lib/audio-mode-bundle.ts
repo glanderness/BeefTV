@@ -1,5 +1,14 @@
 import { resolveEffectiveAudioReferenceCounts } from "@/lib/audio-generation";
 import {
+    resolveEffectiveMusicLyrics,
+    resolveEffectiveMusicMode,
+    resolveMusicModeCapabilities,
+    resolveMusicModeMeta,
+    type CanvasMusicMode,
+    type MusicModeCapabilities,
+    type MusicModeMeta,
+} from "@/lib/audio-music-modes";
+import {
     isDedicatedMediaToolCapability,
     sanitizeMediaCapabilities,
     type MediaCapability,
@@ -19,7 +28,7 @@ import {
     resolveModelChannel,
     type AiConfig,
 } from "@/stores/use-config-store";
-import type { CanvasNodeData } from "@/types/canvas";
+import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
 
 export type CanvasAudioBundleMode = "dubbing" | "stem_separation" | "video_translation";
@@ -59,6 +68,9 @@ export type EffectiveAudioNodeState = {
     compatibilityError: string;
     placeholder: string;
     submitLabel: string;
+    musicMode?: CanvasMusicMode;
+    musicCaps?: MusicModeCapabilities;
+    musicMeta?: MusicModeMeta;
 };
 
 /**
@@ -278,6 +290,8 @@ export function resolveEffectiveAudioNodeState({
     inputSummary,
     referenceVideos = [],
     referenceAudios = [],
+    referenceNodes,
+    referenceConnections,
 }: {
     config: AiConfig;
     modelOption: string;
@@ -285,6 +299,8 @@ export function resolveEffectiveAudioNodeState({
     inputSummary?: AudioBundleInputSummary;
     referenceVideos?: ReadonlyArray<Pick<ReferenceVideo, "durationMs">>;
     referenceAudios?: ReadonlyArray<Pick<ReferenceAudio, "durationMs">>;
+    referenceNodes?: ReadonlyArray<CanvasNodeData>;
+    referenceConnections?: ReadonlyArray<CanvasConnection>;
 }): EffectiveAudioNodeState {
     const bundle = resolveAudioModelBundle(config, modelOption);
     const rawMode = node?.metadata?.audioMode;
@@ -309,10 +325,25 @@ export function resolveEffectiveAudioNodeState({
         const declaredAudio = profile?.mediaCapabilitiesVersion?.trim()
             ? sanitizeMediaCapabilities(profile.mediaCapabilities)?.audio
             : undefined;
-        const isMusicGen = Boolean(declaredAudio?.operations?.includes("generate") && !declaredAudio.operations.includes("synthesize"));
-        if (isMusicGen && declaredAudio) {
+        const musicCaps = resolveMusicModeCapabilities(declaredAudio);
+        if (musicCaps && declaredAudio) {
             const refKinds = declaredAudio.referenceKinds ?? [];
             const totalRefs = audioCount + imageCount + videoCount;
+            const resolvedLyrics = referenceNodes
+                ? resolveEffectiveMusicLyrics(node, referenceNodes, "", referenceConnections).text
+                : node?.metadata?.audioLyrics?.trim() || "";
+            const activeRefKind: "audio" | "image" | "video" | "" =
+                audioCount > 0 ? "audio" : videoCount > 0 ? "video" : imageCount > 0 ? "image" : "";
+            const musicMode = resolveEffectiveMusicMode({
+                caps: musicCaps,
+                explicitMode: node?.metadata?.audioMusicMode,
+                isInstrumental: Boolean(node?.metadata?.audioIsInstrumental),
+                hasLyrics: Boolean(resolvedLyrics),
+                audioCount,
+                imageCount,
+                videoCount,
+            });
+            const musicMeta = resolveMusicModeMeta(musicMode, musicCaps, activeRefKind);
             let compatibilityError = "";
             if (characterCount > 0) {
                 compatibilityError = "音乐生成不支持直接连接角色卡，请改为填写风格提示词或歌词";
@@ -326,8 +357,11 @@ export function resolveEffectiveAudioNodeState({
                 compatibilityError = "当前音乐模型不支持连接参考视频";
             } else if (totalRefs > 1) {
                 compatibilityError = "单次仅支持连接 1 个参考素材（音频、图片或视频三选一）";
+            } else if (musicMeta.requiresRefKind === "audio" && audioCount === 0) {
+                compatibilityError = "请先连接 1 段参考音频再开始改词翻唱";
+            } else if (musicMeta.requiresRefKind === "visual" && imageCount + videoCount === 0) {
+                compatibilityError = "请先连接 1 张图片或 1 段视频再生成画面配乐";
             }
-            const supportsRemix = refKinds.includes("audio") || refKinds.includes("image") || refKinds.includes("video");
             return {
                 bundle: null,
                 selectedMode: "dubbing",
@@ -336,12 +370,13 @@ export function resolveEffectiveAudioNodeState({
                 effectiveMediaKind: "audio",
                 effectiveCapability: declaredAudio,
                 autoVideoDubbing: false,
-                requiresPrompt: true,
+                requiresPrompt: musicMeta.promptRequired,
                 compatibilityError,
-                placeholder: supportsRemix
-                    ? "描述曲风、情绪与人声（必填）；可连入 1 个参考音频改词重唱，或连入 1 张图/视频生成画面配乐"
-                    : "描述音乐风格、情绪与乐器，或在设置中填写歌词",
-                submitLabel: "生成",
+                placeholder: musicMeta.promptPlaceholder,
+                submitLabel: musicMeta.submitLabel,
+                musicMode,
+                musicCaps,
+                musicMeta,
             };
         }
         return {

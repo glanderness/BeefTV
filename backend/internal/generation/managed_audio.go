@@ -67,6 +67,59 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 		if totalRefs > 1 {
 			return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "音乐生成单次仅支持传入 1 个参考素材（音频、图片或视频三选一）", Action: "请只保留其中 1 个参考节点后重试"}}
 		}
+		isInstrumental := false
+		if value, exists := input.Metadata["audioIsInstrumental"]; exists {
+			if b, ok := parseOptionalBool(value); ok {
+				isInstrumental = b
+			}
+		}
+		lyricsText := strings.TrimSpace(metadataString(input.Metadata, "audioLyrics"))
+		musicMode := strings.ToLower(strings.TrimSpace(metadataString(input.Metadata, "audioMusicMode")))
+		switch musicMode {
+		case "":
+		case "remix":
+			if len(input.ReferenceAudios) != 1 || len(input.ReferenceImages) > 0 || len(input.ReferenceVideos) > 0 {
+				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "改词翻唱模式需要连接 1 段参考音频", Action: "请连接 1 段参考音频后再提交改词翻唱任务"}}
+			}
+		case "soundtrack":
+			if len(input.ReferenceImages)+len(input.ReferenceVideos) != 1 || len(input.ReferenceAudios) > 0 {
+				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "画面配乐模式需要连接 1 张图片或 1 段视频", Action: "请连接 1 张参考图或 1 段参考视频后再提交画面配乐任务"}}
+			}
+		case "instrumental":
+			if totalRefs > 0 {
+				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "纯音乐模式不支持连接参考素材", Action: "请断开参考素材或切换为改词翻唱/画面配乐模式后重试"}}
+			}
+			if lyricsText != "" {
+				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "纯音乐模式不支持填写歌词", Action: "请清空歌词或切换为歌词写歌模式后重试"}}
+			}
+		case "lyrics", "prompt":
+			if totalRefs > 0 {
+				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "当前文字写歌模式不支持连接参考素材", Action: "请断开参考素材或切换为改词翻唱/画面配乐模式后重试"}}
+			}
+		default:
+			return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "不支持的音乐模式：" + musicMode, Action: "请使用 prompt、lyrics、instrumental、remix 或 soundtrack"}}
+		}
+		if lyricsCtrl, hasLyrics := capability.Controls["lyrics"]; hasLyrics {
+			activeRefKind := ""
+			if len(input.ReferenceAudios) > 0 {
+				activeRefKind = "audio"
+			} else if len(input.ReferenceVideos) > 0 {
+				activeRefKind = "video"
+			} else if len(input.ReferenceImages) > 0 {
+				activeRefKind = "image"
+			}
+			lyricsRequired := lyricsCtrl.Required || (len(lyricsCtrl.RequiredWhen) > 0 && imageControlVisible(lyricsCtrl.RequiredWhen, map[string]any{
+				"reference_kind":  activeRefKind,
+				"is_instrumental": isInstrumental,
+			}, nil))
+			if lyricsRequired && lyricsText == "" {
+				reason := "当前参数条件下必须填写新歌词"
+				if activeRefKind == "audio" {
+					reason = "当前模式（歌曲混音/改词重唱）需要填写新歌词"
+				}
+				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: reason, Action: "请在「新歌词」栏填入完整歌词（或将相连文本节点设为「用作歌词」）后重试"}}
+			}
+		}
 	}
 	refs := make([]beeftv.LocalMediaReference, 0, len(input.ReferenceImages)+len(input.ReferenceAudios)+len(input.ReferenceVideos))
 	for _, image := range input.ReferenceImages {

@@ -55,8 +55,9 @@ type ImageControlSpec struct {
 	Step        *float64       `json:"step,omitempty"`
 	MaxChars    int            `json:"max_chars,omitempty"`
 	Default     any            `json:"default,omitempty"`
-	Required    bool           `json:"required,omitempty"`
-	VisibleWhen map[string]any `json:"visible_when,omitempty"`
+	Required     bool           `json:"required,omitempty"`
+	VisibleWhen  map[string]any `json:"visible_when,omitempty"`
+	RequiredWhen map[string]any `json:"required_when,omitempty"`
 }
 
 type ImageCapabilityConfig struct {

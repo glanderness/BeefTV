@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/beeftv"
@@ -175,7 +176,7 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 							"max_outputs":1,
 							"output_formats":["mp3"],
 							"controls":{
-								"lyrics":{"type":"string","max_chars":5000},
+								"lyrics":{"type":"string","max_chars":5000,"required_when":{"reference_kind":"audio"}},
 								"is_instrumental":{"type":"boolean"},
 								"gender":{"type":"string","enum":["female","male"]},
 								"styles":{"type":"array","enum":["pop","rock","jazz"]},
@@ -276,6 +277,70 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 			}
 		} else if bOpts["duration"] != okDur {
 			t.Fatalf("expected duration %#v forwarded, got %#v", okDur, bOpts["duration"])
+		}
+	}
+
+	// Reject missing lyrics on remix (reference_kind=audio matches required_when) before upload
+	ctxMissingLyrics := WithSubmissionKey(baseCtx, "task-mureka-v95-missing-lyrics")
+	if _, err := runManagedAudioTask(ctxMissingLyrics, client, Input{
+		Mode:            "audio",
+		Prompt:          "mandarin pop ballad",
+		Config:          Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+		ReferenceAudios: []Media{{DataURL: "https://example.com/a.mp3"}},
+		Metadata:        map[string]any{"audioOperation": "generate"},
+	}); err == nil {
+		t.Fatal("expected error when lyrics is empty in remix mode")
+	} else {
+		var userErr PreparationUserError
+		if !errors.As(err, &userErr) || userErr.Category != CategoryInvalidParams || !strings.Contains(userErr.Reason, "新歌词") {
+			t.Fatalf("expected invalid params missing lyrics error, got %#v", err)
+		}
+	}
+
+	// Validate audioMusicMode against actual references and lyrics.
+	for _, tc := range []struct {
+		name      string
+		metadata  map[string]any
+		audios    []Media
+		images    []Media
+		wantError string
+	}{
+		{
+			name:      "remix without audio ref",
+			metadata:  map[string]any{"audioOperation": "generate", "audioMusicMode": "remix", "audioLyrics": "[Verse]\n新歌词"},
+			wantError: "改词翻唱模式需要连接 1 段参考音频",
+		},
+		{
+			name:      "soundtrack without visual ref",
+			metadata:  map[string]any{"audioOperation": "generate", "audioMusicMode": "soundtrack"},
+			wantError: "画面配乐模式需要连接 1 张图片或 1 段视频",
+		},
+		{
+			name:      "instrumental with lyrics",
+			metadata:  map[string]any{"audioOperation": "generate", "audioMusicMode": "instrumental", "audioLyrics": "[Verse]\n不该有词"},
+			wantError: "纯音乐模式不支持填写歌词",
+		},
+		{
+			name:      "invalid mode name",
+			metadata:  map[string]any{"audioOperation": "generate", "audioMusicMode": "podcast"},
+			wantError: "不支持的音乐模式",
+		},
+	} {
+		ctxMode := WithSubmissionKey(baseCtx, "task-mureka-v95-mode-"+tc.name)
+		_, err := runManagedAudioTask(ctxMode, client, Input{
+			Mode:            "audio",
+			Prompt:          "pop",
+			Config:          Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+			ReferenceAudios: tc.audios,
+			ReferenceImages: tc.images,
+			Metadata:        tc.metadata,
+		})
+		if err == nil {
+			t.Fatalf("%s: expected error containing %q", tc.name, tc.wantError)
+		}
+		var userErr PreparationUserError
+		if !errors.As(err, &userErr) || userErr.Category != CategoryInvalidParams || !strings.Contains(userErr.Reason, tc.wantError) {
+			t.Fatalf("%s: expected invalid params %q, got %#v", tc.name, tc.wantError, err)
 		}
 	}
 

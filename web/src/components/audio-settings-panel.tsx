@@ -61,12 +61,15 @@ const FALLBACK_AUDIO_LANGUAGE_OPTIONS: Array<{ value: string; label: string }> =
     { value: "Italian", label: "意大利语" },
 ];
 
+import type { MusicModeMeta } from "@/lib/audio-music-modes";
+
 type AudioSettingsPanelProps = {
     config: AiConfig;
     onConfigChange: (key: AudioSettingKey, value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     hasReferenceAudio?: boolean;
+    musicMeta?: MusicModeMeta;
     className?: string;
 };
 
@@ -76,6 +79,7 @@ export function AudioSettingsPanel({
     theme,
     showTitle = true,
     hasReferenceAudio = false,
+    musicMeta,
     className = "w-[var(--panel-width-compact)] space-y-3 rounded-2xl px-1 py-0.5",
 }: AudioSettingsPanelProps) {
     const model = config.model || config.audioModel;
@@ -132,19 +136,25 @@ export function AudioSettingsPanel({
         if (next !== speed) onConfigChange("audioSpeed", next);
     };
 
+    const showMusicStyles = Boolean(profile.showStyles && (!musicMeta || musicMeta.showStyles));
+    const showMusicAudioWindow = Boolean(profile.showAudioWindow && (!musicMeta || musicMeta.showAudioWindow));
+    const showMusicGender = Boolean(profile.showGender && profile.genderOptions?.length && !isInstrumental && (!musicMeta || musicMeta.showGender));
+    const showMusicDuration = Boolean(profile.showDuration && (!musicMeta || musicMeta.showDuration));
+    const showMusicInstrumentalToggle = Boolean(profile.showIsInstrumental && !musicMeta);
+    const showMusicLyricsField = Boolean(profile.showLyrics && !isInstrumental && !musicMeta);
     const hasAdvancedControls = Boolean(
         profile.formats.length > 1 ||
             sampleRates.length > 0 ||
             profile.showRefText ||
             profile.showLanguage ||
-            profile.showStyles ||
-            profile.showAudioWindow,
+            showMusicStyles ||
+            showMusicAudioWindow,
     );
     const advancedSummaryParts: string[] = [];
-    if (profile.showStyles && selectedStyles.length > 0) {
+    if (showMusicStyles && selectedStyles.length > 0) {
         advancedSummaryParts.push(`${selectedStyles.length} 个风格`);
     }
-    if (profile.showAudioWindow && (audioStart.trim() || audioEnd.trim())) {
+    if (showMusicAudioWindow && (audioStart.trim() || audioEnd.trim())) {
         advancedSummaryParts.push("配乐区间");
     }
     if (profile.formats.length > 0) {
@@ -169,7 +179,7 @@ export function AudioSettingsPanel({
         <ImageSettingsTheme theme={theme}>
             <div className={`generation-settings-typography ${className}`} style={{ color: theme.node.text, "--image-hover": theme.toolbar.itemHover, "--image-active": theme.toolbar.activeBg } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
                 {showTitle ? <div className="text-base font-semibold">音频设置</div> : null}
-                {profile.showIsInstrumental ? (
+                {showMusicInstrumentalToggle ? (
                     <SettingGroup title="纯音乐" color={theme.node.muted}>
                         <div className="grid grid-cols-2 gap-1.5">
                             <GenerationSettingsOption
@@ -189,7 +199,7 @@ export function AudioSettingsPanel({
                         </div>
                     </SettingGroup>
                 ) : null}
-                {profile.showLyrics && !isInstrumental ? (
+                {showMusicLyricsField ? (
                     <SettingGroup
                         title="歌词（可选）"
                         color={theme.node.muted}
@@ -214,7 +224,7 @@ export function AudioSettingsPanel({
                         />
                     </SettingGroup>
                 ) : null}
-                {profile.showGender && profile.genderOptions?.length && !isInstrumental ? (
+                {showMusicGender && profile.genderOptions?.length ? (
                     <SettingGroup title="人声倾向" color={theme.node.muted}>
                         <div className="grid grid-cols-3 gap-1.5">
                             <GenerationSettingsOption
@@ -237,7 +247,7 @@ export function AudioSettingsPanel({
                         </div>
                     </SettingGroup>
                 ) : null}
-                {profile.showDuration ? (
+                {showMusicDuration ? (
                     <SettingGroup title="目标时长（秒，可选）" color={theme.node.muted}>
                         <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${durationPresets.length + 1}, minmax(0, 1fr))` }}>
                             {durationPresets.map((preset) => (
@@ -492,7 +502,7 @@ export function AudioSettingsPanel({
                         </button>
                         {advancedOpen ? (
                             <div className="image-advanced-body space-y-2.5">
-                                {profile.showStyles && profile.styleOptions?.length ? (
+                                {showMusicStyles && profile.styleOptions?.length ? (
                                     <SettingGroup title="风格标签（提示词生曲）" color={theme.node.muted}>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             {profile.styleOptions.map((item) => {
@@ -517,7 +527,7 @@ export function AudioSettingsPanel({
                                         </div>
                                     </SettingGroup>
                                 ) : null}
-                                {profile.showAudioWindow ? (
+                                {showMusicAudioWindow ? (
                                     <SettingGroup title="配乐起止点（毫秒，画面配乐）" color={theme.node.muted}>
                                         <div className="grid grid-cols-2 gap-1.5">
                                             <label className="flex h-8 min-w-0 items-center overflow-hidden rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>

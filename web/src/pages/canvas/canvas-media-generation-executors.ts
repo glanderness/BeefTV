@@ -12,6 +12,7 @@ import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { projectCancelledCanvasSubmission, projectCanvasGenerationSubmission, rebaseCanvasGenerationTarget } from "@/lib/canvas/canvas-generation-live-target";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { normalizeVideoGenerationCount } from "@/lib/video-generation-options";
+import { buildAudioTaskMetadata } from "@/lib/audio-music-modes";
 
 import { canvasGenerationFailureMetadata } from "./canvas-generation-failure";
 import { isCanvasLeaveAbort, type CanvasGenerationExecution } from "./canvas-generation-executor-types";
@@ -260,6 +261,8 @@ export async function executeAudioGeneration({
     sourceNode,
     canvasNodes,
     canvasConnections,
+    snapshotNodes,
+    snapshotConnections,
     nodesRef,
     prompt,
     effectivePrompt,
@@ -291,6 +294,26 @@ export async function executeAudioGeneration({
     const metadataAudioConfig = persistedAudioModel
         ? { ...generationConfig, model: persistedAudioModel, audioModel: persistedAudioModel }
         : generationConfig;
+    const frozenNodes = snapshotNodes ?? canvasNodes;
+    const frozenConnections = snapshotConnections ?? canvasConnections;
+    const audioTaskPlan = buildAudioTaskMetadata({
+        sourceNode,
+        sourceNodeId: nodeId,
+        generationConfig,
+        audioOperation,
+        referenceCounts: {
+            audioCount: generationContext.referenceAudios.length,
+            imageCount: generationContext.referenceImages.length,
+            videoCount: generationContext.referenceVideos.length,
+        },
+        snapshotNodes: frozenNodes,
+        snapshotConnections: frozenConnections,
+        resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
+        resolvedCharacterVoiceKey: generationContext.resolvedCharacterVoices[0]?.voiceKey,
+        taskContext,
+        styleMetadata,
+        skillMetadata,
+    });
     const audioNode: CanvasNodeData = {
         id: audioId,
         type: CanvasNodeType.Audio,
@@ -304,6 +327,9 @@ export async function executeAudioGeneration({
             status: NODE_STATUS_LOADING,
             references: generationReferenceUrls(generationContext),
             ...buildAudioGenerationMetadata(metadataAudioConfig),
+            ...(audioTaskPlan.resolvedLyrics ? { audioLyrics: audioTaskPlan.resolvedLyrics } : {}),
+            ...(audioTaskPlan.musicMode ? { audioMusicMode: audioTaskPlan.musicMode } : {}),
+            ...(audioTaskPlan.boundLyricsNodeId ? { audioLyricsNodeId: audioTaskPlan.boundLyricsNodeId } : {}),
             boundEntityVersions: styleMetadata?.boundEntityVersions,
             ...skillMetadata,
             generatedFromNodeId: nodeId,
@@ -349,26 +375,7 @@ export async function executeAudioGeneration({
                 referenceVideos: generationContext.referenceVideos,
                 referenceAudios: generationContext.referenceAudios,
                 signal: controller.signal,
-                metadata: {
-                    sourceNodeId: nodeId,
-                    ...taskContext,
-                    ...(audioOperation ? { audioOperation } : {}),
-                    ...(generationConfig.audioSampleRate ? { audioSampleRate: generationConfig.audioSampleRate } : {}),
-                    ...(generationConfig.audioIsInstrumental === "true"
-                        ? { audioIsInstrumental: true }
-                        : {
-                              ...(generationConfig.audioLyrics?.trim() ? { audioLyrics: generationConfig.audioLyrics.trim() } : {}),
-                              ...(generationConfig.audioGender?.trim() ? { audioGender: generationConfig.audioGender.trim() } : {}),
-                          }),
-                    ...(generationConfig.audioDuration?.trim() && Number.isFinite(Number(generationConfig.audioDuration)) ? { audioDuration: Number(generationConfig.audioDuration) } : {}),
-                    ...(generationConfig.audioIsInstrumental !== "true" && generationConfig.audioStyles?.trim() ? { audioStyles: generationConfig.audioStyles.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
-                    ...(generationConfig.audioStart?.trim() && Number.isFinite(Number(generationConfig.audioStart)) ? { audioStart: Number(generationConfig.audioStart) } : {}),
-                    ...(generationConfig.audioEnd?.trim() && Number.isFinite(Number(generationConfig.audioEnd)) ? { audioEnd: Number(generationConfig.audioEnd) } : {}),
-                    resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
-                    resolvedCharacterVoiceKey: generationContext.resolvedCharacterVoices[0]?.voiceKey,
-                    ...(styleMetadata?.boundEntityVersions ? { boundEntityVersions: styleMetadata.boundEntityVersions } : {}),
-                    ...skillMetadata,
-                },
+                metadata: audioTaskPlan.metadata,
             },
             {
                 isCurrent,

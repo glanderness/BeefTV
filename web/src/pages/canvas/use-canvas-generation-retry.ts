@@ -12,7 +12,8 @@ import { resolveCanvasGenerationInputSource } from "@/lib/canvas/canvas-generati
 import { reconcileImageBatchRoot } from "@/lib/canvas/canvas-image-batch-retry";
 import { nodeFailureExplanation } from "@/lib/canvas/canvas-node-failure-state";
 import { shouldPrependAudioCharacterBindings } from "@/lib/audio-generation";
-import { audioModelReferenceLimits } from "@/lib/audio-mode-bundle";
+import { audioModelReferenceLimits, resolveEffectiveAudioNodeState } from "@/lib/audio-mode-bundle";
+import { buildAudioTaskMetadata } from "@/lib/audio-music-modes";
 import { buildBoundEntityVersionSnapshots } from "@/lib/entity-card";
 import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture";
 import {
@@ -374,8 +375,25 @@ export function useCanvasGenerationRetry({
                 imageModelAllowsEmptyPrompt(generationConfig, generationConfig.model);
             const hasRetryImageRef = Boolean(context?.referenceImages.length)
                 || (useStoredSource && Boolean(savedImageMetadata?.references?.length || savedImageMetadata?.generationType === "edit"));
+            const retryAudioAllowsEmptyPrompt =
+                retryMode === "audio" &&
+                !resolveEffectiveAudioNodeState({
+                    config: effectiveConfig,
+                    modelOption: generationConfig.model,
+                    node: generationSourceNode,
+                    inputSummary: {
+                        imageCount: context?.imageCount ?? 0,
+                        videoCount: context?.videoCount ?? 0,
+                        audioCount: context?.audioCount ?? 0,
+                        characterCount: context?.characterReferences.length ?? 0,
+                    },
+                    referenceVideos: context?.referenceVideos,
+                    referenceAudios: context?.referenceAudios,
+                    referenceNodes: nodesRef.current,
+                    referenceConnections: connectionsRef.current,
+                }).requiresPrompt;
             const prompt = (context?.prompt || savedImageMetadata?.prompt || "").trim();
-            if (!prompt && !(modelAllowsEmptyImagePrompt && hasRetryImageRef)) {
+            if (!prompt && !(modelAllowsEmptyImagePrompt && hasRetryImageRef) && !retryAudioAllowsEmptyPrompt) {
                 const reason = storedVideoFallbackError instanceof Error ? storedVideoFallbackError.message : "找不到提示词，无法重试";
                 if (storedVideoFallbackError) errorFailure(reason);
                 else warnFailure(reason);
@@ -408,7 +426,14 @@ export function useCanvasGenerationRetry({
             let retryAudioPersistedModel: string | undefined;
             let retryAudioOperation: "synthesize" | "generate" | "video_dubbing" | undefined;
             if (retryMode === "audio" && context) {
-                const preparedAudio = prepareAudioRetryConfig({ effectiveConfig, generationSourceNode, generationConfig, context });
+                const preparedAudio = prepareAudioRetryConfig({
+                    effectiveConfig,
+                    generationSourceNode,
+                    generationConfig,
+                    context,
+                    referenceNodes: nodesRef.current,
+                    referenceConnections: connectionsRef.current,
+                });
                 if ("error" in preparedAudio) {
                     errorFailure(preparedAudio.error);
                     return;
@@ -608,7 +633,41 @@ export function useCanvasGenerationRetry({
                     const persistedAudioConfig = retryAudioPersistedModel
                         ? { ...generationConfig, model: retryAudioPersistedModel, audioModel: retryAudioPersistedModel }
                         : generationConfig;
-                    commitRetryNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, prompt, ...buildAudioGenerationMetadata(persistedAudioConfig), ...styleMetadata } } : item)));
+                    const audioTaskPlan = buildAudioTaskMetadata({
+                        sourceNode: generationSourceNode,
+                        sourceNodeId: sourceNode.id,
+                        generationConfig,
+                        audioOperation: retryAudioOperation,
+                        referenceCounts: {
+                            audioCount: context?.referenceAudios.length || 0,
+                            imageCount: context?.referenceImages.length || 0,
+                            videoCount: context?.referenceVideos.length || 0,
+                        },
+                        snapshotNodes: nodesRef.current,
+                        snapshotConnections: connectionsRef.current,
+                        resolvedCharacterVersions: context?.resolvedCharacterVersions || [],
+                        resolvedCharacterVoiceKey: context?.resolvedCharacterVoices[0]?.voiceKey,
+                        styleMetadata,
+                        retry: true,
+                    });
+                    commitRetryNodes((current) =>
+                        current.map((item) =>
+                            item.id === node.id
+                                ? {
+                                      ...item,
+                                      metadata: {
+                                          ...item.metadata,
+                                          prompt,
+                                          ...buildAudioGenerationMetadata(persistedAudioConfig),
+                                          ...(audioTaskPlan.resolvedLyrics ? { audioLyrics: audioTaskPlan.resolvedLyrics } : {}),
+                                          ...(audioTaskPlan.musicMode ? { audioMusicMode: audioTaskPlan.musicMode } : {}),
+                                          ...(audioTaskPlan.boundLyricsNodeId ? { audioLyricsNodeId: audioTaskPlan.boundLyricsNodeId } : {}),
+                                          ...styleMetadata,
+                                      },
+                                  }
+                                : item,
+                        ),
+                    );
                     await runAndConsumeRetry({
                         projectId,
                         nodeId: node.id,
@@ -619,15 +678,7 @@ export function useCanvasGenerationRetry({
                         referenceVideos: context?.referenceVideos || [],
                         referenceAudios: context?.referenceAudios || [],
                         signal: controller.signal,
-                        metadata: {
-                            retry: true,
-                            sourceNodeId: sourceNode.id,
-                            ...(retryAudioOperation ? { audioOperation: retryAudioOperation } : {}),
-                            ...(generationConfig.audioSampleRate ? { audioSampleRate: generationConfig.audioSampleRate } : {}),
-                            resolvedCharacterVersions: context?.resolvedCharacterVersions || [],
-                            resolvedCharacterVoiceKey: context?.resolvedCharacterVoices[0]?.voiceKey,
-                            ...styleMetadata,
-                        },
+                        metadata: audioTaskPlan.metadata,
                     });
                     return;
                 }

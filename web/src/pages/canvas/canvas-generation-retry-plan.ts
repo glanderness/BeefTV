@@ -297,8 +297,10 @@ export function prepareAudioRetryConfig(params: {
     generationSourceNode: CanvasNodeData;
     generationConfig: ReturnType<typeof buildGenerationConfig>;
     context: HydratedCanvasContext;
-}): { error: string } | { config: ReturnType<typeof buildGenerationConfig>; persistedModel: string; audioOperation?: "synthesize" | "generate" | "video_dubbing"; notice?: string } {
-    const { effectiveConfig, generationSourceNode, context } = params;
+    referenceNodes?: ReadonlyArray<CanvasNodeData>;
+    referenceConnections?: ReadonlyArray<CanvasConnection>;
+}): { error: string } | { config: ReturnType<typeof buildGenerationConfig>; persistedModel: string; audioOperation?: "synthesize" | "generate" | "video_dubbing"; requiresPrompt: boolean; notice?: string } {
+    const { effectiveConfig, generationSourceNode, context, referenceNodes: nodes, referenceConnections: connections } = params;
     const characterVoiceAudioCount = (context.characterReferenceBindings || []).filter((item) => item.audioIds.length > 0).length;
     const hydratedAudioInput = {
         textCount: context.textCount,
@@ -322,6 +324,8 @@ export function prepareAudioRetryConfig(params: {
         inputSummary: { ...hydratedAudioInput, characterCount: context.characterReferences.length },
         referenceVideos: context.referenceVideos,
         referenceAudios: context.referenceAudios,
+        referenceNodes: nodes,
+        referenceConnections: connections,
     });
     if (audioState.bundle) {
         if (audioState.compatibilityError) return { error: audioState.compatibilityError };
@@ -390,7 +394,7 @@ export function prepareAudioRetryConfig(params: {
         };
         notice = applied.notice;
     }
-    return { config: nextConfig, persistedModel, audioOperation, ...(notice ? { notice } : {}) };
+    return { config: nextConfig, persistedModel, audioOperation, requiresPrompt: audioState.requiresPrompt, ...(notice ? { notice } : {}) };
 }
 
 export function buildVideoRetryMetadataPatch(params: {
