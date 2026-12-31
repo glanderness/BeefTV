@@ -36,6 +36,9 @@ func resolveBillingDisplay(ctx *Context) BillingDisplay {
 			display.Unit = "credits"
 			return display
 		}
+		if strings.EqualFold(strings.TrimSpace(display.Unit), "usd") {
+			return BillingDisplay{Unit: "usd"}
+		}
 		if strings.TrimSpace(display.Unit) != "" {
 			return BillingDisplay{Unit: "cny"}
 		}
@@ -45,6 +48,10 @@ func resolveBillingDisplay(ctx *Context) BillingDisplay {
 
 func (d BillingDisplay) isCredits() bool {
 	return strings.EqualFold(strings.TrimSpace(d.Unit), "credits")
+}
+
+func (d BillingDisplay) isUSD() bool {
+	return strings.EqualFold(strings.TrimSpace(d.Unit), "usd")
 }
 
 func (d BillingDisplay) creditsRate() int {
@@ -70,6 +77,9 @@ func formatBillingAmount(amountCNY float64, d BillingDisplay) string {
 		formatted := strconv.FormatFloat(credits, 'f', 2, 64)
 		formatted = strings.TrimRight(strings.TrimRight(formatted, "0"), ".")
 		return formatted + " 积分"
+	}
+	if d.isUSD() {
+		return fmt.Sprintf("$%.2f", roundCNY(amountCNY))
 	}
 	return fmt.Sprintf("¥%.2f", roundCNY(amountCNY))
 }

@@ -294,8 +294,8 @@ export function isBeefTVUSDMode(
     summaryOrInfo: { currency?: string; market?: string } | null | undefined,
 ): boolean {
     return (
-        String(summaryOrInfo?.currency || "").toUpperCase() === "USD" ||
-        String(summaryOrInfo?.market || "").toLowerCase() === "global"
+        String(summaryOrInfo?.currency || "").trim().toUpperCase() === "USD" ||
+        String(summaryOrInfo?.market || "").trim().toLowerCase() === "global"
     );
 }
 
@@ -366,6 +366,13 @@ export function formatBeefTVBudgetAmount(amountCny: number, summary?: BeefTVConn
         if (!Number.isFinite(amountCny) || amountCny <= 0) return "0 积分";
         const credits = Math.max(1, Math.round(amountCny * bizCreditsPerCny(summary)));
         return `${credits.toLocaleString("zh-CN")} 积分`;
+    }
+    if (isBeefTVUSDMode(summary)) {
+        if (!Number.isFinite(amountCny) || amountCny <= 0) return "$0";
+        if (Math.abs(amountCny - Math.round(amountCny)) < 0.005) {
+            return `$${Math.round(amountCny)}`;
+        }
+        return `$${amountCny.toFixed(2)}`;
     }
     if (!Number.isFinite(amountCny) || amountCny <= 0) return "¥0";
     if (Math.abs(amountCny - Math.round(amountCny)) < 0.005) {

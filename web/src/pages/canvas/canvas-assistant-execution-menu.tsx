@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { l as pickLocale, useI18n } from "@/i18n";
 import type { AssistantPermissionMode, AssistantProductionMandate, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
-import { bizCreditsPerCny, isBeefTVCreditsMode, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
+import { bizCreditsPerCny, isBeefTVCreditsMode, isBeefTVUSDMode, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
 import { anchorLaunchpadMenu, dismissLaunchpadMenuOnEscape, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -106,6 +106,7 @@ export function CanvasAssistantExecutionMenu({
     const execPanel = useAssistantMenuPanel(open && !disabled, execTrigger, studioLaunchpad);
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const creditsMode = isBeefTVCreditsMode(beefConnection);
+    const usdMode = isBeefTVUSDMode(beefConnection);
     const creditsPerCny = bizCreditsPerCny(beefConnection);
     const minCustomBudget = creditsMode ? MIN_CUSTOM_BUDGET_CNY * creditsPerCny : MIN_CUSTOM_BUDGET_CNY;
     const maxCustomBudget = creditsMode ? MAX_CUSTOM_BUDGET_CNY * creditsPerCny : MAX_CUSTOM_BUDGET_CNY;
@@ -325,7 +326,7 @@ export function CanvasAssistantExecutionMenu({
                                             step="1"
                                             inputMode={creditsMode ? "numeric" : "decimal"}
                                             aria-label={creditsMode ? l("自定义预算积分", "Custom credit cap") : l("自定义预算金额", "Custom budget cap")}
-                                            placeholder={creditsMode ? l("自定义积分", "Custom credits") : l("自定义 ¥1–10000", "Custom 1–10000")}
+                                            placeholder={creditsMode ? l("自定义积分", "Custom credits") : usdMode ? l("自定义 $1–10000", "Custom $1–10000") : l("自定义 ¥1–10000", "Custom ¥1–10000")}
                                             value={customBudgetText}
                                             disabled={execMutationDisabled}
                                             onChange={(event) => {

@@ -1,5 +1,6 @@
 import { Popover } from "@/components/ui/base/popover";
 import { Captions, LoaderCircle, RefreshCw, X } from "lucide-react";
+import { l } from "@/i18n";
 
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
 import { navigateToSettings } from "@/lib/settings-navigation";
@@ -78,43 +79,49 @@ export function CanvasTimelineAutoSubtitlePopover({
             onPointerDown={(event) => event.stopPropagation()}
         >
             <div className="tl-auto-caption-title">
-                <strong>自动识别字幕</strong>
-                <button type="button" aria-label="关闭自动字幕" onClick={() => onOpenChange(false)}><X size={15} /></button>
+                <strong>{l("自动识别字幕", "Auto-captions")}</strong>
+                <button type="button" aria-label={l("关闭自动字幕", "Close auto-captions")} onClick={() => onOpenChange(false)}><X size={15} /></button>
             </div>
             <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                    <span className="font-medium" style={{ color: theme.node.text }}>识别范围</span>
+                    <span className="font-medium" style={{ color: theme.node.text }}>{l("识别范围", "Scope")}</span>
                     <span className="tabular-nums" style={{ color: theme.node.muted }}>
                         {targetsCount > 0
-                            ? (fromSelection ? `已选 ${targetsCount} 段音视频` : scope === "audio" ? `音频轨 ${targetsCount} 段` : scope === "video" ? `视频轨 ${targetsCount} 段` : `未静音 ${targetsCount} 段`)
-                            : "无可识别音视频"}
+                            ? (fromSelection
+                                ? l(`已选 ${targetsCount} 段音视频`, `${targetsCount} selected`)
+                                : scope === "audio"
+                                    ? l(`音频轨 ${targetsCount} 段`, `${targetsCount} audio clip${targetsCount === 1 ? "" : "s"}`)
+                                    : scope === "video"
+                                        ? l(`视频轨 ${targetsCount} 段`, `${targetsCount} video clip${targetsCount === 1 ? "" : "s"}`)
+                                        : l(`未静音 ${targetsCount} 段`, `${targetsCount} unmuted`))
+                            : l("无可识别音视频", "No eligible clips")}
                     </span>
                 </div>
                 {onScopeChange ? (
                     <SegmentedControl
                         size="sm"
                         block
-                        aria-label="字幕识别范围"
+                        aria-label={l("字幕识别范围", "Caption scope")}
                         disabled={running}
                         value={scope}
                         onChange={(value) => onScopeChange(value as AutoSubtitleScope)}
                         options={[
-                            { label: "未静音", value: "all_unmuted" },
-                            { label: "仅选中", value: "selected", disabled: !hasSelectedTargets },
-                            { label: "仅音频", value: "audio", disabled: !hasAudioTargets },
-                            { label: "仅视频", value: "video", disabled: !hasVideoTargets },
+                            { label: l("未静音", "Unmuted"), value: "all_unmuted" },
+                            { label: l("仅选中", "Selected"), value: "selected", disabled: !hasSelectedTargets },
+                            { label: l("仅音频", "Audio"), value: "audio", disabled: !hasAudioTargets },
+                            { label: l("仅视频", "Video"), value: "video", disabled: !hasVideoTargets },
                         ]}
                     />
                 ) : null}
                 {hasOverlappingTargets ? (
                     <div className="text-[11px] leading-4" style={{ color: "var(--status-warning, #f59e0b)" }}>
-                        当前范围包含时间重叠的音视频，建议切到「仅音频」或「仅选中」避免字幕重叠。
+                        {l("当前范围包含时间重叠的音视频，建议切到「仅音频」或「仅选中」避免字幕重叠。", "Overlapping audio and video clips detected. Switch to Audio or Selected to avoid duplicate captions.")}
                     </div>
                 ) : null}
                 <div className="flex items-center gap-1.5">
                     <div className="min-w-0 flex-1">
                         <CanvasCatalogModelPicker
-                            label="转写模型"
+                            label={l("转写模型", "Transcription model")}
                             capability="audio"
                             preferenceKey="transcription"
                             value={model}
@@ -123,12 +130,12 @@ export function CanvasTimelineAutoSubtitlePopover({
                             options={buildTranscriptionPickerOptions(models, localWhisperConfigured)}
                         />
                     </div>
-                    <Button size="sm" variant="text" aria-label="刷新转写模型" title="刷新转写模型" icon={<RefreshCw size={14} />} loading={loadingModels} disabled={running} onClick={onRefreshModels} />
+                    <Button size="sm" variant="text" aria-label={l("刷新转写模型", "Refresh models")} title={l("刷新转写模型", "Refresh models")} icon={<RefreshCw size={14} />} loading={loadingModels} disabled={running} onClick={onRefreshModels} />
                 </div>
                 {modeHint && <span className="text-[12px] leading-[18px]" style={{ color: theme.node.muted }}>{modeHint}</span>}
                 {!isWebWorkspaceMode() && localWhisperConfigured === false && !model ? (
                     <Button size="sm" variant="link" className="self-start h-auto px-0 text-[12px]" onClick={() => navigateToSettings({ section: "general" })}>
-                        前往设置本地 Whisper 服务
+                        {l("前往设置本地 Whisper 服务", "Configure local Whisper")}
                     </Button>
                 ) : null}
             </div>
@@ -143,11 +150,11 @@ export function CanvasTimelineAutoSubtitlePopover({
                         disabled={targetsCount === 0 || loadingModels || localWhisperMissing}
                         onClick={onRun}
                     >
-                        {running ? "识别中…" : "开始识别字幕"}
+                        {running ? l("识别中…", "Transcribing…") : l("开始识别字幕", "Generate captions")}
                     </Button>
                     {running ? (
                         <Button size="sm" onClick={onCancel}>
-                            取消
+                            {l("取消", "Cancel")}
                         </Button>
                     ) : null}
                 </div>
@@ -172,9 +179,9 @@ export function CanvasTimelineAutoSubtitlePopover({
             content={content}
             onOpenChange={(nextOpen) => { onOpenChange(nextOpen); if (nextOpen) onOpen?.(); }}
         >
-            <Button size="sm" className="timeline-edit-tool" aria-label="自动字幕" aria-expanded={open} aria-busy={running}
+            <Button size="sm" className="timeline-edit-tool" aria-label={l("自动字幕", "Auto-captions")} aria-expanded={open} aria-busy={running}
                 icon={running ? <LoaderCircle size={14} className="motion-safe:animate-spin" /> : <Captions size={14} />}>
-                <span className="timeline-tool-label">自动字幕</span>
+                <span className="timeline-tool-label">{l("自动字幕", "Auto-captions")}</span>
             </Button>
         </Popover>
     );

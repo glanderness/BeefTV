@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Lock, Maximize2, Palette } from "lucide-react";
+import { l } from "@/i18n";
 
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { BatchChildActionBar, BatchPrimaryBadge, BatchRootActionBar, BatchToggleBadge } from "./canvas-node-batch-controls";
@@ -616,10 +617,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                             style={{ outlineColor: theme.accent.primary }}
                             tabIndex={isSelected ? 0 : -1}
                             onClick={(event) => { event.stopPropagation(); onOpenTextEditor?.(data); }}
-                            aria-label={data.metadata?.workflowKind === "styleboard" ? "切换或编辑项目画风" : "放大编辑文本"}
+                            aria-label={data.metadata?.workflowKind === "styleboard" ? l("切换或编辑项目画风", "Switch or edit project style") : l("放大编辑文本", "Expand text editor")}
                         >
                             {data.metadata?.workflowKind === "styleboard" ? <Palette className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                            {data.metadata?.workflowKind === "styleboard" ? "切换 / 编辑画风" : "放大编辑"}
+                            {data.metadata?.workflowKind === "styleboard" ? l("切换 / 编辑画风", "Edit style") : l("放大编辑", "Expand")}
                         </button>
                     </div>
                 ) : null}

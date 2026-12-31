@@ -54,6 +54,8 @@ export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
     return task.stage || generationTaskStatusLabel(task);
 }
 
+import { l } from "@/i18n";
+
 export const CLOUD_QUEUED_STAGE_PREFIX = "云端正常排队中";
 
 export function isCloudQueuedStage(stage?: string) {
@@ -66,8 +68,8 @@ export function cloudQueuedStageDisplay(stage?: string): { title: string; detail
     const match = trimmed.match(/[（(]([^）)]+)[）)]/);
     const positionDetail = match?.[1]?.trim();
     return {
-        title: "任务正常排队中",
-        detail: positionDetail ? `${positionDetail} · 轮到后自动开始` : "请勿重复提交，轮到后自动开始",
+        title: l("任务正常排队中", "Queued"),
+        detail: positionDetail ? l(`${positionDetail} · 轮到后自动开始`, `${positionDetail} · Starting automatically`) : l("请勿重复提交，轮到后自动开始", "Queued — will start automatically"),
     };
 }
 

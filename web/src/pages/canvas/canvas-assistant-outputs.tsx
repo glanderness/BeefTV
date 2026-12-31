@@ -1,4 +1,5 @@
 import { Download, Eye, EyeOff, FileText, Play } from "lucide-react";
+import { l, useI18n } from "@/i18n";
 import { lazy, Suspense, useEffect, useRef, useState, type Ref } from "react";
 import { useResourceVideoPlayback } from "@/hooks/use-resource-video-playback";
 import { queryGenerationTask, type GenerationTask } from "@/services/api/task-center";
@@ -253,14 +254,15 @@ function AssistantVideoResults({ outputs, items, menuTriggerRef }: {
     const playingTaskId = activePlay?.identity === identity ? activePlay.taskId : "";
     const playingResourceId = playingTaskId ? assistantOutputResource(tasks[playingTaskId]) : null;
     const videoPlayback = useResourceVideoPlayback(playingResourceId ? resourceStorageKey(playingResourceId) : "", "", Boolean(playingResourceId));
+    const { l } = useI18n();
     const last = outputs.at(-1);
     const lastReady = last && assistantOutputResource(tasks[last.taskId]);
     const lastTask = last ? tasks[last.taskId] : undefined;
     const lastUnread = Boolean(last && records.identity === identity && records.unread.includes(last.taskId));
-    const previousNotice = lastUnread || !lastTask ? "这是之前已完成的版本；后一次合成结果尚未确认。"
-        : lastTask.status === "queued" || lastTask.status === "running" ? "这是之前已完成的版本；后一次正在合成。"
-        : lastTask.status === "failed" || lastTask.status === "cancelled" ? "这是之前已完成的版本；后一次合成未完成。"
-        : lastTask.status === "succeeded" ? "这是之前已完成的版本；后一次成片暂不可用。" : "这是之前已完成的版本；后一次合成结果尚未确认。";
+    const previousNotice = lastUnread || !lastTask ? l("这是之前已完成的版本；后一次合成结果尚未确认。", "Earlier completed version; latest render status unconfirmed.")
+        : lastTask.status === "queued" || lastTask.status === "running" ? l("这是之前已完成的版本；后一次正在合成。", "Earlier completed version; a new render is in progress.")
+        : lastTask.status === "failed" || lastTask.status === "cancelled" ? l("这是之前已完成的版本；后一次合成未完成。", "Earlier completed version; latest render did not complete.")
+        : lastTask.status === "succeeded" ? l("这是之前已完成的版本；后一次成片暂不可用。", "Earlier completed version; latest render unavailable.") : l("这是之前已完成的版本；后一次合成结果尚未确认。", "Earlier completed version; latest render status unconfirmed.");
     function play(taskId: string) {
         if (!assistantOutputResource(tasks[taskId])) return;
         if (playingTaskId === taskId) {
@@ -283,9 +285,9 @@ function AssistantVideoResults({ outputs, items, menuTriggerRef }: {
                 ownedURLs.current.add(url);
             }
             const result = await downloadOwnedOrBrowserMedia({ fileName: `${title}.mp4`, resourceId, browserUrl: url || undefined });
-            if (result === "saved" && currentIdentity.current === identity) setFeedback({ identity, text: "成片已保存" });
+            if (result === "saved" && currentIdentity.current === identity) setFeedback({ identity, text: l("成片已保存", "Saved") });
         } catch {
-            if (currentIdentity.current === identity) setFeedback({ identity, text: "下载没有完成，请再试一次" });
+            if (currentIdentity.current === identity) setFeedback({ identity, text: l("下载没有完成，请再试一次", "Download failed. Please try again.") });
         } finally {
             // The browser starts reading the clicked link asynchronously.
             // Scope/unmount cleanup can revoke earlier; otherwise let it start first.
@@ -294,7 +296,7 @@ function AssistantVideoResults({ outputs, items, menuTriggerRef }: {
     }
     const entries = outputs.map((output, index) => ({
         output,
-        title: `成片${index + 1}`,
+        title: l(`成片${index + 1}`, `Cut ${index + 1}`),
         resourceId: assistantOutputResource(tasks[output.taskId]),
     }));
     const ready = entries.filter(entry => entry.resourceId);
@@ -303,36 +305,36 @@ function AssistantVideoResults({ outputs, items, menuTriggerRef }: {
     const visibleFilms = expandedVersions ? ready : ready.filter(entry => entry === primary || entry.output.taskId === playingTaskId);
     const menuItems: AssistantTurnMenuItems = earlier.length ? [...items, {
         key: "versions",
-        label: expandedVersions ? "收起其他版本" : `查看其他版本（${earlier.length}）`,
+        label: expandedVersions ? l("收起其他版本", "Hide earlier versions") : l(`查看其他版本（${earlier.length}）`, `Earlier versions (${earlier.length})`),
         onClick: () => {
             if (expandedVersions && playingTaskId !== primary?.output.taskId) setActivePlay(null);
             setExpandedVersions(!expandedVersions);
         },
     }] : items;
-    const lastStatus = lastUnread ? "暂时无法读取合成状态" : !lastTask ? "正在读取合成状态"
-        : lastTask.status === "failed" || lastTask.status === "cancelled" ? "合成未完成"
-        : lastTask.status === "succeeded" ? "成片暂不可用"
-        : lastTask.status === "queued" || lastTask.status === "running" ? "正在合成" : "暂时无法确认合成状态";
+    const lastStatus = lastUnread ? l("暂时无法读取合成状态", "Unable to read render status") : !lastTask ? l("正在读取合成状态", "Loading render status")
+        : lastTask.status === "failed" || lastTask.status === "cancelled" ? l("合成未完成", "Render incomplete")
+        : lastTask.status === "succeeded" ? l("成片暂不可用", "Output unavailable")
+        : lastTask.status === "queued" || lastTask.status === "running" ? l("正在合成", "Rendering…") : l("暂时无法确认合成状态", "Unable to confirm render status");
 
-    return <section className="canvas-assistant-outputs" aria-label="成片结果">
+    return <section className="canvas-assistant-outputs" aria-label={l("成片结果", "Final output")}>
         {feedback?.identity === identity ? <span role="status">{feedback.text}</span> : null}
         {last && !lastReady ? <div className="canvas-assistant-film-heading">
             <span className="canvas-assistant-meta" role="status">{lastStatus}</span>
             <div className="canvas-assistant-film-actions">
-                {lastUnread ? <Button size="sm" onClick={() => setRetry(value => value + 1)}>重读状态</Button> : null}
+                {lastUnread ? <Button size="sm" onClick={() => setRetry(value => value + 1)}>{l("重读状态", "Retry")}</Button> : null}
                 {!primary ? <CanvasAssistantTurnMenu items={menuItems} triggerRef={menuTriggerRef} /> : null}
             </div>
         </div> : null}
         {visibleFilms.map(({ output, title, resourceId }) => resourceId ? <div key={output.taskId} className="canvas-assistant-film">
             <div className="canvas-assistant-film-heading">
-                <strong>{output.taskId === last?.taskId ? "最终成片" : title}</strong>
+                <strong>{output.taskId === last?.taskId ? l("最终成片", "Final Cut") : title}</strong>
                 <div className="canvas-assistant-film-actions">
-                    <Button variant="text" size="sm" icon={<Download size={14} />} onClick={() => void download(output.taskId, title)}>下载</Button>
+                    <Button variant="text" size="sm" icon={<Download size={14} />} onClick={() => void download(output.taskId, title)}>{l("下载", "Download")}</Button>
                     {output.taskId === primary?.output.taskId ? <CanvasAssistantTurnMenu items={menuItems} triggerRef={menuTriggerRef} /> : null}
                 </div>
             </div>
-            <span className="sr-only" role="status">已就绪</span>
-            {output.taskId !== last?.taskId ? <span className="canvas-assistant-meta">{lastReady ? "之前的版本" : previousNotice}</span> : null}
+            <span className="sr-only" role="status">{l("已就绪", "Ready")}</span>
+            {output.taskId !== last?.taskId ? <span className="canvas-assistant-meta">{lastReady ? l("之前的版本", "Earlier version") : previousNotice}</span> : null}
             <AssistantFilmPreview
                 key={resourceId}
                 resourceId={resourceId}
@@ -353,7 +355,7 @@ function AssistantFilmPreview({ resourceId, title, playback, onPlay }: {
     const previewRef = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(previewRef);
     const url = playback?.error ? "" : playback?.url;
-    const cover = <button type="button" className="canvas-assistant-film-cover" aria-label="播放成片" aria-description={title}
+    const cover = <button type="button" className="canvas-assistant-film-cover" aria-label={l("播放成片", "Play final cut")} aria-description={title}
         disabled={playback?.loading} onClick={onPlay}>
         {nearViewport ? <AssistantFilmPoster resourceId={resourceId} /> : null}
         <span className="canvas-assistant-film-play" aria-hidden="true"><Play size={20} fill="currentColor" /></span>
@@ -364,7 +366,7 @@ function AssistantFilmPreview({ resourceId, title, playback, onPlay }: {
                 <Player key={url} src={url} title={title} mimeType="video/mp4" autoPlay compactControls onError={() => { if (!playback.requestCompatible()) playback.fail(); }} />
             </Suspense> : cover}
         </div>
-        {playback?.error ? <span className="canvas-assistant-meta" role="status">暂时无法播放，点击画面重试。</span> : playback?.loading ? <span className="canvas-assistant-meta" role="status">正在读取成片…</span> : null}
+        {playback?.error ? <span className="canvas-assistant-meta" role="status">{l("暂时无法播放，点击画面重试。", "Unable to play right now. Click the preview to retry.")}</span> : playback?.loading ? <span className="canvas-assistant-meta" role="status">{l("正在读取成片…", "Loading final cut…")}</span> : null}
     </>;
 }
 

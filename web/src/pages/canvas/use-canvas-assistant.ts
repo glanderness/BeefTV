@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { l } from "@/i18n";
 
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { resolveAssistantModel } from "@/lib/assistant-model";
@@ -589,9 +590,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     { mode: "replace", sessionId: run.sessionId },
                 );
                 if (pendingApprovals.length > 0) {
-                    run.lifecycleNotice = "等待你确认继续执行。";
-                } else if (run.lifecycleNotice === "等待你确认继续执行。") {
-                    run.lifecycleNotice = run.streaming ? "已确认，正在继续执行…" : null;
+                    run.lifecycleNotice = assistantLifecycleText("approval");
+                } else if (run.lifecycleNotice === assistantLifecycleText("approval") || run.lifecycleNotice === "等待你确认继续执行。") {
+                    run.lifecycleNotice = run.streaming ? assistantLifecycleText("generating") : null;
                 }
                 rerenderIfActive(targetCanvas);
             };
@@ -643,7 +644,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                         [approval],
                         { mode: "upsert", sessionId: run.sessionId },
                     );
-                    run.lifecycleNotice = "等待你确认继续执行。";
+                    run.lifecycleNotice = assistantLifecycleText("approval");
                     rerenderIfActive(targetCanvas);
                 },
                 onPendingApprovals: (pendingApprovals) => {
@@ -879,8 +880,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     useEffect(() => {
         if (!canvasId || canvasPendingApprovals.length > 0) return;
         const target = runFor(canvasId);
-        if (target.lifecycleNotice !== "等待你确认继续执行。") return;
-        target.lifecycleNotice = target.streaming ? "已处理待确认项，正在继续执行…" : null;
+        const approvalNotice = assistantLifecycleText("approval");
+        if (target.lifecycleNotice !== approvalNotice && target.lifecycleNotice !== "等待你确认继续执行。") return;
+        target.lifecycleNotice = target.streaming ? l("已处理待确认项，正在继续执行…", "Approval resolved — continuing…") : null;
         rerenderIfActive(canvasId);
     }, [canvasId, canvasPendingApprovals.length, rerenderIfActive, runFor]);
 

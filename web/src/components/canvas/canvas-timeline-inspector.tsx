@@ -4,6 +4,7 @@ import { Progress } from "@/components/ui/base/progress";
 import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Archive, ChevronDown, Clapperboard, FolderOutput, Trash2, X } from "lucide-react";
+import { l } from "@/i18n";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
 import type { TimelineDraftTarget } from "@/services/api/timeline-draft";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -115,8 +116,8 @@ export function CanvasTimelineInspector({
             disabled: exportDisabled || exporting,
             label: (
                 <div className="flex flex-col py-0.5">
-                    <span>导出成片（MP4）</span>
-                    <span className="text-xs text-[var(--user-ink-muted)]">渲染当前时间线并保存视频成片</span>
+                    <span>{l("导出成片（MP4）", "Export video (MP4)")}</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">{l("渲染当前时间线并保存视频成片", "Render timeline and save MP4")}</span>
                 </div>
             ),
             onClick: onExport,
@@ -127,11 +128,11 @@ export function CanvasTimelineInspector({
             disabled: exportDisabled || exporting,
             label: (
                 <div className="flex flex-col py-0.5">
-                    <span>导出剪映专业版草稿</span>
+                    <span>{l("导出剪映专业版草稿", "Export Jianying draft")}</span>
                     <span className="text-xs text-[var(--user-ink-muted)]">
                         {draftTargets?.find((t) => t.app === "jianying")?.draftRootOk === false
-                            ? "未检测到默认草稿目录，请先打开一次软件"
-                            : "写入本机剪映草稿目录，保留分轨与字幕继续精剪"}
+                            ? l("未检测到默认草稿目录，请先打开一次软件", "Draft folder not found — open the app once first")
+                            : l("写入本机剪映草稿目录，保留分轨与字幕继续精剪", "Save to local Jianying drafts with tracks & captions")}
                     </span>
                 </div>
             ),
@@ -143,11 +144,11 @@ export function CanvasTimelineInspector({
             disabled: exportDisabled || exporting,
             label: (
                 <div className="flex flex-col py-0.5">
-                    <span>导出 CapCut 草稿</span>
+                    <span>{l("导出 CapCut 草稿", "Export CapCut draft")}</span>
                     <span className="text-xs text-[var(--user-ink-muted)]">
                         {draftTargets?.find((t) => t.app === "capcut")?.draftRootOk === false
-                            ? "未检测到默认草稿目录，请先打开一次软件"
-                            : "写入本机 CapCut 草稿目录，拷贝素材离线可用"}
+                            ? l("未检测到默认草稿目录，请先打开一次软件", "Draft folder not found — open the app once first")
+                            : l("写入本机 CapCut 草稿目录，拷贝素材离线可用", "Save to local CapCut drafts for offline editing")}
                     </span>
                 </div>
             ),
@@ -159,8 +160,8 @@ export function CanvasTimelineInspector({
             disabled: exportDisabled || exporting,
             label: (
                 <div className="flex flex-col py-0.5">
-                    <span>导出剪辑工程（FCPXML ZIP）</span>
-                    <span className="text-xs text-[var(--user-ink-muted)]">打包 FCPXML 工程、素材与字幕为 ZIP，可导入达芬奇 / FCP / PR</span>
+                    <span>{l("导出剪辑工程（FCPXML ZIP）", "Export project (FCPXML ZIP)")}</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">{l("打包 FCPXML 工程、素材与字幕为 ZIP，可导入达芬奇 / FCP / PR", "Bundle FCPXML, media & captions for DaVinci / FCP / Premiere")}</span>
                 </div>
             ),
             onClick: onExportArchive,
@@ -168,7 +169,7 @@ export function CanvasTimelineInspector({
     ];
     const exportButton = (
         <Button size="sm" variant="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={exportDisabled} onClick={onExport} className="timeline-export-main">
-            导出成片
+            {l("导出成片", "Export")}
         </Button>
     );
 
@@ -180,7 +181,7 @@ export function CanvasTimelineInspector({
                         <Progress percent={exportPercent} size="small" format={() => exportDetail} />
                     </div>
                     <Button size="sm" disabled={finalizingExport} onClick={onAbortExport}>
-                        取消导出
+                        {l("取消导出", "Cancel export")}
                     </Button>
                 </div>
             ) : null}
@@ -188,18 +189,18 @@ export function CanvasTimelineInspector({
             {isMultiSelected ? (
                 <div className="timeline-inspector flex flex-wrap items-center gap-2 text-xs leading-[18px]" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
                     <span className="font-medium tabular-nums" style={{ color: theme.accent.primary }}>
-                        已选中 {selectedCount} 个片段
+                        {l(`已选中 ${selectedCount} 个片段`, `${selectedCount} clips selected`)}
                     </span>
-                    <span style={{ color: theme.node.muted }}>拖动任意选中片段可整体平移，按 Delete / Backspace 批量删除</span>
+                    <span style={{ color: theme.node.muted }}>{l("拖动任意选中片段可整体平移，按 Delete / Backspace 批量删除", "Drag any selected clip to move together, or press Delete / Backspace")}</span>
                     <div className="ml-auto flex flex-wrap items-center gap-1.5">
                         {onDeleteSelected ? (
                             <Button size="sm" danger icon={<Trash2 className="size-3.5" />} onClick={onDeleteSelected}>
-                                批量删除
+                                {l("批量删除", "Delete selected")}
                             </Button>
                         ) : null}
                         {onClearSelection ? (
                             <Button size="sm" onClick={onClearSelection}>
-                                取消选中
+                                {l("取消选中", "Clear selection")}
                             </Button>
                         ) : null}
                     </div>
@@ -209,7 +210,7 @@ export function CanvasTimelineInspector({
             <div className="media-editor-footer flex flex-wrap items-center gap-3">
                 {webMode && cloudQuota ? (
                     <span className="text-xs leading-[18px] tabular-nums" style={{ color: theme.node.muted }}>
-                        云端处理本月剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} 分钟
+                        {l(`云端处理本月剩余 ${cloudQuota.included_minutes_remaining.toFixed(1)} 分钟`, `Cloud media left this month: ${cloudQuota.included_minutes_remaining.toFixed(1)} min`)}
                     </span>
                 ) : null}
                 {inlineFeedback ? (
@@ -240,7 +241,7 @@ export function CanvasTimelineInspector({
                         {onDismissFeedback ? (
                             <button
                                 type="button"
-                                aria-label="关闭提示"
+                                aria-label={l("关闭提示", "Dismiss")}
                                 className="shrink-0 opacity-70 transition hover:opacity-100"
                                 onClick={onDismissFeedback}
                             >
@@ -250,16 +251,16 @@ export function CanvasTimelineInspector({
                     </div>
                 ) : null}
                 <div className="timeline-actions ml-auto flex items-center gap-2">
-                    <Tooltip title="保存时间线并同步字幕与样式到对应画布视频节点">
+                    <Tooltip title={l("保存时间线并同步字幕与样式到对应画布视频节点", "Save timeline and sync captions & styles to video nodes")}>
                         <Button size="sm" loading={saving} disabled={saving || exporting || !canSave} onClick={onSave}>
-                            保存
+                            {l("保存", "Save")}
                         </Button>
                     </Tooltip>
                     {outputSettings}
                     {hasSecondaryExport ? (
                         <div className="timeline-export-split">
                             {webMode ? (
-                                <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">{exportButton}</Tooltip>
+                                <Tooltip title={l("提交到云端极速合成渲染导出 MP4 成片", "Render MP4 in the cloud")}>{exportButton}</Tooltip>
                             ) : exportButton}
                             <Dropdown
                                 trigger={["click"]}
@@ -273,16 +274,16 @@ export function CanvasTimelineInspector({
                                     size="sm"
                                     variant="primary"
                                     className="timeline-export-caret"
-                                    aria-label="更多导出方式"
+                                    aria-label={l("更多导出方式", "More export options")}
                                     aria-haspopup="menu"
-                                    title="更多导出方式：可导出剪映 / CapCut 草稿或通用 FCPXML 工程包"
+                                    title={l("更多导出方式：可导出剪映 / CapCut 草稿或通用 FCPXML 工程包", "More export options: Jianying / CapCut drafts or FCPXML project")}
                                     icon={<ChevronDown className="size-3.5" />}
                                     disabled={exportDisabled || exporting}
                                 />
                             </Dropdown>
                         </div>
                     ) : webMode ? (
-                        <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">{exportButton}</Tooltip>
+                        <Tooltip title={l("提交到云端极速合成渲染导出 MP4 成片", "Render MP4 in the cloud")}>{exportButton}</Tooltip>
                     ) : exportButton}
                 </div>
             </div>
@@ -412,16 +413,16 @@ export function TimelineMediaProperties({
     const title = getTimelineClipTitle(selectedMediaClip, nodes) || trackLabel(selectedMediaClip.trackId);
     const start = selectedMediaClip.sourceStartMs ?? 0;
     return (
-        <section className="timeline-properties thin-scrollbar" aria-label="片段属性">
+        <section className="timeline-properties thin-scrollbar" aria-label={l("片段属性", "Clip properties")}>
             <div className="timeline-property-title">
                 <strong className="truncate" title={title}>{title}</strong>
                 {supportsAudioControls && (
-                    <span>素材 {formatTimelineTime(start)}–{formatTimelineTime(start + requiredSourceDurationMs(selectedMediaClip.durationMs, effectiveSpeed))}</span>
+                    <span>{l("素材", "Source")} {formatTimelineTime(start)}–{formatTimelineTime(start + requiredSourceDurationMs(selectedMediaClip.durationMs, effectiveSpeed))}</span>
                 )}
             </div>
             <div className="timeline-property-grid">
                 <span className="timeline-property">
-                    <span className="font-medium" style={{ color: theme.node.muted }}>起点</span>
+                    <span className="font-medium" style={{ color: theme.node.muted }}>{l("起点", "Start")}</span>
                     <InputNumber
                         size="sm"
                         min={msToSec(selectedMediaMinStartMs)}
@@ -429,7 +430,7 @@ export function TimelineMediaProperties({
                         step={0.1}
                         precision={2}
                         suffix="s"
-                        aria-label="片段起点"
+                        aria-label={l("片段起点", "Clip start")}
                         className="w-[82px]"
                         value={msToSec(selectedMediaClip.startMs)}
                         onChange={(value) => {
@@ -439,7 +440,7 @@ export function TimelineMediaProperties({
                     />
                 </span>
                 <span className="timeline-property">
-                    <span className="font-medium" style={{ color: theme.node.muted }}>时长</span>
+                    <span className="font-medium" style={{ color: theme.node.muted }}>{l("时长", "Duration")}</span>
                     <InputNumber
                         size="sm"
                         min={msToSec(MIN_CLIP_DURATION_MS)}
@@ -447,7 +448,7 @@ export function TimelineMediaProperties({
                         step={0.1}
                         precision={2}
                         suffix="s"
-                        aria-label="片段时长"
+                        aria-label={l("片段时长", "Clip duration")}
                         className="w-[82px]"
                         value={msToSec(selectedMediaClip.durationMs)}
                         onChange={(value) => handleChangeDuration(value === null ? null : secToMs(value))}
@@ -456,10 +457,10 @@ export function TimelineMediaProperties({
                 {supportsAudioControls ? (
                     <>
                         <span className="timeline-property">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>倍速</span>
+                            <span className="font-medium" style={{ color: theme.node.muted }}>{l("倍速", "Speed")}</span>
                             <Select
                                 size="small"
-                                aria-label="片段倍速"
+                                aria-label={l("片段倍速", "Clip speed")}
                                 className="w-[70px]"
                                 value={effectiveSpeed}
                                 options={speedOptions}
@@ -467,13 +468,13 @@ export function TimelineMediaProperties({
                             />
                         </span>
                         <span className="timeline-property timeline-volume">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>音量</span>
+                            <span className="font-medium" style={{ color: theme.node.muted }}>{l("音量", "Volume")}</span>
                             <input
                                 type="range"
                                 min={0}
                                 max={200}
                                 step={5}
-                                aria-label="片段音量滑块"
+                                aria-label={l("片段音量滑块", "Clip volume slider")}
                                 className="h-4 w-16 cursor-pointer accent-[var(--color-primary)]"
                                 value={volumePercent}
                                 onChange={(event) => onPreviewSelectedMediaNumbers({ volume: Math.max(0, Math.min(2, Number(event.target.value) / 100)) })}
@@ -486,7 +487,7 @@ export function TimelineMediaProperties({
                                 min={0}
                                 max={200}
                                 step={5}
-                                aria-label="片段音量"
+                                aria-label={l("片段音量", "Clip volume")}
                                 suffix="%"
                                 className="w-[70px]"
                                 value={volumePercent}
@@ -494,14 +495,14 @@ export function TimelineMediaProperties({
                             />
                         </span>
                         <span className="timeline-property">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>淡入</span>
+                            <span className="font-medium" style={{ color: theme.node.muted }}>{l("淡入", "Fade in")}</span>
                             <InputNumber
                                 size="sm"
                                 min={0}
                                 max={3}
                                 step={0.1}
                                 precision={2}
-                                aria-label="淡入时长"
+                                aria-label={l("淡入时长", "Fade in duration")}
                                 suffix="s"
                                 className="w-[76px]"
                                 value={msToSec(fadeInMs)}
@@ -509,14 +510,14 @@ export function TimelineMediaProperties({
                             />
                         </span>
                         <span className="timeline-property">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>淡出</span>
+                            <span className="font-medium" style={{ color: theme.node.muted }}>{l("淡出", "Fade out")}</span>
                             <InputNumber
                                 size="sm"
                                 min={0}
                                 max={3}
                                 step={0.1}
                                 precision={2}
-                                aria-label="淡出时长"
+                                aria-label={l("淡出时长", "Fade out duration")}
                                 suffix="s"
                                 className="w-[76px]"
                                 value={msToSec(fadeOutMs)}
@@ -537,34 +538,34 @@ export function TimelineMediaProperties({
                             onUpdateOverlay={(overlay) => onUpdateSelectedMediaNumbers({ overlay })}
                         />
                         <span className="timeline-property timeline-fit-mode">
-                            <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>画面填充</span>
+                            <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>{l("画面填充", "Fit")}</span>
                             <SegmentedControl<TimelineClipFitMode>
                                 size="sm"
-                                aria-label="画面填充"
+                                aria-label={l("画面填充", "Fit mode")}
                                 value={selectedMediaClip.fitMode === "cover" ? "cover" : "contain"}
                                 options={[
-                                    { value: "contain", label: "适应（留黑边）" },
-                                    { value: "cover", label: "铺满（裁切）" },
+                                    { value: "contain", label: l("适应（留黑边）", "Fit") },
+                                    { value: "cover", label: l("铺满（裁切）", "Fill (crop)") },
                                 ]}
                                 onChange={(val) => onUpdateSelectedMediaNumbers({ fitMode: val === "cover" ? "cover" : undefined })}
                             />
                         </span>
                         {!isOverlay ? (
                         <span className="timeline-property timeline-transition">
-                        <span className="font-medium" style={{ color: theme.node.muted }}>入场转场</span>
+                        <span className="font-medium" style={{ color: theme.node.muted }}>{l("入场转场", "Transition")}</span>
                         <Select
                             size="small"
-                            aria-label="入场转场"
+                            aria-label={l("入场转场", "Transition in")}
                             className="w-[96px]"
                             value={transitionType}
                             options={[
-                                { value: "none", label: "无" },
+                                { value: "none", label: l("无", "None") },
                                 {
                                     value: "crossfade",
-                                    label: maxCrossfadeMs < MIN_CLIP_DURATION_MS ? "叠化（需衔接）" : "叠化",
+                                    label: maxCrossfadeMs < MIN_CLIP_DURATION_MS ? l("叠化（需衔接）", "Crossfade (snap)") : l("叠化", "Crossfade"),
                                     disabled: maxCrossfadeMs < MIN_CLIP_DURATION_MS,
                                 },
-                                { value: "dip_to_black", label: "黑场过渡", disabled: maxDipMs < 1 },
+                                { value: "dip_to_black", label: l("黑场过渡", "Fade to black"), disabled: maxDipMs < 1 },
                             ]}
                             onChange={handleChangeTransitionType}
                         />
@@ -575,7 +576,7 @@ export function TimelineMediaProperties({
                                 max={msToSec(maxTransitionMs)}
                                 step={0.1}
                                 precision={2}
-                                aria-label="转场时长"
+                                aria-label={l("转场时长", "Transition duration")}
                                 suffix="s"
                                 className="w-[76px]"
                                 value={msToSec(transitionDurationMs)}
@@ -591,7 +592,7 @@ export function TimelineMediaProperties({
                                 style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}
                                 onClick={() => onSnapAndCrossfade(selectedMediaClip.id)}
                             >
-                                {canCrossfadeAfterSnap ? "贴紧前段以启用叠化" : "贴紧前一片段"}
+                                {canCrossfadeAfterSnap ? l("贴紧前段以启用叠化", "Snap & crossfade") : l("贴紧前一片段", "Snap to previous")}
                             </button>
                         ) : null}
                     </span>

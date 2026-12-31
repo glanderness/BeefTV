@@ -483,6 +483,16 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             if (!mountedRef.current || sendGeneration !== inputGeneration.current) return;
         }
         if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
+            const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
+            setDraft("");
+            setQuotes([]);
+            cancelAllUploads();
+            setResultSelection(null);
+            setAttachments([]);
+            setExternalReferences({});
+            restoreTemplates();
+            resetShowcase();
+            setPendingMandateDraft(undefined);
             if (!assistant.canvasId && draftIdentity) {
                 void saveAssistantInputDraft(draftIdentity, {
                     text: "",
@@ -493,9 +503,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     ...(pendingMandateDraft === null ? { pendingMandateChoice: null } : {}),
                 }).catch(() => undefined);
             }
-            const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
-            setQuotes([]);
-            cancelAllUploads();
             props.onHandoffToCanvas(targetCanvasId, {
                 text: submission.text,
                 nodeIds: submission.nodeIds,

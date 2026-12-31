@@ -60,7 +60,7 @@ export function assistantChangeSummary(change: AssistantTurnChange | null | unde
     const parts: string[] = [];
     const changes = change.canvasChanges?.length ? change.canvasChanges : [change];
     const distinctCanvasCount = change.canvasChanges?.length ? new Set(change.canvasChanges.map(item => item.canvasId)).size : 0;
-    if (distinctCanvasCount > 1) parts.push(`修改了 ${distinctCanvasCount} 个画布`);
+    if (distinctCanvasCount > 1) parts.push(l(`修改了 ${distinctCanvasCount} 个画布`, `Updated ${distinctCanvasCount} canvases`));
     const created = changes.reduce((total, item) => total + (item.createdNodeIds?.length ?? 0), 0);
     const updated = changes.reduce((total, item) => {
         const createdSet = new Set(item.createdNodeIds ?? []);
@@ -69,15 +69,15 @@ export function assistantChangeSummary(change: AssistantTurnChange | null | unde
     const deleted = changes.reduce((total, item) => total + (item.deletedNodeIds?.length ?? 0), 0);
     const edges = changes.reduce((total, item) => total + (item.createdEdgeIds?.length ?? 0), 0);
     const deletedEdges = changes.reduce((total, item) => total + (item.deletedEdgeIds?.length ?? 0), 0);
-    if (created > 0) parts.push(`新建 ${created} 个节点`);
-    if (updated > 0) parts.push(`修改 ${updated} 个节点`);
-    if (deleted > 0) parts.push(`删除 ${deleted} 个节点`);
-    if (edges > 0) parts.push(`连了 ${edges} 条线`);
-    if (deletedEdges > 0) parts.push(`删除 ${deletedEdges} 条线`);
-    if (changes.some(item => item.timelineUpdated)) parts.push("修改时间线");
-    if (changes.some(item => item.documentUpdated)) parts.push("修改画布内容");
+    if (created > 0) parts.push(l(`新建 ${created} 个节点`, `Created ${created} node${created === 1 ? "" : "s"}`));
+    if (updated > 0) parts.push(l(`修改 ${updated} 个节点`, `Updated ${updated} node${updated === 1 ? "" : "s"}`));
+    if (deleted > 0) parts.push(l(`删除 ${deleted} 个节点`, `Deleted ${deleted} node${deleted === 1 ? "" : "s"}`));
+    if (edges > 0) parts.push(l(`连了 ${edges} 条线`, `Added ${edges} connection${edges === 1 ? "" : "s"}`));
+    if (deletedEdges > 0) parts.push(l(`删除 ${deletedEdges} 条线`, `Removed ${deletedEdges} connection${deletedEdges === 1 ? "" : "s"}`));
+    if (changes.some(item => item.timelineUpdated)) parts.push(l("修改时间线", "Updated timeline"));
+    if (changes.some(item => item.documentUpdated)) parts.push(l("修改画布内容", "Updated canvas"));
     if (!parts.length) return null;
-    return parts.join("，");
+    return parts.join(l("，", ", "));
 }
 
 /** 改动卡片要定位的对象：新建的和被改过的都算。 */

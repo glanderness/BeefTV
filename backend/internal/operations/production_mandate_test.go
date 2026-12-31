@@ -1384,3 +1384,15 @@ func TestPrecheckDeniesUnreadyDependenciesAndUnifiesReferenceReadiness(t *testin
 		}
 	}
 }
+
+func TestFormatBillingAmountUSD(t *testing.T) {
+	if got := formatBillingAmount(3, BillingDisplay{Unit: "usd"}); got != "$3.00" {
+		t.Fatalf("formatBillingAmount(3, usd) = %q, want $3.00", got)
+	}
+	if got := formatBillingAmount(0.375, BillingDisplay{Unit: "USD"}); got != "$0.38" {
+		t.Fatalf("formatBillingAmount(0.375, USD) = %q, want $0.38", got)
+	}
+	if got := formatBillingAmount(3, BillingDisplay{Unit: "cny"}); got != "¥3.00" {
+		t.Fatalf("formatBillingAmount(3, cny) = %q, want ¥3.00", got)
+	}
+}
