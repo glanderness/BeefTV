@@ -238,8 +238,8 @@ func ClassifyError(err error) Failure {
 			ProviderMessage: DiagnosticSummary(managed.Message),
 			RequestID:       sanitizeDebugID(managed.RequestID), Structured: true, FromCode: true,
 		})
-		// 服务端已给出具体原因时原样使用，不再按正文重猜类目或拼接本地动作。
-		// 泛化回退不携带 user_message，保持旧客户端与旧服务端行为不变。
+		// 服务端已给出本地化 user_message 时原样使用，不再按正文重猜类目或拼接本地动作。
+		// 旧服务端或 BYOK 未返回 user_message 时，才降级走本地正文分类且禁止跨类目覆盖。
 		if message := sanitizeProviderText(managed.UserMessage); message != "" && !uncertain {
 			failure.ServerMessage = message
 			return normalizeFailure(failure)
@@ -255,7 +255,7 @@ func ClassifyError(err error) Failure {
 					failure.Action = textFailure.Action
 				}
 				failure = normalizeFailure(failure)
-			} else if textFailure.Reason != "" && textFailure.Reason != categoryCopies[textFailure.Category].Reason {
+			} else if textFailure.Category == failure.Category && textFailure.Reason != "" && textFailure.Reason != categoryCopies[textFailure.Category].Reason {
 				failure.Reason = textFailure.Reason
 				if textFailure.Action != "" {
 					failure.Action = textFailure.Action

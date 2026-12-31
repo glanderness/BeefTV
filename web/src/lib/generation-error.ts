@@ -29,6 +29,7 @@ import {
     isModerationCategory,
     isNetworkText,
     isResultsMissingText,
+    isWholeRequestTooLargeMessage,
     joinSentencesForLocale,
     LOCAL_DATABASE_ERROR,
     LOCAL_TASK_ADMISSION_FAILURE,
@@ -862,7 +863,7 @@ function specialize(classified: Classified, fields: ExtractedFields, locale: App
         const refined = categoryFromProviderMessage(fields.message);
         if (refined === "context_too_long" || refined === "input_inaccessible" || refined === "input_too_large" || refined === "model_missing") classified.category = refined;
     }
-    if (isModerationCategory(classified.category) && !["moderation_reference", "moderation_output"].includes(fields.code)) classified.category = moderationCategoryFromMessage(`${fields.message} ${fields.code}`.toLowerCase());
+    if (classified.category === "moderation_input") classified.category = moderationCategoryFromMessage(`${fields.message} ${fields.code}`.toLowerCase());
     const normalized = `${fields.message} ${fields.code}`.toLowerCase();
     if (classified.category === "invalid_params") {
         const duration = fields.message.match(/duration\s+(?:must|should)\s+be\s+between\s+(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)?\s+and\s+(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/i);
@@ -895,7 +896,7 @@ function specialize(classified: Classified, fields: ExtractedFields, locale: App
     if (classified.category === "input_too_large") {
         if (
             normalizeCode(fields.code) === "video_request_body_too_large" ||
-            /(?:request\s+(?:body|entity|payload)|payload)\s+(?:is\s+)?too\s+large|(?:request|payload).{0,24}(?:exceeds?|larger than)/i.test(fields.message)
+            isWholeRequestTooLargeMessage(fields.message)
         ) {
             classified.reason = "整次请求的数据量超过接口上限";
             classified.action = "请减少参考素材，或改用可公开访问的素材链接后再提交";

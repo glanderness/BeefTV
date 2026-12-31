@@ -1117,3 +1117,35 @@ test("BeefTV concurrency and IPM/RPM 429s classify consistently across codes, em
     expect(rpmLegacy.category).toBe("throttled");
     expect(rpmLegacy.retryable).toBe(true);
 });
+
+test("rate limit exceeded text never misclassifies as request too large while real payload limits still match", () => {
+    for (const input of [
+        "Requests rate limit exceeded, please try again later. For details, see",
+        "request limit exceeded",
+        "Request body exceeds rate limit",
+        { status: 429, data: { error: { code: "rate_limit_exceeded", message: "Requests rate limit exceeded, please try again later. For details, see" } } },
+        { data: { Response: { Error: { Code: "RequestLimitExceeded", Message: "request limit exceeded" } } } },
+    ]) {
+        const explained = explainGenerationError(input);
+        expect(explained.category).toBe("throttled");
+        expect(explained.message).not.toContain("数据量超过接口上限");
+    }
+
+    for (const input of [
+        "request body exceeds the 64 MiB request limit",
+        "Request payload is too large",
+        "Request payload size too large",
+        "Request body size too large",
+        "payload size exceeds 20 MB",
+        { status: 413, message: "Request Entity Too Large" },
+    ]) {
+        const explained = explainGenerationError(input);
+        expect(explained.category).toBe("input_too_large");
+        expect(explained.message).toContain("整次请求的数据量超过接口上限");
+    }
+
+    expect(explainGenerationError({ status: 400, data: { error: { code: "content_moderation_rejected", message: "opaque" } } }).category).toBe("moderation_input");
+    expect(explainGenerationError({ status: 400, data: { error: { code: "FaceDetectionSuspect", message: "opaque" } } }).category).toBe("moderation_reference");
+    expect(explainGenerationError({ status: 400, data: { error: { code: "InputMediaSensitiveContent", message: "opaque" } } }).category).toBe("moderation_reference");
+    expect(explainGenerationError({ status: 400, data: { error: { code: "OutputMediaSensitiveContent", message: "opaque" } } }).category).toBe("moderation_output");
+});

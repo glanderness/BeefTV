@@ -293,3 +293,112 @@ func TestClassifyUpstreamWan3AndSeedreamConstraintsNeverCollapseToGeneric(t *tes
 		t.Fatalf("prompt echo must not trigger transparent PNG rule: %q", echoed.UserMessage())
 	}
 }
+
+func TestRateLimitExceededNeverMisclassifiedAsInputTooLargeAndNoCrossCategoryOverwrite(t *testing.T) {
+	t.Run("managed_rate_limit_without_user_message_stays_throttled", func(t *testing.T) {
+		failure := generation.ClassifyError(&beeftv.MediaTaskError{
+			Code:      "media_generation_failed",
+			Category:  "rate_limit",
+			Reason:    "rate_limit_exceeded",
+			Message:   "Requests rate limit exceeded, please try again later. For details, see",
+			RequestID: "202612310328036067901128268d9d6lG9emr21",
+		})
+		if failure.Category != generation.CategoryThrottled {
+			t.Fatalf("category = %q, want throttled", failure.Category)
+		}
+		if strings.Contains(failure.UserMessage(), "数据量超过接口上限") {
+			t.Fatalf("rate limit misclassified as input_too_large: %q", failure.UserMessage())
+		}
+		if !strings.Contains(failure.UserMessage(), "过于频繁") {
+			t.Fatalf("expected throttled copy, got %q", failure.UserMessage())
+		}
+	})
+
+	t.Run("managed_rate_limit_with_gateway_user_message_uses_server_copy", func(t *testing.T) {
+		failure := generation.ClassifyError(&beeftv.MediaTaskError{
+			Code:        "media_generation_failed",
+			Category:    "rate_limit",
+			Reason:      "rate_limit_exceeded",
+			Message:     "当前服务通道繁忙，请稍后重试",
+			UserMessage: "当前服务通道繁忙，请稍后重试",
+		})
+		if failure.Category != generation.CategoryThrottled {
+			t.Fatalf("category = %q, want throttled", failure.Category)
+		}
+		if failure.UserMessage() != "当前服务通道繁忙，请稍后重试" {
+			t.Fatalf("UserMessage = %q", failure.UserMessage())
+		}
+	})
+
+	t.Run("cross_category_guard_blocks_reason_overwrite_across_categories", func(t *testing.T) {
+		failure := generation.ClassifyError(&beeftv.MediaTaskError{
+			Code:     "media_generation_failed",
+			Category: "rate_limit",
+			Reason:   "rate_limit_exceeded",
+			Message:  "request body exceeds 64 MiB limit",
+		})
+		if failure.Category != generation.CategoryThrottled {
+			t.Fatalf("category = %q, want throttled", failure.Category)
+		}
+		if strings.Contains(failure.UserMessage(), "数据量超过接口上限") {
+			t.Fatalf("cross-category overwrite leaked input_too_large copy into throttled: %q", failure.UserMessage())
+		}
+	})
+
+	t.Run("raw_byok_rate_limit_text_classifies_as_throttled", func(t *testing.T) {
+		for _, raw := range []string{
+			"Requests rate limit exceeded, please try again later. For details, see",
+			"request limit exceeded",
+			"Request body exceeds rate limit",
+			`{"error":{"code":"rate_limit_exceeded","message":"Requests rate limit exceeded, please try again later."}}`,
+			`{"Response":{"Error":{"Code":"RequestLimitExceeded","Message":"request limit exceeded"}}}`,
+		} {
+			f := generation.ClassifyText(raw)
+			if f.Category != generation.CategoryThrottled {
+				t.Fatalf("raw=%q: category=%q, want throttled", raw, f.Category)
+			}
+			if strings.Contains(f.UserMessage(), "数据量超过接口上限") {
+				t.Fatalf("raw=%q: misclassified as input_too_large: %q", raw, f.UserMessage())
+			}
+		}
+	})
+
+	t.Run("real_request_payload_too_large_still_classifies_as_input_too_large", func(t *testing.T) {
+		for _, raw := range []string{
+			"request body exceeds the 64 MiB request limit",
+			"Request payload is too large",
+			"Request payload size too large",
+			"Request body size too large",
+			"payload size exceeds 20 MB",
+		} {
+			f := generation.ClassifyText(raw)
+			if f.Category != generation.CategoryInputTooLarge {
+				t.Fatalf("raw=%q: category=%q, want input_too_large", raw, f.Category)
+			}
+			if !strings.Contains(f.UserMessage(), "整次请求的数据量超过接口上限") {
+				t.Fatalf("raw=%q: expected input_too_large copy, got %q", raw, f.UserMessage())
+			}
+		}
+		http413 := generation.ClassifyHTTP(413, "Payload Too Large", "Request Entity Too Large")
+		if http413.Category != generation.CategoryInputTooLarge || !strings.Contains(http413.UserMessage(), "整次请求的数据量超过接口上限") {
+			t.Fatalf("HTTP 413: %+v (%q)", http413, http413.UserMessage())
+		}
+	})
+
+	t.Run("canonical_moderation_and_rate_limit_codes_map_accurately", func(t *testing.T) {
+		for code, want := range map[string]generation.FailureCategory{
+			"RequestLimitExceeded":           generation.CategoryThrottled,
+			"content_moderation_rejected":    generation.CategoryModerationInput,
+			"FaceDetectionSuspect":           generation.CategoryModerationReference,
+			"InputMediaSensitiveContent":     generation.CategoryModerationReference,
+			"OutputMediaSensitiveContent":    generation.CategoryModerationOutput,
+			"InputMediaCopyrightRestricted":  generation.CategoryModerationReference,
+			"OutputMediaCopyrightRestricted": generation.CategoryModerationOutput,
+		} {
+			f := generation.ClassifyHTTP(400, "", `{"error":{"code":"`+code+`","message":"opaque"}}`)
+			if f.Category != want {
+				t.Fatalf("code=%q: got %q, want %q", code, f.Category, want)
+			}
+		}
+	})
+}

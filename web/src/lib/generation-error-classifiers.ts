@@ -191,12 +191,18 @@ const PROVIDER_CODE_CATEGORIES: Record<string, GenerationErrorCategory> = {
     sensitive_words_detected: "moderation_input",
     content_filter: "moderation_input",
     content_policy_violation: "moderation_input",
+    content_moderation_rejected: "moderation_input",
     contentmoderationfailed: "moderation_input",
     "invalidparameter.voilationcontent": "moderation_input",
     "invalidparameter.violationcontent": "moderation_input",
     content_policy: "moderation_input",
     datainspectionfailed: "moderation_input",
     prohibited_content: "moderation_input",
+    facedetectionsuspect: "moderation_reference",
+    inputmediasensitivecontent: "moderation_reference",
+    inputmediacopyrightrestricted: "moderation_reference",
+    outputmediasensitivecontent: "moderation_output",
+    outputmediacopyrightrestricted: "moderation_output",
     invalid_request: "invalid_params",
     invalid_request_error: "invalid_params",
     invalid_parameter: "invalid_params",
@@ -216,6 +222,9 @@ const PROVIDER_CODE_CATEGORIES: Record<string, GenerationErrorCategory> = {
     invalid_model: "model_missing",
     not_found: "model_missing",
     rate_limit_exceeded: "throttled",
+    ratelimitexceeded: "throttled",
+    request_limit_exceeded: "throttled",
+    requestlimitexceeded: "throttled",
     rate_limit_error: "throttled",
     throttling: "throttled",
     too_many_requests: "throttled",
@@ -392,20 +401,21 @@ export function extractProviderFields(raw: string): ExtractedFields {
 function walkProviderFields(payload: Record<string, unknown>, depth: number): ExtractedFields {
     const fields = emptyFields();
     if (depth > 5) return fields;
-    fields.code = allowlistedString(payload.code);
-    fields.type = allowlistedString(payload.type);
-    fields.status = allowlistedString(payload.status);
-    fields.message = allowlistedString(payload.message) || allowlistedString(payload.msg) || allowlistedString(payload.detail);
+    fields.code = allowlistedString(payload.code) || allowlistedString(payload.Code);
+    fields.type = allowlistedString(payload.type) || allowlistedString(payload.Type);
+    fields.status = allowlistedString(payload.status) || allowlistedString(payload.Status);
+    fields.message = allowlistedString(payload.message) || allowlistedString(payload.Message) || allowlistedString(payload.msg) || allowlistedString(payload.detail);
     fields.param = allowlistedString(payload.param) || allowlistedString(payload.parameter);
-    fields.requestId = allowlistedString(payload.request_id) || allowlistedString(payload.requestId) || allowlistedString(payload["request-id"]);
+    fields.requestId = allowlistedString(payload.request_id) || allowlistedString(payload.requestId) || allowlistedString(payload.RequestId) || allowlistedString(payload["request-id"]);
     fields.taskId = allowlistedString(payload.task_id) || allowlistedString(payload.taskId);
-    const nested = [payload.error, payload.data, payload.output, payload.promptFeedback].filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)));
+    const nested = [payload.error, payload.Error, payload.Response, payload.data, payload.output, payload.promptFeedback].filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)));
     for (const child of nested) {
         const walked = walkProviderFields(child, depth + 1);
-        if (!fields.code || (child === payload.error && walked.code)) fields.code = walked.code;
+        const isPrimaryError = child === payload.error || child === payload.Error || child === payload.Response;
+        if (!fields.code || (isPrimaryError && walked.code)) fields.code = walked.code;
         if (!fields.type) fields.type = walked.type;
         if (!fields.status) fields.status = walked.status;
-        if (!fields.message || (child === payload.error && walked.message)) fields.message = walked.message;
+        if (!fields.message || (isPrimaryError && walked.message)) fields.message = walked.message;
         if (!fields.param) fields.param = walked.param;
         if (!fields.requestId) fields.requestId = walked.requestId;
         if (!fields.taskId) fields.taskId = walked.taskId;
@@ -481,6 +491,13 @@ export function referenceMediaConstraintCopy(text: string): CategoryCopy | undef
     if (text.startsWith("整次请求的参考素材合计过大")) return { reason: "整次请求的参考素材合计过大", action: "请减少素材后再提交" };
 }
 
+const WHOLE_REQUEST_TOO_LARGE_PATTERN =
+    /(?:request\s+(?:(?:body|entity|payload)(?:\s+size)?|size)|payload(?:\s+size)?)\s+(?:is\s+)?too\s+large|(?:request\s+(?:(?:body|entity|payload)(?:\s+size)?|size)|payload(?:\s+size)?)\b.{0,24}\b(?:exceeds?|exceeded|larger than)\b/i;
+
+export function isWholeRequestTooLargeMessage(message: string): boolean {
+    return WHOLE_REQUEST_TOO_LARGE_PATTERN.test(message);
+}
+
 export function categoryFromProviderMessage(raw: string): GenerationErrorCategory | "" {
     const sanitized = sanitizeProviderText(raw);
     const normalized = sanitized.toLowerCase();
@@ -518,13 +535,13 @@ export function categoryFromProviderMessage(raw: string): GenerationErrorCategor
     if (normalized.startsWith("当前账号额度不足")) return "quota_user";
     if (normalized.includes("insufficient_quota") || ((normalized.includes("quota") || normalized.includes("balance") || normalized.includes("额度") || normalized.includes("余额") || normalized.includes("欠费")) && !normalized.includes("rate")))
         return normalized.includes("arrearage") || normalized.includes("billing_hard_limit") ? "quota_upstream" : "quota_unknown";
-    if (normalized.includes("rate limit") || normalized.includes("too many requests") || normalized.includes("throttl") || normalized.includes("频繁")) return "throttled";
+    if (normalized.includes("rate limit") || normalized.includes("request limit exceeded") || normalized.includes("too many requests") || normalized.includes("throttl") || normalized.includes("频繁")) return "throttled";
     if (normalized.includes("context length") || normalized.includes("too many tokens") || normalized.includes("max_tokens") || (normalized.includes("长度") && (normalized.includes("最大") || normalized.includes("超出")))) return "context_too_long";
     if (normalized.includes("model_not_found") || normalized.includes("model not found") || normalized.includes("模型不存在") || normalized.includes("405 method not allowed") || normalized.includes("method not allowed") || normalized.includes("http 405") || normalized.includes("status 405")) return "model_missing";
     if (normalized.includes("invalid api key") || normalized.includes("incorrect api key") || normalized.includes("authentication") || normalized.includes("unauthorized") || normalized.includes("鉴权失败")) return "auth";
     if (normalized.includes("permission") && (normalized.includes("denied") || normalized.includes("model") || normalized.includes("access"))) return "permission";
     if (normalized.includes("url error") || normalized.includes("failed to download") || normalized.includes("cannot fetch") || normalized.includes("invalid image url") || normalized.includes("无法读取")) return "input_inaccessible";
-    if (normalized.includes("too large") || normalized.includes("payload too large") || normalized.includes("过大") || /(?:request|payload).{0,24}(?:exceeds?|larger than)/i.test(normalized))
+    if (normalized.includes("too large") || normalized.includes("payload too large") || normalized.includes("过大") || isWholeRequestTooLargeMessage(normalized))
         return "input_too_large";
     if (
         normalized.includes("不含音轨")
