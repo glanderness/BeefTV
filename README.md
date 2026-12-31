@@ -43,9 +43,9 @@
 
 ## 最近更新
 
+- **[v3.1.0](https://github.com/glanderness/BeefTV/releases/tag/v3.1.0)** — 3D 导演片场支持豆包 3D 道具、本地模型导入与动画教程，接入 Mureka v9.5 音乐创作，新增助手决策卡、画布接管与画中画叠层。
 - **[v3.0.6](https://github.com/glanderness/BeefTV/releases/tag/v3.0.6)** — 多镜头大画布拖动更流畅，界面支持中英文切换。
 - **[v3.0.5](https://github.com/glanderness/BeefTV/releases/tag/v3.0.5)** — 爆款复刻可分析最长 3 分钟的视频，拆镜更快，还能一键卡拍。
-- **[v3.0.4](https://github.com/glanderness/BeefTV/releases/tag/v3.0.4)** — 桌面端可一键导出剪映专业版或 CapCut 草稿，角色卡无需解锁即可编辑。
 
 [查看全部版本与详细说明](https://github.com/glanderness/BeefTV/releases)
 

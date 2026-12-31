@@ -43,9 +43,9 @@
 
 ## Recent updates
 
+- **[v3.1.0](https://github.com/glanderness/BeefTV/releases/tag/v3.1.0)** — 3D Director adds Seed3D props, local models, and tours. Adds Mureka v9.5, decision cards, live takeover, and PiP overlays.
 - **[v3.0.6](https://github.com/glanderness/BeefTV/releases/tag/v3.0.6)** — Large canvases pan more smoothly. Switch between English and Chinese.
 - **[v3.0.5](https://github.com/glanderness/BeefTV/releases/tag/v3.0.5)** — Analyze up to 3 minutes of video, split shots faster and sync cuts to the beat.
-- **[v3.0.4](https://github.com/glanderness/BeefTV/releases/tag/v3.0.4)** — Export desktop edits to CapCut or Jianying Pro in one click. Edit character cards without unlocking them.
 
 [All releases and detailed notes](https://github.com/glanderness/BeefTV/releases)
 
