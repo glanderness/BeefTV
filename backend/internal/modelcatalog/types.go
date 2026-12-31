@@ -1,6 +1,7 @@
 package modelcatalog
 
 import (
+	"encoding/json"
 	"strings"
 
 	"infinite-canvas/backend/internal/model"
@@ -478,9 +479,10 @@ type PublicChannelModel struct {
 	AudioOptions       *AudioGenerationOptions `json:"audioOptions,omitempty"`
 	DirectorGuidance   *DirectorGuidance       `json:"directorGuidance,omitempty"`
 	Available          bool                    `json:"available"`
-	CapabilityDeclared *bool                   `json:"-"`
-	ManagedBeefTV      *bool                   `json:"-"`
-	MediaCapabilities  []byte                  `json:"-"`
+	CapabilityDeclared    *bool           `json:"-"`
+	ManagedBeefTV         *bool           `json:"-"`
+	MediaCapabilities     []byte          `json:"-"`
+	MediaCapabilitiesJSON json.RawMessage `json:"mediaCapabilities,omitempty"`
 }
 
 type ChannelModelCatalogOption struct {

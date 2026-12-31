@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/beeftv"
@@ -447,5 +448,68 @@ func TestOpGenerationProposeDeduplicatesIdenticalProductionPricingEstimate(t *te
 	}
 	if len(richProbe.pricingReqs) != 1 {
 		t.Fatalf("expected 1 server pricing estimate call for rich H3/translation/dubbing batch, got %d", len(richProbe.pricingReqs))
+	}
+}
+
+func TestProposalResolvesBoundAudioLyricsAndRejectsEmptyRemix(t *testing.T) {
+	managed := true
+	catalog := &modelcatalog.CatalogResponse{
+		Channels: []modelcatalog.PublicChannelCatalog{{
+			ID: "beeftv",
+			Models: []modelcatalog.PublicChannelModel{{
+				ID: "music-v9", ModelKey: "music-v9", Capability: "audio", ManagedBeefTV: &managed,
+				MediaCapabilities: []byte(`{"audio":{"operations":["generate"],"reference_kinds":["audio","image","video"],"options":["lyrics","is_instrumental"],"controls":{"lyrics":{"type":"string","max_chars":5000,"required_when":{"reference_kind":"audio"}}}}}`),
+			}},
+		}},
+	}
+	makeDoc := func(lyricsText string) json.RawMessage {
+		nodes := []map[string]any{
+			{"id": "ref-a", "type": "audio", "title": "Ref", "metadata": map[string]any{"status": "success", "storageKey": "resource:r1", "content": "/r1.mp3"}},
+			{"id": "lyr", "type": "text", "title": "New Lyrics", "metadata": map[string]any{"content": lyricsText}},
+			{"id": "song", "type": "audio", "title": "Remix", "metadata": map[string]any{
+				"model":             "beeftv::music-v9",
+				"prompt":            "warm pop ballad",
+				"audioMusicMode":    "remix",
+				"audioLyrics":       "STALE_INLINE_LYRICS",
+				"audioLyricsNodeId": "lyr",
+			}},
+		}
+		raw, _ := json.Marshal(map[string]any{
+			"id": "c1", "revision": 3, "nodes": nodes,
+			"connections": []map[string]any{
+				{"id": "e1", "fromNodeId": "ref-a", "toNodeId": "song"},
+				{"id": "e2", "fromNodeId": "lyr", "toNodeId": "song"},
+			},
+		})
+		return raw
+	}
+	newProbe := func(doc json.RawMessage) *proposePricingProbe {
+		return &proposePricingProbe{
+			proposeProbe: proposeProbe{
+				doc: doc,
+				resolve: func(_, selected string) (AssistantGenerationModel, error) {
+					return AssistantGenerationModel{Display: selected, ModelKey: selected, Revision: 1}, nil
+				},
+			},
+			catalog: catalog,
+		}
+	}
+	rawParams, _ := json.Marshal(map[string]any{"canvasId": "c1", "nodeIds": []string{"song"}})
+
+	// 1. Bound text node overrides stale inline lyrics in top-level targets[0].parameters.
+	res, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: newProbe(makeDoc("[Verse]\nFresh bound lyrics"))}, rawParams)
+	if err != nil {
+		t.Fatalf("expected valid remix proposal to succeed, got %v", err)
+	}
+	targets := res.(map[string]any)["targets"].([]map[string]any)
+	params := targets[0]["parameters"].(map[string]string)
+	if params["audioLyrics"] != "[Verse]\nFresh bound lyrics" {
+		t.Fatalf("expected targets[0].parameters.audioLyrics to match bound node, got %q", params["audioLyrics"])
+	}
+
+	// 2. Empty bound text node overrides stale inline lyrics and fails fast at propose time.
+	_, err = opCanvasGenerationPropose(&Context{UserID: "owner", Domain: newProbe(makeDoc("   "))}, rawParams)
+	if err == nil || !strings.Contains(err.Error(), "missing_audio_lyrics") {
+		t.Fatalf("expected missing_audio_lyrics at propose time for empty bound text node, got %v", err)
 	}
 }

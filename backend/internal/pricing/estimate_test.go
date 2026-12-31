@@ -369,6 +369,13 @@ func TestQuotePerMinuteAudioAndVideoModes(t *testing.T) {
 	if audioTok.Amount != nil || !audioTok.Variable || audioTok.Label != "¥20/百万 Token" || !strings.Contains(audioTok.Text, "音频 Token") {
 		t.Fatalf("expected audio_tokens row to return variable token rate instead of character estimate, got %+v", audioTok)
 	}
+	if sum := Summarize([]Estimate{audioTok}); sum.Text != "预计费用：按实际用量结算（详见各项单价说明）" {
+		t.Fatalf("expected variable-only summary copy, got %q", sum.Text)
+	}
+	fixed := 0.5
+	if sum := Summarize([]Estimate{known(fixed, false, "单次"), audioTok}); !strings.Contains(sum.Text, "按实际用量结算") {
+		t.Fatalf("expected mixed priced+variable summary copy, got %q", sum.Text)
+	}
 
 	for _, badSeconds := range []float64{math.Inf(1), math.Inf(-1), math.NaN(), -5} {
 		bad := Quote(synthTable, Target{Kind: "audio", Seconds: badSeconds})

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -627,22 +626,13 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			}
 		}
 		resolvedAudioLyrics := ""
+		audioLyricsBound := false
 		if kind == "audio" {
-			resolvedAudioLyrics = strings.TrimSpace(dependencyString(meta, "audioLyrics"))
-			if lyricsNodeID := strings.TrimSpace(dependencyString(meta, "audioLyricsNodeId")); lyricsNodeID != "" && slices.Contains(graph.incoming[id], lyricsNodeID) {
-				if src := nodes[lyricsNodeID]; src != nil && dependencyString(src, "type") == "text" {
-					srcMeta := dependencyMetadata(src)
-					for _, k := range []string{"content", "composerContent", "prompt"} {
-						if txt := strings.TrimSpace(dependencyString(srcMeta, k)); txt != "" {
-							resolvedAudioLyrics = txt
-							break
-						}
-					}
-				}
-			}
+			resolvedAudioLyrics, audioLyricsBound = resolveBoundAudioLyricsText(graph, nodes, id, meta)
 		}
 		musicModeMeta := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioMusicMode")))
-		isAudioMusicOptionalPrompt := kind == "audio" && ((musicModeMeta == "soundtrack" && hasConnectedVisualRef) || (hasConnectedVisualRef && musicModeMeta == "") || (resolvedAudioLyrics != "" && (musicModeMeta == "lyrics" || musicModeMeta == "")))
+		isAudioMusicModel := kind == "audio" && isMusicGenerateTarget(domain, choice.ModelKey, meta)
+		isAudioMusicOptionalPrompt := isAudioMusicModel && ((musicModeMeta == "soundtrack" && hasConnectedVisualRef) || (hasConnectedVisualRef && musicModeMeta == "") || (resolvedAudioLyrics != "" && (musicModeMeta == "lyrics" || musicModeMeta == "")))
 		if prompt == "" && !isVideoTranslation && !isVideoDraftToFinal && !isAudioStemSeparation && !isAudioMusicOptionalPrompt {
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
@@ -704,18 +694,8 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			}
 		}
 		if kind == "audio" {
-			if lyricsNodeID := strings.TrimSpace(parameters["audioLyricsNodeId"]); lyricsNodeID != "" && slices.Contains(graph.incoming[id], lyricsNodeID) {
-				if src := nodes[lyricsNodeID]; src != nil && dependencyString(src, "type") == "text" {
-					srcMeta := dependencyMetadata(src)
-					boundText := ""
-					for _, k := range []string{"content", "composerContent", "prompt"} {
-						if txt := strings.TrimSpace(dependencyString(srcMeta, k)); txt != "" {
-							boundText = txt
-							break
-						}
-					}
-					parameters["audioLyrics"] = boundText
-				}
+			if audioLyricsBound {
+				parameters["audioLyrics"] = resolvedAudioLyrics
 			}
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
@@ -909,6 +889,57 @@ func isAudioStemSeparationTarget(modelKey string, meta map[string]any) bool {
 	}
 	lower := strings.ToLower(strings.TrimSpace(modelKey))
 	return strings.Contains(lower, "stem-separation") || strings.Contains(lower, "stem_separation")
+}
+
+func isAudioVideoDubbingTarget(modelKey string, meta map[string]any) bool {
+	if strings.EqualFold(strings.TrimSpace(dependencyString(meta, "audioOperation")), "video_dubbing") {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(modelKey))
+	return strings.Contains(lower, "video-dubbing") || strings.Contains(lower, "video_dubbing")
+}
+
+func isMusicGenerateTarget(domain Domain, modelKey string, meta map[string]any) bool {
+	if isAudioStemSeparationTarget(modelKey, meta) || isAudioVideoDubbingTarget(modelKey, meta) {
+		return false
+	}
+	op := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioOperation")))
+	if op == "synthesize" {
+		return false
+	}
+	if op == "generate" {
+		return true
+	}
+	reader, ok := domain.(ModelCatalogReader)
+	if !ok || reader == nil {
+		return false
+	}
+	catalog, err := reader.AgentModelCatalog()
+	if err != nil || catalog == nil {
+		return false
+	}
+	_, foundModel, found := findEstimateModel(catalog, modelKey)
+	if !found || len(foundModel.MediaCapabilities) == 0 {
+		return false
+	}
+	var parsed struct {
+		Audio *struct {
+			Operations []string `json:"operations"`
+		} `json:"audio"`
+	}
+	if json.Unmarshal(foundModel.MediaCapabilities, &parsed) != nil || parsed.Audio == nil {
+		return false
+	}
+	hasGen := false
+	for _, declared := range parsed.Audio.Operations {
+		switch strings.ToLower(strings.TrimSpace(declared)) {
+		case "generate":
+			hasGen = true
+		case "synthesize", "video_dubbing", "stem_separation":
+			return false
+		}
+	}
+	return hasGen
 }
 
 func firstNonEmptyMetaString(meta map[string]any, keys ...string) string {

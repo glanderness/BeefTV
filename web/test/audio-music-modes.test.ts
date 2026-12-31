@@ -96,10 +96,16 @@ describe("capability-driven music modes and lyrics binding", () => {
         expect(remixMeta.lyricsVisible).toBe(true);
         expect(remixMeta.lyricsRequired).toBe(true);
         expect(remixMeta.lyricsLabel).toBe("新歌词（必填）");
+        expect(remixMeta.helperNote).toContain("3.9s");
+        expect(remixMeta.helperNote).toContain("扩编为整首");
         expect(remixMeta.showGender).toBe(false);
         expect(remixMeta.showDuration).toBe(false);
         expect(remixMeta.showStyles).toBe(false);
         expect(remixMeta.showAudioWindow).toBe(false);
+
+        const promptMeta = resolveMusicModeMeta("prompt", caps);
+        expect(promptMeta.promptPlaceholder).toContain("连入音频可改词翻唱");
+        expect(promptMeta.promptPlaceholder).toContain("连入图片/视频可画面配乐");
 
         const lyricsMeta = resolveMusicModeMeta("lyrics", caps);
         expect(lyricsMeta.lyricsVisible).toBe(true);

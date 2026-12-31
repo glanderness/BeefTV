@@ -1418,7 +1418,7 @@
           "minProperties": 1,
           "properties": {
             "audioDuration": {
-              "description": "音乐时长（秒，整数 120–300）",
+              "description": "音乐时长（秒，整数 120–300；仅无参考写歌/纯音乐生效，改词翻唱不支持）",
               "type": "string"
             },
             "audioEmotion": {
@@ -2104,7 +2104,7 @@
                 "minProperties": 1,
                 "properties": {
                   "audioDuration": {
-                    "description": "音乐时长（秒，整数 120–300）",
+                    "description": "音乐时长（秒，整数 120–300；仅无参考写歌/纯音乐生效，改词翻唱不支持）",
                     "type": "string"
                   },
                   "audioEmotion": {

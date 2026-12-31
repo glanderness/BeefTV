@@ -1,6 +1,7 @@
 import { FileText, Link2, Music2, X } from "lucide-react";
 
 import {
+    musicModeDisabledReason,
     musicModeLabel,
     musicTextNodeContent,
     type CanvasMusicMode,
@@ -12,54 +13,137 @@ import type { CanvasNodeData } from "@/types/canvas";
 export function CanvasMusicModeSwitcher({
     availableModes,
     selectedMode,
-    disabledModes,
+    connectedRefKind,
     theme,
     onChange,
 }: {
     availableModes: CanvasMusicMode[];
     selectedMode: CanvasMusicMode;
-    disabledModes?: Partial<Record<CanvasMusicMode, string>>;
+    connectedRefKind?: "audio" | "visual";
     theme: CanvasTheme;
     onChange: (mode: CanvasMusicMode) => void;
 }) {
-    if (availableModes.length <= 1) return null;
+    if (connectedRefKind === "audio" && availableModes.includes("remix")) {
+        return (
+            <span
+                role="status"
+                aria-label="当前为改词翻唱模式"
+                title="已连入参考音频，断开连线可恢复写歌"
+                data-canvas-no-drag
+                data-canvas-no-zoom
+                data-music-mode="remix"
+                data-music-mode-badge="true"
+                className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium leading-none"
+                style={{
+                    background: theme.toolbar.activeBg,
+                    color: theme.toolbar.activeText,
+                }}
+                onMouseDown={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+            >
+                <span aria-hidden="true">♪</span>
+                <span>{musicModeLabel("remix")}</span>
+            </span>
+        );
+    }
+    if (connectedRefKind === "visual" && availableModes.includes("soundtrack")) {
+        return (
+            <span
+                role="status"
+                aria-label="当前为画面配乐模式"
+                title="已连入画面素材，断开连线可恢复写歌"
+                data-canvas-no-drag
+                data-canvas-no-zoom
+                data-music-mode="soundtrack"
+                data-music-mode-badge="true"
+                className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium leading-none"
+                style={{
+                    background: theme.toolbar.activeBg,
+                    color: theme.toolbar.activeText,
+                }}
+                onMouseDown={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+            >
+                <span>{musicModeLabel("soundtrack")}</span>
+            </span>
+        );
+    }
+    const primaryModes = (["prompt", "lyrics"] as const).filter((mode) => availableModes.includes(mode));
+    const showInstrumentalToggle = availableModes.includes("instrumental");
+    if (primaryModes.length <= 1 && !showInstrumentalToggle) return null;
+    const isInstrumental = selectedMode === "instrumental";
+    const refCounts = {
+        audioCount: connectedRefKind === "audio" ? 1 : 0,
+        imageCount: connectedRefKind === "visual" ? 1 : 0,
+        videoCount: 0,
+    };
+    const instrumentalDisabledReason = musicModeDisabledReason("instrumental", refCounts);
+    const instrumentalDisabled = Boolean(instrumentalDisabledReason);
     return (
         <div
-            role="tablist"
-            aria-label="音乐创作模式"
             data-canvas-no-drag
             data-canvas-no-zoom
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5"
-            style={{ background: theme.toolbar.itemHover }}
+            className="inline-flex shrink-0 items-center gap-1.5"
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {availableModes.map((mode) => {
-                const active = selectedMode === mode;
-                const disabledReason = disabledModes?.[mode];
-                const disabled = Boolean(disabledReason);
-                return (
-                    <button
-                        key={mode}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        disabled={disabled}
-                        title={disabledReason}
-                        data-music-mode={mode}
-                        className={`h-5 rounded-full px-2 text-xs font-medium leading-none transition-colors ${disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"}`}
-                        style={{
-                            background: active ? theme.toolbar.activeBg : "transparent",
-                            color: active ? theme.toolbar.activeText : theme.node.muted,
-                        }}
-                        onClick={() => {
-                            if (!disabled) onChange(mode);
-                        }}
-                    >
-                        {musicModeLabel(mode)}
-                    </button>
-                );
-            })}
+            {primaryModes.length > 0 ? (
+                <div
+                    role="tablist"
+                    aria-label="音乐创作模式"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5"
+                    style={{ background: theme.toolbar.itemHover }}
+                >
+                    {primaryModes.map((mode) => {
+                        const active = selectedMode === mode;
+                        const disabledReason = musicModeDisabledReason(mode, refCounts);
+                        const disabled = Boolean(disabledReason);
+                        return (
+                            <button
+                                key={mode}
+                                type="button"
+                                role="tab"
+                                aria-selected={active}
+                                disabled={disabled}
+                                title={disabledReason}
+                                data-music-mode={mode}
+                                className={`h-5 rounded-full px-2 text-xs font-medium leading-none transition-colors ${disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"}`}
+                                style={{
+                                    background: active ? theme.toolbar.activeBg : "transparent",
+                                    color: active ? theme.toolbar.activeText : theme.node.muted,
+                                }}
+                                onClick={() => {
+                                    if (!disabled) onChange(mode);
+                                }}
+                            >
+                                {musicModeLabel(mode)}
+                            </button>
+                        );
+                    })}
+                </div>
+            ) : null}
+            {showInstrumentalToggle ? (
+                <button
+                    type="button"
+                    aria-pressed={isInstrumental}
+                    disabled={instrumentalDisabled}
+                    title={instrumentalDisabledReason}
+                    data-music-mode="instrumental"
+                    className={`h-6 shrink-0 rounded-full border px-2 text-xs font-medium leading-none transition-colors ${instrumentalDisabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"}`}
+                    style={{
+                        borderColor: isInstrumental ? theme.toolbar.activeBg : theme.toolbar.border,
+                        background: isInstrumental ? theme.toolbar.activeBg : "transparent",
+                        color: isInstrumental ? theme.toolbar.activeText : theme.node.muted,
+                    }}
+                    onClick={() => {
+                        if (!instrumentalDisabled) {
+                            onChange(isInstrumental ? (primaryModes[0] ?? "prompt") : "instrumental");
+                        }
+                    }}
+                >
+                    {musicModeLabel("instrumental")}
+                </button>
+            ) : null}
         </div>
     );
 }
@@ -159,6 +243,7 @@ export function CanvasMusicLyricsInlineField({
                         <button
                             type="button"
                             data-testid="canvas-music-use-text-node"
+                            title={`将「${firstQuickTextNode.title || "文本节点"}」用作歌词（未绑定的文本节点不参与生成）`}
                             className="inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-xs font-medium transition-opacity hover:opacity-85"
                             style={{
                                 background: theme.toolbar.activeBg,
@@ -167,7 +252,7 @@ export function CanvasMusicLyricsInlineField({
                             onClick={() => onBindTextNode(firstQuickTextNode.id)}
                         >
                             <FileText className="size-3 shrink-0" aria-hidden="true" />
-                            <span>用「{firstQuickTextNode.title || "文本节点"}」作歌词</span>
+                            <span>用作歌词（{firstQuickTextNode.title || "文本节点"}）</span>
                         </button>
                     ) : null}
                     <span

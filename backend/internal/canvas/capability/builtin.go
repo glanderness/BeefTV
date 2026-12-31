@@ -428,7 +428,7 @@ func draftFieldDescription(name string) string {
 	case "audioGender":
 		return "人声性别倾向（female/male，仅歌词生曲支持）"
 	case "audioDuration":
-		return "音乐时长（秒，整数 120–300）"
+		return "音乐时长（秒，整数 120–300；仅无参考写歌/纯音乐生效，改词翻唱不支持）"
 	case "audioStyles":
 		return "曲风标签（逗号分隔，如 pop,lo-fi；仅提示词生曲支持）"
 	case "audioStart":

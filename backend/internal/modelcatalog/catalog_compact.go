@@ -50,6 +50,7 @@ func encodedBytes(v any) int {
 }
 
 func compactChannelModel(item PublicChannelModel, level int) PublicChannelModel {
+	item.MediaCapabilitiesJSON = nil
 	if level >= 2 {
 		item.CapabilityConfig = nil
 		item.AudioOptions = nil

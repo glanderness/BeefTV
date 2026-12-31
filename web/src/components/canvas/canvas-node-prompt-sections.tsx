@@ -459,6 +459,16 @@ export function CanvasNodePromptEditorSection({
                     />
                 )}
             </div>
+            {mode === "audio" && musicMeta?.mode === "prompt" && musicCaps && (musicCaps.supportsAudioRef || musicCaps.supportsImageRef || musicCaps.supportsVideoRef) ? (
+                <p className="px-2.5 pb-0.5 pt-0.5 text-xs leading-4" style={{ color: theme.node.muted }}>
+                    {[
+                        musicCaps.supportsAudioRef ? "连入音频可改词翻唱" : "",
+                        musicCaps.supportsImageRef || musicCaps.supportsVideoRef ? "连入图片或视频可画面配乐" : "",
+                    ]
+                        .filter(Boolean)
+                        .join("，")}
+                </p>
+            ) : null}
             {musicMeta?.lyricsVisible && effectiveMusicLyrics ? (
                 <CanvasMusicLyricsInlineField
                     meta={musicMeta}

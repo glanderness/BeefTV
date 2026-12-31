@@ -36,7 +36,7 @@ import type { CanvasReferenceAction } from "@/lib/canvas/canvas-reference-issues
 import { VideoReferenceModeSwitch } from "./canvas-node-reference-shelf";
 import { CanvasAudioModeSwitcher } from "./canvas-audio-mode-controls";
 import { CanvasMusicModeSwitcher } from "./canvas-music-mode-controls";
-import { musicModeDisabledReason, type CanvasMusicMode } from "@/lib/audio-music-modes";
+import type { CanvasMusicMode } from "@/lib/audio-music-modes";
 import { isAudioNodeVideoTranslationMode } from "@/lib/audio-mode-bundle";
 import { CanvasNodePromptFooterControls, useCanvasNodeGenerationPreview } from "./canvas-node-prompt-panel-controls";
 import {
@@ -531,18 +531,15 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                             <CanvasMusicModeSwitcher
                                 availableModes={audioNodeState.musicCaps.availableModes}
                                 selectedMode={audioNodeState.musicMeta.mode}
-                                disabledModes={Object.fromEntries(
-                                    audioNodeState.musicCaps.availableModes.flatMap((candidate) => {
-                                        const reason = musicModeDisabledReason(candidate, {
-                                            audioCount: requirements.input?.audioCount ?? 0,
-                                            imageCount: requirements.input?.imageCount ?? 0,
-                                            videoCount: requirements.input?.videoCount ?? 0,
-                                        });
-                                        return reason ? [[candidate, reason]] : [];
-                                    }),
-                                ) as Partial<Record<CanvasMusicMode, string>>}
+                                connectedRefKind={
+                                    (requirements.input?.audioCount ?? 0) > 0
+                                        ? "audio"
+                                        : (requirements.input?.imageCount ?? 0) > 0 || (requirements.input?.videoCount ?? 0) > 0
+                                          ? "visual"
+                                          : undefined
+                                }
                                 theme={theme}
-                                onChange={(nextMode) => {
+                                onChange={(nextMode: CanvasMusicMode) => {
                                     const hasConnectedMedia =
                                         (requirements.input?.audioCount ?? 0) > 0 ||
                                         (requirements.input?.imageCount ?? 0) > 0 ||
