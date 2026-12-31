@@ -133,7 +133,7 @@ func (c *MediaClient) tryUploadSyncBlobReference(ctx context.Context, ref LocalM
 	)
 	if c.UploadCache != nil {
 		cacheKey := buildUploadCacheKey(c.BaseURL, c.APIKey, ref.Kind, ref.Purpose, sha, blob.Bytes)
-		uploaded, uploadErr = c.UploadCache.Do(ctx, cacheKey, doHandoff, nil)
+		uploaded, uploadErr = c.UploadCache.DoHandoff(ctx, cacheKey, doHandoff)
 	} else {
 		uploaded, uploadErr = doHandoff(ctx)
 	}

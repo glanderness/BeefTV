@@ -321,3 +321,96 @@ func TestUploadReferenceSyncBlobSkipsTranscodableAndHonorsValidation(t *testing.
 		t.Fatalf("expected MaxBytes rejection err=%v open=%d", err, openCalls.Load())
 	}
 }
+
+func TestSyncBlobHandoff503DoesNotPoisonConcurrentFallbackUpload(t *testing.T) {
+	pngData := testPNGBytes(t, 44, 88, 132)
+	sum := sha256.Sum256(pngData)
+	sha := hex.EncodeToString(sum[:])
+
+	handoffStarted := make(chan struct{})
+	releaseHandoff := make(chan struct{})
+	var handoffCalls atomic.Int32
+	var fallbackCalls atomic.Int32
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/media/uploads/from-sync-blob":
+			n := handoffCalls.Add(1)
+			if n == 1 {
+				close(handoffStarted)
+				<-releaseHandoff
+			}
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]any{"code": "sync_handoff_unavailable", "message": "cross region"},
+			})
+		case "/v1/media/uploads":
+			fallbackCalls.Add(1)
+			_ = json.NewEncoder(w).Encode(UploadSession{UploadURL: srv.URL + "/put", UploadMethod: http.MethodPut, Ticket: "t1"})
+		case "/put":
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.WriteHeader(http.StatusOK)
+		case "/v1/media/uploads/complete":
+			_ = json.NewEncoder(w).Encode(UploadedMedia{
+				URL:    srv.URL + "/v1/media/refs/fallback-ok",
+				Kind:   "image",
+				Mime:   "image/png",
+				Bytes:  int64(len(pngData)),
+				SHA256: sha,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client := &MediaClient{
+		BaseURL:       srv.URL,
+		APIKey:        "sk-test",
+		AllowHTTPTest: true,
+		UploadCache:   NewUploadCache(64, 30*time.Minute),
+		ResolveSyncBlob: func(context.Context, string) (SyncBlobSource, bool) {
+			return SyncBlobSource{SHA256: sha, Bytes: int64(len(pngData)), Mime: "image/png"}, true
+		},
+		Open: func(context.Context, string) (io.ReadCloser, string, int64, error) {
+			return io.NopCloser(bytes.NewReader(pngData)), "image/png", int64(len(pngData)), nil
+		},
+	}
+
+	ref := LocalMediaReference{
+		MediaReference: MediaReference{Kind: "image", Role: "reference"},
+		StorageKey:     "resource:anchor1",
+		MIME:           "image/png",
+		MaxBytes:       10 << 20,
+	}
+
+	type res struct {
+		url string
+		err error
+	}
+	ch1 := make(chan res, 1)
+	ch2 := make(chan res, 1)
+	go func() {
+		u, e := client.UploadReference(context.Background(), ref)
+		ch1 <- res{u, e}
+	}()
+	<-handoffStarted
+	go func() {
+		u, e := client.UploadReference(context.Background(), ref)
+		ch2 <- res{u, e}
+	}()
+	time.Sleep(40 * time.Millisecond)
+	close(releaseHandoff)
+
+	r1, r2 := <-ch1, <-ch2
+	if r1.err != nil || r2.err != nil {
+		t.Fatalf("expected both concurrent callers to succeed without 503 poisoning: r1=%+v r2=%+v", r1, r2)
+	}
+	wantSuffix := "/v1/media/refs/fallback-ok"
+	if !strings.HasSuffix(r1.url, wantSuffix) || !strings.HasSuffix(r2.url, wantSuffix) {
+		t.Fatalf("unexpected urls r1=%q r2=%q", r1.url, r2.url)
+	}
+	if fallbackCalls.Load() != 1 {
+		t.Fatalf("expected fallback direct upload to deduplicate to 1 call, got %d", fallbackCalls.Load())
+	}
+}

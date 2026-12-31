@@ -659,6 +659,23 @@ func (s *Service) DeleteResourcesInSpace(ctx context.Context, userID string, res
 	return s.db.Where("space_key = ? AND resource_id IN ?", spaceKey, clean).Delete(&model.WebCloudResource{}).Error
 }
 
+func isPosterUnsupportedErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "poster_not_supported") {
+		return true
+	}
+	var appErr *kernel.AppError
+	if errors.As(err, &appErr) {
+		if strings.Contains(strings.ToLower(string(appErr.Reason)), "poster") || appErr.Status == http.StatusBadRequest || appErr.Status == http.StatusUnprocessableEntity {
+			return true
+		}
+	}
+	return false
+}
+
 func isPreviewUnsupportedErr(err error) bool {
 	if err == nil {
 		return false
@@ -721,11 +738,14 @@ func (s *Service) PresignDownloadURL(ctx context.Context, userID, resourceID, mo
 		}
 		if cleanMode == "poster" {
 			posterSHA := strings.ToLower(strings.TrimSpace(row.PosterObjectKey))
-			if !isValidHexSHA256(posterSHA) {
+			if isValidHexSHA256(posterSHA) {
+				sha = posterSHA
+				cleanMode = "inline"
+			} else if strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.MimeType)), "video/") || strings.EqualFold(strings.TrimSpace(res.Kind), "video") {
+				cleanMode = "poster"
+			} else {
 				return nil, "", localasset.ResourceFileMissing()
 			}
-			sha = posterSHA
-			cleanMode = "inline"
 		} else {
 			pbSHA := strings.ToLower(strings.TrimSpace(row.PlaybackObjectKey))
 			if isValidHexSHA256(pbSHA) {
@@ -741,6 +761,9 @@ func (s *Service) PresignDownloadURL(ctx context.Context, userID, resourceID, mo
 	rawURL := ""
 	if err == nil {
 		rawURL = extractPresignedDownloadURL(resp, sha)
+	}
+	if cleanMode == "poster" && err != nil && isPosterUnsupportedErr(err) {
+		return nil, "", localasset.ResourceFileMissing()
 	}
 	if cleanMode == "preview" && ((err != nil && isPreviewUnsupportedErr(err)) || (err == nil && rawURL == "")) {
 		resp, err = s.client.PresignDownloadWithMode(ctx, cred, []string{sha}, "inline")

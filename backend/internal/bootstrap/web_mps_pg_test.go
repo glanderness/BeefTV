@@ -281,6 +281,36 @@ func (m *pgMPSMockState) handleMediaHTTP(w http.ResponseWriter, r *http.Request)
 		writeJSON(http.StatusAccepted, m.jobs[jobID])
 		return true
 
+	case r.URL.Path == "/v1/beeftv/media/inspect" && r.Method == http.MethodPost:
+		var req cloudmedia.InspectRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mean := -18.0
+		lufs := -14.2
+		res := cloudmedia.InspectResult{
+			DurationMs:   4000,
+			HasVideo:     true,
+			HasAudio:     true,
+			StartMs:      req.StartMs,
+			EndMs:        4000,
+			MeanDB:       &mean,
+			LoudnessLUFS: &lufs,
+			Content: []cloudmedia.InspectPart{{
+				Type:          "image",
+				MimeType:      "image/jpeg",
+				Data:          "ZmFrZWpwZWc=",
+				SHA256:        req.SHA256,
+				StartMs:       req.StartMs,
+				EndMs:         2000,
+				TimestampKind: "source_time",
+			}},
+		}
+		if req.DetectScenes {
+			res.SceneCutsMs = []int64{2000}
+			res.SceneDetection = &cloudmedia.InspectSceneMeta{Threshold: 0.15, TimestampKind: "source_time"}
+		}
+		writeJSON(http.StatusOK, res)
+		return true
+
 	case strings.HasPrefix(r.URL.Path, "/v1/beeftv/media/jobs/") && r.Method == http.MethodGet:
 		jobID := strings.TrimPrefix(r.URL.Path, "/v1/beeftv/media/jobs/")
 		m.mu.Lock()
@@ -759,6 +789,15 @@ func TestProfileWebPGMPSMediaEndToEnd(t *testing.T) {
 	}
 	if st, raw := doJSON(http.MethodPost, "/api/ops/media.transcribe", fmt.Sprintf(`{"params":{"canvasId":"mps-canvas-1","resourceId":%q}}`, v1.ID)); st != http.StatusOK || !strings.Contains(string(raw), `"tencent-mps"`) {
 		t.Fatalf("op media.transcribe UI: %d %s", st, raw)
+	}
+	if st, raw := doJSON(http.MethodPost, "/api/ops/media.overview", fmt.Sprintf(`{"params":{"canvasId":"mps-canvas-1","resourceId":%q}}`, v1.ID)); st != http.StatusOK || !strings.Contains(string(raw), `"durationMs":4000`) {
+		t.Fatalf("op media.overview via remote SCF: %d %s", st, raw)
+	}
+	if st, raw := doJSON(http.MethodPost, "/api/ops/media.check", fmt.Sprintf(`{"params":{"canvasId":"mps-canvas-1","resourceId":%q,"detectScenes":true}}`, v1.ID)); st != http.StatusOK || !strings.Contains(string(raw), `"sceneCutsMs":[2000]`) {
+		t.Fatalf("op media.check via remote SCF: %d %s", st, raw)
+	}
+	if st, raw := doJSON(http.MethodPost, "/api/ops/media.inspect", fmt.Sprintf(`{"params":{"canvasId":"mps-canvas-1","resourceId":%q,"startMs":0,"endMs":2000,"mode":"frames"}}`, v1.ID)); st != http.StatusOK || !strings.Contains(string(raw), `"mimeType":"image/jpeg"`) {
+		t.Fatalf("op media.inspect via remote SCF: %d %s", st, raw)
 	}
 
 	// Verify CallerAssistant ReadOnly & Mandate enforcement on media.transcribe over HTTP assistant callback.
