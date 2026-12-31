@@ -159,6 +159,22 @@ export async function createCanvasLibraryFolder(name = "未命名文件夹"): Pr
     return receipt.id;
 }
 
+/**
+ * 浏览器本地模式（如 Vite 代理或自托管浏览器直连本地 Go 后端）创建项目文件夹时默认只写入本地 store；
+ * 当随后在该文件夹下新建画布并同步到后端 PUT /api/canvas-projects/:id 时，先补齐一次文件夹记录，
+ * 避免后端因外键/归属校验返回 400「画布文件夹不存在」。
+ */
+export async function ensureCanvasLibraryFolderSynced(folderId: string): Promise<void> {
+    const cleanId = folderId.trim();
+    if (!cleanId || !usesBrowserLocalResourceStore()) return;
+    const userScope = getActiveUserScope();
+    await enqueueFolderOp(userScope, cleanId, async () => {
+        const current = useCanvasStore.getState().folders.find((folder) => folder.id === cleanId);
+        if (!current) return;
+        await saveFolderToBackend(userScope, current);
+    });
+}
+
 export async function renameCanvasLibraryFolder(id: string, name: string): Promise<void> {
     const nextName = name.trim() || "未命名文件夹";
     if (usesBrowserLocalResourceStore()) {

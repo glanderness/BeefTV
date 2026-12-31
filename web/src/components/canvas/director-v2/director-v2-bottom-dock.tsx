@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Pause, Play, Plus, SlidersHorizontal, Users } from "lucide-react";
+import { Pause, Play, Plus, Repeat, SlidersHorizontal, Users } from "lucide-react";
 
 import { COLOR_TAG_HEX } from "@/lib/director-v2/presets";
 import type { CompiledCastMember, DirectorShot } from "@/lib/director-v2/types";
@@ -10,11 +10,15 @@ type DirectorV2BottomDockProps = {
     activeShot?: DirectorShot;
     cast: CompiledCastMember[];
     playheadSec: number;
+    sequenceTimeSec: number;
+    totalDurationSec: number;
+    playAllShots: boolean;
     playing: boolean;
     readOnly: boolean;
     shotInspectorOpen: boolean;
     actorBarOpen: boolean;
     onTogglePlay: () => void;
+    onTogglePlayAllShots: () => void;
     onScrub: (timeSec: number) => void;
     onSelectShot: (shotId: string) => void;
     onToggleShotInspector: () => void;
@@ -28,11 +32,15 @@ export function DirectorV2BottomDock({
     activeShot,
     cast,
     playheadSec,
+    sequenceTimeSec,
+    totalDurationSec,
+    playAllShots,
     playing,
     readOnly,
     shotInspectorOpen,
     actorBarOpen,
     onTogglePlay,
+    onTogglePlayAllShots,
     onScrub,
     onSelectShot,
     onToggleShotInspector,
@@ -42,8 +50,20 @@ export function DirectorV2BottomDock({
     const trackRef = useRef<HTMLDivElement>(null);
     const [dragging, setDragging] = useState(false);
 
-    const dur = Math.max(1, activeShot?.durationSec || 5);
-    const progressPct = Math.max(0, Math.min(100, (playheadSec / dur) * 100));
+    const isSequenceMode = playAllShots && shots.length > 1;
+    const dur = Math.max(1, isSequenceMode ? totalDurationSec : activeShot?.durationSec || 5);
+    const currentDisplaySec = isSequenceMode ? sequenceTimeSec : playheadSec;
+    const progressPct = Math.max(0, Math.min(100, (currentDisplaySec / dur) * 100));
+
+    // Compute cut tick marks (percentage along the full timeline) in multi-shot sequence mode.
+    const cutMarkersPct: number[] = [];
+    if (isSequenceMode && dur > 0) {
+        let acc = 0;
+        for (let i = 0; i < shots.length - 1; i++) {
+            acc += Math.max(1, shots[i].durationSec || 5);
+            cutMarkersPct.push((acc / dur) * 100);
+        }
+    }
 
     const scrubFromClientX = (clientX: number) => {
         const rect = trackRef.current?.getBoundingClientRect();
@@ -57,14 +77,14 @@ export function DirectorV2BottomDock({
             data-canvas-no-zoom="true"
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="director-glass-pill relative z-[4] flex w-[min(680px,100%)] flex-col gap-2 rounded-2xl px-3 py-2 text-[12px]"
+            className="director-glass-pill relative z-[4] flex w-[min(700px,100%)] flex-col gap-2 rounded-2xl px-3 py-2 text-[12px]"
         >
-            {/* Row 1: Play + Custom Spring Scrubber Timeline */}
+            {/* Row 1: Play + Custom Spring Scrubber Timeline (with cut markers in sequence mode) */}
             {activeShot ? (
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                     <button
                         type="button"
-                        aria-label={playing ? "暂停预演" : "播放 24fps 运镜预演"}
+                        aria-label={playing ? "暂停预演" : isSequenceMode ? "连播全部镜头预演" : "播放 24fps 运镜预演"}
                         onClick={onTogglePlay}
                         className="director-btn-spring grid size-7 shrink-0 place-items-center rounded-full"
                         style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
@@ -79,7 +99,7 @@ export function DirectorV2BottomDock({
                         aria-label="运镜时间轴"
                         aria-valuemin={0}
                         aria-valuemax={dur}
-                        aria-valuenow={+playheadSec.toFixed(1)}
+                        aria-valuenow={+currentDisplaySec.toFixed(1)}
                         data-dragging={dragging ? "true" : "false"}
                         onPointerDown={(e) => {
                             setDragging(true);
@@ -105,10 +125,10 @@ export function DirectorV2BottomDock({
                         onKeyDown={(e) => {
                             if (e.key === "ArrowLeft") {
                                 e.preventDefault();
-                                onScrub(Math.max(0, +(playheadSec - 0.2).toFixed(2)));
+                                onScrub(Math.max(0, +(currentDisplaySec - 0.2).toFixed(2)));
                             } else if (e.key === "ArrowRight") {
                                 e.preventDefault();
-                                onScrub(Math.min(dur, +(playheadSec + 0.2).toFixed(2)));
+                                onScrub(Math.min(dur, +(currentDisplaySec + 0.2).toFixed(2)));
                             }
                         }}
                         className="director-scrubber flex h-6 flex-1 cursor-pointer items-center"
@@ -118,6 +138,14 @@ export function DirectorV2BottomDock({
                                 className="h-full rounded-full"
                                 style={{ width: `${progressPct}%`, background: "var(--director-scrubber-fill)" }}
                             />
+                            {cutMarkersPct.map((pct, idx) => (
+                                <span
+                                    key={idx}
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute top-1/2 h-2.5 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75"
+                                    style={{ left: `${pct}%`, background: "var(--director-hud-text)" }}
+                                />
+                            ))}
                             <span className="director-scrubber-thumb" style={{ left: `${progressPct}%` }} />
                         </div>
                     </div>
@@ -126,12 +154,30 @@ export function DirectorV2BottomDock({
                         className="director-tabular w-20 shrink-0 text-right font-mono text-[11px]"
                         style={{ color: "var(--director-hud-muted)" }}
                     >
-                        {playheadSec.toFixed(1)}s / {dur.toFixed(1)}s
+                        {currentDisplaySec.toFixed(1)}s / {dur.toFixed(1)}s
                     </span>
+
+                    {shots.length > 1 ? (
+                        <button
+                            type="button"
+                            aria-pressed={playAllShots}
+                            onClick={onTogglePlayAllShots}
+                            title={playAllShots ? "当前为全片连播，点击切回单镜循环" : "当前为单镜循环，点击切换全片连播"}
+                            className="director-btn-spring inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium"
+                            style={{
+                                borderColor: playAllShots ? "var(--director-primary-bg)" : "var(--director-glass-border)",
+                                background: playAllShots ? "var(--director-chip-hover)" : "transparent",
+                                color: playAllShots ? "var(--director-hud-text)" : "var(--director-hud-muted)",
+                            }}
+                        >
+                            <Repeat className="size-3" />
+                            <span>{playAllShots ? "连播" : "单镜"}</span>
+                        </button>
+                    ) : null}
                 </div>
             ) : null}
 
-            {/* Row 2: Minimal Storyboard Strip + Shot Inspector Toggle + Cast Drawer Toggle + Quick Agent */}
+            {/* Row 2: Minimal Storyboard Strip + Shot Inspector Toggle + Cast Drawer Toggle */}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     {shots.map((shot, idx) => {

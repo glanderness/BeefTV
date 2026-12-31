@@ -157,6 +157,49 @@ export function useCanvasDirector({
         setNodes(updatedNodes);
     }, [nodesRef, setNodes]);
 
+    const uploadDirectorReferenceImage = useCallback(async (nodeId: string, file: File) => {
+        try {
+            const uploaded = await uploadImage(file);
+            if (!mountedRef.current || projectIdRef.current !== projectId) return null;
+            const directorNode = nodesRef.current.find((item) => item.id === nodeId);
+            const existingRefCount = nodesRef.current.filter((item) => item.type === CanvasNodeType.Image).length;
+            const pos: Position = directorNode
+                ? {
+                      x: directorNode.position.x - DIRECTOR_REF_NODE_SIZE.width - DIRECTOR_LAYOUT_GAP_X,
+                      y: directorNode.position.y + (existingRefCount % 3) * DIRECTOR_REF_ROW_STEP_Y,
+                  }
+                : getCanvasCenter();
+            const cleanTitle = file.name.replace(/\.[^.]+$/u, "").trim().slice(0, 24) || `参考图 ${existingRefCount + 1}`;
+            const imageNode = createNodeAtTopLeft(CanvasNodeType.Image, pos, DIRECTOR_REF_NODE_SIZE, {
+                status: "success",
+                nodeRole: "result",
+                storageKey: uploaded.storageKey,
+                content: uploaded.url,
+            });
+            imageNode.title = cleanTitle;
+            const nextNodes = [...nodesRef.current, imageNode];
+            nodesRef.current = nextNodes;
+            setNodes(nextNodes);
+            const nextConnections = directorNode ? ensureEdge(connectionsRef.current, imageNode.id, directorNode.id) : connectionsRef.current;
+            if (nextConnections !== connectionsRef.current) {
+                connectionsRef.current = nextConnections;
+                setConnections(nextConnections);
+            }
+            message.success(`已上传参考图「${cleanTitle}」`);
+            return {
+                nodeId: imageNode.id,
+                title: cleanTitle,
+                resourceId: resourceIdOf(imageNode.metadata),
+                url: uploaded.url,
+            };
+        } catch (err) {
+            if (mountedRef.current && projectIdRef.current === projectId) {
+                message.error(errorMessageOf(err, "参考图上传失败，请重试"));
+            }
+            return null;
+        }
+    }, [connectionsRef, getCanvasCenter, message, mountedRef, nodesRef, projectId, setConnections, setNodes]);
+
     const reconstructDirectorStage = useCallback(async (
         nodeId: string,
         mode: ReconstructionMode,
@@ -647,6 +690,7 @@ export function useCanvasDirector({
         openDirectorWorkbench,
         saveDirectorSpec,
         appendDirectorProp,
+        uploadDirectorReferenceImage,
         reconstructDirectorStage,
         exportDirectorDrafts,
         createCloudPrevisDraft,

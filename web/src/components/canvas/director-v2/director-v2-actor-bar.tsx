@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ChevronDown, Minus, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 
 import { ACTOR_COLOR_ORDER, BODY_PRESETS, COLOR_TAG_HEX, DIRECTOR_POSES, poseLabel } from "@/lib/director-v2/presets";
-import type { CompiledCastMember } from "@/lib/director-v2/types";
+import type { ActorStyle, CompiledCastMember } from "@/lib/director-v2/types";
 
 const POSE_GROUPS = [
     {
@@ -22,9 +22,11 @@ const POSE_GROUPS = [
 type DirectorV2ActorBarProps = {
     cast: CompiledCastMember[];
     selectedActor: CompiledCastMember | null;
+    actorStyle: ActorStyle;
     readOnly: boolean;
     onSelectActor: (actorId: string) => void;
     onAddActor: () => void;
+    onChangeActorStyle: (style: ActorStyle) => void;
     onUpdateSelectedActor: (patch: Partial<CompiledCastMember>) => void;
     onRemoveSelectedActor: () => void;
     onClose: () => void;
@@ -33,9 +35,11 @@ type DirectorV2ActorBarProps = {
 export function DirectorV2ActorBar({
     cast,
     selectedActor,
+    actorStyle,
     readOnly,
     onSelectActor,
     onAddActor,
+    onChangeActorStyle,
     onUpdateSelectedActor,
     onRemoveSelectedActor,
     onClose,
@@ -71,7 +75,7 @@ export function DirectorV2ActorBar({
             data-canvas-no-zoom="true"
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="director-glass-panel director-popover-enter relative mb-2 flex w-[min(640px,100%)] flex-col gap-2 rounded-2xl p-3 text-[12px]"
+            className="director-glass-panel director-popover-enter relative mb-2 flex w-[min(660px,100%)] flex-col gap-2 rounded-2xl p-3 text-[12px]"
         >
             {/* Expanded Pose or Body Sub-Grid */}
             {subPanel && selectedActor ? (
@@ -90,29 +94,7 @@ export function DirectorV2ActorBar({
                                         const pose = DIRECTOR_POSES.find((p) => p.id === id);
                                         if (!pose) return null;
                                         const active = (selectedActor.pose || "stand") === pose.id;
-                                        const stepPos = (axis: 0 | 2, delta: number) => {
-        if (!selectedActor || readOnly) return;
-        const nextPos: [number, number, number] = [
-            selectedActor.position[0],
-            0,
-            selectedActor.position[2],
-        ];
-        nextPos[axis] = Math.max(-7, Math.min(7, +(nextPos[axis] + delta).toFixed(2)));
-        onUpdateSelectedActor({ position: nextPos });
-    };
-
-    const facingOptions = [
-        { id: "camera", label: "看镜头" },
-        { id: "back", label: "背对" },
-        { id: "left", label: "向左" },
-        { id: "right", label: "向右" },
-        ...cast
-            .filter((c) => c.id !== selectedActor?.id)
-            .slice(0, 2)
-            .map((c) => ({ id: `actor:${c.id}`, label: `看${c.name}` })),
-    ];
-
-    return (
+                                        return (
                                             <button
                                                 key={pose.id}
                                                 type="button"
@@ -140,29 +122,7 @@ export function DirectorV2ActorBar({
                         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3" role="group" aria-label="角色身形比例">
                             {BODY_PRESETS.map((b) => {
                                 const active = (selectedActor.bodyPreset || "standard_male") === b.id;
-                                const stepPos = (axis: 0 | 2, delta: number) => {
-        if (!selectedActor || readOnly) return;
-        const nextPos: [number, number, number] = [
-            selectedActor.position[0],
-            0,
-            selectedActor.position[2],
-        ];
-        nextPos[axis] = Math.max(-7, Math.min(7, +(nextPos[axis] + delta).toFixed(2)));
-        onUpdateSelectedActor({ position: nextPos });
-    };
-
-    const facingOptions = [
-        { id: "camera", label: "看镜头" },
-        { id: "back", label: "背对" },
-        { id: "left", label: "向左" },
-        { id: "right", label: "向右" },
-        ...cast
-            .filter((c) => c.id !== selectedActor?.id)
-            .slice(0, 2)
-            .map((c) => ({ id: `actor:${c.id}`, label: `看${c.name}` })),
-    ];
-
-    return (
+                                return (
                                     <button
                                         key={b.id}
                                         type="button"
@@ -188,34 +148,12 @@ export function DirectorV2ActorBar({
                 </div>
             ) : null}
 
-            {/* Row 1: Cast Pills + Add + Close */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
+            {/* Row 1: Cast Pills + Add + Actor Style Toggle + Close */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                     {cast.map((actor) => {
                         const active = selectedActor?.id === actor.id;
-                        const stepPos = (axis: 0 | 2, delta: number) => {
-        if (!selectedActor || readOnly) return;
-        const nextPos: [number, number, number] = [
-            selectedActor.position[0],
-            0,
-            selectedActor.position[2],
-        ];
-        nextPos[axis] = Math.max(-7, Math.min(7, +(nextPos[axis] + delta).toFixed(2)));
-        onUpdateSelectedActor({ position: nextPos });
-    };
-
-    const facingOptions = [
-        { id: "camera", label: "看镜头" },
-        { id: "back", label: "背对" },
-        { id: "left", label: "向左" },
-        { id: "right", label: "向右" },
-        ...cast
-            .filter((c) => c.id !== selectedActor?.id)
-            .slice(0, 2)
-            .map((c) => ({ id: `actor:${c.id}`, label: `看${c.name}` })),
-    ];
-
-    return (
+                        return (
                             <button
                                 key={actor.id}
                                 type="button"
@@ -247,41 +185,92 @@ export function DirectorV2ActorBar({
                     </button>
                 </div>
 
-                <button
-                    type="button"
-                    aria-label="收起角色调整条"
-                    onClick={onClose}
-                    className="director-btn-spring grid size-6 shrink-0 place-items-center rounded-full"
-                    style={{ background: "var(--director-chip-bg)" }}
-                >
-                    <X className="size-3.5" />
-                </button>
+                <div className="flex items-center gap-2">
+                    <div
+                        className="flex items-center gap-0.5 rounded-xl p-0.5 text-[11px]"
+                        style={{ background: "var(--director-chip-bg)" }}
+                        role="group"
+                        aria-label="角色形态"
+                    >
+                        {(
+                            [
+                                ["capsule", "色块胶囊"],
+                                ["mannequin", "写实人形"],
+                            ] as const
+                        ).map(([styleId, label]) => {
+                            const active = actorStyle === styleId;
+                            return (
+                                <button
+                                    key={styleId}
+                                    type="button"
+                                    aria-pressed={active}
+                                    disabled={readOnly}
+                                    onClick={() => onChangeActorStyle(styleId)}
+                                    className="director-btn-spring inline-flex h-6 items-center rounded-lg px-2 font-medium disabled:opacity-45"
+                                    style={{
+                                        background: active ? "var(--director-primary-bg)" : "transparent",
+                                        color: active ? "var(--director-primary-fg)" : "var(--director-hud-muted)",
+                                    }}
+                                >
+                                    {label}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <button
+                        type="button"
+                        aria-label="收起角色调整条"
+                        onClick={onClose}
+                        className="director-btn-spring grid size-6 shrink-0 place-items-center rounded-full"
+                        style={{ background: "var(--director-chip-bg)" }}
+                    >
+                        <X className="size-3.5" />
+                    </button>
+                </div>
             </div>
 
-            {/* Row 2: Selected Actor Color Swatches + Pose & Body Triggers */}
+            {/* Row 2: Inline Actor Name + Color Swatches + Pose & Body Triggers */}
             {selectedActor ? (
                 <div className="flex flex-col gap-2 pt-0.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div
-                            className="flex items-center gap-1.5 rounded-full px-2 py-1"
-                            style={{ background: "var(--director-chip-bg)" }}
-                        >
-                            {ACTOR_COLOR_ORDER.map((tag) => (
-                                <button
-                                    key={tag}
-                                    type="button"
-                                    aria-pressed={selectedActor.colorTag === tag}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <label
+                                className="inline-flex h-7 items-center gap-1.5 rounded-lg border px-2"
+                                style={{ borderColor: "var(--director-glass-border)", background: "var(--director-chip-bg)" }}
+                            >
+                                <Pencil className="size-3 shrink-0 opacity-60" />
+                                <input
+                                    value={selectedActor.name}
                                     disabled={readOnly}
-                                    aria-label={`角色颜色 ${tag}`}
-                                    onClick={() => onUpdateSelectedActor({ colorTag: tag })}
-                                    className="size-3.5 rounded-full transition-transform hover:scale-110 disabled:opacity-40"
-                                    style={{
-                                        background: COLOR_TAG_HEX[tag],
-                                        outline: selectedActor.colorTag === tag ? "2px solid currentColor" : "none",
-                                        outlineOffset: "1px",
-                                    }}
+                                    aria-label="角色名称"
+                                    placeholder="如：主角 / 反派"
+                                    onChange={(e) => onUpdateSelectedActor({ name: e.target.value })}
+                                    className="w-24 bg-transparent text-[12px] font-medium outline-none disabled:opacity-50"
                                 />
-                            ))}
+                            </label>
+
+                            <div
+                                className="flex items-center gap-1.5 rounded-full px-2 py-1"
+                                style={{ background: "var(--director-chip-bg)" }}
+                            >
+                                {ACTOR_COLOR_ORDER.map((tag) => (
+                                    <button
+                                        key={tag}
+                                        type="button"
+                                        aria-pressed={selectedActor.colorTag === tag}
+                                        disabled={readOnly}
+                                        aria-label={`角色颜色 ${tag}`}
+                                        onClick={() => onUpdateSelectedActor({ colorTag: tag })}
+                                        className="size-3.5 rounded-full transition-transform hover:scale-110 disabled:opacity-40"
+                                        style={{
+                                            background: COLOR_TAG_HEX[tag],
+                                            outline: selectedActor.colorTag === tag ? "2px solid currentColor" : "none",
+                                            outlineOffset: "1px",
+                                        }}
+                                    />
+                                ))}
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -417,7 +406,7 @@ export function DirectorV2ActorBar({
                 </div>
             ) : (
                 <div className="text-[11px]" style={{ color: "var(--director-hud-muted)" }}>
-                    暂无角色，点击「添加角色」后可直接拖拽站位，或用微调钮调整。
+                    暂无角色，点击「添加角色」后可直接拖拽站位，或给角色改名以便导出时自动对应提示词。
                 </div>
             )}
         </div>

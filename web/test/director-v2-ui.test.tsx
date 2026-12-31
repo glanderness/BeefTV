@@ -16,8 +16,11 @@ import { DirectorV2StatusChips, DirectorV2ViewfinderHud } from "@/components/can
 import {
     DirectorV2Workbench,
     resolveDirectorEscapeAction,
+    resolveSequenceShotAtTime,
     syncExportSequenceForShotCount,
 } from "@/components/canvas/director-v2/director-v2-workbench";
+import { DirectorV2EmptyGuide } from "@/components/canvas/director-v2/director-v2-empty-guide";
+import { DirectorV2PipViewfinder } from "@/components/canvas/director-v2/director-v2-pip-viewfinder";
 import { applyMultiCutPreset, buildCloudPrevisPrompt } from "@/services/api/director-cloud";
 import { compileDirectorStage, defaultStageSpec } from "@/lib/director-v2/compiler";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -138,9 +141,11 @@ describe("director-v2 UI components", () => {
         expect(htmlOpen).toContain("环绕");
         expect(htmlOpen).toContain('data-testid="director-v2-keyframe-strip"');
         expect(htmlOpen).toContain("首帧 0s");
-        expect(htmlOpen).toContain("导出草稿");
+        expect(htmlOpen).toContain("3D 道具");
+        expect(htmlOpen).toContain("导出 / 预演");
         expect(htmlOpen).toContain("1 角色");
         expect(htmlOpen).toContain("镜头参数");
+        expect(htmlOpen).not.toContain('data-testid="director-v2-empty-guide"');
         expect(htmlOpen).not.toContain("助手改镜");
         expect(htmlOpen).not.toContain("助手同屏");
         expect(htmlOpen).not.toContain("AI 助手");
@@ -195,11 +200,10 @@ describe("director-v2 UI components", () => {
             />,
         );
         expect(desktopHtml).toContain('data-testid="director-v2-scene-popover"');
-        expect(desktopHtml).toContain("w-[min(340px,100%)]");
+        expect(desktopHtml).toContain("w-[min(344px,100%)]");
         expect(desktopHtml).toContain("云端 3D 重建（推荐）");
         expect(desktopHtml).toContain("本地免费深度");
-        expect(desktopHtml).toContain("色块胶囊");
-        expect(desktopHtml).toContain("写实人形");
+        expect(desktopHtml).not.toContain("色块胶囊");
         expect(desktopHtml).not.toContain("高幅人形");
         expect(desktopHtml).toContain("参考空镜");
         expect(desktopHtml).not.toContain("<select");
@@ -252,26 +256,27 @@ describe("director-v2 UI components", () => {
             <DirectorV2CloudPopover
                 theme={canvasThemes.light}
                 imageOptions={[{ nodeId: "img-1", title: "纽约街景" }]}
+                customProps={[{ id: "p1", name: "复古机车", preset: "crate", position: [0, 0, -2], glbResourceId: "res-glb-1" }]}
                 propController={makeStubCloudPropController({
                     confirmingProp: true,
                     propNotice: "已挂入 3D 道具",
                 })}
-                onCreateCloudPrevisDraft={() => {}}
+                onUploadReferenceImage={async () => null}
+                onRemoveProp={() => {}}
             />,
         );
         expect(html).toContain('data-testid="director-v2-cloud-popover"');
-        expect(html).toContain("w-[min(384px,100%)]");
-        expect(html).toContain('data-testid="director-v2-previs-panel"');
+        expect(html).toContain("w-[min(392px,100%)]");
+        expect(html).not.toContain('data-testid="director-v2-previs-panel"');
         expect(html).toContain('data-testid="director-v2-hy3d-panel"');
-        expect(html).toContain("3D 道具");
-        expect(html).toContain("AI 动态预演");
-        expect(html).toContain("生成动态预演草稿");
+        expect(html).toContain("3D 立体道具（挂入片场）");
         expect(html).toContain("混元快速");
         expect(html).toContain("混元精细");
         expect(html).toContain("豆包精雕");
         expect(html).toContain("精细质感贴图");
-        expect(html).not.toContain(">云端 WAND 动态预演");
-        expect(html).not.toContain(">混元 3D 道具");
+        expect(html).toContain("片场内已有 3D 道具（1）");
+        expect(html).toContain("复古机车");
+        expect(html).not.toContain("生成动态预演草稿");
         expect(html).toContain("¥1.20–¥3.60");
         expect(html).toContain("¥3.00–¥9.00");
         expect(html).toContain("图生 · ¥1.12 起");
@@ -283,22 +288,24 @@ describe("director-v2 UI components", () => {
         const seed3dClayHtml = renderToStaticMarkup(
             <DirectorV2CloudPopover
                 theme={canvasThemes.dark}
-                imageOptions={[{ nodeId: "img-1", title: "纽约街景" }]}
+                imageOptions={[]}
                 propController={makeStubCloudPropController({
                     hy3dModel: "doubao-seed3d-3.0",
-                    propImageNodeId: "img-1",
+                    propImageNodeId: "",
                     enablePbr: false,
                     geometryQuality: "low",
                     confirmingProp: true,
                 })}
+                onUploadReferenceImage={async () => null}
             />,
         );
-        expect(seed3dClayHtml).toContain("仅支持参考图");
+        expect(seed3dClayHtml).toContain("仅参考图");
+        expect(seed3dClayHtml).toContain("上传图片");
         expect(seed3dClayHtml).toContain("彩色材质贴图");
-        expect(seed3dClayHtml).toContain("关=仅白模");
+        expect(seed3dClayHtml).toContain("关=无贴图素模");
         expect(seed3dClayHtml).toContain('data-testid="director-v2-seed3d-options"');
-        expect(seed3dClayHtml).toContain("约 ¥1.12（仅白模）");
-        expect(seed3dClayHtml).toContain("仅无色白模约 ¥1.12");
+        expect(seed3dClayHtml).toContain("约 ¥1.12（素模）");
+        expect(seed3dClayHtml).toContain("无贴图素模约 ¥1.12");
         expect(seed3dClayHtml).not.toContain('aria-label="3D 道具描述"');
 
         const seed3dPbrHtml = renderToStaticMarkup(
@@ -326,7 +333,6 @@ describe("director-v2 UI components", () => {
                 imageOptions={[{ nodeId: "img-1", title: "纽约街景" }]}
                 readOnly
                 propController={makeStubCloudPropController()}
-                onCreateCloudPrevisDraft={() => {}}
             />,
         );
         expect(readOnlyHtml).toMatch(/<input[^>]*disabled=""[^>]*aria-label="3D 道具描述"/);
@@ -349,10 +355,12 @@ describe("director-v2 UI components", () => {
             />,
         );
         expect(exportHtml).toContain('data-testid="director-v2-export-popover"');
+        expect(exportHtml).toContain('data-testid="director-v2-previs-panel"');
         expect(exportHtml).toContain("3 镜连贯 · 共 8s");
-        expect(exportHtml).toContain("立即导出到画布");
-        expect(exportHtml).toContain("AI 动态预演");
-        expect(exportHtml).toContain("生成动态预演草稿");
+        expect(exportHtml).toContain("立即免费导出到画布");
+        expect(exportHtml).toContain("云端 AI 动态预演");
+        expect(exportHtml).toContain("约 ¥3–¥5");
+        expect(exportHtml).toContain("在画布创建预演视频草稿（暂不扣费）");
         expect(exportHtml).not.toContain("助手全包");
 
         const multiSpec = applyMultiCutPreset(defaultStageSpec("三镜追逐"), "three_cam_chase");
@@ -382,9 +390,11 @@ describe("director-v2 UI components", () => {
             <DirectorV2ActorBar
                 cast={compiled.cast}
                 selectedActor={compiled.cast[0]}
+                actorStyle="capsule"
                 readOnly={false}
                 onSelectActor={() => {}}
                 onAddActor={() => {}}
+                onChangeActorStyle={() => {}}
                 onUpdateSelectedActor={() => {}}
                 onRemoveSelectedActor={() => {}}
                 onClose={() => {}}
@@ -392,6 +402,9 @@ describe("director-v2 UI components", () => {
         );
         expect(actorHtml).toContain('data-testid="director-v2-actor-bar"');
         expect(actorHtml).toContain("红衣主角");
+        expect(actorHtml).toContain('aria-label="角色名称"');
+        expect(actorHtml).toContain("色块胶囊");
+        expect(actorHtml).toContain("写实人形");
         expect(actorHtml).toContain('aria-label="角色颜色 violet"');
         expect(actorHtml).toContain("#8b5cf6");
         expect(actorHtml).toContain("姿态：自然站立");
@@ -479,6 +492,56 @@ describe("director-v2 UI components", () => {
         expect(syncExportSequenceForShotCount(true, 3, 1)).toBe(false);
         expect(syncExportSequenceForShotCount(false, 3, 4)).toBe(false);
         expect(syncExportSequenceForShotCount(true, 3, 2)).toBe(true);
+    });
+
+    test("DirectorV2EmptyGuide, DirectorV2PipViewfinder, and sequence playback helper work cleanly", () => {
+        const emptySpec = defaultStageSpec("新片场");
+        const emptyWorkbenchHtml = renderToStaticMarkup(
+            <DirectorV2Workbench
+                open
+                spec={emptySpec}
+                theme={canvasThemes.dark}
+                imageOptions={[]}
+                onClose={() => {}}
+                onChangeSpec={() => {}}
+                onReconstruct={() => {}}
+                onExportDrafts={() => {}}
+            />,
+        );
+        expect(emptyWorkbenchHtml).toContain('data-testid="director-v2-empty-guide"');
+        expect(emptyWorkbenchHtml).toContain("一键载入示例场：街头双人对峙（2 镜）");
+
+        const guideHtml = renderToStaticMarkup(
+            <DirectorV2EmptyGuide
+                onLoadSampleScene={() => {}}
+                onAddFirstActor={() => {}}
+                onOpenPropGenerator={() => {}}
+                onDismiss={() => {}}
+            />,
+        );
+        expect(guideHtml).toContain("3 步搭好你的 3D 分镜");
+        expect(guideHtml).toContain("生成 3D 道具");
+
+        const pipHtml = renderToStaticMarkup(
+            <DirectorV2PipViewfinder
+                canvasRef={{ current: null }}
+                hasCameraOverride
+                readOnly={false}
+                onReturnToCamera={() => {}}
+                onResetCameraOverride={() => {}}
+            />,
+        );
+        expect(pipHtml).toContain('data-testid="director-v2-pip-viewfinder"');
+        expect(pipHtml).toContain("实时机位画面");
+        expect(pipHtml).toContain("拖动蓝色相机或准星直接调机位");
+        expect(pipHtml).toContain("还原");
+
+        const shots = [
+            { id: "s1", durationSec: 4 },
+            { id: "s2", durationSec: 6 },
+        ];
+        expect(resolveSequenceShotAtTime(shots, 1.5)).toEqual({ shotId: "s1", localTimeSec: 1.5 });
+        expect(resolveSequenceShotAtTime(shots, 5.2)).toEqual({ shotId: "s2", localTimeSec: 1.2 });
     });
 
     test("DirectorV2StatusChips, DirectorV2ViewfinderHud, and DirectorV2ShotPreview enforce adaptive contrast and drawer telemetry hiding", () => {

@@ -1,9 +1,10 @@
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { Minus, Plus, RotateCcw, Trash2, X } from "lucide-react";
 
 import { CAMERA_ANGLES, CAMERA_MOVES, SHOT_SIZES } from "@/lib/director-v2/presets";
 import { DIRECTOR_MAX_DURATION_SEC } from "@/lib/director-v2/compiler";
 import type { DirectorShot } from "@/lib/director-v2/types";
 import { MULTI_CUT_PRESETS, type MultiCutPresetId } from "@/services/api/director-cloud";
+import { CameraMoveGlyph, MultiCutGlyph } from "./director-v2-motion-icons";
 
 type DirectorV2ShotInspectorProps = {
     shot: DirectorShot;
@@ -55,11 +56,11 @@ export function DirectorV2ShotInspector({
             data-canvas-no-zoom="true"
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="director-glass-panel director-popover-enter mb-2 flex w-[min(680px,100%)] flex-col gap-3 rounded-2xl p-3.5 text-[12px]"
+            className="director-glass-panel director-popover-enter mb-2 flex w-[min(700px,100%)] flex-col gap-3 rounded-2xl p-3.5 text-[12px]"
         >
-            {/* Header: Shot Name + Duration Stepper + Remove/Close */}
+            {/* Header: Shot Name + Duration Stepper + Camera Override Reset + Remove/Close */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[12px] font-semibold">镜头取景参数 · {shot.name || "当前镜"}</span>
                     <div
                         className="flex items-center gap-1 rounded-full px-1.5 py-0.5"
@@ -87,6 +88,18 @@ export function DirectorV2ShotInspector({
                             <Plus className="size-3" />
                         </button>
                     </div>
+                    {shot.cameraOverride ? (
+                        <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() => onUpdateShot({ cameraOverride: undefined })}
+                            className="director-btn-spring inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium disabled:opacity-45"
+                            style={{ borderColor: "var(--director-glass-border-strong)", background: "var(--director-chip-bg)" }}
+                        >
+                            <RotateCcw className="size-3" />
+                            <span>还原预设机位</span>
+                        </button>
+                    ) : null}
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -159,7 +172,7 @@ export function DirectorV2ShotInspector({
                                     type="button"
                                     aria-pressed={active}
                                     disabled={readOnly}
-                                    onClick={() => onUpdateShot({ shotSize: s.id })}
+                                    onClick={() => onUpdateShot({ shotSize: s.id, cameraOverride: undefined })}
                                     className="director-btn-spring h-7 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-45"
                                     style={{
                                         borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
@@ -187,7 +200,7 @@ export function DirectorV2ShotInspector({
                                     type="button"
                                     aria-pressed={active}
                                     disabled={readOnly}
-                                    onClick={() => onUpdateShot({ angle: a.id })}
+                                    onClick={() => onUpdateShot({ angle: a.id, cameraOverride: undefined })}
                                     className="director-btn-spring h-7 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-45"
                                     style={{
                                         borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
@@ -203,10 +216,10 @@ export function DirectorV2ShotInspector({
                 </div>
             </div>
 
-            {/* Camera Move Groups */}
+            {/* Visual Camera Move Cards */}
             <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-medium" style={{ color: "var(--director-hud-muted)" }}>
-                    运镜轨迹
+                    运镜轨迹（图示直选）
                 </span>
                 <div className="flex flex-col gap-1.5" role="group" aria-label="运镜">
                     {MOVE_GROUPS.map((grp) => (
@@ -228,14 +241,15 @@ export function DirectorV2ShotInspector({
                                         aria-pressed={active}
                                         disabled={readOnly}
                                         onClick={() => onUpdateShot({ cameraMove: move.id })}
-                                        className="director-btn-spring h-7 rounded-lg border px-2.5 text-[11px] font-medium disabled:opacity-45"
+                                        className="director-btn-spring inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium disabled:opacity-45"
                                         style={{
                                             borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
                                             background: active ? "var(--director-primary-bg)" : "var(--director-chip-bg)",
                                             color: active ? "var(--director-primary-fg)" : "var(--director-hud-text)",
                                         }}
                                     >
-                                        {move.label}
+                                        <CameraMoveGlyph moveId={move.id} className="size-3.5 shrink-0 opacity-85" />
+                                        <span>{move.label}</span>
                                     </button>
                                 );
                             })}
@@ -244,25 +258,31 @@ export function DirectorV2ShotInspector({
                 </div>
             </div>
 
-            {/* Multi-Cut Presets */}
+            {/* Visual Multi-Cut Preset Cards */}
             <div
-                className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5"
+                className="flex flex-col gap-1.5 border-t pt-2.5"
                 style={{ borderColor: "var(--director-glass-border)" }}
             >
                 <span className="text-[11px] font-medium" style={{ color: "var(--director-hud-muted)" }}>
                     一键套用多镜模板
                 </span>
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="套用多镜模板">
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3" role="group" aria-label="套用多镜模板">
                     {MULTI_CUT_PRESETS.map((preset) => (
                         <button
                             key={preset.id}
                             type="button"
                             disabled={readOnly}
                             onClick={() => onApplyPreset(preset.id)}
-                            className="director-btn-spring h-7 rounded-full border border-dashed px-2.5 text-[11px] font-medium hover:border-[var(--director-glass-border-strong)] disabled:opacity-45"
-                            style={{ borderColor: "var(--director-glass-border)" }}
+                            className="director-btn-spring flex flex-col items-start gap-0.5 rounded-xl border px-2.5 py-2 text-left hover:border-[var(--director-glass-border-strong)] disabled:opacity-45"
+                            style={{ borderColor: "var(--director-glass-border)", background: "var(--director-chip-bg)" }}
                         >
-                            + {preset.label}
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+                                <MultiCutGlyph presetId={preset.id} className="h-3.5 w-5 shrink-0 opacity-80" />
+                                <span>{preset.label}</span>
+                            </span>
+                            <span className="text-[11px] leading-snug" style={{ color: "var(--director-hud-muted)" }}>
+                                {preset.summary}
+                            </span>
                         </button>
                     ))}
                 </div>
