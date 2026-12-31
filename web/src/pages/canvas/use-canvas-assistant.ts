@@ -589,9 +589,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     { mode: "replace", sessionId: run.sessionId },
                 );
                 if (pendingApprovals.length > 0) {
-                    run.lifecycleNotice = "等待你确认继续执行。";
-                } else if (run.lifecycleNotice === "等待你确认继续执行。") {
-                    run.lifecycleNotice = run.streaming ? "已确认，正在继续执行…" : null;
+                    run.lifecycleNotice = assistantLifecycleText("approval");
+                } else if (run.lifecycleNotice === assistantLifecycleText("approval") || run.lifecycleNotice === "等待你确认继续执行。") {
+                    run.lifecycleNotice = run.streaming ? assistantLifecycleText("generating") : null;
                 }
                 rerenderIfActive(targetCanvas);
             };
@@ -643,7 +643,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                         [approval],
                         { mode: "upsert", sessionId: run.sessionId },
                     );
-                    run.lifecycleNotice = "等待你确认继续执行。";
+                    run.lifecycleNotice = assistantLifecycleText("approval");
                     rerenderIfActive(targetCanvas);
                 },
                 onPendingApprovals: (pendingApprovals) => {

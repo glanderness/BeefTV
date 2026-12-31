@@ -1,6 +1,7 @@
 import { SlidersHorizontal } from "lucide-react";
 
 import { CANVAS_SHORTCUTS } from "@/lib/canvas/canvas-shortcuts";
+import { useI18n } from "@/i18n";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { openAccountSettingsModal } from "@/lib/settings-navigation";
@@ -14,6 +15,7 @@ import {
 import "./canvas-shortcuts-popover.css";
 
 export function CanvasShortcutsPopover({ x, theme, onClose }: { x: number; theme: CanvasTheme; onClose?: () => void }) {
+    const { l } = useI18n();
     const overrides = useShortcutsStore((state) => state.overrides);
     const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
     const modifier = isMac ? "⌘" : "Ctrl";
@@ -21,19 +23,19 @@ export function CanvasShortcutsPopover({ x, theme, onClose }: { x: number; theme
     const items = [
         ...CANVAS_SHORTCUTS.filter((shortcut) => (shortcut.id !== "assistant" && shortcut.id !== "assistant-quote") || !isEmbeddedRuntime()),
         ...(!isEmbeddedRuntime()
-            ? [{ id: "assistant-region", title: "全画布框选画面问助手", keys: [["⌘", "Shift", "L"]] }]
+            ? [{ id: "assistant-region", title: "全画布框选画面问助手", titleEn: "Capture canvas region for Agent", keys: [["⌘", "Shift", "L"]] }]
             : []),
     ];
 
     return (
         <div
             role="dialog"
-            aria-label="画布快捷键"
+            aria-label={l("画布快捷键", "Keyboard shortcuts")}
             className="workspace-popup-enter canvas-shortcuts-popover pointer-events-auto"
             style={{ left: `clamp(0px, calc(${x}px - 180px), max(0px, 100% - 360px))`, background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }}
             onWheel={(event) => event.stopPropagation()}
         >
-            <div className="canvas-shortcuts-scroll" tabIndex={0} aria-label={`${items.length} 个常用快捷键，向下滚动查看全部`}>
+            <div className="canvas-shortcuts-scroll" tabIndex={0} aria-label={l(`${items.length} 个常用快捷键，向下滚动查看全部`, `${items.length} shortcuts, scroll to view all`)}>
                 {items.map((shortcut) => {
                     const actionId = shortcut.id as ShortcutActionId;
                     const keyLabel = SHORTCUT_DEFINITION_MAP.has(actionId)
@@ -41,7 +43,7 @@ export function CanvasShortcutsPopover({ x, theme, onClose }: { x: number; theme
                         : shortcut.keys.map((keys) => keys.map((key) => (key === "⌘" ? modifier : key)).join(" + ")).join(" / ");
                     return (
                         <div className="canvas-shortcut-entry" key={shortcut.id}>
-                            <span>{shortcut.title}</span>
+                            <span>{l(shortcut.title, shortcut.titleEn)}</span>
                             <kbd>{keyLabel}</kbd>
                         </div>
                     );
@@ -59,7 +61,7 @@ export function CanvasShortcutsPopover({ x, theme, onClose }: { x: number; theme
                     style={{ color: theme.node.text }}
                 >
                     <SlidersHorizontal className="size-3.5" />
-                    <span>在设置中自定义快捷键</span>
+                    <span>{l("在设置中自定义快捷键", "Customize shortcuts in Settings")}</span>
                 </button>
             </div>
         </div>

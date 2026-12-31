@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { l } from "@/i18n";
 
 import { triggerSoundForCompletedAssistantTurn } from "@/lib/task-completion-sound";
 import { ApiError } from "@/services/api/request";
@@ -141,7 +142,7 @@ export function useAssistantHistory({
             } else if (history.active) {
                 applyHistoryActiveTurn(run, history, nextSession);
                 syncApprovals(targetCanvas, extractHistoryPendingApprovals(history), { mode: "replace", sessionId: nextSession });
-                run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || "这次创作仍在继续，正在读取最新结果。";
+                run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || l("这次创作仍在继续，正在读取最新结果。", "This run is still in progress. Loading the latest updates…");
             } else if (!run.controller && run.backgroundActive && history.requestStatus !== "running") {
                 run.backgroundActive = false;
                 run.streaming = false;

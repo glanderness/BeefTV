@@ -79,7 +79,7 @@
 .timeline-toolbar-divider {
     width: 1px;
     height: 16px;
-    margin-inline: 4px;
+    margin-inline: 6px;
     background: var(--tl-line);
 }
 .timeline-track-tools {
@@ -117,13 +117,15 @@
     outline-offset: -2px;
 }
 .canvas-timeline-toolbar [data-slot="button"].timeline-edit-tool {
-    --tl-edit-width: calc(38px + 4em + var(--tl-count-width, 0ch));
+    --tl-edit-width: calc(38px + 6em + var(--tl-count-width, 0ch));
 }
 .canvas-timeline-toolbar button.timeline-edit-tool {
     position: relative;
     width: 30px;
     height: 30px;
-    padding-inline: 7px;
+    padding-inline: 8px;
+    justify-content: flex-start;
+    overflow: hidden;
     gap: 0;
     border-radius: 8px;
 }

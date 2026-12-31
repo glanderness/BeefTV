@@ -1,4 +1,5 @@
 // 助手工具调用的用户语标签、目标键与未解决失败归并：统一归一化 `.` 与 `_` 工具名，避免双写分支。
+import { l } from "@/i18n";
 import type { AgentToolCall } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 
@@ -111,17 +112,122 @@ const TOOL_LABELS: Record<string, string> = {
     director_prop_generate_3d: "用混元 3D 生成片场道具",
 };
 
-/** 仅在工具名被显式识别时返回中文标签；未知工具返回 null，避免实时状态回退成「正在改动画布」。 */
+const CUA_DRIVER_LABELS_EN: Record<string, string> = {
+    list_apps: "List desktop apps",
+    list_windows: "Find external windows",
+    get_window_state: "Inspect external window",
+    zoom: "Inspect external window",
+    get_desktop_state: "Inspect desktop screen",
+    get_browser_state: "Inspect browser page",
+    verify_state: "Verify window state",
+    check_permissions: "Check desktop permissions",
+    health_report: "Check desktop permissions",
+    launch_app: "Launch external app",
+    run_steps: "Run external app steps",
+    run_script: "Run external app steps",
+    click: "Interact with external app",
+    double_click: "Interact with external app",
+    right_click: "Interact with external app",
+    drag: "Interact with external app",
+    scroll: "Interact with external app",
+    type_text: "Interact with external app",
+    set_value: "Interact with external app",
+    press_key: "Interact with external app",
+    hotkey: "Interact with external app",
+    invoke_menu: "Interact with external app",
+    set_window_frame: "Interact with external app",
+};
+
+const TOOL_LABELS_EN: Record<string, string> = {
+    asset_organize: "Organize assets",
+    media_overview: "Browse media",
+    media_inspect: "Inspect media",
+    media_review: "Review media",
+    media_analyze_facts: "Analyze media details",
+    media_compile_facts: "Compile shot facts",
+    media_transcribe: "Transcribe media",
+    media_check: "Check media file",
+    media_quota: "Check cloud media quota",
+    canvas_digest: "Read canvas summary",
+    canvas_nodes_create: "Create nodes",
+    canvas_nodes_configure: "Configure generation",
+    canvas_node_configure: "Configure generation",
+    canvas_node_update: "Update node",
+    canvas_node_delete: "Delete node",
+    canvas_timeline_update: "Update timeline",
+    canvas_timeline_render: "Render final cut",
+    canvas_timeline_deliver: "Render & export project",
+    canvas_edge_create: "Connect nodes",
+    canvas_edges_create: "Connect nodes",
+    canvas_edge_delete: "Remove connection",
+    canvas_edges_delete: "Remove connection",
+    canvas_node_move: "Move node",
+    canvas_nodes_move: "Move nodes",
+    canvas_get: "Read canvas",
+    canvas_search: "Search canvas",
+    canvas_generation_propose: "Prepare generation",
+    canvas_generation_submit: "Generate media",
+    canvas_generation_regenerate: "Regenerate media",
+    generation_estimate: "Estimate cost",
+    canvas_node_bind_asset: "Attach asset",
+    canvas_create: "Create canvas",
+    canvas_style_set: "Set canvas style",
+    canvas_video_extract_frames: "Extract keyframes",
+    canvas_video_separate_audio: "Separate audio track",
+    canvas_video_add_label: "Add compliance label",
+    canvas_video_split_shots: "Split video shots",
+    canvas_video_proof_reel: "Generate proof reel",
+    canvas_image_split_grid: "Split grid image",
+    canvas_media_upscale: "Upscale media",
+    canvas_video_smart_erase: "Erase watermark/subtitles",
+    canvas_project_export: "Export project",
+    task_wait: "Wait for task",
+    task_get: "Check task status",
+    task_cancel: "Cancel task",
+    web_search: "Search web references",
+    web_fetch: "Fetch reference page",
+    agent_guide: "Read workspace guide",
+    file_read: "Read file",
+    file_export: "Export file",
+    project_bible_get: "Read project bible",
+    project_bible_update: "Update project bible",
+    business_list: "List workspace APIs",
+    business_call: "Call workspace API",
+    skill_script_run: "Run skill script",
+    workspace_settings_get: "Read workspace settings",
+    workspace_settings_update: "Update workspace settings",
+    workspace_diagnose: "Diagnose workspace",
+    workspace_storage_inspect: "Inspect storage",
+    workspace_storage_cleanup: "Clean up storage",
+    workspace_cloud_sync_status: "Check cloud sync status",
+    workspace_cloud_sync_list: "List cloud canvases",
+    workspace_cloud_sync_push: "Push canvas to cloud",
+    workspace_cloud_sync_pull: "Pull canvas from cloud",
+    workspace_cloud_sync_revisions: "View cloud revisions",
+    workspace_cloud_sync_restore: "Restore cloud revision",
+    workspace_cloud_sync_remove: "Remove from cloud",
+    workspace_cloud_sync_purge_trash: "Empty cloud trash",
+    workspace_cloud_sync_preferences: "Sync preferences",
+    workspace_cloud_sync_set_space: "Switch workspace",
+    director_stage_create: "Create 3D Director Stage",
+    director_cast_block: "Block cast & props",
+    director_camera_direct: "Direct camera",
+    director_stage_inspect: "Inspect 3D stage",
+    director_export_pack: "Export stage draft",
+    director_prop_generate_3d: "Generate 3D prop",
+};
+
+/** 仅在工具名被显式识别时返回标签；未知工具返回 null，避免实时状态回退成「正在改动画布」。 */
 export function knownAssistantActionLabel(tool: string | undefined): string | null {
     const raw = (tool || "").trim();
     if (!raw) return null;
     if (raw.startsWith("mcp__cua_driver__")) {
         const sub = raw.slice("mcp__cua_driver__".length);
-        return Object.hasOwn(CUA_DRIVER_LABELS, sub) ? CUA_DRIVER_LABELS[sub] : null;
+        return Object.hasOwn(CUA_DRIVER_LABELS, sub) ? l(CUA_DRIVER_LABELS[sub], CUA_DRIVER_LABELS_EN[sub]) : null;
     }
     if (raw.startsWith("mcp__")) return null;
     const normalized = normalizeAssistantToolName(raw);
-    return Object.hasOwn(TOOL_LABELS, normalized) ? TOOL_LABELS[normalized] : null;
+    return Object.hasOwn(TOOL_LABELS, normalized) ? l(TOOL_LABELS[normalized], TOOL_LABELS_EN[normalized]) : null;
 }
 
 /** 工具名是内部标识，用户只该看到「做了什么」。 */
@@ -129,18 +235,18 @@ export function assistantActionLabel(tool: string | undefined): string {
     const raw = (tool || "").trim();
     if (raw.startsWith("mcp__cua_driver__")) {
         const sub = raw.slice("mcp__cua_driver__".length);
-        return Object.hasOwn(CUA_DRIVER_LABELS, sub) ? CUA_DRIVER_LABELS[sub] : "调用本机软件操控";
+        return Object.hasOwn(CUA_DRIVER_LABELS, sub) ? l(CUA_DRIVER_LABELS[sub], CUA_DRIVER_LABELS_EN[sub]) : l("调用本机软件操控", "Use desktop automation");
     }
-    if (raw.startsWith("mcp__")) return "调用外部工具";
+    if (raw.startsWith("mcp__")) return l("调用外部工具", "Use external tool");
     const normalized = normalizeAssistantToolName(raw);
-    if (normalized === "asset_organize") return TOOL_LABELS.asset_organize;
-    if (normalized.startsWith("asset_")) return "读取素材";
-    return Object.hasOwn(TOOL_LABELS, normalized) ? TOOL_LABELS[normalized] : "改动画布";
+    if (normalized === "asset_organize") return l(TOOL_LABELS.asset_organize, TOOL_LABELS_EN.asset_organize);
+    if (normalized.startsWith("asset_")) return l("读取素材", "Read asset");
+    return Object.hasOwn(TOOL_LABELS, normalized) ? l(TOOL_LABELS[normalized], TOOL_LABELS_EN[normalized]) : l("改动画布", "Update canvas");
 }
 
 /** 失败的那一步用一句话说清楚是哪件事没成。 */
 export function assistantFailedActionText(call: AgentToolCall): string {
-    return `${assistantActionLabel(call.tool)}没有成功`;
+    return l(`${assistantActionLabel(call.tool)}没有成功`, `${assistantActionLabel(call.tool)} failed`);
 }
 
 /** 修改看节点，连线看两端；媒体读取失败会影响审片结论，按同一片段判断是否后来成功。 */

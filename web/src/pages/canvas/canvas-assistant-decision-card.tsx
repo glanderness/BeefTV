@@ -225,7 +225,7 @@ export function CanvasAssistantDecisionCard({
                         return (
                             <div key={q.id} className="dc-question-block">
                                 <div className="dc-question-prompt">
-                                    {(card.questions?.length || 0) > 1 ? `${qIndex + 1}. ` : ""}
+                                    {(card.questions?.length || 0) > 1 && !/^\s*\d+[.)、]/.test(q.prompt) ? `${qIndex + 1}. ` : ""}
                                     {q.prompt}
                                     {q.multiSelect ? <span className="dc-hint">{l("（可多选）", " (multi-select)")}</span> : null}
                                 </div>

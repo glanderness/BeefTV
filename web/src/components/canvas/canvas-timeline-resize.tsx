@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { l } from "@/i18n";
 
 type SplitBounds = { value: number; min: number; max: number };
 
@@ -20,7 +21,7 @@ export function TimelineResizeHandle({ className, label, axis, measure, onResize
 
     return (
         <button type="button" role="separator" className={`timeline-resize-handle ${className}`}
-            aria-label={label} title={`${label}，双击恢复`}
+            aria-label={label} title={l(`${label}，双击恢复`, `${label} (double-click to reset)`)}
             aria-orientation={columns ? "vertical" : "horizontal"}
             aria-valuemin={bounds?.min}
             aria-valuemax={bounds?.max}
@@ -72,7 +73,7 @@ export function CanvasTimelineWorkspace({ preview, children }: { preview: ReactN
             data-sized={trackHeight !== null}
             style={trackHeight === null ? undefined : { "--tl-track-height": `${trackHeight}px` } as CSSProperties}>
             {preview}
-            <TimelineResizeHandle className="timeline-height-divider" axis="vertical" label="调整轨道区高度"
+            <TimelineResizeHandle className="timeline-height-divider" axis="vertical" label={l("调整轨道区高度", "Resize track area height")}
                 measure={() => {
                     const area = areaRef.current;
                     const tracks = area?.querySelector<HTMLElement>(".timeline-editor-tracks");

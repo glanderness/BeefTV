@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Captions, ChevronDown, Image as ImageIcon, MessageSquarePlus, Music2, Pause, Play, StepBack, StepForward, Type, Upload, Video } from "lucide-react";
+import { l } from "@/i18n";
 
 import { resolveEffectiveOutputOptions } from "@/lib/timeline/timeline-output-presets";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -241,7 +242,7 @@ export function CanvasTimelinePreview({
             const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: "image/png" }));
             setSubtitleImage({ key: subtitleId, url });
         }).catch((error: unknown) => {
-            if (!cancelled) setSubtitleImage({ key: subtitleId, error: error instanceof Error ? error.message : "字幕预览失败" });
+            if (!cancelled) setSubtitleImage({ key: subtitleId, error: error instanceof Error ? error.message : l("字幕预览失败", "Caption preview failed") });
         });
         return () => { cancelled = true; };
     }, [subtitleText, subtitleId, outputWidth, outputHeight, output?.subtitleStyle]);
@@ -274,10 +275,10 @@ export function CanvasTimelinePreview({
         if (clip.kind === "video") markVideoSourceFailed(clip.id);
         if (outgoing || !hasSource) return;
         if (clip.kind === "video") {
-            setPlaybackError("视频预览未能载入，请重新打开剪辑后重试。");
+            setPlaybackError(l("视频预览未能载入，请重新打开剪辑后重试。", "Video preview failed to load. Reopen the timeline and try again."));
             onRequestPause();
         } else {
-            setPlaybackError("图片预览未能载入，请检查原素材。");
+            setPlaybackError(l("图片预览未能载入，请检查原素材。", "Image preview failed to load. Check the source asset."));
         }
     };
 
@@ -296,7 +297,7 @@ export function CanvasTimelinePreview({
         <div ref={previewRef} className="canvas-timeline-preview"
             style={playerWidth === null ? undefined : { "--tl-player-width": `clamp(300px, ${playerWidth}px, calc(100% - 244px))` } as CSSProperties}>
             {toolbar ? (
-                <TimelineResizeHandle className="timeline-preview-divider" axis="horizontal" label="调整预览与片段列表宽度"
+                <TimelineResizeHandle className="timeline-preview-divider" axis="horizontal" label={l("调整预览与片段列表宽度", "Resize preview and clip list")}
                     measure={() => {
                         const player = previewRef.current?.querySelector<HTMLElement>(".timeline-player");
                         const review = previewRef.current?.querySelector<HTMLElement>(".timeline-review");
@@ -358,7 +359,7 @@ export function CanvasTimelinePreview({
                             <button
                                 type="button"
                                 data-caption-active={Boolean(subtitleText)} className="timeline-play absolute inset-0 z-10 grid place-items-center" data-playing={playing}
-                                aria-label={playing ? "暂停预览" : "播放预览"}
+                                aria-label={playing ? l("暂停预览", "Pause preview") : l("播放预览", "Play preview")}
                                 onClick={(event) => {
                                     event.stopPropagation();
                                     setPlaybackError("");
@@ -372,7 +373,7 @@ export function CanvasTimelinePreview({
                         </>
                     ) : (
                         <button type="button" className="timeline-upload" data-timeline-empty-state data-drag-over={dragOver}
-                            aria-label="上传本地素材" onClick={onTriggerUpload}
+                            aria-label={l("上传本地素材", "Upload local media")} onClick={onTriggerUpload}
                             onDragOver={(event) => {
                                 if (!event.dataTransfer.types.includes("Files")) return;
                                 event.preventDefault();
@@ -387,19 +388,19 @@ export function CanvasTimelinePreview({
                                 if (event.dataTransfer.files.length) onUploadFiles?.(event.dataTransfer.files);
                             }}>
                             <Upload size={22} strokeWidth={1.6} />
-                            <strong>{dragOver ? "松开上传" : "上传"}</strong>
+                            <strong>{dragOver ? l("松开上传", "Drop to upload") : l("上传", "Upload")}</strong>
                         </button>
                     )}
                 </div>
                 {hasClips && onSeek && (
                     <div className="timeline-transport">
-                        <button type="button" className="timeline-icon" aria-label="上一帧" title="上一帧" disabled={!onStepFrame || playheadMs <= 0} onClick={() => onStepFrame?.(-1)}>
+                        <button type="button" className="timeline-icon" aria-label={l("上一帧", "Previous frame")} title={l("上一帧", "Previous frame")} disabled={!onStepFrame || playheadMs <= 0} onClick={() => onStepFrame?.(-1)}>
                             <StepBack size={15} />
                         </button>
-                        <button type="button" className="timeline-icon" aria-label="下一帧" title="下一帧" disabled={!onStepFrame || playheadMs >= endMs} onClick={() => onStepFrame?.(1)}>
+                        <button type="button" className="timeline-icon" aria-label={l("下一帧", "Next frame")} title={l("下一帧", "Next frame")} disabled={!onStepFrame || playheadMs >= endMs} onClick={() => onStepFrame?.(1)}>
                             <StepForward size={15} />
                         </button>
-                        <input aria-label="预览进度" type="range" min={0} max={endMs} value={Math.min(playheadMs, endMs)}
+                        <input aria-label={l("预览进度", "Preview scrubber")} type="range" min={0} max={endMs} value={Math.min(playheadMs, endMs)}
                             aria-valuetext={formatTimelineTime(playheadMs)}
                             onKeyDown={(event) => {
                                 if (!onStepFrame || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
@@ -413,15 +414,15 @@ export function CanvasTimelinePreview({
                                 type="button"
                                 data-testid="timeline-region-comment-btn"
                                 className="timeline-output-trigger ml-2 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
-                                title="暂停并框选画面添加修改评论（⌘⇧L）"
-                                aria-label="框选画面评论"
+                                title={l("暂停并框选画面添加修改评论（⌘⇧L）", "Pause and select a frame region to comment (⌘⇧L)")}
+                                aria-label={l("框选画面评论", "Comment on frame region")}
                                 onClick={() => {
                                     onRequestPause();
                                     onRequestRegionComment();
                                 }}
                             >
                                 <MessageSquarePlus size={13} />
-                                <span>框选评论</span>
+                                <span>{l("框选评论", "Comment")}</span>
                             </button>
                         ) : null}
                     </div>
@@ -430,15 +431,15 @@ export function CanvasTimelinePreview({
             {toolbar}
             <div className="timeline-review" data-properties-open={mobilePropertiesOpen}>
                 <div className="timeline-list-heading">
-                    <strong>片段列表</strong>
+                    <strong>{l("片段列表", "Clips")}</strong>
                     {properties && (
                         <button type="button" className="timeline-properties-trigger timeline-output-trigger"
                             aria-expanded={mobilePropertiesOpen} onClick={() => setMobilePropertiesOpen(value => !value)}>
-                            片段属性<ChevronDown size={14} />
+                            {l("片段属性", "Properties")}<ChevronDown size={14} />
                         </button>
                     )}
                 </div>
-                <section className="timeline-index" aria-label="片段列表">
+                <section className="timeline-index" aria-label={l("片段列表", "Clips")}>
                     <div className="thin-scrollbar" ref={listRef}>
                         {orderedClips.map(({ clip, title }) => {
                             const Icon = clipIcons[clip.kind];
@@ -451,7 +452,7 @@ export function CanvasTimelinePreview({
                                         onSelectClip?.(clip.id);
                                     }}>
                                     <Icon size={15} />
-                                    <span className="truncate">{title || "空字幕"}</span>
+                                    <span className="truncate">{title || l("空字幕", "Empty caption")}</span>
                                     <span>{formatTimelineTime(clip.startMs)}</span>
                                 </button>
                             );

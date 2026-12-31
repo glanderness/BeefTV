@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { l } from "@/i18n";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { effectiveClipSpeed } from "@/lib/timeline/timeline-canonical-plan";
@@ -327,14 +328,14 @@ export function TimelineOverlayControls({
         <>
             {onToggleOverlay ? (
                 <span className="timeline-property col-span-2">
-                    <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>层级</span>
+                    <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>{l("层级", "Layer")}</span>
                     <SegmentedControl<"main" | "overlay">
                         size="sm"
-                        aria-label="画面层级"
+                        aria-label={l("画面层级", "Layer")}
                         value={isOverlay ? "overlay" : "main"}
                         options={[
-                            { value: "main", label: "主画面" },
-                            { value: "overlay", label: "叠层 / 画中画" },
+                            { value: "main", label: l("主画面", "Main") },
+                            { value: "overlay", label: l("叠层 / 画中画", "Overlay / PiP") },
                         ]}
                         onChange={(next) => {
                             if ((next === "overlay") !== isOverlay) onToggleOverlay();
@@ -346,7 +347,7 @@ export function TimelineOverlayControls({
             {isOverlay ? (
                 <>
                     <span className="timeline-property col-span-2 w-full flex-wrap">
-                        <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>快捷布局</span>
+                        <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>{l("快捷布局", "Layout")}</span>
                         <span className="flex flex-wrap items-center gap-1">
                             {OVERLAY_PRESETS.map((preset) => {
                                 const active = matchesPreset(layout, preset.layout);
@@ -372,43 +373,43 @@ export function TimelineOverlayControls({
                     </span>
 
                     <span className="timeline-property col-span-2">
-                        <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>形状</span>
+                        <span className="shrink-0 whitespace-nowrap font-medium" style={{ color: theme.node.muted }}>{l("形状", "Shape")}</span>
                         <SegmentedControl<TimelineOverlayShape>
                             size="sm"
-                            aria-label="叠层形状"
+                            aria-label={l("叠层形状", "Overlay shape")}
                             value={layout.shape || "rect"}
                             options={[
-                                { value: "rect", label: "矩形" },
-                                { value: "rounded", label: "圆角" },
-                                { value: "circle", label: "圆形" },
+                                { value: "rect", label: l("矩形", "Rectangle") },
+                                { value: "rounded", label: l("圆角", "Rounded") },
+                                { value: "circle", label: l("圆形", "Circle") },
                             ]}
                             onChange={(shape) => patch({ shape, ...(shape === "circle" && !layout.borderWidth ? { borderWidth: 4, borderColor: "#FFFFFF" } : {}) })}
                         />
                     </span>
 
                     <span className="timeline-property">
-                        <span className="font-medium" style={{ color: theme.node.muted }}>位置 X</span>
+                        <span className="font-medium" style={{ color: theme.node.muted }}>{l("位置 X", "Pos X")}</span>
                         <InputNumber
                             size="sm"
                             min={0}
                             max={96}
                             step={2}
                             suffix="%"
-                            aria-label="叠层 X 坐标"
+                            aria-label={l("叠层 X 坐标", "Overlay X position")}
                             className="w-[74px]"
                             value={Math.round(layout.x * 100)}
                             onChange={(v) => patch({ x: (v ?? 0) / 100 })}
                         />
                     </span>
                     <span className="timeline-property">
-                        <span className="font-medium" style={{ color: theme.node.muted }}>位置 Y</span>
+                        <span className="font-medium" style={{ color: theme.node.muted }}>{l("位置 Y", "Pos Y")}</span>
                         <InputNumber
                             size="sm"
                             min={0}
                             max={96}
                             step={2}
                             suffix="%"
-                            aria-label="叠层 Y 坐标"
+                            aria-label={l("叠层 Y 坐标", "Overlay Y position")}
                             className="w-[74px]"
                             value={Math.round(layout.y * 100)}
                             onChange={(v) => patch({ y: (v ?? 0) / 100 })}
@@ -417,14 +418,14 @@ export function TimelineOverlayControls({
 
                     {isCircle ? (
                         <span className="timeline-property">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>大小</span>
+                            <span className="font-medium" style={{ color: theme.node.muted }}>{l("大小", "Size")}</span>
                             <InputNumber
                                 size="sm"
                                 min={10}
                                 max={90}
                                 step={2}
                                 suffix="%"
-                                aria-label="圆形画中画大小"
+                                aria-label={l("圆形画中画大小", "Circle PiP size")}
                                 className="w-[74px]"
                                 value={circleDiameterPct}
                                 onChange={(v) => {
@@ -437,28 +438,28 @@ export function TimelineOverlayControls({
                     ) : (
                         <>
                             <span className="timeline-property">
-                                <span className="font-medium" style={{ color: theme.node.muted }}>宽</span>
+                                <span className="font-medium" style={{ color: theme.node.muted }}>{l("宽", "W")}</span>
                                 <InputNumber
                                     size="sm"
                                     min={4}
                                     max={100}
                                     step={2}
                                     suffix="%"
-                                    aria-label="叠层宽度"
+                                    aria-label={l("叠层宽度", "Overlay width")}
                                     className="w-[74px]"
                                     value={Math.round(layout.width * 100)}
                                     onChange={(v) => patch({ width: (v ?? 22) / 100 })}
                                 />
                             </span>
                             <span className="timeline-property">
-                                <span className="font-medium" style={{ color: theme.node.muted }}>高</span>
+                                <span className="font-medium" style={{ color: theme.node.muted }}>{l("高", "H")}</span>
                                 <InputNumber
                                     size="sm"
                                     min={4}
                                     max={100}
                                     step={2}
                                     suffix="%"
-                                    aria-label="叠层高度"
+                                    aria-label={l("叠层高度", "Overlay height")}
                                     className="w-[74px]"
                                     value={Math.round(layout.height * 100)}
                                     onChange={(v) => patch({ height: (v ?? 22) / 100 })}
@@ -468,14 +469,14 @@ export function TimelineOverlayControls({
                     )}
 
                     <span className="timeline-property">
-                        <span className="font-medium" style={{ color: theme.node.muted }}>不透明度</span>
+                        <span className="font-medium" style={{ color: theme.node.muted }}>{l("不透明度", "Opacity")}</span>
                         <InputNumber
                             size="sm"
                             min={10}
                             max={100}
                             step={5}
                             suffix="%"
-                            aria-label="叠层不透明度"
+                            aria-label={l("叠层不透明度", "Overlay opacity")}
                             className="w-[74px]"
                             value={Math.round((layout.opacity ?? 1) * 100)}
                             onChange={(v) => patch({ opacity: (v ?? 100) / 100 })}

@@ -397,11 +397,11 @@ export function CanvasNodeContextMenu({
                                 );
                             })() : isStyleBoard ? (
                                 <>
-                                    <MenuHeader title="项目画风" description={node?.title || "项目画风"} />
-                                    <MenuSection label="画风设置" />
-                                    <MenuButton icon={<Palette />} label="切换 / 编辑画风" onClick={() => runAction(onChooseStyle)} />
+                                    <MenuHeader title={l("项目画风", "Project Style")} description={node?.title || l("项目画风", "Project Style")} />
+                                    <MenuSection label={l("画风设置", "Style Settings")} />
+                                    <MenuButton icon={<Palette />} label={l("切换 / 编辑画风", "Edit style")} onClick={() => runAction(onChooseStyle)} />
                                     <MenuDivider />
-                                    <MenuButton icon={<Trash2 />} label="移除画风节点" danger onClick={() => runAction(onDelete)} />
+                                    <MenuButton icon={<Trash2 />} label={l("移除画风节点", "Remove style node")} danger onClick={() => runAction(onDelete)} />
                                 </>
                             ) : isMedia ? (
                                 <>

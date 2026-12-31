@@ -55,24 +55,25 @@ export type AgentSpotlightRenderState = {
     parentFrameIds: string[];
 };
 
+import { l } from "@/i18n";
 const ANCHOR_TITLE_RE = /定妆|三视图|四视图|角色|人物|设定|锚点|风格|基准|圣经|视觉/;
 const MAX_CLOSEUP_STATIONS = 5;
 const MAX_EDIT_STATIONS = 3;
 const MAX_EDGES_PER_BEAT = 14;
 
 export function activityBadgeLabel(activity: Pick<CanvasAgentActivity, "phase" | "createdNodeIds">): string {
-    if (activity.phase === "inspect") return "助手查看中";
-    if (activity.phase === "propose") return "准备生成";
-    if (activity.createdNodeIds && activity.createdNodeIds.length > 0) return "助手新建";
-    return "助手编辑中";
+    if (activity.phase === "inspect") return l("助手查看中", "Agent inspecting");
+    if (activity.phase === "propose") return l("准备生成", "Preparing");
+    if (activity.createdNodeIds && activity.createdNodeIds.length > 0) return l("助手新建", "Created by Agent");
+    return l("助手编辑中", "Editing by Agent");
 }
 
 export function formatAgentActivityText(
     activity: Pick<CanvasAgentActivity, "clientLabel" | "summary" | "phase" | "focusNodeIds">,
     nodes: readonly Pick<CanvasNodeData, "id" | "title">[] = [],
 ): string {
-    const actor = activity.clientLabel?.trim() || "创作助手";
-    const summary = activity.summary?.trim() || "处理画布";
+    const actor = activity.clientLabel?.trim() || l("创作助手", "Agent");
+    const summary = activity.summary?.trim() || l("处理画布", "Working on canvas");
     if (activity.phase === "inspect" && activity.focusNodeIds?.length) {
         const titles = activity.focusNodeIds
             .map((id) => nodes.find((node) => node.id === id)?.title?.trim())

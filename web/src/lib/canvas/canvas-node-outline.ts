@@ -1,4 +1,5 @@
 import { isCanvasFolderNode, isFrameNode } from "@/lib/canvas/canvas-frame";
+import { l } from "@/i18n";
 import { getNodeListLabel } from "@/lib/canvas/node-registry";
 import { entityCategoryLabel, normalizeEntityCategory } from "@/lib/entity-card";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -193,7 +194,7 @@ export function buildCanvasNodeOutlineGroups(
         if (ungroupedItems.length) {
             groups.push({
                 id: "ungrouped",
-                label: frames.length ? "画布散落节点" : "画布节点",
+                label: frames.length ? l("画布散落节点", "Ungrouped nodes") : l("画布节点", "Canvas nodes"),
                 kind: "ungrouped",
                 items: ungroupedItems,
                 totalCount: ungroupedItems.length,
