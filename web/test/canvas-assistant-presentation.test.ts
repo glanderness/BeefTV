@@ -556,10 +556,27 @@ describe("assistantUnresolvedFailures", () => {
             { tool: "media_overview", args: { resourceId: "res-anchor-1" }, isError: false },
         ], ctx)).toEqual([]);
 
-        // 3. Video media_inspect failure MUST NOT be hidden by a later video media_overview.
+        // 3. Video media_inspect failure (including media_part_too_large) MUST NOT be hidden by a later video media_overview.
         expect(assistantUnresolvedFailures([
             { tool: "media_inspect", args: { nodeId: "vid-1", mode: "frames", startMs: 0, endMs: 5000 }, isError: true, error: "timeout" },
             { tool: "media_overview", args: { nodeId: "vid-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { nodeId: "vid-1", mode: "frames" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { nodeId: "vid-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        // 4. Static image non-size errors or cross-canvas/cross-version calls MUST remain visible.
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { nodeId: "anchor-1", mode: "frames" }, isError: true, error: "timeout" },
+            { tool: "media_overview", args: { nodeId: "anchor-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { canvasId: "c1", nodeId: "anchor-1", mode: "frames", expectedVersion: "2" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { canvasId: "c1", nodeId: "anchor-1", expectedVersion: "1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { canvasId: "c1", nodeId: "anchor-1", mode: "frames" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { canvasId: "c2", nodeId: "anchor-1" }, isError: false },
         ], ctx)).toEqual(["部分画面未能查看"]);
     });
     test("重试成功的步骤不提示，仍失败的同类合并计数", async () => {

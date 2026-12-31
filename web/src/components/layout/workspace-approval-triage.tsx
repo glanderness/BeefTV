@@ -555,7 +555,11 @@ export function WorkspaceApprovalTriageContent({
                         <span className="workspace-project-status-dot" data-phase="approval" aria-hidden="true" />
                         <span className="tabular-nums">{l(`待确认 ${safeIndex + 1} / ${count}`, `Pending ${safeIndex + 1} / ${count}`)}</span>
                         {count > 1 && batchSummary.costSummary ? (
-                            <span className="tabular-nums">{l(`· 共${batchSummary.costSummary}`, `· Total ${batchSummary.costSummary}`)}</span>
+                            <span className="tabular-nums">
+                                {batchSummary.totalQuotedCny > 0
+                                    ? l(`· 共${batchSummary.costSummary}`, `· Total ${batchSummary.costSummary}`)
+                                    : `· ${batchSummary.costSummary}`}
+                            </span>
                         ) : null}
                     </div>
                     <div className="workspace-approval-header-actions">

@@ -371,14 +371,30 @@ function isStaticImageMediaCall(
         : "";
     if (nodeId) {
         const node = context?.nodes?.find((item) => item.id === nodeId);
-        if (node?.type === "image") return true;
+        if (node?.type) return node.type === "image";
     }
     const laterRes = mediaCallResolvedResourceId(later, context);
     if (laterRes) {
         const node = context?.nodes?.find((item) => (item.metadata?.storageKey || "").trim() === `resource:${laterRes}`);
-        if (node?.type === "image") return true;
+        if (node?.type) return node.type === "image";
     }
     return /media_part_too_large/i.test(call.error || "");
+}
+
+function compatibleMediaCanvasAndVersion(
+    before: Record<string, unknown> | undefined,
+    after: Record<string, unknown> | undefined,
+): boolean {
+    const b = before || {};
+    const a = after || {};
+    const bCanvas = typeof b.canvasId === "string" ? b.canvasId.trim() : "";
+    const aCanvas = typeof a.canvasId === "string" ? a.canvasId.trim() : "";
+    if (bCanvas && aCanvas && bCanvas !== aCanvas) return false;
+    const beforeVer = String(b.expectedVersion ?? "").trim();
+    const afterVer = String(a.expectedVersion ?? "").trim();
+    if (beforeVer && afterVer && beforeVer !== afterVer) return false;
+    if (beforeVer && !afterVer) return false;
+    return true;
 }
 
 /**
@@ -401,13 +417,15 @@ export function assistantUnresolvedFailures(
         const resolved = list.slice(index + 1).some((later) => {
             if (later.isError) return false;
             const laterTool = normalizeAssistantToolName(later.tool);
-            // 静态大图 media_inspect 因体积超限（412 media_part_too_large）失败后，同目标改用 media_overview 缩略图成功，视为已恢复。
+            // 静态大图 media_inspect 因体积超限（412 media_part_too_large）失败后，同画布/兼容版本/同目标改用 media_overview 缩略图成功，视为已恢复。
             if (
                 callTool === "media_inspect"
                 && laterTool === "media_overview"
                 && mediaInspectModality(call.args) === "frames"
                 && !mediaArgsHaveWindow(call.args)
                 && !call.args?.imageCrop
+                && /media_part_too_large/i.test(call.error || "")
+                && compatibleMediaCanvasAndVersion(call.args, later.args)
                 && sameMediaTarget(call, later, context)
                 && isStaticImageMediaCall(call, later, context)
             ) {
@@ -445,16 +463,7 @@ export function assistantUnresolvedFailures(
             const before = call.args || {};
             const after = later.args || {};
             if (sameMediaTarget(call, later, context)) {
-                const bCanvas = typeof before.canvasId === "string" ? before.canvasId.trim() : "";
-                const aCanvas = typeof after.canvasId === "string" ? after.canvasId.trim() : "";
-                const canvasCompatible = !bCanvas || !aCanvas || bCanvas === aCanvas;
-                const beforeVer = String(before.expectedVersion ?? "").trim();
-                const afterVer = String(after.expectedVersion ?? "").trim();
-                const verCompatible = (!beforeVer && !afterVer) || (beforeVer && afterVer ? beforeVer === afterVer : !beforeVer);
-                if (canvasCompatible && verCompatible && sameMediaWindow(before, after)) {
-                    return true;
-                }
-                if (canvasCompatible && verCompatible && isStaticImageMediaCall(call, later, context)) {
+                if (compatibleMediaCanvasAndVersion(before, after) && (sameMediaWindow(before, after) || isStaticImageMediaCall(call, later, context))) {
                     return true;
                 }
             }

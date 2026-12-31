@@ -222,13 +222,15 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 			return nil, err
 		}
 	case "generate":
-		isInstrumental := false
+		isInstrumental := strings.EqualFold(strings.TrimSpace(metadataString(input.Metadata, "audioMusicMode")), "instrumental")
 		if capability.SupportsOption("is_instrumental") {
 			if value, exists := input.Metadata["audioIsInstrumental"]; exists {
 				if b, ok := parseOptionalBool(value); ok {
-					isInstrumental = b
-					request.Options["is_instrumental"] = b
+					isInstrumental = isInstrumental || b
+					request.Options["is_instrumental"] = isInstrumental
 				}
+			} else if isInstrumental {
+				request.Options["is_instrumental"] = true
 			}
 		}
 		if capability.SupportsOption("lyrics_optimizer") {
