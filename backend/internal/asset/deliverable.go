@@ -67,6 +67,9 @@ func ExportArchiveWithService(
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	key := "project-export:" + operationID
 	isCloud := svc != nil && svc.CloudStore() != nil
 	if isCloud {
@@ -201,6 +204,9 @@ func StoreDeliverable(
 func OpenOwnedResourceWithRepo(ctx context.Context, svc *Service, repo *repository.Repository, dataDir, userID, resourceID string) (*model.Resource, io.ReadCloser, error) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
 	}
 	if svc != nil && svc.CloudStore() != nil {
 		return svc.WithContext(ctx).Open(userID, resourceID)

@@ -43,12 +43,13 @@ type uploadInflight struct {
 // (origin, apiKey, kind, purpose, sha256, bytes) tuple. Failed uploads are
 // never cached.
 type UploadCache struct {
-	mu         sync.Mutex
-	maxEntries int
-	maxTTL     time.Duration
-	now        func() time.Time
-	entries    map[uploadCacheKey]uploadCacheEntry
-	inflight   map[uploadCacheKey]*uploadInflight
+	mu              sync.Mutex
+	maxEntries      int
+	maxTTL          time.Duration
+	now             func() time.Time
+	entries         map[uploadCacheKey]uploadCacheEntry
+	inflight        map[uploadCacheKey]*uploadInflight
+	handoffInflight map[uploadCacheKey]*uploadInflight
 }
 
 func NewUploadCache(maxEntries int, maxTTL time.Duration) *UploadCache {
@@ -59,11 +60,12 @@ func NewUploadCache(maxEntries int, maxTTL time.Duration) *UploadCache {
 		maxTTL = defaultUploadCacheTTL
 	}
 	return &UploadCache{
-		maxEntries: maxEntries,
-		maxTTL:     maxTTL,
-		now:        time.Now,
-		entries:    make(map[uploadCacheKey]uploadCacheEntry),
-		inflight:   make(map[uploadCacheKey]*uploadInflight),
+		maxEntries:      maxEntries,
+		maxTTL:          maxTTL,
+		now:             time.Now,
+		entries:         make(map[uploadCacheKey]uploadCacheEntry),
+		inflight:        make(map[uploadCacheKey]*uploadInflight),
+		handoffInflight: make(map[uploadCacheKey]*uploadInflight),
 	}
 }
 
@@ -94,6 +96,31 @@ func (uc *UploadCache) Do(
 	if uc == nil {
 		return upload(ctx)
 	}
+	return uc.doOnMap(ctx, key, uc.inflight, upload, takeCleanup...)
+}
+
+// DoHandoff runs sync-blob reference handoffs in a dedicated singleflight map
+// so a slow or failing from-sync-blob request never blocks or poisons a
+// concurrent direct UploadReference fallback sharing the same cache key. Both
+// maps still read from and populate the shared uc.entries cache.
+func (uc *UploadCache) DoHandoff(
+	ctx context.Context,
+	key uploadCacheKey,
+	upload func(context.Context) (UploadedMedia, error),
+) (UploadedMedia, error) {
+	if uc == nil {
+		return upload(ctx)
+	}
+	return uc.doOnMap(ctx, key, uc.handoffInflight, upload)
+}
+
+func (uc *UploadCache) doOnMap(
+	ctx context.Context,
+	key uploadCacheKey,
+	targetMap map[uploadCacheKey]*uploadInflight,
+	upload func(context.Context) (UploadedMedia, error),
+	takeCleanup ...func() func(),
+) (UploadedMedia, error) {
 	if err := ctx.Err(); err != nil {
 		return UploadedMedia{}, err
 	}
@@ -110,10 +137,10 @@ func (uc *UploadCache) Do(
 		delete(uc.entries, key)
 	}
 
-	if flight, ok := uc.inflight[key]; ok {
+	if flight, ok := targetMap[key]; ok {
 		flight.waiters++
 		uc.mu.Unlock()
-		return uc.waitForFlight(ctx, key, flight)
+		return uc.waitForFlight(ctx, key, targetMap, flight)
 	}
 
 	flightCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -122,7 +149,7 @@ func (uc *UploadCache) Do(
 		cancel:  cancel,
 		waiters: 1,
 	}
-	uc.inflight[key] = flight
+	targetMap[key] = flight
 	uc.mu.Unlock()
 
 	var cleanup func()
@@ -138,8 +165,8 @@ func (uc *UploadCache) Do(
 		media, err := upload(flightCtx)
 		doneAt := uc.now()
 		uc.mu.Lock()
-		if uc.inflight[key] == flight {
-			delete(uc.inflight, key)
+		if targetMap[key] == flight {
+			delete(targetMap, key)
 		}
 		if err == nil && strings.TrimSpace(media.URL) != "" {
 			uc.storeLocked(key, media, doneAt)
@@ -150,10 +177,10 @@ func (uc *UploadCache) Do(
 		uc.mu.Unlock()
 	}()
 
-	return uc.waitForFlight(ctx, key, flight)
+	return uc.waitForFlight(ctx, key, targetMap, flight)
 }
 
-func (uc *UploadCache) waitForFlight(ctx context.Context, key uploadCacheKey, flight *uploadInflight) (UploadedMedia, error) {
+func (uc *UploadCache) waitForFlight(ctx context.Context, key uploadCacheKey, targetMap map[uploadCacheKey]*uploadInflight, flight *uploadInflight) (UploadedMedia, error) {
 	select {
 	case <-flight.done:
 		return flight.media, flight.err
@@ -161,10 +188,10 @@ func (uc *UploadCache) waitForFlight(ctx context.Context, key uploadCacheKey, fl
 		uc.mu.Lock()
 		flight.waiters--
 		shouldCancel := flight.waiters == 0
-		if shouldCancel && uc.inflight[key] == flight {
+		if shouldCancel && targetMap[key] == flight {
 			// Evict immediately so a fresh caller arriving during abort/teardown
 			// starts a new flight instead of inheriting this canceled one.
-			delete(uc.inflight, key)
+			delete(targetMap, key)
 		}
 		uc.mu.Unlock()
 		if shouldCancel {

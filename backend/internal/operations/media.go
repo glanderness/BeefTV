@@ -499,6 +499,9 @@ func runMedia(opCtx *Context, operation string, raw json.RawMessage) (any, error
 	if args.ImageCrop != nil && !isImage && !genericMime {
 		return nil, InvalidArg("invalid_image_crop", "局部图片检查仅适用于图片素材")
 	}
+	if result, handled, remoteErr := tryInspectRemoteMedia(opCtx, operation, args, resourceID, resource.MimeType, resource.Kind, isImage); handled || remoteErr != nil {
+		return result, remoteErr
+	}
 	opener, ok := opCtx.Domain.(MediaSourceOpener)
 	if !ok {
 		return nil, Unsupported("media_unavailable", "当前工作区不支持媒体检查")

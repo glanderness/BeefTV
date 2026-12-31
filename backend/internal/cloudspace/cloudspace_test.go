@@ -49,6 +49,8 @@ type mockCloudSyncServer struct {
 	preferences             map[string]*mockPrefs                  // user -> prefs
 	sessions                map[string]map[string][]cloudsync.RemoteCanvasSessionItem
 	previewUnsupported      bool
+	posterUnsupported       bool
+	lastPresignDownloadMode string
 	lastPrefTeamHeaders     []string
 	listCanvasSessionsCalls atomic.Int32
 	failGetCanvasIDs        map[string]bool
@@ -224,7 +226,12 @@ func newMockCloudSyncServer(t *testing.T) *mockCloudSyncServer {
 			var req cloudsync.PresignDownloadRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			m.mu.Lock()
-			unsupported := m.previewUnsupported && req.Mode == "preview"
+			m.lastPresignDownloadMode = req.Mode
+			unsupported := (m.previewUnsupported && req.Mode == "preview") || (m.posterUnsupported && req.Mode == "poster")
+			unsupportedCode := "preview_not_supported"
+			if m.posterUnsupported && req.Mode == "poster" {
+				unsupportedCode = "poster_not_supported"
+			}
 			urls := map[string]string{}
 			items := []cloudsync.PresignDownloadItem{}
 			missing := []string{}
@@ -243,8 +250,8 @@ func newMockCloudSyncServer(t *testing.T) *mockCloudSyncServer {
 				w.WriteHeader(http.StatusBadRequest)
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"success": false,
-					"code":    "preview_not_supported",
-					"message": "preview_not_supported",
+					"code":    unsupportedCode,
+					"message": unsupportedCode,
 				})
 				return
 			}
@@ -1405,5 +1412,56 @@ func TestClaimCloudPlaybackTranscodeReclaimsStaleProcessing(t *testing.T) {
 	reclaimed, okReclaimed, err := cs.ClaimCloudPlaybackTranscode(ctx, "u1", res.ID)
 	if err != nil || !okReclaimed || reclaimed.PlaybackStatus != model.PlaybackStatusProcessing {
 		t.Fatalf("stale processing row should be reclaimed: (%+v, ok=%v, err=%v)", reclaimed, okReclaimed, err)
+	}
+}
+
+func TestPresignDownloadPosterFallback(t *testing.T) {
+	mock := newMockCloudSyncServer(t)
+	_, _, cs, _, _, _ := openCloudSpaceTestEnv(t, mock)
+	ctx := cs.beefTV.WithResolvedUserCredential(context.Background(), "u1", "")
+
+	vidRes, _, err := cs.StoreStream(ctx, "u1", "video", "shot.mp4", "video/mp4", 4, 1280, 720, 4000, bytes.NewReader([]byte("mp4!")), nil)
+	if err != nil {
+		t.Fatalf("StoreStream video: %v", err)
+	}
+	imgRes, _, err := cs.StoreStream(ctx, "u1", "image", "pic.png", "image/png", 4, 64, 64, 0, bytes.NewReader([]byte("png!")), nil)
+	if err != nil {
+		t.Fatalf("StoreStream image: %v", err)
+	}
+
+	// 1. Video with empty PosterObjectKey requests mode="poster" and gets validated snapshot URL.
+	_, dlURL, err := cs.PresignDownloadURL(ctx, "u1", vidRes.ID, "poster")
+	if err != nil {
+		t.Fatalf("video poster presign failed: %v", err)
+	}
+	if !strings.Contains(dlURL, "mode=poster") {
+		t.Fatalf("expected snapshot URL with mode=poster, got %q", dlURL)
+	}
+	mock.mu.Lock()
+	seenMode := mock.lastPresignDownloadMode
+	mock.mu.Unlock()
+	if seenMode != "poster" {
+		t.Fatalf("expected server to receive mode=poster, got %q", seenMode)
+	}
+
+	// 2. Non-video without PosterObjectKey still returns ResourceFileMissing.
+	if _, _, err := cs.PresignDownloadURL(ctx, "u1", imgRes.ID, "poster"); err == nil || !errors.Is(err, localasset.ResourceFileMissing()) {
+		var appErr *kernel.AppError
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusNotFound {
+			t.Fatalf("expected 404 ResourceFileMissing for non-video poster, got %v", err)
+		}
+	}
+
+	// 3. poster_not_supported maps cleanly to 404 ResourceFileMissing (non-CI buckets).
+	mock.mu.Lock()
+	mock.posterUnsupported = true
+	mock.mu.Unlock()
+	if _, _, err := cs.PresignDownloadURL(ctx, "u1", vidRes.ID, "poster"); err == nil {
+		t.Fatalf("expected ResourceFileMissing when poster_not_supported")
+	} else {
+		var appErr *kernel.AppError
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusNotFound {
+			t.Fatalf("expected 404 ResourceFileMissing for poster_not_supported, got %v", err)
+		}
 	}
 }
