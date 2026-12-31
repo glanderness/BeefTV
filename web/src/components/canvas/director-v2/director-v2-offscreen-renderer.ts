@@ -64,6 +64,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType = "image/png"): Promis
 }
 
 export const DIRECTOR_CLAY_MIME_CANDIDATES = [
+    "video/mp4;codecs=avc1.42E01F",
     "video/mp4;codecs=avc1.42E01E",
     "video/mp4;codecs=avc1",
     "video/mp4",
@@ -71,16 +72,29 @@ export const DIRECTOR_CLAY_MIME_CANDIDATES = [
     "video/webm",
 ] as const;
 
+export function listSupportedDirectorClayMimeTypes(
+    isTypeSupported?: (mime: string) => boolean,
+): string[] {
+    if (typeof isTypeSupported !== "function") {
+        return ["video/webm"];
+    }
+    return DIRECTOR_CLAY_MIME_CANDIDATES.filter((candidate) => isTypeSupported(candidate));
+}
+
 export function selectDirectorClayMimeType(isTypeSupported?: (mime: string) => boolean): string | undefined {
-    return DIRECTOR_CLAY_MIME_CANDIDATES.find((candidate) =>
-        typeof isTypeSupported === "function" ? isTypeSupported(candidate) : candidate === "video/webm",
-    );
+    return listSupportedDirectorClayMimeTypes(isTypeSupported)[0];
+}
+
+export function normalizeDirectorClayContainerMime(rawMime?: string): string {
+    const base = (rawMime || "").split(";", 1)[0].trim().toLowerCase();
+    return base || "video/webm";
 }
 
 export function resolveDirectorClayRecordFps(requestedFps?: number): number {
-    const normalized =
-        requestedFps && requestedFps >= 12 && requestedFps <= 60 ? Math.round(requestedFps) : 24;
-    return Math.min(60, Math.max(30, normalized));
+    if (typeof requestedFps === "number" && Number.isFinite(requestedFps) && requestedFps >= 30 && requestedFps <= 60) {
+        return Math.round(requestedFps);
+    }
+    return 30;
 }
 
 export async function renderDirectorExportAssets(options: {
@@ -190,27 +204,34 @@ export async function renderDirectorExportAssets(options: {
         let clayVideoBase64: string | undefined;
         let clayVideoMime: string | undefined;
         if (includeVideo && typeof MediaRecorder !== "undefined" && typeof offscreenCanvas.captureStream === "function") {
-            const mimeType = selectDirectorClayMimeType(
+            const supportedMimes = listSupportedDirectorClayMimeTypes(
                 typeof MediaRecorder.isTypeSupported === "function"
                     ? (candidate) => MediaRecorder.isTypeSupported(candidate)
                     : undefined,
             );
-            if (mimeType) {
+            const totalFrames = Math.round(durationSec * recordFps);
+            const frameDelay = 1000 / recordFps;
+            for (const mimeType of supportedMimes) {
+                let stream: MediaStream | undefined;
                 try {
-                    const stream = offscreenCanvas.captureStream(recordFps);
+                    stream = offscreenCanvas.captureStream(recordFps);
                     const recorder = new MediaRecorder(stream, { mimeType });
                     const chunks: Blob[] = [];
+                    let recorderFailed = false;
                     recorder.ondataavailable = (ev) => {
                         if (ev.data.size > 0) chunks.push(ev.data);
                     };
                     const done = new Promise<void>((resolve) => {
                         recorder.onstop = () => resolve();
+                        recorder.onerror = () => {
+                            recorderFailed = true;
+                            resolve();
+                        };
                     });
                     recorder.start();
-                    const totalFrames = Math.round(durationSec * recordFps);
-                    const frameDelay = 1000 / recordFps;
                     const startMs = performance.now();
                     for (let i = 0; i < totalFrames; i++) {
+                        if (recorderFailed) break;
                         renderAt((i / Math.max(1, totalFrames - 1)) * durationSec);
                         const targetMs = startMs + (i + 1) * frameDelay;
                         const remainingMs = targetMs - performance.now();
@@ -220,16 +241,24 @@ export async function renderDirectorExportAssets(options: {
                             await new Promise((r) => setTimeout(r, 0));
                         }
                     }
-                    recorder.stop();
+                    if (recorder.state !== "inactive") {
+                        recorder.stop();
+                    }
                     await done;
-                    const blob = new Blob(chunks, { type: mimeType });
-                    if (blob.size > 0) {
-                        clayVideoBlob = blob;
-                        clayVideoBase64 = await blobToBase64(blob);
-                        clayVideoMime = mimeType;
+                    if (!recorderFailed) {
+                        const containerMime = normalizeDirectorClayContainerMime(recorder.mimeType || mimeType);
+                        const blob = new Blob(chunks, { type: containerMime });
+                        if (blob.size > 0) {
+                            clayVideoBlob = blob;
+                            clayVideoBase64 = await blobToBase64(blob);
+                            clayVideoMime = containerMime;
+                            break;
+                        }
                     }
                 } catch {
-                    // Graceful fallback on browsers without WebM/MP4 MediaRecorder support
+                    // Try the next supported codec candidate (e.g. generic MP4 or WebM fallback).
+                } finally {
+                    stream?.getTracks().forEach((track) => track.stop());
                 }
             }
         }
