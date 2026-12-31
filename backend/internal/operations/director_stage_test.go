@@ -14,6 +14,7 @@ import (
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/director"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/workspacesettings"
 )
 
 type directorTestDomain struct {
@@ -536,5 +537,62 @@ func TestDirectorExportSequenceSupports30sAndCapsAt45s(t *testing.T) {
 	}
 	if got := directorRenderTimeout("inspect_contact_sheet", 45); got != 30*time.Second {
 		t.Fatalf("expected 30s timeout for inspect_contact_sheet, got %v", got)
+	}
+}
+
+type stubDirectorWorkspaceSettingsHost struct {
+	videoDefaultAudio string
+}
+
+func (s stubDirectorWorkspaceSettingsHost) GetWorkspaceSettings(_ context.Context) (workspacesettings.FullSnapshot, error) {
+	return workspacesettings.FullSnapshot{
+		Preferences: workspacesettings.Preferences{
+			VideoDefaultAudio: s.videoDefaultAudio,
+		},
+	}, nil
+}
+
+func (s stubDirectorWorkspaceSettingsHost) UpdateWorkspaceSettings(_ context.Context, _ string, _ workspacesettings.FullUpdate) (workspacesettings.FullSnapshot, error) {
+	return s.GetWorkspaceSettings(context.Background())
+}
+
+func TestDirectorExportPackInheritsWorkspaceVideoDefaultAudio(t *testing.T) {
+	for _, tc := range []struct {
+		pref string
+		want any
+	}{
+		{pref: "on", want: "true"},
+		{pref: "off", want: "false"},
+		{pref: "model", want: nil},
+	} {
+		t.Run("pref_"+tc.pref, func(t *testing.T) {
+			dom := newDirectorTestDomain()
+			ctx := &Context{
+				Context:           context.Background(),
+				UserID:            "u1",
+				Domain:            dom,
+				WorkspaceSettings: stubDirectorWorkspaceSettingsHost{videoDefaultAudio: tc.pref},
+			}
+			createParams, _ := json.Marshal(map[string]any{
+				"canvasId": "c1", "title": "音频继承测试", "templateId": "street_alley", "expectedRevision": 1,
+			})
+			created, err := opDirectorStageCreate(ctx, createParams)
+			if err != nil {
+				t.Fatalf("stage.create failed: %v", err)
+			}
+			nodeID := created.(map[string]any)["nodeId"].(string)
+			exportParams, _ := json.Marshal(map[string]any{
+				"canvasId": "c1", "nodeId": nodeID, "expectedRevision": dom.revision,
+			})
+			out, err := opDirectorExportPack(ctx, exportParams)
+			if err != nil {
+				t.Fatalf("export.pack failed: %v", err)
+			}
+			vidID := out.(map[string]any)["finalVideoNodeId"].(string)
+			got := dom.nodes[vidID]["metadata"].(map[string]any)["generateAudio"]
+			if got != tc.want {
+				t.Fatalf("videoDefaultAudio=%q: expected generateAudio=%v, got %v", tc.pref, tc.want, got)
+			}
+		})
 	}
 }

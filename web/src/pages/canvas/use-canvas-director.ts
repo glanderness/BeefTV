@@ -10,9 +10,11 @@ import {
 import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse, StageProp } from "@/lib/director-v2/types";
 import { buildCloudPrevisPrompt, type CloudPrevisModelId } from "@/services/api/director-cloud";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
+import { preferredMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
 import { wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { useConfigStore } from "@/stores/use-config-store";
 import { http } from "@/services/api/request";
 import { renderableMediaUrl, resourceFileUrl } from "@/services/api/resources";
 import { uploadMediaFile } from "@/services/file-storage";
@@ -499,19 +501,20 @@ export function useCanvasDirector({
                 ? `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
                 : baseMotionPrompt;
 
+            const globalConfig = useConfigStore.getState().config;
             heroNode.position = { x: layout.heroX, y: baseY };
             heroNode.title = `精修首帧${shotSuffix}`;
-            heroNode.metadata = {
+            heroNode.metadata = preferredMediaGeneratorMetadata(globalConfig, "image", {
                 ...heroNode.metadata,
                 composerContent: heroPrompt,
                 prompt: heroPrompt,
                 directorFirstFrameStorageKey: firstFrameUploaded?.storageKey,
                 status: "idle",
-            };
+            });
 
             const videoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: layout.videoY }, DIRECTOR_DRAFT_NODE_SIZE);
             videoNode.title = `电影成片${shotSuffix}`;
-            videoNode.metadata = {
+            videoNode.metadata = preferredMediaGeneratorMetadata(globalConfig, "video", {
                 ...videoNode.metadata,
                 composerContent: videoPrompt,
                 prompt: videoPrompt,
@@ -519,7 +522,7 @@ export function useCanvasDirector({
                 directorClayVideoNodeId: clayVideoRefNode?.id,
                 seconds: String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec)))),
                 status: "idle",
-            };
+            });
 
             const nextSpec: DirectorStageSpec = {
                 ...spec,
@@ -652,20 +655,21 @@ export function useCanvasDirector({
             status: "idle",
         };
 
+        const globalConfig = useConfigStore.getState().config;
         const heroPrompt = `${shotPrompts?.heroFramePrompt || spec.title || "请结合角色设定与场景光影精修高清首帧"}（请待左侧 AI 动态预演视频生成后，点视频顶部「关键帧截取」提取第 1 帧连入本节点）`;
         heroNode.position = { x: layout.heroX, y: layout.baseY };
         heroNode.title = "精修首帧";
-        heroNode.metadata = {
+        heroNode.metadata = preferredMediaGeneratorMetadata(globalConfig, "image", {
             ...heroNode.metadata,
             composerContent: heroPrompt,
             prompt: heroPrompt,
             status: "idle",
-        };
+        });
 
         const finalVideoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: layout.videoY }, DIRECTOR_DRAFT_NODE_SIZE);
         finalVideoNode.title = "电影成片";
         const finalVideoPrompt = `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${wandNode.id}]。${shotPrompts?.videoMotionPrompt || ""}`;
-        finalVideoNode.metadata = {
+        finalVideoNode.metadata = preferredMediaGeneratorMetadata(globalConfig, "video", {
             ...finalVideoNode.metadata,
             composerContent: finalVideoPrompt,
             prompt: finalVideoPrompt,
@@ -673,7 +677,7 @@ export function useCanvasDirector({
             directorClayVideoNodeId: wandNode.id,
             seconds: clampedSec,
             status: "idle",
-        };
+        });
 
         let nextConnections = ensureEdge(connectionsRef.current, directorNode.id, wandNode.id);
         if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {

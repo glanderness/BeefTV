@@ -354,6 +354,16 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		vm["composerContent"] = videoPrompt
 		vm["prompt"] = videoPrompt
 		vm["videoStartFrameNodeId"] = heroNodeID
+		if createdVideo && ctx.WorkspaceSettings != nil {
+			if snap, err := ctx.WorkspaceSettings.GetWorkspaceSettings(ctx.Context); err == nil {
+				switch strings.ToLower(strings.TrimSpace(snap.Preferences.VideoDefaultAudio)) {
+				case "on":
+					vm["generateAudio"] = "true"
+				case "off":
+					vm["generateAudio"] = "false"
+				}
+			}
+		}
 		if exportDuration > 0 {
 			vm["seconds"] = fmt.Sprintf("%d", int(exportDuration+0.5))
 		}
