@@ -167,11 +167,12 @@ type CreateProductionMandateInput struct {
 
 // MandateReserveItem describes one paid unit to reserve inside a caller transaction.
 type MandateReserveItem struct {
-	CallID    string
-	TaskID    string
-	Kind      string
-	AmountCNY float64
-	Unquoted  bool
+	CallID      string
+	TaskID      string
+	Kind        string
+	AmountCNY   float64
+	Unquoted    bool
+	Unavailable bool
 }
 
 func newMandateID(prefix string) string {
@@ -692,6 +693,17 @@ func ReserveMandateInTx(
 		})
 	}
 
+	// Hard security invariant: unavailable official quotes ALWAYS require explicit
+	// confirmation, even when the mandate allows some unquoted / BYOK calls.
+	if item.Unavailable {
+		return nil, mandate, PreconditionFailed("approval_required", "暂时没拉到官方报价，为避免超预算需要你单独确认", map[string]any{
+			"mandateId":   mandate.ID,
+			"kind":        kind,
+			"unquoted":    true,
+			"unavailable": true,
+			"reason":      "mandate_quote_unavailable",
+		})
+	}
 	// Hard security invariant: unquoted / BYOK calls (amount <= 0 or missing fixed quote)
 	// NEVER pass under a CNY budget unless max_unquoted_count > used_unquoted_count.
 	isUnquoted := item.Unquoted || math.IsNaN(item.AmountCNY) || math.IsInf(item.AmountCNY, 0) || roundCNY(item.AmountCNY) <= 0

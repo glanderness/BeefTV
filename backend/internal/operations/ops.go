@@ -412,7 +412,7 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		TargetViews:         BuildGenerationOrderTargetViews(ctx.Domain, proposedTargets),
 		SourceTurnID:        strings.TrimSpace(ctx.TurnID),
 		EstimatedCNY:        orderEstimatedCNY,
-		UnquotedCount:       orderEstimateSummary.Unknown,
+		UnquotedCount:       orderEstimateSummary.Unknown + orderEstimateSummary.Unavailable,
 		Regenerate:          args.Regenerate,
 		CreatedAt:           now,
 		UpdatedAt:           now,

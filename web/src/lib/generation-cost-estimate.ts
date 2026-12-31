@@ -12,6 +12,7 @@ import { CanvasNodeType, type CanvasBatchRow, type CanvasGenerationMode, type Ca
 export type InlineCostDisplay = {
     label: string;
     tooltip: string;
+    unavailable?: boolean;
 };
 
 function cleanParameters(parameters: Record<string, string | undefined>): Record<string, string> {
@@ -52,7 +53,7 @@ export function formatInlineCostEstimate(
     const label = estimate.label?.trim() || "";
     if (!label) return null;
     const tooltip = estimate.text?.trim() || label;
-    return { label, tooltip };
+    return estimate.unavailable ? { label, tooltip, unavailable: true } : { label, tooltip };
 }
 
 /**

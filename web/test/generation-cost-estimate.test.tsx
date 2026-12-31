@@ -137,6 +137,41 @@ describe("formatInlineCostEstimate", () => {
             }),
         ).toEqual({ label: "预计 ¥1", tooltip: "预计 ¥1" });
         expect(
+            formatInlineCostEstimate(
+                {
+                    amount: null,
+                    label: "暂未显示报价",
+                    unavailable: true,
+                    basis: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
+                    text: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
+                },
+                { hideVariableRate: true },
+            ),
+        ).toEqual({
+            label: "暂未显示报价",
+            tooltip: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
+            unavailable: true,
+        });
+
+        expect(
+            resolveInlineCostDisplay({
+                estimate: {
+                    amount: null,
+                    label: "暂未显示报价",
+                    unavailable: true,
+                    basis: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
+                    text: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
+                },
+                previousEstimate: { amount: 1, label: "预计 ¥1", text: "预计 ¥1" },
+                costRefreshing: false,
+            }),
+        ).toEqual({
+            label: "暂未显示报价",
+            tooltip: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
+            unavailable: true,
+        });
+
+        expect(
             resolveInlineCostDisplay({
                 estimate: { amount: 2, label: "预计 ¥2", text: "预计 ¥2" },
                 previousEstimate: { amount: 1, label: "预计 ¥1", text: "预计 ¥1" },

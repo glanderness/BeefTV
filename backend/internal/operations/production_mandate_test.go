@@ -14,10 +14,12 @@ import (
 
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
+	"infinite-canvas/backend/internal/pricing"
 	localtask "infinite-canvas/backend/internal/task"
 	"infinite-canvas/backend/internal/taskbinding"
 )
@@ -46,12 +48,13 @@ type mandateCanvasDomain struct {
 	tx            *gorm.DB
 	doc           map[string]any
 	catalog       *modelcatalog.CatalogResponse
+	estimateFn    func(ctx context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error)
 	admittedTasks int
 	mu            sync.Mutex
 }
 
 func (d *mandateCanvasDomain) BindDomain(tx *gorm.DB) Domain {
-	return &mandateCanvasDomain{tx: tx, doc: d.doc, catalog: d.catalog}
+	return &mandateCanvasDomain{tx: tx, doc: d.doc, catalog: d.catalog, estimateFn: d.estimateFn}
 }
 
 func (d *mandateCanvasDomain) VerifyOpenAssistantTurnInTx(tx *gorm.DB, userID, turnID, canvasID string) error {
@@ -80,6 +83,26 @@ func (d *mandateCanvasDomain) ResolveAssistantGenerationModel(kind, selected str
 
 func (d *mandateCanvasDomain) AgentModelCatalog() (*modelcatalog.CatalogResponse, error) {
 	return d.catalog, nil
+}
+
+func (d *mandateCanvasDomain) EstimateServerPricing(ctx context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error) {
+	if d.estimateFn != nil {
+		return d.estimateFn(ctx, req)
+	}
+	items := make([]pricing.Estimate, len(req.Targets))
+	for i, target := range req.Targets {
+		_, m, found := findEstimateModel(d.catalog, beeftv.ChannelID+"::"+target.Model)
+		if !found {
+			items[i] = pricing.Unknown("找不到这个模型，暂无价格")
+			continue
+		}
+		items[i] = pricing.QuoteSimple(m.Pricing, pricing.Target{
+			Model: target.Model,
+			Kind:  target.Kind,
+			Count: target.Count,
+		})
+	}
+	return beeftv.PricingEstimateResponse{Items: items, Summary: pricing.Summarize(items)}, nil
 }
 
 func (d *mandateCanvasDomain) SubmitExternalGeneration(userID, operationID, canvasID string, targets []GenerationTarget, _ bool) (any, error) {
@@ -755,6 +778,21 @@ func TestProductionMandateVariableAndReserveQuotesReserveCNY(t *testing.T) {
 	dom := &mandateCanvasDomain{
 		doc:     map[string]any{"id": "c-var", "revision": 1, "nodes": []any{nodes["v-res"], nodes["v-app"], nodes["v-unb"]}},
 		catalog: &catResp,
+		estimateFn: func(_ context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error) {
+			resAmount, approxAmount := 12.5, 4.8
+			items := make([]pricing.Estimate, len(req.Targets))
+			for i, target := range req.Targets {
+				switch target.Model {
+				case "vid-reserve":
+					items[i] = pricing.Estimate{Reserve: &resAmount, Label: "先扣 ¥12.5", Basis: "先扣 ¥12.5", Text: "先扣 ¥12.5"}
+				case "vid-approx":
+					items[i] = pricing.Estimate{Amount: &approxAmount, Approx: true, Label: "约 ¥4.8", Basis: "720p", Text: "约 ¥4.8"}
+				default:
+					items[i] = pricing.Estimate{Variable: true, Label: "按量结算", Basis: "token", Text: "按实际用量结算"}
+				}
+			}
+			return beeftv.PricingEstimateResponse{Items: items, Summary: pricing.Summarize(items)}, nil
+		},
 	}
 	targets, err := GenerationTargetsForUser(dom, "", dom.doc, []string{"v-res", "v-app", "v-unb"}, nil)
 	if err != nil {
@@ -767,6 +805,56 @@ func TestProductionMandateVariableAndReserveQuotesReserveCNY(t *testing.T) {
 	}
 	if quotedCNY != 17.3 || unquoted != 1 {
 		t.Fatalf("expected quoted=17.30 unquoted=1, got quoted=%.2f unquoted=%d", quotedCNY, unquoted)
+	}
+}
+
+func TestProductionMandateUnavailableFailsClosedEvenWithUnquotedSlots(t *testing.T) {
+	db := openMandateTestDB(t)
+	userID, canvasID, sessionID, turnID := "u-unavail", "c-unavail", "durable:00000000-0000-0000-0000-000000000199", "turn-unavail"
+	if err := db.Create(&model.AssistantTurn{
+		TurnID: turnID, UserID: userID, CanvasID: canvasID, DurableSessionID: sessionID, State: "open",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	mandate, err := CreateProductionMandateInTx(db, userID, CreateProductionMandateInput{
+		CanvasID:         canvasID,
+		SessionID:        sessionID,
+		MaxAmountCNY:     50.0,
+		MaxUnquotedCount: 4,
+		AllowedKinds:     []string{model.MandateKindImage},
+		ApprovedBy:       "ui",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dom := &mandateCanvasDomain{
+		doc:     makeMandateCanvasDoc(1, "beeftv::img-fixed"),
+		catalog: makeMandateTestCatalog(t),
+		estimateFn: func(context.Context, beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error) {
+			return beeftv.PricingEstimateResponse{}, errors.New("server offline")
+		},
+	}
+	preParams, _ := json.Marshal(map[string]any{"canvasId": canvasID, "nodeIds": []string{"shot-1"}})
+	preRes, err := EvaluatePaidToolPrecheckInTx(db, dom, userID, ToolPrecheckRequest{
+		CanvasID: canvasID, SessionID: sessionID, TurnID: turnID,
+		ToolName: "canvas_generation_submit", OpName: "canvas.generation.submit",
+		CallID: "call-unavail-1", Params: preParams,
+	})
+	if err != nil || preRes.Decision != "approval_required" || preRes.Reason != "mandate_quote_unavailable" {
+		t.Fatalf("expected precheck fail-closed mandate_quote_unavailable, got err=%v res=%+v", err, preRes)
+	}
+	reg := NewRegistry(dom, NewStore(db))
+	RegisterDefaultOps(reg)
+	_, execErr := reg.Execute(Request{
+		OpID: "call-unavail-1", Op: "canvas.generation.submit", UserID: userID, TurnID: turnID,
+		Caller: Caller{Kind: CallerAssistant, Scope: allowAllScope{}}, Params: preParams,
+	})
+	if execErr == nil || AsError(execErr).Reason != "approval_required" {
+		t.Fatalf("expected execute fail-closed approval_required when quote unavailable, got %v", execErr)
+	}
+	after, _ := GetProductionMandateInTx(db, userID, mandate.ID)
+	if after.UsedUnquotedCount != 0 {
+		t.Fatalf("unavailable quote must not consume BYOK unquoted slot, got %+v", after)
 	}
 }
 

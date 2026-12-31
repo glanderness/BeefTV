@@ -119,8 +119,8 @@ func TestConfiguredVideoProposalFreezesResolutionAndEstimate(t *testing.T) {
 		}
 	}
 	estimate := payload["estimate"].(pricing.Summary)
-	if estimate.Amount != 0.7629 || estimate.Unknown != 0 || estimate.Approx {
-		t.Fatalf("proposal did not use the configured resolution: %+v", estimate)
+	if estimate.Priced != 1 || estimate.Amount != 0.7629 {
+		t.Fatalf("proposal did not use the configured resolution for BYOK simple seconds quote: %+v", estimate)
 	}
 	if p.order.CanvasRevision != 5 {
 		t.Fatalf("proposal froze revision %d, want 5", p.order.CanvasRevision)

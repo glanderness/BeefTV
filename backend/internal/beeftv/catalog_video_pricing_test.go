@@ -233,22 +233,18 @@ func TestKlingV4SecondsVideoPricingSurvivesCatalogRefreshAndEstimates(t *testing
 	if _, hasHDR := rate720["hdr"]; hasHDR {
 		t.Fatalf("kling-4.0 720p must omit zero hdr: %#v", rate720)
 	}
-	klingEstimate := pricing.Quote(pricing.FromVideoQuote(klingPrice), pricing.Target{Kind: "video", Resolution: "1080p", Seconds: 5})
-	if klingEstimate.Amount == nil || *klingEstimate.Amount != 7.5 {
-		t.Fatalf("kling-4.0 1080p 5s estimate = %+v, want ¥7.5", klingEstimate)
-	}
-	klingRefEstimate := pricing.Quote(pricing.FromVideoQuote(klingPrice), pricing.Target{Kind: "video", Resolution: "1080p", Seconds: 5, ReferenceVideos: 1})
-	if klingRefEstimate.Amount != nil || !klingRefEstimate.Variable {
-		t.Fatalf("kling-4.0 with reference video must be variable estimate, got %+v", klingRefEstimate)
+	klingTable := pricing.FromVideoQuote(klingPrice)
+	if klingTable == nil || klingTable.VideoMode != "kling_v4_seconds" || klingTable.PerSecond["1080p"] != 1.5 || klingTable.VideoInputPerSecond["1080p"] != 0.9 || klingTable.HDRPerSecond["1080p"] != 0.3 {
+		t.Fatalf("kling-4.0 parsed table mismatch: %+v", klingTable)
 	}
 
 	flashPrice, ok := catalogProfile(t, store, kling4Flash.ID)["videoPricing"].(map[string]any)
 	if !ok || flashPrice["mode"] != "kling_v4_seconds" {
 		t.Fatalf("kling-4.0-flash videoPricing lost structured mode: %#v", flashPrice)
 	}
-	flashEstimate := pricing.Quote(pricing.FromVideoQuote(flashPrice), pricing.Target{Kind: "video", Resolution: "720p", Seconds: 5})
-	if flashEstimate.Amount == nil || *flashEstimate.Amount != 3.0 {
-		t.Fatalf("kling-4.0-flash 720p 5s estimate = %+v, want ¥3", flashEstimate)
+	flashTable := pricing.FromVideoQuote(flashPrice)
+	if flashTable == nil || flashTable.PerSecond["720p"] != 0.6 {
+		t.Fatalf("kling-4.0-flash parsed table mismatch: %+v", flashTable)
 	}
 
 	// VOD-only kling_v4_seconds with reference_video=0 is valid; invalid negative/reference_image payloads are rejected.
@@ -259,9 +255,9 @@ func TestKlingV4SecondsVideoPricingSurvivesCatalogRefreshAndEstimates(t *testing
 	if primePrice, ok := NormalizeCatalogVideoPricing(json.RawMessage(`{"currency":"CNY","mode":"seconds","rates":{"4k":{"output":2.95,"reference_video":1.77,"hdr":0.45},"720p":{"output":0.8,"reference_video":0.48}}}`)); !ok || primePrice["mode"] != "seconds" {
 		t.Fatalf("happywan-prime seconds pricing with hdr rejected: ok=%v got=%#v", ok, primePrice)
 	} else {
-		primeHDR := pricing.Quote(pricing.FromVideoQuote(primePrice), pricing.Target{Kind: "video", Resolution: "4k", Seconds: 2, DynamicRange: "hdr"})
-		if primeHDR.Amount == nil || *primeHDR.Amount != 6.8 {
-			t.Fatalf("happywan-prime 4k HDR 2s estimate = %+v, want ¥6.8", primeHDR)
+		primeTable := pricing.FromVideoQuote(primePrice)
+		if primeTable == nil || primeTable.PerSecond["4k"] != 2.95 || primeTable.HDRPerSecond["4k"] != 0.45 {
+			t.Fatalf("happywan-prime parsed table mismatch: %+v", primeTable)
 		}
 	}
 	for _, invalid := range []string{

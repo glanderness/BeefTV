@@ -92,7 +92,7 @@ func TestServiceEstimatePricingUsesConnectedCredentialAndRejectsBadResponses(t *
 		t.Fatalf("unexpected response: %+v", resp)
 	}
 
-	// Non-200 response fails cleanly so callers can fall back.
+	// Non-200 response fails cleanly so callers show unavailable instead of guessing stale prices.
 	status = http.StatusNotFound
 	if _, err := svc.EstimatePricing(context.Background(), req); err == nil {
 		t.Fatal("expected error on 404 response")

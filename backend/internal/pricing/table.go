@@ -1,6 +1,6 @@
-// Package pricing turns BeefTV official compute's published price rows into estimates before a
-// generation is submitted. It is the only place BeefTV computes a price; the
-// bill stays authoritative.
+// Package pricing holds BeefTV's pricing row types and flat third-party BYOK
+// helpers. Official BeefTV estimates are computed by the server
+// (POST /v1/pricing/estimate); the bill stays authoritative.
 package pricing
 
 import (
@@ -30,7 +30,7 @@ type Table struct {
 	// ReferenceInvoice comes only from the older /v1/models video quote.
 	ReferenceInvoice *ReferenceInvoice `json:"reference_invoice,omitempty"`
 	// VideoMode/MinReferenceSeconds describe the video billing mode carried by
-	// video_pricing quotes; they are internal to local fallback estimation.
+	// video_pricing quotes (used by BYOK simple seconds quotes and tier metadata).
 	VideoMode           string `json:"-"`
 	MinReferenceSeconds int    `json:"-"`
 }
@@ -275,46 +275,6 @@ func FromVideoQuote(quote map[string]any) *Table {
 	return normalized
 }
 
-// MergeVideoQuote fills fields missing from an inline pricing row using the
-// model's video_pricing quote (for example combined_seconds same-rate input).
-func MergeVideoQuote(base, quote *Table) *Table {
-	if base == nil {
-		return quote
-	}
-	if quote == nil {
-		return base
-	}
-	merged := *base
-	if merged.VideoMode == "" && quote.VideoMode != "" {
-		merged.VideoMode = quote.VideoMode
-		if merged.MinReferenceSeconds == 0 {
-			merged.MinReferenceSeconds = quote.MinReferenceSeconds
-		}
-	}
-	if len(merged.VideoInputPerSecond) == 0 && len(quote.VideoInputPerSecond) > 0 {
-		merged.VideoInputPerSecond = quote.VideoInputPerSecond
-	}
-	if len(merged.HDRPerSecond) == 0 && len(quote.HDRPerSecond) > 0 {
-		merged.HDRPerSecond = quote.HDRPerSecond
-	}
-	if len(merged.VideoSeconds) == 0 && len(quote.VideoSeconds) > 0 {
-		merged.VideoSeconds = quote.VideoSeconds
-	}
-	if len(merged.VideoTokens) == 0 && len(quote.VideoTokens) > 0 {
-		merged.VideoTokens = quote.VideoTokens
-	}
-	if merged.ReferenceImage == nil && quote.ReferenceImage != nil {
-		merged.ReferenceImage = quote.ReferenceImage
-	}
-	if merged.FreeReferenceImages == 0 && quote.FreeReferenceImages > 0 {
-		merged.FreeReferenceImages = quote.FreeReferenceImages
-	}
-	if merged.Invoice == nil && quote.Invoice != nil {
-		merged.Invoice = quote.Invoice
-	}
-	return &merged
-}
-
 func resolutionPrices(values map[string]float64) (map[string]float64, bool) {
 	if len(values) == 0 {
 		return nil, true
@@ -340,23 +300,6 @@ func videoResolution(value string) string {
 		return value + "p"
 	}
 	return value
-}
-
-func standardVideoTokensPerSecond(resolution string) (float64, bool) {
-	switch videoResolution(resolution) {
-	case "480p":
-		return 10044, true
-	case "720p":
-		return 21600, true
-	case "1080p":
-		return 48600, true
-	case "2k":
-		return 86400, true
-	case "4k":
-		return 194400, true
-	default:
-		return 0, false
-	}
 }
 
 func validPrice(value *float64) bool {

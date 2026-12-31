@@ -44,7 +44,6 @@ func priceRow(t *testing.T, raw string) *pricing.Table {
 	return table
 }
 
-// The rows are copied from BeefTV's 2026-11-03 price catalog.
 func estimateCatalog(t *testing.T) *modelcatalog.CatalogResponse {
 	t.Helper()
 	var h3Quote map[string]any
@@ -69,42 +68,37 @@ func estimateCatalog(t *testing.T) *modelcatalog.CatalogResponse {
 	return &response
 }
 
-func TestGenerationEstimatePricesTargetsFromSavedCatalog(t *testing.T) {
+func TestGenerationEstimateUsesServerForOfficialAndNeverGuessesLocally(t *testing.T) {
 	probe := &estimateProbe{catalog: estimateCatalog(t)}
 	got := EstimateGenerationCost(probe, []EstimateTarget{
 		{ModelKey: "beeftv::gpt-image-2", Kind: "image", Parameters: map[string]string{"size": "1024x1024", "quality": "low", "count": "2"}, ReferenceImages: 1},
-		{ModelKey: "beeftv::seedance-2.0", Kind: "video"},
-		{ModelKey: "beeftv::minimax-h3", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "6"}},
-		{ModelKey: "beeftv::minimax-speech-2.8-hd", Kind: "audio", Text: "你好，欢迎来到牛肉粉"},
 		{ModelKey: "custom::my-video", Kind: "video", Parameters: map[string]string{"vquality": "720p", "seconds": "5"}},
 	})
-	want := []struct {
-		amount float64
-		basis  string
-	}{
-		{0.85, "1K 低质量 ¥0.35/张 × 2 张 + 参考图 1 张 × ¥0.15"},
-		{4.968, "720p ¥0.9936/秒 × 5 秒，按 Token 折算"},
-		{3.662, "768p ¥0.6103/秒 × 6 秒"},
-		{0.007, "20 计费字符（中文按 2 字符计）× ¥350/百万字符"},
+	official := got.Items[0]
+	if official.Amount != nil || !official.Unavailable || official.Label != unavailableCostLabel || !strings.Contains(official.Text, "暂时没拉到价格") {
+		t.Fatalf("official model without server estimator must return Unavailable (not stale local price): %+v", official)
 	}
-	for i, item := range want {
-		if got.Items[i].Amount == nil || *got.Items[i].Amount != item.amount || got.Items[i].Basis != item.basis {
-			t.Fatalf("item %d: %+v, want %v %q", i, got.Items[i], item.amount, item.basis)
-		}
+	byok := got.Items[1]
+	if byok.Amount != nil || byok.Unavailable || byok.Label != "" || byok.Basis != "自带 Key 的渠道暂无价格，按该渠道实际计费" {
+		t.Fatalf("BYOK model must stay silent unknown: %+v", byok)
 	}
-	if byok := got.Items[4]; byok.Amount != nil || byok.Basis != "自带 Key 的渠道暂无价格，按该渠道实际计费" {
-		t.Fatalf("a bring-your-own-key channel must stay unpriced: %+v", byok)
-	}
-	if got.Summary.Text != "预计费用：已知部分约 ¥9.49，另有 1 项暂无价格" {
+	if got.Summary.Unavailable != 1 || got.Summary.Unknown != 1 || got.Summary.Text != "预计费用：1 项暂未显示报价、1 项暂无价格" {
 		t.Fatalf("summary: %+v", got.Summary)
 	}
 }
 
-func TestOpGenerationProposeCarriesEstimate(t *testing.T) {
+func TestOpGenerationProposeCarriesServerEstimate(t *testing.T) {
 	node := imageNode("n1", "")
 	node["metadata"].(map[string]any)["size"] = "2048x2048"
 	node["metadata"].(map[string]any)["quality"] = "high"
-	probe := &estimateProbe{catalog: estimateCatalog(t)}
+	amount := 4.4
+	probe := &serverEstimateProbe{
+		estimateProbe: estimateProbe{catalog: estimateCatalog(t)},
+		resp: beeftv.PricingEstimateResponse{
+			Items:   []pricing.Estimate{{Amount: &amount, Label: "预计 ¥4.4", Basis: "2K 高质量 ¥4.4/张 × 1 张", Text: "预计 ¥4.4（2K 高质量 ¥4.4/张 × 1 张）"}},
+			Summary: pricing.Summary{Amount: 4.4, Priced: 1, Text: "预计费用：¥4.4"},
+		},
+	}
 	probe.doc = proposeCanvas(t, []map[string]any{node})
 	result, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: probe}, json.RawMessage(`{"canvasId":"c1","nodeIds":["n1"],"kind":"image"}`))
 	if err != nil {
@@ -131,11 +125,18 @@ func TestGenerationEstimateOpRejectsUnknownKinds(t *testing.T) {
 		t.Fatal("a text target was accepted")
 	}
 	large := make([]EstimateTarget, 250)
+	items := make([]pricing.Estimate, 250)
 	for i := range large {
 		large[i] = EstimateTarget{ModelKey: "beeftv::gpt-image-2", Kind: "image"}
+		amt := 0.35
+		items[i] = pricing.Estimate{Amount: &amt, Label: "预计 ¥0.35"}
+	}
+	probe := &serverEstimateProbe{
+		estimateProbe: estimateProbe{catalog: estimateCatalog(t)},
+		resp:          beeftv.PricingEstimateResponse{Items: items, Summary: pricing.Summary{Amount: 87.5, Priced: 250, Text: "预计费用：¥87.5"}},
 	}
 	rawLarge, _ := json.Marshal(map[string]any{"targets": large})
-	res, err := op.Handler(&Context{Domain: &estimateProbe{catalog: estimateCatalog(t)}}, rawLarge)
+	res, err := op.Handler(&Context{Domain: probe}, rawLarge)
 	if err != nil {
 		t.Fatalf("250 targets should be accepted: %v", err)
 	}
@@ -145,7 +146,14 @@ func TestGenerationEstimateOpRejectsUnknownKinds(t *testing.T) {
 }
 
 func TestModelCatalogLeavesPriceRowsToTheEstimate(t *testing.T) {
-	probe := &estimateProbe{catalog: estimateCatalog(t)}
+	amount := 0.35
+	probe := &serverEstimateProbe{
+		estimateProbe: estimateProbe{catalog: estimateCatalog(t)},
+		resp: beeftv.PricingEstimateResponse{
+			Items:   []pricing.Estimate{{Amount: &amount, Label: "预计 ¥0.35"}},
+			Summary: pricing.Summary{Amount: 0.35, Priced: 1, Text: "预计费用：¥0.35"},
+		},
+	}
 	registry := &Registry{}
 	registerModelCatalogOp(registry)
 	for _, params := range []string{`{}`, `{"capability":"image"}`} {
@@ -160,7 +168,7 @@ func TestModelCatalogLeavesPriceRowsToTheEstimate(t *testing.T) {
 	}
 	got := EstimateGenerationCost(probe, []EstimateTarget{{ModelKey: "beeftv::gpt-image-2", Kind: "image"}})
 	if got.Items[0].Amount == nil || *got.Items[0].Amount != 0.35 {
-		t.Fatalf("estimate lost the price row: %+v", got.Items[0])
+		t.Fatalf("estimate lost server price row: %+v", got.Items[0])
 	}
 }
 
@@ -215,19 +223,23 @@ func TestGenerationEstimatePrefersServerPricingForBeefTVAndKeepsBYOKLocal(t *tes
 	}
 }
 
-func TestGenerationEstimateFallsBackToLocalCatalogOnServerError(t *testing.T) {
+func TestGenerationEstimateReturnsUnavailableOnServerError(t *testing.T) {
 	probe := &serverEstimateProbe{
 		estimateProbe: estimateProbe{catalog: estimateCatalog(t)},
-		err:           errors.New("404 not found"),
+		err:           errors.New("503 unavailable"),
 	}
 	got := EstimateGenerationCost(probe, []EstimateTarget{
 		{ModelKey: "beeftv::minimax-h3", Kind: "video", Parameters: map[string]string{"vquality": "768p", "seconds": "6"}},
 	})
 	if probe.calls != 1 {
-		t.Fatalf("expected 1 server attempt before fallback, got %d", probe.calls)
+		t.Fatalf("expected 1 server attempt, got %d", probe.calls)
 	}
-	if got.Items[0].Amount == nil || *got.Items[0].Amount != 3.662 || got.Items[0].Basis != "768p ¥0.6103/秒 × 6 秒" {
-		t.Fatalf("expected seamless local fallback estimate, got %+v", got)
+	item := got.Items[0]
+	if item.Amount != nil || !item.Unavailable || item.Label != "暂未显示报价" || !strings.Contains(item.Text, "按官方当前价格扣费") {
+		t.Fatalf("server failure must return honest Unavailable estimate, got %+v", item)
+	}
+	if got.Summary.Unavailable != 1 || got.Summary.Priced != 0 || got.Summary.Text != "预计费用：暂时没拉到价格，仍可直接提交（按官方当前价格扣费）" {
+		t.Fatalf("unexpected unavailable summary: %+v", got.Summary)
 	}
 }
 
@@ -316,7 +328,7 @@ func TestEstimateGenerationTargetsCountsExternalAssets(t *testing.T) {
 	}
 }
 
-func TestGenerationEstimateForwardsAudioSecondsToServerAndLocalFallback(t *testing.T) {
+func TestGenerationEstimateForwardsAudioSecondsToServerAndReturnsUnavailableOffline(t *testing.T) {
 	managedTrue := true
 	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
 		{
@@ -344,7 +356,7 @@ func TestGenerationEstimateForwardsAudioSecondsToServerAndLocalFallback(t *testi
 	})
 	probe := &serverEstimateProbe{
 		estimateProbe: estimateProbe{catalog: &catalog},
-		err:           errors.New("offline fallback"),
+		err:           errors.New("offline"),
 	}
 	got := EstimateGenerationCost(probe, []EstimateTarget{
 		{
@@ -362,15 +374,12 @@ func TestGenerationEstimateForwardsAudioSecondsToServerAndLocalFallback(t *testi
 	if probe.calls != 1 || len(probe.got.Targets) != 2 || probe.got.Targets[0].Seconds != 15 || probe.got.Targets[1].Seconds != 60 {
 		t.Fatalf("expected seconds=15 and 60 forwarded to server estimate, got %+v", probe.got)
 	}
-	if got.Items[0].Amount == nil || *got.Items[0].Amount != 1.5 || got.Items[0].Label != "约 ¥1.5" {
-		t.Fatalf("expected local fallback to compute 15s/60 * 6.0 = 1.5, got %+v", got.Items[0])
-	}
-	if !got.Items[1].Variable || got.Items[1].Amount != nil || got.Items[1].Label != "¥0.3391/分钟" || !strings.Contains(got.Items[1].Basis, "分轨总时长") {
-		t.Fatalf("expected stem_separation local fallback to stay variable per-track rate via MediaCapabilities, got %+v", got.Items[1])
+	if !got.Items[0].Unavailable || !got.Items[1].Unavailable || got.Summary.Unavailable != 2 {
+		t.Fatalf("offline official audio must return Unavailable, got %+v", got)
 	}
 }
 
-func TestGenerationEstimateForwardsImageOutputFormatToServerAndLocalFallback(t *testing.T) {
+func TestGenerationEstimateForwardsImageOutputFormatToServerAndReturnsUnavailableOffline(t *testing.T) {
 	managedTrue := true
 	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
 		{
@@ -399,7 +408,7 @@ func TestGenerationEstimateForwardsImageOutputFormatToServerAndLocalFallback(t *
 	})
 	probe := &serverEstimateProbe{
 		estimateProbe: estimateProbe{catalog: &catalog},
-		err:           errors.New("offline fallback"),
+		err:           errors.New("offline"),
 	}
 	got := EstimateGenerationCost(probe, []EstimateTarget{
 		{
@@ -417,16 +426,20 @@ func TestGenerationEstimateForwardsImageOutputFormatToServerAndLocalFallback(t *
 	if probe.calls != 1 || len(probe.got.Targets) != 2 || probe.got.Targets[0].OutputFormat != "svg" || probe.got.Targets[1].OutputFormat != "svg" {
 		t.Fatalf("expected outputFormat=svg forwarded to server estimate, got %+v", probe.got)
 	}
-	if got.Items[0].Amount == nil || *got.Items[0].Amount != 0.628 || !strings.Contains(got.Items[0].Basis, "分层 SVG") {
-		t.Fatalf("expected local fallback 1K SVG = 0.628, got %+v", got.Items[0])
-	}
-	if got.Items[1].Amount == nil || *got.Items[1].Amount != 0.905 {
-		t.Fatalf("expected local fallback 2K SVG + 2 refs = 0.905, got %+v", got.Items[1])
+	if !got.Items[0].Unavailable || !got.Items[1].Unavailable || got.Summary.Unavailable != 2 {
+		t.Fatalf("offline official SVG image must return Unavailable, got %+v", got)
 	}
 }
 
 func TestGenerationEstimateIncludesCreditsFieldsWhenBillingDisplayIsCredits(t *testing.T) {
-	probe := &estimateProbe{catalog: estimateCatalog(t)}
+	amount := 0.35
+	probe := &serverEstimateProbe{
+		estimateProbe: estimateProbe{catalog: estimateCatalog(t)},
+		resp: beeftv.PricingEstimateResponse{
+			Items:   []pricing.Estimate{{Amount: &amount, Label: "预计 ¥0.35"}},
+			Summary: pricing.Summary{Amount: 0.35, Priced: 1, Text: "预计费用：¥0.35"},
+		},
+	}
 	registry := &Registry{}
 	registerGenerationEstimateOp(registry)
 	op := registry.ops["generation.estimate"]
