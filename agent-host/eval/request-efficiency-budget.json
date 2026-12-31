@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3527,
+  "maxHeaderChars": 3566,
   "maxToolsChars": 49607,
-  "maxHeaderPlusToolsChars": 53134,
+  "maxHeaderPlusToolsChars": 53173,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -273,6 +273,11 @@
       "reason": "新增只读钱包余额与消费退差查询工具 workspace.account.activity",
       "maxToolsChars": 49607,
       "maxHeaderPlusToolsChars": 53134
+    },
+    {
+      "reason": "增加用户语言跟随（含计划/决策卡/报错）与纯音乐 audioLyrics 留空规则，修复海外英文界面中文泄漏及纯音乐误填歌词报错",
+      "maxHeaderChars": 3566,
+      "maxHeaderPlusToolsChars": 53173
     }
   ]
 }
