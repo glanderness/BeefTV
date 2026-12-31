@@ -4,12 +4,19 @@ import { isNodeHiddenByCollapsedFrame } from "@/lib/canvas/canvas-frame";
 import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
 import { applyCanvasLiveViewport } from "@/lib/canvas/canvas-live-viewport";
 import { canOpenCanvasNodePromptPanel, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { computeFocusedNodeViewport } from "@/lib/canvas/canvas-focus-navigation";
 import { getCanvasNodesBounds, viewportAtScale, viewportForBounds, type CanvasViewportSize } from "@/lib/canvas/canvas-viewport";
 import { sameCanvasViewport } from "@/lib/canvas/canvas-leafer-viewport";
 import { canvasGestureRenderPadding, CANVAS_VIRTUALIZATION_REFRESH_INTERVAL_MS, shouldRefreshCanvasVirtualization, type CanvasVirtualizationViewport } from "@/lib/canvas/canvas-viewport-render-sync";
 import { CanvasNodeType, type CanvasNodeData, type Position, type ViewportTransform } from "@/types/canvas";
 import { useCanvasViewportTransition } from "./use-canvas-viewport-transition";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+
+export type FocusCanvasNodeOptions = {
+    openPromptPanel?: boolean;
+    openToolbar?: boolean;
+    recordReturnFrom?: { nodeId?: string | null; nodeTitle?: string | null } | true;
+};
 
 type UseCanvasViewportControllerOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -249,15 +256,54 @@ export function useCanvasViewportController({
         pageUi.getState().setToolbarNodeId(node.id);
     }, [pageUi, projectId, nodesRef, selectFocusedNode, size.height, size.width, transitionViewportTo, viewportRef]);
 
-    const focusCanvasNode = useCallback((nodeId: string, options?: { openPromptPanel?: boolean; openToolbar?: boolean }) => {
+    const focusCanvasNode = useCallback((nodeId: string, options?: FocusCanvasNodeOptions) => {
         const node = nodesRef.current.find((item) => item.id === nodeId);
         if (!node) return;
-        const scale = Math.min(1.18, Math.max(viewportRef.current.k, 0.72));
-        transitionViewportTo({ x: size.width / 2 - (node.position.x + node.width / 2) * scale, y: size.height / 2 - (node.position.y + node.height / 2) * scale, k: scale });
+        if (options?.recordReturnFrom) {
+            const ui = pageUi.getState();
+            const originNodeId = options.recordReturnFrom === true
+                ? (ui.dialogNodeId ?? (ui.selectedNodeIds.size === 1 ? [...ui.selectedNodeIds][0] ?? null : null))
+                : (options.recordReturnFrom.nodeId ?? null);
+            const originNodeTitle = typeof options.recordReturnFrom === "object" && options.recordReturnFrom.nodeTitle
+                ? options.recordReturnFrom.nodeTitle
+                : (originNodeId ? nodesRef.current.find((item) => item.id === originNodeId)?.title ?? null : null);
+            ui.pushJumpReturnAnchor({
+                viewport: { ...viewportRef.current },
+                nodeId: originNodeId,
+                nodeTitle: originNodeTitle?.trim() || null,
+                dialogNodeId: ui.dialogNodeId,
+                toolbarNodeId: ui.toolbarNodeId,
+                targetNodeId: node.id,
+            });
+        }
+        const willOpenPromptPanel = options?.openPromptPanel !== false && canOpenCanvasNodePromptPanel(node);
+        const willOpenToolbar = options?.openToolbar !== false && isCanvasMediaResultNode(node);
+        transitionViewportTo(computeFocusedNodeViewport(node, size, viewportRef.current.k, { openPromptPanel: willOpenPromptPanel }));
         selectFocusedNode(node.id);
-        pageUi.getState().setDialogNodeId(options?.openPromptPanel !== false && canOpenCanvasNodePromptPanel(node) ? node.id : null);
-        pageUi.getState().setToolbarNodeId(options?.openToolbar !== false && isCanvasMediaResultNode(node) ? node.id : null);
-    }, [pageUi, projectId, nodesRef, selectFocusedNode, size.height, size.width, transitionViewportTo, viewportRef]);
+        pageUi.getState().setDialogNodeId(willOpenPromptPanel ? node.id : null);
+        pageUi.getState().setToolbarNodeId(willOpenToolbar ? node.id : null);
+    }, [pageUi, projectId, nodesRef, selectFocusedNode, size, transitionViewportTo, viewportRef]);
+
+    const returnToPreviousLocation = useCallback(() => {
+        const ui = pageUi.getState();
+        const anchor = ui.popJumpReturnAnchor();
+        if (!anchor) return;
+        transitionViewportTo(anchor.viewport);
+        const originNode = anchor.nodeId ? nodesRef.current.find((item) => item.id === anchor.nodeId) : undefined;
+        if (originNode) {
+            selectFocusedNode(originNode.id);
+        } else {
+            const empty = new Set<string>();
+            selectedNodeIdsRef.current = empty;
+            ui.setSelectedNodeIds(empty);
+            ui.setSelectedConnectionId(null);
+            ui.setContextMenu(null);
+        }
+        const dialogTarget = anchor.dialogNodeId ? nodesRef.current.find((item) => item.id === anchor.dialogNodeId) : undefined;
+        const toolbarTarget = anchor.toolbarNodeId ? nodesRef.current.find((item) => item.id === anchor.toolbarNodeId) : undefined;
+        ui.setDialogNodeId(dialogTarget && canOpenCanvasNodePromptPanel(dialogTarget) ? dialogTarget.id : null);
+        ui.setToolbarNodeId(toolbarTarget && isCanvasMediaResultNode(toolbarTarget) ? toolbarTarget.id : null);
+    }, [nodesRef, pageUi, selectFocusedNode, selectedNodeIdsRef, transitionViewportTo]);
 
     const setZoomScale = useCallback((scale: number) => {
         cancelRawTransition();
@@ -340,6 +386,7 @@ export function useCanvasViewportController({
         handleViewportPreviewChange,
         panViewportBy,
         previewViewport,
+        returnToPreviousLocation,
         screenToCanvas,
         setZoomScale,
         zoomCanvasIn,

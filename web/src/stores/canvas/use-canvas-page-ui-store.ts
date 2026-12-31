@@ -1,5 +1,6 @@
 import { create, useStore, type StoreApi, type UseBoundStore } from "zustand";
 
+import { popCanvasReturnAnchor, pruneRemovedNodesFromReturnStack, pushCanvasReturnAnchor, type CanvasReturnAnchor } from "@/lib/canvas/canvas-focus-navigation";
 import type { ContextMenuState } from "@/types/canvas";
 
 /**
@@ -22,6 +23,7 @@ export type CanvasPageUiState = {
     scriptScrollTopById: Record<string, number>;
     uploadProgressByNodeId: Record<string, number>;
     nodeImageSettingsOpen: boolean;
+    jumpReturnStack: CanvasReturnAnchor[];
 };
 
 type CanvasPageUiActions = {
@@ -36,6 +38,9 @@ type CanvasPageUiActions = {
     setScriptScrollTopById: (value: Record<string, number> | ((current: Record<string, number>) => Record<string, number>)) => void;
     setUploadProgress: (nodeId: string, percent: number | undefined) => void;
     setNodeImageSettingsOpen: (value: boolean | ((current: boolean) => boolean)) => void;
+    pushJumpReturnAnchor: (anchor: CanvasReturnAnchor) => void;
+    popJumpReturnAnchor: () => CanvasReturnAnchor | null;
+    clearJumpReturnStack: () => void;
     /** 切到另一张画布时清空选中、实时上传进度和会跟着节点 id 走的面板，避免旧 id 进到新画布。 */
     resetForProject: () => void;
     /** 删除节点后清掉指向这些节点的悬停、面板、滚动位置、实时上传进度和节点菜单。 */
@@ -59,6 +64,7 @@ export function emptyCanvasPageUiState(): CanvasPageUiState {
         scriptScrollTopById: {},
         uploadProgressByNodeId: {},
         nodeImageSettingsOpen: false,
+        jumpReturnStack: [],
     };
 }
 
@@ -71,7 +77,7 @@ function sameId(next: string | null, current: string | null) {
 }
 
 export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
-    return create<CanvasPageUiStore>((set) => ({
+    return create<CanvasPageUiStore>((set, get) => ({
         ...emptyCanvasPageUiState(),
         ...initial,
         setSelectedNodeIds: (value) => set((state) => {
@@ -123,16 +129,29 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
             const next = resolve(value, state.nodeImageSettingsOpen);
             return next === state.nodeImageSettingsOpen ? state : { nodeImageSettingsOpen: next };
         }),
+        pushJumpReturnAnchor: (anchor) => set((state) => {
+            const jumpReturnStack = pushCanvasReturnAnchor(state.jumpReturnStack, anchor);
+            return jumpReturnStack === state.jumpReturnStack ? state : { jumpReturnStack };
+        }),
+        popJumpReturnAnchor: () => {
+            const { anchor, nextStack } = popCanvasReturnAnchor(get().jumpReturnStack);
+            if (!anchor) return null;
+            set({ jumpReturnStack: nextStack });
+            return anchor;
+        },
+        clearJumpReturnStack: () => set((state) => (state.jumpReturnStack.length ? { jumpReturnStack: [] } : state)),
         resetForProject: () => set({
             selectedNodeIds: new Set(),
             selectedConnectionId: null,
             uploadProgressByNodeId: {},
+            jumpReturnStack: [],
         }),
         clearRemovedNodes: (removedIds) => set((state) => {
             const clearId = (current: string | null) => (current && removedIds.has(current) ? null : current);
             const hoveredNodeId = clearId(state.hoveredNodeId);
             const toolbarNodeId = clearId(state.toolbarNodeId);
             const dialogNodeId = clearId(state.dialogNodeId);
+            const jumpReturnStack = pruneRemovedNodesFromReturnStack(state.jumpReturnStack, removedIds);
             const contextMenu = state.contextMenu?.type === "node" && removedIds.has(state.contextMenu.nodeId) ? null : state.contextMenu;
             let scriptScrollChanged = false;
             const scriptScrollTopById: Record<string, number> = {};
@@ -150,6 +169,7 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
                 hoveredNodeId === state.hoveredNodeId
                 && toolbarNodeId === state.toolbarNodeId
                 && dialogNodeId === state.dialogNodeId
+                && jumpReturnStack === state.jumpReturnStack
                 && contextMenu === state.contextMenu
                 && !scriptScrollChanged
                 && !uploadProgressChanged
@@ -158,6 +178,7 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
                 hoveredNodeId,
                 toolbarNodeId,
                 dialogNodeId,
+                jumpReturnStack,
                 contextMenu,
                 scriptScrollTopById: scriptScrollChanged ? scriptScrollTopById : state.scriptScrollTopById,
                 uploadProgressByNodeId: uploadProgressChanged ? uploadProgressByNodeId : state.uploadProgressByNodeId,

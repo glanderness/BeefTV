@@ -423,12 +423,25 @@ export function useCanvasProjectActions({
 
     // 改动卡片的「在画布上查看」：选中这些节点并把视野带过去，再点亮一下。
     const locateAssistantNodes = useCallback(
-        (nodeIds: string[]) => {
+        (nodeIds: string[], options?: { recordReturn?: boolean }) => {
             const available = new Set(nodesRef.current.map((node) => node.id));
             const targets = nodeIds.filter((id) => available.has(id));
             if (!targets.length) {
                 message.info("这些节点已经不在画布上了");
                 return;
+            }
+            if (options?.recordReturn) {
+                const ui = pageUi.getState();
+                const originNodeId = ui.dialogNodeId ?? (ui.selectedNodeIds.size === 1 ? [...ui.selectedNodeIds][0] ?? null : null);
+                const originNodeTitle = originNodeId ? nodesRef.current.find((node) => node.id === originNodeId)?.title ?? null : null;
+                ui.pushJumpReturnAnchor({
+                    viewport: { ...viewportState.viewportRef.current },
+                    nodeId: originNodeId,
+                    nodeTitle: originNodeTitle?.trim() || null,
+                    dialogNodeId: ui.dialogNodeId,
+                    toolbarNodeId: ui.toolbarNodeId,
+                    targetNodeId: targets[0]!,
+                });
             }
             const selection = new Set(targets);
             selectedNodeIdsRef.current = selection;
@@ -437,7 +450,7 @@ export function useCanvasProjectActions({
             fitCanvasSelection();
             highlightAssistantNodes(containerRef.current, targets);
         },
-        [containerRef, fitCanvasSelection, message, nodesRef, selectedNodeIdsRef, setSelectedConnectionId, setSelectedNodeIds],
+        [containerRef, fitCanvasSelection, message, nodesRef, pageUi, selectedNodeIdsRef, setSelectedConnectionId, setSelectedNodeIds, viewportState.viewportRef],
     );
 
     const activeTasksRef = useRef(activeTasks);

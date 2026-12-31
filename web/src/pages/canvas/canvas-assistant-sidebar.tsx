@@ -637,7 +637,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             selectedAssetReferences={inputReady ? pickedAssetReferences : undefined}
             attachmentReferenceRequest={attachmentReferenceRequest}
             persistedExternalReferences={externalReferences}
-            onLocateReferenceNode={!isPage ? (nodeId) => onLocateNodes([nodeId]) : undefined}
+            onLocateReferenceNode={!isPage ? (nodeId) => onLocateNodes([nodeId], { recordReturn: true }) : undefined}
             onSelectExternalReference={(reference) => {
                 const resolved = snapshotFromExternalMentionReference(reference);
                 if (!resolved) return;
@@ -739,7 +739,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             nodes={props.nodes}
             references={mergedReferences}
             errorElement={errorElement}
-            onLocateNodes={onLocateNodes}
+            onLocateNodes={(nodeIds) => onLocateNodes(nodeIds, { recordReturn: true })}
             onPickEmptyDraft={prompt => templates.chooseTemplate({ prompt })}
             onCheckResults={prepareResultCheck}
             onContinueTurn={() => {
