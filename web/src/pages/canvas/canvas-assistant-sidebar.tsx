@@ -801,7 +801,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                         className={`rounded-md px-2 py-1 font-medium ${!activePluginPanel ? "bg-[var(--muted)] text-[var(--foreground)]" : "text-[var(--muted-foreground)]"}`}
                         onClick={() => setActiveSidePanelId("assistant")}
                     >
-                        创作助手
+                        {l("创作助手", "Assistant")}
                     </button>
                     {sidePanelEntries.map((entry) => (
                         <button

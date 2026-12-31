@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { create } from "zustand";
 import {
     getTaskCompletionSoundEnabled,
@@ -148,23 +149,23 @@ export function summarizeWorkspaceProjectActivity(options: {
 
     let subtitle = "";
     if (phase === "approval") {
-        subtitle = totalApprovals > 1 ? `${totalApprovals} 项待确认` : "等待确认";
+        subtitle = totalApprovals > 1 ? l(`${totalApprovals} 项待确认`, `${totalApprovals} pending`) : l("等待确认", "Needs approval");
     } else if (bestSession && bestSession.phase !== "idle") {
         if (bestSession.phase === "gpu_parked") {
             const count = Math.max(bestSession.parkedCount ?? 0, totalTasks);
-            subtitle = count > 1 ? `等待生成 · ${count} 个任务` : "等待生成结果";
+            subtitle = count > 1 ? l(`等待生成 · ${count} 个任务`, `Waiting · ${count} tasks`) : l("等待生成结果", "Waiting for results");
         } else {
             const base = sessionPhaseLabel(bestSession);
-            subtitle = totalTasks > 0 ? `${base} · ${totalTasks} 个生成中` : base;
+            subtitle = totalTasks > 0 ? l(`${base} · ${totalTasks} 个生成中`, `${base} · ${totalTasks} generating`) : base;
         }
     } else if (phase === "generating") {
         if (runningTasks > 0) {
-            subtitle = totalTasks > 1 ? `生成中 · ${totalTasks} 个任务` : "生成中";
+            subtitle = totalTasks > 1 ? l(`生成中 · ${totalTasks} 个任务`, `Generating · ${totalTasks} tasks`) : l("生成中", "Generating");
         } else {
-            subtitle = totalTasks > 1 ? `排队生成 · ${totalTasks} 个任务` : "排队生成中";
+            subtitle = totalTasks > 1 ? l(`排队生成 · ${totalTasks} 个任务`, `Queued · ${totalTasks} tasks`) : l("排队生成中", "Queued");
         }
     } else if (phase === "unread") {
-        subtitle = "刚完成";
+        subtitle = l("刚完成", "Just finished");
     }
 
     const targetCanvasId = approvalCanvasId || bestSessionCanvasId || taskCanvasId || unreadCanvasId || projectId;
@@ -774,22 +775,22 @@ export function sessionPhaseLabel(session: AssistantActiveSessionSummary | undef
     if (!session || session.phase === "idle") return "";
     if (session.phase === "approval") {
         return session.pendingApprovalCount && session.pendingApprovalCount > 1
-            ? `${session.pendingApprovalCount} 项待确认`
-            : "等待确认";
+            ? l(`${session.pendingApprovalCount} 项待确认`, `${session.pendingApprovalCount} pending`)
+            : l("等待确认", "Needs approval");
     }
     if (session.phase === "retrying") {
         const attempt = typeof session.lifecycle?.attempt === "number" ? session.lifecycle.attempt : 0;
         const reason = String(session.lifecycle?.reason || "").toLowerCase();
-        const prefix = reason.includes("rate") || reason.includes("429") || reason.includes("limit") ? "限流重试" : "自动重试";
+        const prefix = reason.includes("rate") || reason.includes("429") || reason.includes("limit") ? l("限流重试", "Rate-limit retry") : l("自动重试", "Retrying");
         return attempt > 0 ? `${prefix} #${attempt}` : prefix;
     }
     if (session.phase === "gpu_parked") {
         return session.parkedCount && session.parkedCount > 1
-            ? `等待生成 · ${session.parkedCount} 个任务`
-            : "等待生成结果";
+            ? l(`等待生成 · ${session.parkedCount} 个任务`, `Waiting · ${session.parkedCount} tasks`)
+            : l("等待生成结果", "Waiting for results");
     }
     if (session.lifecycle?.phase === "tool" && session.lifecycle.toolName) {
-        return "执行工具中";
+        return l("执行工具中", "Running tool");
     }
-    return "思考中";
+    return l("思考中", "Thinking");
 }

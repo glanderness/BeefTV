@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { ArrowUpRight, ChevronDown, Layers, MessageSquare, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -245,6 +246,7 @@ export function WorkspaceRunningCapsule({
     trigger?: ReactNode;
     placement?: "bottomRight" | "bottomLeft" | "topLeft" | "rightBottom" | "rightTop" | "bottom";
 }) {
+    const { l } = useI18n();
     const [open, setOpen] = useState(false);
     const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => state.sessionsByCanvas);
     const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => state.activeTasksByCanvas);
@@ -276,18 +278,18 @@ export function WorkspaceRunningCapsule({
     };
 
     const statusDescription = [
-        runningCount > 0 ? `进行中 ${runningCount}` : "",
-        approvalCount > 0 ? `待确认 ${approvalCount}` : "",
+        runningCount > 0 ? l(`进行中 ${runningCount}`, `${runningCount} running`) : "",
+        approvalCount > 0 ? l(`待确认 ${approvalCount}`, `${approvalCount} pending`) : "",
     ].filter(Boolean).join(" · ");
 
     const defaultTrigger = (
         <button
             type="button"
             className="workspace-running-capsule-btn"
-            aria-label="切换项目"
+            aria-label={l("切换项目", "Switch project")}
             aria-description={statusDescription || undefined}
             aria-expanded={open}
-            title={statusDescription ? `切换项目 · ${statusDescription}` : "切换项目"}
+            title={statusDescription ? l(`切换项目 · ${statusDescription}`, `Switch project · ${statusDescription}`) : l("切换项目", "Switch project")}
         >
             <Layers size={16} strokeWidth={1.8} aria-hidden="true" />
             {statusDescription ? (

@@ -393,10 +393,25 @@ func EvaluatePaidToolPrecheckInTx(
 		case "canvas.timeline.deliver":
 			targetKey = "deliver"
 		}
-		kinds = []string{model.MandateKindVideo}
-		unquotedCount = 1
+		kinds = []string{model.MandateKindCloudMedia}
+		unquotedCount = 0
 		targetDigest = webCloudMediaTargetDigest(opName, canvasID, targetKey)
-		summary = "调用网页版云端媒体处理服务"
+		switch opName {
+		case "canvas.video.separate_audio":
+			summary = "云端提取视频音轨"
+		case "canvas.video.add_label":
+			summary = "云端添加视频标识"
+		case "canvas.video.split_shots":
+			summary = "云端切分视频镜头"
+		case "canvas.timeline.render":
+			summary = "云端渲染时间线成片"
+		case "canvas.timeline.render_adhoc":
+			summary = "云端渲染临时时间线"
+		case "canvas.timeline.deliver":
+			summary = "云端渲染并打包交付"
+		default:
+			summary = "调用网页版云端媒体处理服务"
+		}
 
 	case "canvas.media.upscale":
 		var args canvasMediaUpscaleArgs

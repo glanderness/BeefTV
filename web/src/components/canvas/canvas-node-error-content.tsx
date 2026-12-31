@@ -1,6 +1,7 @@
 import { Download, UserRound } from "lucide-react";
 import { useContext, useMemo } from "react";
 
+import { useI18n } from "@/i18n";
 import { GenerationFailureNotice, type FailureReferenceTargetAction } from "@/components/generation/generation-failure-notice";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { isTeamBillingFailureMessage } from "@/services/api/beeftv-connection";
@@ -63,6 +64,7 @@ export function CanvasNodeErrorContent({
     onReloadResource,
     onOpenTaskDetails,
 }: CanvasNodeErrorContentProps) {
+    const { l } = useI18n();
     const { updateNode, restorePreviousHistoryImage, duplicate, focusNode, editGenerationInput, canEditGenerationInput } = useCanvasNodeActions();
     const { getUpstreamNodes, getNode } = useContext(CanvasNodeGraphContext);
     const failureView = canvasNodeFailureView(node);
@@ -171,15 +173,15 @@ export function CanvasNodeErrorContent({
     const canEditPrompt = canEditGenerationInput ? canEditGenerationInput(node) : true;
     const primaryAction = canReload && onReloadResource
         ? {
-              label: "继续取回",
+              label: l("继续取回", "Resume fetch"),
               icon: <Download className="size-3.5 shrink-0" aria-hidden />,
               onClick: () => onReloadResource(node),
           }
         : canOfferInputActions && editGenerationInput && canEditPrompt
-          ? { label: "修改提示词", onClick: () => editGenerationInput(node) }
+          ? { label: l("修改提示词", "Edit prompt"), onClick: () => editGenerationInput(node) }
           : undefined;
     const branchAction = canOfferInputActions && duplicate
-        ? { label: "复制分支", onClick: () => duplicate(node) }
+        ? { label: l("复制分支", "Duplicate branch"), onClick: () => duplicate(node) }
         : undefined;
 
     const beefAccount = useOptionalBeefTVConnection();
@@ -240,18 +242,18 @@ export function CanvasNodeErrorContent({
                     onRetry={!readOnly && !retryBlocked && onRetry ? () => onRetry(node) : undefined}
                     retryLabel={
                         failureView.recoveryRoute === "history"
-                            ? "生成历史"
+                            ? l("生成历史", "History")
                             : managedToolQueryOnly
-                              ? "取回原结果"
+                              ? l("取回原结果", "Fetch result")
                               : managedToolAction
                                 ? subtitleEraseNode
-                                    ? "重新配置"
-                                    : "重试未提交项"
+                                    ? l("重新配置", "Reconfigure")
+                                    : l("重试未提交项", "Retry unsent")
                                 : localDepthAction && node.metadata?.taskStatus === "succeeded"
-                                  ? "恢复结果"
+                                  ? l("恢复结果", "Restore result")
                                   : node.metadata?.isBatchRoot
-                                    ? "重新生成失败项"
-                                    : "重新生成"
+                                    ? l("重新生成失败项", "Retry failed")
+                                    : l("重新生成", "Regenerate")
                     }
                 />
             </div>
@@ -272,7 +274,7 @@ export function CanvasNodeErrorContent({
                     onMouseDown={(event) => event.stopPropagation()}
                 >
                     <UserRound className="size-3.5" aria-hidden="true" />
-                    切回个人空间
+                    {l("切回个人空间", "Switch to personal")}
                 </button>
             ) : null}
             {!canReload && !readOnly ? (

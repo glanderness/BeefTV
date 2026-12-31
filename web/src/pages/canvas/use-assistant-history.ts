@@ -165,7 +165,7 @@ export function useAssistantHistory({
             if (!history.active && !run.controller) {
                 syncApprovals(targetCanvas, Array.isArray(history.pendingApprovals) ? history.pendingApprovals : [], { mode: "replace", sessionId: nextSession });
                 run.pendingTakeover = null;
-                run.pendingDecisionCards = [];
+                run.pendingDecisionCards = Array.isArray(history.pendingDecisionCards) ? history.pendingDecisionCards : [];
                 run.toolPreviews = [];
             } else if (history.active) {
                 run.pendingTakeover = history.pendingTakeover ?? history.active.pendingTakeover ?? null;

@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 
@@ -42,6 +43,7 @@ export type ApprovalViewMode = "stack" | "list";
 export function summarizeApprovalsBatch(
     items: readonly AssistantPendingApproval[],
     connection?: BeefTVConnectionSummary | null,
+    localize: (zh: string, en: string) => string = (zh) => zh,
 ) {
     let totalQuotedCny = 0;
     let totalUnquotedCount = 0;
@@ -57,12 +59,15 @@ export function summarizeApprovalsBatch(
     const compactCost = baseCost
         ? `${baseCost}${totalUnquotedCount > 0 ? "+" : ""}`
         : totalUnquotedCount > 0
-            ? `${totalUnquotedCount} 项无报价`
+            ? localize(`${totalUnquotedCount} 项无报价`, `${totalUnquotedCount} unestimated`)
             : "";
     const costSummary = baseCost
-        ? `约 ${baseCost}${totalUnquotedCount > 0 ? ` + ${totalUnquotedCount} 项无报价` : ""}`
+        ? localize(
+            `约 ${baseCost}${totalUnquotedCount > 0 ? ` + ${totalUnquotedCount} 项无报价` : ""}`,
+            `~${baseCost}${totalUnquotedCount > 0 ? ` + ${totalUnquotedCount} unestimated` : ""}`,
+        )
         : totalUnquotedCount > 0
-            ? `${totalUnquotedCount} 项无报价`
+            ? localize(`${totalUnquotedCount} 项无报价`, `${totalUnquotedCount} unestimated`)
             : "";
     return {
         count: items.length,
@@ -110,8 +115,9 @@ export function useBatchDropdownDismiss(
 function formatApprovalPrice(
     item: AssistantPendingApproval,
     connection?: BeefTVConnectionSummary | null,
+    localize: (zh: string, en: string) => string = (zh) => zh,
 ): string | null {
-    const info = describeAssistantApproval(item, connection);
+    const info = describeAssistantApproval(item, connection, localize);
     if (info.hasQuotedAmount && typeof item.estimatedCny === "number") {
         const base = formatMandateCny(item.estimatedCny, connection);
         return info.unquotedCount > 0 ? `${base}+` : base;
@@ -194,15 +200,16 @@ export function ApprovalAutoBudgetRow({
     onSelectCap?: (cap: number) => void;
     onApproveMandate: (mandate: CreateAssistantMandateInput) => void;
 }) {
+    const { l } = useI18n();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
-    const info = describeAssistantApproval(approval, beefConnection);
+    const info = describeAssistantApproval(approval, beefConnection, l);
     if (info.isSingleCallApproval || approval.opName === "canvas.generation.order") return null;
     const suggestedCap = resolveSuggestedCap(approval.suggestedCapCny);
     const activeCap = selectedCap ?? suggestedCap;
     const capOptions = buildCapOptions(suggestedCap);
     return (
         <div className="workspace-approval-autobudget-row">
-            <div className="workspace-approval-autobudget-caps" role="group" aria-label="自动放行预算上限">
+            <div className="workspace-approval-autobudget-caps" role="group" aria-label={l("自动放行预算上限", "Auto-approve budget cap")}>
                 {capOptions.map((cap) => (
                     <button
                         key={cap}
@@ -227,7 +234,7 @@ export function ApprovalAutoBudgetRow({
                     })
                 }
             >
-                {`预算内自动放行（${formatMandateCny(activeCap, beefConnection)}）`}
+                {l(`预算内自动放行（${formatMandateCny(activeCap, beefConnection)}）`, `Auto-approve (${formatMandateCny(activeCap, beefConnection)})`)}
             </button>
         </div>
     );
@@ -244,11 +251,12 @@ export function ApprovalBatchMenu({
     disabled: boolean;
     onDecideAll: (decision: "approve" | "reject") => void;
 }) {
+    const { l } = useI18n();
     return (
         <div
             className="workspace-approval-batch-menu app-menu-surface workspace-popup-enter"
             role="menu"
-            aria-label="批量审批菜单"
+            aria-label={l("批量审批菜单", "Batch approval menu")}
             onClick={(event) => event.stopPropagation()}
         >
             <button
@@ -258,9 +266,9 @@ export function ApprovalBatchMenu({
                 disabled={disabled}
                 onClick={() => onDecideAll("approve")}
             >
-                <span className="workspace-approval-batch-label">全部放行</span>
+                <span className="workspace-approval-batch-label">{l("全部放行", "Approve all")}</span>
                 <span className="workspace-approval-batch-meta">
-                    {count} 项{compactCost ? ` · ${compactCost}` : ""}
+                    {l(`${count} 项`, `${count} item${count === 1 ? "" : "s"}`)}{compactCost ? ` · ${compactCost}` : ""}
                 </span>
             </button>
             <button
@@ -271,8 +279,8 @@ export function ApprovalBatchMenu({
                 disabled={disabled}
                 onClick={() => onDecideAll("reject")}
             >
-                <span className="workspace-approval-batch-label">全部拒绝</span>
-                <span className="workspace-approval-batch-meta">{count} 项</span>
+                <span className="workspace-approval-batch-label">{l("全部拒绝", "Decline all")}</span>
+                <span className="workspace-approval-batch-meta">{l(`${count} 项`, `${count} item${count === 1 ? "" : "s"}`)}</span>
             </button>
         </div>
     );
@@ -291,14 +299,15 @@ export function ApprovalBorderlessRows({
     onOpenCanvas: (canvasId: string) => void;
     onDecideOne: (proposalId: string, decision: "approve" | "reject") => void;
 }) {
+    const { l } = useI18n();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     return (
         <div className="workspace-approval-list-rows">
             {items.map((item, idx) => {
                 const busy = Boolean(decidingProposalIds[item.proposalId]);
-                const info = describeAssistantApproval(item, beefConnection);
+                const info = describeAssistantApproval(item, beefConnection, l);
                 const kindLabel = info.kindLabels[0] || info.statusHeading;
-                const priceText = formatApprovalPrice(item, beefConnection);
+                const priceText = formatApprovalPrice(item, beefConnection, l);
                 const projectTitle = projectTitleOf(item.canvasId);
                 return (
                     <div
@@ -312,7 +321,7 @@ export function ApprovalBorderlessRows({
                                 <button
                                     type="button"
                                     className="workspace-approval-project-link"
-                                    title={`打开画布：${projectTitle}`}
+                                    title={l(`打开画布：${projectTitle}`, `Open canvas: ${projectTitle}`)}
                                     onClick={() => onOpenCanvas(item.canvasId!)}
                                 >
                                     <span className="workspace-approval-project-name">{projectTitle}</span>
@@ -339,7 +348,7 @@ export function ApprovalBorderlessRows({
                                     disabled={busy}
                                     onClick={() => onDecideOne(item.proposalId, "reject")}
                                 >
-                                    拒绝
+                                    {l("拒绝", "Decline")}
                                 </button>
                                 <button
                                     type="button"
@@ -347,7 +356,7 @@ export function ApprovalBorderlessRows({
                                     disabled={busy}
                                     onClick={() => onDecideOne(item.proposalId, "approve")}
                                 >
-                                    {busy ? "处理中…" : "放行"}
+                                    {busy ? l("处理中…", "Working…") : l("放行", "Approve")}
                                 </button>
                             </div>
                         </div>
@@ -365,6 +374,7 @@ export function WorkspaceApprovalTriageContent({
     onClose: () => void;
     initialViewMode?: ApprovalViewMode;
 }) {
+    const { l } = useI18n();
     const navigate = useNavigate();
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const localProjects = useCanvasStore((state) => state.projects);
@@ -382,7 +392,7 @@ export function WorkspaceApprovalTriageContent({
     const count = pendingApprovals.length;
     const safeIndex = count > 0 ? focusIndex % count : 0;
     const switchRef = useWorkspaceSwitchFade(viewMode === "list" ? viewMode : `stack:${safeIndex}`);
-    const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals, beefConnection), [pendingApprovals, beefConnection]);
+    const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals, beefConnection, l), [pendingApprovals, beefConnection, l]);
     const anyBusy = useMemo(
         () => pendingApprovals.some((item) => Boolean(decidingProposalIds[item.proposalId])),
         [decidingProposalIds, pendingApprovals],
@@ -528,9 +538,9 @@ export function WorkspaceApprovalTriageContent({
 
     const focused = pendingApprovals[safeIndex];
     const focusedBusy = Boolean(decidingProposalIds[focused.proposalId]);
-    const info = describeAssistantApproval(focused, beefConnection);
+    const info = describeAssistantApproval(focused, beefConnection, l);
     const kindLabel = info.kindLabels.join(" / ") || info.statusHeading;
-    const priceText = formatApprovalPrice(focused, beefConnection);
+    const priceText = formatApprovalPrice(focused, beefConnection, l);
     const projectTitle = projectTitleOf(focused.canvasId);
     const suggestedCap = resolveSuggestedCap(focused.suggestedCapCny);
     const selectedCap = selectedCapByProposal[focused.proposalId] ?? suggestedCap;
@@ -543,9 +553,13 @@ export function WorkspaceApprovalTriageContent({
                 <div className="workspace-approval-stack-top">
                     <div className="workspace-approval-stack-meta">
                         <span className="workspace-project-status-dot" data-phase="approval" aria-hidden="true" />
-                        <span className="tabular-nums">待确认 {safeIndex + 1} / {count}</span>
+                        <span className="tabular-nums">{l(`待确认 ${safeIndex + 1} / ${count}`, `Pending ${safeIndex + 1} / ${count}`)}</span>
                         {count > 1 && batchSummary.costSummary ? (
-                            <span className="tabular-nums">· 共{batchSummary.costSummary}</span>
+                            <span className="tabular-nums">
+                                {batchSummary.totalQuotedCny > 0
+                                    ? l(`· 共${batchSummary.costSummary}`, `· Total ${batchSummary.costSummary}`)
+                                    : `· ${batchSummary.costSummary}`}
+                            </span>
                         ) : null}
                     </div>
                     <div className="workspace-approval-header-actions">
@@ -553,21 +567,21 @@ export function WorkspaceApprovalTriageContent({
                             <button
                                 type="button"
                                 className="workspace-approval-mode-btn"
-                                aria-label="展开全部列表"
-                                title="展开全部列表"
+                                aria-label={l("展开全部列表", "Show all")}
+                                title={l("展开全部列表", "Show all")}
                                 onClick={() => {
                                     setBatchMenuOpen(false);
                                     setViewMode("list");
                                 }}
                             >
                                 <List size={12} strokeWidth={1.9} aria-hidden="true" />
-                                <span>列表</span>
+                                <span>{l("列表", "List")}</span>
                             </button>
                         ) : null}
                         <button
                             type="button"
                             className="workspace-approval-close-btn"
-                            aria-label="关闭待确认浮层"
+                            aria-label={l("关闭待确认浮层", "Close pending approvals")}
                             onClick={onClose}
                         >
                             <X size={13} strokeWidth={2} aria-hidden="true" />
@@ -630,7 +644,7 @@ export function WorkspaceApprovalTriageContent({
                             disabled={focusedBusy || anyBusy}
                             onClick={() => void handleDecideOne(focused.proposalId, "reject")}
                         >
-                            拒绝
+                            {l("拒绝", "Decline")}
                         </button>
                         <div className="workspace-approval-dropdown-anchor" ref={menuRef}>
                             <div className="workspace-approval-split-pill">
@@ -641,7 +655,7 @@ export function WorkspaceApprovalTriageContent({
                                     disabled={focusedBusy || anyBusy}
                                     onClick={() => void handleDecideOne(focused.proposalId, "approve")}
                                 >
-                                    {focusedBusy ? "处理中…" : "确认放行"}
+                                    {focusedBusy ? l("处理中…", "Working…") : l("确认放行", "Approve")}
                                 </button>
                                 {count > 1 ? (
                                     <>
@@ -685,6 +699,7 @@ export function WorkspaceSidebarApprovalTrigger({
     count: number;
     currentCanvasId?: string;
 }) {
+    const { l } = useI18n();
     const [open, setOpen] = useState(false);
     const refreshSummary = useWorkspaceMultiProjectStore((state) => state.refreshSummary);
 
@@ -725,12 +740,12 @@ export function WorkspaceSidebarApprovalTrigger({
                 type="button"
                 className="workspace-sidebar-inbox-row"
                 data-open={open ? "true" : "false"}
-                aria-label={`待确认 ${count} 项`}
+                aria-label={l(`待确认 ${count} 项`, `${count} pending approval${count === 1 ? "" : "s"}`)}
                 aria-expanded={open}
             >
                 <span className="workspace-sidebar-inbox-left">
                     <span className="workspace-project-status-dot" data-phase="approval" aria-hidden="true" />
-                    <span className="workspace-sidebar-inbox-label">待确认</span>
+                    <span className="workspace-sidebar-inbox-label">{l("待确认", "Pending")}</span>
                 </span>
                 <span className="workspace-sidebar-inbox-count">{count}</span>
             </button>

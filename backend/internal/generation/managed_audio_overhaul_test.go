@@ -356,4 +356,23 @@ func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing
 	}); err == nil {
 		t.Fatal("expected error when >1 reference is passed to mureka-music-v9.5 generate")
 	}
+
+	// Instrumental mode accepts trivial placeholder lyrics and omits lyrics upstream.
+	for _, placeholder := range []string{"[Instrumental]", "instrumental", "(instrumental)", "no lyrics", "无", "纯音乐"} {
+		captured = nil
+		ctxPlaceholder := WithSubmissionKey(baseCtx, "task-mureka-v95-placeholder-"+placeholder)
+		if _, err := runManagedAudioTask(ctxPlaceholder, client, Input{
+			Mode:     "audio",
+			Prompt:   "ambient synth score",
+			Config:   Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+			Metadata: map[string]any{"audioOperation": "generate", "audioMusicMode": "instrumental", "audioLyrics": placeholder},
+		}); err != nil {
+			t.Fatalf("expected placeholder %q to be allowed in instrumental mode, got %v", placeholder, err)
+		}
+		if opts, ok := captured["options"].(map[string]any); ok {
+			if _, hasLyrics := opts["lyrics"]; hasLyrics {
+				t.Fatalf("expected lyrics omitted upstream for placeholder %q, got %#v", placeholder, opts)
+			}
+		}
+	}
 }

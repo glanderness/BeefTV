@@ -62,9 +62,9 @@ func acquireWebCloudMediaPermit(ctx *Context, canvasID, opName, targetKey string
 	}
 	if ctx.DB() == nil {
 		return nil, PreconditionFailed("approval_required", "网页版云端媒体处理需要用户批准或有效制作预算包授权", map[string]any{
-			"kind":   model.MandateKindVideo,
+			"kind":   model.MandateKindCloudMedia,
 			"reason": "no_active_mandate",
 		})
 	}
-	return acquirePaidSyncPermit(ctx, canvasID, model.MandateKindVideo, opName, webCloudMediaTargetDigest(opName, canvasID, targetKey))
+	return acquirePaidSyncPermit(ctx, canvasID, model.MandateKindCloudMedia, opName, webCloudMediaTargetDigest(opName, canvasID, targetKey))
 }

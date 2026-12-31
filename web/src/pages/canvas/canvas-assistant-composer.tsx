@@ -744,7 +744,9 @@ export function CanvasAssistantComposer({
                             ) : null}
                             {streaming ? (
                                 <>
-                                    <Button size="sm" disabled={!canSend} loading={supplementBusy} onClick={onSend}>{l("补充", "Steer")}</Button>
+                                    <Tooltip title={studioLaunchpad ? null : l("运行中补充新要求，不会打断当前任务", "Send a follow-up instruction without stopping the current run")}>
+                                        <Button size="sm" disabled={!canSend} loading={supplementBusy} onClick={onSend}>{l("补充", "Steer")}</Button>
+                                    </Tooltip>
                                     <Tooltip title={studioLaunchpad ? null : l("停止当前处理", "Stop current task")}>
                                         <Button size="sm" shape="circle" aria-label={l("停止", "Stop")} icon={<Square className="size-3" />} onClick={onStop} />
                                     </Tooltip>

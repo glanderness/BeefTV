@@ -82,7 +82,7 @@ export function CanvasAssistantTranscriptLog({
             {assistant.canvasId ? <AssistantPublicationEntry canvasId={assistant.canvasId} turnCount={turnCount} running={assistant.streaming} /> : null}
             {currentStep ? (
                 <p className="canvas-assistant-meta" role="status">
-                    {currentStep.status === "blocked" ? "需要处理" : currentStep.status === "needs_user" ? "待确认" : "当前步骤"} · {currentStep.title}
+                    {currentStep.status === "blocked" ? l("需要处理", "Needs attention") : currentStep.status === "needs_user" ? l("待确认", "Needs input") : l("当前步骤", "Current step")} · {currentStep.title}
                     {currentStep.note ? <span> · {currentStep.note}</span> : null}
                 </p>
             ) : null}
@@ -95,15 +95,15 @@ export function CanvasAssistantTranscriptLog({
                 <div className="canvas-assistant-notice" role="status">
                     <span>{assistant.historyError}</span>
                     <div className="canvas-assistant-card-actions">
-                        <Button size="sm" loading={assistant.historyLoading} onClick={() => void assistant.reloadHistory()}>重新读取</Button>
-                        <Button size="sm" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>重启助手</Button>
+                        <Button size="sm" loading={assistant.historyLoading} onClick={() => void assistant.reloadHistory()}>{l("重新读取", "Reload")}</Button>
+                        <Button size="sm" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>{l("重启助手", "Restart agent")}</Button>
                     </div>
                 </div>
             ) : !assistant.historyLoaded && !showOptimisticHandoff && !hasPendingTurn && !assistant.streaming && !isAssistantProviderUnreadyReason(assistant.status?.reason) ? (
                 assistant.status?.reason === "host_starting" ? (
-                    <p className="canvas-assistant-meta" role="status">正在启动助手，稍候读取对话…</p>
+                    <p className="canvas-assistant-meta" role="status">{l("正在启动助手，稍候读取对话…", "Starting agent, loading conversation…")}</p>
                 ) : !assistant.status || assistant.status.available || isAssistantTransientReason(assistant.status.reason) || assistant.historyLoading ? (
-                    <p className="canvas-assistant-meta" role="status">正在读取对话…</p>
+                    <p className="canvas-assistant-meta" role="status">{l("正在读取对话…", "Loading conversation…")}</p>
                 ) : null
             ) : null}
 
@@ -155,51 +155,51 @@ export function CanvasAssistantTranscriptLog({
             {showOptimisticHandoff ? (
                 <div className="canvas-assistant-turn">
                     <CanvasAssistantUserMessage text={optimisticHandoffText || ""} selectedCount={0} nodes={nodes} references={references} />
-                    <p className="canvas-assistant-meta" role="status">正在进入导演工作台…</p>
+                    <p className="canvas-assistant-meta" role="status">{l("正在进入导演工作台…", "Opening director studio…")}</p>
                 </div>
             ) : null}
 
             {hasPendingTurn ? (
                 <div className="canvas-assistant-turn">
                     <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} selectedCount={assistant.pendingSelectedNodeIds.length} continuationId={assistant.pendingContinuationId} nodes={nodes} references={references} attachments={assistant.pendingAttachments} />
-                    {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在整理结果…</p> : null}
+                    {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">{l("正在整理结果…", "Finishing up…")}</p> : null}
                     {/* 正在生成的思考与下面的正文分开显示，默认折叠。 */}
                     <AssistantReasoning segments={assistant.reasoning} open={assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY] === true} onOpenChange={(open) => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
                     {assistantVisibleReply(assistant.streamed || "") ? <CanvasAssistantReply text={assistant.streamed} /> : null}
                     {assistant.liveToolPreviews?.length ? <CanvasAssistantMcpVisuals liveItems={assistant.liveToolPreviews} /> : null}
                     {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
                         <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
-                        <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
+                        <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? l("助手已收到补充要求。", "Follow-up received.") : item.status === "sending" ? l("正在发送补充要求…", "Sending follow-up…") : l("补充内容可能未送达，可对照最新回复再发。", "Follow-up may not have been delivered. Check the latest reply before resending.")}</p>
                     </div>)}
                     {assistant.takeoverHandbacks.map((hb) => (
                         <div key={`handback:${hb.takeoverId}`} className="canvas-assistant-card" role="status">
                             <div className="canvas-assistant-proposal-head">
                                 <span className="canvas-assistant-proposal-status-row">
                                     <span className="canvas-assistant-status-dot" data-tone="done" aria-hidden="true" />
-                                    <span>{hb.action === "cancel" ? "已结束接管" : "已交还画布给助手"}</span>
+                                    <span>{hb.action === "cancel" ? l("已结束接管", "Takeover ended") : l("已交还画布给助手", "Handed canvas back to agent")}</span>
                                 </span>
                             </div>
                             <div className="canvas-assistant-proposal-lines">
-                                <div>{hb.diffSummary || (hb.canvasChanged ? "你在接管期间修改了画布，助手将基于最新状态继续。" : "接管期间未改动画布，助手已继续原步骤。")}</div>
-                                {hb.userNote ? <div className="canvas-assistant-meta">附言：{hb.userNote}</div> : null}
+                                <div>{hb.diffSummary || (hb.canvasChanged ? l("你在接管期间修改了画布，助手将基于最新状态继续。", "You updated the canvas during takeover. The agent will continue from the latest state.") : l("接管期间未改动画布，助手已继续原步骤。", "No canvas changes were made. The agent resumed its previous step."))}</div>
+                                {hb.userNote ? <div className="canvas-assistant-meta">{l(`附言：${hb.userNote}`, `Note: ${hb.userNote}`)}</div> : null}
                             </div>
                         </div>
                     ))}
                     {assistant.pendingTakeover ? (
-                        <div className="canvas-assistant-card" role="region" aria-label="画布接管中">
+                        <div className="canvas-assistant-card" role="region" aria-label={l("画布接管中", "Canvas takeover active")}>
                             <div className="canvas-assistant-proposal-head">
                                 <span className="canvas-assistant-proposal-status-row">
                                     <span className="canvas-assistant-status-dot" data-tone="pending" aria-hidden="true" />
                                     <span>
                                         {assistant.pendingTakeover.trigger === "auto_edit" && assistant.pendingTakeover.triggerNodeTitle
-                                            ? `检测到你正在修改「${assistant.pendingTakeover.triggerNodeTitle}」，助手已自动暂停`
-                                            : "你已接管画布，助手已暂停等待"}
+                                            ? l(`检测到你正在修改「${assistant.pendingTakeover.triggerNodeTitle}」，助手已自动暂停`, `Paused while you edit "${assistant.pendingTakeover.triggerNodeTitle}"`)
+                                            : l("你已接管画布，助手已暂停等待", "You took over the canvas — agent paused")}
                                     </span>
                                 </span>
                             </div>
                             <div className="canvas-assistant-proposal-lines">
                                 <div className="canvas-assistant-meta">
-                                    你可以放心在画布中修改节点或提示词，助手不会覆盖你的改动；改完后点「交还助手」即可顺着你的调整继续。
+                                    {l("你可以放心在画布中修改节点或提示词，助手不会覆盖你的改动；改完后点「交还助手」即可顺着你的调整继续。", "Feel free to edit nodes or prompts without the agent overwriting your changes. Click Hand back when ready to continue.")}
                                 </div>
                             </div>
                             {assistant.takeoverFeedback ? (
@@ -213,7 +213,7 @@ export function CanvasAssistantTranscriptLog({
                                     disabled={readOnly}
                                     onClick={() => void assistant.handbackTakeover({ action: "resume" })}
                                 >
-                                    交还助手
+                                    {l("交还助手", "Hand back")}
                                 </Button>
                                 <Button
                                     size="sm"
@@ -283,7 +283,7 @@ export function CanvasAssistantTranscriptLog({
             {!assistant.pendingUserText && !assistant.pendingAttachments.length ? assistant.supplements.filter(item => item.status !== "accepted").map((item, index) => (
                 <div key={`unconfirmed:${index}`} className="canvas-assistant-supplement">
                     <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
-                    <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? "正在确认补充要求是否收到…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
+                    <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? l("正在确认补充要求是否收到…", "Confirming follow-up delivery…") : l("补充内容可能未送达，可对照最新回复再发。", "Follow-up may not have been delivered. Check the latest reply before resending.")}</p>
                 </div>
             )) : null}
 

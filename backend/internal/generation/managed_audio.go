@@ -89,9 +89,10 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 			if totalRefs > 0 {
 				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "纯音乐模式不支持连接参考素材", Action: "请断开参考素材或切换为改词翻唱/画面配乐模式后重试"}}
 			}
-			if lyricsText != "" {
+			if lyricsText != "" && !isInstrumentalLyricsPlaceholder(lyricsText) {
 				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "纯音乐模式不支持填写歌词", Action: "请清空歌词或切换为歌词写歌模式后重试"}}
 			}
+			isInstrumental = true
 		case "lyrics", "prompt":
 			if totalRefs > 0 {
 				return nil, RequestPreparationError{Cause: PreparationUserError{Category: CategoryInvalidParams, Reason: "当前文字写歌模式不支持连接参考素材", Action: "请断开参考素材或切换为改词翻唱/画面配乐模式后重试"}}
@@ -221,13 +222,15 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 			return nil, err
 		}
 	case "generate":
-		isInstrumental := false
+		isInstrumental := strings.EqualFold(strings.TrimSpace(metadataString(input.Metadata, "audioMusicMode")), "instrumental")
 		if capability.SupportsOption("is_instrumental") {
 			if value, exists := input.Metadata["audioIsInstrumental"]; exists {
 				if b, ok := parseOptionalBool(value); ok {
-					isInstrumental = b
-					request.Options["is_instrumental"] = b
+					isInstrumental = isInstrumental || b
+					request.Options["is_instrumental"] = isInstrumental
 				}
+			} else if isInstrumental {
+				request.Options["is_instrumental"] = true
 			}
 		}
 		if capability.SupportsOption("lyrics_optimizer") {
@@ -237,7 +240,7 @@ func runManagedAudioTask(ctx context.Context, client *beeftv.MediaClient, input 
 				}
 			}
 		}
-		if !isInstrumental && capability.SupportsOption("lyrics") {
+		if !isInstrumental && strings.ToLower(strings.TrimSpace(metadataString(input.Metadata, "audioMusicMode"))) != "instrumental" && capability.SupportsOption("lyrics") {
 			if value, exists := input.Metadata["audioLyrics"]; exists {
 				if s, ok := value.(string); ok {
 					if trimmed := strings.TrimSpace(s); trimmed != "" {
@@ -506,4 +509,13 @@ func parseOptionalStringSlice(v any) []string {
 		return out
 	}
 	return nil
+}
+
+func isInstrumentalLyricsPlaceholder(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "[instrumental]", "instrumental", "(instrumental)", "no lyrics", "none", "n/a", "无", "纯音乐", "无歌词", "[纯音乐]":
+		return true
+	default:
+		return false
+	}
 }

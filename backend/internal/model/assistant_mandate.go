@@ -19,6 +19,7 @@ const (
 	MandateKindMediaTranscribe = "media_transcribe"
 	MandateKindMediaUpscale    = "media_upscale"
 	MandateKindMediaErase      = "media_erase"
+	MandateKindCloudMedia      = "cloud_media"
 )
 
 // AssistantProductionMandate is an owner-approved bounded spend budget pack for

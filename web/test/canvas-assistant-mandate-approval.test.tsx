@@ -158,6 +158,31 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).not.toContain("无报价/自带 Key");
     });
 
+    test("CanvasAssistantApprovalCard 对 cloud_media 仅展示单步确认与云端分钟数标识，不弹出 ¥20 预算包", () => {
+        const approval: AssistantPendingApproval = {
+            proposalId: "ap-cloud-1",
+            toolName: "canvas_timeline_render",
+            opName: "canvas.timeline.render",
+            summary: "云端渲染时间线成片",
+            unquotedCount: 0,
+            kinds: ["cloud_media"],
+        };
+        const html = renderToStaticMarkup(
+            <CanvasAssistantApprovalCard
+                approval={approval}
+                onApproveOnce={() => {}}
+                onApproveMandate={() => {}}
+                onReject={() => {}}
+            />,
+        );
+        expect(html).toContain("待批准 · 云端媒体处理");
+        expect(html).toContain("消耗云端分钟数");
+        expect(html).toContain("云端渲染时间线成片");
+        expect(html).toContain("确认执行");
+        expect(html).not.toContain("预算内自动放行");
+        expect(html).not.toContain("无报价");
+    });
+
     test("CanvasAssistantTurnView 旧生成方案卡统一只读展示，并保留错误回显与排查信息入口", () => {
         const proposal: AssistantGenerationProposal = {
             proposalId: "gp-1",

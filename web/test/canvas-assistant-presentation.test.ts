@@ -529,6 +529,56 @@ describe("assistantUnresolvedFailures", () => {
         const wrongAssetInspect = { tool: "media_inspect", args: { assetId: "res-1", mode: "frames" }, isError: true };
         expect(assistantUnresolvedFailures([wrongAssetInspect, { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: false }], context)).toEqual([]);
     });
+
+    test("静态大图 media_inspect 超限失败与 media_overview 误传参失败在同目标 overview 成功后不再报红", async () => {
+        const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
+        const imageNode = {
+            id: "anchor-1",
+            type: "image",
+            metadata: { storageKey: "resource:res-anchor-1" },
+        };
+        const videoNode = {
+            id: "vid-1",
+            type: "video",
+            metadata: { storageKey: "resource:res-vid-1" },
+        };
+        const ctx = { nodes: [imageNode, videoNode] as never[] };
+
+        // 1. Seedream 2K anchor PNG fails media_inspect with 412 media_part_too_large, then media_overview succeeds.
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { nodeId: "anchor-1", mode: "frames" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { nodeId: "anchor-1" }, isError: false },
+        ], ctx)).toEqual([]);
+
+        // 2. media_overview fails with invalid extra param, then clean media_overview succeeds on same target.
+        expect(assistantUnresolvedFailures([
+            { tool: "media_overview", args: { nodeId: "anchor-1", mode: "frames", maxFrames: 4 }, isError: true, error: "invalid_arg" },
+            { tool: "media_overview", args: { resourceId: "res-anchor-1" }, isError: false },
+        ], ctx)).toEqual([]);
+
+        // 3. Video media_inspect failure (including media_part_too_large) MUST NOT be hidden by a later video media_overview.
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { nodeId: "vid-1", mode: "frames", startMs: 0, endMs: 5000 }, isError: true, error: "timeout" },
+            { tool: "media_overview", args: { nodeId: "vid-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { nodeId: "vid-1", mode: "frames" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { nodeId: "vid-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        // 4. Static image non-size errors or cross-canvas/cross-version calls MUST remain visible.
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { nodeId: "anchor-1", mode: "frames" }, isError: true, error: "timeout" },
+            { tool: "media_overview", args: { nodeId: "anchor-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { canvasId: "c1", nodeId: "anchor-1", mode: "frames", expectedVersion: "2" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { canvasId: "c1", nodeId: "anchor-1", expectedVersion: "1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([
+            { tool: "media_inspect", args: { canvasId: "c1", nodeId: "anchor-1", mode: "frames" }, isError: true, error: "media_part_too_large" },
+            { tool: "media_overview", args: { canvasId: "c2", nodeId: "anchor-1" }, isError: false },
+        ], ctx)).toEqual(["部分画面未能查看"]);
+    });
     test("重试成功的步骤不提示，仍失败的同类合并计数", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
         const calls = [

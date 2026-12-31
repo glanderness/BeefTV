@@ -1,6 +1,7 @@
 import { ChevronDown, LocateFixed } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 
+import { useI18n } from "@/i18n";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { findCanvasGenerationTaskTarget } from "@/lib/canvas/canvas-generation-task-identity";
 import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, isCloudQueuedStage, operationLabelByValue } from "@/lib/generation-task-display";
@@ -47,6 +48,7 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
     refreshing?: boolean;
     onRefresh?: () => void;
 }) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const config = useConfigStore((state) => state.config);
     const listId = useId();
@@ -68,7 +70,7 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
     return (
         <section
             data-canvas-no-zoom
-            aria-label="当前画布生成任务"
+            aria-label={l("当前画布生成任务", "Active generation tasks")}
             className={`canvas-active-task-panel absolute z-[var(--z-panel-floating)] w-[var(--canvas-panel-width)] overflow-hidden rounded-[var(--panel-radius)] border ${align === "left" ? "left-3" : "right-3"}`}
             style={{ top: `var(--canvas-active-task-top, ${topInset})`, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: `0 8px 24px ${theme.spatial.shadow}` }}
         >
@@ -79,15 +81,15 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
                 aria-controls={listId}
                 onClick={() => setOpen((value) => !value)}
             >
-                <span className="flex-1 font-semibold">生成任务</span>
-                <span className="tabular-nums" style={{ color: theme.node.muted }} aria-live="polite">{refreshFailed ? "刷新失败" : `${visibleTasks.length} 项`}</span>
+                <span className="flex-1 font-semibold">{l("生成任务", "Tasks")}</span>
+                <span className="tabular-nums" style={{ color: theme.node.muted }} aria-live="polite">{refreshFailed ? l("刷新失败", "Refresh failed") : l(`${visibleTasks.length} 项`, `${visibleTasks.length} active`)}</span>
                 <ChevronDown className={`size-3.5 shrink-0 ${open ? "rotate-180" : ""}`} style={{ color: theme.node.muted }} aria-hidden />
             </button>
 
             <ul id={listId} hidden={!open} className="thin-scrollbar m-0 max-h-[min(70vh,520px)] list-none overflow-y-auto border-t p-0" style={{ borderColor: theme.toolbar.border }}>
                 {open && refreshFailed && <li className="flex items-center justify-between gap-2 border-b px-3.5 py-2 text-xs" style={{ borderColor: theme.toolbar.border }}>
-                    <span role="status">刷新失败，显示上次状态</span>
-                    <button type="button" className="shrink-0 hover:underline" disabled={refreshing} onClick={onRefresh}>重试刷新</button>
+                    <span role="status">{l("刷新失败，显示上次状态", "Refresh failed; showing last known status")}</span>
+                    <button type="button" className="shrink-0 hover:underline" disabled={refreshing} onClick={onRefresh}>{l("重试刷新", "Retry")}</button>
                 </li>}
                 {open && visibleTasks.map(({ task, targetId }) => {
                     const expanded = expandedTaskId === task.id;
@@ -120,6 +122,7 @@ function ActiveTaskRow({ task, modelName, panelOpen, theme, expanded, onToggle, 
     onCancelTask?: (task: GenerationTask) => void;
     onLocate: () => void;
 }) {
+    const { l } = useI18n();
     const detailsId = useId();
     const deliveryProgress = useGenerationDeliveryProgress((state) => (task.id ? state.byTask[task.id] : undefined));
     const outcome = readTaskOutcome(task);
@@ -134,7 +137,7 @@ function ActiveTaskRow({ task, modelName, panelOpen, theme, expanded, onToggle, 
     const status = generationTaskStatusLabel(task);
     const stage = generationTaskStageLabel(task);
     const activeRetrieve = isRetrievableActive(outcome, task.stage, task);
-    const summary = activeRetrieve ? "正在取回结果" : status === "生成中" ? stage : status;
+    const summary = activeRetrieve ? l("正在取回结果", "Retrieving result") : (status === "生成中" || status === "Generating") ? stage : status;
     const extraStage = stage !== summary ? stage : "";
     const progress =
         isFetching && deliveryPercent !== null
@@ -146,7 +149,7 @@ function ActiveTaskRow({ task, modelName, panelOpen, theme, expanded, onToggle, 
     const completedAt = task.completedAt ? Date.parse(task.completedAt) : Number.NaN;
     const useCompletedDuration = isRetrievable && Number.isFinite(completedAt) && Number.isFinite(startedAt) && completedAt >= startedAt;
     const isWaiting = task.status === "queued" || isCloudQueuedStage(task.stage);
-    const elapsedLabel = useCompletedDuration ? "生成耗时" : isWaiting ? "已等待" : "已运行";
+    const elapsedLabel = useCompletedDuration ? l("生成耗时", "Duration") : isWaiting ? l("已等待", "Waiting") : l("已运行", "Elapsed");
     const prompt = task.prompt?.trim();
     const stopAction = taskStopActionKind(task);
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : null;
@@ -232,13 +235,13 @@ function ActiveTaskRow({ task, modelName, panelOpen, theme, expanded, onToggle, 
                 {extraStage && <div>{extraStage}</div>}
                 <button
                     type="button"
-                    title="定位到画布节点"
+                    title={l("定位到画布节点", "Locate on canvas")}
                     className="group flex w-full items-start gap-2 rounded-sm text-left leading-4 hover:text-foreground focus-visible:outline focus-visible:outline-2"
                     onClick={onLocate}
                     onMouseDown={(event) => event.stopPropagation()}
                 >
-                    {prompt && <span className="sr-only">定位到画布节点</span>}
-                    <span className="line-clamp-2 min-w-0 flex-1">{prompt || "定位到画布节点"}</span>
+                    {prompt && <span className="sr-only">{l("定位到画布节点", "Locate on canvas")}</span>}
+                    <span className="line-clamp-2 min-w-0 flex-1">{prompt || l("定位到画布节点", "Locate on canvas")}</span>
                     <LocateFixed className="mt-0.5 size-3.5 shrink-0 opacity-70 group-hover:opacity-100" aria-hidden />
                 </button>
             </div>

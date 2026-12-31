@@ -1,3 +1,5 @@
+import { l } from "@/i18n";
+
 export type TaskOutcomePhase = "running" | "fetching" | "ready" | "retrievable" | "failed";
 
 export type TaskOutcomeRegenerate = "allowed" | "confirm" | "blocked";
@@ -653,16 +655,19 @@ function formatClockTime(timestampMs: number): string {
 
 export function formatReconcileDeadlineCopy(reconcileDeadline?: string, nowMs = Date.now()): string {
     if (!reconcileDeadline?.trim()) {
-        return "本次提交结果尚未确认，BeefTV 正在核对，请稍候";
+        return l("本次提交结果尚未确认，BeefTV 正在核对，请稍候", "Submission status is pending. BeefTV is verifying — please wait.");
     }
     const deadlineMs = Date.parse(reconcileDeadline);
     if (Number.isNaN(deadlineMs)) {
-        return "本次提交结果尚未确认，BeefTV 正在核对，请稍候";
+        return l("本次提交结果尚未确认，BeefTV 正在核对，请稍候", "Submission status is pending. BeefTV is verifying — please wait.");
     }
     if (deadlineMs <= nowMs) {
-        return "本次提交核对已超过预计时间，可联系客服，请勿重复生成";
+        return l("本次提交核对已超过预计时间，可联系客服，请勿重复生成", "Verification is taking longer than expected. Please contact support and avoid regenerating.");
     }
-    return `本次提交结果尚未确认，BeefTV 正在核对，预计 ${formatClockTime(deadlineMs)} 前有结论`;
+    return l(
+        `本次提交结果尚未确认，BeefTV 正在核对，预计 ${formatClockTime(deadlineMs)} 前有结论`,
+        `Submission status is pending. BeefTV is verifying — expected update by ${formatClockTime(deadlineMs)}.`,
+    );
 }
 
 export type TaskOutcomeCopyOptions = {
@@ -671,244 +676,256 @@ export type TaskOutcomeCopyOptions = {
 };
 
 /**
- * 根据 `TaskOutcome` 生成面向用户的中文状态、提示与确认弹窗文案。
+ * 根据 `TaskOutcome` 生成面向用户的状态、提示与确认弹窗文案。
  * 严格遵守不泄露上游平台内部名、渠道 ID 或内部字段名。
  */
 export function taskOutcomeCopy(outcome?: TaskOutcome | null, nowMs = Date.now(), options?: TaskOutcomeCopyOptions): TaskOutcomeCopy {
     if (!outcome) {
         return {
-            badge: "生成失败",
-            reason: "上次生成未完成，可以直接重新生成",
-            action: "可以直接重新生成",
-            message: "上次生成未完成，可以直接重新生成。",
+            badge: l("生成失败", "Failed"),
+            reason: l("上次生成未完成，可以直接重新生成", "Last generation did not finish. You can regenerate directly."),
+            action: l("可以直接重新生成", "You can regenerate directly"),
+            message: l("上次生成未完成，可以直接重新生成。", "Last generation did not finish. You can regenerate directly."),
         };
     }
 
     if (outcome.reason === "settlement_pending" || outcome.reason === "billing_pending" || outcome.reason === "reconcile_pending") {
         const reason = formatReconcileDeadlineCopy(outcome.reconcileDeadline, nowMs);
-        const action = "若未生成会自动退回，核对完成前请勿重新生成";
+        const action = l("若未生成会自动退回，核对完成前请勿重新生成", "Unfulfilled charges are refunded automatically. Please wait before regenerating.");
         return {
-            badge: "正在核对",
+            badge: l("正在核对", "Verifying"),
             reason,
             action,
-            message: `${reason}。${action}。`,
+            message: l(`${reason}。${action}。`, `${reason} ${action}`),
         };
     }
 
     switch (outcome.phase) {
         case "running": {
-            const reason = "任务正在生成中";
-            const action = "请等待当前任务完成";
+            const reason = l("任务正在生成中", "Generation in progress");
+            const action = l("请等待当前任务完成", "Please wait for this task to finish");
             return {
-                badge: "生成中",
+                badge: l("生成中", "Generating"),
                 reason,
                 action,
-                message: `${reason}，${action}。`,
+                message: l(`${reason}，${action}。`, `${reason}. ${action}.`),
             };
         }
         case "fetching": {
-            const reason = "生成已完成，正在取回结果";
-            const action = "系统正在自动保存，无需重新生成";
+            const reason = l("生成已完成，正在取回结果", "Generation finished; saving result");
+            const action = l("系统正在自动保存，无需重新生成", "Saving automatically — no need to regenerate");
             return {
-                badge: "正在取回结果",
+                badge: l("正在取回结果", "Saving result"),
                 reason,
                 action,
-                message: `${reason}，${action}。`,
+                message: l(`${reason}，${action}。`, `${reason}. ${action}.`),
             };
         }
         case "ready": {
-            const reason = "生成结果已就绪";
-            const action = "可直接查看或重新生成新版本";
+            const reason = l("生成结果已就绪", "Result is ready");
+            const action = l("可直接查看或重新生成新版本", "View it or generate a new version");
             return {
-                badge: "已完成",
+                badge: l("已完成", "Completed"),
                 reason,
                 action,
-                message: `${reason}，${action}。`,
+                message: l(`${reason}，${action}。`, `${reason}. ${action}.`),
             };
         }
         case "retrievable": {
             if (options?.stage === "recovery_stopped") {
-                const reason = "已停止自动取回，原任务结果仍会保留";
-                const action = "可随时点击继续取回，不要重复生成";
+                const reason = l("已停止自动取回，原任务结果仍会保留", "Auto-fetch paused; original result is still kept");
+                const action = l("可随时点击继续取回，不要重复生成", "Click Resume fetch anytime — avoid regenerating");
                 return {
-                    badge: "待取回结果",
+                    badge: l("待取回结果", "Ready to retrieve"),
                     reason,
                     action,
-                    message: `${reason}，${action}。`,
+                    message: l(`${reason}，${action}。`, `${reason}. ${action}.`),
                 };
             }
-            let reason = "上次生成结果已保留，系统正在自动取回";
+            let reason = l("上次生成结果已保留，系统正在自动取回", "Previous result is kept; retrieving automatically");
             if (outcome.reason === "image_recovery_pending") {
-                reason = "正在查询并取回上次生成的图片结果";
+                reason = l("正在查询并取回上次生成的图片结果", "Retrieving your previous image result");
             } else if (outcome.reason === "provider_result_pending") {
-                reason = "上次任务仍在处理，系统正在自动取回结果";
+                reason = l("上次任务仍在处理，系统正在自动取回结果", "Previous task is still finishing; retrieving automatically");
             } else if (outcome.reason === "evidence_unavailable") {
-                reason = "正在核实并取回上次生成结果";
+                reason = l("正在核实并取回上次生成结果", "Verifying and retrieving your previous result");
             }
-            const action = "请等待取回完成，不要重复生成";
+            const action = l("请等待取回完成，不要重复生成", "Please wait for retrieval — avoid regenerating");
             return {
-                badge: "正在取回结果",
+                badge: l("正在取回结果", "Retrieving result"),
                 reason,
                 action,
-                message: `${reason}，${action}。`,
+                message: l(`${reason}，${action}。`, `${reason}. ${action}.`),
             };
         }
         case "failed": {
             if (outcome.regenerate === "blocked") {
                 if (outcome.reason === "result_target_unavailable") {
-                    const reason = "生成结果已保存在生成历史，当前目标节点已变更";
-                    const action = "请从生成历史查看结果，请勿重复生成";
+                    const reason = l("生成结果已保存在生成历史，当前目标节点已变更", "The result is saved in history; the target node changed");
+                    const action = l("请从生成历史查看结果，请勿重复生成", "Open generation history to view it — avoid regenerating");
                     return {
-                        badge: "结果已保存",
+                        badge: l("结果已保存", "Saved in history"),
                         reason,
                         action,
-                        message: `${reason}。${action}。`,
+                        message: l(`${reason}。${action}。`, `${reason}. ${action}.`),
                     };
                 }
                 const reason = outcome.reconcileDeadline
                     ? formatReconcileDeadlineCopy(outcome.reconcileDeadline, nowMs)
-                    : "本次提交结果尚未确认，BeefTV 正在核对，请稍候";
-                const action = "若未生成会自动退回，核对完成前请勿重新生成";
+                    : l("本次提交结果尚未确认，BeefTV 正在核对，请稍候", "Submission status is pending. BeefTV is verifying — please wait.");
+                const action = l("若未生成会自动退回，核对完成前请勿重新生成", "Unfulfilled charges are refunded automatically. Please wait before regenerating.");
                 return {
-                    badge: "正在核对",
+                    badge: l("正在核对", "Verifying"),
                     reason,
                     action,
-                    message: `${reason}。${action}。`,
+                    message: l(`${reason}。${action}。`, `${reason} ${action}`),
                 };
             }
             if (outcome.regenerate === "confirm") {
                 if (outcome.reason === "cancelled_result_unconfirmed") {
                     if (options?.providerCancelStatus === "confirmed") {
-                        const reason = "上游已确认取消，请核对渠道后台确认是否已扣费";
-                        const action = "核对扣费后可重新生成";
+                        const reason = l("上游已确认取消，请核对渠道后台确认是否已扣费", "Cancellation confirmed. Check billing to verify whether this run was charged.");
+                        const action = l("核对扣费后可重新生成", "You can regenerate after checking billing");
                         return {
-                            badge: "已取消",
+                            badge: l("已取消", "Cancelled"),
                             reason,
                             action,
-                            message: `${reason}。${action}。`,
-                            confirmTitle: "确认重新生成？",
-                            confirmContent: "上游已确认取消本次任务，但仍无法确认渠道是否已扣费，重新生成可能会再扣一次。",
+                            message: l(`${reason}。${action}。`, `${reason} ${action}.`),
+                            confirmTitle: l("确认重新生成？", "Regenerate anyway?"),
+                            confirmContent: l(
+                                "上游已确认取消本次任务，但仍无法确认渠道是否已扣费，重新生成可能会再扣一次。",
+                                "Cancellation was confirmed, but we cannot confirm whether the provider charged for this run. Regenerating may incur another charge.",
+                            ),
                         };
                     }
                     if (options?.providerCancelStatus === "requested") {
-                        const reason = "已请求上游取消，正在等待确认";
-                        const action = "旧任务可能仍在执行，确认后再决定是否重新生成";
+                        const reason = l("已请求上游取消，正在等待确认", "Cancellation requested; waiting for confirmation");
+                        const action = l("旧任务可能仍在执行，确认后再决定是否重新生成", "The previous run may still finish. Wait before regenerating.");
                         return {
-                            badge: "取消待确认",
+                            badge: l("取消待确认", "Cancelling"),
                             reason,
                             action,
-                            message: `${reason}。${action}。`,
-                            confirmTitle: "上游取消仍在确认中，确认重新生成？",
-                            confirmContent: "已向上游发送取消请求，但尚未收到确认，旧任务可能仍在执行或扣费。重新生成可能会再扣一次。",
+                            message: l(`${reason}。${action}。`, `${reason}. ${action}`),
+                            confirmTitle: l("上游取消仍在确认中，确认重新生成？", "Cancellation pending — regenerate anyway?"),
+                            confirmContent: l(
+                                "已向上游发送取消请求，但尚未收到确认，旧任务可能仍在执行或扣费。重新生成可能会再扣一次。",
+                                "A cancel request was sent, but confirmation is pending. The previous run may still finish or charge. Regenerating may incur another charge.",
+                            ),
                         };
                     }
                     if (options?.providerCancelStatus === "uncertain") {
-                        const reason = "上游无法确认取消，状态待确认";
-                        const action = "请先核对原请求状态，确认后可重新生成";
+                        const reason = l("上游无法确认取消，状态待确认", "Unable to confirm cancellation status");
+                        const action = l("请先核对原请求状态，确认后可重新生成", "Check the original task status before regenerating");
                         return {
-                            badge: "取消待确认",
+                            badge: l("取消待确认", "Cancel unconfirmed"),
                             reason,
                             action,
-                            message: `${reason}。${action}。`,
-                            confirmTitle: "上游未能确认取消，确认重新生成？",
-                            confirmContent: "上游无法确认取消本次任务，旧任务可能仍在执行或已扣费。重新生成可能会再扣一次。",
+                            message: l(`${reason}。${action}。`, `${reason}. ${action}.`),
+                            confirmTitle: l("上游未能确认取消，确认重新生成？", "Cancel unconfirmed — regenerate anyway?"),
+                            confirmContent: l(
+                                "上游无法确认取消本次任务，旧任务可能仍在执行或已扣费。重新生成可能会再扣一次。",
+                                "The provider could not confirm cancellation. The previous run may still finish or be charged. Regenerating may incur another charge.",
+                            ),
                         };
                     }
-                    const reason = "任务已取消，无法确认上游是否已生成或扣费";
-                    const action = "可先到渠道后台核对原请求状态，确认后可重新生成";
+                    const reason = l("任务已取消，无法确认上游是否已生成或扣费", "Task cancelled; unable to confirm whether it ran or was charged");
+                    const action = l("可先到渠道后台核对原请求状态，确认后可重新生成", "Check billing or task details before regenerating");
                     return {
-                        badge: "结果待确认",
+                        badge: l("结果待确认", "Unconfirmed"),
                         reason,
                         action,
-                        message: `${reason}。${action}。`,
-                        confirmTitle: "确认重新生成？",
-                        confirmContent: "上次任务在提交后取消，无法确认渠道是否已执行或扣费，重新生成可能会再扣一次。",
+                        message: l(`${reason}。${action}。`, `${reason}. ${action}.`),
+                        confirmTitle: l("确认重新生成？", "Regenerate anyway?"),
+                        confirmContent: l(
+                            "上次任务在提交后取消，无法确认渠道是否已执行或扣费，重新生成可能会再扣一次。",
+                            "The previous task was cancelled after submission. Regenerating may incur another charge.",
+                        ),
                     };
                 }
                 if (outcome.reason === "charged_result_unrecoverable") {
-                    const reason = "上次已扣费，但结果拿不回，重新生成会再扣一次";
-                    const action = "确认后将创建新任务重新生成";
+                    const reason = l("上次已扣费，但结果拿不回，重新生成会再扣一次", "The previous run was charged, but its result could not be recovered. Regenerating will charge again.");
+                    const action = l("确认后将创建新任务重新生成", "Confirm to start a new generation");
                     return {
-                        badge: "结果无法取回",
+                        badge: l("结果无法取回", "Unrecoverable"),
                         reason,
                         action,
-                        message: `${reason}。${action}。`,
-                        confirmTitle: "确认重新生成？",
-                        confirmContent: "上次已扣费，但结果拿不回，重新生成会再扣一次。",
+                        message: l(`${reason}。${action}。`, `${reason} ${action}.`),
+                        confirmTitle: l("确认重新生成？", "Regenerate anyway?"),
+                        confirmContent: l("上次已扣费，但结果拿不回，重新生成会再扣一次。", "The previous run was charged, but its result could not be recovered. Regenerating will charge again."),
                     };
                 }
                 if (outcome.reason === "input_rejected") {
-                    const reason = "提示词、参考素材或参数未通过校验";
-                    const action = "请调整输入后重新生成；继续提交可能会再次产生费用";
+                    const reason = l("提示词、参考素材或参数未通过校验", "Prompt, reference media, or parameters failed validation");
+                    const action = l("请调整输入后重新生成；继续提交可能会再次产生费用", "Update your inputs and try again. Resubmitting may incur a charge.");
                     return {
-                        badge: "需调整输入",
+                        badge: l("需调整输入", "Invalid input"),
                         reason,
                         action,
-                        message: `${reason}。${action}。`,
-                        confirmTitle: "确认重新生成？",
-                        confirmContent: "上次输入未通过校验，重新生成可能会再扣一次。建议先修改提示词或参考素材。",
+                        message: l(`${reason}。${action}。`, `${reason}. ${action}`),
+                        confirmTitle: l("确认重新生成？", "Regenerate anyway?"),
+                        confirmContent: l("上次输入未通过校验，重新生成可能会再扣一次。建议先修改提示词或参考素材。", "The previous input failed validation. Consider adjusting the prompt or references before regenerating."),
                     };
                 }
                 if (outcome.reason === "result_unrecoverable") {
-                    const reason = "无法确认上次是否已扣费，可先在「账号与余额 → 明细」查看消费记录";
-                    const action = "重新生成可能会再扣一次，确认后创建新任务";
+                    const reason = l("无法确认上次是否已扣费，可先在「账号与余额 → 明细」查看消费记录", "Unable to confirm whether the last run was charged. Check Account & Balance → Activity for details.");
+                    const action = l("重新生成可能会再扣一次，确认后创建新任务", "Regenerating may incur another charge.");
                     return {
-                        badge: "结果无法取回",
+                        badge: l("结果无法取回", "Unrecoverable"),
                         reason,
                         action,
-                        message: `${reason}。${action}。`,
-                        confirmTitle: "确认重新生成？",
-                        confirmContent: "无法确认上次是否已扣费，可先在「账号与余额 → 明细」查看消费记录。重新生成可能会再扣一次。",
+                        message: l(`${reason}。${action}。`, `${reason} ${action}`),
+                        confirmTitle: l("确认重新生成？", "Regenerate anyway?"),
+                        confirmContent: l("无法确认上次是否已扣费，可先在「账号与余额 → 明细」查看消费记录。重新生成可能会再扣一次。", "Unable to confirm whether the last run was charged. Check Account & Balance → Activity first. Regenerating may incur another charge."),
                     };
                 }
-                const reason = "这个渠道无法确认上次是否已扣费，重新生成可能会再扣一次";
-                const action = "确认后可重新生成";
+                const reason = l("这个渠道无法确认上次是否已扣费，重新生成可能会再扣一次", "Unable to confirm whether the last run was charged. Regenerating may charge again.");
+                const action = l("确认后可重新生成", "Confirm to regenerate");
                 return {
-                    badge: "生成未完成",
+                    badge: l("生成未完成", "Did not finish"),
                     reason,
                     action,
-                    message: `${reason}。${action}。`,
-                    confirmTitle: "确认重新生成？",
-                    confirmContent: "这个渠道无法确认上次是否已扣费，重新生成可能会再扣一次。",
+                    message: l(`${reason}。${action}。`, `${reason} ${action}.`),
+                    confirmTitle: l("确认重新生成？", "Regenerate anyway?"),
+                    confirmContent: l("这个渠道无法确认上次是否已扣费，重新生成可能会再扣一次。", "Unable to confirm whether the last run was charged. Regenerating may charge again."),
                 };
             }
             // regenerate === "allowed"
             if (options?.providerCancelStatus === "requested") {
-                const reason = "已请求上游取消，正在等待确认";
-                const action = "旧任务可能仍在执行，重新生成可能会再扣一次";
+                const reason = l("已请求上游取消，正在等待确认", "Cancellation requested; waiting for confirmation");
+                const action = l("旧任务可能仍在执行，重新生成可能会再扣一次", "The previous run may still finish; regenerating may charge again.");
                 return {
-                    badge: "取消待确认",
+                    badge: l("取消待确认", "Cancelling"),
                     reason,
                     action,
-                    message: `${reason}。${action}。`,
-                    confirmTitle: "上游取消仍在确认中，确认重新生成？",
-                    confirmContent: "已向上游发送取消请求，但尚未收到确认，旧任务可能仍在执行。确认后将创建新任务，重新生成可能会再扣一次。",
+                    message: l(`${reason}。${action}。`, `${reason}. ${action}`),
+                    confirmTitle: l("上游取消仍在确认中，确认重新生成？", "Cancellation pending — regenerate anyway?"),
+                    confirmContent: l("已向上游发送取消请求，但尚未收到确认，旧任务可能仍在执行。确认后将创建新任务，重新生成可能会再扣一次。", "A cancel request is pending. The previous run may still finish. Regenerating may incur another charge."),
                 };
             }
             if (options?.providerCancelStatus === "uncertain") {
-                const reason = "上游无法确认取消，状态待确认";
-                const action = "旧任务可能仍在执行，重新生成可能会再扣一次";
+                const reason = l("上游无法确认取消，状态待确认", "Unable to confirm cancellation status");
+                const action = l("旧任务可能仍在执行，重新生成可能会再扣一次", "The previous run may still finish; regenerating may charge again.");
                 return {
-                    badge: "取消待确认",
+                    badge: l("取消待确认", "Cancel unconfirmed"),
                     reason,
                     action,
-                    message: `${reason}。${action}。`,
-                    confirmTitle: "上游未能确认取消，确认重新生成？",
-                    confirmContent: "上游无法确认取消本次任务，旧任务可能仍在执行。确认后将创建新任务，重新生成可能会再扣一次。",
+                    message: l(`${reason}。${action}。`, `${reason}. ${action}`),
+                    confirmTitle: l("上游未能确认取消，确认重新生成？", "Cancel unconfirmed — regenerate anyway?"),
+                    confirmContent: l("上游无法确认取消本次任务，旧任务可能仍在执行。确认后将创建新任务，重新生成可能会再扣一次。", "Cancellation could not be confirmed. The previous run may still finish. Regenerating may incur another charge."),
                 };
             }
-            let reason = "上次生成未完成，可以直接重新生成";
+            let reason = l("上次生成未完成，可以直接重新生成", "Last generation did not finish. You can regenerate directly.");
             if (outcome.reason === "refunded") {
-                reason = "上次生成未完成，费用已退回，可以直接重新生成";
+                reason = l("上次生成未完成，费用已退回，可以直接重新生成", "Last generation did not finish and was refunded. You can regenerate directly.");
             } else if (outcome.reason === "not_charged" || outcome.reason === "request_not_sent") {
-                reason = "上次请求未扣费，可以直接重新生成";
+                reason = l("上次请求未扣费，可以直接重新生成", "Last request was not charged. You can regenerate directly.");
             }
-            const action = "可以直接重新生成";
+            const action = l("可以直接重新生成", "You can regenerate directly");
             return {
-                badge: "生成失败",
+                badge: l("生成失败", "Failed"),
                 reason,
                 action,
-                message: `${reason}。`,
+                message: l(`${reason}。`, reason),
             };
         }
     }
