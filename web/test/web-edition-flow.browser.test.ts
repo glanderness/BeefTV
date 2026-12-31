@@ -496,8 +496,8 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     // Open sidebar account popover -> shows remaining monthly minutes, desktop download & logout
     await page.getByRole("button", { name: /BeefTV 账户：Pro 创作者/ }).click();
     await page.getByText("本月云端处理额度剩余 25.5 / 30 分钟").waitFor();
-    await page.getByRole("menuitem", { name: /下载桌面端/ }).waitFor();
-    await page.getByRole("menuitem", { name: "退出登录" }).waitFor();
+    await page.getByRole("link", { name: /下载桌面端/ }).waitFor();
+    await page.getByRole("button", { name: "退出登录" }).waitFor();
 
     expect(legacyModelConfigHits).toBe(0);
     expect(disabledRouteHits).toEqual([]);
