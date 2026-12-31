@@ -115,10 +115,12 @@ test("画布边缘自动平移、失焦后空格抓手、与分组框父子完�
                 { id: "child-locked", type: "image", title: "锁定子节点", parentId: "frame-1", position: { x: 410, y: 192 }, width: 160, height: 100, metadata: { locked: true } },
             ]);
         });
+        await page.locator('[data-node-id="frame-1"]').waitFor({ timeout: 3000 });
         await page.mouse.move(220, 150);
         await page.mouse.down();
         await page.mouse.move(340, 220, { steps: 8 });
         await page.mouse.up();
+        await page.waitForFunction(() => Boolean((window as any).__fixture.getState().blockedReason), { timeout: 3000 });
         const lockedDragState = await page.evaluate(() => (window as any).__fixture.getState());
         expect(lockedDragState.nodes.find((n: any) => n.id === "frame-1")?.x).toBe(200);
         expect(lockedDragState.nodes.find((n: any) => n.id === "child-locked")?.x).toBe(410);
