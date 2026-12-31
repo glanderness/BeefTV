@@ -21,7 +21,7 @@ import { CanvasAssistantQuoteChips } from "./canvas-assistant-quote-chips";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { useCanvasAssistantUploads } from "./use-canvas-assistant-uploads";
 import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph } from "./launchpad-canvas-morph";
-import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
+import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText, getAssistantContinuePrompt } from "./canvas-assistant-copy";
 import { prioritizeSkills, rememberSkill } from "@/pages/extensions/skill-launch";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { DIRECTOR_STYLE_STARTERS } from "./canvas-assistant-director-actions";
@@ -746,11 +746,12 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                 if (continueInFlightRef.current) return;
                 const hasRichDraft = Boolean(draft.trim() || attachments.length || quotes.length || selectedSkills.length || uploads.length || requestedSkillId);
                 const canQuickContinue = !readOnly && inputReady && assistant.historyLoaded && !assistant.historyError && !assistant.streaming && !assistant.awaitingReceipt && !assistant.sessionBusy && !assistant.compacting && !assistant.supplementBusy && !hasRichDraft;
-                if (!canQuickContinue) { setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)); return; }
+                const continuePrompt = getAssistantContinuePrompt();
+                if (!canQuickContinue) { setDraft(current => appendAssistantDraft(current, continuePrompt)); return; }
                 if (assistant.error) assistant.dismissError();
                 continueInFlightRef.current = true;
                 followAfterSend();
-                void Promise.resolve(assistant.send(ASSISTANT_CONTINUE_PROMPT, attachedIds, [])).finally(() => { continueInFlightRef.current = false; });
+                void Promise.resolve(assistant.send(continuePrompt, attachedIds, [])).finally(() => { continueInFlightRef.current = false; });
             }}
             onQuickAttachFiles={!readOnly && inputReady ? addFiles : undefined}
             onQuickOpenAssets={!readOnly && inputReady ? () => {

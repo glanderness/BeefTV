@@ -419,6 +419,13 @@ export function assistantTurnCanContinue(reason: string | null | undefined): boo
 }
 
 export const ASSISTANT_CONTINUE_PROMPT = "继续完成上一步（保留画布已有结果，勿重复创建）。";
+
+export function getAssistantContinuePrompt(): string {
+    return l(
+        "继续完成上一步（保留画布已有结果，勿重复创建）。",
+        "Continue from the previous step (keep existing canvas results; do not recreate them).",
+    );
+}
 export const ASSISTANT_UNDONE_INCOMPLETE_TEXT = "这一轮未完成，已经产生的画布改动已撤销。";
 
 const REASONING_TAG_PREFIXES = ["</thinking>", "<thinking>", "</think>", "<think>"];

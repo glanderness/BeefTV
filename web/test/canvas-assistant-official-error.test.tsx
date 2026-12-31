@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { agentAssistantFailureText, agentAssistantTurnErrorText, type AssistantTurn } from "@/services/api/agent-assistant";
-import { assistantTurnCanContinue, assistantUnresolvedFailures, ASSISTANT_CONTINUE_PROMPT } from "@/pages/canvas/canvas-assistant-copy";
+import { assistantTurnCanContinue, assistantUnresolvedFailures, ASSISTANT_CONTINUE_PROMPT, getAssistantContinuePrompt } from "@/pages/canvas/canvas-assistant-copy";
+import { useLocaleStore } from "@/i18n/store";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasNodeType } from "@/types/canvas";
 const startedNodes = [{ id: "saved-node", type: CanvasNodeType.Video, title: "镜头", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { taskClientOperationId: "proposal:confirmed-proposal:saved-node", taskStatus: "running", status: "loading" } }];
@@ -148,4 +149,16 @@ test("repeated_tool_denied surfaces the readable denial reason instead of generi
         { tool: "canvas.node.bind_asset", args: { nodeId: "n2", assetId: "a1" }, isError: true, error: "node_kind_mismatch" },
     ]);
     expect(failures).toEqual(["重新生成素材没有成功（2 次）", "关联素材没有成功"]);
+});
+
+test("getAssistantContinuePrompt follows active locale", () => {
+    const initial = useLocaleStore.getState();
+    try {
+        useLocaleStore.setState({ locale: "en", preference: "en" });
+        expect(getAssistantContinuePrompt()).toBe("Continue from the previous step (keep existing canvas results; do not recreate them).");
+        useLocaleStore.setState({ locale: "zh-CN", preference: "zh-CN" });
+        expect(getAssistantContinuePrompt()).toBe(ASSISTANT_CONTINUE_PROMPT);
+    } finally {
+        useLocaleStore.setState({ locale: initial.locale, preference: initial.preference });
+    }
 });

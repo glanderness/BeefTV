@@ -1473,6 +1473,54 @@ func TestPrecheckDeniesUnreadyDependenciesAndUnifiesReferenceReadiness(t *testin
 	}
 }
 
+func TestActiveMandateDigestUSDMode(t *testing.T) {
+	now := time.Now().UTC()
+	expires := now.Add(time.Hour)
+	m := &model.AssistantProductionMandate{
+		ID:                "m-usd",
+		Status:            model.MandateStatusActive,
+		MaxAmountCNY:      100,
+		SpentAmountCNY:    12.5,
+		ReservedAmountCNY: 0,
+		ExpiresAt:         &expires,
+	}
+	digest := FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "usd"})
+	for _, want := range []string{"本片制作预算包已生效", "剩余 $87.50 / 上限 $100.00", "美元 USD 计价", "不等于用户账户余额", "不要写人民币 ¥"} {
+		if !strings.Contains(digest, want) {
+			t.Fatalf("usd digest missing %q: %s", want, digest)
+		}
+	}
+	if strings.Contains(digest, "¥87") || strings.Contains(digest, "¥100") {
+		t.Fatalf("usd digest must not quote CNY amounts: %s", digest)
+	}
+}
+
+func TestDefaultEnvBillingDisplay(t *testing.T) {
+	t.Run("default cny", func(t *testing.T) {
+		t.Setenv(beeftv.EditionEnv, "")
+		t.Setenv(beeftv.OfficialOriginEnv, "")
+		if got := defaultEnvBillingDisplay(); got.Unit != "cny" {
+			t.Fatalf("defaultEnvBillingDisplay() = %+v, want cny", got)
+		}
+	})
+	t.Run("biz credits", func(t *testing.T) {
+		t.Setenv(beeftv.EditionEnv, beeftv.EditionBiz)
+		t.Setenv(beeftv.OfficialOriginEnv, "")
+		if got := defaultEnvBillingDisplay(); got.Unit != "credits" || got.CreditsPerCNY != 100 {
+			t.Fatalf("defaultEnvBillingDisplay() = %+v, want credits/100", got)
+		}
+	})
+	for _, origin := range []string{"https://beeftv.ai", "https://api.beeftv.ai"} {
+		t.Run("global usd "+origin, func(t *testing.T) {
+			t.Setenv(beeftv.EditionEnv, "")
+			t.Setenv(beeftv.OfficialOriginEnv, origin)
+			if got := defaultEnvBillingDisplay(); got.Unit != "usd" {
+				t.Fatalf("defaultEnvBillingDisplay(%q) = %+v, want usd", origin, got)
+			}
+		})
+	}
+}
+
 func TestFormatBillingAmountUSD(t *testing.T) {
 	if got := formatBillingAmount(3, BillingDisplay{Unit: "usd"}); got != "$3.00" {
 		t.Fatalf("formatBillingAmount(3, usd) = %q, want $3.00", got)
