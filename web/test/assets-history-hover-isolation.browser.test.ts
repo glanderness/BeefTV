@@ -933,3 +933,81 @@ test("history keeps the previous cards inert until the requested category arrive
         await page.close();
     }
 }, 20_000);
+
+test("history batch toolbar selects all loaded cards, updates across load more, and clears cleanly", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.addInitScript(() => {
+            window.__BEEFTV_HARNESS__ = { embedded: true, apiBase: "/beeftv/app/api" };
+        });
+        const tinyGif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+        const makeImage = (id: string, title: string, updatedAt: string) => parseAssetRecord({
+            id, kind: "image", coverUrl: "", title, source: "生成任务",
+            tags: [], createdAt: updatedAt, updatedAt,
+            data: { dataUrl: tinyGif, width: 1, height: 1, bytes: 42, mimeType: "image/gif" },
+        });
+        const page1 = [
+            makeImage("h-1", "生成图一", "2026-11-16T03:00:00Z"),
+            makeImage("h-2", "生成图二", "2026-11-16T02:00:00Z"),
+        ];
+        const page2 = [
+            makeImage("h-3", "生成图三", "2026-11-16T01:00:00Z"),
+        ];
+        await page.route("**/api/assets?*", async route => {
+            const query = new URL(route.request().url()).searchParams;
+            const pageNum = Number(query.get("page") || "1");
+            const generated = query.has("generated");
+            const assets = generated ? (pageNum === 1 ? page1 : page2) : [];
+            const hasMore = generated && pageNum === 1;
+            await route.fulfill({ json: { code: 0, data: {
+                assets, total: 3, page: pageNum, pageSize: 2, hasMore, canonicalHasMore: hasMore,
+                generatedTotal: 3, generatedKindCounts: { image: 3 },
+            } } });
+        });
+        await page.goto(server.url.toString());
+        const history = page.locator("#assets-history-scope");
+        const cards = history.locator(".generation-history-card");
+        await cards.nth(1).waitFor();
+
+        await cards.first().hover();
+        await cards.first().getByRole("checkbox").check();
+        const toolbar = history.getByRole("toolbar", { name: "生成历史批量操作" });
+        await toolbar.waitFor();
+        const toolbarText = async () => (await toolbar.innerText()).replace(/\s+/g, " ").trim();
+        expect(await toolbarText()).toContain("已选择 1 个素材");
+
+        const selectAllLoaded = toolbar.getByRole("button", { name: "全选已加载", exact: true });
+        expect(await selectAllLoaded.isDisabled()).toBe(false);
+        expect(await selectAllLoaded.getAttribute("title")).toContain("尚未加载");
+        await selectAllLoaded.click();
+        expect(await toolbarText()).toContain("已选择 2 个素材");
+        expect(await selectAllLoaded.isDisabled()).toBe(true);
+        expect(await cards.nth(0).getByRole("checkbox").isChecked()).toBe(true);
+        expect(await cards.nth(1).getByRole("checkbox").isChecked()).toBe(true);
+
+        await cards.first().getByRole("checkbox").uncheck();
+        expect(await toolbarText()).toContain("已选择 1 个素材");
+        expect(await selectAllLoaded.isDisabled()).toBe(false);
+        await selectAllLoaded.click();
+        expect(await toolbarText()).toContain("已选择 2 个素材");
+
+        await history.getByRole("button", { name: "加载更多" }).click();
+        await cards.nth(2).waitFor();
+        const selectAll = toolbar.getByRole("button", { name: "全选", exact: true });
+        await selectAll.waitFor();
+        expect(await selectAll.isDisabled()).toBe(false);
+        await selectAll.click();
+        expect(await toolbarText()).toContain("已选择 3 个素材");
+        expect(await selectAll.isDisabled()).toBe(true);
+        expect(await cards.nth(2).getByRole("checkbox").isChecked()).toBe(true);
+
+        await toolbar.getByRole("button", { name: "取消选择" }).click();
+        await toolbar.waitFor({ state: "hidden" });
+        for (let i = 0; i < 3; i++) {
+            expect(await cards.nth(i).getByRole("checkbox").isChecked()).toBe(false);
+        }
+    } finally {
+        await page.close();
+    }
+}, 20_000);

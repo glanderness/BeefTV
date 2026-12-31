@@ -202,6 +202,8 @@ describe("Issue #1047 unified @ mention auto-node placement and personal library
         const html = renderToStaticMarkup(
             createElement(GenerationHistoryBatchBar, {
                 count: 2,
+                allSelected: false,
+                onSelectAll: () => undefined,
                 allSaved: true,
                 onSaveAll: () => undefined,
                 onRemoveAll: () => undefined,

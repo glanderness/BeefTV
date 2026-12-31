@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Check, Download, FolderMinus, FolderPlus } from "lucide-react";
+import { Check, CheckCheck, Download, FolderMinus, FolderPlus } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AssetMediaDialog, formatAssetClock } from "@/components/assets/asset-detail-drawer";
@@ -127,11 +127,13 @@ export function GenerationHistorySurface({
     const preview = visibleHistoryAssets.find((item) => item.id === previewAsset?.id) ?? previewAsset;
     const savedPreview = preview && isWorkspacePersonalLibraryAsset(preview);
     const selectedHistoryAssets = visibleHistoryAssets.filter((asset) => selectedHistoryIds.has(asset.id));
+    const allHistorySelected = visibleHistoryAssets.length > 0 && selectedHistoryAssets.length === visibleHistoryAssets.length;
     const toggleHistorySelection = (assetId: string) => setSelectedHistoryIds((current) => {
         const next = new Set(current);
         if (next.has(assetId)) next.delete(assetId); else next.add(assetId);
         return next;
     });
+    const selectAllHistory = () => setSelectedHistoryIds(new Set(visibleHistoryAssets.map((asset) => asset.id)));
     const clearHistorySelection = () => setSelectedHistoryIds(new Set());
     return (
         <>
@@ -175,9 +177,12 @@ export function GenerationHistorySurface({
                     {selectedHistoryAssets.length ? (
                         <GenerationHistoryBatchBar
                             count={selectedHistoryAssets.length}
+                            allSelected={allHistorySelected}
+                            hasMore={hasMore}
                             saving={saving}
                             downloading={batchDownloading}
                             allSaved={selectedHistoryAssets.every(isWorkspacePersonalLibraryAsset)}
+                            onSelectAll={selectAllHistory}
                             onSaveAll={() => void onSaveToLibrary(selectedHistoryAssets)}
                             onRemoveAll={onRemoveFromLibrary ? () => void onRemoveFromLibrary(selectedHistoryAssets) : undefined}
                             onDownloadAll={() => {
@@ -308,6 +313,9 @@ export function GenerationHistorySurface({
 
 export function GenerationHistoryBatchBar({
     count,
+    allSelected,
+    hasMore = false,
+    onSelectAll,
     onSaveAll,
     onRemoveAll,
     saving = false,
@@ -318,6 +326,9 @@ export function GenerationHistoryBatchBar({
     onClear,
 }: {
     count: number;
+    allSelected: boolean;
+    hasMore?: boolean;
+    onSelectAll: () => void;
     onSaveAll: () => void;
     onRemoveAll?: () => void;
     saving?: boolean;
@@ -328,8 +339,21 @@ export function GenerationHistoryBatchBar({
     onClear: () => void;
 }) {
     const canRemoveAll = allSaved && Boolean(onRemoveAll);
+    const selectAllLabel = hasMore ? "全选已加载" : "全选";
+    const selectAllTitle = hasMore ? "仅选中当前已加载的生成记录，不含尚未加载的条目" : "选中当前全部生成记录";
     return (
-        <AssetsSelectionToolbar label="生成历史批量操作" count={count} onClear={onClear} onDelete={onDeleteAll}>
+        <AssetsSelectionToolbar
+            label="生成历史批量操作"
+            count={count}
+            onClear={onClear}
+            onDelete={onDeleteAll}
+            selectionAction={
+                <button type="button" disabled={allSelected} title={selectAllTitle} onClick={onSelectAll}>
+                    <CheckCheck size={14} aria-hidden="true" />
+                    {selectAllLabel}
+                </button>
+            }
+        >
             <button
                 type="button"
                 className="assets-batch-primary"
