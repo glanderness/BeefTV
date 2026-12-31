@@ -330,11 +330,19 @@ export function useCanvasDirector({
         return node.id;
     }, [connectionsRef, getCanvasCenter, nodesRef, pageUi, reconstructDirectorStage, setConnections, setDirectorNodeId, setNodes]);
 
-    const exportDirectorDrafts = useCallback(async (targetNodeId?: string, options?: { sequence?: boolean }) => {
+    const exportDirectorDrafts = useCallback(async (
+        targetNodeId?: string,
+        options?: {
+            sequence?: boolean;
+            keepStageOpen?: boolean;
+            stylePrompt?: string;
+            styleReferenceNodeId?: string;
+        },
+    ) => {
         const resolvedId = targetNodeId || directorNodeId;
-        if (!resolvedId) return;
+        if (!resolvedId) return null;
         const directorNode = nodesRef.current.find((item) => item.id === resolvedId);
-        if (!directorNode) return;
+        if (!directorNode) return null;
 
         setExporting(true);
         try {
@@ -342,7 +350,7 @@ export function useCanvasDirector({
             const activeShot = spec.shots.find((item) => item.id === spec.activeShotId) || spec.shots[0];
             if (!activeShot) {
                 message.warning("当前片场没有可导出的镜头");
-                return;
+                return null;
             }
             const useSequence = Boolean(options?.sequence && spec.shots.length > 1);
             const prompts = buildShotPrompts(spec, activeShot.id, useSequence);
@@ -385,7 +393,7 @@ export function useCanvasDirector({
             } catch (renderErr) {
                 console.warn("3D 导演片场离屏条件渲染回退为纯文本草稿：", renderErr);
             }
-            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            if (!mountedRef.current || projectIdRef.current !== projectId) return null;
             if (renderedAssets) {
                 if (renderedAssets.firstFrameBlob || renderedAssets.firstFramePngBase64) {
                     const input = renderedAssets.firstFrameBlob
@@ -411,7 +419,7 @@ export function useCanvasDirector({
                 }
             }
 
-            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            if (!mountedRef.current || projectIdRef.current !== projectId) return null;
             const latestDirector = nodesRef.current.find((item) => item.id === resolvedId) || directorNode;
             const hasRefs = Boolean(firstFrameUploaded || endFrameUploaded || clayVideoUploaded);
             const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 }, DIRECTOR_DRAFT_NODE_SIZE);
@@ -472,16 +480,24 @@ export function useCanvasDirector({
             const heroRefs: string[] = [];
             if (firstFrameRefNode) heroRefs.push(`@[node:${firstFrameRefNode.id}]`);
             if (spec.stage.sourceImageNodeId) heroRefs.push(`@[node:${spec.stage.sourceImageNodeId}]`);
+            if (
+                options?.styleReferenceNodeId &&
+                options.styleReferenceNodeId !== spec.stage.sourceImageNodeId &&
+                nodesRef.current.some((item) => item.id === options.styleReferenceNodeId)
+            ) {
+                heroRefs.push(`@[node:${options.styleReferenceNodeId}]`);
+            }
             for (const member of spec.cast) {
                 if (member.characterNodeId) heroRefs.push(`@[node:${member.characterNodeId}]`);
             }
+            const styleAddon = options?.stylePrompt?.trim() ? `画面风格：${options.stylePrompt.trim()}。` : "";
             const heroPrompt = heroRefs.length > 0
-                ? `参考构图与主体：${heroRefs.join(" ")}。${prompts.heroFramePrompt}`
-                : prompts.heroFramePrompt;
+                ? `参考构图与主体：${heroRefs.join(" ")}。${styleAddon}${prompts.heroFramePrompt}`
+                : `${styleAddon}${prompts.heroFramePrompt}`;
             const baseMotionPrompt = prompts.videoMotionPrompt;
             const videoPrompt = clayVideoRefNode
-                ? `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
-                : baseMotionPrompt;
+                ? `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${clayVideoRefNode.id}]。${styleAddon}${baseMotionPrompt}`
+                : `${styleAddon}${baseMotionPrompt}`;
 
             heroNode.position = { x: layout.heroX, y: baseY };
             heroNode.title = `精修首帧${shotSuffix}`;
@@ -490,6 +506,7 @@ export function useCanvasDirector({
                 composerContent: heroPrompt,
                 prompt: heroPrompt,
                 directorFirstFrameStorageKey: firstFrameUploaded?.storageKey,
+                ...(options?.keepStageOpen ? { count: 1 } : {}),
                 status: "idle",
             };
 
@@ -542,6 +559,9 @@ export function useCanvasDirector({
             if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {
                 nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, heroNode.id);
             }
+            if (options?.styleReferenceNodeId && nodesRef.current.some((item) => item.id === options.styleReferenceNodeId)) {
+                nextConnections = ensureEdge(nextConnections, options.styleReferenceNodeId, heroNode.id);
+            }
             for (const member of spec.cast) {
                 if (member.characterNodeId && nodesRef.current.some((item) => item.id === member.characterNodeId)) {
                     nextConnections = ensureEdge(nextConnections, member.characterNodeId, heroNode.id);
@@ -576,12 +596,23 @@ export function useCanvasDirector({
             setNodes(nextNodes);
             setConnections(nextConnections);
             pageUi.getState().setSelectedNodeIds(new Set([heroNode.id]));
-            setDirectorNodeId(null);
-            message.success("已导出到画布分组：先生成当前选中的「精修首帧」，再生成右侧「电影成片」", 5);
+            if (!options?.keepStageOpen) {
+                setDirectorNodeId(null);
+                message.success("已导出到画布分组：先生成当前选中的「精修首帧」，再生成右侧「电影成片」", 5);
+            }
+            return {
+                heroNodeId: heroNode.id,
+                videoNodeId: videoNode.id,
+                firstFrameNodeId: firstFrameRefNode?.id,
+                clayVideoNodeId: clayVideoRefNode?.id,
+                heroPrompt,
+                videoPrompt,
+            };
         } catch (exportErr) {
             if (mountedRef.current && projectIdRef.current === projectId) {
                 message.error(errorMessageOf(exportErr, "导出 3D 片场草稿失败，请重试"));
             }
+            return null;
         } finally {
             if (mountedRef.current && projectIdRef.current === projectId) {
                 setExporting(false);

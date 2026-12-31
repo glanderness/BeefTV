@@ -142,10 +142,11 @@ describe("director-v2 UI components", () => {
         expect(htmlOpen).toContain('data-testid="director-v2-keyframe-strip"');
         expect(htmlOpen).toContain("首帧 0s");
         expect(htmlOpen).toContain("3D 道具");
-        expect(htmlOpen).toContain("导出 / 预演");
+        expect(htmlOpen).toContain("一键出片");
         expect(htmlOpen).toContain("1 角色");
         expect(htmlOpen).toContain("镜头参数");
-        expect(htmlOpen).not.toContain('data-testid="director-v2-empty-guide"');
+        expect(htmlOpen).toContain('data-testid="director-v2-empty-guide"');
+        expect(htmlOpen).toContain("一句话自动摆戏");
         expect(htmlOpen).not.toContain("助手改镜");
         expect(htmlOpen).not.toContain("助手同屏");
         expect(htmlOpen).not.toContain("AI 助手");
@@ -407,7 +408,8 @@ describe("director-v2 UI components", () => {
         expect(actorHtml).toContain("写实人形");
         expect(actorHtml).toContain('aria-label="角色颜色 violet"');
         expect(actorHtml).toContain("#8b5cf6");
-        expect(actorHtml).toContain("姿态：自然站立");
+        expect(actorHtml).toContain("更多姿态：自然站立");
+        expect(actorHtml).toContain('data-testid="director-v2-quick-poses"');
         expect(actorHtml).toContain('aria-label="角色向左移"');
         expect(actorHtml).toContain('aria-label="角色向前移"');
         expect(actorHtml).toContain("看镜头");
@@ -494,7 +496,7 @@ describe("director-v2 UI components", () => {
         expect(syncExportSequenceForShotCount(true, 3, 2)).toBe(true);
     });
 
-    test("DirectorV2EmptyGuide, DirectorV2PipViewfinder, and sequence playback helper work cleanly", () => {
+    test("DirectorV2EmptyGuide (QuickPromptBar), DirectorV2PipViewfinder, and sequence playback helper work cleanly", () => {
         const emptySpec = defaultStageSpec("新片场");
         const emptyWorkbenchHtml = renderToStaticMarkup(
             <DirectorV2Workbench
@@ -509,18 +511,20 @@ describe("director-v2 UI components", () => {
             />,
         );
         expect(emptyWorkbenchHtml).toContain('data-testid="director-v2-empty-guide"');
-        expect(emptyWorkbenchHtml).toContain("一键载入示例场：街头双人对峙（2 镜）");
+        expect(emptyWorkbenchHtml).toContain("雨夜巷口对峙");
+        expect(emptyWorkbenchHtml).toContain("动画教程");
 
         const guideHtml = renderToStaticMarkup(
             <DirectorV2EmptyGuide
-                onLoadSampleScene={() => {}}
-                onAddFirstActor={() => {}}
-                onOpenPropGenerator={() => {}}
+                isEmptyStage
+                readOnly={false}
+                onApplyPrompt={() => {}}
+                onStartInteractiveTour={() => {}}
                 onDismiss={() => {}}
             />,
         );
-        expect(guideHtml).toContain("3 步搭好你的 3D 分镜");
-        expect(guideHtml).toContain("生成 3D 道具");
+        expect(guideHtml).toContain("自动摆戏");
+        expect(guideHtml).toContain("咖啡馆双人聊");
 
         const pipHtml = renderToStaticMarkup(
             <DirectorV2PipViewfinder

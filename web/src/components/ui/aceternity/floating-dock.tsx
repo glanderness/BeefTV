@@ -22,6 +22,8 @@ export type FloatingDockCommand = {
     prominent?: boolean;
     /** 面板展开型工具——使用 aria-expanded 而非 aria-pressed */
     expands?: boolean;
+    /** Optional interactive tour spotlight anchor (`data-tour-id`). */
+    tourId?: string;
 };
 
 export type FloatingDockSwitchOption = {
@@ -253,6 +255,7 @@ function DockCommandButton({ command, mouseX, metrics, motionEnabled, compact, s
             <motion.span ref={ref} className="relative block h-8 shrink-0">
                 <motion.button
                     type="button"
+                    data-tour-id={command.tourId}
                     aria-label={command.label}
                     aria-expanded={command.expands ? command.active || undefined : undefined}
                     aria-pressed={command.expands ? undefined : command.active || undefined}
@@ -290,6 +293,7 @@ function DockCommandButton({ command, mouseX, metrics, motionEnabled, compact, s
             {/* 放大项留在 Flex 流内，由布局推开邻项，保持 Aceternity Floating Dock 的空间关系。 */}
             <motion.button
                 type="button"
+                data-tour-id={command.tourId}
                 aria-label={command.label}
                 title={nativeTitle}
                 aria-expanded={command.expands ? command.active || undefined : undefined}

@@ -2,7 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { compileDirectorStage } from "@/lib/director-v2/compiler";
+import { buildStageFromPrompt } from "@/lib/director-v2/prompt-stage";
 import type { DirectorViewMode } from "@/lib/director-v2/depth-scene";
+import { useInteractiveTourStore } from "@/components/canvas/interactive-tour/tour-store";
 import { ACTOR_COLOR_ORDER, templateLabel } from "@/lib/director-v2/presets";
 import { hasHigherOverlay } from "@/lib/canvas/canvas-keyboard-scope";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -21,16 +23,15 @@ import {
     useDirectorCloudProp,
 } from "./director-v2-cloud-panels";
 import { DirectorV2TopHud } from "./director-v2-top-hud";
-import { DirectorV2ExportPopover } from "./director-v2-export-popover";
+import { DirectorV2RenderPanel, type DirectorInStageRenderState } from "./director-v2-render-panel";
 import { DirectorV2StatusChips, DirectorV2ViewfinderHud } from "./director-v2-viewfinder-hud";
 import { DirectorV2ShotPreview } from "./director-v2-shot-preview";
 import { DirectorV2PipViewfinder } from "./director-v2-pip-viewfinder";
-import { DirectorV2EmptyGuide } from "./director-v2-empty-guide";
+import { DirectorV2QuickPromptBar } from "./director-v2-empty-guide";
 import { DirectorV2BottomDock } from "./director-v2-bottom-dock";
 import { DirectorV2ShotInspector } from "./director-v2-shot-inspector";
 import { DirectorV2ActorBar } from "./director-v2-actor-bar";
 import {
-    buildSampleStandoffSpec,
     computeShotStartSec,
     resolveDirectorEscapeAction,
     resolveSequenceShotAtTime,
@@ -68,12 +69,17 @@ type DirectorV2WorkbenchProps = {
     exporting?: boolean;
     readOnly?: boolean;
     allowLocalEngine?: boolean;
+    inStageRenderState?: DirectorInStageRenderState;
     onClose: () => void;
     onChangeSpec: (next: DirectorStageSpec) => void;
     onAppendProp?: (prop: StageProp) => void;
     onUploadReferenceImage?: (file: File) => Promise<DirectorImageOption | null>;
     onReconstruct: (mode: ReconstructionMode, sourceNodeId?: string) => void;
     onExportDrafts: (sequence?: boolean) => void;
+    onStartInStageRender?: (params: { stylePrompt: string; styleReferenceNodeId?: string; sequence: boolean }) => void;
+    onResetInStageRender?: () => void;
+    onRevealCanvasDrafts?: () => void;
+    onAskAssistant?: (prompt: string) => void;
     onCreateCloudPrevisDraft?: (model: CloudPrevisModelId) => void;
 };
 
@@ -89,12 +95,17 @@ export function DirectorV2Workbench({
     exporting = false,
     readOnly = false,
     allowLocalEngine = !isWebWorkspaceMode(),
+    inStageRenderState = { stage: "idle" },
     onClose,
     onChangeSpec,
     onAppendProp,
     onUploadReferenceImage,
     onReconstruct,
     onExportDrafts,
+    onStartInStageRender,
+    onResetInStageRender,
+    onRevealCanvasDrafts,
+    onAskAssistant,
     onCreateCloudPrevisDraft,
 }: DirectorV2WorkbenchProps) {
     const [cameraView, setCameraView] = useState<CameraViewMode>("camera");
@@ -109,8 +120,11 @@ export function DirectorV2Workbench({
     const [keyframeThumbs, setKeyframeThumbs] = useState<DirectorKeyframeThumbs>({});
     const [exportSequence, setExportSequence] = useState(spec.shots.length > 1);
     const [openPopover, setOpenPopover] = useState<DirectorWorkbenchPopover>(null);
-    const [emptyGuideDismissed, setEmptyGuideDismissed] = useState(false);
+    const [promptBarDismissed, setPromptBarDismissed] = useState(false);
+    const [promptStageSummary, setPromptStageSummary] = useState<string | null>(null);
     const [previsModel, setPrevisModel] = useState<CloudPrevisModelId>("wand-vega-previs-1.0-flash");
+    const activeTourId = useInteractiveTourStore((s) => s.activeTour?.id ?? null);
+    const activeTourStepIndex = useInteractiveTourStore((s) => s.stepIndex);
     const [syncPulseNonce, setSyncPulseNonce] = useState(0);
     const [agentSyncedNotice, setAgentSyncedNotice] = useState(false);
 
@@ -189,8 +203,19 @@ export function DirectorV2Workbench({
         return urls;
     }, [imageOptions, spec.cast]);
     const depthMapUrl = spec.stage.depthMapResourceId ? resourceFileUrl(spec.stage.depthMapResourceId) : undefined;
-    const selectedActor = compiled.cast.find((c) => c.id === selectedActorId) || compiled.cast[0] || null;
+    const selectedActor =
+        compiled.cast.find((c) => c.id === selectedActorId) ||
+        compiled.cast.find((c) => c.id === activeShot?.subjectId) ||
+        compiled.cast[0] ||
+        null;
     const customProps = useMemo(() => spec.props.filter((p) => Boolean(p.glbResourceId)), [spec.props]);
+
+    // When the 3D interactive tour reaches Step 3 (camera view & dragging), switch to "free" so the blue camera rig & PiP are visible immediately.
+    useEffect(() => {
+        if (activeTourId === "director_3d" && activeTourStepIndex === 2 && cameraView === "camera") {
+            setCameraView("free");
+        }
+    }, [activeTourId, activeTourStepIndex, cameraView]);
 
     // Detect external spec edits (e.g. side-by-side Agent updates) and animate camera + show subtle sync chip.
     useEffect(() => {
@@ -308,7 +333,9 @@ export function DirectorV2Workbench({
             const action = resolveDirectorEscapeAction({
                 defaultPrevented: e.defaultPrevented,
                 isComposing: e.isComposing || e.keyCode === 229,
-                hasHigherOverlay: hasHigherOverlay(),
+                hasHigherOverlay:
+                    hasHigherOverlay() ||
+                    Boolean(document.querySelector('[data-testid="interactive-tour-overlay"]')),
                 focusOutsideWorkbench,
                 openPopover,
             });
@@ -348,19 +375,6 @@ export function DirectorV2Workbench({
         emitLocalChange(applyMultiCutPreset(spec, presetId));
         if (!exportSequence) setExportSequence(true);
         setPlayAllShots(true);
-    };
-
-    const handleLoadSampleScene = () => {
-        if (readOnly) return;
-        setEmptyGuideDismissed(true);
-        setPlaying(false);
-        setPlaybackShotId(null);
-        setPlayheadSec(0);
-        setSequenceTimeSec(0);
-        setSelectedActorId("actor-hero");
-        setPlayAllShots(true);
-        setExportSequence(true);
-        emitLocalChange(buildSampleStandoffSpec(spec, customProps));
     };
 
     const handleAddShot = () => {
@@ -409,7 +423,7 @@ export function DirectorV2Workbench({
 
     const addActor = () => {
         if (readOnly) return;
-        setEmptyGuideDismissed(true);
+        setPromptBarDismissed(true);
         const idx = spec.cast.length;
         const id = `actor-${Date.now().toString(36).slice(-4)}`;
         const offsetX = idx === 0 ? -0.45 : idx === 1 ? 0.65 : idx % 2 === 0 ? -1.2 : 1.2;
@@ -509,14 +523,37 @@ export function DirectorV2Workbench({
         ? resourceFileUrl(sourceImgOption.resourceId)
         : sourceImgOption?.url;
 
-    const showEmptyGuide =
-        !readOnly &&
-        !emptyGuideDismissed &&
-        !openPopover &&
+    const isEmptyStage =
         spec.cast.length === 0 &&
         customProps.length === 0 &&
         spec.stage.kind === "template" &&
         (spec.stage.templateId || "empty_studio") === "empty_studio";
+
+    const showQuickPromptBar =
+        !readOnly &&
+        (!promptBarDismissed || activeTourId === "director_3d") &&
+        openPopover !== "shot" &&
+        openPopover !== "actor";
+
+    const handleApplyPromptStage = (promptText: string) => {
+        if (readOnly) return;
+        const built = buildStageFromPrompt(promptText, spec);
+        setPromptStageSummary(built.summary);
+        setSelectedActorId(built.spec.cast[0]?.id || null);
+        setPlayAllShots(built.spec.shots.length > 1);
+        setPlayheadSec(0);
+        sequenceTimeRef.current = 0;
+        setSequenceTimeSec(0);
+        setPlaybackShotId(built.spec.shots[0]?.id || null);
+        setPlaying(true);
+        emitLocalChange(built.spec);
+    };
+
+    const handleStartDirectorTour = () => {
+        setPromptBarDismissed(false);
+        setOpenPopover(null);
+        useInteractiveTourStore.getState().startTour("director_3d", "user");
+    };
 
     return (
         <div
@@ -568,25 +605,12 @@ export function DirectorV2Workbench({
                 </Suspense>
             </div>
 
-            {/* Cold-Start Quick-Start Guide on a fresh empty stage */}
-            {showEmptyGuide ? (
-                <DirectorV2EmptyGuide
-                    onLoadSampleScene={handleLoadSampleScene}
-                    onAddFirstActor={addActor}
-                    onOpenPropGenerator={() => {
-                        setEmptyGuideDismissed(true);
-                        setOpenPopover("cloud");
-                    }}
-                    onDismiss={() => setEmptyGuideDismissed(true)}
-                />
-            ) : null}
-
             {/* Cinema Viewfinder Reticles & Minimal Telemetry */}
             <DirectorV2ViewfinderHud
                 cameraView={cameraView}
                 activeShot={activeShot}
                 playheadSec={playheadSec}
-                hideBottomTelemetry={openPopover === "shot" || openPopover === "actor"}
+                hideBottomTelemetry={openPopover === "shot" || openPopover === "actor" || showQuickPromptBar}
             />
 
             {/* Top Floating Glass Bar, Anchored Dropdown Popovers & Non-Overlapping Sub-Row */}
@@ -607,6 +631,7 @@ export function DirectorV2Workbench({
                         openPopover={openPopover}
                         readOnly={readOnly}
                         exporting={exporting}
+                        inStageRenderStage={inStageRenderState.stage}
                         generatingProp={cloudProp.generatingProp}
                         customPropCount={customProps.length}
                         sceneTriggerRef={sceneTriggerRef}
@@ -622,6 +647,7 @@ export function DirectorV2Workbench({
                             )
                         }
                         onTogglePopover={(name) => setOpenPopover(openPopover === name ? null : name)}
+                        onStartTour={readOnly ? undefined : handleStartDirectorTour}
                         onClose={onClose}
                     />
 
@@ -656,15 +682,33 @@ export function DirectorV2Workbench({
                     ) : null}
 
                     {openPopover === "export" ? (
-                        <DirectorV2ExportPopover
+                        <DirectorV2RenderPanel
                             shotCount={spec.shots.length}
                             totalDurationSec={totalDurationSec}
+                            lightingMood={spec.stage.lightingMood}
                             exportSequence={exportSequence}
                             exporting={exporting}
                             readOnly={readOnly}
+                            imageOptions={imageOptions}
                             previsModel={previsModel}
+                            renderState={inStageRenderState}
                             onChangePrevisModel={setPrevisModel}
                             onToggleExportSequence={setExportSequence}
+                            onUploadReferenceImage={onUploadReferenceImage}
+                            onStartInStageRender={(params) => {
+                                if (onStartInStageRender) {
+                                    onStartInStageRender(params);
+                                } else {
+                                    setOpenPopover(null);
+                                    onExportDrafts(params.sequence);
+                                }
+                            }}
+                            onResetInStageRender={() => onResetInStageRender?.()}
+                            onRevealCanvasDrafts={() => {
+                                setOpenPopover(null);
+                                if (onRevealCanvasDrafts) onRevealCanvasDrafts();
+                                else onClose();
+                            }}
                             onExportLocalDrafts={() => {
                                 setOpenPopover(null);
                                 onExportDrafts(exportSequence);
@@ -768,6 +812,18 @@ export function DirectorV2Workbench({
                                 emitLocalChange({ ...spec, cast: spec.cast.filter((c) => c.id !== selectedActor.id) });
                             }}
                             onClose={() => setOpenPopover(null)}
+                        />
+                    ) : null}
+
+                    {showQuickPromptBar ? (
+                        <DirectorV2QuickPromptBar
+                            isEmptyStage={isEmptyStage}
+                            readOnly={readOnly}
+                            lastSummary={promptStageSummary}
+                            onApplyPrompt={handleApplyPromptStage}
+                            onAskAssistant={onAskAssistant}
+                            onStartInteractiveTour={handleStartDirectorTour}
+                            onDismiss={() => setPromptBarDismissed(true)}
                         />
                     ) : null}
 

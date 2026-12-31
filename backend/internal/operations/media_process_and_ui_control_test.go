@@ -769,6 +769,79 @@ func TestCanvasUIControlImagePanelsAndLiveAgentActivityBroadcast(t *testing.T) {
 		t.Fatalf("expected invalid_node_type for angle on video node, got %v", err)
 	}
 
+	// 1b. Interactive animated spotlight tour (start_tour builtin + custom steps + stop_tour + validation).
+	res, err = reg.Execute(Request{
+		Op:     "canvas.ui.control",
+		UserID: "u1",
+		Caller: Caller{Kind: CallerAssistant, ClientLabel: "assistant-host", Scope: allowAllScope{}},
+		Params: json.RawMessage(`{"canvasId":"c-mp","action":"start_tour","tourId":"director_3d"}`),
+	})
+	if err != nil {
+		t.Fatalf("start_tour director_3d failed: %v", err)
+	}
+	if published, _ := res.Result.(map[string]any)["published"].(bool); !published {
+		t.Fatalf("expected start_tour published, got %+v", res.Result)
+	}
+	select {
+	case cmd := <-sub.Commands:
+		if cmd.Action != "start_tour" || cmd.TourID != "director_3d" {
+			t.Fatalf("unexpected start_tour UI command: %+v", cmd)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for start_tour UI command")
+	}
+
+	if _, err := reg.Execute(Request{
+		Op:     "canvas.ui.control",
+		UserID: "u1",
+		Caller: Caller{Kind: CallerAssistant, ClientLabel: "assistant-host", Scope: allowAllScope{}},
+		Params: json.RawMessage(`{"canvasId":"c-mp","action":"start_tour","tourTitle":"自定义教学","tourSteps":[{"target":"director-prompt-bar","title":"输入剧情","body":"写一句话即可自动排戏","gesture":"type","placement":"top"}]}`),
+	}); err != nil {
+		t.Fatalf("start_tour custom steps failed: %v", err)
+	}
+	select {
+	case cmd := <-sub.Commands:
+		if cmd.Action != "start_tour" || cmd.TourTitle != "自定义教学" || len(cmd.TourSteps) != 1 || cmd.TourSteps[0].Gesture != "type" {
+			t.Fatalf("unexpected custom start_tour command: %+v", cmd)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for custom start_tour command")
+	}
+
+	if _, err := reg.Execute(Request{
+		Op:     "canvas.ui.control",
+		UserID: "u1",
+		Caller: Caller{Kind: CallerAssistant, ClientLabel: "assistant-host", Scope: allowAllScope{}},
+		Params: json.RawMessage(`{"canvasId":"c-mp","action":"stop_tour"}`),
+	}); err != nil {
+		t.Fatalf("stop_tour failed: %v", err)
+	}
+	select {
+	case cmd := <-sub.Commands:
+		if cmd.Action != "stop_tour" {
+			t.Fatalf("unexpected stop_tour command: %+v", cmd)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for stop_tour command")
+	}
+
+	if _, err := reg.Execute(Request{
+		Op:     "canvas.ui.control",
+		UserID: "u1",
+		Caller: Caller{Kind: CallerExternal},
+		Params: json.RawMessage(`{"canvasId":"c-mp","action":"start_tour"}`),
+	}); err == nil || AsError(err).Reason != "invalid_params" {
+		t.Fatalf("expected invalid_params for empty start_tour, got %v", err)
+	}
+	if _, err := reg.Execute(Request{
+		Op:     "canvas.ui.control",
+		UserID: "u1",
+		Caller: Caller{Kind: CallerExternal},
+		Params: json.RawMessage(`{"canvasId":"c-mp","action":"start_tour","tourId":"nonexistent_tour"}`),
+	}); err == nil || AsError(err).Reason != "invalid_params" {
+		t.Fatalf("expected invalid_params for unknown tourId, got %v", err)
+	}
+
 	// 2. Targeted read operation emits inspect activity with focusNodeIds.
 	if _, err := reg.Execute(Request{
 		Op:     "canvas.nodes.get",

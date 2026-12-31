@@ -58,6 +58,7 @@ const HIGHER_OVERLAYS = [
     "[data-canvas-context-menu]",
     "[data-canvas-settings-popover]",
     "[data-canvas-media-viewer]",
+    "[data-testid='interactive-tour-overlay']",
 ].join(",");
 
 // Detects visible modals, drawers, dropdowns, or transient popovers stacked above docked editors.

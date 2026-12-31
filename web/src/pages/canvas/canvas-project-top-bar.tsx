@@ -192,6 +192,7 @@ export function CanvasTopBar({
             {onOpenTimeline ? (
                 <CanvasTopBarRevealButton
                     className="canvas-topbar-timeline-button"
+                    data-tour-id="canvas-toolbar-timeline"
                     label={l("剪辑", "Timeline")}
                     icon={<Clapperboard className="size-4" aria-hidden="true" />}
                     pressed={timelineOpen}
@@ -205,6 +206,7 @@ export function CanvasTopBar({
             {onToggleAssistant ? (
                 <CanvasTopBarRevealButton
                     className="canvas-topbar-agent-button"
+                    data-tour-id="canvas-toolbar-assistant"
                     label="Agent"
                     icon={<Sparkles className="size-4" aria-hidden="true" />}
                     pressed={assistantOpen}
@@ -215,6 +217,7 @@ export function CanvasTopBar({
             {onOpenCloudSync ? (
                 <CanvasTopBarRevealButton
                     className="canvas-topbar-cloud-sync-button"
+                    data-tour-id="canvas-header-cloud-sync"
                     label={l("云同步", "Cloud Sync")}
                     accessibleLabel={cloudSyncIndicator?.label}
                     data-cloud-sync-state={cloudSyncIndicator?.state || "idle"}
@@ -396,6 +399,7 @@ function CanvasTopBarRevealButton({
     keyShortcuts?: string;
     accessibleLabel?: string;
     "data-cloud-sync-state"?: string;
+    "data-tour-id"?: string;
 }) {
     return (
         <button

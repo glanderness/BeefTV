@@ -270,8 +270,12 @@ export function CanvasToolbar({
             setAppearanceOpen(false);
             setModeMenuOpen((value) => !value);
         })
-        : item.id === "tool-shortcuts" ? {
+        : item.id === "tool-add" ? {
             ...item,
+            tourId: "canvas-toolbar-add",
+        } : item.id === "tool-shortcuts" ? {
+            ...item,
+            tourId: "canvas-toolbar-shortcuts",
             active: shortcutsOpen,
             expands: true,
             onClick: (event: ReactMouseEvent<HTMLButtonElement>) => {

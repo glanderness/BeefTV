@@ -1,0 +1,165 @@
+.beeftv-tour-root {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-max, 2000) + 20);
+    pointer-events: none;
+}
+
+.beeftv-tour-backdrop {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.beeftv-tour-ring {
+    position: fixed;
+    border-radius: 14px;
+    border: 2px solid var(--status-loading, currentColor);
+    box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--status-loading, currentColor) 22%, transparent),
+        0 0 28px color-mix(in srgb, var(--status-loading, currentColor) 36%, transparent);
+    pointer-events: none;
+    transition:
+        top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        left 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: beeftv-tour-ring-pulse 1.9s ease-in-out infinite;
+}
+
+.beeftv-tour-gesture-click {
+    position: fixed;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    animation: beeftv-tour-tap 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+
+.beeftv-tour-gesture-ripple {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    border: 2px solid var(--status-loading, currentColor);
+    animation: beeftv-tour-ripple 1.45s ease-out infinite;
+}
+
+.beeftv-tour-gesture-drag-track {
+    position: fixed;
+    pointer-events: none;
+    width: 96px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+}
+
+.beeftv-tour-gesture-drag-dot {
+    position: absolute;
+    left: 0;
+    animation: beeftv-tour-drag-glide 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
+}
+
+.beeftv-tour-card {
+    position: fixed;
+    pointer-events: auto;
+    width: min(344px, calc(100vw - 32px));
+    border-radius: 16px;
+    background: var(--popover, var(--workspace-surface-strong));
+    border: 1px solid var(--border);
+    color: var(--popover-foreground, var(--foreground));
+    box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    transition:
+        top 260ms cubic-bezier(0.22, 1, 0.36, 1),
+        left 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: beeftv-tour-card-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes beeftv-tour-ring-pulse {
+    0%, 100% {
+        box-shadow:
+            0 0 0 3px color-mix(in srgb, var(--status-loading, currentColor) 24%, transparent),
+            0 0 22px color-mix(in srgb, var(--status-loading, currentColor) 30%, transparent);
+    }
+    50% {
+        box-shadow:
+            0 0 0 7px color-mix(in srgb, var(--status-loading, currentColor) 12%, transparent),
+            0 0 34px color-mix(in srgb, var(--status-loading, currentColor) 48%, transparent);
+    }
+}
+
+@keyframes beeftv-tour-tap {
+    0%, 100% {
+        transform: translate(6px, 8px) scale(1);
+    }
+    45% {
+        transform: translate(0px, 0px) scale(0.9);
+    }
+    65% {
+        transform: translate(2px, 2px) scale(1);
+    }
+}
+
+@keyframes beeftv-tour-ripple {
+    0%, 35% {
+        opacity: 0;
+        transform: scale(0.45);
+    }
+    48% {
+        opacity: 0.9;
+        transform: scale(0.75);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.75);
+    }
+}
+
+@keyframes beeftv-tour-drag-glide {
+    0% {
+        transform: translateX(0px) scale(1);
+        opacity: 0.4;
+    }
+    15% {
+        transform: translateX(0px) scale(0.92);
+        opacity: 1;
+    }
+    75% {
+        transform: translateX(68px) scale(0.92);
+        opacity: 1;
+    }
+    100% {
+        transform: translateX(74px) scale(1);
+        opacity: 0.3;
+    }
+}
+
+@keyframes beeftv-tour-card-enter {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .beeftv-tour-ring,
+    .beeftv-tour-gesture-click,
+    .beeftv-tour-gesture-ripple,
+    .beeftv-tour-gesture-drag-dot,
+    .beeftv-tour-card {
+        animation: none;
+        transition: none;
+    }
+}
