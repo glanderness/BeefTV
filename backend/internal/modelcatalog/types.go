@@ -49,13 +49,13 @@ type TextReferenceConfig struct {
 }
 
 type ImageControlSpec struct {
-	Type        string         `json:"type,omitempty"`
-	Enum        []any          `json:"enum,omitempty"`
-	Min         *float64       `json:"min,omitempty"`
-	Max         *float64       `json:"max,omitempty"`
-	Step        *float64       `json:"step,omitempty"`
-	MaxChars    int            `json:"max_chars,omitempty"`
-	Default     any            `json:"default,omitempty"`
+	Type         string         `json:"type,omitempty"`
+	Enum         []any          `json:"enum,omitempty"`
+	Min          *float64       `json:"min,omitempty"`
+	Max          *float64       `json:"max,omitempty"`
+	Step         *float64       `json:"step,omitempty"`
+	MaxChars     int            `json:"max_chars,omitempty"`
+	Default      any            `json:"default,omitempty"`
 	Required     bool           `json:"required,omitempty"`
 	VisibleWhen  map[string]any `json:"visible_when,omitempty"`
 	RequiredWhen map[string]any `json:"required_when,omitempty"`
@@ -475,14 +475,14 @@ type PublicChannelModel struct {
 	CapabilityConfig map[string]any             `json:"capabilityConfig,omitempty"`
 	VideoPricing     map[string]any             `json:"videoPricing,omitempty"`
 	// Pricing is the managed channel's published price row; other channels have none.
-	Pricing            *pricing.Table          `json:"pricing,omitempty"`
-	AudioOptions       *AudioGenerationOptions `json:"audioOptions,omitempty"`
-	DirectorGuidance   *DirectorGuidance       `json:"directorGuidance,omitempty"`
-	Available          bool                    `json:"available"`
-	CapabilityDeclared    *bool           `json:"-"`
-	ManagedBeefTV         *bool           `json:"-"`
-	MediaCapabilities     []byte          `json:"-"`
-	MediaCapabilitiesJSON json.RawMessage `json:"mediaCapabilities,omitempty"`
+	Pricing               *pricing.Table          `json:"pricing,omitempty"`
+	AudioOptions          *AudioGenerationOptions `json:"audioOptions,omitempty"`
+	DirectorGuidance      *DirectorGuidance       `json:"directorGuidance,omitempty"`
+	Available             bool                    `json:"available"`
+	CapabilityDeclared    *bool                   `json:"-"`
+	ManagedBeefTV         *bool                   `json:"-"`
+	MediaCapabilities     []byte                  `json:"-"`
+	MediaCapabilitiesJSON json.RawMessage         `json:"mediaCapabilities,omitempty"`
 }
 
 type ChannelModelCatalogOption struct {

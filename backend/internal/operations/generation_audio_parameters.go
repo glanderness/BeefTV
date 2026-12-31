@@ -8,6 +8,7 @@ import (
 )
 
 type parsedAudioCapability struct {
+	Operations     []string
 	ReferenceKinds []string
 	Options        []string
 	OutputFormats  []string
@@ -47,6 +48,7 @@ func parseAudioCapabilityJSON(raw json.RawMessage) (*parsedAudioCapability, bool
 	}
 	var parsed struct {
 		Audio *struct {
+			Operations          []string                      `json:"operations"`
 			ReferenceKinds      []string                      `json:"reference_kinds"`
 			ReferenceKindsCamel []string                      `json:"referenceKinds"`
 			Options             []string                      `json:"options"`
@@ -67,6 +69,7 @@ func parseAudioCapabilityJSON(raw json.RawMessage) (*parsedAudioCapability, bool
 		formats = parsed.Audio.OutputFormatsCamel
 	}
 	return &parsedAudioCapability{
+		Operations:     parsed.Audio.Operations,
 		ReferenceKinds: refKinds,
 		Options:        parsed.Audio.Options,
 		OutputFormats:  formats,
@@ -249,20 +252,20 @@ func sanitizeAudioParametersForModel(domain Domain, modelKey string, parameters 
 	}
 
 	for paramKey, optKey := range map[string]string{
-		"audioInstructions":   "instructions",
-		"audioRefText":        "ref_text",
-		"audioSpeed":          "speed",
-		"audioPitch":          "pitch",
-		"audioVolume":         "volume",
-		"audioSampleRate":     "sample_rate",
+		"audioInstructions":    "instructions",
+		"audioRefText":         "ref_text",
+		"audioSpeed":           "speed",
+		"audioPitch":           "pitch",
+		"audioVolume":          "volume",
+		"audioSampleRate":      "sample_rate",
 		"audioLyrics":          "lyrics",
 		"audioIsInstrumental":  "is_instrumental",
 		"audioLyricsOptimizer": "lyrics_optimizer",
 		"audioGender":          "gender",
-		"audioDuration":       "duration",
-		"audioStyles":         "styles",
-		"audioStart":          "audio_start",
-		"audioEnd":            "audio_end",
+		"audioDuration":        "duration",
+		"audioStyles":          "styles",
+		"audioStart":           "audio_start",
+		"audioEnd":             "audio_end",
 	} {
 		if !cap.supportsOption(optKey) {
 			delete(parameters, paramKey)
@@ -413,6 +416,15 @@ func validateProposalAudioLyrics(domain Domain, modelKey string, meta map[string
 	return InvalidArg("missing_audio_lyrics", "当前参数条件下必须填写新歌词：请直填 audioLyrics 或将相连文本节点 ID 填入 audioLyricsNodeId")
 }
 
+func validateAudioRemixPrompt(meta map[string]any, refs []string, nodes map[string]map[string]any, externalAssets []ExternalAssetTargetRef) error {
+	musicMode := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioMusicMode")))
+	activeRefKind := activeAudioReferenceKind(refs, nodes, externalAssets)
+	if (musicMode == "remix" || (musicMode == "" && activeRefKind == "audio")) && effectiveGenerationPrompt(meta) == "" {
+		return InvalidArg("missing_prompt", "改词翻唱模式必须填写风格与人声提示词（prompt）")
+	}
+	return nil
+}
+
 func applyProposalAudioLyricsAndValidate(domain Domain, modelKey string, graph generationDependencyGraph, nodes map[string]map[string]any, nodeID string, meta map[string]any, refs []string, externalAssets []ExternalAssetTargetRef, paramsMap map[string]string) error {
 	resolvedLyrics, usedBinding := resolveBoundAudioLyricsText(graph, nodes, nodeID, meta)
 	if usedBinding {
@@ -423,5 +435,13 @@ func applyProposalAudioLyricsAndValidate(domain Domain, modelKey string, graph g
 		}
 		sanitizeAudioParametersForModel(domain, modelKey, paramsMap)
 	}
-	return validateProposalAudioLyrics(domain, modelKey, meta, refs, nodes, externalAssets, resolvedLyrics)
+	if err := validateProposalAudioLyrics(domain, modelKey, meta, refs, nodes, externalAssets, resolvedLyrics); err != nil {
+		return err
+	}
+	if isMusicGenerateTarget(domain, modelKey, meta) {
+		if err := validateAudioRemixPrompt(meta, refs, nodes, externalAssets); err != nil {
+			return err
+		}
+	}
+	return nil
 }

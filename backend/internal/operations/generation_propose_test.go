@@ -512,4 +512,35 @@ func TestProposalResolvesBoundAudioLyricsAndRejectsEmptyRemix(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "missing_audio_lyrics") {
 		t.Fatalf("expected missing_audio_lyrics at propose time for empty bound text node, got %v", err)
 	}
+
+	// 3. Submit path (GenerationTargetsForUser) enforces the exact same empty-lyrics & missing-prompt contract.
+	var emptyLyricsDoc map[string]any
+	_ = json.Unmarshal(makeDoc("   "), &emptyLyricsDoc)
+	if _, err := GenerationTargetsForUser(newProbe(makeDoc("   ")), "owner", emptyLyricsDoc, []string{"song"}, nil); err == nil || !strings.Contains(err.Error(), "missing_audio_lyrics") {
+		t.Fatalf("expected missing_audio_lyrics at submit path for empty bound text node, got %v", err)
+	}
+
+	noPromptRaw, _ := json.Marshal(map[string]any{
+		"id": "c1", "revision": 3,
+		"nodes": []map[string]any{
+			{"id": "ref-a", "type": "audio", "title": "Ref", "metadata": map[string]any{"status": "success", "storageKey": "resource:r1", "content": "/r1.mp3"}},
+			{"id": "lyr", "type": "text", "title": "New Lyrics", "metadata": map[string]any{"content": "[Verse]\nFresh lyrics"}},
+			{"id": "song", "type": "audio", "title": "Auto Remix", "metadata": map[string]any{
+				"model":             "beeftv::music-v9",
+				"audioLyricsNodeId": "lyr",
+			}},
+		},
+		"connections": []map[string]any{
+			{"id": "e1", "fromNodeId": "ref-a", "toNodeId": "song"},
+			{"id": "e2", "fromNodeId": "lyr", "toNodeId": "song"},
+		},
+	})
+	var noPromptDoc map[string]any
+	_ = json.Unmarshal(noPromptRaw, &noPromptDoc)
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: newProbe(noPromptRaw)}, rawParams); err == nil || !strings.Contains(err.Error(), "missing_prompt") {
+		t.Fatalf("expected missing_prompt at propose for auto-derived remix without prompt, got %v", err)
+	}
+	if _, err := GenerationTargetsForUser(newProbe(noPromptRaw), "owner", noPromptDoc, []string{"song"}, nil); err == nil || !strings.Contains(err.Error(), "missing_prompt") {
+		t.Fatalf("expected missing_prompt at submit for auto-derived remix without prompt, got %v", err)
+	}
 }

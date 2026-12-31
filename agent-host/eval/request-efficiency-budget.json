@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3527,
-  "maxToolsChars": 49056,
-  "maxHeaderPlusToolsChars": 52583,
+  "maxToolsChars": 49098,
+  "maxHeaderPlusToolsChars": 52625,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -14,10 +14,10 @@
     "canvas_generation_submit": 508,
     "canvas_get": 653,
     "canvas_group_template_manage": 1054,
-    "canvas_node_configure": 6593,
+    "canvas_node_configure": 6614,
     "canvas_node_move": 334,
     "canvas_node_update": 404,
-    "canvas_nodes_configure": 6738,
+    "canvas_nodes_configure": 6759,
     "canvas_nodes_create": 657,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 557,
@@ -262,6 +262,11 @@
       "reason": "音乐节点新增 audioMusicMode（5种创作模式）与 audioLyricsNodeId（绑定相连文本节点作歌词）及更新 audioLyrics 改词必填说明",
       "maxToolsChars": 49056,
       "maxHeaderPlusToolsChars": 52583
+    },
+    {
+      "reason": "audioDuration 参数说明补充仅无参考写歌/纯音乐生效，改词翻唱不支持（+42 chars）",
+      "maxToolsChars": 49098,
+      "maxHeaderPlusToolsChars": 52625
     }
   ]
 }

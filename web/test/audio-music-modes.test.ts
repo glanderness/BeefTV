@@ -104,8 +104,7 @@ describe("capability-driven music modes and lyrics binding", () => {
         expect(remixMeta.showAudioWindow).toBe(false);
 
         const promptMeta = resolveMusicModeMeta("prompt", caps);
-        expect(promptMeta.promptPlaceholder).toContain("连入音频可改词翻唱");
-        expect(promptMeta.promptPlaceholder).toContain("连入图片/视频可画面配乐");
+        expect(promptMeta.promptPlaceholder).toContain("AI 自动作词作曲");
 
         const lyricsMeta = resolveMusicModeMeta("lyrics", caps);
         expect(lyricsMeta.lyricsVisible).toBe(true);

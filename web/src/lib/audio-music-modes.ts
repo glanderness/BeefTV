@@ -161,7 +161,6 @@ export function resolveMusicModeMeta(
         reference_kind: resolvedRefKind,
         is_instrumental: mode === "instrumental",
     });
-    const supportsRemix = caps.supportsAudioRef;
     switch (mode) {
         case "remix":
             return {
@@ -234,17 +233,12 @@ export function resolveMusicModeMeta(
                 showStyles: false,
                 showAudioWindow: false,
             };
-        default: {
-            const wireHints: string[] = [];
-            if (supportsRemix) wireHints.push("连入音频可改词翻唱");
-            if (caps.supportsImageRef || caps.supportsVideoRef) wireHints.push("连入图片/视频可画面配乐");
+        default:
             return {
                 mode: "prompt",
                 label: musicModeLabel("prompt"),
                 promptLabel: "音乐描述（必填）",
-                promptPlaceholder: wireHints.length
-                    ? `描述曲风、主题与情绪，AI 自动作词作曲；${wireHints.join("，")}`
-                    : "描述音乐风格、情绪与乐器；也可切到「歌词写歌」填写自定义歌词",
+                promptPlaceholder: "描述曲风、主题与情绪，AI 自动作词作曲",
                 promptRequired: true,
                 lyricsVisible: false,
                 lyricsLabel: "歌词",
@@ -256,7 +250,6 @@ export function resolveMusicModeMeta(
                 showStyles: caps.supportsStyles,
                 showAudioWindow: false,
             };
-        }
     }
 }
 

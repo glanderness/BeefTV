@@ -616,12 +616,14 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		isVideoDraftToFinal := kind == "video" && strings.TrimSpace(dependencyString(meta, "videoDraftTaskId")) != ""
 		isAudioStemSeparation := kind == "audio" && isAudioStemSeparationTarget(choice.ModelKey, meta)
 		hasConnectedVisualRef := false
+		hasConnectedAudioRef := false
 		if kind == "audio" {
 			for _, refID := range graph.incoming[id] {
 				refType := dependencyString(nodes[refID], "type")
 				if refType == "image" || refType == "video" {
 					hasConnectedVisualRef = true
-					break
+				} else if refType == "audio" {
+					hasConnectedAudioRef = true
 				}
 			}
 		}
@@ -632,7 +634,7 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		}
 		musicModeMeta := strings.ToLower(strings.TrimSpace(dependencyString(meta, "audioMusicMode")))
 		isAudioMusicModel := kind == "audio" && isMusicGenerateTarget(domain, choice.ModelKey, meta)
-		isAudioMusicOptionalPrompt := isAudioMusicModel && ((musicModeMeta == "soundtrack" && hasConnectedVisualRef) || (hasConnectedVisualRef && musicModeMeta == "") || (resolvedAudioLyrics != "" && (musicModeMeta == "lyrics" || musicModeMeta == "")))
+		isAudioMusicOptionalPrompt := isAudioMusicModel && !hasConnectedAudioRef && ((musicModeMeta == "soundtrack" && hasConnectedVisualRef) || (hasConnectedVisualRef && musicModeMeta == "") || (resolvedAudioLyrics != "" && (musicModeMeta == "lyrics" || musicModeMeta == "")))
 		if prompt == "" && !isVideoTranslation && !isVideoDraftToFinal && !isAudioStemSeparation && !isAudioMusicOptionalPrompt {
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
@@ -695,7 +697,11 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		}
 		if kind == "audio" {
 			if audioLyricsBound {
-				parameters["audioLyrics"] = resolvedAudioLyrics
+				if resolvedAudioLyrics != "" {
+					parameters["audioLyrics"] = resolvedAudioLyrics
+				} else {
+					delete(parameters, "audioLyrics")
+				}
 			}
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
@@ -837,6 +843,16 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		if err := validateTargetProviderAssets(domain, choice.ModelKey, orderedRefs, nodes, externalAssets); err != nil {
 			return nil, err
 		}
+		if kind == "audio" {
+			if err := validateProposalAudioLyrics(domain, choice.ModelKey, meta, orderedRefs, nodes, externalAssets, resolvedAudioLyrics); err != nil {
+				return nil, err
+			}
+			if isAudioMusicModel {
+				if err := validateAudioRemixPrompt(meta, orderedRefs, nodes, externalAssets); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if kind == "image" && (strings.EqualFold(strings.TrimSpace(parameters["seedreamMode"]), "layers") || metadata["maskRegion"] != nil) {
 			imgRefCount := 0
 			for _, refID := range orderedRefs {
@@ -910,28 +926,12 @@ func isMusicGenerateTarget(domain Domain, modelKey string, meta map[string]any) 
 	if op == "generate" {
 		return true
 	}
-	reader, ok := domain.(ModelCatalogReader)
-	if !ok || reader == nil {
-		return false
-	}
-	catalog, err := reader.AgentModelCatalog()
-	if err != nil || catalog == nil {
-		return false
-	}
-	_, foundModel, found := findEstimateModel(catalog, modelKey)
-	if !found || len(foundModel.MediaCapabilities) == 0 {
-		return false
-	}
-	var parsed struct {
-		Audio *struct {
-			Operations []string `json:"operations"`
-		} `json:"audio"`
-	}
-	if json.Unmarshal(foundModel.MediaCapabilities, &parsed) != nil || parsed.Audio == nil {
+	audioCap, ok := parseAudioModelCapability(domain, modelKey)
+	if !ok {
 		return false
 	}
 	hasGen := false
-	for _, declared := range parsed.Audio.Operations {
+	for _, declared := range audioCap.Operations {
 		switch strings.ToLower(strings.TrimSpace(declared)) {
 		case "generate":
 			hasGen = true
