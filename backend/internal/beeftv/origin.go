@@ -67,6 +67,11 @@ func CanonicalOrigin(explicit string) (string, error) {
 		candidate = strings.TrimRight(strings.TrimSpace(os.Getenv(OfficialOriginEnv)), "/")
 	}
 	if candidate == "" {
+		if envOrigin, ok := channelurl.CanonicalBeefTVOrigin(os.Getenv("BEEFTV_ORIGIN")); ok {
+			candidate = envOrigin
+		}
+	}
+	if candidate == "" {
 		if IsBizEditionEnv() {
 			return BizOrigin, nil
 		}

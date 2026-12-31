@@ -4,6 +4,7 @@ import { l } from "@/i18n";
 
 import { resolveEffectiveOutputOptions } from "@/lib/timeline/timeline-output-presets";
 import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
 import { acquireCanvasVideoSource } from "@/services/canvas-video-source";
 import { resolveImageUrl } from "@/services/image-storage";
 import { cacheResourceImagePreviewObjectUrl } from "@/services/resource-blob-cache";
@@ -120,6 +121,12 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
     }, [clip.kind, url]);
 
     const fitClass = clip.fitMode === "cover" ? "object-cover" : "object-contain";
+    const posterUrl = useMemo(() => {
+        if (clip.kind !== "video") return undefined;
+        const sourceNode = nodes.find((n) => n.id === clip.nodeId);
+        if (!sourceNode) return undefined;
+        return canvasNodeVideoPreviewUrl(sourceNode) || undefined;
+    }, [clip.kind, clip.nodeId, nodes]);
     const handleImageError = () => {
         if (current?.usedPreview && forceFullUrlKey !== key) {
             setForceFullUrlKey(key);
@@ -137,9 +144,11 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
                     className={`block h-full w-full ${fitClass}`}
                     style={{ opacity: mediaOpacity }}
                     src={url}
+                    poster={posterUrl}
                     playsInline
                     preload="auto"
                     onLoadedMetadata={() => syncVideo(true)}
+                    onLoadedData={() => syncVideo(!outgoing)}
                     onCanPlay={() => syncVideo(false)}
                     onError={() => syncVideo(false)}
                 />

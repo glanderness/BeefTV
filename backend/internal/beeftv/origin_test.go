@@ -81,6 +81,15 @@ func TestCanonicalOriginAllowsGlobalAPIAndMapsWalletOrigin(t *testing.T) {
 			t.Fatalf("CanonicalOrigin(%q) unexpectedly accepted", invalid)
 		}
 	}
+
+	// Fallback to BEEFTV_ORIGIN when BEEFTV_OFFICIAL_ORIGIN is unset.
+	t.Setenv(TestOriginEnv, "")
+	t.Setenv(OfficialOriginEnv, "")
+	t.Setenv("BEEFTV_ORIGIN", "https://api.beeftv.ai")
+	gotEnv, err := CanonicalOrigin("")
+	if err != nil || gotEnv != "https://api.beeftv.ai" {
+		t.Fatalf("CanonicalOrigin('') with BEEFTV_ORIGIN = (%q, %v), want (https://api.beeftv.ai, nil)", gotEnv, err)
+	}
 }
 
 func TestCanonicalOriginRejectsLookalikePreviewHosts(t *testing.T) {

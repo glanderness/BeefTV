@@ -287,7 +287,12 @@ class TimelinePreviewPlayback {
             const sourceMs = (clip.sourceStartMs || 0) + clamp(this.position - clip.startMs, 0, durationMs) * speed;
             const maxTime = Number.isFinite(element.duration) ? Math.max(0, element.duration - 0.001) : sourceMs / 1000;
             const target = Math.min(sourceMs / 1000, maxTime);
-            if (forceSeek || Math.abs(element.currentTime - target) > 0.12) element.currentTime = target;
+            const needsInitialFramePaint = forceSeek && target === 0 && element.readyState >= 2 && element.currentTime === 0 && clip.kind === "video";
+            if (needsInitialFramePaint) {
+                element.currentTime = Math.min(0.001, maxTime);
+            } else if (forceSeek || Math.abs(element.currentTime - target) > 0.12) {
+                element.currentTime = target;
+            }
         }
         if (!shouldPlay) { element.pause(); return; }
         if (!element.src || element.readyState < 2 || !element.paused || this.pendingElements.has(element)) return;

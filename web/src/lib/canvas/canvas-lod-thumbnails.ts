@@ -374,12 +374,30 @@ async function rasterizeSource(
     return { source: canvas, width: naturalWidth, height: naturalHeight, bytes: estimatedBytes };
 }
 
-async function rasterize(url: string, maxSide: CanvasLodThumbnailMaxSide = THUMBNAIL_MAX_SIDE): Promise<CanvasLodThumbnail | null> {
+async function decodeThumbnailImage(url: string, withCors: boolean): Promise<HTMLImageElement> {
     const image = new Image();
     image.decoding = "async";
+    if (withCors) image.crossOrigin = "anonymous";
     try {
         image.src = url;
         await image.decode();
+        return image;
+    } catch (error) {
+        image.src = "";
+        throw error;
+    }
+}
+
+async function rasterize(url: string, maxSide: CanvasLodThumbnailMaxSide = THUMBNAIL_MAX_SIDE): Promise<CanvasLodThumbnail | null> {
+    const isRemoteHttp = /^https?:\/\//i.test(url);
+    let image: HTMLImageElement;
+    try {
+        image = await decodeThumbnailImage(url, isRemoteHttp);
+    } catch (error) {
+        if (!isRemoteHttp) throw error;
+        image = await decodeThumbnailImage(url, false);
+    }
+    try {
         return await rasterizeSource(image, image.naturalWidth, image.naturalHeight, maxSide);
     } finally {
         image.src = "";

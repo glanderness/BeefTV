@@ -454,6 +454,11 @@ export function CanvasTimelineTrackArea({
                         {l("双击添加字幕", "Double-click to add caption")}
                     </div>
                 ) : null}
+                {track.kind === "audio" && clips.length === 0 && draft.clips.some((item) => item.kind === "video" && !draft.tracks.find((tr) => tr.id === item.trackId)?.muted) ? (
+                    <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs" style={{ color: theme.node.muted }}>
+                        {l("视频片段自带原声（可拖入独立配乐/音效）", "Video clips include embedded audio (drop music/SFX here)")}
+                    </div>
+                ) : null}
                 {clips.map((clip) => (
                     <TimelineClipItem
                         key={clip.id}

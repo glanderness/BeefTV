@@ -51,6 +51,16 @@ func TranslateTimelinePlan(
 	totalItems := 0
 	mediaItemsReferenced := 0
 
+	// Tencent Cloud MPS stacks earlier-indexed tracks on top; emit title tracks first
+	// so burned subtitles always render above video and image layers.
+	if plan.Output.BurnSubtitles && len(plan.Subtitles) > 0 {
+		subItems := translateSubtitleTrack(plan.Subtitles, plan.Output.SubtitleStyle)
+		if len(subItems) > 0 {
+			tracks = append(tracks, ComposeTrack{Type: "title", Items: subItems})
+			totalItems += len(subItems)
+		}
+	}
+
 	videoItems, vidMediaCount, err := translateVideoTrack(plan.Segments, shaBySourceID)
 	if err != nil {
 		return ComposeRequest{}, err
@@ -68,14 +78,6 @@ func TranslateTimelinePlan(
 	tracks = append(tracks, audioTracks...)
 	totalItems += audItemCount
 	mediaItemsReferenced += audMediaCount
-
-	if plan.Output.BurnSubtitles && len(plan.Subtitles) > 0 {
-		subItems := translateSubtitleTrack(plan.Subtitles, plan.Output.SubtitleStyle)
-		if len(subItems) > 0 {
-			tracks = append(tracks, ComposeTrack{Type: "title", Items: subItems})
-			totalItems += len(subItems)
-		}
-	}
 
 	if mediaItemsReferenced == 0 {
 		return ComposeRequest{}, kernel.BadAuthRequest("网页版云端导出至少需要一段未静音或可渲染的视频、图片或音频素材")

@@ -22,7 +22,7 @@ import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatBytes } from "@/lib/image-utils";
-import { canvasNodeSupportsTransparency } from "@/lib/media-transparency";
+import { canvasNodeIsTransparentLayer } from "@/lib/media-transparency";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { canvasImagePreviewSize, subscribeDevicePixelRatio } from "@/lib/canvas/canvas-image-preview-blob";
 import { isVideoHoverPreviewAllowed, useCanvasMemoryMode } from "@/lib/canvas/canvas-memory-policy";
@@ -907,9 +907,10 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
         });
     };
 
+    const [loadedUrl, setLoadedUrl] = useState<string>("");
     const historyItems = isBatchRoot ? [] : resolveCanvasNodeImageHistory(node);
     const activeHistoryIdx = activeImageHistoryIndex(node, historyItems);
-    const showAlphaChecker = Boolean(url && !error && canvasNodeSupportsTransparency(node));
+    const showAlphaChecker = Boolean(url && !error && loadedUrl === url && canvasNodeIsTransparentLayer(node));
 
     return (
         <CanvasHistoryStackFrame items={historyItems} activeIndex={activeHistoryIdx} theme={theme}>
@@ -925,7 +926,7 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
                                 </button>
                             </div>
                         </div>
-                    ) : url ? <img src={url} alt={node.title} decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => fitToImage(event.currentTarget)} style={liveColorGradeFilter ? { filter: liveColorGradeFilter } : undefined} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : <ImageIcon className="size-5" />}</span></div>}
+                    ) : url ? <img src={url} alt={node.title} decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => { setLoadedUrl(url); fitToImage(event.currentTarget); }} style={liveColorGradeFilter ? { filter: liveColorGradeFilter } : undefined} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : <ImageIcon className="size-5" />}</span></div>}
                     {node.metadata?.providerAsset && !compactStatus ? (
                         <span
                             className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-16px)] truncate rounded-[var(--r-sm)] bg-black/80 px-2 py-0.5 text-[var(--fs-label)] font-medium text-white"
@@ -952,7 +953,7 @@ function BatchPreviewImage({ node }: { node: CanvasNodeData }) {
     const ref = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(ref);
     const { url } = useNodeResourceUrl(node, nearViewport, 256);
-    const showAlphaChecker = Boolean(url && canvasNodeSupportsTransparency(node));
+    const showAlphaChecker = Boolean(url && canvasNodeIsTransparentLayer(node));
     return <div ref={ref} className={`h-full w-full overflow-hidden rounded-[inherit] ${showAlphaChecker ? "media-alpha-checker media-alpha-checker-sm" : ""}`}>{url ? <img src={url} alt={`子图预览：${node.title}`} className="h-full w-full object-contain" draggable={false} /> : null}</div>;
 }
 

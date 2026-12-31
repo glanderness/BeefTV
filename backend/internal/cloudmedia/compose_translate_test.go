@@ -217,11 +217,18 @@ func TestTranslateTimelinePlanStrictContractAndLayout(t *testing.T) {
 	if wire.TeamID != "team_123" || wire.Quality != QualityStandard || wire.Target.Width != 1920 || wire.Target.Fps != 30 {
 		t.Fatalf("unexpected header/target: %+v", wire)
 	}
-	// Tracks: 1 video + 2 audio lanes (a3 reuses lane 1) + 1 title = 4 tracks
+	// Tracks: 1 title (on top per MPS Z-order) + 1 video + 2 audio lanes (a3 reuses lane 1) = 4 tracks
 	if len(wire.Tracks) != 4 {
 		t.Fatalf("expected 4 tracks, got %d: %+v", len(wire.Tracks), wire.Tracks)
 	}
-	vid := wire.Tracks[0]
+	sub := wire.Tracks[0]
+	if sub.Type != "title" || len(sub.Items) != 2 {
+		t.Fatalf("expected title track first with 2 subtitles, got %+v", sub)
+	}
+	if sub.Items[1].TrackStartTime != 2.5 || sub.Items[0].FontSize != 48 || sub.Items[0].FontColor != "#FFE066FF" {
+		t.Fatalf("unexpected subtitle timing/style: %+v", sub.Items)
+	}
+	vid := wire.Tracks[1]
 	if vid.Type != "video" || len(vid.Items) != 5 {
 		t.Fatalf("expected 5 items (video, empty, image, transition, video), got %+v", vid.Items)
 	}
@@ -235,7 +242,7 @@ func TestTranslateTimelinePlanStrictContractAndLayout(t *testing.T) {
 		t.Fatalf("muted video segment should send 0 volume, got %+v", vid.Items[4].Volume)
 	}
 	// Audio tracks: never emit fade_in/fade_out or audio_operations
-	for _, tr := range wire.Tracks[1:3] {
+	for _, tr := range wire.Tracks[2:4] {
 		if tr.Type != "audio" {
 			t.Fatalf("expected audio track, got %s", tr.Type)
 		}
@@ -244,13 +251,6 @@ func TestTranslateTimelinePlanStrictContractAndLayout(t *testing.T) {
 				t.Fatalf("must omit fade_in/fade_out/audio_operations for PR-W2 compat, got %+v", it)
 			}
 		}
-	}
-	sub := wire.Tracks[3]
-	if sub.Type != "title" || len(sub.Items) != 2 {
-		t.Fatalf("expected title track with 2 subtitles, got %+v", sub)
-	}
-	if sub.Items[1].TrackStartTime != 2.5 || sub.Items[0].FontSize != 48 || sub.Items[0].FontColor != "#FFE066FF" {
-		t.Fatalf("unexpected subtitle timing/style: %+v", sub.Items)
 	}
 
 	// Also verify EditRequest & TranscribeRequest pass PR-W2 strict DisallowUnknownFields
