@@ -357,8 +357,12 @@ export function useCanvasDirector({
                     endFrameUploaded = await uploadImage(input);
                 }
                 if (renderedAssets.clayVideoBlob) {
-                    const file = new File([renderedAssets.clayVideoBlob], "director-clay-preview.webm", {
-                        type: renderedAssets.clayVideoMime || "video/webm",
+                    const clayMime = renderedAssets.clayVideoMime || renderedAssets.clayVideoBlob.type || "video/webm";
+                    const clayFilename = clayMime.toLowerCase().includes("mp4")
+                        ? "director-clay-preview.mp4"
+                        : "director-clay-preview.webm";
+                    const file = new File([renderedAssets.clayVideoBlob], clayFilename, {
+                        type: clayMime,
                     });
                     clayVideoUploaded = await uploadMediaFile(file, "video");
                 }
