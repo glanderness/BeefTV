@@ -33,6 +33,7 @@ import { TimelineResizeHandle } from "./canvas-timeline-resize";
 import { CanvasTimelineRuler } from "./canvas-timeline-ruler";
 import type { TimelineClipDragGuide } from "./use-timeline-clip-drag";
 import type { CanvasTheme } from "@/lib/canvas-theme";
+import { localizeDefaultTrackLabel } from "@/lib/timeline/timeline-tracks";
 import { formatTimelineTime, getTimelineClipTitle } from "@/lib/timeline/timeline-view";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
@@ -511,12 +512,13 @@ export function CanvasTimelineTrackArea({
                     const canMute = track.kind === "video" || track.kind === "audio";
                     const canToggleVisibility = track.kind !== "audio" || hidden;
                     const isSubTrack = track.kind === "subtitle";
+                    const displayLabel = l(track.label, localizeDefaultTrackLabel(track.label, true));
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>
                             <span className="timeline-kind grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
                                 {track.kind === "video" ? "V" : track.kind === "overlay" ? "O" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
                             </span>
-                            <span className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{track.label}</span>
+                            <span className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{displayLabel}</span>
                             {isSubTrack && onAddManualSubtitle ? (
                                 <button
                                     type="button"
@@ -534,7 +536,7 @@ export function CanvasTimelineTrackArea({
                                 <button
                                     type="button"
                                     data-track-mute-toggle={track.id}
-                                    aria-label={muted ? l(`取消静音 ${track.label}`, `Unmute ${track.label}`) : l(`静音轨道 ${track.label}`, `Mute ${track.label}`)}
+                                    aria-label={muted ? l(`取消静音 ${displayLabel}`, `Unmute ${displayLabel}`) : l(`静音轨道 ${displayLabel}`, `Mute ${displayLabel}`)}
                                     aria-pressed={muted}
                                     title={muted ? l("取消静音", "Unmute") : l("静音轨道", "Mute")}
                                     onClick={() => onToggleTrackMute(track.id)}
@@ -551,7 +553,7 @@ export function CanvasTimelineTrackArea({
                                 <button
                                     type="button"
                                     data-track-visibility-toggle={track.id}
-                                    aria-label={hidden ? l(`显示轨道 ${track.label}`, `Show ${track.label}`) : l(`隐藏轨道 ${track.label}`, `Hide ${track.label}`)}
+                                    aria-label={hidden ? l(`显示轨道 ${displayLabel}`, `Show ${displayLabel}`) : l(`隐藏轨道 ${displayLabel}`, `Hide ${displayLabel}`)}
                                     aria-pressed={hidden}
                                     title={hidden ? l("显示轨道", "Show track") : l("隐藏轨道", "Hide track")}
                                     onClick={() => onToggleTrackVisibility(track.id)}

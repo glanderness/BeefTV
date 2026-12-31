@@ -32,6 +32,7 @@ export function CanvasOutlineDock({ open, onOpenChange, panelId, count, children
         const stage = element?.offsetParent;
         if (!element || !stage) return;
         const title = stage.closest("[data-canvas-editor]")?.querySelector(".canvas-topbar-project-cluster");
+        const bar = element.querySelector<HTMLElement>(".canvas-outline-bar");
         const measure = () => {
             const area = stage.getBoundingClientRect();
             const box = title?.getBoundingClientRect();
@@ -40,12 +41,13 @@ export function CanvasOutlineDock({ open, onOpenChange, panelId, count, children
                 height: area.height,
                 left: box ? box.left - area.left : inset,
                 top: box ? box.bottom - area.top + inset : 48,
-                barWidth: element.offsetWidth,
+                barWidth: bar?.offsetWidth ?? element.offsetWidth,
             });
         };
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(stage);
+        if (bar) observer.observe(bar, { box: "border-box" });
         if (title) {
             observer.observe(title, { box: "border-box" });
             // The macOS titlebar animates its left padding when the sidebar toggles.

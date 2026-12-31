@@ -297,7 +297,12 @@ async function resolveImageThumbnailUrl(node: CanvasNodeData, maxSide: CanvasLod
 async function loadVideoThumbnail(node: CanvasNodeData, maxSide: CanvasLodThumbnailMaxSide = THUMBNAIL_MAX_SIDE) {
     const serverPoster = resolveServerVideoPosterUrl(node);
     if (serverPoster) {
-        return rasterize(serverPoster, maxSide);
+        try {
+            const thumb = await rasterize(serverPoster, maxSide);
+            if (thumb) return thumb;
+        } catch {
+            // Fall through to persisted preview or client capture if server poster returns 404/unsupported.
+        }
     }
     const previewTier = maxSide === HIGH_DENSITY_THUMBNAIL_MAX_SIDE ? HIGH_DENSITY_PREVIEW_TIER : IMAGE_PREVIEW_TIER;
     const previewKey = node.metadata?.videoPreview?.storageKey || "";

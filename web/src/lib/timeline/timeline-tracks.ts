@@ -7,6 +7,23 @@ export const DEFAULT_VIDEO_TRACK_ID = "video-1";
 export const DEFAULT_AUDIO_TRACK_ID = "audio-1";
 export const DEFAULT_SUBTITLE_TRACK_ID = "subtitle-1";
 
+const DEFAULT_TRACK_LABEL_EN: Record<string, string> = {
+    视频: "Video",
+    音频: "Audio",
+    字幕: "Subtitles",
+    文字: "Text",
+    图片: "Image",
+    叠画: "Overlay",
+};
+
+/** Translate default Chinese track names (e.g. "音频 1") for English UI without mutating saved project data. */
+export function localizeDefaultTrackLabel(label: string, en: boolean): string {
+    if (!en) return label;
+    const match = label.trim().match(/^(视频|音频|字幕|文字|图片|叠画)\s*(\d+)$/);
+    if (!match) return label;
+    return `${DEFAULT_TRACK_LABEL_EN[match[1]]} ${match[2]}`;
+}
+
 export function createDefaultTracks(): TimelineTrack[] {
     return [
         { id: DEFAULT_VIDEO_TRACK_ID, kind: "video", label: "视频 1", order: 0 },
