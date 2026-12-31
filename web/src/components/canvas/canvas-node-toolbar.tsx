@@ -9,6 +9,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { draftToFinalCostTarget, formatInlineCostEstimate } from "@/lib/generation-cost-estimate";
 import { resolveNodeToolbarPlacement, resolveToolbarTools, type NodeToolbarGroup, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import { subscribeCanvasGraphicsViewportPreview } from "@/lib/canvas/canvas-live-viewport";
+import { computeNodeToolbarPosition } from "@/lib/canvas/canvas-viewport";
 import { canQuickReferenceCanvasMediaNode } from "@/lib/canvas/canvas-node-semantics";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import type { ImageSplitParams } from "@/lib/canvas/canvas-image-data";
@@ -159,59 +160,74 @@ export function CanvasNodeToolbar({
         setOpenMenuId(null);
     }, [node?.id]);
 
+    const liveViewportRef = useRef<ViewportTransform>(viewport);
+    const scheduleToolbarUpdateRef = useRef<(() => void) | null>(null);
+
+    useLayoutEffect(() => {
+        liveViewportRef.current = viewport;
+        scheduleToolbarUpdateRef.current?.();
+    }, [viewport.x, viewport.y, viewport.k]);
+
     useLayoutEffect(() => {
         const container = containerRef.current;
         if (!node || !container) {
+            scheduleToolbarUpdateRef.current = null;
             setAnchor(null);
             return;
         }
         const element = container.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`);
         if (!element) {
+            scheduleToolbarUpdateRef.current = null;
             setAnchor(null);
             return;
         }
         let disposed = false;
         let queued = false;
-        let liveViewport: ViewportTransform = viewport;
         let containerRect = container.getBoundingClientRect();
         let toolbarWidth = toolbarRef.current?.offsetWidth || 0;
         let toolbarHeight = toolbarRef.current?.offsetHeight || 40;
         let cachedOccluders: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+        const editorRoot = container.closest<HTMLElement>("[data-canvas-editor]") ?? container.parentElement ?? document.body;
+        const mainShell = container.closest<HTMLElement>("#canvas-main") ?? editorRoot.parentElement;
+        const getCurrentOccluderEls = () => [
+            ...Array.from(editorRoot.querySelectorAll<HTMLElement>("[data-canvas-node-panel]")),
+            ...Array.from((mainShell ?? document).querySelectorAll<HTMLElement>(".canvas-assistant-sidebar")),
+        ];
         const measureOccluders = () => {
-            const occludingPanels = [
-                ...Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-node-panel]")),
-                ...Array.from(document.querySelectorAll<HTMLElement>(".canvas-agent-panel")),
-            ];
-            cachedOccluders = occludingPanels.map((panel) => {
-                const panelRect = panel.getBoundingClientRect();
-                return {
-                    left: panelRect.left - containerRect.left,
-                    right: panelRect.right - containerRect.left,
-                    top: panelRect.top - containerRect.top,
-                    bottom: panelRect.bottom - containerRect.top,
-                };
-            });
+            cachedOccluders = getCurrentOccluderEls()
+                .map((panel) => {
+                    const panelRect = panel.getBoundingClientRect();
+                    return {
+                        left: panelRect.left - containerRect.left,
+                        right: panelRect.right - containerRect.left,
+                        top: panelRect.top - containerRect.top,
+                        bottom: panelRect.bottom - containerRect.top,
+                    };
+                })
+                .filter((rect) => rect.right > rect.left && rect.bottom > rect.top);
+        };
+        const measureTopSafe = () => {
+            const topbar = editorRoot.querySelector<HTMLElement>(".canvas-topbar");
+            if (!topbar) return 8;
+            const rect = topbar.getBoundingClientRect();
+            if (rect.height <= 0) return 8;
+            const bottom = rect.bottom - containerRect.top;
+            return bottom > 0 ? Math.max(8, bottom + 6) : 8;
         };
         const update = () => {
-            const nodeLeft = liveViewport.x + node.position.x * liveViewport.k;
-            const nodeTop = liveViewport.y + node.position.y * liveViewport.k;
-            const nodeWidth = node.width * liveViewport.k;
-            const preferredLeft = nodeLeft + nodeWidth / 2;
-            const halfToolbar = toolbarWidth / 2;
-            const canClamp = toolbarWidth > 0 && toolbarWidth <= containerRect.width - 20;
-            let left = canClamp ? Math.min(Math.max(preferredLeft, halfToolbar + 10), containerRect.width - halfToolbar - 10) : preferredLeft;
-            const above = nodeTop - 30;
-            let top = Math.max(toolbarHeight + 8, Math.min(above, containerRect.height - 8));
-            // Node-specific panels live inside the canvas container, while the
-            // docked Agent is a sibling overlay. Treat both as occluders so a
-            // toolbar never becomes half-unusable beneath the Agent surface.
-            for (const panel of cachedOccluders) {
-                if (left + halfToolbar <= panel.left || left - halfToolbar >= panel.right || top <= panel.top || top - toolbarHeight >= panel.bottom) continue;
-                if (panel.left >= toolbarWidth + 18) left = panel.left - halfToolbar - 8;
-                else if (containerRect.width - panel.right >= toolbarWidth + 18) left = panel.right + halfToolbar + 8;
-                else if (panel.top >= toolbarHeight + 16) top = panel.top - 8;
-                else if (containerRect.height - panel.bottom >= toolbarHeight + 16) top = panel.bottom + toolbarHeight + 8;
-            }
+            containerRect = container.getBoundingClientRect();
+            measureOccluders();
+            const topSafe = measureTopSafe();
+            const { left, top } = computeNodeToolbarPosition({
+                node,
+                viewport: liveViewportRef.current,
+                containerWidth: containerRect.width,
+                containerHeight: containerRect.height,
+                toolbarWidth,
+                toolbarHeight,
+                topSafe,
+                occluders: cachedOccluders,
+            });
             if (toolbarRef.current) {
                 toolbarRef.current.style.transform = `translate3d(${left}px, ${top}px, 0)`;
                 return;
@@ -226,11 +242,11 @@ export function CanvasNodeToolbar({
                 if (!disposed) update();
             });
         };
+        scheduleToolbarUpdateRef.current = scheduleUpdate;
         const measure = () => {
             containerRect = container.getBoundingClientRect();
             toolbarWidth = toolbarRef.current?.offsetWidth || 0;
             toolbarHeight = toolbarRef.current?.offsetHeight || 40;
-            measureOccluders();
             setContainerWidth(containerRect.width);
             scheduleUpdate();
         };
@@ -238,18 +254,55 @@ export function CanvasNodeToolbar({
         const resizeObserver = new ResizeObserver(measure);
         resizeObserver.observe(container);
         if (toolbarRef.current) resizeObserver.observe(toolbarRef.current);
+        const observedOccluders = new Set<HTMLElement>();
+        const handleOccluderSettled = () => scheduleUpdate();
+        const syncOccluderObservers = () => {
+            const current = new Set(getCurrentOccluderEls());
+            for (const el of observedOccluders) {
+                if (!current.has(el)) {
+                    resizeObserver.unobserve(el);
+                    el.removeEventListener("animationend", handleOccluderSettled);
+                    el.removeEventListener("transitionend", handleOccluderSettled);
+                    observedOccluders.delete(el);
+                }
+            }
+            for (const el of current) {
+                if (!observedOccluders.has(el)) {
+                    observedOccluders.add(el);
+                    resizeObserver.observe(el);
+                    el.addEventListener("animationend", handleOccluderSettled);
+                    el.addEventListener("transitionend", handleOccluderSettled);
+                }
+            }
+        };
+        syncOccluderObservers();
+        const mutationObserver = new MutationObserver(() => {
+            syncOccluderObservers();
+            scheduleUpdate();
+        });
+        mutationObserver.observe(editorRoot, { childList: true, subtree: false });
+        if (mainShell && mainShell !== editorRoot) {
+            mutationObserver.observe(mainShell, { childList: true, subtree: false });
+        }
         const unsubscribeViewport = subscribeCanvasGraphicsViewportPreview(container, (next) => {
-            liveViewport = next;
+            liveViewportRef.current = next;
             scheduleUpdate();
         });
         window.addEventListener("resize", measure);
         return () => {
             disposed = true;
+            scheduleToolbarUpdateRef.current = null;
+            mutationObserver.disconnect();
+            for (const el of observedOccluders) {
+                el.removeEventListener("animationend", handleOccluderSettled);
+                el.removeEventListener("transitionend", handleOccluderSettled);
+            }
+            observedOccluders.clear();
             resizeObserver.disconnect();
             unsubscribeViewport();
             window.removeEventListener("resize", measure);
         };
-    }, [anchor === null, containerRef, node, viewport.k, viewport.x, viewport.y]);
+    }, [anchor === null, containerRef, node]);
 
     const draftToFinalTarget = useMemo(
         () => (node && anchor && onDraftToFinal && !node.metadata?.directorSceneId ? draftToFinalCostTarget(node) : null),
@@ -496,7 +549,7 @@ export function CanvasNodeToolbar({
                 if (!event.currentTarget.contains(event.relatedTarget) && !openMenuId) onLeave();
             }}
         >
-            <div role="toolbar" aria-label="节点快捷工具" className={`flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl ${iconVideo || (isImage && containerWidth < 400) ? "[&_button]:px-1.5" : isImage && containerWidth < 700 ? "[&_button]:gap-1 [&_button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 400 ? 0 : undefined }}>
+            <div role="toolbar" aria-label="节点快捷工具" className={`flex h-10 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl [&::-webkit-scrollbar]:hidden ${iconVideo || (isImage && containerWidth < 520) ? "[&_button]:px-1.5" : isImage && containerWidth < 760 ? "[&_button]:gap-1 [&_button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 520 ? 0 : undefined }}>
                 {agentQuickTools.length > 0 ? (
                     <NodeDockMenuButton
                         menuId="agent-ask"
@@ -637,6 +690,7 @@ export function CanvasNodeToolbar({
                             <NodeDockMenuButton
                                 menuId="image-adjustments"
                                 label="图片调整"
+                                iconOnly={compact}
                                 icon={<WandSparkles className="size-3.5" />}
                                 tools={foldedTools.imageAdjustmentTools}
                                 openMenuId={openMenuId}

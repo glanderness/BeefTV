@@ -132,6 +132,17 @@ export const CANVAS_COMPACT_DOCK_CLEARANCE = 124;
 export type NodePanelPositionOptions = {
     flipAboveOnOverlap?: boolean;
     aboveTopClearance?: number;
+    preventNodeOverlap?: boolean;
+    topClearance?: number;
+    nodeLeft?: number;
+    nodeRight?: number;
+};
+
+export type NodePanelPositionResult = {
+    left: number;
+    top: number;
+    placement: "below" | "above" | "right" | "left";
+    width?: number;
 };
 
 function constrainNodePanelPosition(
@@ -144,50 +155,144 @@ function constrainNodePanelPosition(
     keepBelowNode = false,
     avoidBottomDock = false,
     options?: NodePanelPositionOptions,
-) {
+): NodePanelPositionResult {
     const gap = 16;
+    const topMargin = Math.max(gap, options?.topClearance ?? gap);
     // Narrow canvas viewports wrap `.canvas-bottom-tools` into two rows (<= 920px).
     const bottomReserve = avoidBottomDock
         ? (viewportSize.width <= 920 ? CANVAS_COMPACT_DOCK_CLEARANCE : CANVAS_MAIN_DOCK_CLEARANCE)
         : 16;
     const maxLeft = Math.max(gap, viewportSize.width - panelWidth - gap);
-    const maxTop = Math.max(gap, viewportSize.height - panelHeight - bottomReserve);
+    const maxTop = Math.max(topMargin, viewportSize.height - panelHeight - bottomReserve);
     const clampedLeft = Math.min(Math.max(left, gap), maxLeft);
     if (!keepBelowNode) {
         return {
             left: clampedLeft,
-            top: Math.min(Math.max(top > maxTop ? preferredTop - panelHeight - gap : top, gap), maxTop),
-            placement: "below" as const,
+            top: Math.min(Math.max(top > maxTop ? preferredTop - panelHeight - gap : top, topMargin), maxTop),
+            placement: "below",
         };
     }
     if (!avoidBottomDock || top <= maxTop) {
-        return { left: clampedLeft, top, placement: "below" as const };
+        return { left: clampedLeft, top, placement: "below" };
     }
+    const nodeBottom = top - gap;
+    const nodeHeight = Math.max(0, nodeBottom - preferredTop);
     const clampedBelowTop = Math.max(gap, Math.min(top, maxTop));
     if (options?.flipAboveOnOverlap) {
-        const nodeBottom = top - gap;
-        const nodeHeight = Math.max(0, nodeBottom - preferredTop);
         const visibleNodeAboveClamped = clampedBelowTop - preferredTop;
-        // Tall 9:16 nodes can afford a minor bottom overlap, whereas compact or
-        // status/error cards get their center action buttons hidden if the panel
-        // is pushed up inside the card bounds.
-        if (visibleNodeAboveClamped < Math.min(nodeHeight * 0.72, 220)) {
-            const clearance = Math.max(0, options.aboveTopClearance ?? 0);
+        const clearance = Math.max(0, options.aboveTopClearance ?? 0);
+        // Tall 9:16 nodes can afford a minor bottom overlap when preventNodeOverlap
+        // is disabled, whereas compact or status/error cards get their center
+        // action buttons hidden if the panel is pushed up inside the card bounds.
+        if (options.preventNodeOverlap || visibleNodeAboveClamped < Math.min(nodeHeight * 0.72, 220)) {
             const aboveWithClearance = preferredTop - clearance - panelHeight - gap;
-            if (aboveWithClearance >= gap) {
-                return { left: clampedLeft, top: aboveWithClearance, placement: "above" as const };
+            if (aboveWithClearance >= topMargin) {
+                return { left: clampedLeft, top: aboveWithClearance, placement: "above" };
             }
-            const aboveDirect = preferredTop - panelHeight - gap;
-            if (aboveDirect >= gap) {
-                return { left: clampedLeft, top: aboveDirect, placement: "above" as const };
+            if (clearance === 0) {
+                const aboveDirect = preferredTop - panelHeight - gap;
+                if (aboveDirect >= topMargin) {
+                    return { left: clampedLeft, top: aboveDirect, placement: "above" };
+                }
             }
         }
+    }
+    if (options?.preventNodeOverlap && options.nodeLeft !== undefined && options.nodeRight !== undefined) {
+        const rightSpace = viewportSize.width - options.nodeRight - gap * 2;
+        const leftSpace = options.nodeLeft - gap * 2;
+        const minSideWidth = Math.min(panelWidth, 440);
+        const bestSpace = Math.max(rightSpace, leftSpace);
+        if (bestSpace >= minSideWidth) {
+            const side: "right" | "left" = rightSpace >= leftSpace ? "right" : "left";
+            const sideWidth = Math.min(panelWidth, Math.floor(bestSpace));
+            const sideLeft = side === "right"
+                ? options.nodeRight + gap
+                : Math.max(gap, options.nodeLeft - gap - sideWidth);
+            const sideTop = Math.min(Math.max(nodeBottom - panelHeight, topMargin), maxTop);
+            return { left: sideLeft, top: sideTop, placement: side, width: sideWidth };
+        }
+    }
+    if (options?.preventNodeOverlap) {
+        // Last resort when zoomed huge and no side has room: keep anchored below
+        // the node instead of sliding up over preview or video pause controls.
+        return { left: clampedLeft, top, placement: "below" };
     }
     return {
         left: clampedLeft,
         top: clampedBelowTop,
-        placement: "below" as const,
+        placement: "below",
     };
+}
+
+export type NodeToolbarOccluderRect = { left: number; right: number; top: number; bottom: number };
+
+export function computeNodeToolbarPosition({
+    node,
+    viewport,
+    containerWidth,
+    containerHeight,
+    toolbarWidth,
+    toolbarHeight,
+    topSafe,
+    occluders,
+}: {
+    node: Pick<CanvasNodeData, "position" | "width"> & { height?: number };
+    viewport: ViewportTransform;
+    containerWidth: number;
+    containerHeight: number;
+    toolbarWidth: number;
+    toolbarHeight: number;
+    topSafe: number;
+    occluders: NodeToolbarOccluderRect[];
+}) {
+    const nodeLeft = viewport.x + node.position.x * viewport.k;
+    const nodeTop = viewport.y + node.position.y * viewport.k;
+    const nodeWidth = node.width * viewport.k;
+    const nodeHeight = (node.height ?? 0) * viewport.k;
+    const nodeBottom = nodeTop + nodeHeight;
+    const preferredLeft = nodeLeft + nodeWidth / 2;
+    const halfToolbar = toolbarWidth / 2;
+    const canClamp = toolbarWidth > 0 && toolbarWidth <= containerWidth - 20;
+    let left = toolbarWidth > 0
+        ? (canClamp
+            ? Math.min(Math.max(preferredLeft, halfToolbar + 10), containerWidth - halfToolbar - 10)
+            : containerWidth / 2)
+        : preferredLeft;
+    const minTop = toolbarHeight + topSafe;
+    const above = nodeTop - 30;
+    let top: number;
+    if (above >= minTop) {
+        top = Math.min(above, containerHeight - 8);
+    } else if (nodeTop - 8 >= minTop) {
+        top = nodeTop - 8;
+    } else if (nodeHeight > 0) {
+        const belowTop = nodeBottom + 10 + toolbarHeight;
+        const hitsOccluderBelow = occluders.some(
+            (panel) =>
+                !(left + halfToolbar <= panel.left || left - halfToolbar >= panel.right || belowTop <= panel.top || belowTop - toolbarHeight >= panel.bottom),
+        );
+        top = belowTop <= containerHeight - 16 && !hitsOccluderBelow
+            ? belowTop
+            : Math.min(minTop, Math.max(toolbarHeight + 8, containerHeight - 8));
+    } else {
+        top = Math.min(minTop, Math.max(toolbarHeight + 8, containerHeight - 8));
+    }
+    // Node-specific panels live in the editor overlay layer, while the docked
+    // Agent sidebar is a sibling overlay. Treat both as occluders so a toolbar
+    // never becomes half-unusable beneath either surface.
+    for (const panel of occluders) {
+        if (left + halfToolbar <= panel.left || left - halfToolbar >= panel.right || top <= panel.top || top - toolbarHeight >= panel.bottom) continue;
+        if (panel.left >= toolbarWidth + 18) left = panel.left - halfToolbar - 8;
+        else if (containerWidth - panel.right >= toolbarWidth + 18) left = panel.right + halfToolbar + 8;
+        else if (panel.top >= toolbarHeight + topSafe + 8) top = panel.top - 8;
+        else if (containerHeight - panel.bottom >= toolbarHeight + 16) top = panel.bottom + toolbarHeight + 8;
+    }
+    // Final horizontal guard: keep the rightmost controls (e.g. Download)
+    // inside the visible canvas strip after occluder avoidance.
+    if (canClamp) {
+        left = Math.min(Math.max(left, halfToolbar + 10), containerWidth - halfToolbar - 10);
+    }
+    return { left, top };
 }
 
 export function getNodePanelPosition(
@@ -200,12 +305,28 @@ export function getNodePanelPosition(
     keepBelowNode = false,
     avoidBottomDock = false,
     options?: NodePanelPositionOptions,
-) {
+): NodePanelPositionResult {
     const gap = 16;
     const offsetX = dragOffset?.x || 0;
     const offsetY = dragOffset?.y || 0;
-    const nodeCenterX = viewport.x + (node.position.x + offsetX + node.width / 2) * viewport.k;
+    const nodeLeft = viewport.x + (node.position.x + offsetX) * viewport.k;
+    const nodeRight = nodeLeft + node.width * viewport.k;
+    const nodeCenterX = nodeLeft + (node.width * viewport.k) / 2;
     const nodeTop = viewport.y + (node.position.y + offsetY) * viewport.k;
     const nodeBottom = viewport.y + (node.position.y + offsetY + node.height) * viewport.k;
-    return constrainNodePanelPosition(nodeCenterX - panelWidth / 2, nodeBottom + gap, viewportSize, panelWidth, panelHeight, nodeTop, keepBelowNode, avoidBottomDock, options);
+    return constrainNodePanelPosition(
+        nodeCenterX - panelWidth / 2,
+        nodeBottom + gap,
+        viewportSize,
+        panelWidth,
+        panelHeight,
+        nodeTop,
+        keepBelowNode,
+        avoidBottomDock,
+        {
+            ...options,
+            nodeLeft: options?.nodeLeft ?? nodeLeft,
+            nodeRight: options?.nodeRight ?? nodeRight,
+        },
+    );
 }

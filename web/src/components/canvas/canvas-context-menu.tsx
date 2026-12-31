@@ -838,7 +838,7 @@ function getContextMenuPosition(menu: ContextMenuState, hasMultiSelection = fals
     // vertical space before clamping so the destructive action stays inside
     // the viewport instead of ending below the fold.
     const estimatedHeight = menu.type === "node" ? Math.min(hasMultiSelection ? 300 : 480, window.innerHeight - 72) : menu.type === "canvas" ? (hasMultiSelection ? 300 : 250) : 84;
-    const agentPanel = document.querySelector<HTMLElement>(".canvas-agent-panel");
+    const agentPanel = document.querySelector<HTMLElement>(".canvas-assistant-sidebar");
     const agentLeft = agentPanel?.getBoundingClientRect().left;
     const rightEdge = typeof agentLeft === "number" && agentLeft > 0 ? Math.min(window.innerWidth - width - 12, agentLeft - width - 8) : window.innerWidth - width - 12;
     return {
