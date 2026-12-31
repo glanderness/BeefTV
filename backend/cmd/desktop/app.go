@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -126,18 +127,35 @@ func openDesktopRuntime(ctx context.Context, dataDir string) (*bootstrap.Runtime
 	return openDesktopRuntimeWithPhase(ctx, dataDir, nil)
 }
 
-func openDesktopRuntimeWithPhase(ctx context.Context, dataDir string, onPhase func(phase, detail string)) (*bootstrap.Runtime, error) {
-	listenAddr := strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_BACKEND_ADDR"))
-	if listenAddr == "" {
-		listenAddr = "127.0.0.1:0"
+func desktopListenAddrFromEnv() string {
+	if addr := strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_BACKEND_ADDR")); addr != "" {
+		return addr
 	}
+	if rawPort := strings.TrimSpace(os.Getenv("PORT")); rawPort != "" {
+		if port, err := strconv.Atoi(rawPort); err == nil && port >= 1 && port <= 65535 {
+			return "127.0.0.1:" + strconv.Itoa(port)
+		}
+		log.Printf("忽略无效的 PORT 环境变量: %q，改用本机随机端口", rawPort)
+	}
+	return "127.0.0.1:0"
+}
+
+func desktopLaunchTokenFromEnv() string {
+	if token := strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_LAUNCH_TOKEN")); token != "" {
+		return token
+	}
+	return strings.TrimSpace(os.Getenv("BEEFTV_DESKTOP_TOKEN"))
+}
+
+func openDesktopRuntimeWithPhase(ctx context.Context, dataDir string, onPhase func(phase, detail string)) (*bootstrap.Runtime, error) {
+	listenAddr := desktopListenAddrFromEnv()
 	openCheckoutWindow, closeCheckoutWindow := desktopCheckoutWindowHooks()
 	runtime, err := bootstrap.Open(ctx, bootstrap.Config{
 		Profile:             bootstrap.ProfileDesktop,
 		DataDir:             dataDir,
 		DatabaseDriver:      "sqlite",
 		ListenAddr:          listenAddr,
-		LaunchToken:         strings.TrimSpace(os.Getenv("CANVAS_DESKTOP_LAUNCH_TOKEN")),
+		LaunchToken:         desktopLaunchTokenFromEnv(),
 		AutoMigrate:         true,
 		ShutdownTimeout:     10 * time.Minute,
 		OnBootPhase:         onPhase,

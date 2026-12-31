@@ -460,15 +460,16 @@ describe('sim-go 内存版 Go 业务权威模拟器测试', () => {
       expect(tasks[0].status).toBe('succeeded');
       expect(tasks[1].status).toBe('failed');
 
-      // media.inspect 必须先读 overview 取得版本；缺版本按真实后端的 media_version_required 拒绝
+      // media.inspect 可省略 expectedVersion 直接读取当前最新资源；传入过期版本仍报 stale_media_version
       const overviewRes = sim.executeOp('media.overview', {
         canvasId: 'canvas-1',
         nodeId: created[0].id,
       }).result;
-      expect(() => sim.executeOp('media.inspect', {
+      const latestInspectRes = sim.executeOp('media.inspect', {
         canvasId: 'canvas-1',
         nodeId: created[0].id,
-      })).toThrow(/expectedVersion/);
+      }).result;
+      expect(latestInspectRes.source.version).toBe(overviewRes.source.version);
       expect(() => sim.executeOp('media.inspect', {
         canvasId: 'canvas-1',
         nodeId: created[0].id,
@@ -517,12 +518,6 @@ describe('sim-go 内存版 Go 业务权威模拟器测试', () => {
       const pngBytes = Buffer.from(inspectRes.content[0].data, 'base64');
       const sha = crypto.createHash('sha256').update(pngBytes).digest('hex');
       expect(sha).toBe(inspectRes.content[0].sha256);
-
-      // 撤销回合 turn-gen-1，画布节点回到初始空状态，且再次确认该回合提议会被拒绝
-      const undone = sim.undoTurn('turn-gen-1', 'canvas-1');
-      expect(undone.undone).toBe(true);
-      expect(undone.canvas.nodes.length).toBe(0);
-      await expect(sim.confirmProposals(prop.proposalId)).rejects.toThrow(/已撤销/);
     } finally {
       await sim.close();
     }

@@ -221,6 +221,30 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 		xCursor += w + canvasShotSplitGap
 	}
 
+	blockW := xCursor - srcX - canvasShotSplitGap
+	if blockW < 0 {
+		blockW = 0
+	}
+	if createStoryboard && blockW < 920 {
+		blockW = 920
+	}
+	blockH := 0.0
+	if createVideoClips && videoRowMaxH > 0 {
+		blockH += videoRowMaxH + canvasShotSplitGap
+	}
+	if createKeyframes && kfRowMaxH > 0 {
+		blockH += kfRowMaxH + canvasShotSplitGap
+	}
+	if extractEndFrames && endKfRowMaxH > 0 {
+		blockH += endKfRowMaxH + canvasShotSplitGap
+	}
+	if createStoryboard {
+		blockH += 360
+	} else if blockH >= canvasShotSplitGap {
+		blockH -= canvasShotSplitGap
+	}
+	curY = clearDerivedRowY(nodes, srcX, curY, blockW, blockH, canvasShotSplitGap)
+
 	videoRowY := curY
 	if createVideoClips && videoRowMaxH > 0 {
 		curY += videoRowMaxH + canvasShotSplitGap

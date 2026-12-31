@@ -47,6 +47,42 @@ func TestCanonicalOriginAllowsEnterpriseLocalhostPreview(t *testing.T) {
 	}
 }
 
+func TestCanonicalOriginAllowsGlobalAPIAndMapsWalletOrigin(t *testing.T) {
+	origin, err := CanonicalOrigin("https://api.beeftv.ai")
+	if err != nil {
+		t.Fatalf("CanonicalOrigin(https://api.beeftv.ai): %v", err)
+	}
+	if origin != "https://api.beeftv.ai" {
+		t.Fatalf("origin = %q, want https://api.beeftv.ai", origin)
+	}
+	if got := WalletOrigin("https://api.beeftv.ai"); got != "https://beeftv.ai" {
+		t.Fatalf("WalletOrigin(https://api.beeftv.ai) = %q, want https://beeftv.ai", got)
+	}
+	if got := WalletOrigin("https://api.beeftv.ai:443"); got != "https://beeftv.ai" {
+		t.Fatalf("WalletOrigin(https://api.beeftv.ai:443) = %q, want https://beeftv.ai", got)
+	}
+	if _, err := ValidateVerificationURL("https://api.beeftv.ai", "https://beeftv.ai/desktop-auth?user_code=ABCD"); err != nil {
+		t.Fatalf("ValidateVerificationURL(global api -> beeftv.ai): %v", err)
+	}
+	if _, err := ValidateVerificationURL("https://api.beeftv.ai", "https://api.beeftv.ai/desktop-auth?user_code=ABCD"); err == nil {
+		t.Fatal("expected api.beeftv.ai verification URL to be rejected when WalletOrigin maps to beeftv.ai")
+	}
+	if got := WalletURL("https://api.beeftv.ai"); got != "https://beeftv.ai/console/topup" {
+		t.Fatalf("WalletURL(https://api.beeftv.ai) = %q, want https://beeftv.ai/console/topup", got)
+	}
+	if _, err := ValidateWalletURL("https://api.beeftv.ai", "https://beeftv.ai/console/topup"); err != nil {
+		t.Fatalf("ValidateWalletURL(global api -> beeftv.ai): %v", err)
+	}
+	if _, err := ValidateWalletURL("https://api.beeftv.ai", "https://api.beeftv.ai/console/topup"); err == nil {
+		t.Fatal("expected api.beeftv.ai console URL to be rejected when WalletOrigin maps to beeftv.ai")
+	}
+	for _, invalid := range []string{"http://api.beeftv.ai", "https://evil.beeftv.ai"} {
+		if _, err := CanonicalOrigin(invalid); err == nil {
+			t.Fatalf("CanonicalOrigin(%q) unexpectedly accepted", invalid)
+		}
+	}
+}
+
 func TestCanonicalOriginRejectsLookalikePreviewHosts(t *testing.T) {
 	for _, raw := range []string{
 		"http://enterprise.localhost.evil.com",
@@ -134,5 +170,36 @@ func TestIsManagedBaseURL(t *testing.T) {
 	}
 	if IsManagedBaseURL("http://127.0.0.1:19999/v1") {
 		t.Fatal("unexpected managed match for different loopback port")
+	}
+}
+
+func TestIsGlobalOriginAndWebSummary(t *testing.T) {
+	for _, global := range []string{"https://api.beeftv.ai", "https://api.beeftv.ai:443/", "https://beeftv.ai"} {
+		if !IsGlobalOrigin(global) {
+			t.Fatalf("expected %q to be global", global)
+		}
+	}
+	for _, nonGlobal := range []string{"https://beeftv.cn", "http://api.beeftv.ai", "https://evil.beeftv.ai", "https://api.beeftv.ai.evil.com"} {
+		if IsGlobalOrigin(nonGlobal) {
+			t.Fatalf("expected %q not to be global", nonGlobal)
+		}
+	}
+
+	globalSvc := &Service{origin: "https://api.beeftv.ai"}
+	gs := globalSvc.WebSummary(6922, "u", "User", "u@example.com", "", nil)
+	if gs.Market != "global" || gs.Currency != "USD" {
+		t.Fatalf("global WebSummary = market=%q currency=%q, want global/USD", gs.Market, gs.Currency)
+	}
+	if gs.AllowCustomChannels != nil {
+		t.Fatalf("global WebSummary must not set AllowCustomChannels (isBizEdition guard), got %v", *gs.AllowCustomChannels)
+	}
+
+	domesticSvc := &Service{origin: "https://beeftv.cn"}
+	ds := domesticSvc.WebSummary(1, "d", "Dom", "d@example.com", "", nil)
+	if ds.Market != "" || ds.Currency != "" {
+		t.Fatalf("domestic WebSummary = market=%q currency=%q, want empty", ds.Market, ds.Currency)
+	}
+	if ds.AllowCustomChannels != nil {
+		t.Fatalf("domestic WebSummary must not set AllowCustomChannels (isBizEdition guard), got %v", *ds.AllowCustomChannels)
 	}
 }

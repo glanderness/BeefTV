@@ -41,7 +41,7 @@ export function normalizeTimelineProject(timeline: Partial<TimelineProject> | nu
         return true;
     });
     const baseTracks = createDefaultTracks();
-    const names = { video: "视频", image: "图片", audio: "音频", subtitle: "字幕", text: "文字" };
+    const names: Record<TimelineTrack["kind"], string> = { video: "视频", image: "图片", overlay: "叠画", audio: "音频", subtitle: "字幕", text: "文字" };
     const counts = new Map<string, number>();
     const tracks = deduped.map((track, index) => {
         const number = (counts.get(track.kind) ?? 0) + 1;

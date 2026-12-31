@@ -340,7 +340,7 @@ func TaskCanvasIDs(task model.Task, intents []CanvasBindingIntent, isOwnedProjec
 	chapterID := first(input.ChapterID, input.Metadata.ChapterID)
 
 	hasCanvasWork := nodeID != "" || len(input.OutputNodeIDs) > 0 || len(input.Metadata.OutputNodeIDs) > 0 ||
-		len(CanvasBindTargets(task, intents)) > 0 || SeedreamOutputRoot(task) != "" || len(FrozenOutputNodeIDs(task)) > 0 ||
+		len(CanvasBindTargets(task, intents)) > 0 || VariableOutputRoot(task) != "" || len(FrozenOutputNodeIDs(task)) > 0 ||
 		workflowStepID != "" || canvasID != "" || HasCanvasBindMarker(task.RecoveryOutcome) ||
 		source == "canvas" || source == "canvas-workflow"
 	if !hasCanvasWork {

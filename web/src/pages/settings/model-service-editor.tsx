@@ -248,20 +248,22 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                 ...(metadata.inputModalities?.length && !previous?.inputModalities?.length ? { inputModalities: metadata.inputModalities } : {}),
                 ...(metadata.reasoningEfforts?.length && !previous?.reasoningEfforts?.length ? { reasoningEfforts: metadata.reasoningEfforts } : {}),
                 ...(metadata.supportedEndpointTypes?.length && !previous?.supportedEndpointTypes?.length ? { supportedEndpointTypes: metadata.supportedEndpointTypes } : {}),
+                supportsMediaReview: metadata.supportsMediaReview,
             };
+            const { supportsMediaReview: _profileReview, ...profileBase } = profile;
             const metadataClassification = classifyModelProfile(metadata);
             if (metadataClassification.category === "3d-previs") {
-                return { ...profile, ...metadata, ...capabilityMeta };
+                return { ...profileBase, ...metadata, ...capabilityMeta };
             }
             if (metadataClassification.category === "transcription" || metadataClassification.category === "3d-model") {
-                return { ...profile, capability: metadata.capability, protocol: undefined, ...capabilityMeta };
+                return { ...profileBase, capability: metadata.capability, protocol: undefined, ...capabilityMeta };
             }
             if (!metadata.capability && metadata.mediaCapabilities) {
-                return { ...profile, capability: metadata.capability, protocol: undefined, ...mediaFields, ...capabilityMeta };
+                return { ...profileBase, capability: metadata.capability, protocol: undefined, ...mediaFields, ...capabilityMeta };
             }
             const nextProfile = metadata.mediaProtocolVersion === "managed-media-v1" || metadata.mediaCapabilities
-                ? { ...profile, ...mediaFields, ...capabilityMeta }
-                : { ...profile, ...capabilityMeta };
+                ? { ...profileBase, ...mediaFields, ...capabilityMeta }
+                : { ...profileBase, ...capabilityMeta };
             if (!metadata.capabilityConfig) return nextProfile;
             if (previous && (hasUserModelCapability(previous) || previous.capabilityConfig) && previous.capability === profile.capability && !metadata.imageCapabilitiesVersion && !metadata.videoCapabilitiesVersion) return nextProfile;
             return { ...nextProfile, capabilityConfig: metadata.capabilityConfig };
@@ -433,12 +435,14 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                   if (classifyModelProfile(existingProfile).preserveEmptyCapability) {
                       return existingProfile!;
                   }
-                  const resolved = withSiblingProtocol(cleaned, serviceModelProfile(cleaned, catalog.find((item) => item.id === id) || { id }, protocols));
+                  const catalogMatch = catalog.find((item) => item.id === id);
+                  const resolved = withSiblingProtocol(cleaned, serviceModelProfile(cleaned, catalogMatch || { id }, protocols));
                   const preserved = {
                       ...resolved,
                       ...(existingProfile?.inputModalities?.length && !resolved.inputModalities?.length ? { inputModalities: existingProfile.inputModalities } : {}),
                       ...(existingProfile?.reasoningEfforts?.length && !resolved.reasoningEfforts?.length ? { reasoningEfforts: existingProfile.reasoningEfforts } : {}),
                       ...(existingProfile?.supportedEndpointTypes?.length && !resolved.supportedEndpointTypes?.length ? { supportedEndpointTypes: existingProfile.supportedEndpointTypes } : {}),
+                      ...(!catalogMatch && existingProfile?.supportsMediaReview !== undefined && resolved.supportsMediaReview === undefined ? { supportsMediaReview: existingProfile.supportsMediaReview } : {}),
                   };
                   return existingProfile?.mediaProtocolVersion === "managed-media-v1"
                       ? {

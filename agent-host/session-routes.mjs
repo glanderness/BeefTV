@@ -18,7 +18,6 @@ import {
 
 export function createSessionRouteHandler({
   durable,
-  legacy,
   ops,
   turnQueue = null,
   getExtensionHost,
@@ -65,38 +64,6 @@ export function createSessionRouteHandler({
       respond(res, 200, { ok: true, packages: reloaded.packages, errors: reloaded.errors });
       return true;
     }
-    if (url.pathname === '/skill-context' && ['GET', 'POST'].includes(req.method)) {
-      const body = req.method === 'POST' ? await readJsonBody(req) : Object.fromEntries(url.searchParams);
-      const canvasId = String(body.canvasId || '').trim();
-      const requestedSkillSessionId = String(body.sessionId || '').trim();
-      if (!canvasId) { respond(res, 400, { reason: 'invalid_request' }); return true; }
-      if (req.method === 'GET') {
-        if (requestedSkillSessionId && !isDurableSessionId(requestedSkillSessionId)) {
-          if (!await ownsSession(canvasId, requestedSkillSessionId)) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return true; }
-          respond(res, 200, await ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(canvasId)}/skill-context?sessionId=${encodeURIComponent(requestedSkillSessionId)}`));
-          return true;
-        }
-        if (!requestedSkillSessionId) {
-          const resolved = await durable.resolveCurrentSession(canvasId);
-          if (!resolved.entry) {
-            const query = resolved.sessionId ? `?sessionId=${encodeURIComponent(resolved.sessionId)}` : '';
-            respond(res, 200, await ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(canvasId)}/skill-context${query}`));
-            return true;
-          }
-          respond(res, 200, await durable.skillContext(resolved.entry));
-          return true;
-        }
-      }
-      const entry = await durable.ensureSession(canvasId, requestedSkillSessionId);
-      const result = req.method === 'GET' ? await durable.skillContext(entry) : await durable.changeSkillContext(entry, {
-        action: body.action,
-        expectedRevision: body.expectedRevision,
-        requestId: body.requestId,
-        ...(body.pins ? { pins: body.pins } : {}),
-      });
-      respond(res, 200, result);
-      return true;
-    }
     if (req.method === 'GET' && url.pathname === '/active-summary') {
       const sessions = [];
       for (const entry of durable.sessions.values()) {
@@ -107,9 +74,13 @@ export function createSessionRouteHandler({
         if (!busy) continue;
         const parkedTools = Array.isArray(entry.parkedTools) ? entry.parkedTools : [];
         const pendingApprovals = parkedTools.filter((item) => item?.approval).map((item) => item.approval);
-        const hasGpuPark = parkedTools.some((item) => !item?.approval);
+        const pendingDecisionCards = parkedTools.filter((item) => item?.decisionCard).map((item) => item.decisionCard);
+        const hasTakeover = Boolean(entry.pendingTakeover) || parkedTools.some((item) => item?.takeover);
+        const hasGpuPark = parkedTools.some((item) => !item?.approval && !item?.takeover && !item?.decisionCard);
         let phase = 'running';
-        if (pendingApprovals.length > 0) phase = 'approval';
+        if (hasTakeover) phase = 'takeover';
+        else if (pendingApprovals.length > 0) phase = 'approval';
+        else if (pendingDecisionCards.length > 0) phase = 'decision_card';
         else if (entry.lifecycle?.phase === 'retry') phase = 'retrying';
         else if (hasGpuPark) phase = 'gpu_parked';
         sessions.push({
@@ -213,7 +184,7 @@ export function createSessionRouteHandler({
     if (req.method === 'GET' && url.pathname === '/sessions') {
       const canvasId = String(url.searchParams.get('canvasId') || '').trim();
       if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return true; }
-      const list = [...(legacy ? await legacy.listCanvasSessions(canvasId) : []), ...await durable.listCanvasSessions(canvasId)];
+      const list = await durable.listCanvasSessions(canvasId);
       const resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false, preloadedList: list });
       const active = resolved.sessionId;
       if (active && !list.some((item) => item.sessionId === active)) {
@@ -246,14 +217,7 @@ export function createSessionRouteHandler({
         if (recovery.submission) followDurable(entry, recovery.submission);
         respond(res, 200, { sessionId: entry.sessionId }); return true;
       }
-      if (!legacy) {
-        respond(res, 404, { code: 404, reason: 'session_not_found' }); return true;
-      }
-      // 旧 JSONL 会话只切换当前指针用于读取展示；执行在下一次发消息时交接给新的 Durable 会话。
-      await durable.releaseIdleSession(canvasId);
-      legacy.writeCurrentSessionId(canvasId, sessionId);
-      respond(res, 200, { sessionId });
-      return true;
+      respond(res, 404, { code: 404, reason: 'session_not_found' }); return true;
     }
     if (req.method === 'POST' && url.pathname === '/sessions/fork') {
       const body = await readJsonBody(req);
@@ -275,8 +239,6 @@ export function createSessionRouteHandler({
       if (await isLiveEntryBusy(canvasId)) { respond(res, 409, { code: 409, reason: 'session_busy' }); return true; }
       if (isDurableSessionId(sessionId)) {
         await durable.deleteSession(canvasId, sessionId);
-      } else if (legacy) {
-        legacy.deleteSession(canvasId, sessionId);
       } else {
         respond(res, 404, { code: 404, reason: 'session_not_found' }); return true;
       }
@@ -440,7 +402,7 @@ export function createSessionRouteHandler({
       await runWithMergedContext({ ...(compactAuth ? { runtimeAuth: compactAuth } : {}), opsForwardHeaders: compactOpsHeaders }, async () => {
         const reason = getProviderReason(compactAuth);
         if (reason) { respond(res, 503, { code: 503, reason }); return; }
-        const entry = await durable.ensureSession(canvasId, sessionId, { handoffLegacy: false });
+        const entry = await durable.ensureSession(canvasId, sessionId);
         attachEntryEphemeralContext(entry, { tenantKey, runtimeAuth: compactAuth, opsForwardHeaders: mergedCompactOps });
         const result = await durable.compactSession(canvasId, { sessionId: entry.sessionId, instructions });
         respond(res, 200, result);

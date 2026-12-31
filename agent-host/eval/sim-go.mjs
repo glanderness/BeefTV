@@ -9,13 +9,13 @@
 
 import { createSimState, snapshotState } from './sim-go/state.mjs';
 import { ensureCanvas, userEditNode } from './sim-go/canvas-store.mjs';
-import { beginTurn, undoTurn } from './sim-go/turns.mjs';
+import { beginTurn } from './sim-go/turns.mjs';
 import { executeOp, enableTaskWait } from './sim-go/operations.mjs';
 import { enableCapability } from './sim-go/capabilities.mjs';
 import { confirmProposals } from './sim-go/generation.mjs';
 import { setTaskTiming, waitForTasks, failNextTask, flagNextTaskDefect } from './sim-go/tasks.mjs';
 import { armNextMediaInspectError } from './sim-go/media.mjs';
-import { registerSkill, getSkillPin, getOrInitSkillContext, changeSkillContext } from './sim-go/skills.mjs';
+import { registerSkill, getSkillPin } from './sim-go/skills.mjs';
 import { createSimServer } from './sim-go/http.mjs';
 
 export function createSimGo(options = {}) {
@@ -61,11 +61,8 @@ export function createSimGo(options = {}) {
     flagNextTaskDefect: (...args) => flagNextTaskDefect(state, ...args),
     armNextMediaInspectError: (...args) => armNextMediaInspectError(state, ...args),
     userEditNode: (...args) => userEditNode(state, ...args),
-    undoTurn: (...args) => undoTurn(state, ...args),
     registerSkill: (...args) => registerSkill(state, ...args),
     getSkillPin: (...args) => getSkillPin(state, ...args),
-    getOrInitSkillContext: (...args) => getOrInitSkillContext(state, ...args),
-    changeSkillContext: (...args) => changeSkillContext(state, ...args),
     setMandate: (canvasId, mandate) => { state.mandates.set(canvasId, mandate); },
     setApproval: (proposalId, approval) => { state.approvals.set(proposalId, approval); },
     snapshot: () => snapshotState(state),

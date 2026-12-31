@@ -75,6 +75,7 @@ export function resolveActiveVisualClip(
             if (clip.kind !== "video" && clip.kind !== "image") return false;
             const track = trackMap.get(clip.trackId);
             if (track?.visible === false) return false;
+            if (track?.kind === "overlay" || clip.overlay) return false;
             return timeMs >= clip.startMs && timeMs < clip.startMs + clip.durationMs;
         })
         .sort((a, b) => {

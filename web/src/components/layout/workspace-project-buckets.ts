@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
@@ -26,15 +27,15 @@ export function writeStoredSidebarGroupBy(next: SidebarProjectGroupBy): void {
 export function timeBucketFor(updatedAt: string, now: Date): { key: string; label: string; order: number } {
     const parsed = new Date(updatedAt);
     if (Number.isNaN(parsed.getTime())) {
-        return { key: "time:earlier", label: "更早", order: 4 };
+        return { key: "time:earlier", label: l("更早", "Earlier"), order: 4 };
     }
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const startOfTarget = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime();
     const diffDays = Math.floor((startOfToday - startOfTarget) / 86_400_000);
-    if (diffDays <= 0) return { key: "time:today", label: "今天", order: 1 };
-    if (diffDays === 1) return { key: "time:yesterday", label: "昨天", order: 2 };
-    if (diffDays < 7) return { key: "time:week", label: "近 7 天", order: 3 };
-    return { key: "time:earlier", label: "更早", order: 4 };
+    if (diffDays <= 0) return { key: "time:today", label: l("今天", "Today"), order: 1 };
+    if (diffDays === 1) return { key: "time:yesterday", label: l("昨天", "Yesterday"), order: 2 };
+    if (diffDays < 7) return { key: "time:week", label: l("近 7 天", "Last 7 days"), order: 3 };
+    return { key: "time:earlier", label: l("更早", "Earlier"), order: 4 };
 }
 
 export function buildTimeBuckets(
@@ -60,7 +61,7 @@ export function buildTimeBuckets(
 
     const buckets: ProjectBucket[] = [];
     if (liveAll.length > 0) {
-        buckets.push({ key: "time:live", label: "进行中", showCount: true, projects: liveAll });
+        buckets.push({ key: "time:live", label: l("进行中", "Active"), showCount: true, projects: liveAll });
     }
     const sortedTimeBuckets = [...timeMap.entries()].sort((a, b) => a[1].order - b[1].order);
     for (const [key, entry] of sortedTimeBuckets) {
@@ -99,9 +100,9 @@ export function buildStatusBuckets(
 
     const hasLiveBucket = approval.length > 0 || running.length > 0 || unread.length > 0;
     const buckets: ProjectBucket[] = [];
-    if (approval.length > 0) buckets.push({ key: "status:approval", label: "待确认", showCount: true, projects: approval });
-    if (running.length > 0) buckets.push({ key: "status:running", label: "进行中", showCount: true, projects: running });
-    if (unread.length > 0) buckets.push({ key: "status:unread", label: "刚完成", showCount: true, projects: unread });
-    if (rest.length > 0) buckets.push({ key: "status:rest", label: hasLiveBucket ? "其余" : "全部项目", projects: rest });
+    if (approval.length > 0) buckets.push({ key: "status:approval", label: l("待确认", "Needs Approval"), showCount: true, projects: approval });
+    if (running.length > 0) buckets.push({ key: "status:running", label: l("进行中", "Running"), showCount: true, projects: running });
+    if (unread.length > 0) buckets.push({ key: "status:unread", label: l("刚完成", "Completed"), showCount: true, projects: unread });
+    if (rest.length > 0) buckets.push({ key: "status:rest", label: hasLiveBucket ? l("其余", "Other") : l("全部项目", "All Projects"), projects: rest });
     return buckets;
 }

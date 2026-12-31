@@ -53,10 +53,9 @@ describe('操作桥', () => {
       expect(JSON.parse(replay.content[0].text).replayed).toBe(true);
       expect(seen[0]).toEqual({ opId: 'attach-node:task-1:node-1:0', params: { taskId: 'task-1', nodeId: 'node-1', canvasId: 'canvas-1', outputIndex: 0 } });
       expect(seen[1]).toEqual(seen[0]);
-      expect(turns.get('session-A').updatedNodeIds).toEqual(['node-1']);
-      expect(turns.get('session-B').updatedNodeIds).toEqual([]);
-      expect(turns.get('session-B').operationIds).toEqual([]);
-      expect(turns.get('session-B').revisionAfter).toBe(0);
+      expect(turns.get('session-A').latestCanvasRevision['canvas-1']).toBeGreaterThan(0);
+      expect(turns.get('session-B').writeChains).toEqual([]);
+      expect(turns.get('session-B').latestCanvasRevision['canvas-1']).toBe(3);
       for (const outputIndex of [-1, 0.5, '0']) {
         await expect(tool('session-A').execute('bad', { taskId: 'task-1', nodeId: 'node-1', outputIndex })).rejects.toThrow('invalid_params');
       }
@@ -235,7 +234,8 @@ describe('内置助手节点更新投影', () => {
     expect(projected.properties.patch.additionalProperties).toBe(false);
     expect(projected.properties.patch.properties.prompt).toBeUndefined();
     expect(projected.properties.canvasId).toBeUndefined();
-    expect(projected.required).toEqual(['nodeId', 'patch', 'expectedRevision']);
+    expect(projected.required).toEqual(['nodeId', 'patch']);
+    expect(projected.properties.expectedRevision).toBeDefined();
 
     const viaOptions = scopedSchema(NODE_UPDATE_PARAMS, { descriptorId: 'canvas.node.update' });
     expect(viaOptions.properties.patch.properties).toEqual(ASSISTANT_CANVAS_NODE_UPDATE_PATCH);
@@ -339,11 +339,10 @@ test('media discovery preserves descriptions, required versions and modes in mod
       expect(tool.parameters.properties.expectedVersion).toEqual(original.params.properties.expectedVersion);
       if (tool.label === 'media.overview') {
         expect(tool.parameters.properties.expectedVersion).toBeUndefined();
-        expect(tool.parameters.required.includes('expectedVersion')).toBe(false);
       } else {
-        expect(tool.parameters.properties.expectedVersion.minLength).toBe(1);
-        expect(tool.parameters.required.includes('expectedVersion')).toBe(true);
+        expect(tool.parameters.properties.expectedVersion).toBeDefined();
       }
+      expect(tool.parameters.required.includes('expectedVersion')).toBe(false);
       expect(tool.parameters.properties.canvasId).toBeUndefined();
     }
     expect(tools.find(tool => tool.name === 'media_inspect').description).toContain('15 秒');
@@ -517,8 +516,7 @@ describe('同一轮的并行写入', () => {
       expect(log.map((entry) => entry.isError)).toEqual([false, false, false]);
       expect(log.map((entry) => entry.rebasedFrom)).toEqual([undefined, 9, 9]);
       expect(log[2].args.expectedRevision).toBe(11);
-      expect(turn.createdEdgeIds).toEqual(['e10', 'e11', 'e12']);
-      expect(turn.revisionAfter).toBe(12);
+      expect(turn.latestCanvasRevision['canvas-1']).toBe(12);
       expect(JSON.stringify(log)).not.toContain('host-secret');
     });
   });

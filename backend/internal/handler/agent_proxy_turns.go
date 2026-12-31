@@ -23,6 +23,7 @@ import (
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/skills"
 	"infinite-canvas/backend/internal/supporttrace"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 func registerAgentProxyTurnRoutes(
@@ -37,110 +38,6 @@ func registerAgentProxyTurnRoutes(
 	launchToken func(*gin.Context) string,
 	opsRegistry *agentops.Registry,
 ) {
-	r.POST("/assistant/turns/:turnId/undo", func(c *gin.Context) {
-		if !guard(c, true) {
-			return
-		}
-		_, payload, valid := readAssistantBody(c, struct {
-			CanvasID string `json:"canvasId"`
-		}{})
-		if !valid {
-			return
-		}
-		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
-			return
-		}
-		revision, err := svc.AssistantTurns().UndoContext(c.Request.Context(), c.GetString("agentUserId"), payload.CanvasID, c.Param("turnId"))
-		if err != nil {
-			var turnErr *app.AssistantTurnError
-			if errors.As(err, &turnErr) {
-				status := http.StatusConflict
-				if turnErr.Reason == app.AssistantTurnReasonNotFound {
-					status = http.StatusNotFound
-				}
-				c.JSON(status, gin.H{"code": status, "reason": turnErr.Reason, "msg": turnErr.Error()})
-				return
-			}
-			failService(c, err)
-			return
-		}
-		svc.SkillsDomain().CancelScriptRuns(payload.CanvasID, "", c.Param("turnId"))
-		ok(c, gin.H{"revision": revision})
-	})
-
-	// 生成建议在画布既有生成链路执行；开始前先由这里确认所属的一轮还有效，
-	// 已撤销的一轮不能再开始付费生成。
-	r.POST("/assistant/turns/:turnId/proposals/:proposalId/run", func(c *gin.Context) {
-		if !guard(c, true) {
-			return
-		}
-		_, payload, valid := readAssistantBody(c, struct {
-			CanvasID string `json:"canvasId"`
-		}{})
-		if !valid {
-			return
-		}
-		if !assistantProposalIDPattern.MatchString(c.Param("proposalId")) {
-			fail(c, http.StatusBadRequest, app.BadAuthRequest("生成建议标识无效"))
-			return
-		}
-		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
-			return
-		}
-		if err := svc.AssistantTurns().CheckProposalRunnable(c.GetString("agentUserId"), payload.CanvasID, c.Param("turnId")); err != nil {
-			var turnErr *app.AssistantTurnError
-			if errors.As(err, &turnErr) {
-				status := http.StatusConflict
-				if turnErr.Reason == app.AssistantTurnReasonNotFound {
-					status = http.StatusNotFound
-				}
-				c.JSON(status, gin.H{"code": status, "reason": turnErr.Reason, "msg": turnErr.Error()})
-				return
-			}
-			failService(c, err)
-			return
-		}
-		ok(c, gin.H{"runnable": true})
-	})
-
-	r.POST("/assistant/turns/:turnId/proposals/:proposalId/production", func(c *gin.Context) {
-		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
-			c.JSON(http.StatusForbidden, gin.H{
-				"code":   http.StatusForbidden,
-				"reason": "agent_token_cannot_approve",
-				"msg":    "Agent 自身的凭据不能批准生成单，请使用工作区 owner 凭据或在 BeefTV 界面确认",
-			})
-			return
-		}
-		if !guard(c, true) {
-			return
-		}
-		_, payload, valid := readAssistantBodyLimit(c, app.AssistantProductionConfirmation{}, agentProductionConfirmMaxBody)
-		if !valid {
-			return
-		}
-		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
-			return
-		}
-		if payload.CreateMandate != nil && strings.TrimSpace(payload.CreateMandate.CanvasID) != "" {
-			if _, allowed := requireOwnedCanvas(c, payload.CreateMandate.CanvasID); !allowed {
-				return
-			}
-		}
-		if !assistantProposalIDPattern.MatchString(c.Param("proposalId")) {
-			fail(c, http.StatusBadRequest, app.BadAuthRequest("生成建议标识无效"))
-			return
-		}
-		payload.ProposalID = c.Param("proposalId")
-		payload.Context = c.Request.Context()
-		result, err := svc.ConfirmAssistantProduction(c.GetString("agentUserId"), c.Param("turnId"), payload)
-		if err != nil {
-			failAssistantProposal(c, err)
-			return
-		}
-		ok(c, result)
-	})
-
 	r.GET("/assistant/generation-orders", func(c *gin.Context) {
 		if !guard(c, false) {
 			return
@@ -240,9 +137,8 @@ func registerAgentProxyTurnRoutes(
 		if !allowed {
 			return nil, false
 		}
-		// Automatic continuation turns are started only by the backend worker.
-		// A client-supplied continuationId is never read here.
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, payload.SessionID) {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, payload.SessionID); err != nil {
+			failService(c, err)
 			return nil, false
 		}
 		if !assistantturns.ValidMode(payload.PermissionMode) {
@@ -487,7 +383,7 @@ func registerAgentProxyTurnRoutes(
 			target["requestId"] = *payload.RequestID
 		}
 		svc.SkillsDomain().CancelScriptRuns(payload.CanvasID, cancelSession, "")
-		if err := svc.AssistantTurns().CancelContinuations(c.GetString("agentUserId"), payload.CanvasID, cancelSession, false); err != nil {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, cancelSession); err != nil {
 			failService(c, err)
 			return
 		}
@@ -631,9 +527,6 @@ func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, referenc
 	payload["turnId"] = turnID
 	payload["revisionBefore"] = revisionBefore
 	payload["permissionMode"] = permissionMode
-	// Display identity comes only from the backend worker's claimed receipt;
-	// never forward a client key ignored by struct decoding.
-	delete(payload, "continuationId")
 	delete(payload, "pendingCanvasSync")
 	if len(references) > 0 {
 		payload["references"] = references
@@ -681,6 +574,10 @@ func failAssistantProposal(c *gin.Context, err error) {
 	var opErr *agentops.Error
 	if errors.As(err, &opErr) {
 		failAgentOps(c, err)
+		return
+	}
+	if errors.Is(err, taskdelivery.ErrTaskOutputDuplicate) {
+		c.JSON(http.StatusConflict, gin.H{"code": http.StatusConflict, "reason": "task_mismatch", "msg": err.Error()})
 		return
 	}
 	failService(c, err)

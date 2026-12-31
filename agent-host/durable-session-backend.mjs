@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import {
   openPgSessionStorage,
   pgClearCurrentPointer,
@@ -212,7 +212,7 @@ export function createDurableSessionBackend({
     const uuid = ID_PATTERN.exec(sessionId)?.[1];
     if (!uuid) return;
     const dir = durableDirectoryByScope(scopeKey);
-    const suffixes = isPg ? ['.budget'] : ['.json', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.budget'];
+    const suffixes = isPg ? [] : ['.json', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.budget'];
     for (const suffix of suffixes) {
       fs.rmSync(path.join(dir, `${uuid}${suffix}`), { recursive: true, force: true });
     }

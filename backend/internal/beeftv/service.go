@@ -858,7 +858,8 @@ func (s *Service) summaryLocked() Summary {
 		summary.CredentialRef = CredentialRef
 		summary.WalletURL = WalletURL(walletOrigin)
 		summary.BalanceCNY = s.state.BalanceCNY
-		s.populateBizSummaryLocked(&summary)
+		summary.Currency = s.state.Currency
+		summary.BalanceUSD = s.state.BalanceUSD
 		if len(s.state.Teams) > 0 {
 			teamsCopy := make([]TeamSpaceSummary, len(s.state.Teams))
 			copy(teamsCopy, s.state.Teams)
@@ -903,6 +904,7 @@ func (s *Service) summaryLocked() Summary {
 		}
 		summary.ExpiresAt = s.state.Device.ExpiresAt
 	}
+	s.populateBizSummaryLocked(&summary)
 	if summary.State == "" {
 		summary.State = StateDisconnected
 	}

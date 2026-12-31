@@ -52,7 +52,7 @@ export function createDefaultSubtitleStyle(): SubtitleStyle {
     };
 }
 
-export type TimelineTrackKind = "video" | "audio" | "subtitle" | "text" | "image";
+export type TimelineTrackKind = "video" | "audio" | "subtitle" | "text" | "image" | "overlay";
 
 export type TimelineTrack = {
     id: string;
@@ -89,6 +89,19 @@ export type TimelineDirectMedia = {
 
 export type TimelineTransitionType = "crossfade" | "dip_to_black";
 export type TimelineClipFitMode = "contain" | "cover";
+export type TimelineOverlayShape = "rect" | "rounded" | "circle";
+
+export type TimelineOverlayLayout = {
+    /** 归一化位置与尺寸（相对于输出画幅 0..1） */
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    shape?: TimelineOverlayShape;
+    opacity?: number;
+    borderWidth?: number;
+    borderColor?: string;
+};
 
 export type TimelineTransition = {
     type: TimelineTransitionType;
@@ -117,6 +130,8 @@ export type TimelineClip = {
     fitMode?: TimelineClipFitMode;
     /** 片段入场转场（仅视频/图片片段） */
     transitionIn?: TimelineTransition;
+    /** 轻叠画/画中画布局（仅 overlay 轨上的视频/图片片段） */
+    overlay?: TimelineOverlayLayout;
     /** 字幕片段：对应源视频节点 subtitleEntries 的下标（-1 表示未关联） */
     subtitleEntryIndex?: number;
     /** 字幕片段文本快照，时间线内直接展示，不与节点双向同步 */

@@ -36,7 +36,9 @@ description: 使用 MiniMax H3（`minimax-h3-beeftv`）/ H3 Max 等音视频同�
 
 ### B. 全能参考模式（Ref2VA — 官方 `ref-en.txt` 6 字段）
 
-依次包含 6 个字段：`subject_definitions:`、`summary:`（以 `[reference generation]` / `[video editing]` / `[video continuation]` 等官方标签开头）、`retention_analysis:`（画面用 `fully_preserved` / `partially_preserved` / `attribute_transfer` / `weak_reference`，音频用 `fully_copy` / `partially_copy` / `reference` / `weak_reference`）、`detailed_description:`、`overall_soundscape:`、`non_diegetic_music:`（无配乐只写 `N/A`）。
+依次包含 6 个字段：`subject_definitions:`、`summary:`（以 `[reference generation]` / `[video editing]` / `[video continuation]` 等官方标签开头）、`retention_analysis:`（画面用 `fully_preserved` / `partially_preserved` / `attribute_transfer` / `weak_reference`，音频用 `fully_copy` / `partially_copy` / `reference` / `weak_reference`）、`detailed_description:`、`overall_soundscape:`、`non_diegetic_music:`（无配乐只写 `N/A`；实测 `Ref2VA` 即使写 `N/A` 仍可能带出轻微氛围配乐）。
+
+> **题材边界**：3D 动画与风格化动作片优先用 `Ref2VA`；**真人近景长对白且要彻底换人换景时，请改走 `I2VA` 母图串联重绘首帧**（实测直接喂真人原片给 `Ref2VA` 易在连续近景中段漏回原片演员人脸与房间光影）。
 
 **可直接套用的 Ref2VA 无对白动作示例**（在画布提交时将 `<Video 1>` / `<Picture 1..N>` 按实际 `referenceNodeIds` 顺序替换为 `@[node:id]`）：
 
@@ -109,8 +111,8 @@ N/A
 - **文字极简**：画面中确需出现招牌/贺卡文字时只保留短词并注明字体、材质与位置，避免长段密集文字。
 - **生成后必须审片**：视频生成完成不等于音画合格，结合 `beeftv-media-review` 核对画面连贯性、对白口型与环境声是否自然。
 
-**用 H3 复刻 45 秒快切爆款的推荐优先级**（详见 `viral-video-clone`）：
-1. **首选 · 官方 `Ref2VA` 分段参考复刻（免重绘首帧）**：先拆出无声原片并切成 **`≤14.8s` 片段**（`≤44.4s` 切 `3×14.8s`，`44.5–45.3s` 可裁剪首尾空镜到 `≤44.4s` 或均分 `4` 段防丢尾帧），挂好主角/对手/道具/纯空景场景锚点卡（最多 9 图），按官方 **`ref-en.txt` 6 字段**直出（*Charge* 45s 实测 **`¥3.60` / `85/100`**，切镜与音效极贴原片）。
-2. **次选 · 母图串联节拍分组 `I2VA`（精细控构图 / 锁死纯室内光影）**：按故事因果合并为 **6–10 个 5–8s 节拍**，先出第 1 张母图首帧定调，其余各拍连入「原片本拍帧（图 1）+ 母图首帧 + 锚点卡」重绘首帧，全部首帧过目检门禁后再按官方 **`base-en.txt` 3 字段**跑 `I2VA`（*Charge* 45s 实测 **`¥4.06` / `77/100`**）。
+**用 H3 复刻快切爆款的推荐优先级**（详见 `viral-video-clone`）：
+1. **3D 动画 / 风格化动作片首选 · 官方 `Ref2VA` 分段参考复刻（免重绘首帧）**：先拆出无声原片并切成 **`≤14.8s` 片段**（`≤44.4s` 单场可点「视频处理 → 剪辑 → 分段 → `≤15s 等分`」：例如 `44.4s` 切 `3×14.8s` 按 `seconds: "15"`，更短的 `32s` 均分 `3×~10.67s` 按向上取整只需 `seconds: "11"`；`44.5–45.3s` 可裁剪首尾空镜到 `≤44.4s` 或均分 `4` 段防丢尾帧；**`>45s` 或跨场次/换装长片禁止盲目等分，须先拆镜再到「视频处理 → 剪辑 → 分段」手动按场次/换装边界切开，每段内部不横跨换场瞬间，单场超 `14.8s` 再细分，换幕时同步切换锚点卡**；切原片时尽量把切点放在台词说完后至少 `0.5s` 的停顿处，避免接缝截字），挂好主角/对手/道具/纯空景场景锚点卡（最多 9 图），按官方 **`ref-en.txt` 6 字段**直出（*Charge* 45s 实测 **`¥3.60` / `85/100`**，*Caminandes* 32s 实测 **`71` vs `52`**）。
+2. **真人近景长对白换人换景首选 · 母图串联节拍分组 `I2VA`（精细控构图 / 锁死光影与新主角）**：直接喂真人近景原片给 `Ref2VA` 易在中段漏回原片演员与房间光影（*Tears of Steel* 23s 实测 **`I2VA 76` vs `Ref2VA 34`**）；应按故事因果合并成 **5–8s 一拍（以 30–45s 为例约 6–10 拍；25s 约 3–5 拍）**，先出第 1 张母图首帧定调，其余各拍连入「原片本拍帧（图 1）+ 母图首帧 + 锚点卡」重绘首帧，全部首帧过目检门禁后再按官方 **`base-en.txt` 3 字段**跑 `I2VA`（*Charge* 45s 实测 **`¥4.06` / `77/100`**）。
 3. **兜底 · 碎片单镜重绘**：仅在需要极短补拍或局部返修时使用；实测把 45s 硬拆成 18 个互不串联的 2s 碎片重绘首帧不仅更贵（`¥7.99`），而且后半段易昼夜反转（仅 **`66/100`**）。
-- **统一音频与拼片规则**：多段/多镜拼片时每段必写 `non_diegetic_music: N/A`（严禁写 `no background music`），无台词镜必写 `No human voices, no speech, no whispering, no dialogue.`；成品拼接时加约 **0.1 秒声音交叉淡化**并统一音量，需要 BGM 或统一声线时在时间线另轨叠加。下单前先跑 `generation.estimate` 询价（可先用 `480p` 试跑第 1 段约 `¥0.75` 验收）。
+- **统一音频与拼片规则**：多段/多镜拼片时每段必写 `non_diegetic_music: N/A`（严禁写 `no background music`；实测 `Ref2VA` 写 `N/A` 仍可能带出轻微氛围配乐，如需完全无背景音乐的纯人声/音效，可在成片后新建音频节点选 `Seed Audio 1.5` 的「声音分离」单独拆开，另计费），无台词镜必写 `No human voices, no speech, no whispering, no dialogue.`；成品进多轨时间线点顶部工具栏「卡拍衔接」（自动加约 **0.1 秒声音淡入/淡出**），再在右下角「输出设置」开启「响度均衡」（多段会自动逐段拉齐音量再做总均衡），需要 BGM 或统一声线时在时间线另轨叠加。下单前先跑 `generation.estimate` 询价（可先用 `480p` 试跑第 1 段约 `¥0.75` 验收）。

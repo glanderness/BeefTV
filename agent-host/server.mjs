@@ -1,21 +1,21 @@
 // BeefTV 内置 pi 会话宿主（正式）：HTTP 适配器。
-// 执行运行时只有 durable-session-owner.mjs 一套；旧 JSONL 会话只读历史在 session-owner.mjs。
+// 执行运行时只有 durable-session-owner.mjs 一套。
 // 画布操作桥在 operation-bridge.mjs。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { ModelRuntime, SessionManager } from '@earendil-works/pi-coding-agent';
+import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
 import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, isCorruptSessionArtifactError, isDurableSessionId } from './durable-session-owner.mjs';
+import { assertPiRuntimeCompatibility } from './pi-runtime-compat.mjs';
 import { createDurableTurnProjection } from './durable-turn-projection.mjs';
 import { handleSignalsRoute, updateParkedToolsState } from './durable-signals.mjs';
+import { handleHandbackRoute, handleTakeoverRoute } from './durable-takeover.mjs';
 import { createDurableTurnBudget } from './durable-turn-budget.mjs';
 import { normalizeReasoningEfforts, parseHostBaseUrlEnv, parseHostHeadersEnv, providerRegistration, providerUnavailableReason } from './canvas-turn.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
 import { createOperationBridge } from './operation-bridge.mjs';
-import { createLegacyHistory } from './session-owner.mjs';
 import { normalizeInputModalities } from './extensions/pi-creative-media/media-payload.mjs';
 import { createNativePartStore } from './native-part-store.mjs';
 import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
@@ -24,6 +24,7 @@ import { createMcpServerController } from './mcp-servers.mjs';
 import { createModelFetchProxy, wrapProviderWithModelFetch } from './model-fetch-proxy.mjs';
 import { closeSharedPhotonImages } from './shared-photon-images.mjs';
 import { handleEventsRoute } from './events-route.mjs';
+import { normalizeCanvasReadResult } from './studio-digest.mjs';
 import { createTurnRouteHandlers } from './turn-routes.mjs';
 import { createSessionRouteHandler } from './session-routes.mjs';
 import { openHostTelemetry } from './durable-telemetry.mjs';
@@ -32,6 +33,7 @@ import { createTurnConcurrencyQueue, ensureTurnQueueSchema } from './turn-concur
 import { isHostedMode } from './hosted-egress-guard.mjs';
 import {
   attachEntryEphemeralContext,
+  createBudgetContextView,
   createDynamicBeeftvProvider,
   extractOpsForwardHeaders,
   extractTenantKey,
@@ -125,6 +127,12 @@ for (const [name, value] of Object.entries({ BEEFTV_AGENT_HOST_TOKEN: HOST_TOKEN
   BEEFTV_AGENT_DATA_DIR: DATA_DIR })) {
   if (!value) { console.error(`agent-host: 缺少 ${name}（由产品启动链注入）`); process.exit(2); }
 }
+try {
+  assertPiRuntimeCompatibility();
+} catch (error) {
+  console.error(`agent-host: ${error?.message || error}`);
+  process.exit(2);
+}
 const SESSION_ROOT = path.join(DATA_DIR, 'sessions');
 const RUN_ID = crypto.randomUUID();
 const AGENT_DIR = path.join(DATA_DIR, 'pi-agent');
@@ -209,7 +217,7 @@ const dispatchDiagnostics = createDispatchDiagnostics(ledgerPath, RUN_ID);
 const lifetimeBudgetPath = path.join(DATA_DIR, 'agent-request-budget.json');
 const lifetimeBudget = createDurableRequestBudget({ limit: LIFETIME_REQUEST_BUDGET, file: lifetimeBudgetPath });
 
-const turnBudgetContext = new AsyncLocalStorage();
+const turnBudgetContext = createBudgetContextView();
 const nativePartStore = createNativePartStore({
   directory: path.join(DATA_DIR, 'native-parts'),
   getTenantKey: () => resolveActiveContext(turnBudgetContext).tenantKey,
@@ -241,9 +249,6 @@ const ops = createOperationBridge({
   mediaModel: { api: MODEL_API, modelId: MODEL_ID, inputModalities: INPUT_MODALITIES },
   nativePartStore,
 });
-
-const legacy = createLegacyHistory({ sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT });
-const effectiveLegacy = MULTI_TENANT ? null : legacy;
 
 const getReservedToolNames = () => new Set([
   ...ops.descriptors.keys(),
@@ -434,6 +439,39 @@ function runWithSessionFallback(sessionId, fn) {
   return entry ? runWithEntryContext(entry, fn) : fn();
 }
 
+const runInEntryBudgetContext = (entry, fn, { allowCompactBudget = false } = {}) => runWithEntryContext(entry, () => {
+  const snap = resolveEntrySnapshot(entry, turnBudgetContext);
+  if (allowCompactBudget && (entry.compacting || entry.compactingHookCount > 0) && !entry.busy) {
+    const compactBudget = {
+      sessionId: entry.sessionId,
+      canvasId: entry.canvasId,
+      tenantKey: snap.tenantKey,
+      runtimeAuth: snap.runtimeAuth,
+      opsForwardHeaders: snap.opsForwardHeaders,
+      _reqSeq: snap._reqSeq,
+      requestId: 'compact',
+      maxRequests: 0,
+      requests: 0,
+      generation: { durable: true, aborted: false },
+    };
+    return turnBudgetContext.run(compactBudget, fn);
+  }
+  if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN, persist: !pgPool });
+  entry.budget.sessionId = entry.sessionId;
+  entry.budget.nativeHistory = entry.nativeHistory;
+  entry.budget.generation = entry.generation;
+  entry.budget.turnId = entry.turn.turnId;
+  entry.budget.canvasId = entry.canvasId;
+  entry.budget.requestId = entry.input?.requestId;
+  attachEntryEphemeralContext(entry, {
+    tenantKey: snap.tenantKey,
+    runtimeAuth: snap.runtimeAuth,
+    opsForwardHeaders: snap.opsForwardHeaders,
+    reqSeq: snap._reqSeq,
+  });
+  return turnBudgetContext.run(entry.budget, fn);
+});
+
 const durable = createDurableSessionStore({
   sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT, buildTools: ops.buildTools, getNamespaces: ops.getNamespaces,
   pgPool,
@@ -446,7 +484,6 @@ const durable = createDurableSessionStore({
   opsRequest: ops.opsRequest,
   nativePartStore,
   personalizationDataDir: DATA_DIR,
-  legacy: effectiveLegacy,
   telemetry: hostTelemetry.telemetry,
   dispatchDiagnostics,
   extensions: (entry) => getExtensionHost(entry?.tenantKey || '', entry?.opsForwardHeaders || {}).combinedExtensions(),
@@ -457,38 +494,7 @@ const durable = createDurableSessionStore({
       ? createDynamicBeeftvProvider({ providerId: PROVIDER_ID, getActiveAuth: getEntryAuth })
       : modelRuntime?.getProvider(PROVIDER_ID);
     if (!provider) return models;
-    const runInEntryBudget = (fn) => runWithEntryContext(entry, () => {
-      const snap = resolveEntrySnapshot(entry, turnBudgetContext);
-      if ((entry.compacting || entry.compactingHookCount > 0) && !entry.busy) {
-        const compactBudget = {
-          sessionId: entry.sessionId,
-          canvasId: entry.canvasId,
-          tenantKey: snap.tenantKey,
-          runtimeAuth: snap.runtimeAuth,
-          opsForwardHeaders: snap.opsForwardHeaders,
-          _reqSeq: snap._reqSeq,
-          requestId: 'compact',
-          maxRequests: 0,
-          requests: 0,
-          generation: { durable: true, aborted: false },
-        };
-        return turnBudgetContext.run(compactBudget, fn);
-      }
-      if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN });
-      entry.budget.sessionId = entry.sessionId;
-      entry.budget.nativeHistory = entry.nativeHistory;
-      entry.budget.generation = entry.generation;
-      entry.budget.turnId = entry.turn.turnId;
-      entry.budget.canvasId = entry.canvasId;
-      entry.budget.requestId = entry.input?.requestId;
-      attachEntryEphemeralContext(entry, {
-        tenantKey: snap.tenantKey,
-        runtimeAuth: snap.runtimeAuth,
-        opsForwardHeaders: snap.opsForwardHeaders,
-        reqSeq: snap._reqSeq,
-      });
-      return turnBudgetContext.run(entry.budget, fn);
-    });
+    const runInEntryBudget = (fn) => runInEntryBudgetContext(entry, fn, { allowCompactBudget: true });
     models.setProvider(wrapProviderWithModelFetch(provider, modelFetchProxy.fetch, runInEntryBudget));
     return models;
   },
@@ -497,13 +503,9 @@ const durable = createDurableSessionStore({
     if (MULTI_TENANT) return { provider: PROVIDER_ID, modelId: auth?.modelId || null };
     return { provider: PROVIDER_ID, modelId: auth?.modelId || MODEL_ID };
   },
-  authorizeContinuation: ({ id, turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
-    ops.opsRequest('POST', `/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`, { turnId, sessionId })),
   skills: {
-    readContext: async (entry, turnId) => runWithEntryContext(entry, () =>
-      ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context?sessionId=${encodeURIComponent(entry.sessionId)}${turnId ? `&turnId=${encodeURIComponent(turnId)}` : ''}`)),
-    changeContext: async (entry, change, turnId) => runWithEntryContext(entry, () =>
-      ops.opsRequest('POST', `/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context`, { ...change, sessionId: entry.sessionId, ...(turnId ? { turnId } : {}) })),
+    recordLoadedPin: async (entry, pin, turnId) => runWithEntryContext(entry, () =>
+      ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId || entry.turn.turnId)}/skill-pins`, { canvasId: entry.canvasId, pins: [pin] })),
     readVersion: async (entry, pin, signal, turnId) => runWithEntryContext(entry, async () =>
       (await ops.opsRequest('POST', '/ops/skill.get', { params: pin }, signal, turnId || entry.turn.turnId)).result),
     readCatalog: async (entry, signal, turnId, query = {}) => runWithEntryContext(entry, async () =>
@@ -513,24 +515,11 @@ const durable = createDurableSessionStore({
     if (ops.descriptors.size === 0) await ensureDescriptorsLoaded().catch(() => {});
     if (!ops.descriptors.has('canvas_get')) return null;
     const { result } = await ops.opsRequest('POST', '/ops/canvas.get', { params: { canvasId: entry.canvasId } }, signal, turnId || entry.turn.turnId);
-    const canvas = result?.canvas;
+    const normalized = normalizeCanvasReadResult(result, entry.canvasId);
     // Read the full Go document, not the operation wrapper or the paged model view.
     // Stored empty documents may omit/null collections; other shapes are unknown.
-    if (result?.canvasId !== entry.canvasId || !canvas || typeof canvas !== 'object' || Array.isArray(canvas) ||
-        !Number.isSafeInteger(canvas.revision) || canvas.revision < 0 ||
-        (canvas.nodes != null && !Array.isArray(canvas.nodes)) ||
-        (canvas.connections != null && !Array.isArray(canvas.connections))) throw new Error('invalid_canvas_read_result');
-    return {
-      ...canvas,
-      nodes: canvas.nodes ?? [],
-      connections: canvas.connections ?? [],
-      ...(typeof result?.creativeBibleDigest === 'string' && result.creativeBibleDigest.trim()
-        ? { creativeBibleDigest: result.creativeBibleDigest.trim() }
-        : {}),
-      ...(typeof result?.activeMandateDigest === 'string' && result.activeMandateDigest.trim()
-        ? { activeMandateDigest: result.activeMandateDigest.trim() }
-        : {}),
-    };
+    if (!normalized) throw new Error('invalid_canvas_read_result');
+    return normalized;
   }),
   authorizeTurn: async ({ canvasId, turnId, sessionId }) => runWithSessionFallback(sessionId, async () => {
     const state = await ops.opsRequest('GET', `/assistant/runtime/turns/${encodeURIComponent(turnId)}`);
@@ -556,23 +545,7 @@ const durable = createDurableSessionStore({
   },
   completeTurn: ({ turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
     ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {})),
-  runWithBudget: (entry, fn) => runWithEntryContext(entry, () => {
-    const snap = resolveEntrySnapshot(entry, turnBudgetContext);
-    if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN });
-    entry.budget.sessionId = entry.sessionId;
-    entry.budget.nativeHistory = entry.nativeHistory;
-    entry.budget.generation = entry.generation;
-    entry.budget.turnId = entry.turn.turnId;
-    entry.budget.canvasId = entry.canvasId;
-    entry.budget.requestId = entry.input?.requestId;
-    attachEntryEphemeralContext(entry, {
-      tenantKey: snap.tenantKey,
-      runtimeAuth: snap.runtimeAuth,
-      opsForwardHeaders: snap.opsForwardHeaders,
-      reqSeq: snap._reqSeq,
-    });
-    return turnBudgetContext.run(entry.budget, fn);
-  }),
+  runWithBudget: (entry, fn) => runInEntryBudgetContext(entry, fn),
 });
 
 function currentId(canvasId) {
@@ -586,12 +559,10 @@ async function isLiveEntryBusy(canvasId) {
   if (turnQueue.findQueuedForCanvas(canvasId, '', tenantKey)) return true;
   return (await durable.busyState(canvasId)).busy;
 }
-// A conversation of this canvas: a durable session created for it, or one of its legacy sessions.
+// A conversation of this canvas: a durable session created for it.
 async function ownsSession(canvasId, sessionId) {
-  if (isDurableSessionId(sessionId)) return durable.hasSessionAsync(canvasId, sessionId);
-  if (MULTI_TENANT) return false;
-  try { return sessionId === (await currentId(canvasId)) || Boolean(SessionManager.findById(legacy.canvasWorkspace(canvasId), sessionId, legacy.canvasSessionDir(canvasId))); }
-  catch { return false; }
+  if (!isDurableSessionId(sessionId)) return false;
+  return durable.hasSessionAsync(canvasId, sessionId);
 }
 function emitDurable(entry, event) {
   // History reads restore this progress. It lives in memory only; the official task persists itself.
@@ -673,7 +644,6 @@ function anySessionBusy() {
 
 const turnRoutes = createTurnRouteHandlers({
   durable,
-  legacy: effectiveLegacy,
   ops,
   turnQueue,
   currentId,
@@ -692,7 +662,6 @@ const turnRoutes = createTurnRouteHandlers({
 
 const handleSessionRoute = createSessionRouteHandler({
   durable,
-  legacy: effectiveLegacy,
   ops,
   turnQueue,
   getExtensionHost,
@@ -716,6 +685,14 @@ async function handleAuthenticatedRequest(req, res, url, tenantKey) {
     }
     if (req.method === 'POST' && url.pathname === '/signals') {
       await handleSignalsRoute(req, res, { durable, ops, ensureDescriptorsLoaded, followDurable });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/takeover') {
+      await handleTakeoverRoute(req, res, { durable, liveEntry });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/handback') {
+      await handleHandbackRoute(req, res, { durable, ops, ensureDescriptorsLoaded, liveEntry, followDurable });
       return;
     }
     if (req.method === 'POST' && url.pathname === '/events') {

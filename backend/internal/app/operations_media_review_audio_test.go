@@ -161,7 +161,6 @@ func testMediaReviewAudio(t *testing.T, format string) {
 		{"unreferenced-asset", map[string]any{"nodeId": "", "assetId": "not-referenced"}},
 		{"ambiguous-source", map[string]any{"assetId": "audio-asset"}},
 		{"stale-version", map[string]any{"expectedVersion": "stale"}},
-		{"missing-version", map[string]any{"expectedVersion": ""}},
 		{"negative-range", map[string]any{"startMs": -1}},
 		{"empty-range", map[string]any{"endMs": 200}},
 		{"outside-source", map[string]any{"endMs": 4000}},

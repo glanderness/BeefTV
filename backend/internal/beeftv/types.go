@@ -70,6 +70,8 @@ type Summary struct {
 	WalletURL       string   `json:"walletUrl,omitempty"`
 	Balance                 string             `json:"balance,omitempty"`
 	BalanceCNY              string             `json:"balanceCny,omitempty"`
+	Currency                string             `json:"currency,omitempty"`
+	BalanceUSD              string             `json:"balanceUsd,omitempty"`
 	Edition                 string             `json:"edition,omitempty"`
 	BillingUnit             string             `json:"billingUnit,omitempty"`
 	CreditsPerCNY           int                `json:"creditsPerCny,omitempty"`
@@ -79,6 +81,7 @@ type Summary struct {
 	ExpiringSoon            bool               `json:"expiringSoon,omitempty"`
 	CreditsExpiryPolicy     string             `json:"creditsExpiryPolicy,omitempty"`
 	AllowCustomChannels     *bool              `json:"allowCustomChannels,omitempty"`
+	PartnerName             string             `json:"partnerName,omitempty"`
 	MigratedCredits         int64              `json:"migratedCredits,omitempty"`
 	ActiveTeamID            string             `json:"activeTeamId,omitempty"`
 	ActiveTeamName  string   `json:"activeTeamName,omitempty"`
@@ -128,6 +131,7 @@ type CatalogModel struct {
 	ModelType                string          `json:"modelType,omitempty"`
 	SupportedEndpointTypes   []string        `json:"supportedEndpointTypes,omitempty"`
 	InputModalities          []string        `json:"inputModalities,omitempty"`
+	SupportsMediaReview      *bool           `json:"supportsMediaReview,omitempty"`
 	ReasoningEfforts         []string        `json:"reasoningEfforts,omitempty"`
 	ImageCapabilities        json.RawMessage `json:"imageCapabilities,omitempty"`
 	ImageCapabilitiesVersion string          `json:"imageCapabilitiesVersion,omitempty"`
@@ -172,6 +176,8 @@ type persistedState struct {
 	AssistantDefaultPending bool             `json:"assistantDefaultPending,omitempty"`
 	Balance                 string             `json:"balance,omitempty"`
 	BalanceCNY              string             `json:"balanceCny,omitempty"`
+	Currency                string             `json:"currency,omitempty"`
+	BalanceUSD              string             `json:"balanceUsd,omitempty"`
 	Edition                 string             `json:"edition,omitempty"`
 	BillingUnit             string             `json:"billingUnit,omitempty"`
 	CreditsPerCNY           int                `json:"creditsPerCny,omitempty"`

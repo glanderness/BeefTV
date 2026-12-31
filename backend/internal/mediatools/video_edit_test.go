@@ -2,8 +2,11 @@ package mediatools
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 )
 
@@ -227,5 +230,106 @@ func TestMergeVideosNormalizedAndRotated(t *testing.T) {
 	}
 	if rotMerged.Width != 180 || rotMerged.Height != 320 {
 		t.Fatalf("merged rotated dimensions=%dx%d, want 180x320", rotMerged.Width, rotMerged.Height)
+	}
+}
+
+func TestDerivedMP4StripsLongChapterDataTrack(t *testing.T) {
+	ffmpegBin, err := ResolveFFmpeg()
+	if err != nil {
+		t.Skip("native ffmpeg unavailable")
+	}
+	ffprobeBin, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe unavailable")
+	}
+	dir := t.TempDir()
+	base := createTestVideo(t, dir, "base.mp4", 320, 180, "2.0", true)
+	metaPath := filepath.Join(dir, "chapters.txt")
+	meta := ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=600000\ntitle=FullMovie\n"
+	if err := os.WriteFile(metaPath, []byte(meta), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(dir, "with-chapters.mp4")
+	if out, err := exec.Command(ffmpegBin,
+		"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-i", base,
+		"-i", metaPath,
+		"-map_metadata", "1",
+		"-c", "copy",
+		src,
+	).CombinedOutput(); err != nil {
+		t.Fatalf("create chaptered fixture: %v\n%s", err, string(out))
+	}
+
+	probe := func(path string) (chapters int, streams []struct {
+		CodecType string `json:"codec_type"`
+		Duration  string `json:"duration"`
+	}) {
+		t.Helper()
+		out, err := exec.Command(ffprobeBin, "-v", "error", "-show_streams", "-show_chapters", "-of", "json", path).Output()
+		if err != nil {
+			t.Fatalf("ffprobe %s: %v", path, err)
+		}
+		var payload struct {
+			Chapters []json.RawMessage `json:"chapters"`
+			Streams  []struct {
+				CodecType string `json:"codec_type"`
+				Duration  string `json:"duration"`
+			} `json:"streams"`
+		}
+		if err := json.Unmarshal(out, &payload); err != nil {
+			t.Fatalf("decode ffprobe %s: %v", path, err)
+		}
+		return len(payload.Chapters), payload.Streams
+	}
+
+	srcChapters, _ := probe(src)
+	if srcChapters == 0 {
+		t.Skip("ffmpeg build did not mux chapter stream into test fixture")
+	}
+
+	assertClean := func(label, path string) {
+		t.Helper()
+		chapters, streams := probe(path)
+		if chapters != 0 {
+			t.Errorf("%s (%s): expected 0 chapters, got %d", label, path, chapters)
+		}
+		for _, st := range streams {
+			if st.CodecType == "data" || st.CodecType == "subtitle" {
+				t.Errorf("%s (%s): unexpected %s stream (duration=%s)", label, path, st.CodecType, st.Duration)
+			}
+			if st.Duration != "" && st.Duration != "N/A" {
+				dur, err := strconv.ParseFloat(st.Duration, 64)
+				if err == nil && dur > 3.0 {
+					t.Errorf("%s (%s): stream %s duration=%.2fs exceeds 3.0s", label, path, st.CodecType, dur)
+				}
+			}
+		}
+	}
+
+	sep, err := SeparateVideoAudio(context.Background(), src, filepath.Join(dir, "sep"))
+	if err != nil {
+		t.Fatalf("SeparateVideoAudio: %v", err)
+	}
+	assertClean("SeparateVideoAudio.MutedVideo", sep.MutedVideo.Path)
+
+	trimmed, _, err := TrimVideoSegments(context.Background(), src, filepath.Join(dir, "trim"), []VideoTrimRange{{StartMs: 0, EndMs: 1500}})
+	if err != nil || len(trimmed) != 1 {
+		t.Fatalf("TrimVideoSegments: err=%v len=%d", err, len(trimmed))
+	}
+	assertClean("TrimVideoSegments[0]", trimmed[0].Path)
+
+	split, err := SplitVideoShots(context.Background(), src, filepath.Join(dir, "split"), VideoShotSplitOptions{
+		CutsMs:           []int64{1000},
+		CreateVideoClips: true,
+	})
+	if err != nil || len(split.Shots) == 0 {
+		t.Fatalf("SplitVideoShots: err=%v", err)
+	}
+	for i, sh := range split.Shots {
+		if sh.Video == nil {
+			t.Fatalf("shot %d missing video clip", i+1)
+		}
+		assertClean("SplitVideoShots", sh.Video.Path)
 	}
 }

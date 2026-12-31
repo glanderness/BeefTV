@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { splitMentionText } from "@/components/canvas/canvas-mention-editable-dom";
 import { normalizeGenerationNodeMentionTokens, type NodeGenerationInput } from "@/components/canvas/canvas-node-generation";
 import { buildCanvasAgentMentionReferences, collectAssistantSelectedNodeIds, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { assistantOrderTargetLines, assistantProductionProposalParts, formatAssistantMentionText } from "@/pages/canvas/canvas-assistant-copy";
+import { formatAssistantMentionText } from "@/pages/canvas/canvas-assistant-copy";
 import { CanvasAssistantUserMessage } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -122,56 +122,5 @@ describe("Bug 5: Agent mode @[node:...] mention parsing, boundary normalization,
         expect(userHtml).toContain("@雨夜码头");
         expect(userHtml).not.toContain("@[node:node-hero-1]");
         expect(userHtml).not.toContain("@[node:node-scene-2]");
-
-        const orderLines = assistantOrderTargetLines(
-            {
-                proposalId: "p-order-1",
-                kind: "video",
-                model: "video-model",
-                modelKey: "beeftv::video-model",
-                nodeIds: ["vid-1"],
-                targets: [
-                    {
-                        nodeId: "vid-1",
-                        title: "镜头 1 视频",
-                        kind: "video",
-                        model: "video-model",
-                        prompt: "@[node:node-hero-1]走向@[node:node-scene-2]甲板",
-                        referenceNodeIds: ["node-hero-1", "node-scene-2"],
-                    },
-                ],
-            },
-            true,
-            undefined,
-            sampleNodes,
-        );
-        expect(orderLines[0]).toContain("参考：主角定妆图、雨夜码头");
-        expect(orderLines[0]).toContain("提示词：@主角定妆图 走向@雨夜码头 甲板");
-        expect(orderLines[0]).not.toContain("@[node:");
-
-        const productionParts = assistantProductionProposalParts(
-            {
-                proposalId: "p-prod-1",
-                kind: "video",
-                model: "video-model",
-                nodeIds: ["vid-1"],
-                production: {
-                    targets: [
-                        {
-                            nodeId: "vid-1",
-                            title: "镜头 1 视频",
-                            kind: "video",
-                            prompt: "以@[node:node-hero-1]作为首帧开场",
-                            referenceNodeIds: ["node-hero-1"],
-                        },
-                    ],
-                },
-            },
-            true,
-            undefined,
-            sampleNodes,
-        );
-        expect(productionParts?.targetLines[0]).toContain("@主角定妆图 作为首帧开场");
-        expect(productionParts?.targetLines[0]).not.toContain("@[node:");
     });
 });

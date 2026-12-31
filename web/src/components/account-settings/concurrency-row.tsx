@@ -13,17 +13,20 @@ import {
 } from "@/services/api/workspace-settings";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { InputNumber } from "@/components/ui/base/input";
+import { useI18n } from "@/i18n";
 
 const limits = {
     taskWorkerConcurrency: {
-        label: "同时生成任务数",
+        labelZh: "同时生成任务数",
+        labelEn: "Concurrent Generation Tasks",
         min: MIN_TASK_WORKER_CONCURRENCY,
         max: MAX_TASK_WORKER_CONCURRENCY,
         normalize: normalizeTaskWorkerConcurrency,
         clamp: clampTaskWorkerConcurrency,
     },
     cloudSyncConcurrency: {
-        label: "云同步并发数",
+        labelZh: "云同步并发数",
+        labelEn: "Cloud Sync Concurrency",
         min: MIN_CLOUD_SYNC_CONCURRENCY,
         max: MAX_CLOUD_SYNC_CONCURRENCY,
         normalize: normalizeCloudSyncConcurrency,
@@ -32,7 +35,9 @@ const limits = {
 };
 
 export function ConcurrencyRow({ setting }: { setting: keyof typeof limits }) {
-    const { label, min, max, normalize, clamp } = limits[setting];
+    const { l } = useI18n();
+    const { labelZh, labelEn, min, max, normalize, clamp } = limits[setting];
+    const label = l(labelZh, labelEn);
     const failed = useWorkspaceSettingsStore(state => state.failedSettings.has(setting));
     const saved = useWorkspaceSettingsStore((state) => normalize(state.preferences[setting]));
     const update = useWorkspaceSettingsStore((state) => state.updateSettings);
@@ -62,7 +67,7 @@ export function ConcurrencyRow({ setting }: { setting: keyof typeof limits }) {
         <div className="account-setting-row">
             <div>
                 <h3>{label}</h3>
-                {failed && <p role="alert" className="account-setting-error">保存失败，请重试</p>}
+                {failed && <p role="alert" className="account-setting-error">{l("保存失败，请重试", "Failed to save. Please try again.")}</p>}
             </div>
             <div className="account-concurrency-controls">
                 <Slider
@@ -70,9 +75,9 @@ export function ConcurrencyRow({ setting }: { setting: keyof typeof limits }) {
                     min={min}
                     max={max}
                     value={draft ?? saved}
-                    ariaLabelForHandle={`${label}滑块`}
-                    ariaValueTextFormatterForHandle={(value) => `${value ?? saved} 个`}
-                    tooltip={{ formatter: (value) => `${value ?? saved} 个` }}
+                    ariaLabelForHandle={l(`${label}滑块`, `${label} slider`)}
+                    ariaValueTextFormatterForHandle={(value) => l(`${value ?? saved} 个`, `${value ?? saved}`)}
+                    tooltip={{ formatter: (value) => l(`${value ?? saved} 个`, `${value ?? saved}`) }}
                     onChange={setDraft}
                     onChangeComplete={(value) => void commit(value)}
                 />
@@ -89,7 +94,7 @@ export function ConcurrencyRow({ setting }: { setting: keyof typeof limits }) {
                     onBlur={commitInput}
                     onPressEnter={commitInput}
                 />
-                <span className="account-concurrency-unit">个</span>
+                <span className="account-concurrency-unit">{l("个", "")}</span>
             </div>
         </div>
     );

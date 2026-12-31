@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
+import { l as pickLocale, useI18n } from "@/i18n";
 import { CANVAS_OUTLINE_NODE_DND_TYPE, parseCanvasNodeDragPayload } from "@/lib/canvas/canvas-node-dnd";
 import type { CanvasReferenceInsertRequest } from "@/components/canvas/canvas-resource-mention-textarea";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -54,20 +55,26 @@ function formatUsageCount(count: number): string {
 function formatContextTooltip(usage: AssistantContextUsage, showCompactHint: boolean): string {
     const parts: string[] = [];
     if (usage.contextWindow > 0) {
-        parts.push(`当前对话占用约 ${formatUsageCount(usage.estimatedTokens)} / ${formatUsageCount(usage.contextWindow)}`);
+        parts.push(pickLocale(
+            `当前对话占用约 ${formatUsageCount(usage.estimatedTokens)} / ${formatUsageCount(usage.contextWindow)}`,
+            `Context usage: ~${formatUsageCount(usage.estimatedTokens)} / ${formatUsageCount(usage.contextWindow)}`,
+        ));
     } else {
-        parts.push(`当前对话占用约 ${formatUsageCount(usage.estimatedTokens)}`);
+        parts.push(pickLocale(
+            `当前对话占用约 ${formatUsageCount(usage.estimatedTokens)}`,
+            `Context usage: ~${formatUsageCount(usage.estimatedTokens)}`,
+        ));
     }
     if (usage.cacheRead > 0) {
-        parts.push(`已复用缓存 ${formatUsageCount(usage.cacheRead)}`);
+        parts.push(pickLocale(`已复用缓存 ${formatUsageCount(usage.cacheRead)}`, `${formatUsageCount(usage.cacheRead)} cached`));
     }
     const percent = usage.percent ?? 0;
     const hint = percent >= 80
         ? (showCompactHint
-            ? "接近上限时会自动压缩较早对话，也可点击右侧按钮立即压缩或新开对话。"
-            : "接近上限时会自动压缩较早对话，也可以新开对话释放空间。")
-        : "对话较长接近上限时会自动压缩较早内容，保持回复稳定。";
-    return `${parts.join(" · ")}。${hint}`;
+            ? pickLocale("接近上限时会自动压缩较早对话，也可点击右侧按钮立即压缩或新开对话。", "Older turns auto-compact near the limit, or click Compact / start a new chat.")
+            : pickLocale("接近上限时会自动压缩较早对话，也可以新开对话释放空间。", "Older turns auto-compact near the limit, or start a new chat."))
+        : pickLocale("对话较长接近上限时会自动压缩较早内容，保持回复稳定。", "Long chats auto-compact near the limit to stay fast.");
+    return `${parts.join(" · ")}${pickLocale("。", ". ")}${hint}`;
 }
 
 function ContextRing({ percent }: { percent: number }) {
@@ -237,6 +244,7 @@ export function CanvasAssistantComposer({
     stageCaptureActive = false,
     onToggleStageCapture,
 }: Props) {
+    const { l } = useI18n();
     const regionShortcutLabel = formatShortcutLabel(useShortcutCombo("assistant-region"));
     const isStudio = variant === "studio";
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
@@ -308,24 +316,35 @@ export function CanvasAssistantComposer({
         host.addEventListener("scroll", syncScrolled, { passive: true, capture: true });
         return () => host.removeEventListener("scroll", syncScrolled, { capture: true });
     }, [composerExpanded, isContentOverflowing]);
-    const shortcutHint = availablePrompts.length > 0 ? "输入 @ 引用素材，/ 选择指令或技能" : "输入 @ 引用素材，/ 选择技能";
+    const shortcutHint = availablePrompts.length > 0
+        ? l("输入 @ 引用素材，/ 选择指令或技能", "Type @ to reference media, / for prompts or skills")
+        : l("输入 @ 引用素材，/ 选择技能", "Type @ to reference media, / for skills");
     const placeholder = streaming
-        ? "补充这次创作的要求…"
-        : studioLaunchpad ? shortcutHint : `描述你的想法，${shortcutHint}`;
+        ? l("补充这次创作的要求…", "Add a follow-up instruction…")
+        : studioLaunchpad && disabled && !disabledReason
+            ? l("登录后即可输入创意开始创作", "Sign in to start creating")
+            : studioLaunchpad ? shortcutHint : l(`描述你的想法，${shortcutHint}`, `Describe your idea — ${shortcutHint}`);
     const canSend = !disabled && !compacting && (!streaming || canSupplement) && !supplementBusy && !inputBusy && !sendBlocked && (Boolean(value.trim()) || Boolean(hasAttachments));
     const showContext = Boolean(contextUsage && (contextUsage.estimatedTokens > 0 || canCompact));
     const contextLabel = contextUsage
-        ? (typeof contextUsage.percent === "number" ? `上下文 ${contextUsage.percent}%` : `上下文 ${formatUsageCount(contextUsage.estimatedTokens)}`)
+        ? (typeof contextUsage.percent === "number" ? l(`上下文 ${contextUsage.percent}%`, `Context ${contextUsage.percent}%`) : l(`上下文 ${formatUsageCount(contextUsage.estimatedTokens)}`, `Context ${formatUsageCount(contextUsage.estimatedTokens)}`))
         : "";
     const config = useConfigStore((state) => state.config);
     const supportedThinkingLevels = resolveAssistantSupportedThinkingLevels(config, resolveAssistantModel(config), hostModel);
     const effectiveThinkingLevel = clampAssistantThinkingLevel(thinkingLevel, supportedThinkingLevels);
+    const thinkingShortLabels: Record<AssistantThinkingLevel, string> = {
+        off: l("关闭", "Off"),
+        minimal: l("极简", "Min"),
+        low: l("轻量", "Low"),
+        medium: l("标准", "Med"),
+        high: l("深度", "High"),
+    };
     const allThinkingOptions: Array<{ value: AssistantThinkingLevel; label: string; title: string }> = [
-        { value: "off", label: "关闭思考", title: "直接回答，不展开思考过程" },
-        { value: "minimal", label: "极简思考", title: "仅做简短思考" },
-        { value: "low", label: "轻量思考", title: "默认强度，兼顾速度与规划质量" },
-        { value: "medium", label: "标准思考", title: "适合分镜拆解和多步修改" },
-        { value: "high", label: "深度思考", title: "适合复杂整片策划与排查" },
+        { value: "off", label: l("关闭思考", "Off"), title: l("直接回答，不展开思考过程", "Answer directly without reasoning") },
+        { value: "minimal", label: l("极简思考", "Minimal"), title: l("仅做简短思考", "Brief reasoning") },
+        { value: "low", label: l("轻量思考", "Low"), title: l("默认强度，兼顾速度与规划质量", "Default balance of speed and planning") },
+        { value: "medium", label: l("标准思考", "Medium"), title: l("适合分镜拆解和多步修改", "Great for storyboards and multi-step edits") },
+        { value: "high", label: l("深度思考", "High"), title: l("适合复杂整片策划与排查", "Best for complex productions and debugging") },
     ];
     const thinkingOptions = allThinkingOptions.filter((option) => supportedThinkingLevels.includes(option.value));
     const showExecModeControl = Boolean(onPermissionChange || onCreateMandate || onSetPendingMandate);
@@ -421,13 +440,13 @@ export function CanvasAssistantComposer({
                         >
                             {onThinkingLevelChange ? (
                                 <div className="canvas-assistant-settings-row">
-                                    <span className="canvas-assistant-settings-label">思考深度</span>
-                                    <Tooltip title={permissionLocked ? "处理中暂不可切换思考深度" : "调节当前对话的思考深度"}>
+                                    <span className="canvas-assistant-settings-label">{l("思考深度", "Thinking")}</span>
+                                    <Tooltip title={permissionLocked ? l("处理中暂不可切换思考深度", "Cannot change thinking depth while running") : l("调节当前对话的思考深度", "Adjust reasoning depth for this chat")}>
                                         <Select
                                             className="canvas-assistant-thinking"
                                             size="small"
                                             variant="outlined"
-                                            aria-label="思考深度"
+                                            aria-label={l("思考深度", "Thinking depth")}
                                             value={effectiveThinkingLevel}
                                             disabled={disabled || permissionLocked}
                                             placement={studioLaunchpad ? "bottomRight" : "topRight"}
@@ -435,7 +454,7 @@ export function CanvasAssistantComposer({
                                             popupMatchSelectWidth={false}
                                             getPopupContainer={(trigger) => trigger.parentElement || document.body}
                                             onChange={onThinkingLevelChange}
-                                            labelRender={({ value: current }) => THINKING_SHORT_LABEL[current as AssistantThinkingLevel] || String(current ?? "")}
+                                            labelRender={({ value: current }) => thinkingShortLabels[current as AssistantThinkingLevel] || String(current ?? "")}
                                             options={thinkingOptions}
                                         />
                                     </Tooltip>
@@ -445,11 +464,11 @@ export function CanvasAssistantComposer({
                         </div>
                     }
                 >
-                    <Tooltip title={settingsMenuOpen ? null : "思考深度"}>
+                    <Tooltip title={settingsMenuOpen ? null : l("思考深度", "Thinking depth")}>
                         <button
                             type="button"
                             className="canvas-assistant-settings-btn"
-                            aria-label="运行设置"
+                            aria-label={l("运行设置", "Runtime settings")}
                             aria-expanded={settingsMenuOpen && !disabled}
                             data-modified={settingsModified ? "true" : undefined}
                             disabled={disabled}
@@ -478,12 +497,12 @@ export function CanvasAssistantComposer({
             {canCompact && onCompact ? (
                 <Tooltip
 
-                    title={studioLaunchpad ? null : ((contextUsage?.percent ?? 0) >= 80 ? "对话空间快满了，点此立即压缩较早内容" : "压缩较早对话内容，释放更多空间")}
+                    title={studioLaunchpad ? null : ((contextUsage?.percent ?? 0) >= 80 ? l("对话空间快满了，点此立即压缩较早内容", "Context almost full — click to compact earlier turns") : l("压缩较早对话内容，释放更多空间", "Compact earlier turns to free up context"))}
                 >
                     <button
                         type="button"
                         className={`canvas-assistant-compact-btn${(contextUsage?.percent ?? 0) >= 80 ? " canvas-assistant-context-usage-high" : ""}`}
-                        aria-label="压缩上下文"
+                        aria-label={l("压缩上下文", "Compact context")}
                         disabled={disabled || streaming || permissionLocked || compacting}
                         onClick={onCompact}
                     >
@@ -502,6 +521,7 @@ export function CanvasAssistantComposer({
                 data-studio-launchpad={studioLaunchpad ? "true" : undefined}
                 data-studio-sidebar={studioSidebar ? "true" : undefined}
                 data-streaming={streaming ? "true" : undefined}
+                data-disabled={disabled ? "true" : undefined}
                 data-has-notice={isStudio && studioNotice ? "true" : undefined}
                 data-assistant-node-dropzone={!disabled && onDropNodes ? "true" : undefined}
                 data-node-drop-active={isNodeDropHighlighted ? "true" : undefined}
@@ -546,17 +566,17 @@ export function CanvasAssistantComposer({
                 }}
                 onPasteCapture={event => { const files = [...event.clipboardData.files]; if (onFiles && !disabled && files.length) { event.preventDefault(); event.stopPropagation(); onFiles(files); const text = event.clipboardData.getData("text/plain"); if (text) onChange(value + text); } }}
             >
-                <input ref={fileInput} type="file" multiple hidden aria-label="添加文件或素材" onChange={event => { onFiles?.([...event.target.files || []]); event.target.value = ""; }} />
-                {isStudio && onFiles ? <input ref={input => { folderInput.current = input; input?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden aria-label="添加文件夹" onChange={event => { onFiles([...event.target.files || []]); event.target.value = ""; }} /> : null}
+                <input ref={fileInput} type="file" multiple hidden aria-label={l("添加文件或素材", "Attach files or media")} onChange={event => { onFiles?.([...event.target.files || []]); event.target.value = ""; }} />
+                {isStudio && onFiles ? <input ref={input => { folderInput.current = input; input?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden aria-label={l("添加文件夹", "Attach folder")} onChange={event => { onFiles([...event.target.files || []]); event.target.value = ""; }} /> : null}
                 <div className="canvas-assistant-composer-main" data-assistant-composer-root="true">
                     {isNodeDropHighlighted ? (
-                        <div className="canvas-assistant-drop-banner" role="status">松开添加到对话</div>
+                        <div className="canvas-assistant-drop-banner" role="status">{l("松开添加到对话", "Drop to attach to chat")}</div>
                     ) : null}
                     {!streaming && selectionAttached && selectedCount > 0 ? (
                         <div className="canvas-assistant-chips">
                             <span className="canvas-assistant-chip">
-                                已选 {selectedCount} 个节点
-                                <button type="button" aria-label="这条消息不带已选节点" onClick={onDetachSelection}>
+                                {l(`已选 ${selectedCount} 个节点`, `${selectedCount} ${selectedCount === 1 ? "node" : "nodes"} selected`)}
+                                <button type="button" aria-label={l("这条消息不带已选节点", "Detach selected nodes")} onClick={onDetachSelection}>
                                     <X className="size-3" />
                                 </button>
                             </span>
@@ -578,12 +598,12 @@ export function CanvasAssistantComposer({
                         }
                     >
                         {showExpandToggle ? (
-                            <Tooltip title={composerExpanded ? "收起输入框" : "展开输入框"}>
+                            <Tooltip title={composerExpanded ? l("收起输入框", "Collapse input") : l("展开输入框", "Expand input")}>
                                 <button
                                     type="button"
                                     data-testid="assistant-composer-expand-btn"
                                     className="canvas-assistant-input-expand"
-                                    aria-label={composerExpanded ? "收起输入框" : "展开输入框"}
+                                    aria-label={composerExpanded ? l("收起输入框", "Collapse input") : l("展开输入框", "Expand input")}
                                     aria-pressed={composerExpanded}
                                     onClick={() => setComposerExpanded((prev) => !prev)}
                                 >
@@ -600,7 +620,7 @@ export function CanvasAssistantComposer({
                             caretRequest={caretRequest}
                             insertReferenceRequest={attachmentReferenceRequest}
                             fallbackSelection={selectionRange}
-                            nodeSectionLabel="当前参考"
+                            nodeSectionLabel={l("当前参考", "References")}
                             onBeforeKeyDown={slash.handleBeforeKeyDown}
                             onBlur={() => {
                                 setEditorFocused(false);
@@ -624,7 +644,7 @@ export function CanvasAssistantComposer({
                             richPlaceholder={studioLaunchpad && !disabled && !streaming
                                 ? <CanvasAssistantLaunchpadPlaceholder active={!editorFocused} fallback={placeholder} />
                                 : undefined}
-                            aria-label="给助手的消息"
+                            aria-label={l("给助手的消息", "Message to Agent")}
                         />
                         <CanvasAssistantSlashMenu
                             open={slash.open}
@@ -653,12 +673,12 @@ export function CanvasAssistantComposer({
                         <div className="canvas-assistant-composer-tools">
                             {studioAdd}
                             {onToggleStageCapture ? (
-                                <Tooltip title={`框选画布或画面任意区域问助手（${regionShortcutLabel}）`}>
+                                <Tooltip title={l(`框选画布或画面任意区域问助手（${regionShortcutLabel}）`, `Capture a region of the canvas to ask the agent (${regionShortcutLabel})`)}>
                                     <button
                                         type="button"
                                         data-testid="assistant-stage-region-capture-btn"
                                         className={isStudio ? "canvas-assistant-studio-add" : "canvas-assistant-icon-btn"}
-                                        aria-label="框选画面问助手"
+                                        aria-label={l("框选画面问助手", "Capture region for agent")}
                                         aria-pressed={Boolean(stageCaptureActive)}
                                         data-active={stageCaptureActive ? "true" : undefined}
                                         disabled={disabled}
@@ -670,11 +690,11 @@ export function CanvasAssistantComposer({
                             ) : null}
                             {isStudio ? runtimeControls("execution") : null}
                             {!isStudio && onFiles ? (
-                                <Tooltip title="添加文件或素材">
+                                <Tooltip title={l("添加文件或素材", "Attach files or media")}>
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
-                                        aria-label="添加文件或素材"
+                                        aria-label={l("添加文件或素材", "Attach files or media")}
                                         disabled={disabled || inputBusy}
                                         onClick={() => fileInput.current?.click()}
                                     >
@@ -683,11 +703,11 @@ export function CanvasAssistantComposer({
                                 </Tooltip>
                             ) : null}
                             {!isStudio && onOpenReferences ? (
-                                <Tooltip title="引用画布素材">
+                                <Tooltip title={l("引用画布素材", "Reference canvas media")}>
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
-                                        aria-label="画布素材"
+                                        aria-label={l("画布素材", "Canvas media")}
                                         aria-expanded={Boolean(referencesActive)}
                                         data-active={referencesActive ? "true" : undefined}
                                         disabled={disabled}
@@ -698,11 +718,11 @@ export function CanvasAssistantComposer({
                                 </Tooltip>
                             ) : null}
                             {!isStudio && onOpenSkills ? (
-                                <Tooltip title="选择技能">
+                                <Tooltip title={l("选择技能", "Choose skills")}>
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
-                                        aria-label="选择技能"
+                                        aria-label={l("选择技能", "Choose skills")}
                                         aria-expanded={Boolean(skillsActive)}
                                         data-active={skillsActive ? "true" : undefined}
                                         disabled={disabled}
@@ -718,24 +738,24 @@ export function CanvasAssistantComposer({
 
                         <div className="canvas-assistant-composer-actions">
                             {isStudio ? (
-                                <div className="canvas-assistant-studio-controls" aria-label="助手运行设置">
+                                <div className="canvas-assistant-studio-controls" aria-label={l("助手运行设置", "Agent settings")}>
                                     {runtimeControls("assistant")}
                                 </div>
                             ) : null}
                             {streaming ? (
                                 <>
-                                    <Button size="sm" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>
-                                    <Tooltip title={studioLaunchpad ? null : "停止当前处理"}>
-                                        <Button size="sm" shape="circle" aria-label="停止" icon={<Square className="size-3" />} onClick={onStop} />
+                                    <Button size="sm" disabled={!canSend} loading={supplementBusy} onClick={onSend}>{l("补充", "Steer")}</Button>
+                                    <Tooltip title={studioLaunchpad ? null : l("停止当前处理", "Stop current task")}>
+                                        <Button size="sm" shape="circle" aria-label={l("停止", "Stop")} icon={<Square className="size-3" />} onClick={onStop} />
                                     </Tooltip>
                                 </>
                             ) : (
-                                <Tooltip title={studioLaunchpad ? null : "Enter 发送 · Shift + Enter 换行"} placement="topRight">
+                                <Tooltip title={studioLaunchpad ? null : l("Enter 发送 · Shift + Enter 换行", "Enter to send · Shift + Enter for newline")} placement="topRight">
                                     <Button
                                         className="canvas-assistant-send"
                                         shape="circle"
                                         variant="primary"
-                                        aria-label="发送"
+                                        aria-label={l("发送", "Send")}
                                         disabled={!canSend}
                                         icon={<ArrowUp className="size-4" aria-hidden="true" />}
                                         onClick={onSend}
@@ -752,7 +772,7 @@ export function CanvasAssistantComposer({
             </footer>
 
             {!isStudio ? (
-                <div className="canvas-assistant-control-rail" aria-label="助手运行设置">
+                <div className="canvas-assistant-control-rail" aria-label={l("助手运行设置", "Agent settings")}>
                     {runtimeControls("all")}
                 </div>
             ) : null}

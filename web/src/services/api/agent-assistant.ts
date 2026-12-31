@@ -12,6 +12,7 @@ import {
     ASSISTANT_STATUS_TIMEOUT_MS,
     agentAssistantTurnErrorText,
     assistantThinkingLevel,
+    normalizeAssistantPendingApproval,
     normalizeAssistantProposal,
     type AgentHostStatus,
     type AssistantActiveSummaryResponse,
@@ -24,14 +25,14 @@ import {
     type AssistantScriptRunResult,
     type AssistantSessionList,
     type AssistantThinkingLevel,
-    type AssistantUndoFailure,
-    type AssistantUndoResult,
     type CreateAssistantMandateInput,
     type GenerationOrder,
 } from "./agent-assistant-types";
 
 export * from "./agent-assistant-types";
 export { ensureAgentUiSession, resetAgentUiSession };
+export { requestAssistantTakeover, handbackAssistantTakeover } from "./assistant-takeover";
+export { submitAssistantDecisionCard } from "./assistant-decision-cards";
 export { submitAssistantTurn, observeAssistantTurnStream, streamAgentChat, cancelAgentChat, steerAgentChat } from "./agent-assistant-stream";
 
 // 与服务端技能脚本最大超时一致，另留出排队和结果回传时间。
@@ -57,31 +58,6 @@ export async function confirmAssistantScriptProposal(
         { canvasId, alwaysAllowSession },
         { ...sessionConfig, timeout: SKILL_SCRIPT_CONFIRM_TIMEOUT_MS },
     );
-}
-
-export async function confirmAssistantProduction(
-    canvasId: string,
-    turnId: string,
-    proposal: AssistantGenerationProposal,
-    continuePlan = false,
-    createMandate?: CreateAssistantMandateInput,
-) {
-    const normalized = normalizeAssistantProposal(proposal);
-    return http.post<{
-        taskIds: string[];
-        continuationId: string;
-        orderId?: string;
-        order?: GenerationOrder;
-        mandate?: AssistantProductionMandate;
-    }>(`/assistant/turns/${encodeURIComponent(turnId)}/proposals/${encodeURIComponent(normalized.proposalId)}/production`, {
-        canvasId,
-        kind: normalized.kind,
-        nodeIds: normalized.nodeIds,
-        targets: normalized.production?.targets,
-        continuePlan,
-        ...(normalized.regenerate ? { regenerate: true } : {}),
-        ...(createMandate ? { createMandate } : {}),
-    }, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
 }
 
 export async function listAssistantMandates(canvasId: string, sessionId?: string) {
@@ -118,12 +94,7 @@ export async function optOutAssistantMandate(canvasId: string) {
     );
 }
 
-export function normalizeAssistantPendingApproval(raw: AssistantPendingApproval): AssistantPendingApproval {
-    if (!raw || (Array.isArray(raw.targets) && raw.targets.length > 0)) return raw;
-    const nested = raw.details?.targets;
-    if (!Array.isArray(nested) || nested.length === 0) return raw;
-    return { ...raw, targets: nested };
-}
+export { normalizeAssistantPendingApproval };
 
 export async function decideAssistantApproval(
     proposalId: string,
@@ -147,10 +118,6 @@ export async function decideAssistantApproval(
 
 export async function listGenerationOrders(canvasId: string) {
     return http.get<{ orders: GenerationOrder[] }>(`/assistant/generation-orders?canvasId=${encodeURIComponent(canvasId)}`, await uiSessionConfig());
-}
-
-export async function approveGenerationOrder(proposalId: string) {
-    return http.post<{ taskIds: string[]; continuationId?: string; order?: GenerationOrder }>(`/assistant/generation-orders/${encodeURIComponent(proposalId)}/approve`, {}, { ...(await uiSessionConfig()), timeout: PRODUCTION_CONFIRM_TIMEOUT_MS });
 }
 
 export async function getAssistantActiveSummary(options?: { signal?: AbortSignal }): Promise<AssistantActiveSummaryResponse> {
@@ -277,50 +244,6 @@ export async function compactAssistantSession(
     );
 }
 
-/**
- * 撤销一整回合的改动。后端以新修订号回滚，不倒退历史；
- * 409 的三种原因必须区分，否则用户看不出「能不能再试」。
- */
-export async function undoAssistantTurn(turnId: string, canvasId: string): Promise<AssistantUndoResult> {
-    try {
-        const data = await http.post<{ revision: number }>(`/assistant/turns/${encodeURIComponent(turnId)}/undo`, { canvasId }, await uiSessionConfig());
-        return { ok: true, revision: data?.revision ?? 0 };
-    } catch (error) {
-        return { ok: false, failure: assistantUndoFailure(error) };
-    }
-}
-
 /** 已撤销的一轮不再开始生成；这是后端给出的唯一判定，界面隐藏按钮只是提示。 */
 export const ASSISTANT_PROPOSAL_UNDONE_TEXT = "这一轮已撤销，不会生成。";
 export const ASSISTANT_PROPOSAL_INVALIDATED_TEXT = "已失效，请让助手重新提出生成方案。";
-
-/**
- * 开始生成前由后端确认生成建议所属的一轮仍然有效。
- * 返回 null 表示可以继续；否则返回给用户看的一句话，不会提交任何生成。
- */
-export async function confirmAssistantProposalRunnable(turnId: string, proposalId: string, canvasId: string): Promise<string | null> {
-    try {
-        await http.post<{ runnable: boolean }>(`/assistant/turns/${encodeURIComponent(turnId)}/proposals/${encodeURIComponent(proposalId)}/run`, { canvasId }, await uiSessionConfig());
-        return null;
-    } catch (error) {
-        const reason = error instanceof ApiError ? error.reason : undefined;
-        if (reason === "turn_undone") return ASSISTANT_PROPOSAL_UNDONE_TEXT;
-        if (reason === "continuation_intent_changed") return ASSISTANT_PROPOSAL_INVALIDATED_TEXT;
-        if (reason === "turn_not_found") return "找不到这一轮对话，未提交生成。请让助手重新提出方案。";
-        return "无法确认这项生成是否还能进行，未提交生成。请检查连接后重试。";
-    }
-}
-
-export function assistantUndoFailure(error: unknown): AssistantUndoFailure {
-    const reason = error instanceof ApiError ? error.reason : undefined;
-    switch (reason) {
-        case "canvas_changed_since_turn":
-            return "canvas_changed";
-        case "turn_already_undone":
-            return "already_undone";
-        case "turn_has_no_change":
-            return "no_change";
-        default:
-            return "unknown";
-    }
-}

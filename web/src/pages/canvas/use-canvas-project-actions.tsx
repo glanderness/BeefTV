@@ -51,6 +51,7 @@ type ProjectActionsParams = {
     readOnly: boolean;
     internalAssistantEnabled: boolean;
     assistantWorking?: boolean;
+    assistantAwaitingDecision?: boolean;
     projectLoaded: boolean;
     focusMode: boolean;
     config: AiConfig;
@@ -95,6 +96,7 @@ export function useCanvasProjectActions({
     readOnly,
     internalAssistantEnabled,
     assistantWorking = false,
+    assistantAwaitingDecision = false,
     projectLoaded,
     focusMode,
     config,
@@ -524,6 +526,7 @@ export function useCanvasProjectActions({
                 commands={freeformCreateCommands}
                 onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined}
                 assistantWorking={assistantWorking}
+                awaitingDecision={assistantAwaitingDecision}
             />
         ) : emptyStateKind === "linked" ? (
             <CanvasLinkedProjectEmptyState

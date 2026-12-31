@@ -10,6 +10,54 @@ import (
 	"infinite-canvas/backend/internal/operations"
 )
 
+func mutateProgressNode(t *testing.T, svc *Service, canvasID, nodeID string, mutate func(meta map[string]any)) {
+	t.Helper()
+	raw, err := svc.UserCanvasProject("local", canvasID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err = json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range doc["nodes"].([]any) {
+		node := value.(map[string]any)
+		if node["id"] == nodeID {
+			meta, _ := node["metadata"].(map[string]any)
+			if meta == nil {
+				meta = map[string]any{}
+				node["metadata"] = meta
+			}
+			mutate(meta)
+		}
+	}
+	raw, _ = json.Marshal(doc)
+	if _, err = svc.UpsertUserCanvasProject("local", raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readProgressNodeMeta(t *testing.T, svc *Service, canvasID, nodeID string) map[string]any {
+	t.Helper()
+	raw, err := svc.UserCanvasProject("local", canvasID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err = json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range doc["nodes"].([]any) {
+		node := value.(map[string]any)
+		if node["id"] == nodeID {
+			meta, _ := node["metadata"].(map[string]any)
+			return meta
+		}
+	}
+	t.Fatalf("missing node %s", nodeID)
+	return nil
+}
+
 func regenerateExternalNode(t *testing.T, svc *Service, r *operations.Registry, canvasID, nodeID, operationID string, caller operations.Caller) (operations.Result, error) {
 	t.Helper()
 	params, _ := json.Marshal(map[string]any{"canvasId": canvasID, "nodeIds": []string{nodeID}, "expectedRevision": canvasRevisionOf(t, svc, canvasID), "expectedModelConfigRevision": 1})

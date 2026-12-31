@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"infinite-canvas/backend/internal/beeftv"
 )
 
 var (
@@ -102,8 +104,12 @@ func newOAuthClient(cfg Config, httpClient *http.Client) *oauthClient {
 			},
 		}
 	}
+	origin := strings.TrimRight(strings.TrimSpace(cfg.BeefTVOrigin), "/")
+	if norm, err := NormalizeWebOrigin(origin, cfg.AllowLoopbackHTTP); err == nil {
+		origin = norm
+	}
 	return &oauthClient{
-		origin:       strings.TrimRight(strings.TrimSpace(cfg.BeefTVOrigin), "/"),
+		origin:       origin,
 		clientID:     DefaultClientID,
 		clientSecret: strings.TrimSpace(cfg.ClientSecret),
 		httpClient:   hc,
@@ -122,7 +128,7 @@ func (c *oauthClient) BuildAuthorizeURL(redirectURI, codeChallenge, state string
 	q.Set("code_challenge", codeChallenge)
 	q.Set("code_challenge_method", "S256")
 	q.Set("state", state)
-	return c.origin + "/oauth/web/authorize?" + q.Encode()
+	return beeftv.WalletOrigin(c.origin) + "/oauth/web/authorize?" + q.Encode()
 }
 
 func (c *oauthClient) ExchangeCode(ctx context.Context, code, redirectURI, codeVerifier string) (*OAuthTokenExchangeResult, error) {

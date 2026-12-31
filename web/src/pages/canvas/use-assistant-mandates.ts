@@ -1,4 +1,5 @@
 import { useCallback, useState, type MutableRefObject } from "react";
+import { l } from "@/i18n";
 import { ApiError } from "@/services/api/request";
 import {
     agentAssistantFailureText,
@@ -10,6 +11,7 @@ import {
     type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
+import { assistantLifecycleText } from "./canvas-assistant-copy";
 import type { CanvasRun } from "./canvas-assistant-recovery";
 
 type MandateActionDeps = {
@@ -176,7 +178,7 @@ export function useAssistantMandateActions({
         if (!outcome.ok) {
             const error = outcome.error;
             const reason = error instanceof ApiError ? error.reason : undefined;
-            const text = agentAssistantFailureText(reason, error instanceof Error ? error.message : "审批提交失败，请重试。");
+            const text = agentAssistantFailureText(reason, error instanceof Error ? error.message : l("审批提交失败，请重试。", "Failed to submit approval. Please try again."));
             setApprovalFeedback((cur) => ({ ...cur, [proposalId]: text }));
             return;
         }
@@ -185,12 +187,15 @@ export function useAssistantMandateActions({
             run.hasPriorMandate = true;
         }
         if (!outcome.signaled) {
-            run.error = "审批已记录，但后台助手未能自动唤醒，请重新发送或让助手重试。";
+            run.error = l("审批已记录，但后台助手未能自动唤醒，请重新发送或让助手重试。", "Approval saved, but the agent could not resume automatically. Please resend or ask it to retry.");
             rerenderIfActive(targetCanvas);
             return;
         }
-        if (run.lifecycleNotice === "等待你确认继续执行。") {
-            run.lifecycleNotice = decision === "approve" ? "已确认，正在继续执行…" : "已拒绝该操作，等待助手回应…";
+        const approvalNotice = assistantLifecycleText("approval");
+        if (run.lifecycleNotice === approvalNotice || run.lifecycleNotice === "等待你确认继续执行。") {
+            run.lifecycleNotice = decision === "approve"
+                ? l("已确认，正在继续执行…", "Approved — continuing…")
+                : l("已拒绝该操作，等待助手回应…", "Declined — waiting for agent response…");
         }
         rerenderIfActive(targetCanvas);
     }, [activeCanvasRef, isLiveRun, namespaceRef, rerenderIfActive, runFor]);

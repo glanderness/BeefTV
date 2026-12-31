@@ -21,9 +21,7 @@ const {
     AgentChatNotAdmittedError,
     AgentStreamDetachedError,
     AGENT_STREAM_INCOMPLETE_MESSAGE,
-    assistantUndoFailure,
     cancelAgentChat,
-    confirmAssistantProposalRunnable,
     confirmAssistantScriptProposal,
     observeAssistantTurnStream,
     steerAgentChat,
@@ -103,15 +101,6 @@ afterEach(() => {
 const TURN_END = JSON.stringify({ type: "turn_end", reply: "完成", toolCalls: [], error: null, cancelled: false });
 
 describe("创作助手回合流边界", () => {
-    test("已失效的生成确认返回明确提示，普通可用提案不受影响", async () => {
-        // Establish the UI session before replacing the proposal endpoint response.
-        sessionResponse = () => new Response(JSON.stringify({ data: { token: "ui-token", expiresAt: new Date(Date.now() + 1_800_000).toISOString() } }));
-        await ensureAgentUiSession();
-        httpPostSpy.mockRejectedValueOnce(new ApiError("internal detail", { status: 409, reason: "continuation_intent_changed" }));
-        expect(await confirmAssistantProposalRunnable("old", "gp-old", "canvas")).toBe("已失效，请让助手重新提出生成方案。");
-        httpPostSpy.mockResolvedValueOnce({ runnable: true } as never);
-        expect(await confirmAssistantProposalRunnable("current", "gp-current", "canvas")).toBeNull();
-    });
     test("确认运行技能脚本使用长超时（1830s），不被 4 秒默认 JSON 超时中断", async () => {
         sessionResponse = () => new Response(JSON.stringify({ data: { token: "ui-token", expiresAt: new Date(Date.now() + 1_800_000).toISOString() } }));
         await ensureAgentUiSession();
@@ -506,17 +495,5 @@ describe("创作助手回合流边界", () => {
             onDelta: (d) => { delta += d; },
         })).rejects.toBeInstanceOf(AgentStreamDetachedError);
         expect(delta).toBe("片段");
-    });
-});
-
-describe("撤销失败原因", () => {
-    test("三种 409 各自可分辨，未知原因归到 unknown", () => {
-        // 必须用同一个 ApiError 类，instanceof 才会命中（这里复用真实 API 错误类）。
-        const failure = (reason?: string) => new ApiError("failed", { status: 409, reason });
-        expect(assistantUndoFailure(failure("canvas_changed_since_turn"))).toBe("canvas_changed");
-        expect(assistantUndoFailure(failure("turn_already_undone"))).toBe("already_undone");
-        expect(assistantUndoFailure(failure("turn_has_no_change"))).toBe("no_change");
-        expect(assistantUndoFailure(failure("brand_new_reason"))).toBe("unknown");
-        expect(assistantUndoFailure(new Error("boom"))).toBe("unknown");
     });
 });

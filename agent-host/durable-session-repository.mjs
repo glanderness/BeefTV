@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { Harness, LiveDoc, ProviderDoc, createRegistry } from '@earendil-works/pi-durable';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import { newTurnAccumulator, sessionTitle } from './canvas-turn.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 import { emptyPlan, publicPlan } from './plan.mjs';
@@ -251,7 +251,6 @@ export function createDurableSessionRepository({
       submittedRequest: null,
       submittingRequest: null,
     };
-    if (!readOnly) fs.mkdirSync(entry.budgetDirectory, { recursive: true, mode: 0o700 });
     const registry = createRegistry();
     entry.generation.persistEffects = () => persistEffects(entry);
     entry.generation.permissionMode = 'full-access';
@@ -442,12 +441,6 @@ export function createDurableSessionRepository({
     }
   }
 
-  function handoffSessionId(canvasId, handoffSourceId) {
-    const scopeKey = scopeOf(canvasId);
-    const digest = crypto.createHash('sha256').update(JSON.stringify([scopeKey, handoffSourceId])).digest('hex');
-    return `durable:${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
-  }
-
   function hasSession(canvasId, sessionId) {
     return backend.hasSessionSync(canvasId, sessionId, scopeOf(canvasId));
   }
@@ -456,10 +449,10 @@ export function createDurableSessionRepository({
     return backend.hasSessionAsync(canvasId, sessionId, scopeOf(canvasId));
   }
 
-  async function prepareSession(canvasId, handoffSourceId = '') {
+  async function prepareSession(canvasId) {
     const scopeKey = scopeOf(canvasId);
-    const sessionId = handoffSourceId ? handoffSessionId(canvasId, handoffSourceId) : `durable:${crypto.randomUUID()}`;
-    const { created } = await backend.ensureManifest(canvasId, sessionId, handoffSourceId, scopeKey);
+    const sessionId = `durable:${crypto.randomUUID()}`;
+    const { created } = await backend.ensureManifest(canvasId, sessionId, '', scopeKey);
     const current = sessions.get(scopeKey);
     if (current?.sessionId === sessionId) {
       touchEntry(current);
@@ -721,7 +714,6 @@ export function createDurableSessionRepository({
           submittedRequest: null,
           submittingRequest: null,
         };
-        fs.mkdirSync(dstEntry.budgetDirectory, { recursive: true, mode: 0o700 });
         dstEntry.generation.persistEffects = () => persistEffects(dstEntry);
         const ensureRunTurnHandoff = createRunTurnHandoff({
           entry: dstEntry,
@@ -796,7 +788,7 @@ export function createDurableSessionRepository({
           ...turn,
           sessionId: newSessionId,
           // 继承自父会话的旧提议仍绑定父会话的后端 AssistantTurn，分叉后统一标记为失效，避免跨分支误记费用或延续任务。
-          ...((Array.isArray(turn.proposals) && turn.proposals.length) || (Array.isArray(turn.scriptProposals) && turn.scriptProposals.length) ? { proposalsInvalidated: true } : {}),
+          ...(Array.isArray(turn.scriptProposals) && turn.scriptProposals.length ? { proposalsInvalidated: true } : {}),
         }));
         const keptTurnIds = new Set(keptTurns.map((turn) => turn.turnId));
         const restoredPlan = keptTurns.at(-1)?.plan ? JSON.parse(JSON.stringify(keptTurns.at(-1).plan)) : emptyPlan();
@@ -811,7 +803,6 @@ export function createDurableSessionRepository({
           doc.turns = keptTurns;
           doc.plan = restoredPlan;
           doc.loadedSkills = (doc.loadedSkills || []).filter((item) => keptTurnIds.has(item?.turnId));
-          doc.pendingSkillRollback = null;
           doc.lastStudioSnapshot = null;
           doc.lastStudioSnapshotRevision = null;
           doc.studioDigestText = '';
@@ -932,7 +923,7 @@ export function createDurableSessionRepository({
         return { accepted: true, sessionId: entry.sessionId, submissionId: submission.id, requestId: `event:${requestId}` };
       }, { readOnly: false }));
     }
-    const entry = await ensureSession(cleanCanvasId, requestedSessionId, { handoffLegacy: !requestedSessionId });
+    const entry = await ensureSession(cleanCanvasId, requestedSessionId);
     return lock(entry, async () => {
       const submission = await writeEventEntry(entry);
       return { accepted: true, sessionId: entry.sessionId, submissionId: submission.id, requestId: `event:${requestId}` };
@@ -952,7 +943,6 @@ export function createDurableSessionRepository({
     touchEntry,
     evictIdleSessions,
     stopIdleEviction,
-    handoffSessionId,
     hasSession,
     hasSessionAsync,
     prepareSession,

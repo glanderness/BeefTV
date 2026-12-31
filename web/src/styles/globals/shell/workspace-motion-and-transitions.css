@@ -24,7 +24,7 @@
 }
 
 :root {
-    --workspace-popup-duration: 150ms;
+    --workspace-popup-duration: 60ms;
 }
 
 .workspace-popup-enter {

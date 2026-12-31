@@ -79,6 +79,7 @@ type CanvasNodeToolbarProps = {
     onToggleLocked: (node: CanvasNodeData) => void;
     onDelete: (node: CanvasNodeData) => void;
     onAskAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
+    onOpenGroupTemplates?: () => void;
     onQuickReference?: (node: CanvasNodeData) => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
@@ -139,6 +140,7 @@ export function CanvasNodeToolbar({
     onToggleLocked,
     onDelete,
     onAskAssistant,
+    onOpenGroupTemplates,
     onQuickReference,
     workspaceMode = "professional",
 }: CanvasNodeToolbarProps) {
@@ -170,32 +172,45 @@ export function CanvasNodeToolbar({
         }
         let disposed = false;
         let queued = false;
+        let liveViewport: ViewportTransform = viewport;
         let containerRect = container.getBoundingClientRect();
         let toolbarWidth = toolbarRef.current?.offsetWidth || 0;
         let toolbarHeight = toolbarRef.current?.offsetHeight || 40;
+        let cachedOccluders: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+        const measureOccluders = () => {
+            const occludingPanels = [
+                ...Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-node-panel]")),
+                ...Array.from(document.querySelectorAll<HTMLElement>(".canvas-agent-panel")),
+            ];
+            cachedOccluders = occludingPanels.map((panel) => {
+                const panelRect = panel.getBoundingClientRect();
+                return {
+                    left: panelRect.left - containerRect.left,
+                    right: panelRect.right - containerRect.left,
+                    top: panelRect.top - containerRect.top,
+                    bottom: panelRect.bottom - containerRect.top,
+                };
+            });
+        };
         const update = () => {
-            const nodeRect = element.getBoundingClientRect();
-            const preferredLeft = nodeRect.left - containerRect.left + nodeRect.width / 2;
+            const nodeLeft = liveViewport.x + node.position.x * liveViewport.k;
+            const nodeTop = liveViewport.y + node.position.y * liveViewport.k;
+            const nodeWidth = node.width * liveViewport.k;
+            const preferredLeft = nodeLeft + nodeWidth / 2;
             const halfToolbar = toolbarWidth / 2;
             const canClamp = toolbarWidth > 0 && toolbarWidth <= containerRect.width - 20;
             let left = canClamp ? Math.min(Math.max(preferredLeft, halfToolbar + 10), containerRect.width - halfToolbar - 10) : preferredLeft;
-            const above = nodeRect.top - containerRect.top - 30;
+            const above = nodeTop - 30;
             let top = Math.max(toolbarHeight + 8, Math.min(above, containerRect.height - 8));
             // Node-specific panels live inside the canvas container, while the
             // docked Agent is a sibling overlay. Treat both as occluders so a
             // toolbar never becomes half-unusable beneath the Agent surface.
-            const occludingPanels = [...Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-node-panel]")), ...Array.from(document.querySelectorAll<HTMLElement>(".canvas-agent-panel"))];
-            for (const panel of occludingPanels) {
-                const panelRect = panel.getBoundingClientRect();
-                const panelLeft = panelRect.left - containerRect.left;
-                const panelRight = panelRect.right - containerRect.left;
-                const panelTop = panelRect.top - containerRect.top;
-                const panelBottom = panelRect.bottom - containerRect.top;
-                if (left + halfToolbar <= panelLeft || left - halfToolbar >= panelRight || top <= panelTop || top - toolbarHeight >= panelBottom) continue;
-                if (panelLeft >= toolbarWidth + 18) left = panelLeft - halfToolbar - 8;
-                else if (containerRect.width - panelRight >= toolbarWidth + 18) left = panelRight + halfToolbar + 8;
-                else if (panelTop >= toolbarHeight + 16) top = panelTop - 8;
-                else if (containerRect.height - panelBottom >= toolbarHeight + 16) top = panelBottom + toolbarHeight + 8;
+            for (const panel of cachedOccluders) {
+                if (left + halfToolbar <= panel.left || left - halfToolbar >= panel.right || top <= panel.top || top - toolbarHeight >= panel.bottom) continue;
+                if (panel.left >= toolbarWidth + 18) left = panel.left - halfToolbar - 8;
+                else if (containerRect.width - panel.right >= toolbarWidth + 18) left = panel.right + halfToolbar + 8;
+                else if (panel.top >= toolbarHeight + 16) top = panel.top - 8;
+                else if (containerRect.height - panel.bottom >= toolbarHeight + 16) top = panel.bottom + toolbarHeight + 8;
             }
             if (toolbarRef.current) {
                 toolbarRef.current.style.transform = `translate3d(${left}px, ${top}px, 0)`;
@@ -215,15 +230,18 @@ export function CanvasNodeToolbar({
             containerRect = container.getBoundingClientRect();
             toolbarWidth = toolbarRef.current?.offsetWidth || 0;
             toolbarHeight = toolbarRef.current?.offsetHeight || 40;
+            measureOccluders();
             setContainerWidth(containerRect.width);
             scheduleUpdate();
         };
         measure();
         const resizeObserver = new ResizeObserver(measure);
-        resizeObserver.observe(element);
         resizeObserver.observe(container);
         if (toolbarRef.current) resizeObserver.observe(toolbarRef.current);
-        const unsubscribeViewport = subscribeCanvasGraphicsViewportPreview(container, scheduleUpdate);
+        const unsubscribeViewport = subscribeCanvasGraphicsViewportPreview(container, (next) => {
+            liveViewport = next;
+            scheduleUpdate();
+        });
         window.addEventListener("resize", measure);
         return () => {
             disposed = true;
@@ -521,6 +539,32 @@ export function CanvasNodeToolbar({
                                 icon={<WandSparkles className="size-3.5" />}
                                 iconOnly={narrowVideo}
                                 tools={[
+                                    ...(onAskAssistant ? [
+                                        {
+                                            id: "video-viral-clone-assistant",
+                                            label: "爆款复刻（助手）",
+                                            description: "拆解镜头节奏，引导换主角、换世界观或低成本试样",
+                                            icon: null,
+                                            group: "process" as const,
+                                            order: 0,
+                                            onClick: () => onAskAssistant(
+                                                node,
+                                                "请使用爆款视频复刻工作流帮我复刻这条视频：先拆解原片镜头与声音节奏；我想把【原主体或场景】替换为【填写新角色/新商品/新画风】，先给低成本 480p 试样方案再开跑。",
+                                                { autoSend: false },
+                                            ),
+                                        },
+                                    ] : []),
+                                    ...(onOpenGroupTemplates ? [
+                                        {
+                                            id: "video-apply-clone-template",
+                                            label: "套用复刻分组模板",
+                                            description: "打开官方可填空模板，放入原片与新主角/画风图即跑",
+                                            icon: null,
+                                            group: "process" as const,
+                                            order: 0.5,
+                                            onClick: () => onOpenGroupTemplates(),
+                                        },
+                                    ] : []),
                                     ...(onVideoEditOperation ? [
                                         { id: "video-replace-element", label: "元素替换", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
                                         { id: "video-style-transfer", label: "风格迁移", description: "画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },

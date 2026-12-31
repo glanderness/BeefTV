@@ -424,3 +424,26 @@ func TestGenerationEstimateForwardsImageOutputFormatToServerAndLocalFallback(t *
 		t.Fatalf("expected local fallback 2K SVG + 2 refs = 0.905, got %+v", got.Items[1])
 	}
 }
+
+func TestGenerationEstimateIncludesCreditsFieldsWhenBillingDisplayIsCredits(t *testing.T) {
+	probe := &estimateProbe{catalog: estimateCatalog(t)}
+	registry := &Registry{}
+	registerGenerationEstimateOp(registry)
+	op := registry.ops["generation.estimate"]
+	res, err := op.Handler(&Context{
+		Domain: probe,
+		BillingDisplayFn: func() BillingDisplay {
+			return BillingDisplay{Unit: "credits", CreditsPerCNY: 100}
+		},
+	}, json.RawMessage(`{"targets":[{"modelKey":"beeftv::gpt-image-2","kind":"image"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.(GenerationEstimate)
+	if got.BillingUnit != "credits" || got.CreditsPerCNY != 100 || got.TotalCredits == nil || *got.TotalCredits != 35 {
+		t.Fatalf("unexpected credits estimate: %+v", got)
+	}
+	if !strings.Contains(got.CostDisplayNote, "只报积分") || strings.Contains(got.CostDisplayNote, "不含助手对话模型消耗") {
+		t.Fatalf("unexpected cost display note: %q", got.CostDisplayNote)
+	}
+}

@@ -23,6 +23,7 @@ export type ChannelModelCatalogItem = {
     modelType?: "text" | "image" | "video" | "audio" | "3d" | "tool";
     supportedEndpointTypes?: string[];
     inputModalities?: string[];
+    supportsMediaReview?: boolean;
     reasoningEfforts?: string[];
     imageCapabilities?: ImageCapabilityConfig;
     imageCapabilitiesVersion?: string;
@@ -87,12 +88,22 @@ export function sanitizeChannelModelCatalogItem(value: unknown): ChannelModelCat
         ...(normalizeCatalogInputModalities(record.inputModalities, record.input_modalities).length > 0
             ? { inputModalities: normalizeCatalogInputModalities(record.inputModalities, record.input_modalities) }
             : {}),
+        ...(optionalBoolean(record.supportsMediaReview, record.supports_media_review) !== undefined
+            ? { supportsMediaReview: optionalBoolean(record.supportsMediaReview, record.supports_media_review) }
+            : {}),
         ...(normalizeCatalogReasoningEfforts(record.reasoningEfforts, record.reasoning_efforts).length > 0
             ? { reasoningEfforts: normalizeCatalogReasoningEfforts(record.reasoningEfforts, record.reasoning_efforts) }
             : {}),
         ...catalogVideoFields(record),
         ...catalogMediaFields(record),
     });
+}
+
+function optionalBoolean(...values: unknown[]): boolean | undefined {
+    for (const value of values) {
+        if (typeof value === "boolean") return value;
+    }
+    return undefined;
 }
 
 function normalizeCatalogInputModalities(...rawGroups: unknown[]): string[] {
@@ -338,12 +349,15 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                       : capabilityChanged
                         ? undefined
                         : existing.capabilityConfig;
+            const { supportsMediaReview: _existingReview, ...existingWithoutReview } = existing;
+            const nextSupportsMediaReview = item.supportsMediaReview;
             next.push({
-                ...existing,
+                ...existingWithoutReview,
                 ...(existing.imageCapabilitiesVersion !== undefined ? { imageCapabilitiesVersion: "", capabilityConfig: undefined } : {}),
                 ...(item.videoPricing !== undefined || existing.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
                 ...(item.displayName ? { displayName: item.displayName } : {}),
                 ...(item.inputModalities?.length && (managed || !existing.inputModalities?.length) ? { inputModalities: item.inputModalities } : {}),
+                ...(nextSupportsMediaReview !== undefined ? { supportsMediaReview: nextSupportsMediaReview } : {}),
                 ...(item.reasoningEfforts?.length && (managed || !existing.reasoningEfforts?.length) ? { reasoningEfforts: item.reasoningEfforts } : {}),
                 ...(item.supportedEndpointTypes?.length && (managed || !existing.supportedEndpointTypes?.length) ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
                 capability,
@@ -371,6 +385,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
             ...(item.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
             ...(item.displayName ? { displayName: item.displayName } : {}),
             ...(item.inputModalities?.length ? { inputModalities: item.inputModalities } : {}),
+            ...(item.supportsMediaReview !== undefined ? { supportsMediaReview: item.supportsMediaReview } : {}),
             ...(item.reasoningEfforts?.length ? { reasoningEfforts: item.reasoningEfforts } : {}),
             ...(item.supportedEndpointTypes?.length ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
             capability,
@@ -439,7 +454,12 @@ export function applyFetchedChannelModelCatalog(
             if ((hasServerCapability || isModuleWorkflowRefresh) && (!hasUserModelCapability(previous) || previous.capability !== profile.capability)) {
                 return profile;
             }
-            return profile.videoPricing !== undefined ? { ...previous, videoPricing: profile.videoPricing } : previous;
+            const { supportsMediaReview: _prevReview, ...previousWithoutReview } = previous;
+            const nextPrevious = {
+                ...previousWithoutReview,
+                ...(profile.supportsMediaReview !== undefined ? { supportsMediaReview: profile.supportsMediaReview } : {}),
+            };
+            return profile.videoPricing !== undefined ? { ...nextPrevious, videoPricing: profile.videoPricing } : nextPrevious;
         }).concat((channel.modelProfiles || []).filter((profile) => !profiles.some((item) => item.model === profile.model))
             .map((profile) => profile.videoPricing ? { ...profile, videoPricing: null } : profile)),
     };
@@ -526,6 +546,7 @@ function compactCatalogItem(item: ChannelModelCatalogItem): ChannelModelCatalogI
         ...(item.modelType ? { modelType: item.modelType } : {}),
         ...(item.supportedEndpointTypes?.length ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
         ...(item.inputModalities?.length ? { inputModalities: item.inputModalities } : {}),
+        ...(typeof item.supportsMediaReview === "boolean" ? { supportsMediaReview: item.supportsMediaReview } : {}),
         ...(item.reasoningEfforts?.length ? { reasoningEfforts: item.reasoningEfforts } : {}),
         ...(defaultParameters ? { defaultParameters } : {}),
         ...(options ? { options } : {}),

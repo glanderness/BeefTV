@@ -20,7 +20,7 @@ const STREAM_IDLE_TIMEOUT = /model stream idle timeout/i;
 const REQUEST_TIMEOUT_PATTERN = /^(?:network error:\s*)?(?:request timed? out\b|.*response headers timed out\b)/i;
 const BARE_TERMINATED_PATTERN = /^(?:network error:\s*)?terminated\.?$/i;
 const CONNECTION_FAILURE_PATTERN = /\b(?:ECONNREFUSED|ECONNRESET|ECONNABORTED|EPIPE|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ERR_PROXY_CONNECTION_FAILED|UND_ERR_CONNECT_TIMEOUT)\b|fetch failed|connection error|connection.?closed|other side closed|connection reset by peer|socket hang up|socket connection was closed|http\/?2 stream failed|websocket.?(?:closed|error)|proxy response|tunneling socket|failed to connect/i;
-const QUOTA_OR_BILLING_PATTERN = /GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|available balance|insufficient balance|insufficient_quota|out of budget|quota exceeded|billing|subscription_sharing_usage_limit_exceeded|subscription_sharing_workplace_individual_usage_limit_exceeded|"code"\s*:\s*"?1308(?![0-9])/i;
+const QUOTA_OR_BILLING_PATTERN = /GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|available balance|insufficient balance|insufficient credit|insufficient_quota|out of budget|quota exceeded|billing|subscription_sharing_usage_limit_exceeded|subscription_sharing_workplace_individual_usage_limit_exceeded|余额不足|额度不足|"code"\s*:\s*"?1308(?![0-9])/i;
 const RATE_LIMIT_PATTERN = /rate.?limit|too many requests|(?<![a-z0-9])429(?![a-z0-9])|ResourceExhausted/i;
 const CHINESE_TRANSIENT_BUSY_PATTERN = /渠道拥挤|暂时繁忙|服务暂时不可用|负载已饱和/;
 const PROVIDER_UNAVAILABLE_PATTERN = /overloaded|server_busy|servers are currently busy|currently experiencing high demand|model is at capacity|(?<![a-z0-9])(?:500|502|503|504|520|524)(?![a-z0-9])|service.?(?:is.?)?(?:temporarily.?)?unavailable|unable to forward upstream/i;
@@ -45,6 +45,27 @@ export function hasProducedContent(message) {
     return true;
   }
   return Number(message.usage?.output || 0) > 0;
+}
+
+export function hasVisibleAssistantText(message) {
+  if (!message || typeof message !== 'object' || !Array.isArray(message.content)) return false;
+  return message.content.some((block) => block?.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0);
+}
+
+const PRE_VISIBLE_STREAM_RETRY_REASONS = new Set([
+  'stream_idle_timeout',
+  'upstream_eof_before_first_byte',
+]);
+
+// Intentional UX-vs-token tradeoff: aborted SSE streams omit their final usage
+// chunk, so usage.output stays 0 even when thinking/toolCall tokens were emitted
+// upstream. Retrying before any visible text avoids freezing turns mid-stream
+// (with prompt caching keeping retry cost minimal), while still blocking retries
+// once any visible assistant text or reported usage.output > 0 is present.
+export function isSafePreVisibleStreamRetry(message, originalReason) {
+  return !hasVisibleAssistantText(message)
+    && Number(message?.usage?.output || 0) === 0
+    && PRE_VISIBLE_STREAM_RETRY_REASONS.has(originalReason);
 }
 
 export function sanitizeRawStopReason(rawStopReason, stopReason) {
@@ -142,6 +163,12 @@ export function normalizeModelTransportError(message) {
   if (hasProducedContent(message)) {
     const originalReason = classifyModelFailureReason(originalDetail, message) || 'model_error';
     if (rawStopReason) message.rawStopReason = rawStopReason;
+    if (isSafePreVisibleStreamRetry(message, originalReason)) {
+      if (typeof message.errorMessage === 'string' && (FIRST_RESPONSE_EOF.test(message.errorMessage) || (NORMALIZED_FIRST_RESPONSE_EOF.test(message.errorMessage) && !/^network error:/i.test(message.errorMessage)))) {
+        message.errorMessage = `Network error: ${message.errorMessage}`;
+      }
+      return { kind: 'pre_visible_stream_retry', originalReason, rawStopReason };
+    }
     // Replace the ENTIRE errorMessage so zero patterns in pi-ai/dist/utils/retry.js match.
     message.errorMessage = PARTIAL_OUTPUT_STREAM_INTERRUPTED;
     return { kind: 'partial_output_interrupted', originalReason, rawStopReason };
@@ -187,6 +214,8 @@ export function recordModelResponseDiagnostics(dispatchDiagnostics, entry, messa
     dispatchDiagnostics.record({ ...baseDiag, reason: 'model_output_truncated', rawStopReason });
   } else if (normalized?.kind === 'content_filtered') {
     dispatchDiagnostics.record({ ...baseDiag, reason: 'model_content_filtered', rawStopReason: 'content_filter' });
+  } else if (normalized?.kind === 'pre_visible_stream_retry') {
+    dispatchDiagnostics.record({ ...baseDiag, reason: normalized.originalReason || 'stream_idle_timeout' });
   } else if (normalized?.kind === 'partial_output_interrupted') {
     if (normalized.originalReason && normalized.originalReason !== PARTIAL_OUTPUT_STREAM_INTERRUPTED && normalized.originalReason !== 'model_error') {
       dispatchDiagnostics.record({ ...baseDiag, reason: normalized.originalReason });
@@ -251,10 +280,14 @@ export function guardPartialOutputRetry(models, { shouldBlock, onBlocked } = {})
           if (!options?.signal?.aborted) {
             const blocked = await shouldBlock(model, context, options);
             if (blocked) {
-              const rawStopReason = sanitizeRawStopReason(
-                typeof blocked === 'object' ? blocked.rawStopReason : undefined,
-                'aborted',
-              ) || 'aborted';
+              const hasRawStop = typeof blocked === 'object' && 'rawStopReason' in blocked;
+              const rawStopReason = hasRawStop
+                ? sanitizeRawStopReason(blocked.rawStopReason, 'error')
+                : sanitizeRawStopReason(undefined, 'aborted') || 'aborted';
+              const errorMessage =
+                typeof blocked === 'object' && typeof blocked.errorMessage === 'string' && blocked.errorMessage
+                  ? blocked.errorMessage
+                  : PARTIAL_OUTPUT_STREAM_INTERRUPTED;
               await onBlocked?.({ model, rawStopReason });
               const terminal = {
                 role: 'assistant',
@@ -264,8 +297,8 @@ export function guardPartialOutputRetry(models, { shouldBlock, onBlocked } = {})
                 model: model.id,
                 usage: emptyUsage(),
                 stopReason: 'error',
-                rawStopReason,
-                errorMessage: PARTIAL_OUTPUT_STREAM_INTERRUPTED,
+                ...(rawStopReason ? { rawStopReason } : {}),
+                errorMessage,
                 timestamp: Date.now(),
               };
               events.push({ type: 'error', reason: 'error', error: terminal });
@@ -300,21 +333,38 @@ export function createPartialOutputRetryGuard({ entry, models, ctx = BACKGROUND_
   return guardPartialOutputRetry(models, {
     shouldBlock: async (_model, _requestContext, options) => {
       if (typeof options?.onPayload !== 'function') return false;
-      if (!entry?.root || !entry?.harness) return false;
+      const failClosedGate = () => {
+        if (entry?.generation?.toolGateFailure) {
+          return {
+            blocked: true,
+            rawStopReason: undefined,
+            errorMessage: entry.generation.toolGateFailure.reason || 'turn_authorization_unavailable',
+          };
+        }
+        if (entry?.generation?.pendingInputError) {
+          return {
+            blocked: true,
+            rawStopReason: undefined,
+            errorMessage: entry.generation.pendingInputError.reason || 'turn_intent_changed',
+          };
+        }
+        return false;
+      };
+      if (!entry?.root || !entry?.harness) return failClosedGate();
       const live = await entry.harness.snapshot(LiveDoc, entry.root.id, ctx);
       const attempt = Number(live?.generation?.attempt || 0);
       const currentRunTaskId = live?.run?.taskId;
-      if (!(attempt > 1) && currentRunTaskId == null) return false;
+      if (!(attempt > 1) && currentRunTaskId == null) return failClosedGate();
       let cursor;
       for (;;) {
         const page = await entry.root.entries({ order: 'descending' }, 64, cursor, ctx);
         const items = page?.items || [];
-        if (items.length === 0) return false;
+        if (items.length === 0) return failClosedGate();
         for (const item of items) {
           if (!item || item.kind === CompactionEntry.kind || item.kind === SystemEntry.kind) continue;
           const msgs = Array.isArray(item.model) ? item.model : [];
           if (item.kind === UserEntry.kind || msgs.some((m) => m?.role === 'user' || m?.role === 'toolResult')) {
-            return false;
+            return failClosedGate();
           }
           for (let i = msgs.length - 1; i >= 0; i -= 1) {
             const msg = msgs[i];
@@ -326,11 +376,11 @@ export function createPartialOutputRetryGuard({ entry, models, ctx = BACKGROUND_
                 return { blocked: true, rawStopReason: 'aborted' };
               }
             } else if (msg.stopReason && msg.stopReason !== 'error' && msg.stopReason !== 'aborted') {
-              return false;
+              return failClosedGate();
             }
           }
         }
-        if (page?.next === undefined) return false;
+        if (page?.next === undefined) return failClosedGate();
         cursor = page.next;
       }
     },

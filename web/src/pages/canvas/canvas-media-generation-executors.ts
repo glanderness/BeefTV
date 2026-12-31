@@ -354,6 +354,16 @@ export async function executeAudioGeneration({
                     ...taskContext,
                     ...(audioOperation ? { audioOperation } : {}),
                     ...(generationConfig.audioSampleRate ? { audioSampleRate: generationConfig.audioSampleRate } : {}),
+                    ...(generationConfig.audioIsInstrumental === "true"
+                        ? { audioIsInstrumental: true }
+                        : {
+                              ...(generationConfig.audioLyrics?.trim() ? { audioLyrics: generationConfig.audioLyrics.trim() } : {}),
+                              ...(generationConfig.audioGender?.trim() ? { audioGender: generationConfig.audioGender.trim() } : {}),
+                          }),
+                    ...(generationConfig.audioDuration?.trim() && Number.isFinite(Number(generationConfig.audioDuration)) ? { audioDuration: Number(generationConfig.audioDuration) } : {}),
+                    ...(generationConfig.audioIsInstrumental !== "true" && generationConfig.audioStyles?.trim() ? { audioStyles: generationConfig.audioStyles.split(",").map((s) => s.trim()).filter(Boolean) } : {}),
+                    ...(generationConfig.audioStart?.trim() && Number.isFinite(Number(generationConfig.audioStart)) ? { audioStart: Number(generationConfig.audioStart) } : {}),
+                    ...(generationConfig.audioEnd?.trim() && Number.isFinite(Number(generationConfig.audioEnd)) ? { audioEnd: Number(generationConfig.audioEnd) } : {}),
                     resolvedCharacterVersions: generationContext.resolvedCharacterVersions,
                     resolvedCharacterVoiceKey: generationContext.resolvedCharacterVoices[0]?.voiceKey,
                     ...(styleMetadata?.boundEntityVersions ? { boundEntityVersions: styleMetadata.boundEntityVersions } : {}),

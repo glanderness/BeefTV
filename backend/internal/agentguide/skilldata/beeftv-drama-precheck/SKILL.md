@@ -26,7 +26,7 @@ description: 当微短剧、漫剧或 AI 短片开拍前做 0 元分镜硬门禁
    - **微信短剧（12-01 AI 新规）**：单集 ≥60 秒竖屏、显著 AI 标识、并须附带 30–45 秒 AI 制作过程证明视频（MP4，可直接调用内置免费本地工具 `canvas.video.proof_reel` 一键合成）。
    - **红果 / 抖音微短剧与广电 16 号令**：单集 <20 分钟、按一类（≥100 万，广电总局）/ 二类（30–100 万，省级广电）/ 三类（<30 万，平台自审）提醒出品方自行确认备案档位，并预填 13 项投稿信息表。
    - **微信视频号**：≥5 秒、反低质非原创/搬运自证与显式 AI 标识。
-3. **获取概览与字节版本**：调用 `media.overview` 拿取真实的 `source.version`（供后续 `media.inspect` 作 `expectedVersion`）以及基础轨道信息和静图概览。
+3. **获取概览与字节版本**：调用 `media.overview` 拿取基础轨道信息和静图概览（返回的 `source.version` 可按需作后续 `media.inspect` / `media.check` 的可选 `expectedVersion`）。
 4. **技术健康度检测（`media.check`）**：零推理开销排查首尾黑场（≥3 秒标红线）、连续静帧/冻帧（`freezeIntervals`，≥1.2 秒提醒、≥3 秒重点返工）、异常静音区间（`silenceIntervals`，≥2.5 秒提醒）、集成响度（`loudnessLufs`，低于 -20 LUFS 提示手机端偏轻、建议开启时间线 `normalizeLoudness: true`）及切镜节奏（可按需开启 `detectScenes` 观察切镜分布，避免长镜头卡死或频繁闪切）。
 
 ## 2. 台词与字幕体检（优先免费本地转写）

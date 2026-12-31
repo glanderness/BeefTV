@@ -303,4 +303,10 @@ go run ./cmd/update-release sign \
 `/releases/latest` 指向最近一次发布的正式版，按发布时间而不是按最大版本号。只按时间顺序发布递增的稳定版本。
 # 发布前校验
 
+发布前，按[仓库文档规范](../AGENTS.md)人工核对 [中文 README](../README.md#最近更新) 和 [英文 README](../README.en.md#recent-updates) 的「最近更新」：
+
+- [ ] 两种语言都只列最近三个正式版本，按从新到旧排列，并保留全部版本的链接。
+- [ ] 每版只写用户能直接感受到的核心功能和体验改进，省略小改动和技术细节。
+- [ ] 在 GitHub 仓库首页的常规桌面宽度下预览，含版本号在内每版最多三行。
+
 正式桌面发布只能在官方仓库 `main` 分支通过 `workflow_dispatch` 手动触发，发布工作流在构建与开放更新源前强制核验：`confirm_version` 与 `VERSION` 完全一致且高于已发布稳定版、`CHANGELOG.md` 存在对应版本段落、Ed25519 签名密钥对与存储桶凭证齐全、`./scripts/verify-beeftv-local-release.sh` 本地发布契约通过，以及四端产物的安装与启动冒烟全部通过。

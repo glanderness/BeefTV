@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
+import { l } from "@/i18n";
 
 import { triggerSoundForCompletedAssistantTurn } from "@/lib/task-completion-sound";
 import { ApiError } from "@/services/api/request";
@@ -141,7 +142,7 @@ export function useAssistantHistory({
             } else if (history.active) {
                 applyHistoryActiveTurn(run, history, nextSession);
                 syncApprovals(targetCanvas, extractHistoryPendingApprovals(history), { mode: "replace", sessionId: nextSession });
-                run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || "这次创作仍在继续，正在读取最新结果。";
+                run.lifecycleNotice = assistantLifecycleText(history.active.lifecycle) || l("这次创作仍在继续，正在读取最新结果。", "This run is still in progress. Loading the latest updates…");
             } else if (!run.controller && run.backgroundActive && history.requestStatus !== "running") {
                 run.backgroundActive = false;
                 run.streaming = false;
@@ -163,7 +164,12 @@ export function useAssistantHistory({
             useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
             if (!history.active && !run.controller) {
                 syncApprovals(targetCanvas, Array.isArray(history.pendingApprovals) ? history.pendingApprovals : [], { mode: "replace", sessionId: nextSession });
+                run.pendingTakeover = null;
+                run.pendingDecisionCards = [];
                 run.toolPreviews = [];
+            } else if (history.active) {
+                run.pendingTakeover = history.pendingTakeover ?? history.active.pendingTakeover ?? null;
+                run.pendingDecisionCards = history.pendingDecisionCards ?? history.active.pendingDecisionCards ?? [];
             }
             run.turns = mergedTurns;
             // A history read started before turn_end may omit that newer turn and its plan.

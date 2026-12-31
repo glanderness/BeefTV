@@ -1,9 +1,10 @@
 import { ArrowUpRight, CheckCircle2, Clock3, Copy, CopyPlus, Eye, Image as ImageIcon, LoaderCircle, Music2, Pencil, RefreshCw, Video } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { isEnglishLocale } from "@/i18n/store";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { formatGenerationDiagnostics, formatUpstreamFailureDetail, type GenerationFailureContext, type GenerationFailureExplanation } from "@/lib/generation-error";
-import type { FailureBillingBadge, FailureReferenceTarget } from "@/lib/generation-failure-ux";
+import { resolveFailureDisplayCopy, type FailureBillingBadge, type FailureReferenceTarget } from "@/lib/generation-failure-ux";
 import { getDiagnosticTraceId } from "@/services/diagnostics/client-diagnostics";
 
 export type FailureReferenceTargetAction = FailureReferenceTarget & {
@@ -30,6 +31,7 @@ type GenerationFailureNoticeProps = {
     retryDisabled?: boolean;
     summaryOnly?: boolean;
     billingBadge?: FailureBillingBadge;
+    channelLabel?: string;
     stageHint?: string;
     referenceTargets?: FailureReferenceTargetAction[];
     primaryAction?: FailureNoticeAction;
@@ -48,6 +50,7 @@ export function GenerationFailureNotice({
     retryDisabled,
     summaryOnly,
     billingBadge,
+    channelLabel,
     stageHint,
     referenceTargets,
     primaryAction,
@@ -56,14 +59,21 @@ export function GenerationFailureNotice({
     const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
     const resolvedTone: FailureNoticeTone = tone ?? (explanation.uncertain ? "neutral" : "error");
     const diagnostics = formatGenerationDiagnostics(explanation, { ...context, traceId: context?.traceId || getDiagnosticTraceId(context?.taskId || explanation.taskId) });
-    const upstreamDetail =
+    const rawUpstreamDetail =
         hideUpstreamDetail || summaryOnly || (compact && Boolean(onOpenDetails) && explanation.moderation)
             ? ""
             : formatUpstreamFailureDetail(explanation, context);
+    const displayCopy = resolveFailureDisplayCopy({
+        reason: explanation.reason,
+        action: explanation.action,
+        upstreamDetail: rawUpstreamDetail,
+        channelLabel,
+    });
     const showRetry = Boolean(onRetry) && !explanation.blockManualRetry && !retryDisabled;
     const showInlineCopyDiagnostics = !summaryOnly && Boolean(diagnostics) && !(compact && Boolean(onOpenDetails));
-    const retryIsPrimary = showRetry && !primaryAction && !explanation.uncertain && resolvedTone === "error";
+    const retryIsPrimary = showRetry && !primaryAction && !explanation.uncertain && resolvedTone === "error" && !displayCopy.suggestSwitchChannel;
     const toneClass = resolvedTone !== "error" ? ` is-tone-${resolvedTone}` : "";
+    const reassuringClass = displayCopy.isReassuringOnly ? " is-reassuring" : "";
     const copyDiagnostics = async () => {
         try {
             if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -80,7 +90,7 @@ export function GenerationFailureNotice({
         }
     };
     return (
-        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}`}>
+        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}${reassuringClass}`}>
             {!summaryOnly && billingBadge ? (
                 <div className="generation-failure-meta">
                     <span className="generation-failure-billing-pill">
@@ -95,9 +105,9 @@ export function GenerationFailureNotice({
                 ) : resolvedTone === "reconciling" ? (
                     <Clock3 className="generation-failure-status-icon size-3.5 shrink-0" aria-hidden />
                 ) : null}
-                <span>{explanation.reason}</span>
+                <span>{displayCopy.reason}</span>
             </p>
-            {!summaryOnly && explanation.action ? <p className="generation-failure-action">{explanation.action}</p> : null}
+            {!summaryOnly && displayCopy.action ? <p className="generation-failure-action">{displayCopy.action}</p> : null}
             {!summaryOnly && stageHint ? <p className="generation-failure-stage-hint">{stageHint}</p> : null}
             {!summaryOnly && referenceTargets?.length ? (
                 <div className="generation-failure-ref-list">
@@ -113,13 +123,18 @@ export function GenerationFailureNotice({
                             ) : (
                                 <ImageIcon className="size-3 shrink-0" aria-hidden />
                             );
-                            const actionVerb = target.exact === false ? "排查" : "定位";
+                            const isEn = isEnglishLocale();
+                            const actionVerb = target.exact === false ? (isEn ? "Check" : "排查") : (isEn ? "Locate" : "定位");
                             return (
                             <button
                                 key={target.nodeId}
                                 type="button"
                                 className="generation-failure-ref-chip"
-                                title={target.exact === false ? `排查关联素材 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}` : `定位到 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}`}
+                                title={
+                                    isEn
+                                        ? `${target.exact === false ? "Check related asset" : "Locate"} @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}`
+                                        : (target.exact === false ? `排查关联素材 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}` : `定位到 @${badgeText}${showTitle ? ` · ${cleanTitle}` : ""}`)
+                                }
                                 onClick={(event) => {
                                     event.stopPropagation();
                                     target.onLocate();
@@ -151,7 +166,7 @@ export function GenerationFailureNotice({
                     })}
                 </div>
             ) : null}
-            {upstreamDetail ? <p className="generation-failure-upstream">{upstreamDetail}</p> : null}
+            {displayCopy.detail ? <p className="generation-failure-upstream">{displayCopy.detail}</p> : null}
             <div className="generation-failure-actions">
                 {primaryAction ? (
                     <button
@@ -190,7 +205,7 @@ export function GenerationFailureNotice({
                         onMouseDown={(event) => event.stopPropagation()}
                     >
                         <RefreshCw className="size-3.5 shrink-0" aria-hidden />
-                        {retryLabel || "重新生成"}
+                        {retryLabel || (isEnglishLocale() ? "Regenerate" : "重新生成")}
                     </button>
                 ) : null}
                 {branchAction ? (
@@ -218,7 +233,9 @@ export function GenerationFailureNotice({
                         onMouseDown={(event) => event.stopPropagation()}
                     >
                         <Eye className="size-3.5 shrink-0" aria-hidden />
-                        {explanation.uncertain ? "查看原任务" : "查看详情"}
+                        {isEnglishLocale()
+                            ? (explanation.uncertain ? "Check task status" : "View details")
+                            : (explanation.uncertain ? "查看原任务" : "查看详情")}
                     </button>
                 ) : null}
                 {showInlineCopyDiagnostics ? (
@@ -232,7 +249,9 @@ export function GenerationFailureNotice({
                         onMouseDown={(event) => event.stopPropagation()}
                     >
                         <Copy className="size-3.5 shrink-0" aria-hidden />
-                        {copyState === "copied" ? "已复制" : copyState === "failed" ? "复制失败" : "复制排查信息"}
+                        {isEnglishLocale()
+                            ? (copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy diagnostics")
+                            : (copyState === "copied" ? "已复制" : copyState === "failed" ? "复制失败" : "复制排查信息")}
                     </button>
                 ) : null}
             </div>

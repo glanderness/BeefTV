@@ -10,6 +10,7 @@ import (
 	"infinite-canvas/backend/internal/appearance"
 	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assistantpersonalization"
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/depthcapture"
@@ -275,6 +276,32 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 			if cloudSyncSvc != nil {
 				opsRegistry.SetCloudSyncHost(cloudSyncSvc)
 			}
+			opsRegistry.SetBillingDisplayProvider(func() operations.BillingDisplay {
+				conn := svc.BeefTV()
+				if conn == nil {
+					if beeftv.IsBizEditionEnv() {
+						return operations.BillingDisplay{Unit: "credits", CreditsPerCNY: 100}
+					}
+					return operations.BillingDisplay{Unit: "cny"}
+				}
+				summary := conn.Status()
+				if strings.EqualFold(strings.TrimSpace(summary.BillingUnit), "credits") {
+					rate := summary.CreditsPerCNY
+					if rate <= 0 {
+						rate = 100
+					}
+					return operations.BillingDisplay{Unit: "credits", CreditsPerCNY: rate}
+				}
+				if strings.EqualFold(strings.TrimSpace(summary.Currency), "USD") ||
+					strings.EqualFold(strings.TrimSpace(summary.Market), "global") ||
+					beeftv.IsGlobalOrigin(conn.Origin()) {
+					return operations.BillingDisplay{Unit: "usd"}
+				}
+				if beeftv.IsBizEditionEnv() {
+					return operations.BillingDisplay{Unit: "credits", CreditsPerCNY: 100}
+				}
+				return operations.BillingDisplay{Unit: "cny"}
+			})
 			if !dependencies.WebMode {
 				if diag := svc.DiagnosticsDomain(); diag != nil {
 					opsRegistry.SetDiagnosticsHost(diag)

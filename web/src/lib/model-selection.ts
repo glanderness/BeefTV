@@ -6,6 +6,7 @@ import { sanitizeMediaCapabilities, type MediaCapability } from "@/lib/media-cap
 import { defaultImageCapabilityConfig, hasUserModelCapability, imageCapabilityAllowsEmptyPrompt, modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, STANDARD_IMAGE_SIZE_VALUES, videoDurationAllowed, videoReferencesForOperation, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { normalizeVideoBoolean } from "@/lib/video-generation-options";
 import { imageSizePresets, withCustomImageRatioPresets } from "@/lib/image-size-presets";
+import { knownOfficialModelDisplayName } from "@/lib/model-display-name";
 import { channelModelProfile, filterModelsByCapability, modelOptionName, normalizeModelOptionValue, resolveModelChannel, selectableModelsByCapability, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
 export type ModelInputSummary = {
@@ -57,7 +58,9 @@ export function groupModelsByDisplayName(config: AiConfig, models: string[]): Di
 export function configuredModelDisplayName(config: AiConfig, value: string) {
     const model = modelOptionName(value);
     const channel = resolveModelChannel(config, value);
-    return channelModelProfile(channel, model)?.displayName?.trim() || model;
+    const displayName = channelModelProfile(channel, model)?.displayName?.trim();
+    if (displayName) return displayName;
+    return knownOfficialModelDisplayName(model) || model;
 }
 
 /**
@@ -344,6 +347,10 @@ export function modelCompatibilityIssue(config: AiConfig, model: string, require
     const maxAudios = audioCapability.controls?.audio_urls?.max;
     if (audioRefs.supportsAudioRef && typeof maxAudios === "number" && maxAudios > 0 && audioRefs.totalAudioCount > maxAudios) {
         return { reason: `最多支持 ${maxAudios} 个参考音频`, shortReason: `最多 ${maxAudios} 个参考音频` };
+    }
+    const isMusicGen = Boolean(audioCapability.operations?.includes("generate") && !audioCapability.operations?.includes("synthesize"));
+    if (isMusicGen && input.imageCount + input.videoCount + audioRefs.totalAudioCount > 1) {
+        return { reason: "单次仅支持 1 个参考素材（音频、图片或视频三选一）", shortReason: "最多 1 个参考素材" };
     }
     return null;
 }

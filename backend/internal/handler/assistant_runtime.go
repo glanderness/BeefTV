@@ -10,16 +10,26 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantruntime"
+	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
+	"infinite-canvas/backend/internal/skills"
 	"infinite-canvas/backend/internal/supporttrace"
 )
 
+type assistantTurnFinalizer interface {
+	FinalizeAssistantTurn(turnID string) error
+}
+
 type assistantRuntimeRouteService interface {
-	assistantRuntimeSkillContextService
+	workspaceOwners
+	ownerCredentialDirs
 	assistantTurnFinalizer
+	AssistantTurns() *assistantturns.Service
+	ValidateAgentSkills(userID string, pins []skills.Pin) ([]skills.Pin, error)
 	SupportTrace() *supporttrace.Recorder
 	RegisterAssistantNativeSource(ctx context.Context, userID, currentTurnID, originTurnID, sessionID string, source operations.MediaSource) error
 	RevalidateAssistantNativeSource(ctx context.Context, userID, currentTurnID, originTurnID, sessionID string, source operations.MediaSource) (any, error)
@@ -53,8 +63,101 @@ func isTransientUpstreamError(err error) bool {
 		appErr.Status == http.StatusGatewayTimeout
 }
 
-func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host) {
-	registerAssistantRuntimeSkillContextRoutes(r, svc)
+func populateRuntimeStudioContextVersion(c *gin.Context, svc assistantRuntimeRouteService, userID string, state *assistantturns.RuntimeState, opsRegistry *agentops.Registry) {
+	if state == nil || !state.Open {
+		return
+	}
+	binder, okBinder := any(svc).(operations.DomainBinder)
+	if !okBinder {
+		return
+	}
+	var db *gorm.DB
+	if dbProvider, okDB := any(svc).(interface{ Database() *gorm.DB }); okDB {
+		if rawDB := dbProvider.Database(); rawDB != nil {
+			db = rawDB.WithContext(c.Request.Context())
+		}
+	}
+	if db == nil {
+		return
+	}
+	var billingDisplayFn operations.BillingDisplayProvider
+	if opsRegistry != nil {
+		billingDisplayFn = opsRegistry.BillingDisplayProvider()
+	}
+	readOnly := assistantturns.Mode(state.PermissionMode) == assistantturns.PermissionReadOnly
+	opCtx := &operations.Context{
+		Context:          c.Request.Context(),
+		Domain:           binder.BindDomain(db),
+		Tx:               db,
+		UserID:           userID,
+		TurnID:           state.TurnID,
+		TurnCanvasID:     state.CanvasID,
+		BillingDisplayFn: billingDisplayFn,
+		Caller: operations.AssistantCaller(&agentops.AssistantScope{
+			PermissionMode: string(state.PermissionMode),
+			CanvasID:       state.CanvasID,
+		}, readOnly),
+	}
+	state.StudioContextVersion = operations.AssistantStudioContextVersion(opCtx, state.CanvasID)
+}
+
+func requireAssistantRuntimeUser(c *gin.Context, svc assistantRuntimeRouteService, forbiddenMsg string) (*model.User, bool) {
+	if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
+		fail(c, http.StatusForbidden, app.Forbidden(forbiddenMsg))
+		return nil, false
+	}
+	user, err := currentUser(c, svc)
+	if err != nil {
+		failService(c, err)
+		return nil, false
+	}
+	return user, true
+}
+
+func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteService, host *assistantruntime.Host, opsRegistry *agentops.Registry) {
+	r.POST("/assistant/runtime/turns/:turnId/skill-pins", func(c *gin.Context) {
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以登记技能")
+		if !okUser {
+			return
+		}
+		var body struct {
+			CanvasID string       `json:"canvasId"`
+			Pins     []skills.Pin `json:"pins"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16384))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&body) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("技能登记参数无效"))
+			return
+		}
+		body.CanvasID = strings.TrimSpace(body.CanvasID)
+		if body.CanvasID == "" || len(body.Pins) == 0 {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 与 pins 必填"))
+			return
+		}
+		validated, err := svc.ValidateAgentSkills(user.ID, body.Pins)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.AssistantTurns().Extend(user.ID, body.CanvasID, c.Param("turnId"), assistantturns.Input{SkillPins: validated}); err != nil {
+			var turnErr *assistantturns.Error
+			if errors.As(err, &turnErr) {
+				status := http.StatusBadRequest
+				switch turnErr.Reason {
+				case assistantturns.ReasonNotFound:
+					status = http.StatusNotFound
+				case assistantturns.ReasonNotOpen, "skill_version_conflict":
+					status = http.StatusConflict
+				}
+				c.JSON(status, gin.H{"code": status, "reason": turnErr.Reason, "msg": turnErr.Error()})
+				return
+			}
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"pins": validated})
+	})
 	if host != nil && !isNilService(svc) {
 		host.ConfigureTaskWaitEvaluator(func(_ context.Context, userID, taskID string) (assistantruntime.TaskWaitEvaluation, error) {
 			task, err := svc.Task(userID, taskID)
@@ -79,13 +182,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		})
 	}
 	handle := func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以恢复或结束任务"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以恢复或结束任务")
+		if !okUser {
 			return
 		}
 		state, err := svc.AssistantTurns().RuntimeStateContext(c.Request.Context(), user.ID, c.Param("turnId"))
@@ -103,6 +201,9 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 				return
 			}
 			state.Open = false
+			if hist, hErr := svc.AssistantTurns().History(user.ID, state.CanvasID, state.TurnID); hErr == nil && hist != nil {
+				state.Change = hist.Change
+			}
 			if deps, okDeps := runtimeDependencies(c); okDeps && deps.CloudSpace != nil {
 				if p, hasP := WebPrincipalFromContext(c); hasP {
 					deps.CloudSpace.ScheduleCanvasSessionsPush(c.Request.Context(), p.User.ID, p.EffectiveTeamID, state.CanvasID)
@@ -110,17 +211,13 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			}
 		}
 		state.WebMode = operations.IsWebMode()
+		populateRuntimeStudioContextVersion(c, svc, user.ID, state, opsRegistry)
 		ok(c, state)
 	}
 
 	r.POST("/assistant/runtime/turns/:turnId/bind-session", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以绑定会话"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以绑定会话")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -148,13 +245,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, map[string]any{"bound": true})
 	})
 	r.POST("/assistant/runtime/turns/:turnId/native-rehydrate", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以恢复历史素材"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以恢复历史素材")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -176,13 +268,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, result)
 	})
 	r.POST("/assistant/runtime/turns", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以开启任务"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以开启任务")
+		if !okUser {
 			return
 		}
 		var body struct {
@@ -222,16 +309,12 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			return
 		}
 		state.WebMode = operations.IsWebMode()
+		populateRuntimeStudioContextVersion(c, svc, user.ID, state, opsRegistry)
 		ok(c, state)
 	})
 	r.POST("/assistant/runtime/task-waits", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以登记任务等待"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以登记任务等待")
+		if !okUser {
 			return
 		}
 		if host == nil || host.TaskWaits() == nil {
@@ -289,12 +372,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		})
 	})
 	r.POST("/assistant/runtime/task-waits/cancel", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以取消任务等待"))
-			return
-		}
-		if _, err := currentUser(c, svc); err != nil {
-			failService(c, err)
+		if _, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以取消任务等待"); !okUser {
 			return
 		}
 		var body struct {
@@ -319,13 +397,8 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, map[string]any{"cancelled": true})
 	})
 	r.POST("/assistant/runtime/tool-precheck", func(c *gin.Context) {
-		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
-			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以预检工具授权"))
-			return
-		}
-		user, err := currentUser(c, svc)
-		if err != nil {
-			failService(c, err)
+		user, okUser := requireAssistantRuntimeUser(c, svc, "仅内置助手宿主可以预检工具授权")
+		if !okUser {
 			return
 		}
 		var req operations.ToolPrecheckRequest

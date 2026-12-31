@@ -20,8 +20,13 @@ type AssistantScope struct {
 	AssetIDs       map[string]bool
 	CanvasIDs      map[string]bool
 	ResourceIDs    map[string]bool
-	ExternalAssets map[string]assistantturns.ExternalAssetRef
-	TaskIDs        map[string]bool
+	// MediaResourceIDs grants access to turn/session-produced media resources
+	// (e.g. localmount.materialize, director.prop.generate_3d previews, secondary
+	// multi-output task artifacts) in media.* and canvas.node.bind_asset only.
+	// file.read remains strictly scoped to ResourceIDs.
+	MediaResourceIDs map[string]bool
+	ExternalAssets   map[string]assistantturns.ExternalAssetRef
+	TaskIDs          map[string]bool
 	// SkillPins holds exact pin identities selected in this round or in an
 	// earlier round of the same conversation; a loaded skill stays readable.
 	SkillPins map[skills.Pin]bool
@@ -59,10 +64,10 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 		return denied("本轮助手权限不允许该操作")
 	}
 	var args struct {
-		CanvasID    string   `json:"canvasId"`
-		NodeID      string   `json:"nodeId"`
-		AssetID     string   `json:"assetId"`
-		ResourceID  string   `json:"resourceId"`
+		CanvasID    string `json:"canvasId"`
+		NodeID      string `json:"nodeId"`
+		AssetID     string `json:"assetId"`
+		ResourceID  string `json:"resourceId"`
 		CompareWith []struct {
 			NodeID     string `json:"nodeId"`
 			AssetID    string `json:"assetId"`
@@ -244,7 +249,7 @@ func (s *AssistantScope) mediaTargetAllowed(rawNodeID, rawAssetID, rawResourceID
 	assetID := strings.TrimSpace(rawAssetID)
 	resourceID := strings.TrimSpace(rawResourceID)
 	if nodeID != "" && assetID != "" {
-		return denied("nodeId 与 assetId 只能二选一，不可同时传入")
+		return operations.InvalidArg("invalid_media_target", "nodeId 与 assetId 只能二选一，不可同时传入（可搭配 resourceId 指定具体文件）")
 	}
 	if nodeID != "" {
 		return nil
@@ -255,7 +260,7 @@ func (s *AssistantScope) mediaTargetAllowed(rawNodeID, rawAssetID, rawResourceID
 		}
 		return denied("这个媒体未关联到当前画布或本次对话")
 	}
-	if resourceID != "" && (s.ResourceIDs[resourceID] || s.projectReferenceAllowed("resource", resourceID)) {
+	if resourceID != "" && (s.ResourceIDs[resourceID] || s.MediaResourceIDs[resourceID] || s.projectReferenceAllowed("resource", resourceID)) {
 		return nil
 	}
 	return denied("这个媒体未关联到当前画布或本次对话")

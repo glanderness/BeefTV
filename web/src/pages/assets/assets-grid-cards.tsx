@@ -17,6 +17,7 @@ import { AssetAudioCover } from "./asset-audio-cover";
 import { AssetCardAction, AssetCardDelete, AssetCardSelect } from "./asset-card-controls";
 import { AssetsSelectionToolbar } from "./assets-selection-toolbar";
 import { assetKindIcons, formatAssetTime, type LibraryAsset } from "./assets-shared";
+import { l as pickLocale, useI18n } from "@/i18n";
 
 export function buildAssetCardMenuItems({
     asset,
@@ -38,11 +39,11 @@ export function buildAssetCardMenuItems({
     onMoveToFolder: (folderId: string) => void;
 }): NonNullable<MenuProps["items"]> {
     return [
-        ...(asset.kind === "entity" && onEditEntity ? [{ key: "edit-entity", icon: <UserRound className="size-3.5" />, label: "编辑主体卡", onClick: onEditEntity }] : []),
-        { key: "rename", icon: <PencilLine className="size-3.5" />, label: "重命名", onClick: onStartRename },
-        ...(asset.kind === "text" ? [{ key: "copy", icon: <Copy className="size-3.5" />, label: "复制文本", onClick: () => void onCopy(asset) }] : []),
-        ...(asset.kind === "image" || asset.kind === "video" || asset.kind === "audio" || asset.kind === "model" ? [{ key: "download", icon: <Download className="size-3.5" />, label: "下载", onClick: () => onDownload(asset) }] : []),
-        { key: "move", icon: <FolderOpen className="size-3.5" />, label: "移动到分类", children: folderOptions.map((folder) => ({ key: folder.value || "uncategorized", label: folder.label, onClick: () => onMoveToFolder(folder.value) })) },
+        ...(asset.kind === "entity" && onEditEntity ? [{ key: "edit-entity", icon: <UserRound className="size-3.5" />, label: pickLocale("编辑主体卡", "Edit Entity Card"), onClick: onEditEntity }] : []),
+        { key: "rename", icon: <PencilLine className="size-3.5" />, label: pickLocale("重命名", "Rename"), onClick: onStartRename },
+        ...(asset.kind === "text" ? [{ key: "copy", icon: <Copy className="size-3.5" />, label: pickLocale("复制文本", "Copy Text"), onClick: () => void onCopy(asset) }] : []),
+        ...(asset.kind === "image" || asset.kind === "video" || asset.kind === "audio" || asset.kind === "model" ? [{ key: "download", icon: <Download className="size-3.5" />, label: pickLocale("下载", "Download"), onClick: () => onDownload(asset) }] : []),
+        { key: "move", icon: <FolderOpen className="size-3.5" />, label: pickLocale("移动到分类", "Move to Category"), children: folderOptions.map((folder) => ({ key: folder.value || "uncategorized", label: folder.label, onClick: () => onMoveToFolder(folder.value) })) },
         ...pluginItemActions.map((entry) => ({ key: `plugin:${entry.entryId}`, icon: entry.payload.icon, label: entry.payload.label, onClick: () => void entry.payload.onSelect(asset as Asset) })),
     ];
 }
@@ -345,15 +346,16 @@ export function AssetEmptyLayout({ title, children }: { title: string; children:
 }
 
 export function AssetsEmptyState({ onImport, onCreateEntity }: { onImport: () => void; onCreateEntity?: () => void }) {
+    const { l } = useI18n();
     return (
-        <AssetEmptyLayout title="当前暂无资产">
-            <button type="button" className="assets-empty-primary" onClick={onImport}>
-                <span>上传资产</span>
+        <AssetEmptyLayout title={l("当前暂无资产", "No assets yet")}>
+            <button type="button" className="assets-empty-primary whitespace-nowrap" onClick={onImport}>
+                <span>{l("上传资产", "Upload")}</span>
             </button>
             {onCreateEntity ? (
                 <span className="assets-empty-secondary">
-                    <button type="button" onClick={onCreateEntity}>
-                        新建角色卡
+                    <button type="button" className="whitespace-nowrap" onClick={onCreateEntity}>
+                        {l("新建角色卡", "New Character Card")}
                     </button>
                 </span>
             ) : null}

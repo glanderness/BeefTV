@@ -5,7 +5,11 @@ import {
     CanvasAssistantApprovalCard,
 } from "@/pages/canvas/canvas-assistant-approval-card";
 import { ApprovalAutoBudgetRow } from "@/components/layout/workspace-approval-triage";
-import { resolveEffectivePendingMandate } from "@/pages/canvas/canvas-assistant-execution-menu";
+import {
+    CanvasAssistantExecutionMenu,
+    MANDATE_PRESET_AMOUNTS,
+    resolveEffectivePendingMandate,
+} from "@/pages/canvas/canvas-assistant-execution-menu";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import {
     extractHistoryPendingApprovals,
@@ -13,7 +17,6 @@ import {
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { assistantLifecycleText } from "@/pages/canvas/canvas-assistant-copy";
 import {
-    confirmAssistantProduction,
     createAssistantMandate,
     decideAssistantApproval,
     ensureAgentUiSession,
@@ -64,7 +67,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).toContain("seedream-5.0-pro");
         expect(html).toContain("约 ¥3.50 + 1 项无报价");
         expect(html).toContain("图片生成 · 媒体审片");
-        expect(html).toContain("同时允许无报价/自带 Key 调用（限 4 次，独立于 ¥ 上限计数）");
+        expect(html).toContain("同时允许无报价/自带 Key 调用（限 4 次）");
         expect(html).toContain("批准本次");
         expect(html).toContain("预算内自动放行（上限 ¥50）");
         expect(html).toContain("拒绝");
@@ -155,7 +158,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).not.toContain("无报价/自带 Key");
     });
 
-    test("CanvasAssistantTurnView 生成方案卡采用服务端 suggestedCapCny，无报价或已有预算包时不静默放行", () => {
+    test("CanvasAssistantTurnView 旧生成方案卡统一只读展示，并保留错误回显与排查信息入口", () => {
         const proposal: AssistantGenerationProposal = {
             proposalId: "gp-1",
             kind: "image",
@@ -177,69 +180,73 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             cancelled: false,
             createdAt: "2026-11-28T00:00:00Z",
         };
-        const withoutMandate = renderToStaticMarkup(
+        const archivedHtml = renderToStaticMarkup(
             <CanvasAssistantTurnView
                 turn={turn}
-                handledProposals={new Set()}
-                hasActiveMandate={false}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onUndo={() => {}}
-                onRunProposal={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
-        expect(withoutMandate).toContain("预算内自动放行（上限 ¥50）");
+        expect(archivedHtml).toContain("已归档");
+        expect(archivedHtml).not.toContain("预算内自动放行");
+        expect(archivedHtml).not.toContain("确认并生成");
 
-        const withUnknown = renderToStaticMarkup(
+        const completedTurnWithToolError: AssistantTurn = {
+            ...turn,
+            error: null,
+            cancelled: false,
+            toolCalls: [{ tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true }],
+        };
+        const completedHtml = renderToStaticMarkup(
+            <CanvasAssistantTurnView
+                turn={completedTurnWithToolError}
+                dismissedScriptProposals={new Set()}
+                onLocate={() => {}}
+                onDismissScriptProposal={() => {}}
+            />,
+        );
+        expect(completedHtml).not.toContain("canvas-assistant-failed");
+        expect(completedHtml).not.toContain("部分画面未能查看");
+        expect(completedHtml).not.toContain("复制排查信息");
+
+        const completedWithWriteError = renderToStaticMarkup(
             <CanvasAssistantTurnView
                 turn={{
                     ...turn,
-                    proposals: [{ ...proposal, estimate: { amount: 0, priced: 0, unknown: 1, text: "暂无价格" } }],
+                    error: null,
+                    cancelled: false,
+                    toolCalls: [
+                        { tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true },
+                        { tool: "canvas.node.update", args: { nodeId: "n1" }, isError: true },
+                    ],
                 }}
-                handledProposals={new Set()}
-                hasActiveMandate={false}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onUndo={() => {}}
-                onRunProposal={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
-        expect(withUnknown).not.toContain("预算内自动放行");
+        expect(completedWithWriteError).toContain("canvas-assistant-failed");
+        expect(completedWithWriteError).toContain("修改节点没有成功");
+        expect(completedWithWriteError).not.toContain("部分画面未能查看");
+        expect(completedWithWriteError).toContain("复制排查信息");
 
-        const withMandate = renderToStaticMarkup(
+        const erroredTurnHtml = renderToStaticMarkup(
             <CanvasAssistantTurnView
-                turn={turn}
-                handledProposals={new Set()}
-                hasActiveMandate={true}
+                turn={{
+                    ...turn,
+                    error: "turn_timeout",
+                    errorReason: "turn_timeout",
+                    cancelled: false,
+                    toolCalls: [{ tool: "media.inspect", args: { nodeId: "n1", mode: "frames" }, isError: true }],
+                }}
+                dismissedScriptProposals={new Set()}
                 onLocate={() => {}}
-                onUndo={() => {}}
-                onRunProposal={() => {}}
-                onDismissProposal={() => {}}
+                onDismissScriptProposal={() => {}}
             />,
         );
-        expect(withMandate).not.toContain("预算内自动放行");
-
-        const reproposeTurn: AssistantTurn = {
-            ...turn,
-            proposals: [{ ...proposal, regenerate: true }],
-        };
-        const withRepropose = renderToStaticMarkup(
-            <CanvasAssistantTurnView
-                turn={reproposeTurn}
-                handledProposals={new Set()}
-                proposalFeedback={{ "gp-1": "画布在提出方案后改过。请让助手重新提出方案。" }}
-                hasActiveMandate={false}
-                onLocate={() => {}}
-                onUndo={() => {}}
-                onRunProposal={() => {}}
-                onReproposeProposal={() => {}}
-                onDismissProposal={() => {}}
-            />,
-        );
-        expect(withRepropose).toContain("重新提出方案");
-        expect(withRepropose).not.toContain("确认并原地重做");
-        expect(withRepropose).not.toContain("确认并生成");
-        expect(withRepropose).not.toContain("预算内自动放行");
+        expect(erroredTurnHtml).toContain("部分画面未能查看");
+        expect(erroredTurnHtml).toContain("复制排查信息");
     });
 
     test("DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY 默认为 100 且保留显式 0（生成前确认）", () => {
@@ -301,6 +308,43 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             canAutoArmDefaultMandate: true,
             permissionMode: "read-only",
         })).toBeNull();
+    });
+
+    test("CanvasAssistantExecutionMenu 使用纯图标触发器且不展示冗余说明文案", () => {
+        const html = renderToStaticMarkup(
+            <CanvasAssistantExecutionMenu
+                open={false}
+                onOpenChange={() => {}}
+                disabled={false}
+                isStudio
+                studioLaunchpad={false}
+                permissionMode="canvas"
+                activeMandate={{
+                    id: "m-1",
+                    canvasId: "c-1",
+                    status: "active",
+                    maxAmountCny: 100,
+                    spentAmountCny: 0.12,
+                    reservedAmountCny: 0,
+                    remainingCny: 99.88,
+                    maxUnquotedCount: 0,
+                    usedUnquotedCount: 0,
+                    remainingUnquoted: 0,
+                    allowedKinds: ["image"],
+                    createdAt: "2026-12-28T00:00:00Z",
+                    expiresAt: "2026-12-28T03:00:00Z",
+                }}
+                pendingMandateDraft={null}
+                mandateBusy={false}
+            />,
+        );
+        expect(html).toContain('data-mode="auto"');
+        expect(html).toContain('data-cap="¥100"');
+        expect(html).toContain('data-active="true"');
+        expect(html).not.toContain("免确认上限 ¥100");
+        expect(html).not.toContain("canvas-assistant-autoconfirm-dot");
+        expect(html).not.toContain("剩 ¥");
+        expect(MANDATE_PRESET_AMOUNTS).toEqual([5, 20, 50, 100]);
     });
 
     test("extractHistoryPendingApprovals 与 store syncCanvasToolApprovals 正确保留、去重并清空休眠审批单", () => {
@@ -421,19 +465,11 @@ describe("PR-5 NDJSON approval_required / heartbeat 流与 Go 预算包 API 契�
         await createAssistantMandate({ canvasId: "c1", maxAmountCny: 50, maxUnquotedCount: 0, expiresInMinutes: 120 });
         await revokeAssistantMandate("pm-1");
         const decided = await decideAssistantApproval("ap-1", { decision: "reject", reason: "超出预算" });
-        await confirmAssistantProduction("c1", "t1", {
-            proposalId: "gp-1",
-            kind: "image",
-            nodeIds: ["n1"],
-            model: "m1",
-            modelKey: "beeftv::m1",
-        }, true, { maxAmountCny: 50, maxUnquotedCount: 0 });
 
         expect(calls[0]).toEqual({ method: "GET", url: "/assistant/mandates?canvasId=c1&sessionId=durable%3As1" });
         expect(calls[1]).toMatchObject({ method: "POST", url: "/assistant/mandates", body: { canvasId: "c1", maxAmountCny: 50, maxUnquotedCount: 0, expiresInMinutes: 120 } });
         expect(calls[2]).toMatchObject({ method: "POST", url: "/assistant/mandates/pm-1/revoke" });
         expect(calls[3]).toMatchObject({ method: "POST", url: "/assistant/approvals/ap-1/decide", body: { decision: "reject", reason: "超出预算" } });
         expect(decided.signaled).toBe(false);
-        expect(calls[4]).toMatchObject({ method: "POST", url: "/assistant/turns/t1/proposals/gp-1/production", body: { createMandate: { maxAmountCny: 50, maxUnquotedCount: 0 } } });
     });
 });

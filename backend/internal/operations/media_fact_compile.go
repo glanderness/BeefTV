@@ -26,6 +26,7 @@ type compileFactsOptions struct {
 	SeparateLocks       bool
 	PreserveComposition bool
 	ReplacementSubject  string
+	ReplacementSetting  string
 }
 
 type mediaCompileFactsArgs struct {
@@ -38,6 +39,7 @@ type mediaCompileFactsArgs struct {
 	SeparateLocks       *bool       `json:"separateLocks,omitempty"`
 	PreserveComposition *bool       `json:"preserveComposition,omitempty"`
 	ReplacementSubject  string      `json:"replacementSubject,omitempty"`
+	ReplacementSetting  string      `json:"replacementSetting,omitempty"`
 }
 
 type CompiledPromptPart struct {
@@ -94,7 +96,8 @@ func registerMediaCompileFacts(r *Registry) {
 				"includeAudio":{"type":"boolean"},
 				"separateLocks":{"type":"boolean"},
 				"preserveComposition":{"type":"boolean","description":"为 true 时按同机位重绘生成首帧图提示词；若 outputMode 为空或 video_prompt，会自动升级返回 frame_and_video"},
-				"replacementSubject":{"type":"string"}
+				"replacementSubject":{"type":"string"},
+				"replacementSetting":{"type":"string","description":"可选：要替换的新场景或画风；留空时保持原场景或由 replacementSubject 智能识别"}
 			},
 			"required":["factIR"]
 		}`),
@@ -118,6 +121,7 @@ func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
 		SeparateLocks:       boolOrDefault(args.SeparateLocks, true),
 		PreserveComposition: boolOrDefault(args.PreserveComposition, false),
 		ReplacementSubject:  args.ReplacementSubject,
+		ReplacementSetting:  args.ReplacementSetting,
 	}), nil
 }
 
@@ -185,7 +189,9 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 		}
 	}
 
-	ir = humanizeFactIRShots(ir)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	isWorldSwap := repSpec.WorldSwap
+	ir = sanitizeCompiledFactIR(humanizeFactIRShots(ir))
 
 	switch mode {
 	case FactOutputStyleDNA:
@@ -226,7 +232,7 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 		}
 	default:
 		if family == "happywan" {
-			text := compileHappyWanReplacePrompt(ir, opts)
+			text := compileHappyWanReplacePrompt(ir, opts, isWorldSwap)
 			return CompileFactsResult{
 				OutputMode:   mode,
 				TargetFamily: family,
@@ -279,6 +285,12 @@ func compileVideoPromptParts(ir MediaFactIR, family string, maxClipSec int, opts
 		partCount = maxParts
 	}
 	lockBlock := buildGlobalLockBlock(ir, opts.SeparateLocks)
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	replacementSubj := strings.TrimSpace(repSpec.Combined)
+	isSeedance25Replace := family == "seedance-2.5" && replacementSubj != "" && !opts.PreserveComposition && partCount == 1
+	if isSeedance25Replace {
+		lockBlock = buildSeedance25ReplacementHeader(ir, replacementSubj, opts.SeparateLocks)
+	}
 	audioBlock := ""
 	if opts.IncludeAudio {
 		audioBlock = buildAudioSummaryBlock(ir)
@@ -318,6 +330,9 @@ func compileVideoPromptParts(ir MediaFactIR, family string, maxClipSec int, opts
 				b.WriteString("【逐拍时序镜头】\n")
 			}
 			for i, sh := range shots {
+				if isSeedance25Replace {
+					sh.Action, _ = applyShotReplacement(sh.Action, repSpec, ir.Locations)
+				}
 				relStart := max(0.0, sh.StartSec-winStart)
 				relEnd := min(winEnd-winStart, max(relStart+1.0, sh.EndSec-winStart))
 				line := formatShotLine(i+1, relStart, relEnd, sh, omitTimestamps, useMultiPrompt, opts.IncludeAudio)
@@ -465,8 +480,9 @@ func buildAudioSummaryBlock(ir MediaFactIR) string {
 	return "【声音设计】" + strings.Join(parts, "；")
 }
 
-func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions) string {
-	targetSubj := strings.TrimSpace(opts.ReplacementSubject)
+func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions, isWorldSwap bool) string {
+	repSpec := splitReplacementSubjectAndSetting(opts.ReplacementSubject, opts.ReplacementSetting)
+	targetSubj := strings.TrimSpace(repSpec.Combined)
 	if targetSubj == "" {
 		targetSubj = "@图片1 中的目标主角"
 	}
@@ -525,6 +541,9 @@ func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions) stri
 	}
 	vfxList = dedupeStrings(vfxList)
 
+	if isWorldSwap {
+		return compileHappyWanWorldSwapPrompt(ir, opts, targetSubj, locs, vfxList, origDesc, purgeFeatures)
+	}
 	var lines []string
 	lines = append(lines, fmt.Sprintf("1. 替换主体与清除原特征：将 @视频1 中的%s替换为 %s；只换角色不换动作，严格保留原视频全部走位、肢体动作、表情节奏与镜头轨迹；彻底清除原主角身份与外貌特征（%s）%s。", origDesc, targetSubj, purgeFeatures, costumeNote))
 
@@ -546,6 +565,164 @@ func compileHappyWanReplacePrompt(ir MediaFactIR, opts compileFactsOptions) stri
 	}
 	if opts.IncludeNegative {
 		lines = append(lines, fmt.Sprintf("4. 负向兜底：不出现原主角残留（%s）；不丢失背景环境、群像配角与特效元素；不新增字幕、水印或现代穿帮。", purgeFeatures))
+	}
+	return strings.Join(lines, "\n\n")
+}
+
+var studioTrademarkReplacements = []struct {
+	re          *regexp.Regexp
+	replacement string
+}{
+	{regexp.MustCompile(`(?i)\b(?:disney\s*/\s*pixar|pixar\s*/\s*disney)\b`), "stylized 3D animated cinema"},
+	{regexp.MustCompile(`(?i)\bpixar(?:-style|\s+style)?\b`), "stylized 3D animated feature"},
+	{regexp.MustCompile(`(?i)\bdisney(?:-style|\s+style)?\b`), "classic expressive 3D animated"},
+	{regexp.MustCompile(`(?i)\bdreamworks(?:-style|\s+style)?\b`), "dynamic stylized 3D animated"},
+	{regexp.MustCompile(`(?i)\bstudio\s+ghibli(?:-style|\s+style)?\b|\bghibli(?:-style|\s+style)?\b`), "hand-painted whimsical cel animation"},
+	{regexp.MustCompile(`皮克斯(?:风格|风)?`), "细腻质感 3D 动画电影风"},
+	{regexp.MustCompile(`迪士尼(?:风格|风)?`), "精致戏剧感 3D 动画风"},
+	{regexp.MustCompile(`梦工厂(?:风格|风)?`), "高动态 3D 卡通动画风"},
+	{regexp.MustCompile(`吉卜力(?:风格|风)?`), "手绘水彩治愈系二维动画风"},
+}
+
+func sanitizeStudioTrademarkTerms(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return text
+	}
+	out := text
+	for _, rule := range studioTrademarkReplacements {
+		out = rule.re.ReplaceAllString(out, rule.replacement)
+	}
+	return out
+}
+
+func sanitizeCompiledFactIR(ir MediaFactIR) MediaFactIR {
+	out := ir
+	out.StyleDNA.VisualStyle = sanitizeStudioTrademarkTerms(out.StyleDNA.VisualStyle)
+	out.StyleDNA.ColorPalette = sanitizeStudioTrademarkTerms(out.StyleDNA.ColorPalette)
+	out.StyleDNA.Lighting = sanitizeStudioTrademarkTerms(out.StyleDNA.Lighting)
+	out.StyleDNA.CameraLanguage = sanitizeStudioTrademarkTerms(out.StyleDNA.CameraLanguage)
+	out.StyleDNA.PacingProfile = sanitizeStudioTrademarkTerms(out.StyleDNA.PacingProfile)
+	if len(ir.Entities) > 0 {
+		out.Entities = make([]MediaFactEntity, len(ir.Entities))
+		for i, e := range ir.Entities {
+			e.Appearance = sanitizeStudioTrademarkTerms(e.Appearance)
+			e.CostumeAndProps = sanitizeStudioTrademarkTerms(e.CostumeAndProps)
+			out.Entities[i] = e
+		}
+	}
+	if len(ir.Locations) > 0 {
+		out.Locations = make([]MediaFactLocation, len(ir.Locations))
+		for i, loc := range ir.Locations {
+			loc.Name = sanitizeStudioTrademarkTerms(loc.Name)
+			loc.Details = sanitizeStudioTrademarkTerms(loc.Details)
+			out.Locations[i] = loc
+		}
+	}
+	out.AudioFacts.VoiceProfile = sanitizeStudioTrademarkTerms(out.AudioFacts.VoiceProfile)
+	out.AudioFacts.BGM = sanitizeStudioTrademarkTerms(out.AudioFacts.BGM)
+	if len(ir.AudioFacts.SFX) > 0 {
+		out.AudioFacts.SFX = make([]string, len(ir.AudioFacts.SFX))
+		for i, sfx := range ir.AudioFacts.SFX {
+			out.AudioFacts.SFX[i] = sanitizeStudioTrademarkTerms(sfx)
+		}
+	}
+	if len(ir.Shots) > 0 {
+		out.Shots = make([]MediaFactShot, len(ir.Shots))
+		for i, sh := range ir.Shots {
+			sh.ShotSize = sanitizeStudioTrademarkTerms(sh.ShotSize)
+			sh.CameraAngle = sanitizeStudioTrademarkTerms(sh.CameraAngle)
+			sh.CameraMovement = sanitizeStudioTrademarkTerms(sh.CameraMovement)
+			sh.Blocking = sanitizeStudioTrademarkTerms(sh.Blocking)
+			sh.StartPose = sanitizeStudioTrademarkTerms(sh.StartPose)
+			sh.EndPose = sanitizeStudioTrademarkTerms(sh.EndPose)
+			sh.Action = sanitizeStudioTrademarkTerms(sh.Action)
+			sh.VFX = sanitizeStudioTrademarkTerms(sh.VFX)
+			sh.AudioCue = sanitizeStudioTrademarkTerms(sh.AudioCue)
+			sh.Dialogue = sanitizeStudioTrademarkTerms(sh.Dialogue)
+			out.Shots[i] = sh
+		}
+	}
+	return out
+}
+
+var (
+	worldSwapRetentionPattern = regexp.MustCompile(`(?i)(?:保留原?(?:场景|背景|环境)|(?:原?(?:场景|背景|环境))不变|只换(?:角色|主角|人物)|仅换(?:角色|主角|人物)|keep(?:ing)?\s+(?:the\s+)?(?:original\s+)?(?:background|scene|environment)|(?:background|scene|environment)\s+(?:unchanged|intact)|character\s+only)`)
+	worldSwapExplicitPattern  = regexp.MustCompile(`(?i)(?:世界观|整个世界|全场景|整片画风|画风迁移|风格迁移|整体(?:换|替换|重塑|改)|world[\s-]*swap|scene[\s-]*swap|background[\s-]*swap|style[\s-]*transfer|entire\s+(?:world|scene|setting|environment)|new\s+(?:world|setting|environment|universe))`)
+	worldSwapVerbNounPattern  = regexp.MustCompile(`(?i)(?:换|替换|更换|改|重塑|切换|变成|转为|replace|swap|change|transform\s+into|turn\s+into).{0,12}(?:场景|背景|环境|画风|世界|scene|background|environment|universe|setting)|(?:场景|背景|环境|画风|世界|scene|background|environment|universe|setting).{0,10}(?:换成|替换为|更换为|改为|改成|重塑为|切换为|变成|转为|replaced|swapped|changed|transformed)`)
+	worldSwapStyleNounPattern = regexp.MustCompile(`(?i)(?:换成|替换为|改为|改成|切换为|重塑为|变成).{0,16}(?:风格|画风|style)`)
+)
+
+func isWorldSwapReplacement(replacement string) bool {
+	trimmed := strings.TrimSpace(replacement)
+	if trimmed == "" {
+		return false
+	}
+	if worldSwapRetentionPattern.MatchString(trimmed) {
+		return false
+	}
+	return worldSwapExplicitPattern.MatchString(trimmed) ||
+		worldSwapVerbNounPattern.MatchString(trimmed) ||
+		worldSwapStyleNounPattern.MatchString(trimmed)
+}
+
+func buildSeedance25ReplacementHeader(ir MediaFactIR, replacement string, separateLocks bool) string {
+	var lines []string
+	styleParts := compactNonEmpty(
+		prefixIf("光影基线：", ir.StyleDNA.Lighting),
+		prefixIf("镜头语言：", ir.StyleDNA.CameraLanguage),
+	)
+	if separateLocks {
+		lines = append(lines, fmt.Sprintf("【全能参考替换指令】参考 @视频1 的全部运镜、景别切换、剪辑节拍与肢体走位，将原主体/场景完整替换为：%s；彻底清除原片角色五官、服装与旧地标残留。", replacement))
+		if len(styleParts) > 0 {
+			lines = append(lines, "【保留摄影与节奏】"+strings.Join(styleParts, "；"))
+		}
+		return strings.Join(lines, "\n")
+	}
+	compact := fmt.Sprintf("参考 @视频1 的运镜、切镜拍点与动作走位，替换为：%s，清除原主体与旧场景残留。", replacement)
+	if len(styleParts) > 0 {
+		compact += strings.Join(styleParts, "；") + "。"
+	}
+	return compact
+}
+
+func compileHappyWanWorldSwapPrompt(
+	ir MediaFactIR,
+	opts compileFactsOptions,
+	targetSubj string,
+	locs []string,
+	vfxList []string,
+	origDesc string,
+	purgeFeatures string,
+) string {
+	origEnv := "原视频背景与环境地标"
+	if len(locs) > 0 {
+		origEnv = strings.Join(locs, "；")
+	}
+	keepBits := compactNonEmpty(
+		prefixIf("运镜与光影节奏：", strings.Join(compactNonEmpty(ir.StyleDNA.CameraLanguage, ir.StyleDNA.Lighting), "；")),
+		prefixIf("特效动态节拍：", strings.Join(vfxList, "、")),
+	)
+	keepSummary := "严格保留 @视频1 的机位景别、运镜轨迹、切镜拍点与角色肢体动作节奏"
+	if len(keepBits) > 0 {
+		keepSummary += "；" + strings.Join(keepBits, "；")
+	}
+	lines := []string{
+		fmt.Sprintf("1. 世界观与主体全替换（reference_to_video）：以 @视频1 为动作与运镜参考，将%s与原环境整体重塑为：%s。", origDesc, targetSubj),
+		fmt.Sprintf("2. 保留运镜与动作节拍：%s。", keepSummary),
+		fmt.Sprintf("3. 彻底清除原片视觉残留：不得残留原主角特征（%s），也不得残留原背景地标（%s）。", purgeFeatures, origEnv),
+	}
+	step := 4
+	if opts.IncludeAudio {
+		aud := buildAudioSummaryBlock(ir)
+		if aud != "" {
+			lines = append(lines, fmt.Sprintf("%d. 声音与节奏落点：保留原片声音节奏与动作同步（%s）。", step, strings.TrimPrefix(aud, "【声音设计】")))
+		} else {
+			lines = append(lines, fmt.Sprintf("%d. 声音与节奏落点：保留原视频动作剪辑节奏与音画同步，不随意改写语速与节拍。", step))
+		}
+		step++
+	}
+	if opts.IncludeNegative {
+		lines = append(lines, fmt.Sprintf("%d. 负向兜底：不出现原片人物或旧场景穿帮，不新增字幕、水印或台标。", step))
 	}
 	return strings.Join(lines, "\n\n")
 }

@@ -219,14 +219,15 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 		return nil, "", errors.New("这一轮对话不存在、不属于当前工作区或已经结束")
 	}
 	return &agentops.AssistantScope{
-		PermissionMode: scope.PermissionMode,
-		CanvasID:       scope.CanvasID,
-		AssetIDs:       assistantIDSet(scope.ReferencedAssetIDs),
-		CanvasIDs:      assistantIDSet(scope.CanvasIDs),
-		ResourceIDs:    assistantIDSet(scope.ResourceIDs),
-		ExternalAssets: assistantExternalAssetMap(scope.ExternalAssets),
-		TaskIDs:        assistantIDSet(scope.TaskIDs),
-		SkillPins:      assistantSkillPinSet(scope.SkillPins, scope.SessionSkillPins, scope.ActiveSkillPins),
+		PermissionMode:   scope.PermissionMode,
+		CanvasID:         scope.CanvasID,
+		AssetIDs:         assistantIDSet(scope.ReferencedAssetIDs),
+		CanvasIDs:        assistantIDSet(scope.CanvasIDs),
+		ResourceIDs:      assistantIDSet(scope.ResourceIDs),
+		MediaResourceIDs: assistantIDSet(scope.MediaResourceIDs),
+		ExternalAssets:   assistantExternalAssetMap(scope.ExternalAssets),
+		TaskIDs:          assistantIDSet(scope.TaskIDs),
+		SkillPins:        assistantSkillPinSet(scope.SkillPins, scope.SessionSkillPins),
 		SkillInstalled: func(pin skills.Pin) bool {
 			return assistantSkillInstalled(svc, userID, pin)
 		},

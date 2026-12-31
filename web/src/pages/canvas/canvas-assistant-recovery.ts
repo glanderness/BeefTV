@@ -6,16 +6,18 @@ import {
     type AssistantContextUsage,
     type AssistantHistory,
     type AssistantPendingApproval,
+    type AssistantPendingDecisionCard,
+    type AssistantPendingTakeover,
     type AssistantPermissionMode,
     type AssistantPlan,
     type AssistantProductionMandate,
     type AssistantReasoningSegment,
     type AssistantSessionSummary,
     type AssistantSkillSelection,
+    type AssistantTakeoverHandback,
     type AssistantThinkingLevel,
     type AssistantToolVisualItem,
     type AssistantTurn,
-    type AssistantUndoFailure,
     type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
 import { ApiError } from "@/services/api/request";
@@ -34,9 +36,7 @@ export type PendingAssistantRecovery = {
 };
 
 export type AssistantTurnStatus = {
-    undoing?: boolean;
     undone?: boolean;
-    undoFailure?: AssistantUndoFailure;
 };
 
 export type CanvasRun = {
@@ -78,6 +78,9 @@ export type CanvasRun = {
     reasoningOpen: Record<string, boolean>;
     streaming: boolean;
     lifecycleNotice: string | null;
+    pendingTakeover: AssistantPendingTakeover | null;
+    pendingDecisionCards: AssistantPendingDecisionCard[];
+    takeoverHandbacks: AssistantTakeoverHandback[];
     supplementBusy: boolean;
     supplements: { text: string; status: "sending" | "accepted" | "unconfirmed"; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] }[];
     controller: AbortController | null;
@@ -87,17 +90,13 @@ export type CanvasRun = {
 };
 
 export const ASSISTANT_LIVE_TURN_KEY = "live";
-export const PROPOSAL_STORAGE_KEY = "canvas:assistant-proposals";
+export const DISMISSED_SCRIPTS_STORAGE_KEY = "canvas:assistant-dismissed-scripts";
+const LEGACY_PROPOSAL_STORAGE_KEY = "canvas:assistant-proposals";
 export const ASSISTANT_MIN_WIDTH = 320;
 export const ASSISTANT_MAX_WIDTH = 560;
 export const ASSISTANT_DEFAULT_WIDTH = 380;
 const ASSISTANT_STOPPED_BEFORE_SEND_TEXT = "已停下，这条消息没有发出。";
 export const ASSISTANT_STOPPED_UNPROCESSED_TEXT = "已停下，这条消息没有被处理。";
-
-/** 已决定过的提议只记一个键：同意用 proposalId，谢绝加后缀，两种结果不会互相冒充。 */
-export function dismissedProposalKey(proposalId: string) {
-    return `${proposalId}:skipped`;
-}
 
 export type CanvasRightPanel = "assistant" | "versions" | null;
 
@@ -126,6 +125,9 @@ export function markStoppedBeforeSend(run: CanvasRun, text = ASSISTANT_STOPPED_B
     run.reasoning = [];
     delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
     run.lifecycleNotice = null;
+    run.pendingTakeover = null;
+    run.pendingDecisionCards = [];
+    run.takeoverHandbacks = [];
     run.toolPreviews = [];
     run.recovery = null;
     run.error = text;
@@ -167,6 +169,9 @@ export const createCanvasRun = (): CanvasRun => ({
     reasoningOpen: {},
     streaming: false,
     lifecycleNotice: null,
+    pendingTakeover: null,
+    pendingDecisionCards: [],
+    takeoverHandbacks: [],
     supplementBusy: false,
     supplements: [],
     controller: null,
@@ -175,11 +180,24 @@ export const createCanvasRun = (): CanvasRun => ({
     turnStatus: {},
 });
 
-export function readStoredProposals(): Set<string> {
+export function readStoredDismissedScripts(): Set<string> {
     try {
-        const raw = scopedLocalStorage.getItem(PROPOSAL_STORAGE_KEY);
-        const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-        return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
+        const raw = scopedLocalStorage.getItem(DISMISSED_SCRIPTS_STORAGE_KEY);
+        if (raw !== null) {
+            const parsed = JSON.parse(raw) as unknown;
+            if (Array.isArray(parsed)) {
+                return new Set(parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0));
+            }
+        }
+        const legacyRaw = scopedLocalStorage.getItem(LEGACY_PROPOSAL_STORAGE_KEY);
+        const legacyParsed = legacyRaw ? (JSON.parse(legacyRaw) as unknown) : null;
+        if (!Array.isArray(legacyParsed)) return new Set();
+        return new Set(
+            legacyParsed
+                .filter((item): item is string => typeof item === "string" && item.endsWith(":skipped"))
+                .map((item) => item.slice(0, -":skipped".length))
+                .filter(Boolean),
+        );
     } catch {
         return new Set();
     }
@@ -293,6 +311,9 @@ export function clearRunPendingDraft(run: CanvasRun) {
     run.streamed = "";
     run.reasoning = [];
     run.lifecycleNotice = null;
+    run.pendingTakeover = null;
+    run.pendingDecisionCards = [];
+    run.takeoverHandbacks = [];
     run.toolPreviews = [];
 }
 

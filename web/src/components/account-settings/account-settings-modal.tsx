@@ -9,6 +9,7 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { saveWebDefaultModelOverride } from "@/services/web-default-models";
 import { Kbd } from "@/components/ui/base/kbd";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { isEnglishLocale, useI18n, type AppLocale } from "@/i18n";
 import { getSettingsShortcutLabel } from "@/lib/settings-navigation";
 import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
 import { ModelDefaultGrid } from "@/pages/settings/model-default-grid";
@@ -104,6 +105,68 @@ export const WEB_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     },
 ] as const;
 
+export const WEB_SETTINGS_NAV_GROUPS_EN: readonly SettingsNavGroup[] = [
+    {
+        id: "core",
+        heading: "General",
+        items: [
+            { id: "general", label: "General", icon: SlidersHorizontal },
+            { id: "account", label: "Account & Quotas", icon: UserRound },
+            { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+        ],
+    },
+    {
+        id: "creation",
+        heading: "Creation & Cloud",
+        items: [
+            { id: "models", label: "Default Models", icon: Database },
+            { id: "prompts", label: "Prompt Preferences", icon: FileText },
+            { id: "storage", label: "Cloud Space & Cache", icon: HardDrive },
+        ],
+    },
+    {
+        id: "system",
+        heading: "System",
+        items: [
+            { id: "diagnostics", label: "Diagnostics", icon: Bug },
+        ],
+    },
+] as const;
+
+export const SETTINGS_NAV_GROUPS_EN: readonly SettingsNavGroup[] = [
+    {
+        id: "core",
+        heading: "General",
+        items: [
+            { id: "general", label: "General", icon: SlidersHorizontal },
+            { id: "account", label: "Account & Billing", icon: UserRound },
+            { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
+        ],
+    },
+    {
+        id: "creation",
+        heading: "Creation & Storage",
+        items: [
+            { id: "models", label: "Models & Providers", icon: Database },
+            { id: "prompts", label: "Prompt Preferences", icon: FileText },
+            { id: "storage", label: "Storage & Cache", icon: HardDrive },
+        ],
+    },
+    {
+        id: "system",
+        heading: "Integrations",
+        items: [
+            { id: "mcp", label: "MCP", icon: Plug },
+            { id: "diagnostics", label: "Diagnostics", icon: Bug },
+        ],
+    },
+] as const;
+
+function getSettingsNavGroups(webMode: boolean, locale: AppLocale): readonly SettingsNavGroup[] {
+    if (isEnglishLocale(locale)) return webMode ? WEB_SETTINGS_NAV_GROUPS_EN : SETTINGS_NAV_GROUPS_EN;
+    return webMode ? WEB_SETTINGS_NAV_GROUPS : SETTINGS_NAV_GROUPS;
+}
+
 const ALL_SETTINGS_SECTIONS = SETTINGS_NAV_GROUPS.flatMap((group) => group.items);
 
 // Mount on first visit, then keep drafts and in-flight saves local to this dialog.
@@ -147,12 +210,13 @@ export function SettingsWorkspaceContent({
     showShortcut = true,
     diagnosticsContext = null,
 }: SettingsWorkspaceContentProps) {
+    const { locale, l } = useI18n();
     const activeNavRef = useRef<HTMLButtonElement>(null);
     const contentRef = useRef<HTMLElement>(null);
     const [channelHeaderActions, setChannelHeaderActions] = useState<HTMLDivElement | null>(null);
     const webMode = isWebWorkspaceMode();
     const previewMode = !webMode && localPreview && !getDesktopAppBinding() ? localPreview : null;
-    const visibleGroups = webMode ? WEB_SETTINGS_NAV_GROUPS : SETTINGS_NAV_GROUPS;
+    const visibleGroups = getSettingsNavGroups(webMode, locale);
     const visibleSections = visibleGroups.flatMap((group) => group.items);
     const resolvedActive: SettingsModalSection = visibleSections.some((item) => item.id === active)
         ? active
@@ -180,10 +244,10 @@ export function SettingsWorkspaceContent({
         <div className="account-settings-layout">
             <aside className="account-settings-sidebar">
                 <div className="account-settings-sidebar-header">
-                    <span className="account-settings-sidebar-title">设置</span>
+                    <span className="account-settings-sidebar-title">{l("设置", "Settings")}</span>
                     {showShortcut ? <Kbd className="account-settings-shortcut-kbd">{shortcutLabel}</Kbd> : null}
                 </div>
-                <nav className="account-settings-nav" aria-label="设置分类">
+                <nav className="account-settings-nav" aria-label={l("设置分类", "Settings sections")}>
                     {visibleGroups.map((group) => (
                         <div key={group.id} className="account-settings-nav-group">
                             <span className="account-settings-nav-group-label">{group.heading}</span>
@@ -239,7 +303,7 @@ export function SettingsWorkspaceContent({
                             </Suspense>
                         )}
                         <div className="account-settings-subsection">
-                            <h3>{webMode ? "BeefTV 官方模型目录" : "默认模型"}</h3>
+                            <h3>{webMode ? l("BeefTV 官方模型目录", "BeefTV Managed Models") : l("默认模型", "Default Models")}</h3>
                             <ModelDefaultGrid
                                 config={config}
                                 onChange={(key, value) => {
@@ -308,6 +372,7 @@ export function AccountSettingsModal({
     onSectionChange,
     diagnosticsContext = null,
 }: AccountSettingsModalProps) {
+    const { l } = useI18n();
     const [uncontrolledActive, setUncontrolledActive] = useState<SettingsModalSection>(initialSection);
     const active = section ?? uncontrolledActive;
     const setActive = (next: SettingsModalSection) => {
@@ -328,7 +393,7 @@ export function AccountSettingsModal({
             <AppModal
                 flush
                 open={open}
-                aria-label="设置"
+                aria-label={l("设置", "Settings")}
                 width="min(1040px, calc(100vw - 32px))"
                 className="account-settings-modal"
                 footer={null}

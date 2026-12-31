@@ -16,9 +16,10 @@ import {
   createRegistry,
 } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import { sessionTitle } from './canvas-turn.mjs';
 import { emptyPlan, publicPlan } from './plan.mjs';
+import { latestLoadedSkillRecords } from './active-skills.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 import { publicDurableTurn } from './durable-turn-projection.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
@@ -316,9 +317,7 @@ function normalizePortableSessionPayload({ canvasId, sessionId, source, contextM
     .map(sanitizeSyncedMessage)
     .filter(Boolean);
   const plan = normalizeSyncedPlan(source?.plan);
-  const loadedSkills = Array.isArray(source?.loadedSkills)
-    ? source.loadedSkills.filter((item) => item && typeof item === 'object').slice(-32)
-    : [];
+  const loadedSkills = latestLoadedSkillRecords(source?.loadedSkills).slice(-32);
   const rawPayload = {
     schemaVersion: PORTABLE_SESSION_SCHEMA_VERSION,
     sessionId,
@@ -583,7 +582,6 @@ export function createDurableSessionSync({
     const cwd = path.join(workspaceRoot, canvasKey(scopeKey));
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.mkdirSync(cwd, { recursive: true });
-    fs.mkdirSync(path.join(dir, `${uuid}.budget`), { recursive: true, mode: 0o700 });
 
     const tempPrefix = `${uuid}.import-${crypto.randomUUID().slice(0, 8)}`;
     const tempSqlitePath = path.join(dir, `${tempPrefix}.sqlite`);
@@ -596,9 +594,7 @@ export function createDurableSessionSync({
       .map(sanitizeSyncedMessage)
       .filter(Boolean);
     const restoredPlan = normalizeSyncedPlan(payload.plan) || emptyPlan();
-    const restoredSkills = Array.isArray(payload.loadedSkills)
-      ? payload.loadedSkills.filter((item) => item && typeof item === 'object').slice(-32)
-      : [];
+    const restoredSkills = latestLoadedSkillRecords(payload.loadedSkills).slice(-32);
     const restoredThinking = typeof payload.thinkingLevel === 'string' && payload.thinkingLevel
       ? payload.thinkingLevel
       : thinkingLevel;
@@ -652,7 +648,6 @@ export function createDurableSessionSync({
         doc.plan = restoredPlan;
         doc.loadedSkills = restoredSkills;
         doc.thinkingLevel = restoredThinking;
-        doc.pendingSkillRollback = null;
         doc.lastStudioSnapshot = null;
         doc.lastStudioSnapshotRevision = null;
         doc.studioDigestText = '';

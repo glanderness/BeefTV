@@ -97,16 +97,23 @@ func (co *mcpCanvasCoordinator) acquireCanvasLock(ctx context.Context, canvasID 
 	}
 }
 
-func seenOpKey(canvasID, opID, reqID string) string {
-	return canvasID + "\x00" + opID + "\x00" + reqID
+func seenOpKey(sessionID, canvasID, opID, reqID string) string {
+	return sessionID + "\x00" + canvasID + "\x00" + opID + "\x00" + reqID
+}
+
+func chainKey(sessionID, canvasID string) string {
+	return sessionID + "\x00" + canvasID
 }
 
 // prepareRevisionLocked resolves the expectedRevision to send and records
 // seenOp BEFORE issuing the HTTP request so a timeout/EOF after server commit
 // still replays with the exact same payload hash on retry.
-func (co *mcpCanvasCoordinator) prepareRevisionLocked(canvasID, opID, reqID string, expectedRev int64) (sentRev int64, rebasedFrom int64, rebased bool, newlyRecorded bool) {
+// Chains and seenOp are scoped per MCP session so concurrent remote agents
+// sharing an HTTP server never silently rebase one agent's stale write onto
+// another agent's revision.
+func (co *mcpCanvasCoordinator) prepareRevisionLocked(sessionID, canvasID, opID, reqID string, expectedRev int64) (sentRev int64, rebasedFrom int64, rebased bool, newlyRecorded bool) {
 	if reqID != "" {
-		if prev, ok := co.seenOp[seenOpKey(canvasID, opID, reqID)]; ok {
+		if prev, ok := co.seenOp[seenOpKey(sessionID, canvasID, opID, reqID)]; ok {
 			if expectedRev == prev.requestedRev && prev.sentRev != expectedRev && rebasableCanvasWrites[opID] {
 				return prev.sentRev, expectedRev, true, false
 			}
@@ -115,9 +122,10 @@ func (co *mcpCanvasCoordinator) prepareRevisionLocked(canvasID, opID, reqID stri
 	}
 	sentRev = expectedRev
 	if rebasableCanvasWrites[opID] {
-		if chain := co.chains[canvasID]; chain != nil {
+		ck := chainKey(sessionID, canvasID)
+		if chain := co.chains[ck]; chain != nil {
 			if co.now().Sub(chain.updatedAt) > mcpWriteChainTTL {
-				delete(co.chains, canvasID)
+				delete(co.chains, ck)
 			} else if chain.start <= expectedRev && expectedRev < chain.head {
 				sentRev = chain.head
 				rebasedFrom = expectedRev
@@ -126,14 +134,14 @@ func (co *mcpCanvasCoordinator) prepareRevisionLocked(canvasID, opID, reqID stri
 		}
 	}
 	if reqID != "" {
-		co.recordSeenOpLocked(canvasID, opID, reqID, expectedRev, sentRev)
+		co.recordSeenOpLocked(sessionID, canvasID, opID, reqID, expectedRev, sentRev)
 		newlyRecorded = true
 	}
 	return sentRev, rebasedFrom, rebased, newlyRecorded
 }
 
-func (co *mcpCanvasCoordinator) recordSeenOpLocked(canvasID, opID, reqID string, requestedRev, sentRev int64) {
-	key := seenOpKey(canvasID, opID, reqID)
+func (co *mcpCanvasCoordinator) recordSeenOpLocked(sessionID, canvasID, opID, reqID string, requestedRev, sentRev int64) {
+	key := seenOpKey(sessionID, canvasID, opID, reqID)
 	if _, exists := co.seenOp[key]; exists {
 		return
 	}
@@ -146,11 +154,11 @@ func (co *mcpCanvasCoordinator) recordSeenOpLocked(canvasID, opID, reqID string,
 	}
 }
 
-func (co *mcpCanvasCoordinator) forgetSeenOpLocked(canvasID, opID, reqID string) {
+func (co *mcpCanvasCoordinator) forgetSeenOpLocked(sessionID, canvasID, opID, reqID string) {
 	if reqID == "" {
 		return
 	}
-	key := seenOpKey(canvasID, opID, reqID)
+	key := seenOpKey(sessionID, canvasID, opID, reqID)
 	if _, exists := co.seenOp[key]; !exists {
 		return
 	}
@@ -199,28 +207,29 @@ func isDefinitivePreCommitRejection(err error) bool {
 	}
 }
 
-func (co *mcpCanvasCoordinator) recordWriteOutcome(canvasID, opID, reqID string, sentRev int64, hasExpected, newlyRecorded bool, newRev int64, replayed bool, callErr error) {
+func (co *mcpCanvasCoordinator) recordWriteOutcome(sessionID, canvasID, opID, reqID string, sentRev int64, hasExpected, newlyRecorded bool, newRev int64, replayed bool, callErr error) {
 	co.mu.Lock()
 	defer co.mu.Unlock()
+	ck := chainKey(sessionID, canvasID)
 	if callErr != nil {
 		var ce *cliError
 		if errors.As(callErr, &ce) && isCanvasRevisionConflict(ce) {
-			delete(co.chains, canvasID)
+			delete(co.chains, ck)
 		}
 		if newlyRecorded && isDefinitivePreCommitRejection(callErr) {
-			co.forgetSeenOpLocked(canvasID, opID, reqID)
+			co.forgetSeenOpLocked(sessionID, canvasID, opID, reqID)
 		}
 		return
 	}
 	if !rebasableCanvasWrites[opID] {
-		delete(co.chains, canvasID)
+		delete(co.chains, ck)
 		return
 	}
 	if !hasExpected || newRev <= sentRev {
 		return
 	}
 	now := co.now()
-	chain := co.chains[canvasID]
+	chain := co.chains[ck]
 	if replayed {
 		if chain != nil && now.Sub(chain.updatedAt) <= mcpWriteChainTTL && sentRev == chain.head {
 			chain.head = newRev
@@ -233,19 +242,19 @@ func (co *mcpCanvasCoordinator) recordWriteOutcome(canvasID, opID, reqID string,
 		chain.updatedAt = now
 		return
 	}
-	co.chains[canvasID] = &mcpWriteChain{start: sentRev, head: newRev, updatedAt: now}
+	co.chains[ck] = &mcpWriteChain{start: sentRev, head: newRev, updatedAt: now}
 }
 
-func (co *mcpCanvasCoordinator) clearChain(canvasID string) {
+func (co *mcpCanvasCoordinator) clearChain(sessionID, canvasID string) {
 	if co == nil || strings.TrimSpace(canvasID) == "" {
 		return
 	}
 	co.mu.Lock()
-	delete(co.chains, strings.TrimSpace(canvasID))
+	delete(co.chains, chainKey(sessionID, strings.TrimSpace(canvasID)))
 	co.mu.Unlock()
 }
 
-func (co *mcpCanvasCoordinator) observeRead(canvasID string, raw json.RawMessage) {
+func (co *mcpCanvasCoordinator) observeRead(sessionID, canvasID string, raw json.RawMessage) {
 	if co == nil || canvasID == "" {
 		return
 	}
@@ -253,10 +262,11 @@ func (co *mcpCanvasCoordinator) observeRead(canvasID string, raw json.RawMessage
 	if observedRev <= 0 {
 		return
 	}
+	ck := chainKey(sessionID, canvasID)
 	co.mu.Lock()
 	defer co.mu.Unlock()
-	if chain := co.chains[canvasID]; chain != nil && chain.head != observedRev {
-		delete(co.chains, canvasID)
+	if chain := co.chains[ck]; chain != nil && chain.head != observedRev {
+		delete(co.chains, ck)
 	}
 }
 
@@ -297,6 +307,10 @@ func (rt *mcpRuntime) callOp(ctx context.Context, req *mcp.CallToolRequest, op o
 		return &mcp.CallToolResult{Content: opToolContent(raw, rt.stager)}, nil
 	}
 
+	sessionID := ""
+	if req != nil && req.Session != nil {
+		sessionID = strings.TrimSpace(req.Session.ID())
+	}
 	canvasID, _ := args["canvasId"].(string)
 	canvasID = strings.TrimSpace(canvasID)
 	isCanvasWrite := !op.ReadOnly && strings.HasPrefix(op.ID, "canvas.") && canvasID != ""
@@ -320,7 +334,7 @@ func (rt *mcpRuntime) callOp(ctx context.Context, req *mcp.CallToolRequest, op o
 		if origRev, ok := parseJSONInt64(args["expectedRevision"]); ok {
 			hasExpected = true
 			rt.coordinator.mu.Lock()
-			sentRev, rebasedFrom, rebased, newlyRecorded = rt.coordinator.prepareRevisionLocked(canvasID, op.ID, reqID, origRev)
+			sentRev, rebasedFrom, rebased, newlyRecorded = rt.coordinator.prepareRevisionLocked(sessionID, canvasID, op.ID, reqID, origRev)
 			rt.coordinator.mu.Unlock()
 			if rebased {
 				args["expectedRevision"] = sentRev
@@ -332,7 +346,7 @@ func (rt *mcpRuntime) callOp(ctx context.Context, req *mcp.CallToolRequest, op o
 	if err != nil {
 		if isCanvasWrite && rt.coordinator != nil && newlyRecorded {
 			rt.coordinator.mu.Lock()
-			rt.coordinator.forgetSeenOpLocked(canvasID, op.ID, reqID)
+			rt.coordinator.forgetSeenOpLocked(sessionID, canvasID, op.ID, reqID)
 			rt.coordinator.mu.Unlock()
 		}
 		return toolError(&cliError{code: exitInternal, reason: "encode_failed", msg: err.Error()}), nil
@@ -340,15 +354,15 @@ func (rt *mcpRuntime) callOp(ctx context.Context, req *mcp.CallToolRequest, op o
 	raw, err := rt.client.callOpCtx(ctx, op.ID, reqID, encodedArgs)
 	if isCanvasWrite && rt.coordinator != nil {
 		newRev, replayed := extractWriteEnvelopeMeta(raw)
-		rt.coordinator.recordWriteOutcome(canvasID, op.ID, reqID, sentRev, hasExpected, newlyRecorded, newRev, replayed, err)
+		rt.coordinator.recordWriteOutcome(sessionID, canvasID, op.ID, reqID, sentRev, hasExpected, newlyRecorded, newRev, replayed, err)
 	} else if err == nil && op.ID == "canvas.external.write.undo" && canvasID == "" && rt.coordinator != nil {
-		rt.coordinator.clearChain(extractCanvasIDFromResult(raw))
+		rt.coordinator.clearChain(sessionID, extractCanvasIDFromResult(raw))
 	}
 	if err != nil {
 		return toolError(err), nil
 	}
 	if op.ReadOnly && (op.ID == "canvas.digest" || op.ID == "canvas.get" || op.ID == "canvas.nodes.get") && canvasID != "" && rt.coordinator != nil {
-		rt.coordinator.observeRead(canvasID, raw)
+		rt.coordinator.observeRead(sessionID, canvasID, raw)
 	}
 	if rebased {
 		raw = annotateRebasedEnvelope(raw, rebasedFrom)

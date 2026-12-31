@@ -32,11 +32,8 @@ type agentProxyService interface {
 	assistantSettingsService
 	assistantOutputsService
 	assistantRuntimeRouteService
-	assistantContinuationService
-	assistantContinuationIntentService
 	assistantSkillScriptService
 	assistantReferenceService
-	ConfirmAssistantProduction(userID, turnID string, input app.AssistantProductionConfirmation) (any, error)
 	ListGenerationOrders(userID, canvasID string) ([]operations.GenerationOrder, error)
 	ApproveGenerationOrderContext(ctx context.Context, userID, proposalID, approvedBy string) (any, error)
 	ValidateAssistantAttachments(userID, canvasID string, items []app.AssistantAttachment) error
@@ -45,9 +42,6 @@ type agentProxyService interface {
 
 // agentProxyMaxBody 限制转发体积；解析失败或超限都按真实失败返回。
 const agentProxyMaxBody = 64 << 10
-
-// agentProductionConfirmMaxBody 放宽整片制作确认请求体上限，支持任意大批量生成方案。
-const agentProductionConfirmMaxBody = 8 << 20
 
 // agentAssistantTurnMaxBody 放宽创作助手对话回合请求体上限，支持整集剧本与完整制作指令，同时防止异常大包耗尽本机内存。
 const agentAssistantTurnMaxBody = 8 << 20
@@ -127,7 +121,7 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		summaryReadDB = readDBs[0]
 	}
 	client := assistantChatClient(host, assistantChatHeaderTimeout)
-	registerAssistantRuntimeRoutes(r, svc, host)
+	registerAssistantRuntimeRoutes(r, svc, host, opsRegistry)
 
 	guard := func(c *gin.Context, requireWrite bool) bool {
 		if !allowWebAuthenticatedRequest(c) {
@@ -468,10 +462,10 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		return raw, true
 	}
 
-	registerAssistantSkillContextRoutes(r, svc, guard, hostJSON)
-	registerAssistantContinuationRoutes(r, svc, guard)
 	registerAssistantSkillScriptRoutes(r, svc, host, guard, requireOwnedCanvas)
 	registerAssistantMandateRoutes(r, svc, host, guard, requireOwnedCanvas)
+	registerAssistantTakeoverRoutes(r, svc, host, guard, requireOwnedCanvas)
+	registerAssistantDecisionCardRoutes(r, svc, host, guard, requireOwnedCanvas)
 	r.GET("/assistant/sessions", func(c *gin.Context) {
 		if !guard(c, false) {
 			return
@@ -501,7 +495,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, "") {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, ""); err != nil {
+			failService(c, err)
 			return
 		}
 		hostJSON(c, http.MethodPost, "/sessions", body)
@@ -521,7 +516,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		if _, allowed := requireOwnedCanvas(c, payload.CanvasID); !allowed {
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, "") {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, ""); err != nil {
+			failService(c, err)
 			return
 		}
 		hostJSON(c, http.MethodPost, "/sessions/activate", body)
@@ -546,7 +542,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("请指定要分叉的会话和轮次"))
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, "") {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), payload.CanvasID, ""); err != nil {
+			failService(c, err)
 			return
 		}
 		hostJSON(c, http.MethodPost, "/sessions/fork", body)
@@ -574,7 +571,8 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 		if _, allowed := requireOwnedCanvas(c, canvasID); !allowed {
 			return
 		}
-		if !stopAssistantContinuationsForIntent(c, svc, host, canvasID, sessionID) {
+		if err := svc.AssistantTurns().InvalidateTurnProposals(c.GetString("agentUserId"), canvasID, sessionID); err != nil {
+			failService(c, err)
 			return
 		}
 		_ = operations.RevokeSessionScriptAllows(svc.Database(), c.GetString("agentUserId"), canvasID, sessionID)
@@ -711,6 +709,9 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 			}
 			if orders, err := operations.ListPendingGenerationOrdersInTx(db, userID, ""); err == nil && len(orders) > 0 {
 				for _, order := range orders {
+					if strings.TrimSpace(order.SourceTurnID) != "" {
+						continue
+					}
 					cid := strings.TrimSpace(order.CanvasID)
 					if cid == "" {
 						continue

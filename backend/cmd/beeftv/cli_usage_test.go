@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -390,5 +391,79 @@ func TestWorkspaceResponseSizeLimitAndOversizedHint(t *testing.T) {
 	}
 	if !strings.Contains(cliErr.msg, "canvas.digest") || !strings.Contains(cliErr.msg, "canvas.nodes.get") {
 		t.Fatalf("response_too_large hint must suggest canvas.digest and canvas.nodes.get, got %q", cliErr.msg)
+	}
+}
+
+func TestClientRegisterAuthErrorAndHelpGuidance(t *testing.T) {
+	status := http.StatusForbidden
+	body := `{"code":403,"reason":"desktop_token_required","msg":"桌面运行时授权无效"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+
+	// Offline desktop mode without owner/desktop token fails upfront with exit 6 instead of runtime_not_found.
+	t.Setenv("BEEFTV_BASE_URL", "")
+	t.Setenv("BEEFTV_DATA_DIR", t.TempDir())
+	t.Setenv("BEEFTV_OWNER_TOKEN", "")
+	t.Setenv("BEEFTV_DESKTOP_TOKEN", "")
+	t.Setenv("BEEFTV_CLIENT_ID", "")
+	t.Setenv("BEEFTV_CLIENT_TOKEN", "")
+	t.Setenv("BEEFTV_CLIENT_TOKEN_FILE", "")
+
+	err := run([]string{"client", "register", "--label", "codex", "--kind", "codex"})
+	cliErr, ok := err.(*cliError)
+	if !ok || cliErr.code != exitForbidden || cliErr.reason != "client_register_requires_desktop_trust" {
+		t.Fatalf("offline client register should fail upfront with client_register_requires_desktop_trust (exit 6), got %#v", err)
+	}
+	if !strings.Contains(cliErr.msg, "BEEFTV_OWNER_TOKEN") || !strings.Contains(cliErr.msg, "BEEFTV_DESKTOP_TOKEN") {
+		t.Fatalf("offline client register msg must mention both desktop tokens: %q", cliErr.msg)
+	}
+
+	t.Setenv("BEEFTV_BASE_URL", server.URL)
+	err = run([]string{"client", "register", "--label", "codex", "--kind", "codex"})
+	cliErr, ok = err.(*cliError)
+	if !ok || cliErr.code != exitForbidden || cliErr.reason != "client_register_requires_desktop_trust" {
+		t.Fatalf("expected client_register_requires_desktop_trust (exit 6), got %#v", err)
+	}
+	if !strings.Contains(cliErr.msg, "设置 → 外部工具 (MCP)") || !strings.Contains(cliErr.msg, "BEEFTV_OWNER_TOKEN") || !strings.Contains(cliErr.msg, "BEEFTV_DESKTOP_TOKEN") {
+		t.Fatalf("unexpected client register error message: %q", cliErr.msg)
+	}
+
+	// Owner token without desktop token explains the missing BEEFTV_DESKTOP_TOKEN clearly.
+	t.Setenv("BEEFTV_OWNER_TOKEN", "owner-token-only")
+	err = run([]string{"client", "register", "--label", "codex", "--kind", "codex"})
+	cliErr, ok = err.(*cliError)
+	if !ok || cliErr.code != exitForbidden || cliErr.reason != "desktop_token_required" || !strings.Contains(cliErr.msg, "BEEFTV_DESKTOP_TOKEN") {
+		t.Fatalf("expected actionable missing desktop token error when only owner token is set, got %#v", err)
+	}
+
+	// HTTP 429 must not be masked as client_register_requires_desktop_trust.
+	status = http.StatusTooManyRequests
+	body = `{"code":429,"reason":"rate_limited","msg":"请求过于频繁"}`
+	t.Setenv("BEEFTV_OWNER_TOKEN", "")
+	err = run([]string{"client", "register", "--label", "codex", "--kind", "codex"})
+	cliErr, ok = err.(*cliError)
+	if !ok || cliErr.reason != "rate_limited" {
+		t.Fatalf("expected rate_limited to pass through unmasked, got %#v", err)
+	}
+
+	// Help output for client, client register, and mcp exits 0 with clear guidance.
+	for _, args := range [][]string{
+		{"client", "--help"},
+		{"client", "register", "--help"},
+		{"mcp", "--help"},
+	} {
+		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestMCPProcessHelper$", "--"}, args...)...)
+		cmd.Env = append(os.Environ(), "BEEFTV_TEST_PROCESS=1")
+		out, cmdErr := cmd.CombinedOutput()
+		if cmdErr != nil {
+			t.Fatalf("%v exited non-zero: %v (%s)", args, cmdErr, string(out))
+		}
+		if !strings.Contains(string(out), "设置 → 外部工具 (MCP)") {
+			t.Fatalf("%v missing setup guidance: %s", args, string(out))
+		}
 	}
 }

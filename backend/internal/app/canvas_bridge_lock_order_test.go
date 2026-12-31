@@ -131,11 +131,6 @@ func (fx *lockOrderFixture) prepareUndo() {
 	}
 }
 
-func (fx *lockOrderFixture) undo() error {
-	_, err := fx.service.AssistantTurns().Undo(fx.userID, fx.canvasID, "aabbccddeeff0011")
-	return err
-}
-
 func (fx *lockOrderFixture) createTaskHoldingMutex(held chan struct{}) error {
 	policy, err := fx.service.RuntimePolicy()
 	if err != nil {
@@ -179,7 +174,7 @@ func (fx *lockOrderFixture) saveTaskHoldingMutex(task model.Task, held chan stru
 	return fx.service.repo.SaveTaskCompletion(&completed, model.TaskStatusRunning, nil)
 }
 
-func TestSingleConnectionOpsWriteAndAssistantUndoDoNotDeadlockAgainstTaskWrites(t *testing.T) {
+func TestSingleConnectionOpsWriteDoesNotDeadlockAgainstTaskWrites(t *testing.T) {
 	cases := []struct {
 		name   string
 		txPath string
@@ -187,15 +182,10 @@ func TestSingleConnectionOpsWriteAndAssistantUndoDoNotDeadlockAgainstTaskWrites(
 	}{
 		{name: "ops node.update vs task create", txPath: "ops", task: "create"},
 		{name: "ops node.update vs task save", txPath: "ops", task: "save"},
-		{name: "assistant undo vs task create", txPath: "undo", task: "create"},
-		{name: "assistant undo vs task save", txPath: "undo", task: "save"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := newLockOrderFixture(t)
-			if tc.txPath == "undo" {
-				fx.prepareUndo()
-			}
 			var running model.Task
 			if tc.task == "save" {
 				running = fx.seedRunningTask()
@@ -235,10 +225,6 @@ func runLockOrderAgainstTask(t *testing.T, fx *lockOrderFixture, txPath, taskPat
 
 	txErr := make(chan error, 1)
 	go func() {
-		if txPath == "undo" {
-			txErr <- fx.undo()
-			return
-		}
 		txErr <- fx.executeNodeUpdate()
 	}()
 

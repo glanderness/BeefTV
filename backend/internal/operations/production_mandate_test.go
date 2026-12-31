@@ -119,10 +119,6 @@ func (d *mandateCanvasDomain) LookupGenerationOrder(userID, proposalID string) (
 	return LookupGenerationOrderInTx(d.tx, userID, proposalID)
 }
 
-func (d *mandateCanvasDomain) SubmitAuthorizedGeneration(_, _, _ string, _ []GenerationTarget) (any, error) {
-	return nil, PreconditionFailed("production_authorization_required", "请先确认制作方案", nil)
-}
-
 // Unused Domain methods for test fixture.
 func (d *mandateCanvasDomain) UserCanvasProjectsPage(string, int, int, string, string, string) (canvas.CanvasLibraryPage, error) {
 	return canvas.CanvasLibraryPage{}, nil
@@ -760,7 +756,7 @@ func TestProductionMandateVariableAndReserveQuotesReserveCNY(t *testing.T) {
 		doc:     map[string]any{"id": "c-var", "revision": 1, "nodes": []any{nodes["v-res"], nodes["v-app"], nodes["v-unb"]}},
 		catalog: &catResp,
 	}
-	targets, err := GenerationTargets(dom, dom.doc, []string{"v-res", "v-app", "v-unb"})
+	targets, err := GenerationTargetsForUser(dom, "", dom.doc, []string{"v-res", "v-app", "v-unb"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -981,58 +977,6 @@ func TestProductionMandateCancelledUnconfirmedDoesNotReleaseAndFastFailSettles(t
 	}
 }
 
-func TestAttachMandateForProductionConfirmAtomicRollback(t *testing.T) {
-	db := openMandateTestDB(t)
-	userID, canvasID := "u-item4", "c-item4"
-	catResp := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{{
-		ID: "beeftv",
-		Models: []modelcatalog.PublicChannelModel{{
-			ID: "shot-img", ModelKey: "shot-img", Capability: "image",
-			Pricing: priceRow(t, `{"mode":"per_request","display_kind":"image","per_request_cny":15.0}`),
-		}},
-	}})
-	doc := map[string]any{
-		"id": canvasID, "revision": 1,
-		"nodes": []any{map[string]any{
-			"id": "n1", "type": "image", "title": "Shot 1",
-			"metadata": map[string]any{"prompt": "p", "model": "beeftv::shot-img"},
-		}},
-	}
-	dom := &mandateCanvasDomain{doc: doc, catalog: &catResp}
-	batch, err := GenerationTargets(dom, doc, []string{"n1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 1. Cap too small (¥10 < ¥15 confirmed batch) -> returns error AND transaction rolls back cleanly!
-	err = db.Transaction(func(tx *gorm.DB) error {
-		res := map[string]any{"taskIds": []string{"t-rollback"}}
-		return AttachMandateForProductionConfirmInTx(tx, dom, userID, canvasID, "sess-4", "prop-fail", "ui", &CreateProductionMandateInput{
-			CanvasID: canvasID, MaxAmountCNY: 10.0,
-		}, doc, batch, res)
-	})
-	if err == nil {
-		t.Fatalf("expected error when createMandate cap (¥10) cannot cover confirmed ¥15 batch")
-	}
-	if active, _ := FindActiveMandateInTx(db, userID, canvasID, "sess-4", time.Now().UTC()); active != nil {
-		t.Fatalf("rolled-back confirm must NOT leave an active mandate behind: %+v", active)
-	}
-
-	// 2. Valid ¥20 cap -> creates mandate, deducts ¥15, binds taskId, attaches result["mandate"] with ¥5 remaining!
-	res := map[string]any{"taskIds": []string{"t-ok-1"}}
-	err = db.Transaction(func(tx *gorm.DB) error {
-		return AttachMandateForProductionConfirmInTx(tx, dom, userID, canvasID, "sess-4", "prop-ok", "ui", &CreateProductionMandateInput{
-			CanvasID: canvasID, MaxAmountCNY: 20.0,
-		}, doc, batch, res)
-	})
-	if err != nil {
-		t.Fatalf("valid AttachMandateForProductionConfirmInTx failed: %v", err)
-	}
-	view, ok := res["mandate"].(ProductionMandateView)
-	if !ok || view.ReservedAmountCNY != 15.0 || view.RemainingCNY != 5.0 {
-		t.Fatalf("expected attached mandate with reserved=15 remaining=5, got %#v", res["mandate"])
-	}
-}
-
 func TestCanvasGetIncludesActiveMandateDigestOnlyWhenActive(t *testing.T) {
 	db := openMandateTestDB(t)
 	userID, canvasID := "u1", "canvas-1"
@@ -1115,6 +1059,37 @@ func TestCanvasGetIncludesActiveMandateDigestOnlyWhenActive(t *testing.T) {
 	map3, _ := resRevoked.Result.(map[string]any)
 	if _, exists := map3["activeMandateDigest"]; exists {
 		t.Fatalf("expected activeMandateDigest omitted after revoke, got %#v", map3["activeMandateDigest"])
+	}
+}
+
+func TestActiveMandateDigestCreditsMode(t *testing.T) {
+	now := time.Now().UTC()
+	expires := now.Add(time.Hour)
+	m := &model.AssistantProductionMandate{
+		ID:                "m-biz",
+		Status:            model.MandateStatusActive,
+		MaxAmountCNY:      100,
+		SpentAmountCNY:    0.12,
+		ReservedAmountCNY: 0,
+		ExpiresAt:         &expires,
+	}
+	digest := FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "credits", CreditsPerCNY: 100})
+	for _, want := range []string{"本片制作预算包已生效", "本画布免确认上限剩余 9988 积分 / 上限 10000 积分", "1 元 = 100 积分", "不等于用户账户余额", "不要写人民币 ¥"} {
+		if !strings.Contains(digest, want) {
+			t.Fatalf("credits digest missing %q: %s", want, digest)
+		}
+	}
+	if strings.Contains(digest, "不含助手对话模型消耗") {
+		t.Fatalf("credits digest must not include verbose disclaimer: %s", digest)
+	}
+	if strings.Contains(digest, "¥99") || strings.Contains(digest, "¥100") {
+		t.Fatalf("credits digest must not quote CNY amounts: %s", digest)
+	}
+	if got := formatBillingAmount(0.1221, BillingDisplay{Unit: "credits", CreditsPerCNY: 100}); got != "12.21 积分" {
+		t.Fatalf("formatBillingAmount(0.1221) = %q, want 12.21 积分", got)
+	}
+	if got := formatBillingAmount(100, BillingDisplay{Unit: "credits", CreditsPerCNY: 100}); got != "10000 积分" {
+		t.Fatalf("formatBillingAmount(100) = %q, want 10000 积分", got)
 	}
 }
 
@@ -1407,5 +1382,17 @@ func TestPrecheckDeniesUnreadyDependenciesAndUnifiesReferenceReadiness(t *testin
 		if len(refs) != tc.wantCount {
 			t.Fatalf("AppendProductionReferenceMedia(%s) refs=%d, want %d: %+v", tc.nodeID, len(refs), tc.wantCount, refs)
 		}
+	}
+}
+
+func TestFormatBillingAmountUSD(t *testing.T) {
+	if got := formatBillingAmount(3, BillingDisplay{Unit: "usd"}); got != "$3.00" {
+		t.Fatalf("formatBillingAmount(3, usd) = %q, want $3.00", got)
+	}
+	if got := formatBillingAmount(0.375, BillingDisplay{Unit: "USD"}); got != "$0.38" {
+		t.Fatalf("formatBillingAmount(0.375, USD) = %q, want $0.38", got)
+	}
+	if got := formatBillingAmount(3, BillingDisplay{Unit: "cny"}); got != "¥3.00" {
+		t.Fatalf("formatBillingAmount(3, cny) = %q, want ¥3.00", got)
 	}
 }

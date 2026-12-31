@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
+import { CanvasConnections2DLayer } from "@/components/canvas/canvas-connections-2d-layer";
 import { CanvasFileDropOverlay } from "@/components/canvas/canvas-file-drop-overlay";
 import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
 import { CanvasGroupTemplateSaveModal } from "@/components/canvas/canvas-group-template-save-modal";
@@ -17,16 +18,20 @@ import {
     extractGroupTemplateSnapshot,
     GROUP_TEMPLATE_FILE_EXT,
     instantiateGroupTemplate,
+    placeGroupTemplateWithoutOverlap,
     type CanvasGroupTemplate,
 } from "@/lib/canvas/canvas-group-template";
 import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
+import { inferTargetDialectFamily, resolveWorkspaceVideoModelForTarget } from "@/lib/canvas/video-reverse-prompt";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelOptionName } from "@/stores/use-config-store";
 import { appQueryClient } from "@/lib/query-client";
 import { CANVAS_GROUP_TEMPLATES_QUERY_KEY, saveCanvasGroupTemplate } from "@/services/api/canvas-group-templates";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
-import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode } from "@/types/canvas";
+import { CanvasNodeType, type CanvasDisplayConnection, type CanvasNodeData, type CanvasWorkspaceMode } from "@/types/canvas";
 import type { AgentStageSpotlight } from "./canvas-agent-choreography";
 import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectStageOverlays } from "./canvas-project-overlays";
@@ -117,6 +122,10 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
     const { containerRef, viewport } = viewportState;
     const { message } = useFeedback();
     const [frameRenameRequest, setFrameRenameRequest] = useState<{ nodeId: string; seq: number } | null>(null);
+    const [hoveredConnectionId, setHoveredConnectionId] = useState<string | null>(null);
+    useEffect(() => {
+        setHoveredConnectionId(null);
+    }, [projectId]);
     const [saveTemplateGroupId, setSaveTemplateGroupId] = useState<string | null>(null);
     const [savingTemplate, setSavingTemplate] = useState(false);
     const [assetTrayOpenTabRequest, setAssetTrayOpenTabRequest] = useState<{ tab: "library" | "templates" | "localmount" | "external" | "canvas"; seq: number } | null>(null);
@@ -197,7 +206,9 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         contextMenuNode,
         frameChildrenById,
         lodActive,
+        lodDenseMode,
         lodNodes,
+        lodRichPinnedIds,
         maskEditNode,
         mentionReferencesByNodeId,
         nodeById,
@@ -220,6 +231,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
     const {
         collapsingBatchIds,
         handleConfigNodeChange,
+        fitFrameToContents,
         handleFrameToggle,
         handleNodeContentChange,
         handleNodeResize,
@@ -295,6 +307,25 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         );
     }, [agentSpotlightEdgeIds, renderModel.displayConnections, renderedConnections, selectedConnectionId, selectedNodeIds, showConnections]);
 
+    // Idle/regular connections paint on a single batched Canvas 2D layer; only
+    // selected, related (which already includes agentSpotlightEdgeIds), hovered,
+    // or custom-path edges mount SVG.
+    const { svgConnections, canvas2dConnections } = useMemo(() => {
+        const svg: CanvasDisplayConnection[] = [];
+        const canvas2d: CanvasDisplayConnection[] = [];
+        for (const item of effectiveRenderedConnections) {
+            const id = item.connection.id;
+            const promoteToSvg =
+                selectedConnectionId === id ||
+                effectiveRelatedConnectionIds.has(id) ||
+                hoveredConnectionId === id ||
+                Boolean(item.connection.pathD);
+            if (promoteToSvg) svg.push(item);
+            else canvas2d.push(item);
+        }
+        return { svgConnections: svg, canvas2dConnections: canvas2d };
+    }, [effectiveRelatedConnectionIds, effectiveRenderedConnections, hoveredConnectionId, selectedConnectionId]);
+
     const openGroupTemplatesTray = useCallback(() => {
         setAssetTrayOpenTabRequest((current) => ({ tab: "templates", seq: (current?.seq ?? 0) + 1 }));
     }, []);
@@ -304,7 +335,44 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         const wasEmpty = nodesRef.current.length === 0;
         const center = getCanvasCenter();
         const instantiated = instantiateGroupTemplate(template, center);
-        const nextNodes = [...nodesRef.current, ...instantiated.nodes];
+        // Avoid overlapping existing nodes/groups (including floating Frame header pills) by shifting the entire template into open space.
+        const positionedNodes = wasEmpty
+            ? instantiated.nodes
+            : placeGroupTemplateWithoutOverlap(nodesRef.current, instantiated.nodes);
+        let fallbackModelLabel = "";
+        const resolvedTemplateNodes = template.builtIn
+            ? positionedNodes.map((node) => {
+                  if (node.type !== CanvasNodeType.Video || !node.metadata?.model) return node;
+                  const bareModel = node.metadata.model;
+                  const resolved = resolveWorkspaceVideoModelForTarget(effectiveConfig, bareModel);
+                  if (!resolved || resolved === bareModel) return node;
+                  const sameFamily = inferTargetDialectFamily(bareModel) === inferTargetDialectFamily(resolved);
+                  const nextMeta = { ...node.metadata, model: resolved };
+                  if (sameFamily) {
+                      return { ...node, metadata: nextMeta };
+                  }
+                  // Clamp incompatible parameters when falling back to a different model family.
+                  fallbackModelLabel = modelOptionName(resolved) || resolved;
+                  delete nextMeta.videoEditOperation;
+                  const videoCap = modelCapabilityConfigFor(effectiveConfig, resolved).video;
+                  if (nextMeta.seconds === "-1" && !videoCap?.duration?.values?.includes(-1)) {
+                      nextMeta.seconds = String(videoCap?.duration?.min && videoCap.duration.min > 0 ? Math.max(5, videoCap.duration.min) : 5);
+                  }
+                  if (nextMeta.size === "adaptive" && !videoCap?.ratios?.includes("adaptive")) {
+                      nextMeta.size = videoCap?.defaultRatio || videoCap?.ratios?.[0] || "16:9";
+                  }
+                  if (nextMeta.vquality && videoCap?.resolutions?.length && !videoCap.resolutions.includes(nextMeta.vquality)) {
+                      nextMeta.vquality = videoCap.defaultResolution || videoCap.resolutions[0];
+                  }
+                  const basePrefix = (node.title || "复刻试样").split(" · ")[0] || "复刻试样";
+                  return {
+                      ...node,
+                      title: `${basePrefix} · ${fallbackModelLabel}`.slice(0, 36),
+                      metadata: nextMeta,
+                  };
+              })
+            : positionedNodes;
+        const nextNodes = [...nodesRef.current, ...resolvedTemplateNodes];
         setNodes(nextNodes);
         if (instantiated.connections.length > 0) {
             setConnections([...connectionsRef.current, ...instantiated.connections]);
@@ -312,9 +380,44 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         pageUi.getState().setSelectedNodeIds(new Set([instantiated.groupId]));
         if (wasEmpty) {
             window.requestAnimationFrame(() => fitCanvasContent());
+        } else {
+            window.requestAnimationFrame(() => viewportController.focusCanvasImageNode(instantiated.groupId));
         }
-        message.success(`已插入分组「${template.title}」，选中后可直接点「运行」`);
-    }, [connectionsRef, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes]);
+        if (fallbackModelLabel) {
+            message.warning(`未配置模板默认模型，已回退绑定「${fallbackModelLabel}」并清空不兼容参数；请核对节点设置后再运行`);
+        } else {
+            message.success(
+                template.builtIn
+                    ? `已插入「${template.title}」— 把原视频与新图片拖进左侧槽位，点分组顶栏「运行」即可出试样`
+                    : `已插入分组「${template.title}」，选中后可直接点「运行」`,
+            );
+        }
+    }, [connectionsRef, effectiveConfig, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes, viewportController]);
+
+    const collectReadyFrameVideoNodes = useCallback((frameId: string) => (
+        nodesRef.current
+            .filter((node) =>
+                node.parentId === frameId &&
+                node.type === CanvasNodeType.Video &&
+                Boolean(node.metadata?.content || node.metadata?.storageKey),
+            )
+            .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)
+    ), [nodesRef]);
+
+    const handleSendFrameVideosToTimeline = useCallback((frameId: string) => {
+        const readyVideos = collectReadyFrameVideoNodes(frameId);
+        if (readyVideos.length === 0) {
+            message.warning("当前分组内还没有可加入剪辑的视频成片");
+            return;
+        }
+        dialogs.setTimelineNodeId(null);
+        dialogs.setTimelineOpen(true);
+        dialogs.setPendingTimelineNodesRequest({
+            seq: Date.now(),
+            canvasId: projectId,
+            nodeIds: readyVideos.map((video) => video.id),
+        });
+    }, [collectReadyFrameVideoNodes, dialogs, message, projectId]);
 
     const handleExportFrameTemplate = useCallback((groupId: string) => {
         const snapshot = extractGroupTemplateSnapshot(groupId, nodesRef.current, connectionsRef.current, {
@@ -395,6 +498,18 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                         lodDomHidden={lodActive && !isCanvasNodeMoving}
                         graphicsLayer={
                             <>
+                                <CanvasConnections2DLayer
+                                    containerRef={containerRef}
+                                    viewport={viewport}
+                                    theme={theme}
+                                    connections={canvas2dConnections}
+                                    spotlightConnections={!showConnections}
+                                    scriptScrollTopById={scriptScrollTopById}
+                                    interactive={!versions.preview && !readOnly && !lodActive}
+                                    onHoverConnectionChange={setHoveredConnectionId}
+                                    onSelectConnection={contextMenuHandlers.handleConnectionSelect}
+                                    onContextMenuConnection={contextMenuHandlers.handleConnectionContextMenu}
+                                />
                                 <CanvasLodLayer
                                     containerRef={containerRef}
                                     active={lodActive}
@@ -404,6 +519,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     nodeStackOrder={document.nodeStackOrder}
                                     selectedNodeIds={selectedNodeIds}
                                     pinnedNodeIds={lodPinnedNodeIds}
+                                    thumbnailMaxSide={lodDenseMode ? 512 : 256}
                                     theme={theme}
                                     onNodePointerDown={handleLodNodePointerDown}
                                     onNodeContextMenu={handleLodNodeContextMenu}
@@ -447,7 +563,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     projectId={projectId}
                                     readOnly={readOnly}
                                     viewportScale={viewport.k}
-                                    displayConnections={effectiveRenderedConnections}
+                                    displayConnections={svgConnections}
                                     spotlightConnections={!showConnections}
                                     selectedConnectionId={selectedConnectionId}
                                     relatedConnectionIds={effectiveRelatedConnectionIds}
@@ -469,6 +585,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     dragPreview={dragPreview}
                                     selectedNodeIds={selectedNodeIds}
                                     lodPinnedNodeIds={lodPinnedNodeIds}
+                                    lodRichPinnedIds={lodRichPinnedIds}
                                     activeMediaNodeId={activeMediaNodeId}
                                     onActiveMediaNodeChange={setActiveMediaNodeId}
                                     frameDropTargetId={frameDropTargetId}
@@ -497,6 +614,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     onConnectStart={handleConnectStart}
                                     onNodeResize={handleNodeResize}
                                     onToggleFrame={handleFrameToggle}
+                                    onFitFrameToContents={readOnly ? undefined : fitFrameToContents}
                                     onUnpackFolder={unpackFolder}
                                     onRunRegion={readOnly ? undefined : (regionId) => void generation.runRegionNodes(regionId)}
                                     runningRegionId={generation.runningRegionId}
@@ -629,6 +747,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 outlineOpen={props.outlineOpen}
                 onOutlineOpenChange={props.onOutlineOpenChange}
                 onInsertGroupTemplate={handleInsertGroupTemplate}
+                onOpenGroupTemplates={readOnly ? undefined : openGroupTemplatesTray}
                 assetTrayOpenTabRequest={assetTrayOpenTabRequest}
             />
 
@@ -678,7 +797,19 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onRunFrame={readOnly ? undefined : (nodeId) => void generation.runRegionNodes(nodeId)}
                 onSaveFrameAsTemplate={readOnly ? undefined : (nodeId) => setSaveTemplateGroupId(nodeId)}
                 onExportFrameTemplate={handleExportFrameTemplate}
+                onSendFrameVideosToTimeline={readOnly ? undefined : handleSendFrameVideosToTimeline}
                 frameRunnableCount={contextMenuNode && !readOnly ? collectRunnableRegionPlan(contextMenuNode.id, nodes, document.connections).totalCount : 0}
+                frameReadyVideoCount={
+                    contextMenuNode && !readOnly
+                        ? nodes.filter(
+                              (item) =>
+                                  item.parentId === contextMenuNode.id &&
+                                  item.type === CanvasNodeType.Video &&
+                                  Boolean(item.metadata?.content || item.metadata?.storageKey),
+                          ).length
+                        : 0
+                }
+                onFitFrameToContents={readOnly ? undefined : fitFrameToContents}
                 onUnpackFolder={unpackFolder}
                 onSpreadSelection={spreadSelectedNodes}
                 onPackSelectionToFolder={packSelectedIntoFolder}

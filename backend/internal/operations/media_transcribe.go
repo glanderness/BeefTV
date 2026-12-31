@@ -51,7 +51,7 @@ func registerMediaTranscribe(r *Registry) {
 		ReadOnly:        true,
 		ReplayUnsafe:    true,
 		Scope:           ScopeCanvas,
-		Summary: "音视频转写字幕与SRT（桌面端省略model走本地免费whisper，网页版省略model走云端ASR额度，指定model走云端模型）",
+		Summary:         "音视频转写字幕与SRT（桌面端省略model走本地免费whisper，网页版省略model走云端ASR额度，指定model走云端模型）",
 		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"canvasId":{"type":"string"},` +
 			`"nodeId":{"type":"string"},` +
@@ -133,7 +133,7 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 	if resource.Provider == model.ResourceProviderCloudSync && len(strings.TrimSpace(resource.ETag)) == 64 {
 		version = strings.ToLower(strings.TrimSpace(resource.ETag))
 		if args.ExpectedVersion != "" && version != args.ExpectedVersion {
-			return nil, Conflict("stale_media_version", "素材内容已变化，请重新读取 overview", map[string]any{"currentVersion": version})
+			return nil, Conflict("stale_media_version", "素材内容已变化，请将 expectedVersion 设为 details.currentVersion（或省略 expectedVersion）后重试；如需先确认最新素材内容，可重新读取 media.overview", map[string]any{"currentVersion": version})
 		}
 	} else if args.ExpectedVersion != "" {
 		opener, ok := ctx.Domain.(MediaSourceOpener)
@@ -155,7 +155,7 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 		}
 		version = hex.EncodeToString(hash.Sum(nil))
 		if version != args.ExpectedVersion {
-			return nil, Conflict("stale_media_version", "素材内容已变化，请重新读取 overview", map[string]any{"currentVersion": version})
+			return nil, Conflict("stale_media_version", "素材内容已变化，请将 expectedVersion 设为 details.currentVersion（或省略 expectedVersion）后重试；如需先确认最新素材内容，可重新读取 media.overview", map[string]any{"currentVersion": version})
 		}
 	}
 

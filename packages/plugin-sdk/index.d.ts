@@ -50,17 +50,37 @@ export type PluginParameter = {
 
 export type PluginProviderOperation = {
   method: "GET" | "POST" | "PUT" | "DELETE";
-  path: string;
+  path?: string;
+  pathTemplate?: string;
+  originPath?: boolean;
   defaultPathPrefix?: string;
   contentType?: string;
+  contentTypeTemplate?: string;
   fields?: Record<string, string>;
+  files?: Array<Record<string, unknown>>;
   body?: Record<string, unknown>;
   headers?: Record<string, string>;
+  query?: Record<string, unknown>;
 };
 
 /** How BeefTV sends the key. `none` is for services without one; users can leave the key empty. */
 export type PluginProviderAuth = {
-  type: "none" | "bearer" | "header" | "api-key" | "query" | "basic";
+  type:
+    | "none"
+    | "bearer"
+    | "header"
+    | "api-key"
+    | "apikey"
+    | "query"
+    | "basic"
+    | "anthropic"
+    | "google-api-key"
+    | "gemini"
+    | "volcengine-v4"
+    | "aws-sigv4"
+    | "tc3"
+    | "jwt-hs256"
+    | "kling-jwt";
   /** Which key to send: `apiKey` or `secretKey`. */
   field?: string;
   secretField?: string;
@@ -68,6 +88,8 @@ export type PluginProviderAuth = {
   prefix?: string;
   query?: string;
   username?: string;
+  service?: string;
+  region?: string;
 };
 
 type PluginProviderBase = {
@@ -75,8 +97,13 @@ type PluginProviderBase = {
   label: string;
   capabilities: ProtocolCapability[];
   scopes: ProtocolScope[];
+  operations?: string[];
+  legacyAliases?: string[];
   baseUrl?: string;
   requiresPublicMediaUrls?: boolean;
+  mediaTransport?: Record<string, string>;
+  mediaUpload?: Record<string, unknown>;
+  passthroughMediaSchemes?: string[];
   auth?: PluginProviderAuth;
   parameters?: PluginParameter[];
 };
@@ -306,11 +333,24 @@ export type PluginInstallConfirmRequest = {
   isUpdate?: boolean;
 };
 
-export type CanvasNodeSlotContribution = PluginCanvasNodeContribution & {
+export type CanvasNodeSlotContribution = Partial<PluginCanvasNodeContribution> & {
+  id: string;
   /** Optional alias of `id`; omitted `type` automatically falls back to `id`. */
   type?: string;
-  render?: (props: PluginCanvasNodeProps) => unknown;
-  component?: (props: PluginCanvasNodeProps) => unknown;
+  /** Optional display title alias of `label` / `defaultTitle`. */
+  title?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  render?(props: PluginCanvasNodeProps<any>): unknown;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  component?(props: PluginCanvasNodeProps<any>): unknown;
+};
+
+export type CanvasAddNodeMenuContext = {
+  handlers: {
+    onAddExtensionNode: (nodeType: string) => void;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
 };
 
 export type CanvasAddNodeMenuSlotContribution = {
@@ -323,8 +363,8 @@ export type CanvasAddNodeMenuSlotContribution = {
   nodeType?: string;
   section?: "node" | "workflow" | "project" | "resource";
   defaultOrder?: number;
-  onSelect?: (context: Record<string, unknown>) => void;
-  run?: (context: Record<string, unknown>) => void;
+  onSelect?: (context: CanvasAddNodeMenuContext) => void;
+  run?: (context: CanvasAddNodeMenuContext) => void;
 };
 
 export type CanvasToolbarSlotContribution = {
@@ -359,7 +399,27 @@ export type CanvasNodePanelSlotContribution = {
   label?: string;
   nodeTypes?: string[];
   order?: number;
-  render: (props: { node: Record<string, unknown>; pluginId: string }) => unknown;
+  component?: (props: {
+    node: Record<string, unknown>;
+    updateNode: (patch: Record<string, unknown>) => void;
+    updateMetadata: (patch: Record<string, unknown>) => void;
+  }) => unknown;
+  render?: (props: {
+    node: Record<string, unknown>;
+    updateNode: (patch: Record<string, unknown>) => void;
+    updateMetadata: (patch: Record<string, unknown>) => void;
+  }) => unknown;
+};
+
+export type CanvasPromptActionsProps = {
+  nodeId: string;
+  nodeType: "image" | "video" | "audio" | "text";
+  prompt: string;
+  setPrompt: (nextPrompt: string) => void;
+  model?: string;
+  aspectRatio?: string;
+  referenceImages?: string[];
+  disabled?: boolean;
 };
 
 export type CanvasPromptActionsSlotContribution = {
@@ -367,27 +427,20 @@ export type CanvasPromptActionsSlotContribution = {
   label: string;
   icon?: unknown;
   order?: number;
-  onClick?: (ctx: {
-    prompt: string;
-    setPrompt: (nextPrompt: string) => void;
-    node?: Record<string, unknown>;
-    generationMode?: "image" | "video" | "audio";
-  }) => void | Promise<void>;
-  render?: (props: {
-    prompt: string;
-    setPrompt: (nextPrompt: string) => void;
-    node?: Record<string, unknown>;
-    generationMode?: "image" | "video" | "audio";
-  }) => unknown;
+  nodeTypes?: Array<"image" | "video" | "audio" | "text">;
+  onClick?: (ctx: CanvasPromptActionsProps) => void | Promise<void>;
+  component?: (props: CanvasPromptActionsProps) => unknown;
+  render?: (props: CanvasPromptActionsProps) => unknown;
 };
 
 export type CanvasSidePanelSlotContribution = {
   id: string;
-  label: string;
   title?: string;
+  label?: string;
   icon?: unknown;
   order?: number;
-  render: (props: { canvasId?: string; projectId?: string; pluginId: string }) => unknown;
+  component?: (props: { projectId?: string; canvasId?: string; selectedNodeIds: string[] }) => unknown;
+  render?: (props: { projectId?: string; canvasId?: string; selectedNodeIds: string[] }) => unknown;
 };
 
 /** Rewrite the prompt or attach metadata; model parameters stay as the user set them. */
@@ -398,26 +451,43 @@ export type GenerationBeforeSubmitPatch = {
 
 export type GenerationBeforeSubmitSlotContribution = {
   id: string;
-  label: string;
+  label?: string;
   order?: number;
+  nodeTypes?: Array<"image" | "video" | "audio">;
   transform: (input: {
-    nodeId?: string;
-    kind: "image" | "video" | "audio";
-    model?: string;
+    nodeId: string;
+    nodeType: "image" | "video" | "audio";
     prompt: string;
-    parameters?: Record<string, unknown>;
-  }) => GenerationBeforeSubmitPatch | null | undefined | Promise<GenerationBeforeSubmitPatch | null | undefined>;
+    model?: string;
+    params: Record<string, unknown>;
+    referenceImages?: string[];
+    metadata?: Record<string, unknown>;
+  }) => GenerationBeforeSubmitPatch | null | undefined | void | Promise<GenerationBeforeSubmitPatch | null | undefined | void>;
+};
+
+export type AssetsSourceProvider = {
+  listFolders?: (signal?: AbortSignal) => Promise<Array<{ id: string; name: string; parentId?: string }>>;
+  list?: (query: Record<string, unknown>) => Promise<Array<Record<string, unknown>>>;
+  importAsset?: (item: Record<string, unknown>, signal?: AbortSignal) => Promise<Record<string, unknown>>;
+  uploadAsset?: (input: Record<string, unknown>, signal?: AbortSignal) => Promise<Record<string, unknown>>;
+  uploadFile?: (file: Blob | File, options?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  createFolder?: (name: string, parentId?: string) => Promise<Record<string, unknown>>;
+  openAsset?: (item: Record<string, unknown>) => void | Promise<void>;
 };
 
 export type AssetsSourceSlotContribution = {
   id: string;
-  label: string;
+  name?: string;
+  label?: string;
   description?: string;
   icon?: unknown;
-  listFolders?: (signal?: AbortSignal) => Promise<Array<{ id: string; name: string; parentId?: string }>>;
-  list?: (query: Record<string, unknown>) => Promise<Array<Record<string, unknown>>>;
-  importAsset?: (item: Record<string, unknown>, signal?: AbortSignal) => Promise<Record<string, unknown>>;
-  render?: (props: { pluginId: string }) => unknown;
+  /** Optional list of allowed passthrough providerAsset URI schemes/protocols. */
+  protocols?: string[];
+  provider?: AssetsSourceProvider;
+  listFolders?: AssetsSourceProvider["listFolders"];
+  list?: AssetsSourceProvider["list"];
+  importAsset?: AssetsSourceProvider["importAsset"];
+  uploadFile?: AssetsSourceProvider["uploadFile"];
 };
 
 export type AssetsItemActionsSlotContribution = {
@@ -430,11 +500,13 @@ export type AssetsItemActionsSlotContribution = {
 };
 
 export type AppPageSlotContribution = {
-  id: string;
+  id?: string;
   path?: string;
   title: string;
   label?: string;
-  render: (props: { pluginId: string; path?: string }) => unknown;
+  icon?: unknown;
+  component?: (props: { pluginId: string; subpath: string }) => unknown;
+  render?: (props: { pluginId: string; subpath: string }) => unknown;
 };
 
 export type AppSidebarSlotContribution = {
@@ -442,26 +514,36 @@ export type AppSidebarSlotContribution = {
   label: string;
   path: string;
   icon?: unknown;
+  badge?: string;
   order?: number;
 };
 
 export type AppCommandSlotContribution = {
   id: string;
-  label: string;
+  label?: string;
+  title?: string;
+  subtitle?: string;
   shortcut?: string;
   keywords?: string[];
+  icon?: unknown;
+  handler?: () => void | Promise<void>;
   onSelect?: () => void | Promise<void>;
   run?: () => void | Promise<void>;
 };
 
 export type AppSettingsSlotContribution = {
-  id: string;
+  id?: string;
   title?: string;
   label?: string;
-  render: (props: {
+  component?: (props: {
     pluginId: string;
     config: Record<string, string | number | boolean>;
-    onChange: (nextConfig: Record<string, string | number | boolean>) => void | Promise<void>;
+    updateConfig: (patch: Record<string, string | number | boolean>) => Promise<void>;
+  }) => unknown;
+  render?: (props: {
+    pluginId: string;
+    config: Record<string, string | number | boolean>;
+    updateConfig: (patch: Record<string, string | number | boolean>) => Promise<void>;
   }) => unknown;
 };
 
@@ -471,10 +553,29 @@ export type PluginCenterSectionSlotContribution = {
   description?: string;
   icon?: unknown;
   order?: number;
-  render: (props: {
+  component?: (props: {
     pluginId: string;
+    Card: unknown;
+    Button: unknown;
+    DetailsModal: unknown;
+    Markdown: unknown;
+    RegistrySelect: unknown;
+    installedPlugins?: Array<Record<string, unknown>>;
+    pluginStates?: Record<string, unknown>;
+    reloadPlugins?: () => Promise<void> | void;
     requestInstallPlugin?: (req: PluginInstallConfirmRequest) => void | Promise<void>;
-    refreshPlugins?: () => Promise<void>;
+  }) => unknown;
+  render?: (props: {
+    pluginId: string;
+    Card: unknown;
+    Button: unknown;
+    DetailsModal: unknown;
+    Markdown: unknown;
+    RegistrySelect: unknown;
+    installedPlugins?: Array<Record<string, unknown>>;
+    pluginStates?: Record<string, unknown>;
+    reloadPlugins?: () => Promise<void> | void;
+    requestInstallPlugin?: (req: PluginInstallConfirmRequest) => void | Promise<void>;
   }) => unknown;
 };
 
@@ -487,18 +588,46 @@ export type ProjectViewSlotContribution = {
   render: (props: { projectId: string; pluginId: string }) => unknown;
 };
 
+export type AssistantToolCardProps = {
+  toolName: string;
+  args?: Record<string, unknown>;
+  result?: unknown;
+  isError?: boolean;
+  error?: string;
+  status?: "running" | "completed" | "error";
+};
+
 export type AssistantToolCardSlotContribution = {
   id?: string;
   toolName: string;
   label?: string;
-  render: (props: {
-    toolName: string;
-    args?: Record<string, unknown>;
-    result?: unknown;
-    isError?: boolean;
-    error?: string;
-    status?: "running" | "completed" | "error";
-  }) => unknown;
+  component?: (props: AssistantToolCardProps) => unknown;
+  render?: (props: AssistantToolCardProps) => unknown;
+};
+
+export type TimelineClip = {
+  id?: string;
+  trackId?: string;
+  kind?: string;
+  name?: string;
+  title?: string;
+  text?: string;
+  startMs: number;
+  durationMs: number;
+  sourceStartMs?: number;
+  sourceEndMs?: number;
+  overlay?: {
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    shape?: "rect" | "rounded" | "circle";
+    opacity?: number;
+    borderWidth?: number;
+    borderColor?: string;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
 };
 
 export type TimelinePluginContext = {
@@ -509,7 +638,7 @@ export type TimelinePluginContext = {
     fps?: number;
     durationMs: number;
     tracks: Array<Record<string, unknown>>;
-    clips: Array<Record<string, unknown>>;
+    clips: TimelineClip[];
     output?: Record<string, unknown>;
     [key: string]: unknown;
   };
@@ -553,7 +682,6 @@ export interface BeefTVSlotMap {
   "canvas.promptActions": CanvasPromptActionsSlotContribution;
   "canvas.sidePanel": CanvasSidePanelSlotContribution;
   "generation.beforeSubmit": GenerationBeforeSubmitSlotContribution;
-  /** @deprecated 暂未开放界面挂载点，保留以兼容旧插件。 */
   "assets.source": AssetsSourceSlotContribution;
   "assets.itemActions": AssetsItemActionsSlotContribution;
   "app.page": AppPageSlotContribution;
@@ -576,15 +704,31 @@ export interface BeefTVEventMap {
   "generation.failed": { nodeId: string; nodeType: string; error: string; taskId?: string };
   "assets.imported": { assets: Array<{ id: string; name: string; type: string; url: string }> };
   "assistant.turnCompleted": { canvasId?: string; sessionId?: string; turnId?: string; status: "completed" | "failed" | "cancelled" };
+  "canvas.node:activate": { nodeId: string; nodeType: string; projectId?: string };
 }
 
 export type BeefTVEventName = keyof BeefTVEventMap;
+
+/** Minimal structural React surface exposed by BeefTV host so plugins do not need `@types/react`. */
+export interface BeefTVHostReact {
+  readonly Fragment: unknown;
+  createElement(type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]): unknown;
+  useState<S>(initialState: S | (() => S)): [S, (next: S | ((prev: S) => S)) => void];
+  useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void;
+  useMemo<T>(factory: () => T, deps?: readonly unknown[]): T;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useCallback<T extends (...args: any[]) => any>(callback: T, deps?: readonly unknown[]): T;
+  useRef<T>(initialValue: T): { current: T };
+  createContext?<T>(defaultValue: T): unknown;
+  useContext?<T>(context: unknown): T;
+  [key: string]: unknown;
+}
 
 export interface BeefTVPluginHost {
   readonly pluginId: string;
   readonly manifest: PluginManifest;
   /** The host's React; plugins must not bundle their own copy. */
-  readonly React: typeof import("react");
+  readonly React: BeefTVHostReact;
   readonly ReactDOM?: {
     createPortal: (children: unknown, container: Element | DocumentFragment, key?: string | null) => unknown;
   };
@@ -619,6 +763,19 @@ export interface BeefTVPluginHost {
     uploadImageBlob?(blob: Blob): Promise<{
       url: string;
       storageKey: string;
+      width?: number;
+      height?: number;
+      bytes: number;
+      mimeType: string;
+    }>;
+    uploadResourceBlob?(
+      blob: Blob,
+      kind: "image" | "video" | "audio" | "file",
+      meta?: { fileName?: string; width?: number; height?: number; durationMs?: number }
+    ): Promise<{
+      resourceId: string;
+      storageKey: string;
+      url: string;
       width?: number;
       height?: number;
       bytes: number;
@@ -729,22 +886,25 @@ export interface BeefTVPluginHost {
 }
 
 export type PiToolExecutionResult = {
-  toolCall: { id: string; name: string; arguments: Record<string, unknown> };
   isError: boolean;
+  content: Array<{ type: "text"; text: string }>;
+  output: Array<{ type: "text"; text: string }>;
+  structuredContent?: Record<string, unknown>;
   result: {
     content: Array<{ type: "text"; text: string }>;
-    details?: unknown;
-    structuredContent?: unknown;
+    structuredContent?: Record<string, unknown>;
+    [key: string]: unknown;
   };
-  durationMs?: number;
+  [key: string]: unknown;
 };
 
 export interface PiToolContext {
   cwd: string;
-  hasUI: boolean;
-  mode: string;
   signal?: AbortSignal;
-  executeTool(name: string, args: Record<string, unknown>): Promise<PiToolExecutionResult>;
+  pluginId: string;
+  /** Calls a host tool; throws an Error with `err.isError = true` when the tool returns an error. */
+  executeTool(name: string, args?: Record<string, unknown>, options?: Record<string, unknown>): Promise<PiToolExecutionResult>;
+  reportProgress(progress: unknown): void;
 }
 
 export interface PiToolDefinition<TParams = Record<string, unknown>> {
@@ -752,6 +912,15 @@ export interface PiToolDefinition<TParams = Record<string, unknown>> {
   label?: string;
   description: string;
   parameters: Record<string, unknown>;
+  readOnly?: boolean;
+  replay?: "safe" | "unsafe";
+  executionMode?: "parallel" | "sequential";
+  deferred?: boolean;
+  exposure?: "deferred" | "eager";
+  callers?: Array<"model" | "tools">;
+  structuredOutputSchema?: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
+  namespace?: { name: string; description?: string; instructions?: string };
   prepareArguments?: (args: unknown) => TParams;
   execute(
     toolCallId: string,

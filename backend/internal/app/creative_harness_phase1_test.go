@@ -279,15 +279,9 @@ func TestAssistantRegenerateRequiresExplicitRegenerateConfirmation(t *testing.T)
 		t.Fatalf("expected regenerate proposalId, got %+v", proposeMap)
 	}
 
-	confirmed, err := svc.ConfirmAssistantProduction("local", turnID, AssistantProductionConfirmation{
-		CanvasID:   canvasID,
-		ProposalID: proposalID,
-		Kind:       "image",
-		NodeIDs:    []string{"node-img-1"},
-		Regenerate: true,
-	})
+	confirmed, err := svc.ApproveGenerationOrder("local", proposalID, "owner-cli")
 	if err != nil {
-		t.Fatalf("ConfirmAssistantProduction(regenerate=true): %v", err)
+		t.Fatalf("ApproveGenerationOrder(regenerate=true): %v", err)
 	}
 	confirmedMap := confirmed.(map[string]any)
 	taskIDs, _ := confirmedMap["taskIds"].([]string)
@@ -295,22 +289,16 @@ func TestAssistantRegenerateRequiresExplicitRegenerateConfirmation(t *testing.T)
 		t.Fatalf("expected new task after regenerate confirmation, got %+v", confirmedMap)
 	}
 
-	// Retrying confirmation while the newly admitted task is running MUST be idempotent (never fail with generation_task_exists).
-	retried, err := svc.ConfirmAssistantProduction("local", turnID, AssistantProductionConfirmation{
-		CanvasID:   canvasID,
-		ProposalID: proposalID,
-		Kind:       "image",
-		NodeIDs:    []string{"node-img-1"},
-		Regenerate: true,
-	})
+	// Retrying approval while the newly admitted task is running MUST be idempotent.
+	retried, err := svc.ApproveGenerationOrder("local", proposalID, "owner-cli")
 	if err != nil {
-		t.Fatalf("ConfirmAssistantProduction retry while running: %v", err)
+		t.Fatalf("ApproveGenerationOrder retry while running: %v", err)
 	}
 	if retryIDs, _ := retried.(map[string]any)["taskIds"].([]string); len(retryIDs) != 1 || retryIDs[0] != taskIDs[0] {
 		t.Fatalf("expected idempotent task ID %s on retry, got %+v", taskIDs[0], retried)
 	}
 
-	// Simulate the newly admitted task succeeding & materializing on the node, then retry regenerate confirmation:
+	// Simulate the newly admitted task succeeding & materializing on the node, then retry regenerate approval:
 	// MUST preserve the materialized storageKey instead of wiping this plan's own output!
 	if err := svc.Database().Model(&model.Task{}).Where("id = ?", taskIDs[0]).Update("status", model.TaskStatusSucceeded).Error; err != nil {
 		t.Fatalf("mark new task succeeded: %v", err)
@@ -327,14 +315,8 @@ func TestAssistantRegenerateRequiresExplicitRegenerateConfirmation(t *testing.T)
 	if _, err := svc.UpsertUserCanvasProject("local", savedAfter); err != nil {
 		t.Fatalf("save materialized canvas: %v", err)
 	}
-	if _, err := svc.ConfirmAssistantProduction("local", turnID, AssistantProductionConfirmation{
-		CanvasID:   canvasID,
-		ProposalID: proposalID,
-		Kind:       "image",
-		NodeIDs:    []string{"node-img-1"},
-		Regenerate: true,
-	}); err != nil {
-		t.Fatalf("ConfirmAssistantProduction retry after completion: %v", err)
+	if _, err := svc.ApproveGenerationOrder("local", proposalID, "owner-cli"); err != nil {
+		t.Fatalf("ApproveGenerationOrder retry after completion: %v", err)
 	}
 	rawFinal, _ := svc.UserCanvasProject("local", canvasID)
 	var docFinal map[string]any

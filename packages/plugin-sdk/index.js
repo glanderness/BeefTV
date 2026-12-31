@@ -28,6 +28,7 @@ export const BEEFTV_EVENTS = Object.freeze([
   "generation.failed",
   "assets.imported",
   "assistant.turnCompleted",
+  "canvas.node:activate",
 ]);
 
 /**

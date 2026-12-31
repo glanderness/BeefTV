@@ -196,10 +196,12 @@ type oauthError struct {
 
 type connectionView struct {
 	Market       string                `json:"market"`
+	Currency     string                `json:"currency,omitempty"`
 	Account      Account               `json:"account"`
 	TokenID      wireID                `json:"token_id"`
 	KeyName      string                `json:"key_name"`
 	BalanceCNY   string                `json:"balance_cny"`
+	BalanceUSD   string                `json:"balance_usd,omitempty"`
 	Quota        *int64                `json:"quota"`
 	QuotaPerUnit int64                 `json:"quota_per_unit"`
 	CatalogETag  string                `json:"catalog_etag,omitempty"`
@@ -487,12 +489,18 @@ func (s *Service) fetchModelsConditional(ctx context.Context, apiKey, ifNoneMatc
 		if item.MediaCapabilitiesVersion != nil {
 			mediaVersion = strings.TrimSpace(*item.MediaCapabilitiesVersion)
 		}
+		var supportsMediaReview *bool
+		if item.SupportsMediaReview != nil {
+			v := *item.SupportsMediaReview
+			supportsMediaReview = &v
+		}
 		models = append(models, CatalogModel{
 			ID:                       item.ID,
 			DisplayName:              item.DisplayName,
 			ModelType:                item.ModelType,
 			SupportedEndpointTypes:   item.SupportedEndpointTypes,
 			InputModalities:          append([]string(nil), item.InputModalities...),
+			SupportsMediaReview:      supportsMediaReview,
 			ReasoningEfforts:         append([]string(nil), item.ReasoningEfforts...),
 			ImageCapabilities:        append(json.RawMessage(nil), item.ImageCapabilities...),
 			ImageCapabilitiesVersion: imageVersion,

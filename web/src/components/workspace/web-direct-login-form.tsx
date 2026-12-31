@@ -3,16 +3,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, QrCode, Smartphone } from "lucide-react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { useI18n } from "@/i18n";
+import { officialRegisterUrl, officialResetPasswordUrl } from "@/lib/official-site-urls";
 import { ApiError } from "@/services/api/request";
 import {
     directLoginWebAuth,
     getWebLoginMethods,
     type WebLoginMethods,
 } from "@/services/api/web-edition";
-import {
-    BEEFTV_REGISTER_URL,
-    BEEFTV_RESET_PASSWORD_URL,
-} from "./web-auth-showcase";
 
 export type LoginMethodTab = "password" | "phone" | "wechat";
 
@@ -27,7 +25,8 @@ export function WebDirectLoginForm({
     onAuthenticated?: () => Promise<void> | void;
     onOAuthLogin: () => void;
 }) {
-    const [tab, setTab] = useState<LoginMethodTab>(initialTab);
+    const { isEn, l } = useI18n();
+    const [tab, setTab] = useState<LoginMethodTab>(isEn ? "password" : initialTab);
     const switchRef = useWorkspaceSwitchFade<HTMLFormElement>(tab);
     const [methods, setMethods] = useState<WebLoginMethods>({
         passwordEnabled: true,
@@ -79,12 +78,12 @@ export function WebDirectLoginForm({
 
         if (tab === "password") {
             if (!username.trim() || !password) {
-                setErrorMessage("请输入账号和密码");
+                setErrorMessage(l("请输入账号和密码", "Please enter your account and password"));
                 return;
             }
         } else if (tab === "wechat") {
             if (!wechatCode.trim()) {
-                setErrorMessage("请输入微信扫码获得的验证码");
+                setErrorMessage(l("请输入微信扫码获得的验证码", "Please enter the WeChat verification code"));
                 return;
             }
         } else {
@@ -106,9 +105,9 @@ export function WebDirectLoginForm({
         } catch (err) {
             if (err instanceof ApiError) {
                 setErrorReason(err.reason || "");
-                setErrorMessage(err.message || "登录失败，请检查输入");
+                setErrorMessage(err.message || l("登录失败，请检查输入", "Sign-in failed. Please check your credentials."));
             } else {
-                setErrorMessage(err instanceof Error ? err.message : "登录失败，请稍后重试");
+                setErrorMessage(err instanceof Error ? err.message : l("登录失败，请稍后重试", "Sign-in failed. Please try again."));
             }
         } finally {
             setBusy(false);
@@ -123,64 +122,66 @@ export function WebDirectLoginForm({
                     fallback={<span className="font-bold text-white">B</span>}
                     alt="BeefTV"
                 />
-                <span id="web-guest-login-title" className="web-auth-brand-name">登录 BeefTV</span>
+                <span id="web-guest-login-title" className="web-auth-brand-name">{l("登录 BeefTV", "Sign in to BeefTV")}</span>
                 <span className="web-auth-brand-badge">Web</span>
             </div>
 
-            <div className="web-login-tabs" role="tablist" aria-label="登录方式">
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "password"}
-                    className={`web-login-tab${tab === "password" ? " is-active" : ""}`}
-                    onClick={() => handleTabChange("password")}
-                >
-                    <KeyRound size={13} />
-                    <span>账号密码</span>
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "phone"}
-                    className={`web-login-tab${tab === "phone" ? " is-active" : ""}`}
-                    onClick={() => handleTabChange("phone")}
-                >
-                    <Smartphone size={13} />
-                    <span>手机验证码</span>
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "wechat"}
-                    className={`web-login-tab${tab === "wechat" ? " is-active" : ""}`}
-                    onClick={() => handleTabChange("wechat")}
-                >
-                    <QrCode size={13} />
-                    <span>微信扫码</span>
-                </button>
-            </div>
+            {!isEn ? (
+                <div className="web-login-tabs" role="tablist" aria-label={l("登录方式", "Sign-in methods")}>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === "password"}
+                        className={`web-login-tab${tab === "password" ? " is-active" : ""}`}
+                        onClick={() => handleTabChange("password")}
+                    >
+                        <KeyRound size={13} />
+                        <span>{l("账号密码", "Password")}</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === "phone"}
+                        className={`web-login-tab${tab === "phone" ? " is-active" : ""}`}
+                        onClick={() => handleTabChange("phone")}
+                    >
+                        <Smartphone size={13} />
+                        <span>{l("手机验证码", "SMS Code")}</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === "wechat"}
+                        className={`web-login-tab${tab === "wechat" ? " is-active" : ""}`}
+                        onClick={() => handleTabChange("wechat")}
+                    >
+                        <QrCode size={13} />
+                        <span>{l("微信扫码", "WeChat")}</span>
+                    </button>
+                </div>
+            ) : null}
 
             {errorMessage ? (
                 <div role="alert" className="web-auth-error web-login-error-box">
                     <span>{errorMessage}</span>
                     {errorReason === "two_fa_required" ? (
                         <button type="button" className="web-login-inline-action" onClick={onOAuthLogin}>
-                            前往官网完成两步验证登录
+                            {l("前往官网完成两步验证登录", "Complete 2FA sign-in on the website")}
                         </button>
                     ) : null}
                 </div>
             ) : null}
 
             <form ref={switchRef} className="web-login-fields" onSubmit={submitCredentials} noValidate>
-                {tab === "password" ? (
+                {(isEn || tab === "password") ? (
                     <>
                         <label className="web-login-field">
-                            <span className="web-login-label">账号 / 邮箱</span>
+                            <span className="web-login-label">{l("账号 / 邮箱", "Account / Email")}</span>
                             <input
                                 type="text"
                                 name="username"
                                 autoComplete="username"
-                                placeholder="用户名或绑定邮箱"
+                                placeholder={l("用户名或绑定邮箱", "Username or email address")}
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
                                 className="web-login-input"
@@ -188,9 +189,9 @@ export function WebDirectLoginForm({
                         </label>
                         <label className="web-login-field">
                             <span className="web-login-label-row">
-                                <span className="web-login-label">密码</span>
-                                <a href={BEEFTV_RESET_PASSWORD_URL} target="_blank" rel="noopener noreferrer" className="web-login-aux-link">
-                                    忘记密码
+                                <span className="web-login-label">{l("密码", "Password")}</span>
+                                <a href={officialResetPasswordUrl()} target="_blank" rel="noopener noreferrer" className="web-login-aux-link">
+                                    {l("忘记密码", "Forgot password?")}
                                 </a>
                             </span>
                             <span className="web-login-password-wrap">
@@ -198,7 +199,7 @@ export function WebDirectLoginForm({
                                     type={showPassword ? "text" : "password"}
                                     name="password"
                                     autoComplete="current-password"
-                                    placeholder="输入登录密码"
+                                    placeholder={l("输入登录密码", "Enter your password")}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="web-login-input is-password"
@@ -206,7 +207,7 @@ export function WebDirectLoginForm({
                                 <button
                                     type="button"
                                     className="web-login-eye-btn"
-                                    aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                                    aria-label={showPassword ? l("隐藏密码", "Hide password") : l("显示密码", "Show password")}
                                     onClick={() => setShowPassword((prev) => !prev)}
                                 >
                                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -214,12 +215,12 @@ export function WebDirectLoginForm({
                             </span>
                         </label>
                         <button type="submit" className="web-auth-cta-primary" disabled={busy}>
-                            {busy ? "登录中…" : "登录"}
+                            {busy ? l("登录中…", "Signing in…") : l("登录", "Sign in")}
                         </button>
                     </>
                 ) : null}
 
-                {tab === "phone" ? (
+                {!isEn && tab === "phone" ? (
                     <>
                         <label className="web-login-field">
                             <span className="web-login-label">手机号</span>
@@ -263,7 +264,7 @@ export function WebDirectLoginForm({
                     </>
                 ) : null}
 
-                {tab === "wechat" ? (
+                {!isEn && tab === "wechat" ? (
                     <>
                         <div className="web-login-qr-stage">
                             {methods.wechatEnabled && methods.wechatQrcode ? (
@@ -310,14 +311,13 @@ export function WebDirectLoginForm({
 
             <div className="web-login-footer">
                 <span>
-                    还没有账号？{" "}
-                    <a href={BEEFTV_REGISTER_URL} target="_blank" rel="noopener noreferrer">
-                        注册
+                    {l("还没有账号？", "New to BeefTV?")}{" "}
+                    <a href={officialRegisterUrl()} target="_blank" rel="noopener noreferrer">
+                        {l("注册", "Sign up")}
                     </a>
                 </span>
-                <span>·</span>
                 <button type="button" className="web-login-footer-btn" onClick={onOAuthLogin}>
-                    官网授权 / 2FA 登录
+                    {l("官网授权 / 2FA 登录", "Continue with Google / OAuth")}
                 </button>
             </div>
         </div>

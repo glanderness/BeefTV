@@ -1,13 +1,13 @@
-// Durable 1.11.0 会话视图监听、回合恢复、停止围栏与结算：
+// Durable 1.12.0 会话视图监听、回合恢复、停止围栏与结算：
 // 使用官方 Conversation.watch 与 LiveDoc 驱动流式事件投影，保持与 durable-session-owner 解耦。
 import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context';
 import { AssistantEntry, CompactionEntry, LiveDoc, ToolResultEntry, UserEntry } from '@earendil-works/pi-durable';
-import { turnChange } from './canvas-turn.mjs';
 import { publicPlan } from './plan.mjs';
 import { collectTurnToolPreviews, pruneSessionTurnPreviews } from './mcp-preview.mjs';
 import { runWithEntryContext } from './multitenant-context.mjs';
 import { supplementContent } from './durable-extensions.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
+import { clearTakeoverState } from './durable-signals.mjs';
 import {
   durableCompletion,
   durableReasoningSegments,
@@ -27,7 +27,6 @@ import {
 
 const CTX = BACKGROUND_CONTEXT;
 const fail = (reason) => Object.assign(new Error(reason), { reason });
-const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_scope_changed'].includes(error?.reason);
 export const PERMANENT_UNRESUMABLE_REASONS = new Set(['turn_not_open', 'turn_not_found', 'permission_mode_frozen']);
 export const TRANSIENT_UNRESUMABLE_REASONS = new Set(['model_unavailable_for_resume', 'turn_model_frozen', 'model_not_configured']);
 
@@ -68,8 +67,6 @@ export function createDurableTurnLifecycle({
   submit,
   officialSubmission,
   stopBeforeSubmit,
-  undoUnsubmittedSkills,
-  flushPendingSkillRollback,
   stopIntended,
   forgetStop,
   completeTurn,
@@ -105,6 +102,7 @@ export function createDurableTurnLifecycle({
     entry.detachedRunning = false;
     entry.pendingCompleteRetry = false;
     entry.busy = false;
+    await clearTakeoverState(entry);
     if (entry.pendingPluginExtensions && typeof entry.reloadPluginExtensions === 'function') {
       const pending = entry.pendingPluginExtensions;
       entry.pendingPluginExtensions = null;
@@ -146,19 +144,19 @@ export function createDurableTurnLifecycle({
         .filter((message) => message.role === 'assistant' && (message.stopReason === 'error' || message.stopReason === 'aborted')).at(-1);
       if (failedAssistant) assistant = failedAssistant;
     }
-    const skillFailure = entry.generation.skillContextFailure || active.skillContextFailure || null;
-    const toolGateFailure = entry.generation.toolGateFailure || active.toolGateFailure || null;
+    const toolGateFailure = assistant?.errorMessage === PARTIAL_OUTPUT_STREAM_INTERRUPTED
+      ? null
+      : (entry.generation.toolGateFailure || active.toolGateFailure || null);
     const scopedEntries = turnEntries.length ? turnEntries : (answer ? [{ id: settled.answer ?? 0, ...answer }] : []);
     const replyText = durableTurnReplyText(scopedEntries)
       || ((active.stopped
         || ['aborted', 'interrupted', 'restart_limit'].includes(settled.reason)
         || assistant?.errorMessage === PARTIAL_OUTPUT_STREAM_INTERRUPTED
         || entry.generation.pendingInputError
-        || skillFailure
         || toolGateFailure) && assistant
         ? durableTurnReplyText([{ id: settled.answer ?? 0, model: [assistant] }])
         : '');
-    const preparationError = entry.generation.pendingInputError || skillFailure || toolGateFailure || null;
+    const preparationError = entry.generation.pendingInputError || toolGateFailure || null;
     const completion = preparationError
       ? { reply: replyText, cancelled: false, error: preparationError.message, errorReason: preparationError.reason }
       : durableCompletion(settled, assistant, entry.budget?.failure, active.stopped, replyText);
@@ -180,31 +178,14 @@ export function createDurableTurnLifecycle({
       }
     }
     return { ...publicDurableTurn(active), ...completion, reasoning,
-      toolCalls: [...entry.log], change: turnChange(entry.turn), proposals: [...entry.turn.proposals],
+      toolCalls: [...entry.log], change: null, proposals: [],
       scriptProposals: [...(entry.turn.scriptProposals || [])],
+      ...(Array.isArray(entry.turn.resolvedDecisionCards) && entry.turn.resolvedDecisionCards.length > 0
+        ? { resolvedDecisionCards: [...entry.turn.resolvedDecisionCards] }
+        : {}),
       ...(planView ? { plan: planView } : {}),
       ...(lastEntryId != null ? { lastEntryId } : {}),
       status: settled.status, sessionId: entry.sessionId };
-  }
-
-  async function compensateFailedSkillSelection(entry, active, record) {
-    const skillFailure = entry?.generation?.skillContextFailure || active?.skillContextFailure;
-    if (!skillFailure || !active?.skillSelection || typeof undoUnsubmittedSkills !== 'function') return;
-    if (record.reply || record.toolCalls.length > 0 || record.change || record.proposals.length > 0 || (record.scriptProposals || []).length > 0) return;
-    const pending = { requestId: active.requestId, turnId: active.turnId, skillSelection: active.skillSelection };
-    try {
-      await update(entry, (doc) => { doc.pendingSkillRollback = pending; });
-      if (typeof flushPendingSkillRollback === 'function') await flushPendingSkillRollback(entry);
-      else {
-        await undoUnsubmittedSkills(entry, pending);
-        await update(entry, (doc) => {
-          doc.loadedSkills = (doc.loadedSkills || []).filter((skill) => !(skill.source === 'selected' && skill.turnId === pending.turnId));
-          if (doc.pendingSkillRollback?.requestId === pending.requestId) doc.pendingSkillRollback = null;
-        });
-      }
-    } catch (error) {
-      console.error(`agent-host: 回退未生效的技能选择失败 ${error?.reason || error?.message || error}`);
-    }
   }
 
   const { settleTurnWithConfirmation, reconcileDetachedEntry, monitorDetachedSubmission } = createDurableDetachedReconciler({
@@ -212,7 +193,6 @@ export function createDurableTurnLifecycle({
     update,
     lock,
     completionRecord,
-    compensateFailedSkillSelection,
     settleLocal,
     completeTurn,
     hasLiveLocalOwner,
@@ -329,10 +309,6 @@ export function createDurableTurnLifecycle({
   async function recoverOnce(entry) {
     if (hasLiveLocalOwner(entry)) return null;
     const doc = await state(entry);
-    if (doc?.pendingSkillRollback && typeof flushPendingSkillRollback === 'function') {
-      try { await flushPendingSkillRollback(entry); }
-      catch (error) { console.error(`agent-host: 恢复待定技能回退失败 ${error?.reason || error?.message || error}`); }
-    }
     const active = doc.active;
     if (!active) return null;
     entry.busy = true;
@@ -341,20 +317,7 @@ export function createDurableTurnLifecycle({
     };
     try {
       // Opening/reading never schedules pending work. Only validated recovery does.
-      let auth;
-      try { auth = await authorization(entry, active.turnId, true); }
-      catch (error) {
-        if (active.continuationId && continuationRevoked(error)) {
-          const latest = await state(entry);
-          if (!latest.active || latest.active.requestId !== active.requestId || hasLiveLocalOwner(entry)) {
-            syncIdleIfSettled(latest);
-            return null;
-          }
-          hydrate(entry, latest.active);
-          return stoppedRequest(entry, latest.active);
-        }
-        throw error;
-      }
+      const auth = await authorization(entry, active.turnId, true);
       const currentDoc = await state(entry);
       if (!currentDoc.active || currentDoc.active.requestId !== active.requestId || hasLiveLocalOwner(entry)) {
         syncIdleIfSettled(currentDoc);
@@ -383,7 +346,6 @@ export function createDurableTurnLifecycle({
         if (!settled || !['done', 'unanswered'].includes(settled.status)) throw fail('turn_not_open');
         // No submit/resume: a closed turn may only reconstruct committed history.
         const record = currentActive.result || await completionRecord(entry, currentActive, settled);
-        if (!currentActive.result) await compensateFailedSkillSelection(entry, currentActive, record);
         await settleLocal(entry, currentActive, record);
         return submission;
       }
@@ -826,13 +788,15 @@ export function createDurableTurnLifecycle({
           try {
             const active = current.active;
             const record = active.result || await completionRecord(entry, active, settled);
-            if (!active.result) await compensateFailedSkillSelection(entry, active, record);
             await update(entry, (doc) => { if (doc.active?.requestId === active.requestId) doc.active.result = record; });
             // Retain active.result until Go acknowledges. Recovery can retry
             // that completion without scheduling any more model work.
-            await runWithEntryContext(entry, () => completeTurn({ canvasId: entry.canvasId, turnId: active.turnId, sessionId: entry.sessionId, record }));
-            await settleLocal(entry, active, record);
-            return { done: true, record };
+            const completion = await runWithEntryContext(entry, () => completeTurn({ canvasId: entry.canvasId, turnId: active.turnId, sessionId: entry.sessionId, record }));
+            const settledRecord = completion && typeof completion === 'object' && Object.prototype.hasOwnProperty.call(completion, 'change')
+              ? { ...record, change: completion.change ?? null }
+              : record;
+            await settleLocal(entry, active, settledRecord);
+            return { done: true, record: settledRecord };
           } finally { entry.completing = false; }
         });
         if (result.done) return result.record;
@@ -848,6 +812,7 @@ export function createDurableTurnLifecycle({
       entry.generation.aborted = true;
       entry.generation.pendingInput?.cancel?.();
     }
+    entry._authorizedRound = null;
     let turnId = null;
     await entry.harness.commit(async (tx) => {
       if (entry.root) await tx.doc(LiveDoc, entry.root.id);

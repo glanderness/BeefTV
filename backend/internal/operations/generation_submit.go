@@ -151,14 +151,6 @@ func (o GenerationOrder) IsOwnerConfirmed() bool {
 	}
 }
 
-type AuthorizedGenerationAdmission interface {
-	SubmitAuthorizedGeneration(userID, turnID, canvasID string, targets []GenerationTarget) (any, error)
-}
-
-type AuthorizedGenerationRegenerator interface {
-	RegenerateAuthorizedGeneration(userID, turnID, canvasID string, targets []GenerationTarget) (any, error)
-}
-
 // External clients own execution approval; they still use the same task admission.
 // releaseEnded 为 true 时按 regenerate 的规则释放节点上已经结束的结果。
 type ExternalGenerationAdmission interface {
@@ -436,8 +428,11 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 		if err != nil {
 			return nil, err
 		}
-		if outMap, ok := out.(map[string]any); ok && estimatedCNY != nil {
-			outMap["estimatedCny"] = *estimatedCNY
+		if outMap, ok := out.(map[string]any); ok {
+			if estimatedCNY != nil {
+				outMap["estimatedCny"] = *estimatedCNY
+			}
+			attachCreditsBillingFields(outMap, resolveBillingDisplay(ctx), estimatedCNY, nil)
 		}
 		if hasOrderRecorder {
 			now := time.Now().UTC().Format(time.RFC3339)
@@ -459,18 +454,7 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 	if out, handled, err := tryAdmitAssistantGenerationViaMandateInTx(ctx, args.CanvasID, proposalID, nodes, targets, mode == generationRegenerate); handled {
 		return out, err
 	}
-	if mode == generationRegenerate {
-		port, ok := ctx.Domain.(AuthorizedGenerationRegenerator)
-		if !ok {
-			return nil, Unsupported("generation_unavailable", "当前工作区不能自动原地重做")
-		}
-		return port.RegenerateAuthorizedGeneration(ctx.UserID, ctx.TurnID, args.CanvasID, targets)
-	}
-	port, ok := ctx.Domain.(AuthorizedGenerationAdmission)
-	if !ok {
-		return nil, Unsupported("generation_unavailable", "当前工作区不能自动执行制作")
-	}
-	return port.SubmitAuthorizedGeneration(ctx.UserID, ctx.TurnID, args.CanvasID, targets)
+	return nil, PreconditionFailed("production_authorization_required", "请先在确认卡片中确认本次制作方案", nil)
 }
 
 func generationTargetsContainBatch(planned, batch []GenerationTarget) bool {
@@ -593,12 +577,6 @@ func extractSubmittedTaskIDs(submitResult any) []string {
 	return nil
 }
 
-// GenerationTargets is shared by proposal, UI confirmation and submission so
-// the model cannot replace approved prompt/model/quantity between those steps.
-func GenerationTargets(domain Domain, doc map[string]any, ids []string) ([]GenerationTarget, error) {
-	return GenerationTargetsForUser(domain, "", doc, ids, nil)
-}
-
 // GenerationTargetsForUser builds canonical generation targets while resolving
 // inline @[external:<id>] references from node metadata or the verified session
 // scope, running the single-source providerAsset preflight, and resolving live
@@ -635,12 +613,13 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		}
 		prompt := effectiveGenerationPrompt(meta)
 		isVideoTranslation := kind == "video" && isVideoTranslationTarget(choice.ModelKey, meta)
+		isVideoDraftToFinal := kind == "video" && strings.TrimSpace(dependencyString(meta, "videoDraftTaskId")) != ""
 		isAudioStemSeparation := kind == "audio" && isAudioStemSeparationTarget(choice.ModelKey, meta)
-		if prompt == "" && !isVideoTranslation && !isAudioStemSeparation {
+		if prompt == "" && !isVideoTranslation && !isVideoDraftToFinal && !isAudioStemSeparation {
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
 		parameters := map[string]string{}
-		for _, key := range []string{"size", "quality", "count", "transparentBackground", "seconds", "vquality", "generateAudio", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+		for _, key := range []string{"size", "quality", "outputFormat", "count", "transparentBackground", "mjRaw", "mjQuality", "mjStylize", "mjChaos", "mjNo", "mjStyleCode", "seconds", "vquality", "generateAudio", "draft", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 			if v, ok := meta[key]; ok && v != nil {
 				text := fmt.Sprint(v)
 				if key == "videoScenePreset" {
@@ -654,6 +633,23 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 					if text != "hdr" {
 						continue
 					}
+				}
+				if key == "audioStyles" {
+					switch items := v.(type) {
+					case []string:
+						text = strings.Join(items, ",")
+					case []any:
+						parts := make([]string, 0, len(items))
+						for _, item := range items {
+							if s := strings.TrimSpace(fmt.Sprint(item)); s != "" {
+								parts = append(parts, s)
+							}
+						}
+						text = strings.Join(parts, ",")
+					}
+				}
+				if key == "outputFormat" {
+					text = strings.ToLower(strings.TrimSpace(text))
 				}
 				parameters[key] = text
 			}
@@ -683,8 +679,21 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion", "imageControls"} {
+		audioSanitizedKeys := map[string]bool{
+			"audioLyrics": true, "audioIsInstrumental": true, "audioLyricsOptimizer": true, "audioGender": true,
+			"audioDuration": true, "audioStyles": true, "audioStart": true, "audioEnd": true,
+		}
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoDraftTaskId", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "audioLyrics", "audioIsInstrumental", "audioLyricsOptimizer", "audioGender", "audioDuration", "audioStyles", "audioStart", "audioEnd", "maskRegion", "imageControls"} {
 			if (key == "maskRegion" || key == "imageControls") && kind != "image" {
+				continue
+			}
+			if kind == "audio" && audioSanitizedKeys[key] {
+				if sanitized, ok := parameters[key]; ok {
+					if metadata == nil {
+						metadata = map[string]any{}
+					}
+					metadata[key] = sanitized
+				}
 				continue
 			}
 			if value, ok := meta[key]; ok && value != nil {
@@ -777,7 +786,22 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 				metadata["audioOperation"] = "video_dubbing"
 			}
 		}
-		if count := parameters["count"]; count != "" && count != "1" {
+		if kind == "image" {
+			if providerpreset.IsMidjourneyImageModel(choice.ModelKey) {
+				prompt = providerpreset.ComposeMidjourneyPrompt(prompt, midjourneyOptionsFromParameters(parameters))
+			}
+			if fixedOutputs := modelFixedImageOutputs(domain, choice.ModelKey); fixedOutputs > 1 {
+				fixedStr := strconv.Itoa(fixedOutputs)
+				count := strings.TrimSpace(parameters["count"])
+				if count == "" {
+					parameters["count"] = fixedStr
+				} else if count != fixedStr {
+					return nil, InvalidArg("production_image_count", fmt.Sprintf("当前图片模型每次固定生成 %d 张（单批 %d 张），请将 count 设为 %d 或省略 count", fixedOutputs, fixedOutputs, fixedOutputs))
+				}
+			} else if count := parameters["count"]; count != "" && count != "1" {
+				return nil, InvalidArg("production_image_count", "整片制作请为每张图片建立独立节点")
+			}
+		} else if count := parameters["count"]; count != "" && count != "1" {
 			return nil, InvalidArg("production_image_count", "整片制作请为每张图片建立独立节点")
 		}
 		rawRefs := graph.references(id, kind)

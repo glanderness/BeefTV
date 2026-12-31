@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useRef, useState, type CSSProperties, type Mouse
 
 import { cn } from "@/lib/utils";
 import { aceternityMotion } from "@/lib/aceternity-motion";
+import { useI18n } from "@/i18n";
 
 export type FloatingDockCommand = {
     kind?: "command";
@@ -98,7 +99,9 @@ function useSafeReducedMotion() {
     return reduced;
 }
 
-export const FloatingDock = forwardRef<HTMLDivElement, FloatingDockProps>(function FloatingDock({ items, size = "default", embedded = false, className, style, ariaLabel = "画布工具", showLabels = false }, forwardedRef) {
+export const FloatingDock = forwardRef<HTMLDivElement, FloatingDockProps>(function FloatingDock({ items, size = "default", embedded = false, className, style, ariaLabel, showLabels = false }, forwardedRef) {
+    const { l } = useI18n();
+    const resolvedAriaLabel = ariaLabel ?? l("画布工具", "Canvas tools");
     const mouseX = useMotionValue(Number.POSITIVE_INFINITY);
     const reducedMotion = useSafeReducedMotion();
     const [coarsePointer, setCoarsePointer] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
@@ -129,7 +132,7 @@ export const FloatingDock = forwardRef<HTMLDivElement, FloatingDockProps>(functi
         <motion.div
             ref={forwardedRef}
             role="toolbar"
-            aria-label={ariaLabel}
+            aria-label={resolvedAriaLabel}
             className={cn(
                 "aceternity-floating-dock flex",
                 scrollable ? "overflow-x-auto" : "overflow-visible",

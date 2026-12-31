@@ -401,3 +401,45 @@ func TestMediaReviewCompareWithVideoImageAndPairwiseValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaReviewAllowsOmittedExpectedVersion(t *testing.T) {
+	videoData := nativeMediaFixture(t, true, false)
+	var imgBuf bytes.Buffer
+	if err := png.Encode(&imgBuf, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	imgData := imgBuf.Bytes()
+	doc := json.RawMessage(`{"nodes":[
+		{"id":"shot-new","metadata":{"resourceId":"res-vid"}},
+		{"id":"hero-card","metadata":{"resourceId":"res-img"}}
+	]}`)
+	d := &multiResourceReviewDomain{
+		reviewDomain: &reviewDomain{mediaDomain: &mediaDomain{
+			owner:    "owner",
+			document: doc,
+		}},
+		resources: map[string]multiResourceFixture{
+			"res-vid": {data: videoData, mimeType: "video/mp4"},
+			"res-img": {data: imgData, mimeType: "image/png"},
+		},
+	}
+	raw := json.RawMessage(`{"canvasId":"canvas","nodeId":"shot-new","startMs":0,"endMs":1000,"mode":"video","question":"对比主角","compareWith":[{"nodeId":"hero-card","mode":"image"}]}`)
+	result, err := runMediaReview(&Context{Context: context.Background(), UserID: "owner", Domain: d}, raw)
+	if err != nil {
+		t.Fatalf("omitting expectedVersion on media.review should succeed, got %v", err)
+	}
+	if d.calls != 1 {
+		t.Fatalf("expected 1 review call, got %d", d.calls)
+	}
+	resMap := result.(map[string]any)
+	src := resMap["source"].(MediaSource)
+	sumVid := sha256.Sum256(videoData)
+	if src.Version != hex.EncodeToString(sumVid[:]) {
+		t.Fatalf("unexpected primary version: %s", src.Version)
+	}
+	compared := resMap["comparedSources"].([]mediaReviewComparedReceipt)
+	sumImg := sha256.Sum256(imgData)
+	if len(compared) != 1 || compared[0].Source.Version != hex.EncodeToString(sumImg[:]) {
+		t.Fatalf("unexpected comparedSources: %+v", compared)
+	}
+}

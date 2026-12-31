@@ -12,16 +12,18 @@ import (
 	"infinite-canvas/backend/internal/taskdelivery"
 )
 
-func (s *Service) DeliverSucceededTask(task model.Task) error {
-	err := s.generationDeliverer().Deliver(task)
+func (s *Service) bindCanvasAfterDelivery(task model.Task) {
 	if bindErr := s.recoverCanvasTaskBindings(task); bindErr != nil {
 		log.Printf("generation canvas bind deferred: task_id=%s error=%v", task.ID, bindErr)
 	}
-	return err
+}
+
+func (s *Service) DeliverSucceededTask(task model.Task) error {
+	return s.generationDeliverer().DeliverAndBind(task, s.bindCanvasAfterDelivery)
 }
 
 func (s *Service) RecoverIncompleteGenerationDeliveries(limit int) error {
-	err := s.generationDeliverer().RecoverIncomplete(limit)
+	err := s.generationDeliverer().RecoverIncompleteAndBind(limit, s.bindCanvasAfterDelivery)
 	if bindErr := s.recoverPendingCanvasBindings(limit); bindErr != nil {
 		log.Printf("generation canvas bind recovery paused: worker_id=%s error=%v", s.workerID, bindErr)
 	}
@@ -66,7 +68,6 @@ func (s *Service) startGenerationDeliveryRecovery(context.Context) {
 		s.deliveryWakeup.RunSplitLoops(ctx, taskdelivery.ProviderAndContinuationPollInterval, taskdelivery.GenerationDeliveryRecoveryInterval, s.IsDraining, func() {
 			s.startImageRecoveryPass(ctx)
 			s.startVideoRecoveryPass(ctx)
-			s.recoverAssistantContinuations(ctx)
 		}, func() {
 			if err := s.RecoverIncompleteGenerationDeliveries(0); err != nil {
 				log.Printf("generation delivery recovery paused: worker_id=%s error=%v", s.workerID, err)
@@ -101,10 +102,6 @@ func (s *Service) deliveryMedia() taskdelivery.Media {
 		return nil
 	}
 	return generationDeliveryMediaAdapter{service: s}
-}
-
-func modelTaskOutputs(outputs []localtask.CanonicalOutput) []model.TaskOutput {
-	return taskdelivery.ModelTaskOutputs(outputs)
 }
 
 type generationDeliveryMediaAdapter struct {

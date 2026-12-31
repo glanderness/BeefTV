@@ -29,21 +29,31 @@ export function getCanvasNodesBounds(nodes: CanvasNodeData[]): CanvasBounds | nu
     return { left, top, right, bottom };
 }
 
-export function viewportForBounds(bounds: CanvasBounds, viewportSize: CanvasViewportSize, options: { padding?: number; minScale?: number; maxScale?: number } = {}): ViewportTransform {
+export function viewportForBounds(
+    bounds: CanvasBounds,
+    viewportSize: CanvasViewportSize,
+    options: { padding?: number; paddingTop?: number; paddingRight?: number; paddingBottom?: number; paddingLeft?: number; minScale?: number; maxScale?: number } = {},
+): ViewportTransform {
     const padding = options.padding ?? 96;
+    const paddingTop = options.paddingTop ?? padding;
+    const paddingRight = options.paddingRight ?? padding;
+    const paddingBottom = options.paddingBottom ?? padding;
+    const paddingLeft = options.paddingLeft ?? padding;
     const minScale = options.minScale ?? 0.05;
     const maxScale = options.maxScale ?? 1;
     const boundsWidth = Math.max(1, bounds.right - bounds.left);
     const boundsHeight = Math.max(1, bounds.bottom - bounds.top);
-    const availableWidth = Math.max(1, viewportSize.width - padding * 2);
-    const availableHeight = Math.max(1, viewportSize.height - padding * 2);
+    const availableWidth = Math.max(1, viewportSize.width - paddingLeft - paddingRight);
+    const availableHeight = Math.max(1, viewportSize.height - paddingTop - paddingBottom);
     const k = Math.min(maxScale, Math.max(minScale, Math.min(availableWidth / boundsWidth, availableHeight / boundsHeight)));
     const centerX = (bounds.left + bounds.right) / 2;
     const centerY = (bounds.top + bounds.bottom) / 2;
+    const targetCenterX = paddingLeft + availableWidth / 2;
+    const targetCenterY = paddingTop + availableHeight / 2;
 
     return {
-        x: viewportSize.width / 2 - centerX * k,
-        y: viewportSize.height / 2 - centerY * k,
+        x: targetCenterX - centerX * k,
+        y: targetCenterY - centerY * k,
         k,
     };
 }
@@ -178,25 +188,6 @@ function constrainNodePanelPosition(
         top: clampedBelowTop,
         placement: "below" as const,
     };
-}
-
-export function getAttachedNodePanelPosition(
-    nodeElement: HTMLElement,
-    container: HTMLElement,
-    panelWidth: number,
-    panelHeight: number,
-    keepBelowNode = false,
-    avoidBottomDock = false,
-    options?: NodePanelPositionOptions,
-) {
-    const gap = 16;
-    const nodeRect = nodeElement.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    const viewportSize = { width: container.clientWidth, height: container.clientHeight };
-    const left = nodeRect.left - containerRect.left + nodeRect.width / 2 - panelWidth / 2;
-    const preferredTop = nodeRect.top - containerRect.top;
-    const top = nodeRect.bottom - containerRect.top + gap;
-    return constrainNodePanelPosition(left, top, viewportSize, panelWidth, panelHeight, preferredTop, keepBelowNode, avoidBottomDock, options);
 }
 
 export function getNodePanelPosition(

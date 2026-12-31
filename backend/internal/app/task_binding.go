@@ -7,10 +7,10 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
-	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 	localtask "infinite-canvas/backend/internal/task"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 const canvasBindRecoveryBatch = localtask.CanvasBindRecoveryBatch
@@ -101,7 +101,7 @@ func (s *Service) recoverPendingCanvasFailures(limit int) error {
 		ctx := s.beefTV.WithResolvedUserCredential(context.Background(), userID, localtask.ManagedTeamIDFromTasks(tasks))
 		return s.canvasDomain().WithContext(ctx).RecordTaskFailures(userID, canvasID, tasks, outcomes)
 	}, Outcome: func(task model.Task) (localtask.Outcome, error) {
-		projection, _, _, err := assistantturns.ProjectTaskInTx(s.repo.DB(), task.UserID, task)
+		projection, _, _, err := taskdelivery.ProjectTaskInTx(s.repo.DB(), task.UserID, task, persistedFailureBlocksRetry)
 		return projection.Outcome, err
 	}}
 	if s.canvasDomain().HasCloudBackend() {

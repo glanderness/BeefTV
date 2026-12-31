@@ -50,6 +50,7 @@ type CanvasProjectWorldLayersProps = {
     dragPreview: DragPreview;
     selectedNodeIds: Set<string>;
     lodPinnedNodeIds?: ReadonlySet<string>;
+    lodRichPinnedIds?: ReadonlySet<string>;
     /** Playing media node; owned by the page so the overview keeps it mounted. */
     activeMediaNodeId: string | null;
     onActiveMediaNodeChange: (nodeId: string | null) => void;
@@ -79,6 +80,7 @@ type CanvasProjectWorldLayersProps = {
     onConnectStart: (event: ReactPointerEvent, nodeId: string, handleType: "source" | "target", handleId?: string, anchorRatio?: number) => void;
     onNodeResize: (nodeId: string, width: number, height: number, position?: Position) => void;
     onToggleFrame: (nodeId: string) => void;
+    onFitFrameToContents?: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
     onRunRegion?: (nodeId: string) => void;
     runningRegionId?: string | null;
@@ -236,6 +238,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         to={to}
                         fromScrollTop={props.scriptScrollTopById[from.id] || 0}
                         toScrollTop={props.scriptScrollTopById[to.id] || 0}
+                        viewportScale={viewportScale}
                         active={props.selectedConnectionId === connection.id || props.relatedConnectionIds.has(connection.id)}
                         spotlight={Boolean(
                             props.spotlightConnections &&
@@ -263,6 +266,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         onMouseDown={props.onNodeMouseDown}
                         onResize={props.onNodeResize}
                         onToggleCollapsed={props.onToggleFrame}
+                        onFitToContents={props.onFitFrameToContents}
                         onUnpackFolder={props.onUnpackFolder}
                         onRunRegion={props.onRunRegion}
                         runnableCount={collectRunnableRegionPlan(node.id, framePreviewNodes(node), props.allConnections || []).totalCount}
@@ -278,6 +282,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         dragOffset={props.dragPreview?.nodeIds.has(node.id) ? props.dragPreview : undefined}
                         scale={viewportScale}
                         lodPinned={props.lodPinnedNodeIds?.has(node.id)}
+                        lodRichPinned={props.lodRichPinnedIds?.has(node.id)}
                         isSelected={props.selectedNodeIds.has(node.id)}
                         mediaActive={activeMediaNodeId === node.id}
                         onMediaPlayRequest={setActiveMediaNodeId}

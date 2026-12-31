@@ -1,20 +1,21 @@
 import type { ReactNode } from "react";
 
+import { useI18n } from "@/i18n";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { isBizEdition } from "@/services/api/beeftv-connection";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { AssistantGenerationProposal, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 import { CanvasAssistantApprovalCard } from "./canvas-assistant-approval-card";
+import { CanvasAssistantDecisionCard } from "./canvas-assistant-decision-card";
 import { assistantVisibleReply } from "./canvas-assistant-copy";
-import type { ProposalLowResSampleAction, ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantSidebarEmptyState } from "./canvas-assistant-page-launchpad";
 import { isAssistantProviderUnreadyReason, isAssistantTransientReason } from "./canvas-assistant-recovery";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
 import { CanvasAssistantQuickActions, deriveAssistantQuickActions } from "./canvas-assistant-quick-actions";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
-import type { AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { ASSISTANT_LIVE_TURN_KEY, type CanvasAssistantController } from "./use-canvas-assistant";
 import { Button } from "@/components/ui/base/buttons";
 
@@ -28,17 +29,9 @@ type Props = {
     optimisticHandoffText?: string;
     nodes?: CanvasNodeData[];
     references?: readonly CanvasResourceReference[];
-    proposalFeedback?: Record<string, string>;
-    runningProposalIds?: ReadonlySet<string>;
-    continuation?: { pending: boolean; notice: string; stop: () => Promise<void>; refresh: () => void };
     errorElement: ReactNode;
     onLocateNodes: (nodeIds: string[]) => void;
-    onOpenInCanvas?: () => void;
-    onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
-    onReproposeProposal?: (action: ProposalReproposeAction) => void;
     onPickEmptyDraft: (prompt: string) => void;
-    onRequestLowResSample?: (action: ProposalLowResSampleAction) => void;
-    onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
     onCheckResults?: (nodeIds: string[], prompt?: string) => void;
     onContinueTurn?: () => void;
     onQuickAttachFiles?: (files: File[]) => void;
@@ -56,23 +49,17 @@ export function CanvasAssistantTranscriptLog({
     optimisticHandoffText,
     nodes,
     references,
-    proposalFeedback,
-    runningProposalIds,
-    continuation,
     errorElement,
     onLocateNodes,
-    onOpenInCanvas,
-    onRunProposal,
-    onReproposeProposal,
     onPickEmptyDraft,
-    onRequestLowResSample,
-    onPickVersionCandidate,
     onCheckResults,
     onContinueTurn,
     onQuickAttachFiles,
     onQuickOpenAssets,
     onQuickReply,
 }: Props) {
+    const { l } = useI18n();
+    const bizMode = isBizEdition(useOptionalBeefTVConnection()?.connection);
     const turnCount = assistant.turns.length;
     const generationDisabled = assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt || !assistant.historyLoaded || Boolean(assistant.historyError);
     const interactiveActionsEnabled = !readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && !assistant.compacting;
@@ -83,7 +70,6 @@ export function CanvasAssistantTranscriptLog({
         ? deriveAssistantQuickActions({
             reply: assistantVisibleReply(latestTurn.reply || ""),
             plan: latestTurn.plan ?? assistant.plan,
-            hasPendingProposals: Boolean(latestTurn.proposals?.some((p) => !assistant.handledProposals.has(p.proposalId))),
         })
         : [];
     const showOptimisticHandoff = Boolean(optimisticHandoffText && !hasPendingTurn && turnCount === 0 && !assistant.historyError);
@@ -94,15 +80,7 @@ export function CanvasAssistantTranscriptLog({
     const runDetails = (
         <>
             {assistant.canvasId ? <AssistantPublicationEntry canvasId={assistant.canvasId} turnCount={turnCount} running={assistant.streaming} /> : null}
-            {continuation?.notice ? (
-                <div className="canvas-assistant-card" aria-label="自动继续状态">
-                    <span role="status">{continuation.notice}</span>
-                    <div className="canvas-assistant-card-actions">
-                        {continuation.pending ? <Button size="sm" onClick={() => void continuation.stop()}>停止自动继续</Button> : null}
-                        <Button size="sm" onClick={continuation.refresh}>重新读取</Button>
-                    </div>
-                </div>
-            ) : currentStep ? (
+            {currentStep ? (
                 <p className="canvas-assistant-meta" role="status">
                     {currentStep.status === "blocked" ? "需要处理" : currentStep.status === "needs_user" ? "待确认" : "当前步骤"} · {currentStep.title}
                     {currentStep.note ? <span> · {currentStep.note}</span> : null}
@@ -143,23 +121,14 @@ export function CanvasAssistantTranscriptLog({
                     canvasId={assistant.canvasId}
                     sessionId={assistant.sessionId}
                     status={assistant.turnStatus[turn.turnId]}
-                    handledProposals={assistant.handledProposals}
-                    proposalFeedback={proposalFeedback}
-                    runningProposalIds={runningProposalIds}
+                    dismissedScriptProposals={assistant.dismissedScriptProposals}
                     generationDisabled={generationDisabled}
-                    hasActiveMandate={Boolean(assistant.activeMandate && assistant.activeMandate.status === "active")}
                     onLocate={onLocateNodes}
-                    onOpenInCanvas={onOpenInCanvas}
-                    onUndo={(turnId) => void assistant.undoTurn(turnId)}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
-                    onRunProposal={onRunProposal}
-                    onReproposeProposal={!readOnly ? onReproposeProposal : undefined}
-                    onRequestLowResSample={!readOnly ? onRequestLowResSample : undefined}
-                    onPickVersionCandidate={!readOnly ? onPickVersionCandidate : undefined}
                     onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}
                     runningScriptProposalIds={assistant.runningScriptProposalIds}
                     scriptProposalFeedback={assistant.scriptProposalFeedback}
-                    onDismissProposal={assistant.markProposalDismissed}
+                    onDismissScriptProposal={assistant.dismissScriptProposal}
                     nodes={nodes}
                     references={references}
                     onCheckResults={interactiveActionsEnabled ? onCheckResults : undefined}
@@ -193,15 +162,70 @@ export function CanvasAssistantTranscriptLog({
             {hasPendingTurn ? (
                 <div className="canvas-assistant-turn">
                     <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} selectedCount={assistant.pendingSelectedNodeIds.length} continuationId={assistant.pendingContinuationId} nodes={nodes} references={references} attachments={assistant.pendingAttachments} />
-                    {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在读取这次处理的最终结果，已有内容仍然保留。</p> : null}
+                    {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在整理结果…</p> : null}
                     {/* 正在生成的思考与下面的正文分开显示，默认折叠。 */}
                     <AssistantReasoning segments={assistant.reasoning} open={assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY] === true} onOpenChange={(open) => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
                     {assistantVisibleReply(assistant.streamed || "") ? <CanvasAssistantReply text={assistant.streamed} /> : null}
                     {assistant.liveToolPreviews?.length ? <CanvasAssistantMcpVisuals liveItems={assistant.liveToolPreviews} /> : null}
                     {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
                         <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
-                        <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
+                        <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
                     </div>)}
+                    {assistant.takeoverHandbacks.map((hb) => (
+                        <div key={`handback:${hb.takeoverId}`} className="canvas-assistant-card" role="status">
+                            <div className="canvas-assistant-proposal-head">
+                                <span className="canvas-assistant-proposal-status-row">
+                                    <span className="canvas-assistant-status-dot" data-tone="done" aria-hidden="true" />
+                                    <span>{hb.action === "cancel" ? "已结束接管" : "已交还画布给助手"}</span>
+                                </span>
+                            </div>
+                            <div className="canvas-assistant-proposal-lines">
+                                <div>{hb.diffSummary || (hb.canvasChanged ? "你在接管期间修改了画布，助手将基于最新状态继续。" : "接管期间未改动画布，助手已继续原步骤。")}</div>
+                                {hb.userNote ? <div className="canvas-assistant-meta">附言：{hb.userNote}</div> : null}
+                            </div>
+                        </div>
+                    ))}
+                    {assistant.pendingTakeover ? (
+                        <div className="canvas-assistant-card" role="region" aria-label="画布接管中">
+                            <div className="canvas-assistant-proposal-head">
+                                <span className="canvas-assistant-proposal-status-row">
+                                    <span className="canvas-assistant-status-dot" data-tone="pending" aria-hidden="true" />
+                                    <span>
+                                        {assistant.pendingTakeover.trigger === "auto_edit" && assistant.pendingTakeover.triggerNodeTitle
+                                            ? `检测到你正在修改「${assistant.pendingTakeover.triggerNodeTitle}」，助手已自动暂停`
+                                            : "你已接管画布，助手已暂停等待"}
+                                    </span>
+                                </span>
+                            </div>
+                            <div className="canvas-assistant-proposal-lines">
+                                <div className="canvas-assistant-meta">
+                                    你可以放心在画布中修改节点或提示词，助手不会覆盖你的改动；改完后点「交还助手」即可顺着你的调整继续。
+                                </div>
+                            </div>
+                            {assistant.takeoverFeedback ? (
+                                <span className="canvas-assistant-meta canvas-assistant-failed" role="status">{assistant.takeoverFeedback}</span>
+                            ) : null}
+                            <div className="canvas-assistant-card-actions">
+                                <Button
+                                    size="sm"
+                                    variant="primary"
+                                    loading={assistant.takeoverBusy}
+                                    disabled={readOnly}
+                                    onClick={() => void assistant.handbackTakeover({ action: "resume" })}
+                                >
+                                    交还助手
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="text"
+                                    disabled={readOnly || assistant.takeoverBusy}
+                                    onClick={() => void assistant.handbackTakeover({ action: "cancel" })}
+                                >
+                                    {l("结束本轮", "Stop turn")}
+                                </Button>
+                            </div>
+                        </div>
+                    ) : null}
                     {assistant.streaming ? (
                         <>
                             <div className="canvas-assistant-working" role="status" aria-live="polite">
@@ -210,13 +234,38 @@ export function CanvasAssistantTranscriptLog({
                                     <span />
                                     <span />
                                 </span>
-                                <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
+                                <span className="canvas-assistant-working-text">
+                                    {assistant.pendingTakeover
+                                        ? l("等待你修改完成…", "Waiting for your edits…")
+                                        : (assistant.lifecycleNotice || l("助手正在处理…", "Assistant is working…"))}
+                                </span>
                             </div>
-                            {slowStreamingHint && assistant.pendingApprovals.length === 0 ? <p className="canvas-assistant-meta" role="status">思考耗时较长，可在「通用设置 → 网络代理」检查代理设置，也可点击下方停止后重试。</p> : null}
+                            {slowStreamingHint && assistant.pendingApprovals.length === 0 ? (
+                                <p className="canvas-assistant-meta" role="status">
+                                    {bizMode
+                                        ? l("当前处理较慢，可稍等或点击停止后重试。", "Taking longer than usual — wait a moment or stop and retry.")
+                                        : l("处理较慢，可稍等、检查网络代理，或点击停止后重试。", "Taking longer than usual — wait a moment, check your proxy, or stop and retry.")}
+                                </p>
+                            ) : null}
                         </>
                     ) : null}
                 </div>
             ) : null}
+
+            {(assistant.pendingDecisionCards ?? []).map((card) => (
+                <CanvasAssistantDecisionCard
+                    key={card.cardId}
+                    card={card}
+                    nodes={nodes}
+                    busy={assistant.submittingDecisionCardIds?.has(card.cardId) ?? false}
+                    disabled={readOnly}
+                    feedback={assistant.decisionCardFeedback?.[card.cardId]}
+                    onLocateNodes={onLocateNodes}
+                    onQuickAttachFiles={onQuickAttachFiles}
+                    onQuickOpenAssets={onQuickOpenAssets}
+                    onSubmit={(cardId, payload) => assistant.submitDecisionCard(cardId, payload)}
+                />
+            ))}
 
             {assistant.pendingApprovals.map((approval) => (
                 <CanvasAssistantApprovalCard
@@ -234,7 +283,7 @@ export function CanvasAssistantTranscriptLog({
             {!assistant.pendingUserText && !assistant.pendingAttachments.length ? assistant.supplements.filter(item => item.status !== "accepted").map((item, index) => (
                 <div key={`unconfirmed:${index}`} className="canvas-assistant-supplement">
                     <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={nodes} references={references} attachments={item.attachments} />
-                    <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? "正在确认补充要求是否收到…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
+                    <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? "正在确认补充要求是否收到…" : "补充内容可能未送达，可对照最新回复再发。"}</p>
                 </div>
             )) : null}
 

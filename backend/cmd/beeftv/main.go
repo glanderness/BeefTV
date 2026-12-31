@@ -202,7 +202,7 @@ func newClient() (*client, error) {
 		desktopToken: strings.TrimSpace(os.Getenv("BEEFTV_DESKTOP_TOKEN")),
 	}
 	// 凭据头是自定义敏感头，不能依赖标准库只保护 Authorization 的行为：一律不跟随重定向。
-	// 单次请求超时在 c.do 按路径设置（常规 60s，3D 导出/道具生成等长耗时操作 180s）。
+	// 单次请求超时在 c.do 按路径设置（常规 60s，3D 导出/长媒体分析与剪辑导出等长耗时操作 210s）。
 	c.http = &http.Client{
 		Transport: c.newHTTPTransport(),
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -242,6 +242,48 @@ func (c *client) currentToken() string {
 	return c.token
 }
 
+func (c *client) hasAuthCredentials() bool {
+	return c.clientID != "" ||
+		c.currentToken() != "" ||
+		c.ownerToken != "" ||
+		c.desktopToken != ""
+}
+
+func (c *client) runtimeNotFoundError() *cliError {
+	if c.servingMCP {
+		if !c.hasAuthCredentials() {
+			return &cliError{
+				code:   exitTransportFailure,
+				reason: "runtime_not_found",
+				msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV，在「设置 → 外部工具 (MCP)」完成一键接入并重新连接当前 MCP 客户端；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL",
+			}
+		}
+		return &cliError{
+			code:   exitTransportFailure,
+			reason: "runtime_not_found",
+			msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV（已接入后无需重启当前工具，直接重试即可）；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL",
+		}
+	}
+	return &cliError{
+		code:   exitTransportFailure,
+		reason: "runtime_not_found",
+		msg:    "未发现运行中的 BeefTV 工作区。请先打开 BeefTV 后再重试；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL",
+	}
+}
+
+func isExternalAuthCLIError(err error) bool {
+	cliErr, ok := err.(*cliError)
+	if !ok || cliErr.code != exitForbidden {
+		return false
+	}
+	switch cliErr.reason {
+	case "client_credentials_required", "desktop_token_required", "client_register_requires_desktop_trust", "invalid_client_credentials", "invalid_client_token", "invalid_owner_token", "unauthorized", "forbidden":
+		return true
+	default:
+		return false
+	}
+}
+
 // Re-read the runtime before dispatch, including business uploads. A failed
 // write is never replayed: it may already have reached the previous process.
 func (c *client) currentBaseURL() string {
@@ -249,10 +291,32 @@ func (c *client) currentBaseURL() string {
 	return base
 }
 
+func requestTimeoutForPath(path string) time.Duration {
+	switch path {
+	case "/ops/director.export.pack",
+		"/ops/director.prop.generate_3d",
+		"/ops/director.stage.create",
+		"/ops/media.review",
+		"/ops/media.analyze_facts",
+		"/ops/media.transcribe",
+		"/ops/canvas.video.split_shots",
+		"/ops/canvas.video.extract_frames",
+		"/ops/canvas.video.separate_audio",
+		"/ops/canvas.video.add_label",
+		"/ops/canvas.video.proof_reel",
+		"/ops/canvas.timeline.render",
+		"/ops/canvas.timeline.render_adhoc",
+		"/ops/canvas.timeline.deliver":
+		return 210 * time.Second
+	default:
+		return 60 * time.Second
+	}
+}
+
 func (c *client) do(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
 	base, pipe := c.currentEndpoint()
 	if base == "" {
-		return nil, &cliError{code: exitTransportFailure, reason: "runtime_not_found", msg: "未发现运行中的 BeefTV 工作区。请先打开 BeefTV（打开后无需重启当前工具，直接重试即可）；若使用自定义目录请检查 BEEFTV_DATA_DIR，独立服务请显式设置 BEEFTV_BASE_URL"}
+		return nil, c.runtimeNotFoundError()
 	}
 	if pipe != "" {
 		ctx = localipc.WithRequiredEndpoint(ctx, pipe)
@@ -265,11 +329,7 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 		}
 		payload = bytes.NewReader(encoded)
 	}
-	reqTimeout := 60 * time.Second
-	switch path {
-	case "/ops/director.export.pack", "/ops/director.prop.generate_3d", "/ops/director.stage.create", "/ops/media.review":
-		reqTimeout = 180 * time.Second
-	}
+	reqTimeout := requestTimeoutForPath(path)
 	reqCtx, cancel := context.WithTimeout(ctx, reqTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, method, base+path, payload)
@@ -322,6 +382,13 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 		Details map[string]any `json:"details"`
 	}
 	_ = json.Unmarshal(raw, &failure)
+	if !c.hasAuthCredentials() && failure.Reason == "desktop_token_required" && path != "/ops/clients" {
+		return nil, &cliError{
+			code:   exitForbidden,
+			reason: "client_credentials_required",
+			msg:    "外部客户端尚未接入 BeefTV，请在桌面端「设置 → 外部工具 (MCP)」一键接入（如接入 Codex、Claude Code 或 Antigravity）并重新连接当前 MCP 客户端",
+		}
+	}
 	return nil, mapEnvelopeError(resp.StatusCode, failure.Reason, failure.Msg, failure.Details)
 }
 
@@ -573,8 +640,8 @@ func usage() {
   beeftv approve <proposalId> [--json]
   beeftv writes [--canvas <id>] [--json]
   beeftv undo <opId|latest> [--canvas <id>] [--json]
-  beeftv client register --label <label> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto]
-  beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools]
+  beeftv client register --label <label> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto]  （桌面版需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN，独立服务需 BEEFTV_OWNER_TOKEN；普通接入请在「设置 → 外部工具 (MCP)」一键接入）
+  beeftv mcp serve [--read-only] [--all-ops] [--all-business-tools] [--transport stdio|http] [--listen 127.0.0.1:18390] [--http-path /mcp] [--http-token-file <path>]
 
 连接哪个工作区：不设 BEEFTV_BASE_URL 时自动连正在运行的 BeefTV 桌面应用，端口是动态的。
 beeftv mcp serve 在桌面端尚未打开时也会先完成 MCP 握手并暴露内置工具目录，打开或重启 BeefTV 后下一次调用自动连接并刷新目录。
@@ -593,6 +660,7 @@ MCP 默认只直接暴露 17 个高频核心操作，外加 beeftv_discover 与 
 business call 提交生成（会扣费）时 --operation-id 必填，并作为任务的 clientOperationId。
 
 环境变量：BEEFTV_BASE_URL、BEEFTV_DATA_DIR、BEEFTV_CLIENT_ID、BEEFTV_CLIENT_TOKEN、BEEFTV_CLIENT_TOKEN_FILE、
+BEEFTV_MCP_TRANSPORT、BEEFTV_MCP_HTTP_LISTEN、BEEFTV_MCP_HTTP_PATH、BEEFTV_MCP_HTTP_TOKEN_FILE、BEEFTV_MCP_HTTP_TOKEN、
 BEEFTV_OWNER_TOKEN（owner 可信通道）、BEEFTV_DESKTOP_TOKEN（桌面自身调用）
 退出码：0 成功；2 用法；3 未找到；4 冲突；5 前置条件；6 只读/未授权；7 不支持；8 参数；9 连接失败；1 内部
 `)
@@ -882,10 +950,29 @@ func runTask(c *client, args []string) error {
 }
 
 func runClient(c *client, args []string) error {
+	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Fprintln(os.Stderr, "用法: beeftv client register --label <名称> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto] [--json]")
+		fmt.Fprintln(os.Stderr)
+		fmt.Fprintln(os.Stderr, "前提条件：外部 Agent 不能自行注册。普通接入请直接打开 BeefTV 桌面端，在「设置 → 外部工具 (MCP)」一键接入。")
+		fmt.Fprintln(os.Stderr, "自动化脚本在桌面端模式下需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN（仅独立服务模式可单独使用 BEEFTV_OWNER_TOKEN）。")
+		return nil
+	}
 	if len(args) == 0 || args[0] != "register" {
 		return &cliError{code: exitUsage, reason: "missing_subcommand", msg: "client 需要 register"}
 	}
 	fs := flag.NewFlagSet("client register", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "用法: beeftv client register --label <名称> [--kind codex|claude|antigravity|cursor|other] [--mode read-only|read-write] [--approval ask|caller|auto] [--json]\n\n")
+		fmt.Fprintf(fs.Output(), "前提条件：外部 Agent 不能自行注册。\n")
+		fmt.Fprintf(fs.Output(), "- 普通接入：请打开 BeefTV 桌面端，在「设置 → 外部工具 (MCP)」选择对应工具一键接入，无需复制或发送任何令牌。\n")
+		fmt.Fprintf(fs.Output(), "- 自动化脚本：桌面端模式需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN；独立服务模式（BEEFTV_BASE_URL）仅需 BEEFTV_OWNER_TOKEN。\n\n")
+		fmt.Fprintf(fs.Output(), "参数：\n")
+		fmt.Fprintf(fs.Output(), "  --label string      客户端名称\n")
+		fmt.Fprintf(fs.Output(), "  --kind string       codex、claude、antigravity、cursor 或 other（默认 other）\n")
+		fmt.Fprintf(fs.Output(), "  --mode string       read-only 或 read-write（默认 read-write）\n")
+		fmt.Fprintf(fs.Output(), "  --approval string   生成审批模式：ask（每次问我）、caller（调用方自己批）或 auto（自动）（默认 caller）\n")
+		fmt.Fprintf(fs.Output(), "  --json              输出 JSON\n")
+	}
 	label := fs.String("label", "", "客户端名称")
 	mode := fs.String("mode", "read-write", "read-only 或 read-write")
 	approval := fs.String("approval", "caller", "生成审批模式：ask（每次问我）、caller（调用方自己批）或 auto（自动）")
@@ -894,6 +981,13 @@ func runClient(c *client, args []string) error {
 	if err := fs.Parse(args[1:]); err != nil {
 		return flagError(err)
 	}
+	if !c.fixedBaseURL && c.ownerToken == "" && c.desktopToken == "" {
+		return &cliError{
+			code:   exitForbidden,
+			reason: "client_register_requires_desktop_trust",
+			msg:    "外部客户端不能自行注册连接。请打开 BeefTV 桌面端，进入「设置 → 外部工具 (MCP)」一键接入对应工具（如接入 Codex、Claude Code 或 Antigravity）；桌面端自动化脚本需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN（仅独立服务模式可单独使用 BEEFTV_OWNER_TOKEN）。",
+		}
+	}
 	raw, err := c.do(context.Background(), http.MethodPost, "/ops/clients", map[string]any{
 		"label":        *label,
 		"mode":         *mode,
@@ -901,6 +995,23 @@ func runClient(c *client, args []string) error {
 		"kind":         *kind,
 	})
 	if err != nil {
+		if isExternalAuthCLIError(err) {
+			cliErr := err.(*cliError)
+			if c.ownerToken == "" && c.desktopToken == "" {
+				return &cliError{
+					code:   exitForbidden,
+					reason: "client_register_requires_desktop_trust",
+					msg:    "外部客户端不能自行注册连接。请打开 BeefTV 桌面端，进入「设置 → 外部工具 (MCP)」一键接入对应工具（如接入 Codex、Claude Code 或 Antigravity）；桌面端自动化脚本需同时提供 BEEFTV_OWNER_TOKEN 与 BEEFTV_DESKTOP_TOKEN（仅独立服务模式可单独使用 BEEFTV_OWNER_TOKEN）。",
+				}
+			}
+			if c.ownerToken != "" && c.desktopToken == "" && cliErr.reason == "desktop_token_required" {
+				return &cliError{
+					code:   exitForbidden,
+					reason: "desktop_token_required",
+					msg:    "桌面端模式下登记客户端除 BEEFTV_OWNER_TOKEN 外，还需同时提供 BEEFTV_DESKTOP_TOKEN（仅独立服务模式可单独使用 BEEFTV_OWNER_TOKEN）；普通接入请直接在桌面端「设置 → 外部工具 (MCP)」一键接入。",
+				}
+			}
+		}
 		return err
 	}
 	return printResult(raw, *jsonOut)

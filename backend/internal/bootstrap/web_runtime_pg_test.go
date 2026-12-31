@@ -806,10 +806,6 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 	if !strings.Contains(decryptedOrderInput, `"managedTeamId":"team_studio_9"`) {
 		t.Fatalf("expected managedTeamId in studio approved task input, got %s", decryptedOrderInput)
 	}
-	var armedCont model.AssistantContinuation
-	if err := rt.db.Where("user_id = ? AND proposal_id = ?", "beeftv:203", "gp-studio-web-1").First(&armedCont).Error; err != nil || armedCont.TeamID != "team_studio_9" {
-		t.Fatalf("expected armed continuation TeamID=team_studio_9, got (%+v, %v)", armedCont, err)
-	}
 
 	// Verify context-aware web transcription binding + real HTTP POST /api/timeline/transcriptions TokenID propagation.
 	proCtx := beeftv.WithRequestCredential(context.Background(), beeftv.Credential{

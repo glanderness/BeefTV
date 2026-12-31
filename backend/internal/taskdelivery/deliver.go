@@ -147,7 +147,29 @@ func (d *Deliverer) recordAttemptFailure(task model.Task, err error) {
 	}
 }
 
+type taskChangeDeferrer interface {
+	DeferTaskChanged(taskID string) func()
+}
+
 func (d *Deliverer) RecoverIncomplete(limit int) error {
+	return d.RecoverIncompleteAndBind(limit, nil)
+}
+
+func (d *Deliverer) DeliverAndBind(task model.Task, bind func(model.Task)) error {
+	if d == nil || d.store == nil {
+		return nil
+	}
+	if deferrer, ok := d.store.(taskChangeDeferrer); ok && bind != nil {
+		defer deferrer.DeferTaskChanged(task.ID)()
+	}
+	err := d.Deliver(task)
+	if bind != nil {
+		bind(task)
+	}
+	return err
+}
+
+func (d *Deliverer) RecoverIncompleteAndBind(limit int, bind func(model.Task)) error {
 	if d == nil || d.store == nil {
 		return nil
 	}
@@ -177,12 +199,7 @@ func (d *Deliverer) RecoverIncomplete(limit int) error {
 	d.mu.Unlock()
 	var errs error
 	for _, task := range tasks {
-		stored, loadErr := d.loadedOutputs(task.ID)
-		if loadErr == nil && localtask.DeliveryComplete(task.ResultJSON, stored, task.Type) {
-			d.markSettled(task)
-			continue
-		}
-		if err := d.Deliver(task); err != nil {
+		if err := d.DeliverAndBind(task, bind); err != nil {
 			errs = errors.Join(errs, fmt.Errorf("task %s: %w", task.ID, err))
 		}
 	}

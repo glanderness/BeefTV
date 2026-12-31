@@ -101,17 +101,6 @@ describe('creative producer durable host', () => {
       await fixture.store.wait(entry, next);
       expect(userText(fixture.payloads[1])).toContain('用户修改了「已有角色」');
       expect((await entry.harness.snapshot(state, BACKGROUND_CONTEXT)).lastStudioSnapshotRevision).toBe(9);
-      const context = await fixture.store.skillContext(entry);
-      await fixture.store.changeSkillContext(entry, { action: 'new_scope', pins: [], expectedRevision: context.revision, requestId: 'new-skill-task' });
-      const reset = await entry.harness.snapshot(state, BACKGROUND_CONTEXT);
-      expect(reset.lastStudioSnapshot).toBeNull();
-      expect(reset.lastStudioSnapshotRevision).toBeNull();
-      expect(reset.studioDigestText).toBe('');
-      canvasState.current.revision++;
-      canvasState.current.nodes[0].metadata.content = '新任务内容';
-      const fresh = await fixture.store.submit(entry, { turnId: 'fresh-task', requestId: 'fresh-task', content: '独立新任务', userText: '独立新任务', revisionBefore: 10 });
-      await fixture.store.wait(entry, fresh);
-      expect(userText(fixture.payloads[2])).not.toContain('<canvas_changes>');
     } finally { await fixture.close(); }
   });
   test('official watch events restore a one-chunk reply and publish a committed plan before the next model finishes', async () => {

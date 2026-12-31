@@ -25,7 +25,6 @@ let browser: Browser, server: ReturnType<typeof Bun.serve>;
 const resources = new Map<string, { bytes: Buffer; kind: string; mimeType: string }>();
 const chats: Record<string, any>[] = [], supplements: Record<string, any>[] = [];
 const externalConnections: Record<string, any>[] = [];
-const undoRequests: Record<string, any>[] = [];
 const sessionConfigRequests: Record<string, any>[] = [];
 const compactRequests: Record<string, any>[] = [];
 const mandateRequests: Record<string, any>[] = [];
@@ -34,7 +33,6 @@ let serverSessionId = "s1";
 let serverThinkingLevel: string | undefined = "low";
 let serverContextUsage: Record<string, any> | null = null;
 let rejectNextSessionConfig = false;
-let rejectNextUndo = false;
 let running = false, cancelled = false, nextId = 0, failNextAsset = false;
 let activePermissionMode: string | undefined;
 let statusPayload: Record<string, any> = { available: true };
@@ -201,11 +199,6 @@ beforeAll(async () => {
         }
         if (pathname.endsWith("/assistant/steer")) { supplements.push(await req.json()); return ok({ accepted: true }); }
         if (pathname.endsWith("/assistant/cancel")) { cancelled = true; running = false; return ok({ accepted: true }); }
-        if (pathname.includes("/assistant/turns/") && pathname.endsWith("/undo")) {
-            undoRequests.push(await req.json());
-            if (rejectNextUndo) { rejectNextUndo = false; return Response.json({ code: 409, reason: "canvas_changed_since_turn" }, { status: 409 }); }
-            return ok({ revision: 3 });
-        }
         if (pathname.endsWith("/assistant/turns") && req.method === "POST") {
             const body = await req.json(); chats.push(body);
             const mainChange = { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ["main-new"], updatedNodeIds: [], deletedNodeIds: ["gone"], createdEdgeIds: [], deletedEdgeIds: ["old-edge"] };
@@ -516,12 +509,12 @@ test("a running Agent can revoke its budget without unlocking execution settings
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
         await execution.click();
-        const budgetToggle = page.getByRole("button", { name: /预算内自动放行/ });
+        const budgetToggle = page.getByRole("button", { name: /自动执行/ });
         if ((await budgetToggle.getAttribute("aria-expanded")) !== "true") {
             await budgetToggle.click();
         }
         await page.getByRole("button", { name: "¥50", exact: true }).click();
-        await execution.getByText("自动放行 · 余 ¥50", { exact: true }).waitFor();
+        await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.getAttribute("data-cap") === "¥50", { timeout: 5000 });
         const mandateId = activeMandateRecord?.id;
 
         running = true;
@@ -530,13 +523,13 @@ test("a running Agent can revoke its budget without unlocking execution settings
         const stop = page.getByRole("button", { name: "停止", exact: true });
         await stop.waitFor();
         await execution.click();
-        const revoke = page.getByRole("button", { name: "撤销预算包", exact: true });
+        const revoke = page.getByRole("button", { name: "关闭自动执行", exact: true });
         await revoke.waitFor();
         expect(await revoke.isEnabled()).toBe(true);
         expect(await page.getByRole("button", { name: "¥50", exact: true }).isDisabled()).toBe(true);
         expect(await page.getByRole("button", { name: "当前画布", exact: true }).isDisabled()).toBe(true);
         await revoke.click();
-        await execution.getByText("生成前确认", { exact: true }).waitFor();
+        await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.getAttribute("data-mode") === "ask", { timeout: 5000 });
         expect(mandateRequests.at(-1)).toMatchObject({ method: "REVOKE", path: `/api/assistant/mandates/${mandateId}/revoke` });
         expect(await stop.isVisible()).toBe(true);
     } finally {
@@ -562,10 +555,11 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
     // 未曾设置或撤销过预算包的画布（hasPriorMandate=false）默认自动套用 ¥100 预算包。
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.getAttribute("data-mode")).toBe("auto");
+    expect(await execution.getAttribute("data-cap")).toBe("¥100");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.getAttribute("data-cap")).toBe("¥100");
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
     const sent = page.waitForResponse(response => response.url().endsWith("/assistant/turns"));
     await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;
@@ -575,7 +569,7 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     expect(await all.getAttribute("aria-pressed")).toBe("true");
     activePermissionMode = "read-only"; running = true;
     await page.reload(); await page.getByRole("button", { name: "停止", exact: true }).waitFor();
-    expect(await execution.innerText()).toContain("仅查看");
+    expect(await execution.getAttribute("data-mode")).toBe("read-only");
     await openExecution();
     expect(await all.isDisabled()).toBe(true);
     expect(await current.isDisabled()).toBe(true);
@@ -629,22 +623,10 @@ test("cross-canvas receipts report every target and one atomic undo refreshes al
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("改两个画布");
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText("修改了 2 个画布，新建 2 个节点，删除 1 个节点，删除 1 条线，修改时间线", { exact: true }).waitFor();
-    await page.getByText("撤销会恢复这 2 个画布本轮的全部改动。", { exact: true }).waitFor();
     expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas"]);
     await page.getByRole("button", { name: "在画布上查看", exact: true }).click();
     expect(await page.evaluate(() => (window as any).assistantInputFixture.locatedNodes())).toEqual([["main-new"]]);
-    const before = undoRequests.length;
-    rejectNextUndo = true;
-    await page.getByRole("button", { name: "撤销这一轮", exact: true }).click();
-    await page.getByText("其中一个画布后来又改过，这一轮未撤销。", { exact: true }).waitFor();
-    expect(undoRequests).toHaveLength(before + 1);
-    expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas"]);
-    await page.getByRole("button", { name: "撤销这一轮", exact: true }).click();
-    await page.getByText("已撤销这一轮全部画布改动", { exact: true }).waitFor();
-    expect(undoRequests).toHaveLength(before + 2);
-    expect(undoRequests.at(-1)).toEqual({ canvasId: "input-canvas" });
-    expect(await page.evaluate(() => (window as any).assistantInputFixture.changedCanvases())).toEqual(["input-canvas", "other-canvas", "input-canvas", "other-canvas"]);
-    await page.screenshot({ path: "/tmp/beeftv-assistant-cross-canvas-undo.png" });
+    expect(await page.getByRole("button", { name: "撤销这一轮", exact: true }).count()).toBe(0);
     await page.close();
 }, 15000);
 
@@ -975,14 +957,14 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     // 验证统一 3 档执行模式：390px 窄屏展开预算面板无横向溢出 -> 开启自定义 ¥88 -> 切「仅查看分析」必须同步撤销预算包 -> 再切回「生成前确认」
     const execBtn = page.getByRole("button", { name: "执行模式", exact: true });
     await execBtn.click();
-    const autoBudgetBtn = page.getByRole("button", { name: /预算内自动放行/ });
+    const autoBudgetBtn = page.getByRole("button", { name: /自动执行/ });
     if ((await autoBudgetBtn.getAttribute("aria-expanded")) !== "true") {
         await autoBudgetBtn.click();
     }
     const customInput = page.getByRole("spinbutton", { name: "自定义预算金额" });
     await customInput.waitFor();
-    const presets = page.getByRole("group", { name: "执行模式" }).getByRole("button", { name: /^¥(?:20|50|100|200)$/ });
-    expect(await presets.allTextContents()).toEqual(["¥20", "¥50", "¥100", "¥200"]);
+    const presets = page.getByRole("group", { name: "执行模式" }).getByRole("button", { name: /^¥(?:5|20|50|100)$/ });
+    expect(await presets.allTextContents()).toEqual(["¥5", "¥20", "¥50", "¥100"]);
     const presetTops = await presets.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top));
     expect(new Set(presetTops).size).toBe(1);
     expect(await page.getByRole("group", { name: "执行模式" }).getByRole("checkbox").count()).toBe(0);
@@ -992,19 +974,19 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     await page.getByRole("button", { name: "启用", exact: true }).click();
     await createMandateRes;
     expect(mandateRequests.at(-1)?.body).toMatchObject({ maxAmountCny: 88, maxUnquotedCount: 0 });
-    await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.textContent?.includes("自动放行 · 余 ¥88"), { timeout: 5000 });
-    expect(await execBtn.innerText()).toContain("自动放行 · 余 ¥88");
+    await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.getAttribute("data-cap") === "¥88", { timeout: 5000 });
+    expect(await execBtn.getAttribute("data-cap")).toBe("¥88");
     expect(await execBtn.getAttribute("data-active")).toBe("true");
     await execBtn.click();
     const revokeRes = page.waitForResponse(response => response.url().includes("/assistant/mandates/") && response.url().endsWith("/revoke"));
     await page.getByRole("button", { name: /仅查看分析/ }).click();
     await revokeRes;
-    await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.textContent?.includes("仅查看"), { timeout: 5000 });
-    expect(await execBtn.innerText()).toContain("仅查看");
+    await page.waitForFunction(() => document.querySelector('button[aria-label="执行模式"]')?.getAttribute("data-mode") === "read-only", { timeout: 5000 });
+    expect(await execBtn.getAttribute("data-mode")).toBe("read-only");
     expect(await execBtn.getAttribute("data-active")).toBeNull();
     await execBtn.click();
     await page.getByRole("button", { name: /生成前确认/ }).click();
-    expect(await execBtn.innerText()).toContain("生成前确认");
+    expect(await execBtn.getAttribute("data-mode")).toBe("ask");
     expect(await execBtn.getAttribute("data-active")).toBeNull();
 
     // 悬停上下文占用显示上下文估算与缓存复用量（使用用户语，不暴露英文 token 术语）

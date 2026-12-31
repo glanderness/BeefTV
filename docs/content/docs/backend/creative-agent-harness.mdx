@@ -4,17 +4,18 @@ title: 内置创作助手与 Pi Harness 架构
 
 # 内置创作助手与 Pi Harness 架构
 
-BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.11.0 Durable 运行时构建，核心原则是**官方原语优先复用、通用影音能力独立沉淀、业务领域保持薄适配**，为后续将多模态创作 Harness 独立开源预留清晰边界。
+BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.12.0 Durable 运行时构建，核心原则是**官方原语优先复用、通用影音能力独立沉淀、业务领域保持薄适配**，为后续将多模态创作 Harness 独立开源预留清晰边界。
 
 ## 三层架构边界
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Layer 3 · BeefTV 垂类适配层与 Go 控制面（领域权威）                    │
-│  - Go /api/ops 写操作权威、ProductionMandate 预算授权、回合撤销快照    │
+│  - Go /api/ops 写操作权威、ProductionMandate 预算授权、回合权限与操作回执 │
 │  - providerAsset 外部渠道素材 fail-closed 准入与协议预检               │
 │  - studio-digest.mjs (<beeftv_studio>/<beeftv_plan>)                 │
-│  - durable-approval.mjs (只读白名单 / 付费 op 映射 / 提案收口策略)    │
+│  - durable-approval.mjs (只读白名单 / 付费 op 映射 / skill_script_run 审批 │
+│    与连续拒绝熔断；旧内置提案确认栈与跨回合自动续跑已移除)               │
 │  - operation-bridge.mjs / shared-photon-images.mjs                   │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Layer 2 · 可抽离的 pi-creative-media 与通用 Durable 核心              │
@@ -29,9 +30,10 @@ BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.11.0 Durable 运�
 │  - 参数化通用基础设施：mcp-servers.mjs、native-part-store.mjs、        │
 │    durable-session-repository.mjs、durable-extensions.mjs             │
 ├──────────────────────────────────────────────────────────────────────┤
-│ Layer 1 · 官方 Pi 1.11.0 运行时底座（严禁平行造轮子）                 │
-│  - @earendil-works/pi-durable：SQLite Durable Harness、ToolPark、      │
-│    defineSignal、defineDoc、CompactionTask.beforeCompact、             │
+│ Layer 1 · 官方 Pi 1.12.0 运行时底座（严禁平行造轮子）                 │
+│  - @earendil-works/pi-durable：SQLite（桌面端）/ PostgreSQL 8 表（托管 │
+│    网页版）双存储 Durable Harness、ToolPark、defineSignal、defineDoc、 │
+│    STATE.loadedSkills、CompactionTask.beforeCompact、                  │
 │    GenerationTask.{beforeRequest,beforeProviderRequest,afterTools}、   │
 │    conversation.fork、UsageDoc、createFitImagesExtension               │
 │  - @earendil-works/pi-ai：多协议模型流、上下文估算、transcript 工具     │
@@ -39,14 +41,27 @@ BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.11.0 Durable 运�
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-## Layer 1：官方 Pi 1.11.0 能力复用原则
+## Layer 1：官方 Pi 1.12.0 能力复用原则
 
-所有会话持久、流式状态机与工具调度能力一律直接复用 Pi 1.11.0 原生机制，不在外层再包自定义代理循环：
+所有会话持久、流式状态机与工具调度能力一律直接复用 Pi 1.12.0 原生机制，不在外层再包自定义代理循环：
 
 - **工具休眠与信号唤醒**：工具 `execute()` 等待异步长任务直接返回官方 `ToolPark`（`{ kind: "sleep", signals, until }` / `{ kind: "wait", ... }`），`beforeTool` 审批门控返回 `{ sleep: { signals, until } }`，由 Go 后端通过 `defineSignal` 投递结果同回合唤醒；`codemode` 在仅等待挂起的嵌套调用时也会自动停泊（`waiting`）并在唤醒后恢复。
 - **按需工具发现与脚本编排**：长尾工具与外部 MCP 工具默认标记 `deferred: true`，经官方 `tool_search` 与 `codemode` 沙箱按需发现和执行，不向默认系统提示词注入膨胀的工具定义。
 - **创作态压缩与分支**：经官方 `CompactionTask.beforeCompact` 保留创作状态摘要并写入 `UsageDoc`；会话分叉直接调用官方 `conversation.fork()`。
 - **图片预压缩与重试**：复用官方 `createFitImagesExtension` 配合 Photon Worker 进行提交前缩放，并仅启用 Durable 单层有界瞬态重试，避免与底层 SDK 盲重试叠加导致重复计费。
+- **双存储与多租户隔离**：`durable-session-backend.mjs` 统一封装桌面端 SQLite 与托管网页版 PostgreSQL 8 表后端（配合 `multitenant-context.mjs` 的 `AsyncLocalStorage` 租户上下文与 `hosted-egress-guard.mjs` 出站防护）；托管网页版自动将回合预算切换为纯内存计数（`durable-turn-budget.mjs`，不落盘 `.budget/`），并跳过加载第三方 JS/ESM `pi.extensions`（`plugin-packages.mjs`），同时把网页版 FFmpeg 渲染与转写纳入计费门控。
+
+## Go 领域权威 vs Pi 1.12.0 宿主职责分工
+
+经过近期精简重构（移除旧 JSONL 历史、整画布写前快照撤销、旧版内置提案确认栈与跨回合自动续跑），Go 控制面与 Node `agent-host` 的边界已收口为单一权威：
+
+| 职责 | 归属 | 说明 |
+| --- | --- | --- |
+| 写操作执行、版本校验与操作回执 | Go `internal/operations` / `assistantturns` | 所有画布写入经 `/api/ops` 落库，`turn.change` 完全基于 Go `agent_op_records` 回执投影，不再维护整画布写前撤销快照 |
+| 预算授权与回合权限 | Go `ProductionMandate` / `assistantturns` | 回合权限模式、单片预算包与费用预检权威在 Go；付费操作通过 `ToolPark` 审批卡与预算包统一门控 |
+| 活动技能与版本固定 | Pi `STATE.loadedSkills` + Go `skill-pins` | 活动技能状态由 Pi 原生持有并在压缩时按窗口配额恢复；Go 仅通过 `/assistant/runtime/turns/:turnId/skill-pins` 固定本轮已读技能版本 |
+| 会话持久、任务休眠与续跑 | Pi 1.12.0 Durable (`agent-host/`) | 负责 SQLite/PG 持久会话、`ToolPark` 长任务休眠信号唤醒、创作态压缩、`tool_search` / `codemode` 与多轮并发排队 |
+| 摘要去重与首轮预取复用 | `agent-host/` (`studio-digest.mjs`) | 复用 `task-wake` 与首轮 `canvas.get` 结果（`studioDigestFreshForNextRequest`），减少重复拉取画布 |
 
 ## Layer 2：可独立抽离的 `pi-creative-media` 扩展包
 
@@ -73,11 +88,11 @@ BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.11.0 Durable 运�
 BeefTV 宿主只保留与产品领域强绑定的薄适配代码与 Go 控制面：
 
 - **制作现场与提示词缓存协同**：`studio-digest.mjs` 仅负责将画布节点、分镜板、任务状态、创作设定集与预算包摘要序列化为确定性 `<beeftv_studio>` / `<beeftv_plan>` 尾块，并把 `MediaRetentionDoc` 绑定为 `beeftv.media_retention`；`prompt-cache.mjs` 将易变尾块判定注入通用缓存前移器。
-- **统一审批策略**：`durable-approval.mjs` 作为 `createDurableToolGateExtension` 的策略包装，只维护 BeefTV 只读工具集合、付费操作映射（含生成、超分、智能擦除、云端转写与生态安装）以及提案收口规则。
+- **统一审批策略**：`durable-approval.mjs` 作为 `createDurableToolGateExtension` 的策略包装，只维护 BeefTV 只读工具集合、付费操作映射（含生成、超分、智能擦除、云端转写与生态安装），以及 `skill_script_run` 待确认收口与连续拒绝熔断（`precheck_deny >= 2` 或 `gate_error >= 3`）；旧版生成提案确认栈与跨回合自动续跑均已移除。
 - **外部插件素材（`providerAsset`）端到端 fail-closed 协议**：
   1. **前端结构化引用**：助手输入框启用外部素材 `@` 菜单并维护外部素材快照；发送前校验所有 `@[external:...]` 标记均对应有效快照与合法自定义协议头，缺失或伪造时在界面直接阻断，随请求携带结构化 `{ kind: "external", id, externalAsset }`。
   2. **Go 回合作用域准入**：`backend/internal/handler/assistant_scope.go` 对 `external` 引用执行严格校验（ID 格式、媒体类型、`protocol.MatchesPassthroughMediaURI` 对照内置与已启用插件的透传协议白名单、预览 URL 与字段长度边界），并随回合持久化到 `assistantturns` 作用域。
-  3. **单源渠道预检与冻结**：`backend/internal/generation/media_preflight.go` 导出单一真源 `ValidateProviderAssetReference`，同时被任务准入与助手生成提议/预检复用；`GenerationTarget` 规范化并冻结 `ExternalAssets`，纳入 `ProductionTargetHash`，跨 `propose -> approve -> submit` 不可篡改。
+  3. **单源渠道预检与冻结**：`backend/internal/generation/media_preflight.go` 导出单一真源 `ValidateProviderAssetReference`，同时被任务准入、内置助手预算包预检（`ProductionMandate`）与外部 MCP/CLI 生成单提议复用；`GenerationTarget` 规范化并冻结 `ExternalAssets`，纳入 `ProductionTargetHash`，跨外部 `propose -> approve -> submit` 与内置审批不可篡改。
   4. **受控节点绑定**：`canvas.node.bind_asset` 仅允许传入 `externalAssetId` 并从当前会话经 Go 校验的 `AssistantScope` 反查元数据，拒绝模型直接传入任意外部 URI；生成执行装配参考媒体时严格透传 `providerAsset.uri`，绝不把预览缩略图当成生成源。
 
 ## 分阶段开源抽离计划

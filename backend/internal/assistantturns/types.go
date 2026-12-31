@@ -1,7 +1,6 @@
 package assistantturns
 
 import (
-	"encoding/json"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/skills"
 	"reflect"
@@ -11,25 +10,20 @@ import (
 )
 
 const (
-	ReasonNotFound      = "turn_not_found"
-	ReasonNoChange      = "turn_has_no_change"
-	ReasonAlreadyUndone = "turn_already_undone"
-	ReasonCanvasChanged = "canvas_changed_since_turn"
-	ReasonIDCollision   = "turn_id_conflict"
-	ReasonCorruptFile   = "turn_file_corrupt"
-	ReasonOwnership     = "turn_file_ownership"
-	ReasonNotOpen       = "turn_not_open"
-	ReasonIdentity      = "turn_identity_required"
-	ReasonStore         = "turn_store_unavailable"
-	ReasonUndone        = "turn_undone"
+	ReasonNotFound    = "turn_not_found"
+	ReasonIDCollision = "turn_id_conflict"
+	ReasonCorruptFile = "turn_file_corrupt"
+	ReasonOwnership   = "turn_file_ownership"
+	ReasonNotOpen     = "turn_not_open"
+	ReasonIdentity    = "turn_identity_required"
+	ReasonStore       = "turn_store_unavailable"
+	ReasonUndone      = "turn_undone"
 )
 
 const (
 	StateOpen    = "open"
 	StateSettled = "settled"
 )
-
-const retainSettled = 64
 
 // Error carries a stable reason so HTTP handlers can project 409/404.
 type Error struct {
@@ -112,10 +106,15 @@ type Scope struct {
 	ReferencedAssetIDs []string
 	CanvasIDs          []string
 	ResourceIDs        []string
-	ExternalAssets     []ExternalAssetRef
-	TaskIDs            []string
-	SkillPins          []skills.Pin
-	ActiveSkillPins    []skills.Pin
+	// MediaResourceIDs holds media resources produced by verified turn/session
+	// receipts (e.g. localmount.materialize, director.prop.generate_3d previews)
+	// or secondary multi-output task artifacts (outputIndex > 0). Unlike
+	// ResourceIDs (explicit chat attachments), these are authorized for media.*
+	// and canvas.node.bind_asset only, never file.read.
+	MediaResourceIDs []string
+	ExternalAssets   []ExternalAssetRef
+	TaskIDs          []string
+	SkillPins        []skills.Pin
 	// SessionSkillPins are pins of earlier rounds of the same Durable
 	// conversation and owner. Their bodies are already in that transcript.
 	SessionSkillPins []skills.Pin
@@ -131,15 +130,14 @@ type HistoryState struct {
 	SkillPins               []skills.Pin
 }
 
-// Record is the in-memory business round. Document is the pre-turn canvas
-// snapshot, not a chat transcript.
+// Record is the in-memory business round. It never stores a transcript or a
+// full pre-turn canvas snapshot.
 type Record struct {
 	ContinuationInvalidated bool
 
 	DurableNativeSources  string
 	DurableSessionID      string
 	PermissionMode        string
-	CanvasSnapshots       map[string]CanvasSnapshot
 	TurnID                string
 	UserID                string
 	CanvasID              string
@@ -156,7 +154,6 @@ type Record struct {
 	SkillPins             []skills.Pin
 	Undone                bool
 	Change                *Change
-	Document              json.RawMessage
 }
 
 func (r Record) effectiveState() string {
@@ -195,11 +192,6 @@ func ValidMode(value string) bool {
 		return true
 	}
 	return false
-}
-
-type CanvasSnapshot struct {
-	RevisionBefore int64           `json:"revisionBefore"`
-	Document       json.RawMessage `json:"document"`
 }
 
 // skillPinIdentities ignores display labels: a skill renamed between a

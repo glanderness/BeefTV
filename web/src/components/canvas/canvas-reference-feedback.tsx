@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { AlertCircle, LoaderCircle } from "lucide-react";
-import { buildAssetMentionReferences, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { useEffect, useMemo, useState } from "react";
+import { AlertCircle, ChevronDown, LoaderCircle } from "lucide-react";
+import { buildAssetMentionReferences, getBatchInheritedRootId, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { canvasReferenceIssues, type CanvasReferenceIssue } from "@/lib/canvas/canvas-reference-issues";
 import { loadWorkspaceAssetsForUse, WorkspaceAssetUnavailableError } from "@/services/workspace-asset-read";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -11,6 +11,7 @@ import "./canvas-reference-feedback.css";
 
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 const EMPTY_ISSUES: CanvasReferenceIssue[] = [];
+const DEFAULT_EXPANDED_ISSUE_LIMIT = 2;
 
 export function useCanvasReferenceCheck(nodeId: string, prompt: string, references: CanvasResourceReference[], nodes: CanvasNodeData[], connections: CanvasConnection[]) {
     const assets = useAssetStore((state) => state.assets);
@@ -53,6 +54,18 @@ export function useCanvasReferenceCheck(nodeId: string, prompt: string, referenc
         }
         const direct = new Set(incoming.get(nodeId) || []);
         const nodeById = new Map(nodes.map((item) => [item.id, item]));
+        const batchRootId = getBatchInheritedRootId(nodeId, nodes, connections);
+        if (batchRootId) {
+            const rootUpstream = incoming.get(batchRootId) || [];
+            for (const upstreamId of rootUpstream) {
+                if (upstreamId !== nodeId) direct.add(upstreamId);
+                if (nodeById.get(upstreamId)?.type === CanvasNodeType.Config) {
+                    for (const configUpstreamId of incoming.get(upstreamId) || []) {
+                        if (configUpstreamId !== nodeId) direct.add(configUpstreamId);
+                    }
+                }
+            }
+        }
         for (const id of [...direct]) {
             if (nodeById.get(id)?.type === CanvasNodeType.Config) {
                 for (const upstreamId of incoming.get(id) || []) {
@@ -78,7 +91,7 @@ export function useCanvasReferenceCheck(nodeId: string, prompt: string, referenc
     };
 }
 
-export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry, onLocate, onReplace, onLocateNode }: {
+export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry, onLocate, onReplace, onLocateNode, onRemoveInvalid }: {
     issues: CanvasReferenceIssue[];
     pending: boolean;
     checkFailed: boolean;
@@ -86,20 +99,54 @@ export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry,
     onLocate: (issue: CanvasReferenceIssue) => void;
     onReplace: (issue: CanvasReferenceIssue) => void;
     onLocateNode?: (nodeId: string) => void;
+    onRemoveInvalid?: (tokens: string[]) => void;
 }) {
+    const collapsible = issues.length > DEFAULT_EXPANDED_ISSUE_LIMIT;
+    const [expanded, setExpanded] = useState(false);
+    useEffect(() => {
+        if (!collapsible) setExpanded(false);
+    }, [collapsible]);
+    const invalidTokens = useMemo(() => issues.filter((issue) => !issue.nodeId).map((issue) => issue.token), [issues]);
+    const disconnectedCount = issues.length - invalidTokens.length;
+    const summaryLabel = invalidTokens.length && disconnectedCount
+        ? `${issues.length} 处引用待处理（${invalidTokens.length} 处失效，${disconnectedCount} 处未连线）`
+        : `生成前请修正 ${issues.length} 处引用`;
+    const showList = !collapsible || expanded;
+
     return <div className="canvas-reference-feedback" data-canvas-no-drag data-canvas-no-zoom>
         {pending ? <p role="status"><LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />正在检查参考素材…</p> : null}
         {checkFailed ? <p role="status">暂时无法检查素材。<button type="button" onClick={onRetry}>重新检查</button></p> : null}
         {issues.length ? <section aria-label="需要修正的引用">
-            <p role="alert"><AlertCircle className="size-3 shrink-0" aria-hidden />生成前请修正 {issues.length} 处引用</p>
-            <ul>{issues.map((issue) => <li key={issue.token}>
+            <div className="canvas-reference-feedback-header">
+                <p role="alert"><AlertCircle className="size-3 shrink-0" aria-hidden />{summaryLabel}</p>
+                <div className="canvas-reference-feedback-header-actions">
+                    {invalidTokens.length && onRemoveInvalid ? (
+                        <button type="button" onClick={() => onRemoveInvalid(invalidTokens)}>
+                            删除 {invalidTokens.length} 处失效引用
+                        </button>
+                    ) : null}
+                    {collapsible ? (
+                        <button
+                            type="button"
+                            className="canvas-reference-feedback-toggle"
+                            aria-expanded={expanded}
+                            onClick={() => setExpanded((current) => !current)}
+                        >
+                            <span>{expanded ? "收起" : "展开查看"}</span>
+                            <ChevronDown className={`size-3 transition-transform duration-150 ${expanded ? "rotate-180" : ""}`} aria-hidden />
+                        </button>
+                    ) : null}
+                </div>
+            </div>
+            {showList ? <ul className="thin-scrollbar">{issues.map((issue) => <li key={issue.token}>
                 <div className="min-w-0 flex-1"><strong>{issue.title}</strong><span>{issue.reason}</span></div>
                 <div className="canvas-reference-feedback-actions">
                     <button type="button" onClick={() => onLocate(issue)}>定位引用</button>
                     {issue.nodeId && onLocateNode ? <button type="button" onClick={() => onLocateNode(issue.nodeId!)}>定位节点</button> : null}
                     <button type="button" onClick={() => onReplace(issue)}>重新选择</button>
+                    {!issue.nodeId && onRemoveInvalid ? <button type="button" onClick={() => onRemoveInvalid([issue.token])}>移除</button> : null}
                 </div>
-            </li>)}</ul>
+            </li>)}</ul> : null}
         </section> : null}
     </div>;
 }

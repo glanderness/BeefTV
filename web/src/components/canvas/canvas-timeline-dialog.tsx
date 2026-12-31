@@ -4,8 +4,8 @@ import "./canvas-timeline.css";
 import "./canvas-timeline-subtitles.css";
 import { TimelineSubtitleEditor } from "./canvas-timeline-subtitles";
 import { AppModal } from "@/components/ui/product/app-modal";
-
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { l } from "@/i18n";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -35,6 +35,7 @@ import {
     snapVisualClipAndCrossfade,
 } from "@/lib/timeline/timeline-ripple";
 import { normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
+import { toggleClipOverlayInProject } from "@/lib/timeline/timeline-overlay";
 import { MIN_CLIP_DURATION_MS, getFitTimelineZoom, getTimelineTrackWidth, resolveNodeTimelineClipTitle, splitSubtitleClip, zoomIn, zoomOut } from "@/lib/timeline/timeline-view";
 import { getVisibleMediaClips } from "@/lib/timeline/timeline-to-ffmpeg";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -55,6 +56,7 @@ import { useTimelineDraftHistory } from "./use-timeline-draft-history";
 import { useTimelineExportActions } from "./use-timeline-export-actions";
 import { useTimelineKeyboard, useTimelineMenuFocus } from "./use-timeline-keyboard";
 import { useFeedback } from "@/components/ui/product/feedback";
+import { usePendingTimelineNodes } from "@/components/canvas/use-pending-timeline-nodes";
 
 const BASE_PX_PER_SECOND = 96;
 const DEFAULT_IMAGE_CLIP_DURATION_MS = 3_000;
@@ -72,23 +74,12 @@ export async function runTimelineDialogSaveAttempt(save: () => Promise<void>, cl
 }
 
 export function CanvasTimelineDialog({
-    projectId,
-    node = null,
-    open,
-    nodes,
-    timeline,
-    externalSeekRequest = null,
-    onConsumeExternalSeek,
-    onClose,
-    onOpenSubtitleDialog,
-    onSave,
-    onSaveSubtitles,
-    onOpenAssetLibrary,
-    onOpenProjectAssets,
-    onUploadLocalFiles,
-    addNodeToTimelineRef,
-    addMediaToTimelineRef,
-    onRequestAgentEdit,
+    projectId, node = null, open, nodes, timeline,
+    externalSeekRequest = null, onConsumeExternalSeek,
+    pendingNodesRequest = null, onConsumePendingNodes,
+    onClose, onOpenSubtitleDialog, onSave, onSaveSubtitles,
+    onOpenAssetLibrary, onOpenProjectAssets, onUploadLocalFiles,
+    addNodeToTimelineRef, addMediaToTimelineRef, onRequestAgentEdit, onRequestRegionComment,
 }: CanvasTimelineDialogProps) {
     const { message: appMessage, modal } = useFeedback();
     const [showShortcuts, setShowShortcuts] = useState(false);
@@ -381,7 +372,7 @@ export function CanvasTimelineDialog({
 
     const deleteSelectedClip = useCallback(() => {
         if (!selectedClipIds.length) {
-            message.info("请先点击选中一个片段");
+            message.info(l("请先点击选中一个片段", "Select a clip first"));
             return;
         }
         const targets = selectedClipIds.slice();
@@ -397,37 +388,37 @@ export function CanvasTimelineDialog({
     const handleCloseGaps = useCallback(() => {
         const next = closeTrackGaps(draft);
         if (next === draft) {
-            message.info("当前轨道暂无多余空隙");
+            message.info(l("当前轨道暂无多余空隙", "No gaps to close"));
             return;
         }
         commitDraft((current) => closeTrackGaps(current));
-        message.success("已收紧轨道空隙");
+        message.success(l("已收紧轨道空隙", "Closed track gaps"));
     }, [commitDraft, draft, message]);
 
     const handleAlignSourceBeats = useCallback(() => {
         const res = alignTimelineToSourceBeats(draft, nodes);
         if (!res.trimmedCount && !res.fadedCount && !res.closedGaps) {
-            message.info("片段已贴合原片拍点且已加接缝淡化");
+            message.info(l("片段已贴合原片拍点且已加接缝淡化", "Clips already aligned with seam fades"));
             return;
         }
         commitDraft((current) => alignTimelineToSourceBeats(current, nodes).project);
         const parts = [
-            res.trimmedCount ? `裁剪 ${res.trimmedCount} 个片段` : "",
-            res.fadedCount ? `为 ${res.fadedCount} 处片段加上 0.1 秒接缝声音淡化` : "",
-            res.closedGaps ? "收紧空隙" : "",
+            res.trimmedCount ? l(`裁剪 ${res.trimmedCount} 个片段`, `trimmed ${res.trimmedCount} clip(s)`) : "",
+            res.fadedCount ? l(`为 ${res.fadedCount} 处片段加上 0.1 秒接缝声音淡化`, `added 0.1s seam fades to ${res.fadedCount} clip(s)`) : "",
+            res.closedGaps ? l("收紧空隙", "closed gaps") : "",
         ].filter(Boolean);
-        message.success(`已按原片拍点${parts.join("、")}`);
+        message.success(l(`已按原片拍点${parts.join("、")}`, `Aligned to source beats: ${parts.join(", ")}`));
     }, [commitDraft, draft, message, nodes]);
 
     const trimLeftAtPlayhead = useCallback(() => {
         const clip = findActiveClipAtPlayhead(draft.clips, playheadMs, selectedClipIds);
         if (!clip) {
-            message.info("请先将播放头移动到片段内部再向左裁剪（Q）");
+            message.info(l("请先将播放头移动到片段内部再向左裁剪（Q）", "Move playhead inside a clip to trim start (Q)"));
             return;
         }
         const outcome = rippleTrimClipStart(draft, clip.id, playheadMs, { ripple: rippleEnabled });
         if (!outcome.ok) {
-            message.warning("裁剪点太靠近片段边缘");
+            message.warning(l("裁剪点太靠近片段边缘", "Trim point is too close to the clip edge"));
             return;
         }
         commitDraft(() => outcome.project);
@@ -438,12 +429,12 @@ export function CanvasTimelineDialog({
     const trimRightAtPlayhead = useCallback(() => {
         const clip = findActiveClipAtPlayhead(draft.clips, playheadMs, selectedClipIds);
         if (!clip) {
-            message.info("请先将播放头移动到片段内部再向右裁剪（W）");
+            message.info(l("请先将播放头移动到片段内部再向右裁剪（W）", "Move playhead inside a clip to trim end (W)"));
             return;
         }
         const outcome = rippleTrimClipEnd(draft, clip.id, playheadMs, { ripple: rippleEnabled });
         if (!outcome.ok) {
-            message.warning("裁剪点太靠近片段边缘");
+            message.warning(l("裁剪点太靠近片段边缘", "Trim point is too close to the clip edge"));
             return;
         }
         commitDraft(() => outcome.project);
@@ -491,7 +482,7 @@ export function CanvasTimelineDialog({
             nodeIds.forEach((id) => authoredSubtitleNodeIdsRef.current.add(id));
         },
         onDone: (count, first, skipped) => {
-            message.success(`已生成 ${count} 条字幕${skipped}`);
+            message.success(l(`已生成 ${count} 条字幕${skipped}`, `Generated ${count} caption(s)${skipped}`));
             if (!autoOpenRef.current) return;
             showAuto(false);
             selectClips([first.id], first.id);
@@ -506,7 +497,7 @@ export function CanvasTimelineDialog({
         if (!kind) return;
         const targetTrack = resolveTargetTrackFrom(draft.tracks, kind);
         if (!targetTrack || targetTrack.locked) {
-            message.warning(kind === "audio" ? "音频轨已锁定或不存在" : "画面轨已锁定或不存在");
+            message.warning(kind === "audio" ? l("音频轨已锁定或不存在", "Audio track is locked or missing") : l("画面轨已锁定或不存在", "Video track is locked or missing"));
             return;
         }
         const fallbackDuration = kind === "image" ? DEFAULT_IMAGE_CLIP_DURATION_MS : 4_000;
@@ -530,7 +521,7 @@ export function CanvasTimelineDialog({
             return { ...current, clips: [...current.clips, clip] };
         });
         selectClips([clipId], clipId);
-        message.success(`已添加「${clipTitle}」到时间线`);
+        message.success(l(`已添加「${clipTitle}」到时间线`, `Added "${clipTitle}" to timeline`));
     };
 
     useEffect(() => {
@@ -539,18 +530,20 @@ export function CanvasTimelineDialog({
         return () => { addNodeToTimelineRef.current = null; };
     }, [addNodeToTimeline, addNodeToTimelineRef]);
 
+    usePendingTimelineNodes({ open, draftHydrated, projectId, nodes, draft, pendingNodesRequest, onConsumePendingNodes, commitDraft, message });
+
     const addDirectMediasToTimeline = (medias: TimelineDirectMedia[]) => {
         if (!medias.length) return;
         const supported: Array<{ media: TimelineDirectMedia; kind: "video" | "audio" | "image" }> = [];
         for (const media of medias) {
             const kind = media.kind === "video" ? "video" : media.kind === "audio" ? "audio" : media.kind === "image" ? "image" : null;
             if (!kind) {
-                message.info("文本素材暂不支持直接入轨");
+                message.info(l("文本素材暂不支持直接入轨", "Text items cannot be added to tracks directly"));
                 continue;
             }
             const targetTrack = resolveTargetTrackFrom(draft.tracks, kind);
             if (!targetTrack || targetTrack.locked) {
-                message.warning(kind === "audio" ? "音频轨已锁定或不存在" : "画面轨已锁定或不存在");
+                message.warning(kind === "audio" ? l("音频轨已锁定或不存在", "Audio track is locked or missing") : l("画面轨已锁定或不存在", "Video track is locked or missing"));
                 continue;
             }
             supported.push({ media, kind });
@@ -559,7 +552,7 @@ export function CanvasTimelineDialog({
         const now = Date.now();
         const lastItem = supported[supported.length - 1];
         const lastClipId = `clip-media-${lastItem.media.id}-${now}-${supported.length - 1}`;
-        const lastTitle = lastItem.media.title || (lastItem.kind === "video" ? "视频片段" : lastItem.kind === "image" ? "图片片段" : "音频片段");
+        const lastTitle = lastItem.media.title || (lastItem.kind === "video" ? l("视频片段", "Video clip") : lastItem.kind === "image" ? l("图片片段", "Image clip") : l("音频片段", "Audio clip"));
         commitDraft((current) => {
             const nextClips = [...current.clips];
             let added = 0;
@@ -570,7 +563,7 @@ export function CanvasTimelineDialog({
                 const clipDurationMs = media.durationMs && media.durationMs > 0 ? Math.round(media.durationMs) : fallbackDuration;
                 const startMs = resolvePlacementStartMsFrom(nextClips, track.id, clipDurationMs, playheadMs);
                 const clipId = `clip-media-${media.id}-${now}-${index}`;
-                const clipTitle = media.title || (kind === "video" ? "视频片段" : kind === "image" ? "图片片段" : "音频片段");
+                const clipTitle = media.title || (kind === "video" ? l("视频片段", "Video clip") : kind === "image" ? l("图片片段", "Image clip") : l("音频片段", "Audio clip"));
                 nextClips.push({
                     id: clipId,
                     kind,
@@ -587,8 +580,8 @@ export function CanvasTimelineDialog({
             return added > 0 ? { ...current, clips: nextClips } : current;
         });
         selectClips([lastClipId], lastClipId);
-        if (supported.length === 1 && lastTitle) message.success(`已添加「${lastTitle}」到时间线`);
-        else if (supported.length > 1) message.success(`已添加 ${supported.length} 个素材到时间线`);
+        if (supported.length === 1 && lastTitle) message.success(l(`已添加「${lastTitle}」到时间线`, `Added "${lastTitle}" to timeline`));
+        else if (supported.length > 1) message.success(l(`已添加 ${supported.length} 个素材到时间线`, `Added ${supported.length} items to timeline`));
     };
 
     const addDirectMediaToTimeline = (media: TimelineDirectMedia) => addDirectMediasToTimeline([media]);
@@ -602,12 +595,12 @@ export function CanvasTimelineDialog({
     const splitClipAtPlayhead = useCallback(() => {
         const clip = findActiveClipAtPlayhead(draft.clips, playheadMs, selectedClipIds);
         if (!clip) {
-            message.info("请先将播放头移动到片段内部，再执行分割");
+            message.info(l("请先将播放头移动到片段内部，再执行分割", "Move playhead inside a clip to split"));
             return;
         }
         const cutMs = playheadMs - clip.startMs;
         if (cutMs < MIN_CLIP_DURATION_MS || clip.durationMs - cutMs < MIN_CLIP_DURATION_MS) {
-            message.warning("分割点太靠近片段边缘");
+            message.warning(l("分割点太靠近片段边缘", "Split point is too close to the clip edge"));
             return;
         }
         const speed = clip.kind === "image" ? 1 : effectiveClipSpeed(clip.speed);
@@ -631,7 +624,7 @@ export function CanvasTimelineDialog({
         };
         commitDraft((current) => ({ ...current, clips: [...current.clips.filter((item) => item.id !== clip.id), left, right] }));
         selectClips([left.id], left.id);
-        message.success("已在播放头处分割片段");
+        message.success(l("已在播放头处分割片段", "Split clip at playhead"));
     }, [commitDraft, draft.clips, draft.output?.fps, draft.tracks, message, playheadMs, selectClips, selectedClipIds]);
 
     const handleSplitSubtitleClip = useCallback((clipId: string) => {
@@ -639,7 +632,7 @@ export function CanvasTimelineDialog({
         if (!target) return;
         const pair = splitSubtitleClip(target, { playheadMs });
         if (!pair) {
-            message.warning("当前字幕过短，无法继续拆分");
+            message.warning(l("当前字幕过短，无法继续拆分", "Caption is too short to split"));
             return;
         }
         const [left, right] = pair;
@@ -649,7 +642,7 @@ export function CanvasTimelineDialog({
             clips: current.clips.flatMap((item) => (item.id === clipId ? [left, right] : [item])),
         }));
         selectClips([left.id], left.id);
-        message.success("已拆分为两条字幕");
+        message.success(l("已拆分为两条字幕", "Split caption into two"));
     }, [commitDraft, draft.clips, message, playheadMs, selectClips]);
 
     const seekPreview = (ms: number) => {
@@ -689,7 +682,7 @@ export function CanvasTimelineDialog({
             const medias = await onUploadLocalFiles(list);
             addDirectMediasToTimeline(medias);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "素材导入失败，请重试");
+            message.error(error instanceof Error ? error.message : l("素材导入失败，请重试", "Failed to import media. Please try again."));
         }
     };
 
@@ -701,8 +694,12 @@ export function CanvasTimelineDialog({
         };
         if (!hasUnsavedChanges() && !isExportBusy()) return leave();
         modal.confirm({
-            title: isExportBusy() ? "离开将取消导出，未保存的修改也会丢失" : "放弃未保存的剪辑修改？",
-            okText: "放弃并离开", cancelText: "继续剪辑", focusable: { autoFocusButton: "cancel" },
+            title: isExportBusy()
+                ? l("离开将取消导出，未保存的修改也会丢失", "Leaving will cancel the export and discard unsaved changes.")
+                : l("放弃未保存的剪辑修改？", "Discard unsaved timeline changes?"),
+            okText: l("放弃并离开", "Discard & leave"),
+            cancelText: l("继续剪辑", "Keep editing"),
+            focusable: { autoFocusButton: "cancel" },
             okButtonProps: { danger: true }, onOk: leave,
         });
     };
@@ -745,16 +742,16 @@ export function CanvasTimelineDialog({
             });
             const hasMediaEdits = timelineHasNonSubtitleEdits(normalized, nodes);
             if (hasMediaEdits && subtitleNodeIds.length > 0) {
-                message.success("时间线已保存，字幕已同步到画布视频节点，原素材保持不变");
+                message.success(l("时间线已保存，字幕已同步到画布视频节点，原素材保持不变", "Timeline saved and captions synced to video nodes. Source media unchanged."));
             } else if (hasMediaEdits) {
-                message.success("时间线已保存，原画布素材保持不变");
+                message.success(l("时间线已保存，原画布素材保持不变", "Timeline saved. Source media unchanged."));
             } else if (subtitleNodeIds.length > 0) {
-                message.success("时间线已保存，字幕已同步到画布视频节点");
+                message.success(l("时间线已保存，字幕已同步到画布视频节点", "Timeline saved and captions synced to video nodes."));
             } else {
-                message.success("时间线已保存");
+                message.success(l("时间线已保存", "Timeline saved"));
             }
         }, onClose);
-        if (error) message.error(error instanceof Error ? error.message : "时间线保存失败，请重试");
+        if (error) message.error(error instanceof Error ? error.message : l("时间线保存失败，请重试", "Failed to save timeline. Please try again."));
         setSaving(false);
     };
 
@@ -918,6 +915,8 @@ export function CanvasTimelineDialog({
                         onSeek={seekPreview}
                         onRequestPause={() => setPreviewPlaying(false)}
                         onPlayheadChange={(ms) => setPlayheadMs(clampPlayheadMs(ms))}
+                        onRequestRegionComment={onRequestRegionComment}
+                        onUpdateClipOverlay={(clipId, overlay) => updateClip(clipId, { overlay })}
                         subtitleEditor={selectedSubtitleClip && selectedClipIds.length === 1 && (
                             <TimelineSubtitleEditor clip={selectedSubtitleClip} clips={draft.clips} style={draft.output?.subtitleStyle}
                                 focus={autoFocusSubtitleClipId === selectedSubtitleClip.id} onFocused={clearAutoFocusSubtitle}
@@ -932,11 +931,9 @@ export function CanvasTimelineDialog({
                         )}
                         properties={selectedMediaClip && selectedClipIds.length === 1 && (
                             <TimelineMediaProperties key={selectedMediaClip.id} draft={draft} nodes={nodes} theme={theme}
-                                selectedMediaClip={selectedMediaClip}
-                                onUpdateSelectedMediaNumbers={updateSelectedMediaNumbers}
-                                onPreviewSelectedMediaNumbers={previewSelectedMediaNumbers}
-                                onCommitMediaNumberGesture={commitMediaNumberGesture}
-                                onSnapAndCrossfade={handleSnapAndCrossfade}
+                                selectedMediaClip={selectedMediaClip} onUpdateSelectedMediaNumbers={updateSelectedMediaNumbers}
+                                onPreviewSelectedMediaNumbers={previewSelectedMediaNumbers} onCommitMediaNumberGesture={commitMediaNumberGesture}
+                                onSnapAndCrossfade={handleSnapAndCrossfade} onToggleOverlay={(id) => commitDraft((c) => toggleClipOverlayInProject(c, id))}
                             />
                         )}
                         selectedIds={selectedClipIdSet}

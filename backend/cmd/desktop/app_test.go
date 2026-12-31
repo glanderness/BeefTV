@@ -151,6 +151,52 @@ func TestDefaultDataDirHonorsExplicitDesktopOverride(t *testing.T) {
 	}
 }
 
+func TestDefaultDataDirAndListenEnvFallbacks(t *testing.T) {
+	beeftvDir := filepath.Join(t.TempDir(), "beeftv-biz")
+	dataDir := filepath.Join(t.TempDir(), "generic-data")
+	t.Setenv("CANVAS_DESKTOP_DATA_DIR", "")
+	t.Setenv("BEEFTV_DATA_DIR", beeftvDir)
+	t.Setenv("DATA_DIR", dataDir)
+	got, err := defaultDataDir()
+	if err != nil || got != beeftvDir {
+		t.Fatalf("BEEFTV_DATA_DIR: got %q, err %v", got, err)
+	}
+	t.Setenv("BEEFTV_DATA_DIR", "")
+	got, err = defaultDataDir()
+	if err != nil || got != dataDir {
+		t.Fatalf("DATA_DIR: got %q, err %v", got, err)
+	}
+
+	t.Setenv("CANVAS_DESKTOP_BACKEND_ADDR", "")
+	t.Setenv("PORT", "18941")
+	if addr := desktopListenAddrFromEnv(); addr != "127.0.0.1:18941" {
+		t.Fatalf("PORT listen addr = %q, want 127.0.0.1:18941", addr)
+	}
+	t.Setenv("PORT", "99999")
+	if addr := desktopListenAddrFromEnv(); addr != "127.0.0.1:0" {
+		t.Fatalf("invalid PORT listen addr = %q, want 127.0.0.1:0", addr)
+	}
+	t.Setenv("PORT", "not-a-port")
+	if addr := desktopListenAddrFromEnv(); addr != "127.0.0.1:0" {
+		t.Fatalf("non-numeric PORT listen addr = %q, want 127.0.0.1:0", addr)
+	}
+	t.Setenv("CANVAS_DESKTOP_BACKEND_ADDR", "127.0.0.1:19999")
+	t.Setenv("PORT", "18941")
+	if addr := desktopListenAddrFromEnv(); addr != "127.0.0.1:19999" {
+		t.Fatalf("explicit addr should win over PORT, got %q", addr)
+	}
+
+	t.Setenv("CANVAS_DESKTOP_LAUNCH_TOKEN", "")
+	t.Setenv("BEEFTV_DESKTOP_TOKEN", "biz-launch-token-123")
+	if tok := desktopLaunchTokenFromEnv(); tok != "biz-launch-token-123" {
+		t.Fatalf("BEEFTV_DESKTOP_TOKEN = %q", tok)
+	}
+	t.Setenv("CANVAS_DESKTOP_LAUNCH_TOKEN", "primary-token-456")
+	if tok := desktopLaunchTokenFromEnv(); tok != "primary-token-456" {
+		t.Fatalf("CANVAS_DESKTOP_LAUNCH_TOKEN should win, got %q", tok)
+	}
+}
+
 func TestDefaultDataDirLaunchArgumentUsesIsolatedProfile(t *testing.T) {
 	original := os.Args
 	t.Cleanup(func() { os.Args = original })

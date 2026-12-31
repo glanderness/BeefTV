@@ -8,7 +8,7 @@ import { createModels } from '@earendil-works/pi-ai/models';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { newTurnAccumulator } from './canvas-turn.mjs';
 import { createDurableSessionStore, isCorruptSessionArtifactError, isSkippableSessionError } from './durable-session-owner.mjs';
-import { canvasKey } from './session-owner.mjs';
+import { canvasKey } from './session-identity.mjs';
 import { createDurableTurnLifecycle } from './durable-watch-observer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,8 +113,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {},
@@ -170,8 +168,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {},
@@ -222,8 +218,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => { submitCalls += 1; return { id: 'sub' }; },
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {},
@@ -290,8 +284,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {
@@ -369,8 +361,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {},
@@ -493,8 +483,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => submissionObj,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async (payload) => {
@@ -611,7 +599,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       expect([first.sessionId, second.sessionId]).toContain(pureFallback.sessionId);
       expect(store.sessions.has('live-canvas')).toBe(false);
 
-      // 4. Explicit legacy sessionId without handoffLegacy throws session_not_found instead of creating durable session.
+      // 4. Explicit non-durable sessionId throws session_not_found instead of creating durable session.
       await expect(store.ensureSession('live-canvas', 'legacy-readonly-id')).rejects.toMatchObject({ reason: 'session_not_found' });
     } finally {
       await store.disposeAll();
@@ -800,7 +788,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
             void tx;
           }).catch(() => {});
           richSession.log.push({ id: 'call-1', name: 'synthetic_tool', status: 'done' });
-          richSession.turn.proposals.push({ id: 'prop-1', title: 'Shot 1' });
+          richSession.turn.scriptProposals.push({ proposalId: 'sp-1', status: 'pending', title: 'Shot 1' });
           await richSession.generation.persistEffects();
           richSession.submittingRequest = null;
           richSession.submittedRequest = null;
@@ -813,7 +801,7 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
           });
           expect(roRich.unresumableReason).toBe('model_unavailable_for_resume');
           expect(roRich.unresumableTurn?.toolCalls).toEqual([{ id: 'call-1', name: 'synthetic_tool', status: 'done' }]);
-          expect(roRich.unresumableTurn?.proposals).toEqual([{ id: 'prop-1', title: 'Shot 1' }]);
+          expect(roRich.unresumableTurn?.scriptProposals).toEqual([{ proposalId: 'sp-1', status: 'pending', title: 'Shot 1' }]);
           activePermissionMode = 'full-access';
         } finally {
           await storePerm.disposeAll();
@@ -880,8 +868,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {
@@ -999,8 +985,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => settledOrigSub,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {},
@@ -1056,8 +1040,6 @@ describe('真实 Node 与 pi SDK 的隔离执行链（模型和操作端点均�
       submit: async () => null,
       officialSubmission: async () => null,
       stopBeforeSubmit: async () => null,
-      undoUnsubmittedSkills: async () => {},
-      flushPendingSkillRollback: async () => {},
       stopIntended: () => false,
       forgetStop: () => {},
       completeTurn: async () => {},

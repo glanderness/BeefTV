@@ -53,7 +53,7 @@ func (s *Service) validateAssistantNativeSource(ctx context.Context, userID, cur
 	if err != nil {
 		return nil, err
 	}
-	scope := &agentops.AssistantScope{PermissionMode: trusted.PermissionMode, CanvasID: trusted.CanvasID, AssetIDs: agentops.IDSet(trusted.ReferencedAssetIDs), CanvasIDs: agentops.IDSet(trusted.CanvasIDs), ResourceIDs: agentops.IDSet(trusted.ResourceIDs), ProjectReference: func(kind, id string) error {
+	scope := &agentops.AssistantScope{PermissionMode: trusted.PermissionMode, CanvasID: trusted.CanvasID, AssetIDs: agentops.IDSet(trusted.ReferencedAssetIDs), CanvasIDs: agentops.IDSet(trusted.CanvasIDs), ResourceIDs: agentops.IDSet(trusted.ResourceIDs), MediaResourceIDs: agentops.IDSet(trusted.MediaResourceIDs), ProjectReference: func(kind, id string) error {
 		return operations.ValidateProjectOrAssetReference(func(k, refID string) error {
 			return s.ValidateAgentProjectReferenceContext(ctx, userID, trusted.CanvasID, k, refID)
 		}, s.BindDomainContext(ctx), userID, trusted.ReferencedAssetIDs, kind, id)

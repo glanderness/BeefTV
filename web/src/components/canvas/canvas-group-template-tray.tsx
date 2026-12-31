@@ -1,5 +1,5 @@
 import { Popconfirm } from "@/components/ui/base/popconfirm";
-import { Download, Layers3, Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
+import { Download, Layers3, Pencil, Play, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -13,6 +13,7 @@ import { useFeedback } from "@/components/ui/product/feedback";
 
 type CanvasGroupTemplateTrayProps = {
     templates: CanvasGroupTemplate[];
+    builtinTemplates?: CanvasGroupTemplate[];
     loading?: boolean;
     query: string;
     theme: CanvasTheme;
@@ -24,6 +25,7 @@ type CanvasGroupTemplateTrayProps = {
 
 export function CanvasGroupTemplateTray({
     templates,
+    builtinTemplates = [],
     loading = false,
     query,
     theme,
@@ -38,13 +40,17 @@ export function CanvasGroupTemplateTray({
     const [renamingId, setRenamingId] = useState<string | null>(null);
     const [renameDraft, setRenameDraft] = useState("");
 
-    const filtered = templates.filter((item) => {
+    const matchesQuery = (item: CanvasGroupTemplate) => {
         if (!query) return true;
         return [item.title, item.description || "", ...(item.tags || [])]
             .join(" ")
             .toLowerCase()
             .includes(query);
-    });
+    };
+
+    const filteredBuiltins = builtinTemplates.filter(matchesQuery);
+    const filtered = templates.filter(matchesQuery);
+    const hasAny = filteredBuiltins.length > 0 || filtered.length > 0;
 
     const handleFileSelected = async (file?: File | null) => {
         if (!file) return;
@@ -80,10 +86,145 @@ export function CanvasGroupTemplateTray({
         }
     };
 
+    const renderTemplateCard = (item: CanvasGroupTemplate, readOnlyBuiltin: boolean) => (
+        <div
+            key={item.id}
+            data-canvas-group-template-card={item.id}
+            className="group flex flex-col gap-2 rounded-xl border p-2.5 transition-colors"
+            style={{ borderColor: theme.toolbar.border, background: theme.spatial.surface }}
+        >
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                    {!readOnlyBuiltin && renamingId === item.id ? (
+                        <input
+                            autoFocus
+                            value={renameDraft}
+                            className="h-6 w-full rounded border bg-transparent px-1.5 text-xs font-semibold outline-none"
+                            style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
+                            onFocus={(event) => event.currentTarget.select()}
+                            onChange={(event) => setRenameDraft(event.target.value)}
+                            onBlur={() => void commitRename(item)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") void commitRename(item);
+                                if (event.key === "Escape") setRenamingId(null);
+                            }}
+                        />
+                    ) : (
+                        <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-semibold" title={item.title}>
+                                {item.title}
+                            </span>
+                            {readOnlyBuiltin ? (
+                                <span
+                                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                    style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}
+                                >
+                                    官方
+                                </span>
+                            ) : null}
+                        </div>
+                    )}
+                    {item.description ? (
+                        <div className="mt-0.5 line-clamp-2 text-[11px] opacity-65">{item.description}</div>
+                    ) : null}
+                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] opacity-65">
+                <span>{item.nodeCount} 节点</span>
+                <span>·</span>
+                <span>{item.connectionCount} 连线</span>
+                {item.runnableCount > 0 ? (
+                    <>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-0.5">
+                            <Play className="size-2.5" />
+                            {item.runnableCount} 可运行
+                        </span>
+                    </>
+                ) : null}
+                {(item.inputSlotCount || 0) > 0 ? (
+                    <>
+                        <span>·</span>
+                        <span>{item.inputSlotCount} 个可替换槽位</span>
+                    </>
+                ) : null}
+                {(item.tags || []).filter((tag) => !readOnlyBuiltin || tag !== "官方").slice(0, 3).map((tag) => (
+                    <span
+                        key={tag}
+                        className="rounded px-1.5 py-0.5 text-[10px]"
+                        style={{ background: theme.accent.primarySoft, color: theme.node.text }}
+                    >
+                        {tag}
+                    </span>
+                ))}
+            </div>
+
+            <div className="flex items-center gap-1.5 pt-0.5">
+                <button
+                    type="button"
+                    className="flex h-7 flex-1 items-center justify-center gap-1 rounded-lg text-xs font-semibold transition hover:opacity-90 active:scale-[0.98]"
+                    style={{ background: theme.node.text, color: theme.canvas.background }}
+                    onClick={() => onInsertTemplate(item)}
+                >
+                    <Plus className="size-3.5" />
+                    <span>插入画布</span>
+                </button>
+                <button
+                    type="button"
+                    className="grid size-7 shrink-0 place-items-center rounded-lg border opacity-75 transition hover:opacity-100"
+                    style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
+                    title="导出 .beeftv-group.json 分享"
+                    aria-label="导出分组模板"
+                    onClick={() => {
+                        downloadGroupTemplateFile(item);
+                        message.success(`已导出「${item.title}${GROUP_TEMPLATE_FILE_EXT}」`);
+                    }}
+                >
+                    <Download className="size-3.5" />
+                </button>
+                {!readOnlyBuiltin ? (
+                    <>
+                        <button
+                            type="button"
+                            className="grid size-7 shrink-0 place-items-center rounded-lg border opacity-75 transition hover:opacity-100"
+                            style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
+                            title="重命名模板"
+                            aria-label="重命名模板"
+                            onClick={() => {
+                                setRenameDraft(item.title);
+                                setRenamingId(item.id);
+                            }}
+                        >
+                            <Pencil className="size-3.5" />
+                        </button>
+                        <Popconfirm
+                            title={`删除模板「${item.title}」？`}
+                            description="不会影响已插入到画布中的分组。"
+                            okText="删除"
+                            cancelText="取消"
+                            onConfirm={() => void onDeleteTemplate(item.id)}
+                        >
+                            <button
+                                type="button"
+                                className="grid size-7 shrink-0 place-items-center rounded-lg border opacity-70 transition hover:text-red-400 hover:opacity-100"
+                                style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
+                                title="删除模板"
+                                aria-label="删除模板"
+                            >
+                                <Trash2 className="size-3.5" />
+                            </button>
+                        </Popconfirm>
+                    </>
+                ) : null}
+            </div>
+        </div>
+    );
+
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2" data-agent-quick-quote="off">
             <div className="flex items-center justify-between gap-2 px-0.5">
-                <span className="text-[11px] opacity-60">跨项目复用已保存的分组玩法</span>
+                <span className="text-[11px] opacity-60">可填空复刻模板与我的分组</span>
                 <button
                     type="button"
                     disabled={importing}
@@ -105,7 +246,7 @@ export function CanvasGroupTemplateTray({
 
             {loading ? (
                 <div className="grid flex-1 place-items-center text-xs opacity-55">正在加载分组模板...</div>
-            ) : filtered.length === 0 ? (
+            ) : !hasAny ? (
                 <div
                     className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center"
                     style={{ borderColor: theme.toolbar.border }}
@@ -121,127 +262,28 @@ export function CanvasGroupTemplateTray({
                     </p>
                 </div>
             ) : (
-                <div className="thin-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
-                    {filtered.map((item) => (
-                        <div
-                            key={item.id}
-                            data-canvas-group-template-card={item.id}
-                            className="group flex flex-col gap-2 rounded-xl border p-2.5 transition-colors"
-                            style={{ borderColor: theme.toolbar.border, background: theme.spatial.surface }}
-                        >
-                            <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0 flex-1">
-                                    {renamingId === item.id ? (
-                                        <input
-                                            autoFocus
-                                            value={renameDraft}
-                                            className="h-6 w-full rounded border bg-transparent px-1.5 text-xs font-semibold outline-none"
-                                            style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
-                                            onFocus={(event) => event.currentTarget.select()}
-                                            onChange={(event) => setRenameDraft(event.target.value)}
-                                            onBlur={() => void commitRename(item)}
-                                            onKeyDown={(event) => {
-                                                if (event.key === "Enter") void commitRename(item);
-                                                if (event.key === "Escape") setRenamingId(null);
-                                            }}
-                                        />
-                                    ) : (
-                                        <div className="truncate text-xs font-semibold" title={item.title}>
-                                            {item.title}
-                                        </div>
-                                    )}
-                                    {item.description ? (
-                                        <div className="mt-0.5 line-clamp-2 text-[11px] opacity-65">{item.description}</div>
-                                    ) : null}
-                                </div>
+                <div className="thin-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
+                    {filteredBuiltins.length > 0 ? (
+                        <div className="space-y-2">
+                            <div className="flex items-center gap-1 px-0.5 text-[11px] font-medium opacity-70">
+                                <Sparkles className="size-3" />
+                                <span>官方复刻模板</span>
                             </div>
-
-                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] opacity-65">
-                                <span>{item.nodeCount} 节点</span>
-                                <span>·</span>
-                                <span>{item.connectionCount} 连线</span>
-                                {item.runnableCount > 0 ? (
-                                    <>
-                                        <span>·</span>
-                                        <span className="inline-flex items-center gap-0.5">
-                                            <Play className="size-2.5" />
-                                            {item.runnableCount} 可运行
-                                        </span>
-                                    </>
-                                ) : null}
-                                {(item.inputSlotCount || 0) > 0 ? (
-                                    <>
-                                        <span>·</span>
-                                        <span>{item.inputSlotCount} 个可替换槽位</span>
-                                    </>
-                                ) : null}
-                                {(item.tags || []).slice(0, 3).map((tag) => (
-                                    <span
-                                        key={tag}
-                                        className="rounded px-1.5 py-0.5 text-[10px]"
-                                        style={{ background: theme.accent.primarySoft, color: theme.node.text }}
-                                    >
-                                        {tag}
-                                    </span>
-                                ))}
-                            </div>
-
-                            <div className="flex items-center gap-1.5 pt-0.5">
-                                <button
-                                    type="button"
-                                    className="flex h-7 flex-1 items-center justify-center gap-1 rounded-lg text-xs font-semibold transition hover:opacity-90 active:scale-[0.98]"
-                                    style={{ background: theme.node.text, color: theme.canvas.background }}
-                                    onClick={() => onInsertTemplate(item)}
-                                >
-                                    <Plus className="size-3.5" />
-                                    <span>插入画布</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    className="grid size-7 shrink-0 place-items-center rounded-lg border opacity-75 transition hover:opacity-100"
-                                    style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
-                                    title="导出 .beeftv-group.json 分享"
-                                    aria-label="导出分组模板"
-                                    onClick={() => {
-                                        downloadGroupTemplateFile(item);
-                                        message.success(`已导出「${item.title}${GROUP_TEMPLATE_FILE_EXT}」`);
-                                    }}
-                                >
-                                    <Download className="size-3.5" />
-                                </button>
-                                <button
-                                    type="button"
-                                    className="grid size-7 shrink-0 place-items-center rounded-lg border opacity-75 transition hover:opacity-100"
-                                    style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
-                                    title="重命名模板"
-                                    aria-label="重命名模板"
-                                    onClick={() => {
-                                        setRenameDraft(item.title);
-                                        setRenamingId(item.id);
-                                    }}
-                                >
-                                    <Pencil className="size-3.5" />
-                                </button>
-                                <Popconfirm
-                                    title={`删除模板「${item.title}」？`}
-                                    description="不会影响已插入到画布中的分组。"
-                                    okText="删除"
-                                    cancelText="取消"
-                                    onConfirm={() => void onDeleteTemplate(item.id)}
-                                >
-                                    <button
-                                        type="button"
-                                        className="grid size-7 shrink-0 place-items-center rounded-lg border opacity-70 transition hover:text-red-400 hover:opacity-100"
-                                        style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
-                                        title="删除模板"
-                                        aria-label="删除模板"
-                                    >
-                                        <Trash2 className="size-3.5" />
-                                    </button>
-                                </Popconfirm>
-                            </div>
+                            {filteredBuiltins.map((item) => renderTemplateCard(item, true))}
                         </div>
-                    ))}
+                    ) : null}
+
+                    {filtered.length > 0 ? (
+                        <div className="space-y-2">
+                            {filteredBuiltins.length > 0 ? (
+                                <div className="flex items-center gap-1 px-0.5 text-[11px] font-medium opacity-70">
+                                    <Layers3 className="size-3" />
+                                    <span>我的分组模板</span>
+                                </div>
+                            ) : null}
+                            {filtered.map((item) => renderTemplateCard(item, false))}
+                        </div>
+                    ) : null}
                 </div>
             )}
         </div>

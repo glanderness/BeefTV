@@ -5,6 +5,10 @@ import (
 	"testing"
 )
 
+func prepareSeedreamOutputs(doc map[string]any, rootID, taskID string, outputs []TaskOutputBind, layers map[int]map[string]any) bool {
+	return prepareVariableOutputs(doc, rootID, taskID, outputs, VariableOutputOptions{Layers: layers})
+}
+
 func TestSeedreamLayersConnectToSourceAndFitAsOneGrid(t *testing.T) {
 	makeNode := func(id string, x, y float64) map[string]any {
 		return map[string]any{"id": id, "type": "image", "width": 300.0, "height": 180.0,

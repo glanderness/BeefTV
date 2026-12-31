@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { l } from "@/i18n";
 
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { resolveAssistantModel } from "@/lib/assistant-model";
 import { createClientId } from "@/lib/client-id";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
@@ -53,13 +55,12 @@ import {
     ASSISTANT_MAX_WIDTH,
     ASSISTANT_MIN_WIDTH,
     ASSISTANT_STOPPED_UNPROCESSED_TEXT,
-    PROPOSAL_STORAGE_KEY,
+    DISMISSED_SCRIPTS_STORAGE_KEY,
     clampAssistantWidth,
     clearRunPendingDraft,
     createCanvasRun,
-    dismissedProposalKey,
     markStoppedBeforeSend,
-    readStoredProposals,
+    readStoredDismissedScripts,
     resolveCanvasRightPanel,
     shouldSuppressAssistantHistoryError,
     turnMutatedModelConfig,
@@ -71,6 +72,8 @@ import { useAssistantHistory } from "./use-assistant-history";
 import { ASSISTANT_DOCK_MIN_SHELL_WIDTH, useAssistantHostStatus, useCanvasAssistantDockable } from "./use-assistant-host-status";
 import { useAssistantMandateActions } from "./use-assistant-mandates";
 import { useAssistantSessionActions } from "./use-assistant-sessions";
+import { useAssistantTakeover } from "./use-assistant-takeover";
+import { useAssistantDecisionCards } from "./use-assistant-decision-cards";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 
 export {
@@ -80,7 +83,6 @@ export {
     ASSISTANT_MAX_WIDTH,
     ASSISTANT_MIN_WIDTH,
     clampAssistantWidth,
-    dismissedProposalKey,
     resolveCanvasRightPanel,
     useCanvasAssistantDockable,
     type AssistantTurnStatus,
@@ -123,19 +125,35 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     const effectiveOpen = alwaysOpen ? !embedded : open;
     const [width, setWidthState] = useState(readStoredWidth);
     const { status, setStatus, statusRef, statusBusy, refreshStatus, restartHost: restartHostStatus } = useAssistantHostStatus(effectiveOpen);
+    const beefConnection = useOptionalBeefTVConnection();
+    const connectionState = beefConnection?.connection?.state;
+    const connectionCatalogRevision = beefConnection?.catalogConfigRevision ?? 0;
     const selectedAssistantModel = useConfigStore((state) => resolveAssistantModel(state.config));
     const lastObservedModelRef = useRef(selectedAssistantModel);
     useEffect(() => {
         const previous = lastObservedModelRef.current;
         lastObservedModelRef.current = selectedAssistantModel;
-        if (!effectiveOpen || !previous || !selectedAssistantModel || previous === selectedAssistantModel) return;
+        if (!effectiveOpen || previous === selectedAssistantModel) return;
+        if (!previous && selectedAssistantModel && statusRef.current?.reason === "model_not_configured") {
+            const nextStatus = { available: false, reason: "host_starting" as const };
+            statusRef.current = nextStatus;
+            setStatus(nextStatus);
+        }
         let cancelled = false;
         void flushModelConfig().catch(() => {}).finally(() => {
             if (!cancelled) void refreshStatus();
         });
         return () => { cancelled = true; };
-    }, [effectiveOpen, selectedAssistantModel, refreshStatus]);
-    const [handledProposals, setHandledProposals] = useState<Set<string>>(readStoredProposals);
+    }, [effectiveOpen, selectedAssistantModel, refreshStatus, setStatus, statusRef]);
+    const lastObservedConnectionRef = useRef<{ state?: string; revision: number } | null>(null);
+    useEffect(() => {
+        const previous = lastObservedConnectionRef.current;
+        lastObservedConnectionRef.current = { state: connectionState, revision: connectionCatalogRevision };
+        if (!effectiveOpen || previous === null) return;
+        if (previous.state === connectionState && previous.revision === connectionCatalogRevision) return;
+        void refreshStatus();
+    }, [effectiveOpen, connectionState, connectionCatalogRevision, refreshStatus]);
+    const [dismissedScriptProposals, setDismissedScriptProposals] = useState<Set<string>>(readStoredDismissedScripts);
     const [, forceRender] = useState(0);
 
     const namespace = useSyncExternalStore(onStorageNamespaceChange, getActiveUserScope, () => "guest");
@@ -174,7 +192,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         }
         setOpenState(readStoredOpen(embedded));
         setWidthState(readStoredWidth());
-        setHandledProposals(readStoredProposals());
+        setDismissedScriptProposals(readStoredDismissedScripts());
         setPreferredPermissionMode(assistantPermissionMode(scopedLocalStorage.getItem(PERMISSION_STORAGE_KEY)));
         setPreferredThinkingLevel(readStoredThinkingLevel());
     }, [embedded, namespace]);
@@ -286,6 +304,26 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         notAdmittedConfirmedText: ASSISTANT_NOT_ADMITTED_CONFIRMED_TEXT,
     });
 
+    const stopRef = useRef<(() => Promise<void> | void) | null>(null);
+    const { takeoverBusy, takeoverFeedback, requestTakeover, handbackTakeover, applyTakeoverStreamState, applyTakeoverStreamResumed } = useAssistantTakeover({
+        canvasId,
+        namespaceRef,
+        activeCanvasRef,
+        runFor,
+        isLiveRun,
+        rerenderIfActive,
+        onStopTurn: () => stopRef.current?.(),
+    });
+
+    const { submittingCardIds, cardFeedback, submitDecisionCard, applyDecisionCardRequired, applyPendingDecisionCards } = useAssistantDecisionCards({
+        canvasId,
+        namespaceRef,
+        activeCanvasRef,
+        runFor,
+        isLiveRun,
+        rerenderIfActive,
+    });
+
     const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; canvasId?: string; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean } = {}) => {
         if (unmountedRef.current) return;
         const message = text.trim();
@@ -334,6 +372,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         delete run.reasoningOpen[ASSISTANT_LIVE_TURN_KEY];
         run.streaming = true;
         run.lifecycleNotice = null;
+        run.pendingTakeover = null;
+        run.pendingDecisionCards = [];
+        run.takeoverHandbacks = [];
         run.toolPreviews = [];
         run.supplements = [];
         run.controller = controller;
@@ -422,6 +463,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     change: end.change ?? null,
                     proposals: end.proposals || [],
                     scriptProposals: end.scriptProposals || [],
+                    resolvedDecisionCards: end.resolvedDecisionCards,
                     proposalsInvalidated: end.proposalsInvalidated,
                     outputs: end.outputs || [],
                     plan: end.plan ?? null,
@@ -449,6 +491,8 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 // 旧 JSONL 会话首次发消息会交接给新的 Durable 会话：后续回合都走它。
                 if (end.sessionId && end.sessionId !== run.sessionId) run.sessionId = end.sessionId;
                 run.backgroundActive = false;
+                run.pendingTakeover = null;
+                run.pendingDecisionCards = [];
                 run.historyError = null;
                 clearRunPendingDraft(run);
                 useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(targetCanvas, [], { mode: "replace", sessionId: run.sessionId });
@@ -546,9 +590,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     { mode: "replace", sessionId: run.sessionId },
                 );
                 if (pendingApprovals.length > 0) {
-                    run.lifecycleNotice = "等待你确认继续执行。";
-                } else if (run.lifecycleNotice === "等待你确认继续执行。") {
-                    run.lifecycleNotice = run.streaming ? "已确认，正在继续执行…" : null;
+                    run.lifecycleNotice = assistantLifecycleText("approval");
+                } else if (run.lifecycleNotice === assistantLifecycleText("approval") || run.lifecycleNotice === "等待你确认继续执行。") {
+                    run.lifecycleNotice = run.streaming ? assistantLifecycleText("generating") : null;
                 }
                 rerenderIfActive(targetCanvas);
             };
@@ -600,16 +644,24 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                         [approval],
                         { mode: "upsert", sessionId: run.sessionId },
                     );
-                    run.lifecycleNotice = "等待你确认继续执行。";
+                    run.lifecycleNotice = assistantLifecycleText("approval");
                     rerenderIfActive(targetCanvas);
                 },
                 onPendingApprovals: (pendingApprovals) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     applyAuthoritativePendingApprovals(pendingApprovals);
                 },
-                onHeartbeat: ({ pendingApprovals }) => {
-                    if (!isLiveRun(originNamespace, targetCanvas, run) || !Array.isArray(pendingApprovals)) return;
-                    applyAuthoritativePendingApprovals(pendingApprovals);
+                onDecisionCardRequired: (card) => applyDecisionCardRequired(targetCanvas, originNamespace, run, card),
+                onPendingDecisionCards: (cards) => applyPendingDecisionCards(targetCanvas, originNamespace, run, cards),
+                onTakeoverState: (takeover) => applyTakeoverStreamState(targetCanvas, originNamespace, run, takeover),
+                onTakeoverResumed: (handback) => applyTakeoverStreamResumed(targetCanvas, originNamespace, run, handback),
+                onHeartbeat: ({ pendingApprovals, pendingDecisionCards }) => {
+                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    if (Array.isArray(pendingApprovals)) applyAuthoritativePendingApprovals(pendingApprovals);
+                    if (Array.isArray(pendingDecisionCards)) {
+                        run.pendingDecisionCards = pendingDecisionCards;
+                        rerenderIfActive(targetCanvas);
+                    }
                 },
                 onTurnEnd: (end) => { turnEndPromise = handleTurnEnd(end); },
             }, controller.signal);
@@ -666,7 +718,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 await loadHistory(targetCanvas, run.sessionId ?? undefined);
             }
         }
-    }, [isLiveRun, loadHistory, notifyCanvasChanged, rerenderIfActive, runFor, preferredPermissionMode]);
+    }, [applyDecisionCardRequired, applyPendingDecisionCards, applyTakeoverStreamResumed, applyTakeoverStreamState, isLiveRun, loadHistory, notifyCanvasChanged, preferredPermissionMode, rerenderIfActive, runFor]);
 
     // 停止只作用于当前正在查看的画布，不会取消别的画布。
     const stop = useCallback(async () => {
@@ -738,13 +790,15 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         rerenderIfActive(activeCanvasRef.current);
     }, [rerenderIfActive, runFor]);
 
-    const rememberProposal = useCallback((key: string) => {
-        setHandledProposals((current) => {
-            if (current.has(key)) return current;
+    const rememberDismissedScript = useCallback((proposalId: string) => {
+        const clean = proposalId.trim();
+        if (!clean) return;
+        setDismissedScriptProposals((current) => {
+            if (current.has(clean)) return current;
             const next = new Set(current);
-            next.add(key);
+            next.add(clean);
             const kept = [...next].slice(-PROPOSAL_MEMORY);
-            scopedLocalStorage.setItem(PROPOSAL_STORAGE_KEY, JSON.stringify(kept));
+            scopedLocalStorage.setItem(DISMISSED_SCRIPTS_STORAGE_KEY, JSON.stringify(kept));
             return new Set(kept);
         });
     }, []);
@@ -752,48 +806,12 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     const storeDecidingProposalIds = useWorkspaceMultiProjectStore((state) => state.decidingProposalIds);
     const externallyDecidedProposals = useWorkspaceMultiProjectStore((state) => state.decidedProposals);
     const storeLatestMandate = useWorkspaceMultiProjectStore((state) => (canvasId ? state.latestMandateByCanvas[canvasId] : undefined));
-    const effectiveHandledProposals = useMemo(() => {
-        const entries = Object.entries(externallyDecidedProposals);
-        if (entries.length === 0) return handledProposals;
-        const merged = new Set(handledProposals);
-        for (const [id, decision] of entries) {
-            merged.add(decision === "reject" ? dismissedProposalKey(id) : id);
-        }
-        return merged;
-    }, [externallyDecidedProposals, handledProposals]);
-    const markProposalHandled = useCallback((proposalId: string) => {
-        rememberProposal(proposalId);
-        void useWorkspaceMultiProjectStore.getState().refreshSummary({ activeCanvasId: activeCanvasRef.current });
-    }, [rememberProposal]);
-    const markProposalDismissed = useCallback((proposalId: string) => {
-        const clean = proposalId.trim();
-        if (!clean) return;
-        const isBackendOrder = clean.startsWith("gp-") || clean.startsWith("ap-");
-        if (!isBackendOrder) {
-            rememberProposal(dismissedProposalKey(clean));
-            return;
-        }
-        const targetCanvas = activeCanvasRef.current;
-        void useWorkspaceMultiProjectStore
-            .getState()
-            .decideApprovalInPlace(clean, "reject", targetCanvas ? { canvasId: targetCanvas } : undefined)
-            .then((outcome) => {
-                if (outcome.ok) {
-                    rememberProposal(dismissedProposalKey(clean));
-                } else {
-                    const run = runFor(targetCanvas);
-                    run.error = "未能取消该生成方案，请重试";
-                    rerenderIfActive(targetCanvas);
-                }
-            });
-    }, [rememberProposal, rerenderIfActive, runFor]);
 
     const {
         startNewSession,
         activateSession,
         forkSession,
         deleteSession,
-        undoTurn,
         runScriptProposal,
         runningScriptProposalIds,
         scriptProposalFeedback,
@@ -807,7 +825,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         isLiveRun,
         rerenderIfActive,
         loadHistory,
-        rememberProposal,
         onSessionFailure: () => { void refreshStatus(); },
     });
 
@@ -863,8 +880,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     useEffect(() => {
         if (!canvasId || canvasPendingApprovals.length > 0) return;
         const target = runFor(canvasId);
-        if (target.lifecycleNotice !== "等待你确认继续执行。") return;
-        target.lifecycleNotice = target.streaming ? "已处理待确认项，正在继续执行…" : null;
+        const approvalNotice = assistantLifecycleText("approval");
+        if (target.lifecycleNotice !== approvalNotice && target.lifecycleNotice !== "等待你确认继续执行。") return;
+        target.lifecycleNotice = target.streaming ? l("已处理待确认项，正在继续执行…", "Approval resolved — continuing…") : null;
         rerenderIfActive(canvasId);
     }, [canvasId, canvasPendingApprovals.length, rerenderIfActive, runFor]);
 
@@ -882,6 +900,8 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             void loadHistory(targetCanvas);
         }
     }, [loadHistory, restartHostStatus, runFor, statusRef]);
+
+    stopRef.current = stop;
 
     const nsPrefix = `${namespace}:`;
 
@@ -902,6 +922,16 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         hasPriorMandate: run.hasPriorMandate,
         mandateLoaded: canvasId ? run.mandateLoaded : true,
         pendingApprovals: canvasPendingApprovals,
+        pendingDecisionCards: run.pendingDecisionCards,
+        submittingDecisionCardIds: submittingCardIds,
+        decisionCardFeedback: cardFeedback,
+        submitDecisionCard,
+        pendingTakeover: run.pendingTakeover,
+        takeoverHandbacks: run.takeoverHandbacks,
+        takeoverBusy,
+        takeoverFeedback,
+        requestTakeover,
+        handbackTakeover,
         liveToolPreviews: run.toolPreviews,
         decidingApprovalIds,
         approvalFeedback,
@@ -945,9 +975,8 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         error: run.error,
         canRetry: Boolean(run.lastSent) && !run.dispatched,
         turnStatus: run.turnStatus,
-        handledProposals: effectiveHandledProposals,
-        markProposalHandled,
-        markProposalDismissed,
+        dismissedScriptProposals,
+        dismissScriptProposal: rememberDismissedScript,
         runScriptProposal,
         runningScriptProposalIds,
         scriptProposalFeedback,
@@ -960,7 +989,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         forkSession,
         deleteSession,
         handleDeleteSession: deleteSession,
-        undoTurn,
         restartHost,
     };
 }

@@ -1,6 +1,7 @@
 package assistantruntime
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -108,7 +109,7 @@ func TestAssistantHostEnvCarriesProtocolAndBaseURLShape(t *testing.T) {
 // 未配置启动命令时，启动链上的自动拉起必须是 no-op，不能让应用启动失败。
 func TestStartIsNoopWithoutConfig(t *testing.T) {
 	host := New(Options{DataDir: t.TempDir()})
-	if err := host.Start("http://127.0.0.1:18090/api", ""); err != nil {
+	if err := host.StartContext(context.Background(), "http://127.0.0.1:18090/api", ""); err != nil {
 		t.Fatalf("未配置宿主时应用启动不应失败: %v", err)
 	}
 	if host.Running() {

@@ -23,6 +23,8 @@ type OpenAIModelRecord = {
     supported_endpoint_types?: string[];
     input_modalities?: string[];
     inputModalities?: string[];
+    supports_media_review?: boolean;
+    supportsMediaReview?: boolean;
     reasoning_efforts?: unknown;
     reasoningEfforts?: unknown;
     video_capabilities?: unknown;
@@ -54,6 +56,7 @@ async function fetchOpenAIModelCatalog(config: Pick<ModelChannel, "baseUrl" | "a
                 modelType: model.model_type,
                 supportedEndpointTypes: model.supported_endpoint_types,
                 inputModalities: model.input_modalities ?? model.inputModalities,
+                supportsMediaReview: model.supports_media_review ?? model.supportsMediaReview,
                 reasoningEfforts: model.reasoning_efforts ?? model.reasoningEfforts,
                 imageCapabilities: model.image_capabilities,
                 imageCapabilitiesVersion: model.image_capabilities_version,

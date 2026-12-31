@@ -1,11 +1,12 @@
 // New conversations have one official Durable owner. Legacy JSONL sessions are
 // deliberately never imported or run here. Go remains the business authority.
+import crypto from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { CodemodeSandbox } from '@earendil-works/pi-codemode';
 import { defineDoc } from '@earendil-works/pi-durable';
 import { emptyPlan } from './plan.mjs';
-import { buildStudioDigest, describeChangesSince } from './studio-digest.mjs';
+import { buildStudioDigest, describeChangesSince, normalizeCanvasReadResult, studioContextVersionHash } from './studio-digest.mjs';
 import {
   durableCompletion,
   durableLifecycleState,
@@ -29,6 +30,7 @@ import { createDurableTurnAdmission } from './durable-turn-admission.mjs';
 import { deliverDurableSignal, resolveSignalToken } from './durable-signals.mjs';
 import { enqueueFollowUpEvent, resolvePreservedPermissionMode } from './durable-followup.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
+import { TURN_ACCUMULATOR_KEYS } from './canvas-turn.mjs';
 import { promoteCatalogModel, requestContextStore, runWithEntryContext } from './multitenant-context.mjs';
 
 export {
@@ -90,7 +92,6 @@ export function createDurableSessionStore({
   authorizeTurn,
   openTurn = null,
   onFollowUpStarted = null,
-  authorizeContinuation = null,
   completeTurn = async () => {},
   runWithBudget = (_entry, fn) => fn(),
   extensions = () => [],
@@ -100,7 +101,6 @@ export function createDurableSessionStore({
   dispatchDiagnostics = null,
   skills = null,
   readCanvas = null,
-  legacy = null,
   maxPlanContinuations = 6,
   thinkingLevel = agentThinkingLevel(),
   opsRequest = null,
@@ -169,7 +169,6 @@ export function createDurableSessionStore({
       if (error?.reason) throw error;
       throw Object.assign(fail('turn_authorization_unavailable'), { cause: error });
     }
-    if (result?.continuationRevoked === true && result.canvasId === entry.canvasId && result.turnId === turnId) throw fail('continuation_cancelled');
     if (result?.webMode === true) entry.webMode = true;
     const mode = result?.permissionMode || 'canvas';
     if (!['read-only', 'canvas', 'full-access'].includes(mode)) throw fail('invalid_permission_mode');
@@ -185,13 +184,23 @@ export function createDurableSessionStore({
     }
     return result;
   }
-  async function refreshStudioDigest(entry, turnId = entry.turn.turnId, { selectedNodeIds = [], computeDiff = false, signal } = {}) {
+  async function refreshStudioDigest(entry, turnId = entry.turn.turnId, { selectedNodeIds = [], computeDiff = false, signal, prefetchedCanvasResult = null } = {}) {
     if (typeof readCanvas !== 'function') return '';
     try {
-      const canvas = await readCanvas(entry, signal, turnId);
+      const rawPrefetched = prefetchedCanvasResult ? normalizeCanvasReadResult(prefetchedCanvasResult, entry.canvasId) : null;
+      const knownRev = entry.turn?.latestCanvasRevision?.[entry.canvasId];
+      const prefetched =
+        rawPrefetched && (!Number.isSafeInteger(knownRev) || rawPrefetched.revision >= knownRev)
+          ? rawPrefetched
+          : null;
+      const canvas = prefetched || await readCanvas(entry, signal, turnId);
       if (!canvas || typeof canvas !== 'object') throw new Error('canvas_snapshot_unavailable');
       const digest = buildStudioDigest(canvas, { selectedNodeIds });
       entry.turn.studioReadAvailable = true;
+      entry._lastCanvasSnapshot = { revision: digest.stats.revision, canvas };
+      entry.lastStudioContextVersion = studioContextVersionHash(canvas);
+      entry.lastStudioDigestSelectedKey = JSON.stringify(selectedNodeIds || []);
+      entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: digest.stats.revision };
       let diffText = '';
       await update(entry, (doc) => {
         if (computeDiff && Number.isSafeInteger(doc.lastStudioSnapshotRevision) && doc.lastStudioSnapshotRevision >= 0) {
@@ -205,6 +214,9 @@ export function createDurableSessionStore({
     } catch {
       await update(entry, (doc) => { doc.studioDigestText = ''; });
       entry.turn.studioReadAvailable = false;
+      entry._lastCanvasSnapshot = null;
+      entry.lastStudioContextVersion = '';
+      entry.studioDigestFreshForNextRequest = false;
       return '';
     }
   }
@@ -240,7 +252,10 @@ export function createDurableSessionStore({
   function hydrate(entry, active) {
     entry.busy = Boolean(active);
     if (!active) return;
-    Object.assign(entry.turn, active.effects ? JSON.parse(JSON.stringify(active.effects)) : {});
+    const restored = active.effects ? JSON.parse(JSON.stringify(active.effects)) : {};
+    for (const key of TURN_ACCUMULATOR_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(restored, key)) entry.turn[key] = restored[key];
+    }
     entry.turn.turnId = active.turnId;
     entry.input = active;
     entry.permissionMode = active.permissionMode || 'canvas';
@@ -249,28 +264,54 @@ export function createDurableSessionStore({
     entry.generation.aborted ||= Boolean(active.stopped);
     entry.generation.intentEpoch = active.intentEpoch || 0;
     entry.generation.modelEpoch = active.modelEpoch || 0;
-    entry.generation.skillContextFailure = active.skillContextFailure || null;
     entry.generation.toolGateFailure = active.toolGateFailure || null;
     entry.turn.supplements = active.supplements || [];
+    entry.studioDigestFreshForNextRequest = false;
+    entry._observedCanvasResult = null;
+    entry._authorizedRound = null;
+    entry._lastPersistedEffectsSig = '';
+    entry._persistEffectsQueue ||= Promise.resolve();
   }
-  async function persistEffects(entry) {
-    await update(entry, (doc) => {
-      if (doc.active && doc.active.turnId === entry.turn.turnId) {
-        doc.active.effects = JSON.parse(JSON.stringify(entry.turn));
-        doc.active.log = entry.log.map((item) =>
-          item && typeof item === 'object' && item.args !== undefined
-            ? { ...item, args: redactSensitiveToolArgs(item.args) }
-            : item
-        );
-        doc.active.modelEpoch = entry.generation.modelEpoch;
-        if (entry.generation.skillContextFailure) {
-          doc.active.skillContextFailure = entry.generation.skillContextFailure;
+  async function persistEffects(entry, { force = false } = {}) {
+    const run = async () => {
+      const capturedTurnId = entry.turn.turnId;
+      const redactedLog = entry.log.map((item) =>
+        item && typeof item === 'object' && item.args !== undefined
+          ? { ...item, args: redactSensitiveToolArgs(item.args) }
+          : item
+      );
+      const effectsJson = JSON.stringify(entry.turn);
+      const logJson = JSON.stringify(redactedLog);
+      const sig = JSON.stringify([
+        capturedTurnId,
+        entry.generation.modelEpoch,
+        entry.generation.toolGateFailure || null,
+        effectsJson,
+        logJson,
+      ]);
+      if (!force && entry._lastPersistedEffectsSig === sig) return;
+      let wrote = false;
+      await update(entry, (doc) => {
+        if (doc.active && doc.active.turnId === capturedTurnId) {
+          wrote = true;
+          doc.active.effects = JSON.parse(effectsJson);
+          doc.active.log = JSON.parse(logJson);
+          doc.active.modelEpoch = entry.generation.modelEpoch;
+          if (entry.generation.toolGateFailure) {
+            doc.active.toolGateFailure = entry.generation.toolGateFailure;
+          }
         }
-        if (entry.generation.toolGateFailure) {
-          doc.active.toolGateFailure = entry.generation.toolGateFailure;
-        }
-      }
-    });
+      });
+      if (wrote) entry._lastPersistedEffectsSig = sig;
+    };
+    const prev = entry._persistEffectsQueue || Promise.resolve();
+    const next = prev.catch(() => {}).then(run);
+    entry._persistEffectsQueue = next;
+    try {
+      await next;
+    } finally {
+      if (entry._persistEffectsQueue === next) entry._persistEffectsQueue = Promise.resolve();
+    }
   }
   async function officialSubmission(entry, requestId) {
     const admitted = await entry.harness.commit((tx) => tx.submissionByRequest(entry.root.id, requestId), CTX);
@@ -303,14 +344,7 @@ export function createDurableSessionStore({
       return 'unknown';
     }
   }
-  const skillController = createDurableSkillController({
-    skills,
-    state,
-    update,
-    lock,
-    officialSubmission: (entry, requestId) => officialSubmission(entry, requestId),
-  });
-  const { undoUnsubmittedSkills, flushPendingSkillRollback, skillContext, changeSkillContext } = skillController;
+  const skillController = createDurableSkillController({ skills });
 
   const ownedCodemodeSandbox = codemodeSandbox === undefined
     ? new CodemodeSandbox({ timeoutMs: 60_000, memoryLimitBytes: 256 * 1024 * 1024 })
@@ -378,7 +412,6 @@ export function createDurableSessionStore({
     touchEntry,
     evictIdleSessions,
     stopIdleEviction,
-    handoffSessionId,
     hasSession,
     hasSessionAsync,
     prepareSession,
@@ -390,7 +423,6 @@ export function createDurableSessionStore({
   } = repository;
 
   async function stopBeforeSubmit(entry, active) {
-    await undoUnsubmittedSkills(entry, active);
     const record = {
       ...publicDurableTurn(active),
       reply: '',
@@ -443,8 +475,6 @@ export function createDurableSessionStore({
     submit: (entry, active, opts) => admission.submit(entry, active, opts),
     officialSubmission,
     stopBeforeSubmit,
-    undoUnsubmittedSkills,
-    flushPendingSkillRollback,
     stopIntended,
     forgetStop,
     completeTurn,
@@ -458,14 +488,12 @@ export function createDurableSessionStore({
     update,
     hydrate,
     authorization,
-    authorizeContinuation,
     turnModel,
     skills,
     skillController,
     refreshStudioDigest,
     completeTurn,
     isDurableSessionId,
-    handoffSessionId,
     hasSession,
     hasSessionAsync,
     scopeOf,
@@ -490,27 +518,6 @@ export function createDurableSessionStore({
     return lockByScopeKey(scopeKey, async () => {
       if (isEntryBusy(sessions.get(scopeKey))) throw fail('session_busy');
       return install(await prepareSession(canvasId));
-    });
-  }
-  async function handoffSession(canvasId, handoffNote = '', handoffSourceId = '') {
-    if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    const scopeKey = scopeOf(canvasId);
-    return lockByScopeKey(scopeKey, async () => {
-      const current = sessions.get(scopeKey);
-      if (isEntryBusy(current)) throw fail('session_busy');
-      const entry = await prepareSession(canvasId, handoffSourceId);
-      if (!(await state(entry)).handoffInitialized) {
-        try {
-          if (handoffNote) await entry.root.reset(handoffNote, CTX);
-          await update(entry, (doc) => { doc.handoffInitialized = true; });
-        } catch (error) {
-          entry.disposed = true;
-          await entry.harness.close(CTX).catch(() => {});
-          throw error;
-        }
-      }
-      if (entry === current) { await publish(entry); return entry; }
-      return install(entry);
     });
   }
   async function activateSession(canvasId, sessionId, { publishPointer = true } = {}) {
@@ -560,21 +567,17 @@ export function createDurableSessionStore({
     hasSession,
     hasSessionAsync,
     activateSession,
-    releaseIdleSession,
-    handoffSession,
     createSession,
     listCanvasSessions,
-    legacy,
     fail,
   });
 
-  async function ensureSession(canvasId, sessionId = '', { handoffLegacy = false } = {}) {
+  async function ensureSession(canvasId, sessionId = '') {
     if (sessionId) {
       if (isDurableSessionId(sessionId)) return activateSession(canvasId, sessionId);
-      if (handoffLegacy) return handoffSession(canvasId, legacy ? legacy.readHandoffNote(canvasId, sessionId) : '', sessionId);
       throw fail('session_not_found');
     }
-    const resolved = await resolveCurrentSession(canvasId, { persist: true, activateDurable: true, createIfMissing: true, handoffLegacy });
+    const resolved = await resolveCurrentSession(canvasId, { persist: true, activateDurable: true, createIfMissing: true });
     if (!resolved.entry) throw fail('session_not_found');
     return resolved.entry;
   }
@@ -734,7 +737,7 @@ export function createDurableSessionStore({
     const cleanLevel = String(nextThinking || '').trim().toLowerCase();
     if (!THINKING_LEVELS.includes(cleanLevel)) throw fail('invalid_thinking_level');
     if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    const entry = await ensureSession(canvasId, sessionId, { handoffLegacy: false });
+    const entry = await ensureSession(canvasId, sessionId);
     return lock(entry, async () => {
       touchEntry(entry);
       if (isEntryBusy(entry)) throw fail('session_busy');
@@ -755,7 +758,7 @@ export function createDurableSessionStore({
   }
   async function compactSession(canvasId, { sessionId = '', instructions = '' } = {}) {
     if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    const entry = await ensureSession(canvasId, sessionId, { handoffLegacy: false });
+    const entry = await ensureSession(canvasId, sessionId);
     const preservation = [
       '压缩较早的对话记录时，请保留：画布 ID、分镜/镜头计划、已确认或引用过的 resourceId 与角色/场景/风格资产、用户约束与画幅台词偏好、在途任务 ID、已激活技能指针及精确错误信息。',
       String(instructions || '').trim(),
@@ -864,8 +867,6 @@ export function createDurableSessionStore({
     refreshCanvasBusy,
     busyState,
     createSession,
-    handoffSession,
-    handoffSessionId,
     activateSession,
     withSession,
     getOpenCount,
@@ -907,7 +908,5 @@ export function createDurableSessionStore({
     refreshHostTools,
     reloadPluginExtensions,
     disposeAll,
-    skillContext,
-    changeSkillContext,
   };
 }

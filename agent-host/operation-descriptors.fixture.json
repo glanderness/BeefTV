@@ -336,7 +336,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "business.call",
@@ -404,7 +405,8 @@
       "full-access"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "business.list",
@@ -461,7 +463,8 @@
     "assistantModes": [
       "full-access"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.create",
@@ -501,7 +504,8 @@
       "full-access"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.digest",
@@ -562,7 +566,8 @@
     "assistantModes": [
       "full-access"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.document.patch",
@@ -709,7 +714,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.edges.create",
@@ -806,7 +812,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.external.write.list",
@@ -1241,7 +1248,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.media.upscale",
@@ -1321,7 +1330,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "submitsGeneration": true
+    "submitsGeneration": true,
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.node.bind_asset",
@@ -1368,7 +1379,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.node.configure",
@@ -1405,8 +1417,16 @@
           "additionalProperties": false,
           "minProperties": 1,
           "properties": {
+            "audioDuration": {
+              "description": "音乐时长（秒，整数 120–300）",
+              "type": "string"
+            },
             "audioEmotion": {
               "description": "配音情绪（空串自动）",
+              "type": "string"
+            },
+            "audioEnd": {
+              "description": "画面配乐截取参考素材结束时间（毫秒）",
               "type": "string"
             },
             "audioFormat": {
@@ -1424,18 +1444,47 @@
               ],
               "type": "string"
             },
+            "audioGender": {
+              "description": "人声性别倾向（female/male，仅歌词生曲支持）",
+              "enum": [
+                "female",
+                "male"
+              ],
+              "type": "string"
+            },
             "audioInstructions": {
               "description": "草稿参数",
+              "type": "string"
+            },
+            "audioIsInstrumental": {
+              "description": "是否生成纯音乐（true/false）",
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             },
             "audioLanguage": {
               "description": "语音合成目标语种",
               "type": "string"
             },
+            "audioLyrics": {
+              "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
+              "type": "string"
+            },
+            "audioLyricsOptimizer": {
+              "description": "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            },
             "audioOperation": {
               "description": "音频模型工作模式",
               "enum": [
                 "synthesize",
+                "generate",
                 "video_dubbing",
                 "stem_separation"
               ],
@@ -1455,6 +1504,14 @@
             },
             "audioSpeed": {
               "description": "音频语速倍率",
+              "type": "string"
+            },
+            "audioStart": {
+              "description": "画面配乐截取参考素材起始时间（毫秒）",
+              "type": "string"
+            },
+            "audioStyles": {
+              "description": "曲风标签（逗号分隔，如 pop,lo-fi；仅提示词生曲支持）",
               "type": "string"
             },
             "audioVoice": {
@@ -1548,9 +1605,69 @@
                 "null"
               ]
             },
+            "mjChaos": {
+              "description": "Midjourney 构图多样性 --c（0..100 整数字符串，默认 0，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjNo": {
+              "description": "Midjourney 排除元素 --no（逗号分隔关键词，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjQuality": {
+              "description": "Midjourney 精细度 --q（1/2/4，空串清除）",
+              "enum": [
+                "1",
+                "2",
+                "4",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjRaw": {
+              "description": "Midjourney Raw 原片模式（true/false，空串清除）",
+              "enum": [
+                "true",
+                "false",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjStyleCode": {
+              "description": "Midjourney 风格参考码 --sref 或个性化代码 --p（空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mjStylize": {
+              "description": "Midjourney 风格化强度 --s（0..1000 整数字符串，默认 100，空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "model": {
               "description": "模型键 channelId::modelKey",
               "type": "string"
+            },
+            "outputFormat": {
+              "description": "图片输出格式（按所选模型支持项填写，如 png/jpeg/gif/svg；空串清除）",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "prompt": {
               "description": "下次生成提示词草稿，不覆盖现有成品",
@@ -1821,7 +1938,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.node.move",
@@ -1963,8 +2081,16 @@
                 "additionalProperties": false,
                 "minProperties": 1,
                 "properties": {
+                  "audioDuration": {
+                    "description": "音乐时长（秒，整数 120–300）",
+                    "type": "string"
+                  },
                   "audioEmotion": {
                     "description": "配音情绪（空串自动）",
+                    "type": "string"
+                  },
+                  "audioEnd": {
+                    "description": "画面配乐截取参考素材结束时间（毫秒）",
                     "type": "string"
                   },
                   "audioFormat": {
@@ -1982,18 +2108,47 @@
                     ],
                     "type": "string"
                   },
+                  "audioGender": {
+                    "description": "人声性别倾向（female/male，仅歌词生曲支持）",
+                    "enum": [
+                      "female",
+                      "male"
+                    ],
+                    "type": "string"
+                  },
                   "audioInstructions": {
                     "description": "草稿参数",
+                    "type": "string"
+                  },
+                  "audioIsInstrumental": {
+                    "description": "是否生成纯音乐（true/false）",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
                     "type": "string"
                   },
                   "audioLanguage": {
                     "description": "语音合成目标语种",
                     "type": "string"
                   },
+                  "audioLyrics": {
+                    "description": "歌曲歌词（支持 [Intro]/[Verse]/[Chorus] 标签，最长 5000 字）",
+                    "type": "string"
+                  },
+                  "audioLyricsOptimizer": {
+                    "description": "自动优化歌词（true/false，仅支持歌词优化的音乐模型生效）",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "type": "string"
+                  },
                   "audioOperation": {
                     "description": "音频模型工作模式",
                     "enum": [
                       "synthesize",
+                      "generate",
                       "video_dubbing",
                       "stem_separation"
                     ],
@@ -2013,6 +2168,14 @@
                   },
                   "audioSpeed": {
                     "description": "音频语速倍率",
+                    "type": "string"
+                  },
+                  "audioStart": {
+                    "description": "画面配乐截取参考素材起始时间（毫秒）",
+                    "type": "string"
+                  },
+                  "audioStyles": {
+                    "description": "曲风标签（逗号分隔，如 pop,lo-fi；仅提示词生曲支持）",
                     "type": "string"
                   },
                   "audioVoice": {
@@ -2106,9 +2269,69 @@
                       "null"
                     ]
                   },
+                  "mjChaos": {
+                    "description": "Midjourney 构图多样性 --c（0..100 整数字符串，默认 0，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjNo": {
+                    "description": "Midjourney 排除元素 --no（逗号分隔关键词，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjQuality": {
+                    "description": "Midjourney 精细度 --q（1/2/4，空串清除）",
+                    "enum": [
+                      "1",
+                      "2",
+                      "4",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjRaw": {
+                    "description": "Midjourney Raw 原片模式（true/false，空串清除）",
+                    "enum": [
+                      "true",
+                      "false",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjStyleCode": {
+                    "description": "Midjourney 风格参考码 --sref 或个性化代码 --p（空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "mjStylize": {
+                    "description": "Midjourney 风格化强度 --s（0..1000 整数字符串，默认 100，空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "model": {
                     "description": "模型键 channelId::modelKey",
                     "type": "string"
+                  },
+                  "outputFormat": {
+                    "description": "图片输出格式（按所选模型支持项填写，如 png/jpeg/gif/svg；空串清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "prompt": {
                     "description": "下次生成提示词草稿，不覆盖现有成品",
@@ -2696,7 +2919,7 @@
   {
     "id": "canvas.script.apply_facts",
     "category": "storyboard",
-    "summary": "将 MediaFactIR 回填到现有分镜表（保留绑定与节点；支持 H3 单镜方言与同机位重绘）",
+    "summary": "将 MediaFactIR 回填到现有分镜表（支持 H3 与同机位重绘）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -2710,7 +2933,6 @@
           "type": "integer"
         },
         "factIR": {
-          "description": "事实 IR",
           "type": "object"
         },
         "nodeId": {
@@ -2722,19 +2944,21 @@
           "type": "string"
         },
         "overwritePrompts": {
-          "description": "覆盖已有非占位词（默认 false）",
+          "description": "覆盖已有词",
           "type": "boolean"
         },
         "preserveComposition": {
-          "description": "同机位重绘首帧词",
+          "description": "同机位重绘首帧",
           "type": "boolean"
         },
+        "replacementSetting": {
+          "type": "string"
+        },
         "replacementSubject": {
-          "description": "替换主体",
           "type": "string"
         },
         "targetModel": {
-          "description": "目标模型（minimax-h3-beeftv 启用 H3 方言）",
+          "description": "目标模型",
           "type": "string"
         }
       },
@@ -3479,7 +3703,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.timeline.deliver",
@@ -3564,7 +3789,7 @@
           "type": "array"
         },
         "timeline": {
-          "description": "时间线 v2（毫秒）；可见 video/image 不可重叠",
+          "description": "时间线 v2（毫秒）；主轨道可见 video/image 不可重叠；overlay 轨可在主画面上方叠加透明图片、动效视频或圆形画中画",
           "properties": {
             "clips": {
               "items": {
@@ -3599,6 +3824,59 @@
                   },
                   "nodeId": {
                     "type": "string"
+                  },
+                  "overlay": {
+                    "description": "轻叠画布局（仅 overlay 轨上的 video/image 片段）",
+                    "properties": {
+                      "borderColor": {
+                        "type": "string"
+                      },
+                      "borderWidth": {
+                        "maximum": 24,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "height": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "opacity": {
+                        "maximum": 1,
+                        "minimum": 0.05,
+                        "type": "number"
+                      },
+                      "shape": {
+                        "enum": [
+                          "rect",
+                          "rounded",
+                          "circle"
+                        ],
+                        "type": "string"
+                      },
+                      "width": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "x": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "y": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "type": "object"
                   },
                   "sourceStartMs": {
                     "type": "integer"
@@ -3723,12 +4001,19 @@
                       "audio",
                       "subtitle",
                       "text",
-                      "image"
+                      "image",
+                      "overlay"
                     ],
+                    "type": "string"
+                  },
+                  "label": {
                     "type": "string"
                   },
                   "muted": {
                     "type": "boolean"
+                  },
+                  "order": {
+                    "type": "integer"
                   },
                   "visible": {
                     "type": "boolean"
@@ -3922,7 +4207,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.timeline.render_adhoc",
@@ -4035,7 +4321,7 @@
           "type": "array"
         },
         "timeline": {
-          "description": "时间线 v2（毫秒）；可见 video/image 不可重叠",
+          "description": "时间线 v2（毫秒）；主轨道可见 video/image 不可重叠；overlay 轨可在主画面上方叠加透明图片、动效视频或圆形画中画",
           "properties": {
             "clips": {
               "items": {
@@ -4070,6 +4356,59 @@
                   },
                   "nodeId": {
                     "type": "string"
+                  },
+                  "overlay": {
+                    "description": "轻叠画布局（仅 overlay 轨上的 video/image 片段）",
+                    "properties": {
+                      "borderColor": {
+                        "type": "string"
+                      },
+                      "borderWidth": {
+                        "maximum": 24,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "height": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "opacity": {
+                        "maximum": 1,
+                        "minimum": 0.05,
+                        "type": "number"
+                      },
+                      "shape": {
+                        "enum": [
+                          "rect",
+                          "rounded",
+                          "circle"
+                        ],
+                        "type": "string"
+                      },
+                      "width": {
+                        "maximum": 1,
+                        "minimum": 0.02,
+                        "type": "number"
+                      },
+                      "x": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "y": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "type": "object"
                   },
                   "sourceStartMs": {
                     "type": "integer"
@@ -4194,12 +4533,19 @@
                       "audio",
                       "subtitle",
                       "text",
-                      "image"
+                      "image",
+                      "overlay"
                     ],
+                    "type": "string"
+                  },
+                  "label": {
                     "type": "string"
                   },
                   "muted": {
                     "type": "boolean"
+                  },
+                  "order": {
+                    "type": "integer"
                   },
                   "visible": {
                     "type": "boolean"
@@ -4240,7 +4586,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.ui.control",
@@ -4367,7 +4714,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.add_label",
@@ -4448,7 +4796,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 960000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.extract_frames",
@@ -4513,7 +4863,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000
   },
   {
     "id": "canvas.video.proof_reel",
@@ -4579,7 +4930,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.separate_audio",
@@ -4626,7 +4979,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 960000
   },
   {
     "id": "canvas.video.smart_erase",
@@ -4763,7 +5117,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "submitsGeneration": true
+    "submitsGeneration": true,
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "canvas.video.split_shots",
@@ -4851,7 +5207,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 960000,
+    "assistantDeferred": true
   },
   {
     "id": "conversation.message.attach",
@@ -5016,7 +5374,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "director.cast.block",
@@ -5179,7 +5538,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "director.export.pack",
@@ -5222,7 +5582,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "director.prop.generate_3d",
@@ -5309,7 +5671,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "submitsGeneration": true
+    "submitsGeneration": true,
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "director.stage.create",
@@ -5396,7 +5760,9 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 185000,
+    "assistantDeferred": true
   },
   {
     "id": "director.stage.inspect",
@@ -5427,7 +5793,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "file.export",
@@ -5469,7 +5836,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "file.read",
@@ -5652,7 +6020,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "localmount.list",
@@ -5670,7 +6039,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "localmount.materialize",
@@ -5710,7 +6080,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "media.analyze_facts",
@@ -5775,6 +6146,10 @@
         },
         "replacementSubject": {
           "type": "string"
+        },
+        "replacementSetting": {
+          "type": "string",
+          "description": "可选：要替换的新场景或画风"
         }
       },
       "required": [
@@ -5786,7 +6161,9 @@
       "read-only",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "timeoutMs": 95000,
+    "assistantDeferred": true
   },
   {
     "id": "media.check",
@@ -5811,7 +6188,7 @@
         },
         "expectedVersion": {
           "type": "string",
-          "minLength": 1
+          "description": "可选；由 media.overview 返回的 source.version（省略时直接读取当前最新资源，传入时校验防并发漂移）"
         },
         "startMs": {
           "type": "integer"
@@ -5852,8 +6229,7 @@
         }
       },
       "required": [
-        "canvasId",
-        "expectedVersion"
+        "canvasId"
       ]
     },
     "assistantModes": [
@@ -5861,7 +6237,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000
   },
   {
     "id": "media.compile_facts",
@@ -5907,6 +6284,10 @@
         },
         "replacementSubject": {
           "type": "string"
+        },
+        "replacementSetting": {
+          "type": "string",
+          "description": "可选：要替换的新场景或画风；留空时保持原场景或由 replacementSubject 智能识别"
         }
       },
       "required": [
@@ -5919,7 +6300,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 95000,
+    "assistantDeferred": true
   },
   {
     "id": "media.inspect",
@@ -5944,7 +6327,7 @@
         },
         "expectedVersion": {
           "type": "string",
-          "minLength": 1
+          "description": "可选；由 media.overview 返回的 source.version（省略时直接读取当前最新资源，传入时校验防并发漂移）"
         },
         "startMs": {
           "type": "integer"
@@ -5987,8 +6370,7 @@
         }
       },
       "required": [
-        "canvasId",
-        "expectedVersion"
+        "canvasId"
       ]
     },
     "assistantModes": [
@@ -5996,7 +6378,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000
   },
   {
     "id": "media.overview",
@@ -6075,7 +6458,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000
   },
   {
     "id": "media.quota",
@@ -6093,7 +6477,9 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 95000,
+    "assistantDeferred": true
   },
   {
     "id": "media.review",
@@ -6123,7 +6509,7 @@
         },
         "expectedVersion": {
           "type": "string",
-          "description": "由 media.overview 返回的 source.version（防旧版本误审）"
+          "description": "可选；由 media.overview 返回的 source.version（省略时直接审查当前最新主资源，传入时校验防并发漂移）"
         },
         "startMs": {
           "type": "integer",
@@ -6172,7 +6558,7 @@
               },
               "expectedVersion": {
                 "type": "string",
-                "description": "该对照素材经 media.overview 获取的 source.version"
+                "description": "可选；该对照素材经 media.overview 获取的 source.version（省略时直接使用当前最新资源）"
               },
               "startMs": {
                 "type": "integer",
@@ -6193,7 +6579,6 @@
               }
             },
             "required": [
-              "expectedVersion",
               "mode"
             ]
           }
@@ -6205,7 +6590,6 @@
       },
       "required": [
         "canvasId",
-        "expectedVersion",
         "startMs",
         "endMs",
         "question"
@@ -6216,7 +6600,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "timeoutMs": 185000
   },
   {
     "id": "media.transcribe",
@@ -6265,7 +6650,9 @@
       "read-only",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "timeoutMs": 960000,
+    "assistantDeferred": true
   },
   {
     "id": "model.catalog",
@@ -6331,7 +6718,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.install",
@@ -6366,7 +6754,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "plugin.market.search",
@@ -6393,7 +6782,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.inspect",
@@ -6419,7 +6809,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.install",
@@ -6457,7 +6848,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.try",
@@ -6532,7 +6924,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "plugin.protocol.validate",
@@ -6557,7 +6950,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.bible.get",
@@ -6583,7 +6977,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.bible.update",
@@ -6766,7 +7161,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.canvas.search",
@@ -6807,7 +7203,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "project.media.search",
@@ -6848,7 +7245,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.catalog",
@@ -6878,7 +7276,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.draft",
@@ -6942,7 +7341,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.file",
@@ -7081,7 +7481,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.file",
@@ -7119,7 +7520,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.get",
@@ -7147,7 +7549,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.install",
@@ -7183,7 +7586,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "skill.market.search",
@@ -7210,7 +7614,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.publish.prepare",
@@ -7283,7 +7688,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.publish.status",
@@ -7312,7 +7718,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "skill.script.run",
@@ -7385,7 +7792,8 @@
       "full-access",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "timeoutMs": 1815000
   },
   {
     "id": "task.cancel",
@@ -7415,7 +7823,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "task.get",
@@ -7573,7 +7982,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "workspace.channel.probe",
@@ -7612,7 +8022,8 @@
       "read-only",
       "canvas"
     ],
-    "replay": "safe"
+    "replay": "safe",
+    "assistantDeferred": true
   },
   {
     "id": "workspace.channel.upsert",
@@ -7714,7 +8125,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.list",
@@ -7738,7 +8150,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.preferences",
@@ -7777,7 +8191,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.pull",
@@ -7815,7 +8231,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 600000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.purge_trash",
@@ -7845,7 +8263,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.push",
@@ -7887,7 +8307,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 600000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.remove",
@@ -7921,7 +8343,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.restore",
@@ -7961,7 +8385,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 600000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.revisions",
@@ -7995,7 +8421,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.set_space",
@@ -8025,7 +8453,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.cloud_sync.status",
@@ -8049,7 +8479,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.diagnose",
@@ -8083,7 +8515,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.settings.get",
@@ -8102,7 +8535,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.settings.update",
@@ -8281,7 +8715,8 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.storage.cleanup",
@@ -8322,7 +8757,9 @@
       "canvas"
     ],
     "replay": "unsafe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 120000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.storage.inspect",
@@ -8341,7 +8778,9 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "timeoutMs": 60000,
+    "assistantDeferred": true
   },
   {
     "id": "workspace.web_search.configure",
@@ -8402,6 +8841,7 @@
       "canvas"
     ],
     "replay": "safe",
-    "noTurnCanvas": true
+    "noTurnCanvas": true,
+    "assistantDeferred": true
   }
 ]

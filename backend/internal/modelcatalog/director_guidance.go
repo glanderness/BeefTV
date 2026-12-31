@@ -126,7 +126,7 @@ func BuildDirectorGuidance(item PublicChannelModel) *DirectorGuidance {
 		SampleResolution:   deriveSampleResolution(capKind, item.CapabilityConfig),
 		RecommendedSkillID: deriveRecommendedSkillID(capKind, family, item.CapabilityConfig),
 		BestFor:            deriveBestForTags(capKind, family, item.ModelKey, item.DisplayName, item.CapabilityConfig),
-		Cautions:           deriveCautions(capKind, family),
+		Cautions:           deriveCautions(capKind, family, item.ModelKey, item.DisplayName, item.CapabilityConfig),
 	}
 	if g.Role == "" && len(g.BestFor) == 0 && len(g.Cautions) == 0 && g.CostTier == "" && g.SampleResolution == "" && g.RecommendedSkillID == "" {
 		return nil
@@ -521,7 +521,7 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 	return tags
 }
 
-func deriveCautions(capKind, family string) []string {
+func deriveCautions(capKind, family, modelKey, displayName string, capConfig map[string]any) []string {
 	switch capKind {
 	case "video":
 		switch family {
@@ -585,13 +585,47 @@ func deriveCautions(capKind, family string) []string {
 			return []string{"画内文字放双引号，单轮改图只改一处并写明保持不变区域；常规首帧优先 GPT Image 2.5/2.6，仅需原生透明底或 layers 拆层时选用 Seedream 5.5"}
 		case "matting":
 			return []string{"输出真Alpha透明PNG，核验透明底以media.overview的hasTransparentPixels为准"}
+		case "midjourney":
+			return []string{
+				"固定每批输出4张（count自动补齐为4，单节点提交后自动展开4个结果节点，按整批计费）",
+				"支持结构化mjRaw/mjQuality/mjStylize/mjChaos/mjNo/mjStyleCode或提示词内联--ar/--hd/--raw/--q/--s/--c/--sref/--p/--no；不支持--v/--niji/--fast/--turbo/--relax/--repeat",
+			}
 		}
 	case "audio":
 		if family == "seed-audio-1.5" {
 			return []string{"禁传voice字段，视频配音禁写@视频，不混传参考图与参考音频；强动作音效易盖过人声，建议先分轨或在时间线单叠配音轨"}
 		}
+		id := strings.ToLower(strings.TrimSpace(modelKey + " " + displayName))
+		if audioSupportsOp(capConfig, "generate") || strings.Contains(id, "music") || strings.Contains(id, "suno") || strings.Contains(id, "bgm") || strings.Contains(id, "minimax-music") {
+			if supported, declared := audioSupportsRefKind(capConfig, "audio"); supported {
+				return []string{"支持5种音乐模式（单次最多连1个参考素材，音频/图片/视频三选一）：连1段音频为歌曲混音/改词重唱（prompt必填风格词+audioLyrics新词，注意会重新编曲重唱而非逐毫秒原轨替换）；连1张图或视频为画面配乐（可设audioStart/audioEnd毫秒）；无参考写audioLyrics为歌词生曲（可设audioGender/audioDuration），设audioIsInstrumental=true为纯音乐，不写歌词只写prompt为提示词生曲（可设audioStyles/audioDuration）；输出尾部默认含约5秒官方AI水印播报"}
+			} else if declared || strings.Contains(id, "minimax-music") || strings.Contains(id, "mureka") {
+				return []string{"仅支持文字曲风与歌词从头编曲，不支持参考音频、伴奏输入或原曲换词翻唱；遇到保留原曲/原唱换词需求应直接如实告知，勿先分轨再承诺绑定伴奏生成"}
+			}
+		}
 	}
 	return nil
+}
+
+func audioSupportsRefKind(capConfig map[string]any, kind string) (supported bool, declared bool) {
+	if capConfig == nil {
+		return false, false
+	}
+	audioCfg, ok := capConfig["audio"].(map[string]any)
+	if !ok {
+		return false, false
+	}
+	for _, key := range []string{"reference_kinds", "referenceKinds"} {
+		if raw, exists := audioCfg[key]; exists {
+			declared = true
+			for _, item := range stringSliceFromAny(raw) {
+				if strings.EqualFold(item, kind) {
+					return true, true
+				}
+			}
+		}
+	}
+	return false, declared
 }
 
 func stringSliceFromAny(raw any) []string {

@@ -3,6 +3,7 @@ package generation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -149,5 +150,145 @@ func TestManagedAudioForwardsEmotionRefTextLanguageAndClampsPitch(t *testing.T) 
 	}
 	if _, leaked := optsQwen["voice"]; leaked {
 		t.Fatalf("voice=auto must normalize to omitted voice: %#v", optsQwen)
+	}
+}
+
+func TestManagedAudioMurekaMusicV95ForwardsOptionsAndRejectsMultiRefs(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+
+	var captured map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"media_protocol":{"version":"managed-media-v1","supported_media_types":["audio"],"task_submit_url":"/v1/media/tasks","task_query_url_template":"/v1/media/tasks/{task_ref}","uploads_url":"/v1/media/uploads"},
+				"data":[{
+					"id":"mureka-music-v9.5",
+					"media_capabilities_version":"media-v1",
+					"media_capabilities":{
+						"audio":{
+							"operations":["generate"],
+							"options":["lyrics","is_instrumental","gender","styles","duration","audio_start","audio_end"],
+							"reference_kinds":["audio","image","video"],
+							"max_outputs":1,
+							"output_formats":["mp3"],
+							"controls":{
+								"lyrics":{"type":"string","max_chars":5000},
+								"is_instrumental":{"type":"boolean"},
+								"gender":{"type":"string","enum":["female","male"]},
+								"styles":{"type":"array","enum":["pop","rock","jazz"]},
+								"duration":{"type":"number","min":120,"max":300},
+								"audio_start":{"type":"number","min":0},
+								"audio_end":{"type":"number","min":1},
+								"audio_urls":{"type":"array","max":1},
+								"image_urls":{"type":"array","max":1},
+								"video_urls":{"type":"array","max":1}
+							}
+						}
+					}
+				}]
+			}`))
+		case "/v1/media/tasks":
+			captured = map[string]any{}
+			if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
+				t.Fatalf("decode task body: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"task_ref":"` + captured["task_ref"].(string) + `","media_type":"audio","status":"completed","billing_state":"settled","outputs":[{"kind":"audio","url":"http://` + r.Host + `/audio.mp3","mime_type":"audio/mpeg"}]}`))
+		default:
+			if r.URL.Path == "/audio.mp3" {
+				w.Header().Set("Content-Type", "audio/mpeg")
+				_, _ = w.Write([]byte("ID3\x03\x00\x00\x00\x00\x00\x00"))
+				return
+			}
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	baseCtx := WithRuntime(context.Background(), Runtime{
+		ManagedMedia: stubManagedMediaState{},
+		Receipts:     &recordingReceipts{},
+		Endpoints:    Endpoints{BeefTVVideoBaseURL: server.URL},
+	})
+	client := managedMediaClient(baseCtx, Config{BaseURL: server.URL, APIKey: "test-key"})
+
+	ctx := WithSubmissionKey(baseCtx, "task-mureka-v95-options")
+	if _, err := runManagedAudioTask(ctx, client, Input{
+		Mode:   "audio",
+		Prompt: "华语抒情流行，温暖男声",
+		Config: Config{
+			BaseURL: server.URL,
+			APIKey:  "test-key",
+			Model:   "mureka-music-v9.5",
+		},
+		Metadata: map[string]any{
+			"audioOperation": "generate",
+			"audioLyrics":    "[Verse]\n夜晚霓虹照亮街头",
+			"audioGender":    "male",
+			"audioDuration":  float64(180),
+			"audioStyles":    []string{"pop"},
+		},
+	}); err != nil {
+		t.Fatalf("mureka runManagedAudioTask failed: %v", err)
+	}
+	opts, _ := captured["options"].(map[string]any)
+	if opts["lyrics"] != "[Verse]\n夜晚霓虹照亮街头" || opts["gender"] != "male" || opts["duration"] != float64(180) {
+		t.Fatalf("expected lyrics/gender/duration forwarded, got %#v", opts)
+	}
+
+	// Reject out-of-range duration below capability control min (120) or above max (300)
+	for _, badDur := range []any{float64(0), float64(-5), float64(30), float64(60), float64(119), float64(301), "abc", float64(150.5)} {
+		ctxBadDur := WithSubmissionKey(baseCtx, "task-mureka-v95-bad-dur")
+		_, err := runManagedAudioTask(ctxBadDur, client, Input{
+			Mode:     "audio",
+			Prompt:   "pop",
+			Config:   Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+			Metadata: map[string]any{"audioOperation": "generate", "audioLyrics": "[Verse]\n星光", "audioDuration": badDur},
+		})
+		if err == nil {
+			t.Fatalf("expected invalid duration error for %#v", badDur)
+		}
+		var userErr PreparationUserError
+		if !errors.As(err, &userErr) || userErr.Category != CategoryInvalidParams {
+			t.Fatalf("expected CategoryInvalidParams for %#v, got %#v", badDur, err)
+		}
+	}
+
+	// Accept boundary durations (120, 300) and empty string (omitted -> auto)
+	for _, okDur := range []any{float64(120), float64(300), ""} {
+		ctxBoundary := WithSubmissionKey(baseCtx, "task-mureka-v95-boundary-dur")
+		if _, err := runManagedAudioTask(ctxBoundary, client, Input{
+			Mode:     "audio",
+			Prompt:   "pop",
+			Config:   Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+			Metadata: map[string]any{"audioOperation": "generate", "audioLyrics": "[Verse]\n星光", "audioDuration": okDur},
+		}); err != nil {
+			t.Fatalf("expected boundary duration %#v to pass, got %v", okDur, err)
+		}
+		bOpts, _ := captured["options"].(map[string]any)
+		if okDur == "" {
+			if _, exists := bOpts["duration"]; exists {
+				t.Fatalf("expected empty duration to be omitted, got %#v", bOpts)
+			}
+		} else if bOpts["duration"] != okDur {
+			t.Fatalf("expected duration %#v forwarded, got %#v", okDur, bOpts["duration"])
+		}
+	}
+
+	// Reject >1 mixed references on generate
+	ctxMulti := WithSubmissionKey(baseCtx, "task-mureka-v95-multi-ref")
+	if _, err := runManagedAudioTask(ctxMulti, client, Input{
+		Mode:   "audio",
+		Prompt: "pop",
+		Config: Config{BaseURL: server.URL, APIKey: "test-key", Model: "mureka-music-v9.5"},
+		ReferenceAudios: []Media{{DataURL: "https://example.com/a.mp3"}},
+		ReferenceImages: []Media{{DataURL: "https://example.com/b.png"}},
+		Metadata:        map[string]any{"audioOperation": "generate"},
+	}); err == nil {
+		t.Fatal("expected error when >1 reference is passed to mureka-music-v9.5 generate")
 	}
 }

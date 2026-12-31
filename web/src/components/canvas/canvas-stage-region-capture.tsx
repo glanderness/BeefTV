@@ -1,4 +1,4 @@
-import { Crop, Scan, Sparkles, X } from "lucide-react";
+import { Scan } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
@@ -8,14 +8,15 @@ import {
     computeContainedMediaRect,
     computeRectIntersectionArea,
     cropMediaRegionToPngFile,
-    formatNormalizedRegionLabel,
     type AssistantComposerQuote,
     type NormalizedMediaRegion,
     type StageRect,
 } from "@/lib/canvas/canvas-agent-quote";
+import { useFeedback } from "@/components/ui/product/feedback";
 import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { MediaRegionQuotePayload } from "./image-viewer/canvas-media-region-selector";
+import { RegionInlineCommentPopover } from "./region-inline-comment-popover";
 
 type StageActiveTrigger = () => Promise<boolean> | boolean;
 let activeStageCaptureTrigger: StageActiveTrigger | null = null;
@@ -124,6 +125,61 @@ function inspectStageSelection(
     const cy = boxVp.top + boxVp.height / 2;
     const surfaceRoot = resolveTopSurfaceRoot(stageRoot, cx, cy);
     const boxArea = Math.max(1, boxVp.width * boxVp.height);
+
+    // 0. Multi-track timeline preview output frame: preserve composite frame (video + overlays + subtitle),
+    // exact playhead timestamp, normalized output coordinates, and active clip/overlay/subtitle metadata.
+    const timelineFrame = surfaceRoot.querySelector<HTMLElement>("[data-timeline-output-frame]");
+    if (timelineFrame && isElementVisible(timelineFrame)) {
+        const frameRect = timelineFrame.getBoundingClientRect();
+        const frameOverlap = computeRectIntersectionArea(frameRect, boxVp);
+        if (frameRect.width > 0 && frameRect.height > 0 && frameOverlap / boxArea >= 0.45) {
+            const ix1 = Math.max(frameRect.left, boxVp.left);
+            const iy1 = Math.max(frameRect.top, boxVp.top);
+            const ix2 = Math.min(frameRect.left + frameRect.width, boxVp.left + boxVp.width);
+            const iy2 = Math.min(frameRect.top + frameRect.height, boxVp.top + boxVp.height);
+            const singleRegion = clampNormalizedRegion({
+                x: (ix1 - frameRect.left) / frameRect.width,
+                y: (iy1 - frameRect.top) / frameRect.height,
+                width: Math.max(1, ix2 - ix1) / frameRect.width,
+                height: Math.max(1, iy2 - iy1) / frameRect.height,
+            });
+            const playheadMsRaw = Number(timelineFrame.dataset.timelinePlayheadMs);
+            const timestampSec = Number.isFinite(playheadMsRaw) ? playheadMsRaw / 1000 : undefined;
+            const clipId = timelineFrame.dataset.timelineActiveClipId?.trim() || "";
+            const clipNodeId = timelineFrame.dataset.timelineActiveClipNodeId?.trim() || "";
+            const clipTitle = timelineFrame.dataset.timelineActiveClipTitle?.trim() || "";
+            const overlaySummary = timelineFrame.dataset.timelineActiveOverlays?.trim() || "";
+            const subtitleText = timelineFrame.dataset.timelineActiveSubtitleText?.trim() || "";
+            const surfaceAnchor = resolveSemanticAnchor(timelineFrame, nodeById);
+            const excerptParts: string[] = [];
+            if (clipId || clipTitle) {
+                excerptParts.push(`主画面：${clipTitle || "视频片段"}${clipId ? ` (${clipId})` : ""}`);
+            }
+            if (overlaySummary) excerptParts.push(`叠画层：${overlaySummary}`);
+            if (subtitleText) excerptParts.push(`当前字幕：「${subtitleText.slice(0, 60)}」`);
+            let matchedOverlayTitle = "";
+            let bestOverlayOverlap = 0;
+            for (const ovEl of Array.from(timelineFrame.querySelectorAll<HTMLElement>("[data-timeline-overlay-clip-id]"))) {
+                const ovOverlap = computeRectIntersectionArea(ovEl.getBoundingClientRect(), boxVp);
+                if (ovOverlap > bestOverlayOverlap) {
+                    bestOverlayOverlap = ovOverlap;
+                    matchedOverlayTitle = ovEl.dataset.timelineOverlayTitle?.trim() || "";
+                }
+            }
+            const resolvedNodeId = (clipNodeId && nodeById.has(clipNodeId) ? clipNodeId : undefined) || surfaceAnchor.nodeId;
+            const friendlyLabel = matchedOverlayTitle || clipTitle || "剪辑画面";
+            return {
+                surfaceRoot: timelineFrame,
+                sourceLabel: friendlyLabel,
+                kind: "timeline",
+                nodeId: resolvedNodeId,
+                timestampSec,
+                excerpt: excerptParts.length ? excerptParts.join("；") : undefined,
+                singleRegion,
+                boxVp,
+            };
+        }
+    }
 
     // 1. Collect visible canvas nodes intersecting the box (only when on main canvas).
     const intersectingNodeIds: string[] = [];
@@ -279,12 +335,14 @@ function inspectStageSelection(
 }
 
 export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuoteRegion, onExit }: Props) {
+    const { message } = useFeedback();
     const quoteShortcutHint = formatShortcutLabel(useShortcutCombo("assistant-quote"));
     const overlayRef = useRef<HTMLDivElement | null>(null);
     const dragRef = useRef<{ pointerId: number; startX: number; startY: number; overlayRect: DOMRect; moved: boolean } | null>(null);
     const [boxLocal, setBoxLocal] = useState<StageRect | null>(null);
     const [resolved, setResolved] = useState<ResolvedTarget | null>(null);
     const [hoverHint, setHoverHint] = useState<HoverHint | null>(null);
+    const [comment, setComment] = useState("");
     const [quoting, setQuoting] = useState(false);
 
     useEffect(() => {
@@ -292,6 +350,7 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
             setBoxLocal(null);
             setResolved(null);
             setHoverHint(null);
+            setComment("");
             dragRef.current = null;
         }
     }, [active]);
@@ -315,7 +374,7 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
         return () => observer.disconnect();
     }, [active]);
 
-    const commitTarget = useCallback(async (target: ResolvedTarget) => {
+    const commitTarget = useCallback(async (target: ResolvedTarget, opts?: { comment?: string; autoSend?: boolean }) => {
         if (quoting) return false;
         setQuoting(true);
         try {
@@ -334,16 +393,26 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
                 timestampSec: target.timestampSec,
                 region: target.singleRegion,
             };
-            onQuoteRegion({ quote, file });
+            const trimmedComment = (opts?.comment ?? comment).trim();
+            onQuoteRegion({
+                quote,
+                file,
+                ...(trimmedComment ? { comment: trimmedComment } : {}),
+                ...(opts?.autoSend && trimmedComment ? { autoSend: true } : {}),
+            });
+            if (!opts?.autoSend) {
+                message.success("已加入右侧助手，可继续框选或按 Enter 发送");
+            }
             setBoxLocal(null);
             setResolved(null);
             setHoverHint(null);
+            setComment("");
             onExit();
             return true;
         } finally {
             setQuoting(false);
         }
-    }, [onExit, onQuoteRegion, quoting]);
+    }, [comment, onExit, onQuoteRegion, quoting]);
 
     useEffect(() => {
         if (!active || !resolved) return;
@@ -374,6 +443,7 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
                 if (resolved || boxLocal) {
                     setBoxLocal(null);
                     setResolved(null);
+                    setComment("");
                     dragRef.current = null;
                 } else {
                     onExit();
@@ -571,47 +641,36 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
                 />
             ) : null}
 
-            {boxLocal && resolved ? (
-                <div
-                    data-stage-capture-actions="true"
-                    data-testid="canvas-stage-capture-actions"
-                    className="absolute z-40 flex items-center gap-1.5 rounded-lg border border-white/15 bg-neutral-900/95 px-2.5 py-1.5 text-xs text-white shadow-xl backdrop-blur-md"
-                    style={{
-                        left: Math.max(12, Math.min(boxLocal.left, (overlayRef.current?.clientWidth || 640) - 320)),
-                        top: Math.max(12, Math.min(boxLocal.top + boxLocal.height + 8, (overlayRef.current?.clientHeight || 400) - 48)),
+            {boxLocal && resolved ? (() => {
+                const overlayRect = overlayRef.current?.getBoundingClientRect();
+                const fullW = overlayRef.current?.clientWidth || 640;
+                const clampedW = resolved.kind === "timeline" && overlayRect
+                    ? Math.max(364, Math.min(fullW, Math.round(resolved.surfaceRoot.getBoundingClientRect().right - overlayRect.left) + 12))
+                    : fullW;
+                return (
+                <RegionInlineCommentPopover
+                    sourceLabel={resolved.sourceLabel}
+                    timestampSec={resolved.timestampSec}
+                    region={resolved.singleRegion}
+                    comment={comment}
+                    onCommentChange={setComment}
+                    busy={quoting}
+                    quoteShortcutHint={quoteShortcutHint}
+                    box={boxLocal}
+                    containerWidth={clampedW}
+                    containerHeight={overlayRef.current?.clientHeight || 400}
+                    dataAttrName="data-stage-capture-actions"
+                    actionsTestId="canvas-stage-capture-actions"
+                    submitTestId="canvas-stage-capture-submit"
+                    onSubmit={(autoSend) => void commitTarget(resolved, { comment, autoSend })}
+                    onClear={() => {
+                        setBoxLocal(null);
+                        setResolved(null);
+                        setComment("");
                     }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                >
-                    <Crop className="size-3.5 shrink-0 text-sky-400" />
-                    <span className="max-w-[160px] truncate font-medium">{resolved.sourceLabel}</span>
-                    {resolved.singleRegion ? (
-                        <span className="hidden text-[11px] text-white/70 sm:inline" style={{ fontVariantNumeric: "tabular-nums" }}>
-                            {formatNormalizedRegionLabel(resolved.singleRegion)}
-                        </span>
-                    ) : null}
-                    <button
-                        type="button"
-                        data-testid="canvas-stage-capture-submit"
-                        disabled={quoting}
-                        onClick={() => void commitTarget(resolved)}
-                        className="inline-flex h-7 items-center gap-1 rounded-md bg-sky-500 px-2.5 text-xs font-medium text-white transition hover:bg-sky-400 disabled:opacity-50"
-                    >
-                        <Sparkles className="size-3.5" />
-                        <span>{quoting ? "截取中…" : `引用到助手 ${quoteShortcutHint}`}</span>
-                    </button>
-                    <button
-                        type="button"
-                        aria-label="取消框选"
-                        onClick={() => {
-                            setBoxLocal(null);
-                            setResolved(null);
-                        }}
-                        className="grid size-7 place-items-center rounded-md text-white/75 hover:bg-white/10 hover:text-white"
-                    >
-                        <X className="size-3.5" />
-                    </button>
-                </div>
-            ) : null}
+                />
+                );
+            })() : null}
         </div>
     );
 }

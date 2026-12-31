@@ -5,6 +5,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Dra
 import { ChevronDown, Crosshair, ImageIcon, Images, LoaderCircle, Plus, RefreshCw, Search, X } from "lucide-react";
 
 import { FloatingDock, type FloatingDockEntry } from "@/components/ui/aceternity/floating-dock";
+import { useI18n } from "@/i18n";
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CanvasGroupTemplateTray } from "@/components/canvas/canvas-group-template-tray";
@@ -13,7 +14,7 @@ import type { CanvasGroupTemplate } from "@/lib/canvas/canvas-group-template";
 import {
     CANVAS_GROUP_TEMPLATES_QUERY_KEY,
     deleteCanvasGroupTemplate,
-    listCanvasGroupTemplates,
+    listCanvasGroupTemplateBundle,
     saveCanvasGroupTemplate,
     updateCanvasGroupTemplateMeta,
 } from "@/services/api/canvas-group-templates";
@@ -79,6 +80,7 @@ type CanvasAssetTrayProps = {
 };
 
 export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = true, activeNodeId, closeOnSignal = false, onOpenChange, onInsertAsset, onInsertExternalAsset, onInsertGroupTemplate, openTabRequest, onFocusCanvasImage }: CanvasAssetTrayProps) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const { bringToFront, zIndex } = useCanvasOverlayLayer("asset-tray", "var(--z-panel)");
@@ -112,14 +114,16 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
     const groupTemplatesQuery = useQuery(
         {
             queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY,
-            queryFn: ({ signal }) => listCanvasGroupTemplates(signal),
+            queryFn: ({ signal }) => listCanvasGroupTemplateBundle(signal),
             enabled: open && Boolean(queryClient) && Boolean(onInsertGroupTemplate),
             staleTime: 10_000,
             retry: false,
         },
         queryClient ?? fallbackTrayQueryClient,
     );
-    const groupTemplates = groupTemplatesQuery.data ?? [];
+    const groupTemplates = groupTemplatesQuery.data?.templates ?? [];
+    const builtinGroupTemplates = groupTemplatesQuery.data?.builtinTemplates ?? [];
+    const totalTemplateCount = groupTemplates.length + builtinGroupTemplates.length;
     const hasGroupTemplatesTab = Boolean(onInsertGroupTemplate);
 
     const lastHandledOpenTabSeqRef = useRef(0);
@@ -303,8 +307,8 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
     const dockItems: FloatingDockEntry[] = [
         {
             id: "asset-tray-toggle",
-            label: open ? "收起素材空间" : `打开素材空间，共 ${assetTotalCount} 项`,
-            displayLabel: "资产管理",
+            label: open ? l("收起素材空间", "Collapse Assets") : l(`打开素材空间，共 ${assetTotalCount} 项`, `Open Assets (${assetTotalCount})`),
+            displayLabel: l("资产管理", "Assets"),
             icon: <Images />,
             badge: assetTotalCount,
             active: open,
@@ -331,12 +335,12 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                         className="canvas-asset-tray-panel aceternity-floating-panel absolute bottom-[var(--canvas-dock-popover-offset)] left-0 flex w-[min(88vw,312px)] origin-bottom-left flex-col overflow-hidden rounded-[var(--r-2xl)] p-2.5 backdrop-blur-2xl"
                         style={{ background: theme.spatial.elevated, color: theme.node.text, height: safeTrayHeight, minHeight: Math.min(TRAY_MIN_HEIGHT, getMaxTrayHeight()), maxHeight: "calc(100vh - 6rem)", boxShadow: `0 32px 100px ${theme.spatial.shadow}` }}
                     >
-                        <button type="button" className="canvas-asset-tray-resize-handle absolute left-1/2 top-1 z-10 flex h-5 w-28 -translate-x-1/2 items-center justify-center rounded-full opacity-35 transition-opacity hover:opacity-75" onPointerDown={startResize} aria-label="从顶部调整素材托盘高度" title="拖动调整高度">
+                        <button type="button" className="canvas-asset-tray-resize-handle absolute left-1/2 top-1 z-10 flex h-5 w-28 -translate-x-1/2 items-center justify-center rounded-full opacity-35 transition-opacity hover:opacity-75" onPointerDown={startResize} aria-label={l("从顶部调整素材托盘高度", "Resize asset tray")} title={l("拖动调整高度", "Drag to resize")}>
                             <span className="h-1 w-12 rounded-full bg-current" />
                         </button>
 
                         <div className="flex justify-end px-1 pb-2.5 pt-1.5">
-                            <motion.button type="button" whileHover={motionEnabled ? { rotate: -5, scale: 1.05 } : undefined} whileTap={motionEnabled ? { scale: 0.92 } : undefined} className="grid size-7 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2" style={{ background: theme.spatial.surface, color: theme.node.muted }} onClick={() => { setOpen(false); onOpenChange?.(false); }} aria-label="收起素材空间">
+                            <motion.button type="button" whileHover={motionEnabled ? { rotate: -5, scale: 1.05 } : undefined} whileTap={motionEnabled ? { scale: 0.92 } : undefined} className="grid size-7 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2" style={{ background: theme.spatial.surface, color: theme.node.muted }} onClick={() => { setOpen(false); onOpenChange?.(false); }} aria-label={l("收起素材空间", "Collapse Assets")}>
                                 <ChevronDown className="size-4" />
                             </motion.button>
                         </div>
@@ -345,12 +349,12 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                             className="thin-scrollbar relative flex gap-1 overflow-x-auto rounded-[var(--r-lg)] p-0.5"
                             style={{ background: theme.spatial.surface }}
                         >
-                            {showLibrary ? <TrayTabButton active={tab === "library"} label={`资产 ${libraryAssets.length}`} theme={theme} onClick={() => setTab("library")} /> : null}
-                            {hasGroupTemplatesTab ? <TrayTabButton active={tab === "templates"} label={`模板 ${groupTemplates.length}`} theme={theme} onClick={() => setTab("templates")} /> : null}
+                            {showLibrary ? <TrayTabButton active={tab === "library"} label={l(`资产 ${libraryAssets.length}`, `Library ${libraryAssets.length}`)} theme={theme} onClick={() => setTab("library")} /> : null}
+                            {hasGroupTemplatesTab ? <TrayTabButton active={tab === "templates"} label={l(`模板 ${totalTemplateCount}`, `Templates ${totalTemplateCount}`)} theme={theme} onClick={() => setTab("templates")} /> : null}
                             {hasLocalMounts ? (
                                 <TrayTabButton
                                     active={tab === "localmount"}
-                                    label={`本地 ${localMountsTotalCount}`}
+                                    label={l(`本地 ${localMountsTotalCount}`, `Local ${localMountsTotalCount}`)}
                                     title={localMounts.map((mount) => mount.name).join("、")}
                                     theme={theme}
                                     onClick={() => setTab("localmount")}
@@ -453,6 +457,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                             <div ref={switchRef} className="mt-2.5 flex min-h-0 flex-1 flex-col overflow-hidden">
                                 <CanvasGroupTemplateTray
                                     templates={groupTemplates}
+                                    builtinTemplates={builtinGroupTemplates}
                                     loading={groupTemplatesQuery.isLoading}
                                     query={query}
                                     theme={theme}
@@ -560,7 +565,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                                     ))}
                                 </div>
                             ) : (
-                                <TrayEmpty text="当前画布没有匹配图片" theme={theme} />
+                                <TrayEmpty text={l("当前画布没有匹配图片", "No matching images on this canvas")} theme={theme} />
                             )}
                         </div>
                         )}
@@ -579,7 +584,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                     flex: "0 0 auto",
                     ...(desktopDockLabels ? { background: "transparent", borderColor: "transparent", boxShadow: "none" } : {}),
                 }}
-                ariaLabel="素材空间"
+                ariaLabel={l("素材空间", "Assets")}
                 showLabels={desktopDockLabels}
                 embedded={desktopDockLabels}
             />

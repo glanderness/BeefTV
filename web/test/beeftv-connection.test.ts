@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { beefTVConnectionLabel, startBeefTVConnection, type BeefTVConnectionSummary } from "../src/services/api/beeftv-connection";
+import { beefTVConnectionLabel, safeAccountDisplayName, startBeefTVConnection, stripBizPartnerPrefix, type BeefTVConnectionSummary } from "../src/services/api/beeftv-connection";
 import { http } from "../src/services/api/request";
 
 test("connection labels stay user-facing and distinct", () => {
@@ -35,4 +35,24 @@ test("starting authorization waits beyond the backend connection budget and pres
     } finally {
         post.mockRestore();
     }
+});
+
+test("safeAccountDisplayName strips partner prefix in biz edition while preserving personal names", () => {
+    const bizSummary: BeefTVConnectionSummary = {
+        state: "connected",
+        edition: "biz",
+        allowCustomChannels: false,
+        account: { id: "9", username: "p_0123456789abcdef", display_name: "pccooler:cps_demo_video_02" },
+    };
+    expect(safeAccountDisplayName(bizSummary)).toBe("cps_demo_video_02");
+    expect(stripBizPartnerPrefix("pccooler:cps_demo_video_02", bizSummary)).toBe("cps_demo_video_02");
+    expect(stripBizPartnerPrefix("张三:设计师", bizSummary)).toBe("张三:设计师");
+
+    const personalSummary: BeefTVConnectionSummary = {
+        state: "connected",
+        edition: "standard",
+        allowCustomChannels: true,
+        account: { id: "1", username: "sunny", display_name: "studio:sunny" },
+    };
+    expect(safeAccountDisplayName(personalSummary)).toBe("studio:sunny");
 });

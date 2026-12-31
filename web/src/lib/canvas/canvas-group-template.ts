@@ -1,5 +1,9 @@
+import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
 import { collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Position } from "@/types/canvas";
+
+/** Floating Frame header pills render above `frame.y` (46px scaled by inverse zoom, ~115px at 0.4x fit-view). */
+export const GROUP_TEMPLATE_HEADER_HEADROOM = 128;
 
 export const GROUP_TEMPLATE_FILE_FORMAT = "beeftv-group-template";
 export const GROUP_TEMPLATE_FILE_VERSION = 1;
@@ -20,6 +24,7 @@ export type CanvasGroupTemplateSlot = {
 
 export type CanvasGroupTemplate = {
     id: string;
+    builtIn?: boolean;
     title: string;
     description?: string;
     tags?: string[];
@@ -477,6 +482,43 @@ export function instantiateGroupTemplate(
         slotNodeIds,
         connections,
     };
+}
+
+/**
+ * Shift an instantiated template (group + external `[待替换]` slots) into open canvas space while
+ * reserving vertical headroom for floating `Frame` header pills above both existing and inserted frames.
+ */
+export function placeGroupTemplateWithoutOverlap(
+    existingNodes: CanvasNodeData[],
+    templateNodes: CanvasNodeData[],
+): CanvasNodeData[] {
+    if (existingNodes.length === 0 || templateNodes.length === 0) return templateNodes;
+    const minX = Math.min(...templateNodes.map((node) => node.position.x));
+    const minY = Math.min(...templateNodes.map((node) => node.position.y));
+    const maxX = Math.max(...templateNodes.map((node) => node.position.x + node.width));
+    const maxY = Math.max(...templateNodes.map((node) => node.position.y + node.height));
+    const footprintOrigin = { x: minX, y: minY - GROUP_TEMPLATE_HEADER_HEADROOM };
+    const footprintSize = {
+        width: maxX - minX,
+        height: maxY - minY + GROUP_TEMPLATE_HEADER_HEADROOM,
+    };
+    const obstacles = existingNodes.map((node) =>
+        node.type === CanvasNodeType.Frame
+            ? {
+                  ...node,
+                  position: { x: node.position.x, y: node.position.y - GROUP_TEMPLATE_HEADER_HEADROOM },
+                  height: node.height + GROUP_TEMPLATE_HEADER_HEADROOM,
+              }
+            : node,
+    );
+    const safeOrigin = findAvailableGenerationGroupPosition(obstacles, footprintOrigin, footprintSize);
+    const dx = Math.round(safeOrigin.x - footprintOrigin.x);
+    const dy = Math.round(safeOrigin.y - footprintOrigin.y);
+    if (dx === 0 && dy === 0) return templateNodes;
+    return templateNodes.map((node) => ({
+        ...node,
+        position: { x: node.position.x + dx, y: node.position.y + dy },
+    }));
 }
 
 export function serializeGroupTemplateFile(template: CanvasGroupTemplate): string {

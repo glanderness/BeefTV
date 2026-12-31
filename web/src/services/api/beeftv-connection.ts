@@ -1,4 +1,5 @@
 import { http } from "@/services/api/request";
+import { l } from "@/i18n";
 
 let connectionEpoch = 0;
 export function getBeefTVConnectionEpoch() {
@@ -52,9 +53,11 @@ export type BeefTVConnectionSummary = {
     keyName?: string;
     tokenId?: string;
     market?: string;
+    currency?: string;
     walletUrl?: string;
     balance?: "unknown" | "zero" | "available" | string;
     balanceCny?: string;
+    balanceUsd?: string;
     edition?: string;
     billingUnit?: "credits" | "cny" | string;
     creditsPerCny?: number;
@@ -64,6 +67,7 @@ export type BeefTVConnectionSummary = {
     expiringSoon?: boolean;
     creditsExpiryPolicy?: string;
     allowCustomChannels?: boolean;
+    partnerName?: string;
     migratedCredits?: number;
     activeTeamId?: string;
     activeTeamName?: string;
@@ -110,6 +114,7 @@ export type BeefTVTopUpInfo = {
     enableCardTopup: boolean;
     card?: BeefTVTopUpCardInfo | null;
     balanceCny?: string;
+    balanceUsd?: string;
     inAppWindowSupported?: boolean;
 };
 
@@ -146,7 +151,9 @@ export type BeefTVTopUpStatusResult = {
     tradeNo: string;
     status: "pending" | "success" | "expired" | "failed" | string;
     settled: boolean;
+    currency?: string;
     balanceCny?: string;
+    balanceUsd?: string;
     windowError?: string;
     connection: BeefTVConnectionSummary;
 };
@@ -157,7 +164,9 @@ export type BeefTVTopUpReconcileResult = {
     settled?: boolean;
     retryAfter?: number;
     message?: string;
+    currency?: string;
     balanceCny?: string;
+    balanceUsd?: string;
     connection: BeefTVConnectionSummary;
 };
 
@@ -184,6 +193,7 @@ export type BeefTVActivityUsageItem = {
     summary: string;
     quota: number;
     amount_cny: string;
+    amount_usd?: string;
     credits?: number;
 };
 
@@ -196,6 +206,8 @@ export type BeefTVActivityTopUpItem = {
     status: string;
     amount_cny: string;
     credit_cny: string;
+    amount_usd?: string;
+    credit_usd?: string;
     credits?: number;
     created_at: number;
     completed_at?: number;
@@ -220,9 +232,11 @@ export type BeefTVAccountActivityResponse<T = BeefTVActivityUsageItem | BeefTVAc
     hasMore: boolean;
     items: T[];
     billingUnit?: "credits" | "cny" | string;
+    currency?: string;
     creditsPerCny?: number;
     creditsBalance?: number;
     balanceCny?: string;
+    balanceUsd?: string;
     edition?: string;
     creditsExpiryPolicy?: string;
 };
@@ -276,11 +290,70 @@ export function isBeefTVCreditsMode(summary: BeefTVConnectionSummary | null | un
     return summary?.billingUnit === "credits";
 }
 
+export function isBeefTVUSDMode(
+    summaryOrInfo: { currency?: string; market?: string } | null | undefined,
+): boolean {
+    return (
+        String(summaryOrInfo?.currency || "").trim().toUpperCase() === "USD" ||
+        String(summaryOrInfo?.market || "").trim().toLowerCase() === "global"
+    );
+}
+
 export function canManageCustomChannels(
     customChannelsEnabled: boolean,
     summary?: BeefTVConnectionSummary | null,
 ): boolean {
     return customChannelsEnabled && summary?.allowCustomChannels !== false;
+}
+
+export function isBizEdition(summary?: BeefTVConnectionSummary | null): boolean {
+    return summary?.edition === "biz" || summary?.allowCustomChannels === false;
+}
+
+export function bizPartnerLabel(summary?: BeefTVConnectionSummary | null): string {
+    return summary?.partnerName?.trim() || "合作软件";
+}
+
+function hasEdgeLatinOrDigit(ch: string | undefined): boolean {
+    return Boolean(ch && /[A-Za-z0-9]/.test(ch));
+}
+
+export function formatInlinePartnerLabel(summary?: BeefTVConnectionSummary | null): string {
+    const label = bizPartnerLabel(summary);
+    const chars = Array.from(label);
+    const lead = hasEdgeLatinOrDigit(chars[0]) ? " " : "";
+    const tail = hasEdgeLatinOrDigit(chars[chars.length - 1]) ? " " : "";
+    return `${lead}${label}${tail}`;
+}
+
+export function isInternalPartnerUsername(value?: string | null): boolean {
+    return Boolean(value && /^(?:p|partner)_[0-9a-f]{12,}$/i.test(value.trim()));
+}
+
+export function stripBizPartnerPrefix(displayName: string, summary?: BeefTVConnectionSummary | null): string {
+    const trimmed = displayName.trim();
+    if (!trimmed || !isBizEdition(summary)) return trimmed;
+    const match = trimmed.match(/^[a-z0-9_-]{2,32}:(.+)$/);
+    return match?.[1]?.trim() || trimmed;
+}
+
+export function safeAccountDisplayName(summary?: BeefTVConnectionSummary | null, fallback = "BeefTV 账户"): string {
+    const account = summary?.account;
+    const bizMode = isBizEdition(summary);
+    const displayName = stripBizPartnerPrefix(account?.display_name || "", summary);
+    const rawUsername = account?.username?.trim() || "";
+    const username = rawUsername && (!bizMode || !isInternalPartnerUsername(rawUsername)) ? rawUsername : "";
+    const rawEmail = account?.email?.trim() || "";
+    const email = rawEmail && (!bizMode || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
+    return displayName || username || email || fallback;
+}
+
+export function safeAccountIdentity(summary?: BeefTVConnectionSummary | null, fallback = "BeefTV 账户"): string {
+    const account = summary?.account;
+    const bizMode = isBizEdition(summary);
+    const rawEmail = account?.email?.trim() || "";
+    const email = rawEmail && (!bizMode || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
+    return email || safeAccountDisplayName(summary, fallback);
 }
 
 export function bizCreditsPerCny(summary: BeefTVConnectionSummary | null | undefined): number {
@@ -293,6 +366,13 @@ export function formatBeefTVBudgetAmount(amountCny: number, summary?: BeefTVConn
         if (!Number.isFinite(amountCny) || amountCny <= 0) return "0 积分";
         const credits = Math.max(1, Math.round(amountCny * bizCreditsPerCny(summary)));
         return `${credits.toLocaleString("zh-CN")} 积分`;
+    }
+    if (isBeefTVUSDMode(summary)) {
+        if (!Number.isFinite(amountCny) || amountCny <= 0) return "$0";
+        if (Math.abs(amountCny - Math.round(amountCny)) < 0.005) {
+            return `$${Math.round(amountCny)}`;
+        }
+        return `$${amountCny.toFixed(2)}`;
     }
     if (!Number.isFinite(amountCny) || amountCny <= 0) return "¥0";
     if (Math.abs(amountCny - Math.round(amountCny)) < 0.005) {
@@ -382,35 +462,39 @@ export function beefTVConnectionLabel(summary: BeefTVConnectionSummary | null | 
     const state = summary?.state || "disconnected";
     switch (state) {
         case "connecting":
-            return summary?.errorReason || "正在连接 BeefTV";
+            return summary?.errorReason || l("正在连接 BeefTV", "Connecting to BeefTV");
         case "connection_error":
-            return summary?.errorReason || "无法连接 BeefTV 服务，请检查网络后重试";
+            return summary?.errorReason || l("无法连接 BeefTV 服务，请检查网络后重试", "Unable to reach BeefTV. Check your network and try again.");
         case "pending":
-            return summary?.errorReason || (summary?.userCode ? `请在浏览器中确认 ${summary.userCode}` : "请在浏览器中确认授权");
+            return summary?.errorReason || (summary?.userCode ? l(`请在浏览器中确认 ${summary.userCode}`, `Confirm ${summary.userCode} in your browser`) : l("请在浏览器中确认授权", "Confirm sign-in in your browser"));
         case "connected":
             return connectedAccountLabel(summary);
         case "expired":
-            return "授权已过期，请重新连接";
+            return l("授权已过期，请重新连接", "Session expired. Please reconnect.");
         case "cancelled":
-            return "已取消本次连接";
+            return l("已取消本次连接", "Connection cancelled");
         case "rejected":
-            return "授权被拒绝";
+            return l("授权被拒绝", "Authorization declined");
         case "store_error":
-            return "保存连接失败，请重试";
+            return l("保存连接失败，请重试", "Failed to save connection. Please retry.");
         case "catalog_failed":
-            return "模型列表读取失败，请重试";
+            return l("模型列表读取失败，请重试", "Failed to load models. Please retry.");
         case "revoked":
-            return "连接已失效，请重新连接";
+            return l("连接已失效，请重新连接", "Connection revoked. Please reconnect.");
         default:
-            return "未连接";
+            return isBizEdition(summary) ? l(`请先在${formatInlinePartnerLabel(summary)}中登录`, `Sign in via ${formatInlinePartnerLabel(summary)} first`) : l("未连接", "Not connected");
     }
 }
 
 function connectedAccountLabel(summary: BeefTVConnectionSummary | null | undefined) {
     const account = summary?.account;
-    const name = account?.email || account?.display_name || account?.username;
-    if (name && summary?.balance === "zero") return `已连接 ${name}，余额为 0`;
-    if (name) return `已连接 ${name}`;
-    if (summary?.balance === "zero") return "已连接，余额为 0";
-    return "已连接";
+    const rawEmail = account?.email?.trim() || "";
+    const usableEmail = rawEmail && (!isBizEdition(summary) || !isInternalPartnerUsername(rawEmail)) ? rawEmail : "";
+    const rawUsername = account?.username?.trim() || "";
+    const usableUsername = rawUsername && (!isBizEdition(summary) || !isInternalPartnerUsername(rawUsername)) ? rawUsername : "";
+    const name = (usableEmail.includes("@") ? usableEmail : "") || account?.display_name || usableUsername || usableEmail;
+    if (name && summary?.balance === "zero") return l(`已连接 ${name}，余额为 0`, `Connected as ${name} · Zero balance`);
+    if (name) return l(`已连接 ${name}`, `Connected as ${name}`);
+    if (summary?.balance === "zero") return l("已连接，余额为 0", "Connected · Zero balance");
+    return l("已连接", "Connected");
 }

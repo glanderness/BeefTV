@@ -38,8 +38,12 @@ type EstimateTarget struct {
 }
 
 type GenerationEstimate struct {
-	Items   []pricing.Estimate `json:"items"`
-	Summary pricing.Summary    `json:"summary"`
+	Items           []pricing.Estimate `json:"items"`
+	Summary         pricing.Summary    `json:"summary"`
+	BillingUnit     string             `json:"billingUnit,omitempty"`
+	CreditsPerCNY   int                `json:"creditsPerCny,omitempty"`
+	TotalCredits    *float64           `json:"totalCredits,omitempty"`
+	CostDisplayNote string             `json:"costDisplayNote,omitempty"`
 }
 
 func registerGenerationEstimateOp(r *Registry) {
@@ -69,7 +73,18 @@ func registerGenerationEstimateOp(r *Registry) {
 					return nil, InvalidArg("invalid_params", "生成操作名称过长")
 				}
 			}
-			return EstimateGenerationCost(ctx.Domain, args.Targets), nil
+			est := EstimateGenerationCost(ctx.Domain, args.Targets)
+			if display := resolveBillingDisplay(ctx); display.isCredits() {
+				rate := display.creditsRate()
+				est.BillingUnit = "credits"
+				est.CreditsPerCNY = rate
+				if est.Summary.Priced > 0 {
+					credits := roundCredits(est.Summary.Amount * float64(rate))
+					est.TotalCredits = &credits
+				}
+				est.CostDisplayNote = creditsCostDisplayNote
+			}
+			return est, nil
 		}})
 }
 
@@ -211,6 +226,9 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 		if outputs := generation.SequentialMaxImages(params["seedreamMaxImages"], target.ReferenceImages); outputs > 1 && (image == nil || image.SequentialGeneration.Supported) {
 			request.Count = outputs
 		}
+		if fixedOutputs := fixedOutputsForCatalogModel(channelID, modelKey, found, model); fixedOutputs > 0 {
+			request.Count = fixedOutputs
+		}
 	case "video":
 		resolution, seconds := params["vquality"], params["seconds"]
 		if request.Operation == "" {
@@ -228,6 +246,9 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 			if strings.TrimSpace(seconds) == "" && request.SourceDurationSeconds <= 0 && capability.Video.Duration.Default > 0 {
 				seconds = strconv.Itoa(capability.Video.Duration.Default)
 			}
+		}
+		if strings.EqualFold(strings.TrimSpace(params["draft"]), "true") && (capability == nil || capability.Video == nil || capability.Video.Draft.Supported) {
+			resolution = "480p"
 		}
 		request.Resolution = strings.TrimSpace(resolution)
 		if dr := strings.ToLower(strings.TrimSpace(params["videoDynamicRange"])); dr == "hdr" {
@@ -444,6 +465,9 @@ func estimateGenerationTargets(nodes map[string]map[string]any, targets []Genera
 }
 
 func estimateVideoOperation(target GenerationTarget) string {
+	if strings.TrimSpace(dependencyString(target.Metadata, "videoDraftTaskId")) != "" || strings.TrimSpace(target.Parameters["videoDraftTaskId"]) != "" {
+		return "draft_to_final"
+	}
 	for _, candidate := range []string{
 		dependencyString(target.Metadata, "videoEditOperation"),
 		dependencyString(target.Metadata, "videoOperation"),

@@ -464,3 +464,72 @@ func TestReviewMediaMultiReferenceStagesAllPartsAndFailsFastOnUnsupportedModalit
 		t.Fatalf("expected ErrMediaReviewUnsupported with 0 uploads, got err=%v deltaUploads=%d", err, uploads-uploadsBefore)
 	}
 }
+
+func TestReviewMediaRoutesCoze22TurboThroughResponsesAPI(t *testing.T) {
+	var hitPath string
+	var capturedInput []any
+	var returnStatus = "completed"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitPath = r.URL.Path
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatalf("decode responses payload: %v", err)
+		}
+		inputList, _ := payload["input"].([]any)
+		if len(inputList) == 1 {
+			capturedInput, _ = inputList[0].(map[string]any)["content"].([]any)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":     "resp_coze_1",
+			"model":  "coze-2-2-turbo-261215",
+			"status": returnStatus,
+			"output": []map[string]any{
+				{
+					"type": "message",
+					"content": []map[string]any{
+						{"type": "output_text", "text": "画面主体清晰，背景为快节奏电子舞曲与鼓点。"},
+					},
+				},
+			},
+			"usage": map[string]any{"input_tokens": 1371, "output_tokens": 638},
+		})
+	}))
+	defer server.Close()
+
+	provider := assistant.Provider{
+		ChannelID:       "ark-byok",
+		BaseURL:         server.URL + "/api/v3",
+		APIKey:          "ark-key",
+		Model:           "coze-2-2-turbo-261215",
+		InputModalities: []string{"video", "audio", "image"},
+	}
+	res, err := ReviewMedia(context.Background(), provider, ReviewMediaInput{
+		Label:      "猫猫试样",
+		MimeType:   "video/mp4",
+		Base64Data: base64.StdEncoding.EncodeToString(mediaReviewTestMP4()),
+		Question:   "检查画面与声音",
+	}, ReviewMediaOptions{AllowHTTPTest: true})
+	if err != nil {
+		t.Fatalf("coze responses review failed: %v", err)
+	}
+	if hitPath != "/api/v3/responses" {
+		t.Fatalf("expected /api/v3/responses, got %q", hitPath)
+	}
+	if len(capturedInput) != 3 || capturedInput[1].(map[string]any)["type"] != "input_video" {
+		t.Fatalf("expected input_video part in responses payload, got %#v", capturedInput)
+	}
+	if res.RequestID != "resp_coze_1" || !strings.Contains(res.Text, "电子舞曲") {
+		t.Fatalf("unexpected result: %#v", res)
+	}
+
+	returnStatus = "incomplete"
+	_, err = ReviewMedia(context.Background(), provider, ReviewMediaInput{
+		MimeType:   "video/mp4",
+		Base64Data: base64.StdEncoding.EncodeToString(mediaReviewTestMP4()),
+		Question:   "检查",
+	}, ReviewMediaOptions{AllowHTTPTest: true})
+	if !errors.Is(err, ErrMediaReviewIncomplete) {
+		t.Fatalf("expected ErrMediaReviewIncomplete for incomplete status, got %v", err)
+	}
+}

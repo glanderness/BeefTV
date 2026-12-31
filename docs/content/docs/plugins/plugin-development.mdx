@@ -9,14 +9,18 @@ description: 一个插件就是一个 npm 包。五分钟做出第一个插件�
 
 ## 五分钟做出第一个插件
 
-最快方式是用自带命令行一键生成骨架（支持 `timeline`、`canvas-node`、`provider` 三种模板）：
+> **命令行提示**：桌面端随包自带 `beeftv` 命令行（macOS 默认路径 `/Applications/BeefTV.app/Contents/MacOS/cli/beeftv`），首次使用可在「设置 → 外部工具 (MCP) → 命令行工具」复制命令把它加入 `PATH`，详见 [beeftv 命令行基础使用](../backend/beeftv-cli.mdx#1-找到随包-cli)。
+
+**1. 创建插件（二选一）。**
+
+- **方式 A（推荐，命令行一键生成时间线示例骨架）**：支持 `timeline`、`canvas-node`、`provider` 三种模板（其中 `provider` 生成的是 JS 生成服务模块）：
 
 ```bash
 beeftv plugin init hello --template timeline
 beeftv plugin validate ./beeftv-plugin-hello
 ```
 
-也可以手动新建文件夹 `beeftv-plugin-hello`，放两个文件，在命令面板里加一条命令，选中后弹出一句问候：
+- **方式 B（手动新建两文件，做一条「问好」命令）**：新建文件夹 `beeftv-plugin-hello`，放两个文件，在命令面板里加一条命令，选中后弹出一句问候：
 
 `package.json`：
 
@@ -46,11 +50,14 @@ export function activate(host) {
 }
 ```
 
-**2. 安装。** 打开插件中心，点「安装插件」，选「本地插件目录」，填这个文件夹的完整路径，点「下一步」，核对信息后确认安装。
+**2. 安装。** 打开左侧导航 **「技能与插件 → 我的插件」**，点右上角 **「安装插件」**，切到 **「本地插件目录」**，填这个文件夹的完整路径，点「下一步」，核对信息后确认安装。
 
-**3. 试一下。** 按 `Cmd+K`（Windows 和 Linux 上是 `Ctrl+K`）打开命令面板，输入“问好”，选中这条命令，就能看到“你好，BeefTV！”。
+**3. 试一下。**
 
-**4. 改代码。** 把问候语改一下，回到插件中心，点这个插件上的「重新加载」，再运行一次命令。不用重启 BeefTV，也不用改版本号。
+- 如果走了 **方式 A（`timeline` 模板）**：打开任意画布进入多轨时间线，点左上角 **「扩展」** 菜单，即可看到并运行模板注册的示例动作与文本导出。
+- 如果走了 **方式 B（手动问好命令）**：按 `Cmd+K`（Windows 和 Linux 上是 `Ctrl+K`）打开命令面板，输入“问好”，选中这条命令，就能看到“你好，BeefTV！”。
+
+**4. 改代码。** 修改 `client/index.js`（或 `client.js`）里的文案后，回到 **「技能与插件 → 我的插件」**，点开插件详情里的 **「重新加载」**，再触发一次即可生效。不用重启 BeefTV，也不用改版本号。
 
 `package.json` 写错时，重新加载会失败并逐条说明要改什么，原来装好的版本照常可用。
 
@@ -61,9 +68,9 @@ export function activate(host) {
 | 想做的事 | 写在哪里 | 说明 |
 | --- | --- | --- |
 | 加按钮、菜单、页面、侧栏 | `beeftv.client` | [界面挂点](./plugin-reference.mdx#界面挂点) |
-| 扩展时间线按钮与自定义工程导出 | `beeftv.client`（`timeline.toolbar` / `timeline.export`） | 参考仓库内 `plugin-packages/beeftv-plugin-timeline-subtitle-tools/` |
+| 扩展时间线菜单与自定义工程导出 | `beeftv.client`（`timeline.toolbar` / `timeline.export`） | 收口在时间线左上「扩展」菜单，参考仓库内 `plugin-packages/beeftv-plugin-timeline-subtitle-tools/` |
 | 加画布节点 | `beeftv.contributes.canvasNodes` 和 `beeftv.client` | [加一个画布节点](#加一个画布节点) |
-| 给创作助手加工具 | `pi.extensions` | [给助手加一个工具](#给助手加一个工具) |
+| 给创作助手加工具（仅桌面端） | `pi.extensions` | [给助手加一个工具](#给助手加一个工具) |
 | 教创作助手一套做法 | `pi.skills` | [写一个技能](./skills.mdx) |
 | 接入图片、视频、音频或文本服务 | `beeftv.contributes.providers` | [接入生成服务](./plugin-generation.mdx) |
 | 让用户填设置 | `beeftv.configuration.fields` | [让用户填设置](#让用户填设置) |
@@ -127,7 +134,8 @@ export function activate(host) {
   host.contribute("canvas.node", {
     id: "sticky-note",
     type: "sticky-note",
-    title: "画布便签",
+    label: "画布便签",
+    defaultTitle: "便签",
     defaultSize: { width: 240, height: 180 },
     render: StickyNote,
   });
@@ -144,11 +152,18 @@ export function activate(host) {
 
 - `updateNodeData` 写入的内容保存在节点的 `metadata.pluginData` 里，随画布一起保存。
 - 用 `host.React`，不要在插件里再带一份 React。
-- 代码要直接写成浏览器能运行的 JS。BeefTV 不会替你编译，JSX 和 TypeScript 要先自己转好。
+- **构建与打包约束**：`beeftv.client` 直接由浏览器原生 ESM `import()` 加载，BeefTV 不会替你编译 JSX 或 TypeScript。不走打包器的纯 JS 插件不要在运行时 `import "@beeftv/plugin-sdk"`（只作为 `devDependencies` 配合 JSDoc / `import type` 获取类型提示；`definePlugin`/`defineProvider`/`definePiExtension` 辅助函数仅用于经过打包器构建的产物）。安装 npm 插件时 BeefTV 会带 `--ignore-scripts --omit=dev`，不执行 `postinstall` 脚本、也不装 `devDependencies`，因此编译产物必须预先打进发布的包里。
 
 ## 给助手加一个工具
 
-创作助手的工具写在 `pi.extensions` 指向的文件里，写法和 pi 扩展相同。工具里用 `ctx.executeTool` 调用 BeefTV 的业务操作，工具名是操作 ID 把点换成下划线，比如 `canvas.nodes.create` 对应 `canvas_nodes_create`。权限模式、付费确认和整组撤销都照常生效。
+创作助手的工具必须显式声明在 `package.json` 的 `pi.extensions` 数组里（只要包里存在 `beeftv` 字段，宿主就会关闭目录自动扫描，防止误加载无关脚本）。宿主已升级到 **Pi 1.12.0 Durable 运行时**，支持直接加载 `.js`、`.mjs` 与 `.ts` 扩展；`@earendil-works/pi-coding-agent` 和 `typebox` 放 `peerDependencies` 即可，由宿主运行时提供（开发期也可使用 `@beeftv/plugin-sdk` 提供的 `PiExtensionAPI` 类型，直接包含宿主注入的 `ctx.executeTool`、`ctx.reportProgress` 与 `ctx.pluginId`）。
+
+> **桌面端与网页版边界**：出于多租户安全隔离，托管网页版会跳过加载第三方 JS/ESM `pi.extensions`；`pi.skills`（纯 Markdown 技能）在桌面端和网页版都可用。
+
+工具里用 `ctx.executeTool(toolName, args)` 调用 BeefTV 的业务操作，工具名是操作 ID 把点换成下划线（如 `canvas.nodes.create` → `canvas_nodes_create`），权限模式和付费确认照常生效。注意两点新语义：
+
+- **失败直接抛错**：底层工具报错时，`ctx.executeTool` 会直接抛出带 `err.isError = true` 与 `err.details` 的 `Error`，无需再手动判断 `if (res.isError)`；
+- **自带结构化解析**：返回的 `res.structuredContent` 和扁平化后的 `res.result` 已经自动解析好 JSON 字段（例如 `read.result.revision`），不用再用正则从文本里抠。
 
 ```json
 {
@@ -171,32 +186,34 @@ export default function (pi: ExtensionAPI) {
     name: "sticky_note_create",
     label: "新建便签",
     description: "在当前画布上创建一张便签。",
+    // Pi 1.12.0 扩展选项：只读工具可标 readOnly: true / executionMode: "parallel" / replay: "safe"；
+    // 低频工具可标 deferred: true，按需经 tool_search 发现，不占默认上下文。
+    replay: "unsafe",
+    executionMode: "sequential",
     parameters: Type.Object({
       title: Type.String({ description: "便签标题" }),
       text: Type.String({ description: "便签内容" }),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const read = await ctx.executeTool("canvas_get", {});
-      const readText = read.result.content.map((part) => ("text" in part ? part.text : "")).join("");
-      if (read.isError) throw new Error(`读取画布失败：${readText}`);
-      const revision = Number(/"revision"\s*:\s*(\d+)/.exec(readText)?.[1]);
+      const revision = Number(read.result.revision ?? read.structuredContent?.revision);
+      if (!Number.isFinite(revision)) throw new Error("无法读取当前画布版本号");
 
-      const created = await ctx.executeTool("canvas_nodes_create", {
+      await ctx.executeTool("canvas_nodes_create", {
         expectedRevision: revision,
         nodes: [{ type: "sticky-note", title: params.title, prompt: params.text }],
       });
-      if (created.isError) throw new Error("创建便签失败");
       return { content: [{ type: "text", text: `已创建便签「${params.title}」` }], details: { revision } };
     },
   });
 }
 ```
 
-装好或重新加载后，助手从下一轮对话开始就能用这个工具。
+`ctx` 实际传入 `{ cwd, signal, pluginId, executeTool, reportProgress }`，需要流式上报进度时直接调用 `ctx.reportProgress(progress)`。工具定义还支持声明 `namespace: { name, description, instructions }`、`callers: ["model", "tools"]`（类型为 `Array<"model" | "tools">`）与 `structuredOutputSchema`。装好或重新加载后，宿主会在临时快照目录中刷新模块并从下一轮对话开始生效。
 
 ## 让用户填设置
 
-在 `beeftv.configuration.fields` 里列出字段，插件中心会多一个设置窗口。
+在 `beeftv.configuration.fields` 里列出字段，插件详情页会多一个设置窗口。
 
 ```json
 {
@@ -215,16 +232,23 @@ export default function (pi: ExtensionAPI) {
 
 这些设置只有界面代码读得到。生成服务的地址和 Key 不放在这里，放在用户的模型服务里，见[接入生成服务](./plugin-generation.mdx)。
 
+## 调试与排错
+
+- **客户端加载超时与报错**：浏览器动态加载 `beeftv.client` 超过 15 秒或抛出未捕获异常时，BeefTV 会把该插件标为异常并通过 `POST /api/plugins/:id/load-error` 记录原因，不会拖垮主界面；打开开发者工具（DevTools）即可查看完整堆栈。
+- **侧栏入口默认隐藏**：`app.sidebar` 出于界面克制默认不直接展示在左侧导航栏；安装后需在「技能与插件 → 我的插件 → 插件详情」手动固定显示位置，或在「设置 → 通用」开启侧栏插件默认展示。
+- **热重载与缓存隔离**：本地目录点「重新加载」时，前端通过带内容指纹的路径（`/api/plugins/:id/files/@rev-<sha>/...`）绕过浏览器模块缓存，后端也会给 `pi.extensions` 建立临时快照（软链 `node_modules`）绕过 Node ESM 缓存。
+- **JS Provider 日志**：在 JS 生成服务里调用 `ctx.log(msg)` 会写入 BeefTV 本地后端日志，注意不要打印 API Key。
+
 ## 发布
 
-1. 确认 `keywords` 里有 `"beeftv-plugin"`，然后运行 `npm publish --access public`。用户在插件市场的「npm 社区搜索」里就能搜到并安装。
+1. 确认 `keywords` 里有 `"beeftv-plugin"`（如同时包含助手扩展，可一并加上 `"pi-package"`），然后运行 `npm publish --access public`。用户在 **「技能与插件 → 插件市场」** 的 npm 社区搜索里就能搜到并安装。
 
 2. 想进精选列表，向 [Sunnyender-org/beeftv-plugins](https://github.com/Sunnyender-org/beeftv-plugins) 提一个 Pull Request，在 `registry.json` 的 `packages` 里加一行包名。名称、说明、版本和作者都从 npm 读。
-3. 发新版本只要再运行一次 `npm publish`。用户的插件中心会显示「更新到 v新版本」，由用户自己决定要不要更新。
+3. 发新版本只要再运行一次 `npm publish`。用户的「我的插件」会显示「更新到 v新版本」，由用户自己决定要不要更新。
 
 收录进精选列表不代表 BeefTV 为插件担保。用户安装任何插件前，BeefTV 都会显示来源和风险，由用户确认。
 
-没有发布到 npm 也能分享：「npm 插件包」的输入框还可以填 `github:owner/repo` 或一个 `.tgz` 地址。
+没有发布到 npm 也能分享：「npm 插件包」的输入框还可以填 `github:owner/repo`（支持 `#path:/subpath` 子目录）或一个 `.tgz` 地址。
 
 精选推荐通过 `GET /api/plugins/market/curated?cached=1` 先读取本地推荐列表，再通过同一接口去掉 `cached=1` 后后台更新，补全只声明包名的条目。社区搜索使用 `GET /api/plugins/market/search?q=关键词`。两个接口都接受 `registry` 参数选择下载源。
 
@@ -235,4 +259,4 @@ export default function (pi: ExtensionAPI) {
 - [写一个技能](./skills.mdx)：技能的格式和 BeefTV 的规则。
 - [插件系统怎么运转](./plugin-system.mdx)：给想读 BeefTV 代码的人。
 - `plugin-packages/beeftv-plugin-slot-test/`：每个挂点各挂一项的示例。
-- `@beeftv/plugin-sdk`：开发时用的类型定义。BeefTV 直接加载你的 JS 文件，所以运行时不要 `import` 它，用 JSDoc 拿到编辑器提示即可。
+- `@beeftv/plugin-sdk`：开发时用的类型定义（`npm i -D @beeftv/plugin-sdk`）。BeefTV 直接加载你的 JS 文件，所以运行时不要 `import` 它，用 JSDoc 拿到编辑器提示即可。

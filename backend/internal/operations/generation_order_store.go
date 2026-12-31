@@ -164,7 +164,7 @@ func MarkGenerationOrderSubmittedInTx(
 	nodeIDs []string,
 	targets []GenerationTarget,
 	admitResult any,
-	continuationID, approvedBy string,
+	approvedBy string,
 	regenerate bool,
 ) error {
 	if strings.TrimSpace(proposalID) == "" {
@@ -188,7 +188,6 @@ func MarkGenerationOrderSubmittedInTx(
 		order.ApprovedBy = approvedBy
 		order.ApprovedAt = now
 		order.TaskIDs = taskIDs
-		order.ContinuationID = continuationID
 		if strings.TrimSpace(order.SourceTurnID) == "" {
 			order.SourceTurnID = turnID
 		}
@@ -238,7 +237,6 @@ func MarkGenerationOrderSubmittedInTx(
 			SourceTurnID:   turnID,
 			Regenerate:     regenerate,
 			TaskIDs:        taskIDs,
-			ContinuationID: continuationID,
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}
@@ -265,14 +263,13 @@ func MarkGenerationOrderSubmittedInTx(
 
 func SubmittedOrderResponse(order *GenerationOrder) map[string]any {
 	return map[string]any{
-		"canvasId":       order.CanvasID,
-		"orderId":        order.OrderID,
-		"proposalId":     order.ProposalID,
-		"status":         string(order.Status),
-		"taskIds":        order.TaskIDs,
-		"nodeIds":        order.NodeIDs,
-		"continuationId": order.ContinuationID,
-		"order":          order,
+		"canvasId":   order.CanvasID,
+		"orderId":    order.OrderID,
+		"proposalId": order.ProposalID,
+		"status":     string(order.Status),
+		"taskIds":    order.TaskIDs,
+		"nodeIds":    order.NodeIDs,
+		"order":      order,
 	}
 }
 
@@ -382,9 +379,9 @@ func generationOrderIsExpired(order *GenerationOrder, now time.Time) bool {
 	return now.Sub(created) > defaultApprovalTTL
 }
 
-// ListPendingGenerationOrdersInTx returns live pending generation orders whose
-// owning assistant turn (if any) has not been undone or invalidated and whose TTL
-// has not expired. It enriches SessionID from the owning turn when available.
+// ListPendingGenerationOrdersInTx returns live, non-expired external pending
+// generation orders. Pre-ToolPark built-in assistant orders are read-only
+// archived and excluded.
 func ListPendingGenerationOrdersInTx(db *gorm.DB, userID, canvasID string) ([]GenerationOrder, error) {
 	cleanUser := strings.TrimSpace(userID)
 	if db == nil || cleanUser == "" {
@@ -402,7 +399,6 @@ func ListPendingGenerationOrdersInTx(db *gorm.DB, userID, canvasID string) ([]Ge
 		return []GenerationOrder{}, nil
 	}
 	now := time.Now().UTC()
-	turnCache := map[string]*model.AssistantTurn{}
 	out := make([]GenerationOrder, 0, len(rows))
 	for _, row := range rows {
 		var order GenerationOrder
@@ -412,24 +408,10 @@ func ListPendingGenerationOrdersInTx(db *gorm.DB, userID, canvasID string) ([]Ge
 		if order.Status != GenerationOrderPending || generationOrderIsExpired(&order, now) {
 			continue
 		}
-		if tid := strings.TrimSpace(order.SourceTurnID); tid != "" {
-			turn, seen := turnCache[tid]
-			if !seen {
-				var loaded model.AssistantTurn
-				err := db.Select("turn_id, user_id, durable_session_id, undone, continuation_invalidated").
-					Where("turn_id = ? AND user_id = ?", tid, cleanUser).
-					First(&loaded).Error
-				if err == nil {
-					turn = &loaded
-				}
-				turnCache[tid] = turn
-			}
-			if turn == nil || turn.Undone || turn.ContinuationInvalidated {
-				continue
-			}
-			if strings.TrimSpace(order.SessionID) == "" && strings.TrimSpace(turn.DurableSessionID) != "" {
-				order.SessionID = strings.TrimSpace(turn.DurableSessionID)
-			}
+		// Pre-ToolPark built-in assistant proposals are read-only archived and must
+		// never be projected as actionable approvals or routed through external approval.
+		if order.CallerKind == CallerAssistant || strings.TrimSpace(order.SourceTurnID) != "" {
+			continue
 		}
 		out = append(out, order)
 	}
@@ -534,6 +516,9 @@ func ApproveExternalGenerationOrderInTx(tx *gorm.DB, domain Domain, userID, prop
 	if order.Status == GenerationOrderSubmitted {
 		return SubmittedOrderResponse(order), nil
 	}
+	if order.CallerKind == CallerAssistant || strings.TrimSpace(order.SourceTurnID) != "" {
+		return nil, Conflict("generation_order_legacy_archived", "旧版助手生成提案已归档，请让助手重新发起。", nil)
+	}
 	raw, err := domain.UserCanvasProject(userID, order.CanvasID)
 	if err != nil {
 		return nil, err
@@ -548,7 +533,7 @@ func ApproveExternalGenerationOrderInTx(tx *gorm.DB, domain Domain, userID, prop
 		EnrichCanvasConflictErrorInTx(tx, domain, userID, order.CanvasID, &expected, raw, opErr)
 		return nil, opErr
 	}
-	batchTargets, err := GenerationTargets(domain, doc, order.NodeIDs)
+	batchTargets, err := GenerationTargetsForUser(domain, userID, doc, order.NodeIDs, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -591,147 +576,6 @@ func ApproveExternalGenerationOrderInTx(tx *gorm.DB, domain Domain, userID, prop
 	return admitted, nil
 }
 
-// LookupTurnSubmittedOrderInTx returns the canonical owner-confirmed GenerationOrder owned by turnID.
-// For pre-upgrade databases where AgentOpRecord.TurnID was empty, it falls back to matching
-// submitted canvas orders by SourceTurnID in ResultJSON.
-func LookupTurnSubmittedOrderInTx(tx *gorm.DB, userID, canvasID, turnID string) (*GenerationOrder, error) {
-	turnID = strings.TrimSpace(turnID)
-	if turnID == "" {
-		return nil, nil
-	}
-	var directRows []model.AgentOpRecord
-	if err := tx.Where("user_id = ? AND op = ? AND payload_hash = ? AND status = ? AND turn_id = ?",
-		userID, generationOrderOpName, strings.TrimSpace(canvasID), "order:"+string(GenerationOrderSubmitted), turnID).
-		Order("created_at DESC").Find(&directRows).Error; err != nil {
-		return nil, err
-	}
-	for _, rec := range directRows {
-		var order GenerationOrder
-		if json.Unmarshal([]byte(rec.ResultJSON), &order) == nil && order.IsOwnerConfirmed() {
-			return &order, nil
-		}
-	}
-	var legacyRows []model.AgentOpRecord
-	if err := tx.Where("user_id = ? AND op = ? AND payload_hash = ? AND status = ? AND turn_id = ''",
-		userID, generationOrderOpName, strings.TrimSpace(canvasID), "order:"+string(GenerationOrderSubmitted)).
-		Order("created_at DESC").Find(&legacyRows).Error; err != nil {
-		return nil, err
-	}
-	for _, rec := range legacyRows {
-		var order GenerationOrder
-		if json.Unmarshal([]byte(rec.ResultJSON), &order) == nil && order.SourceTurnID == turnID && order.IsOwnerConfirmed() {
-			return &order, nil
-		}
-	}
-	return nil, nil
-}
-
-// ResolveProposalTargetsForConfirmInTx resolves the authoritative targets for confirming
-// (turnID, proposalID). When a canonical GenerationOrder exists for proposalID, inline client
-// targets cannot diverge from it and proposals from another turn are rejected.
-func ResolveProposalTargetsForConfirmInTx(
-	tx *gorm.DB,
-	userID, canvasID, turnID, proposalID string,
-	inlineTargets []GenerationTarget,
-) ([]GenerationTarget, error) {
-	order, err := LookupGenerationOrderInTx(tx, userID, proposalID)
-	if err != nil {
-		return nil, err
-	}
-	if order != nil {
-		if order.Status == GenerationOrderDismissed {
-			return nil, Conflict("generation_order_dismissed", "该生成方案已取消或已被新方案替换，请让助手重新提出方案", nil)
-		}
-		if order.CanvasID != "" && order.CanvasID != canvasID {
-			return nil, Conflict("production_changed", "制作方案不属于当前画布，请重新确认", nil)
-		}
-		if order.SourceTurnID != "" && order.SourceTurnID != turnID {
-			return nil, Conflict("production_changed", "这一轮已确认了不同的制作方案", nil)
-		}
-		if len(order.Targets) > 0 {
-			if len(inlineTargets) > 0 && !GenerationTargetsEqual(inlineTargets, order.Targets) {
-				return nil, Conflict("production_changed", "制作方案已变化，请重新确认", nil)
-			}
-			return order.Targets, nil
-		}
-	}
-	return inlineTargets, nil
-}
-
-// ValidateTurnOrderConflictInTx rejects confirming a second distinct plan on a turn that has
-// already submitted an owner-confirmed GenerationOrder.
-func ValidateTurnOrderConflictInTx(tx *gorm.DB, userID, canvasID, turnID string, plan GenerationAuthorization) error {
-	submitted, err := LookupTurnSubmittedOrderInTx(tx, userID, canvasID, turnID)
-	if err != nil {
-		return err
-	}
-	if submitted != nil {
-		existing := GenerationAuthorization{SourceTurnID: turnID, ProposalID: submitted.ProposalID, Targets: submitted.Targets, Regenerate: submitted.Regenerate}
-		if !existing.SamePlan(plan) {
-			return Conflict("production_changed", "这一轮已确认了不同的制作方案", nil)
-		}
-	}
-	return nil
-}
-
-// ResolveProposalRegenerateInTx returns the authoritative regenerate flag for
-// confirming a proposal: if a canonical GenerationOrder exists, its recorded
-// Regenerate flag wins (a caller cannot upgrade a non-regenerate order).
-func ResolveProposalRegenerateInTx(tx *gorm.DB, userID, proposalID string, requested bool) (bool, error) {
-	order, err := LookupGenerationOrderInTx(tx, userID, proposalID)
-	if err != nil {
-		return false, err
-	}
-	if order != nil {
-		return order.Regenerate, nil
-	}
-	return requested, nil
-}
-
-// LookupConfirmedOrderPlanInTx resolves a specific owner-confirmed (sourceTurnID, proposalID)
-// plan from the canonical GenerationOrder store.
-func LookupConfirmedOrderPlanInTx(tx *gorm.DB, userID, canvasID, sourceTurnID, proposalID string) (*GenerationAuthorization, error) {
-	if strings.TrimSpace(proposalID) == "" {
-		return nil, nil
-	}
-	order, err := LookupGenerationOrderInTx(tx, userID, proposalID)
-	if err != nil {
-		return nil, err
-	}
-	if order != nil && order.IsOwnerConfirmed() && order.CanvasID == canvasID && order.SourceTurnID == sourceTurnID {
-		return &GenerationAuthorization{
-			SourceTurnID: order.SourceTurnID,
-			ProposalID:   order.ProposalID,
-			Targets:      order.Targets,
-			Regenerate:   order.Regenerate,
-		}, nil
-	}
-	return nil, nil
-}
-
-// ResolveAuthorizedOrderForTurnInTx resolves the owner-confirmed production authorization
-// governing turnID: either an owner-confirmed GenerationOrder created on turnID itself, or
-// the exact 1-hop continuation receipt bound to turnID (never walking up to ancestor plans).
-func ResolveAuthorizedOrderForTurnInTx(tx *gorm.DB, userID, canvasID, turnID string) (*GenerationAuthorization, error) {
-	if own, err := LookupTurnSubmittedOrderInTx(tx, userID, canvasID, turnID); err != nil {
-		return nil, err
-	} else if own != nil {
-		return &GenerationAuthorization{SourceTurnID: own.SourceTurnID, ProposalID: own.ProposalID, Targets: own.Targets, Regenerate: own.Regenerate}, nil
-	}
-	var cont model.AssistantContinuation
-	err := tx.Where("user_id = ? AND canvas_id = ? AND turn_id = ?", userID, canvasID, strings.TrimSpace(turnID)).First(&cont).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if cont.State == "cancelled" {
-		return nil, nil
-	}
-	return LookupConfirmedOrderPlanInTx(tx, userID, canvasID, cont.SourceTurnID, cont.ProposalID)
-}
-
 func ProductionTaskKey(plan GenerationAuthorization, nodeID string) string {
 	return "proposal:" + plan.ProposalID + ":" + nodeID
 }
@@ -742,14 +586,6 @@ func ProductionTaskKeys(plan GenerationAuthorization, targets []GenerationTarget
 		keys[i] = ProductionTaskKey(plan, target.NodeID)
 	}
 	return keys
-}
-
-func GenerationTargetNodeIDs(targets []GenerationTarget) []string {
-	ids := make([]string, len(targets))
-	for i, target := range targets {
-		ids[i] = target.NodeID
-	}
-	return ids
 }
 
 func ProductionTargetHash(target GenerationTarget) string {
@@ -788,26 +624,4 @@ func ValidateProductionTask(task *model.Task, canvasID string, target Generation
 		return Conflict("production_task_changed", "原制作任务与确认记录不一致，请先检查原任务", nil)
 	}
 	return nil
-}
-
-// SelectProductionBatchTargets filters the canonical target plan down to the requested first-batch node IDs.
-func SelectProductionBatchTargets(current []GenerationTarget, nodeIDs []string, kind string) ([]GenerationTarget, error) {
-	wanted := make(map[string]bool, len(nodeIDs))
-	for _, id := range nodeIDs {
-		wanted[id] = true
-	}
-	batch := make([]GenerationTarget, 0, len(wanted))
-	for _, target := range current {
-		if !wanted[target.NodeID] {
-			continue
-		}
-		if kind != "" && kind != "mixed" && target.Kind != kind {
-			return nil, InvalidArg("invalid_kind", "首批素材类型不一致")
-		}
-		batch = append(batch, target)
-	}
-	if len(batch) == 0 || len(batch) != len(wanted) {
-		return nil, InvalidArg("invalid_batch", "首批素材不在制作计划内")
-	}
-	return batch, nil
 }

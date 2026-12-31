@@ -7,7 +7,7 @@ import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer"
 import { canvasThemes } from "@/lib/canvas-theme";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview, subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
-import { getAttachedNodePanelPosition, getNodePanelPosition } from "@/lib/canvas/canvas-viewport";
+import { getNodePanelPosition } from "@/lib/canvas/canvas-viewport";
 import { getNodeIcon } from "@/lib/canvas/node-registry";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type ConnectionHandle, type Position, type ViewportTransform } from "@/types/canvas";
@@ -19,58 +19,119 @@ export type PendingConnectionCreate = {
     batchSourceNodeIds?: string[];
 };
 
-export function CanvasSelectionToolbar({ anchorRef, containerRef, count, children }: { anchorRef: RefObject<HTMLDivElement | null>; containerRef: RefObject<HTMLDivElement | null>; count: number; children: ReactNode }) {
+export function CanvasSelectionToolbar({
+    anchorRef,
+    containerRef,
+    bounds,
+    viewport,
+    count,
+    children,
+}: {
+    anchorRef: RefObject<HTMLDivElement | null>;
+    containerRef: RefObject<HTMLDivElement | null>;
+    bounds?: { left: number; top: number; width: number; height: number } | null;
+    viewport?: ViewportTransform;
+    count: number;
+    children: ReactNode;
+}) {
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const toolbarRef = useRef<HTMLDivElement>(null);
     const [anchor, setAnchor] = useState<{ left: number; top: number; placement: "above" | "below" } | null>(null);
+    const hasAnchor = Boolean(anchor);
 
     useLayoutEffect(() => {
         const element = anchorRef.current;
         const container = containerRef.current;
-        if (!element || !container) {
+        if ((!element && !bounds) || !container) {
             setAnchor(null);
             return;
         }
 
-        const update = () => {
-            const bounds = element.getBoundingClientRect();
-            const containerBounds = container.getBoundingClientRect();
-            const toolbarWidth = toolbarRef.current?.offsetWidth || 320;
-            const toolbarHeight = toolbarRef.current?.offsetHeight || 38;
-            const halfWidth = Math.min(toolbarWidth / 2, Math.max(0, containerBounds.width / 2 - 12));
-            const center = bounds.left - containerBounds.left + bounds.width / 2;
-            const left = Math.min(Math.max(center, 12 + halfWidth), Math.max(12 + halfWidth, containerBounds.width - 12 - halfWidth));
-            const boundsTop = bounds.top - containerBounds.top;
-            const boundsBottom = bounds.bottom - containerBounds.top;
-            const placement = boundsTop - toolbarHeight - 8 >= 68 ? "above" : "below";
-            const top = placement === "above" ? boundsTop - 8 : Math.min(boundsBottom + 8, containerBounds.height - toolbarHeight - 12);
+        let liveViewport: ViewportTransform | undefined = viewport;
+        let liveDragOffset: Position | null = null;
+        let containerSize = { width: container.clientWidth, height: container.clientHeight };
+        let toolbarSize = { width: toolbarRef.current?.offsetWidth || 320, height: toolbarRef.current?.offsetHeight || 38 };
+        let lastLeft = NaN;
+        let lastTop = NaN;
+        let lastPlacement: "above" | "below" | null = null;
+
+        const applyPosition = (boundsLeft: number, boundsTop: number, boundsWidth: number, boundsBottom: number) => {
+            const halfWidth = Math.min(toolbarSize.width / 2, Math.max(0, containerSize.width / 2 - 12));
+            const center = boundsLeft + boundsWidth / 2;
+            const left = Math.min(Math.max(center, 12 + halfWidth), Math.max(12 + halfWidth, containerSize.width - 12 - halfWidth));
+            const placement: "above" | "below" = boundsTop - toolbarSize.height - 8 >= 68 ? "above" : "below";
+            const top = placement === "above" ? boundsTop - 8 : Math.min(boundsBottom + 8, containerSize.height - toolbarSize.height - 12);
             if (toolbarRef.current) {
-                toolbarRef.current.style.left = `${left}px`;
-                toolbarRef.current.style.top = `${top}px`;
-                toolbarRef.current.classList.toggle("-translate-y-full", placement === "above");
+                if (left !== lastLeft) {
+                    toolbarRef.current.style.left = `${left}px`;
+                    lastLeft = left;
+                }
+                if (top !== lastTop) {
+                    toolbarRef.current.style.top = `${top}px`;
+                    lastTop = top;
+                }
+                if (placement !== lastPlacement) {
+                    toolbarRef.current.classList.toggle("-translate-y-full", placement === "above");
+                    lastPlacement = placement;
+                }
                 return;
             }
             setAnchor((current) => current?.left === left && current.top === top && current.placement === placement ? current : { left, top, placement });
         };
 
-        update();
-        const resizeObserver = new ResizeObserver(update);
-        resizeObserver.observe(element);
+        const updateFromCamera = () => {
+            if (bounds && liveViewport) {
+                const pad = 12;
+                const dx = liveDragOffset?.x || 0;
+                const dy = liveDragOffset?.y || 0;
+                const k = liveViewport.k;
+                const boundsLeft = liveViewport.x + (bounds.left + dx) * k - pad;
+                const boundsTop = liveViewport.y + (bounds.top + dy) * k - pad;
+                const boundsWidth = bounds.width * k + pad * 2;
+                const boundsBottom = boundsTop + bounds.height * k + pad * 2;
+                applyPosition(boundsLeft, boundsTop, boundsWidth, boundsBottom);
+                return;
+            }
+            if (!element) return;
+            const rect = element.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            containerSize = { width: containerRect.width, height: containerRect.height };
+            applyPosition(rect.left - containerRect.left, rect.top - containerRect.top, rect.width, rect.bottom - containerRect.top);
+        };
+
+        const measureAndSync = () => {
+            containerSize = { width: container.clientWidth, height: container.clientHeight };
+            if (toolbarRef.current) {
+                toolbarSize = {
+                    width: toolbarRef.current.offsetWidth || 320,
+                    height: toolbarRef.current.offsetHeight || 38,
+                };
+            }
+            updateFromCamera();
+        };
+
+        measureAndSync();
+        const resizeObserver = new ResizeObserver(measureAndSync);
         resizeObserver.observe(container);
         if (toolbarRef.current) resizeObserver.observe(toolbarRef.current);
-        const viewportLayer = element.parentElement;
-        const mutationObserver = new MutationObserver(update);
-        if (viewportLayer) mutationObserver.observe(viewportLayer, { attributes: true, attributeFilter: ["style"] });
-        const unsubscribeViewport = subscribeCanvasViewportPreview(container, update);
-        window.addEventListener("resize", update);
+        if (!(bounds && viewport) && element) resizeObserver.observe(element);
+        const unsubscribeViewport = subscribeCanvasViewportPreview(container, (next) => {
+            liveViewport = next;
+            updateFromCamera();
+        });
+        const unsubscribeDrag = subscribeCanvasNodeDragPreview(container, (preview) => {
+            liveDragOffset = preview ? { x: preview.x, y: preview.y } : null;
+            updateFromCamera();
+        });
+        window.addEventListener("resize", measureAndSync);
         return () => {
             resizeObserver.disconnect();
-            mutationObserver.disconnect();
             unsubscribeViewport();
-            window.removeEventListener("resize", update);
+            unsubscribeDrag();
+            window.removeEventListener("resize", measureAndSync);
         };
-    }, [anchorRef, containerRef, count]);
+    }, [anchorRef, bounds?.height, bounds?.left, bounds?.top, bounds?.width, containerRef, count, hasAnchor, viewport?.k, viewport?.x, viewport?.y]);
 
     if (!anchor) return null;
     return (
@@ -108,21 +169,23 @@ export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidt
         let liveViewport = viewport;
         let liveDragOffset = dragOffset;
         let viewportSize = { width: container.clientWidth, height: container.clientHeight };
+        let measuredHeight = panel.offsetHeight || panelHeight;
+        let lastWidth = -1;
         const update = (nextViewport: ViewportTransform) => {
             liveViewport = nextViewport;
             const nextWidth = resolveNodePanelWidth(node, nextViewport, panelWidth, panelMinWidth, panelMaxWidth, panelWidthScale);
-            panel.style.width = `${nextWidth}px`;
-            const measuredHeight = panel.offsetHeight || panelHeight;
-            const nodeElement = container.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`);
+            if (nextWidth !== lastWidth) {
+                panel.style.width = `${nextWidth}px`;
+                lastWidth = nextWidth;
+            }
             const opts = { flipAboveOnOverlap, aboveTopClearance };
-            const position = nodeElement
-                ? getAttachedNodePanelPosition(nodeElement, container, nextWidth, measuredHeight, keepBelowNode, avoidBottomDock, opts)
-                : getNodePanelPosition(node, nextViewport, viewportSize, nextWidth, measuredHeight, liveDragOffset, keepBelowNode, avoidBottomDock, opts);
+            const position = getNodePanelPosition(node, nextViewport, viewportSize, nextWidth, measuredHeight, liveDragOffset, keepBelowNode, avoidBottomDock, opts);
             panel.style.transform = `translate3d(${position.left}px, ${position.top}px, 0)`;
         };
         update(viewport);
         const resizeObserver = new ResizeObserver(() => {
             viewportSize = { width: container.clientWidth, height: container.clientHeight };
+            measuredHeight = panel.offsetHeight || panelHeight;
             update(liveViewport);
         });
         resizeObserver.observe(container);
@@ -144,6 +207,7 @@ export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidt
             ref={panelRef}
             data-canvas-no-zoom
             data-canvas-node-panel
+            data-canvas-panel-node-id={node.id}
             className={`thin-scrollbar absolute max-w-[calc(100%_-_24px)] ${allowOverflow ? "overflow-visible" : "overflow-y-auto"}${className ? ` ${className}` : ""}`}
             style={{ left: 0, top: 0, transform: `translate3d(${initialPosition.left}px, ${initialPosition.top}px, 0)`, width: initialWidth, maxHeight: allowOverflow ? "none" : "calc(100% - 84px)", zIndex }}
             onMouseDown={(event) => event.stopPropagation()}
@@ -229,15 +293,29 @@ export function CanvasConnectionCreateMenu({ pending, viewport, viewportSize, co
         const container = containerRef.current;
         const menu = menuRef.current;
         if (!container || !menu) return;
+        let liveViewport = viewport;
+        let cachedContainer = { width: container.clientWidth, height: container.clientHeight };
+        let cachedMenu = { width: menu.offsetWidth || menuWidth, height: menu.offsetHeight || menuHeight };
         const update = (nextViewport: ViewportTransform) => {
-            const containerBounds = container.getBoundingClientRect();
-            const safeWidth = containerBounds.width;
-            const position = getConnectionMenuPosition(pending.position, nextViewport, { width: safeWidth, height: containerBounds.height }, menu.offsetWidth || menuWidth, menu.offsetHeight || menuHeight, gap);
+            liveViewport = nextViewport;
+            const position = getConnectionMenuPosition(pending.position, nextViewport, cachedContainer, cachedMenu.width, cachedMenu.height, gap);
             menu.style.left = `${position.left}px`;
             menu.style.top = `${position.top}px`;
         };
-        update(viewport);
-        return subscribeCanvasViewportPreview(container, update);
+        const measure = () => {
+            cachedContainer = { width: container.clientWidth, height: container.clientHeight };
+            cachedMenu = { width: menu.offsetWidth || menuWidth, height: menu.offsetHeight || menuHeight };
+            update(liveViewport);
+        };
+        measure();
+        const resizeObserver = new ResizeObserver(measure);
+        resizeObserver.observe(container);
+        resizeObserver.observe(menu);
+        const unsubscribe = subscribeCanvasViewportPreview(container, update);
+        return () => {
+            resizeObserver.disconnect();
+            unsubscribe();
+        };
     }, [containerRef, menuHeight, menuWidth, pending.position, viewport, viewportSize.height, viewportSize.width]);
 
     return (

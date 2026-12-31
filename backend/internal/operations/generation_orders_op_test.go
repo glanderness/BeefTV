@@ -201,10 +201,7 @@ func TestDismissedOrSupersededGenerationOrdersCannotBeSubmittedOrApproved(t *tes
 				}
 			}
 
-			// Transactional confirmation & approval paths MUST also block dismissed orders.
-			if _, err := operations.ResolveProposalTargetsForConfirmInTx(db, h.userID, h.canvasID, "", tc.proposalID, nil); err == nil || operations.AsError(err).Reason != "generation_order_dismissed" {
-				t.Fatalf("ResolveProposalTargetsForConfirmInTx expected generation_order_dismissed, got %v", err)
-			}
+			// Transactional approval path MUST also block dismissed orders.
 			if _, err := operations.ApproveExternalGenerationOrderInTx(db, h.service.BindDomain(db), h.userID, tc.proposalID, "ui"); err == nil || operations.AsError(err).Reason != "generation_order_dismissed" {
 				t.Fatalf("ApproveExternalGenerationOrderInTx expected generation_order_dismissed, got %v", err)
 			}

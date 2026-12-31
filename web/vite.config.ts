@@ -94,6 +94,8 @@ export default defineConfig({
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
         __BEEFTV_HEAVY_MEDIA_ENABLED__: JSON.stringify(heavyMediaEnabled),
+        __BEEFTV_DEFAULT_LOCALE__: JSON.stringify(process.env.VITE_DEFAULT_LOCALE?.trim() || ""),
+        __BEEFTV_OFFICIAL_SITE_ORIGIN__: JSON.stringify(process.env.VITE_OFFICIAL_SITE_ORIGIN?.trim() || ""),
         "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
         "import.meta.env.VITE_BUILD_COMMIT": JSON.stringify(buildCommit),
     },

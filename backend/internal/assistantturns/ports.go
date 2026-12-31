@@ -6,12 +6,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// CanvasSession is a canvas read/write bound to one database connection.
-// Undo injects a transaction-bound session so canvas restore and the undone
-// marker share a commit.
+// CanvasSession is a canvas read bound to one database connection.
 type CanvasSession interface {
 	UserCanvasProject(userID, canvasID string) (json.RawMessage, error)
-	UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error)
 }
 
 // CanvasFactory produces a session on the root connection or inside a caller

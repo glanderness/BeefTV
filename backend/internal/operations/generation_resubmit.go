@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"gorm.io/gorm"
-	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 // generationReleaseRule 决定哪些旧任务的结果允许在原节点被新的付费任务替换。
@@ -52,35 +53,6 @@ type GenerationNodeReleaseState struct {
 	Details          map[string]any
 }
 
-// InspectGenerationNodeReleaseInTx performs a read-only check of whether a
-// single canvas node may be released under submit (regenerate=false) or
-// regenerate (regenerate=true). It shares the exact release rule used by
-// ReleaseFailedGenerationNodes / ReleaseEndedGenerationNodes.
-func InspectGenerationNodeReleaseInTx(tx *gorm.DB, userID string, node map[string]any, regenerate bool) (GenerationNodeReleaseState, error) {
-	rule := releaseFailedOnly
-	if regenerate {
-		rule = releaseEnded
-	}
-	return inspectGenerationNodeReleaseInTx(repository.New(tx), tx, userID, node, rule)
-}
-
-// CanAdmitPendingProductionNodeInTx reports whether an unadmitted node in a
-// confirmed multi-wave production plan is still clean (for submit) or holds a
-// replaceable ended task (for regenerate) so continuation may advance Wave 2+.
-func CanAdmitPendingProductionNodeInTx(tx *gorm.DB, userID string, node map[string]any, regenerate bool) (bool, error) {
-	if node == nil {
-		return false, nil
-	}
-	state, err := InspectGenerationNodeReleaseInTx(tx, userID, node, regenerate)
-	if err != nil {
-		return false, err
-	}
-	if regenerate {
-		return state.Releasable, nil
-	}
-	return !state.HasTaskState, nil
-}
-
 func inspectGenerationNodeReleaseInTx(repo *repository.Repository, tx *gorm.DB, userID string, node map[string]any, rule generationReleaseRule) (GenerationNodeReleaseState, error) {
 	if node == nil {
 		return GenerationNodeReleaseState{Releasable: false}, nil
@@ -106,7 +78,7 @@ func inspectGenerationNodeReleaseInTx(repo *repository.Repository, tx *gorm.DB, 
 	}
 	details := map[string]any{"nodeId": node["id"], "taskId": meta["taskId"]}
 	if task != nil && dependencyString(meta, "generationSubmissionState") != "submitting" {
-		projection, _, _, err := assistantturns.ProjectTaskInTx(tx, userID, *task)
+		projection, _, _, err := taskdelivery.ProjectTaskInTx(tx, userID, *task, generation.PersistedFailureBlocksRetry)
 		if err != nil {
 			return GenerationNodeReleaseState{}, err
 		}

@@ -68,6 +68,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
     const nextViewportRef = useRef<ViewportTransform | null>(null);
     const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastPreviewNotifyRef = useRef(0);
+    const lastIdleInputAtRef = useRef(0);
     const interactingRef = useRef(false);
     const touchPointsRef = useRef(new Map<number, TouchPoint>());
     const pinchStateRef = useRef<PinchState>({ active: false, pointerIds: [-1, -1], initialDistance: 1, worldX: 0, worldY: 0, initialScale: viewport.k });
@@ -168,10 +169,12 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             nextViewportRef.current = next;
             if (frameRef.current === null) frameRef.current = requestAnimationFrame(flushViewportPreview);
             if (!commitAfterIdle) return;
+            lastIdleInputAtRef.current = performance.now();
             if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
             const finishIdleGesture = () => {
-                if (frameRef.current !== null) {
-                    syncTimerRef.current = setTimeout(finishIdleGesture, 64);
+                const elapsed = performance.now() - lastIdleInputAtRef.current;
+                if (frameRef.current !== null || elapsed < 160) {
+                    syncTimerRef.current = setTimeout(finishIdleGesture, Math.max(64, 180 - elapsed));
                     return;
                 }
                 interactingRef.current = false;
@@ -181,7 +184,7 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
                 syncViewport();
                 syncTimerRef.current = null;
             };
-            syncTimerRef.current = setTimeout(finishIdleGesture, 120);
+            syncTimerRef.current = setTimeout(finishIdleGesture, 180);
         },
         [containerRef, flushViewportPreview, syncViewport],
     );
@@ -478,7 +481,6 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
             data-canvas-viewport
             data-canvas-lod-dom-hidden={lodDomHidden ? "true" : undefined}
             data-canvas-space-pressed={isSpacePressed ? "true" : undefined}
-            data-canvas-pan-state={isSpacePressed || !boxSelectEnabled ? "grab" : undefined}
             className={`relative h-full w-full select-none overflow-hidden touch-none ${isSpacePressed || !boxSelectEnabled ? "cursor-grab" : "canvas-cursor-select"}`}
             style={{
                 background: resolvedAppearance.background,
@@ -517,10 +519,10 @@ export function InfiniteCanvas({ interactive = true, containerRef, viewport, app
                     {children}
                 </div>
             </div>
-            {/* Pointer capture keeps the gesture on the viewport. A small,
-                transparent hit surface changes the cursor without restyling
-                every descendant of the viewport or document body. */}
-            <div aria-hidden data-canvas-pan-cursor className="absolute inset-0 z-[var(--z-node-toolbar)] cursor-grabbing" style={{ pointerEvents: isPanning ? "auto" : "none" }} />
+            {/* Pointer capture keeps the gesture on the viewport. A single
+                transparent overlay handles both Space-grab and active panning
+                cursors without restyling every node in the world tree. */}
+            <div aria-hidden data-canvas-pan-cursor className={`absolute inset-0 z-[var(--z-node-toolbar)] ${isPanning ? "cursor-grabbing" : "cursor-grab"}`} style={{ pointerEvents: isPanning || isSpacePressed ? "auto" : "none" }} />
         </div>
     );
 }

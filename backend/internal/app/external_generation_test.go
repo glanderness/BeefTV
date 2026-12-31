@@ -231,7 +231,7 @@ func TestGenerationOrderModesAskCallerAutoAndUnifiedApprove(t *testing.T) {
 	}
 }
 
-func TestConfirmAssistantProductionHandlesOrdinarySingleBatchProposal(t *testing.T) {
+func TestLegacyAssistantProposalArchivedAndRejectedByApprove(t *testing.T) {
 	svc, r, canvasID, _ := externalGenerationFixture(t)
 	const turnID = "bbaa112233445566"
 	if _, err := svc.BeginAssistantTurn("local", canvasID, turnID, AssistantTurnInput{}); err != nil {
@@ -259,23 +259,10 @@ func TestConfirmAssistantProductionHandlesOrdinarySingleBatchProposal(t *testing
 	if proposalID == "" {
 		t.Fatalf("missing proposalId: %+v", proposed.Result)
 	}
-	confirmed, err := svc.ConfirmAssistantProduction("local", turnID, AssistantProductionConfirmation{
-		CanvasID:   canvasID,
-		ProposalID: proposalID,
-		Kind:       "image",
-		NodeIDs:    []string{"image"},
-	})
-	if err != nil {
-		t.Fatal(err)
+	if pending, err := operations.ListPendingGenerationOrdersInTx(svc.Database(), "local", canvasID); err != nil || len(pending) != 0 {
+		t.Fatalf("legacy assistant proposal should not be listed as pending approval: %+v (%v)", pending, err)
 	}
-	confMap := confirmed.(map[string]any)
-	taskIDs, _ := confMap["taskIds"].([]string)
-	contID, _ := confMap["continuationId"].(string)
-	if len(taskIDs) != 1 || contID != "" {
-		t.Fatalf("ordinary proposal should create 1 task without continuation, got %+v", confMap)
-	}
-	orders, err := svc.ListGenerationOrders("local", canvasID)
-	if err != nil || len(orders) != 1 || orders[0].Status != operations.GenerationOrderSubmitted || orders[0].ApprovedBy != "ui" {
-		t.Fatalf("expected submitted generation order approved by ui, got %+v (%v)", orders, err)
+	if _, err := svc.ApproveGenerationOrder("local", proposalID, "ui"); err == nil || operations.AsError(err).Reason != "generation_order_legacy_archived" {
+		t.Fatalf("expected generation_order_legacy_archived, got: %v", err)
 	}
 }

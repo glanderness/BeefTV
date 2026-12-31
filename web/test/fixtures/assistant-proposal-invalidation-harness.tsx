@@ -14,7 +14,7 @@ function Harness() {
     Object.assign(window, { proposalFixture: { refresh: assistant.reloadHistory } });
     return <FeedbackProvider><div style={{ height: "100vh", display: "flex" }}>
         <CanvasAssistantSidebar assistant={assistant} canvasTitle="提案有效性测试" dockable readOnly={false} selectedNodeIds={[]} references={[]}
-            onLocateNodes={() => {}} onRunProposal={() => { throw new Error("This fixture never submits generation"); }} onOpenModelSettings={() => {}} />
+            onLocateNodes={() => {}} onOpenModelSettings={() => {}} />
     </div></FeedbackProvider>;
 }
 createRoot(document.getElementById("root")!).render(<MemoryRouter><QueryClientProvider client={appQueryClient}><Harness /></QueryClientProvider></MemoryRouter>);

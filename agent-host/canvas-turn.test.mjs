@@ -12,144 +12,27 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AssistantEntry, CompactionEntry, defineDoc } from "@earendil-works/pi-durable";
 
-import { appendExternalReferencesToContent, collectTurnEffects, extendWriteChain, formatExternalReferencesSummary, modelTurnCompletion, newTurnAccumulator, parseHostBaseUrlEnv, rebaseOntoWriteChain, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl,
-  resetTurnAccumulator, sessionTitle, turnChange, turnContextPrefix, unflushedSessionHistory } from "./canvas-turn.mjs";
+import { appendExternalReferencesToContent, collectTurnEffects, extendWriteChain, formatExternalReferencesSummary, newTurnAccumulator, parseHostBaseUrlEnv, rebaseOntoWriteChain, providerRegistration, providerUnavailableReason, resolveHostModelRequestUrl,
+  resetTurnAccumulator, sessionTitle, turnContextPrefix } from "./canvas-turn.mjs";
 import { createDurableSessionStore, HOST_STATE_CHECKPOINT_DELTAS } from "./durable-session-owner.mjs";
 import { createDurableTurnProjection } from "./durable-turn-projection.mjs";
 import { SYSTEM_PROMPT } from "./system-prompt.mjs";
 
-describe("本轮画布变更", () => {
-    test("真实素材绑定回执保留改动节点与撤销操作身份", () => {
+describe("本轮宿主状态累计", () => {
+    test("仅累计新建节点 ID（供未绑定媒体提醒）并按 ID 去重", () => {
         const turn = resetTurnAccumulator(newTurnAccumulator(), 7);
-        collectTurnEffects(turn, "canvas.node.bind_asset", { revision: 8, nodeId: "reference", referenceBound: true }, "bind-op");
-        expect(turnChange(turn)).toEqual({ revisionBefore: 7, revisionAfter: 8,
-            createdNodeIds: [], updatedNodeIds: ["reference"], createdEdgeIds: [], operationIds: ["bind-op"] });
+        turn.canvasId = "c1";
+        collectTurnEffects(turn, "canvas.nodes.create", { canvasId: "c1", revision: 8, created: [{ id: "a" }, { id: "b" }, { id: "a" }] });
+        collectTurnEffects(turn, "canvas.script.prepare", { canvasId: "c1", revision: 9, created: [{ id: "c" }] });
+        collectTurnEffects(turn, "canvas.nodes.create", { canvasId: "other-canvas", revision: 10, created: [{ id: "foreign" }] });
+        collectTurnEffects(turn, "canvas.node.update", { canvasId: "c1", revision: 11, nodeId: "a" });
+        expect(turn.createdNodeIds).toEqual(["a", "b", "c"]);
     });
-    test("参数配置保留真实节点与操作回执供查看和撤销", () => {
+
+    test("noTurnCanvas 操作不污染本轮新建节点", () => {
         const turn = resetTurnAccumulator(newTurnAccumulator(), 7);
-        collectTurnEffects(turn, "canvas.node.configure", { revision: 8, nodeId: "video-draft" }, "configure-op");
-        expect(turnChange(turn)).toEqual({ revisionBefore: 7, revisionAfter: 8,
-            createdNodeIds: [], updatedNodeIds: ["video-draft"], createdEdgeIds: [], operationIds: ["configure-op"] });
-    });
-    test("批量参数配置记录全部改动节点与单次操作回执", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 7);
-        collectTurnEffects(turn, "canvas.nodes.configure", {
-            canvasId: "c1",
-            revision: 8,
-            nodes: [
-                { nodeId: "img-1", draftConfigured: true },
-                { nodeId: "img-2", draftConfigured: true },
-                { nodeId: "img-1", draftConfigured: true },
-            ],
-        }, "batch-configure-op");
-        expect(turnChange(turn)).toEqual({ revisionBefore: 7, revisionAfter: 8,
-            createdNodeIds: [], updatedNodeIds: ["img-1", "img-2"], createdEdgeIds: [], operationIds: ["batch-configure-op"] });
-    });
-    test("宫格拆图把新建单格图片节点计入 createdNodeIds", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-        collectTurnEffects(turn, "canvas.image.split_grid", {
-            canvasId: "c1",
-            revision: 5,
-            cells: [{ index: 1, nodeId: "node-grid-a" }, { index: 2, nodeId: "node-grid-b" }],
-        }, "split-op");
-        expect(turnChange(turn)).toEqual({
-            revisionBefore: 4,
-            revisionAfter: 5,
-            createdNodeIds: ["node-grid-a", "node-grid-b"],
-            updatedNodeIds: [],
-            createdEdgeIds: [],
-            operationIds: ["split-op"],
-        });
-    });
-
-    test("视频自动拆镜把子视频、关键帧与分镜表节点计入 createdNodeIds", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 5);
-        collectTurnEffects(turn, "canvas.video.split_shots", {
-            canvasId: "c1",
-            revision: 6,
-            storyboardNodeId: "node-script-1",
-            createdNodeIds: ["node-shot-1", "node-kf-1", "node-script-1"],
-            shots: [{ shotNumber: 1, videoNodeId: "node-shot-1", keyframeNodeId: "node-kf-1" }],
-        }, "split-shots-op");
-        expect(turnChange(turn)).toEqual({
-            revisionBefore: 5,
-            revisionAfter: 6,
-            createdNodeIds: ["node-shot-1", "node-kf-1", "node-script-1"],
-            updatedNodeIds: [],
-            createdEdgeIds: [],
-            operationIds: ["split-shots-op"],
-        });
-    });
-
-    test("从成功的工具结果累计新建节点、改动节点与新建连线", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 7);
-
-        collectTurnEffects(turn, "canvas.nodes.create", { revision: 8, created: [{ id: "a" }, { id: "b" }] });
-        collectTurnEffects(turn, "canvas.node.update", { revision: 9, nodeId: "a" });
-        collectTurnEffects(turn, "canvas.edge.create", { revision: 10, created: true, edgeId: "e1" });
-
-        expect(turnChange(turn)).toEqual({
-            revisionBefore: 7, revisionAfter: 10,
-            createdNodeIds: ["a", "b"], updatedNodeIds: ["a"], createdEdgeIds: ["e1"],
-        });
-    });
-
-    test("分镜行写入记脚本节点，绑定改写的产出连线进入变更摘要", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 3);
-        collectTurnEffects(turn, "canvas.script.rows.append", { canvasId: "c1", revision: 4, nodeId: "script", created: [{ id: "shot-1", shotNumber: 1 }] }, "append-op");
-        collectTurnEffects(turn, "canvas.script.row.update", { canvasId: "c1", revision: 5, nodeId: "script",
-            createdEdgeIds: ["edge-img", "edge-vid"], deletedEdgeIds: ["edge-old"] }, "bind-op");
-        collectTurnEffects(turn, "canvas.script.row.update", { canvasId: "c1", revision: 6, nodeId: "script",
-            createdEdgeIds: [], deletedEdgeIds: ["edge-vid"], syncedNodeIds: ["img-1"] }, "unbind-op");
-        expect(turnChange(turn)).toEqual({ revisionBefore: 3, revisionAfter: 6,
-            createdNodeIds: [], updatedNodeIds: ["script", "img-1"], createdEdgeIds: ["edge-img", "edge-vid"],
-            deletedEdgeIds: ["edge-old", "edge-vid"], operationIds: ["append-op", "bind-op", "unbind-op"] });
-    });
-
-    test("alsoChanged 回执把连带改动的节点计入本轮改动", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 3);
-        collectTurnEffects(turn, "canvas.script.row.update", { canvasId: "c1", revision: 4, nodeId: "script",
-            syncedNodeIds: ["img-1"], alsoChanged: [{ nodeId: "img-1", title: "首帧", fields: ["composerContent"] }] }, "sync-op");
-        collectTurnEffects(turn, "canvas.task.bind", { canvasId: "c1", revision: 5, nodeId: "vid-1",
-            alsoChanged: [{ nodeId: "batch-root", fields: ["assetId"] }] }, "bind-op");
-        expect(turnChange(turn)).toEqual({ revisionBefore: 3, revisionAfter: 5,
-            createdNodeIds: [], updatedNodeIds: ["script", "img-1", "vid-1", "batch-root"], createdEdgeIds: [],
-            operationIds: ["sync-op", "bind-op"] });
-    });
-
-    test("未落盘的当前会话按空历史读取，别的会话仍然缺失", () => {
-        expect(unflushedSessionHistory("s1", "s1")).toEqual({ sessionId: "s1", turns: [] });
-        expect(unflushedSessionHistory("", "s1")).toEqual({ sessionId: null, turns: [] });
-        expect(unflushedSessionHistory("old", "s1")).toBeNull();
-    });
-
-    test("推进版本的写入带上操作回执，重复版本不重复记", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-        collectTurnEffects(turn, "canvas.nodes.create", { revision: 5, created: [{ id: "a" }] }, "op-1");
-        collectTurnEffects(turn, "canvas.node.update", { revision: 5, nodeId: "a" }, "op-stale");
-        collectTurnEffects(turn, "canvas.node.update", { revision: 6, nodeId: "a" }, "op-2");
-        expect(turnChange(turn).operationIds).toEqual(["op-1", "op-2"]);
-    });
-
-    test("重复连线幂等返回时不算新建连线", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 3);
-
-        collectTurnEffects(turn, "canvas.edge.create", { revision: 3, created: false, duplicate: true, edgeId: "e1" });
-
-        expect(turn.createdEdgeIds).toEqual([]);
-        expect(turnChange(turn)).toBeNull();
-    });
-
-    test("连续修改同一节点只计一个对象，保留每次真实写入回执", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 45);
-        collectTurnEffects(turn, "canvas.node.update", { revision: 46, nodeId: "video" }, "first-edit");
-        collectTurnEffects(turn, "canvas.node.update", { revision: 47, nodeId: "video" }, "second-edit");
-        collectTurnEffects(turn, "canvas.node.update", { revision: 48, nodeId: "image" }, "third-edit");
-        expect(turnChange(turn)).toEqual({
-            revisionBefore: 45, revisionAfter: 48,
-            createdNodeIds: [], updatedNodeIds: ["video", "image"], createdEdgeIds: [],
-            operationIds: ["first-edit", "second-edit", "third-edit"],
-        });
+        collectTurnEffects(turn, "canvas.nodes.create", { revision: 8, created: [{ id: "ignored" }] }, "op-1", { noTurnCanvas: true });
+        expect(turn.createdNodeIds).toEqual([]);
     });
 
     test("本轮写入链：连续写入延长链头，断开时重新起链，换轮清空", () => {
@@ -178,69 +61,42 @@ describe("本轮画布变更", () => {
         expect(newTurnAccumulator()).toMatchObject({ writeChains: [], writeRequests: [] });
     });
 
-    test("只读了画布的一轮没有变更摘要", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 5);
-
-        collectTurnEffects(turn, "canvas.get", { canvasId: "c1", canvas: { revision: 5 } });
-
-        expect(turnChange(turn)).toBeNull();
-    });
-
-    test("重置会清空上一轮的节点、连线与提议", () => {
+    test("重置会清空上一轮的节点、脚本提议与版本缓存", () => {
         const turn = resetTurnAccumulator(newTurnAccumulator(), 1);
         collectTurnEffects(turn, "canvas.nodes.create", { revision: 2, created: [{ id: "a" }] });
-        collectTurnEffects(turn, "canvas.generation.propose", { proposalId: "gp-1", kind: "image", nodeIds: ["a"], model: "gpt-image-2" });
+        collectTurnEffects(turn, "skill.script.run", { status: "requires_confirmation", proposal: { proposalId: "sp-1", status: "pending" } });
+        turn.latestCanvasRevision = { c1: 2 };
 
         resetTurnAccumulator(turn, 2);
 
         expect(turn.createdNodeIds).toEqual([]);
-        expect(turn.proposals).toEqual([]);
-        expect(turnChange(turn)).toBeNull();
+        expect(turn.scriptProposals).toEqual([]);
+        expect(turn.latestCanvasRevision).toEqual({});
+        expect(turn.latestWriteRevision).toEqual({});
+    });
+
+    test("重置会清除旧版本活跃回合遗留字段", () => {
+        const turn = Object.assign(newTurnAccumulator(), {
+            proposals: [{ proposalId: "legacy" }],
+            revisionAfter: 9,
+            updatedNodeIds: ["n1"],
+            createdEdgeIds: ["e1"],
+            deletedNodeIds: ["n0"],
+            deletedEdgeIds: ["e0"],
+            operationIds: ["op-1"],
+            timelineUpdated: true,
+            documentUpdated: true,
+            canvasChanges: { c1: {} },
+        });
+        resetTurnAccumulator(turn, 10, "turn-new");
+        for (const key of ["proposals", "revisionAfter", "updatedNodeIds", "createdEdgeIds", "deletedNodeIds", "deletedEdgeIds", "operationIds", "timelineUpdated", "documentUpdated", "canvasChanges"]) {
+            expect(Object.prototype.hasOwnProperty.call(turn, key)).toBe(false);
+        }
+        expect(turn.latestWriteRevision).toEqual({});
     });
 });
 
-describe("付费生成提议", () => {
-    test("服务端来源版本透传，不从当前状态补造，也不透传额外字段", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-        collectTurnEffects(turn, "canvas.generation.propose", {
-            proposalId: "gp-source", kind: "image", nodeIds: ["n1"], model: "m", modelKey: "c::m",
-            source: { canvasId: "canvas", canvasRevision: 7, modelConfigRevision: 3, privateField: "omit" },
-        });
-        expect(turn.proposals[0].source).toEqual({ canvasId: "canvas", canvasRevision: 7, modelConfigRevision: 3 });
-        expect(turnChange(turn)).toBeNull();
-    });
-    test("普通提议带上逐项明细和预计费用，确认卡才能显示费用", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-        const targets = [{ nodeId: "n1", title: "镜头1", kind: "image", modelKey: "beeftv::gpt-image-2", prompt: "雨夜", parameters: { count: "1" },
-            estimate: { amount: 0.35, basis: "1K 低质量 ¥0.35/张 × 1 张", text: "预计 ¥0.35（1K 低质量 ¥0.35/张 × 1 张）" } }];
-        const estimate = { amount: 0.35, priced: 1, unknown: 0, text: "预计费用：¥0.35" };
-        collectTurnEffects(turn, "canvas.generation.propose", { proposalId: "gp-cost", kind: "image", nodeIds: ["n1"], model: "gpt-image-2", modelKey: "beeftv::gpt-image-2", targets, estimate });
-        expect(turn.proposals[0].targets).toEqual(targets);
-        expect(turn.proposals[0].estimate).toEqual(estimate);
-    });
-    test("提议只被记录，不进变更摘要（它不写画布、不扣费）", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-
-        collectTurnEffects(turn, "canvas.generation.propose", {
-            proposalId: "gp-1", kind: "video", nodeIds: ["n1", "n2"],
-            model: "wan3.0-video", modelKey: "beeftv::wan3.0-video", note: "两段镜头",
-        });
-
-        expect(turnChange(turn)).toBeNull();
-        expect(turn.proposals).toEqual([{ proposalId: "gp-1", kind: "video", nodeIds: ["n1", "n2"],
-            model: "wan3.0-video", modelKey: "beeftv::wan3.0-video", note: "两段镜头" }]);
-    });
-
-    test("原地重做提议透传 regenerate: true，确保确认卡片向用户说明将原地替换", () => {
-        const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
-        collectTurnEffects(turn, "canvas.generation.propose", {
-            proposalId: "gp-regen", kind: "image", nodeIds: ["n1"],
-            model: "seedream-4", modelKey: "beeftv::seedream-4", regenerate: true,
-        });
-        expect(turn.proposals[0].regenerate).toBe(true);
-        expect(turnChange(turn)).toBeNull();
-    });
-
+describe("技能脚本提议与系统提示词", () => {
     test("技能脚本提议在需确认与本对话始终允许自动完成时均记入 turn.scriptProposals 且按 proposalId 去重", () => {
         const turn = resetTurnAccumulator(newTurnAccumulator(), 4);
         const pendingProposal = { proposalId: "sp-1", status: "pending", scriptPath: "scripts/a.js" };
@@ -249,7 +105,6 @@ describe("付费生成提议", () => {
         collectTurnEffects(turn, "skill.script.run", { status: "completed", proposal: autoProposal }, "op-sp-2");
         collectTurnEffects(turn, "skill.script.run", { status: "completed", proposal: { ...autoProposal, note: "replayed" } }, "op-sp-2");
         expect(turn.scriptProposals).toEqual([pendingProposal, { ...autoProposal, note: "replayed" }]);
-        expect(turnChange(turn)).toBeNull();
     });
 
     test("系统提示词必须禁止宣称已生成，并指向统一执行工具", () => {
@@ -1040,42 +895,6 @@ describe('会话亲和性透传与升级恢复', () => {
       await new Promise((resolve) => server.close(resolve));
       fs.rmSync(directory, { recursive: true, force: true });
     }
-  });
-});
-
-describe('模型终态投影', () => {
-  test('用户停止不变成模型失败，超时保留独立原因', () => {
-    const message = { content: [{ type: 'text', text: '已完成的部分' }], stopReason: 'aborted' };
-    expect(modelTurnCompletion(message, 'AbortError', null, { cancelled: true }))
-      .toEqual({ reply: '已完成的部分', error: null, errorReason: null });
-    expect(modelTurnCompletion(message, 'AbortError', null, { cancelled: true, timedOut: true }).errorReason)
-      .toBe('turn_timeout');
-    expect(modelTurnCompletion(message, 'AbortError', { reason: 'turn_request_budget_exhausted', message: '预算耗尽' }, { cancelled: true }).errorReason)
-      .toBe('turn_request_budget_exhausted');
-  });
-  test('SDK 正常 resolve 但终态为 error 仍然报告失败', () => {
-    const result = modelTurnCompletion({ role: 'assistant', content: [], stopReason: 'error', errorMessage: 'provider failed' });
-    expect(result.error).toBe('provider failed');
-    expect(result.errorReason).toBe('model_request_failed');
-  });
-  test('预算拒绝的稳定原因优先于 SDK 重试包装', () => {
-    const result = modelTurnCompletion(null, 'Connection error', { reason: 'turn_request_budget_exhausted', message: '单轮预算耗尽' });
-    expect(result.errorReason).toBe('turn_request_budget_exhausted');
-    expect(result.error).toBe('单轮预算耗尽');
-  });
-  test('只使用本轮终态，不引用历史助手回复', () => {
-    expect(modelTurnCompletion(null).reply).toBe('');
-    expect(modelTurnCompletion({ content: [{ type: 'text', text: '当前回复' }], stopReason: 'stop' })).toEqual({ reply: '当前回复', error: null, errorReason: null });
-  });
-  test('思考块不进入回复，正文里的标记原样保留', () => {
-    const result = modelTurnCompletion({
-      content: [
-        { type: 'thinking', thinking: 'internal draft' },
-        { type: 'text', text: '<thinking>draft</thinking>可见答复' },
-      ],
-      stopReason: 'stop',
-    });
-    expect(result).toEqual({ reply: '<thinking>draft</thinking>可见答复', error: null, errorReason: null });
   });
 });
 

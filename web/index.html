@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" class="dark font-sans" style="color-scheme: dark">
+<html lang="en" class="dark font-sans" style="color-scheme: dark">
     <head>
         <meta charset="UTF-8" />
         <base href="/" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <meta name="description" content="AI 影视与短剧创作工作台" />
+        <meta name="description" content="AI filmmaking &amp; short-drama creation workspace" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/src/styles/globals.css" />
         <title>BeefTV</title>
@@ -16,7 +16,7 @@
             }
         </style>
         <script>
-            // Match the saved preference before the first paint; invalid storage stays dark.
+            // Match saved theme & host-derived locale before the first paint.
             let theme = "dark";
             try {
                 if (JSON.parse(localStorage.getItem("infinite-canvas:theme_store"))?.state?.theme === "light") theme = "light";
@@ -24,6 +24,58 @@
             document.documentElement.classList.toggle("dark", theme === "dark");
             document.documentElement.style.colorScheme = theme;
             document.documentElement.style.setProperty("--background", theme === "dark" ? "#0f0f0f" : "#f5f5f5");
+
+            (function () {
+                const DESC = {
+                    en: "AI filmmaking & short-drama creation workspace",
+                    "zh-CN": "AI 影视与短剧创作工作台",
+                };
+                function normLocale(raw) {
+                    if (typeof raw !== "string") return null;
+                    const s = raw.trim().toLowerCase();
+                    if (s === "en" || s.startsWith("en-")) return "en";
+                    if (s === "zh" || s.startsWith("zh-")) return "zh-CN";
+                    return null;
+                }
+                let locale = null;
+                try {
+                    locale = normLocale(new URLSearchParams(location.search).get("lang"));
+                } catch {}
+                let pref = null;
+                if (!locale) {
+                    try {
+                        const raw = localStorage.getItem("beeftv.locale");
+                        if (raw === "auto") pref = "auto";
+                        else pref = normLocale(raw);
+                    } catch {}
+                    if (pref === "en" || pref === "zh-CN") {
+                        locale = pref;
+                    } else {
+                        const host = (location.hostname || "").trim().toLowerCase().replace(/\.+$/, "");
+                        if (host === "beeftv.ai" || host.endsWith(".beeftv.ai")) {
+                            locale = "en";
+                        } else if (pref === "auto") {
+                            const langs = Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language];
+                            for (const c of langs) {
+                                const n = normLocale(c);
+                                if (n) {
+                                    locale = n;
+                                    break;
+                                }
+                                if (typeof c === "string" && c.trim()) {
+                                    locale = "en";
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!locale) locale = "zh-CN";
+                document.documentElement.lang = locale;
+                document.documentElement.dataset.locale = locale;
+                const meta = document.querySelector('meta[name="description"]');
+                if (meta) meta.setAttribute("content", DESC[locale] || DESC.en);
+            })();
         </script>
     </head>
     <body class="bg-background text-foreground antialiased">

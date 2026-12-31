@@ -11,9 +11,14 @@ import {
     parseEntityCardSaveError,
     type EntityCardSaveErrorState,
 } from "@/components/assets/entity-card-save";
-import { EntityCardVersionLockBar } from "@/components/assets/entity-card-version-lock-bar";
 import { EntityCardVoiceSection } from "@/components/assets/entity-card-voice-section";
-import { useEntityCardDrafts } from "@/components/assets/use-entity-card-drafts";
+import {
+    clearEntityCardDraft,
+    entityCardDraftStorageKey,
+    readEntityCardDraft,
+    useEntityCardDrafts,
+    writeEntityCardDraft,
+} from "@/components/assets/use-entity-card-drafts";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { createClientId } from "@/lib/client-id";
@@ -22,7 +27,6 @@ import {
     ENTITY_CATEGORY_META,
     MAX_ENTITY_REPRESENTATIONS,
     buildEntityDefinitionDraft,
-    countCanvasShotsReferencingEntity,
     entityCardIsLocked,
     entityCardIsProjectExclusive,
     entityCardRepresentations,
@@ -114,6 +118,7 @@ export function EntityCardModal({
     const initialDraftDefRef = useRef<DefinitionDraft>({});
     const unlockedFromLockedRef = useRef<boolean>(false);
     const dirtyRef = useRef<boolean>(false);
+    const dirtyDraftKeysRef = useRef<Set<string>>(new Set());
     const loadedAssetRef = useRef<EntityAsset | null | undefined>(asset);
     const assetRef = useRef(asset);
     const initialDraftRef = useRef(initialDraft);
@@ -122,8 +127,19 @@ export function EntityCardModal({
 
     const { category, draft, resetDrafts, selectCategory, update: rawUpdate } = useEntityCardDrafts(initialCategory, initialFolderId, defaultProjectName);
     const [saveError, setSaveError] = useState<EntityCardSaveErrorState | null>(null);
+    const [duplicatedAsCreate, setDuplicatedAsCreate] = useState(false);
+    const effectiveMode: "create" | "edit" = duplicatedAsCreate ? "create" : mode;
+    const initialDraftKey = initialDraft?.representation?.storageKey || initialDraft?.representation?.url || initialDraft?.title || "";
+    const currentDraftStorageKey = entityCardDraftStorageKey({
+        mode: effectiveMode,
+        category,
+        assetId: effectiveMode === "edit" ? (loadedAssetRef.current?.id || asset?.id || undefined) : undefined,
+        initialDraftKey: effectiveMode === "create" ? initialDraftKey : undefined,
+        disabled: duplicatedAsCreate,
+    });
     const update: typeof rawUpdate = (patch) => {
         dirtyRef.current = true;
+        if (currentDraftStorageKey) dirtyDraftKeysRef.current.add(currentDraftStorageKey);
         setSaveError(null);
         rawUpdate(patch);
     };
@@ -143,8 +159,6 @@ export function EntityCardModal({
     const [missingName, setMissingName] = useState(false);
     const [uploadingVoice, setUploadingVoice] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [duplicatedAsCreate, setDuplicatedAsCreate] = useState(false);
-    const effectiveMode: "create" | "edit" = duplicatedAsCreate ? "create" : mode;
 
     const foldersQuery = useQuery({
         queryKey: assetFolderQueryKey(),
@@ -239,22 +253,54 @@ export function EntityCardModal({
         setSaveError(null);
         setDuplicatedAsCreate(false);
         dirtyRef.current = false;
+        dirtyDraftKeysRef.current.clear();
         const targetAsset = assetRef.current;
-        if (mode === "edit" && targetAsset) {
+        const openStorageKey = entityCardDraftStorageKey({
+            mode,
+            category: mode === "edit" && targetAsset ? normalizeEntityCategory(targetAsset.category) : initialCategory,
+            assetId: mode === "edit" ? (targetAsset?.id || assetIdKey || undefined) : undefined,
+            initialDraftKey: mode === "create" ? draftKey : undefined,
+        });
+        const savedDraft = readEntityCardDraft(openStorageKey);
+        if (mode === "edit") {
+            if (!targetAsset) {
+                loadedAssetRef.current = null;
+                return;
+            }
+            if (savedDraft) {
+                loadedAssetRef.current = targetAsset;
+                draftEntityIdRef.current = targetAsset.id;
+                const nextCategory = normalizeEntityCategory(targetAsset.category);
+                initialDraftDefRef.current = buildEntityDefinitionDraft(targetAsset.data?.definition);
+                unlockedFromLockedRef.current = false;
+                dirtyRef.current = true;
+                resetDrafts(nextCategory, savedDraft);
+                return;
+            }
             hydrateFromAsset(targetAsset);
             return;
         }
         loadedAssetRef.current = null;
-        const draft = initialDraftRef.current;
+        const initDraft = initialDraftRef.current;
         draftEntityIdRef.current = createClientId();
-        const initialCreateDef = { ...buildEntityDefinitionDraft(null), ...(draft?.definition || {}) };
+        const initialCreateDef = { ...buildEntityDefinitionDraft(null), ...(initDraft?.definition || {}) };
         initialDraftDefRef.current = initialCreateDef;
         unlockedFromLockedRef.current = false;
-        resetDrafts(initialCategory, { title: draft?.title || "", definition: initialCreateDef });
-        if (draft?.representation) {
-            void ensurePersistableImageRep(draft.representation, false);
+        if (savedDraft) {
+            dirtyRef.current = true;
+            resetDrafts(initialCategory, savedDraft);
+            return;
+        }
+        resetDrafts(initialCategory, { title: initDraft?.title || "", definition: initialCreateDef });
+        if (initDraft?.representation) {
+            void ensurePersistableImageRep(initDraft.representation, false);
         }
     }, [open, mode, assetIdKey, initialCategory, initialFolderId, defaultProjectName, initialDraft?.representation?.storageKey, initialDraft?.representation?.url, initialDraft?.title]);
+
+    useEffect(() => {
+        if (!open || !currentDraftStorageKey || !dirtyDraftKeysRef.current.has(currentDraftStorageKey)) return;
+        writeEntityCardDraft(currentDraftStorageKey, draft, effectiveMode);
+    }, [open, draft, currentDraftStorageKey, effectiveMode]);
 
     // Always refresh authoritative entity record from backend when opening edit modal
     // so assistant/other-window edits never leave the editor stuck on stale cache.
@@ -288,14 +334,18 @@ export function EntityCardModal({
     );
     const remainingSlots = Math.max(0, MAX_ENTITY_REPRESENTATIONS - representations.length);
     const isLockedReadOnly = false;
-    const referencedShotCount = useMemo(
-        () => (effectiveMode === "edit" && asset ? countCanvasShotsReferencingEntity(asset.id, canvasNodes) : 0),
-        [asset, canvasNodes, effectiveMode],
-    );
 
     const handleCategoryChange = (nextCategory: EntityCategory) => {
         setActiveTab("basic");
-        selectCategory(nextCategory);
+        const nextStorageKey = entityCardDraftStorageKey({
+            mode: effectiveMode,
+            category: nextCategory,
+            initialDraftKey: effectiveMode === "create" ? initialDraftKey : undefined,
+            disabled: duplicatedAsCreate,
+        });
+        const savedDraft = effectiveMode === "create" && nextStorageKey ? readEntityCardDraft(nextStorageKey) : null;
+        if (savedDraft) dirtyRef.current = true;
+        selectCategory(nextCategory, savedDraft);
         setMissingName(false);
         setSaveError(null);
     };
@@ -477,7 +527,7 @@ export function EntityCardModal({
             const liveAsset = effectiveMode === "edit" ? (loadedAssetRef.current ?? asset ?? null) : null;
             const targetId = effectiveMode === "edit" && liveAsset ? liveAsset.id : (draftEntityIdRef.current || createClientId());
             draftEntityIdRef.current = targetId;
-            const { candidate, rawExistingDef, coreChanged, expectedVersion } = buildEntityCardSaveCandidate({
+            const { candidate, rawExistingDef, expectedVersion } = buildEntityCardSaveCandidate({
                 mode: effectiveMode,
                 liveAsset,
                 targetId,
@@ -509,11 +559,10 @@ export function EntityCardModal({
                 queryClient.invalidateQueries({ queryKey: assetFolderQueryKey() }),
             ]);
             const label = ENTITY_CATEGORY_META[category].label;
-            message.success(
-                effectiveMode === "edit"
-                    ? `${label}已更新${coreChanged && referencedShotCount > 0 ? `，请检查引用此卡的 ${referencedShotCount} 个镜头` : ""}`
-                    : `${label}已创建`,
-            );
+            message.success(effectiveMode === "edit" ? `${label}已更新` : `${label}已创建`);
+            dirtyRef.current = false;
+            if (currentDraftStorageKey) dirtyDraftKeysRef.current.delete(currentDraftStorageKey);
+            clearEntityCardDraft(currentDraftStorageKey);
             onSaved?.(savedAsset);
             onClose();
         } catch (error) {
@@ -528,6 +577,8 @@ export function EntityCardModal({
     const handleReloadLatest = async () => {
         const conflictLatest = saveError?.conflict?.latestAsset;
         if (conflictLatest) {
+            if (currentDraftStorageKey) dirtyDraftKeysRef.current.delete(currentDraftStorageKey);
+            clearEntityCardDraft(currentDraftStorageKey);
             projectEntityIntoStore(conflictLatest);
             hydrateFromAsset(conflictLatest);
             return;
@@ -538,6 +589,8 @@ export function EntityCardModal({
             const res = await getWorkspaceAsset(id);
             const parsed = normalizeWorkspaceAssetPayload(res.asset);
             if (parsed.kind === "entity") {
+                if (currentDraftStorageKey) dirtyDraftKeysRef.current.delete(currentDraftStorageKey);
+                clearEntityCardDraft(currentDraftStorageKey);
                 projectEntityIntoStore(parsed);
                 hydrateFromAsset(parsed);
             }
@@ -550,6 +603,17 @@ export function EntityCardModal({
 
     const meta = ENTITY_CATEGORY_META[category];
     const uploading = uploadingImages || uploadingVoice;
+    const handleDismiss = () => {
+        if (saving) return;
+        onClose();
+    };
+    const handleCancelAndDiscard = () => {
+        if (saving) return;
+        dirtyRef.current = false;
+        if (currentDraftStorageKey) dirtyDraftKeysRef.current.delete(currentDraftStorageKey);
+        clearEntityCardDraft(currentDraftStorageKey);
+        onClose();
+    };
     const create = effectiveMode === "create";
     const lockedFields = saving;
     const character = category === "character";
@@ -566,18 +630,6 @@ export function EntityCardModal({
         update({ title: nextTitle.slice(0, 80), locked: true });
         message.info(`已复制为新${meta.label}草稿，修改后点击「创建${meta.label}」保存`);
     };
-    const showLockInFooter = false;
-    const versionBar = (
-        <EntityCardVersionLockBar
-            mode={effectiveMode}
-            character={character}
-            locked={locked}
-            projectExclusive={projectExclusive}
-            disabled={saving || uploading}
-            onToggleLocked={(nextLocked) => update({ locked: nextLocked })}
-            onToggleProjectExclusive={value => update({ projectExclusive: value })}
-        />
-    );
     const filing = (
         <>
             <div className="entity-row">
@@ -613,7 +665,6 @@ export function EntityCardModal({
                     onChange={value => update({ tags: value })}
                 />
             </label>
-            {!showLockInFooter && versionBar}
         </>
     );
 
@@ -658,10 +709,7 @@ export function EntityCardModal({
                             复制为新造型
                         </Button>
                     )}
-                    {!create && referencedShotCount > 0 && (
-                        <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
-                    )}
-                    <Button variant="text" disabled={saving} onClick={onClose}>取消</Button>
+                    <Button variant="text" disabled={saving} onClick={handleCancelAndDiscard}>取消</Button>
                     <Button variant="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
                         {uploading ? "上传中…" : create ? `创建${meta.label}` : "保存修改"}
                     </Button>
@@ -671,7 +719,7 @@ export function EntityCardModal({
             mask={{ closable: !saving }}
             keyboard={!saving}
             width="min(804px, calc(100vw - 32px))"
-            onCancel={() => { if (!saving) onClose(); }}
+            onCancel={handleDismiss}
         >
             <input
                 ref={imageUploadInputRef}

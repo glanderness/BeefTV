@@ -219,3 +219,132 @@ func TestH3LanguageDetectionTimestampAndExpanderContract(t *testing.T) {
 		}
 	}
 }
+
+func TestH3Ref2VAWindowsAlignToActAndShotBoundaries(t *testing.T) {
+	// 1. 90s multi-act Sintel-shaped IR with act transition at 74.75s (loc_hut -> loc_city).
+	sintelIR := MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 90.0, AnalyzedSec: 90.0, HasAudio: true},
+		Locations: []MediaFactLocation{
+			{ID: "loc_mountain", Name: "Snow Mountain"},
+			{ID: "loc_hut", Name: "Shaman Hut"},
+			{ID: "loc_city", Name: "Desert City"},
+		},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0.0, EndSec: 12.0, LocationID: "loc_mountain"},
+			{Index: 2, StartSec: 12.0, EndSec: 25.0, LocationID: "loc_mountain"},
+			{Index: 3, StartSec: 25.0, EndSec: 38.0, LocationID: "loc_mountain"},
+			{Index: 4, StartSec: 38.0, EndSec: 51.0, LocationID: "loc_mountain"},
+			{Index: 5, StartSec: 51.0, EndSec: 63.0, LocationID: "loc_hut"},
+			{Index: 6, StartSec: 63.0, EndSec: 74.75, LocationID: "loc_hut"},
+			{Index: 7, StartSec: 74.75, EndSec: 82.0, LocationID: "loc_city"},
+			{Index: 8, StartSec: 82.0, EndSec: 90.0, LocationID: "loc_city"},
+		},
+	}
+	wins := planH3Ref2VAWindowsForIR(sintelIR, 90.0, 15)
+	if len(wins) == 0 {
+		t.Fatal("expected non-empty windows for 90s IR")
+	}
+	sawActBoundary := false
+	for i, w := range wins {
+		span := w[1] - w[0]
+		if span > h3Ref2VAMaxWindowSec+1e-6 || span < 2.0-1e-6 {
+			t.Fatalf("win[%d]=%+v span=%.3f out of [2.0, %.1f]", i, w, span, h3Ref2VAMaxWindowSec)
+		}
+		if i > 0 && math.Abs(w[0]-wins[i-1][1]) > 1e-6 {
+			t.Fatalf("gap between win[%d]=%+v and win[%d]=%+v", i-1, wins[i-1], i, w)
+		}
+		if math.Abs(w[1]-74.75) < 1e-6 {
+			sawActBoundary = true
+		}
+	}
+	if !sawActBoundary {
+		t.Fatalf("expected a window boundary exactly at act transition 74.75s, got %+v", wins)
+	}
+	if math.Abs(wins[0][0]) > 1e-6 || math.Abs(wins[len(wins)-1][1]-90.0) > 1e-6 {
+		t.Fatalf("windows do not tile [0, 90.0]: %+v", wins)
+	}
+
+	// 2. 43.7s single-location IR snaps cleanly to shot cuts [14.2, 28.9] without adding extra segments.
+	validSingleIR := MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 43.7, AnalyzedSec: 43.7},
+		Locations: []MediaFactLocation{{ID: "loc_a", Name: "Corridor"}},
+		Shots: []MediaFactShot{
+			{Index: 1, StartSec: 0.0, EndSec: 14.2, LocationID: "loc_a"},
+			{Index: 2, StartSec: 14.2, EndSec: 28.9, LocationID: "loc_a"},
+			{Index: 3, StartSec: 28.9, EndSec: 43.7, LocationID: "loc_a"},
+		},
+	}
+	vw := planH3Ref2VAWindowsForIR(validSingleIR, 43.7, 15)
+	if len(vw) != 3 {
+		t.Fatalf("expected 3 snapped windows for 43.7s IR, got %d: %+v", len(vw), vw)
+	}
+	if math.Abs(vw[0][1]-14.2) > 1e-6 || math.Abs(vw[1][1]-28.9) > 1e-6 || math.Abs(vw[2][1]-43.7) > 1e-6 {
+		t.Fatalf("expected snapped windows [0,14.2],[14.2,28.9],[28.9,43.7], got %+v", vw)
+	}
+
+	// 3. Real 90s Sintel 28-shot cut layout with act boundaries at 53.167s (mountain->hut)
+	// and 74.750s (hut->city): BOTH act boundaries must be exact window boundaries.
+	realCuts := []float64{
+		0.625, 3.792, 8.458, 12.500, 14.333, 22.250, 27.750, 31.292, 33.917,
+		36.125, 37.625, 39.958, 40.542, 44.000, 47.208, 48.708, 53.167, 55.375,
+		57.125, 57.708, 60.292, 62.458, 64.333, 67.292, 74.750, 76.458, 78.333,
+	}
+	var realShots []MediaFactShot
+	prev := 0.0
+	for idx, c := range append(realCuts, 90.0) {
+		loc := "loc_mountain"
+		if prev >= 53.167-1e-6 && prev < 74.750-1e-6 {
+			loc = "loc_hut"
+		} else if prev >= 74.750-1e-6 {
+			loc = "loc_city"
+		}
+		realShots = append(realShots, MediaFactShot{Index: idx + 1, StartSec: prev, EndSec: c, LocationID: loc})
+		prev = c
+	}
+	realWins := planH3Ref2VAWindowsForIR(MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 90.0, AnalyzedSec: 90.0, HasAudio: true},
+		Locations: sintelIR.Locations,
+		Shots:     realShots,
+	}, 90.0, 15)
+	var hit53, hit74 bool
+	for i, w := range realWins {
+		span := w[1] - w[0]
+		if span > h3Ref2VAMaxWindowSec+1e-6 || span < 2.0-1e-6 {
+			t.Fatalf("realSintel win[%d]=%+v span=%.3f out of [2.0, %.1f]", i, w, span, h3Ref2VAMaxWindowSec)
+		}
+		if w[0] < 53.167-1e-6 && w[1] > 53.167+1e-6 {
+			t.Fatalf("realSintel win[%d]=%+v straddles act boundary 53.167s (all=%+v)", i, w, realWins)
+		}
+		if w[0] < 74.750-1e-6 && w[1] > 74.750+1e-6 {
+			t.Fatalf("realSintel win[%d]=%+v straddles act boundary 74.750s (all=%+v)", i, w, realWins)
+		}
+		if math.Abs(w[1]-53.167) < 1e-6 {
+			hit53 = true
+		}
+		if math.Abs(w[1]-74.750) < 1e-6 {
+			hit74 = true
+		}
+	}
+	if !hit53 || !hit74 {
+		t.Fatalf("realSintel must hit BOTH 53.167s and 74.750s act boundaries (hit53=%v, hit74=%v, wins=%+v)", hit53, hit74, realWins)
+	}
+
+	// 4. Ping-pong cross-cut dialogue (alternating A/B every 6s for 60s) must NOT explode into 10 tiny windows.
+	var pingPong []MediaFactShot
+	for i := 0; i < 10; i++ {
+		loc := "loc_a"
+		if i%2 == 1 {
+			loc = "loc_b"
+		}
+		pingPong = append(pingPong, MediaFactShot{Index: i + 1, StartSec: float64(i * 6), EndSec: float64((i + 1) * 6), LocationID: loc})
+	}
+	ppWins := planH3Ref2VAWindowsForIR(MediaFactIR{
+		MediaMeta: MediaFactMeta{DurationSec: 60.0, AnalyzedSec: 60.0},
+		Locations: []MediaFactLocation{{ID: "loc_a", Name: "A"}, {ID: "loc_b", Name: "B"}},
+		Shots:     pingPong,
+	}, 60.0, 15)
+	// balancedCount for 60s is ceil(60/14.8)=5; guard caps act-splitting at balancedCount+3=8.
+	if len(ppWins) > 8 {
+		t.Fatalf("ping-pong cross-cut exploded into %d windows (>8): %+v", len(ppWins), ppWins)
+	}
+}

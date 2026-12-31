@@ -67,7 +67,7 @@ func CropVideo(ctx context.Context, srcPath string, outDir string, crop VideoCro
 	} else {
 		args = append(args, "-an")
 	}
-	args = append(args, "-movflags", "+faststart", outPath)
+	args = append(args, "-map_chapters", "-1", "-movflags", "+faststart", outPath)
 
 	if err := runFFmpeg(ctx, ffmpegBin, args...); err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func TrimVideoSegments(ctx context.Context, srcPath string, outDir string, range
 		} else {
 			args = append(args, "-an")
 		}
-		args = append(args, "-movflags", "+faststart", outPath)
+		args = append(args, "-map_chapters", "-1", "-movflags", "+faststart", outPath)
 
 		if err := runFFmpeg(ctx, ffmpegBin, args...); err != nil {
 			return nil, 0, err
@@ -286,7 +286,7 @@ func MergeVideos(ctx context.Context, srcPaths []string, outDir string) (*Derive
 	} else {
 		args = append(args, "-an")
 	}
-	args = append(args, "-movflags", "+faststart", outPath)
+	args = append(args, "-map_chapters", "-1", "-movflags", "+faststart", outPath)
 
 	if err := runFFmpeg(ctx, ffmpegBin, args...); err != nil {
 		return nil, err

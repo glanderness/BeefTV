@@ -6,7 +6,7 @@ import {
   serializeConversationTranscript,
 } from './extensions/pi-creative-media/compaction.mjs';
 import { renderPlanSection } from './plan.mjs';
-import { formatActiveSkillPointers } from './active-skills.mjs';
+import { formatActiveSkillPointers, latestLoadedSkillRecords } from './active-skills.mjs';
 import { MediaRetentionDoc } from './studio-digest.mjs';
 
 export { recordUsageToUsageDoc };
@@ -79,35 +79,20 @@ function appendMissingAnchors(summary, { canvasId, activeSkillPointers }) {
   return extras.length > 0 ? `${summary}\n\n---\n${extras.join('\n')}` : summary;
 }
 
-export function createCreativeCompactionExtension({ entry, state, skills, resolveActiveSkills }) {
+export function createCreativeCompactionExtension({ entry, state }) {
   return createConfigurableCompactionExtension({
     name: 'beeftv.compaction.v1',
     systemPrompt: CREATIVE_COMPACTION_SYSTEM_PROMPT,
     resolveSessionId: () => entry.sessionId,
-    buildPrompt: async ({ compaction, messages, instructions, signal }) => {
+    buildPrompt: async ({ compaction, messages, instructions }) => {
       const doc = await state(entry).catch(() => null);
       const planText = renderPlanSection(doc?.plan) || '';
 
-      let activeResources = [];
-      if (skills && typeof resolveActiveSkills === 'function') {
-        try {
-          const skillTurnId = entry.busy ? (entry.turn?.turnId || '') : '';
-          const projection = await resolveActiveSkills(entry, signal, skillTurnId);
-          activeResources = projection?.resources || [];
-        } catch {
-          activeResources = (doc?.loadedSkills || []).map((item) => ({
-            pin: { skillId: item.skillId, versionId: item.versionId, contentHash: item.contentHash },
-            name: item.name || item.skillId,
-            version: item.version || '',
-          }));
-        }
-      } else if (Array.isArray(doc?.loadedSkills) && doc.loadedSkills.length > 0) {
-        activeResources = doc.loadedSkills.map((item) => ({
-          pin: { skillId: item.skillId, versionId: item.versionId, contentHash: item.contentHash },
-          name: item.name || item.skillId,
-          version: item.version || '',
-        }));
-      }
+      const activeResources = latestLoadedSkillRecords(doc?.loadedSkills).map((item) => ({
+        pin: { skillId: item.skillId, versionId: item.versionId, contentHash: item.contentHash },
+        name: item.name || item.skillId,
+        version: item.version || '',
+      }));
       const activeSkillPointers = formatActiveSkillPointers(activeResources);
       return {
         prompt: buildCreativeCompactionPrompt({

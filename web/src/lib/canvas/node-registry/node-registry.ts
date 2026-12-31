@@ -1,7 +1,19 @@
-import type { CanvasNodeData, CanvasNodeTypeId } from "@/types/canvas";
+import { isEnglishLocale } from "@/i18n";
+import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId } from "@/types/canvas";
 import type { PluginCanvasNodeContribution } from "@/lib/plugins/plugin-types";
 
 import { canvasNodeDefinitionFromPlugin, type CanvasNodeDefinition } from "./node-definition";
+
+const NODE_LABEL_EN: Record<string, string> = {
+    [CanvasNodeType.Text]: "Text",
+    [CanvasNodeType.Image]: "Image",
+    [CanvasNodeType.Video]: "Video",
+    [CanvasNodeType.Audio]: "Audio",
+    [CanvasNodeType.Script]: "Storyboard",
+    [CanvasNodeType.Drawing]: "Sketch",
+    [CanvasNodeType.Config]: "Preset",
+    [CanvasNodeType.BatchTable]: "Batch Table",
+};
 
 /** 模块级注册表 */
 const definitions = new Map<CanvasNodeTypeId, CanvasNodeDefinition>();
@@ -61,12 +73,19 @@ export function listCreatableNodeDefinitions() {
 
 /** UI 短标签 */
 export function getNodeLabel(type: CanvasNodeTypeId) {
+    if (isEnglishLocale()) {
+        return NODE_LABEL_EN[type] || definitions.get(type)?.label || "Unknown Node";
+    }
     return definitions.get(type)?.label || "未知节点";
 }
 
 /** 列表/搜索标签，缺省派生自 label */
 export function getNodeListLabel(type: CanvasNodeTypeId) {
     const def = definitions.get(type);
+    if (isEnglishLocale()) {
+        if (!def) return "Unknown Node";
+        return NODE_LABEL_EN[type] ? `${NODE_LABEL_EN[type]} Node` : (def.listLabel || `${def.label} Node`);
+    }
     if (!def) return "未知节点";
     return def.listLabel || `${def.label}节点`;
 }

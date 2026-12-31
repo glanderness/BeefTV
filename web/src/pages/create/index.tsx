@@ -6,6 +6,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
+import { useI18n } from "@/i18n";
 import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -13,11 +14,17 @@ import { navigateToSettings } from "@/lib/settings-navigation";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import { measureLaunchpadComposerRect } from "@/pages/canvas/launchpad-canvas-morph";
-import { CanvasAssistantSidebar, type AssistantPageStarter } from "@/pages/canvas/canvas-assistant-sidebar";
+import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
+import {
+    COMMERCIAL_WORKFLOW_STARTERS,
+    COMMERCIAL_WORKFLOW_STARTERS_EN,
+    consumePendingWebGuestDraft,
+    getCommercialWorkflowStarters,
+} from "./create-workflow-starters";
+
+export { COMMERCIAL_WORKFLOW_STARTERS };
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
-import { useCanvasAssistantContinuation } from "@/pages/canvas/use-canvas-assistant-continuation";
-import { useCanvasAssistantProposal } from "@/pages/canvas/use-canvas-assistant-proposal";
 import type { Skill } from "@/services/api/skills";
 import { CREATE_LAUNCHPAD_DRAFT_KEY, readAssistantInputDraft, type PreparedAssistantInputDraft } from "@/services/assistant-attachments";
 import {
@@ -44,50 +51,10 @@ import "./create-agent-home.css";
 const EMPTY_NODES: CanvasNodeData[] = [];
 const EMPTY_CONNECTIONS: CanvasConnection[] = [];
 
-export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
-    {
-        id: "viral-video-clone",
-        skillId: "viral-video-clone",
-        title: "爆款视频复刻",
-        shortTitle: "爆款复刻",
-        description: "保留参考短片的运镜与节奏，换主角、换商品或做整片画风迁移",
-        prompt: "我想复刻一条参考视频的运镜与剪辑节奏，保留原片画面动态并替换为我的主角、商品或指定画风；先帮我做低成本试样验收，确认满意后再升清交付。",
-    },
-    {
-        id: "short-drama-series",
-        skillId: "14811816970252",
-        title: "短剧连载创作",
-        shortTitle: "短剧连载",
-        description: "统一定妆角色与分镜剧情，串联首帧图、有声视频、配音与合规字幕成片",
-        prompt: "请陪我一起共创一条带前 3 秒强冲突钩子的短剧项目：先帮我梳理本集剧情和主角/场景设定，画好主角定妆三视图锁定形象和声音，再在画布上按分镜接出首帧图、480p 试样视频与配音配乐，验收通过后升清并加好字幕交付。我的短剧想法如下：",
-    },
-    {
-        id: "product-multilingual-ugc",
-        skillId: "product-multilingual-ugc",
-        title: "产品图多语种 UGC 带货",
-        shortTitle: "多语种带货",
-        description: "基于商品图做 3 个 5 秒开头钩子测试与多语原生口播种草片",
-        prompt: "我想用商品图做高转化带货短片：先帮我设计 3 个不同吸睛开头的 5 秒钩子版本做对比，并适配目标市场的地道口播配音与字幕。",
-    },
-    {
-        id: "talking-head-auto-edit",
-        skillId: "talking-head-auto-edit",
-        title: "口播视频自动精剪包装",
-        shortTitle: "口播精剪",
-        description: "免费去气口加高亮字幕，枯燥机位智能补齐氛围空镜",
-        prompt: "请帮我把口播视频精剪包装成成片：先免费切除停顿气口与口误废话、生成对齐的高亮字幕，再挑出单调的讲话片段自动补齐氛围 B-Roll 空镜。",
-    },
-    {
-        id: "beeftv-drama-precheck",
-        skillId: "beeftv-drama-precheck",
-        title: "微短剧过审与精品预检",
-        shortTitle: "短剧预检",
-        description: "查黑场静音、穿帮与合规红线，免费补加「AI生成」角标",
-        prompt: "请帮我预检待发布的短片：自动排查黑场静音、违规红线、台词字幕错漏与画面穿帮，按需要免费补上「AI生成」角标，并整理出清楚的修改建议。",
-    },
+const COMMERCIAL_WORKFLOW_PROMPTS = [
+    ...COMMERCIAL_WORKFLOW_STARTERS.map((item) => item.prompt),
+    ...COMMERCIAL_WORKFLOW_STARTERS_EN.map((item) => item.prompt),
 ];
-
-const COMMERCIAL_WORKFLOW_PROMPTS = COMMERCIAL_WORKFLOW_STARTERS.map((item) => item.prompt);
 
 function deriveCanvasTitle(text: string, starterTitle?: string, mentionLabels?: ReadonlyArray<string>): string {
     return derivePromptCanvasTitle(text, starterTitle, COMMERCIAL_WORKFLOW_PROMPTS, mentionLabels);
@@ -103,6 +70,7 @@ export default function CreatePage() {
 }
 
 function CreatePageContent() {
+    const { isEn, l } = useI18n();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
@@ -143,7 +111,8 @@ function CreatePageContent() {
     const [displayedProject, setDisplayedProject] = useState<{ id: string; inputDraft?: PreparedAssistantInputDraft }>({ id: requestedCanvasId });
     const draftScope = useSyncExternalStore(onStorageNamespaceChange, getActiveUserScope, getActiveUserScope);
     const initialSkillId = (searchParams.get("skill") || "").trim();
-    const initialPrompt = searchParams.get("prompt") || "";
+    const [pendingGuestDraft] = useState(() => (requestedCanvasId ? "" : consumePendingWebGuestDraft()));
+    const initialPrompt = searchParams.get("prompt") || pendingGuestDraft;
     const embedded = isEmbeddedRuntime();
     const canvasId = embedded ? requestedCanvasId : displayedProject.id;
     const switchingProject = requestedCanvasId !== canvasId;
@@ -244,24 +213,6 @@ function CreatePageContent() {
             void useWorkspaceMultiProjectStore.getState().refreshSummary({ activeCanvasId: requestedCanvasId });
         }
     }, [assistant.streaming, requestedCanvasId, embedded]);
-
-    const continuation = useCanvasAssistantContinuation(assistant, Boolean(canvasId) && !embedded);
-
-    const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
-        projectId: canvasId,
-        addedSkills,
-        nodesRef,
-        connectionsRef,
-        handledProposals: assistant.handledProposals,
-        markProposalHandled: assistant.markProposalHandled,
-        continuationSessionId: assistant.sessionId,
-        continuePlan: Boolean(assistant.plan?.items.some((item) => item.status !== "done")),
-        onContinuationArmed: continuation.refresh,
-        onMandateUpdated: (mandate) => {
-            if (mandate !== undefined) assistant.applyActiveMandate(mandate);
-            else void assistant.refreshMandate();
-        },
-    });
 
     const handleEnsureCanvas = useCallback(
         async (input: {
@@ -377,7 +328,7 @@ function CreatePageContent() {
         }
     }, [handleImportTemplateBundle]);
 
-    const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
+    const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, l("创作", "Create"));
     const handleRenameProject = async (title: string) => {
         if (!activeProject || switchingProject || embedded) return;
         try {
@@ -385,15 +336,15 @@ function CreatePageContent() {
         } catch (error) {
             showWorkspaceArchiveToast({
                 kind: "error",
-                title: error instanceof Error ? error.message : "重命名失败",
+                title: error instanceof Error ? error.message : l("重命名失败", "Rename failed"),
             });
         }
     };
     const liveSummaryText = runningSessions.length > 0 && pendingApprovals.length > 0
-        ? `${runningSessions.length} 个项目进行中 · ${pendingApprovals.length} 项待确认`
+        ? l(`${runningSessions.length} 个项目进行中 · ${pendingApprovals.length} 项待确认`, `${runningSessions.length} active · ${pendingApprovals.length} pending approval`)
         : pendingApprovals.length > 0
-            ? `${pendingApprovals.length} 项待确认`
-            : `${runningSessions.length} 个项目进行中`;
+            ? l(`${pendingApprovals.length} 项待确认`, `${pendingApprovals.length} pending approval`)
+            : l(`${runningSessions.length} 个项目进行中`, `${runningSessions.length} active`);
 
     const heroEyebrow = runningSessions.length > 0 || pendingApprovals.length > 0 ? (
         <WorkspaceRunningCapsule
@@ -429,31 +380,15 @@ function CreatePageContent() {
             className="canvas-assistant-page-primary-btn"
         >
             <ArrowUpRight size={14} aria-hidden="true" />
-            <span className="canvas-assistant-open-canvas-label">在画布中打开</span>
+            <span className="canvas-assistant-open-canvas-label">{l("在画布中打开", "Open in Canvas")}</span>
         </Link>
     ) : null;
 
     const webMode = isWebWorkspaceMode();
-    const pageStarters = useMemo(() => {
-        if (!webMode) return COMMERCIAL_WORKFLOW_STARTERS;
-        return COMMERCIAL_WORKFLOW_STARTERS.map((item) => {
-            if (item.id === "talking-head-auto-edit") {
-                return {
-                    ...item,
-                    description: "云端去气口与智能字幕，标出枯燥段一键补 B-Roll",
-                    prompt: "请使用口播视频自动精剪包装工作流：基于云端媒体引擎去除口播素材里的静音气口与卡顿、自动转写高亮字幕，并标记出画面单调的枯燥段给出可一键补充的 B-Roll 方案。",
-                };
-            }
-            if (item.id === "beeftv-drama-precheck") {
-                return {
-                    ...item,
-                    description: "查红线、同质化与画面穿帮，云端转写台词并出整改报告",
-                    prompt: "请使用微短剧过审与精品预检工作流：先云端转写并体检我上传的视频黑场静音与台词，排查违规红线、低质同质化套路、字幕错别字与画面穿帮，并输出分级整改报告。",
-                };
-            }
-            return item;
-        });
-    }, [webMode]);
+    const pageStarters = useMemo(
+        () => getCommercialWorkflowStarters(isEn, webMode),
+        [isEn, webMode],
+    );
 
     return (
         <>
@@ -482,11 +417,7 @@ function CreatePageContent() {
                 selectedNodeIds={[]}
                 references={references}
                 nodes={nodes}
-                continuation={canvasId ? continuation : undefined}
-                proposalFeedback={assistantProposalFeedback}
-                runningProposalIds={runningProposalIds}
                 onLocateNodes={handleLocateNodes}
-                onRunProposal={runAssistantProposal}
                 onOpenModelSettings={() => navigateToSettings({ section: "models" })}
             />
             {!embedded ? (

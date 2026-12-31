@@ -134,6 +134,7 @@ test('durable session sync exports compact snapshot stripping base64/media refs/
           previewImages: [{ mimeType: 'image/png', dataUrl: `data:image/png;base64,${fakeBase64}` }],
         }],
         proposals: [],
+        change: { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ['node_7'], updatedNodeIds: [], createdEdgeIds: [] },
         scriptProposals: [{ proposalId: 'script_prop_local', code: 'console.log(1)' }],
         createdAt: '2026-12-13T10:00:00Z',
       }];
@@ -182,6 +183,7 @@ test('durable session sync exports compact snapshot stripping base64/media refs/
     const histB = await storeB.history(canvasId, entry.sessionId);
     assert.equal(histB.turns.length, 1);
     assert.equal(histB.turns[0].reply, '已分析分镜 1，建议调整为日落暖金光调。');
+    assert.deepEqual(histB.turns[0].change, { revisionBefore: 1, revisionAfter: 2, createdNodeIds: ['node_7'], updatedNodeIds: [], createdEdgeIds: [] });
     assert.equal(histB.turns[0].proposalsInvalidated, true);
 
     await storeB.withSession(canvasId, entry.sessionId, async (restoredEntry) => {

@@ -76,6 +76,13 @@ export const AUDIO_GENERATION_PARAM_KEYS = [
     "audioInstructions",
     "audioRefText",
     "audioLanguage",
+    "audioLyrics",
+    "audioIsInstrumental",
+    "audioGender",
+    "audioDuration",
+    "audioStyles",
+    "audioStart",
+    "audioEnd",
 ] as const;
 
 export type AudioGenerationParamKey = (typeof AUDIO_GENERATION_PARAM_KEYS)[number];
@@ -121,9 +128,11 @@ export type AudioSpeechProfile = {
     volumeMin?: number;
     volumeMax?: number;
     supportsMediaReferences?: boolean;
+    supportsVideoReferences?: boolean;
     supportsAutoVoice?: boolean;
     maxReferenceAudios?: number;
     promptMaxChars?: number;
+    isMusicGenerate?: boolean;
     showVoice: boolean;
     showEmotion?: boolean;
     showSampleRate?: boolean;
@@ -133,6 +142,17 @@ export type AudioSpeechProfile = {
     showInstructions: boolean;
     showRefText?: boolean;
     showLanguage?: boolean;
+    showLyrics?: boolean;
+    lyricsMaxChars?: number;
+    showIsInstrumental?: boolean;
+    showGender?: boolean;
+    genderOptions?: Array<{ value: string; label: string }>;
+    showDuration?: boolean;
+    durationMin?: number;
+    durationMax?: number;
+    showStyles?: boolean;
+    styleOptions?: Array<{ value: string; label: string }>;
+    showAudioWindow?: boolean;
 };
 
 const OPENAI_SPEECH_VOICES = new Set(audioVoiceOptions.map((item) => item.value));
@@ -340,7 +360,35 @@ export function audioSpeechProfile(model = "", declaredMedia?: MediaCapability |
             : [];
         const showEmotion = emotions.length > 0;
         const defaultEmotion = emotionCtrl?.default ? String(emotionCtrl.default) : "";
-        const supportsMediaReferences = Boolean(declaredMedia.referenceKinds?.some((k) => k === "image" || k === "audio"));
+        const isMusicGenerate = Boolean(declaredMedia.operations?.includes("generate") && !declaredMedia.operations?.includes("synthesize"));
+        const showLyrics = Boolean(controls.lyrics) || opts.has("lyrics");
+        const lyricsMaxChars = typeof controls.lyrics?.max_chars === "number" && controls.lyrics.max_chars > 0 ? controls.lyrics.max_chars : 5000;
+        const showIsInstrumental = Boolean(controls.is_instrumental) || opts.has("is_instrumental");
+        const genderCtrl = controls.gender;
+        const showGender = Boolean(genderCtrl?.enum?.length) || opts.has("gender");
+        const genderOptions = genderCtrl?.enum?.length
+            ? genderCtrl.enum.map((v) => {
+                  const key = String(v);
+                  return { value: key, label: genderCtrl.labels?.[key] || (key === "male" ? "男声" : key === "female" ? "女声" : key) };
+              })
+            : showGender
+              ? [{ value: "female", label: "女声" }, { value: "male", label: "男声" }]
+              : [];
+        const durationCtrl = controls.duration;
+        const showDuration = Boolean(durationCtrl) || opts.has("duration");
+        const durationMin = typeof durationCtrl?.min === "number" && Number.isFinite(durationCtrl.min) ? Math.ceil(durationCtrl.min) : 120;
+        const durationMax = typeof durationCtrl?.max === "number" && Number.isFinite(durationCtrl.max) ? Math.floor(durationCtrl.max) : 300;
+        const stylesCtrl = controls.styles;
+        const styleOptions = stylesCtrl?.enum?.length
+            ? stylesCtrl.enum.map((v) => {
+                  const key = String(v);
+                  return { value: key, label: stylesCtrl.labels?.[key] || key };
+              })
+            : [];
+        const showStyles = styleOptions.length > 0;
+        const showAudioWindow = Boolean(controls.audio_start || controls.audio_end) || opts.has("audio_start") || opts.has("audio_end");
+        const supportsVideoReferences = Boolean(declaredMedia.referenceKinds?.includes("video"));
+        const supportsMediaReferences = Boolean(declaredMedia.referenceKinds?.some((k) => k === "image" || k === "audio" || k === "video"));
         const supportsAutoVoice = voices.some((item) => item.value === "auto");
         const maxReferenceAudios = declaredMedia.referenceKinds?.includes("audio")
             ? (typeof controls.audio_urls?.max === "number" && controls.audio_urls.max > 0 ? controls.audio_urls.max : 6)
@@ -366,9 +414,11 @@ export function audioSpeechProfile(model = "", declaredMedia?: MediaCapability |
             volumeMin,
             volumeMax,
             supportsMediaReferences,
+            supportsVideoReferences,
             supportsAutoVoice,
             maxReferenceAudios,
             ...(promptMaxChars ? { promptMaxChars } : {}),
+            isMusicGenerate,
             showVoice: voices.length > 0,
             showSpeed,
             showPitch,
@@ -376,6 +426,16 @@ export function audioSpeechProfile(model = "", declaredMedia?: MediaCapability |
             showInstructions,
             showRefText,
             showLanguage,
+            showLyrics,
+            ...(showLyrics ? { lyricsMaxChars } : {}),
+            showIsInstrumental,
+            showGender,
+            ...(genderOptions.length ? { genderOptions } : {}),
+            showDuration,
+            ...(showDuration ? { durationMin, durationMax } : {}),
+            showStyles,
+            ...(styleOptions.length ? { styleOptions } : {}),
+            showAudioWindow,
         };
     } else {
         base = legacyFallbackProfile(model);
@@ -743,12 +803,33 @@ export function audioSampleRateLabel(value: string | number) {
 }
 
 export function audioSettingsSummary(
-    config: { model?: string; audioVoice?: string; audioEmotion?: string; audioFormat?: string; audioSampleRate?: string; audioSpeed?: string; audioPitch?: string; audioVolume?: string },
+    config: {
+        model?: string;
+        audioVoice?: string;
+        audioEmotion?: string;
+        audioFormat?: string;
+        audioSampleRate?: string;
+        audioSpeed?: string;
+        audioPitch?: string;
+        audioVolume?: string;
+        audioIsInstrumental?: string | boolean;
+        audioGender?: string;
+        audioDuration?: string | number;
+    },
     profileOverride?: AudioSpeechProfile,
 ) {
     const model = config.model || "";
     const profile = profileOverride || audioSpeechProfile(model);
     const parts: string[] = [];
+    if (profile.showIsInstrumental && (config.audioIsInstrumental === true || config.audioIsInstrumental === "true")) {
+        parts.push("纯音乐");
+    } else if (profile.showGender && config.audioGender) {
+        const gLabel = profile.genderOptions?.find((item) => item.value === config.audioGender)?.label || config.audioGender;
+        parts.push(gLabel);
+    }
+    if (profile.showDuration && config.audioDuration !== undefined && String(config.audioDuration).trim() !== "") {
+        parts.push(`${String(config.audioDuration).trim()}s`);
+    }
     if (profile.showVoice) parts.push(audioVoiceLabel(config.audioVoice || "", model, profile));
     if (profile.showEmotion) {
         const emotion = normalizeAudioEmotionValue(config.audioEmotion, profile);
@@ -765,6 +846,21 @@ export function audioSettingsSummary(
     if (profile.showPitch && Number(normalizeAudioPitchValue(config.audioPitch || "", profile)) !== 0) parts.push(`音调${audioPitchLabel(config.audioPitch || "", profile)}`);
     if (profile.showVolume && Number(normalizeAudioVolumeValue(config.audioVolume || "", profile)) !== 1) parts.push(`音量${audioVolumeLabel(config.audioVolume || "", profile)}`);
     return parts.join(" · ");
+}
+
+export function audioDurationPresetOptions(min?: number, max?: number): string[] {
+    const lo = typeof min === "number" && Number.isFinite(min) ? Math.max(1, Math.ceil(min)) : 120;
+    const hi = typeof max === "number" && Number.isFinite(max) ? Math.floor(max) : 300;
+    if (hi < lo) return [""];
+    const candidates = [60, 120, 180, 240, 30];
+    const matched = candidates
+        .filter((v) => v >= lo && v <= hi)
+        .slice(0, 2)
+        .sort((a, b) => a - b);
+    if (matched.length > 0) {
+        return ["", ...matched.map(String)];
+    }
+    return hi > lo ? ["", String(lo), String(hi)] : ["", String(lo)];
 }
 
 export function audioMimeType(format: string) {

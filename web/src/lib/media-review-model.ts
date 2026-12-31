@@ -6,7 +6,15 @@ const LEGACY_OFFICIAL_REVIEW_DEFAULTS: Record<string, readonly ("image" | "video
     "qwen3.8-omni-flash": ["image", "video", "audio"],
     "wand-vega-vl-1.0-pro": ["image", "video", "audio"],
     "wand-vega-vl-1.0-flash": ["image", "video", "audio"],
+    "coze-2-2-turbo": ["image", "video", "audio"],
+    "coze-2-2-turbo-261215": ["image", "video", "audio"],
 };
+
+function mediaReviewUsesResponsesAPI(modelId: string): boolean {
+    const trimmed = modelId.trim().toLowerCase();
+    const slug = trimmed.includes("/") ? trimmed.slice(trimmed.lastIndexOf("/") + 1) : trimmed;
+    return slug.startsWith("coze-2-2-") || slug.startsWith("coze-2.2-");
+}
 
 // Retired/unstable legacy model kept deprioritized behind healthy Omni review models
 // during automatic fallback selection.
@@ -70,8 +78,12 @@ export function mediaReviewModalitiesForProfile(
     profile: ChannelProfile | undefined,
 ): ReviewModality[] {
     if (!profile || profile.capability !== "text") return [];
-    const protocol = (profile.protocol?.trim() || "chat-completion");
-    if (protocol !== "chat-completion") return [];
+    if (profile.supportsMediaReview === false) return [];
+    const protocol = (profile.protocol?.trim().toLowerCase() || "chat-completion");
+    const supportedProtocol =
+        protocol === "chat-completion" ||
+        ((protocol === "responses" || protocol === "openai-response") && mediaReviewUsesResponsesAPI(profile.model));
+    if (!supportedProtocol) return [];
     return profileDeclaredInputModalities(channel, profile).modalities;
 }
 
@@ -105,23 +117,23 @@ export function normalizeMediaReviewModel(config: AiConfig, value: unknown): str
  */
 export function resolveConfiguredVideoReviewModel(config: AiConfig): string {
     const review = modelInputModalities(config, config.mediaReviewModel);
-    return review.normalized && review.modalities.includes("video") ? review.normalized : "";
+    return review.normalized && review.supportsMediaReview && review.modalities.includes("video") ? review.normalized : "";
 }
 
-function modelInputModalities(config: AiConfig, value: unknown): { normalized: string; declared: boolean; modalities: ReviewModality[] } {
+function modelInputModalities(config: AiConfig, value: unknown): { normalized: string; declared: boolean; supportsMediaReview: boolean; modalities: ReviewModality[] } {
     const normalized = normalizeModelOptionValue(value, config.channels || []);
-    if (!normalized) return { normalized: "", declared: false, modalities: [] };
+    if (!normalized) return { normalized: "", declared: false, supportsMediaReview: false, modalities: [] };
     const channel = resolveModelChannel(config, normalized);
-    if (!channel || channel.enabled === false) return { normalized: "", declared: false, modalities: [] };
+    if (!channel || channel.enabled === false) return { normalized: "", declared: false, supportsMediaReview: false, modalities: [] };
     const name = modelOptionName(normalized);
-    if (channel.models.length > 0 && !channel.models.includes(name)) return { normalized: "", declared: false, modalities: [] };
+    if (channel.models.length > 0 && !channel.models.includes(name)) return { normalized: "", declared: false, supportsMediaReview: false, modalities: [] };
     const profile = channel.modelProfiles?.find((item) => item.model === name);
     const protocol = (profile?.protocol || "").trim().toLowerCase();
     if (protocol === "gemini-generate-content" || protocol === "google-gemini-generate-content") {
-        return { normalized, declared: true, modalities: [] };
+        return { normalized, declared: true, supportsMediaReview: false, modalities: [] };
     }
     const info = profileDeclaredInputModalities(channel, profile);
-    return { normalized, ...info };
+    return { normalized, supportsMediaReview: profile?.supportsMediaReview !== false, ...info };
 }
 
 function firstModelSupportingModality(config: AiConfig, modality: ReviewModality): string {
@@ -150,14 +162,14 @@ export function resolveReversePromptModel(config: AiConfig, modality: "image" | 
     const text = modelInputModalities(config, config.textModel);
 
     if (modality === "video") {
-        if (review.normalized && review.modalities.includes("video")) return review.normalized;
-        if (text.normalized && text.modalities.includes("video")) return text.normalized;
+        if (review.normalized && review.supportsMediaReview && review.modalities.includes("video")) return review.normalized;
+        if (text.normalized && text.supportsMediaReview && text.modalities.includes("video")) return text.normalized;
         return firstModelSupportingModality(config, "video") || defaultFallback;
     }
 
     if (text.normalized && (!text.declared || text.modalities.includes("image"))) {
         return text.normalized;
     }
-    if (review.normalized && review.modalities.includes("image")) return review.normalized;
+    if (review.normalized && review.supportsMediaReview && review.modalities.includes("image")) return review.normalized;
     return firstModelSupportingModality(config, "image") || defaultFallback;
 }

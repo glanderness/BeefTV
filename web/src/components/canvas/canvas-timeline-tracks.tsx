@@ -37,13 +37,14 @@ import { formatTimelineTime, getTimelineClipTitle } from "@/lib/timeline/timelin
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
 import { Button } from "@/components/ui/base/buttons";
+import { l } from "@/i18n";
 
 export { CanvasTimelineInspector } from "./canvas-timeline-inspector";
 
 const TRACK_ROW_HEIGHT = 38;
 const MEDIA_TRACK_ROW_HEIGHT = 50;
 function trackRowHeight(track: TimelineTrack) {
-    return track.kind === "video" || track.kind === "image" ? MEDIA_TRACK_ROW_HEIGHT : TRACK_ROW_HEIGHT;
+    return track.kind === "video" || track.kind === "image" || track.kind === "overlay" ? MEDIA_TRACK_ROW_HEIGHT : TRACK_ROW_HEIGHT;
 }
 export const TIMELINE_UPLOAD_ACCEPT = ".mp4,.mov,.m4v,.mkv,.webm,.avi,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.png,.jpg,.jpeg,.webp";
 
@@ -134,8 +135,8 @@ export function CanvasTimelineToolbar({
     uploadInputRef,
 }: CanvasTimelineToolbarProps) {
     const countSuffix = addableNodes.length ? ` (${addableNodes.length})` : "";
-    const addLabel = `添加素材${countSuffix}`;
-    const deleteLabel = selectedCount > 1 ? `删除 (${selectedCount})` : "删除片段";
+    const addLabel = l(`添加素材${countSuffix}`, `Add media${countSuffix}`);
+    const deleteLabel = selectedCount > 1 ? l(`删除 (${selectedCount})`, `Delete (${selectedCount})`) : l("删除片段", "Delete clip");
 
     const addMenuItems: NonNullable<MenuProps["items"]> = [
         ...(addableNodes.length
@@ -143,13 +144,13 @@ export function CanvasTimelineToolbar({
                   {
                       key: "canvas-group",
                       type: "group" as const,
-                      label: `画布上的素材（${addableNodes.length}）`,
+                      label: l(`画布上的素材（${addableNodes.length}）`, `Canvas media (${addableNodes.length})`),
                       children: addableNodes.map((item) => ({
                           key: `node-${item.id}`,
                           label: (
                               <span className="inline-flex max-w-56 items-center gap-2 truncate">
                                   {nodeMenuIcon(item.type)}
-                                  {item.title || "未命名素材"}
+                                  {item.title || l("未命名素材", "Untitled media")}
                               </span>
                           ),
                           onClick: () => onAddNodeToTimeline(item),
@@ -158,9 +159,9 @@ export function CanvasTimelineToolbar({
                   { type: "divider" as const, key: "canvas-divider" },
               ]
             : []),
-        { key: "upload", label: "上传本地文件", icon: <Upload className="size-3.5" />, onClick: () => uploadInputRef.current?.click() },
-        ...(onOpenAssetLibrary ? [{ key: "library", label: "从素材库选择", icon: <Library className="size-3.5" />, onClick: () => onOpenAssetLibrary() }] : []),
-        ...(onOpenProjectAssets ? [{ key: "assets", label: "从项目资产选择", icon: <FolderOpen className="size-3.5" />, onClick: () => onOpenProjectAssets() }] : []),
+        { key: "upload", label: l("上传本地文件", "Upload local file"), icon: <Upload className="size-3.5" />, onClick: () => uploadInputRef.current?.click() },
+        ...(onOpenAssetLibrary ? [{ key: "library", label: l("从素材库选择", "Choose from Asset Library"), icon: <Library className="size-3.5" />, onClick: () => onOpenAssetLibrary() }] : []),
+        ...(onOpenProjectAssets ? [{ key: "assets", label: l("从项目资产选择", "Choose from Project Assets"), icon: <FolderOpen className="size-3.5" />, onClick: () => onOpenProjectAssets() }] : []),
     ];
 
     return (
@@ -168,19 +169,19 @@ export function CanvasTimelineToolbar({
             style={{ "--tl-count-width": `${countSuffix.length}ch` } as CSSProperties}>
             <button
                 type="button"
-                title="回到时间线起点"
-                aria-label={`当前播放头 ${formatTimelineTime(playheadMs)}，点击回到起点`}
+                title={l("回到时间线起点", "Jump to start")}
+                aria-label={l(`当前播放头 ${formatTimelineTime(playheadMs)}，点击回到起点`, `Playhead at ${formatTimelineTime(playheadMs)}. Click to jump to start.`)}
                 onClick={onResetPlayhead}
                 className="timeline-time min-w-[78px] rounded-md px-2 py-1 text-center text-xs font-medium tabular-nums transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
                 style={{ borderColor: theme.toolbar.border, background: theme.node.fill, color: theme.accent.primary }}
             >
                 {formatTimelineTime(playheadMs)}
             </button>
-            <Tooltip title="撤销（⌘/Ctrl + Z）">
-                <Button size="sm" aria-label="撤销" disabled={!canUndo} icon={<Undo2 className="size-3.5" />} onClick={onUndo} />
+            <Tooltip title={l("撤销（⌘/Ctrl + Z）", "Undo (⌘/Ctrl + Z)")}>
+                <Button size="sm" aria-label={l("撤销", "Undo")} disabled={!canUndo} icon={<Undo2 className="size-3.5" />} onClick={onUndo} />
             </Tooltip>
-            <Tooltip title="重做（⇧ + ⌘/Ctrl + Z）">
-                <Button size="sm" aria-label="重做" disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
+            <Tooltip title={l("重做（⇧ + ⌘/Ctrl + Z）", "Redo (⇧ + ⌘/Ctrl + Z)")}>
+                <Button size="sm" aria-label={l("重做", "Redo")} disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
             </Tooltip>
             <span aria-hidden="true" className="timeline-toolbar-divider" />
             <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "timeline-media-popup" }} onOpenChange={onMenuOpenChange}
@@ -201,37 +202,37 @@ export function CanvasTimelineToolbar({
                     event.target.value = "";
                 }}
             />
-            <Tooltip delay={750} title="在播放头处分割（Ctrl / ⌘ + B）">
-                <Button size="sm" className="timeline-edit-tool" aria-label="分割" icon={<Scissors size={14} />} disabled={!hasClips} onClick={onSplitClipAtPlayhead}>
-                    <span className="timeline-tool-label">分割</span>
+            <Tooltip delay={750} title={l("在播放头处分割（Ctrl / ⌘ + B）", "Split at playhead (Ctrl / ⌘ + B)")}>
+                <Button size="sm" className="timeline-edit-tool" aria-label={l("分割", "Split")} icon={<Scissors size={14} />} disabled={!hasClips} onClick={onSplitClipAtPlayhead}>
+                    <span className="timeline-tool-label">{l("分割", "Split")}</span>
                 </Button>
             </Tooltip>
             {onAddManualSubtitle ? (
-                <Tooltip delay={750} title="也可双击字幕轨添加">
-                    <Button size="sm" className="timeline-edit-tool" aria-label="添加字幕" icon={<MessageSquarePlus size={14} />} onClick={onAddManualSubtitle}>
-                        <span className="timeline-tool-label">添加字幕</span>
+                <Tooltip delay={750} title={l("也可双击字幕轨添加", "Or double-click the subtitle track")}>
+                    <Button size="sm" className="timeline-edit-tool" aria-label={l("添加字幕", "Add caption")} icon={<MessageSquarePlus size={14} />} onClick={onAddManualSubtitle}>
+                        <span className="timeline-tool-label">{l("添加字幕", "Add caption")}</span>
                     </Button>
                 </Tooltip>
             ) : null}
             {autoSubtitleTrigger}
-            <Tooltip delay={750} title="删除选中片段（Delete / Backspace）">
+            <Tooltip delay={750} title={l("删除选中片段（Delete / Backspace）", "Delete selected clip (Delete / Backspace)")}>
                 <Button size="sm" variant="text" className="timeline-edit-tool" aria-label={deleteLabel} danger icon={<Trash2 size={14} />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
                     <span className="timeline-tool-label">{deleteLabel}</span>
                 </Button>
             </Tooltip>
-            <div role="group" aria-label="轨道工具" className="timeline-track-tools">
-                <TrackTool label="吸附" icon={<Magnet size={15} />} pressed={snapEnabled} onClick={onToggleSnap}
-                    hint={snapEnabled ? "关闭边缘吸附" : "开启边缘吸附"} />
-                <TrackTool label="自动左移" icon={<ArrowLeftToLine size={15} />} pressed={rippleEnabled} onClick={onToggleRipple}
-                    hint={rippleEnabled ? "删除或缩短片段后，同轨后续片段自动左移" : "自动左移已关闭，将保留空隙"} />
-                <TrackTool label="收紧空隙" icon={<FoldHorizontal size={15} />} onClick={onCloseGaps} hint="收紧视频和音频片段间的空隙" />
+            <div role="group" aria-label={l("轨道工具", "Track tools")} className="timeline-track-tools">
+                <TrackTool label={l("吸附", "Snap")} icon={<Magnet size={15} />} pressed={snapEnabled} onClick={onToggleSnap}
+                    hint={snapEnabled ? l("关闭边缘吸附", "Disable edge snapping") : l("开启边缘吸附", "Enable edge snapping")} />
+                <TrackTool label={l("自动左移", "Ripple edit")} icon={<ArrowLeftToLine size={15} />} pressed={rippleEnabled} onClick={onToggleRipple}
+                    hint={rippleEnabled ? l("删除或缩短片段后，同轨后续片段自动左移", "Close gaps automatically when deleting or trimming") : l("自动左移已关闭，将保留空隙", "Ripple edit off — gaps are kept")} />
+                <TrackTool label={l("收紧空隙", "Close gaps")} icon={<FoldHorizontal size={15} />} onClick={onCloseGaps} hint={l("收紧视频和音频片段间的空隙", "Close gaps between video and audio clips")} />
                 {onAlignSourceBeats ? (
-                    <TrackTool label="卡拍衔接" icon={<AudioWaveform size={15} />} onClick={onAlignSourceBeats} hint="按原片单镜时长裁剪片段并加 0.1 秒接缝声音淡化" />
+                    <TrackTool label={l("卡拍衔接", "Align beats")} icon={<AudioWaveform size={15} />} onClick={onAlignSourceBeats} hint={l("按原片单镜时长裁剪片段并加 0.1 秒接缝声音淡化", "Trim to source beats with 0.1s seam audio fade")} />
                 ) : null}
                 <i aria-hidden="true" />
-                <TrackTool label="缩小时间线" icon={<ZoomOut size={16} />} onClick={onZoomOut} />
-                <TrackTool label="放大时间线" icon={<ZoomIn size={16} />} onClick={onZoomIn} />
-                <TrackTool label="适应" icon={<Maximize2 size={15} />} onClick={onFitZoom} hint="缩放至全部片段" />
+                <TrackTool label={l("缩小时间线", "Zoom out")} icon={<ZoomOut size={16} />} onClick={onZoomOut} />
+                <TrackTool label={l("放大时间线", "Zoom in")} icon={<ZoomIn size={16} />} onClick={onZoomIn} />
+                <TrackTool label={l("适应", "Fit")} icon={<Maximize2 size={15} />} onClick={onFitZoom} hint={l("缩放至全部片段", "Zoom to fit all clips")} />
             </div>
         </div>
     );
@@ -449,7 +450,7 @@ export function CanvasTimelineTrackArea({
             >
                 {isSubtitleTrack && clips.length === 0 && onAddManualSubtitle ? (
                     <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs" style={{ color: theme.node.muted }}>
-                        双击添加字幕
+                        {l("双击添加字幕", "Double-click to add caption")}
                     </div>
                 ) : null}
                 {clips.map((clip) => (
@@ -503,7 +504,7 @@ export function CanvasTimelineTrackArea({
                 const area = trackAreaRef.current;
                 if (area && area.scrollTop !== event.currentTarget.scrollTop) area.scrollTop = event.currentTarget.scrollTop;
             }} className="timeline-track-labels flex shrink-0 flex-col overflow-hidden border-r" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
-                <div className="flex shrink-0 items-center border-b px-3 text-xs" style={{ height: 38, color: theme.node.muted, borderColor: theme.toolbar.border }}>轨道</div>
+                <div className="flex shrink-0 items-center border-b px-3 text-xs" style={{ height: 38, color: theme.node.muted, borderColor: theme.toolbar.border }}>{l("轨道", "Tracks")}</div>
                 {sortedTracks.map((track) => {
                     const hidden = track.visible === false;
                     const muted = Boolean(track.muted);
@@ -513,15 +514,15 @@ export function CanvasTimelineTrackArea({
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>
                             <span className="timeline-kind grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
-                                {track.kind === "video" ? "V" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
+                                {track.kind === "video" ? "V" : track.kind === "overlay" ? "O" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
                             </span>
                             <span className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{track.label}</span>
                             {isSubTrack && onAddManualSubtitle ? (
                                 <button
                                     type="button"
                                     data-track-add-subtitle={track.id}
-                                    aria-label="在当前播放头添加字幕"
-                                    title="在当前播放头添加字幕"
+                                    aria-label={l("在当前播放头添加字幕", "Add caption at playhead")}
+                                    title={l("在当前播放头添加字幕", "Add caption at playhead")}
                                     onClick={() => onAddManualSubtitle()}
                                     className="grid size-6 shrink-0 place-items-center rounded transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
                                     style={{ color: theme.accent.primary, background: theme.accent.primarySoft }}
@@ -533,9 +534,9 @@ export function CanvasTimelineTrackArea({
                                 <button
                                     type="button"
                                     data-track-mute-toggle={track.id}
-                                    aria-label={muted ? `取消静音 ${track.label}` : `静音轨道 ${track.label}`}
+                                    aria-label={muted ? l(`取消静音 ${track.label}`, `Unmute ${track.label}`) : l(`静音轨道 ${track.label}`, `Mute ${track.label}`)}
                                     aria-pressed={muted}
-                                    title={muted ? "取消静音" : "静音轨道"}
+                                    title={muted ? l("取消静音", "Unmute") : l("静音轨道", "Mute")}
                                     onClick={() => onToggleTrackMute(track.id)}
                                     className="grid size-6 shrink-0 place-items-center rounded transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
                                     style={{
@@ -550,9 +551,9 @@ export function CanvasTimelineTrackArea({
                                 <button
                                     type="button"
                                     data-track-visibility-toggle={track.id}
-                                    aria-label={hidden ? `显示轨道 ${track.label}` : `隐藏轨道 ${track.label}`}
+                                    aria-label={hidden ? l(`显示轨道 ${track.label}`, `Show ${track.label}`) : l(`隐藏轨道 ${track.label}`, `Hide ${track.label}`)}
                                     aria-pressed={hidden}
-                                    title={hidden ? "显示轨道" : "隐藏轨道"}
+                                    title={hidden ? l("显示轨道", "Show track") : l("隐藏轨道", "Hide track")}
                                     onClick={() => onToggleTrackVisibility(track.id)}
                                     className="grid size-6 shrink-0 place-items-center rounded transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
                                     style={{
@@ -563,13 +564,13 @@ export function CanvasTimelineTrackArea({
                                     {hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                                 </button>
                             ) : null}
-                            {track.locked ? <Lock className="size-3 shrink-0 opacity-60" role="img" aria-label="轨道已锁定" /> : null}
+                            {track.locked ? <Lock className="size-3 shrink-0 opacity-60" role="img" aria-label={l("轨道已锁定", "Track locked")} /> : null}
                         </div>
                     );
                 })}
             </div>
 
-            <TimelineResizeHandle className="timeline-labels-divider" axis="horizontal" label="调整轨道栏宽度"
+            <TimelineResizeHandle className="timeline-labels-divider" axis="horizontal" label={l("调整轨道栏宽度", "Resize track labels")}
                 measure={() => {
                     const width = labelsRef.current?.offsetWidth;
                     const tracks = trackAreaRef.current?.offsetWidth;
@@ -648,7 +649,7 @@ function TimelineClipItem({
     const hasSpeed = Boolean(clip.speed && Math.abs(clip.speed - 1) > 1e-6);
     const clipTitle = getTimelineClipTitle(clip, nodes);
     const badgeDetails = [
-        clip.transitionIn ? (clip.transitionIn.type === "crossfade" ? "叠化" : "黑场") : "",
+        clip.transitionIn ? (clip.transitionIn.type === "crossfade" ? l("叠化", "Crossfade") : l("黑场", "Fade")) : "",
         hasSpeed ? `${Number((clip.speed ?? 1).toFixed(2))}x` : "",
     ].filter(Boolean).join(" · ");
     const showFilmstripStyle = isMedia && hasVisual;
@@ -697,6 +698,18 @@ function TimelineClipItem({
                 </div>
             ) : null}
             <span className={`pointer-events-none relative z-[1] flex min-w-0 flex-1 items-center gap-1 overflow-hidden ${isCompactClip ? "px-2" : "px-2.5"}`}>
+                {clip.overlay ? (
+                    <span
+                        data-timeline-clip-overlay={clip.overlay.shape || "rect"}
+                        className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium leading-none"
+                        style={{
+                            background: showFilmstripStyle ? "rgba(14,165,233,0.75)" : "color-mix(in srgb, currentColor 16%, transparent)",
+                            color: showFilmstripStyle ? "#ffffff" : "inherit",
+                        }}
+                    >
+                        {clip.overlay.shape === "circle" ? l("画中画", "PiP") : l("叠画", "Overlay")}
+                    </span>
+                ) : null}
                 {clip.transitionIn ? (
                     <span
                         data-timeline-clip-transition={clip.transitionIn.type}
@@ -707,7 +720,7 @@ function TimelineClipItem({
                             color: "inherit",
                         }}
                     >
-                        {isCompactClip ? (clip.transitionIn.type === "crossfade" ? "叠" : "黑") : (clip.transitionIn.type === "crossfade" ? "叠化" : "黑场")}
+                        {isCompactClip ? (clip.transitionIn.type === "crossfade" ? l("叠", "X") : l("黑", "F")) : (clip.transitionIn.type === "crossfade" ? l("叠化", "Crossfade") : l("黑场", "Fade"))}
                     </span>
                 ) : null}
                 {clip.kind === "image" && !showFilmstripStyle ? <ImageIcon className="size-3 shrink-0 opacity-75" aria-hidden="true" /> : null}

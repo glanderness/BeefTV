@@ -39,6 +39,7 @@ import {
 
 import { CanvasCreateMenu, type CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
 import { CanvasStoryboardBindSubmenu, type CanvasStoryboardMenuTarget } from "@/components/canvas/canvas-context-menu-storyboard";
+import { useI18n } from "@/i18n";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
@@ -100,9 +101,12 @@ type CanvasNodeContextMenuProps = {
     onToggleFrame: () => void;
     onRenameFrame?: () => void;
     onRunFrame?: () => void;
+    onFitFrameToContents?: () => void;
     onSaveFrameAsTemplate?: () => void;
     onExportFrameTemplate?: () => void;
+    onSendFrameVideosToTimeline?: () => void;
     frameRunnableCount?: number;
+    frameReadyVideoCount?: number;
     onUnpackFolder?: () => void;
     onSpreadSelection?: () => void;
     onPackSelectionToFolder?: () => void;
@@ -170,9 +174,12 @@ export function CanvasNodeContextMenu({
     onToggleFrame,
     onRenameFrame,
     onRunFrame,
+    onFitFrameToContents,
     onSaveFrameAsTemplate,
     onExportFrameTemplate,
+    onSendFrameVideosToTimeline,
     frameRunnableCount = 0,
+    frameReadyVideoCount = 0,
     onUnpackFolder,
     onSpreadSelection,
     onPackSelectionToFolder,
@@ -198,6 +205,7 @@ export function CanvasNodeContextMenu({
     onSendToTimeline,
     onSaveAsEntityCard,
 }: CanvasNodeContextMenuProps) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const [addOpen, setAddOpen] = useState(false);
     const [categoryOpen, setCategoryOpen] = useState(false);
@@ -330,43 +338,43 @@ export function CanvasNodeContextMenu({
                         </>
                     ) : menu.type === "canvas" ? (
                         <>
-                            <MenuHeader title="画布命令" />
+                            <MenuHeader title={l("画布命令", "Canvas")} />
                             {hasMultiSelection ? (
                                 <>
                                     {storyboardMenuButton}
                                     {runnableSelectionCount > 0 && onRunSelection ? (
-                                        <MenuButton icon={<Play className="size-4" />} label={`运行选中 (${runnableSelectionCount})`} detail="按连线顺序运行选中的生成节点" onClick={() => runAction(onRunSelection)} />
+                                        <MenuButton icon={<Play className="size-4" />} label={l(`运行选中 (${runnableSelectionCount})`, `Run Selected (${runnableSelectionCount})`)} detail={l("按连线顺序运行选中的生成节点", "Run selected nodes in pipeline order")} onClick={() => runAction(onRunSelection)} />
                                     ) : null}
-                                    <MenuButton icon={<FolderPlus className="size-4" />} label="创建分组" detail="把选中节点打成一个可命名、可收起的分组" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
-                                    <MenuButton icon={<LayoutTemplate className="size-4" />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
-                                    <MenuButton icon={<Download className="size-4" />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
+                                    <MenuButton icon={<FolderPlus className="size-4" />} label={l("创建分组", "Group Selection")} detail={l("把选中节点打成一个可命名、可收起的分组", "Group selected nodes into a collapsible frame")} disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
+                                    <MenuButton icon={<LayoutTemplate className="size-4" />} label={l("自适应整理画布", "Tidy Layout")} detail={l("保持相对布局并加大边距", "Auto-space nodes cleanly")} disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
+                                    <MenuButton icon={<Download className="size-4" />} label={downloadableSelectionCount ? l(`批量下载素材 (${downloadableSelectionCount})`, `Download Media (${downloadableSelectionCount})`) : l("批量下载素材", "Download Media")} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
                                     <MenuDivider />
                                 </>
                             ) : null}
-                            <MenuButton icon={<Plus className="size-4" />} label="添加节点" chevron active={addOpen} onClick={() => setAddOpen((value) => !value)} />
-                            <MenuButton icon={<Upload className="size-4" />} label="上传到这里" onClick={() => runAction(onUpload)} />
-                            {!isProjectLinked ? <MenuButton icon={<FolderOpen className="size-4" />} label="从素材库插入" onClick={() => runAction(onOpenAssets)} /> : null}
-                            {onOpenGroupTemplates ? <MenuButton icon={<LayoutTemplate className="size-4" />} label="插入分组模板" detail="跨项目复用已保存的玩法分组" onClick={() => runAction(onOpenGroupTemplates)} /> : null}
+                            <MenuButton icon={<Plus className="size-4" />} label={l("添加节点", "Add Node")} chevron active={addOpen} onClick={() => setAddOpen((value) => !value)} />
+                            <MenuButton icon={<Upload className="size-4" />} label={l("上传到这里", "Upload Here")} onClick={() => runAction(onUpload)} />
+                            {!isProjectLinked ? <MenuButton icon={<FolderOpen className="size-4" />} label={l("从素材库插入", "Insert from Library")} onClick={() => runAction(onOpenAssets)} /> : null}
+                            {onOpenGroupTemplates ? <MenuButton icon={<LayoutTemplate className="size-4" />} label={l("插入分组模板", "Insert Group Template")} detail={l("跨项目复用已保存的玩法分组", "Reuse saved node workflows")} onClick={() => runAction(onOpenGroupTemplates)} /> : null}
                             <MenuDivider />
-                            <MenuSection label="历史与剪贴板" />
-                            <MenuButton icon={<Undo2 className="size-4" />} label="撤销" shortcut="⌘Z" disabled={!canUndo} onClick={() => runAction(onUndo)} />
-                            <MenuButton icon={<Redo2 className="size-4" />} label="重做" shortcut="⇧⌘Z" disabled={!canRedo} onClick={() => runAction(onRedo)} />
-                            <MenuButton icon={<Clipboard className="size-4" />} label="粘贴" shortcut="⌘V" disabled={!canPaste} onClick={() => runAction(onPaste)} />
+                            <MenuSection label={l("历史与剪贴板", "Edit")} />
+                            <MenuButton icon={<Undo2 className="size-4" />} label={l("撤销", "Undo")} shortcut="⌘Z" disabled={!canUndo} onClick={() => runAction(onUndo)} />
+                            <MenuButton icon={<Redo2 className="size-4" />} label={l("重做", "Redo")} shortcut="⇧⌘Z" disabled={!canRedo} onClick={() => runAction(onRedo)} />
+                            <MenuButton icon={<Clipboard className="size-4" />} label={l("粘贴", "Paste")} shortcut="⌘V" disabled={!canPaste} onClick={() => runAction(onPaste)} />
                         </>
                     ) : menu.type === "node" && hasMultiSelection ? (
                         <>
-                            <MenuHeader title={`已选 ${selectedCount} 个节点`} />
-                            <MenuSection label="选区" />
+                            <MenuHeader title={l(`已选 ${selectedCount} 个节点`, `${selectedCount} nodes selected`)} />
+                            <MenuSection label={l("选区", "Selection")} />
                             {storyboardMenuButton}
                             {runnableSelectionCount > 0 && onRunSelection ? (
-                                <MenuButton icon={<Play />} label={`运行选中 (${runnableSelectionCount})`} detail="按连线顺序运行选中的生成节点" onClick={() => runAction(onRunSelection)} />
+                                <MenuButton icon={<Play />} label={l(`运行选中 (${runnableSelectionCount})`, `Run Selected (${runnableSelectionCount})`)} detail={l("按连线顺序运行选中的生成节点", "Run selected nodes in pipeline order")} onClick={() => runAction(onRunSelection)} />
                             ) : null}
-                            <MenuButton icon={<FolderPlus />} label="创建分组" detail="把选中节点打成一个可命名、可收起的分组" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
-                            <MenuButton icon={<LayoutTemplate />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
-                            <MenuButton icon={<Download />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
+                            <MenuButton icon={<FolderPlus />} label={l("创建分组", "Group Selection")} detail={l("把选中节点打成一个可命名、可收起的分组", "Group selected nodes into a collapsible frame")} disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
+                            <MenuButton icon={<LayoutTemplate />} label={l("自适应整理画布", "Tidy Layout")} detail={l("保持相对布局并加大边距", "Auto-space nodes cleanly")} disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
+                            <MenuButton icon={<Download />} label={downloadableSelectionCount ? l(`批量下载素材 (${downloadableSelectionCount})`, `Download Media (${downloadableSelectionCount})`) : l("批量下载素材", "Download Media")} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
                             <MenuDivider />
-                            <MenuButton icon={<Copy />} label={`复制 ${selectedCount} 个节点`} shortcut="⌘C" disabled={!onCopySelection} onClick={() => onCopySelection && runAction(onCopySelection)} />
-                            <MenuButton icon={<Trash2 />} label={`删除 ${selectedCount} 个节点`} danger disabled={!onDeleteSelection} onClick={() => onDeleteSelection && runAction(onDeleteSelection)} />
+                            <MenuButton icon={<Copy />} label={l(`复制 ${selectedCount} 个节点`, `Copy ${selectedCount} nodes`)} shortcut="⌘C" disabled={!onCopySelection} onClick={() => onCopySelection && runAction(onCopySelection)} />
+                            <MenuButton icon={<Trash2 />} label={l(`删除 ${selectedCount} 个节点`, `Delete ${selectedCount} nodes`)} danger disabled={!onDeleteSelection} onClick={() => onDeleteSelection && runAction(onDeleteSelection)} />
                         </>
                     ) : menu.type === "node" ? (
                         <>
@@ -389,11 +397,11 @@ export function CanvasNodeContextMenu({
                                 );
                             })() : isStyleBoard ? (
                                 <>
-                                    <MenuHeader title="项目画风" description={node?.title || "项目画风"} />
-                                    <MenuSection label="画风设置" />
-                                    <MenuButton icon={<Palette />} label="切换 / 编辑画风" onClick={() => runAction(onChooseStyle)} />
+                                    <MenuHeader title={l("项目画风", "Project Style")} description={node?.title || l("项目画风", "Project Style")} />
+                                    <MenuSection label={l("画风设置", "Style Settings")} />
+                                    <MenuButton icon={<Palette />} label={l("切换 / 编辑画风", "Edit style")} onClick={() => runAction(onChooseStyle)} />
                                     <MenuDivider />
-                                    <MenuButton icon={<Trash2 />} label="移除画风节点" danger onClick={() => runAction(onDelete)} />
+                                    <MenuButton icon={<Trash2 />} label={l("移除画风节点", "Remove style node")} danger onClick={() => runAction(onDelete)} />
                                 </>
                             ) : isMedia ? (
                                 <>
@@ -501,10 +509,10 @@ export function CanvasNodeContextMenu({
                                             {onSetAssetCategory ? <MenuButton icon={<Tags />} label="资产分类" chevron onClick={() => setCategoryOpen(true)} /> : null}
                                             {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label="恢复默认尺寸" onClick={() => runAction(onResetNodeSize)} /> : null}
                                             <MenuButton icon={<Clipboard />} label="复制视频" disabled={!hasVideoPayload} onClick={() => runAction(onCopyContent)} />
-                                            <MenuButton icon={<Copy />} label="复制节点" shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
+                                            <MenuButton icon={<Copy />} label={l("复制节点", "Copy Node")} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
                                         </>
                                     )}
-                                    <MenuButton icon={<Trash2 />} label="删除节点" danger onClick={() => runAction(onDelete)} />
+                                    <MenuButton icon={<Trash2 />} label={l("删除节点", "Delete Node")} danger onClick={() => runAction(onDelete)} />
                                 </>
                             ) : (
                                 <>
@@ -532,6 +540,22 @@ export function CanvasNodeContextMenu({
                                                 label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? "打开文件夹" : "展开分组") : (isLinkedAssetFolder ? "收起文件夹" : "收起分组")}
                                                 onClick={() => runAction(onToggleFrame)}
                                             />
+                                            {!isLinkedAssetFolder && !node?.metadata?.frame?.collapsed && !node?.metadata?.locked && onFitFrameToContents ? (
+                                                <MenuButton
+                                                    icon={<Maximize2 />}
+                                                    label="贴合内容"
+                                                    detail="按当前内部节点收紧或撑开分组框"
+                                                    onClick={() => runAction(onFitFrameToContents)}
+                                                />
+                                            ) : null}
+                                            {!isLinkedAssetFolder && frameReadyVideoCount > 0 && onSendFrameVideosToTimeline ? (
+                                                <MenuButton
+                                                    icon={<Clapperboard />}
+                                                    label={frameReadyVideoCount > 1 ? `将组内视频添加到剪辑 (${frameReadyVideoCount})` : "将组内视频添加到剪辑"}
+                                                    detail="按画布顺序送入时间线轨道拼合成片"
+                                                    onClick={() => runAction(onSendFrameVideosToTimeline)}
+                                                />
+                                            ) : null}
                                             {!isLinkedAssetFolder && onSaveFrameAsTemplate ? (
                                                 <MenuButton
                                                     icon={<BookmarkPlus />}
@@ -595,8 +619,8 @@ export function CanvasNodeContextMenu({
                         </>
                     ) : (
                         <>
-                            <MenuHeader title="连接" />
-                            <MenuButton icon={<Trash2 className="size-4" />} label="删除连接" danger onClick={() => runAction(onDelete)} />
+                            <MenuHeader title={l("连接", "Connection")} />
+                            <MenuButton icon={<Trash2 className="size-4" />} label={l("删除连接", "Delete Connection")} danger onClick={() => runAction(onDelete)} />
                         </>
                     )}
                     {!categoryOpen && !storyboardOpen && visiblePluginMenuItems.length > 0 ? (

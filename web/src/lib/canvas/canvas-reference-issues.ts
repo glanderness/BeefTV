@@ -51,3 +51,30 @@ export function replaceCanvasReferenceToken(prompt: string, token: string, repla
     }
     return next;
 }
+
+/** Remove specified mention tokens while preserving surrounding prose, indentation, and line breaks. */
+export function removeCanvasReferenceTokens(prompt: string, tokens: readonly string[]) {
+    if (!tokens.length) return prompt;
+    const targets = new Set(tokens);
+    let next = prompt;
+    let changed = false;
+    for (const match of canvasGenerationMentionMatches(prompt).reverse()) {
+        if (!targets.has(match[0])) continue;
+        let start = match.index || 0;
+        let end = start + match[0].length;
+        // Trim only horizontal whitespace adjacent to the removed token so unrelated lines stay untouched.
+        while (start > 0 && (next[start - 1] === " " || next[start - 1] === "\t") && end < next.length && (next[end] === " " || next[end] === "\t")) {
+            end += 1;
+        }
+        if (end < next.length && /[，。！？；：、,.!?;:]/.test(next[end])) {
+            while (start > 0 && (next[start - 1] === " " || next[start - 1] === "\t")) start -= 1;
+        } else if (start === 0 || next[start - 1] === "\n") {
+            while (end < next.length && (next[end] === " " || next[end] === "\t")) end += 1;
+        } else if (end === next.length || next[end] === "\n") {
+            while (start > 0 && (next[start - 1] === " " || next[start - 1] === "\t")) start -= 1;
+        }
+        next = next.slice(0, start) + next.slice(end);
+        changed = true;
+    }
+    return changed ? next : prompt;
+}

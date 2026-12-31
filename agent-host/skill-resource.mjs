@@ -1,10 +1,6 @@
-// Go owns both installed packages and the active version selection. The
-// transcript records explicit selections; an official section reconstructs
-// active rules after compaction and process restart.
+// Go owns installed packages and turn-level pin authorization for skill scripts.
+// The Durable transcript and STATE.loadedSkills track loaded skills locally.
 import { section } from '@earendil-works/pi-durable';
-import { createModels } from '@earendil-works/pi-ai/models';
-import { createAssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream';
-import { buildStreamErrorAssistant, forwardModelEventStream } from './model-transport-error.mjs';
 
 const fail = (reason) => Object.assign(new Error(reason), { reason });
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -230,45 +226,10 @@ export function expandSkillContent(content, resources) {
   return [{ type: 'text', text }, ...content];
 }
 
-export function skillsToLoad(pins, loaded = []) {
+export function skillsToLoad(pins) {
   // A fresh explicit request must re-read even a historically loaded pin.
   // Durable request receipts, rather than this package helper, deduplicate retries.
   return normalizeSkillPins(pins);
-}
-
-export async function activeSkillProjection({ context, readVersion, signal }) {
-  if (!context || context.lifecycle !== 'active' || typeof context.scopeId !== 'string' || !Number.isSafeInteger(context.revision)) throw fail('skill_scope_reset_pending');
-  const resources = await loadPinnedSkills({ pins: context.activePins, readVersion, signal });
-  return { resources, context };
-}
-
-// Section and hook exceptions are deliberately contained by Durable. Enforce
-// admission at the provider boundary as well, using Pi's own Models/stream API;
-// an invalid package returns a local error stream before the provider runs.
-export function guardSkillModelRequests(models, validate, onFailure) {
-  const guarded=createModels();
-  for (const provider of models.getProviders()) {
-    const wrap=fn=>(model,context,options)=>{
-      const events=createAssistantMessageEventStream();
-      void (async()=>{
-        let admitted=false;
-        try {
-          await validate(model,context,options?.signal);
-          admitted=true;
-          const source=fn.call(provider,model,context,options);
-          await forwardModelEventStream(source,events,model,options,{fallbackReason:'skill_context_unavailable'});
-        } catch(error) {
-          if(!admitted)await onFailure?.(error);
-          const terminal=buildStreamErrorAssistant(model,null,error,options,'skill_context_unavailable');
-          events.push({type:'error',reason:terminal.stopReason,error:terminal});
-          events.end();
-        }
-      })();
-      return events;
-    };
-    guarded.setProvider({...provider,stream:wrap(provider.stream),streamSimple:wrap(provider.streamSimple)});
-  }
-  return guarded;
 }
 
 export function loadedSkillRecord(resource, source, turnId) {
@@ -364,9 +325,12 @@ export function formatSkillCatalog(items, { total = items?.length || 0, toolName
 // settles cache.settled, cache.text stays frozen (including undefined when the
 // initial catalog was empty) so mid-session skill installs/removals never mutate
 // the leading system header, while cache.items still refreshes for skill_load.
-export function createSkillCatalogSection({ readCatalog, cache = {}, getToolNames = null }) {
+export function createSkillCatalogSection({ readCatalog, cache = {}, getToolNames = null, shouldRefresh = null, onRefreshed = null }) {
   if (typeof readCatalog !== 'function') throw fail('skill_service_unavailable');
   return section('beeftv_skill_catalog', async (_input, context) => {
+    if (cache.settled && typeof shouldRefresh === 'function' && !shouldRefresh()) {
+      return cache.text;
+    }
     try {
       const catalog = await readCatalog(context?.signal);
       cache.items = normalizeSkillCatalog(catalog);
@@ -375,6 +339,7 @@ export function createSkillCatalogSection({ readCatalog, cache = {}, getToolName
         cache.text = formatSkillCatalog(cache.items, { total: Number(catalog?.total) || cache.items.length, toolNames });
         cache.settled = true;
       }
+      onRefreshed?.();
     } catch (error) {
       if (!cache.settled) cache.items = [];
       console.error(`agent-host: 技能目录读取失败 ${error?.reason || error?.message || error}`);
@@ -389,15 +354,5 @@ export const SKILL_LOAD_PARAMETERS = {
   required: ['id'],
   additionalProperties: false,
 };
-
-// Shared Go skill_file operations remain the sole tool execution path, so their
-// scope, budget, logs, cancellation and Durable safe replay are unchanged.
-export async function readPinnedSkillFile({ pins, pin, path, readFile, signal }) {
-  if (!normalizeSkillPins(pins).some((selected) => sameSkillPin(selected, pin))) throw fail('skill_not_selected');
-  if (typeof path !== 'string' || path.startsWith('/') || path.includes('\\') || path.split('/').some((part) => !part || part === '.' || part === '..')) throw fail('invalid_skill_path');
-  const result = await readFile(pin, path, signal);
-  if (!sameSkillPin(result?.pin, pin) || result?.file?.path !== path || typeof result.content !== 'string' || typeof result.executionSupported !== 'boolean') throw fail('skill_file_unavailable');
-  return result;
-}
 
 export { checkResource as checkSkillResource };

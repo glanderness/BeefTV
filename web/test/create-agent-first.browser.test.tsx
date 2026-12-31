@@ -205,9 +205,6 @@ beforeAll(async () => {
             if (pathname === "/api/assistant/mandates") {
                 return ok({ activeMandate: null });
             }
-            if (pathname === "/api/assistant/continuations") {
-                return ok([]);
-            }
             if (pathname === "/api/assistant/turns" && req.method === "POST") {
                 const body = (await req.json()) as { canvasId: string; message: string; requestId?: string; skills?: { skillId: string }[]; references?: { kind: string; id: string }[] };
                 chatRequests.push({
@@ -295,10 +292,10 @@ test("launchpad types and erases examples without entering them into the draft",
             await page.clock.runFor(210);
         }
         expect(samples).toContain("今天想创作什么？");
-        expect(samples).toContain("用 Wan 3.0");
-        expect(samples).toContain("用 Wan 3.0 做一支咖啡品牌广告");
+        expect(samples).toContain("做一支");
+        expect(samples).toContain("做一支咖啡品牌广告短片");
         expect(samples.some((text, index) => index > 0 && text.length > 0 && text.length < samples[index - 1].length)).toBe(true);
-        expect(samples.some(text => text.startsWith("用 MiniMax H3"))).toBe(true);
+        expect(samples.some(text => text.startsWith("拍一集"))).toBe(true);
         expect(await editor.textContent()).toBe("");
         expect(await page.getByRole("button", { name: "发送", exact: true }).isDisabled()).toBe(true);
 
@@ -448,7 +445,7 @@ test("launchpad keyboard dismissal restores focus and short windows scroll withi
         await page.goto(`${server.url}create`);
         const execution = page.getByRole("button", { name: "执行模式", exact: true });
         await execution.click();
-        expect(await page.getByRole("button", { name: "预算内自动放行", exact: true }).getAttribute("aria-expanded")).toBe("true");
+        expect(await page.getByRole("button", { name: /自动执行/ }).getAttribute("aria-expanded")).toBe("true");
         const menu = page.getByRole("group", { name: "执行模式", exact: true });
         expect(await menu.evaluate(element => {
             const bounds = element.getBoundingClientRect();
@@ -784,23 +781,22 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
         return { color, backgroundColor, borderColor, fontWeight, icon: button.querySelector("svg")?.outerHTML };
     });
     const defaultAppearance = await executionAppearance();
-    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.getAttribute("data-mode")).toBe("auto");
+    expect(await execution.getAttribute("data-cap")).toBe("¥100");
     expect(await execution.getAttribute("data-active")).toBe("true");
-    expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     await execution.click();
-    await page.getByRole("button", { name: "生成前确认", exact: true }).click();
-    expect(await execution.innerText()).toBe("生成前确认");
+    await page.getByRole("button", { name: /生成前确认/ }).click();
+    expect(await execution.getAttribute("data-mode")).toBe("ask");
     expect(await execution.getAttribute("data-active")).toBeNull();
     expect(await executionAppearance()).not.toEqual(defaultAppearance);
     await execution.click();
-    await page.getByRole("button", { name: /预算内自动放行/ }).click();
+    await page.getByRole("button", { name: /自动执行/ }).click();
     await page.getByRole("button", { name: "¥50", exact: true }).click();
-    expect(await execution.innerText()).toContain("自动放行 · ¥50");
+    expect(await execution.getAttribute("data-cap")).toBe("¥50");
     expect(await execution.getAttribute("data-active")).toBe("true");
-    expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     await execution.click();
-    await page.getByRole("button", { name: "预算内自动放行", exact: true, pressed: true }).waitFor();
-    await page.getByText("按实际生成扣费，本画布累计不超 ¥50 无需逐次确认，超额自动暂停询问", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /自动执行/, pressed: true }).waitFor();
+    await page.getByText("单画布自动执行上限", { exact: true }).waitFor();
     await execution.click();
     const send = page.getByRole("button", { name: "发送", exact: true });
     expect(await send.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(245, 245, 245)");

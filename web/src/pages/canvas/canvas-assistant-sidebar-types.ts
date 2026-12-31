@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import type { AssistantGenerationProposal, AssistantSkillSelection, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { Skill } from "@/services/api/skills";
 import type { PreparedAssistantInputDraft } from "@/services/assistant-attachments";
@@ -19,13 +19,8 @@ export type CanvasAssistantSidebarProps = {
     selectedNodeIds: string[];
     references: CanvasResourceReference[];
     onLocateNodes: (nodeIds: string[]) => void;
-    onOpenInCanvas?: () => void;
-    onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
     onOpenModelSettings: () => void;
-    proposalFeedback?: Record<string, string>;
-    runningProposalIds?: ReadonlySet<string>;
     nodes?: CanvasNodeData[];
-    continuation?: { pending: boolean; notice: string; stop: () => Promise<void>; refresh: () => void };
     layout?: "sidebar" | "page";
     heroEyebrow?: ReactNode;
     heroTitle?: ReactNode;
@@ -50,8 +45,6 @@ export type CanvasAssistantSidebarProps = {
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
     nodeDropActive?: boolean;
-    onSetPrimaryVersion?: (nodeId: string) => void;
-    onSetBatchPrimary?: (child: CanvasNodeData) => void;
     stageCaptureActive?: boolean;
     onToggleStageCapture?: () => void;
 };

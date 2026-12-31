@@ -30,7 +30,7 @@ import { acceptExternalModelConfig, commitModelConfig, flushModelConfig, getMode
 import { createChannelCatalogRequests } from "@/services/channel-catalog-requests";
 import { getTransportFailureKind } from "@/services/api/request";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
-import { beefTVConnectionLabel, canManageCustomChannels, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
+import { beefTVConnectionLabel, canManageCustomChannels, isBizEdition, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
 export { BeefTVConnectionActions } from "@/components/beeftv-connection-actions";
@@ -43,6 +43,7 @@ import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Button } from "@/components/ui/base/buttons";
 import { Input, PasswordInput } from "@/components/ui/base/input";
 import { useFeedback } from "@/components/ui/product/feedback";
+import { l as pickLocale, useI18n } from "@/i18n";
 
 type UserChannelConnection = "openai" | "gemini";
 type ChannelSettingsPaneProps = {
@@ -53,6 +54,7 @@ type ChannelSettingsPaneProps = {
 };
 
 export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded = false, headerActionsTarget }: ChannelSettingsPaneProps) {
+    const { l } = useI18n();
     const { message } = useFeedback();
     const config = useConfigStore((state) => state.config);
     const replaceConfig = useConfigStore((state) => state.replaceConfig);
@@ -66,6 +68,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
     const { connection: beefConnection, busy: beefBusy, syncing, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount, noteCatalogConfigRevision } = useBeefTVConnection();
     const customChannelsEnabled = useUserStore((state) => state.features.customChannelsEnabled);
     const allowCustomChannels = canManageCustomChannels(customChannelsEnabled, beefConnection);
+    const bizMode = isBizEdition(beefConnection);
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
     const [deleteFailures, setDeleteFailures] = useState<Record<string, string>>({});
@@ -374,13 +377,13 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
 
     const actions = (
         <div className="settings-pane-header-actions flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
-            {!embedded && onOpenDiagnostics ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>问题诊断</Button> : null}
-            <Button aria-label="拉取全部渠道模型" title="拉取全部渠道模型" className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
-                <span className="settings-action-label">拉取全部渠道模型</span>
+            {!embedded && onOpenDiagnostics ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>{l("问题诊断", "Diagnostics")}</Button> : null}
+            <Button aria-label={l("拉取全部渠道模型", "Fetch All Models")} title={l("拉取全部渠道模型", "Fetch All Models")} className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
+                <span className="settings-action-label">{l("拉取全部渠道模型", "Fetch All Models")}</span>
             </Button>
             {allowCustomChannels ? (
-                <Button variant="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} aria-label="添加模型服务" title={newPartnerTitle ? `添加模型服务 · ${newPartnerTitle}` : "添加模型服务"} onClick={event => openServiceEditor(event.currentTarget, null)}>
-                    <span className="settings-action-label">添加模型服务</span>
+                <Button variant="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} aria-label={l("添加模型服务", "Add Provider")} title={newPartnerTitle ? `${l("添加模型服务", "Add Provider")} · ${newPartnerTitle}` : l("添加模型服务", "Add Provider")} onClick={event => openServiceEditor(event.currentTarget, null)}>
+                    <span className="settings-action-label">{l("添加模型服务", "Add Provider")}</span>
                     {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
                 </Button>
             ) : null}
@@ -389,18 +392,18 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
 
     return (
         <Form layout="vertical" requiredMark={false}>
-            {allowCustomChannels ? Object.entries(deleteFailures).map(([id, detail]) => <Callout key={id} tone="error" title={detail} action={<Button onClick={() => void deleteChannel(id)}>重试删除</Button>} />) : null}
+            {allowCustomChannels ? Object.entries(deleteFailures).map(([id, detail]) => <Callout key={id} tone="error" title={detail} action={<Button onClick={() => void deleteChannel(id)}>{l("重试删除", "Retry Delete")}</Button>} />) : null}
             {embedded ? (
                 <>
                     {headerActionsTarget ? createPortal(actions, headerActionsTarget) : actions}
                     {(syncing || catalogSyncFailed) && (
                         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--user-ink-muted)]">
-                            <span role="status">{syncing ? "正在同步模型…" : "模型同步失败"}</span>
-                            {catalogSyncFailed && <Button size="sm" variant="link" loading={beefBusy} onClick={() => void retryCatalog()}>重试同步</Button>}
+                            <span role="status">{syncing ? l("正在同步模型…", "Syncing models…") : l("模型同步失败", "Model sync failed")}</span>
+                            {catalogSyncFailed && <Button size="sm" variant="link" loading={beefBusy} onClick={() => void retryCatalog()}>{l("重试同步", "Retry Sync")}</Button>}
                         </div>
                     )}
                 </>
-            ) : <PageHeader title={localMode ? "本地模型渠道" : "个人渠道"} actions={actions} />}
+            ) : <PageHeader title={localMode ? l("本地模型渠道", "Local Model Providers") : l("个人渠道", "Custom Providers")} actions={actions} />}
             {partnerSyncWarning ? <Callout className="mb-3" tone="warning" title={partnerSyncWarning} /> : null}
             {userChannels.length ? (
                 <div className="settings-channel-list space-y-2">
@@ -417,19 +420,19 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                                             <h3 id={`channel-${channel.id}-title`} className="flex items-center gap-2 text-sm font-semibold">
                                                 {!builtinBeefTV && <ModelLogo icon={MODEL_SERVICE_PRESETS.find((preset) => preset.id === servicePresetFor(channel))?.icon} size={20} />}
-                                                {builtinBeefTV ? "BeefTV" : channel.name || "未命名渠道"}
+                                                {builtinBeefTV ? "BeefTV" : channel.name || l("未命名渠道", "Untitled provider")}
                                             </h3>
-                                            {builtinBeefTV && <span className="text-xs text-muted-foreground">官方渠道 · {channel.models.length} 个模型</span>}
+                                            {builtinBeefTV && <span className="text-xs text-muted-foreground">{l(`官方渠道 · ${channel.models.length} 个模型`, `Official · ${channel.models.length} models`)}</span>}
                                         </div>
                                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                            {!builtinBeefTV && <span>{pluginChannel ? "插件提供" : channelProtocolLabel(channel)} · 已保存 {channel.models.length} 个模型</span>}
+                                            {!builtinBeefTV && <span>{pluginChannel ? l("插件提供", "Plugin") : channelProtocolLabel(channel)} · {l(`已保存 ${channel.models.length} 个模型`, `${channel.models.length} saved models`)}</span>}
                                             <ChannelStatus channel={channel} persistence={persistence} connection={builtinBeefTV ? beefConnection : null} />
                                         </div>
-                                        {topazUpscale ? <p className="mt-1 text-xs text-muted-foreground">从图片或视频节点上方的「AI超分」使用</p> : null}
+                                        {topazUpscale ? <p className="mt-1 text-xs text-muted-foreground">{l("从图片或视频节点上方的「AI超分」使用", "Use from \"AI Upscale\" above image or video nodes")}</p> : null}
                                         {!builtinBeefTV && !topazUpscale && !pluginChannel && <ChannelRequestAddressLines channel={channel} />}
                                     </div>
                                     <div className={builtinBeefTV ? "official-channel-actions" : "flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0"}>
-                                        {builtinBeefTV && !embedded && catalogSyncFailed ? <Button loading={beefBusy} onClick={() => void retryCatalog()}>重试更新模型列表</Button> : null}
+                                        {builtinBeefTV && !embedded && catalogSyncFailed ? <Button loading={beefBusy} onClick={() => void retryCatalog()}>{l("重试更新模型列表", "Retry Model Sync")}</Button> : null}
                                         {!builtinBeefTV && !topazUpscale ? (
                                         <Button
                                             className="h-10 sm:h-8"
@@ -439,10 +442,10 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                             disabled={loadingChannelIds.includes("all")}
                                             onClick={() => void refreshChannelModels(channel)}
                                         >
-                                            拉取模型
+                                            {l("拉取模型", "Fetch Models")}
                                         </Button>
                                         ) : null}
-                                        {builtinBeefTV || allowCustomChannels ? (
+                                        {allowCustomChannels ? (
                                             <Button
                                                 size="sm"
                                                 icon={<Pencil className="size-3.5" />}
@@ -453,10 +456,10 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                     setEditingChannelId(channel.id);
                                                 }}
                                             >
-                                                编辑
+                                                {l("编辑", "Edit")}
                                             </Button>
                                         ) : null}
-                                        {builtinBeefTV ? (
+                                        {builtinBeefTV && !bizMode ? (
                                             <BeefTVConnectionActions
                                                 connection={beefConnection}
                                                 busy={beefBusy}
@@ -616,10 +619,10 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                 <WorkspaceState
                     icon="settings"
                     compact
-                    title={allowCustomChannels ? "连接你的第一个模型服务" : "等待同步官方模型渠道"}
+                    title={allowCustomChannels ? l("连接你的第一个模型服务", "Connect your first model provider") : l("等待同步官方模型渠道", "Waiting for official model catalog")}
                     action={allowCustomChannels ? (
                         <Button className="relative" icon={<Plus className="size-4" />} title={newPartnerTitle} onClick={event => openServiceEditor(event.currentTarget, null)}>
-                            添加模型服务
+                            {l("添加模型服务", "Add Provider")}
                             {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
                         </Button>
                     ) : undefined}
@@ -676,14 +679,14 @@ export function modelConfigChannelStatusLabel(channel: ModelChannel, persistence
     if (isBuiltinBeefTVChannel(channel)) {
         if (connection?.state === "connected") return beefTVConnectionLabel(connection);
         if (connection?.state && connection.state !== "disconnected") return beefTVConnectionLabel(connection);
-        if (channelHasManagedBeefTVCredential(channel)) return "待确认连接";
-        return "未连接";
+        if (channelHasManagedBeefTVCredential(channel) && !isBizEdition(connection)) return pickLocale("待确认连接", "Pending confirmation");
+        return beefTVConnectionLabel(connection);
     }
-    if (!channelHasGenerationCredential(channel) && !channelAllowsEmptyAPIKey(channel)) return "待配置";
-    if (persistence.status === "saving") return "保存中";
-    if (persistence.status === "error") return "保存失败";
-    if (persistence.status === "saved") return "已保存 · 可直接使用（未测连通）";
-    return "可直接使用（未测连通）";
+    if (!channelHasGenerationCredential(channel) && !channelAllowsEmptyAPIKey(channel)) return pickLocale("待配置", "Not configured");
+    if (persistence.status === "saving") return pickLocale("保存中", "Saving");
+    if (persistence.status === "error") return pickLocale("保存失败", "Save failed");
+    if (persistence.status === "saved") return pickLocale("已保存 · 可直接使用（未测连通）", "Saved · Ready (untested)");
+    return pickLocale("可直接使用（未测连通）", "Ready (untested)");
 }
 
 export function modelConfigChannelPresentation(channel: ModelChannel) {

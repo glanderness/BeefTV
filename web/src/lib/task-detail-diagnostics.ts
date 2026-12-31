@@ -1,3 +1,5 @@
+import { explainGenerationError, formatUpstreamFailureDetail } from "@/lib/generation-error";
+import { DEFAULT_GENERATION_ERROR_MESSAGE } from "@/lib/generation-error-classifiers";
 import { isCloudQueuedStage } from "@/lib/generation-task-display";
 import { isRetrievableActive, isTaskOutcomeReconciling, readTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import { getDiagnosticTraceId } from "@/services/diagnostics/client-diagnostics";
@@ -158,7 +160,7 @@ export function taskTimelineItems(task: GenerationTask, nowMs = Date.now()): Tas
         return rows;
     }
     add("完成时间", formatTaskTimestamp(task.completedAt));
-    add("耗时", taskDurationText(task, nowMs));
+    add(task.startedAt && task.completedAt ? "执行耗时" : "耗时", taskDurationText(task, nowMs));
     return rows;
 }
 
@@ -172,27 +174,65 @@ function taskDurationText(task: GenerationTask, nowMs = Date.now()): string {
     return minutes ? `${minutes}分 ${seconds}秒` : `${seconds}秒`;
 }
 
+export function taskUpstreamFailureDetail(task: GenerationTask): string {
+    if (!task.failureDiagnostics?.summary?.trim()) return "";
+    const explanation = explainGenerationError({
+        code: task.errorCode,
+        message: task.error,
+        stage: task.stage,
+        taskId: task.id,
+        requestId: task.providerRequestId,
+    });
+    return formatUpstreamFailureDetail(explanation, {
+        taskId: task.id,
+        stage: task.stage,
+        providerRequestId: task.providerRequestId,
+        failureDiagnostics: task.failureDiagnostics,
+    });
+}
+
 export function buildTaskDiagnosticCopy(
     task: GenerationTask,
-    options: { modelName?: string; statusLabel?: string; reason?: string } = {},
+    options: { modelName?: string; channelLabel?: string; statusLabel?: string; reason?: string } = {},
 ): string {
     const lines: string[] = [];
     const add = (label: string, value?: string) => {
         const trimmed = value?.trim();
         if (trimmed) lines.push(`${label}：${trimmed}`);
     };
+    const outcome = readTaskOutcome(task);
+    const bareDetail = taskUpstreamFailureDetail(task).replace(/^上游返回：/, "").trim();
+    const rawReason = options.reason?.trim() || "";
+    const reasonText =
+        bareDetail && rawReason === DEFAULT_GENERATION_ERROR_MESSAGE ? "" : rawReason;
+    const errorText = task.error?.trim() || "";
+    const steps = taskLifecycleSteps(task, outcome);
+    const failedStep = steps.find((step) => step.state === "error");
+    const stageText =
+        outcome?.phase === "failed" && failedStep?.key === "generate" && SUBMITTING_STAGES.has(task.stage?.trim() || "")
+            ? "模型生成"
+            : task.stage;
     add("任务 ID", task.id);
     add("上游任务 ID", providerTaskId(task));
     add("请求 ID", latestRequestId(task));
     add("Trace ID", taskTraceId(task));
     add("操作 ID", task.clientOperationId);
-    add("渠道", task.provider);
+    add("渠道", options.channelLabel || task.provider);
     add("模型", options.modelName || task.model);
     add("状态", options.statusLabel);
-    add("阶段", task.stage);
-    add("错误码", task.errorCode);
-    add("说明", options.reason);
-    if (task.error && task.error.trim() !== options.reason?.trim()) add("原始错误", task.error);
+    add("阶段", stageText);
+    if (task.errorCode && task.errorCode.trim().toLowerCase() !== "unknown") add("错误码", task.errorCode);
+    add("说明", reasonText);
+    if (
+        errorText &&
+        errorText !== reasonText &&
+        !(bareDetail && errorText === DEFAULT_GENERATION_ERROR_MESSAGE)
+    ) {
+        add("原始错误", task.error);
+    }
+    if (bareDetail && bareDetail !== reasonText && bareDetail !== errorText && !reasonText.includes(bareDetail) && !errorText.includes(bareDetail)) {
+        add("错误摘要", bareDetail);
+    }
     for (const item of taskTimelineItems(task)) add(item.label, item.value);
     return lines.join("\n");
 }

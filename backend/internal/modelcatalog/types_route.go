@@ -102,6 +102,7 @@ type ChannelModelCatalogItem struct {
 	ModelType                string                               `json:"modelType,omitempty"`
 	SupportedEndpointTypes   []string                             `json:"supportedEndpointTypes,omitempty"`
 	InputModalities          []string                             `json:"inputModalities,omitempty"`
+	SupportsMediaReview      *bool                                `json:"supportsMediaReview,omitempty"`
 	ReasoningEfforts         []string                             `json:"reasoningEfforts,omitempty"`
 	DefaultParameters        ChannelModelCatalogDefaultParameters `json:"defaultParameters,omitempty"`
 	Options                  ChannelModelCatalogOptions           `json:"options,omitempty"`

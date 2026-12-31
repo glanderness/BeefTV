@@ -1,4 +1,5 @@
 import { useNavigate, useSearchParams } from "react-router";
+import { useI18n } from "@/i18n";
 import { useUserStore } from "@/stores/use-user-store";
 import { matchesPlugin, usePluginCards } from "./plugin-cards";
 import { Popover } from "@/components/ui/base/popover";
@@ -82,25 +83,43 @@ type LibraryProps = {
     create: () => void;
 };
 
+const SKILL_CATEGORY_EN: Record<string, string> = {
+    全部: "All",
+    完整工作流: "Full Workflows",
+    剧本创作: "Scripting",
+    "角色/场景": "Characters & Scenes",
+    分镜与提示词: "Storyboards & Prompts",
+    剪辑音频: "Editing & Audio",
+    工具集成: "Integrations",
+    生成服务: "Providers",
+    画布工具: "Canvas Tools",
+    素材集成: "Asset Sources",
+    画布分析: "Analysis",
+    电商创作: "E-Commerce",
+    社区搜索: "Community",
+};
+
 const skillViews = [
-    ["mine", "已安装"],
-    ["drafts", "编辑草稿"],
-    ["publish", "投稿管理"],
-];
+    ["mine", "已安装", "Installed"],
+    ["drafts", "编辑草稿", "Drafts"],
+    ["publish", "投稿管理", "Submissions"],
+] as const;
 
 export function SkillLibraryNav({ view, change }: Pick<LibraryProps, "view" | "change">) {
+    const { l } = useI18n();
     const plugins = useUserStore(state => state.features.pluginCenterEnabled);
     const skills = skillViews.some(([id]) => id === view);
     return (
-        <nav className="sk-library-nav" aria-label={plugins ? "我的技能与插件" : "我的技能"}>
-            <ExtensionPill icon={Star} label="收藏" pressed={view === "saved"} onClick={() => view !== "saved" && change("saved")} />
-            <ExtensionPill icon={Sparkles} label="技能" pressed={skills} onClick={() => change("mine")} />
-            {plugins && <ExtensionPill icon={Blocks} label="插件" pressed={view === "installed-plugins"} onClick={() => change("installed-plugins")} />}
+        <nav className="sk-library-nav" aria-label={plugins ? l("我的技能与插件", "My Skills & Plugins") : l("我的技能", "My Skills")}>
+            <ExtensionPill icon={Star} label={l("收藏", "Saved")} pressed={view === "saved"} onClick={() => view !== "saved" && change("saved")} />
+            <ExtensionPill icon={Sparkles} label={l("技能", "Skills")} pressed={skills} onClick={() => change("mine")} />
+            {plugins && <ExtensionPill icon={Blocks} label={l("插件", "Plugins")} pressed={view === "installed-plugins"} onClick={() => change("installed-plugins")} />}
         </nav>
     );
 }
 
 export function SkillViews({ view, change, settings, hasDrafts }: Pick<LibraryProps, "view" | "change" | "settings" | "hasDrafts">) {
+    const { isEn, l } = useI18n();
     const trigger = useRef<HTMLButtonElement>(null);
     const first = useRef<HTMLButtonElement>(null);
     const [open, setOpen] = useState(false);
@@ -115,14 +134,17 @@ export function SkillViews({ view, change, settings, hasDrafts }: Pick<LibraryPr
                     trigger.current?.focus();
                 }
             }}>
-                {items.map(([id, label], index) => (
-                    <button key={id} type="button" ref={index === 0 ? first : undefined} className="app-menu-row" onClick={() => { setOpen(false); change(id); }}>
-                        {id === "drafts" && hasDrafts ? `${label}（有未保存草稿）` : label}
-                    </button>
-                ))}
+                {items.map(([id, zhLabel, enLabel], index) => {
+                    const label = isEn ? enLabel : zhLabel;
+                    return (
+                        <button key={id} type="button" ref={index === 0 ? first : undefined} className="app-menu-row" onClick={() => { setOpen(false); change(id); }}>
+                            {id === "drafts" && hasDrafts ? l(`${label}（有未保存草稿）`, `${label} (unsaved)`) : label}
+                        </button>
+                    );
+                })}
                 {settings}
             </div>}>
-            <button ref={trigger} className="extension-pill sk-tool" type="button" aria-label={hasDrafts ? "技能管理（有编辑草稿）" : "技能管理"} aria-expanded={open}>
+            <button ref={trigger} className="extension-pill sk-tool" type="button" aria-label={hasDrafts ? l("技能管理（有编辑草稿）", "Manage skills (unsaved drafts)") : l("技能管理", "Manage skills")} aria-expanded={open}>
                 <MoreHorizontal size={17} />
                 {hasDrafts && <span className="ml-0.5 size-1.5 rounded-full bg-[var(--status-warning)]" aria-hidden="true" />}
             </button>
@@ -184,13 +206,16 @@ export function CatalogEmpty({ title, children }: { title: string; children?: Re
 }
 
 export function MarketCatalog({ noun, hot, cards, query, search, busy, status, categories, category, onCategory, searchControl, searchSuggestions, pagination }: MarketProps) {
+    const { isEn, l } = useI18n();
     const scroll = useRef<HTMLDivElement>(null);
     const filtering = category !== "全部" || !!query.trim();
     const hotIds = !filtering && hot.length ? new Set(hot.map(card => card.id)) : null;
     const directoryCards = hotIds ? cards.filter(card => !hotIds.has(card.id)) : cards;
-    const title = hotIds ? "更多" + noun
-        : !searchControl && query.trim() ? "搜索结果"
-        : category === "全部" ? "全部" + noun : category;
+    const displayNoun = noun === "插件" ? l("插件", "Plugins") : l("技能", "Skills");
+    const displayCategory = isEn ? (SKILL_CATEGORY_EN[category] ?? category) : category;
+    const title = hotIds ? l(`更多${noun}`, `More ${displayNoun}`)
+        : !searchControl && query.trim() ? l("搜索结果", "Search Results")
+        : category === "全部" ? l(`全部${noun}`, `All ${displayNoun}`) : displayCategory;
     const results = useWorkspaceSwitchFade(category);
     useLayoutEffect(() => {
         if (scroll.current) scroll.current.scrollTop = 0;
@@ -198,7 +223,7 @@ export function MarketCatalog({ noun, hot, cards, query, search, busy, status, c
     return (
         <div ref={scroll} className={searchSuggestions ? "sk-scroll sk-community-start" : "sk-scroll"}>
             {hotIds && (
-                <Rail title="热门推荐">
+                <Rail title={l("热门推荐", "Featured")}>
                     {hot.map(card => <SkillTile key={card.id} card={card} featured busy={busy} />)}
                 </Rail>
             )}
@@ -206,11 +231,11 @@ export function MarketCatalog({ noun, hot, cards, query, search, busy, status, c
                 <div className="sk-tools sk-market-tools">
                     {!searchControl && <div className="sk-market-heading">
                         <h2>{title}{!status && !hotIds && <span>{directoryCards.length}</span>}</h2>
-                        <DirectorySearch label={"搜索" + noun} query={query} search={search} />
+                        <DirectorySearch label={l(`搜索${noun}`, `Search ${displayNoun.toLowerCase()}`)} query={query} search={search} />
                     </div>}
-                    <nav className="sk-market-nav" aria-label={noun + "分类"}>
+                    <nav className="sk-market-nav" aria-label={l(`${noun}分类`, `${displayNoun} categories`)}>
                         {categories.map(label => (
-                            <ExtensionPill key={label} icon={categoryIcons.get(label) ?? Blocks} label={label} pressed={label === category}
+                            <ExtensionPill key={label} icon={categoryIcons.get(label) ?? Blocks} label={isEn ? (SKILL_CATEGORY_EN[label] ?? label) : label} pressed={label === category}
                                 onClick={event => {
                                     onCategory(label);
                                     event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -225,13 +250,13 @@ export function MarketCatalog({ noun, hot, cards, query, search, busy, status, c
                 </div>
                 <div ref={results} className="sk-results">
                     {status || (directoryCards.length ? <CardGrid cards={directoryCards} busy={busy} /> : hotIds ? (
-                        <p className="text-xs text-[var(--user-ink-muted)] py-4">以上为当前全部推荐</p>
+                        <p className="text-xs text-[var(--user-ink-muted)] py-4">{l("以上为当前全部推荐", "You've reached the end of featured items")}</p>
                     ) : (
-                        <CatalogEmpty title={"没有匹配的" + noun}>
+                        <CatalogEmpty title={l(`没有匹配的${noun}`, `No matching ${displayNoun.toLowerCase()}`)}>
                             {filtering && <button type="button" onClick={() => {
                                 search("");
                                 onCategory("全部");
-                            }}>清除筛选</button>}
+                            }}>{l("清除筛选", "Clear Filters")}</button>}
                         </CatalogEmpty>
                     ))}
                 </div>
@@ -261,13 +286,20 @@ function CardGrid({ cards, busy, title }: { cards: Card[]; busy: boolean; title?
 }
 
 function Library({ view, change, cards, query, search, busy, settings, hasDrafts, status, pagination, create }: LibraryProps) {
+    const { isEn, l } = useI18n();
     const [params, setParams] = useSearchParams();
     const navigate = useNavigate();
     const saved = view === "saved";
     const mixed = useUserStore(state => state.features.pluginCenterEnabled) && saved;
     const { card, favorites, favoriteWarning } = usePluginCards(pluginFavorite => navigate("/skills?tab=plugins", { state: { pluginFavorite } }));
+    const kindLabelMap: Record<string, string> = {
+        全部类型: l("全部类型", "All Types"),
+        全部技能: l("全部技能", "All Skills"),
+        插件: l("插件", "Plugins"),
+        Skill: l("通用技能", "General Skills"),
+    };
     const options = ["全部类型", ...(mixed ? ["全部技能", "插件"] : []), ...kinds].map(value => ({
-        label: value === "Skill" ? "通用技能" : value, value,
+        label: kindLabelMap[value] ?? (isEn ? (SKILL_CATEGORY_EN[value] ?? value) : value), value,
     }));
     const [kind, setKind] = useState(() => options.find(option => option.value === params.get("kind"))?.value ?? "全部类型");
     const [enabledFilter, setEnabledFilter] = useState<"all" | "enabled" | "disabled">("all");
@@ -286,7 +318,7 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
         : cards;
     const skills = statusFilteredCards.filter(item => all || kind === "全部技能" || kind === item.kind);
     const plugins = mixed && (all || kind === "插件") ? favorites.filter(item => matchesPlugin(item, query)).map(card) : [];
-    const noun = saved ? "收藏" : view === "drafts" ? "草稿" : "技能";
+    const noun = saved ? l("收藏", "saved items") : view === "drafts" ? l("草稿", "drafts") : l("技能", "skills");
     const hasFilters = Boolean(query) || !all || (view === "mine" && enabledFilter !== "all");
     return (
         <div className="sk-scroll">
@@ -294,41 +326,41 @@ function Library({ view, change, cards, query, search, busy, settings, hasDrafts
             <section className="sk-section sk-directory">
                 <div className="sk-tools">
                     <SkillLibraryNav view={view} change={change} />
-                    <DirectorySearch label={"搜索" + noun} query={query} search={value => {
+                    <DirectorySearch label={l(`搜索${noun}`, `Search ${noun}`)} query={query} search={value => {
                         search(value);
                         rememberFilters(kind, value);
                     }} />
                     {view === "mine" && (
-                        <Select aria-label="启用状态" value={enabledFilter} options={[
-                            { label: "全部状态", value: "all" },
-                            { label: "已启用", value: "enabled" },
-                            { label: "未启用", value: "disabled" },
+                        <Select aria-label={l("启用状态", "Status")} value={enabledFilter} options={[
+                            { label: l("全部状态", "All Status"), value: "all" },
+                            { label: l("已启用", "Enabled"), value: "enabled" },
+                            { label: l("未启用", "Disabled"), value: "disabled" },
                         ]} onChange={setEnabledFilter} />
                     )}
-                    <Select aria-label="类型" value={kind} options={options} onChange={value => {
+                    <Select aria-label={l("类型", "Type")} value={kind} options={options} onChange={value => {
                         setKind(value);
                         rememberFilters(value, query);
                     }} />
                     {!saved && <SkillViews view={view} change={change} settings={settings} hasDrafts={hasDrafts} />}
                 </div>
-                {view === "drafts" && <h2 className="sk-subheading">编辑草稿</h2>}
+                {view === "drafts" && <h2 className="sk-subheading">{l("编辑草稿", "Drafts")}</h2>}
                 {kind !== "插件" && status}
-                {!status && <CardGrid cards={skills} busy={busy} title={mixed && all ? "技能" : undefined} />}
+                {!status && <CardGrid cards={skills} busy={busy} title={mixed && all ? l("技能", "Skills") : undefined} />}
                 {kind !== "插件" && pagination}
-                <CardGrid cards={plugins} busy={false} title={all ? "插件" : undefined} />
+                <CardGrid cards={plugins} busy={false} title={all ? l("插件", "Plugins") : undefined} />
                 {(!status || kind === "插件") && !skills.length && !plugins.length && (
-                    <CatalogEmpty title={(hasFilters ? "没有匹配的" : "暂无") + noun}>
+                    <CatalogEmpty title={hasFilters ? l(`没有匹配的${noun}`, `No matching ${noun}`) : l(`暂无${noun}`, `No ${noun} yet`)}>
                         {hasFilters ? (
                             <button type="button" onClick={() => {
                                 setKind("全部类型");
                                 setEnabledFilter("all");
                                 search("");
                                 rememberFilters("全部类型", "");
-                            }}>清除筛选</button>
+                            }}>{l("清除筛选", "Clear Filters")}</button>
                         ) : <>
-                            {saved || view === "mine" ? <button type="button" onClick={() => change("market")}>发现技能</button> :
-                                <button type="button" onClick={create}>新建技能</button>}
-                            {mixed && <button type="button" onClick={() => change("plugins")}>发现插件</button>}
+                            {saved || view === "mine" ? <button type="button" onClick={() => change("market")}>{l("发现技能", "Explore Skills")}</button> :
+                                <button type="button" onClick={create}>{l("新建技能", "New Skill")}</button>}
+                            {mixed && <button type="button" onClick={() => change("plugins")}>{l("发现插件", "Explore Plugins")}</button>}
                         </>}
                     </CatalogEmpty>
                 )}

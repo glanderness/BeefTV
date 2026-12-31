@@ -39,7 +39,6 @@
 }
 .entity-editor .entity-field,
 .entity-editor .entity-voice,
-.entity-editor .entity-version,
 .entity-editor .entity-ref-header {
     font-size: var(--fs-caption);
     font-weight: 500;
@@ -88,8 +87,7 @@
 }
 .entity-editor .entity-form :is(input[data-slot="input"], [data-slot="textarea"]):disabled { color: var(--user-ink-muted, var(--muted-foreground)); }
 .entity-editor .entity-required,
-.entity-editor .entity-ref-header > span span,
-.entity-editor .entity-version {
+.entity-editor .entity-ref-header > span span {
     color: var(--user-ink-muted, var(--muted-foreground));
     font-weight: 400;
 }
@@ -164,25 +162,12 @@
 .entity-editor .entity-wave:focus-within { outline: 2px solid var(--control-focus-ring); }
 .entity-editor .entity-voice [data-slot="select"] { min-width: 0; width: 100%; }
 .entity-editor .entity-voice [data-slot="select"] [data-slot="select-placeholder"] { color: var(--user-ink-muted, var(--muted-foreground)); }
-.entity-editor .entity-fields:has(.entity-version) { gap: 12px; }
-.entity-editor .entity-form .entity-version-actions { flex-wrap: wrap; justify-content: space-between; }
 .entity-editor .entity-filmstrip img { pointer-events: none; }
-.entity-editor .entity-version {
-    flex: 1 1 0;
-    display: grid;
-    gap: 4px;
-    text-align: left;
-    font-variant-numeric: tabular-nums;
-}
-.entity-editor .entity-version-actions,
-.entity-editor .entity-version label,
 .entity-editor .entity-ref-header {
     display: flex;
     align-items: center;
     gap: 10px;
 }
-.entity-editor .entity-version label { cursor: pointer; gap: 7px; }
-.entity-editor.app-dialog .entity-version [data-slot="button"] { color: inherit; padding-inline: 6px; }
 .entity-editor .entity-references {
     display: flex;
     flex-direction: column;
@@ -393,9 +378,10 @@
     .entity-editor .entity-voice { grid-template-rows: auto 1fr auto; }
     .entity-editor .entity-note { grid-template-rows: 1fr auto; }
     .entity-editor .entity-field { grid-template-rows: auto 1fr; }
+    .entity-editor .entity-fields:has([data-slot="select"][data-multiple="true"]) { align-content: space-between; }
+    .entity-editor .entity-field:has([data-slot="select"][data-multiple="true"]) { grid-template-rows: auto auto; }
     .entity-editor .entity-fields:has(.entity-voice) { grid-template-rows: auto 1fr; gap: 10px; }
     .entity-editor .entity-fields .entity-voice { grid-template-rows: auto auto auto; }
-    .entity-editor .entity-fields:has(.entity-version) { align-content: space-between; }
 }
 /* 矮窗先压缩留白与预览，保留双栏和底部操作区。 */
 @media (width >= 768px) and (height < 496px) {
@@ -409,7 +395,6 @@
     .entity-editor .entity-voice { gap: 8px; }
     .entity-editor .entity-field { gap: 4px; }
     .entity-editor .entity-field [data-slot="textarea"] { height: 62px; min-height: 100%; }
-    .entity-editor .entity-fields:has(.entity-version) { gap: 8px; }
     .entity-editor .entity-art { height: 44px; width: 38px; margin-bottom: 6px; }
 }
 @media (width < 768px) {
@@ -426,9 +411,6 @@
     .entity-editor.app-dialog [data-slot="modal-header"] { padding: 14px 44px 14px 14px; }
     .entity-editor.app-dialog [data-slot="modal-body"] { margin-inline: 14px; }
     .entity-editor.app-dialog [data-slot="modal-footer"] { padding: 8px 14px 14px; }
-    .entity-editor .entity-version { flex-basis: 100%; }
-    .entity-editor [data-slot="modal-footer"] .entity-version[data-entity-version-lock-bar] { flex-basis: 0; }
-    .entity-editor [data-slot="modal-footer"] .entity-version [data-slot="button"] { padding-inline: 0; }
     .entity-editor [data-slot="segmented-control"] button[role="radio"] { padding-inline: 8px; }
     .entity-editor [data-slot="segmented-control"] button[role="radio"] > svg { display: none; }
 }

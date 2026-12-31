@@ -9,7 +9,7 @@ import { buildLightingLabel, type CanvasImageLightingOptions } from "@/lib/canva
 import { clearLiveColorGradePreview, renderColorGradedBlob, type CanvasColorGrade } from "@/lib/canvas/canvas-color-grade";
 import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
-import { cropDataUrl, splitDataUrl, upscaleDataUrl, type ImageSplitParams as CanvasImageSplitParams } from "@/lib/canvas/canvas-image-data";
+import { cropImageBlob, splitDataUrl, upscaleDataUrl, type ImageSplitParams as CanvasImageSplitParams } from "@/lib/canvas/canvas-image-data";
 import { isValidGridSplit, layoutGridSplitCells } from "@/lib/canvas/canvas-grid-split";
 import { imageMetadata, reuseGeneratedMediaStorageKey } from "@/lib/canvas/canvas-generation-task-sync";
 import { findAvailableGenerationGroupPosition, imageGenerationChildPosition, imageGenerationGroupSize } from "@/lib/canvas/canvas-generation-layout";
@@ -44,6 +44,14 @@ const NODE_STATUS_LOADING = "loading" as const;
 const NODE_STATUS_SUCCESS = "success" as const;
 const NODE_STATUS_ERROR = "error" as const;
 const NODE_STATUS_IDLE = "idle" as const;
+
+function inferMimeFromImagePath(value: string): string | undefined {
+    const clean = value.split(/[?#]/, 1)[0].toLowerCase();
+    if (clean.startsWith("data:image/jpeg") || clean.startsWith("data:image/jpg") || /\.(jpe?g)$/.test(clean)) return "image/jpeg";
+    if (clean.startsWith("data:image/webp") || /\.webp$/.test(clean)) return "image/webp";
+    if (clean.startsWith("data:image/png") || /\.png$/.test(clean)) return "image/png";
+    return undefined;
+}
 
 export function buildReversePromptNodePair(node: CanvasNodeData, textModel?: string) {
     const isVideo = node.type === CanvasNodeType.Video;
@@ -183,7 +191,11 @@ export function useCanvasImageTools({
         if (!node.metadata?.content) return;
         try {
             const source = await operation.wait(resolveImageUrl(node.metadata.storageKey, node.metadata.content, { cacheMiss: true }));
-            const cropped = await operation.wait(cropDataUrl(source, crop));
+            const hintedMime = node.metadata.mimeType || inferMimeFromImagePath(node.metadata.content || source);
+            const cropped = await operation.wait(cropImageBlob(source, crop, { mimeType: hintedMime }));
+            if (cropped.type === "image/webp" && hintedMime !== "image/webp") {
+                message.info("原图超过 20MB，已自动导出为透明 WebP（画质和透明底保留）");
+            }
             const image = await operation.wait(uploadImage(cropped));
             const size = fitNodeSize(image.width, image.height, node.width, node.height);
             const childId = nanoid();

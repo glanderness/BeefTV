@@ -9,15 +9,14 @@ import {
     assistantLifecycleText,
     assistantTurnCanContinue,
     assistantFailedActionText,
-    assistantProposalConfirmLabel,
-    assistantProposalText,
+    assistantArchivedProposalSummary,
     assistantProposalProgress,
     appendAssistantDraft,
     assistantStatusNotice,
-    assistantUndoFailureText,
 } from "@/pages/canvas/canvas-assistant-copy";
-import { ASSISTANT_DEFAULT_WIDTH, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, clampAssistantWidth, dismissedProposalKey, resolveCanvasRightPanel } from "@/pages/canvas/use-canvas-assistant";
-import { createCanvasRun, isAssistantProviderUnreadyReason, shouldAutoLoadHistory } from "@/pages/canvas/canvas-assistant-recovery";
+import { ASSISTANT_DEFAULT_WIDTH, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, clampAssistantWidth, resolveCanvasRightPanel } from "@/pages/canvas/use-canvas-assistant";
+import { scopedLocalStorage } from "@/lib/user-scope";
+import { DISMISSED_SCRIPTS_STORAGE_KEY, createCanvasRun, isAssistantProviderUnreadyReason, readStoredDismissedScripts, shouldAutoLoadHistory } from "@/pages/canvas/canvas-assistant-recovery";
 import type { AssistantTurnChange } from "@/services/api/agent-assistant";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { removeCanvasNodes } from "@/lib/canvas/canvas-project-domain";
@@ -149,7 +148,9 @@ describe("按轮改动摘要", () => {
         expect(assistantChangedNodeIds(change({ updatedNodeIds: ["gone", "kept"], deletedNodeIds: ["gone"] }))).toEqual(["kept"]);
         expect(assistantChangeSummary(change({ revisionAfter: 0, canvasChanges: [
             { ...change({ documentUpdated: true }), canvasId: "other", operationIds: ["op3"] },
-        ] }))).toBe("修改了 1 个画布，修改画布内容");
+        ] }))).toBe("修改画布内容");
+        expect(assistantChangeSummary(change({ createdNodeIds: ["n1"], updatedNodeIds: ["n1"] }))).toBe("新建 1 个节点");
+        expect(assistantChangeSummary(change({ createdNodeIds: ["n1"], updatedNodeIds: ["n1", "n2"] }))).toBe("新建 1 个节点，修改 1 个节点");
     });
 
     test("定位的对象包含新建和被改过的，且不重复", () => {
@@ -158,69 +159,53 @@ describe("按轮改动摘要", () => {
     });
 });
 
-describe("撤销失败原因映射", () => {
-    test("画布又改过之后说明不能直接撤销", () => {
-        expect(assistantUndoFailureText("canvas_changed")).toBe("这之后画布又改过，不能直接撤销");
-    });
-
-    test("其余原因各有一句话，不出现机器可读值", () => {
-        expect(assistantUndoFailureText("already_undone")).toBe("这一轮已经撤销过了");
-        expect(assistantUndoFailureText("no_change")).toBe("这一轮没有改动画布");
-        expect(assistantUndoFailureText("unknown")).toBe("撤销没有成功，请再试一次");
-    });
-});
-
-describe("付费生成确认", () => {
-    test("整片单图显示将要提交的 Seedream 选项", () => {
-        const text = assistantProposalText({ proposalId: "p", kind: "image", nodeIds: ["a"], model: "seedream", modelKey: "custom::seedream", production: { targets: [{ nodeId: "a", title: "首帧", kind: "image", modelKey: "custom::seedream", prompt: "花店", parameters: { count: "1", seedreamOutputFormat: "jpeg", seedreamOptimize: "fast", seedreamWatermark: "true" }, referenceNodeIds: [] }] } });
-        expect(text).toContain("图片格式：JPEG");
-        expect(text).toContain("提示词优化：快速");
-        expect(text).toContain("图片水印：开启");
-        expect(text).not.toContain("seedreamOptimize");
-    });
-    test("说清数量、用哪个模型、谁扣款", () => {
-        const text = assistantProposalText({ proposalId: "p1", kind: "image", nodeIds: ["a", "b"], model: "seedream-4", modelKey: "ch::seedream-4", note: "" });
-        expect(text).toBe("为 2 个节点生成图片 · seedream-4\n确认后开始，按所选渠道计费。");
-        // 不能把带渠道前缀的内部值显示出来。
+describe("旧版生成方案归档摘要", () => {
+    test("只输出数量、类型和可读模型名，不带渠道前缀或计费提示", () => {
+        const text = assistantArchivedProposalSummary({ proposalId: "p1", kind: "image", nodeIds: ["a", "b"], model: "seedream-4", modelKey: "ch::seedream-4", note: "" });
+        expect(text).toBe("2 项图片方案 · seedream-4");
         expect(text).not.toContain("ch::");
-    });
-
-    test("视频提议说的是视频", () => {
-        const text = assistantProposalText({ proposalId: "p2", kind: "video", nodeIds: ["a"], model: "seedance-1", modelKey: "ch::seedance-1" });
-        expect(text).toContain("为 1 个节点生成视频");
-    });
-    test("已提交或已结束的卡片不再提示确认生成和计费", () => {
-        const text = assistantProposalText({ proposalId: "p2", kind: "video", nodeIds: ["a"], model: "image", modelKey: "ch::image" }, ["报价"], false);
-        expect(text).not.toContain("确认后开始");
         expect(text).not.toContain("计费");
-        expect(text).not.toContain("报价");
     });
 
-    test("视频模型提议按原样展示模型名与服务端下发的展示单价", () => {
-        const text = assistantProposalText({ proposalId: "video-price", kind: "video", nodeIds: ["a"], model: "Seedance 2.0", modelKey: "byok::seedance-2.0" }, ["720p：无视频输入 ¥69，含视频输入 ¥42 / 百万视频 Token"]);
-        expect(text).toContain("Seedance 2.0");
-        expect(text).toContain("¥69");
-        expect(text).toContain("¥42");
-        expect(text).not.toContain("byok::");
-    });
-
-    test("传入可读展示名时替换裸模型 ID", () => {
-        const text = assistantProposalText(
+    test("传入可读展示名时替换裸模型 ID，原地重做保持准确措辞", () => {
+        expect(assistantArchivedProposalSummary(
             { proposalId: "video-display", kind: "video", nodeIds: ["a"], model: "seedance-2.0", modelKey: "beeftv::seedance-2.0" },
-            ["720p：¥46 / 百万视频 Token"],
-            true,
             "Seedance 2.0",
-        );
-        expect(text).toContain("为 1 个节点生成视频 · Seedance 2.0");
-        expect(text).not.toContain("seedance-2.0");
+        )).toBe("1 项视频方案 · Seedance 2.0");
+        expect(assistantArchivedProposalSummary(
+            { proposalId: "regen-1", kind: "image", nodeIds: ["n1"], model: "seedream-4", modelKey: "ch::seedream-4", regenerate: true },
+        )).toBe("原地重做 1 项图片 · seedream-4");
+        expect(assistantArchivedProposalSummary(
+            { proposalId: "mix-1", kind: "mixed", nodeIds: ["n1", "n2"], model: "mixed" },
+        )).toBe("2 项素材方案");
     });
 
-    test("原地重做提议在按钮和说明中明确提示在原节点重新生成并保留旧素材", () => {
-        const proposal = { proposalId: "regen-1", kind: "image" as const, nodeIds: ["n1"], model: "seedream-4", modelKey: "ch::seedream-4", regenerate: true };
-        expect(assistantProposalConfirmLabel(proposal)).toBe("确认并原地重做");
-        const text = assistantProposalText(proposal);
-        expect(text).toContain("在原节点重新生成 1 个图片 · seedream-4");
-        expect(text).toContain("原有结果会保留在素材库");
+    test("readStoredDismissedScripts 只从旧 key 迁移 :skipped 项，不把已批准项误判为跳过", () => {
+        const prevWindow = (globalThis as Record<string, unknown>).window;
+        const prevStorage = (globalThis as Record<string, unknown>).localStorage;
+        const data = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => data.get(k) ?? null,
+            setItem: (k: string, v: string) => { data.set(k, v); },
+            removeItem: (k: string) => { data.delete(k); },
+            clear: () => { data.clear(); },
+            key: (i: number) => [...data.keys()][i] ?? null,
+            get length() { return data.size; },
+        };
+        (globalThis as Record<string, unknown>).window = { localStorage: storage };
+        (globalThis as Record<string, unknown>).localStorage = storage;
+        try {
+            scopedLocalStorage.setItem("canvas:assistant-proposals", JSON.stringify(["approved-1", "sp-2:skipped", "gp-3:skipped"]));
+            const migrated = readStoredDismissedScripts();
+            expect([...migrated].sort()).toEqual(["gp-3", "sp-2"]);
+            scopedLocalStorage.setItem(DISMISSED_SCRIPTS_STORAGE_KEY, JSON.stringify(["sp-9"]));
+            expect([...readStoredDismissedScripts()]).toEqual(["sp-9"]);
+        } finally {
+            if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+            else (globalThis as Record<string, unknown>).window = prevWindow;
+            if (prevStorage === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+            else (globalThis as Record<string, unknown>).localStorage = prevStorage;
+        }
     });
 });
 
@@ -286,7 +271,7 @@ describe("生成结果只使用这项提议的真实回执", () => {
         expect(assistantProposalProgress(proposal, after).ready).toBe(false);
         const editedCount = after.map(item => ({ ...item, metadata: { ...item.metadata, count: 1 } }));
         expect(assistantProposalProgress(proposal, editedCount).ready).toBe(false);
-        expect(assistantProposalProgress(proposal, editedCount).text).toContain("无法确认这批结果是否完整");
+        expect(assistantProposalProgress(proposal, editedCount).text).toContain("其余结果请以画布为准");
     });
     test("一个原生任务的三个失败产物按结果计数，不冒称三个任务", () => {
         const metadata = generationTaskMetadata({ id: "one-native-task", clientOperationId: "proposal:p1:source", status: "failed" } as GenerationTask);
@@ -380,17 +365,6 @@ describe("空态起步提示", () => {
             expect(prompt.length).toBeGreaterThan(5);
             expect(prompt.length).toBeLessThan(20);
         }
-    });
-});
-
-describe("生成提议的两种结果不会互相冒充", () => {
-    test("同意与谢绝各记一个键", () => {
-        expect(dismissedProposalKey("p1")).toBe("p1:skipped");
-        const decided = new Set(["p1", dismissedProposalKey("p2")]);
-        expect(decided.has("p1")).toBe(true);
-        expect(decided.has(dismissedProposalKey("p1"))).toBe(false);
-        expect(decided.has("p2")).toBe(false);
-        expect(decided.has(dismissedProposalKey("p2"))).toBe(true);
     });
 });
 
@@ -490,12 +464,22 @@ describe("assistantUnresolvedFailures", () => {
             expect(assistantUnresolvedFailures([failed, { ...success, args: { ...success.args, startMs: 1000 } }])).toEqual(["浏览素材没有成功"]);
             expect(assistantUnresolvedFailures([failed, { ...success, tool: "media_inspect" }])).toEqual(["浏览素材没有成功"]);
             expect(assistantUnresolvedFailures([{ ...failed, args: { ...failed.args, resourceId: "old" } }, success])).toEqual(["浏览素材没有成功"]);
+            const wrongAssetArg = { tool, args: { assetId: "res-1", mode: "frames" }, isError: true, error: "scope_denied" };
+            const retriedByNode = { tool, args: { canvasId: "c1", nodeId: "img-1" }, isError: false, mediaFacts: { source: { resourceId: "res-1" } } };
+            expect(assistantUnresolvedFailures([wrongAssetArg, retriedByNode])).toEqual([]);
+            expect(assistantUnresolvedFailures(
+                [wrongAssetArg, { tool, args: { canvasId: "c1", nodeId: "img-1" }, isError: false }],
+                { nodes: [{ id: "img-1", metadata: { storageKey: "resource:res-1" } }] as unknown as CanvasNodeData[] },
+            )).toEqual([]);
+            expect(assistantUnresolvedFailures([wrongAssetArg, { ...retriedByNode, mediaFacts: { source: { resourceId: "res-other" } } }])).toEqual(["浏览素材没有成功"]);
+            expect(assistantUnresolvedFailures([{ ...wrongAssetArg, args: { canvasId: "c1", assetId: "res-1", mode: "frames" } }, { ...retriedByNode, args: { canvasId: "c2", nodeId: "img-1" } }])).toEqual(["浏览素材没有成功"]);
+            expect(assistantUnresolvedFailures([{ ...wrongAssetArg, args: { assetId: "res-1", startMs: 0 } }, { ...retriedByNode, args: { canvasId: "c1", nodeId: "img-1", startMs: 1000 } }])).toEqual(["浏览素材没有成功"]);
         }
     });
     test("媒体工具仍未成功时如实报告，后来成功则不留下旧失败", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
         const failed = { tool: "media.inspect", args: { nodeId: "a", start: 2, end: 4 }, isError: true };
-        expect(assistantUnresolvedFailures([failed])).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures([failed])).toEqual(["部分画面未能查看"]);
         expect(assistantUnresolvedFailures([failed, { ...failed, isError: false }])).toEqual([]);
     });
     test("图片 inspect 失败不冒充另两个素材的原生视频和音频失败，overview 不清掉失败", async () => {
@@ -507,18 +491,43 @@ describe("assistantUnresolvedFailures", () => {
             { tool: "media.inspect", args: { assetId: "video", mode: "video", startMs: 0, endMs: 3000, expectedVersion: "video-version" }, isError: false },
             { tool: "media.inspect", args: { assetId: "audio", mode: "audio", startMs: 0, endMs: 6611, expectedVersion: "audio-version" }, isError: false },
         ];
-        expect(assistantUnresolvedFailures(calls)).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures(calls)).toEqual(["部分画面未能查看"]);
         expect(calls[0]).toEqual(failed);
-        expect(assistantUnresolvedFailures(calls.map(call => ({ ...call, tool: call.tool.replace(".", "_") })))).toEqual(["有素材的画面查看未完成"]);
+        expect(assistantUnresolvedFailures(calls.map(call => ({ ...call, tool: call.tool.replace(".", "_") })))).toEqual(["部分画面未能查看"]);
     });
-    test("失败媒体按实际模式提示，并保留其它素材、区间及版本的失败", async () => {
+    test("失败媒体按实际模式提示，并保留其它素材、区间及版本的失败；suppressMediaInspect 仅过滤 media_inspect", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
         const failed = { tool: "media.inspect", args: { assetId: "video", mode: "video", startMs: 0, endMs: 3000, expectedVersion: "v1" }, isError: true };
         for (const args of [{ ...failed.args, assetId: "other" }, { ...failed.args, endMs: 6000 }, { ...failed.args, expectedVersion: "v2" }]) {
-            expect(assistantUnresolvedFailures([failed, { ...failed, args, isError: false }])).toEqual(["有视频片段查看未完成"]);
+            expect(assistantUnresolvedFailures([failed, { ...failed, args, isError: false }])).toEqual(["部分视频片段未能查看"]);
         }
         expect(assistantUnresolvedFailures([failed, { ...failed, isError: false }])).toEqual([]);
-        expect(assistantUnresolvedFailures([{ tool: "media_inspect", args: { mode: "audio" }, isError: true }])).toEqual(["有音频片段听取未完成"]);
+        expect(assistantUnresolvedFailures([{ tool: "media_inspect", args: { mode: "audio" }, isError: true }])).toEqual(["部分音频片段未能听取"]);
+        const v2Failed = { ...failed, args: { ...failed.args, expectedVersion: "v2" } };
+        expect(assistantUnresolvedFailures([v2Failed, { ...failed, args: { ...failed.args, expectedVersion: "v1" }, isError: false }])).toEqual(["部分视频片段未能查看"]);
+        expect(assistantUnresolvedFailures(
+            [failed, { tool: "canvas.node.update", args: { nodeId: "n1" }, isError: true }],
+            undefined,
+            { suppressMediaInspect: true },
+        )).toEqual(["修改节点没有成功"]);
+    });
+    test("同一素材 media_inspect 重试成功（补齐 resourceId 或切换 nodeId/resourceId）不留下误报，跨模态或不同素材仍报告", async () => {
+        const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
+        const context = {
+            attachments: [{ nodeId: "img-1", assetId: "asset-1", resourceId: "res-1" }],
+        };
+        const failed = { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: true };
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1" }, isError: false }], context)).toEqual([]);
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-1", mode: "audio" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([failed, { tool: "media_inspect", args: { resourceId: "res-other", mode: "frames" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        const failedWithRes = { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-1", mode: "frames" }, isError: true };
+        expect(assistantUnresolvedFailures([failedWithRes, { tool: "media_inspect", args: { nodeId: "img-1", resourceId: "res-2", mode: "frames" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        const failedCrop = { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: true };
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 10, y: 10, width: 100, height: 100 } }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames" }, isError: false }], context)).toEqual(["部分画面未能查看"]);
+        expect(assistantUnresolvedFailures([failedCrop, { tool: "media_inspect", args: { resourceId: "res-1", mode: "frames", imageCrop: { x: 0, y: 0, width: 100, height: 100 } }, isError: false }], context)).toEqual([]);
+        const wrongAssetInspect = { tool: "media_inspect", args: { assetId: "res-1", mode: "frames" }, isError: true };
+        expect(assistantUnresolvedFailures([wrongAssetInspect, { tool: "media_inspect", args: { nodeId: "img-1", mode: "frames" }, isError: false }], context)).toEqual([]);
     });
     test("重试成功的步骤不提示，仍失败的同类合并计数", async () => {
         const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");

@@ -34,8 +34,10 @@ import { syncPartnerCatalogFromBackend, syncPluginsFromBackend } from "@/service
 import "@/styles/workspace-product.css";
 import { Button } from "@/components/ui/base/buttons";
 import { useFeedback } from "@/components/ui/product/feedback";
+import { useI18n } from "@/i18n";
 
 export default function UserLayout({ children }: { children: ReactNode }) {
+    const { t } = useI18n();
     const { message } = useFeedback();
     const { pathname, search } = useLocation();
     const navigate = useNavigate();
@@ -128,7 +130,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
             theme,
         }).then((conflictFocusedOther) => {
             if (cancelled || !conflictFocusedOther || !activeCanvasIdForWindow) return;
-            message.info("该项目已在另一窗口中打开，已为你切到对应窗口");
+            message.info(t("common.projectOpenedInOtherWindow"));
             const fallback = lastOwnedRouteRef.current && !lastOwnedRouteRef.current.includes(encodeURIComponent(activeCanvasIdForWindow))
                 ? lastOwnedRouteRef.current
                 : "/project";
@@ -240,7 +242,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                     id,
                     tone: "info",
                     title: notice.text,
-                    action: <Button size="sm" onClick={() => { dismissWorkspaceNotice(id); notice.onOpen(); }}>打开</Button>,
+                    action: <Button size="sm" onClick={() => { dismissWorkspaceNotice(id); notice.onOpen(); }}>{t("common.open")}</Button>,
                     onClose: () => dismissWorkspaceNotice(id),
                 }));
             },

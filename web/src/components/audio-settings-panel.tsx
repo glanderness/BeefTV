@@ -5,6 +5,7 @@ import { GenerationSettingsOption } from "@/components/generation/generation-set
 import "./image-size-picker.css";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
 import {
+    audioDurationPresetOptions,
     audioFormatLabel,
     audioPitchLabel,
     audioSampleRateLabel,
@@ -38,7 +39,14 @@ type AudioSettingKey =
     | "audioVolume"
     | "audioInstructions"
     | "audioRefText"
-    | "audioLanguage";
+    | "audioLanguage"
+    | "audioLyrics"
+    | "audioIsInstrumental"
+    | "audioGender"
+    | "audioDuration"
+    | "audioStyles"
+    | "audioStart"
+    | "audioEnd";
 
 const FALLBACK_AUDIO_LANGUAGE_OPTIONS: Array<{ value: string; label: string }> = [
     { value: "Chinese", label: "中文" },
@@ -85,6 +93,20 @@ export function AudioSettingsPanel({
         ...(profile.languages?.length ? profile.languages : FALLBACK_AUDIO_LANGUAGE_OPTIONS),
     ];
     const language = normalizeAudioLanguageValue(config.audioLanguage, profile);
+    const isInstrumental = config.audioIsInstrumental === "true";
+    const lyrics = config.audioLyrics || "";
+    const lyricsMaxChars = profile.lyricsMaxChars ?? 5000;
+    const gender = config.audioGender || "";
+    const duration = config.audioDuration || "";
+    const durationMin = typeof profile.durationMin === "number" && Number.isFinite(profile.durationMin) ? Math.max(1, Math.ceil(profile.durationMin)) : 120;
+    const durationMax = typeof profile.durationMax === "number" && Number.isFinite(profile.durationMax) ? Math.floor(profile.durationMax) : 300;
+    const durationPresets = audioDurationPresetOptions(durationMin, durationMax);
+    const selectedStyles = (config.audioStyles || "")
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+    const audioStart = config.audioStart || "";
+    const audioEnd = config.audioEnd || "";
     const sampleRates = profile.showSampleRate ? profile.sampleRateOptions ?? [] : [];
     const customVoice = voice && !profile.voices.some((item) => item.value === voice) ? voice : "";
     const [playingVoice, setPlayingVoice] = useState<string | null>(() => getPlayingAudioVoiceId());
@@ -114,9 +136,17 @@ export function AudioSettingsPanel({
         profile.formats.length > 1 ||
             sampleRates.length > 0 ||
             profile.showRefText ||
-            profile.showLanguage,
+            profile.showLanguage ||
+            profile.showStyles ||
+            profile.showAudioWindow,
     );
     const advancedSummaryParts: string[] = [];
+    if (profile.showStyles && selectedStyles.length > 0) {
+        advancedSummaryParts.push(`${selectedStyles.length} 个风格`);
+    }
+    if (profile.showAudioWindow && (audioStart.trim() || audioEnd.trim())) {
+        advancedSummaryParts.push("配乐区间");
+    }
     if (profile.formats.length > 0) {
         advancedSummaryParts.push(audioFormatLabel(format, model, profile));
     }
@@ -139,6 +169,122 @@ export function AudioSettingsPanel({
         <ImageSettingsTheme theme={theme}>
             <div className={`generation-settings-typography ${className}`} style={{ color: theme.node.text, "--image-hover": theme.toolbar.itemHover, "--image-active": theme.toolbar.activeBg } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
                 {showTitle ? <div className="text-base font-semibold">音频设置</div> : null}
+                {profile.showIsInstrumental ? (
+                    <SettingGroup title="纯音乐" color={theme.node.muted}>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            <GenerationSettingsOption
+                                selected={!isInstrumental}
+                                theme={theme}
+                                onClick={() => onConfigChange("audioIsInstrumental", "false")}
+                            >
+                                含人声
+                            </GenerationSettingsOption>
+                            <GenerationSettingsOption
+                                selected={isInstrumental}
+                                theme={theme}
+                                onClick={() => onConfigChange("audioIsInstrumental", "true")}
+                            >
+                                纯音乐
+                            </GenerationSettingsOption>
+                        </div>
+                    </SettingGroup>
+                ) : null}
+                {profile.showLyrics && !isInstrumental ? (
+                    <SettingGroup
+                        title="歌词（可选）"
+                        color={theme.node.muted}
+                        action={
+                            lyrics.length > 0 ? (
+                                <span className="image-size-dims-badge tabular-nums" style={{ color: theme.node.muted }}>
+                                    {lyrics.length}/{lyricsMaxChars}
+                                </span>
+                            ) : undefined
+                        }
+                    >
+                        <textarea
+                            data-canvas-keyboard-scope
+                            aria-label="歌词"
+                            maxLength={lyricsMaxChars}
+                            value={lyrics}
+                            placeholder={profile.supportsMediaReferences ? "填入完整歌词（支持 [Verse] / [Chorus] 段落标记）；改词重唱时连入 1 个参考音频并在提示词填写曲风" : "填入完整歌词（支持 [Verse] / [Chorus] 段落标记）"}
+                            className="thin-scrollbar block h-20 w-full resize-y rounded-md px-2.5 py-2 leading-normal focus-visible:outline focus-visible:outline-1"
+                            style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.muted }}
+                            onKeyDown={(event) => event.stopPropagation()}
+                            onChange={(event) => onConfigChange("audioLyrics", event.target.value)}
+                        />
+                    </SettingGroup>
+                ) : null}
+                {profile.showGender && profile.genderOptions?.length && !isInstrumental ? (
+                    <SettingGroup title="人声倾向" color={theme.node.muted}>
+                        <div className="grid grid-cols-3 gap-1.5">
+                            <GenerationSettingsOption
+                                selected={!gender}
+                                theme={theme}
+                                onClick={() => onConfigChange("audioGender", "")}
+                            >
+                                自动
+                            </GenerationSettingsOption>
+                            {profile.genderOptions.map((item) => (
+                                <GenerationSettingsOption
+                                    key={item.value}
+                                    selected={gender === item.value}
+                                    theme={theme}
+                                    onClick={() => onConfigChange("audioGender", item.value)}
+                                >
+                                    {item.label}
+                                </GenerationSettingsOption>
+                            ))}
+                        </div>
+                    </SettingGroup>
+                ) : null}
+                {profile.showDuration ? (
+                    <SettingGroup title="目标时长（秒，可选）" color={theme.node.muted}>
+                        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${durationPresets.length + 1}, minmax(0, 1fr))` }}>
+                            {durationPresets.map((preset) => (
+                                <GenerationSettingsOption
+                                    key={preset || "auto"}
+                                    selected={duration.trim() === preset}
+                                    theme={theme}
+                                    onClick={() => onConfigChange("audioDuration", preset)}
+                                >
+                                    {preset ? `${preset}s` : "自动"}
+                                </GenerationSettingsOption>
+                            ))}
+                            <label className="flex h-8 min-w-0 overflow-hidden rounded-md" style={{ background: theme.toolbar.itemHover }}>
+                                <input
+                                    key={duration}
+                                    data-canvas-keyboard-scope
+                                    aria-label="自定义时长（秒）"
+                                    type="number"
+                                    min={durationMin}
+                                    max={durationMax}
+                                    step={1}
+                                    placeholder={`${durationMin}-${durationMax}`}
+                                    defaultValue={duration}
+                                    className="min-w-0 flex-1 bg-transparent px-2 text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                    onKeyDown={(event) => {
+                                        event.stopPropagation();
+                                        if (event.key !== "Enter") return;
+                                        event.preventDefault();
+                                        event.currentTarget.blur();
+                                    }}
+                                    onBlur={(event) => {
+                                        const raw = event.currentTarget.value.trim();
+                                        if (!raw) {
+                                            if (duration) onConfigChange("audioDuration", "");
+                                            return;
+                                        }
+                                        const num = Math.round(Number(raw));
+                                        if (!Number.isFinite(num)) return;
+                                        const clamped = String(Math.max(durationMin, Math.min(durationMax, num)));
+                                        event.currentTarget.value = clamped;
+                                        if (clamped !== duration) onConfigChange("audioDuration", clamped);
+                                    }}
+                                />
+                            </label>
+                        </div>
+                    </SettingGroup>
+                ) : null}
                 {profile.showVoice ? (
                     <SettingGroup
                         title="音色"
@@ -346,6 +492,65 @@ export function AudioSettingsPanel({
                         </button>
                         {advancedOpen ? (
                             <div className="image-advanced-body space-y-2.5">
+                                {profile.showStyles && profile.styleOptions?.length ? (
+                                    <SettingGroup title="风格标签（提示词生曲）" color={theme.node.muted}>
+                                        <div className="grid grid-cols-3 gap-1.5">
+                                            {profile.styleOptions.map((item) => {
+                                                const active = selectedStyles.includes(item.value.toLowerCase());
+                                                return (
+                                                    <GenerationSettingsOption
+                                                        key={item.value}
+                                                        selected={active}
+                                                        theme={theme}
+                                                        title={item.label}
+                                                        onClick={() => {
+                                                            const next = active
+                                                                ? selectedStyles.filter((s) => s !== item.value.toLowerCase())
+                                                                : [...selectedStyles, item.value.toLowerCase()];
+                                                            onConfigChange("audioStyles", next.join(","));
+                                                        }}
+                                                    >
+                                                        <span className="block truncate">{item.label}</span>
+                                                    </GenerationSettingsOption>
+                                                );
+                                            })}
+                                        </div>
+                                    </SettingGroup>
+                                ) : null}
+                                {profile.showAudioWindow ? (
+                                    <SettingGroup title="配乐起止点（毫秒，画面配乐）" color={theme.node.muted}>
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                            <label className="flex h-8 min-w-0 items-center overflow-hidden rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
+                                                <input
+                                                    data-canvas-keyboard-scope
+                                                    aria-label="配乐起始时间（毫秒）"
+                                                    type="number"
+                                                    min={0}
+                                                    step={100}
+                                                    value={audioStart}
+                                                    placeholder="起始 ms"
+                                                    className="min-w-0 flex-1 bg-transparent text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55"
+                                                    onKeyDown={(event) => event.stopPropagation()}
+                                                    onChange={(event) => onConfigChange("audioStart", event.target.value)}
+                                                />
+                                            </label>
+                                            <label className="flex h-8 min-w-0 items-center overflow-hidden rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
+                                                <input
+                                                    data-canvas-keyboard-scope
+                                                    aria-label="配乐结束时间（毫秒）"
+                                                    type="number"
+                                                    min={1}
+                                                    step={100}
+                                                    value={audioEnd}
+                                                    placeholder="结束 ms"
+                                                    className="min-w-0 flex-1 bg-transparent text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55"
+                                                    onKeyDown={(event) => event.stopPropagation()}
+                                                    onChange={(event) => onConfigChange("audioEnd", event.target.value)}
+                                                />
+                                            </label>
+                                        </div>
+                                    </SettingGroup>
+                                ) : null}
                                 {profile.showLanguage ? (
                                     <SettingGroup title="目标语种" color={theme.node.muted}>
                                         <div className="grid grid-cols-3 gap-1.5">

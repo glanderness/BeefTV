@@ -3,6 +3,7 @@ package operations_test
 import (
 	"testing"
 
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/operations"
 )
 
@@ -366,5 +367,114 @@ func TestCanvasRegionRemoveRefitsAndExpandEnclosesChildren(t *testing.T) {
 	cBottom := cPos["y"].(float64) + child["height"].(float64)
 	if rRight < cRight || rBottom < cBottom || rPos["x"].(float64) > cPos["x"].(float64) || rPos["y"].(float64) > cPos["y"].(float64) {
 		t.Fatalf("expected expanded region to enclose child: region=(%v,%v -> %v,%v) child=(%v,%v -> %v,%v)", rPos["x"], rPos["y"], rRight, rBottom, cPos["x"], cPos["y"], cRight, cBottom)
+	}
+}
+
+func TestCanvasNodeConfigurePortraitResizesPlaceholderAndExpandsRegion(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	createOut, err := h.execute(t, caller, "canvas.nodes.create", "portrait-region-seed", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"groupTitle":       "角色与场景定妆",
+		"nodes": []map[string]any{
+			{"title": "角色定妆", "type": "image"},
+			{"title": "场景空景", "type": "image"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("seed grouped nodes failed: %v", err)
+	}
+	res := createOut.Result.(map[string]any)
+	regionID := res["regionId"].(string)
+	created := res["created"].([]any)
+	portraitID := created[0].(map[string]any)["id"].(string)
+
+	if _, err := h.execute(t, caller, "canvas.node.configure", "portrait-set-size", map[string]any{
+		"canvasId":         h.canvasID,
+		"nodeId":           portraitID,
+		"kind":             "image",
+		"expectedRevision": h.revisionNow(t),
+		"patch":            map[string]any{"size": "9:16"},
+	}); err != nil {
+		t.Fatalf("configure size=9:16 failed: %v", err)
+	}
+
+	doc := editDocument(t, h)
+	var region, portrait map[string]any
+	for _, raw := range doc["nodes"].([]any) {
+		m := raw.(map[string]any)
+		if m["id"] == regionID {
+			region = m
+		}
+		if m["id"] == portraitID {
+			portrait = m
+		}
+	}
+	pw := portrait["width"].(float64)
+	ph := portrait["height"].(float64)
+	if ph <= pw {
+		t.Fatalf("expected 9:16 placeholder to be portrait (height > width), got %.1fx%.1f", pw, ph)
+	}
+	rPos := region["position"].(map[string]any)
+	pPos := portrait["position"].(map[string]any)
+	rx, ry := rPos["x"].(float64), rPos["y"].(float64)
+	rw, rh := region["width"].(float64), region["height"].(float64)
+	px, py := pPos["x"].(float64), pPos["y"].(float64)
+	if py-ry < 55 || (ry+rh)-(py+ph) < 27 || px-rx < 27 || (rx+rw)-(px+pw) < 27 {
+		t.Fatalf("expected region to enclose resized portrait placeholder with unified padding: region=(%.1f,%.1f %.1fx%.1f) child=(%.1f,%.1f %.1fx%.1f)", rx, ry, rw, rh, px, py, pw, ph)
+	}
+
+	// Moving a child far below inside an expanded region must expand the region too.
+	if _, err := h.execute(t, caller, "canvas.nodes.move", "move-child-down-expanded", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"moves": []map[string]any{
+			{"nodeId": portraitID, "position": map[string]any{"x": px, "y": py + 600}},
+		},
+	}); err != nil {
+		t.Fatalf("move child down failed: %v", err)
+	}
+	docAfterMove := editDocument(t, h)
+	for _, raw := range docAfterMove["nodes"].([]any) {
+		m := raw.(map[string]any)
+		if m["id"] == regionID {
+			region = m
+		}
+		if m["id"] == portraitID {
+			portrait = m
+		}
+	}
+	rPos = region["position"].(map[string]any)
+	pPos = portrait["position"].(map[string]any)
+	if rPos["y"].(float64)+region["height"].(float64) < pPos["y"].(float64)+portrait["height"].(float64)+27 {
+		t.Fatalf("expected expanded region to grow after moving child downward: region=%v child=%v", region, portrait)
+	}
+
+	// Nodes that already have storageKey/previewContent (even without inline content) must not be resized.
+	storageOnlyNode := map[string]any{
+		"id":       "img-storage-only",
+		"type":     "image",
+		"title":    "已有存储图",
+		"position": map[string]any{"x": 200.0, "y": 200.0},
+		"width":    640.0,
+		"height":   480.0,
+		"metadata": map[string]any{"storageKey": "resources/existing.png"},
+	}
+	if canvas.ResizePlaceholderForRatio(storageOnlyNode, "9:16") {
+		t.Fatalf("expected node with storageKey not to be resized as empty placeholder")
+	}
+	previewOnlyNode := map[string]any{
+		"id":       "img-preview-only",
+		"type":     "image",
+		"title":    "已有预览图",
+		"position": map[string]any{"x": 200.0, "y": 200.0},
+		"width":    640.0,
+		"height":   480.0,
+		"metadata": map[string]any{"previewContent": "https://example.com/preview.jpg"},
+	}
+	if canvas.ResizePlaceholderForRatio(previewOnlyNode, "9:16") {
+		t.Fatalf("expected node with previewContent not to be resized as empty placeholder")
 	}
 }

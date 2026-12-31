@@ -19,6 +19,7 @@ let executeVideo = async (input: any) => { dispatched++; input.bindGenerationTas
 const react = await import("react");
 const clientDiagnostics = await import("@/services/diagnostics/client-diagnostics");
 mock.module("@/lib/canvas/canvas-generation-config", () => ({
+    buildConfirmedGenerationConfig: () => ({ model: "fixture", size: "1:1", count: confirmedCount }),
     canvasVideoOperationPreference: (_config: any, node: any) => node?.metadata?.videoEditOperation,
     normalizeAudioConfigForEffectiveModel: (_config: any, generationConfig: any, effectiveModelOption: string) => ({ ...generationConfig, model: effectiveModelOption, audioModel: effectiveModelOption, audioInstructions: "" }),
     supportsCanvasVideoReferenceModes: () => true,
@@ -44,7 +45,6 @@ mock.module("@/lib/canvas/canvas-resource-references", () => ({ referencedAssetI
 mock.module("@/services/workspace-asset-read", () => ({ loadWorkspaceAssetsForUse: async () => { throw new Error("unexpected library lookup in lifecycle-only fixture"); } }));
 mock.module("@/stores/use-asset-store", () => ({ useAssetStore: { getState: () => ({ assets: [] }) } }));
 mock.module("@/components/canvas/canvas-node-generation", () => ({ buildNodeGenerationContext: (_id: any, _nodes: any, _edges: any, prompt: string) => ({ prompt, referenceImages: [], referenceVideos: [], referenceAudios: [], characterReferences: [], resolvedCharacterVersions: [], resolvedCharacterVoices: [] }), hydrateNodeGenerationContext: (context: any) => hydrate(context), compileNodeGenerationReferences: (context: any) => context, finalizeNodeGenerationContext: ({ context }: any) => context }));
-mock.module("@/pages/canvas/canvas-assistant-proposal-execution", () => ({ buildConfirmedGenerationConfig: () => ({ model: "fixture", size: "1:1", count: confirmedCount }) }));
 mock.module("@/lib/canvas/canvas-project-generation", () => ({ MISSING_GENERATION_TASK_IDENTITY_DETAILS: "missing task identity", isGenerationCanceled: (error: any) => error?.name === "AbortError", buildVideoGenerationMetadata: (node: any) => ({ videoEditOperation: node?.metadata?.videoEditOperation || "text_to_video" }) }));
 mock.module("@/lib/model-selection", () => ({ audioSubmissionCompatibilityError: () => "", imageModelAllowsEmptyPrompt: () => false, modelCompatibilityError: () => "", modelGroupReferenceLimits: () => undefined, modelRequestOptions: () => ({}), resolvedAudioSpeechProfile: () => ({ kind: "declared", voices: [], formats: [], defaultVoice: "", defaultFormat: "mp3", speedMin: 0.5, speedMax: 2, speedOptions: ["1"] }) }));
 mock.module("@/services/skill-runtime", () => ({ skillRuntime: { prepare: async ({ prompt }: any) => ({ prompt, metadata: {} }) } }));

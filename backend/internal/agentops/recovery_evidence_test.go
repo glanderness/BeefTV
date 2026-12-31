@@ -1,8 +1,6 @@
 package agentops_test
 
 import (
-	"encoding/json"
-	"errors"
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
@@ -51,17 +49,9 @@ func TestRecoveryNoOpReceiptNeverClaimsExternalEdit(t *testing.T) {
 	if err != nil || state == nil || state.Change != nil {
 		t.Fatalf("no-op became a canvas change: %#v %v", state, err)
 	}
-	_, err = h.service.AssistantTurns().Undo(h.userID, h.canvasID, turnID)
-	var turnErr *app.AssistantTurnError
-	if !errors.As(err, &turnErr) || turnErr.Reason != app.AssistantTurnReasonNoChange {
-		t.Fatalf("expected no-change, got %v", err)
-	}
-	if h.canvas(t)["revision"] != current["revision"] {
-		t.Fatal("external edit was mutated by undo")
-	}
 }
 
-func TestRecoveryCorruptReceiptPreservesBeforeDocument(t *testing.T) {
+func TestRecoveryCorruptReceiptKeepsTurnOpenWithoutCanvasSnapshot(t *testing.T) {
 	h := newHarness(t)
 	turnID := "abcddc02"
 	if _, err := h.service.BeginAssistantTurn(h.userID, h.canvasID, turnID, app.AssistantTurnInput{}); err != nil {
@@ -78,8 +68,8 @@ func TestRecoveryCorruptReceiptPreservesBeforeDocument(t *testing.T) {
 	if err := h.service.Database().Where("turn_id = ?", turnID).First(&record).Error; err != nil {
 		t.Fatal(err)
 	}
-	if record.Document == "" || !json.Valid([]byte(record.Document)) || record.State != "open" {
-		t.Fatal("before document was erased")
+	if record.State != "open" || record.Document != "" || record.CanvasSnapshotsJSON != "" {
+		t.Fatalf("unexpected open record state=%s doc=%d snaps=%d", record.State, len(record.Document), len(record.CanvasSnapshotsJSON))
 	}
 	if _, err := h.service.ReadAssistantTurnHistoryState(h.userID, h.canvasID, turnID); err == nil {
 		t.Fatal("history must surface unavailable evidence rather than report no change")
@@ -109,8 +99,5 @@ func TestRecoveryHistoryProjectsDurableReceiptsAfterRestartWithoutSettling(t *te
 	}
 	if foreign, err := restarted.ReadAssistantTurnHistoryState("foreign-user", h.canvasID, turnID); err != nil || foreign != nil {
 		t.Fatal("history state leaked outside owner scope")
-	}
-	if _, err = restarted.AssistantTurns().Undo(h.userID, h.canvasID, turnID); err != nil {
-		t.Fatal(err)
 	}
 }

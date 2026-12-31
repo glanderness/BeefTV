@@ -88,6 +88,7 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 
 	filters := []string{}
 	labels := ""
+	perClipLoudnorm := plan.Output.NormalizeLoudness && !opts.DisableLoudnorm && audibleVideoSegmentCount(plan) >= 2
 	renderDursMs := make([]int64, len(plan.Segments))
 	for i, seg := range plan.Segments {
 		renderDurMs := seg.DurationMs + tailExtendMs[i]
@@ -134,13 +135,17 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted {
 			tempo = atempoFilterChain(speed)
 		}
+		clipLoudnorm := ""
+		if perClipLoudnorm && seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && seg.Volume > 0 && seg.DurationMs >= 2000 {
+			clipLoudnorm = fmt.Sprintf(",loudnorm=I=-15:TP=-1.5:LRA=11,aresample=%d", rate)
+		}
 		effFadeIn := max(seg.FadeInMs, videoFadeInMs[i])
 		effFadeOut := max(seg.FadeOutMs, videoFadeOutMs[i])
 		// Place asetpts after apad with a sample-count fallback so 0-frame audio
 		// inputs (e.g. seek past a shorter audio track) get monotonic timestamps
 		// starting at 0 instead of AV_NOPTS_VALUE.
-		filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s,volume=%.3f,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s[a%d]",
-			2*i+1, rate, tempo, volume, duration, audioFades(effFadeIn, effFadeOut, renderDurMs), i))
+		filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s%s,volume=%.3f,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s[a%d]",
+			2*i+1, rate, tempo, clipLoudnorm, volume, duration, audioFades(effFadeIn, effFadeOut, renderDurMs), i))
 		labels += fmt.Sprintf("[v%d][a%d]", i, i)
 	}
 	if !hasCrossfade {
@@ -196,9 +201,14 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		audioPost = fmt.Sprintf(",loudnorm=I=-15:TP=-1.5:LRA=11,aresample=%d", rate)
 	}
 	filters = append(filters, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0%s,atrim=duration=%.3f[aout]", mix, len(plan.Audio)+1, audioPost, float64(plan.DurationMs)/1000))
+	nextInputIdx := 2*len(plan.Segments) + len(plan.Audio)
+	vStage, args, filters, nextInputIdx, ok := appendOverlayFilters(plan, files, "[vbase]", nextInputIdx, width, height, fps, args, filters, appendFileInput)
+	if !ok {
+		return nil
+	}
 	if plan.Output.BurnSubtitles && len(opts.SubtitleOverlays) > 0 {
-		baseIdx := 2*len(plan.Segments) + len(plan.Audio)
-		prev := "[vbase]"
+		baseIdx := nextInputIdx
+		prev := vStage
 		for i, ov := range opts.SubtitleOverlays {
 			args = appendFileInput(args, nil, ov.Path)
 			next := "[vout]"
@@ -211,9 +221,9 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 	} else if plan.Output.BurnSubtitles && plan.SubtitleSRT != "" {
 		style := buildLibassForceStyle(width, height, plan.Output.SubtitleStyle)
 		// Only fixed names and computed numbers enter this filter, never text/paths.
-		filters = append(filters, fmt.Sprintf("[vbase]subtitles=filename=%s:force_style='%s'[vout]", SubtitleFileName, style))
+		filters = append(filters, fmt.Sprintf("%ssubtitles=filename=%s:force_style='%s'[vout]", vStage, SubtitleFileName, style))
 	} else {
-		filters = append(filters, "[vbase]null[vout]")
+		filters = append(filters, fmt.Sprintf("%snull[vout]", vStage))
 	}
 	videoCodec := opts.VideoCodecArgs
 	if len(videoCodec) == 0 {
@@ -221,8 +231,18 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 	}
 	args = append(args, "-filter_complex", strings.Join(filters, ";"), "-map", "[vout]", "-map", "[aout]")
 	args = append(args, videoCodec...)
-	args = append(args, "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-t", fmt.Sprintf("%.3f", float64(plan.DurationMs)/1000), target)
+	args = append(args, "-c:a", "aac", "-b:a", "128k", "-map_chapters", "-1", "-movflags", "+faststart", "-t", fmt.Sprintf("%.3f", float64(plan.DurationMs)/1000), target)
 	return args
+}
+
+func audibleVideoSegmentCount(plan Plan) int {
+	count := 0
+	for _, seg := range plan.Segments {
+		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && seg.Volume > 0 {
+			count++
+		}
+	}
+	return count
 }
 
 func segmentEndFrame(durationMs int64, fps int) int64 {

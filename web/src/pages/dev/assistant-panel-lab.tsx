@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
+import { CanvasAgentFollowHud } from "@/pages/canvas/canvas-agent-follow-hud";
 import type { CanvasAssistantController } from "@/pages/canvas/use-canvas-assistant";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { AgentHostStatus, AssistantReasoningSegment, AssistantTurn } from "@/services/api/agent-assistant";
@@ -70,6 +71,16 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         hasPriorMandate: false,
         mandateLoaded: true,
         pendingApprovals: [],
+        pendingDecisionCards: [],
+        submittingDecisionCardIds: new Set<string>(),
+        decisionCardFeedback: {},
+        submitDecisionCard: async () => true,
+        pendingTakeover: null,
+        takeoverHandbacks: [],
+        takeoverBusy: false,
+        takeoverFeedback: null,
+        requestTakeover: async () => null,
+        handbackTakeover: async () => null,
         liveToolPreviews: [],
         decidingApprovalIds: new Set<string>(),
         approvalFeedback: {},
@@ -114,9 +125,8 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         error: null,
         canRetry: false,
         turnStatus: {},
-        handledProposals: new Set<string>(),
-        markProposalHandled: noop,
-        markProposalDismissed: noop,
+        dismissedScriptProposals: new Set<string>(),
+        dismissScriptProposal: noop,
         runScriptProposal: asyncNoop,
         runningScriptProposalIds: new Set<string>(),
         scriptProposalFeedback: {},
@@ -129,7 +139,6 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         forkSession: async () => false,
         deleteSession: async () => true,
         handleDeleteSession: async () => true,
-        undoTurn: asyncNoop,
         restartHost: asyncNoop,
     };
 }
@@ -180,10 +189,101 @@ export default function AssistantPanelLab() {
         assistant.supplements = [{ text: "不要删除片尾的两秒停顿", status: "accepted" }];
         assistant.lifecycleNotice = "正在检查媒体";
     }
+    if (state === "takeover") {
+        assistant.streaming = true;
+        assistant.canSupplement = true;
+        assistant.pendingUserText = "按雨夜风格帮我调整镜 2 到镜 4 的首帧提示词并连线";
+        assistant.streamed = "已更新镜 1 与镜 2 的首帧草稿，接下来准备处理镜 3。";
+        assistant.takeoverHandbacks = [
+            {
+                takeoverId: "to_prev",
+                action: "resume",
+                canvasChanged: true,
+                revisionBefore: 8,
+                revisionAfter: 10,
+                diffSummary: "修改了 1 个节点：「镜1首帧」（提示词）",
+                userNote: "雨滴反光再克制一点",
+                at: new Date().toISOString(),
+            },
+        ];
+        assistant.pendingTakeover = {
+            takeoverId: "to_live",
+            canvasId: "lab",
+            sessionId: "s1",
+            turnId: "t_live",
+            trigger: "auto_edit",
+            triggerNodeId: "n2",
+            triggerNodeTitle: "镜2首帧",
+            requestedAt: new Date().toISOString(),
+            revisionBefore: 10,
+            parked: true,
+            toolCallId: "call_2",
+            toolName: "canvas_node_update",
+        };
+        assistant.lifecycleNotice = "检测到你正在修改「镜2首帧」，助手已暂停等待。";
+    }
+    if (state === "decision-cards") {
+        assistant.streaming = true;
+        assistant.pendingUserText = "帮我拍一条 15 秒的咖啡品牌短视频，先定方向和选角";
+        assistant.lifecycleNotice = "等待你确认选择…";
+        assistant.pendingDecisionCards = [
+            {
+                cardId: "dc_q1",
+                cardType: "question",
+                title: "开拍前先定 2 个核心方向",
+                summary: "选完后我立刻按你的偏好出分镜和角色定妆。",
+                questions: [
+                    {
+                        id: "ratio",
+                        prompt: "画幅比例",
+                        options: [
+                            { id: "9_16", label: "9:16 竖屏", description: "适合抖音 / 小红书 / Reels", recommended: true },
+                            { id: "16_9", label: "16:9 横屏", description: "适合 B 站 / YouTube 电影感" },
+                        ],
+                    },
+                    {
+                        id: "audio",
+                        prompt: "声音路线",
+                        options: [
+                            { id: "native", label: "原生音画同出", description: "咖啡倾倒拟音 + 轻快爵士", recommended: true },
+                            { id: "cn_vo", label: "中文旁白配音", description: "温和女声口播 + 氛围底噪" },
+                        ],
+                    },
+                ],
+            },
+            {
+                cardId: "dc_plan1",
+                cardType: "plan_choice",
+                title: "选择生成档位",
+                options: [
+                    { id: "draft", title: "480p 快速试样", description: "先出 3 版 5 秒钩子挑最抓人的，再升 1080p", estimateText: "参考 ¥2–3", recommended: true },
+                    { id: "hd", title: "1080p 一步直出", description: "直接按全高清出正片，省去试样步骤", estimateText: "参考 ¥12" },
+                ],
+            },
+        ];
+    }
 
     return (
         <div className="flex h-screen min-h-0" style={{ background: "var(--background)", color: "var(--foreground)" }}>
-            <div className="flex min-w-0 flex-1 items-center justify-center" style={{ background: "var(--muted)" }}>
+            <div className="relative flex min-w-0 flex-1 items-center justify-center" style={{ background: "var(--muted)" }}>
+                {(state === "streaming" || state === "takeover") ? (
+                    <CanvasAgentFollowHud
+                        visible
+                        working
+                        followEnabled
+                        pausedByUser={state === "takeover"}
+                        statusText="创作助手 · 正在配置「镜2首帧」"
+                        hasTargetNodes
+                        canTakeover
+                        pendingTakeover={assistant.pendingTakeover}
+                        takeoverBusy={false}
+                        takeoverFeedback={null}
+                        onJumpToActive={() => {}}
+                        onToggleFollow={() => {}}
+                        onRequestTakeover={() => {}}
+                        onHandbackTakeover={() => {}}
+                    />
+                ) : null}
                 <p className="text-sm" style={{ color: "var(--muted-foreground)" }}>画布区域（实验室占位）</p>
             </div>
             <CanvasAssistantSidebar
@@ -194,7 +294,6 @@ export default function AssistantPanelLab() {
                 selectedNodeIds={["n1", "n2"]}
                 references={REFERENCES}
                 onLocateNodes={() => {}}
-                onRunProposal={() => {}}
                 onOpenModelSettings={() => {}}
             />
         </div>

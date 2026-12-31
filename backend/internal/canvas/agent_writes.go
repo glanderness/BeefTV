@@ -350,6 +350,11 @@ func ApplyCanvasNodeFieldsPatch(doc map[string]any, nodeID string, patch map[str
 		// ApplyPatch 只写声明过的路径（形如 metadata.xxx），不会替换整个 metadata 对象；
 		// 这里把同一个 map 回写一次，保证节点上挂的就是刚改过的那个。
 		node["metadata"] = metadata
+		if rawSize, ok := declared["size"].(string); ok {
+			if ResizePlaceholderForRatio(node, rawSize) {
+				ExpandParentRegionForNode(doc, nodeID)
+			}
+		}
 	}
 	node["updatedAt"] = time.Now().UTC().Format(time.RFC3339)
 	return nil

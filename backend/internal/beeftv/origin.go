@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -17,6 +18,7 @@ const (
 	BizOrigin              = channelurl.BeefTVBizOrigin
 	EditionEnv             = "BEEFTV_EDITION"
 	OfficialOriginEnv      = "BEEFTV_OFFICIAL_ORIGIN"
+	PartnerNameEnv         = "BEEFTV_PARTNER_NAME"
 	EditionBiz             = "biz"
 	PreviewLocalHost       = "enterprise.localhost"
 	ClientID               = "beeftv-enterprise-v1"
@@ -30,6 +32,27 @@ const (
 // IsBizEditionEnv reports whether the desktop process was started in Enterprise/Biz edition.
 func IsBizEditionEnv() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv(EditionEnv)), EditionBiz)
+}
+
+// PartnerName returns the sanitized partner/host software display name from BEEFTV_PARTNER_NAME.
+func PartnerName() string {
+	raw := strings.TrimSpace(os.Getenv(PartnerNameEnv))
+	if raw == "" {
+		return ""
+	}
+	var b strings.Builder
+	count := 0
+	for _, r := range raw {
+		if unicode.IsControl(r) {
+			continue
+		}
+		b.WriteRune(r)
+		count++
+		if count >= 64 {
+			break
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // CanonicalOrigin defaults to BeefTV (beeftv.cn, or biz.beeftv.cn when BEEFTV_EDITION=biz),
@@ -101,18 +124,29 @@ func TokenBaseURL(origin string) string {
 	return ProviderBaseURL(origin) + "/v1"
 }
 
-// WalletOrigin canonicalizes legacy beeftv.app connections to the official
-// beeftv.cn console while preserving loopback/custom test origins.
+// WalletOrigin canonicalizes legacy beeftv.app connections to beeftv.cn and
+// global API-only api.beeftv.ai connections to the beeftv.ai web console,
+// while preserving loopback/custom test origins.
 func WalletOrigin(origin string) string {
 	base := ProviderBaseURL(origin)
+	if canonical, ok := channelurl.CanonicalBeefTVOrigin(base); ok {
+		base = canonical
+	}
 	if strings.EqualFold(base, LegacyProductionOrigin) {
 		return ProductionOrigin
+	}
+	if strings.EqualFold(base, channelurl.BeefTVGlobalAPIOrigin) {
+		return channelurl.BeefTVGlobalOrigin
 	}
 	return base
 }
 
 func WalletURL(origin string) string {
 	return WalletOrigin(origin) + WalletPath
+}
+
+func IsGlobalOrigin(origin string) bool {
+	return strings.EqualFold(WalletOrigin(origin), channelurl.BeefTVGlobalOrigin)
 }
 
 func ValidateReturnedBaseURL(origin, baseURL string) error {
@@ -131,7 +165,11 @@ func ValidateVerificationURL(origin, raw string) (*url.URL, error) {
 	if parsed.User != nil {
 		return nil, fmt.Errorf("授权地址无效")
 	}
-	if !strings.EqualFold(parsed.Scheme+"://"+parsed.Host, origin) {
+	expectedOrigin := origin
+	if canonical, ok := channelurl.CanonicalBeefTVOrigin(origin); ok && canonical == channelurl.BeefTVGlobalAPIOrigin {
+		expectedOrigin = channelurl.BeefTVGlobalOrigin
+	}
+	if !strings.EqualFold(parsed.Scheme+"://"+parsed.Host, expectedOrigin) {
 		return nil, fmt.Errorf("授权地址不属于当前企业源")
 	}
 	path := parsed.EscapedPath()

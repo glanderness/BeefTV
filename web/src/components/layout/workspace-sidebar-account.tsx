@@ -7,11 +7,16 @@ import { AccountSettingsModal } from "@/components/account-settings/account-sett
 import { AccountSpaceOption, accountSpaceOptions } from "@/components/account-settings/account-workspace-space-card";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { WorkspaceSidebarTooltip } from "@/components/layout/workspace-sidebar-tooltip";
+import { useI18n } from "@/i18n";
+import { officialDownloadUrl } from "@/lib/official-site-urls";
 import { cn } from "@/lib/utils";
 import {
+    bizPartnerLabel,
     findActiveBeefTVTeam,
     hasBeefTVTeamSpaces,
     isBeefTVAuthenticated,
+    isBizEdition,
+    safeAccountDisplayName,
     teamSpaceInvalidReasonLabel,
 } from "@/services/api/beeftv-connection";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
@@ -19,6 +24,7 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 
 export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
+    const { t } = useI18n();
     const [localOpen, setLocalOpen] = useState(false);
     const [popoverOpen, setPopoverOpen] = useState(false);
     const roomBesideSidebar = useBreakpoint().sm;
@@ -36,13 +42,17 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const activeTeam = findActiveBeefTVTeam(connection);
     const activeTeamName = connection?.activeTeamName || activeTeam?.name || activeTeamId;
     const activeInvalid = Boolean(connection?.activeTeamInvalidReason);
-    const name = connection?.account?.display_name || connection?.account?.username || connection?.account?.email || "BeefTV 账户";
-    const label = loading ? "正在读取账户" : connected ? name : pending ? "等待登录确认" : "登录 BeefTV";
-    const spaceSummary = activeTeamId ? (activeInvalid ? "团队不可用" : activeTeamName) : "个人";
+    const bizMode = isBizEdition(connection);
+    const disconnectedLabel = bizMode
+        ? t("nav.signedOutPartner", { partner: bizPartnerLabel(connection) })
+        : t("nav.signInBeefTV");
+    const name = safeAccountDisplayName(connection);
+    const label = loading ? t("nav.loadingAccount") : connected ? name : pending ? t("nav.waitingForSignIn") : disconnectedLabel;
+    const spaceSummary = activeTeamId ? (activeInvalid ? t("nav.teamUnavailable") : activeTeamName) : t("common.personal");
     const ariaLabel = connected
         ? hasTeams
-            ? `BeefTV 账户：${name}（当前空间：${spaceSummary}）`
-            : `BeefTV 账户：${name}`
+            ? t("nav.accountWithSpaceAria", { name, space: spaceSummary })
+            : t("nav.accountAria", { name })
         : label;
 
     useEffect(() => {
@@ -82,13 +92,13 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     };
 
     const primaryLabel = loading
-        ? "正在读取账户"
+        ? t("nav.loadingAccount")
         : !connected
-          ? (pending ? "等待登录确认" : "登录 BeefTV")
+          ? (pending ? t("nav.waitingForSignIn") : disconnectedLabel)
           : activeTeamId
-            ? (activeInvalid ? `${activeTeamName} · 不可用` : activeTeamName)
+            ? (activeInvalid ? t("nav.teamUnavailableSuffix", { name: activeTeamName }) : activeTeamName)
             : name;
-    const secondarySpaceBadge = connected && hasTeams && !activeTeamId ? "个人" : null;
+    const secondarySpaceBadge = connected && hasTeams && !activeTeamId ? t("common.personal") : null;
     const avatarInitial = Array.from((primaryLabel || "B").trim())[0]?.toUpperCase() || "B";
 
     const button = (
@@ -156,7 +166,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
         : 0;
 
     const popoverContent = (
-        <div className="w-[266px] max-w-[calc(100vw-38px)] max-h-[calc(100dvh-40px)] overflow-y-auto" role="menu" aria-label="切换工作空间与扣费池">
+        <div className="w-[266px] max-w-[calc(100vw-38px)] max-h-[calc(100dvh-40px)] overflow-y-auto" role="menu" aria-label={t("nav.switchWorkspaceAria")}>
             {webMode ? (
                 <div className="mx-1 mb-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -173,7 +183,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                     {cloudQuota ? (
                         <>
                             <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground tabular-nums">
-                                <span>本月云端处理额度剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟</span>
+                                <span>{t("nav.cloudMinutesRemaining", { remaining: cloudQuota.included_minutes_remaining.toFixed(1), limit: cloudQuota.included_minutes_limit })}</span>
                             </div>
                             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
                                 <div className="h-full rounded-full bg-foreground/80" style={{ width: `${quotaPct}%` }} />
@@ -186,7 +196,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 <>
                     {activeInvalid ? (
                         <div className="mx-1 mb-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1.5 text-xs leading-4 text-amber-600 dark:text-amber-400">
-                            {teamSpaceInvalidReasonLabel(connection?.activeTeamInvalidReason)}，官方算力调用已暂停，可点下方切回个人空间。
+                            {t("nav.teamPausedHint", { reason: teamSpaceInvalidReasonLabel(connection?.activeTeamInvalidReason) })}
                         </div>
                     ) : null}
                     <div className="flex max-h-[min(50dvh,256px)] flex-col gap-0.5 overflow-y-auto">
@@ -220,20 +230,20 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 className="app-menu-row flex w-full items-center gap-2 text-left text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
                 <Settings className="size-4 shrink-0" strokeWidth={1.8} />
-                <span>{webMode ? "账号与额度设置" : "账号与余额设置"}</span>
+                <span>{webMode ? t("nav.accountAndQuotaSettings") : t("nav.accountAndBalanceSettings")}</span>
             </button>
             {webMode ? (
                 <>
                     <a
                         role="menuitem"
-                        href="https://beeftv.cn/#download"
+                        href={officialDownloadUrl(connection?.walletUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setPopoverOpen(false)}
                         className="app-menu-row flex w-full items-center gap-2 text-left text-muted-foreground no-underline transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                         <Monitor className="size-3.5 shrink-0" strokeWidth={1.8} />
-                        <span>下载桌面端（离线精剪与本地扩展）</span>
+                        <span>{t("nav.downloadDesktop")}</span>
                     </a>
                     <button
                         type="button"
@@ -246,7 +256,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                         className="app-menu-row flex w-full items-center gap-2 text-left text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                         <LogOut className="size-3.5 shrink-0" strokeWidth={1.8} />
-                        <span>退出登录</span>
+                        <span>{t("nav.signOut")}</span>
                     </button>
                 </>
             ) : null}

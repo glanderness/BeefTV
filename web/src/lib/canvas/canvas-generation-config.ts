@@ -48,6 +48,22 @@ function rememberedVideoAudioForModel(config: AiConfig, preferences: CreationCom
 
 // Preview counts may reserve character images; resolved counts contain the actual
 // representations. Callers choose their input summary for each validation stage.
+function normalizeAudioInstrumentalString(value: unknown): string {
+    if (value === true) return "true";
+    if (typeof value === "string" && value.trim().toLowerCase() === "true") return "true";
+    return "false";
+}
+
+function normalizeAudioStylesString(value: unknown): string {
+    if (Array.isArray(value)) {
+        return value.map((item) => String(item).trim()).filter(Boolean).join(",");
+    }
+    if (typeof value === "string") {
+        return value.split(",").map((item) => item.trim()).filter(Boolean).join(",");
+    }
+    return "";
+}
+
 export function buildCanvasGenerationRequirements(
     config: AiConfig,
     node: CanvasNodeData | undefined,
@@ -84,6 +100,13 @@ export function buildCanvasGenerationRequirements(
         audioInstructions: node?.metadata?.audioInstructions ?? config.audioInstructions,
         audioRefText: node?.metadata?.audioRefText ?? config.audioRefText,
         audioLanguage: node?.metadata?.audioLanguage ?? config.audioLanguage,
+        audioLyrics: node?.metadata?.audioLyrics ?? config.audioLyrics,
+        audioIsInstrumental: normalizeAudioInstrumentalString(node?.metadata?.audioIsInstrumental ?? config.audioIsInstrumental),
+        audioGender: node?.metadata?.audioGender ?? config.audioGender,
+        audioDuration: node?.metadata?.audioDuration !== undefined ? String(node.metadata.audioDuration) : config.audioDuration,
+        audioStyles: normalizeAudioStylesString(node?.metadata?.audioStyles ?? config.audioStyles),
+        audioStart: node?.metadata?.audioStart !== undefined ? String(node.metadata.audioStart) : config.audioStart,
+        audioEnd: node?.metadata?.audioEnd !== undefined ? String(node.metadata.audioEnd) : config.audioEnd,
     };
     return resolvedCanvasGenerationRequirements(requestedConfig, node, mode, input, preferredReferenceMode, connectedImageNodeIds);
 }
@@ -222,6 +245,13 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         videoScenePreset: node?.metadata?.videoScenePreset ?? config.videoScenePreset ?? "none",
         videoDynamicRange: node?.metadata?.videoDynamicRange ?? config.videoDynamicRange ?? "sdr",
         videoArkPrivateAssetUpload: node?.metadata?.arkPrivateAssetUpload ?? config.videoArkPrivateAssetUpload ?? defaultConfig.videoArkPrivateAssetUpload,
+        audioLyrics: node?.metadata?.audioLyrics ?? config.audioLyrics ?? "",
+        audioIsInstrumental: normalizeAudioInstrumentalString(node?.metadata?.audioIsInstrumental ?? config.audioIsInstrumental),
+        audioGender: node?.metadata?.audioGender ?? config.audioGender ?? "",
+        audioDuration: node?.metadata?.audioDuration !== undefined ? String(node.metadata.audioDuration) : (config.audioDuration ?? ""),
+        audioStyles: normalizeAudioStylesString(node?.metadata?.audioStyles ?? config.audioStyles),
+        audioStart: node?.metadata?.audioStart !== undefined ? String(node.metadata.audioStart) : (config.audioStart ?? ""),
+        audioEnd: node?.metadata?.audioEnd !== undefined ? String(node.metadata.audioEnd) : (config.audioEnd ?? ""),
         ...resolveAudioSpeechSettings(
             preferredModel,
             {
@@ -590,4 +620,19 @@ export function videoModelSelectionPatch(
         ...(clearReferenceOrder ? { videoReferenceOrder: undefined } : {}),
         ...(clearUnsupportedOperation ? { videoEditOperation: undefined } : {}),
     };
+}
+
+/** 兼容性解析可能改选模型，所以每次解析之后都再核对确认过的模型。 */
+export function buildConfirmedGenerationConfig(
+    config: Parameters<typeof buildGenerationConfig>[0],
+    node: Parameters<typeof buildGenerationConfig>[1],
+    mode: Parameters<typeof buildGenerationConfig>[2],
+    requirements: Parameters<typeof buildGenerationConfig>[3],
+    confirmedModelKey?: string,
+) {
+    const result = buildGenerationConfig(config, node, mode, requirements);
+    if (confirmedModelKey !== undefined && (!confirmedModelKey.trim() || result.model !== confirmedModelKey)) {
+        throw new Error("当前模型与生成提案不一致。请让助手重新提出生成方案，核对模型后再确认。");
+    }
+    return result;
 }

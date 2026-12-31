@@ -54,6 +54,7 @@ import {
     type WorkspaceProjectActivity,
 } from "@/stores/use-workspace-multi-project-store";
 import { WorkspaceSidebarApprovalTrigger } from "./workspace-running-capsule";
+import { useI18n } from "@/i18n";
 import "./workspace-active-projects.css";
 import "./workspace-project-tree.css";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -74,6 +75,7 @@ export function WorkspaceActiveProjects({
     collapsed: boolean;
     onNavigate: () => void;
 }) {
+    const { l } = useI18n();
     const { message } = useFeedback();
     const navigate = useNavigate();
     const { pathname, search } = useLocation();
@@ -462,9 +464,9 @@ export function WorkspaceActiveProjects({
 
     const groupMenuItems: MenuProps["items"] = [
         ...([
-            ["project", "按项目"],
-            ["time", "按时间"],
-            ["status", "按状态"],
+            ["project", l("按项目", "By Project")],
+            ["time", l("按时间", "By Date")],
+            ["status", l("按状态", "By Status")],
         ] as const).map(([key, label]) => ({
             key,
             label: (
@@ -479,7 +481,7 @@ export function WorkspaceActiveProjects({
         {
             key: "new-folder",
             icon: <FolderPlus size={13.5} strokeWidth={1.8} />,
-            label: "新建项目",
+            label: l("新建项目", "New Folder"),
             onClick: () => { void handleCreateFolder(); },
         },
         ...(activeCount > 0
@@ -489,7 +491,7 @@ export function WorkspaceActiveProjects({
                       key: "only-active",
                       label: (
                           <span className="workspace-group-menu-row">
-                              <span>仅看进行中 ({activeCount})</span>
+                              <span>{l(`仅看进行中 (${activeCount})`, `Active only (${activeCount})`)}</span>
                               {effectiveOnlyActive ? <Check size={13} aria-hidden="true" /> : null}
                           </span>
                       ),
@@ -503,7 +505,7 @@ export function WorkspaceActiveProjects({
                   {
                       key: "view-archived",
                       icon: <Archive size={13.5} strokeWidth={1.8} />,
-                      label: `查看已归档 (${archivedCount})`,
+                      label: l(`查看已归档 (${archivedCount})`, `Archived (${archivedCount})`),
                       onClick: () => {
                           onNavigate();
                           void navigate("/project?archived=1");
@@ -514,12 +516,12 @@ export function WorkspaceActiveProjects({
     ];
 
     const modeButtonLabel = effectiveOnlyActive
-        ? "进行中"
+        ? l("进行中", "Active")
         : groupBy === "status"
-            ? "状态"
+            ? l("状态", "Status")
             : groupBy === "time"
-                ? "时间"
-                : "分组";
+                ? l("时间", "Date")
+                : l("分组", "Group");
 
     const modeButtonIcon = groupBy === "status"
         ? <Layers size={11.5} strokeWidth={1.9} aria-hidden="true" />
@@ -532,8 +534,8 @@ export function WorkspaceActiveProjects({
             <button
                 type="button"
                 className="workspace-project-group-mode-btn"
-                aria-label="切换项目分组方式"
-                title="切换项目分组方式（按项目 / 按时间 / 按状态）"
+                aria-label={l("切换项目分组方式", "Change project grouping")}
+                title={l("切换项目分组方式（按项目 / 按时间 / 按状态）", "Group projects by folder, date, or status")}
             >
                 {modeButtonIcon}
                 <span>{modeButtonLabel}</span>
@@ -633,20 +635,20 @@ export function WorkspaceActiveProjects({
         : 0;
 
     return (
-        <section className="workspace-active-projects" aria-label="项目列表">
+        <section className="workspace-active-projects" aria-label={l("项目列表", "Projects")}>
             <WorkspaceSidebarApprovalTrigger count={pendingApprovals.length} currentCanvasId={activeCanvasId} />
 
             {useProjectTreeMode ? (
                 projectGroups.length === 0 && !hasLiveInTreeMode && ungroupedTimeBuckets.length === 0 ? (
                     <div className="workspace-project-group">
                         <div className="workspace-project-group-divider">
-                            <span className="workspace-project-group-label">项目</span>
+                            <span className="workspace-project-group-label">{l("最近项目", "Recent Projects")}</span>
                             <div className="workspace-project-group-controls">
-                                <Tooltip title="新建项目" delay={350} placement="top">
+                                <Tooltip title={l("新建项目", "New Folder")} delay={350} placement="top">
                                     <button
                                         type="button"
                                         className="workspace-project-group-add-btn"
-                                        aria-label="新建项目"
+                                        aria-label={l("新建项目", "New Folder")}
                                         onClick={() => { void handleCreateFolder(); }}
                                     >
                                         <Plus size={13} strokeWidth={2} aria-hidden="true" />
@@ -656,14 +658,14 @@ export function WorkspaceActiveProjects({
                             </div>
                         </div>
                         <div className="px-2.5 py-1 text-xs text-foreground/45">
-                            {archivedCount > 0 ? "当前无未归档项目" : "暂无项目"}
+                            {archivedCount > 0 ? l("当前无未归档项目", "No active projects") : l("暂无项目", "No projects yet")}
                         </div>
                     </div>
                 ) : (
                     <>
                         {hasLiveInTreeMode
                             ? renderBucket(
-                                  { key: "tree:live", label: "进行中", showCount: true, projects: liveProjects },
+                                  { key: "tree:live", label: l("进行中", "Active"), showCount: true, projects: liveProjects },
                                   { showModeTrigger: true, showParentTag: true },
                               )
                             : null}
@@ -672,15 +674,15 @@ export function WorkspaceActiveProjects({
                             <div className="workspace-project-group">
                                 <div className="workspace-project-group-divider">
                                     <span className="workspace-project-group-label">
-                                        <span>项目</span>
+                                        <span>{l("最近项目", "Recent Projects")}</span>
                                         <span className="workspace-project-group-count">{projectGroups.length}</span>
                                     </span>
                                     <div className="workspace-project-group-controls">
-                                        <Tooltip title="新建项目" delay={350} placement="top">
+                                        <Tooltip title={l("新建项目", "New Folder")} delay={350} placement="top">
                                             <button
                                                 type="button"
                                                 className="workspace-project-group-add-btn"
-                                                aria-label="新建项目"
+                                                aria-label={l("新建项目", "New Folder")}
                                                 onClick={() => { void handleCreateFolder(); }}
                                             >
                                                 <Plus size={13} strokeWidth={2} aria-hidden="true" />
@@ -741,11 +743,11 @@ export function WorkspaceActiveProjects({
             ) : flatBuckets.length === 0 ? (
                 <div className="workspace-project-group">
                     <div className="workspace-project-group-divider">
-                        <span className="workspace-project-group-label">今天</span>
+                        <span className="workspace-project-group-label">{l("今天", "Today")}</span>
                         {groupModeTrigger}
                     </div>
                     <div className="px-2.5 py-1 text-xs text-foreground/45">
-                        {archivedCount > 0 ? "当前无未归档项目" : "暂无项目"}
+                        {archivedCount > 0 ? l("当前无未归档项目", "No active projects") : l("暂无项目", "No projects yet")}
                     </div>
                 </div>
             ) : (
@@ -756,11 +758,11 @@ export function WorkspaceActiveProjects({
 
             {deletingProject ? (
                 <CanvasDeleteConfirmation
-                    title={`删除画布「${deletingProject.title}」？`}
+                    title={l(`删除画布「${deletingProject.title}」？`, `Delete canvas "${deletingProject.title}"?`)}
                     description={
                         deletingProject.inProject
-                            ? "只删除这一张画布，项目里的其他画布不受影响。"
-                            : "将删除此画布，里面的节点和连线也会一起移除。"
+                            ? l("只删除这一张画布，项目里的其他画布不受影响。", "Only this canvas will be deleted. Other canvases in the project remain untouched.")
+                            : l("将删除此画布，里面的节点和连线也会一起移除。", "This deletes the canvas along with all nodes and connections inside it.")
                     }
                     onCancel={() => setDeletingProject(null)}
                     onConfirm={async () => {
@@ -793,11 +795,11 @@ export function WorkspaceActiveProjects({
 
             {deletingFolder ? (
                 <CanvasDeleteConfirmation
-                    title={`删除项目「${deletingFolder.name}」？`}
+                    title={l(`删除项目「${deletingFolder.name}」？`, `Delete folder "${deletingFolder.name}"?`)}
                     description={
                         deletingFolderActiveCount > 0
-                            ? `将删除此项目及其中 ${deletingFolderActiveCount} 张活跃画布（已归档画布不受影响，会自动转为未分组）。`
-                            : "将删除此空项目，不影响其他画布。"
+                            ? l(`将删除此项目及其中 ${deletingFolderActiveCount} 张活跃画布（已归档画布不受影响，会自动转为未分组）。`, `This deletes the folder and ${deletingFolderActiveCount} active canvases inside it. Archived canvases will be ungrouped.`)
+                            : l("将删除此空项目，不影响其他画布。", "This deletes the empty folder without affecting any canvases.")
                     }
                     onCancel={() => setDeletingFolder(null)}
                     onConfirm={async () => {

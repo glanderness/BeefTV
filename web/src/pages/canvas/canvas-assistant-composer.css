@@ -405,21 +405,16 @@
     font-size: 12px;
 }
 .canvas-assistant-autoconfirm-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 24px;
     height: 24px;
-    padding: 0 8px;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: var(--r-sm);
     background: transparent;
     color: var(--muted-foreground);
-    font-size: 12px;
-    font-weight: 450;
-    line-height: 18px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    flex-shrink: 0;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
@@ -432,17 +427,16 @@
     cursor: not-allowed;
 }
 .canvas-assistant-autoconfirm-btn[data-active="true"] {
-    border-color: var(--workspace-border-strong, var(--border));
-    background: var(--control-selected-bg, var(--surface-active));
-    color: var(--foreground);
-    font-weight: 500;
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
 }
-.canvas-assistant-autoconfirm-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: var(--r-full);
-    background: var(--primary);
-    flex-shrink: 0;
+.canvas-assistant-autoconfirm-btn[data-active="true"]:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+    color: var(--primary);
+}
+.canvas-assistant-autoconfirm-btn:focus-visible {
+    outline: 2px solid var(--control-focus-ring, var(--ring));
+    outline-offset: 2px;
 }
 .canvas-assistant-settings-btn {
     position: relative;
@@ -484,7 +478,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: min(228px, calc(100vw - 40px));
+    width: min(264px, calc(100vw - 32px));
 }
 .canvas-assistant-launchpad-menu-anchor .canvas-assistant-autoconfirm-menu {
     max-width: calc(100cqw - 90px);
@@ -571,7 +565,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
     border: 0;
     background: transparent;
@@ -579,9 +573,55 @@
     font-weight: 500;
     text-align: left;
 }
+.canvas-assistant-autoconfirm-option-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.canvas-assistant-autoconfirm-option-icon {
+    flex: none;
+    margin-top: 3px;
+    color: var(--muted-foreground);
+}
+.canvas-assistant-autoconfirm-option[aria-pressed="true"] .canvas-assistant-autoconfirm-option-icon {
+    color: var(--foreground);
+}
+.canvas-assistant-autoconfirm-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+.canvas-assistant-autoconfirm-option-title {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--foreground);
+}
+.canvas-assistant-autoconfirm-option-desc {
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 16px;
+    color: var(--muted-foreground);
+}
 .canvas-assistant-autoconfirm-option:disabled { opacity: 0.45; }
 .canvas-assistant-autoconfirm-option > svg { flex: none; }
-.canvas-assistant-autoconfirm-option[aria-expanded="true"] > .lucide-chevron-down { transform: rotate(180deg); }
+.canvas-assistant-autoconfirm-option-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+.canvas-assistant-autoconfirm-option-meta {
+    font-size: 12px;
+    font-weight: 450;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.canvas-assistant-autoconfirm-option[aria-expanded="true"] .lucide-chevron-down { transform: rotate(180deg); }
 .canvas-assistant-budget-summary {
     font-size: 12px;
     color: var(--muted-foreground);

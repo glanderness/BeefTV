@@ -3,6 +3,7 @@
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { resetTurnAccumulator } from './canvas-turn.mjs';
 import { skillsToLoad } from './skill-resource.mjs';
+import { upsertLoadedSkills } from './active-skills.mjs';
 import { publicPlan } from './plan.mjs';
 import { prependStudioChanges, supplementContent } from './durable-extensions.mjs';
 import { resetTurnContinuation } from './durable-signals.mjs';
@@ -10,12 +11,11 @@ import { isTerminalSubmissionStatus, rollbackSupplementsInDoc } from './durable-
 import {
   hasLiveLocalOwner,
   isEntryActiveOrDetached,
-  PERMANENT_UNRESUMABLE_REASONS,
 } from './durable-watch-observer.mjs';
 import { runWithEntryContext } from './multitenant-context.mjs';
+import { canReuseStudioDigest } from './studio-digest.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
-const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_scope_changed'].includes(error?.reason);
 
 export function createDurableTurnAdmission({
   sessions,
@@ -24,14 +24,12 @@ export function createDurableTurnAdmission({
   update,
   hydrate,
   authorization,
-  authorizeContinuation,
   turnModel,
   skills,
   skillController,
   refreshStudioDigest,
   completeTurn,
   isDurableSessionId,
-  handoffSessionId,
   hasSession,
   hasSessionAsync = async (cId, sId) => hasSession(cId, sId),
   scopeOf = (target) => (typeof target === 'string' ? target : (target?.scopeKey || target?.canvasId || '')),
@@ -50,11 +48,6 @@ export function createDurableTurnAdmission({
 }) {
   const {
     expandSelectedSkills,
-    readSkillContext,
-    resetPendingScope,
-    prepareSkillContext,
-    activateTurnSkills,
-    flushPendingSkillRollback,
   } = skillController;
 
   const isEntryBusy = (entry) => Boolean(entry?.busy || entry?.compacting || isEntryActiveOrDetached(entry));
@@ -105,26 +98,14 @@ export function createDurableTurnAdmission({
       snap = await state(entry);
       if (!snap?.active || snap.active.requestId === requestId) return;
     }
-    if (input.continuationId) {
-      let staleOpen = true;
-      try {
-        const staleAuth = await authorization(entry, snap.active.turnId, true);
-        staleOpen = staleAuth?.open !== false;
-      } catch (error) {
-        if (!PERMANENT_UNRESUMABLE_REASONS.has(error?.reason || '')) throw fail('session_busy');
-        staleOpen = false;
-      }
-      if (staleOpen) throw fail('session_busy');
-    }
     const settled = await settleTurnWithConfirmation(entry, snap.active.requestId, { abortIfRunning: true });
     if (!settled.settled) throw fail('session_busy');
   }
 
   async function submit(entry, input, { fromRecovery = false, onSubmitted = null, onActiveCommitted = null } = {}) {
     touchEntry(entry);
-    if (input.continuationId && sessions.get(scopeOf(entry)) !== entry) throw fail('session_not_current');
     if (!fromRecovery && entry.compacting) throw fail('session_busy');
-    if (!fromRecovery && !input.continuationId && entry.recovering) {
+    if (!fromRecovery && entry.recovering) {
       await entry.recovering.catch(() => null);
     }
     const requestId = String(input.requestId || input.turnId || '').trim();
@@ -132,7 +113,6 @@ export function createDurableTurnAdmission({
       await settleStaleActiveBeforeSubmit(entry, input, requestId);
     }
     return lock(entry, async () => {
-      if (input.continuationId && sessions.get(scopeOf(entry)) !== entry) throw fail('session_not_current');
       if (entry.compacting) throw fail('session_busy');
       const existing = await state(entry);
       if (!requestId || !input.turnId || !input.content) throw fail('invalid_request');
@@ -158,15 +138,7 @@ export function createDurableTurnAdmission({
         }
         if (existing.active && (existing.active.turnId !== input.turnId || JSON.stringify(existing.active.content) !== JSON.stringify(input.content) ||
           JSON.stringify(skillsToLoad(existing.active.skills || [])) !== JSON.stringify(skillsToLoad(input.skills || [])))) throw fail('submission_request_conflict');
-        let auth;
-        try { auth = await authorization(entry, input.turnId); }
-        catch (error) {
-          if (input.continuationId && continuationRevoked(error)) {
-            onActiveCommitted?.();
-            return stoppedRequest(entry, existing.active || { ...input, requestId });
-          }
-          throw error;
-        }
+        const auth = await authorization(entry, input.turnId);
         const modelRef = await turnModel(entry, existing.active);
         const admittedInput = { ...input, modelRef, permissionMode: auth?.permissionMode || 'canvas' };
         if (stopIntended(entry, await state(entry), requestId)) {
@@ -174,11 +146,8 @@ export function createDurableTurnAdmission({
           return existing.active ? stoppedRequest(entry, existing.active)
             : stopBeforeSubmit(entry, { ...admittedInput, requestId, createdAt: new Date().toISOString() });
         }
+        let refreshedStudioAtAdmit = false;
         if (!existing.active) {
-          if (skills) {
-            await flushPendingSkillRollback(entry);
-            await resetPendingScope(entry, await readSkillContext(entry, admittedInput.turnId));
-          }
           entry.budget = null;
           resetTurnAccumulator(entry.turn, admittedInput.revisionBefore, admittedInput.turnId);
           entry.turn.canvasId = entry.canvasId;
@@ -191,9 +160,7 @@ export function createDurableTurnAdmission({
             modelEpoch: 0,
             pendingInput: null,
             pendingInputError: null,
-            skillContextFailure: null,
             toolGateFailure: null,
-            preparedRequests: new Set(),
           });
           await resetTurnContinuation(entry, admittedInput.turnId, CTX);
           entry.submittedRequest = null;
@@ -202,7 +169,16 @@ export function createDurableTurnAdmission({
           entry.turnProjectionTurnId = null;
           entry.turnProjectionReady = null;
           const expansion = await expandSelectedSkills(entry, existing, admittedInput.skills, admittedInput.content, admittedInput.turnId);
-          const studioDiff = await refreshStudioDigest(entry, admittedInput.turnId, { selectedNodeIds: admittedInput.selectedNodeIds || [], computeDiff: true });
+          const canSkipAdmitStudioRefresh = canReuseStudioDigest(entry, existing, auth, admittedInput.selectedNodeIds || []);
+          let studioDiff = '';
+          if (canSkipAdmitStudioRefresh) {
+            entry.turn.studioReadAvailable = true;
+            entry.turn.latestCanvasRevision = { ...(entry.turn.latestCanvasRevision || {}), [entry.canvasId]: auth.revision };
+            refreshedStudioAtAdmit = true;
+          } else {
+            studioDiff = await refreshStudioDigest(entry, admittedInput.turnId, { selectedNodeIds: admittedInput.selectedNodeIds || [], computeDiff: true });
+            refreshedStudioAtAdmit = entry.turn.studioReadAvailable === true;
+          }
           const submittedContent = prependStudioChanges(expansion.content, studioDiff);
           await update(entry, (doc) => {
             doc.active = {
@@ -219,26 +195,17 @@ export function createDurableTurnAdmission({
               ...((expansion.records.length || studioDiff) ? { submittedContent } : {}),
             };
             doc.lastPermissionMode = admittedInput.permissionMode;
-            if (expansion.records.length) doc.loadedSkills = [...(doc.loadedSkills || []), ...expansion.records];
+            if (expansion.records.length) doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, expansion.records);
           });
         }
         onActiveCommitted?.();
         const prepared = await state(entry);
         if (stopIntended(entry, prepared, requestId)) return stoppedRequest(entry, prepared.active);
-        await activateTurnSkills(entry);
-        const current = await state(entry);
+        const current = prepared;
         const admitted = current.active;
         hydrate(entry, admitted);
+        if (refreshedStudioAtAdmit && entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
         if (stopIntended(entry, current, requestId)) return stoppedRequest(entry, admitted);
-        if (admittedInput.continuationId) {
-          if (!authorizeContinuation) throw fail('continuation_unavailable');
-          try { await runWithEntryContext(entry, () => authorizeContinuation({ id: admittedInput.continuationId, turnId: admitted.turnId, sessionId: entry.sessionId })); }
-          catch (error) {
-            if (continuationRevoked(error)) return stoppedRequest(entry, admitted);
-            throw error;
-          }
-          if (stopIntended(entry, await state(entry), requestId)) return stoppedRequest(entry, admitted);
-        }
         entry.submittedRequest = requestId;
         const official = await entry.root.submit({ type: 'input', requestId, content: admitted.submittedContent ?? admitted.content, whenBusy: 'reject' }, CTX);
         await update(entry, (doc) => { if (doc.active) doc.active.submissionId = official.id; });
@@ -262,7 +229,8 @@ export function createDurableTurnAdmission({
   }
 
   async function cancelRequest(canvasId, sessionId, requestId) {
-    const target = isDurableSessionId(sessionId) ? sessionId : handoffSessionId(canvasId, sessionId);
+    if (!isDurableSessionId(sessionId)) return { state: 'unknown', entry: null };
+    const target = sessionId;
     const scopeKey = scopeOf(canvasId);
     rememberStop(canvasId, target, requestId);
     const live = sessions.get(scopeKey);
@@ -276,8 +244,8 @@ export function createDurableTurnAdmission({
         const current = sessions.get(scopeKey);
         if (current?.sessionId === target) return recordStopIntent(current, requestId);
         const exists = await hasSessionAsync(canvasId, target);
-        if (!exists && isDurableSessionId(sessionId)) return false;
-        const entry = exists ? await open(canvasId, target) : await prepareSession(canvasId, sessionId);
+        if (!exists) return false;
+        const entry = await open(canvasId, target);
         try { return await recordStopIntent(entry, requestId); }
         finally { entry.disposed = true; await entry.harness.close(CTX); }
       });
@@ -327,11 +295,12 @@ export function createDurableTurnAdmission({
       }
       if (previous) return submitSteer(previous.content);
       const expansion = await expandSelectedSkills(entry, await state(entry), input.skills, content, active.turnId);
-      if (skills) await prepareSkillContext(entry, input.skills, `supplement:${requestId}`, active.turnId, { append: true });
       if (entry.generation.aborted || entry.pendingCompleteRetry) throw fail('session_not_running');
       const prevIntentEpoch = entry.generation.intentEpoch;
       let appendedSupplement = false;
       entry.generation.intentEpoch += 1;
+      entry.studioDigestFreshForNextRequest = false;
+      entry._authorizedRound = null;
       await update(entry, (doc) => {
         if (!doc.active || doc.active.stopped || doc.active.result || entry.generation.aborted) throw fail('session_not_running');
         const ids = doc.active.supplementIds || [];
@@ -349,10 +318,10 @@ export function createDurableTurnAdmission({
           doc.active.supplementContents = [...(doc.active.supplementContents || []),
             expansion.records.length ? { requestId, content: expansion.content, rawContent: content } : { requestId, content }];
           if (expansion.records.length) {
-            doc.loadedSkills = [
-              ...(doc.loadedSkills || []),
-              ...expansion.records.map((record) => ({ ...record, supplementRequestId: requestId })),
-            ];
+            doc.loadedSkills = upsertLoadedSkills(
+              doc.loadedSkills,
+              expansion.records.map((record) => ({ ...record, supplementRequestId: requestId })),
+            );
           }
           doc.active.intentEpoch = entry.generation.intentEpoch;
         }

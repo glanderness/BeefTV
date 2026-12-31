@@ -16,8 +16,10 @@ import { matchFailureReferenceTargets } from "@/lib/canvas/canvas-generation-fai
 import {
     isCreativeInputFailureCategory,
     resolveFailureBillingBadge,
+    resolveFailureChannelLabel,
     resolveModerationStageHint,
 } from "@/lib/generation-failure-ux";
+import { useConfigStore } from "@/stores/use-config-store";
 import { isRetrievableActive, isTaskOutcomeReconciling, readNodeTaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeDiagnosticContext } from "@/services/diagnostics/canvas-media-diagnostics";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -107,6 +109,11 @@ export function CanvasNodeErrorContent({
         return list;
     }, [directUpstream, originNode, originUpstream]);
 
+    const config = useConfigStore((state) => state.config);
+    const channelLabel = useMemo(
+        () => resolveFailureChannelLabel(config, node.metadata?.model),
+        [config, node.metadata?.model],
+    );
     const billingBadge = useMemo(
         () =>
             resolveFailureBillingBadge({
@@ -223,6 +230,7 @@ export function CanvasNodeErrorContent({
                     explanation={explanation}
                     context={diagnosticContext}
                     billingBadge={billingBadge}
+                    channelLabel={channelLabel}
                     stageHint={stageHint}
                     referenceTargets={referenceTargets}
                     primaryAction={primaryAction}

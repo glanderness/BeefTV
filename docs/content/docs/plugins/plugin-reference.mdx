@@ -32,6 +32,7 @@ description: 插件的 package.json 字段、权限、界面挂点、宿主事�
 | `configuration.fields` | 插件设置窗口里的字段 |
 | `contributes.canvasNodes` | 画布节点 |
 | `contributes.providers` | 生成服务，见[接入生成服务](./plugin-generation.mdx) |
+| `contributes.workflows` | 按模型声明的可选参数枚举与默认值，见[接入生成服务](./plugin-generation.mdx#配方-6变量提交前校验与按模型差异参数workflows) |
 
 ### 设置字段
 
@@ -44,6 +45,7 @@ description: 插件的 package.json 字段、权限、界面挂点、宿主事�
 | `label`、`description` | 显示给用户的名字和说明 |
 | `default` | 默认值 |
 | `required` | 是否必填 |
+| `secret` | 可选布尔标记，表示该字段按敏感值脱敏展示 |
 | `values` | `select` 的选项 |
 
 ### 画布节点字段
@@ -75,13 +77,13 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 | --- | --- |
 | `canvas.read` | 读取画布（`canvas.get`、`canvas.nodes.get`、`canvas.search`、`project.canvas.search` 等） |
 | `canvas.write` | 修改画布、写入生成结果图片缓存及本地推理运行时重连 |
-| `asset.read` | 读取素材、`host.assets.list` / `imageToDataUrl` 及读取 `/api/plugins/<pluginId>/*`、`/api/resources/*` |
+| `asset.read` | 读取素材、`host.assets.list` / `imageToDataUrl` 及通过 `host.api` 读取 `/plugins/<pluginId>/*`、`/resources/:id/file` |
 | `asset.search` | 搜索素材及读取素材目录接口 |
-| `asset.import` | 从外部素材源读取、导入素材及调用 `/api/plugins/<pluginId>/*` 写入接口 |
-| `asset.upload` | 上传素材及调用 `/api/plugins/<pluginId>/*` 写入接口 |
+| `asset.import` | 从外部素材源读取、导入素材及通过 `host.api.post` 调用 `/plugins/<pluginId>/*` |
+| `asset.upload` | 上传素材及通过 `host.api.post` 调用 `/plugins/<pluginId>/*` |
 | `generation.run` | 调用 `host.ai.createApprovedToolRunner` 及 `canvas.generation.submit` / `regenerate` 付费生成 |
 | `ai.text` | 调用 `host.ai.getTextModelConfig` 和 `host.ai.text.requestToolResponse` |
-| `media.read` | 读取输入媒体（`host.media` 只读方法、`/api/resources/:id/file` 及外部媒体 `fetchBlob`） |
+| `media.read` | 读取输入媒体（`host.media` 只读方法、`host.api.getBlob("/resources/:id/file")` 及外部媒体 `fetchBlob`） |
 | `skill.write` | 创建或修改草稿技能及准备技能投稿（`skill.draft`、`skill.publish.prepare` 等） |
 | `usage.read` | 读取用量 |
 | `external.open` | 打开外部详情 |
@@ -89,6 +91,13 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 | `settings.write` | 读写本插件创建的自有命名空间模型渠道及探测在线模型目录（脱敏已保存密钥与请求头，不允许覆盖官方、历史官方标识、内置预设、系统内置、受管凭证或非本插件创建的渠道） |
 | `timeline.command`、`timeline.write` | 调用画布时间线操作（`canvas.timeline.*`；持有 `canvas.write` 时也一并允许） |
 | `timeline.read`、`export.run` | 兼容保留的时间线只读与导出声明（不单独解锁额外宿主操作） |
+
+**隐含权限继承规则**（宿主运行时自动生效）：
+
+- `canvas.write` 自动包含 `canvas.read`、`timeline.write` 与 `skill.write`；
+- `asset.read` 自动包含 `media.read`；
+- `asset.import` 同时授予素材读取与上传能力（等同包含 `asset.read` 与 `asset.upload`）；
+- `ai.text` 或 `generation.run` 允许只读调用 `task.*`、`skill.*`、`model.catalog`，配合 `media.read` 允许调用 `media.review` 与 `media.analyze_facts`。
 
 ## 使用位置
 
@@ -100,35 +109,38 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 | `fullscreen` | 全屏工作台 |
 | `hybrid` | 混合接入 |
 | `asset-source` | 素材库 |
+| `settings` | 仅设置页（类型中可选声明） |
 
 ## 界面挂点
 
 用 `host.contribute(挂点, 内容)` 往 BeefTV 的界面加东西。它返回一个撤销函数；插件停用或卸载时，BeefTV 会自动撤掉这个插件加的所有内容。
 
-点击回调的名字：工具栏按钮和提示词按钮用 `onClick`，其余用 `onSelect`。
+> **默认可见性策略**：为了避免侧栏和工具栏过度拥挤，BeefTV 对 `app.sidebar`、`canvas.sidePanel`、`assets.source`、`canvas.toolbar.main` 四个区域提供逐插件展示开关；其中 **`app.sidebar` 默认隐藏**，需要用户在「技能与插件 → 我的插件 → 插件详情」手动固定显示位置，或在「设置 → 通用」开启侧栏插件默认展示。
+
+点击回调的名字：工具栏按钮和提示词按钮用 `onClick`，时间线导出用 `onExport`，其余菜单/命令用 `onSelect`（`app.command` 亦兼容 `handler`）。
 
 | 区域 | 挂点 | 关键字段 | 加什么 |
 | --- | --- | --- | --- |
-| 画布 | `canvas.node` | `id`、`type`、`title`、`defaultSize`、`render` | 节点的画法 |
+| 画布 | `canvas.node` | `id`、`type`、`label` / `title`、`defaultTitle`、`defaultSize`、`render` | 节点的画法 |
 | 画布 | `canvas.addNodeMenu` | `id`、`label`、`nodeType`、`onSelect` | 「添加节点」菜单的条目 |
 | 画布 | `canvas.toolbar.main` | `id`、`label`、`icon`、`onClick` | 底部主工具栏按钮 |
 | 画布 | `canvas.toolbar.selection` | `id`、`label`、`icon`、`onClick` | 多选节点时的工具栏按钮 |
 | 画布 | `canvas.toolbar.nodeHover` | `id`、`label`、`icon`、`onClick` | 节点悬停工具栏按钮 |
 | 画布 | `canvas.contextMenu` | `id`、`label`、`target`、`onSelect` | 右键菜单项，`target` 是 `canvas`、`node` 或 `both` |
-| 画布 | `canvas.nodePanel` | `id`、`title`、`nodeTypes`、`render` | 节点配置面板里的区域 |
-| 画布 | `canvas.promptActions` | `id`、`label`、`onClick` 或 `render` | 提示词输入框旁的按钮 |
-| 画布 | `canvas.sidePanel` | `id`、`label`、`render` | 画布右侧面板，和创作助手并列 |
-| 生成 | `generation.beforeSubmit` | `id`、`label`、`transform` | 提交生成前改写提示词。BeefTV 会告诉用户是哪个插件改的，模型参数保持用户的设置 |
-| 时间线 | `timeline.toolbar` | `id`、`label`、`title`、`disabled`、`onClick` 或 `render` | 多轨时间线顶部工具栏按钮或控件；通过 `ctx.commitTimeline(next)` 写入改动并自动接入撤销重做 |
+| 画布 | `canvas.nodePanel` | `id`、`title`、`nodeTypes`、`component` / `render` | 节点配置面板里的区域（props：`{ node, updateNode, updateMetadata }`） |
+| 画布 | `canvas.promptActions` | `id`、`label`、`nodeTypes`、`onClick` / `component` / `render` | 提示词输入框旁的按钮（props：`{ nodeId, nodeType, prompt, setPrompt, model, aspectRatio, referenceImages, disabled }`） |
+| 画布 | `canvas.sidePanel` | `id`、`title`、`component` / `render` | 画布右侧面板，和创作助手并列（props：`{ projectId, canvasId, selectedNodeIds }`） |
+| 生成 | `generation.beforeSubmit` | `id`、`order`、`nodeTypes`、`transform` | 提交生成前改写提示词或附加元数据（入参：`{ nodeId, nodeType, prompt, model, params, referenceImages, metadata }`；模型参数保持用户设置） |
+| 时间线 | `timeline.toolbar` | `id`、`label`、`title`、`disabled`、`onClick` 或 `render` | 收口挂载到多轨时间线左上「扩展」菜单（含弹窗内自定义控件）；通过 `ctx.commitTimeline(next)` 写入改动并自动接入撤销重做 |
 | 时间线 | `timeline.export` | `id`、`label`、`description`、`disabled`、`onExport` | 挂载到多轨时间线左上「扩展」菜单，适合扩展剪映草稿、WebVTT、EDL 等导出格式 |
-| 素材 | `assets.source` | `id`、`label`、`icon`、`render` | 资产页右侧来源栏、画布素材托盘、资产选择窗与 `@` 菜单中的外部素材库来源（如 Eagle、云端资产库） |
+| 素材 | `assets.source` | `id`、`label`、`protocols`、`provider`（或平铺 `listFolders`/`list`/`importAsset`/`uploadFile`） | 资产页右侧来源栏、画布素材托盘、资产选择窗与 `@` 菜单中的外部素材库来源（如 Eagle、云端资产库）；`protocols` 声明允许透传的 `providerAsset` 协议 |
 | 素材 | `assets.itemActions` | `id`、`label`、`applicable`、`onSelect` | 素材卡片菜单项，回调直接收到当前 `asset` 对象 |
-| 全局 | `app.page` | `id`、`path`、`title`、`render` | 独立页面，地址是 `/p/<插件 ID>/...` |
-| 全局 | `app.sidebar` | `id`、`label`、`path`、`icon` | 工作区左侧导航 |
-| 全局 | `app.command` | `id`、`label`、`shortcut`、`keywords`、`onSelect` | 命令面板（`Cmd/Ctrl+K`）的命令 |
-| 全局 | `app.settings` | `id`、`title`、`render` | 插件中心里这个插件的设置内容 |
-| 全局 | `pluginCenter.section` | `id`、`label`、`render` | 插件中心左侧栏目，插件市场就挂在这里 |
-| 助手 | `assistant.toolCard` | `toolName`、`label`、`render` | 助手对话里对应工具结果的卡片（含 `toolName`、`args`、`result`、`status`、`isError`、`error`） |
+| 全局 | `app.page` | `path`、`title`、`component` / `render` | 独立页面，地址是 `/p/<插件 ID>/...`（props：`{ pluginId, subpath }`） |
+| 全局 | `app.sidebar` | `id`、`label`、`path`、`icon` | 工作区左侧导航（**默认隐藏**，需用户在插件详情手动固定或开启通用设置） |
+| 全局 | `app.command` | `id`、`label` / `title`、`shortcut`、`keywords`、`onSelect` / `handler` | 命令面板（`Cmd/Ctrl+K`）的命令 |
+| 全局 | `app.settings` | `title`、`component` / `render` | 「我的插件」详情里这个插件的自定义设置内容（props：`{ pluginId, config, updateConfig }`） |
+| 全局 | `pluginCenter.section` | `id`、`label`、`component` / `render` | 扩展页左侧栏目（props 含 `pluginId`、`reloadPlugins`、`requestInstallPlugin`、`installedPlugins` 等） |
+| 助手 | `assistant.toolCard` | `toolName`、`component` / `render` | 助手对话里对应工具结果的卡片（含 `toolName`、`args`、`result`、`status`、`isError`、`error`） |
 
 > 兼容说明：`project.view` 目前作为兼容保留挂点存在于类型定义中，尚未在界面渲染，新插件请勿依赖该项。
 
@@ -136,17 +148,18 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 
 ## 宿主事件
 
-用 `host.events.on(事件, 回调)` 订阅，返回取消订阅的函数。
+用 `host.events.on(事件, 回调)` 订阅，返回取消订阅的函数；也可通过 `host.events.emit(事件, 载荷)` 派发下表已定义的宿主事件。
 
 | 事件 | 什么时候触发 | 回调参数 |
 | --- | --- | --- |
 | `generation.submitted` | 画布节点的生成任务已提交 | `{ nodeId, nodeType, model?, prompt, taskId? }` |
 | `generation.completed` | 生成任务完成 | `{ nodeId, nodeType }` |
-| `generation.failed` | 生成任务失败 | `{ nodeId, nodeType, error, taskId? }` |
+| `generation.failed` | 生成任务失败 | `{ nodeId, nodeType, error, taskId? }`（当前画布执行器通常只传 `nodeId`、`nodeType`、`error`） |
 | `assets.imported` | 素材导入完成 | `{ assets: [{ id, name, type, url }] }` |
 | `assistant.turnCompleted` | 创作助手一轮对话结束 | `{ canvasId?, sessionId?, turnId?, status }` |
+| `canvas.node:activate` | 用户双击激活画布节点 | `{ nodeId, nodeType, projectId? }` |
 
-画布打开、画布内容变化和选中变化目前没有事件。
+画布打开、画布内容变化和选中变化目前没有独立事件。
 
 ## host 接口
 
@@ -157,61 +170,63 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 | `host.pluginId`、`host.manifest` | 这个插件自己的 ID 和清单 |
 | `host.React`、`host.ReactDOM` | BeefTV 的 React 与 `createPortal`，不要在插件里再带一份 React |
 | `host.contribute(slot, payload)` | 往挂点加内容 |
-| `host.events.on(event, callback)` | 订阅事件 |
+| `host.events.on/emit` | 订阅或派发宿主事件 |
 | `host.ops.call(op, params)` | 调用业务操作 |
 | `host.context.getCanvasId()` | 当前打开的画布 ID |
-| `host.assets` | `list()`、`imageToDataUrl()`（需 `asset.read`）及 `uploadImageBlob()`、`uploadMediaFileBlob()`（需 `asset.upload`） |
+| `host.assets` | `list()`、`imageToDataUrl()`（需 `asset.read`）及 `uploadImageBlob()`、`uploadResourceBlob(blob, kind, meta?)`、`uploadMediaFileBlob()`（需 `asset.upload`） |
 | `host.ai` | `getTextModelConfig()`、`text.requestToolResponse()`（需 `ai.text`）及带付费确认的 `createApprovedToolRunner()`（需 `generation.run`） |
-| `host.media` | `resolveImageUrl()`、`resolveMediaUrl()`、`getMediaBlob()`、`saveBlobToDisk()`、`renderableMediaUrl()`、`captureVideoPoster()`、`inspectImage()`、`runLocalPreprocess()`（需 `media.read`）及 `saveImageBlob()`、`reconnectLocalRuntime()`（需 `canvas.write`） |
-| `host.api` | 受限后端客户端：`baseURL()`、`resolveBackendApiPath()`、`get()`、`post()`、`getBlob()`、`fetchBlob()`（仅限 `/plugins/<pluginId>/*` 与 `/resources/:id/file`） |
+| `host.media` | `resolveImageUrl()`、`resolveMediaUrl()`、`getMediaBlob()`、`saveBlobToDisk()`、`renderableMediaUrl()`、`captureVideoPoster()`、`inspectImage()`、`mediaConversionSourceFingerprint()`、`runLocalPreprocess()`、`getLocalRuntimeState()`（需 `media.read`）及 `saveImageBlob()`、`reconnectLocalRuntime()`（需 `canvas.write`） |
+| `host.api` | 受限后端客户端：`baseURL()`、`resolveBackendApiPath()`、`get()`、`post()`、`getBlob()`、`fetchBlob()`。传入相对路径（**不带 `/api` 前缀**）：`get`/`post` 仅允许 `/plugins/<pluginId>/*`（其中 `post` 需 `asset.upload` 或 `asset.import`），`/resources/:id/file` 仅开放 `getBlob()`；普通外部插件暂不支持注册自定义 Go 路由 |
 | `host.utils` | `copyText(text, successText?)`、`getActiveUserScope()`、`getBrandName()` |
 | `host.storage.get/set/remove` | 插件自己的键值存储 |
-| `host.config.get/getAll/set` | 用户在插件设置里填的值 |
-| `host.channels.list/upsert/fetchCatalog` | 声明 `settings.write` 权限时，读取、一键写入本插件创建的自有命名空间模型渠道（允许 ID 形式：`<插件ID>`、`<去 beeftv-plugin- 前缀名>`、`<去前缀名>-channel`、`<插件ID>:*`；无归属标记但与目标 ID 同名且网关同源的存量渠道，在用户提交非空 API Key 时将归入该插件管理并覆盖更新，官方与历史官方渠道标识、内置预设、系统与受管凭证渠道及异源渠道均受保护不可覆盖）并探测上游模型列表 |
+| `host.config.get/getAll/set` | 用户在插件设置里填的值（`type: "json"` 字段按 JSON 字符串保存，读取后自行 `JSON.parse`） |
+| `host.channels.list/upsert/fetchCatalog` | 声明 `settings.write` 权限时，读取、一键写入本插件创建的自有命名空间模型渠道（允许 ID 形式：`<插件ID>`、`<去 beeftv-plugin- 前缀名>`、`<去前缀名>-channel`、`<插件ID>:*`；无归属标记但与目标 ID 同名且服务同源的存量渠道，在用户提交非空 API Key 时将归入该插件管理并覆盖更新，官方与历史官方渠道标识、内置预设、系统与受管凭证渠道及异源渠道均受保护不可覆盖）并探测上游模型列表 |
 | `host.ui.notify(message, level)` | 弹出提示，`level` 是 `info`、`success`、`warning`、`error` |
 | `host.ui.navigate(path)` | 跳转页面 |
 | `host.ui.requestInstallPlugin({ source, registry? })` | 打开安装确认框，用户确认后才会安装 |
 
 ## 业务操作
 
-`host.ops.call(操作, 参数)` 调用的操作，和创作助手、命令行、MCP 用的是同一套。权限模式、付费确认和整组撤销都由后端统一处理。
+`host.ops.call(操作, 参数)` 调用的操作，和创作助手、命令行、MCP 共用后端统一操作层。权限模式和付费确认都由后端统一处理（`plugin.*` 生态安装/卸载类操作仅供助手、MCP 与 CLI 调用，不对前端插件 `host.ops.call` 开放）。
 
 写画布前先用 `canvas.get` 读出 `revision`，再作为 `expectedRevision` 传给写操作。画布已被别人改过时，写操作会失败，不会覆盖别人的修改。
 
 | 操作 | 作用 | 只读 |
 | --- | --- | --- |
 | `canvas.create` | 创建新画布 | |
+| `canvas.digest` | 读取画布轻量结构摘要 | 是 |
 | `canvas.get` | 读取画布的节点和连线 | 是 |
 | `canvas.search` | 搜索工作区里的画布 | 是 |
 | `canvas.nodes.create` | 批量创建节点 | |
 | `canvas.node.update` | 局部修改节点 | |
-| `canvas.node.move` | 移动节点 | |
+| `canvas.node.move`、`canvas.nodes.move` | 移动单个或批量移动节点 | |
 | `canvas.node.delete` | 删除节点及其连线 | |
 | `canvas.node.configure` | 设置媒体节点的提示词草稿和生成参数，不启动生成 | |
 | `canvas.nodes.configure` | 一次设置多个媒体节点，整批成功才写入一次版本 | |
 | `canvas.nodes.get` | 一次读取指定的多个节点 | 是 |
 | `canvas.node.bind_asset` | 把素材绑定到同类型节点 | |
-| `canvas.edge.create` | 连接两个节点 | |
-| `canvas.edge.delete` | 删除连线 | |
+| `canvas.edge.create`、`canvas.edges.create` | 连接一条或多条连线 | |
+| `canvas.edge.delete`、`canvas.edges.delete` | 删除一条或多条连线 | |
 | `canvas.document.commit` | 提交整份画布文档 | |
+| `canvas.ui.control` | 控制画布聚焦、面板或设置跳转 | |
 | `canvas.task.bind` | 把已完成任务的结果绑定到节点 | |
 | `canvas.script.prepare` | 准备分镜脚本和首帧、视频草稿，不开始生成 | |
 | `canvas.script.rows.append`、`canvas.script.row.update`、`canvas.script.row.remove` | 增改删分镜行 | |
-| `canvas.timeline.update`、`canvas.timeline.render` | 修改时间线，免费本地渲染 | |
-| `canvas.project.export` | 免费导出可编辑工程 ZIP | |
+| `canvas.timeline.update`、`canvas.timeline.render`、`canvas.timeline.deliver` | 修改时间线（含 `overlay` 叠层与画中画）、免费本地渲染或一键建节点渲染绑定 | |
+| `canvas.project.export`、`file.export` | 免费导出可编辑工程 ZIP，或导出助手文本产物文件 | |
 | `canvas.generation.propose` | 登记付费生成单（仅外部 MCP/CLI），不直接扣费 | 是 |
 | `canvas.generation.submit` | 执行新节点生成；外部 `ask` 模式需先经提案批准，内置助手由预算包与工具审批统一门控 | |
 | `canvas.generation.regenerate` | 在原地重做已结束的生成，旧结果仍留在素材库 | |
 | `generation.estimate` | 估算一组生成的费用 | 是 |
 | `model.catalog` | 查询可用模型、参考能力和报价 | 是 |
-| `task.get` | 查询任务状态和结果 | 是 |
-| `task.wait` | 等待任务完成，最多 25 秒；超时返回 pending 和原任务 ID | 是 |
+| `task.get`、`task.wait`、`task.cancel` | 查询任务状态、等待任务完成（最长 25 秒）或取消排队/运行中任务 | 前两项只读 |
 | `asset.list`、`asset.get` | 读取素材 | 是 |
 | `media.overview`、`media.inspect`、`media.check` | 读取媒体概览和片段，测量黑屏与音量 | 是 |
-| `media.review` | 用多模态模型检查片段，可能收费 | 是 |
-| `project.media.search`、`project.canvas.search` | 在当前项目里找媒体或画布 | 是 |
+| `media.review`、`media.analyze_facts`、`media.compile_facts` | 用多模态模型检查或反推视频事实（可能收费） | 是 |
+| `project.media.search`、`project.canvas.search`、`project.bible.get` | 在当前项目里找媒体、画布或读取创作设定集 | 是 |
 | `skill.catalog`、`skill.get`、`skill.file` | 读取已安装的技能 | 是 |
 | `skill.market.search`、`skill.market.get`、`skill.market.file` | 读取公共技能市场 | 是 |
+| `skill.draft`、`skill.publish.prepare`、`skill.publish.status` | 创建/编辑技能草稿与准备技能市场投稿（需 `skill.write`） | |
 | `conversation.message.attach` | 把任务结果绑定到对话消息 | |
 
 操作目录里，`canvas.generation.submit` 和 `canvas.generation.regenerate` 带 `submitsGeneration: true`，表示执行一次会创建付费生成任务；插件应据此请求用户确认，不要只按工具名判断。

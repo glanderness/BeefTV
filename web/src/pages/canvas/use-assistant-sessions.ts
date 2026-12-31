@@ -6,7 +6,6 @@ import {
     createAssistantSession,
     deleteAssistantSession,
     forkAssistantSession,
-    undoAssistantTurn,
     type AssistantScriptProposal,
     type AssistantThinkingLevel,
 } from "@/services/api/agent-assistant";
@@ -22,9 +21,30 @@ type SessionActionDeps = {
     isLiveRun: (expectedNs: string, id: string, candidate: CanvasRun) => boolean;
     rerenderIfActive: (id: string) => void;
     loadHistory: (targetCanvas: string, sessionId?: string) => Promise<boolean>;
-    rememberProposal: (key: string) => void;
     onSessionFailure?: () => void;
 };
+
+function resetRunTransientState(run: CanvasRun) {
+    run.recovery = null;
+    run.turnStatus = {};
+    run.reasoning = [];
+    run.reasoningOpen = {};
+    run.lastSent = null;
+    run.pendingUserText = null;
+    run.pendingContinuationId = null;
+}
+
+function resetRunSessionState(run: CanvasRun, sessionId: string | null, thinkingLevel: AssistantThinkingLevel | null = null) {
+    run.sessionId = sessionId;
+    run.turns = [];
+    run.toolPreviews = [];
+    run.plan = null;
+    run.error = null;
+    run.thinkingLevel = thinkingLevel;
+    run.contextUsage = null;
+    run.compactNotice = null;
+    resetRunTransientState(run);
+}
 
 /**
  * 画布助手会话管理（新建/切换/删除）、回合撤销与技能脚本确认执行。
@@ -39,7 +59,6 @@ export function useAssistantSessionActions({
     isLiveRun,
     rerenderIfActive,
     loadHistory,
-    rememberProposal,
     onSessionFailure,
 }: SessionActionDeps) {
     const [runningScriptProposalIds, setRunningScriptProposalIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -63,21 +82,7 @@ export function useAssistantSessionActions({
         try {
             const sessionId = await createAssistantSession(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            run.sessionId = sessionId;
-            run.recovery = null;
-            run.turns = [];
-            run.reasoning = [];
-            run.reasoningOpen = {};
-            run.toolPreviews = [];
-            run.plan = null;
-            run.error = null;
-            run.thinkingLevel = preferredThinkingLevelRef.current;
-            run.contextUsage = null;
-            run.compactNotice = null;
-            run.pendingUserText = null;
-            run.pendingContinuationId = null;
-            run.lastSent = null;
-            run.turnStatus = {};
+            resetRunSessionState(run, sessionId, preferredThinkingLevelRef.current);
             run.historyLoaded = true;
             run.historyError = null;
             const preferredThinking = preferredThinkingLevelRef.current;
@@ -125,14 +130,8 @@ export function useAssistantSessionActions({
             run.contextUsage = null;
             run.compactNotice = null;
             if (await loadHistory(targetCanvas, activated) && isLiveRun(originNamespace, targetCanvas, run)) {
-                run.recovery = null;
-                run.turnStatus = {};
-                run.reasoning = [];
-                run.reasoningOpen = {};
+                resetRunTransientState(run);
                 run.error = null;
-                run.lastSent = null;
-                run.pendingUserText = null;
-                run.pendingContinuationId = null;
             }
         } catch (error) {
             if (isLiveRun(originNamespace, targetCanvas, run)) {
@@ -160,21 +159,7 @@ export function useAssistantSessionActions({
             run.sessions = run.sessions.filter((item) => item.sessionId !== sessionId);
             if (run.sessionId === sessionId) {
                 const nextSessionId = result?.currentSessionId ?? run.sessions[0]?.sessionId ?? null;
-                run.sessionId = nextSessionId;
-                run.recovery = null;
-                run.turns = [];
-                run.reasoning = [];
-                run.reasoningOpen = {};
-                run.toolPreviews = [];
-                run.plan = null;
-                run.error = null;
-                run.thinkingLevel = null;
-                run.contextUsage = null;
-                run.compactNotice = null;
-                run.pendingUserText = null;
-                run.pendingContinuationId = null;
-                run.lastSent = null;
-                run.turnStatus = {};
+                resetRunSessionState(run, nextSessionId);
                 if (nextSessionId) {
                     run.historyLoaded = false;
                     await loadHistory(targetCanvas, nextSessionId);
@@ -192,23 +177,6 @@ export function useAssistantSessionActions({
             if (isLiveRun(originNamespace, targetCanvas, run)) rerenderIfActive(targetCanvas);
         }
     }, [activeCanvasRef, isLiveRun, loadHistory, namespaceRef, rerenderIfActive, runFor]);
-
-    const undoTurn = useCallback(async (turnId: string) => {
-        const originNamespace = namespaceRef.current;
-        const targetCanvas = activeCanvasRef.current;
-        const run = runFor(targetCanvas);
-        run.turnStatus = { ...run.turnStatus, [turnId]: { undoing: true } };
-        rerenderIfActive(targetCanvas);
-        const result = await undoAssistantTurn(turnId, targetCanvas);
-        if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-        run.turnStatus = { ...run.turnStatus, [turnId]: result.ok ? { undone: true } : { undoFailure: result.failure } };
-        rerenderIfActive(targetCanvas);
-        if (result.ok) {
-            const change = run.turns.find((turn) => turn.turnId === turnId)?.change;
-            const canvasIds = change?.canvasChanges?.length ? [...new Set(change.canvasChanges.map((item) => item.canvasId))] : [targetCanvas];
-            for (const id of canvasIds) onCanvasChangedRef.current?.(id, []);
-        }
-    }, [activeCanvasRef, isLiveRun, namespaceRef, onCanvasChangedRef, rerenderIfActive, runFor]);
 
     const runScriptProposal = useCallback(async (proposal: AssistantScriptProposal, turnId: string, alwaysAllowSession = false) => {
         const originNamespace = namespaceRef.current;
@@ -228,7 +196,6 @@ export function useAssistantSessionActions({
         try {
             const res = await confirmAssistantScriptProposal(targetCanvas, turnId, proposal.proposalId, alwaysAllowSession);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            rememberProposal(proposal.proposalId);
             run.turns = run.turns.map((turn) =>
                 turn.turnId === turnId
                     ? {
@@ -254,7 +221,7 @@ export function useAssistantSessionActions({
                 });
             }
         }
-    }, [activeCanvasRef, isLiveRun, loadHistory, namespaceRef, rememberProposal, rerenderIfActive, runFor]);
+    }, [activeCanvasRef, isLiveRun, loadHistory, namespaceRef, rerenderIfActive, runFor]);
 
     const forkSession = useCallback(async (turnId: string) => {
         const originNamespace = namespaceRef.current;
@@ -273,13 +240,7 @@ export function useAssistantSessionActions({
             run.error = null;
             run.compactNotice = "已从这一轮创建分支对话，可放心尝试不同创意方向。";
             if (await loadHistory(targetCanvas, forked.sessionId) && isLiveRun(originNamespace, targetCanvas, run)) {
-                run.recovery = null;
-                run.turnStatus = {};
-                run.reasoning = [];
-                run.reasoningOpen = {};
-                run.lastSent = null;
-                run.pendingUserText = null;
-                run.pendingContinuationId = null;
+                resetRunTransientState(run);
             }
             return true;
         } catch {
@@ -296,7 +257,6 @@ export function useAssistantSessionActions({
         activateSession,
         forkSession,
         deleteSession,
-        undoTurn,
         runScriptProposal,
         runningScriptProposalIds,
         scriptProposalFeedback,

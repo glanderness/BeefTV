@@ -1,3 +1,5 @@
+import { replaceKnownModelIdsInTitle } from "@/lib/model-display-name";
+
 const MAX_CANVAS_TITLE_LEN = 28;
 
 const BOOK_TITLE_RE = /《\s*([^》\r\n]{1,28}?)\s*》/;
@@ -86,6 +88,7 @@ export function deriveCanvasTitle(
         .replace(FORMAT_LEAD_RE, "")
         .trim();
     if (!candidate) candidate = firstLine;
+    candidate = replaceKnownModelIdsInTitle(candidate);
     if (candidate.length > 14) {
         const firstClause = candidate.split(/[，。！？；：]/)[0]?.trim();
         if (firstClause && firstClause.length >= 4 && firstClause.length <= MAX_CANVAS_TITLE_LEN) {

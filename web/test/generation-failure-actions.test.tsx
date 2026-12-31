@@ -19,6 +19,7 @@ test("invalid reference explains limits without repeating unchanged input", () =
     expect(html).toContain("第 2 段参考音频");
     expect(html).toContain("2–30 秒");
     expect(html).not.toContain("上游返回：");
+    expect(html).not.toContain("渠道返回：");
     expect(html).not.toContain("重新生成");
 });
 
@@ -45,7 +46,7 @@ test("upstream BYOK and gateway messages render alongside classified category co
     const channelHtml = renderToStaticMarkup(<GenerationFailureNotice explanation={channelExplained} />);
     expect(channelHtml).toContain("当前渠道没有使用该模型的权限");
     expect(channelHtml).toContain("请更换模型或检查渠道权限");
-    expect(channelHtml).toContain('<p class="generation-failure-upstream">上游返回：这个模型的线路已经在这把密钥的「渠道管理」里被全部取消勾选了，所以当前没有可用渠道。请打开这把密钥的「渠道管理」，至少勾上一条线路后再试。 (channel_excluded)</p>');
+    expect(channelHtml).toContain('<p class="generation-failure-upstream">渠道返回：这个模型的线路已经在这把密钥的「渠道管理」里被全部取消勾选了，所以当前没有可用渠道。请打开这把密钥的「渠道管理」，至少勾上一条线路后再试。 (channel_excluded)</p>');
     expect(channelHtml).not.toContain("req.20261101.zB868dI1");
 
     // Persisted backend task with failureDiagnostics preserves upstream message and providerCode.
@@ -63,7 +64,7 @@ test("upstream BYOK and gateway messages render alongside classified category co
             }}
         />,
     );
-    expect(taskDiagnosticsHtml).toContain("上游返回：这个模型的线路已经在这把密钥的「渠道管理」里被全部取消勾选了，所以当前没有可用渠道。 (channel_excluded)");
+    expect(taskDiagnosticsHtml).toContain("渠道返回：这个模型的线路已经在这把密钥的「渠道管理」里被全部取消勾选了，所以当前没有可用渠道。 (channel_excluded)");
 
     // Persisted frontend node metadata preserves both generationErrorSummary and non-generic generationProviderCode across reload.
     const savedChannelMeta = generationFailureMetadata(channelError, "draw cat");
@@ -242,4 +243,80 @@ test("canvas node success clears stale upstream failure metadata accurately", ()
     expect(overwrittenDepthFailure.generationProviderCode).toBeUndefined();
     expect(overwrittenDepthFailure.taskFailureDiagnostics).toBeUndefined();
     expect(formatUpstreamFailureDetail(explainGenerationError(overwrittenDepthFailure.errorDetails), { errorSummary: overwrittenDepthFailure.generationErrorSummary, providerCode: overwrittenDepthFailure.generationProviderCode, failureDiagnostics: overwrittenDepthFailure.taskFailureDiagnostics })).toBe("");
+});
+
+test("formatUpstreamFailureDetail surfaces sanitized plugin failures for upstream_response and legacy response_received tasks", () => {
+    const genericExplanation = explainGenerationError("生成失败。请查看详情后再决定是否重试。");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "upstream_response",
+                summary: "Lumen：provider_unavailable",
+                httpStatus: 200,
+            },
+        }),
+    ).toBe("上游返回：Lumen：provider_unavailable");
+
+    // Legacy tasks persisted before ProtocolResultError returned PayloadError still carry dispatched response evidence.
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "Lumen：provider_unavailable",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 2260 }],
+            },
+        }),
+    ).toBe("上游返回：Lumen：provider_unavailable");
+
+    // Requests that never received a response or had local failures stay hidden.
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "Lumen：provider_unavailable",
+                requests: [{ operation: "submit", method: "POST", dispatched: false, outcome: "not_dispatched", startedAt: "2026-12-29T15:28:02Z", durationMs: 12 }],
+            },
+        }),
+    ).toBe("");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "open /Users/private/a.png: permission denied",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 200 }],
+            },
+        }),
+    ).toBe("");
+    // Reference prep HTTP 200s, prior responses followed by transport failures, and post-completion errors stay hidden.
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "prep error",
+                requests: [{ operation: "reference_put", method: "PUT", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 120 }],
+            },
+        }),
+    ).toBe("");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                summary: "later poll failed",
+                requests: [
+                    { operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 120 },
+                    { operation: "query_or_download", method: "GET", dispatched: true, outcome: "transport_error", startedAt: "2026-12-29T15:28:04Z", durationMs: 500 },
+                ],
+            },
+        }),
+    ).toBe("");
+    expect(
+        formatUpstreamFailureDetail(genericExplanation, {
+            failureDiagnostics: {
+                source: "unknown",
+                executionResult: "completed",
+                summary: "post-completion failure",
+                requests: [{ operation: "submit", method: "POST", dispatched: true, outcome: "response_received", startedAt: "2026-12-29T15:28:02Z", durationMs: 120 }],
+            },
+        }),
+    ).toBe("");
 });

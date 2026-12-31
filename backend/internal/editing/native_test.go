@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -254,6 +257,98 @@ func TestBuildFFmpegArgsNormalizeLoudness(t *testing.T) {
 	disabledArgs := strings.Join(BuildFFmpegArgs(*plan, files, "out.mp4", EncodeOptions{DisableLoudnorm: true}), " ")
 	if disabledArgs == "" || strings.Contains(disabledArgs, "loudnorm=") {
 		t.Fatalf("DisableLoudnorm should skip loudnorm, got: %s", disabledArgs)
+	}
+	if !strings.Contains(audibleArgs, "-map_chapters -1 -movflags +faststart") {
+		t.Fatalf("expected -map_chapters -1 in output args: %s", audibleArgs)
+	}
+}
+
+func TestBuildFFmpegArgsPerClipLoudnormMultiSegment(t *testing.T) {
+	plan := Plan{
+		Output:     Output{Width: 640, Height: 360, FPS: 24, SampleRate: 48000, NormalizeLoudness: true},
+		DurationMs: 7500,
+		Segments: []Segment{
+			{Kind: KindVideo, SourceID: "a", DurationMs: 3000, HasAudio: true, Volume: 1},
+			{Kind: KindVideo, SourceID: "b", DurationMs: 3000, HasAudio: true, Volume: 0.5},
+			{Kind: KindVideo, SourceID: "c", DurationMs: 1500, HasAudio: true, Volume: 1},
+			{Kind: KindVideo, SourceID: "d", DurationMs: 3000, HasAudio: true, Muted: true, Volume: 1},
+		},
+	}
+	files := map[string]string{"a": "a.mp4", "b": "b.mp4", "c": "c.mp4", "d": "d.mp4"}
+	joined := strings.Join(BuildFFmpegArgs(plan, files, "out.mp4"), " ")
+	wantA := "loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,volume=1.000"
+	wantB := "loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,volume=0.500"
+	if !strings.Contains(joined, wantA) || !strings.Contains(joined, wantB) {
+		t.Fatalf("expected per-clip loudnorm before volume on >=2s audible video segments, got: %s", joined)
+	}
+	// Total loudnorm occurrences: 2 per-clip (a, b) + 1 final bus = 3 (c <2s and d muted skipped).
+	if got := strings.Count(joined, "loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000"); got != 3 {
+		t.Fatalf("expected 3 loudnorm stages (2 per-clip + 1 bus), got %d: %s", got, joined)
+	}
+	disabled := strings.Join(BuildFFmpegArgs(plan, files, "out.mp4", EncodeOptions{DisableLoudnorm: true}), " ")
+	if strings.Contains(disabled, "loudnorm=") {
+		t.Fatalf("DisableLoudnorm should disable both per-clip and bus loudnorm: %s", disabled)
+	}
+}
+
+func TestRendererPerClipLoudnessReducesMultiSegmentJump(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg required")
+	}
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe required")
+	}
+	dir := t.TempDir()
+	makeClip := func(name, vol string) string {
+		p := filepath.Join(dir, name)
+		cmd := exec.Command("ffmpeg", "-v", "error", "-y",
+			"-f", "lavfi", "-i", "color=c=black:s=320x180:r=24:d=4",
+			"-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+			"-af", "volume="+vol,
+			"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", p)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("makeClip(%s): %v %s", name, err, out)
+		}
+		return p
+	}
+	clipQuiet := makeClip("quiet.mp4", "-28dB")
+	clipLoud := makeClip("loud.mp4", "-12dB")
+	plan := &Plan{
+		Output:     Output{Width: 320, Height: 180, FPS: 24, SampleRate: 48000, NormalizeLoudness: true},
+		DurationMs: 8000,
+		Segments: []Segment{
+			{Kind: KindVideo, ClipID: "c1", SourceID: "quiet", StartMs: 0, DurationMs: 4000, HasAudio: true, Volume: 1},
+			{Kind: KindVideo, ClipID: "c2", SourceID: "loud", StartMs: 4000, DurationMs: 4000, HasAudio: true, Volume: 1},
+		},
+	}
+	renderer := &Renderer{Sources: fileSources{"quiet": clipQuiet, "loud": clipLoud}}
+	output, cleanup, err := renderer.Render(context.Background(), plan, nil)
+	if cleanup != nil {
+		defer cleanup()
+	}
+	if err != nil {
+		t.Fatalf("Renderer.Render: %v", err)
+	}
+	meanVolRe := regexp.MustCompile(`mean_volume:\s*(-?[0-9]+(?:\.[0-9]+)?)\s*dB`)
+	measure := func(startSec, durSec string) float64 {
+		out, err := exec.Command("ffmpeg", "-v", "info", "-ss", startSec, "-t", durSec, "-i", output.Path, "-af", "volumedetect", "-f", "null", "-").CombinedOutput()
+		if err != nil {
+			t.Fatalf("volumedetect failed: %v\n%s", err, string(out))
+		}
+		m := meanVolRe.FindStringSubmatch(string(out))
+		if len(m) < 2 {
+			t.Fatalf("mean_volume missing in volumedetect output:\n%s", string(out))
+		}
+		v, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			t.Fatalf("parse mean_volume %q: %v", m[1], err)
+		}
+		return v
+	}
+	meanA := measure("0.5", "3.0")
+	meanB := measure("4.5", "3.0")
+	if diff := math.Abs(meanA - meanB); diff > 4.0 {
+		t.Fatalf("expected multi-segment loudness jump <= 4.0 dB after per-clip leveling, got A=%.2f dB B=%.2f dB (diff=%.2f dB)", meanA, meanB, diff)
 	}
 }
 

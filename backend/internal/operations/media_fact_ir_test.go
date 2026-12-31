@@ -461,7 +461,7 @@ func TestMergeChunkFactIRsFourChunksPreservesProtagonistAndRemapsLocations(t *te
 		t.Fatalf("expected shot locationIds remapped to canonical ids, got %+v", merged.Shots)
 	}
 
-	prompt := compileHappyWanReplacePrompt(merged, compileFactsOptions{ReplacementSubject: "@图片1"})
+	prompt := compileHappyWanReplacePrompt(merged, compileFactsOptions{ReplacementSubject: "@图片1"}, false)
 	if !strings.Contains(prompt, "若目标图换装则同步替换，若保留同款穿搭则沿用原服装") {
 		t.Fatalf("expected flexible costume wording in HappyWan replace prompt, got:\n%s", prompt)
 	}

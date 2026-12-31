@@ -2,6 +2,7 @@ import copy from "copy-to-clipboard";
 import { useEffect, useRef, useState } from "react";
 
 import { WorkspaceSignalIcon } from "@/components/ui/aceternity/workspace-signal-icon";
+import { l as pickLocale, useI18n } from "@/i18n";
 import { isDesktopShellOrigin } from "@/lib/desktop-shell";
 import { redactDiagnosticText } from "@/lib/local-path-redaction";
 import { recoverCorruptLocalModelConfig } from "@/services/api/workspace";
@@ -66,6 +67,7 @@ export function WorkspaceStartupError({
     retrying?: boolean;
     onRetry: () => void;
 }) {
+    const { l } = useI18n();
     const [exporting, setExporting] = useState(false);
     const [recovering, setRecovering] = useState(false);
     const [savedPath, setSavedPath] = useState(failure.diagnosticPath || "");
@@ -268,7 +270,7 @@ export function WorkspaceStartupError({
                             className="text-[length:var(--fs-heading)] leading-[22px] font-medium"
                             style={{ color: "var(--user-ink)" }}
                         >
-                            工作区暂时无法加载
+                            {l("工作区暂时无法加载", "Workspace failed to load")}
                         </h1>
                         <p
                             className="mt-1.5 text-[length:var(--fs-body)] leading-[22px] font-normal [overflow-wrap:anywhere]"
@@ -281,8 +283,8 @@ export function WorkspaceStartupError({
                             style={{ color: "var(--user-ink-muted)" }}
                         >
                             {isCorruptProviderConfig
-                                ? "点击「备份损坏配置并重置」会将损坏的配置文件另存为备份副本，并用默认配置重新打开工作区（原有项目、画布与素材不受影响）。"
-                                : "原有本地项目、画布与模型配置均保留在原目录，未被覆盖。"}
+                                ? l("点击「备份损坏配置并重置」会将损坏的配置文件另存为备份副本，并用默认配置重新打开工作区（原有项目、画布与素材不受影响）。", "Click Backup & Reset Config to save a backup of the corrupted config and restore defaults. Your projects, canvases, and assets stay intact.")
+                                : l("原有本地项目、画布与模型配置均保留在原目录，未被覆盖。", "Your local projects, canvases, and model settings remain safely preserved in place.")}
                         </p>
                     </div>
                 </div>
@@ -294,11 +296,11 @@ export function WorkspaceStartupError({
                         background: "var(--user-surface-muted)",
                     }}
                 >
-                    <DiagnosticRow label="启动阶段" value={stageLabel} mono={false} />
-                    <DiagnosticRow label="原因代码" value={resolvedFailure.reason} mono />
-                    {resolvedFailure.requestId ? <DiagnosticRow label="请求编号" value={resolvedFailure.requestId} mono /> : null}
-                    {resolvedFailure.dataDir ? <DiagnosticRow label="数据目录" value={resolvedFailure.dataDir} mono /> : null}
-                    {effectiveDiagnosticPath ? <DiagnosticRow label="诊断包位置" value={effectiveDiagnosticPath} mono /> : null}
+                    <DiagnosticRow label={l("启动阶段", "Stage")} value={stageLabel} mono={false} />
+                    <DiagnosticRow label={l("原因代码", "Reason")} value={resolvedFailure.reason} mono />
+                    {resolvedFailure.requestId ? <DiagnosticRow label={l("请求编号", "Request ID")} value={resolvedFailure.requestId} mono /> : null}
+                    {resolvedFailure.dataDir ? <DiagnosticRow label={l("数据目录", "Data Dir")} value={resolvedFailure.dataDir} mono /> : null}
+                    {effectiveDiagnosticPath ? <DiagnosticRow label={l("诊断包位置", "Bundle Path")} value={effectiveDiagnosticPath} mono /> : null}
                 </dl>
 
                 {notice ? (
@@ -325,7 +327,7 @@ export function WorkspaceStartupError({
                                 color: "var(--btn-solid-fg)",
                             }}
                         >
-                            {recovering ? "正在备份并重置…" : "备份损坏配置并重置"}
+                            {recovering ? l("正在备份并重置…", "Backing up & resetting…") : l("备份损坏配置并重置", "Backup & Reset Config")}
                         </button>
                     ) : null}
                     <button
@@ -352,7 +354,7 @@ export function WorkspaceStartupError({
                                   }
                         }
                     >
-                        {retrying ? "正在重试…" : "重新加载"}
+                        {retrying ? l("正在重试…", "Retrying…") : l("重新加载", "Reload")}
                     </button>
                     <button
                         type="button"
@@ -366,7 +368,7 @@ export function WorkspaceStartupError({
                             color: "var(--user-ink)",
                         }}
                     >
-                        {exporting ? "正在导出…" : "导出诊断包"}
+                        {exporting ? l("正在导出…", "Exporting…") : l("导出诊断包", "Export Diagnostics")}
                     </button>
                     {canRevealBundle ? (
                         <button
@@ -380,7 +382,7 @@ export function WorkspaceStartupError({
                                 color: "var(--user-ink)",
                             }}
                         >
-                            在文件夹中显示
+                            {l("在文件夹中显示", "Show in Folder")}
                         </button>
                     ) : null}
                     {canOpenDataDir ? (
@@ -395,7 +397,7 @@ export function WorkspaceStartupError({
                                 color: "var(--user-ink)",
                             }}
                         >
-                            打开数据目录
+                            {l("打开数据目录", "Open Data Folder")}
                         </button>
                     ) : null}
                     <button
@@ -409,7 +411,7 @@ export function WorkspaceStartupError({
                             color: "var(--user-ink-muted)",
                         }}
                     >
-                        复制排查信息
+                        {l("复制排查信息", "Copy Summary")}
                     </button>
                 </div>
             </section>
@@ -443,15 +445,15 @@ function DiagnosticRow({ label, value, mono }: { label: string; value: string; m
 function formatStageLabel(stage: WorkspaceStartupFailure["stage"], phase?: string): string {
     if (stage === "desktop_boot") {
         const phaseLabels: Record<string, string> = {
-            storage: "桌面运行时 · 存储目录检查",
-            lock: "桌面运行时 · 实例锁与目录权限",
-            database: "桌面运行时 · 打开本地数据库",
-            migrate: "桌面运行时 · 数据库结构升级",
-            services: "桌面运行时 · 本地服务初始化",
-            listen: "桌面运行时 · 本机端口监听",
+            storage: pickLocale("桌面运行时 · 存储目录检查", "Desktop Runtime · Storage Check"),
+            lock: pickLocale("桌面运行时 · 实例锁与目录权限", "Desktop Runtime · Lock & Permissions"),
+            database: pickLocale("桌面运行时 · 打开本地数据库", "Desktop Runtime · Open Local DB"),
+            migrate: pickLocale("桌面运行时 · 数据库结构升级", "Desktop Runtime · DB Migration"),
+            services: pickLocale("桌面运行时 · 本地服务初始化", "Desktop Runtime · Service Init"),
+            listen: pickLocale("桌面运行时 · 本机端口监听", "Desktop Runtime · Port Binding"),
         };
-        return (phase && phaseLabels[phase]) || (phase ? `桌面运行时 · ${phase}` : "桌面运行时启动");
+        return (phase && phaseLabels[phase]) || (phase ? pickLocale(`桌面运行时 · ${phase}`, `Desktop Runtime · ${phase}`) : pickLocale("桌面运行时启动", "Desktop Runtime Boot"));
     }
-    if (stage === "session_hydration") return "工作区配置与凭证读取";
-    return "本地工作区引导（/workspace/bootstrap）";
+    if (stage === "session_hydration") return pickLocale("工作区配置与凭证读取", "Session & Config Hydration");
+    return pickLocale("本地工作区引导（/workspace/bootstrap）", "Workspace Bootstrap (/workspace/bootstrap)");
 }

@@ -11,6 +11,7 @@ import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceterni
 import { loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadPluginsPage, loadSettingsPage, loadSkillsPage, workspaceRouteLoader } from "@/lib/workspace-route-modules";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import RouteErrorPage from "@/pages/route-error";
+import { t } from "@/i18n";
 
 const AssetsPage = lazy(loadAssetsPage);
 const CanvasPage = lazy(loadCanvasPage);
@@ -33,12 +34,12 @@ function deferred(element: ReactNode) {
 }
 
 function fullScreenDeferred(element: ReactNode) {
-    return <Suspense fallback={<FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />}>{element}</Suspense>;
+    return <Suspense fallback={<FullScreenLoader label={t("common.workspaceOpeningTitle")} detail={t("common.workspaceOpeningDetail")} />}>{element}</Suspense>;
 }
 
 function WorkspaceFallback() {
     const { pathname } = useLocation();
-    return pathname.startsWith("/canvas/") ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
+    return pathname.startsWith("/canvas/") ? <CanvasRefreshShell /> : <FullScreenLoader label={t("common.workspaceOpeningTitle")} detail={t("common.workspaceOpeningDetail")} />;
 }
 
 function WorkspaceLayout() {

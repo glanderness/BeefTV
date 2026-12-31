@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/skills"
+	localtask "infinite-canvas/backend/internal/task"
 	"strings"
 	"time"
 
@@ -16,29 +18,14 @@ import (
 // Service owns assistant business-round algorithms. pi owns model session
 // history; this type never stores a transcript.
 type Service struct {
-	store          Store
-	canvas         CanvasFactory
-	jsonDir        string
-	now            func() time.Time
-	undoMarkerHook func() error
+	store  Store
+	canvas CanvasFactory
+	now    func() time.Time
 }
 
-// New constructs the domain service. jsonDir is the legacy assistant-turns
-// directory; files there are imported on the accessed ID only.
-func New(store Store, canvas CanvasFactory, jsonDir string) *Service {
-	return &Service{store: store, canvas: canvas, jsonDir: jsonDir, now: func() time.Time { return time.Now().UTC() }}
-}
-
-// WithUndoMarkerHook injects a failure after canvas restore and before the
-// undone marker is written. Tests use it to prove the shared transaction
-// rolls the canvas write back.
-func (s *Service) WithUndoMarkerHook(fn func() error) *Service {
-	if s == nil {
-		return nil
-	}
-	clone := *s
-	clone.undoMarkerHook = fn
-	return &clone
+// New constructs the DB-backed assistant turns domain service.
+func New(store Store, canvas CanvasFactory) *Service {
+	return &Service{store: store, canvas: canvas, now: func() time.Time { return time.Now().UTC() }}
 }
 
 func (s *Service) storeReady() bool {
@@ -50,20 +37,18 @@ func (s *Service) load(tx *gorm.DB, turnID string) (Record, error) {
 	if id == "" {
 		return Record{}, errInvalidID()
 	}
-	if s.storeReady() {
-		row, err := s.store.Get(tx, id)
-		if err == nil {
-			return recordFromModel(row)
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return Record{}, err
-		}
+	if !s.storeReady() {
+		return Record{}, storeUnavailable()
 	}
-	rec, err := s.importLegacyIfMissing(tx, id)
+	row, err := s.store.Get(tx, id)
 	if err != nil {
 		return Record{}, err
 	}
-	return rec, nil
+	return recordFromModel(row)
+}
+
+func isMissing(err error) bool {
+	return err != nil && errors.Is(err, gorm.ErrRecordNotFound)
 }
 
 func (s *Service) persist(tx *gorm.DB, rec Record) error {
@@ -77,10 +62,9 @@ func beginCollision() *Error {
 	return &Error{Reason: ReasonIDCollision, Message: "同一轮次标识已用于不同的范围或身份"}
 }
 
-// Begin captures the pre-turn canvas document and verified references.
+// Begin captures the pre-turn canvas revision and verified references.
 // Replaying the same ID with the same actor and scope returns the original
-// snapshot revision. A different scope on that ID is refused. Legacy files
-// are read-only migration inputs; this method never writes them.
+// revision. A different scope on that ID is refused.
 func (s *Service) Begin(userID, canvasID, turnID string, input Input) (int64, error) {
 	return s.BeginContext(context.Background(), userID, canvasID, turnID, input)
 }
@@ -117,23 +101,20 @@ func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID str
 		return 0, &Error{Reason: "invalid_permission_mode", Message: "助手权限无效"}
 	}
 	err := s.store.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		existing, found, resolveErr := s.resolveIdentity(tx, id)
-		if resolveErr != nil {
-			return resolveErr
-		}
-		if found {
+		row, getErr := s.store.Get(tx, id)
+		if getErr == nil {
+			existing, recErr := recordFromModel(row)
+			if recErr != nil {
+				return recErr
+			}
 			if !existing.sameBeginScope(userID, canvasID, input) {
 				return beginCollision()
 			}
-			if _, getErr := s.store.Get(tx, id); errors.Is(getErr, gorm.ErrRecordNotFound) {
-				if _, insErr := s.store.Insert(tx, recordToModel(existing, s.now())); insErr != nil {
-					return insErr
-				}
-			} else if getErr != nil {
-				return getErr
-			}
 			rec = existing
 			return nil
+		}
+		if !errors.Is(getErr, gorm.ErrRecordNotFound) {
+			return getErr
 		}
 		raw, canvasErr := s.canvas.BoundTo(tx).UserCanvasProject(userID, canvasID)
 		if canvasErr != nil {
@@ -152,7 +133,6 @@ func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID str
 			RevisionBefore:        DocumentRevision(doc),
 			CreatedAt:             s.now(),
 			State:                 StateOpen,
-			Document:              raw,
 			SelectedNodeIDs:       uniqueSorted(input.SelectedNodeIDs),
 			ReferencedAssetIDs:    uniqueSorted(input.AssetIDs),
 			ReferencedCanvasIDs:   uniqueSorted(input.CanvasIDs),
@@ -187,7 +167,6 @@ func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID str
 	if err != nil {
 		return 0, err
 	}
-	s.prune()
 	return rec.RevisionBefore, nil
 }
 
@@ -216,227 +195,292 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 		return Scope{}, false, nil
 	}
 	readDB := s.readDB()
-	if err := s.continuationTurnAllowed(readDB, turnID); err != nil {
-		return Scope{}, false, err
-	}
-	taskIDs := append([]string{}, rec.AssociatedTaskIDs...)
-	receiptAssetIDs := []string{}
-	receipts, err := s.store.SucceededByTurn(nil, rec.UserID, rec.TurnID)
+	authorizedTaskIDs, receiptAssetIDs, receiptMediaResourceIDs, err := s.receiptMediaRefsForTurn(rec.UserID, rec, true)
 	if err != nil {
 		return Scope{}, false, err
 	}
-	for _, receipt := range receipts {
-		if receipt.Op == "asset.entity.upsert" {
-			var result struct {
-				AssetID string `json:"assetId"`
-			}
-			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil && strings.TrimSpace(result.AssetID) != "" {
-				receiptAssetIDs = append(receiptAssetIDs, strings.TrimSpace(result.AssetID))
-			}
-			continue
-		}
-		if receipt.Op != "canvas.timeline.render" &&
-			receipt.Op != "canvas.generation.submit" &&
-			receipt.Op != "canvas.generation.regenerate" &&
-			receipt.Op != "canvas.media.upscale" &&
-			receipt.Op != "canvas.video.smart_erase" {
-			continue
-		}
-		var result struct {
-			CanvasID string   `json:"canvasId"`
-			TaskID   string   `json:"taskId"`
-			TaskIDs  []string `json:"taskIds"`
-		}
-		if json.Unmarshal([]byte(receipt.ResultJSON), &result) != nil {
-			return Scope{}, false, errors.New("本地渲染回执损坏")
-		}
-		if (result.CanvasID == rec.CanvasID || Mode(rec.PermissionMode) == PermissionFullAccess) && strings.TrimSpace(result.TaskID) != "" {
-			taskIDs = append(taskIDs, result.TaskID)
-		}
-		if result.CanvasID == rec.CanvasID {
-			taskIDs = append(taskIDs, result.TaskIDs...)
-		}
-	}
-	sessionPins, err := s.sessionSkillPins(rec)
+	sessionRefs, err := s.loadSessionScopeRefs(rec)
 	if err != nil {
 		return Scope{}, false, err
 	}
-	// Active pins authorize exact resources on a continued round without
-	// confusing the historical transcript union with the current selection.
-	activePins := []skills.Pin{}
-	if rec.DurableSessionID != "" {
-		var contextRow model.AssistantSkillContext
-		queryErr := readDB.Where(&model.AssistantSkillContext{UserID: userID, CanvasID: rec.CanvasID, DurableSessionID: rec.DurableSessionID}).First(&contextRow).Error
-		if queryErr == nil {
-			current, decodeErr := contextProjection(contextRow)
-			if decodeErr != nil {
-				return Scope{}, false, decodeErr
-			}
-			if current.Lifecycle != "active" {
-				return Scope{}, false, contextError("skill_scope_reset_pending", "独立任务正在准备")
-			}
-			activePins = current.ActivePins
-		} else if !errors.Is(queryErr, gorm.ErrRecordNotFound) {
-			return Scope{}, false, queryErr
-		}
-	}
-	sessionResources, err := s.sessionResourceIDs(rec)
+	taskOutputAssetIDs, taskOutputResourceIDs, err := s.taskOutputMediaRefs(
+		readDB,
+		rec.UserID,
+		rec.CanvasID,
+		Mode(rec.PermissionMode) == PermissionFullAccess,
+		append(append([]string{}, authorizedTaskIDs...), sessionRefs.TaskIDs...),
+	)
 	if err != nil {
 		return Scope{}, false, err
 	}
-	sessionExternals, err := loadSessionExternalAssets(readDB, rec)
-	if err != nil {
-		return Scope{}, false, err
-	}
-	referencedAssetIDs, err := s.referencedAssetIDsForTurn(rec, receiptAssetIDs)
-	if err != nil {
-		return Scope{}, false, err
-	}
+	referencedAssetIDs := uniqueSorted(append(append(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...), sessionRefs.AssetIDs...), taskOutputAssetIDs...))
+	mediaResourceIDs := uniqueSorted(append(append(append([]string{}, receiptMediaResourceIDs...), sessionRefs.MediaResourceIDs...), taskOutputResourceIDs...))
 	return Scope{
 		PermissionMode:     Mode(rec.PermissionMode),
 		CanvasID:           rec.CanvasID,
 		AssetIDs:           uniqueSorted(append(append([]string{}, referencedAssetIDs...), rec.AssociatedAssetIDs...)),
 		ReferencedAssetIDs: referencedAssetIDs,
 		CanvasIDs:          uniqueSorted(rec.ReferencedCanvasIDs),
-		ResourceIDs:        uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionResources...)),
-		ExternalAssets:     NormalizeExternalAssetRefs(append(sessionExternals, rec.ExternalAssets...)),
-		TaskIDs:            uniqueSorted(taskIDs),
+		ResourceIDs:        uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionRefs.ResourceIDs...)),
+		MediaResourceIDs:   mediaResourceIDs,
+		ExternalAssets:     NormalizeExternalAssetRefs(append(sessionRefs.ExternalAssets, rec.ExternalAssets...)),
+		TaskIDs:            authorizedTaskIDs,
 		SkillPins:          SortedSkillPins(rec.SkillPins),
-		ActiveSkillPins:    activePins,
-		SessionSkillPins:   sessionPins,
+		SessionSkillPins:   sessionRefs.SkillPins,
 	}, true, nil
 }
 
-func (s *Service) receiptAssetIDsForTurn(userID, turnID string) ([]string, error) {
-	receipts, err := s.store.SucceededByTurn(nil, userID, turnID)
+var mediaReceiptOps = []string{
+	"asset.entity.upsert",
+	"localmount.materialize",
+	"director.prop.generate_3d",
+	"canvas.timeline.render",
+	"canvas.generation.submit",
+	"canvas.generation.regenerate",
+	"canvas.media.upscale",
+	"canvas.video.smart_erase",
+}
+
+func (s *Service) receiptMediaRefsForTurn(userID string, rec Record, strict bool) (taskIDs, assetIDs, mediaResourceIDs []string, err error) {
+	receipts, err := s.store.SucceededByTurn(nil, userID, rec.TurnID)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	out := []string{}
+	parsedTasks, parsedAssets, parsedMedia, err := parseReceiptMediaRefs(rec.CanvasID, rec.PermissionMode, receipts, strict)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return uniqueSorted(append(append([]string{}, rec.AssociatedTaskIDs...), parsedTasks...)), parsedAssets, parsedMedia, nil
+}
+
+func parseReceiptMediaRefs(canvasID, permissionMode string, receipts []model.AgentOpRecord, strict bool) (taskIDs, assetIDs, mediaResourceIDs []string, err error) {
+	fullAccess := Mode(permissionMode) == PermissionFullAccess
 	for _, receipt := range receipts {
-		if receipt.Op != "asset.entity.upsert" {
-			continue
-		}
-		var result struct {
-			AssetID string `json:"assetId"`
-		}
-		if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil && strings.TrimSpace(result.AssetID) != "" {
-			out = append(out, strings.TrimSpace(result.AssetID))
-		}
-	}
-	return out, nil
-}
-
-func (s *Service) referencedAssetIDsForTurn(rec Record, receiptAssetIDs []string) ([]string, error) {
-	sessionAssets, err := s.sessionAssetIDs(rec)
-	if err != nil {
-		return nil, err
-	}
-	return uniqueSorted(append(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...), sessionAssets...)), nil
-}
-
-// sessionAssetIDs returns assets explicitly referenced or created in earlier
-// rounds of the same Durable conversation, owner, and canvas. This keeps
-// uploaded chat attachments and assistant-created entity cards readable after
-// a continuation turn ("继续处理") without widening cross-session access.
-func (s *Service) sessionAssetIDs(rec Record) ([]string, error) {
-	readDB := s.readDB()
-	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil
-	}
-	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "referenced_asset_ids").
-		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND created_at <= ?", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID, rec.CreatedAt).
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	out := []string{}
-	priorTurnIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		priorTurnIDs = append(priorTurnIDs, row.TurnID)
-		ids, err := decodeStringList(row.ReferencedAssetIDs)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ids...)
-	}
-	if len(priorTurnIDs) > 0 {
-		var receipts []model.AgentOpRecord
-		if err := readDB.Select("turn_id", "op", "result_json").
-			Where("user_id = ? AND turn_id IN ? AND op = ? AND status = ?", rec.UserID, priorTurnIDs, "asset.entity.upsert", "succeeded").
-			Find(&receipts).Error; err != nil {
-			return nil, err
-		}
-		for _, receipt := range receipts {
+		switch receipt.Op {
+		case "asset.entity.upsert":
 			var result struct {
 				AssetID string `json:"assetId"`
 			}
 			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil && strings.TrimSpace(result.AssetID) != "" {
-				out = append(out, strings.TrimSpace(result.AssetID))
+				assetIDs = append(assetIDs, strings.TrimSpace(result.AssetID))
+			}
+		case "localmount.materialize":
+			var result struct {
+				ResourceID string `json:"resourceId"`
+				AssetID    string `json:"assetId"`
+			}
+			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil {
+				if id := strings.TrimSpace(result.ResourceID); id != "" {
+					mediaResourceIDs = append(mediaResourceIDs, id)
+				}
+				if id := strings.TrimSpace(result.AssetID); id != "" {
+					assetIDs = append(assetIDs, id)
+				}
+			}
+		case "director.prop.generate_3d":
+			var result struct {
+				CanvasID          string `json:"canvasId"`
+				PreviewResourceID string `json:"previewResourceId"`
+			}
+			if json.Unmarshal([]byte(receipt.ResultJSON), &result) == nil &&
+				(result.CanvasID == canvasID || fullAccess) {
+				if id := strings.TrimSpace(result.PreviewResourceID); id != "" {
+					mediaResourceIDs = append(mediaResourceIDs, id)
+				}
+			}
+		case "canvas.timeline.render",
+			"canvas.generation.submit",
+			"canvas.generation.regenerate",
+			"canvas.media.upscale",
+			"canvas.video.smart_erase":
+			var result struct {
+				CanvasID string   `json:"canvasId"`
+				TaskID   string   `json:"taskId"`
+				TaskIDs  []string `json:"taskIds"`
+			}
+			if json.Unmarshal([]byte(receipt.ResultJSON), &result) != nil {
+				if strict {
+					return nil, nil, nil, errors.New("本地渲染回执损坏")
+				}
+				continue
+			}
+			if (result.CanvasID == canvasID || fullAccess) && strings.TrimSpace(result.TaskID) != "" {
+				taskIDs = append(taskIDs, result.TaskID)
+			}
+			if result.CanvasID == canvasID {
+				taskIDs = append(taskIDs, result.TaskIDs...)
 			}
 		}
 	}
-	return uniqueSorted(out), nil
+	return uniqueSorted(taskIDs), uniqueSorted(assetIDs), uniqueSorted(mediaResourceIDs), nil
 }
 
-// sessionResourceIDs returns resource IDs attached in earlier rounds of the
-// same Durable conversation, owner, and canvas so follow-up turns can read them
-// without crossing project boundaries.
-func (s *Service) sessionResourceIDs(rec Record) ([]string, error) {
+// taskOutputMediaRefs extracts secondary (outputIndex > 0) multi-output
+// generation artifacts (e.g. extra stems from stem_separation, companion audio
+// from video_translation, or extra images from multi-image/layers tasks) that
+// cannot bind to the task's primary node. Primary (outputIndex == 0) outputs
+// intentionally continue requiring node binding before media inspection.
+// When !fullAccess and the tasks table exists, candidateTaskIDs are filtered
+// to rows owned by (userID, canvasID) so cross-canvas task IDs cannot leak.
+func (s *Service) taskOutputMediaRefs(readDB *gorm.DB, userID, canvasID string, fullAccess bool, candidateTaskIDs []string) (assetIDs, resourceIDs []string, err error) {
+	authorizedTaskIDs := uniqueSorted(candidateTaskIDs)
+	if len(authorizedTaskIDs) == 0 || readDB == nil {
+		return nil, nil, nil
+	}
+	if !readDB.Migrator().HasTable(&model.Result{}) {
+		return nil, nil, nil
+	}
+	if !fullAccess && readDB.Migrator().HasTable(&model.Task{}) {
+		var ownedTaskIDs []string
+		if err := readDB.Model(&model.Task{}).
+			Where("user_id = ? AND project_id = ? AND id IN ?", userID, canvasID, authorizedTaskIDs).
+			Pluck("id", &ownedTaskIDs).Error; err != nil {
+			return nil, nil, err
+		}
+		authorizedTaskIDs = uniqueSorted(ownedTaskIDs)
+		if len(authorizedTaskIDs) == 0 {
+			return nil, nil, nil
+		}
+	}
+	var rows []model.Result
+	if err := readDB.Select("url", "payload").
+		Where("user_id = ? AND task_id IN ? AND kind = ?", userID, authorizedTaskIDs, localtask.ResultKindGenerationOutput).
+		Find(&rows).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, row := range rows {
+		out, decodeErr := localtask.DecodeOutputPayload(row.Payload)
+		if decodeErr != nil {
+			continue
+		}
+		if out.OutputIndex <= 0 || strings.TrimSpace(out.MaterializationErrorCode) != "" {
+			continue
+		}
+		if id := strings.TrimSpace(out.MaterializedAssetID); id != "" {
+			assetIDs = append(assetIDs, id)
+		}
+		resID := strings.TrimSpace(out.ResourceID)
+		if resID == "" {
+			resID = assets.ResourceID(row.URL)
+		}
+		if resID != "" {
+			resourceIDs = append(resourceIDs, resID)
+		}
+	}
+	return uniqueSorted(assetIDs), uniqueSorted(resourceIDs), nil
+}
+
+type sessionScopeRefs struct {
+	AssetIDs         []string
+	MediaResourceIDs []string
+	TaskIDs          []string
+	ResourceIDs      []string
+	ExternalAssets   []ExternalAssetRef
+	SkillPins        []skills.Pin
+}
+
+// loadSessionScopeRefs loads all cross-turn scope references for rec's Durable
+// session in ONE assistant_turns query (plus at most one agent_op_records
+// query when prior same-canvas turns exist), preserving exact per-field scopes:
+// - SkillPins: all turns in session across canvases (undone rounds still count).
+// - ResourceIDs & ExternalAssets: same-canvas turns in session.
+// - Media refs (AssetIDs, TaskIDs, MediaResourceIDs): same-canvas turns with created_at <= rec.CreatedAt.
+func (s *Service) loadSessionScopeRefs(rec Record) (sessionScopeRefs, error) {
 	readDB := s.readDB()
 	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil
+		return sessionScopeRefs{}, nil
 	}
 	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "referenced_resource_ids").
-		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND referenced_resource_ids <> ''", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID).
+	if err := readDB.Select(
+		"turn_id",
+		"canvas_id",
+		"created_at",
+		"referenced_asset_ids",
+		"associated_task_ids",
+		"referenced_resource_ids",
+		"referenced_external_assets_json",
+		"skill_pins_json",
+	).
+		Where("user_id = ? AND durable_session_id = ? AND turn_id <> ?", rec.UserID, rec.DurableSessionID, rec.TurnID).
+		Order("created_at ASC").
 		Find(&rows).Error; err != nil {
-		return nil, err
+		return sessionScopeRefs{}, err
 	}
-	out := []string{}
+	if len(rows) == 0 {
+		return sessionScopeRefs{}, nil
+	}
+	var out sessionScopeRefs
+	priorTurnIDs := make([]string, 0, len(rows))
+	seenPins := map[skills.Pin]bool{}
 	for _, row := range rows {
-		ids, err := decodeStringList(row.ReferencedResourceIDs)
+		if strings.TrimSpace(row.SkillPinsJSON) != "" {
+			var stored []skills.Pin
+			if json.Unmarshal([]byte(row.SkillPinsJSON), &stored) != nil {
+				return sessionScopeRefs{}, errCorruptStored()
+			}
+			for _, pin := range stored {
+				if identity := pin.Identity(); !seenPins[identity] {
+					seenPins[identity] = true
+					out.SkillPins = append(out.SkillPins, pin)
+				}
+			}
+		}
+		if row.CanvasID != rec.CanvasID {
+			continue
+		}
+		if strings.TrimSpace(row.ReferencedResourceIDs) != "" {
+			resIDs, err := decodeStringList(row.ReferencedResourceIDs)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.ResourceIDs = append(out.ResourceIDs, resIDs...)
+		}
+		if strings.TrimSpace(row.ReferencedExternalAssetsJSON) != "" {
+			extRefs, err := decodeExternalAssetRefs(row.ReferencedExternalAssetsJSON)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.ExternalAssets = append(out.ExternalAssets, extRefs...)
+		}
+		if !row.CreatedAt.After(rec.CreatedAt) {
+			priorTurnIDs = append(priorTurnIDs, row.TurnID)
+			assetIDs, err := decodeStringList(row.ReferencedAssetIDs)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.AssetIDs = append(out.AssetIDs, assetIDs...)
+			taskIDs, err := decodeStringList(row.AssociatedTaskIDs)
+			if err != nil {
+				return sessionScopeRefs{}, err
+			}
+			out.TaskIDs = append(out.TaskIDs, taskIDs...)
+		}
+	}
+	if len(priorTurnIDs) > 0 {
+		var receipts []model.AgentOpRecord
+		if err := readDB.Select("turn_id", "op", "result_json").
+			Where("user_id = ? AND turn_id IN ? AND op IN ? AND status = ?", rec.UserID, priorTurnIDs, mediaReceiptOps, "succeeded").
+			Find(&receipts).Error; err != nil {
+			return sessionScopeRefs{}, err
+		}
+		parsedTasks, parsedAssets, parsedMedia, err := parseReceiptMediaRefs(rec.CanvasID, rec.PermissionMode, receipts, false)
 		if err != nil {
-			return nil, err
+			return sessionScopeRefs{}, err
 		}
-		out = append(out, ids...)
+		out.TaskIDs = append(out.TaskIDs, parsedTasks...)
+		out.AssetIDs = append(out.AssetIDs, parsedAssets...)
+		out.MediaResourceIDs = uniqueSorted(parsedMedia)
 	}
-	return uniqueSorted(out), nil
-}
-
-// sessionSkillPins returns the exact pins of other rounds bound to the same
-// Durable conversation and owner. Undone rounds still count: their skill text
-// remains in the conversation transcript.
-func (s *Service) sessionSkillPins(rec Record) ([]skills.Pin, error) {
-	readDB := s.readDB()
-	if strings.TrimSpace(rec.DurableSessionID) == "" || readDB == nil {
-		return nil, nil
-	}
-	var rows []model.AssistantTurn
-	if err := readDB.Select("turn_id", "skill_pins_json").
-		Where("user_id = ? AND durable_session_id = ? AND turn_id <> ? AND skill_pins_json <> ''", rec.UserID, rec.DurableSessionID, rec.TurnID).
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	seen := map[skills.Pin]bool{}
-	pins := []skills.Pin{}
-	for _, row := range rows {
-		var stored []skills.Pin
-		if json.Unmarshal([]byte(row.SkillPinsJSON), &stored) != nil {
-			return nil, errCorruptStored()
-		}
-		for _, pin := range stored {
-			if identity := pin.Identity(); !seen[identity] {
-				seen[identity] = true
-				pins = append(pins, pin)
-			}
-		}
-	}
-	return SortedSkillPins(pins), nil
+	out.AssetIDs = uniqueSorted(out.AssetIDs)
+	out.TaskIDs = uniqueSorted(out.TaskIDs)
+	out.ResourceIDs = uniqueSorted(out.ResourceIDs)
+	out.ExternalAssets = NormalizeExternalAssetRefs(out.ExternalAssets)
+	out.SkillPins = SortedSkillPins(out.SkillPins)
+	return out, nil
 }
 
 // Finalize settles an open round from this round's succeeded receipts.
-// Receipt query failure keeps the snapshot. Already settled or undone rounds
+// Receipt query failure leaves the turn open. Already settled or undone rounds
 // are left unchanged.
 func (s *Service) Finalize(turnID string) error {
 	id := NormalizeTurnID(turnID)
@@ -444,13 +488,6 @@ func (s *Service) Finalize(turnID string) error {
 		return nil
 	}
 	if !s.storeReady() {
-		_, err := s.readLegacyFile(id)
-		if isMissing(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
 		return storeUnavailable()
 	}
 	return s.store.DB().Transaction(func(tx *gorm.DB) error {
@@ -485,23 +522,13 @@ func (s *Service) Finalize(turnID string) error {
 			return err
 		}
 		rec.State = StateSettled
-		if err := s.declareDocumentChanges(tx, rec, change); err != nil {
-			return err
-		}
 		rec.Change = change
-		if change == nil {
-			rec.Document = nil
-			rec.CanvasSnapshots = nil
-		}
 		if err := s.persist(tx, rec); err != nil {
 			return err
 		}
-		if err := tx.Model(&model.AgentOpRecord{}).
+		return tx.Model(&model.AgentOpRecord{}).
 			Where("user_id = ? AND op = ? AND turn_id = ? AND status = ?", rec.UserID, "assistant.tool.approval", rec.TurnID, "approval:pending").
-			Update("status", "approval:closed").Error; err != nil {
-			return err
-		}
-		return tx.Model(&model.AssistantContinuation{}).Where("turn_id = ? AND state IN ?", rec.TurnID, []string{"claimed", "running"}).Update("state", "done").Error
+			Update("status", "approval:closed").Error
 	})
 }
 
@@ -570,27 +597,31 @@ func (s *Service) CheckProposalRunnable(userID, canvasID, turnID string) error {
 		return &Error{Reason: ReasonUndone, Message: "这一轮已撤销，不会生成。"}
 	}
 	if rec.ContinuationInvalidated {
-		return continuationError("intent_changed")
+		return &Error{Reason: "continuation_intent_changed", Message: "要求已更新，请让助手重新提出方案。"}
 	}
 	return nil
 }
 
-// Undone reports whether the owner-scoped round carries a durable undo marker.
-func (s *Service) Undone(userID, canvasID, turnID string) bool {
+// InvalidateTurnProposals marks unstarted proposals from prior turns in the
+// given canvas (and optional durable session) as superseded by new user intent.
+func (s *Service) InvalidateTurnProposals(userID, canvasID, sessionID string) error {
 	if err := requireActor(userID, canvasID); err != nil {
-		return false
+		return err
 	}
-	if NormalizeTurnID(turnID) == "" {
-		return false
+	if !s.storeReady() {
+		return storeUnavailable()
 	}
-	rec, err := s.load(nil, turnID)
-	return err == nil && rec.UserID == userID && rec.CanvasID == canvasID && rec.Undone
+	query := s.store.DB().Model(&model.AssistantTurn{}).Where("user_id = ? AND canvas_id = ?", userID, canvasID)
+	if sessionID != "" {
+		query = query.Where("durable_session_id = ?", sessionID)
+	}
+	return query.Update("continuation_invalidated", true).Error
 }
 
-// ChangeFromReceipts is the receipt reconstruction used by Finalize and Undo.
+// ChangeFromReceipts reconstructs canvas changes from succeeded receipts for this turn.
 func (s *Service) ChangeFromReceipts(rec Record) (*Change, error) {
 	if strings.TrimSpace(rec.TurnID) == "" {
-		return nil, errors.New("助手操作回执不可用，已保留撤销快照")
+		return nil, errors.New("助手操作回执不可用")
 	}
 	if !s.storeReady() {
 		return nil, storeUnavailable()
@@ -600,17 +631,6 @@ func (s *Service) ChangeFromReceipts(rec Record) (*Change, error) {
 		return nil, err
 	}
 	return changeFromReceipts(rec, receipts)
-}
-
-func (s *Service) prune() {
-	if !s.storeReady() {
-		return
-	}
-	ids, err := s.store.ListPrunable(nil, retainSettled)
-	if err != nil || len(ids) == 0 {
-		return
-	}
-	_ = s.store.CompactDocuments(nil, ids)
 }
 
 // Load is used by app tests that previously inspected JSON files.
@@ -659,28 +679,36 @@ func (s *Service) VerifyOpenTurnInTx(tx *gorm.DB, userID, turnID, canvasID strin
 	if Mode(rec.PermissionMode) == PermissionReadOnly {
 		return &Error{Reason: "scope_denied", Message: "本轮助手只能读取"}
 	}
-	if strings.TrimSpace(canvasID) == "" {
-		return nil
-	}
-	if rec.CanvasSnapshots == nil {
-		rec.CanvasSnapshots = map[string]CanvasSnapshot{}
-	}
-	if _, exists := rec.CanvasSnapshots[canvasID]; !exists {
-		raw, err := s.canvas.BoundTo(tx).UserCanvasProject(userID, canvasID)
-		if err != nil {
-			return err
-		}
-		var doc map[string]any
-		if json.Unmarshal(raw, &doc) != nil {
-			return errCorruptStored()
-		}
-		if canvasID == rec.CanvasID {
-			raw = rec.Document
-			rec.CanvasSnapshots[canvasID] = CanvasSnapshot{rec.RevisionBefore, raw}
-		} else {
-			rec.CanvasSnapshots[canvasID] = CanvasSnapshot{DocumentRevision(doc), raw}
-		}
-		return s.persist(tx, rec)
-	}
 	return nil
+}
+
+func (s *Service) lockOpenTurn(tx *gorm.DB, userID, turnID, canvasID string) (Record, error) {
+	id := NormalizeTurnID(turnID)
+	var rec Record
+	var row model.AssistantTurn
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("turn_id = ?", id).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
+	} else if err != nil {
+		return Record{}, err
+	} else {
+		decoded, recErr := recordFromModel(&row)
+		if recErr != nil {
+			return Record{}, recErr
+		}
+		rec = decoded
+	}
+	if rec.UserID != userID || (canvasID != "" && rec.CanvasID != canvasID && Mode(rec.PermissionMode) != PermissionFullAccess) || rec.Undone || rec.effectiveState() != StateOpen {
+		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
+	}
+	result := tx.Model(&model.AssistantTurn{}).
+		Where("turn_id = ? AND user_id = ? AND state = ? AND undone = ?", id, userID, StateOpen, false).
+		Update("updated_at", s.now())
+	if result.Error != nil {
+		return Record{}, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return Record{}, &Error{Reason: ReasonNotOpen, Message: "这一轮不存在或已结束"}
+	}
+	return rec, nil
 }

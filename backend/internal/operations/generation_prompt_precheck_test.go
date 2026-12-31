@@ -80,12 +80,19 @@ func TestGenerationPromptPrecheckSeedance20AndMiniRules(t *testing.T) {
 	for _, want := range []string{
 		"seedance_decimal_timestamp",
 		"seedance20_timestamp_unstable",
+	} {
+		if !hasWarningCode(bad, want) {
+			t.Fatalf("expected warning %q, got %+v", want, bad)
+		}
+	}
+	// Brittle overfit drama regexes were intentionally removed.
+	for _, removed := range []string{
 		"seedance20_literal_breath_risk",
 		"seedance20_plaque_direction_missing",
 		"seedance20_mini_literal_lightning",
 	} {
-		if !hasWarningCode(bad, want) {
-			t.Fatalf("expected warning %q, got %+v", want, bad)
+		if hasWarningCode(bad, removed) {
+			t.Fatalf("removed brittle rule %q must not fire, got %+v", removed, bad)
 		}
 	}
 
@@ -119,12 +126,14 @@ func TestGenerationPromptPrecheckWan3AndDialoguePaceRules(t *testing.T) {
 	for _, want := range []string{
 		"wan3_non_contiguous_timeline",
 		"wan3_missing_no_bgm",
-		"wan3_jewelry_clone_risk",
 		"dialogue_pace_too_fast",
 	} {
 		if !hasWarningCode(badWan, want) {
 			t.Fatalf("expected wan3 warning %q, got %+v", want, badWan)
 		}
+	}
+	if hasWarningCode(badWan, "wan3_jewelry_clone_risk") {
+		t.Fatalf("removed brittle rule wan3_jewelry_clone_risk must not fire, got %+v", badWan)
 	}
 
 	// Compliant Wan 3.0 prompt with action duration ("停顿1-2秒"), colon sign ("封条字样：“民国廿七年·赝品封存”"), and parallel audio timeline.
@@ -380,7 +389,7 @@ func TestOpGenerationProposeAndNodeUpdateEmitAdvisoryPromptWarnings(t *testing.T
 	}
 	payload := res.(map[string]any)
 	topWarnings, ok := payload["promptWarnings"].([]PromptPrecheckWarning)
-	if !ok || !hasWarningCode(topWarnings, "seedance20_timestamp_unstable") || !hasWarningCode(topWarnings, "seedance20_literal_breath_risk") || !hasWarningCode(topWarnings, "bible_video_model_drift") {
+	if !ok || !hasWarningCode(topWarnings, "seedance20_timestamp_unstable") || !hasWarningCode(topWarnings, "bible_video_model_drift") {
 		t.Fatalf("expected top-level promptWarnings (including bible drift) in proposal, got %#v", payload["promptWarnings"])
 	}
 	targets := payload["targets"].([]map[string]any)
@@ -476,5 +485,104 @@ func TestGenerationPromptPrecheckImageMissingReferenceWarning(t *testing.T) {
 		if hasWarningCode(pureT2I, "image_missing_reference_connection") {
 			t.Fatalf("expected pure text-to-image prompt %q not to trigger missing reference warning, got %+v", prompt, pureT2I)
 		}
+	}
+}
+
+func TestGenerationPromptPrecheckStructuralDialogueAndUnwiredMention(t *testing.T) {
+	defaultOffCatalog := &modelcatalog.CatalogResponse{
+		Channels: []modelcatalog.PublicChannelCatalog{
+			{
+				ID: "beeftv",
+				Models: []modelcatalog.PublicChannelModel{
+					{
+						ModelKey:   "seedance-2.5",
+						Capability: "video",
+						CapabilityConfig: map[string]any{
+							"video": map[string]any{
+								"duration":      map[string]any{"selection": "range", "min": 4, "max": 30, "default": 5},
+								"generateAudio": map[string]any{"supported": true, "default": false},
+								"references":    map[string]any{"maxImages": 9, "maxVideos": 3, "maxAudios": 3},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	// Default-false generateAudio in catalog + CJK dialogue must warn when parameter is omitted.
+	omittedCJK := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-sd25-cjk",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     "0-4s 中景，林晚抬眼冷静说：“我们只剩三分钟。”",
+		Parameters: map[string]string{"seconds": "4"},
+	}, nil, nil, defaultOffCatalog)
+	if !hasWarningCode(omittedCJK, "video_dialogue_audio_disabled") {
+		t.Fatalf("expected video_dialogue_audio_disabled when catalog default is false and param omitted, got %+v", omittedCJK)
+	}
+
+	// Explicit generateAudio="false" + English dialogue must warn.
+	explicitOffEn := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-sd25-en",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     `0-4s Medium shot, the hero says "We need to move now."`,
+		Parameters: map[string]string{"seconds": "4", "generateAudio": "false"},
+	}, nil, nil, defaultOffCatalog)
+	if !hasWarningCode(explicitOffEn, "video_dialogue_audio_disabled") {
+		t.Fatalf("expected video_dialogue_audio_disabled for English dialogue with audio off, got %+v", explicitOffEn)
+	}
+
+	// Visual sign text with audio off must NOT false-warn.
+	signOnly := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-sign",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     "0-4s 镜头扫过牌匾写着“永安当铺”，门外细雨。",
+		Parameters: map[string]string{"seconds": "4", "generateAudio": "false"},
+	}, nil, nil, defaultOffCatalog)
+	if hasWarningCode(signOnly, "video_dialogue_audio_disabled") {
+		t.Fatalf("visual sign must not trigger video_dialogue_audio_disabled, got %+v", signOnly)
+	}
+
+	// Explicit generateAudio="true" clears video_dialogue_audio_disabled.
+	audioOn := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-on",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     "0-4s 中景，林晚抬眼冷静说：“我们只剩三分钟。”",
+		Parameters: map[string]string{"seconds": "4", "generateAudio": "true"},
+	}, nil, nil, defaultOffCatalog)
+	if hasWarningCode(audioOn, "video_dialogue_audio_disabled") {
+		t.Fatalf("generateAudio=true must clear video_dialogue_audio_disabled, got %+v", audioOn)
+	}
+
+	// Partial wiring: connected img-1 but mentioned @[node:img-2] must trigger prompt_unwired_node_mention.
+	owned := map[string]map[string]any{
+		"img-1": {"id": "img-1", "type": "image"},
+		"img-2": {"id": "img-2", "type": "image"},
+	}
+	partial := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:           "v-ref",
+		Kind:             "video",
+		ModelKey:         "beeftv::seedance-2.5",
+		Prompt:           "让 @[node:img-1] 与 @[node:img-2] 在走廊擦肩而过。",
+		Parameters:       map[string]string{"seconds": "5", "generateAudio": "true"},
+		ReferenceNodeIDs: []string{"img-1"},
+	}, owned, nil, defaultOffCatalog)
+	if !hasWarningCode(partial, "prompt_unwired_node_mention") {
+		t.Fatalf("expected prompt_unwired_node_mention for unwired img-2, got %+v", partial)
+	}
+	allWired := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:           "v-ref",
+		Kind:             "video",
+		ModelKey:         "beeftv::seedance-2.5",
+		Prompt:           "让 @[node:img-1] 与 @[node:img-2] 在走廊擦肩而过，自检 @[node:v-ref]。",
+		Parameters:       map[string]string{"seconds": "5", "generateAudio": "true"},
+		ReferenceNodeIDs: []string{"img-1", "img-2"},
+	}, owned, nil, defaultOffCatalog)
+	if hasWarningCode(allWired, "prompt_unwired_node_mention") {
+		t.Fatalf("connected mentions and self mention must not trigger prompt_unwired_node_mention, got %+v", allWired)
 	}
 }

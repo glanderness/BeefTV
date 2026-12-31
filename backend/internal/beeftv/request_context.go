@@ -332,6 +332,10 @@ func (s *Service) WebSummary(beefUserID int, username, displayName, email, activ
 		ActiveTeamID:  strings.TrimSpace(activeTeamID),
 		Teams:         teams,
 	}
+	if IsGlobalOrigin(origin) {
+		summary.Market = "global"
+		summary.Currency = "USD"
+	}
 	for _, tm := range teams {
 		if tm.ID == summary.ActiveTeamID && summary.ActiveTeamID != "" {
 			summary.ActiveTeamName = tm.Name
@@ -342,22 +346,35 @@ func (s *Service) WebSummary(beefUserID int, username, displayName, email, activ
 }
 
 func summaryFromConnectionView(origin string, view connectionView, cred Credential) Summary {
-	balState, balanceCNY := normalizeRemoteBalance(view.BalanceCNY, view.Quota, "", "")
+	currency := strings.ToUpper(strings.TrimSpace(view.Currency))
+	if currency == "" && strings.EqualFold(strings.TrimSpace(view.Market), "global") {
+		currency = "USD"
+	}
+	rawBal := view.BalanceCNY
+	if currency == "USD" && strings.TrimSpace(view.BalanceUSD) != "" {
+		rawBal = view.BalanceUSD
+	}
+	balState, normBal := normalizeRemoteBalance(rawBal, view.Quota, "", "")
 	teams := normalizeConnectionTeams(view.Teams, view.QuotaPerUnit)
 	account := view.Account
 	summary := Summary{
 		State:         StateConnected,
 		Market:        strings.TrimSpace(view.Market),
+		Currency:      currency,
 		KeyName:       strings.TrimSpace(view.KeyName),
 		TokenID:       strings.TrimSpace(view.TokenID.String()),
 		Balance:       balState,
-		BalanceCNY:    balanceCNY,
 		WalletURL:     WalletURL(origin),
 		Account:       &account,
 		CredentialRef: CredentialRef,
 		HasCredential: strings.TrimSpace(cred.APIKey) != "",
 		Teams:         teams,
 		ActiveTeamID:  strings.TrimSpace(cred.ActiveTeamID),
+	}
+	if currency == "USD" {
+		summary.BalanceUSD = normBal
+	} else {
+		summary.BalanceCNY = normBal
 	}
 	for _, team := range teams {
 		if team.ID == summary.ActiveTeamID && summary.ActiveTeamID != "" {

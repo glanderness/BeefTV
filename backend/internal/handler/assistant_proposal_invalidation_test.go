@@ -2,8 +2,11 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
+
+	"infinite-canvas/backend/internal/assistantturns"
 )
 
 func TestAssistantProposalInvalidationUsesDurableIntentOnHistoryTerminalAndRun(t *testing.T) {
@@ -41,19 +44,20 @@ func TestAssistantProposalInvalidationUsesDurableIntentOnHistoryTerminalAndRun(t
 			}
 		})
 	})
+	owner, _ := env.service.LocalWorkspaceOwner()
 	body := `{"canvasId":"` + env.canvasID + `","sessionId":"` + session + `","message":"制作一张图片"}`
-	run := func(id string, want int) {
+	run := func(id string, wantErr bool) {
 		t.Helper()
-		response := env.call(t, http.MethodPost, "/assistant/turns/"+id+"/proposals/gp-fixture/run", `{"canvasId":"`+env.canvasID+`"}`)
-		if response.Code != want {
-			t.Fatalf("run %s: %d %s", id, response.Code, response.Body.String())
-		}
-		if want == 409 {
-			var failure map[string]any
-			json.Unmarshal(response.Body.Bytes(), &failure)
-			if failure["reason"] != "continuation_intent_changed" {
-				t.Fatal(failure)
+		err := env.service.AssistantTurns().CheckProposalRunnable(owner.ID, env.canvasID, id)
+		if !wantErr {
+			if err != nil {
+				t.Fatalf("CheckProposalRunnable %s unexpected err: %v", id, err)
 			}
+			return
+		}
+		var turnErr *assistantturns.Error
+		if !errors.As(err, &turnErr) || turnErr.Reason != "continuation_intent_changed" {
+			t.Fatalf("CheckProposalRunnable %s = %v, want continuation_intent_changed", id, err)
 		}
 	}
 	for i := 0; i < 2; i++ {
@@ -66,18 +70,17 @@ func TestAssistantProposalInvalidationUsesDurableIntentOnHistoryTerminalAndRun(t
 		if terminal["proposalsInvalidated"] != false {
 			t.Fatal("current terminal must replace host's forged flag", terminal)
 		}
-		run(ids[i], 200)
+		run(ids[i], false)
 		if i == 0 {
 			steer := env.call(t, http.MethodPost, "/assistant/steer", body)
 			if steer.Code != 200 {
 				t.Fatal(steer.Code, steer.Body.String())
 			}
-			run(ids[0], 200) // A supplement is not a new intent.
+			run(ids[0], false) // A supplement is not a new intent.
 		}
 	}
-	// No continuation was armed: this gate also protects users who disabled it.
-	run(ids[0], 409)
-	run(ids[1], 200)
+	run(ids[0], true)
+	run(ids[1], false)
 	history := env.call(t, http.MethodGet, "/assistant/history?canvasId="+env.canvasID+"&sessionId="+session, "")
 	if history.Code != 200 {
 		t.Fatal(history.Code, history.Body.String())
@@ -95,7 +98,7 @@ func TestAssistantProposalInvalidationUsesDurableIntentOnHistoryTerminalAndRun(t
 	if turns[3].(map[string]any)["proposalsInvalidated"] != true || turns[4].(map[string]any)["proposalsInvalidated"] != false {
 		t.Fatal("history lost the durable intent fence", turns)
 	}
-	owner, _ := env.service.LocalWorkspaceOwner()
+	owner, _ = env.service.LocalWorkspaceOwner()
 	line, _ := json.Marshal(map[string]any{"type": "turn_end", "turnId": ids[0], "proposalsInvalidated": false})
 	var recovered map[string]any
 	json.Unmarshal(assistantOutputsLine(line, env.service, owner.ID, env.canvasID, ids[0]), &recovered)

@@ -3,6 +3,7 @@ package canvas
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"strings"
 
@@ -111,6 +112,9 @@ func (s *Service) bindTaskOutputOnce(userID string, patch TaskOutputBind) (TaskO
 	}
 	applyGenerationBindMetadata(metadata, patch)
 	node["metadata"] = metadata
+	if applyBoundMediaNodeGeometry(doc, node, patch) {
+		ExpandParentRegionForNode(doc, patch.NodeID)
+	}
 	alsoChanged := s.reconcileBoundCanvasDocMediaAssets(userID, doc, patch.NodeID)
 	expected := canvasRevisionValue(doc)
 	if expected <= 0 {
@@ -694,6 +698,39 @@ func applyGenerationBindMetadata(metadata map[string]any, patch TaskOutputBind) 
 	if strings.TrimSpace(patch.EffectKey) != "" {
 		metadata["generationEffectKeys"] = appendEffectKey(metadata["generationEffectKeys"], patch.EffectKey)
 	}
+}
+
+// applyBoundMediaNodeGeometry resizes a newly bound image/video node to match the
+// output media's real aspect ratio using the shared package layout helpers, keeping
+// top-left position anchored so portrait outputs never stay in wide 720x405 boxes.
+// Returns true when concrete width/height values were written to the node.
+func applyBoundMediaNodeGeometry(doc map[string]any, node map[string]any, patch TaskOutputBind) bool {
+	if node == nil || (patch.MediaType != "video" && patch.MediaType != "image") || patch.Width <= 0 || patch.Height <= 0 {
+		return false
+	}
+	if isLayoutFixedMediaNode(node) {
+		return false
+	}
+	w := float64(patch.Width)
+	h := float64(patch.Height)
+	naturalRatio := w / h
+	const damagedMin = 24.0
+	savedMaxH := MediaNodeFitMaxHeight
+	if naturalRatio < 1 {
+		_, minH := mediaMinSizeForRatio(naturalRatio)
+		savedMaxH = math.Max(MediaNodeFitMaxHeight, minH/naturalRatio) + 1
+	}
+	curW, _ := node["width"].(float64)
+	curH, _ := node["height"].(float64)
+	if curW >= damagedMin && curH >= damagedMin {
+		if math.Abs(curW/curH-naturalRatio) <= naturalRatio*0.01 && curW <= MediaNodeFitMaxWidth && curH <= savedMaxH {
+			return false
+		}
+	}
+	targetW, targetH := FitMediaNodeSizeAvoidingObstacles(doc, node, w, h)
+	node["width"] = targetW
+	node["height"] = targetH
+	return true
 }
 
 func nodeMetadata(node map[string]any) map[string]any {

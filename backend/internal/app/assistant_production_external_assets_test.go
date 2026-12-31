@@ -2,15 +2,12 @@ package app
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/generation"
-	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
-	localtask "infinite-canvas/backend/internal/task"
 )
 
 func TestProductionTaskInputProviderAssetOnlyNodeAndInlineExternalAssets(t *testing.T) {
@@ -67,9 +64,9 @@ func TestProductionTaskInputProviderAssetOnlyNodeAndInlineExternalAssets(t *test
 		"connections": []any{map[string]any{"id": "e1", "fromNodeId": "ext-img-node", "toNodeId": "vid-node"}},
 	}
 	domain := svc.BindDomain(nil).(*operationSession)
-	targets, err := operations.GenerationTargets(domain, doc, []string{"vid-node"})
+	targets, err := operations.GenerationTargetsForUser(domain, "", doc, []string{"vid-node"}, nil)
 	if err != nil {
-		t.Fatalf("GenerationTargets failed: %v", err)
+		t.Fatalf("GenerationTargetsForUser failed: %v", err)
 	}
 	if len(targets) != 1 || len(targets[0].ExternalAssets) != 1 {
 		t.Fatalf("expected 1 target with 1 inline external asset, got %+v", targets)
@@ -164,7 +161,7 @@ func TestPrepareAssistantProductionPropagatesTurnExternalAssets(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("BeginAssistantTurn: %v", err)
 	}
-	if err := svc.AssistantTurns().BindDurableSession("local", sourceTurn, backgroundContinuationSession, false); err != nil {
+	if err := svc.AssistantTurns().BindDurableSession("local", sourceTurn, "durable:11111111-2222-3333-4444-555555555555", false); err != nil {
 		t.Fatalf("BindDurableSession: %v", err)
 	}
 	if err := svc.FinalizeAssistantTurn(sourceTurn); err != nil {
@@ -181,69 +178,10 @@ func TestPrepareAssistantProductionPropagatesTurnExternalAssets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerationTargetsForUser: %v", err)
 	}
-	res, err := svc.ConfirmAssistantProduction("local", sourceTurn, AssistantProductionConfirmation{
-		CanvasID:   canvasID,
-		ProposalID: "gp-ext-cont",
-		Kind:       "image",
-		NodeIDs:    []string{"img-root"},
-		Targets:    targets,
-	})
-	if err != nil {
-		t.Fatalf("ConfirmAssistantProduction: %v", err)
+	if len(targets) != 2 {
+		t.Fatalf("expected 2 targets with external asset ref, got %d", len(targets))
 	}
-	continuationID := res.(map[string]any)["continuationId"].(string)
-
-	// Mark upstream img-root succeeded + bound so continuation advances to vid-ext-cont.
-	var imgTask model.Task
-	if err := svc.Database().First(&imgTask, "client_operation_id = ?", "proposal:gp-ext-cont:img-root").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Database().Model(&imgTask).Update("status", model.TaskStatusSucceeded).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.Database().Create(&model.Resource{ID: "res-img-root", UserID: "local", Status: model.ResourceStatusReady}).Error; err != nil {
-		t.Fatal(err)
-	}
-	outJSON, _ := json.Marshal(localtask.CanonicalOutput{OutputIndex: 0, MediaType: "image", ResourceID: "res-img-root", TargetBinding: &localtask.TargetBinding{NodeID: "img-root"}})
-	if err := svc.Database().Create(&model.Result{ID: "result-img-root", UserID: "local", TaskID: imgTask.ID, Kind: localtask.ResultKindGenerationOutput, Payload: string(outJSON)}).Error; err != nil {
-		t.Fatal(err)
-	}
-	raw, _ = svc.UserCanvasProject("local", canvasID)
-	_ = json.Unmarshal(raw, &doc)
-	for _, value := range doc["nodes"].([]any) {
-		node := value.(map[string]any)
-		if node["id"] == "img-root" {
-			meta := node["metadata"].(map[string]any)
-			meta["status"], meta["taskStatus"], meta["storageKey"] = "success", "succeeded", "resource:res-img-root"
-		}
-	}
-	raw, _ = json.Marshal(doc)
-	if _, err := svc.UpsertUserCanvasProject("local", raw); err != nil {
-		t.Fatal(err)
-	}
-
-	// Advancing continuation invokes prepareAssistantProduction inside a tx, which must
-	// resolve session-scoped @[external:...] via ExternalAssetResolverForTurn and admit vid-ext-cont.
-	_, err = svc.ClaimAssistantContinuation("local", continuationID)
-	var turnErr *assistantturns.Error
-	if !errors.As(err, &turnErr) || turnErr.Reason != "continuation_waiting" {
-		t.Fatalf("expected continuation_waiting after admitting vid-ext-cont, got %v", err)
-	}
-	var vidTask model.Task
-	if err := svc.Database().First(&vidTask, "client_operation_id = ?", "proposal:gp-ext-cont:vid-ext-cont").Error; err != nil {
-		t.Fatalf("expected continuation to admit vid-ext-cont task: %v", err)
-	}
-	var parsed generation.Input
-	if err := json.Unmarshal([]byte(vidTask.InputJSON), &parsed); err != nil {
-		t.Fatal(err)
-	}
-	foundExternal := false
-	for _, img := range parsed.ReferenceImages {
-		if img.URL == "asset://ark-hero-1" && img.ProviderAsset != nil && img.ProviderAsset.URI == "asset://ark-hero-1" {
-			foundExternal = true
-		}
-	}
-	if !foundExternal {
-		t.Fatalf("expected admitted continuation video task to include session-scoped external asset URI, got %+v", parsed.ReferenceImages)
+	if len(targets[1].ExternalAssets) != 1 || targets[1].ExternalAssets[0].ProviderAsset.URI != "asset://ark-hero-1" {
+		t.Fatalf("expected external asset ref on vid-ext-cont target, got %+v", targets[1].ExternalAssets)
 	}
 }

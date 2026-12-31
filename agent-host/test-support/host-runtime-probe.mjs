@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DURABLE_VERSION } from '../durable-session-owner.mjs';
-import { canvasKey } from '../session-owner.mjs';
+import { canvasKey } from '../session-identity.mjs';
 import { serveEmptyHostState } from './skill-context-fixture.mjs';
 
 const root = path.resolve(process.argv[2] || '.');
@@ -504,31 +504,6 @@ try{
     const malformedRes=await fetch(base+'/sessions',{method:'POST',headers:{'content-type':'application/json','X-Beeftv-Agent-Token':hostAuth},body:'{malformed-json',signal:AbortSignal.timeout(5000)});
     assert.equal(malformedRes.status,400);
     assert.equal((await malformedRes.json()).reason,'invalid_request');
-    // Corrupt current.json on a canvas that only has a valid legacy JSONL session -> /chat without sessionId hands off legacy instead of stranding it!
-    const legacyFallbackCanvas='synthetic-legacy-fallback';
-    const legacyWorkspaceDir=path.join(scratch,'workspace',canvasKey(legacyFallbackCanvas));
-    const legacySessionDir=path.join(scratch,'sessions',canvasKey(legacyFallbackCanvas));
-    mkdirSync(legacyWorkspaceDir,{recursive:true});
-    mkdirSync(legacySessionDir,{recursive:true});
-    const legacyId='legacy-fallback-001';
-    const legacyRows=[
-      {type:'session',version:3,id:legacyId,timestamp:'2026-10-07T12:00:00.000Z',cwd:legacyWorkspaceDir},
-      {type:'message',id:'m1',parentId:null,timestamp:'2026-10-07T12:00:01.000Z',message:{role:'user',content:[{type:'text',text:'Legacy fallback memory anchor'}],timestamp:1791374401000}},
-    ];
-    writeFileSync(path.join(legacySessionDir,`2026-10-07T12-00-00-000Z_${legacyId}.jsonl`),legacyRows.map(r=>JSON.stringify(r)).join('\n')+'\n');
-    // Read-only GET /skill-context on a legacy session (explicit or current) must NOT create/publish a durable session or mutate current.json!
-    writeFileSync(path.join(legacySessionDir,'current.json'),JSON.stringify({sessionId:legacyId}));
-    const legacySkillExplicit=await request(`/skill-context?canvasId=${encodeURIComponent(legacyFallbackCanvas)}&sessionId=${encodeURIComponent(legacyId)}`);
-    assert.equal(legacySkillExplicit.status,200,legacySkillExplicit.text);
-    const legacySkillCurrent=await request(`/skill-context?canvasId=${encodeURIComponent(legacyFallbackCanvas)}`);
-    assert.equal(legacySkillCurrent.status,200,legacySkillCurrent.text);
-    assert.equal(JSON.parse(readFileSync(path.join(legacySessionDir,'current.json'),'utf8')).sessionId,legacyId,'GET /skill-context must not mutate legacy current.json');
-    const preChatSessions=JSON.parse((await request(`/sessions?canvasId=${encodeURIComponent(legacyFallbackCanvas)}`)).text);
-    assert.equal(preChatSessions.sessions.length,1,'GET /skill-context must not create a durable session for legacy view');
-    writeFileSync(path.join(legacySessionDir,'current.json'),'{truncated-legacy-pointer');
-    const legacyHealedChat=await request('/chat',{canvasId:legacyFallbackCanvas,message:'Continue after corrupt legacy pointer.',turnId:'aa32',revisionBefore:1});
-    assert.equal(legacyHealedChat.status,200,legacyHealedChat.text);
-    const legacyHealedSessions=JSON.parse((await request(`/sessions?canvasId=${encodeURIComponent(legacyFallbackCanvas)}`)).text);
     // Also verify GET /history returns 200 (never 500) when doc.active.result is committed on disk and Go /complete returns 502 twice, then settles into 1 turn!
     const retryCompleteCanvas='synthetic-complete-retry';
     turnCanvas.set('aa33',retryCompleteCanvas);
@@ -550,7 +525,6 @@ try{
     const histAfterCompleteOk=JSON.parse((await request(`/history?canvasId=${encodeURIComponent(retryCompleteCanvas)}`)).text);
     assert.equal(histAfterCompleteOk.active,null);
     assert.equal(histAfterCompleteOk.turns.length,1,'must produce exactly one turn after /complete retry succeeds');
-    assert.equal(legacyHealedSessions.sessions.length,2,'legacy session and handed-off durable session must both exist');
     // Corrupt current.json itself on an empty canvas -> /sessions, /history, and /chat self-heal without 500!
     const badPtrCanvas='synthetic-corrupt-pointer';
     const badPtrDir=path.join(scratch,'sessions',canvasKey(badPtrCanvas));

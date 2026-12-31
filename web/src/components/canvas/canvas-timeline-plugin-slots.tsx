@@ -1,5 +1,6 @@
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { Blocks, Check, Keyboard } from "lucide-react";
+import { l } from "@/i18n";
 import { Component, useRef, useState, type ReactNode } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -33,16 +34,16 @@ function TimelinePluginRenderItem({
     return <>{renderFn(context)}</>;
 }
 
-const TIMELINE_SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
-    { keys: "Space", desc: "播放 / 暂停预览" },
-    { keys: "Q", desc: "向左裁剪（裁掉播放头左侧）" },
-    { keys: "W", desc: "向右裁剪（裁掉播放头右侧）" },
-    { keys: "Ctrl / ⌘ + B", desc: "在播放头处分割片段" },
-    { keys: "← / →", desc: "后退 / 前进一帧，按住 Shift 跳转 1 秒" },
-    { keys: "Ctrl / ⌘ + 滚轮", desc: "以指针为中心缩放时间轴" },
-    { keys: "Delete / Backspace", desc: "删除当前选中片段" },
-    { keys: "Ctrl / ⌘ + Z", desc: "撤销（加 Shift 重做）" },
-    { keys: "Shift / ⌘ 点击 · 框选", desc: "多选片段并一起拖动或批量删除" },
+const TIMELINE_SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; zh: string; en: string }> = [
+    { keys: "Space", zh: "播放 / 暂停预览", en: "Play / pause preview" },
+    { keys: "Q", zh: "向左裁剪（裁掉播放头左侧）", en: "Ripple trim start to playhead" },
+    { keys: "W", zh: "向右裁剪（裁掉播放头右侧）", en: "Ripple trim end to playhead" },
+    { keys: "Ctrl / ⌘ + B", zh: "在播放头处分割片段", en: "Split clip at playhead" },
+    { keys: "← / →", zh: "后退 / 前进一帧，按住 Shift 跳转 1 秒", en: "Step 1 frame (Shift for 1s)" },
+    { keys: "Ctrl / ⌘ + Wheel", zh: "以指针为中心缩放时间轴", en: "Zoom timeline at cursor" },
+    { keys: "Delete / Backspace", zh: "删除当前选中片段", en: "Delete selected clip(s)" },
+    { keys: "Ctrl / ⌘ + Z", zh: "撤销（加 Shift 重做）", en: "Undo (Shift to redo)" },
+    { keys: "Shift / ⌘ Click · Marquee", zh: "多选片段并一起拖动或批量删除", en: "Multi-select clips to move or delete" },
 ];
 
 export function CanvasTimelineHeaderActions({
@@ -85,14 +86,14 @@ export function CanvasTimelineHeaderActions({
                 icon: payload.icon ?? <Blocks className="size-3.5" />,
                 label: (
                     <span className="flex items-center gap-2" data-timeline-plugin-action={`${pluginId}:${payload.id}`}>
-                        {payload.label}{active && <Check aria-label="已启用" size={14} />}
+                        {payload.label}{active && <Check aria-label={l("已启用", "Enabled")} size={14} />}
                     </span>
                 ),
                 onClick: () => {
                     setPluginBusy(true);
                     void Promise.resolve()
                         .then(() => payload.onClick?.(context))
-                        .catch(error => message.error(error instanceof Error ? error.message : `插件「${payload.label}」执行失败`))
+                        .catch(error => message.error(error instanceof Error ? error.message : l(`插件「${payload.label}」执行失败`, `Plugin "${payload.label}" failed`)))
                         .finally(() => setPluginBusy(false));
                 },
             });
@@ -127,7 +128,7 @@ export function CanvasTimelineHeaderActions({
                     void Promise.resolve()
                         .then(() => payload.onExport(context))
                         .catch((error) => {
-                            message.error(error instanceof Error ? error.message : `导出「${payload.label}」失败`);
+                            message.error(error instanceof Error ? error.message : l(`导出「${payload.label}」失败`, `Export "${payload.label}" failed`));
                         })
                         .finally(() => setPluginBusy(false));
                 },
@@ -138,9 +139,9 @@ export function CanvasTimelineHeaderActions({
 
     return (
         <div className="timeline-header-actions">
-            <button type="button" ref={trigger} className="timeline-output-trigger" aria-label="快捷键"
-                title="查看剪辑快捷键" aria-haspopup="dialog" onClick={() => onShowShortcuts(true)}>
-                <Keyboard size={15} /><span>快捷键</span>
+            <button type="button" ref={trigger} className="timeline-output-trigger" aria-label={l("快捷键", "Shortcuts")}
+                title={l("查看剪辑快捷键", "Timeline shortcuts")} aria-haspopup="dialog" onClick={() => onShowShortcuts(true)}>
+                <Keyboard size={15} /><span>{l("快捷键", "Shortcuts")}</span>
             </button>
             {(menuItems.length > 0 || customControls.length > 0) && (
                 <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "timeline-export-popup" }} onOpenChange={onMenuOpenChange}
@@ -152,18 +153,18 @@ export function CanvasTimelineHeaderActions({
                         </div>
                     ) : undefined}
                     menu={{ items: menuItems, style: { maxWidth: "calc(100vw - 32px)", maxHeight: "70dvh", overflowY: "auto", whiteSpace: "normal" } }}>
-                    <button type="button" className="timeline-output-trigger" disabled={busy} title="剪辑扩展"
-                        aria-label="剪辑扩展" aria-haspopup="menu" data-timeline-export-menu="true">
-                        <Blocks size={15} /><span>扩展</span>
+                    <button type="button" className="timeline-output-trigger" disabled={busy} title={l("剪辑扩展", "Extensions")}
+                        aria-label={l("剪辑扩展", "Extensions")} aria-haspopup="menu" data-timeline-export-menu="true">
+                        <Blocks size={15} /><span>{l("扩展", "Extensions")}</span>
                     </button>
                 </Dropdown>
             )}
-            <AppModal title="剪辑快捷键" open={showShortcuts} onCancel={() => onShowShortcuts(false)}
+            <AppModal title={l("剪辑快捷键", "Timeline Shortcuts")} open={showShortcuts} onCancel={() => onShowShortcuts(false)}
                 footer={null} width={460} scrollBody afterClose={() => trigger.current?.focus()}>
                 <dl className="flex flex-col gap-3 text-sm">
-                    {TIMELINE_SHORTCUT_ITEMS.map(({ keys, desc }) => (
+                    {TIMELINE_SHORTCUT_ITEMS.map(({ keys, zh, en }) => (
                         <div key={keys} className="flex items-center justify-between gap-3">
-                            <dt>{desc}</dt>
+                            <dt>{l(zh, en)}</dt>
                             <dd className="shrink-0"><kbd className="rounded border border-current/20 px-1.5 py-0.5 text-xs">{keys}</kbd></dd>
                         </div>
                     ))}

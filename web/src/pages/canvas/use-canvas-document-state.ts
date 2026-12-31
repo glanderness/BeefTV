@@ -11,7 +11,7 @@ import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import { canvasDocumentBase, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import { persistCanvasNodeFailure } from "@/lib/canvas/canvas-node-failure-state";
-import { useCanvasNodeContent } from "./use-canvas-node-content";
+import { useCanvasNodeContent, type PassiveMediaNodeChange } from "./use-canvas-node-content";
 import { subscribeWorkspaceResume } from "@/lib/workspace-resume";
 
 function captureFailures(next: CanvasNodeData[], previous?: CanvasNodeData[]) {
@@ -75,7 +75,11 @@ export function useCanvasNodeState() {
 
 export function useCanvasDocumentState(projectId: string) {
     const { nodes, nodesRef, setNodes, setNodesState, adoptNodes } = useCanvasNodeState();
-    const content = useCanvasNodeContent({ canvasId: projectId, nodesRef, setNodesState });
+    const passiveMediaUpdatesRef = useRef<Map<string, PassiveMediaNodeChange>>(new Map());
+    useLayoutEffect(() => {
+        passiveMediaUpdatesRef.current.clear();
+    }, [projectId]);
+    const content = useCanvasNodeContent({ canvasId: projectId, nodesRef, setNodesState, passiveMediaUpdatesRef });
     const [connections, setConnections] = useState<CanvasConnection[]>([]);
     const connectionsRef = useRef(connections);
     const [chatSessions, setChatSessions] = useState<CanvasAssistantSession[]>([]);
@@ -210,5 +214,5 @@ export function useCanvasDocumentState(projectId: string) {
             unsubscribeStream();
         };
     }, [projectId]);
-    return { nodes, nodesRef, setNodes, setNodesState, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId, nodeStackOrder, bringNodeToFront, ...content };
+    return { nodes, nodesRef, setNodes, setNodesState, adoptNodes, passiveMediaUpdatesRef, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId, nodeStackOrder, bringNodeToFront, ...content };
 }

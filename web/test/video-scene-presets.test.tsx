@@ -11,7 +11,6 @@ import {
     sanitizeServerVideoCapability,
     type VideoScenePreset,
 } from "../src/lib/model-capabilities";
-import { assistantOrderTargetLines } from "../src/pages/canvas/canvas-assistant-copy";
 import { backendProviderConfig } from "../src/services/api/generation-task";
 import { createModelChannel, defaultConfig } from "../src/stores/use-config-store";
 import { CanvasNodeType } from "../src/types/canvas";
@@ -185,43 +184,4 @@ test("generation config, video metadata, and backendProviderConfig strip stale o
     // Explicit config "none" overrides stale node metadata.
     const explicitNoneCfg = buildVideoConfig(SAMPLE_SCENE_PRESETS, { videoScenePreset: "none" });
     expect(buildVideoGenerationMetadata(node, { referenceImages: [], referenceVideos: [], referenceAudios: [] }, explicitNoneCfg).videoScenePreset).toBeUndefined();
-});
-
-test("assistant proposal copy formats server scene preset labels and hides none", () => {
-    const cfg = buildVideoConfig(SAMPLE_SCENE_PRESETS);
-    const lines = assistantOrderTargetLines(
-        {
-            proposalId: "p1",
-            kind: "video",
-            model: "MiniMax H3 BeefTV",
-            modelKey: "beeftv::minimax-h3-beeftv",
-            nodeIds: ["n1", "n2"],
-            targets: [
-                {
-                    nodeId: "n1",
-                    title: "镜头 1",
-                    kind: "video",
-                    model: "MiniMax H3 BeefTV",
-                    modelKey: "beeftv::minimax-h3-beeftv",
-                    prompt: "竹林剑客",
-                    parameters: { vquality: "768p", videoScenePreset: "weapon" },
-                },
-                {
-                    nodeId: "n2",
-                    title: "镜头 2",
-                    kind: "video",
-                    model: "MiniMax H3 BeefTV",
-                    modelKey: "beeftv::minimax-h3-beeftv",
-                    prompt: "静物特写",
-                    parameters: { vquality: "768p", videoScenePreset: "none" },
-                },
-            ],
-        },
-        true,
-        cfg,
-    );
-    expect(lines[0]).toContain("场景增强：兵器武侠");
-    expect(lines[0]).not.toContain("weapon");
-    expect(lines[1]).not.toContain("场景增强");
-    expect(lines[1]).not.toContain("none");
 });

@@ -71,6 +71,7 @@ export function durableTurnReplyText(entries, liveMessage = null) {
  */
 export function readableThinking(message) {
   if (message?.role !== 'assistant') return [];
+  if (message.stopReason === 'error' && message.errorMessage !== PARTIAL_OUTPUT_STREAM_INTERRUPTED) return [];
   return (message.content || []).flatMap((block, contentIndex) => block?.type === 'thinking' && block.redacted !== true
     && typeof block.thinking === 'string' && block.thinking.trim() ? [{ contentIndex, text: block.thinking }] : []);
 }
@@ -212,12 +213,14 @@ const PUBLIC_TURN_ERROR_TEXT = {
 
 export function publicDurableTurn(active, running = false) {
   if (!active) return null;
-  // Go canonicalizes continuationId from a claimed receipt before forwarding.
+  // Keep continuationId strictly as a display-only historical field so old
+  // automatic-continuation turns keep their friendly chip instead of exposing
+  // the raw internal prompt; no runtime path consumes it anymore.
   // `reasoning` is the curated thinking projection (id/text/status only), not a raw
   // provider block; history and turn_end must both carry it or the panel would show
   // thinking while streaming and lose it on reload.
   const keys = ['permissionMode', 'turnId', 'requestId', 'submissionId', 'continuationId', 'userText', 'selectedNodeIds', 'attachments', 'skills',
-    'references', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'proposalsInvalidated', 'scriptProposals', 'plan',
+    'references', 'supplements', 'supplementInputs', 'createdAt', 'reply', 'toolCalls', 'change', 'proposals', 'proposalsInvalidated', 'scriptProposals', 'resolvedDecisionCards', 'plan',
     'reasoning', 'cancelled', 'error', 'errorReason', 'rawStopReason', 'sessionId', 'status'];
   const result = Object.fromEntries(keys.filter((key) => active[key] !== undefined).map((key) => [key, active[key]]));
   if ('rawStopReason' in result) {
@@ -314,6 +317,12 @@ export function extractParkedToolMeta(slot) {
   const approval = slot.details?.beeftvApproval && typeof slot.details.beeftvApproval === 'object'
     ? slot.details.beeftvApproval
     : null;
+  const takeover = slot.details?.beeftvTakeover && typeof slot.details.beeftvTakeover === 'object'
+    ? slot.details.beeftvTakeover
+    : null;
+  const decisionCard = slot.details?.beeftvDecisionCard && typeof slot.details.beeftvDecisionCard === 'object'
+    ? slot.details.beeftvDecisionCard
+    : null;
   const taskIds = Array.isArray(progress?.taskIds)
     ? progress.taskIds.filter((id) => typeof id === 'string' && id.trim().length > 0)
     : [];
@@ -327,6 +336,8 @@ export function extractParkedToolMeta(slot) {
   if (Number.isSafeInteger(progress?.saved) && progress.saved >= 0) meta.saved = progress.saved;
   if (Number.isSafeInteger(progress?.total) && progress.total > 0) meta.total = progress.total;
   if (approval) meta.approval = approval;
+  if (decisionCard) meta.decisionCard = decisionCard;
+  if (takeover) meta.takeover = takeover;
   return meta;
 }
 
@@ -356,6 +367,29 @@ function parkedToolEvent(meta) {
     ...(meta.saved !== undefined ? { saved: meta.saved } : {}),
     ...(meta.total !== undefined ? { total: meta.total } : {}),
     ...(meta.approval ? { approval: meta.approval } : {}),
+    ...(meta.decisionCard ? { decisionCard: meta.decisionCard } : {}),
+    ...(meta.takeover ? { takeover: meta.takeover } : {}),
+  };
+}
+
+export function projectPendingDecisionCard(meta) {
+  if (!meta?.decisionCard || typeof meta.decisionCard !== 'object') return null;
+  return {
+    ...meta.decisionCard,
+    toolCallId: meta.toolCallId,
+    toolName: meta.toolName,
+    ...(meta.durableTaskId !== undefined ? { durableTaskId: meta.durableTaskId } : {}),
+  };
+}
+
+export function projectPendingTakeover(meta) {
+  if (!meta?.takeover || typeof meta.takeover !== 'object') return null;
+  return {
+    ...meta.takeover,
+    parked: true,
+    toolCallId: meta.toolCallId,
+    toolName: meta.toolName,
+    ...(meta.durableTaskId !== undefined ? { durableTaskId: meta.durableTaskId } : {}),
   };
 }
 
@@ -379,6 +413,24 @@ function approvalRequiredEvent(meta) {
 }
 
 function parkedLifecycleFromEvent(event) {
+  if (event?.takeover) {
+    return {
+      type: 'lifecycle',
+      phase: 'takeover',
+      toolName: event.toolName,
+      takeoverId: event.takeover.takeoverId,
+      parked: true,
+    };
+  }
+  if (event?.decisionCard) {
+    return {
+      type: 'lifecycle',
+      phase: 'decision_card',
+      toolName: event.toolName,
+      cardId: event.decisionCard.cardId,
+      parked: true,
+    };
+  }
   if (event?.approval) {
     return {
       type: 'lifecycle',
@@ -401,6 +453,24 @@ function snapshotLifecycle(event) {
   if (live.generation?.retry) return retryLifecycle(live.generation.attempt, live.generation.retry.error);
   for (const slot of [...(live.nestedTools || []), ...(live.tools || [])]) {
     if (!isActiveToolStatus(slot.status)) continue;
+    if (isParkedToolStatus(slot.status) && slot.details?.beeftvTakeover) {
+      return {
+        type: 'lifecycle',
+        phase: 'takeover',
+        toolName: slot.name,
+        takeoverId: slot.details.beeftvTakeover.takeoverId,
+        parked: true,
+      };
+    }
+    if (isParkedToolStatus(slot.status) && slot.details?.beeftvDecisionCard) {
+      return {
+        type: 'lifecycle',
+        phase: 'decision_card',
+        toolName: slot.name,
+        cardId: slot.details.beeftvDecisionCard.cardId,
+        parked: true,
+      };
+    }
     if (isParkedToolStatus(slot.status) && slot.details?.beeftvApproval) {
       return {
         type: 'lifecycle',
@@ -460,8 +530,20 @@ export function durableStreamEvents(event, current = null) {
     case 'tool_execution_start': return [{ type: 'lifecycle', phase: 'tool', toolName: event.toolName }];
     case 'tool_parked': {
       const approvalEv = approvalRequiredEvent(event);
-      return approvalEv ? [parkedToolEvent(event), approvalEv] : [parkedToolEvent(event)];
+      const decisionCard = projectPendingDecisionCard(event);
+      const takeover = projectPendingTakeover(event);
+      const extra = [];
+      if (takeover) extra.push({ type: 'takeover_state', takeover });
+      if (decisionCard) extra.push({ type: 'decision_card_required', card: decisionCard });
+      if (approvalEv) extra.push(approvalEv);
+      return [parkedToolEvent(event), ...extra];
     }
+    case 'pending_decision_cards': return [{
+      type: 'pending_decision_cards',
+      pendingDecisionCards: Array.isArray(event.pendingDecisionCards) ? event.pendingDecisionCards : [],
+    }];
+    case 'takeover_state': return [{ type: 'takeover_state', takeover: event.takeover || null }];
+    case 'takeover_resumed': return [{ type: 'takeover_resumed', handback: event.handback || null }];
     case 'pending_approvals': return [{
       type: 'pending_approvals',
       pendingApprovals: Array.isArray(event.pendingApprovals) ? event.pendingApprovals : [],
@@ -502,7 +584,7 @@ export function durableLifecycleState(current, event) {
     case 'message_update': return durableStreamEvents(event, current)[0] || current;
     case 'auto_retry_start': case 'tool_execution_start': return durableStreamEvents(event)[0];
     case 'tool_parked': return parkedLifecycleFromEvent(event);
-    case 'tool_unparked': return current?.phase === 'approval' && (!event.toolName || !current.toolName || current.toolName === event.toolName)
+    case 'tool_unparked': return (current?.phase === 'approval' || current?.phase === 'takeover' || current?.phase === 'decision_card') && (!event.toolName || !current.toolName || current.toolName === event.toolName)
       ? { type: 'lifecycle', phase: 'tool', toolName: event.toolName || current.toolName }
       : current;
     case 'tool_execution_update': return durableStreamEvents(event)[0] || current;

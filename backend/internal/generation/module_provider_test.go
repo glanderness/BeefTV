@@ -258,3 +258,55 @@ func TestModuleProviderStripsRawBaseMarkerOnSubmitAndQuery(t *testing.T) {
 		t.Fatalf("module provider with raw # base failed: result=%#v err=%v", result, err)
 	}
 }
+
+func TestProtocolResultErrorMarksUpstreamResponseAndSanitizes(t *testing.T) {
+	// 1. Plain plugin rejection wrapped in SubmissionRejectedError stays upstream_response.
+	rejected := SubmissionRejectedError{Cause: ProtocolResultError("Lumen：provider_unavailable", "")}
+	task := model.Task{
+		Stage: "正在提交生成任务",
+		FailureDiagnostics: &model.TaskFailureDiagnostics{
+			Requests: []model.TaskRequestEvidence{{Operation: "submit", HTTPStatus: 200, RequestID: "req-lumen-1", Dispatched: true, Outcome: "response_received"}},
+		},
+	}
+	CaptureTaskFailureDiagnostics(&task, rejected, "unknown")
+	if task.FailureDiagnostics == nil || task.FailureDiagnostics.Source != "upstream_response" {
+		t.Fatalf("expected upstream_response source, got %+v", task.FailureDiagnostics)
+	}
+	if task.FailureDiagnostics.Summary != "Lumen：provider_unavailable" {
+		t.Fatalf("unexpected summary: %q", task.FailureDiagnostics.Summary)
+	}
+	if task.FailureDiagnostics.HTTPStatus != 200 || task.FailureDiagnostics.RequestID != "req-lumen-1" {
+		t.Fatalf("expected request metadata preserved, got %+v", task.FailureDiagnostics)
+	}
+
+	// 2. Task-scoped plain failure preserves task ID and upstream_response source, and never looks like rejected_no_job.
+	task2 := model.Task{Stage: "正在查询上游任务"}
+	taskErr := ProtocolResultError("Lumen：model_on_hold", "job-lumen-1")
+	if DefiniteImageInputRejection(ProtocolResultError("invalid parameter", "job-accepted-1")) {
+		t.Fatalf("task-scoped ProtocolResultError must not be DefiniteImageInputRejection")
+	}
+	CaptureTaskFailureDiagnostics(&task2, taskErr, "unknown")
+	if task2.FailureDiagnostics == nil || task2.FailureDiagnostics.Source != "upstream_response" {
+		t.Fatalf("expected upstream_response source for task-scoped error, got %+v", task2.FailureDiagnostics)
+	}
+	if task2.FailureDiagnostics.ProviderTaskID != "job-lumen-1" {
+		t.Fatalf("expected provider task ID preserved, got %+v", task2.FailureDiagnostics)
+	}
+	if !strings.Contains(task2.FailureDiagnostics.Summary, "model_on_hold") {
+		t.Fatalf("expected task-scoped summary preserved, got %q", task2.FailureDiagnostics.Summary)
+	}
+
+	// 3. Local paths are scrubbed before surfacing, and raw JSON stays classified instead of dumped verbatim.
+	pathErr := ProtocolResultError("open /Users/private/secret.png: permission denied", "")
+	if strings.Contains(pathErr.Error(), "/Users/private/secret.png") {
+		t.Fatalf("local path leaked: %q", pathErr.Error())
+	}
+	jsonErr := ProtocolResultError(`{"error":{"message":"bad upstream"}}`, "")
+	if strings.Contains(jsonErr.Error(), "{") {
+		t.Fatalf("raw JSON leaked verbatim: %q", jsonErr.Error())
+	}
+	jsonWithTaskErr := ProtocolResultError(`{"error":{"message":"invalid parameter"}}`, "job-json-1")
+	if DefiniteImageInputRejection(jsonWithTaskErr) {
+		t.Fatalf("JSON ProtocolResultError with taskID must not be DefiniteImageInputRejection: %v", jsonWithTaskErr)
+	}
+}

@@ -314,12 +314,11 @@ export function useCanvasSelectionController({
         const wasClick = shouldOpenPanelOnClick && !dragRef.current.hasMoved && dragRef.current.draggedNodeIds.length === 1;
         const clickedNodeId = dragRef.current.draggedNodeIds[0];
         const currentViewport = viewportRef.current;
-        const rawOffset = clientX == null || clientY == null
-            ? { x: 0, y: 0 }
-            : (() => {
-                const world = screenToCanvas(clientX, clientY);
-                return { x: world.x - dragRef.current.startWorldX, y: world.y - dragRef.current.startWorldY };
-            })();
+        const cancelled = clientX == null || clientY == null;
+        const dropWorld = cancelled ? null : screenToCanvas(clientX, clientY);
+        const rawOffset = dropWorld
+            ? { x: dropWorld.x - dragRef.current.startWorldX, y: dropWorld.y - dragRef.current.startWorldY }
+            : { x: 0, y: 0 };
         const initialPositions = dragRef.current.initialSelectedNodes;
         const initialById = new Map(initialPositions.map((item) => [item.id, item]));
         const alignedOffset = calculateNodeAlignment(alignmentContextRef.current, rawOffset, 7 / currentViewport.k).offset;
@@ -334,8 +333,7 @@ export function useCanvasSelectionController({
         setIsNodeDragging(false);
         setDragPreview(null);
         setAlignmentGuides({});
-        const cancelled = clientX == null || clientY == null;
-        const consumed = !cancelled && !dragRef.current.altDuplicate && dragRef.current.hasMoved && onNodeDrop?.(dragRef.current.draggedNodeIds, screenToCanvas(clientX, clientY), { x: clientX, y: clientY });
+        const consumed = !cancelled && dropWorld && !dragRef.current.altDuplicate && dragRef.current.hasMoved && onNodeDrop?.(dragRef.current.draggedNodeIds, dropWorld, { x: clientX, y: clientY });
         if (!cancelled && dragRef.current.hasMoved && !consumed) {
             if (dragRef.current.altDuplicate && onAltDragDuplicate) {
                 const restored = nodesRef.current.map((node) => {

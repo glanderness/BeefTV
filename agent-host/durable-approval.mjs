@@ -26,6 +26,7 @@ const READ_ONLY_BUILTIN_TOOLS = new Set([
   'codemode',
   'read_mcp_resource',
   'plan_update',
+  'assistant_decision_card',
 ]);
 
 const CANVAS_MULTI_READ_TOOLS = new Set([
@@ -301,7 +302,8 @@ export function createDurableApprovalExtension({
       const key = `${toolName}::${source}::${normReason}`;
       const nextCount = (deniedTracker.counts.get(key) || 0) + 1;
       deniedTracker.counts.set(key, nextCount);
-      if (nextCount >= 2) {
+      const threshold = source === 'precheck_deny' ? 2 : 3;
+      if (nextCount >= threshold) {
         // 仅保留来自后端结构化 decision: "deny" 的业务文案；异常捕获与内部 scope 校验不透传原文。
         deniedTracker.tripped = {
           toolName,
@@ -320,7 +322,20 @@ export function createDurableApprovalExtension({
       if (entry?.generation?.pendingInput?.state === 'pending' && !existingMemo?.proposalId) {
         return { block: 'supplement_preparation_pending' };
       }
-      if (turnId && typeof authorization === 'function') {
+      const isPaid = Boolean(resolvePaidOpForTool(call, entry));
+      const isPureReadOnly = call.name !== 'plan_update'
+        && call.name !== 'codemode'
+        && isAllowedInReadOnlyMode(entry, call.name)
+        && !(call.name === 'media_transcribe' && (isWebMode(entry) || readCaseInsensitiveString(call?.arguments, 'model') !== ''));
+      const authRound = entry?._authorizedRound;
+      const roundAuthorized = isPureReadOnly
+        && !isPaid
+        && !existingMemo?.proposalId
+        && Boolean(authRound)
+        && authRound.turnId === turnId
+        && authRound.intentEpoch === (entry?.generation?.intentEpoch || 0)
+        && authRound.modelEpoch === (entry?.generation?.modelEpoch || 0);
+      if (turnId && typeof authorization === 'function' && !roundAuthorized) {
         await authorization(entry, turnId);
       }
       const currentMode = entry?.permissionMode || entry?.generation?.permissionMode || 'canvas';

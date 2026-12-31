@@ -3,6 +3,7 @@
 // 纯函数、无 IO、结果确定（同一画布状态永远得到同一段文字），便于提示词缓存与测试。
 // 通用单调媒体裁剪与系统头归一化原语位于 ./extensions/pi-creative-media/media-retention.mjs，
 // 本文件仅绑定 BeefTV 的 <beeftv_studio>/<beeftv_plan> 摘要、持久化文档 kind 与中文占位文案。
+import crypto from 'node:crypto';
 import {
   DEFAULT_MAX_REQUEST_BYTES,
   formatDegradedMediaPlaceholder,
@@ -546,4 +547,58 @@ export function buildUnboundMediaReminder(canvas, createdNodeIds) {
     hints.push(`本轮新建的视频节点（${vList}）尚未通过 canvas_edges_create（或 canvas_edge_create）连接对应的首帧图节点`);
   }
   return `[制作现场检查] ${hints.join('；')}（当前画布 expectedRevision=${canvas.revision}）。请先补齐上述绑定/连线后再回复用户。`;
+}
+
+// 校验并归一化 Go /ops/canvas.get 返回的原始结果，供 readCanvas 与任务唤醒后的快照复用共享同一契约。
+export function normalizeCanvasReadResult(result, expectedCanvasId) {
+  const canvas = result?.canvas;
+  if (
+    result?.canvasId !== expectedCanvasId
+    || !canvas
+    || typeof canvas !== 'object'
+    || Array.isArray(canvas)
+    || !Number.isSafeInteger(canvas.revision)
+    || canvas.revision < 0
+    || (canvas.nodes != null && !Array.isArray(canvas.nodes))
+    || (canvas.connections != null && !Array.isArray(canvas.connections))
+  ) {
+    return null;
+  }
+  return {
+    ...canvas,
+    nodes: canvas.nodes ?? [],
+    connections: canvas.connections ?? [],
+    ...(typeof result?.creativeBibleDigest === 'string' && result.creativeBibleDigest.trim()
+      ? { creativeBibleDigest: result.creativeBibleDigest.trim() }
+      : {}),
+    ...(typeof result?.activeMandateDigest === 'string' && result.activeMandateDigest.trim()
+      ? { activeMandateDigest: result.activeMandateDigest.trim() }
+      : {}),
+  };
+}
+
+export function studioContextVersionHash(source) {
+  const bible = typeof source?.creativeBibleDigest === 'string' ? source.creativeBibleDigest.trim() : '';
+  const mandate = typeof source?.activeMandateDigest === 'string' ? source.activeMandateDigest.trim() : '';
+  return crypto.createHash('sha256').update(`${bible}\0${mandate}`).digest('hex');
+}
+
+export function canReuseStudioDigest(entry, doc, auth, selectedNodeIds = [], { allowFreshWithoutContextVersion = false } = {}) {
+  const selectedKey = JSON.stringify(selectedNodeIds || []);
+  const hasDigest = Boolean(doc?.studioDigestText);
+  const revisionMatches =
+    Number.isSafeInteger(auth?.revision)
+    && Number.isSafeInteger(doc?.lastStudioSnapshotRevision)
+    && auth.revision === doc.lastStudioSnapshotRevision;
+  const hasAuthContextVersion =
+    typeof auth?.studioContextVersion === 'string' && auth.studioContextVersion.length > 0;
+  const contextVersionMatches =
+    hasAuthContextVersion && auth.studioContextVersion === entry?.lastStudioContextVersion;
+  if (!hasDigest || entry?.lastStudioDigestSelectedKey !== selectedKey) return false;
+  if (revisionMatches && contextVersionMatches) return true;
+  return (
+    allowFreshWithoutContextVersion
+    && !hasAuthContextVersion
+    && (auth?.revision === undefined || revisionMatches)
+  );
 }

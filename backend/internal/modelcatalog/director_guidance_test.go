@@ -1,6 +1,7 @@
 package modelcatalog
 
 import (
+	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/pricing"
@@ -520,5 +521,49 @@ func TestBuildDirectorGuidanceDistinguishesDefaultImageAndVideoRoles(t *testing.
 	happywan := BuildDirectorGuidance(PublicChannelModel{ModelKey: "happywan", DisplayName: "HappyWan", Capability: "video"})
 	if happywan == nil || len(happywan.BestFor) < 2 || happywan.BestFor[1] != "一期爆款换角主力(≤45s)" {
 		t.Fatalf("expected happywan phase-1 tag, got %#v", happywan)
+	}
+}
+
+func TestBuildDirectorGuidanceWarnsTextOnlyMusicModels(t *testing.T) {
+	for _, item := range []PublicChannelModel{
+		{
+			ModelKey:    "minimax-music-v3.0",
+			DisplayName: "MiniMax Music v3.0",
+			Capability:  "audio",
+			CapabilityConfig: map[string]any{
+				"audio": map[string]any{
+					"operations":      []string{"generate"},
+					"reference_kinds": []string{},
+				},
+			},
+		},
+		{
+			ModelKey:    "mureka-music-v8",
+			DisplayName: "Mureka Music v8",
+			Capability:  "audio",
+		},
+	} {
+		g := BuildDirectorGuidance(item)
+		if g == nil || len(g.Cautions) == 0 {
+			t.Fatalf("expected text-only music caution for %s, got %#v", item.ModelKey, g)
+		}
+	}
+
+	withRef := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "mureka-music-v9.5",
+		DisplayName: "Mureka Music v9.5",
+		Capability:  "audio",
+		CapabilityConfig: map[string]any{
+			"audio": map[string]any{
+				"operations":      []string{"generate"},
+				"reference_kinds": []string{"audio"},
+			},
+		},
+	})
+	if withRef == nil || len(withRef.Cautions) == 0 {
+		t.Fatalf("expected 5-mode remix/watermark caution for audio-reference-capable music model, got %#v", withRef)
+	}
+	if !strings.Contains(withRef.Cautions[0], "5种音乐模式") || strings.Contains(withRef.Cautions[0], "仅支持文字曲风") {
+		t.Fatalf("unexpected caution for mureka-music-v9.5: %#v", withRef.Cautions)
 	}
 }

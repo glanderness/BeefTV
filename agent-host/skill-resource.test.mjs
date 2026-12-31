@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSkillCatalogSection, expandSkillContent, filterPromptCatalogSkills, formatSkillBlock, formatSkillCatalog, loadPinnedSkills, normalizeSkillCatalog,
-  normalizeSkillPins, paginateSkillText, readPinnedSkillFile, renderSkillPage, skillsToLoad, stripSkillFrontmatter, activeSkillProjection,
+  normalizeSkillPins, paginateSkillText, renderSkillPage, skillsToLoad, stripSkillFrontmatter,
   ON_DEMAND_MODEL_SKILL_IDS, SKILL_PAGE_MAX_BYTES, SKILL_PAGE_MAX_LINES } from './skill-resource.mjs';
 
 const pin = { skillId: 'user-skill', versionId: 'v1', contentHash: 'a'.repeat(64) };
@@ -35,32 +35,10 @@ test('selected skill expands into the user message in the official skill block s
   assert.match(formatSkillBlock({ ...resource, name: 'a"<b>' }), /name="a&quot;&lt;b&gt;"/);
 });
 
-test('fresh explicit selection reads even a historically loaded exact pin', () => {
-  const loaded = [{ ...pin, name: '采访切片', source: 'selected' }];
-  assert.deepEqual(skillsToLoad([pin], loaded), [pin]);
-  assert.deepEqual(skillsToLoad([{ ...pin, versionId: 'v2' }], loaded), [{ ...pin, versionId: 'v2' }]);
-  assert.throws(() => skillsToLoad([{ ...pin, contentHash: 'fixture-hash' }], loaded), /invalid_skill_selection/);
-});
-
-test('active projection loads active pins cleanly without homemade token window rejections or dead text formatting', async () => {
-  const context = { scopeId: 'scope', revision: 2, lifecycle: 'active', activePins: [pin] };
-  const mediumBody = '改编镜头规则。\n'.repeat(1200);
-  const projected = await activeSkillProjection({
-    context,
-    readVersion: async () => ({ ...resource, instruction: `---\nname: 外部长技能\ndescription: 长正文\n---\n${mediumBody}` }),
-  });
-  assert.equal(projected.text, undefined);
-  assert.equal(projected.resources.length, 1);
-  assert(formatSkillBlock(projected.resources[0]).includes('改编镜头规则。'));
-  assert(!formatSkillBlock(projected.resources[0]).includes('name: 外部长技能'));
-
-  const hugeBody = Array.from({ length: 3200 }, (_, idx) => `第${idx + 1}条分镜规则`).join('\n');
-  const hugeProjected = await activeSkillProjection({
-    context,
-    readVersion: async () => ({ ...resource, instruction: `---\nname: 超长技能\n---\n${hugeBody}` }),
-  });
-  assert.match(formatSkillBlock(hugeProjected.resources[0]), /offset=2004[\s\S]*skillId="user-skill", path="SKILL\.md"/);
-  await assert.rejects(activeSkillProjection({ context: { ...context, lifecycle: 'reset_pending' }, readVersion: async () => resource }), /skill_scope_reset_pending/);
+test('fresh explicit selection normalizes pins and rejects invalid hashes', () => {
+  assert.deepEqual(skillsToLoad([pin]), [pin]);
+  assert.deepEqual(skillsToLoad([{ ...pin, versionId: 'v2' }]), [{ ...pin, versionId: 'v2' }]);
+  assert.throws(() => skillsToLoad([{ ...pin, contentHash: 'fixture-hash' }]), /invalid_skill_selection/);
 });
 
 test('stripSkillFrontmatter, paginateSkillText, and renderSkillPage use unified 2000-line / 50KB paging with UTF-8 rune safety', () => {
@@ -121,24 +99,6 @@ test('update does not replace a pinned version and uninstall cannot silently use
   await assert.rejects(loadPinnedSkills({ pins: [pin], readVersion: async () => { throw Error('skill_uninstalled'); } }), /skill_uninstalled/);
 });
 
-test('auxiliary files require selected version and package relative path; supported scripts expose executionSupported', async () => {
-  const readFile = async (selected, path) => ({
-    pin: selected,
-    file: { path },
-    content: path.startsWith('scripts/') ? 'console.log("ok")' : '原话来自采访素材',
-    executionSupported: path.startsWith('scripts/'),
-  });
-  const result = await readPinnedSkillFile({ pins: [pin], pin, path: 'references/interview.md', readFile });
-  assert.equal(result.content, '原话来自采访素材');
-  assert.equal(result.executionSupported, false);
-  const scriptResult = await readPinnedSkillFile({ pins: [pin], pin, path: 'scripts/run.js', readFile });
-  assert.equal(scriptResult.executionSupported, true);
-  for (const path of ['../secrets', '/etc/passwd', 'https://example.com', 'scripts\\run.js']) {
-    await assert.rejects(readPinnedSkillFile({ pins: [pin], pin, path, readFile }), /invalid_skill_path/);
-  }
-  await assert.rejects(readPinnedSkillFile({ pins: [], pin, path: 'SKILL.md', readFile }), /skill_not_selected/);
-});
-
 test('no selection performs no package discovery; skill block advertises skill_script_run and unsupported capabilities', async () => {
   let called = false;
   assert.deepEqual(await loadPinnedSkills({ pins: [], readVersion: async () => { called = true; } }), []);
@@ -189,6 +149,25 @@ test('catalog mirrors available_skills, is bounded, and stays byte-stable across
   assert.equal(await emptySection.render({}, {}), undefined);
   assert.equal(await emptySection.render({}, {}), undefined);
   assert.equal(emptyCache.items.length, 1);
+
+  // Optional shouldRefresh/onRefreshed lets the host refresh at most once per turn.
+  let turnId = 'turn-1';
+  let refreshedTurn = '';
+  let turnCalls = 0;
+  const turnCache = {};
+  const turnSection = createSkillCatalogSection({
+    cache: turnCache,
+    shouldRefresh: () => refreshedTurn !== turnId,
+    onRefreshed: () => { refreshedTurn = turnId; },
+    readCatalog: async () => { turnCalls += 1; return { skills: items.slice(0, 2) }; },
+  });
+  const t1r1 = await turnSection.render({}, {});
+  const t1r2 = await turnSection.render({}, {});
+  assert.equal(t1r2, t1r1);
+  assert.equal(turnCalls, 1, 'same turn must not re-fetch skill catalog');
+  turnId = 'turn-2';
+  assert.equal(await turnSection.render({}, {}), t1r1);
+  assert.equal(turnCalls, 2, 'new turn refreshes catalog items once');
 });
 
 test('on-demand model skills and unconnected MCP skills are omitted from available_skills while remaining loadable', async () => {

@@ -1,27 +1,25 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useState } from "react";
-import { Monitor } from "lucide-react";
+import { Globe, Monitor } from "lucide-react";
 
+import { useI18n, type TranslationKey } from "@/i18n";
+import { officialDownloadUrl, officialMembershipUrl } from "@/lib/official-site-urls";
 import { logoutWebAuth, webAuthLoginUrl } from "@/services/api/web-edition";
 import type { LocalUser, WebMembershipSummary } from "@/stores/use-user-store";
-import {
-    BEEFTV_CONSOLE_MEMBERSHIP_URL,
-    BEEFTV_DOWNLOAD_URL,
-    WEB_AUTH_SHOWCASE_REELS,
-} from "./web-auth-showcase";
+import { getWebAuthShowcaseReels } from "./web-auth-showcase";
 import { WebDirectLoginForm } from "./web-direct-login-form";
 import { WebGuestPreviewShell } from "./web-guest-preview";
 import { WebLockedWorkspaceShell } from "./web-locked-workspace";
 import "./web-auth-gate.css";
 import "./web-locked-workspace.css";
 
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-    web_beta_invite_only: "当前为网页版内测环境，仅限受邀账号使用。",
-    web_membership_required: "当前账号所在套餐暂未开通网页版权限，请升级已包含网页版权益的套餐或下载桌面端免费使用。",
-    invalid_grant: "登录授权已过期或失效，请重新发起 BeefTV 登录。",
-    invalid_state: "登录会话校验已失效，请重新登录。",
-    user_disabled: "当前 BeefTV 账号已被停用，请联系客服或切换其他账号。",
-    oauth_callback_failed: "BeefTV 登录未能完成，请重试。",
+const AUTH_ERROR_KEYS: Record<string, TranslationKey> = {
+    web_beta_invite_only: "auth.error.webBetaInviteOnly",
+    web_membership_required: "auth.error.webMembershipRequired",
+    invalid_grant: "auth.error.invalidGrant",
+    invalid_state: "auth.error.invalidState",
+    user_disabled: "auth.error.userDisabled",
+    oauth_callback_failed: "auth.error.oauthFailed",
 };
 
 function readInitialAuthPreview(): { mode: "a" | "b"; showSwitcher: boolean; modalOpen: boolean } {
@@ -51,6 +49,8 @@ export function WebAuthGate({
     onAuthenticated?: () => Promise<void> | void;
     onRefreshMembership?: () => Promise<void> | void;
 }) {
+    const { t, locale, isEn, setPreference } = useI18n();
+    const showcaseReels = getWebAuthShowcaseReels(locale);
     const initialPreview = readInitialAuthPreview();
     const [previewVariant, setPreviewVariant] = useState<"a" | "b">(initialPreview.mode);
     const [activeReelIdx, setActiveReelIdx] = useState(0);
@@ -63,10 +63,10 @@ export function WebAuthGate({
         const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
         if (reducedMotion) return;
         const timer = window.setInterval(() => {
-            setActiveReelIdx((prev) => (prev + 1) % WEB_AUTH_SHOWCASE_REELS.length);
+            setActiveReelIdx((prev) => (prev + 1) % showcaseReels.length);
         }, 6000);
         return () => window.clearInterval(timer);
-    }, []);
+    }, [showcaseReels.length]);
 
     const handleLogin = () => {
         window.location.assign(webAuthLoginUrl());
@@ -82,7 +82,7 @@ export function WebAuthGate({
         try {
             await onRefreshMembership();
         } catch (error) {
-            setNotice(error instanceof Error ? error.message : "刷新会员状态失败，请稍后重试");
+            setNotice(error instanceof Error ? error.message : t("auth.refreshMembershipFailed"));
         } finally {
             setBusy(false);
         }
@@ -95,30 +95,43 @@ export function WebAuthGate({
             await logoutWebAuth();
             window.location.assign("/");
         } catch (error) {
-            setNotice(error instanceof Error ? error.message : "退出登录失败，请稍后重试");
+            setNotice(error instanceof Error ? error.message : t("auth.logoutFailed"));
             setBusy(false);
         }
     };
 
-    const errorDetail = authError ? (AUTH_ERROR_MESSAGES[authError] || `登录未完成（${authError}），请重试。`) : "";
+    const mappedErrorKey = authError ? AUTH_ERROR_KEYS[authError] : undefined;
+    const errorDetail = authError ? (mappedErrorKey ? t(mappedErrorKey) : t("auth.error.fallback", { code: authError })) : "";
     const isUpgradeGate = mode === "upgrade";
-    const activeReel = WEB_AUTH_SHOWCASE_REELS[activeReelIdx] ?? WEB_AUTH_SHOWCASE_REELS[0];
+    const activeReel = showcaseReels[activeReelIdx] ?? showcaseReels[0];
+
+    const languageToggle = (
+        <button
+            type="button"
+            className="web-guest-topbar-link"
+            aria-label={isEn ? "Switch to Chinese" : "Switch to English"}
+            onClick={() => setPreference(isEn ? "zh-CN" : "en")}
+        >
+            <Globe size={13} aria-hidden="true" />
+            <span>{isEn ? "中文" : "EN"}</span>
+        </button>
+    );
 
     const switcherChip = !isUpgradeGate && initialPreview.showSwitcher ? (
-        <div className="web-auth-preview-switcher" role="group" aria-label="登录形态预览切换">
+        <div className="web-auth-preview-switcher" role="group" aria-label={t("auth.previewSwitcherAria")}>
             <button
                 type="button"
                 className={previewVariant === "a" ? "is-active" : undefined}
                 onClick={() => setPreviewVariant("a")}
             >
-                方案 A 双栏门户
+                {t("auth.previewVariantA")}
             </button>
             <button
                 type="button"
                 className={previewVariant === "b" ? "is-active" : undefined}
                 onClick={() => setPreviewVariant("b")}
             >
-                方案 B 预览工作台
+                {t("auth.previewVariantB")}
             </button>
         </div>
     ) : null;
@@ -130,6 +143,7 @@ export function WebAuthGate({
                 membership={membership}
                 busy={busy}
                 notice={notice}
+                languageToggle={languageToggle}
                 onRefreshMembership={handleRefresh}
                 onLogout={handleLogout}
             />
@@ -143,6 +157,7 @@ export function WebAuthGate({
                     authError={authError}
                     errorDetail={errorDetail}
                     initialModalOpen={initialPreview.modalOpen}
+                    languageToggle={languageToggle}
                     onAuthenticated={onAuthenticated}
                     onLogin={handleLogin}
                 />
@@ -156,7 +171,7 @@ export function WebAuthGate({
             data-testid="web-auth-gate-login"
             className="web-auth-split"
         >
-            <aside className="web-auth-stage" aria-label="BeefTV 网页版功能展示">
+            <aside className="web-auth-stage" aria-label={t("auth.stageAria")}>
                 <div ref={switchRef} className="web-auth-stage-media">
                     {activeReel.videoUrl ? (
                         <video
@@ -180,8 +195,8 @@ export function WebAuthGate({
                     <div className="web-auth-stage-scrim" />
                 </div>
 
-                <div className="web-auth-stage-tabs" role="tablist" aria-label="产品亮点切换">
-                    {WEB_AUTH_SHOWCASE_REELS.map((reel, idx) => (
+                <div className="web-auth-stage-tabs" role="tablist" aria-label={t("auth.stageTabsAria")}>
+                    {showcaseReels.map((reel, idx) => (
                         <button
                             key={reel.id}
                             type="button"
@@ -200,7 +215,7 @@ export function WebAuthGate({
                     <h2>{activeReel.headline}</h2>
                     <p>{activeReel.caption}</p>
                     <div className="web-auth-stage-bars" aria-hidden="true">
-                        {WEB_AUTH_SHOWCASE_REELS.map((reel, idx) => (
+                        {showcaseReels.map((reel, idx) => (
                             <button
                                 key={reel.id}
                                 type="button"
@@ -214,6 +229,7 @@ export function WebAuthGate({
             </aside>
 
             <main className="web-auth-panel">
+                <div className="web-auth-panel-topbar">{languageToggle}</div>
                 <div className="web-auth-panel-inner">
                     <WebDirectLoginForm
                         initialError={errorDetail}
@@ -221,13 +237,13 @@ export function WebAuthGate({
                         onOAuthLogin={handleLogin}
                     />
                     <div className="web-auth-links" style={{ marginTop: 18 }}>
-                        <a href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5">
+                        <a href={officialDownloadUrl()} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5">
                             <Monitor size={13} />
-                            <span>免费下载桌面端</span>
+                            <span>{t("auth.downloadDesktopFree")}</span>
                         </a>
                         <span>·</span>
-                        <a href={BEEFTV_CONSOLE_MEMBERSHIP_URL} target="_blank" rel="noopener noreferrer">
-                            查看会员方案
+                        <a href={officialMembershipUrl()} target="_blank" rel="noopener noreferrer">
+                            {t("auth.viewPlans")}
                         </a>
                     </div>
                 </div>

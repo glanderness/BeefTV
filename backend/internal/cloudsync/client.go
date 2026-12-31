@@ -145,10 +145,14 @@ func (c *Client) ValidateDownloadRedirectURL(ctx context.Context, rawURL string)
 	return validated.String(), nil
 }
 
-func isAllowedCOSHost(host string) bool {
+func isAllowedCloudStorageHost(host string) bool {
 	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	const suffix = ".myqcloud.com"
-	return len(h) > len(suffix) && strings.HasSuffix(h, suffix)
+	for _, suffix := range []string{".myqcloud.com", ".r2.cloudflarestorage.com"} {
+		if len(h) > len(suffix) && strings.HasSuffix(h, suffix) {
+			return true
+		}
+	}
+	return h == "media.beeftv.ai" || h == "media.beeftv.app"
 }
 
 func (c *Client) validateCOSPresignedURL(ctx context.Context, rawURL string) (*url.URL, error) {
@@ -167,8 +171,8 @@ func (c *Client) validateCOSPresignedURL(ctx context.Context, rawURL string) (*u
 	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
 		return nil, kernel.BadAuthRequest("云端素材地址必须使用安全的 HTTPS 链接")
 	}
-	if !isAllowedCOSHost(parsed.Hostname()) {
-		return nil, kernel.BadAuthRequest("云端素材地址主机不在允许的 COS 域名白名单内")
+	if !isAllowedCloudStorageHost(parsed.Hostname()) {
+		return nil, kernel.BadAuthRequest("云端素材地址主机不在允许的存储域名白名单内")
 	}
 	return outbound.ValidateStrictPublicHTTPSURLContext(ctx, trimmed)
 }

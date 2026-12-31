@@ -1,13 +1,12 @@
 // 助手面板里所有用户可见文案的唯一来源：机器可读原因、操作名和改动摘要都在这里
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
-import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, AssistantUndoFailure, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
+import type { AgentLifecycleEvent, AssistantGenerationProposal, AssistantScriptProposal, AssistantTurnChange } from "@/services/api/agent-assistant";
 import { assistantActionLabel, knownAssistantActionLabel } from "./canvas-assistant-actions";
+import { l } from "@/i18n";
 import { hasCanvasMentionBoundary } from "@/lib/canvas/canvas-mention-boundary";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { Asset } from "@/stores/use-asset-store";
-import type { AiConfig } from "@/stores/use-config-store";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { authoritativeNodeOutcome } from "@/lib/canvas/canvas-node-failure-state";
 
 export type AssistantStatusAction = "model-settings" | "retry";
@@ -27,22 +26,22 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
     switch (reason) {
         case "model_not_configured":
         case "model_protocol_unsupported":
-            return { text: "还没有可用的助手模型", actionLabel: "去模型配置", action: "model-settings" };
+            return { text: l("还没有可用的助手模型", "No agent model configured"), actionLabel: l("去模型配置", "Configure Models"), action: "model-settings" };
         case "credential_missing":
-            return { text: "BeefTV 还没连接好", actionLabel: "去连接", action: "model-settings" };
+            return { text: l("BeefTV 还没连接好", "BeefTV account not connected"), actionLabel: l("去连接", "Connect"), action: "model-settings" };
         case "host_starting":
-            return { text: "助手正在启动…", starting: true };
+            return { text: l("助手正在启动…", "Starting agent…"), starting: true };
         case "host_busy":
-            return { text: "配置已更新，当前任务完成后会自动切换", starting: true };
+            return { text: l("配置已更新，当前任务完成后会自动切换", "Settings updated — switching after current task"), starting: true };
         case "host_start_failed":
         case "host_unreachable":
-            return { text: "助手没有启动成功", actionLabel: "重试", action: "retry" };
+            return { text: l("助手没有启动成功", "Agent failed to start"), actionLabel: l("重试", "Retry"), action: "retry" };
         case "forbidden": case "unauthorized": case "unauthenticated":
-            return { text: "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试", actionLabel: "重试", action: "retry" };
+            return { text: l("当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试", "Creative Agent unavailable here. Refresh or open in BeefTV Desktop."), actionLabel: l("重试", "Retry"), action: "retry" };
         case "desktop_token_required":
-            return { text: "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口", actionLabel: "重试", action: "retry" };
+            return { text: l("当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口", "Desktop connection expired. Restart BeefTV or reopen the window."), actionLabel: l("重试", "Retry"), action: "retry" };
         default:
-            return { text: ASSISTANT_UNAVAILABLE_FALLBACK, actionLabel: "重试", action: "retry" };
+            return { text: l(ASSISTANT_UNAVAILABLE_FALLBACK, "Agent temporarily unavailable. Please try again."), actionLabel: l("重试", "Retry"), action: "retry" };
     }
 }
 
@@ -60,21 +59,25 @@ export function assistantChangeSummary(change: AssistantTurnChange | null | unde
     if (!change) return null;
     const parts: string[] = [];
     const changes = change.canvasChanges?.length ? change.canvasChanges : [change];
-    if (change.canvasChanges?.length) parts.push(`修改了 ${new Set(change.canvasChanges.map(item => item.canvasId)).size} 个画布`);
+    const distinctCanvasCount = change.canvasChanges?.length ? new Set(change.canvasChanges.map(item => item.canvasId)).size : 0;
+    if (distinctCanvasCount > 1) parts.push(l(`修改了 ${distinctCanvasCount} 个画布`, `Updated ${distinctCanvasCount} canvases`));
     const created = changes.reduce((total, item) => total + (item.createdNodeIds?.length ?? 0), 0);
-    const updated = changes.reduce((total, item) => total + (item.updatedNodeIds?.length ?? 0), 0);
+    const updated = changes.reduce((total, item) => {
+        const createdSet = new Set(item.createdNodeIds ?? []);
+        return total + (item.updatedNodeIds?.filter(id => !createdSet.has(id)).length ?? 0);
+    }, 0);
     const deleted = changes.reduce((total, item) => total + (item.deletedNodeIds?.length ?? 0), 0);
     const edges = changes.reduce((total, item) => total + (item.createdEdgeIds?.length ?? 0), 0);
     const deletedEdges = changes.reduce((total, item) => total + (item.deletedEdgeIds?.length ?? 0), 0);
-    if (created > 0) parts.push(`新建 ${created} 个节点`);
-    if (updated > 0) parts.push(`修改 ${updated} 个节点`);
-    if (deleted > 0) parts.push(`删除 ${deleted} 个节点`);
-    if (edges > 0) parts.push(`连了 ${edges} 条线`);
-    if (deletedEdges > 0) parts.push(`删除 ${deletedEdges} 条线`);
-    if (changes.some(item => item.timelineUpdated)) parts.push("修改时间线");
-    if (changes.some(item => item.documentUpdated)) parts.push("修改画布内容");
+    if (created > 0) parts.push(l(`新建 ${created} 个节点`, `Created ${created} node${created === 1 ? "" : "s"}`));
+    if (updated > 0) parts.push(l(`修改 ${updated} 个节点`, `Updated ${updated} node${updated === 1 ? "" : "s"}`));
+    if (deleted > 0) parts.push(l(`删除 ${deleted} 个节点`, `Deleted ${deleted} node${deleted === 1 ? "" : "s"}`));
+    if (edges > 0) parts.push(l(`连了 ${edges} 条线`, `Added ${edges} connection${edges === 1 ? "" : "s"}`));
+    if (deletedEdges > 0) parts.push(l(`删除 ${deletedEdges} 条线`, `Removed ${deletedEdges} connection${deletedEdges === 1 ? "" : "s"}`));
+    if (changes.some(item => item.timelineUpdated)) parts.push(l("修改时间线", "Updated timeline"));
+    if (changes.some(item => item.documentUpdated)) parts.push(l("修改画布内容", "Updated canvas"));
     if (!parts.length) return null;
-    return parts.join("，");
+    return parts.join(l("，", ", "));
 }
 
 /** 改动卡片要定位的对象：新建的和被改过的都算。 */
@@ -85,93 +88,6 @@ export function assistantChangedNodeIds(change: AssistantTurnChange | null | und
     for (const id of change.createdNodeIds || []) if (!deleted.has(id)) ids.add(id);
     for (const id of change.updatedNodeIds || []) if (!deleted.has(id)) ids.add(id);
     return [...ids];
-}
-
-export function assistantUndoFailureText(failure: AssistantUndoFailure): string {
-    switch (failure) {
-        case "canvas_changed":
-            return "这之后画布又改过，不能直接撤销";
-        case "already_undone":
-            return "这一轮已经撤销过了";
-        case "no_change":
-            return "这一轮没有改动画布";
-        default:
-            return "撤销没有成功，请再试一次";
-    }
-}
-
-export type AssistantProductionScope = "full-production" | "staged-plan" | "single-step";
-
-export type AssistantProductionProposalParts = {
-    scope: AssistantProductionScope;
-    header: string;
-    summaryLabel: string;
-    targetLines: string[];
-    footer: string;
-};
-
-const PROPOSAL_PARAMETER_LABELS: Record<string, string> = {
-    size: "画幅",
-    quality: "质量",
-    vquality: "分辨率",
-    seconds: "时长（秒）",
-    generateAudio: "生成声音",
-    promptExpansionMode: "提示词增强",
-    damageLevel: "磨损程度",
-    seed: "随机种子",
-    videoMiddleFrameTime: "中间帧时间",
-    returnLastFrame: "返回尾帧",
-    videoWebSearch: "联网搜索",
-    videoScenePreset: "场景增强",
-    videoDynamicRange: "动态范围",
-    audioVoice: "音色",
-    audioEmotion: "情绪",
-    audioSpeed: "语速",
-    audioPitch: "声调",
-    audioVolume: "音量",
-    audioFormat: "音频格式",
-    audioSampleRate: "采样率",
-    audioOperation: "音频模式",
-    audioInstructions: "声音指令",
-    audioRefText: "参考音频原文",
-    audioLanguage: "目标语种",
-    transparentBackground: "透明背景",
-    imageControls: "图片扩展参数",
-    watermark: "水印",
-    maskRegion: "局部重绘区域",
-    seedreamOutputFormat: "图片格式",
-    seedreamOptimize: "提示词优化",
-    seedreamWatermark: "图片水印",
-};
-
-type ProposalTargetLike = {
-    nodeId: string;
-    title?: string;
-    kind: "image" | "video" | "audio";
-    model?: string;
-    modelKey?: string;
-    prompt: string;
-    parameters?: Record<string, string> | null;
-    referenceNodeIds?: string[] | null;
-    externalAssets?: GenerationExternalAssetTargetView[] | null;
-    estimate?: { text?: string };
-};
-
-function formatProposalExternalAssetLabel(item: GenerationExternalAssetTargetView): string {
-    const kindLabel = item.kind === "video" ? "视频" : item.kind === "audio" ? "音频" : "图片";
-    const sourceName = item.providerAsset?.sourceName?.trim();
-    const title = item.title?.trim() || item.id;
-    return `外部素材：${sourceName ? `${sourceName} · ` : ""}${title}（${kindLabel}）`;
-}
-
-function formatProposalScenePresetLabel(value: string, targetModel: string, config?: AiConfig): string | null {
-    const normalized = value.trim().toLowerCase();
-    if (!normalized || normalized === "none") return null;
-    if (config && targetModel) {
-        const matched = modelCapabilityConfigFor(config, targetModel).video?.scenePresets?.find((item) => item.id === normalized);
-        if (matched?.label) return matched.label;
-    }
-    return normalized === "auto" ? "智能匹配" : value;
 }
 
 export type FormatAssistantMentionOptions = {
@@ -217,188 +133,21 @@ export function formatAssistantMentionText(text: string, options: FormatAssistan
     });
 }
 
-function formatProposalTargetLine(
-    target: ProposalTargetLike,
-    allTargets: readonly ProposalTargetLike[],
-    fallbackModel: string,
-    awaitingConfirmation: boolean,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
-): string {
-    const parameters = target.parameters || {};
-    const targetModelKey = target.modelKey || target.model || fallbackModel;
-    const params = Object.entries(parameters).filter(([key]) => PROPOSAL_PARAMETER_LABELS[key]).flatMap(([key, value]) => {
-        if (key === "videoScenePreset") {
-            const label = formatProposalScenePresetLabel(value, targetModelKey, config);
-            return label ? [`${PROPOSAL_PARAMETER_LABELS[key]}：${label}`] : [];
-        }
-        const display = key === "seedreamOptimize" ? (value === "standard" ? "标准" : value === "fast" ? "快速" : value)
-            : key === "promptExpansionMode" ? ({ balanced: "均衡", quality: "高质量", fast: "快速", disabled: "关闭" }[value] ?? value)
-            : key === "damageLevel" ? ({ light: "轻度", medium: "中度", heavy: "重度" }[value] ?? value)
-            : key === "videoDynamicRange" ? (value.trim().toLowerCase() === "hdr" ? "HDR（高动态范围）" : "SDR")
-            : key === "videoMiddleFrameTime" ? `${value}s`
-            : key === "seedreamWatermark" || key === "returnLastFrame" || key === "videoWebSearch" ? (value === "true" ? "开启" : "关闭")
-            : key === "seedreamOutputFormat" ? value.toUpperCase() : value;
-        return [`${PROPOSAL_PARAMETER_LABELS[key]}：${display}`];
-    }).join(" · ");
-    const targetTitlesById = new Map<string, string>();
-    for (const item of allTargets) {
-        if (item.nodeId && item.title?.trim()) targetTitlesById.set(item.nodeId, item.title.trim());
-    }
-    const nodeRefs = (Array.isArray(target.referenceNodeIds) ? target.referenceNodeIds : [])
-        .map((id) => targetTitlesById.get(id) || nodes?.find((item) => item.id === id)?.title?.trim() || "已有参考素材");
-    const externalRefs = (Array.isArray(target.externalAssets) ? target.externalAssets : [])
-        .filter((item) => item && (item.id || item.title))
-        .map(formatProposalExternalAssetLabel);
-    const refs = [...nodeRefs, ...externalRefs];
-    const modelLabel = target.model || target.modelKey?.split("::").pop() || fallbackModel.split("::").pop() || fallbackModel;
-    const displayPrompt = formatAssistantMentionText(target.prompt, { nodes, references, targetTitlesById, externalAssets: target.externalAssets ?? undefined });
-    return [
-        `${target.title || target.nodeId} · ${modelLabel} · ${parameters.count || "1"} 个`,
-        ...(params ? [params] : []),
-        ...(refs.length ? [`参考：${refs.join("、")}`] : []),
-        ...(awaitingConfirmation && target.estimate?.text ? [`费用：${target.estimate.text}`] : []),
-        `${target.kind === "audio" ? "台词" : "提示词"}：${displayPrompt}`,
-    ].join("\n");
-}
-
-/** 拆出普通生成单的逐项明细（提示词、模型、参数、参考与报价状态），供卡片折叠展开。 */
-export function assistantOrderTargetLines(
+/** 旧版生成提案的只读归档摘要；不再渲染交互式确认详情或报价。 */
+export function assistantArchivedProposalSummary(
     proposal: AssistantGenerationProposal,
-    awaitingConfirmation = true,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
-): string[] {
-    if (proposal.production) return [];
-    const targets = proposal.targets?.length ? proposal.targets : proposal.order?.targetViews || [];
-    if (!targets.length) return [];
-    return targets.map((t) => formatProposalTargetLine(t, targets, proposal.modelKey || proposal.model, awaitingConfirmation, config, nodes, references));
-}
-
-/** 区分整片制作（多模态或带后续依赖的视频管线）、单类型分步方案与单步生成，避免单图生成误显「制作整片」。 */
-export function assistantProductionScope(proposal: AssistantGenerationProposal): AssistantProductionScope | null {
-    if (!proposal.production) return null;
-    const targets = Array.isArray(proposal.production.targets) ? proposal.production.targets : [];
-    const distinctKinds = new Set(targets.map((target) => target.kind));
-    const hasVideo = distinctKinds.has("video");
-    const initialNodeIds = new Set(Array.isArray(proposal.nodeIds) ? proposal.nodeIds : []);
-    const targetNodeIds = new Set(targets.map((target) => target.nodeId));
-    const hasChainedStages = targets.some(
-        (target) =>
-            !initialNodeIds.has(target.nodeId) ||
-            (Array.isArray(target.referenceNodeIds) && target.referenceNodeIds.some((refId) => targetNodeIds.has(refId))),
-    );
-    if (distinctKinds.size > 1 || (hasVideo && hasChainedStages)) return "full-production";
-    if (hasChainedStages) return "staged-plan";
-    return "single-step";
-}
-
-export function isMergedMultiModelProposal(proposal: AssistantGenerationProposal): boolean {
-    if (proposal.kind === "mixed") return true;
-    const orderTargets = proposal.targets?.length ? proposal.targets : proposal.order?.targetViews || [];
-    if (orderTargets.length > 1) {
-        const distinctModels = new Set(orderTargets.map((item) => item.modelKey || item.model).filter(Boolean));
-        if (distinctModels.size > 1 || !proposal.modelKey) return true;
-    }
-    return false;
-}
-
-export function assistantProposalConfirmLabel(proposal: AssistantGenerationProposal): string {
-    if (proposal.regenerate) return "确认并原地重做";
-    const scope = assistantProductionScope(proposal);
-    if (scope === "full-production") return "确认并制作整片";
-    if (scope === "staged-plan") return "确认制作方案";
-    if (scope === "single-step") return "确认并生成";
-    if (isMergedMultiModelProposal(proposal)) return "一键确认生成";
-    return "生成";
-}
-
-function formatPresentKindCounts(images: number, videos: number, audio: number): string {
-    const parts: string[] = [];
-    if (images > 0) parts.push(`${images} 张图片`);
-    if (videos > 0) parts.push(`${videos} 段视频`);
-    if (audio > 0) parts.push(`${audio} 段配音`);
-    return parts.join("、") || "0 项素材";
-}
-
-/** 拆出制作/生成方案的概览、逐项明细与确认提示，供卡片默认收起明细、按需展开。 */
-export function assistantProductionProposalParts(
-    proposal: AssistantGenerationProposal,
-    awaitingConfirmation = true,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
-): AssistantProductionProposalParts | null {
-    const scope = assistantProductionScope(proposal);
-    if (!scope || !proposal.production) return null;
-    const targets = Array.isArray(proposal.production.targets) ? proposal.production.targets : [];
-    const images = targets.filter(t => t.kind === "image").length;
-    const videos = targets.filter(t => t.kind === "video");
-    const audio = targets.filter(t => t.kind === "audio");
-    const priceSummary = awaitingConfirmation ? proposal.production.estimate?.text : "";
-    const targetLines = targets.map((t) => formatProposalTargetLine(t, targets, proposal.modelKey || proposal.model, awaitingConfirmation, config, nodes, references));
-    if (scope === "full-production") {
-        const header = `整片制作方案：${images} 张图片、${videos.length} 段视频、${audio.length} 段配音${priceSummary ? `\n${priceSummary}` : ""}`;
-        const footer = awaitingConfirmation ? "确认后按此方案生成素材，并自动完成声音、字幕和剪辑（请点击下方按钮确认开始）。素材按所选渠道计费；失败后确认新方案重新生成也会重新计费，新增或修改生成内容时会重新确认。" : "";
-        return { scope, header, summaryLabel: `查看 ${targetLines.length} 项镜头与提示词明细`, targetLines, footer };
-    }
-    const countSummary = formatPresentKindCounts(images, videos.length, audio.length);
-    const titlePrefix = proposal.regenerate
-        ? "原地重做方案"
-        : scope === "staged-plan"
-            ? "分步生成方案"
-            : "生成方案";
-    const header = `${titlePrefix}：${countSummary}${priceSummary ? `\n${priceSummary}` : ""}`;
-    const footer = awaitingConfirmation
-        ? `${proposal.regenerate ? "确认后将在原节点重新生成上述素材（原有结果会保留在素材库，" : scope === "staged-plan" ? "确认后按依赖顺序依次生成素材（" : "确认后按此方案生成素材（"}请点击下方按钮确认开始）。素材按所选渠道计费；失败后确认新方案重新生成也会重新计费，新增或修改生成内容时会重新确认。`
-        : "";
-    return { scope, header, summaryLabel: `查看 ${targetLines.length} 项生成明细`, targetLines, footer };
-}
-
-/** 提议可能来自自建渠道，不能把所有费用都归到 BeefTV 官方算力。没有后端估算的旧提议仍显示渠道单价。 */
-export function assistantProposalText(
-    proposal: AssistantGenerationProposal,
-    priceLines: string[] = [],
-    awaitingConfirmation = true,
     modelDisplayLabel?: string,
-    config?: AiConfig,
-    nodes?: readonly CanvasNodeData[],
-    references?: readonly CanvasResourceReference[],
 ): string {
-    const count = proposal.nodeIds?.length ?? 0;
-    const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
-    if (productionParts) {
-        return [productionParts.header, ...productionParts.targetLines, ...(productionParts.footer ? [productionParts.footer] : [])].join("\n\n");
-    }
-    if (isMergedMultiModelProposal(proposal)) {
-        const orderTargets = proposal.targets?.length ? proposal.targets : proposal.order?.targetViews || [];
-        const images = orderTargets.filter((item) => item.kind === "image").length;
-        const videos = orderTargets.filter((item) => item.kind === "video").length;
-        const audio = orderTargets.filter((item) => item.kind === "audio").length;
-        const summaryLabel = orderTargets.length ? formatPresentKindCounts(images, videos, audio) : `${count} 项素材`;
-        const distinctModels = [...new Set(orderTargets.map((item) => item.model || item.modelKey?.split("::").pop()).filter(Boolean))];
-        const modelSuffix = distinctModels.length > 1 ? ` · ${distinctModels.length} 个模型合并确认` : distinctModels.length === 1 ? ` · ${distinctModels[0]}` : "";
-        const title = proposal.regenerate
-            ? `合并原地重做：${summaryLabel}${modelSuffix}`
-            : `合并生成方案：${summaryLabel}${modelSuffix}`;
-        const prices = proposal.estimate?.text ? [proposal.estimate.text] : priceLines;
-        const confirmNote = proposal.regenerate
-            ? "确认后一次提交全部重做任务，按所选渠道计费；原有结果保留在素材库。"
-            : "确认后一次提交全部就绪任务，按所选渠道计费。";
-        return awaitingConfirmation ? `${title}\n${prices.length ? prices.join("\n") + "\n" : ""}${confirmNote}` : title;
-    }
-    const target = proposal.kind === "video" ? "视频" : proposal.kind === "audio" ? "音频" : "图片";
-    const modelLabel = modelDisplayLabel?.trim() || proposal.model;
-    const title = proposal.regenerate
-        ? `在原节点重新生成 ${count} 个${target} · ${modelLabel}`
-        : `为 ${count} 个节点生成${target} · ${modelLabel}`;
-    const prices = proposal.estimate?.text ? [proposal.estimate.text] : priceLines;
-    const confirmNote = proposal.regenerate
-        ? "确认后开始，按所选渠道计费；原有结果会保留在素材库。"
-        : "确认后开始，按所选渠道计费。";
-    return awaitingConfirmation ? `${title}\n${prices.length ? prices.join("\n") + "\n" : ""}${confirmNote}` : title;
+    const targets = proposal.production?.targets?.length
+        ? proposal.production.targets
+        : proposal.targets?.length
+            ? proposal.targets
+            : proposal.order?.targetViews || [];
+    const count = targets.length || proposal.nodeIds?.length || 0;
+    const modelLabel = modelDisplayLabel?.trim() || proposal.model || proposal.modelKey?.split("::").pop() || "";
+    const kindLabel = proposal.kind === "video" ? "视频" : proposal.kind === "audio" ? "音频" : proposal.kind === "mixed" ? "素材" : "图片";
+    const action = proposal.regenerate ? `原地重做 ${count} 项${kindLabel}` : `${count} 项${kindLabel}方案`;
+    return modelLabel && proposal.kind !== "mixed" ? `${action} · ${modelLabel}` : action;
 }
 
 /** Match the submitted proposal, including fan-out images; old results on the source node are not receipts. */
@@ -471,11 +220,10 @@ export function assistantProposalProgress(proposal: AssistantGenerationProposal,
                     ? "partial_failed"
                     : "done";
     const visibleResults = failed ? `${complete} 个结果已就绪，${failed} 个结果因任务失败或取消而未生成。` : `${complete}/${outputs.size} 个可见结果已就绪。`;
-    const text = unknown ? batchUnverified ? `${visibleResults} 无法确认这批结果是否完整。可在画布选择已就绪结果发给助手检查。` : "部分生成状态待确认，请查看任务列表。"
+    const text = unknown ? batchUnverified ? `${visibleResults} 其余结果请以画布为准。` : "部分任务状态更新中，请稍候查看。"
         : pending ? `生成中，${complete}/${outputs.size + planned} 个结果已就绪。`
-        : retrieving ? `${complete}/${outputs.size} 个结果已就绪，其余结果还不可用。请查看节点上的取回提示。`
+        : retrieving ? `${complete}/${outputs.size} 个结果已就绪，其余结果取回中。`
         : failed ? `${complete} 个结果已就绪，${failed} 个结果因任务失败或取消而未生成。`
-        : assistantProductionScope(proposal) === "full-production" ? `${complete} 个素材已保存，后续制作与交付进度见助手消息。`
         : proposal.production ? `${complete} 个素材已保存，后续进度见助手消息。` : `${complete} 个结果已就绪，可以请助手检查。`;
     return { ready, phase, complete, failed, text, nodeIds: [...outputs.keys()] };
 }
@@ -573,31 +321,50 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     workspace_cloud_sync_set_space: ["正在切换工作空间与算力余额池。", "已切换工作空间"],
 };
 
+const ASSISTANT_TOOL_ACTIVITY_EN: Record<string, [string, string]> = {
+    web_search: ["Searching the web for references.", "Web search complete"],
+    web_fetch: ["Reading reference webpage.", "Webpage fetched"],
+    canvas_get: ["Inspecting the canvas.", "Canvas inspected"],
+    canvas_nodes_create: ["Creating canvas nodes.", "Nodes created"],
+    canvas_node_update: ["Updating canvas node.", "Node updated"],
+    canvas_generation_propose: ["Preparing generation plan.", "Generation plan ready"],
+    canvas_generation_submit: ["Submitting generation task.", "Generation submitted"],
+    canvas_timeline_update: ["Updating editing timeline.", "Timeline saved"],
+    canvas_timeline_render: ["Rendering final video.", "Render submitted"],
+    canvas_timeline_deliver: ["Rendering video and saving project.", "Delivery complete"],
+    task_wait: ["Waiting for generation task to finish.", "Task finished"],
+    task_get: ["Checking task status.", "Task status read"],
+};
+
 /** 只显示官方活动和已核对的操作回执，不把工具完成等同于创作质量验收。 */
 export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" | "toolName" | "success" | "stage" | "saved" | "total" | "ahead" | "estimatedWaitSec"> | string | null | undefined): string | null {
     const phase = typeof event === "string" ? event : event?.phase;
     switch (phase) {
+        case "takeover": return l("你已接管画布，助手已暂停等待。", "You have control — assistant paused.");
+        case "decision_card": return l("等待你确认选择…", "Waiting for your selection…");
         case "business": {
             if (!event || typeof event === "string") return null;
-            const count = Number.isSafeInteger(event.total) && event.total! > 0 && event.total! <= 1000 &&
-                Number.isSafeInteger(event.saved) && event.saved! >= 0 && event.saved! <= event.total!
-                ? ` ${event.saved}/${event.total} 个任务的结果已保存。` : "";
+            const hasCount = Number.isSafeInteger(event.total) && event.total! > 0 && event.total! <= 1000 &&
+                Number.isSafeInteger(event.saved) && event.saved! >= 0 && event.saved! <= event.total!;
+            const count = hasCount
+                ? l(` ${event.saved}/${event.total} 个任务的结果已保存。`, ` ${event.saved}/${event.total} task results saved.`)
+                : "";
             switch (event.stage) {
-                case "processing": return `正在生成素材。${count}`;
-                case "downloading": return `正在取回生成结果。${count}`;
-                case "saving": return `生成已有结果，正在保存文件。${count}`;
-                case "saved": return "文件已保存，正在继续处理。";
-                case "binding": return "文件已保存，正在更新画布。";
-                case "rendering": return "正在合成视频。";
-                case "exporting": return "视频已可用，正在导出可编辑工程。";
-                case "checking": return "正在检查时间线。";
-                case "observation_unavailable": return "原任务已保留，进度暂时无法读取。";
+                case "processing": return l(`正在生成素材。${count}`, `Generating media.${count}`);
+                case "downloading": return l(`正在取回生成结果。${count}`, `Downloading generated results.${count}`);
+                case "saving": return l(`生成已有结果，正在保存文件。${count}`, `Saving generated files.${count}`);
+                case "saved": return l("文件已保存，正在继续处理。", "Files saved — continuing.");
+                case "binding": return l("文件已保存，正在更新画布。", "Files saved — updating canvas.");
+                case "rendering": return l("正在合成视频。", "Rendering video.");
+                case "exporting": return l("视频已可用，正在导出可编辑工程。", "Video ready — exporting editable project.");
+                case "checking": return l("正在检查时间线。", "Checking timeline.");
+                case "observation_unavailable": return l("原任务已保留，进度暂时无法读取。", "Task is still running, progress temporarily unavailable.");
                 default: return null;
             }
         }
         case "tool": case "tool_end": {
             const tool = typeof event === "string" ? "" : (event?.toolName?.trim().replaceAll(".", "_") || "");
-            const activity = (Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool) ? ASSISTANT_TOOL_ACTIVITY[tool] : undefined) || (() => {
+            const zhActivity = (Object.hasOwn(ASSISTANT_TOOL_ACTIVITY, tool) ? ASSISTANT_TOOL_ACTIVITY[tool] : undefined) || (() => {
                 if (tool.startsWith("mcp__")) {
                     const label = assistantActionLabel(tool);
                     return [`正在${label}。`, `已完成${label}`] as [string, string];
@@ -605,23 +372,25 @@ export function assistantLifecycleText(event: Pick<AgentLifecycleEvent, "phase" 
                 const known = knownAssistantActionLabel(tool);
                 return known ? [`正在${known}。`, `已完成${known}`] as [string, string] : undefined;
             })();
-            if (!activity) return null;
-            if (phase === "tool") return activity[0];
+            const enActivity = Object.hasOwn(ASSISTANT_TOOL_ACTIVITY_EN, tool) ? ASSISTANT_TOOL_ACTIVITY_EN[tool] : undefined;
+            if (!zhActivity && !enActivity) return null;
+            if (phase === "tool") return l(zhActivity?.[0] || "正在处理…", enActivity?.[0] || "Working…");
             return typeof event !== "string" && event?.success === true
-                ? `${activity[1]}，正在继续制作。` : "正在核对操作结果，继续处理。";
+                ? l(`${zhActivity?.[1] || "已完成"}，正在继续制作。`, `${enActivity?.[1] || "Step done"} — continuing.`)
+                : l("正在核对操作结果，继续处理。", "Verifying result and continuing.");
         }
         case "compaction":
-            return "正在整理对话内容，方便继续。";
+            return l("正在整理对话内容，方便继续。", "Compacting earlier turns to keep context clean.");
         case "approval":
-            return "等待你确认继续执行。";
+            return l("等待你确认继续执行。", "Waiting for your approval to continue.");
         case "retry":
-            return "模型暂时没响应，正在再试一次。";
+            return l("模型暂时没响应，正在再试一次。", "Model did not respond — retrying.");
         case "queued": {
-            if (!event || typeof event === "string") return "正在排队，即将开始处理…";
+            if (!event || typeof event === "string") return l("正在排队，即将开始处理…", "Queued, starting shortly…");
             const ahead = Number.isSafeInteger(event.ahead) && event.ahead! > 0 ? event.ahead! : 0;
             const eta = Number.isSafeInteger(event.estimatedWaitSec) && event.estimatedWaitSec! > 0
-                ? `（预计约 ${event.estimatedWaitSec} 秒）` : "";
-            return ahead > 0 ? `当前创作人数较多，前方排队 ${ahead} 位${eta}…` : "正在排队，即将开始处理…";
+                ? l(`（预计约 ${event.estimatedWaitSec} 秒）`, ` (~${event.estimatedWaitSec}s)`) : "";
+            return ahead > 0 ? l(`当前创作人数较多，前方排队 ${ahead} 位${eta}…`, `Queue position: ${ahead} ahead${eta}…`) : l("正在排队，即将开始处理…", "Queued, starting shortly…");
         }
         default:
             return null;
@@ -649,7 +418,7 @@ export function assistantTurnCanContinue(reason: string | null | undefined): boo
     ].includes(reason || "");
 }
 
-export const ASSISTANT_CONTINUE_PROMPT = "继续完成上一条要求。先检查当前画布和已经完成的操作，保留已有结果；不要重复创建节点或重新提交已开始的生成任务。";
+export const ASSISTANT_CONTINUE_PROMPT = "继续完成上一步（保留画布已有结果，勿重复创建）。";
 export const ASSISTANT_UNDONE_INCOMPLETE_TEXT = "这一轮未完成，已经产生的画布改动已撤销。";
 
 const REASONING_TAG_PREFIXES = ["</thinking>", "<thinking>", "</think>", "<think>"];

@@ -24,11 +24,11 @@ import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph } from "./launch
 import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
 import { prioritizeSkills, rememberSkill } from "@/pages/extensions/skill-launch";
 import { useAssetStore } from "@/stores/use-asset-store";
-import { DIRECTOR_STYLE_STARTERS, type ProposalLowResSampleAction, type ProposalReproposeAction } from "./canvas-assistant-director-actions";
+import { DIRECTOR_STYLE_STARTERS } from "./canvas-assistant-director-actions";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantTranscriptLog } from "./canvas-assistant-transcript";
-import { buildCandidatePickPrompt, type AssistantCompareCandidate } from "./canvas-assistant-version-compare";
+import { useI18n } from "@/i18n";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
@@ -42,7 +42,8 @@ import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission } from "../crea
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
-import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice } from "./canvas-assistant-overlays";
+import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice, useBizUnauthenticated } from "./canvas-assistant-overlays";
+import { useAssistantComposerRequest } from "./use-assistant-composer-request";
 import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-motion.css";
 import { Button } from "@/components/ui/base/buttons";
@@ -51,7 +52,8 @@ export { CanvasAssistantPlan } from "./canvas-assistant-plan";
 export type { AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 
 export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
-    const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
+    const { l } = useI18n();
+    const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onOpenModelSettings } = props;
     const isPage = props.layout === "page";
     const [draft, setDraft] = useState("");
     const draftRef = useRef(draft);
@@ -148,7 +150,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
     });
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
-    const { uploads, addFiles, removeUpload, cancelAllUploads, removeQuote, enqueueQuotesWithUploads, retryUpload, pendingRef } = useCanvasAssistantUploads({
+    const { uploads, addFiles, removeUpload, cancelAllUploads, removeQuote, enqueueQuotesWithUploads, prepareAutoSendQuotes, retryUpload, pendingRef } = useCanvasAssistantUploads({
         inputReady, readOnly, inputGenerationRef: inputGeneration, attachmentCountRef: attachmentCount,
         quotesRef, setAttachments, setQuotes, setInputError,
     });
@@ -327,9 +329,10 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         latestTurnId,
     );
 
+    const bizUnauthenticated = useBizUnauthenticated();
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
-    const composerDisabled = readOnly || !inputReady;
-    const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : draftStatus === "error" ? "未能读取草稿，请重新读取后继续。" : !inputReady ? "正在读取未发送内容…" : undefined;
+    const composerDisabled = readOnly || !inputReady || bizUnauthenticated;
+    const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : draftStatus === "error" ? "未能读取草稿，请重新读取后继续。" : bizUnauthenticated ? undefined : !inputReady ? "正在读取未发送内容…" : undefined;
     const attachedIds = [...new Set([...(selectionAttached ? selectedNodeIds : []), ...resultNodeIds])];
     const assetId = useMemo(() => referencedAssetIdsInPrompt(draft)[0], [draft]);
     const assetKind = useAssetStore(state => assetId ? state.assets.find(asset => asset.id === assetId)?.kind : undefined);
@@ -359,93 +362,29 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         activeMandate: assistant.activeMandate, pendingUserText: assistant.pendingUserText, streaming: assistant.streaming, turnCount: assistant.turns.length,
     });
 
-    useEffect(() => {
-        if (!pendingComposerRequest || !inputReady || readOnly) return;
-        if (lastConsumedComposerRequestIdRef.current === pendingComposerRequest.id) return;
-        lastConsumedComposerRequestIdRef.current = pendingComposerRequest.id;
-        setActiveSidePanelId("assistant");
-        if (pendingComposerRequest.insertNodeTokens && pendingComposerRequest.nodeIds?.length) {
-            insertDroppedNodeTokens(pendingComposerRequest.nodeIds);
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
-        }
-        if (pendingComposerRequest.focusOnly) {
-            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
-        }
-        setSelectionAttached(true);
-        const canAutoSend = Boolean(
-            pendingComposerRequest.autoSend
-            && assistant.canvasId
-            && !assistant.streaming
-            && !assistant.sessionBusy
-            && !assistant.compacting
-            && !assistant.awaitingReceipt
-            && !assistant.supplementBusy,
-        );
-        if (canAutoSend) {
-            if (pendingComposerRequest.optOutDefaultMandate) {
-                setPendingMandateDraft(null);
-            }
-            followAfterSend();
-            void assistant.send(
-                pendingComposerRequest.text,
-                pendingComposerRequest.nodeIds || [],
-                pendingComposerRequest.references || [],
-                {
-                    ...(pendingComposerRequest.attachments?.length ? { attachments: pendingComposerRequest.attachments } : {}),
-                    ...(pendingComposerRequest.skills?.length ? { skills: pendingComposerRequest.skills } : {}),
-                    ...(pendingComposerRequest.initialMandate ? { initialMandate: pendingComposerRequest.initialMandate } : {}),
-                    ...(pendingComposerRequest.optOutDefaultMandate ? { optOutDefaultMandate: true } : {}),
-                },
-            );
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
-        }
-        if (pendingComposerRequest.files?.length) addFiles(pendingComposerRequest.files);
-        if (pendingComposerRequest.quotes?.length || pendingComposerRequest.quoteUploads?.length) {
-            enqueueQuotesWithUploads(pendingComposerRequest.quotes, pendingComposerRequest.quoteUploads);
-            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
-        }
-        if (pendingComposerRequest.text.trim()) {
-            setDraft((current) => current.trim() ? appendAssistantDraft(current, pendingComposerRequest.text) : pendingComposerRequest.text);
-        }
-        if (pendingComposerRequest.nodeIds?.length && assistant.sessionId) {
-            setResultSelection((current) => ({
-                sessionId: assistant.sessionId!,
-                nodeIds: [...new Set([...(current?.sessionId === assistant.sessionId ? current.nodeIds : []), ...pendingComposerRequest.nodeIds!])],
-            }));
-        }
-        onConsumeComposerRequest?.(pendingComposerRequest.id);
-    }, [addFiles, assistant, enqueueQuotesWithUploads, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
-
-    const requestLowResSample = useCallback((action: ProposalLowResSampleAction) => {
-        if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        followAfterSend();
-        const targetNodeIds = !props.nodes || props.nodes.some((node) => node.id === action.nodeId) ? [action.nodeId] : [];
-        void assistant.send(action.prompt, targetNodeIds, [], {});
-    }, [assistant, followAfterSend, props.nodes, readOnly]);
-
-    const requestReproposeProposal = useCallback((action: ProposalReproposeAction) => {
-        if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        followAfterSend();
-        const targetNodeIds = !props.nodes
-            ? action.nodeIds
-            : action.nodeIds.filter((id) => props.nodes!.some((node) => node.id === id));
-        void assistant.send(action.prompt, targetNodeIds, [], {});
-    }, [assistant, followAfterSend, props.nodes, readOnly]);
-
-    const handlePickVersionCandidate = useCallback((candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => {
-        if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        if (candidate.node.metadata?.batchRootId) {
-            props.onSetBatchPrimary?.(candidate.node);
-        } else if (candidate.node.metadata?.versionOfNodeId || candidate.node.metadata?.versionPrimary !== undefined) {
-            props.onSetPrimaryVersion?.(candidate.node.id);
-        }
-        followAfterSend();
-        void assistant.send(buildCandidatePickPrompt(candidate, action), [candidate.node.id], [], {});
-    }, [assistant, followAfterSend, props.onSetBatchPrimary, props.onSetPrimaryVersion, readOnly]);
+    useAssistantComposerRequest({
+        pendingComposerRequest,
+        onConsumeComposerRequest,
+        assistant,
+        nodes: props.nodes,
+        inputReady,
+        readOnly,
+        mountedRef,
+        inputGenerationRef: inputGeneration,
+        draftRef,
+        lastConsumedComposerRequestIdRef,
+        setActiveSidePanelId,
+        setSelectionAttached,
+        setPendingMandateDraft,
+        setDraft,
+        setComposerCaretRequest,
+        setResultSelection,
+        insertDroppedNodeTokens,
+        followAfterSend,
+        addFiles,
+        enqueueQuotesWithUploads,
+        prepareAutoSendQuotes,
+    });
 
     const send = useCallback(async () => {
         const text = formatQuotesForAssistantPrompt(quotes, draft);
@@ -544,6 +483,16 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             if (!mountedRef.current || sendGeneration !== inputGeneration.current) return;
         }
         if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
+            const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
+            setDraft("");
+            setQuotes([]);
+            cancelAllUploads();
+            setResultSelection(null);
+            setAttachments([]);
+            setExternalReferences({});
+            restoreTemplates();
+            resetShowcase();
+            setPendingMandateDraft(undefined);
             if (!assistant.canvasId && draftIdentity) {
                 void saveAssistantInputDraft(draftIdentity, {
                     text: "",
@@ -554,9 +503,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     ...(pendingMandateDraft === null ? { pendingMandateChoice: null } : {}),
                 }).catch(() => undefined);
             }
-            const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
-            setQuotes([]);
-            cancelAllUploads();
             props.onHandoffToCanvas(targetCanvasId, {
                 text: submission.text,
                 nodeIds: submission.nodeIds,
@@ -791,17 +737,9 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             optimisticHandoffText={optimisticHandoffText}
             nodes={props.nodes}
             references={mergedReferences}
-            proposalFeedback={props.proposalFeedback}
-            runningProposalIds={props.runningProposalIds}
-            continuation={props.continuation}
             errorElement={errorElement}
             onLocateNodes={onLocateNodes}
-            onOpenInCanvas={props.onOpenInCanvas}
-            onRunProposal={onRunProposal}
-            onReproposeProposal={requestReproposeProposal}
             onPickEmptyDraft={prompt => templates.chooseTemplate({ prompt })}
-            onRequestLowResSample={requestLowResSample}
-            onPickVersionCandidate={handlePickVersionCandidate}
             onCheckResults={prepareResultCheck}
             onContinueTurn={() => {
                 if (continueInFlightRef.current) return;
@@ -841,7 +779,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     canvasId={assistant.canvasId}
                     canvasTitle={props.canvasTitle}
                     pageHeaderActions={props.pageHeaderActions}
-                    voiceDirector={{ nodeCount: props.nodes?.length ?? 0, readOnly, busy: assistant.streaming, lastTurnId: assistant.turns.at(-1)?.turnId, lastTurnCancelled: assistant.turns.at(-1)?.cancelled, lastTurnError: assistant.turns.at(-1)?.error ?? undefined, hasPendingProposal: Boolean(assistant.turns.at(-1)?.proposals?.some((p) => p.status === "pending")), lastSummary: assistant.turns.at(-1)?.reply || "", onDispatch: (t) => void assistant.send(t, [], [], {}), onSteer: (t) => void assistant.send(t, [], [], {}), onCancel: () => void assistant.stop() }}
+                    voiceDirector={{ nodeCount: props.nodes?.length ?? 0, readOnly, busy: assistant.streaming, lastTurnId: assistant.turns.at(-1)?.turnId, lastTurnCancelled: assistant.turns.at(-1)?.cancelled, lastTurnError: assistant.turns.at(-1)?.error ?? undefined, hasPendingProposal: assistant.pendingApprovals.length > 0, lastSummary: assistant.turns.at(-1)?.reply || "", onDispatch: (t) => void assistant.send(t, [], [], {}), onSteer: (t) => void assistant.send(t, [], [], {}), onCancel: () => void assistant.stop() }}
                     onRenameProject={props.onRenameProject}
                     sessions={assistant.sessions}
                     sessionId={assistant.sessionId}
@@ -906,12 +844,12 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     {!isPage ? noticeElement : null}
 
                     <div className="canvas-assistant-transcript">
-                        <div ref={logRef} className="canvas-assistant-log" role="region" aria-label="对话消息" tabIndex={0} onScroll={onScroll}>
+                        <div ref={logRef} className="canvas-assistant-log" role="region" aria-label={l("对话消息", "Conversation messages")} tabIndex={0} onScroll={onScroll}>
                             <div ref={threadRef} className={isPage ? "canvas-assistant-thread canvas-assistant-page-thread" : "canvas-assistant-thread"}>
                                 {logChildren}
                             </div>
                         </div>
-                        {scrolledBack ? <button type="button" className="canvas-assistant-jump-latest" aria-label="回到最新消息"
+                        {scrolledBack ? <button type="button" className="canvas-assistant-jump-latest" aria-label={l("回到最新消息", "Jump to latest message")}
                             onClick={() => { followLatest(); logRef.current?.focus({ preventScroll: true }); }}>
                             <ArrowDown size={16} aria-hidden="true" />
                         </button> : null}
@@ -986,7 +924,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             <button
                 type="button"
                 className="canvas-assistant-resize"
-                aria-label="调整 Agent 宽度"
+                aria-label={l("调整 Agent 宽度", "Resize Agent panel")}
                 onPointerDown={startResize}
                 onKeyDown={(event) => {
                     if (event.key === "ArrowLeft") assistant.setWidth(Math.min(ASSISTANT_MAX_WIDTH, assistant.width + 16));

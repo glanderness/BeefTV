@@ -505,7 +505,8 @@ func checkMandateInputCoversApproval(in CreateProductionMandateInput, rec *ToolA
 		}
 	}
 	if rec.EstimatedCNY != nil && roundCNY(*rec.EstimatedCNY) > roundCNY(in.MaxAmountCNY) {
-		return InvalidArg("mandate_insufficient_for_call", fmt.Sprintf("新建预算包上限 ¥%.2f 低于本次预估 ¥%.2f", in.MaxAmountCNY, *rec.EstimatedCNY))
+		display := defaultEnvBillingDisplay()
+		return InvalidArg("mandate_insufficient_for_call", fmt.Sprintf("新建预算包上限 %s 低于本次预估 %s", formatBillingAmount(in.MaxAmountCNY, display), formatBillingAmount(*rec.EstimatedCNY, display)))
 	}
 	if rec.UnquotedCount > 0 && in.MaxUnquotedCount < rec.UnquotedCount {
 		return InvalidArg("mandate_unquoted_not_allowed", fmt.Sprintf("新建预算包未报价次数上限 %d 低于本次所需 %d 次", in.MaxUnquotedCount, rec.UnquotedCount))

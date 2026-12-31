@@ -155,6 +155,12 @@
 .account-space-invalid-text { display: flex; gap: 8px; flex: 1 1 280px; min-width: 0; }
 .account-space-invalid-text svg { flex-shrink: 0; margin-top: 2px; color: var(--status-warning); }
 .account-recharge-heading { margin-bottom: 14px; }
+.account-recharge-disabled :is(.account-recharge-options, .account-recharge-total) {
+    opacity: 0.5;
+}
+.account-recharge-disabled :is(.account-recharge-options button, .account-recharge-total button) {
+    cursor: not-allowed;
+}
 .account-recharge-web-card h3 { margin: 0; font-size: 14px; font-weight: 500; }
 .account-recharge-web-card p { margin: 4px 0 0; }
 .account-topup-status,
@@ -205,6 +211,9 @@
     border-color: color-mix(in srgb, var(--foreground) 58%, transparent);
     background: var(--account-line);
     font-weight: 500;
+}
+.account-recharge-disabled :is(.account-payment-methods, .account-recharge-options) button {
+    cursor: not-allowed;
 }
 .account-recharge-options button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .account-custom-amount {
@@ -373,8 +382,56 @@
     padding: 13px 0;
     min-width: 0;
 }
-.account-activity-row + .account-activity-row {
+.account-activity-row + .account-activity-row,
+.account-activity-group + .account-activity-row,
+.account-activity-row + .account-activity-group,
+.account-activity-group + .account-activity-group {
     border-top: 1px solid var(--account-line);
+}
+.account-activity-row-toggle {
+    width: 100%;
+    padding-inline: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.account-activity-row-toggle:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--r-sm);
+}
+.account-activity-row-side.account-activity-row-side-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.account-activity-group-chevron {
+    color: var(--user-ink-muted);
+    transition: transform var(--motion-dur-fast) var(--motion-ease-out);
+}
+.account-activity-row-toggle[aria-expanded="true"] .account-activity-group-chevron {
+    transform: rotate(180deg);
+}
+.account-activity-group-children {
+    display: grid;
+    gap: 2px;
+    padding: 0 0 10px 12px;
+    border-left: 1px solid var(--account-line);
+    margin-left: 2px;
+}
+.account-activity-subrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    min-width: 0;
+}
+.account-activity-subrow .account-activity-delta {
+    font-size: 12px;
+    font-weight: 450;
 }
 .account-activity-row-main {
     display: grid;

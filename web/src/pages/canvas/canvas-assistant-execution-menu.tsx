@@ -1,17 +1,18 @@
 import { Popover } from "@/components/ui/base/popover";
-import { Check, ChevronDown, Eye, LockKeyhole, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, Eye, ShieldCheck, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { l as pickLocale, useI18n } from "@/i18n";
 import type { AssistantPermissionMode, AssistantProductionMandate, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
-import { bizCreditsPerCny, isBeefTVCreditsMode, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
+import { bizCreditsPerCny, isBeefTVCreditsMode, isBeefTVUSDMode, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
 import { anchorLaunchpadMenu, dismissLaunchpadMenuOnEscape, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
 import { Tooltip } from "@/components/ui/base/tooltip";
 
 const MIN_CUSTOM_BUDGET_CNY = 1;
 const MAX_CUSTOM_BUDGET_CNY = 10_000;
-const MANDATE_PRESET_AMOUNTS = [20, 50, 100, 200] as const;
+export const MANDATE_PRESET_AMOUNTS = [5, 20, 50, 100] as const;
 
 export function parseCustomBudgetCny(
     rawText: string,
@@ -26,8 +27,8 @@ export function parseCustomBudgetCny(
         return {
             ok: false,
             error: creditsMode
-                ? `请输入 ${minCustomBudget}–${maxCustomBudget} 之间的整数积分`
-                : `请输入 ${MIN_CUSTOM_BUDGET_CNY}–${MAX_CUSTOM_BUDGET_CNY} 之间的金额`,
+                ? pickLocale(`请输入 ${minCustomBudget}–${maxCustomBudget} 之间的整数积分`, `Enter a whole number between ${minCustomBudget} and ${maxCustomBudget} credits`)
+                : pickLocale(`请输入 ${MIN_CUSTOM_BUDGET_CNY}–${MAX_CUSTOM_BUDGET_CNY} 之间的金额`, `Enter an amount between ${MIN_CUSTOM_BUDGET_CNY} and ${MAX_CUSTOM_BUDGET_CNY}`),
         };
     }
     const amountCny = creditsMode ? parsed / creditsPerCny : parsed;
@@ -100,10 +101,12 @@ export function CanvasAssistantExecutionMenu({
     onRevokeMandate,
     onOptOutMandate,
 }: Props) {
+    const { l } = useI18n();
     const execTrigger = useRef<HTMLButtonElement>(null);
     const execPanel = useAssistantMenuPanel(open && !disabled, execTrigger, studioLaunchpad);
     const beefConnection = useOptionalBeefTVConnection()?.connection ?? null;
     const creditsMode = isBeefTVCreditsMode(beefConnection);
+    const usdMode = isBeefTVUSDMode(beefConnection);
     const creditsPerCny = bizCreditsPerCny(beefConnection);
     const minCustomBudget = creditsMode ? MIN_CUSTOM_BUDGET_CNY * creditsPerCny : MIN_CUSTOM_BUDGET_CNY;
     const maxCustomBudget = creditsMode ? MAX_CUSTOM_BUDGET_CNY * creditsPerCny : MAX_CUSTOM_BUDGET_CNY;
@@ -128,19 +131,37 @@ export function CanvasAssistantExecutionMenu({
     const budgetActionDisabled = disabled || mandateBusy;
     const execMutationDisabled = budgetActionDisabled || Boolean(permissionLocked);
 
-    const execModeLabel = isReadOnlyMode
-        ? "仅查看"
-        : mandateActive && activeMandate
-            ? `自动放行 · 余 ${formatMandateCny(activeMandate.remainingCny, beefConnection)}`
-            : hasPendingMandate && pendingMandateDraft
-                ? `自动放行 · ${formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)}`
-                : "生成前确认";
+    const activeCapText = mandateActive && activeMandate
+        ? formatMandateCny(activeMandate.maxAmountCny, beefConnection)
+        : hasPendingMandate && pendingMandateDraft
+            ? formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)
+            : "";
+
+    const execMode = isReadOnlyMode ? "read-only" : hasAutoBudget ? "auto" : "ask";
 
     const execModeTooltip = isReadOnlyMode
-        ? "当前为仅查看分析模式，点击切换执行方式"
+        ? l("仅查看分析 · 点击切换", "Read-only · Click to change")
         : hasAutoBudget
-            ? "已启用本片制作预算包：额度内连续出片，超额自动暂停询问"
-            : "当前为生成前确认模式：点击可开启预算包免打断或切为仅查看";
+            ? l(
+                `自动执行（上限 ${activeCapText}）· 点击调整`,
+                `Auto-run (cap ${activeCapText}) · Click to adjust`,
+            )
+            : l("生成前确认 · 点击切换", "Ask before spend · Click to change");
+
+    const activeMandateUsedCny = mandateActive && activeMandate
+        ? activeMandate.spentAmountCny + activeMandate.reservedAmountCny
+        : 0;
+    const budgetSummaryText = mandateActive && activeMandate && activeMandateUsedCny > 0
+        ? `${l(
+            `本画布生成已用 ${formatMandateCny(activeMandateUsedCny, beefConnection)} / ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`,
+            `Canvas generation used ${formatMandateCny(activeMandateUsedCny, beefConnection)} / ${formatMandateCny(activeMandate.maxAmountCny, beefConnection)}`,
+        )}${activeMandate.maxUnquotedCount > 0 ? l(` · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次`, ` · Unquoted ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount}`) : ""}`
+        : mandateActive && activeMandate && activeMandate.maxUnquotedCount > 0
+            ? l(
+                `单画布自动执行上限 · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次`,
+                `Per-canvas auto-run cap · Unquoted ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount}`,
+            )
+            : l("单画布自动执行上限", "Per-canvas auto-run cap");
 
     const clearBudgetAuthorizations = () => {
         if (mandateActive) {
@@ -229,7 +250,7 @@ export function CanvasAssistantExecutionMenu({
                     ref={execPanel}
                     className="canvas-assistant-autoconfirm-menu"
                     role="group"
-                    aria-label="执行模式"
+                    aria-label={l("执行模式", "Execution mode")}
                     data-canvas-keyboard-scope
                     onKeyDownCapture={dismissExecOnEscape}
                     onKeyDown={(event) => event.stopPropagation()}
@@ -241,8 +262,14 @@ export function CanvasAssistantExecutionMenu({
                         disabled={execMutationDisabled || (isReadOnlyMode && !canSwitchFromReadOnly)}
                         onClick={selectAskBeforeSpend}
                     >
-                        生成前确认
-                        {!isReadOnlyMode && !hasAutoBudget ? <Check size={16} aria-hidden="true" /> : null}
+                        <span className="canvas-assistant-autoconfirm-option-main">
+                            <ShieldCheck size={14} className="canvas-assistant-autoconfirm-option-icon" aria-hidden="true" />
+                            <span className="canvas-assistant-autoconfirm-option-text">
+                                <span className="canvas-assistant-autoconfirm-option-title">{l("生成前确认", "Ask before spend")}</span>
+                                <span className="canvas-assistant-autoconfirm-option-desc">{l("每次生成前先确认", "Confirm before each generation")}</span>
+                            </span>
+                        </span>
+                        {!isReadOnlyMode && !hasAutoBudget ? <Check size={15} aria-hidden="true" /> : null}
                     </button>
 
                     {canConfigureBudget ? (
@@ -255,20 +282,24 @@ export function CanvasAssistantExecutionMenu({
                                 disabled={budgetActionDisabled || (!mandateActive && (permissionLocked || (isReadOnlyMode && !canSwitchFromReadOnly)))}
                                 onClick={() => setBudgetSectionOpen((current) => !current)}
                             >
-                                预算内自动放行
-                                {hasAutoBudget ? <Check size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                                <span className="canvas-assistant-autoconfirm-option-main">
+                                    <Zap size={14} className="canvas-assistant-autoconfirm-option-icon" aria-hidden="true" />
+                                    <span className="canvas-assistant-autoconfirm-option-text">
+                                        <span className="canvas-assistant-autoconfirm-option-title">{l("自动执行", "Auto-run")}</span>
+                                        <span className="canvas-assistant-autoconfirm-option-desc">{l("额度内免确认", "Auto-run within cap")}</span>
+                                    </span>
+                                </span>
+                                <span className="canvas-assistant-autoconfirm-option-side">
+                                    {hasAutoBudget && activeCapText ? (
+                                        <span className="canvas-assistant-autoconfirm-option-meta">{activeCapText}</span>
+                                    ) : null}
+                                    {hasAutoBudget ? <Check size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                                </span>
                             </button>
 
                             {budgetSectionOpen ? (
                                 <div className="canvas-assistant-budget-panel">
-                                    {mandateActive && activeMandate ? (
-                                        <span className="canvas-assistant-budget-summary">
-                                            上限 {formatMandateCny(activeMandate.maxAmountCny, beefConnection)} · 已用 {formatMandateCny(activeMandate.spentAmountCny, beefConnection)} · 预留 {formatMandateCny(activeMandate.reservedAmountCny, beefConnection)}
-                                            {activeMandate.maxUnquotedCount > 0 ? ` · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次` : null}
-                                        </span>
-                                    ) : hasPendingMandate && pendingMandateDraft ? (
-                                        <span className="canvas-assistant-budget-summary">按实际生成扣费，本画布累计不超 {formatMandateCny(pendingMandateDraft.maxAmountCny, beefConnection)} 无需逐次确认，超额自动暂停询问</span>
-                                    ) : null}
+                                    <span className="canvas-assistant-budget-summary">{budgetSummaryText}</span>
                                     <div className="canvas-assistant-budget-presets" data-billing-unit={creditsMode ? "credits" : undefined}>
                                         {MANDATE_PRESET_AMOUNTS.map((amount) => {
                                             const selected = (mandateActive && activeMandate?.maxAmountCny === amount)
@@ -294,8 +325,8 @@ export function CanvasAssistantExecutionMenu({
                                             max={maxCustomBudget}
                                             step="1"
                                             inputMode={creditsMode ? "numeric" : "decimal"}
-                                            aria-label={creditsMode ? "自定义预算积分" : "自定义预算金额"}
-                                            placeholder={creditsMode ? "自定义积分" : "自定义 ¥1–10000"}
+                                            aria-label={creditsMode ? l("自定义预算积分", "Custom credit cap") : l("自定义预算金额", "Custom budget cap")}
+                                            placeholder={creditsMode ? l("自定义积分", "Custom credits") : usdMode ? l("自定义 $1–10000", "Custom $1–10000") : l("自定义 ¥1–10000", "Custom ¥1–10000")}
                                             value={customBudgetText}
                                             disabled={execMutationDisabled}
                                             onChange={(event) => {
@@ -316,7 +347,7 @@ export function CanvasAssistantExecutionMenu({
                                             disabled={execMutationDisabled || !customBudgetText.trim()}
                                             onClick={applyCustomBudget}
                                         >
-                                            启用
+                                            {l("启用", "Apply")}
                                         </button>
                                     </div>
                                     {customBudgetError ? <p className="canvas-assistant-budget-error" role="alert">{customBudgetError}</p> : null}
@@ -325,7 +356,7 @@ export function CanvasAssistantExecutionMenu({
                                             onClick={() => {
                                                 clearBudgetAuthorizations();
                                                 onOpenChange(false);
-                                            }}>撤销预算包</button>
+                                            }}>{l("关闭自动执行", "Disable auto-run")}</button>
                                     ) : null}
                                 </div>
                             ) : null}
@@ -341,11 +372,17 @@ export function CanvasAssistantExecutionMenu({
                                 disabled={execMutationDisabled}
                                 onClick={selectReadOnlyMode}
                             >
-                                仅查看分析
-                                {isReadOnlyMode ? <Check size={16} aria-hidden="true" /> : null}
+                                <span className="canvas-assistant-autoconfirm-option-main">
+                                    <Eye size={14} className="canvas-assistant-autoconfirm-option-icon" aria-hidden="true" />
+                                    <span className="canvas-assistant-autoconfirm-option-text">
+                                        <span className="canvas-assistant-autoconfirm-option-title">{l("仅查看分析", "Read-only analysis")}</span>
+                                        <span className="canvas-assistant-autoconfirm-option-desc">{l("只看画布不改动", "Inspect without editing")}</span>
+                                    </span>
+                                </span>
+                                {isReadOnlyMode ? <Check size={15} aria-hidden="true" /> : null}
                             </button>
-                            <div className="canvas-assistant-edit-scope" role="group" aria-label="可修改的画布">
-                                <span className="canvas-assistant-edit-scope-label">编辑范围</span>
+                            <div className="canvas-assistant-edit-scope" role="group" aria-label={l("可修改的画布", "Editable scope")}>
+                                <span className="canvas-assistant-edit-scope-label">{l("编辑范围", "Scope")}</span>
                                 <div className="canvas-assistant-edit-scope-options">
                                     {EDIT_SCOPE_OPTIONS.map(({ value, label }) => (
                                         <button
@@ -355,42 +392,40 @@ export function CanvasAssistantExecutionMenu({
                                             disabled={execMutationDisabled || isReadOnlyMode}
                                             onClick={() => onPermissionChange(value)}
                                         >
-                                            {label}
+                                            {value === "canvas" ? l("当前画布", "This Canvas") : l("所有画布", "All Canvases")}
                                         </button>
                                     ))}
                                 </div>
                             </div>
                             {permissionLocked ? (
-                                <div className="canvas-assistant-edit-scope-note">本轮权限已固定，结束后可更改</div>
+                                <div className="canvas-assistant-edit-scope-note">{l("本轮权限已固定，结束后可更改", "Permissions are locked until this turn finishes")}</div>
                             ) : null}
                         </>
                     ) : null}
                 </div>
             }
         >
-            <Tooltip title={studioLaunchpad || open ? null : execModeTooltip}>
+            <Tooltip title={open || disabled || mandateBusy ? null : execModeTooltip}>
                 <button
                     ref={execTrigger}
                     type="button"
                     className="canvas-assistant-autoconfirm-btn"
+                    data-mode={execMode}
+                    data-cap={hasAutoBudget && activeCapText ? activeCapText : undefined}
                     data-active={hasAutoBudget ? "true" : undefined}
-                    aria-label="执行模式"
-                    aria-description={permissionMode === "full-access" ? "可修改所有画布" : undefined}
+                    aria-label={l("执行模式", "Execution mode")}
+                    aria-description={permissionMode === "full-access" ? l("可修改所有画布", "Can edit all canvases") : undefined}
                     aria-expanded={open && !disabled}
                     onKeyDownCapture={open ? dismissExecOnEscape : undefined}
                     disabled={disabled || mandateBusy}
                 >
                     {hasAutoBudget ? (
-                        <span className="canvas-assistant-autoconfirm-dot" aria-hidden="true" />
+                        <Zap size={14} aria-hidden="true" />
                     ) : isReadOnlyMode ? (
-                        <Eye size={12} aria-hidden="true" />
-                    ) : isStudio ? (
-                        <LockKeyhole size={14} aria-hidden="true" />
+                        <Eye size={14} aria-hidden="true" />
                     ) : (
-                        <ShieldCheck size={12} aria-hidden="true" />
+                        <ShieldCheck size={14} aria-hidden="true" />
                     )}
-                    <span>{execModeLabel}</span>
-                    {studioLaunchpad ? <ChevronDown className="launchpad-chevron" size={13} aria-hidden="true" /> : null}
                 </button>
             </Tooltip>
         </Popover>

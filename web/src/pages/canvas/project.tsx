@@ -45,8 +45,6 @@ import { CANVAS_VERSION_SIDEBAR_WIDTH, CanvasVersionHistory, useCanvasVersionHis
 import { CanvasVersionPreview } from "./canvas-version-preview";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { resolveCanvasRightPanel, useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
-import { useCanvasAssistantContinuation } from "./use-canvas-assistant-continuation";
-import { useCanvasAssistantProposal } from "./use-canvas-assistant-proposal";
 import { useCanvasConnectedNodeVisibility } from "./use-canvas-connected-node-visibility";
 import { useCanvasDocumentState } from "./use-canvas-document-state";
 import { useCanvasGenerationOrchestration } from "./use-canvas-generation-orchestration";
@@ -86,9 +84,9 @@ function InfiniteCanvasPage() {
     const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
     const cloudSyncAvailable = useCloudSyncAvailable();
     const document = useCanvasDocumentState(projectId);
-    const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
+    const { nodes, nodesRef, setNodes, adoptNodes, passiveMediaUpdatesRef, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
     const viewportState = useCanvasViewportState(projectId, projectLoaded, () => nodesRef.current);
-    const { containerRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
+    const { containerRef, containerRectRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
     const config = useConfigStore((state) => state.config);
     const effectiveConfig = useEffectiveConfig();
@@ -169,7 +167,7 @@ function InfiniteCanvasPage() {
     const activeTasks = activeTaskQuery.tasks;
     const selectedNodeIdsRef = useRef(selectedNodeIds);
 
-    const { adoptExternalSnapshot, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
+    const { adoptExternalSnapshot, syncPassiveNodesToHistory, beginFileBatch, getHistoryCleanupContext, historyPausedRef, historyState, redoCanvas, resetHistory, undoCanvas } = useCanvasHistory({
         pageUi,
         projectId,
         projectLoaded,
@@ -200,6 +198,7 @@ function InfiniteCanvasPage() {
 
     const { loadError, retryLoad, addedSkills, clearCanvasFiles, currentProject, renameCurrentProject, restoreCanvasProjectVersion, saveCanvasProject, updateProject } = useCanvasProjectLifecycle({
         adoptNodes,
+        passiveMediaUpdatesRef,
         projectId,
         projectLoaded,
         nodes,
@@ -227,6 +226,7 @@ function InfiniteCanvasPage() {
         setProjectLoaded,
         resetHistory,
         adoptExternalSnapshot,
+        syncPassiveNodesToHistory,
         cleanupCanvasFiles,
     });
 
@@ -399,6 +399,7 @@ function InfiniteCanvasPage() {
         pageUi,
         projectId,
         containerRef,
+        containerRectRef,
         size,
         viewport,
         viewportRef,
@@ -443,24 +444,7 @@ function InfiniteCanvasPage() {
         getCanvasCenter,
     });
 
-    const assistantContinuation = useCanvasAssistantContinuation(assistant, !readOnly && internalAssistantEnabled);
     useExternalMcpActivityToast(!readOnly && !isWebWorkspaceMode());
-    const { runAssistantProposal, assistantProposalFeedback, runningProposalIds } = useCanvasAssistantProposal({
-        projectId,
-        addedSkills,
-        nodesRef,
-        connectionsRef,
-        handledProposals: assistant.handledProposals,
-        markProposalHandled: assistant.markProposalHandled,
-        continuationSessionId: assistant.sessionId,
-        continuePlan: Boolean(assistant.plan?.items.some((item) => item.status !== "done")),
-        onContinuationArmed: assistantContinuation.refresh,
-        onMandateUpdated: (mandate) => {
-            if (mandate !== undefined) assistant.applyActiveMandate(mandate);
-            else void assistant.refreshMandate();
-        },
-        handleGenerateNode: generation.handleGenerateNode,
-    });
 
     const uploads = useCanvasUpload({
         pageUi,
@@ -532,6 +516,16 @@ function InfiniteCanvasPage() {
         nodesRef,
         connections,
         assistantStreaming: assistant.streaming,
+        awaitingDecision: (assistant.pendingDecisionCards?.length ?? 0) > 0,
+        takeoverActive: Boolean(assistant.pendingTakeover),
+        onAutoTakeover: ({ nodeId, nodeTitle }) => {
+            if (readOnly || !internalAssistantEnabled) return;
+            void assistant.requestTakeover({
+                trigger: "auto_edit",
+                triggerNodeId: nodeId,
+                triggerNodeTitle: nodeTitle,
+            });
+        },
         forceAutoFollow: Boolean(navState.autoFollow),
         followCanvasNodes: viewportController.followCanvasNodes,
         cancelViewportTransition: viewportController.cancelViewportTransition,
@@ -550,6 +544,7 @@ function InfiniteCanvasPage() {
         readOnly,
         internalAssistantEnabled,
         assistantWorking: Boolean(assistant.streaming || agentFollow.working || pendingComposerRequest?.autoSend),
+        assistantAwaitingDecision: (assistant.pendingDecisionCards?.length ?? 0) > 0,
         projectLoaded,
         focusMode,
         config,
@@ -769,8 +764,14 @@ function InfiniteCanvasPage() {
                                 pausedByUser={agentFollow.pausedByUser}
                                 statusText={agentFollow.statusText}
                                 hasTargetNodes={agentFollow.hasTargetNodes}
+                                canTakeover={!readOnly && internalAssistantEnabled && assistant.streaming}
+                                pendingTakeover={assistant.pendingTakeover}
+                                takeoverBusy={assistant.takeoverBusy}
+                                takeoverFeedback={assistant.takeoverFeedback}
                                 onJumpToActive={agentFollow.jumpToActive}
                                 onToggleFollow={agentFollow.toggleFollow}
+                                onRequestTakeover={() => void assistant.requestTakeover({ trigger: "manual" })}
+                                onHandbackTakeover={(opts) => assistant.handbackTakeover(opts)}
                             />
 
                             <CanvasProjectStage
@@ -860,6 +861,10 @@ function InfiniteCanvasPage() {
                                     addMediaToTimelineRef: timelineAssetInsert.timelineMediaAddRef,
                                     externalSeekRequest: timelineSeekRequest,
                                     onConsumeExternalSeek: consumeTimelineSeekRequest,
+                                    pendingNodesRequest: dialogs.pendingTimelineNodesRequest,
+                                    onConsumePendingNodes: (seq) =>
+                                        dialogs.setPendingTimelineNodesRequest((current) => (current?.seq === seq ? null : current)),
+                                    onRequestRegionComment: internalAssistantEnabled && !readOnly ? stageCollab.toggleStageCapture : undefined,
                                 }}
                                 onDeleteNodes={deleteNodes}
                                 onFlush={flushCanvasStorePersistence}
@@ -909,10 +914,7 @@ function InfiniteCanvasPage() {
                 />
                 {rightPanel === "assistant" && !focusMode && !versions.preview ? (
                     <CanvasAssistantSidebar
-                        proposalFeedback={assistantProposalFeedback}
-                        runningProposalIds={runningProposalIds}
                         assistant={assistant}
-                        continuation={assistantContinuation}
                         nodes={nodes}
                         canvasTitle={displayWorkspaceTitle}
                         dockable={assistantDockable}
@@ -924,7 +926,6 @@ function InfiniteCanvasPage() {
                         selectedNodeIds={assistantSelectedNodeIds}
                         references={assistantMentionReferences}
                         onLocateNodes={locateAssistantNodes}
-                        onRunProposal={runAssistantProposal}
                         onOpenModelSettings={() => navigateToSettings({ section: "models" })}
                         onImportTemplateBundle={readOnly ? undefined : handleImportTemplateBundle}
                         pendingComposerRequest={pendingComposerRequest}
@@ -932,8 +933,6 @@ function InfiniteCanvasPage() {
                         nodeDropActive={assistantDropActive}
                         stageCaptureActive={stageCollab.stageCaptureActive}
                         onToggleStageCapture={stageCollab.toggleStageCapture}
-                        onSetPrimaryVersion={readOnly ? undefined : setPrimaryVersion}
-                        onSetBatchPrimary={readOnly ? undefined : mediaSelection.nodeEditor.setBatchPrimary}
                     />
                 ) : null}
                 <CanvasVersionHistory history={versions} modalAbove={modalAbove} />

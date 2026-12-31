@@ -7,13 +7,99 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/model"
 )
+
+const creditsCostDisplayNote = "企业版按积分计费：免确认上限不等于账户余额，向用户说明费用时只报积分（不要写 ¥）"
+
+func defaultEnvBillingDisplay() BillingDisplay {
+	if beeftv.IsBizEditionEnv() {
+		return BillingDisplay{Unit: "credits", CreditsPerCNY: 100}
+	}
+	return BillingDisplay{Unit: "cny"}
+}
+
+func resolveBillingDisplay(ctx *Context) BillingDisplay {
+	if ctx != nil && ctx.BillingDisplayFn != nil {
+		display := ctx.BillingDisplayFn()
+		if strings.EqualFold(strings.TrimSpace(display.Unit), "credits") {
+			if display.CreditsPerCNY <= 0 {
+				display.CreditsPerCNY = 100
+			}
+			display.Unit = "credits"
+			return display
+		}
+		if strings.EqualFold(strings.TrimSpace(display.Unit), "usd") {
+			return BillingDisplay{Unit: "usd"}
+		}
+		if strings.TrimSpace(display.Unit) != "" {
+			return BillingDisplay{Unit: "cny"}
+		}
+	}
+	return defaultEnvBillingDisplay()
+}
+
+func (d BillingDisplay) isCredits() bool {
+	return strings.EqualFold(strings.TrimSpace(d.Unit), "credits")
+}
+
+func (d BillingDisplay) isUSD() bool {
+	return strings.EqualFold(strings.TrimSpace(d.Unit), "usd")
+}
+
+func (d BillingDisplay) creditsRate() int {
+	if d.CreditsPerCNY > 0 {
+		return d.CreditsPerCNY
+	}
+	return 100
+}
+
+func roundCredits(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	return math.Round(v*100) / 100
+}
+
+func formatBillingAmount(amountCNY float64, d BillingDisplay) string {
+	if d.isCredits() {
+		credits := roundCredits(amountCNY * float64(d.creditsRate()))
+		if math.Abs(credits-math.Round(credits)) < 0.005 {
+			return fmt.Sprintf("%d 积分", int64(math.Round(credits)))
+		}
+		formatted := strconv.FormatFloat(credits, 'f', 2, 64)
+		formatted = strings.TrimRight(strings.TrimRight(formatted, "0"), ".")
+		return formatted + " 积分"
+	}
+	if d.isUSD() {
+		return fmt.Sprintf("$%.2f", roundCNY(amountCNY))
+	}
+	return fmt.Sprintf("¥%.2f", roundCNY(amountCNY))
+}
+
+func attachCreditsBillingFields(outMap map[string]any, display BillingDisplay, estimatedCNY *float64, mandate *model.AssistantProductionMandate) {
+	if outMap == nil || !display.isCredits() {
+		return
+	}
+	rate := display.creditsRate()
+	outMap["billingUnit"] = "credits"
+	outMap["creditsPerCny"] = rate
+	if estimatedCNY != nil && *estimatedCNY > 0 {
+		outMap["estimatedCredits"] = roundCredits(*estimatedCNY * float64(rate))
+	}
+	if mandate != nil {
+		outMap["mandateRemainingCredits"] = roundCredits(mandateRemainingCNY(mandate) * float64(rate))
+		outMap["mandateCapCredits"] = roundCredits(mandate.MaxAmountCNY * float64(rate))
+	}
+	outMap["costDisplayNote"] = creditsCostDisplayNote
+}
 
 const (
 	defaultMandateTTLMinutes = 180
@@ -398,10 +484,9 @@ func FindActiveMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string, now 
 	return nil, nil
 }
 
-// FormatActiveMandateDigest formats a concise one-line studio status hint when an
-// active ProductionMandate has remaining capacity, telling the built-in assistant
-// it may call canvas_generation_submit directly without pausing on propose.
-func FormatActiveMandateDigest(m *model.AssistantProductionMandate, now time.Time) string {
+// FormatActiveMandateDigestWithBilling formats the active mandate digest using
+// either CNY or Enterprise credits display rules.
+func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, now time.Time, display BillingDisplay) string {
 	if m == nil || m.Status != model.MandateStatusActive || mandateIsExpired(m, now) {
 		return ""
 	}
@@ -412,10 +497,17 @@ func FormatActiveMandateDigest(m *model.AssistantProductionMandate, now time.Tim
 	}
 	parts := []string{}
 	if m.MaxAmountCNY > 0 {
-		parts = append(parts, fmt.Sprintf("剩余 ¥%.2f / 上限 ¥%.2f", remCNY, roundCNY(m.MaxAmountCNY)))
+		if display.isCredits() {
+			parts = append(parts, fmt.Sprintf("本画布免确认上限剩余 %s / 上限 %s", formatBillingAmount(remCNY, display), formatBillingAmount(m.MaxAmountCNY, display)))
+		} else {
+			parts = append(parts, fmt.Sprintf("剩余 ¥%.2f / 上限 ¥%.2f", remCNY, roundCNY(m.MaxAmountCNY)))
+		}
 	}
 	if m.MaxUnquotedCount > 0 {
 		parts = append(parts, fmt.Sprintf("无报价剩余 %d/%d 次", remUnquoted, m.MaxUnquotedCount))
+	}
+	if display.isCredits() {
+		return "本片制作预算包已生效（" + strings.Join(parts, "，") + "；当前为企业版积分计价，1 元 = " + strconv.Itoa(display.creditsRate()) + " 积分；此上限仅控制本画布免确认放行，不等于用户账户余额；向用户说明费用时只报积分、不要写人民币 ¥）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 	}
 	return "本片制作预算包已生效（" + strings.Join(parts, "，") + "）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 }
@@ -452,7 +544,7 @@ func activeMandateDigestForCanvas(ctx *Context, canvasID string) string {
 	if err != nil || mandate == nil {
 		return ""
 	}
-	return FormatActiveMandateDigest(mandate, now)
+	return FormatActiveMandateDigestWithBilling(mandate, now, resolveBillingDisplay(ctx))
 }
 
 // HasAnyMandateInTx reports whether any mandate (active or exhausted) exists for this canvas.
@@ -616,17 +708,20 @@ func ReserveMandateInTx(
 		amount = roundCNY(item.AmountCNY)
 		projected := roundCNY(mandate.SpentAmountCNY + mandate.ReservedAmountCNY + amount)
 		if projected > roundCNY(mandate.MaxAmountCNY) {
+			display := defaultEnvBillingDisplay()
+			details := map[string]any{
+				"mandateId":    mandate.ID,
+				"kind":         kind,
+				"estimatedCny": amount,
+				"remainingCny": mandateRemainingCNY(mandate),
+				"maxAmountCny": roundCNY(mandate.MaxAmountCNY),
+				"reason":       "mandate_budget_exceeded",
+			}
+			attachCreditsBillingFields(details, display, &amount, mandate)
 			return nil, mandate, PreconditionFailed(
 				"approval_required",
-				fmt.Sprintf("本次预估 ¥%.2f 超出预算包剩余额度 ¥%.2f，请确认", amount, mandateRemainingCNY(mandate)),
-				map[string]any{
-					"mandateId":    mandate.ID,
-					"kind":         kind,
-					"estimatedCny": amount,
-					"remainingCny": mandateRemainingCNY(mandate),
-					"maxAmountCny": roundCNY(mandate.MaxAmountCNY),
-					"reason":       "mandate_budget_exceeded",
-				},
+				fmt.Sprintf("本次预估 %s 超出预算包剩余额度 %s，请确认", formatBillingAmount(amount, display), formatBillingAmount(mandateRemainingCNY(mandate), display)),
+				details,
 			)
 		}
 		nextReserved = roundCNY(mandate.ReservedAmountCNY + amount)

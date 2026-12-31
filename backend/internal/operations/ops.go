@@ -2,14 +2,17 @@ package operations
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/canvas/capability"
+	"infinite-canvas/backend/internal/providerpreset"
 )
 
 type CanvasProjectCreator interface {
@@ -271,6 +274,16 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		}
 		hasMediaRefs := item.kind == "video" && videoRefsContainMedia(graph, refs, externalAssets)
 		paramsMap := buildProposalTargetParams(ctx.Domain, item.choice.ModelKey, meta, hasMediaRefs)
+		if item.kind == "image" && providerpreset.IsMidjourneyImageModel(item.choice.ModelKey) {
+			prompt = providerpreset.ComposeMidjourneyPrompt(prompt, midjourneyOptionsFromParameters(paramsMap))
+		}
+		if item.kind == "image" {
+			if fixed := modelFixedImageOutputs(ctx.Domain, item.choice.ModelKey); fixed > 1 {
+				if count := strings.TrimSpace(paramsMap["count"]); count != "" && count != strconv.Itoa(fixed) {
+					return nil, InvalidArg("production_image_count", fmt.Sprintf("当前图片模型每次固定生成 %d 张（单批 %d 张），请将 count 设为 %d 或省略 count", fixed, fixed, fixed))
+				}
+			}
+		}
 		if err := validateTargetProviderAssets(ctx.Domain, item.choice.ModelKey, refs, owned, externalAssets); err != nil {
 			return nil, err
 		}
@@ -517,6 +530,17 @@ func opCanvasGet(ctx *Context, params json.RawMessage) (any, error) {
 		out["activeMandateDigest"] = mandateDigest
 	}
 	return out, nil
+}
+
+// AssistantStudioContextVersion returns a deterministic SHA-256 hex digest of
+// the non-document studio context (creative bible + active mandate digests)
+// surfaced alongside canvas.get. Callers compare this alongside canvas revision
+// so external mandate/bible changes invalidate cached digests immediately.
+func AssistantStudioContextVersion(ctx *Context, canvasID string) string {
+	bible := creativeBibleDigestForCanvas(ctx, canvasID)
+	mandate := activeMandateDigestForCanvas(ctx, canvasID)
+	sum := sha256.Sum256([]byte(bible + "\x00" + mandate))
+	return hex.EncodeToString(sum[:])
 }
 
 func opCanvasSearch(ctx *Context, params json.RawMessage) (any, error) {

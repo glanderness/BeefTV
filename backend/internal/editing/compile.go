@@ -48,9 +48,17 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 	}
 	visible := map[string]bool{}
 	muted := map[string]bool{}
-	for _, track := range project.Tracks {
+	trackKind := map[string]string{}
+	trackOrder := map[string]int{}
+	for idx, track := range project.Tracks {
 		visible[track.ID] = track.Visible == nil || *track.Visible
 		muted[track.ID] = track.Muted
+		trackKind[track.ID] = strings.TrimSpace(track.Kind)
+		if track.Order != nil {
+			trackOrder[track.ID] = *track.Order
+		} else {
+			trackOrder[track.ID] = idx
+		}
 	}
 
 	plan := &Plan{
@@ -137,6 +145,38 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			clip.Speed = planSpeedField(speed)
 			clip.FitMode = fitMode
 			clip.TransitionIn = transitionIn
+			if trackKind[clip.TrackID] == KindOverlay || clip.Overlay != nil {
+				layout, err := normalizeOverlayLayout(clip.Overlay)
+				if err != nil {
+					return plan, fmt.Errorf("%w：%s", err, clipLabel(clip))
+				}
+				sourceID, source, err := resolveSource(clip, sourceIndex, sourcesProvided)
+				if err != nil {
+					return plan, err
+				}
+				if err := validateSourceTiming(clip, source, sourcesProvided); err != nil {
+					return plan, err
+				}
+				if clip.Kind == KindVideo && source.HasVideo != nil && !*source.HasVideo {
+					return plan, fmt.Errorf("%w：%s", ErrMissingVideoTrack, clipLabel(clip))
+				}
+				plan.Overlays = append(plan.Overlays, OverlayClip{
+					ClipID:        clip.ID,
+					TrackID:       clip.TrackID,
+					TrackOrder:    trackOrder[clip.TrackID],
+					Kind:          clip.Kind,
+					SourceID:      sourceID,
+					StartMs:       clip.StartMs,
+					DurationMs:    clip.DurationMs,
+					SourceStartMs: clip.SourceStartMs,
+					FadeInMs:      clip.FadeInMs,
+					FadeOutMs:     clip.FadeOutMs,
+					Speed:         clip.Speed,
+					FitMode:       clip.FitMode,
+					Layout:        layout,
+				})
+				continue
+			}
 			visual = append(visual, clip)
 		case KindSubtitle:
 			text := strings.TrimSpace(clip.Text)
@@ -172,6 +212,15 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			return plan.Subtitles[i].ClipID < plan.Subtitles[j].ClipID
 		}
 		return plan.Subtitles[i].StartMs < plan.Subtitles[j].StartMs
+	})
+	sort.SliceStable(plan.Overlays, func(i, j int) bool {
+		if plan.Overlays[i].TrackOrder != plan.Overlays[j].TrackOrder {
+			return plan.Overlays[i].TrackOrder < plan.Overlays[j].TrackOrder
+		}
+		if plan.Overlays[i].StartMs != plan.Overlays[j].StartMs {
+			return plan.Overlays[i].StartMs < plan.Overlays[j].StartMs
+		}
+		return plan.Overlays[i].ClipID < plan.Overlays[j].ClipID
 	})
 
 	prevEnd := int64(0)
@@ -487,6 +536,70 @@ func validateSegmentTransitions(segments []Segment) error {
 		}
 	}
 	return nil
+}
+
+func normalizeOverlayLayout(raw *OverlayLayout) (OverlayLayout, error) {
+	layout := OverlayLayout{
+		X:       0.04,
+		Y:       0.68,
+		Width:   0.22,
+		Height:  0.22,
+		Shape:   OverlayShapeRect,
+		Opacity: 1,
+	}
+	if raw != nil {
+		layout = *raw
+		if layout.Width == 0 && layout.Height == 0 {
+			layout.Width = 0.22
+			layout.Height = 0.22
+		}
+		if layout.Opacity == 0 {
+			layout.Opacity = 1
+		}
+		layout.Shape = strings.TrimSpace(layout.Shape)
+		if layout.Shape == "" {
+			layout.Shape = OverlayShapeRect
+		}
+		layout.BorderColor = strings.TrimSpace(layout.BorderColor)
+	}
+	for _, v := range []float64{layout.X, layout.Y, layout.Width, layout.Height, layout.Opacity} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return OverlayLayout{}, ErrInvalidOverlay
+		}
+	}
+	if layout.X < 0 || layout.Y < 0 || layout.Width < 0.02 || layout.Height < 0.02 ||
+		layout.Width > 1 || layout.Height > 1 ||
+		layout.X+layout.Width > 1.001 || layout.Y+layout.Height > 1.001 {
+		return OverlayLayout{}, ErrInvalidOverlay
+	}
+	if layout.Opacity <= 0 || layout.Opacity > 1 {
+		return OverlayLayout{}, ErrInvalidOverlay
+	}
+	switch layout.Shape {
+	case OverlayShapeRect, OverlayShapeRounded, OverlayShapeCircle:
+	default:
+		return OverlayLayout{}, ErrInvalidOverlay
+	}
+	if layout.BorderWidth < 0 || layout.BorderWidth > 24 {
+		return OverlayLayout{}, ErrInvalidOverlay
+	}
+	if layout.BorderColor != "" && !isHexColor(layout.BorderColor) {
+		return OverlayLayout{}, ErrInvalidOverlay
+	}
+	return layout, nil
+}
+
+func isHexColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 func clipLabel(clip Clip) string {

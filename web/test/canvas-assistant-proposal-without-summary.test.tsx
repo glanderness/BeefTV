@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
 
-test("a settled tool-only turn keeps its confirmation card after history serialization", () => {
+test("a settled tool-only turn keeps its archived read-only proposal card after history serialization", () => {
     const turn: AssistantTurn = {
         turnId: "proposal-turn", userText: "准备下一张首帧", selectedNodeIds: [], reply: "",
         toolCalls: [{ tool: "canvas.generation.propose", args: { nodeIds: ["shot"], kind: "image" }, isError: false }],
@@ -13,15 +13,14 @@ test("a settled tool-only turn keeps its confirmation card after history seriali
     };
     let actions = 0;
     for (const current of [turn, JSON.parse(JSON.stringify(turn))]) {
-        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={current} handledProposals={new Set()}
-            onLocate={() => actions++} onUndo={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} />);
+        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={current} dismissedScriptProposals={new Set()}
+            onLocate={() => actions++} onDismissScriptProposal={() => actions++} />);
         expect(html).toContain("canvas-assistant-card");
         expect(html).toContain("fixture-image");
-        expect(html).toContain("生成");
-        expect(html).toContain("先不用");
+        expect(html).toContain("已归档");
+        expect(html).not.toContain("<button");
         expect(html).not.toContain("尚未完成");
         expect(html).not.toContain("已开始生成");
-        expect(html).not.toContain("disabled");
     }
     expect(actions).toBe(0);
     expect(turn.reply).toBe("");

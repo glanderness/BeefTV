@@ -1,17 +1,16 @@
 // Durable 回合命令、只读观测流与权威历史查询路由：
 // 提交（POST /turns）与观测（GET /turns/stream）彻底分离，POST /chat 复用同一实现以兼容旧调用方。
-import { SessionManager } from '@earendil-works/pi-coding-agent';
 import {
   isCorruptSessionArtifactError,
   isDurableSessionId,
   publicDurableTurn,
   TRANSIENT_UNRESUMABLE_REASONS,
 } from './durable-session-owner.mjs';
-import { attachParkedStreamHeartbeat } from './durable-signals.mjs';
+import { attachParkedStreamHeartbeat, readTakeoverState } from './durable-signals.mjs';
+import { projectTakeoverFromDoc } from './durable-takeover.mjs';
 import {
   toolCallCapabilityContext,
   turnContextPrefix,
-  unflushedSessionHistory,
 } from './canvas-turn.mjs';
 import { attachmentContent, mediaCapabilityContext } from './media-content.mjs';
 import { prepareUserMessageBody } from './personalization.mjs';
@@ -27,7 +26,6 @@ import {
 
 export function createTurnRouteHandlers({
   durable,
-  legacy,
   ops,
   turnQueue = null,
   currentId,
@@ -189,11 +187,6 @@ export function createTurnRouteHandlers({
       const turnId = String(body.turnId || '').trim();
       const revisionBefore = Number(body.revisionBefore || 0);
       const requestedSessionId = String(body.sessionId || '').trim();
-      const currentSessionId = await currentId(canvasId);
-      const chosen = requestedSessionId || currentSessionId;
-      if (body.continuationId && (!requestedSessionId || chosen !== currentSessionId)) {
-        throw Object.assign(new Error('session_not_current'), { reason: 'session_not_current', status: 409 });
-      }
       if (!canvasId || (!userText && !body.attachments?.length) || !turnId) {
         throw Object.assign(new Error('invalid_request'), { reason: 'invalid_request', status: 400 });
       }
@@ -212,12 +205,8 @@ export function createTurnRouteHandlers({
       await ensureDescriptorsLoaded().catch((error) => {
         console.error(`agent-host: 回合前能力发现重试失败：${error?.message || error}`);
       });
-      if (!body.continuationId) {
-        await syncExtensionsIfChanged();
-      }
-      const entry = body.continuationId
-        ? await durable.ensureCurrentSession(canvasId, chosen)
-        : await durable.ensureSession(canvasId, requestedSessionId, { handoffLegacy: Boolean(legacy) });
+      await syncExtensionsIfChanged();
+      const entry = await durable.ensureSession(canvasId, requestedSessionId);
       attachEntryEphemeralContext(entry, {
         tenantKey: activeCtx.tenantKey || '',
         runtimeAuth,
@@ -268,6 +257,12 @@ export function createTurnRouteHandlers({
           throw Object.assign(new Error('session_busy'), { status: 409, reason: 'session_busy' });
         }
       }
+      const bindSubmission = (sub, slot, onBound) => {
+        if (slot) entry.queueSlotKey = slot;
+        const promise = followDurable(entry, sub);
+        onBound?.();
+        return promise;
+      };
       let slotKey = '';
       if (turnQueue?.enabled && !isAlreadyKnown) {
         const admission = await turnQueue.admit(
@@ -285,23 +280,15 @@ export function createTurnRouteHandlers({
             runPromoted: async (record) => {
               let submitted = false;
               let runPromise = null;
+              const onPromotedSubmission = (sub) => {
+                submitted = true;
+                runPromise = bindSubmission(sub, record.slotKey, () => transferQueuedListenersToEntry(record, entry));
+              };
               try {
                 await runWithMergedContext(capturedCtx, async () => {
                   attachEntryEphemeralContext(entry, capturedCtx);
-                  const sub = await durable.submit(entry, submitPayload, {
-                    onSubmitted: (s) => {
-                      submitted = true;
-                      entry.queueSlotKey = record.slotKey;
-                      runPromise = followDurable(entry, s);
-                      transferQueuedListenersToEntry(record, entry);
-                    },
-                  });
-                  if (sub && !submitted) {
-                    submitted = true;
-                    entry.queueSlotKey = record.slotKey;
-                    runPromise = followDurable(entry, sub);
-                    transferQueuedListenersToEntry(record, entry);
-                  }
+                  const sub = await durable.submit(entry, submitPayload, { onSubmitted: onPromotedSubmission });
+                  if (sub && !submitted) onPromotedSubmission(sub);
                 });
                 if (runPromise) {
                   return await runPromise;
@@ -357,17 +344,17 @@ export function createTurnRouteHandlers({
       }
       let result = null;
       let submission = null;
+      const onDirectSubmission = (sub) => {
+        req._turnActiveCommitted = true;
+        result = bindSubmission(sub, slotKey);
+      };
       try {
         submission = await durable.submit(
           entry,
           submitPayload,
           {
             onActiveCommitted: () => { req._turnActiveCommitted = true; },
-            onSubmitted: (sub) => {
-              req._turnActiveCommitted = true;
-              if (slotKey) entry.queueSlotKey = slotKey;
-              result = followDurable(entry, sub);
-            },
+            onSubmitted: onDirectSubmission,
           },
         );
       } catch (error) {
@@ -378,10 +365,7 @@ export function createTurnRouteHandlers({
         throw error;
       }
       req._turnActiveCommitted = true;
-      if (submission && !result) {
-        if (slotKey) entry.queueSlotKey = slotKey;
-        result = followDurable(entry, submission);
-      }
+      if (submission && !result) onDirectSubmission(submission);
       if (slotKey && !result) {
         if (entry.queueSlotKey === slotKey) entry.queueSlotKey = null;
         await turnQueue.release(slotKey);
@@ -406,6 +390,12 @@ export function createTurnRouteHandlers({
     }
     if (Array.isArray(entry.pendingApprovals)) {
       listener({ type: 'pending_approvals', pendingApprovals: entry.pendingApprovals });
+    }
+    if (Array.isArray(entry.pendingDecisionCards)) {
+      listener({ type: 'pending_decision_cards', pendingDecisionCards: entry.pendingDecisionCards });
+    }
+    if (entry.pendingTakeover) {
+      listener({ type: 'takeover_state', takeover: entry.pendingTakeover });
     }
     const detach = attachParkedStreamHeartbeat(res, entry, { turnId, intervalMs: parkedHeartbeatMs, listener });
     let cleaned = false;
@@ -434,8 +424,6 @@ export function createTurnRouteHandlers({
     const requested = String(url.searchParams.get('sessionId') || '').trim();
     const requestedRequestId = String(url.searchParams.get('requestId') || '').trim();
     if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-    const cwd = legacy ? legacy.canvasWorkspace(canvasId) : '';
-    const sessionDir = legacy ? legacy.canvasSessionDir(canvasId) : '';
     const attachRequestStatus = async (entry, value) => {
       if (!requestedRequestId) return value;
       if (value.active?.requestId === requestedRequestId) {
@@ -482,6 +470,17 @@ export function createTurnRouteHandlers({
       if (ownsProjection && entry.liveToolPreviews?.length > 0 && !value.active.toolPreviews?.length) {
         value.active.toolPreviews = entry.liveToolPreviews;
       }
+      if (value.active) {
+        const takeover = entry.pendingTakeover || projectTakeoverFromDoc(await readTakeoverState(entry).catch(() => null), entry);
+        if (takeover) {
+          value.pendingTakeover = takeover;
+          value.active.pendingTakeover = takeover;
+        }
+        if (Array.isArray(entry.pendingDecisionCards) && entry.pendingDecisionCards.length > 0) {
+          value.pendingDecisionCards = [...entry.pendingDecisionCards];
+          value.active.pendingDecisionCards = [...entry.pendingDecisionCards];
+        }
+      }
       if (turnQueue?.enabled) {
         const tenantKey = String(getRequestContext()?.tenantKey || '').trim();
         const matchingQueued = requestedRequestId
@@ -510,7 +509,6 @@ export function createTurnRouteHandlers({
         : await durable.activateSession(canvasId, targetSessionId, { publishPointer: false });
       return readDurableHistoryEntry(entry, { isMounted: true });
     };
-    let sessionId = requested;
     if (requested) {
       if (isDurableSessionId(requested)) {
         const ptr = await currentId(canvasId);
@@ -520,24 +518,8 @@ export function createTurnRouteHandlers({
         }
         respond(res, 200, await readMountedDurableHistory(requested)); return;
       }
-      // 旧 JSONL 会话只由桌面单租户支持；多租户模式无 legacy 会话。
-      if (!legacy) {
-        respond(res, 404, { code: 404, reason: 'session_not_found' });
-        return;
-      }
-      // 旧 JSONL 会话首次发送会交接到确定性的 handoff Durable 会话：
-      // 若交接已创建且客户端带着 requestId 来查，直接查对应的 handoff Durable 会话，避免误判 not_found。
-      const handoffId = durable.handoffSessionId?.(canvasId, requested) || '';
-      const hasHandoff = handoffId && (durable.hasSessionAsync ? await durable.hasSessionAsync(canvasId, handoffId) : durable.hasSession(canvasId, handoffId));
-      if (requestedRequestId && hasHandoff) {
-        const ptr = await currentId(canvasId);
-        if (handoffId !== ptr && liveEntry(canvasId)?.sessionId !== handoffId) {
-          respond(res, 200, await durable.withSession(canvasId, handoffId, (entry, isMounted) => readDurableHistoryEntry(entry, { isMounted })));
-          return;
-        }
-        respond(res, 200, await readMountedDurableHistory(handoffId));
-        return;
-      }
+      respond(res, 404, { code: 404, reason: 'session_not_found' });
+      return;
     } else {
       const pointerAtRead = await currentId(canvasId);
       let skipSessionId = '';
@@ -550,35 +532,13 @@ export function createTurnRouteHandlers({
         }
       }
       const resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false, skipSessionId });
-      if (!resolved.sessionId) {
+      if (!resolved.sessionId || resolved.kind !== 'durable') {
         respond(res, 200, { sessionId: null, turns: [], ...(requestedRequestId ? { requestStatus: 'not_found' } : {}) });
         return;
       }
-      if (resolved.kind === 'durable') {
-        respond(res, 200, await readMountedDurableHistory(resolved.sessionId, resolved.entry));
-        return;
-      }
-      if (!legacy) {
-        respond(res, 200, { sessionId: null, turns: [], ...(requestedRequestId ? { requestStatus: 'not_found' } : {}) });
-        return;
-      }
-      sessionId = resolved.sessionId;
+      respond(res, 200, await readMountedDurableHistory(resolved.sessionId, resolved.entry));
+      return;
     }
-    const file = legacy ? SessionManager.findById(cwd, sessionId, sessionDir) : null;
-    if (!file) {
-      const active = liveEntry(canvasId)?.sessionId || (await currentId(canvasId)) || '';
-      const empty = unflushedSessionHistory(sessionId, active);
-      if (empty) {
-        respond(res, 200, { ...empty, ...(requestedRequestId ? { requestStatus: 'unknown' } : {}) });
-        return;
-      }
-      respond(res, 404, { code: 404, reason: 'session_not_found' }); return;
-    }
-    respond(res, 200, {
-      sessionId,
-      turns: legacy.turnEntries(SessionManager.open(file, sessionDir, cwd)),
-      ...(requestedRequestId ? { requestStatus: 'unknown' } : {}),
-    });
   }
 
   async function handleTurnsRoute(req, res) {

@@ -5,10 +5,9 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import { finalizeNodeGenerationContext, buildNodeGenerationContext, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import { buildVideoGenerationMetadata, isGenerationCanceled, MISSING_GENERATION_TASK_IDENTITY_DETAILS } from "@/lib/canvas/canvas-project-generation";
-import { buildConfirmedGenerationConfig } from "./canvas-assistant-proposal-execution";
-import type { ConfirmedGenerationInputs } from "./canvas-assistant-proposal-snapshot";
+import { buildConfirmedGenerationConfig, canvasVideoOperationPreference, normalizeAudioConfigForEffectiveModel, resolvedCanvasGenerationRequirements, supportsCanvasVideoReferenceModes } from "@/lib/canvas/canvas-generation-config";
+import type { ConfirmedGenerationInputs } from "./canvas-generation-executor-types";
 import { canReleaseCanvasGenerationSource, canvasGenerationPromptMetadata, canvasGenerationRequestFingerprint, runCanvasGenerationSubmissionOnce } from "@/lib/canvas/canvas-generation-submission";
-import { canvasVideoOperationPreference, normalizeAudioConfigForEffectiveModel, resolvedCanvasGenerationRequirements, supportsCanvasVideoReferenceModes } from "@/lib/canvas/canvas-generation-config";
 import { isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
 import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture";
 import { composeMidjourneyPrompt, isMidjourneyImageModel } from "@/lib/midjourney-image";
@@ -83,7 +82,7 @@ export type CanvasNodeGenerationOptions = {
     context?: { conversationId?: string; messageId?: string };
     retryContext?: { retryOf: string; attemptGroupId: string; clientOperationId: string };
     onTaskUpdate?: (task: GenerationTask) => void;
-    onSubmissionPlan?: (manifest: import("@/services/api/assistant-continuation").AssistantSubmissionManifest) => Promise<void>;
+    onSubmissionPlan?: (manifest: { sourceNodeId: string; submissions: { operationId: string; outputNodeIds: string[] }[] }) => Promise<void>;
     skipDuplicateConfirmation?: boolean;
 };
 
@@ -310,7 +309,7 @@ export function useCanvasGenerationExecutor({
                         const isPreparingEmptyImage = mode === "image" && sourceNode?.type === CanvasNodeType.Image && !sourceNode.metadata?.content;
 
                         let rawGenerationContext: Awaited<ReturnType<typeof hydrateNodeGenerationContext>>;
-                        let audioOperation: "synthesize" | "video_dubbing" | undefined;
+                        let audioOperation: "synthesize" | "generate" | "video_dubbing" | undefined;
                         let persistedAudioModel: string | undefined;
                         startGenerationRequest(nodeId, nodeId, nodeId, controller);
                         preparing = true;
@@ -391,8 +390,12 @@ export function useCanvasGenerationExecutor({
                                         selectedModel = generationConfig.model;
                                     }
                                 } else {
+                                    if (audioState.compatibilityError) throw new Error(audioState.compatibilityError);
                                     const compatibilityError = audioSubmissionCompatibilityError(inputConfig, generationConfig.model, hydratedRequirements.input);
                                     if (compatibilityError) throw new Error(compatibilityError);
+                                    if (audioState.effectiveCapability?.operations?.includes("generate") && !audioState.effectiveCapability.operations.includes("synthesize")) {
+                                        audioOperation = "generate";
+                                    }
                                 }
                             }
                         } catch (error) {

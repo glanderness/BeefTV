@@ -2,7 +2,7 @@ import { http } from "@/services/api/request";
 import type { BeefTVTopUpEmbedForm } from "@/services/api/beeftv-connection";
 
 export type MembershipBillingCycle = "monthly" | "yearly";
-export type MembershipPaymentMethodType = "wechat_native" | "alipay_direct";
+export type MembershipPaymentMethodType = "wechat_native" | "alipay_direct" | "anyway_card";
 
 export type BeefTVMembershipPlan = {
     code: string;
@@ -13,6 +13,10 @@ export type BeefTVMembershipPlan = {
     yearly_price_fen: number;
     extra_seat_monthly_fen: number;
     extra_seat_yearly_fen: number;
+    monthly_price_usd_cents?: number;
+    yearly_price_usd_cents?: number;
+    extra_seat_monthly_usd_cents?: number;
+    extra_seat_yearly_usd_cents?: number;
     storage_limit_bytes: number;
     monthly_download_bytes: number;
     version_history_days: number;
@@ -63,6 +67,9 @@ export type BeefTVMembershipOrder = {
     add_seats?: number;
     amount_fen: number;
     amount_cny: string;
+    currency?: string;
+    amount_usd_cents?: number;
+    amount_usd?: string;
     payment_method: string;
     status: "pending" | "success" | "expired" | "failed" | string;
     expires_at?: number;
@@ -71,6 +78,7 @@ export type BeefTVMembershipOrder = {
 };
 
 export type BeefTVMembershipOverview = {
+    currency?: string;
     plans: BeefTVMembershipPlan[];
     personal_membership?: BeefTVMembershipActiveSummary | null;
     teams: BeefTVMembershipTeamItem[];
@@ -92,9 +100,13 @@ export type BeefTVMembershipCheckoutRequest = {
 export type BeefTVMembershipCheckoutResult = {
     tradeNo: string;
     paymentMethod: MembershipPaymentMethodType | string;
+    currency?: string;
     amountFen: number;
     amountCny: string;
+    amountUsdCents?: number;
+    amountUsd?: string;
     description: string;
+    checkoutUrl?: string;
     qrCodeUrl?: string;
     qrEmbed?: BeefTVTopUpEmbedForm;
     expiresAt?: string;
@@ -123,6 +135,65 @@ export function formatMembershipFenCNY(fen: number): string {
         minimumFractionDigits: isWhole ? 0 : 2,
         maximumFractionDigits: 2,
     })}`;
+}
+
+export function formatMembershipUSDCents(cents: number): string {
+    const usd = Math.max(0, Number(cents) || 0) / 100;
+    const isWhole = Math.abs(usd - Math.round(usd)) < 1e-6;
+    return `$${usd.toLocaleString("en-US", {
+        minimumFractionDigits: isWhole ? 0 : 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
+export function formatMembershipPrice(minor: number, currency?: string): string {
+    return String(currency || "").toUpperCase() === "USD"
+        ? formatMembershipUSDCents(minor)
+        : formatMembershipFenCNY(minor);
+}
+
+export function computeMembershipSubscribeMinor(
+    plan: BeefTVMembershipPlan | null | undefined,
+    cycle: MembershipBillingCycle,
+    extraSeats = 0,
+    currency?: string,
+): number {
+    if (!plan) return 0;
+    const isUSD = String(currency || "").toUpperCase() === "USD";
+    const seats = plan.scope === "team" ? Math.max(0, Math.floor(Number(extraSeats) || 0)) : 0;
+    const base = isUSD
+        ? cycle === "yearly" ? plan.yearly_price_usd_cents : plan.monthly_price_usd_cents
+        : cycle === "yearly" ? plan.yearly_price_fen : plan.monthly_price_fen;
+    const monthlySeat = (isUSD ? plan.extra_seat_monthly_usd_cents : plan.extra_seat_monthly_fen) || 0;
+    const yearlySeatRaw = (isUSD ? plan.extra_seat_yearly_usd_cents : plan.extra_seat_yearly_fen) || 0;
+    const perSeat = cycle === "yearly"
+        ? (yearlySeatRaw > 0 ? yearlySeatRaw : monthlySeat * 12)
+        : monthlySeat;
+    return Math.max(0, (Number(base) || 0) + seats * (Number(perSeat) || 0));
+}
+
+export function estimateMembershipAddSeatsMinor(
+    plan: BeefTVMembershipPlan | null | undefined,
+    billingCycle: string | undefined,
+    addSeats: number,
+    periodEndUnix: number | undefined,
+    currency?: string,
+    nowUnix = Math.floor(Date.now() / 1000),
+): number {
+    if (!plan || addSeats <= 0 || !periodEndUnix || periodEndUnix <= nowUnix) return 0;
+    const isUSD = String(currency || "").toUpperCase() === "USD";
+    const monthlySeat = (isUSD ? plan.extra_seat_monthly_usd_cents : plan.extra_seat_monthly_fen) || 0;
+    const yearlySeatRaw = (isUSD ? plan.extra_seat_yearly_usd_cents : plan.extra_seat_yearly_fen) || 0;
+    const remainingSec = periodEndUnix - nowUnix;
+    const months = Math.min(12, Math.max(1, Math.ceil(remainingSec / (30 * 86400))));
+    let perSeat = monthlySeat * months;
+    if ((billingCycle || "").toLowerCase() === "yearly") {
+        const yearlySeat = yearlySeatRaw > 0 ? yearlySeatRaw : monthlySeat * 12;
+        if (yearlySeat > 0 && (remainingSec >= 335 * 86400 || perSeat > yearlySeat)) {
+            perSeat = yearlySeat;
+        }
+    }
+    return Math.max(0, Math.floor(addSeats) * perSeat);
 }
 
 export function computeMembershipSubscribeFen(

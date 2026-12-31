@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { canvasNodeNeedsGenerationRecovery, carryGenerationRecoveryRestore, consumeGenerationRecoveryRestore, isGenerationRecoveryRestored, resetInterruptedGeneration, stampLoadingGenerationRecoveryRestore } from "@/lib/canvas/canvas-project-generation";
 import { normalizeCanvasMediaNodeSemanticsList } from "@/lib/canvas/canvas-node-semantics";
 import { mergeCanvasRefreshPatch } from "@/lib/canvas/canvas-patch-merge";
-import { proposalCanvasContent } from "@/pages/canvas/canvas-assistant-proposal-snapshot";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
@@ -51,9 +50,6 @@ test("the restore record survives the load normalization and is handed out once,
 test("nodes that did not come from a restore are never treated as restored", () => {
     const live = node("live", { status: "loading" });
     expect(isGenerationRecoveryRestored(live)).toBe(false);
-    // The proposal check runs the same restore step on the live nodes; that must not mark them.
-    proposalCanvasContent([live], []);
-    expect(isGenerationRecoveryRestored(live)).toBe(false);
     // A saved or cloned copy (what a refresh brings back) carries no record.
     const [restored] = resetInterruptedGeneration([node("saved", { status: "loading", taskId: "t7" })]);
     expect(isGenerationRecoveryRestored(JSON.parse(JSON.stringify(restored)))).toBe(false);
@@ -66,7 +62,6 @@ test("the restore record adds nothing to the saved node", () => {
     expect(isGenerationRecoveryRestored(restored)).toBe(true);
     expect(Object.keys(restored.metadata!)).toEqual(Object.keys(source.metadata!));
     expect(JSON.stringify(restored.metadata)).toBe(JSON.stringify(source.metadata));
-    expect(proposalCanvasContent([restored], [])).toBe(proposalCanvasContent([source], []));
 });
 
 test("a late task survives the real three-way merge with a prompt edited on the same node", () => {

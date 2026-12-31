@@ -22,6 +22,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
 import type { CanvasHistorySnapshot } from "./use-canvas-history";
+import { foldPassiveMediaUpdates, type PassiveMediaNodeChange } from "./use-canvas-node-content";
 import { backfillCanvasTaskOutcomes } from "@/services/canvas-task-outcome-backfill";
 import { registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
 import { queryGenerationTask } from "@/services/api/task-center";
@@ -166,6 +167,7 @@ type UseCanvasProjectLifecycleOptions = {
     historyPausedRef: MutableRefObject<boolean>;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     adoptNodes?: (nodes: CanvasNodeData[]) => void;
+    passiveMediaUpdatesRef?: MutableRefObject<Map<string, PassiveMediaNodeChange>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setChatSessions: Dispatch<SetStateAction<CanvasAssistantSession[]>>;
     setActiveChatId: Dispatch<SetStateAction<string | null>>;
@@ -176,6 +178,7 @@ type UseCanvasProjectLifecycleOptions = {
     setProjectLoaded: Dispatch<SetStateAction<boolean>>;
     resetHistory: (snapshot: CanvasHistorySnapshot) => void;
     adoptExternalSnapshot: (overrides: Pick<CanvasHistorySnapshot, "nodes" | "connections">) => void;
+    syncPassiveNodesToHistory?: (updatedById: ReadonlyMap<string, CanvasNodeData>) => void;
     cleanupCanvasFiles: (extra?: unknown) => void;
 };
 
@@ -198,6 +201,7 @@ export function useCanvasProjectLifecycle({
     historyPausedRef,
     setNodes,
     adoptNodes = setNodes,
+    passiveMediaUpdatesRef,
     setConnections,
     setChatSessions,
     setActiveChatId,
@@ -208,6 +212,7 @@ export function useCanvasProjectLifecycle({
     setProjectLoaded,
     resetHistory,
     adoptExternalSnapshot,
+    syncPassiveNodesToHistory,
     cleanupCanvasFiles,
 }: UseCanvasProjectLifecycleOptions) {
     const { message } = useFeedback();
@@ -438,6 +443,14 @@ export function useCanvasProjectLifecycle({
             const live = leaveFlushStateRef.current;
             const snapshot = { nodes: nodesRef.current, connections: connectionsRef.current, ...live };
             const storedBefore = useCanvasStore.getState().projects.find((item) => item.id === activeProjectId);
+            const passiveChangesOnLeave = passiveMediaUpdatesRef?.current;
+            if (observedContentRef.current && passiveChangesOnLeave && passiveChangesOnLeave.size > 0) {
+                const folded = foldPassiveMediaUpdates(observedContentRef.current.nodes, snapshot.nodes, passiveChangesOnLeave);
+                if (folded.changed) {
+                    observedContentRef.current = { ...observedContentRef.current, nodes: folded.nodes };
+                    syncPassiveNodesToHistory?.(folded.foldedById);
+                }
+            }
             let didWrite = false;
             if (observedContentRef.current && !canvasDocumentMatchesFields(observedContentRef.current, snapshot)) {
                 const { next } = helpers.reconcileEditorSnapshot
@@ -656,6 +669,14 @@ export function useCanvasProjectLifecycle({
         if (observedContentRef.current !== observedAtRender) return;
         const snapshot = { nodes, connections, chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo };
         if (!observedContentRef.current) return;
+        const passiveChanges = passiveMediaUpdatesRef?.current;
+        const passiveResult = passiveChanges && passiveChanges.size > 0
+            ? foldPassiveMediaUpdates(observedContentRef.current.nodes, nodes, passiveChanges)
+            : { nodes: observedContentRef.current.nodes, changed: false, foldedById: new Map<string, CanvasNodeData>() };
+        if (passiveResult.changed) {
+            observedContentRef.current = { ...observedContentRef.current, nodes: passiveResult.nodes };
+            syncPassiveNodesToHistory?.(passiveResult.foldedById);
+        }
         if (canvasDocumentMatchesFields(observedContentRef.current, snapshot)) {
             // Task acknowledgements can already be present in the store before
             // this editor observes them. Equal local graphs still need a CAS save
@@ -734,6 +755,14 @@ export function useCanvasProjectLifecycle({
     const persistLocalEdits = useCallback(async () => {
         if (!projectLoaded || editorProjectIdRef.current !== projectId) return;
         const snapshot = { nodes: nodesRef.current, connections: connectionsRef.current, chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo };
+        const passiveChangesOnPersist = passiveMediaUpdatesRef?.current;
+        if (observedContentRef.current && passiveChangesOnPersist && passiveChangesOnPersist.size > 0) {
+            const folded = foldPassiveMediaUpdates(observedContentRef.current.nodes, snapshot.nodes, passiveChangesOnPersist);
+            if (folded.changed) {
+                observedContentRef.current = { ...observedContentRef.current, nodes: folded.nodes };
+                syncPassiveNodesToHistory?.(folded.foldedById);
+            }
+        }
         if (observedContentRef.current && !canvasDocumentMatchesFields(observedContentRef.current, snapshot)) {
             const { next } = reconcileEditorSnapshot(snapshot);
             const stored = storedEditorProject();

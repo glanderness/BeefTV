@@ -23,6 +23,7 @@ import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 import { isMacDesktopInsetTitlebarActive, observeDesktopFullscreen, subscribeDesktopTitlebar } from "@/lib/desktop-shell";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -36,6 +37,7 @@ const WorkspaceCommandPalette = lazy(() => import("@/components/layout/workspace
 const mobileSidebarQuery = "(width < 1024px)";
 
 export function AppWorkspaceShell({ children }: { children: ReactNode }) {
+    const { l } = useI18n();
     const { message } = useFeedback();
     const { pathname, search } = useLocation();
     const navigate = useNavigate();
@@ -230,7 +232,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const showWindowToggle = macTitlebar && showSidebar;
     const sidebarOverlayOpen = isCanvasRoute ? showCanvasSidebar : mobileSidebarExpanded;
     const sidebarExpanded = isCanvasRoute ? showCanvasSidebar : mobileViewport ? mobileSidebarExpanded : !desktopSidebarCollapsed;
-    const sidebarLabel = sidebarExpanded ? "收起侧栏" : "展开侧栏";
+    const sidebarLabel = sidebarExpanded ? l("收起侧栏", "Collapse sidebar") : l("展开侧栏", "Expand sidebar");
 
     return (
         <>
@@ -259,7 +261,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                         data-open={sidebarOverlayOpen}
                         inert={!sidebarOverlayOpen}
                         tabIndex={-1}
-                        aria-label="关闭侧栏遮罩"
+                        aria-label={l("关闭侧栏遮罩", "Close sidebar")}
                         onClick={() => {
                             setMobileSidebarExpanded(false);
                             if (isCanvasRoute) publishCanvasSidebarOpen(false);
@@ -311,7 +313,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                     to={isEmbeddedRuntime() ? "/project" : "/"}
                                     onClick={handleNavClick}
                                     className="app-workspace-mobile-brand"
-                                    aria-label={`${appearance.brandName} 创作台`}
+                                    aria-label={l(`${appearance.brandName} 创作台`, `${appearance.brandName} Studio`)}
                                 >
                                     <BrandLockup width={94}>
                                         <BrandLogoFrame
@@ -328,8 +330,8 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                         to="/"
                                         onClick={handleNavClick}
                                         className="app-workspace-mobile-bar-btn"
-                                        aria-label="新建创作"
-                                        title="新建创作"
+                                        aria-label={l("新建创作", "New Creation")}
+                                        title={l("新建创作", "New Creation")}
                                     >
                                         <Plus className="size-4" strokeWidth={1.9} />
                                     </Link>

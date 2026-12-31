@@ -7,6 +7,7 @@ import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebar
 import { WorkspaceSidebarToggle } from "@/components/layout/workspace-sidebar-toggle";
 import type { CanvasCloudSyncIndicator } from "@/components/cloud-sync/use-cloud-sync-indicator";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
+import { l as pickLocale, useI18n } from "@/i18n";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
@@ -46,7 +47,9 @@ const defaultCanvasTitle = "未命名工作区";
 /** 画布顶栏展示标题：将默认占位名「未命名项目 / 未命名画布」映射为「未命名工作区」。 */
 export function formatCanvasTopBarTitle(title: string | null | undefined): string {
     const trimmed = title?.trim() || "";
-    return !trimmed || trimmed === "未命名项目" || trimmed === "未命名画布" ? defaultCanvasTitle : trimmed;
+    return !trimmed || trimmed === "未命名项目" || trimmed === "未命名画布" || trimmed === "Untitled Canvas" || trimmed === "Untitled Project"
+        ? pickLocale(defaultCanvasTitle, "Untitled Workspace")
+        : trimmed;
 }
 
 export function CanvasTopBar({
@@ -74,6 +77,7 @@ export function CanvasTopBar({
     readOnly = false,
     onDuplicateProject,
 }: CanvasTopBarProps) {
+    const { l } = useI18n();
     const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
     const titleRef = useRef<HTMLDivElement>(null);
@@ -117,7 +121,7 @@ export function CanvasTopBar({
             {onOpenTimeline ? (
                 <CanvasTopBarRevealButton
                     className="canvas-topbar-timeline-button"
-                    label="剪辑"
+                    label={l("剪辑", "Timeline")}
                     icon={<Clapperboard className="size-4" aria-hidden="true" />}
                     pressed={timelineOpen}
                     onClick={onOpenTimeline}
@@ -140,7 +144,7 @@ export function CanvasTopBar({
             {onOpenCloudSync ? (
                 <CanvasTopBarRevealButton
                     className="canvas-topbar-cloud-sync-button"
-                    label="云同步"
+                    label={l("云同步", "Cloud Sync")}
                     accessibleLabel={cloudSyncIndicator?.label}
                     data-cloud-sync-state={cloudSyncIndicator?.state || "idle"}
                     icon={
@@ -164,7 +168,7 @@ export function CanvasTopBar({
             ) : null}
             <CanvasTopBarRevealButton
                 className="canvas-topbar-version-button"
-                label="版本记录"
+                label={l("版本记录", "History")}
                 icon={<History className="size-4" aria-hidden="true" />}
                 pressed={versionsOpen}
                 onClick={onToggleVersions}
@@ -180,7 +184,7 @@ export function CanvasTopBar({
             <div className="pointer-events-none flex min-w-0 items-center gap-2">
                 <div
                     className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1"
-                    data-default-title={title === defaultCanvasTitle && !isTitleEditing ? "true" : undefined}
+                    data-default-title={(title === defaultCanvasTitle || title === "Untitled Workspace") && !isTitleEditing ? "true" : undefined}
                     data-has-project-group={projectGroup && !readOnly ? "true" : undefined}
                     style={dockStyle}
                 >
@@ -189,7 +193,7 @@ export function CanvasTopBar({
                             <WorkspaceSidebarToggle
                                 className="canvas-topbar-sidebar-toggle canvas-topbar-action"
                                 style={{ color: theme.node.text }}
-                                label="展开项目侧栏"
+                                label={l("展开项目侧栏", "Open projects sidebar")}
                                 expanded={false}
                                 project
                                 onToggle={() => publishCanvasSidebarOpen(true)}
@@ -224,7 +228,7 @@ export function CanvasTopBar({
                                 }}
                                 className="h-8 w-auto min-w-12 max-w-[min(280px,42vw)] appearance-none border-0 bg-transparent px-1.5 text-left text-sm font-semibold tracking-normal outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
                                 style={{ color: theme.node.text, caretColor: theme.accent.primary, border: 0, boxShadow: "none", outline: "none" }}
-                                aria-label="画布名称"
+                                aria-label={l("画布名称", "Canvas title")}
                             />
                         ) : readOnly ? (
                             <span
@@ -239,8 +243,8 @@ export function CanvasTopBar({
                                 type="button"
                                 className="canvas-topbar-title-trigger canvas-topbar-action inline-flex w-full min-w-0 max-w-[220px] items-center rounded-md px-1.5 text-left text-sm font-semibold tracking-normal"
                                 style={{ color: theme.node.text }}
-                                aria-label={`重命名：${title}`}
-                                title={`${title}（点击修改标题）`}
+                                aria-label={l(`重命名：${title}`, `Rename: ${title}`)}
+                                title={l(`${title}（点击修改标题）`, `${title} (click to rename)`)}
                                 onClick={onStartTitleEditing}
                             >
                                 <span className="min-w-0 truncate">{title}</span>
@@ -248,15 +252,15 @@ export function CanvasTopBar({
                         )}
                         {projectContext && !isTitleEditing ? (
                             <div className="canvas-topbar-project-context mt-0.5 flex w-full min-w-0 items-center gap-1.5 overflow-hidden text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                                <Link to="/canvas" className="inline-flex min-w-0 items-center gap-1 hover:underline" title={`全部项目：${projectContext.projectName}`}>
+                                <Link to="/canvas" className="inline-flex min-w-0 items-center gap-1 hover:underline" title={l(`全部项目：${projectContext.projectName}`, `All Projects: ${projectContext.projectName}`)}>
                                     <FolderKanban className="size-3 shrink-0" />
                                     <span className="max-w-[120px] truncate">{projectContext.projectName}</span>
                                 </Link>
                                 <span aria-hidden>·</span>
-                                <button type="button" className="min-w-0 truncate hover:underline" onClick={onOpenSearch} title="搜索并定位章节或镜头">
-                                    {projectContext.chapterLabel || `${projectContext.nodeCount} 个节点`}
+                                <button type="button" className="min-w-0 truncate hover:underline" onClick={onOpenSearch} title={l("搜索并定位章节或镜头", "Search & locate shots")}>
+                                    {projectContext.chapterLabel || l(`${projectContext.nodeCount} 个节点`, `${projectContext.nodeCount} nodes`)}
                                     {projectContext.shotLabel ? ` · ${projectContext.shotLabel}` : ""}
-                                    {projectContext.selectedCount ? ` · 已选 ${projectContext.selectedCount}` : ""}
+                                    {projectContext.selectedCount ? l(` · 已选 ${projectContext.selectedCount}`, ` · ${projectContext.selectedCount} selected`) : ""}
                                 </button>
                             </div>
                         ) : null}
@@ -267,14 +271,14 @@ export function CanvasTopBar({
 
             {readOnly ? (
                 <div className="canvas-topbar-readonly-banner pointer-events-auto absolute right-6 flex items-center gap-3 rounded-lg px-2 text-xs" role="status">
-                    <span>只读模式，如需创建请点击</span>
+                    <span>{l("只读模式，如需创建请点击", "Read-only mode. Duplicate to edit")}</span>
                     {onDuplicateProject ? (
-                        <Button variant="primary" size="sm" icon={<CopyPlus className="size-3.5" />} onClick={() => void onDuplicateProject()} aria-label="复制项目">
-                            复制项目
+                        <Button variant="primary" size="sm" icon={<CopyPlus className="size-3.5" />} onClick={() => void onDuplicateProject()} aria-label={l("复制项目", "Duplicate Project")}>
+                            {l("复制项目", "Duplicate Project")}
                         </Button>
                     ) : null}
                     <Link to="/canvas" className="underline-offset-2 hover:underline">
-                        全部项目
+                        {l("全部项目", "All Projects")}
                     </Link>
                 </div>
             ) : null}
@@ -288,8 +292,8 @@ export function CanvasTopBar({
 
             <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1 lg:hidden" style={dockStyle}>
                 {timelineAndWorkflowActions}
-                <CanvasTopBarTooltip label="进入专注模式（Shift + Ctrl/Cmd + F）">
-                    <Button variant="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label="进入专注模式" />
+                <CanvasTopBarTooltip label={l("进入专注模式（Shift + Ctrl/Cmd + F）", "Focus Mode (Shift + Ctrl/Cmd + F)")}>
+                    <Button variant="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label={l("进入专注模式", "Focus Mode")} />
                 </CanvasTopBarTooltip>
                 {trailingActions}
             </div>

@@ -19,78 +19,81 @@ func TestAssistantScopeAllowsOnlyVerifiedResources(t *testing.T) {
 		TaskIDs:     map[string]bool{"task-1": true},
 	}
 	cases := []struct {
-		name   string
-		op     string
-		params string
-		denied bool
+		name       string
+		op         string
+		params     string
+		denied     bool
+		wantCode   operations.Code
+		wantReason string
 	}{
-		{"当前画布可读", "canvas.get", `{"canvasId":"canvas-a"}`, false},
-		{"显式引用的画布可读", "canvas.get", `{"canvasId":"canvas-b"}`, false},
-		{"未引用的画布不可读", "canvas.get", `{"canvasId":"canvas-c"}`, true},
-		{"当前画布批量节点可读", "canvas.nodes.get", `{"canvasId":"canvas-a","nodeIds":["n1"]}`, false},
-		{"显式引用的画布批量节点可读", "canvas.nodes.get", `{"canvasId":"canvas-b","nodeIds":["n1"]}`, false},
-		{"未引用的画布批量节点不可读", "canvas.nodes.get", `{"canvasId":"canvas-c","nodeIds":["n1"]}`, true},
-		{"当前画布可写", "canvas.nodes.create", `{"canvasId":"canvas-a"}`, false},
-		{"额外画布不可写", "canvas.nodes.create", `{"canvasId":"canvas-b"}`, true},
-		{"当前画布视图控制可用", "canvas.ui.control", `{"canvasId":"canvas-a","action":"fit_view"}`, false},
-		{"额外画布视图控制被拒", "canvas.ui.control", `{"canvasId":"canvas-b","action":"fit_view"}`, true},
-		{"当前画布超分可用", "canvas.media.upscale", `{"canvasId":"canvas-a","nodeId":"n1"}`, false},
-		{"额外画布超分被拒", "canvas.media.upscale", `{"canvasId":"canvas-b","nodeId":"n1"}`, true},
-		{"当前画布智能擦除可用", "canvas.video.smart_erase", `{"canvasId":"canvas-a","nodeId":"n1"}`, false},
-		{"额外画布智能擦除被拒", "canvas.video.smart_erase", `{"canvasId":"canvas-b","nodeId":"n1"}`, true},
-		{"当前画布视频合规标识可用", "canvas.video.add_label", `{"canvasId":"canvas-a","nodeId":"n1"}`, false},
-		{"额外画布视频合规标识被拒", "canvas.video.add_label", `{"canvasId":"canvas-b","nodeId":"n1"}`, true},
-		{"当前画布过程证明视频可用", "canvas.video.proof_reel", `{"canvasId":"canvas-a"}`, false},
-		{"额外画布过程证明视频被拒", "canvas.video.proof_reel", `{"canvasId":"canvas-b"}`, true},
-		{"当前画布可批量配置", "canvas.nodes.configure", `{"canvasId":"canvas-a"}`, false},
-		{"额外画布不可批量配置", "canvas.nodes.configure", `{"canvasId":"canvas-b"}`, true},
-		{"当前分镜可追加", "canvas.script.rows.append", `{"canvasId":"canvas-a"}`, false},
-		{"额外分镜不可追加", "canvas.script.rows.append", `{"canvasId":"canvas-b"}`, true},
-		{"当前 3D 片场可检视", "director.stage.inspect", `{"canvasId":"canvas-a","nodeId":"dir-1"}`, false},
-		{"未引用画布的 3D 片场不可检视", "director.stage.inspect", `{"canvasId":"canvas-c","nodeId":"dir-1"}`, true},
-		{"当前画布可生成 3D 道具", "director.prop.generate_3d", `{"canvasId":"canvas-a","nodeId":"dir-1","expectedRevision":1}`, false},
-		{"额外画布不可生成 3D 道具", "director.prop.generate_3d", `{"canvasId":"canvas-b","nodeId":"dir-1","expectedRevision":1}`, true},
-		{"额外分镜不可修改", "canvas.script.row.update", `{"canvasId":"canvas-b"}`, true},
-		{"额外分镜不可删除", "canvas.script.row.remove", `{"canvasId":"canvas-b"}`, true},
-		{"当前时间线可写", "canvas.timeline.update", `{"canvasId":"canvas-a"}`, false},
-		{"额外时间线不可写", "canvas.timeline.update", `{"canvasId":"canvas-b"}`, true},
-		{"引用素材可读", "asset.get", `{"assetId":"asset-ref"}`, false},
-		{"未引用素材不可读", "asset.get", `{"assetId":"asset-other"}`, true},
-		{"当前节点媒体可检查", "media.overview", `{"canvasId":"canvas-a","nodeId":"node-a"}`, false},
-		{"关联素材媒体可检查", "media.check", `{"canvasId":"canvas-a","assetId":"asset-ref"}`, false},
-		{"附带资源媒体可检查", "media.overview", `{"canvasId":"canvas-a","resourceId":"res-doc"}`, false},
-		{"未附带资源媒体不可检查", "media.overview", `{"canvasId":"canvas-a","resourceId":"res-other"}`, true},
-		{"未引用媒体不可检查", "media.inspect", `{"canvasId":"canvas-a","assetId":"asset-other"}`, true},
-		{"额外画布媒体不可检查", "media.overview", `{"canvasId":"canvas-b","nodeId":"node-b"}`, true},
-		{"当前节点可委托审片", "media.review", `{"canvasId":"canvas-a","nodeId":"node-a"}`, false},
-		{"关联素材可委托审片", "media.review", `{"canvasId":"canvas-a","assetId":"asset-ref"}`, false},
-		{"附带资源可委托审片", "media.review", `{"canvasId":"canvas-a","resourceId":"res-doc"}`, false},
-		{"未附带资源不可委托审片", "media.review", `{"canvasId":"canvas-a","resourceId":"res-other"}`, true},
-		{"未引用素材不可委托审片", "media.review", `{"canvasId":"canvas-a","assetId":"asset-other"}`, true},
-		{"额外画布不可委托审片", "media.review", `{"canvasId":"canvas-b","nodeId":"node-b"}`, true},
-		{"审片来源不可歧义", "media.review", `{"canvasId":"canvas-a","nodeId":"node-a","assetId":"asset-ref"}`, true},
-		{"审片来源不可缺失", "media.review", `{"canvasId":"canvas-a"}`, true},
-		{"当前节点可免费本地转写", "media.transcribe", `{"canvasId":"canvas-a","nodeId":"node-a"}`, false},
-		{"关联素材可免费本地转写", "media.transcribe", `{"canvasId":"canvas-a","assetId":"asset-ref"}`, false},
-		{"未引用素材不可转写", "media.transcribe", `{"canvasId":"canvas-a","assetId":"asset-other"}`, true},
-		{"额外画布不可转写", "media.transcribe", `{"canvasId":"canvas-b","nodeId":"node-b"}`, true},
-		{"关联任务可读", "task.get", `{"taskId":"task-1"}`, false},
-		{"无关任务不可读", "task.get", `{"taskId":"task-2"}`, true},
-		{"关联任务可取消", "task.cancel", `{"taskId":"task-1"}`, false},
-		{"无关任务不可取消", "task.cancel", `{"taskId":"task-2"}`, true},
-		{"关联任务可等待", "task.wait", `{"taskIds":["task-1"]}`, false},
-		{"含无关任务不可等待", "task.wait", `{"taskIds":["task-1","task-2"]}`, true},
-		{"附带文件可读", "file.read", `{"resourceId":"res-doc"}`, false},
-		{"未附带文件不可读", "file.read", `{"resourceId":"res-other"}`, true},
-		{"当前画布允许原地重做提议校验", "canvas.generation.regenerate", `{"canvasId":"canvas-a","nodeIds":["n1"]}`, false},
-		{"额外画布不可原地重做", "canvas.generation.regenerate", `{"canvasId":"canvas-b","nodeIds":["n1"]}`, true},
-		{"画布模式素材库只读列表可用", "asset.list", `{}`, false},
-		{"画布模式画布搜索可用", "canvas.search", `{}`, false},
-		{"画布模式费用估算可用", "generation.estimate", `{"targets":[{"modelKey":"k","kind":"image"}]}`, false},
-		{"整页文档提交不可用", "canvas.document.commit", `{"canvasId":"canvas-a"}`, true},
-		{"画布模式新建画布不可用", "canvas.create", `{"title":"x"}`, true},
-		{"画布模式底层接口列举不可用", "business.list", `{}`, true},
-		{"画布模式底层接口调用不可用", "business.call", `{"tool":"business_get_assets"}`, true},
+		{"当前画布可读", "canvas.get", `{"canvasId":"canvas-a"}`, false, "", ""},
+		{"显式引用的画布可读", "canvas.get", `{"canvasId":"canvas-b"}`, false, "", ""},
+		{"未引用的画布不可读", "canvas.get", `{"canvasId":"canvas-c"}`, true, "", ""},
+		{"当前画布批量节点可读", "canvas.nodes.get", `{"canvasId":"canvas-a","nodeIds":["n1"]}`, false, "", ""},
+		{"显式引用的画布批量节点可读", "canvas.nodes.get", `{"canvasId":"canvas-b","nodeIds":["n1"]}`, false, "", ""},
+		{"未引用的画布批量节点不可读", "canvas.nodes.get", `{"canvasId":"canvas-c","nodeIds":["n1"]}`, true, "", ""},
+		{"当前画布可写", "canvas.nodes.create", `{"canvasId":"canvas-a"}`, false, "", ""},
+		{"额外画布不可写", "canvas.nodes.create", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"当前画布视图控制可用", "canvas.ui.control", `{"canvasId":"canvas-a","action":"fit_view"}`, false, "", ""},
+		{"额外画布视图控制被拒", "canvas.ui.control", `{"canvasId":"canvas-b","action":"fit_view"}`, true, "", ""},
+		{"当前画布超分可用", "canvas.media.upscale", `{"canvasId":"canvas-a","nodeId":"n1"}`, false, "", ""},
+		{"额外画布超分被拒", "canvas.media.upscale", `{"canvasId":"canvas-b","nodeId":"n1"}`, true, "", ""},
+		{"当前画布智能擦除可用", "canvas.video.smart_erase", `{"canvasId":"canvas-a","nodeId":"n1"}`, false, "", ""},
+		{"额外画布智能擦除被拒", "canvas.video.smart_erase", `{"canvasId":"canvas-b","nodeId":"n1"}`, true, "", ""},
+		{"当前画布视频合规标识可用", "canvas.video.add_label", `{"canvasId":"canvas-a","nodeId":"n1"}`, false, "", ""},
+		{"额外画布视频合规标识被拒", "canvas.video.add_label", `{"canvasId":"canvas-b","nodeId":"n1"}`, true, "", ""},
+		{"当前画布过程证明视频可用", "canvas.video.proof_reel", `{"canvasId":"canvas-a"}`, false, "", ""},
+		{"额外画布过程证明视频被拒", "canvas.video.proof_reel", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"当前画布可批量配置", "canvas.nodes.configure", `{"canvasId":"canvas-a"}`, false, "", ""},
+		{"额外画布不可批量配置", "canvas.nodes.configure", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"当前分镜可追加", "canvas.script.rows.append", `{"canvasId":"canvas-a"}`, false, "", ""},
+		{"额外分镜不可追加", "canvas.script.rows.append", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"当前 3D 片场可检视", "director.stage.inspect", `{"canvasId":"canvas-a","nodeId":"dir-1"}`, false, "", ""},
+		{"额外画布可检视 3D 片场", "director.stage.inspect", `{"canvasId":"canvas-b","nodeId":"dir-1"}`, false, "", ""},
+		{"未引用画布的 3D 片场不可检视", "director.stage.inspect", `{"canvasId":"canvas-c","nodeId":"dir-1"}`, true, "", ""},
+		{"当前画布可生成 3D 道具", "director.prop.generate_3d", `{"canvasId":"canvas-a","nodeId":"dir-1","expectedRevision":1}`, false, "", ""},
+		{"额外画布不可生成 3D 道具", "director.prop.generate_3d", `{"canvasId":"canvas-b","nodeId":"dir-1","expectedRevision":1}`, true, "", ""},
+		{"额外分镜不可修改", "canvas.script.row.update", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"额外分镜不可删除", "canvas.script.row.remove", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"当前时间线可写", "canvas.timeline.update", `{"canvasId":"canvas-a"}`, false, "", ""},
+		{"额外时间线不可写", "canvas.timeline.update", `{"canvasId":"canvas-b"}`, true, "", ""},
+		{"引用素材可读", "asset.get", `{"assetId":"asset-ref"}`, false, "", ""},
+		{"未引用素材不可读", "asset.get", `{"assetId":"asset-other"}`, true, "", ""},
+		{"当前节点媒体可检查", "media.overview", `{"canvasId":"canvas-a","nodeId":"node-a"}`, false, "", ""},
+		{"关联素材媒体可检查", "media.check", `{"canvasId":"canvas-a","assetId":"asset-ref"}`, false, "", ""},
+		{"附带资源媒体可检查", "media.overview", `{"canvasId":"canvas-a","resourceId":"res-doc"}`, false, "", ""},
+		{"未附带资源媒体不可检查", "media.overview", `{"canvasId":"canvas-a","resourceId":"res-other"}`, true, "", ""},
+		{"未引用媒体不可检查", "media.inspect", `{"canvasId":"canvas-a","assetId":"asset-other"}`, true, "", ""},
+		{"额外画布媒体不可检查", "media.overview", `{"canvasId":"canvas-b","nodeId":"node-b"}`, true, "", ""},
+		{"当前节点可委托审片", "media.review", `{"canvasId":"canvas-a","nodeId":"node-a"}`, false, "", ""},
+		{"关联素材可委托审片", "media.review", `{"canvasId":"canvas-a","assetId":"asset-ref"}`, false, "", ""},
+		{"附带资源可委托审片", "media.review", `{"canvasId":"canvas-a","resourceId":"res-doc"}`, false, "", ""},
+		{"未附带资源不可委托审片", "media.review", `{"canvasId":"canvas-a","resourceId":"res-other"}`, true, "", ""},
+		{"未引用素材不可委托审片", "media.review", `{"canvasId":"canvas-a","assetId":"asset-other"}`, true, "", ""},
+		{"额外画布不可委托审片", "media.review", `{"canvasId":"canvas-b","nodeId":"node-b"}`, true, "", ""},
+		{"审片来源不可歧义", "media.review", `{"canvasId":"canvas-a","nodeId":"node-a","assetId":"asset-ref"}`, true, agentops.CodeInvalidArgument, "invalid_media_target"},
+		{"审片来源不可缺失", "media.review", `{"canvasId":"canvas-a"}`, true, "", ""},
+		{"当前节点可免费本地转写", "media.transcribe", `{"canvasId":"canvas-a","nodeId":"node-a"}`, false, "", ""},
+		{"关联素材可免费本地转写", "media.transcribe", `{"canvasId":"canvas-a","assetId":"asset-ref"}`, false, "", ""},
+		{"未引用素材不可转写", "media.transcribe", `{"canvasId":"canvas-a","assetId":"asset-other"}`, true, "", ""},
+		{"额外画布不可转写", "media.transcribe", `{"canvasId":"canvas-b","nodeId":"node-b"}`, true, "", ""},
+		{"关联任务可读", "task.get", `{"taskId":"task-1"}`, false, "", ""},
+		{"无关任务不可读", "task.get", `{"taskId":"task-2"}`, true, "", ""},
+		{"关联任务可取消", "task.cancel", `{"taskId":"task-1"}`, false, "", ""},
+		{"无关任务不可取消", "task.cancel", `{"taskId":"task-2"}`, true, "", ""},
+		{"关联任务可等待", "task.wait", `{"taskIds":["task-1"]}`, false, "", ""},
+		{"含无关任务不可等待", "task.wait", `{"taskIds":["task-1","task-2"]}`, true, "", ""},
+		{"附带文件可读", "file.read", `{"resourceId":"res-doc"}`, false, "", ""},
+		{"未附带文件不可读", "file.read", `{"resourceId":"res-other"}`, true, "", ""},
+		{"当前画布允许原地重做提议校验", "canvas.generation.regenerate", `{"canvasId":"canvas-a","nodeIds":["n1"]}`, false, "", ""},
+		{"额外画布不可原地重做", "canvas.generation.regenerate", `{"canvasId":"canvas-b","nodeIds":["n1"]}`, true, "", ""},
+		{"画布模式素材库只读列表可用", "asset.list", `{}`, false, "", ""},
+		{"画布模式画布搜索可用", "canvas.search", `{}`, false, "", ""},
+		{"画布模式费用估算可用", "generation.estimate", `{"targets":[{"modelKey":"k","kind":"image"}]}`, false, "", ""},
+		{"整页文档提交不可用", "canvas.document.commit", `{"canvasId":"canvas-a"}`, true, "", ""},
+		{"画布模式新建画布不可用", "canvas.create", `{"title":"x"}`, true, "", ""},
+		{"画布模式底层接口列举不可用", "business.list", `{}`, true, "", ""},
+		{"画布模式底层接口调用不可用", "business.call", `{"tool":"business_get_assets"}`, true, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,8 +102,16 @@ func TestAssistantScopeAllowsOnlyVerifiedResources(t *testing.T) {
 				if err == nil {
 					t.Fatal("越界调用必须被拒绝")
 				}
-				if opErr := agentops.AsError(err); opErr.Code != agentops.CodePermissionDenied || opErr.Reason != "scope_denied" {
-					t.Fatalf("拒绝原因应为 permission_denied/scope_denied，得到 %v", err)
+				wantCode := tc.wantCode
+				if wantCode == "" {
+					wantCode = agentops.CodePermissionDenied
+				}
+				wantReason := tc.wantReason
+				if wantReason == "" {
+					wantReason = "scope_denied"
+				}
+				if opErr := agentops.AsError(err); opErr.Code != wantCode || opErr.Reason != wantReason {
+					t.Fatalf("拒绝原因应为 %s/%s，得到 %v", wantCode, wantReason, err)
 				}
 				return
 			}
@@ -409,8 +420,70 @@ func TestAssistantScopeEnforcesCompareWithTargetsOnMediaReview(t *testing.T) {
 		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"nodeId":"hero-card","mode":"image"},{"resourceId":"res-forbidden","mode":"image"}]}`,
 	}
 	for _, raw := range deniedPayloads {
-		if err := scope.Allows(reviewOp, json.RawMessage(raw)); err == nil {
+		err := scope.Allows(reviewOp, json.RawMessage(raw))
+		if err == nil {
 			t.Fatalf("expected denied compareWith payload %s", raw)
 		}
+		if raw == `{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"nodeId":"hero-card","assetId":"asset-ok","mode":"image"}]}` {
+			if opErr := agentops.AsError(err); opErr.Reason != "invalid_media_target" {
+				t.Fatalf("expected invalid_media_target for conflicting compareWith target, got %v", err)
+			}
+		}
+	}
+}
+
+func TestAssistantScopeGeneratedVideoOverviewThenReview(t *testing.T) {
+	scope := &agentops.AssistantScope{
+		PermissionMode:   "canvas",
+		CanvasID:         "canvas-a",
+		AssetIDs:         map[string]bool{"asset-img-1": true, "asset-vid-1": true},
+		MediaResourceIDs: map[string]bool{"res-vid-1": true},
+	}
+	overviewOp := registeredScopeOp(t, "media.overview")
+	reviewOp := registeredScopeOp(t, "media.review")
+	for _, payload := range []string{
+		`{"canvasId":"canvas-a","nodeId":"node-vid-1"}`,
+		`{"canvasId":"canvas-a","assetId":"asset-vid-1"}`,
+		`{"canvasId":"canvas-a","resourceId":"res-vid-1"}`,
+	} {
+		if err := scope.Allows(overviewOp, json.RawMessage(payload)); err != nil {
+			t.Fatalf("media.overview should allow %s: %v", payload, err)
+		}
+		if err := scope.Allows(reviewOp, json.RawMessage(payload)); err != nil {
+			t.Fatalf("media.review should allow %s: %v", payload, err)
+		}
+	}
+	if err := scope.Allows(reviewOp, json.RawMessage(`{"canvasId":"canvas-a","nodeId":"node-vid-1","compareWith":[{"nodeId":"node-img-1","mode":"image"}]}`)); err != nil {
+		t.Fatalf("media.review compareWith nodeId should succeed: %v", err)
+	}
+	if err := scope.Allows(reviewOp, json.RawMessage(`{"canvasId":"canvas-a","nodeId":"node-vid-1","assetId":"asset-vid-1"}`)); err == nil {
+		t.Fatal("media.review with both nodeId and assetId must fail")
+	} else if opErr := agentops.AsError(err); opErr.Code != agentops.CodeInvalidArgument || opErr.Reason != "invalid_media_target" {
+		t.Fatalf("expected invalid_argument/invalid_media_target, got %v", err)
+	}
+}
+
+func TestAssistantScopeMediaResourceIDsAllowMediaButNotFileRead(t *testing.T) {
+	scope := &agentops.AssistantScope{
+		PermissionMode:   "canvas",
+		CanvasID:         "canvas-a",
+		ResourceIDs:      map[string]bool{"res-chat": true},
+		MediaResourceIDs: map[string]bool{"res-stem": true},
+	}
+	for _, opID := range []string{"media.overview", "media.inspect", "media.check", "media.review", "media.transcribe"} {
+		op := registeredScopeOp(t, opID)
+		if err := scope.Allows(op, json.RawMessage(`{"canvasId":"canvas-a","resourceId":"res-stem"}`)); err != nil {
+			t.Fatalf("%s should allow MediaResourceIDs resource: %v", opID, err)
+		}
+		if err := scope.Allows(op, json.RawMessage(`{"canvasId":"canvas-a","resourceId":"res-unrelated"}`)); err == nil {
+			t.Fatalf("%s must deny unrelated resource", opID)
+		}
+	}
+	fileReadOp := registeredScopeOp(t, "file.read")
+	if err := scope.Allows(fileReadOp, json.RawMessage(`{"resourceId":"res-stem"}`)); err == nil {
+		t.Fatal("file.read must remain denied for resources only in MediaResourceIDs")
+	}
+	if err := scope.Allows(fileReadOp, json.RawMessage(`{"resourceId":"res-chat"}`)); err != nil {
+		t.Fatalf("file.read should still allow chat-attached ResourceIDs: %v", err)
 	}
 }

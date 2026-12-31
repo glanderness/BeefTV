@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ErrorInfo, type ReactNode, type RefObject } from "react";
 import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, Palette, Pencil, Play, RefreshCw, Video } from "lucide-react";
+import { l } from "@/i18n";
 
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -392,7 +393,7 @@ function TextContent({ node, theme, projectId, readOnly, isEditingContent, texta
                         }}
                     >
                         <Palette className="size-3 shrink-0" aria-hidden="true" />
-                        <span>全画布自动生效 · 无需连线</span>
+                        <span>{l("全画布自动生效 · 无需连线", "Applies to entire canvas · No wiring needed")}</span>
                     </span>
                 </div>
             ) : null}
@@ -521,7 +522,7 @@ function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewN
                 style={{ borderColor: theme.node.stroke, color: theme.node.muted }}
             >
                 <ImageIcon className="canvas-node-empty-image-mark size-10 opacity-45" strokeWidth={1.35} aria-hidden />
-                <span className="text-xs font-medium">待生成图片</span>
+                <span className="text-xs font-medium">{l("待生成图片", "Image pending")}</span>
             </div>
         </div>
     ) : (
@@ -801,8 +802,8 @@ export function InactiveVideoPreview({ node, theme, onPlay, hoverEnabled = true,
                 onLoadError={serverPosterUrl ? () => {
                     setFailedServerPoster({ sourceKey, url: serverPosterUrl });
                 } : undefined}
-                fallback={<InactiveMediaCard icon={showPlayButton ? null : <Video className="size-7" />} reserveCenterOverlay={showPlayButton} title={node.title || "视频"} hint="首帧暂不可用，点击播放视频" theme={theme} />}
-                loadingFallback={<InactiveMediaCard icon={showPlayButton ? null : <Video className="size-7" />} reserveCenterOverlay={showPlayButton} title={node.title || "视频"} hint="正在读取首帧" theme={theme} />}
+                fallback={<InactiveMediaCard icon={showPlayButton ? null : <Video className="size-7" />} reserveCenterOverlay={showPlayButton} title={node.title || l("视频", "Video")} hint={l("首帧暂不可用，点击播放视频", "Thumbnail unavailable — click to play")} theme={theme} />}
+                loadingFallback={<InactiveMediaCard icon={showPlayButton ? null : <Video className="size-7" />} reserveCenterOverlay={showPlayButton} title={node.title || l("视频", "Video")} hint={l("正在读取首帧", "Loading thumbnail…")} theme={theme} />}
             />
             {showPlayButton ? <VideoPreviewPlayButton title={node.title || "视频"} onPlay={onPlay} /> : null}
         </div>;
@@ -812,14 +813,14 @@ export function InactiveVideoPreview({ node, theme, onPlay, hoverEnabled = true,
             icon={showPlayButton ? <VideoPreviewPlayButton title={node.title || "视频"} onPlay={onPlay} inline /> : <Video className="size-7" />}
             iconOpaque={showPlayButton}
             title={node.title || "视频"}
-            hint={hydrating ? "正在生成首帧" : nearViewport ? "点击播放视频" : "进入视口后加载首帧"}
+            hint={hydrating ? l("正在生成首帧", "Loading thumbnail…") : nearViewport ? l("点击播放视频", "Click to play") : l("进入视口后加载首帧", "Scroll into view to load thumbnail")}
             theme={theme}
         />
     </div>;
 }
 
 function VideoPreviewPlayButton({ title, onPlay, inline = false }: { title: string; onPlay: () => void; inline?: boolean }) {
-    return <button type="button" className={`${inline ? "relative shrink-0" : "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"} z-[var(--node-z-overlay)] grid size-11 place-items-center rounded-full bg-black/75 text-white shadow-lg transition-[transform,background-color,opacity] hover:scale-105 hover:bg-black/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`} aria-label={`播放 ${title}`} title="播放视频" onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onPlay(); }}><Play className="ml-0.5 size-5 fill-current" /></button>;
+    return <button type="button" className={`${inline ? "relative shrink-0" : "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"} z-[var(--node-z-overlay)] grid size-11 place-items-center rounded-full bg-black/75 text-white shadow-lg transition-[transform,background-color,opacity] hover:scale-105 hover:bg-black/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`} aria-label={l(`播放 ${title}`, `Play ${title}`)} title={l("播放视频", "Play video")} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onPlay(); }}><Play className="ml-0.5 size-5 fill-current" /></button>;
 }
 
 function useVideoPlaybackUrl(node: CanvasNodeData, active: boolean) {
@@ -849,7 +850,7 @@ function EmptyVideoContent({ theme }: { theme: CanvasTheme }) {
                 style={{ borderColor: theme.node.stroke, color: theme.node.muted }}
             >
                 <Play className="canvas-node-empty-video-mark size-10 fill-current opacity-45" strokeWidth={1.2} aria-hidden />
-                <span className="text-xs font-medium">待生成视频</span>
+                <span className="text-xs font-medium">{l("待生成视频", "Video pending")}</span>
             </div>
         </div>
     );

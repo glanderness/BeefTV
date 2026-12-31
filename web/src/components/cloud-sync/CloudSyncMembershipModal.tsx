@@ -7,10 +7,11 @@ import {
     resolveSettledMembershipTeamId,
 } from "@/components/cloud-sync/CloudSyncMembershipQRStage";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { useI18n } from "@/i18n";
 import { getBeefTVConnectionEpoch } from "@/services/api/beeftv-connection";
 import {
-    computeMembershipSubscribeFen,
-    estimateMembershipAddSeatsFen,
+    computeMembershipSubscribeMinor,
+    estimateMembershipAddSeatsMinor,
     getBeefTVMembershipInfo,
     reconcileBeefTVMembershipOrder,
     startBeefTVMembershipCheckout,
@@ -23,9 +24,10 @@ import {
 import { Callout } from "@/components/ui/product/callout";
 import { Button } from "@/components/ui/base/buttons";
 
-// 用途：桌面端云同步会员（Pro / Studio / 增购席位）选方案与直购入口弹窗，独立于算力余额。
+// 用途：桌面端与网页版云同步会员（Pro / Studio / 增购席位）选方案与直购入口弹窗，独立于算力余额。
 
 const RECENT_PENDING_WINDOW_SEC = 10 * 60;
+const SUPPORTED_METHODS = new Set<string>(["wechat_native", "alipay_direct", "anyway_card"]);
 
 type CloudSyncMembershipModalProps = {
     open: boolean;
@@ -51,6 +53,7 @@ export function CloudSyncMembershipModal({
     onClose,
     onSettled,
 }: CloudSyncMembershipModalProps) {
+    const { l } = useI18n();
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [overview, setOverview] = useState<BeefTVMembershipOverview | null>(null);
@@ -97,6 +100,8 @@ export function CloudSyncMembershipModal({
         openRef.current = open;
     }, [open]);
 
+    const currency: "USD" | "CNY" = String(overview?.currency || "").toUpperCase() === "USD" ? "USD" : "CNY";
+    const isUSD = currency === "USD";
     const paidPlans = useMemo(
         () => (overview?.plans || []).filter((p) => p.code !== "free"),
         [overview],
@@ -106,10 +111,7 @@ export function CloudSyncMembershipModal({
         [overview],
     );
     const paymentMethods = useMemo(
-        () =>
-            (overview?.payment_methods || []).filter(
-                (m) => m.type === "wechat_native" || m.type === "alipay_direct",
-            ),
+        () => (overview?.payment_methods || []).filter((m) => SUPPORTED_METHODS.has(m.type)),
         [overview],
     );
     const recentPendingOrder = useMemo<BeefTVMembershipOrder | null>(() => {
@@ -199,15 +201,16 @@ export function CloudSyncMembershipModal({
     const payableFen = useMemo(() => {
         if (!selectedPlan) return 0;
         if (isStudioPlan && studioAction === "add_seats") {
-            return estimateMembershipAddSeatsFen(
+            return estimateMembershipAddSeatsMinor(
                 selectedPlan,
                 selectedOwnedTeam?.membership?.billing_cycle,
                 effectiveAddSeats,
                 selectedOwnedTeam?.membership?.current_period_end,
+                currency,
             );
         }
-        return computeMembershipSubscribeFen(selectedPlan, billingCycle, effectiveExtraSeats);
-    }, [selectedPlan, isStudioPlan, studioAction, selectedOwnedTeam, effectiveAddSeats, billingCycle, effectiveExtraSeats]);
+        return computeMembershipSubscribeMinor(selectedPlan, billingCycle, effectiveExtraSeats, currency);
+    }, [selectedPlan, isStudioPlan, studioAction, selectedOwnedTeam, effectiveAddSeats, billingCycle, effectiveExtraSeats, currency]);
 
     const loadMembershipInfo = useCallback(async () => {
         loadAbortRef.current?.abort();
@@ -232,9 +235,7 @@ export function CloudSyncMembershipModal({
 
             const availPlans = (data.plans || []).filter((p) => p.code !== "free");
             const owned = (data.teams || []).filter((t) => t.my_role === "owner");
-            const methods = (data.payment_methods || []).filter(
-                (m) => m.type === "wechat_native" || m.type === "alipay_direct",
-            );
+            const methods = (data.payment_methods || []).filter((m) => SUPPORTED_METHODS.has(m.type));
 
             const initTeam = initialTeamIdRef.current;
             const hasInitialOwnedTeam = Boolean(initTeam && owned.some((t) => t.team.id === initTeam));
@@ -270,14 +271,14 @@ export function CloudSyncMembershipModal({
             ) {
                 return;
             }
-            setLoadError(err instanceof Error ? err.message : "读取云同步会员信息失败，请重试。");
+            setLoadError(err instanceof Error ? err.message : l("读取云同步会员信息失败，请重试。", "Failed to load plan options. Please retry."));
         } finally {
             if (loadAbortRef.current === controller) loadAbortRef.current = null;
             if (mountedRef.current && seq === loadSeqRef.current) {
                 setLoading(false);
             }
         }
-    }, []);
+    }, [l]);
 
     useEffect(() => {
         if (!open) {
@@ -334,13 +335,13 @@ export function CloudSyncMembershipModal({
             }
             if (res.status === "expired" || res.status === "failed") {
                 void loadMembershipInfo();
-                setSubmitError("该待支付订单已过期或未支付，可直接重新发起扫码开通。");
+                setSubmitError(l("该待支付订单已过期或未支付，可直接重新发起支付。", "This pending order has expired or wasn't paid. You can start a new checkout."));
                 return;
             }
-            setSubmitError(res.message || "暂未查询到该订单已付款，请确认支付后重试或重新下单。");
+            setSubmitError(res.message || l("暂未查询到该订单已付款，请确认支付后重试或重新下单。", "Payment confirmation not received yet. Retry after completing checkout or start a new order."));
         } catch (err) {
             if (controller.signal.aborted || !mountedRef.current || !openRef.current) return;
-            setSubmitError(err instanceof Error ? err.message : "查单失败，请稍后重试。");
+            setSubmitError(err instanceof Error ? err.message : l("查单失败，请稍后重试。", "Failed to check order status. Please try again."));
         } finally {
             if (pendingAbortRef.current === controller) pendingAbortRef.current = null;
             if (mountedRef.current) setReconcilingPendingTradeNo("");
@@ -353,15 +354,15 @@ export function CloudSyncMembershipModal({
 
         if (isStudioPlan && studioAction === "add_seats") {
             if (!selectedOwnedTeam || !canAddSeats) {
-                setSubmitError("当前团队暂不可增购席位，请先续费或确认席位上限。");
+                setSubmitError(l("当前团队暂不可增购席位，请先续费或确认席位上限。", "Cannot add seats to this team right now. Renew the plan or check seat limits."));
                 return;
             }
             if (effectiveAddSeats <= 0) {
-                setSubmitError("请输入有效的增购席位数。");
+                setSubmitError(l("请输入有效的增购席位数。", "Enter a valid number of seats to add."));
                 return;
             }
         } else if (isStudioPlan && teamMode === "new" && !teamName.trim()) {
-            setSubmitError("请先填写新团队名称。");
+            setSubmitError(l("请先填写新团队名称。", "Enter a name for the new team."));
             return;
         }
 
@@ -422,7 +423,7 @@ export function CloudSyncMembershipModal({
             ) {
                 return;
             }
-            setSubmitError(err instanceof Error ? err.message : "生成付款码失败，请稍后重试。");
+            setSubmitError(err instanceof Error ? err.message : l("发起支付失败，请稍后重试。", "Failed to start checkout. Please try again."));
         } finally {
             if (checkoutAbortRef.current === controller) checkoutAbortRef.current = null;
             if (mountedRef.current && seq === checkoutSeqRef.current) {
@@ -430,6 +431,12 @@ export function CloudSyncMembershipModal({
             }
         }
     };
+
+    const pendingOrderPrice = recentPendingOrder
+        ? (String(recentPendingOrder.currency || "").toUpperCase() === "USD" || isUSD) && recentPendingOrder.amount_usd
+            ? `$${recentPendingOrder.amount_usd}`
+            : `¥${recentPendingOrder.amount_cny}`
+        : "";
 
     return (
         <AppModal
@@ -439,7 +446,7 @@ export function CloudSyncMembershipModal({
             width={560}
             scrollBody
             destroyOnHidden
-            title="云同步会员升级 / 续费"
+            title={l("云同步会员升级 / 续费", "Manage Plan & Billing")}
         >
             <div className="flex flex-col gap-3.5 py-1" data-canvas-keyboard-scope>
                 {loading && !overview ? (
@@ -453,7 +460,7 @@ export function CloudSyncMembershipModal({
                         title={loadError}
                         action={
                             <Button size="sm" onClick={() => void loadMembershipInfo()}>
-                                重试
+                                {l("重试", "Retry")}
                             </Button>
                         }
                     />
@@ -461,6 +468,7 @@ export function CloudSyncMembershipModal({
                     <CloudSyncMembershipQRStage
                         key={session.result.tradeNo}
                         action={session.action}
+                        currency={currency}
                         result={session.result}
                         fallbackTargetTeamId={session.fallbackTargetTeamId}
                         onBack={() => {
@@ -476,7 +484,10 @@ export function CloudSyncMembershipModal({
                             <Callout
                                 tone="info"
 
-                                title={`发现近期未确认订单（¥${recentPendingOrder.amount_cny} · ${recentPendingOrder.trade_no}）`}
+                                title={l(
+                                    `发现近期未确认订单（${pendingOrderPrice} · ${recentPendingOrder.trade_no}）`,
+                                    `Pending order found (${pendingOrderPrice} · ${recentPendingOrder.trade_no})`,
+                                )}
 
                                 action={
                                     <Button
@@ -486,13 +497,14 @@ export function CloudSyncMembershipModal({
                                         disabled={submitting}
                                         onClick={() => void handleReconcilePendingOrder(recentPendingOrder)}
                                     >
-                                        查单确认
+                                        {l("查单确认", "Check Status")}
                                     </Button>
                                 }
-                            >如果你刚刚已完成扫码支付但提前关闭了窗口，可直接点击查单立即生效。</Callout>
+                            >{l("如果你刚刚已完成支付但提前关闭了窗口，可直接点击查单立即生效。", "If you already completed checkout and closed the tab, click Check Status to activate your plan.")}</Callout>
                         ) : null}
 
                         <CloudSyncMembershipPlanForm
+                            currency={currency}
                             overview={overview}
                             paidPlans={paidPlans}
                             selectedPlan={selectedPlan}

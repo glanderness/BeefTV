@@ -43,6 +43,29 @@ func TestRuntimeLifecycleRequiresHostAndFencesStoppedTurn(t *testing.T) {
 	}
 }
 
+func TestRuntimeCompleteReturnsAuthoritativeChange(t *testing.T) {
+	env := newAssistantTestEnv(t, nil)
+	const turnID = "aabbccdd00112244"
+	env.beginTurn(t, turnID, assistantTurnInput(nil, nil))
+	code, result := env.opsRaw("canvas.nodes.create", "op-rt-create", turnID, `{"canvasId":"`+env.canvasID+`","expectedRevision":1,"nodes":[{"type":"text","title":"Complete receipt node"}]}`)
+	if code != http.StatusOK {
+		t.Fatalf("canvas.nodes.create failed: %d %s", code, result)
+	}
+	headers := map[string]string{"X-Beeftv-Agent-Token": assistantTestHostToken}
+	state := decodeEnvelope(t, env.callWithHeaders(t, http.MethodPost, "/assistant/runtime/turns/"+turnID+"/complete", "{}", headers))
+	if state["open"] != false {
+		t.Fatalf("expected settled turn, got %#v", state)
+	}
+	change, ok := state["change"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected authoritative change in /complete response, got %#v", state["change"])
+	}
+	created, ok := change["createdNodeIds"].([]any)
+	if !ok || len(created) != 1 {
+		t.Fatalf("expected 1 createdNodeId, got %#v", change["createdNodeIds"])
+	}
+}
+
 func TestTerminalLineRequiresMatchingBusinessTurn(t *testing.T) {
 	for _, line := range []string{`{"type":"turn_end"}`, `{"type":"turn_end","turnId":"foreign"}`, `{"type":"text_delta","turnId":"owned"}`} {
 		if assistantTerminalLine([]byte(line), "owned") {

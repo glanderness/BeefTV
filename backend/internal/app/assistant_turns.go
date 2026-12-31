@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
@@ -15,11 +14,8 @@ import (
 )
 
 const (
-	AssistantTurnReasonNotFound      = assistantturns.ReasonNotFound
-	AssistantTurnReasonNoChange      = assistantturns.ReasonNoChange
-	AssistantTurnReasonAlreadyUndone = assistantturns.ReasonAlreadyUndone
-	AssistantTurnReasonCanvasChanged = assistantturns.ReasonCanvasChanged
-	AssistantTurnReasonUndone        = assistantturns.ReasonUndone
+	AssistantTurnReasonNotFound = assistantturns.ReasonNotFound
+	AssistantTurnReasonUndone   = assistantturns.ReasonUndone
 )
 
 type (
@@ -39,13 +35,6 @@ func ValidAssistantTurnID(turnID string) bool {
 	return assistantturns.ValidTurnID(turnID)
 }
 
-func (s *Service) assistantTurnDir() string {
-	if s == nil {
-		return ""
-	}
-	return filepath.Join(s.dataDir, "assistant-turns")
-}
-
 // AssistantTurns exposes the domain service to the HTTP composition layer.
 func (s *Service) AssistantTurns() *assistantturns.Service { return s.assistantTurnsOrInit() }
 
@@ -56,7 +45,7 @@ func (s *Service) assistantTurnsOrInit() *assistantturns.Service {
 	if s.assistantTurns != nil {
 		return s.assistantTurns
 	}
-	return assistantturns.New(assistantturns.NewStore(s.repo), assistantCanvasFactory{s}, s.assistantTurnDir())
+	return assistantturns.New(assistantturns.NewStore(s.repo), assistantCanvasFactory{s})
 }
 
 func (s *Service) BeginAssistantTurn(userID, canvasID, turnID string, input AssistantTurnInput) (int64, error) {
@@ -71,10 +60,6 @@ func (s *Service) FinalizeAssistantTurn(turnID string) error {
 		}
 	}
 	return err
-}
-
-func (s *Service) AssistantTurnUndone(userID, canvasID, turnID string) bool {
-	return s.assistantTurnsOrInit().Undone(userID, canvasID, turnID)
 }
 
 // VerifyOpenAssistantTurnInTx is the operation-transaction contract for Lead
@@ -116,12 +101,4 @@ func (s assistantCanvasSession) UserCanvasProject(userID, canvasID string) (json
 
 func (s assistantCanvasSession) UserCanvasProjectRevision(userID, canvasID string) (int64, error) {
 	return s.canvas.UserCanvasProjectRevision(userID, canvasID)
-}
-
-func (s assistantCanvasSession) UpsertUserCanvasProject(userID string, raw json.RawMessage) (int64, error) {
-	summary, err := s.canvas.UpsertUserCanvasProject(userID, raw)
-	if err != nil {
-		return 0, err
-	}
-	return summary.Revision, nil
 }

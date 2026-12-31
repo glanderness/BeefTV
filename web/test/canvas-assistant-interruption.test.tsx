@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasAssistantComposer } from "@/pages/canvas/canvas-assistant-composer";
+import { CanvasNodeType } from "@/types/canvas";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
 
 const interrupted: AssistantTurn = {
@@ -12,8 +13,8 @@ const interrupted: AssistantTurn = {
     error: "raw provider error", errorReason: "turn_timeout", cancelled: false, createdAt: "2026-10-08",
 };
 function render(turn = interrupted, options: { undone?: boolean; continue?: boolean } = {}) {
-    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} handledProposals={new Set()}
-        onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}}
+    return renderToStaticMarkup(<CanvasAssistantTurnView turn={turn} status={{ undone: options.undone }} dismissedScriptProposals={new Set()}
+        onLocate={() => {}} onDismissScriptProposal={() => {}}
         onContinue={options.continue === false ? undefined : () => {}} />);
 }
 
@@ -39,11 +40,11 @@ describe("自动继续消息只按已确认身份简短展示", () => {
 });
 
 describe("处理未完成仍保留可检查的结果", () => {
-    test("超时保留回复、实际改动与撤销，并提供中性状态和继续入口", () => {
+    test("超时保留回复与实际改动，不显示整轮撤销，并提供中性状态和继续入口", () => {
         const html = render();
         expect(html).toContain("两个草案已创建");
         expect(html).toContain("新建 2 个节点");
-        expect(html).toContain("撤销这一轮");
+        expect(html).not.toContain("撤销这一轮");
         expect(html).not.toContain("尚未完成");
         expect(html).not.toContain("在输入框里确认或补充要求后发送。");
         expect(html).toContain(">继续<");
@@ -86,11 +87,11 @@ describe("处理未完成仍保留可检查的结果", () => {
 describe("停下的回合按实际结果给出下一步", () => {
     const stopped: AssistantTurn = { ...interrupted, turnId: "stopped", error: null, errorReason: null, cancelled: true };
     const continueButtons = (html: string) => (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).filter(button => button.includes(">继续<"));
-    test("停下前已经改动画布：保留改动和撤销，并提供继续入口", () => {
+    test("停下前已经改动画布：保留改动，不显示整轮撤销，并提供继续入口", () => {
         const html = render(stopped);
         expect(html).toContain("已停止");
         expect(html).toContain("新建 2 个节点");
-        expect(html).toContain("撤销这一轮");
+        expect(html).not.toContain("撤销这一轮");
         expect(continueButtons(html)).toHaveLength(1);
         expect(html).not.toContain("在输入框里确认或补充要求后发送。");
     });
@@ -116,11 +117,12 @@ function buttons(html: string) {
     return (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).map(button => button.replace(/<[^>]+>/g, "").replace(/\s+/g, ""));
 }
 
-describe("撤销后的生成建议不再可用", () => {
-    test("未撤销时仍提供生成与先不用", () => {
-        const labels = buttons(render(proposalTurn));
-        expect(labels).toContain("生成");
-        expect(labels).toContain("先不用");
+describe("历史生成建议统一只读展示", () => {
+    test("未开始的旧生成建议只读归档，不提供生成或先不用按钮", () => {
+        const html = render(proposalTurn);
+        expect(html).toContain("已归档");
+        expect(buttons(html)).not.toContain("生成");
+        expect(buttons(html)).not.toContain("先不用");
     });
     test("撤销后未开始的建议只说明不会生成，没有按钮", () => {
         const html = render(proposalTurn, { undone: true });
@@ -129,9 +131,10 @@ describe("撤销后的生成建议不再可用", () => {
         expect(buttons(html)).not.toContain("先不用");
     });
     test("撤销前已经开始的生成仍显示已开始生成", () => {
-        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} handledProposals={new Set(["gp-1"])}
-            onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} />);
-        expect(html).toContain("已开始生成");
+        const html = renderToStaticMarkup(<CanvasAssistantTurnView turn={proposalTurn} status={{ undone: true }} dismissedScriptProposals={new Set()}
+            nodes={[{ id: "a", type: CanvasNodeType.Image, title: "首帧", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { taskClientOperationId: "proposal:gp-1:a", taskStatus: "running", status: "loading" } }]}
+            onLocate={() => {}} onDismissScriptProposal={() => {}} />);
+        expect(html).toContain("生成中");
         expect(html).not.toContain("这一轮已撤销，不会生成。");
     });
 });

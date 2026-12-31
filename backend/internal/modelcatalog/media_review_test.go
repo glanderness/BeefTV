@@ -412,3 +412,154 @@ func TestBuildMultiMediaReviewRequestComparisonAndAudioGuard(t *testing.T) {
 		t.Fatal("invalid compare URL must fail")
 	}
 }
+
+func TestMediaReviewUsesResponsesAPIAndBuildsArkPayload(t *testing.T) {
+	if !MediaReviewUsesResponsesAPI("coze-2-2-turbo-261215") {
+		t.Fatal("expected coze-2-2-turbo-261215 to use Responses API")
+	}
+	if !MediaReviewUsesResponsesAPI("volcengine/coze-2-2-turbo-261215") {
+		t.Fatal("expected vendor-prefixed coze-2-2-turbo-261215 to use Responses API")
+	}
+	if !MediaReviewUsesResponsesAPI("coze-2-2-turbo") {
+		t.Fatal("expected coze-2-2-turbo to use Responses API")
+	}
+	if MediaReviewUsesResponsesAPI("qwen3.8-omni-flash") {
+		t.Fatal("expected qwen3.8-omni-flash to stay on chat/completions")
+	}
+	if !IsSupportedMediaReviewProtocol("openai-response", "coze-2-2-turbo-261215") ||
+		!IsSupportedMediaReviewProtocol("responses", "volcengine/coze-2-2-turbo-261215") ||
+		IsSupportedMediaReviewProtocol("openai-response", "gpt-5") {
+		t.Fatal("unexpected IsSupportedMediaReviewProtocol result")
+	}
+	if got := ResolveModelReviewModalities("openai-response", "coze-2-2-turbo-261215", nil, nil, nil); len(got) != 3 {
+		t.Fatalf("expected openai-response coze-2-2-turbo-261215 to resolve 3 review modalities, got %v", got)
+	}
+	modalities := OfficialDefaultReviewInputModalities("coze-2-2-turbo-261215")
+	if len(modalities) != 3 {
+		t.Fatalf("expected 3 default modalities for coze-2-2-turbo-261215, got %v", modalities)
+	}
+
+	provider := assistant.Provider{Model: "coze-2-2-turbo-261215"}
+	payload, ok := BuildMultiMediaReviewResponsesRequest(provider, []MediaReviewItem{
+		{Label: "镜头1", MimeType: "video/mp4", URL: "https://media.example.com/clip.mp4"},
+		{Label: "参考音轨", MimeType: "audio/wav", Base64Data: "UklGRg=="},
+		{Label: "定妆图", MimeType: "image/png", URL: "https://media.example.com/char.png"},
+	}, "核对音画同步和人物一致性")
+	if !ok {
+		t.Fatal("expected BuildMultiMediaReviewResponsesRequest to succeed")
+	}
+	if payload["model"] != "coze-2-2-turbo-261215" {
+		t.Fatalf("unexpected model: %v", payload["model"])
+	}
+	if instructions, _ := payload["instructions"].(string); strings.TrimSpace(instructions) == "" {
+		t.Fatal("expected non-empty instructions")
+	}
+	reasoning, _ := payload["reasoning"].(map[string]any)
+	if reasoning["effort"] != "low" {
+		t.Fatalf("expected reasoning.effort=low, got %#v", payload["reasoning"])
+	}
+	if payload["max_output_tokens"] != 8192 {
+		t.Fatalf("expected max_output_tokens=8192, got %#v", payload["max_output_tokens"])
+	}
+	inputList, _ := payload["input"].([]any)
+	if len(inputList) != 1 {
+		t.Fatalf("expected 1 input message, got %d", len(inputList))
+	}
+	msg := inputList[0].(map[string]any)
+	parts := msg["content"].([]any)
+	if len(parts) != 7 {
+		t.Fatalf("expected 7 parts (3 labels + 3 media + question), got %d", len(parts))
+	}
+	vidPart := parts[1].(map[string]any)
+	if vidPart["type"] != "input_video" || vidPart["video_url"] != "https://media.example.com/clip.mp4" || vidPart["fps"] != 1 {
+		t.Fatalf("unexpected video part: %#v", vidPart)
+	}
+	audPart := parts[3].(map[string]any)
+	if audPart["type"] != "input_audio" || audPart["audio_url"] != "data:audio/wav;base64,UklGRg==" {
+		t.Fatalf("unexpected audio part: %#v", audPart)
+	}
+	imgPart := parts[5].(map[string]any)
+	if imgPart["type"] != "input_image" || imgPart["image_url"] != "https://media.example.com/char.png" {
+		t.Fatalf("unexpected image part: %#v", imgPart)
+	}
+}
+
+func TestSupportsMediaReviewFalseExcludesReviewButKeepsAssistantModalities(t *testing.T) {
+	raw := []byte(`{"data":[{"id":"kimi-k3.2-flash","model_type":"text","supported_endpoint_types":["openai"],"input_modalities":["text","image","video"],"supports_media_review":false},{"id":"qwen3.8-omni-flash","model_type":"text","supported_endpoint_types":["openai"],"input_modalities":["text","image","audio","video"]}]}`)
+	parsed, err := ParseChannelModelCatalog(raw, "openai")
+	if err != nil {
+		t.Fatalf("ParseChannelModelCatalog: %v", err)
+	}
+	byID := map[string]ChannelModelCatalogItem{}
+	for _, item := range parsed {
+		byID[item.ID] = item
+	}
+	kimi := byID["kimi-k3.2-flash"]
+	if kimi.SupportsMediaReview == nil || *kimi.SupportsMediaReview {
+		t.Fatalf("expected kimi-k3.2-flash SupportsMediaReview=false, got %v", kimi.SupportsMediaReview)
+	}
+	if len(kimi.InputModalities) != 3 {
+		t.Fatalf("expected kimi-k3.2-flash InputModalities preserved, got %v", kimi.InputModalities)
+	}
+	if byID["qwen3.8-omni-flash"].SupportsMediaReview != nil {
+		t.Fatalf("expected qwen3.8-omni-flash SupportsMediaReview=nil, got %v", byID["qwen3.8-omni-flash"].SupportsMediaReview)
+	}
+
+	disabled := false
+	snapshot := AssistantConfigSnapshot{
+		AssistantModel:   "beeftv::kimi-k3.2-flash",
+		MediaReviewModel: "beeftv::kimi-k3.2-flash",
+		Channels: []AssistantChannel{
+			{
+				ID:        "beeftv",
+				Name:      "BeefTV",
+				BaseURL:   "https://beeftv.cn/v1",
+				APIKey:    "sk-test",
+				Enabled:   true,
+				APIFormat: "openai",
+				Models:    []string{"kimi-k3.2-flash"},
+				ModelProfiles: []AssistantModelProfile{
+					{
+						Model:               "kimi-k3.2-flash",
+						Capability:          "text",
+						Protocol:            "chat-completion",
+						InputModalities:     []string{"text", "image", "video"},
+						SupportsMediaReview: &disabled,
+					},
+				},
+			},
+		},
+	}
+
+	if _, reason := ResolveMediaReviewProviderForModality(snapshot, "video", nil); reason != AssistantReasonProtocolUnsupported {
+		t.Fatalf("expected media_review to reject supportsMediaReview=false with %q, got %q", AssistantReasonProtocolUnsupported, reason)
+	}
+	assistantProvider, reason := ResolveAssistantChannelModel(snapshot, "beeftv::kimi-k3.2-flash", nil)
+	if reason != "" {
+		t.Fatalf("expected assistant model to remain eligible, got reason=%q", reason)
+	}
+	if len(assistantProvider.InputModalities) != 3 {
+		t.Fatalf("expected assistant InputModalities preserved, got %v", assistantProvider.InputModalities)
+	}
+
+	localSnapshot := []byte(`{"channels":[{"id":"beeftv","name":"BeefTV","enabled":true,"models":["kimi-k3.2-flash","qwen3.8-omni-flash"],"modelProfiles":[{"model":"kimi-k3.2-flash","capability":"text","protocol":"chat-completion","inputModalities":["text","image","video"],"supportsMediaReview":false},{"model":"qwen3.8-omni-flash","capability":"text","protocol":"chat-completion","inputModalities":["text","image","audio","video"]}]}]}`)
+	localModels := ParseLocalChannelModels(localSnapshot)
+	if len(localModels) != 2 || localModels[0].SupportsMediaReview == nil || *localModels[0].SupportsMediaReview {
+		t.Fatalf("expected ParseLocalChannelModels to preserve supportsMediaReview=false, got %#v", localModels)
+	}
+	publicCatalog, err := PublicCatalogFromLocalSnapshot(localSnapshot)
+	if err != nil {
+		t.Fatalf("PublicCatalogFromLocalSnapshot: %v", err)
+	}
+	if len(publicCatalog.Channels) != 1 || len(publicCatalog.Channels[0].Models) != 2 {
+		t.Fatalf("unexpected public catalog: %#v", publicCatalog)
+	}
+	for _, m := range publicCatalog.Channels[0].Models {
+		if m.ModelKey == "kimi-k3.2-flash" && len(m.ReviewModalities) != 0 {
+			t.Fatalf("expected kimi-k3.2-flash ReviewModalities empty, got %v", m.ReviewModalities)
+		}
+		if m.ModelKey == "qwen3.8-omni-flash" && len(m.ReviewModalities) != 3 {
+			t.Fatalf("expected qwen3.8-omni-flash ReviewModalities=3, got %v", m.ReviewModalities)
+		}
+	}
+}

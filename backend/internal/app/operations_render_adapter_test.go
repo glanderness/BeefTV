@@ -293,18 +293,6 @@ func TestCanvasRenderAtomicAdmissionReplayAndNativeOutput(t *testing.T) {
 	if err := svc.FinalizeAssistantTurn(turnID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AssistantTurns().Undo("owner", "canvas", turnID); err != nil {
-		t.Fatalf("render/edit/bind undo failed: %v", err)
-	}
-	restored, err := svc.UserCanvasProject("owner", "canvas")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var restoredDoc map[string]any
-	json.Unmarshal(restored, &restoredDoc)
-	if len(restoredDoc["nodes"].([]any)) != 1 {
-		t.Fatal("undo left preview node")
-	}
 	var result timelineRenderResult
 	if err := json.Unmarshal([]byte(task.ResultJSON), &result); err != nil {
 		t.Fatal(err)
@@ -321,12 +309,20 @@ func TestCanvasRenderAtomicAdmissionReplayAndNativeOutput(t *testing.T) {
 		t.Fatal("localrender must be free")
 	}
 	// Later manual timeline changes cannot rewrite the task's frozen input/result.
+	currentRaw, err := svc.UserCanvasProject("owner", "canvas")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var currentDoc map[string]any
+	if err := json.Unmarshal(currentRaw, &currentDoc); err != nil {
+		t.Fatal(err)
+	}
 	laterTimeline := timeline
 	laterTimeline.Clips = append([]editing.Clip{}, timeline.Clips...)
 	laterTimeline.DurationMs = 500
 	laterTimeline.Clips[0].DurationMs = 500
-	restoredDoc["timeline"] = laterTimeline
-	raw, _ = json.Marshal(restoredDoc)
+	currentDoc["timeline"] = laterTimeline
+	raw, _ = json.Marshal(currentDoc)
 	if _, err := svc.UpsertUserCanvasProject("owner", raw); err != nil {
 		t.Fatal(err)
 	}
