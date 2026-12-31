@@ -90,7 +90,7 @@ export function describeAssistantApproval(
             (CLOUD_MEDIA_OP_NAMES.has(approval.opName || "") || (approval.summary || "").trim() === "调用网页版云端媒体处理服务")
         );
     const badgeText = isCloudMediaApproval
-        ? localize("消耗云端分钟数", "Uses cloud minutes")
+        ? localize("云端额度/余额", "Cloud minutes / balance")
         : hasQuotedAmount
             ? localize(
                 `约 ${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`,

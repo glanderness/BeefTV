@@ -1,4 +1,4 @@
-import { ArrowUpRight, CheckCircle2, Clock3, Copy, CopyPlus, Eye, Image as ImageIcon, LoaderCircle, Music2, Pencil, RefreshCw, Video } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CheckCircle2, Clock3, Copy, CopyPlus, Eye, Image as ImageIcon, LoaderCircle, Music2, Pencil, RefreshCw, Video } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { isEnglishLocale } from "@/i18n/store";
@@ -23,6 +23,12 @@ type GenerationFailureNoticeProps = {
     explanation: GenerationFailureExplanation;
     context?: GenerationFailureContext;
     compact?: boolean;
+    compactShort?: boolean;
+    inlineStatusBadge?: {
+        tone: "error" | "neutral" | "success";
+        label: string;
+        ariaLabel: string;
+    };
     tone?: FailureNoticeTone;
     hideUpstreamDetail?: boolean;
     onRetry?: () => void;
@@ -42,6 +48,8 @@ export function GenerationFailureNotice({
     explanation,
     context,
     compact,
+    compactShort,
+    inlineStatusBadge,
     tone,
     hideUpstreamDetail,
     onRetry,
@@ -89,17 +97,32 @@ export function GenerationFailureNotice({
             window.setTimeout(() => setCopyState("idle"), 2200);
         }
     };
+    const fullReasonTitle = compactShort
+        ? [displayCopy.reason, displayCopy.action, displayCopy.detail].filter(Boolean).join(" — ")
+        : undefined;
     return (
-        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}${reassuringClass}`}>
-            {!summaryOnly && billingBadge ? (
+        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${compactShort ? " is-compact-short" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}${reassuringClass}`}>
+            {!summaryOnly && (inlineStatusBadge || billingBadge) ? (
                 <div className="generation-failure-meta">
-                    <span className="generation-failure-billing-pill">
-                        <CheckCircle2 className="size-3 shrink-0" aria-hidden />
-                        <span>{billingBadge.label}</span>
-                    </span>
+                    {inlineStatusBadge ? (
+                        <span
+                            data-node-status-badge={inlineStatusBadge.tone}
+                            aria-label={inlineStatusBadge.ariaLabel}
+                            className="generation-failure-status-pill"
+                        >
+                            <AlertCircle className="size-3 shrink-0" aria-hidden />
+                            <span>{inlineStatusBadge.label}</span>
+                        </span>
+                    ) : null}
+                    {billingBadge ? (
+                        <span className="generation-failure-billing-pill">
+                            <CheckCircle2 className="size-3 shrink-0" aria-hidden />
+                            <span>{billingBadge.label}</span>
+                        </span>
+                    ) : null}
                 </div>
             ) : null}
-            <p className="generation-failure-reason">
+            <p className="generation-failure-reason" title={fullReasonTitle}>
                 {resolvedTone === "recovering" ? (
                     <LoaderCircle className="generation-failure-status-icon is-spinning size-3.5 shrink-0" aria-hidden />
                 ) : resolvedTone === "reconciling" ? (
@@ -107,8 +130,8 @@ export function GenerationFailureNotice({
                 ) : null}
                 <span>{displayCopy.reason}</span>
             </p>
-            {!summaryOnly && displayCopy.action ? <p className="generation-failure-action">{displayCopy.action}</p> : null}
-            {!summaryOnly && stageHint ? <p className="generation-failure-stage-hint">{stageHint}</p> : null}
+            {!summaryOnly && !compactShort && displayCopy.action ? <p className="generation-failure-action">{displayCopy.action}</p> : null}
+            {!summaryOnly && !compactShort && stageHint ? <p className="generation-failure-stage-hint">{stageHint}</p> : null}
             {!summaryOnly && referenceTargets?.length ? (
                 <div className="generation-failure-ref-list">
                     {referenceTargets.map((target) => {
@@ -166,7 +189,7 @@ export function GenerationFailureNotice({
                     })}
                 </div>
             ) : null}
-            {displayCopy.detail ? <p className="generation-failure-upstream">{displayCopy.detail}</p> : null}
+            {!compactShort && displayCopy.detail ? <p className="generation-failure-upstream">{displayCopy.detail}</p> : null}
             <div className="generation-failure-actions">
                 {primaryAction ? (
                     <button

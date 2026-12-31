@@ -21,7 +21,7 @@ import {
     resolveModerationStageHint,
 } from "@/lib/generation-failure-ux";
 import { useConfigStore } from "@/stores/use-config-store";
-import { isRetrievableActive, isTaskOutcomeReconciling, readNodeTaskOutcome } from "@/lib/task-outcome";
+import { isRetrievableActive, isTaskOutcomeReconciling, nodeBadgeFromOutcome, readNodeTaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeDiagnosticContext } from "@/services/diagnostics/canvas-media-diagnostics";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -210,13 +210,21 @@ export function CanvasNodeErrorContent({
     }
 
     const isShortCard = node.height <= 160;
+    const inlineBadgeCandidate =
+        isShortCard && noticeTone === "error" && !batchChild
+            ? nodeBadgeFromOutcome(failureView.outcome, node.metadata?.status, {
+                  stage: node.metadata?.taskStage,
+                  resultPending: canReload,
+              })
+            : null;
+    const inlineStatusBadge = inlineBadgeCandidate?.tone === "error" ? inlineBadgeCandidate : undefined;
     return (
         <div
             data-canvas-no-zoom
             data-canvas-wheel-scroll
             data-canvas-live-scale
             data-compact-short={isShortCard ? "true" : undefined}
-            className={`canvas-node-error-content flex max-w-[320px] flex-col items-center overflow-y-auto text-center ${isShortCard ? "gap-1 px-2.5 pb-1.5 pt-2" : "gap-1.5 px-3 pb-2 pt-6"}`}
+            className={`canvas-node-error-content flex max-w-[320px] flex-col items-center overflow-y-auto text-center ${isShortCard ? "gap-1 px-2.5 py-1.5" : "gap-1.5 px-3 pb-2 pt-6"}`}
             style={{
                 boxSizing: "border-box",
                 width: `min(320px, calc(${Math.max(1, node.width)}px * var(--canvas-live-scale, 1)))`,
@@ -228,6 +236,8 @@ export function CanvasNodeErrorContent({
             <div className="my-auto w-full" style={{ color: theme.node.text }}>
                 <GenerationFailureNotice
                     compact
+                    compactShort={isShortCard}
+                    inlineStatusBadge={inlineStatusBadge}
                     tone={noticeTone}
                     hideUpstreamDetail={noticeTone !== "error"}
                     summaryOnly={batchChild}

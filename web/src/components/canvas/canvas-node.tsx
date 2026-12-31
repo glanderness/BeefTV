@@ -533,8 +533,19 @@ export const CanvasNode = React.memo(function CanvasNode({
                         } as React.CSSProperties
                     }
                 >
-                    {/* 仅在执行中或异常时显示状态；转圈卡片与成功态不叠左上角药丸。 */}
-                    {statusBadge && (isBatchRoot || isBatchChild || !isActiveBackgroundProgressNode(data)) ? <NodeStatusBadge badge={statusBadge} theme={theme} /> : null}
+                    {/* 仅在执行中或异常时显示状态；转圈卡片与成功态不叠左上角药丸；矮错误卡合并进卡片顶行。 */}
+                    {statusBadge &&
+                    (isBatchRoot || isBatchChild || !isActiveBackgroundProgressNode(data)) &&
+                    !(
+                        data.height <= 160 &&
+                        data.type !== CanvasNodeType.Frame &&
+                        data.metadata?.status === "error" &&
+                        statusBadge.tone === "error" &&
+                        !isBatchRoot &&
+                        !isBatchChild
+                    ) ? (
+                        <NodeStatusBadge badge={statusBadge} theme={theme} />
+                    ) : null}
                     <CanvasNodeContent
                         node={data}
                         theme={theme}

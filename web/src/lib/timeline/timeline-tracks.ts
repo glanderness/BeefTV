@@ -16,12 +16,67 @@ const DEFAULT_TRACK_LABEL_EN: Record<string, string> = {
     叠画: "Overlay",
 };
 
+const TRACK_ACRONYMS = new Set(["BGM", "SFX", "VO", "OST", "AI", "UI", "HD", "4K", "3D", "HUD", "FPS", "HDR", "LUT"]);
+
+function trackKindPrefix(kind: TimelineTrack["kind"]): string {
+    if (kind === "video") return "V";
+    if (kind === "overlay") return "O";
+    if (kind === "audio") return "A";
+    if (kind === "image") return "I";
+    return "S";
+}
+
+function toTitleCaseLabel(label: string): string {
+    return label
+        .split(/(\s+)/)
+        .map((part) => {
+            if (!part.trim()) return part;
+            const upper = part.toUpperCase();
+            if (TRACK_ACRONYMS.has(upper)) return upper;
+            return upper.charAt(0) + upper.slice(1).toLowerCase();
+        })
+        .join("");
+}
+
 /** Translate default Chinese track names (e.g. "音频 1") for English UI without mutating saved project data. */
 export function localizeDefaultTrackLabel(label: string, en: boolean): string {
     if (!en) return label;
     const match = label.trim().match(/^(视频|音频|字幕|文字|图片|叠画)\s*(\d+)$/);
     if (!match) return label;
     return `${DEFAULT_TRACK_LABEL_EN[match[1]]} ${match[2]}`;
+}
+
+/** Format track badge code (e.g. "V1", "S1", "A1") and clean display name without mutating saved data. */
+export function formatTimelineTrackDisplay(
+    track: Pick<TimelineTrack, "kind" | "label">,
+    kindIndex: number,
+    en: boolean,
+): { code: string; label: string } {
+    const prefix = trackKindPrefix(track.kind);
+    const index = Math.max(1, Math.trunc(kindIndex) || 1);
+    const code = `${prefix}${index}`;
+    const rawTrimmed = track.label.trim();
+    const base = en ? localizeDefaultTrackLabel(rawTrimmed, true) : rawTrimmed;
+    const stripped = base.replace(new RegExp(`^${prefix}\\d+\\s*[·•:\\-–—]\\s*`, "i"), "").trim();
+    let label = stripped || base;
+
+    const defaultNumbered = en
+        ? label.match(/^(Video|Audio|Subtitles|Text|Image|Overlay)\s+(\d+)$/i)
+        : label.match(/^(视频|音频|字幕|文字|图片|叠画)\s*(\d+)$/);
+    if (defaultNumbered && Number(defaultNumbered[2]) === index) {
+        label = defaultNumbered[1];
+    }
+
+    if (
+        en &&
+        /[A-Z]/.test(label) &&
+        !/[a-z]/.test(label) &&
+        !/[\u4e00-\u9fff]/.test(label) &&
+        (/\s/.test(label) || label.length > 4)
+    ) {
+        label = toTitleCaseLabel(label);
+    }
+    return { code, label };
 }
 
 export function createDefaultTracks(): TimelineTrack[] {

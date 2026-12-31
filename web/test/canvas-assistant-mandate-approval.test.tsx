@@ -176,7 +176,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             />,
         );
         expect(html).toContain("待批准 · 云端媒体处理");
-        expect(html).toContain("消耗云端分钟数");
+        expect(html).toContain("云端额度/余额");
         expect(html).toContain("云端渲染时间线成片");
         expect(html).toContain("确认执行");
         expect(html).not.toContain("预算内自动放行");
@@ -201,7 +201,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             />,
         );
         expect(html).toContain("待批准 · 云端媒体处理");
-        expect(html).toContain("消耗云端分钟数");
+        expect(html).toContain("云端额度/余额");
         expect(html).toContain("操作类型：云端媒体处理");
         expect(html).toContain("确认执行");
         expect(html).not.toContain("视频生成");
