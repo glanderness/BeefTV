@@ -586,6 +586,42 @@ func (c *MediaClient) UploadReference(ctx context.Context, ref LocalMediaReferen
 			mime = convertedMime
 		}
 	}
+	if ref.Kind == "video" && isTranscodableVideoMime(mime) {
+		mp4File, mp4Size, transcodeErr := transcodeVideoReferenceToMP4(ctx, source, size)
+		if transcodeErr != nil || mp4File == nil || mp4Size <= 0 {
+			if mp4File != nil {
+				mp4Path := mp4File.Name()
+				_ = mp4File.Close()
+				_ = os.Remove(mp4Path)
+			}
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			label := referenceUploadLabel("video", ref.Role)
+			if errors.Is(transcodeErr, context.DeadlineExceeded) {
+				return "", fmt.Errorf("%s自动转码 MP4 超时，请先手动转换为 MP4 后重试", label)
+			}
+			return "", fmt.Errorf("%s为 WebM/MKV 等暂不支持的格式，请转换为 MP4 或 MOV 后重试", label)
+		}
+		mp4Path := mp4File.Name()
+		cleanups = append(cleanups, func() {
+			_ = mp4File.Close()
+			_ = os.Remove(mp4Path)
+		})
+		if ref.MaxBytes > 0 && mp4Size > ref.MaxBytes {
+			return "", errors.New("参考素材超过当前模型文件大小限制")
+		}
+		digest.Reset()
+		if _, err := io.Copy(digest, mediaContextReader{ctx, io.NewSectionReader(mp4File, 0, mp4Size)}); err != nil {
+			return "", err
+		}
+		if _, err := mp4File.Seek(0, io.SeekStart); err != nil {
+			return "", err
+		}
+		source = mp4File
+		size = mp4Size
+		mime = "video/mp4"
+	}
 	if !mimeMatchesReferenceKind(ref.Kind, mime) {
 		return "", errors.New("参考素材格式与类型不一致")
 	}

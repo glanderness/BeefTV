@@ -104,7 +104,9 @@ func (c *MediaClient) tryUploadSyncBlobReference(ctx context.Context, ref LocalM
 	if !mimeMatchesReferenceKind(ref.Kind, mime) {
 		return "", false, nil
 	}
-	if (ref.Kind == "image" && isTranscodableImageMime(mime)) || (ref.Kind == "audio" && isTranscodableAudioMime(mime)) {
+	if (ref.Kind == "image" && isTranscodableImageMime(mime)) ||
+		(ref.Kind == "audio" && isTranscodableAudioMime(mime)) ||
+		(ref.Kind == "video" && isTranscodableVideoMime(mime)) {
 		return "", false, nil
 	}
 	if ref.MaxBytes > 0 && blob.Bytes > ref.MaxBytes {

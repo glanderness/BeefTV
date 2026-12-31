@@ -231,13 +231,15 @@ func TestUploadReferenceSyncBlobSkipsTranscodableAndHonorsValidation(t *testing.
 	sum := sha256.Sum256(pngData)
 	sha := hex.EncodeToString(sum[:])
 
-	// 1. Transcodable formats (image/avif, audio/ogg) skip fast-path.
+	// 1. Transcodable formats (image/avif, audio/ogg, video/webm, video/x-matroska) skip fast-path.
 	for _, tc := range []struct {
 		kind string
 		mime string
 	}{
 		{"image", "image/avif"},
 		{"audio", "audio/ogg"},
+		{"video", "video/webm"},
+		{"video", "video/x-matroska"},
 	} {
 		var handoffCalls, openCalls atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
