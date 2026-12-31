@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3527,
-  "maxToolsChars": 48430,
-  "maxHeaderPlusToolsChars": 51957,
+  "maxToolsChars": 49056,
+  "maxHeaderPlusToolsChars": 52583,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -14,10 +14,10 @@
     "canvas_generation_submit": 508,
     "canvas_get": 653,
     "canvas_group_template_manage": 1054,
-    "canvas_node_configure": 6280,
+    "canvas_node_configure": 6593,
     "canvas_node_move": 334,
     "canvas_node_update": 404,
-    "canvas_nodes_configure": 6425,
+    "canvas_nodes_configure": 6738,
     "canvas_nodes_create": 657,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 557,
@@ -257,6 +257,11 @@
       "maxHeaderChars": 3527,
       "maxToolsChars": 48430,
       "maxHeaderPlusToolsChars": 51957
+    },
+    {
+      "reason": "音乐节点新增 audioMusicMode（5种创作模式）与 audioLyricsNodeId（绑定相连文本节点作歌词）及更新 audioLyrics 改词必填说明",
+      "maxToolsChars": 49056,
+      "maxHeaderPlusToolsChars": 52583
     }
   ]
 }
