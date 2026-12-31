@@ -174,14 +174,15 @@ func TestIsManagedBaseURL(t *testing.T) {
 }
 
 func TestIsGlobalOriginAndWebSummary(t *testing.T) {
-	if !IsGlobalOrigin("https://api.beeftv.ai") {
-		t.Fatal("expected https://api.beeftv.ai to be global")
+	for _, global := range []string{"https://api.beeftv.ai", "https://api.beeftv.ai:443/", "https://beeftv.ai"} {
+		if !IsGlobalOrigin(global) {
+			t.Fatalf("expected %q to be global", global)
+		}
 	}
-	if !IsGlobalOrigin("https://beeftv.ai") {
-		t.Fatal("expected https://beeftv.ai to be global")
-	}
-	if IsGlobalOrigin("https://beeftv.cn") {
-		t.Fatal("expected https://beeftv.cn not to be global")
+	for _, nonGlobal := range []string{"https://beeftv.cn", "http://api.beeftv.ai", "https://evil.beeftv.ai", "https://api.beeftv.ai.evil.com"} {
+		if IsGlobalOrigin(nonGlobal) {
+			t.Fatalf("expected %q not to be global", nonGlobal)
+		}
 	}
 
 	globalSvc := &Service{origin: "https://api.beeftv.ai"}
@@ -189,8 +190,8 @@ func TestIsGlobalOriginAndWebSummary(t *testing.T) {
 	if gs.Market != "global" || gs.Currency != "USD" {
 		t.Fatalf("global WebSummary = market=%q currency=%q, want global/USD", gs.Market, gs.Currency)
 	}
-	if gs.AllowCustomChannels == nil || *gs.AllowCustomChannels {
-		t.Fatalf("global WebSummary AllowCustomChannels = %v, want false", gs.AllowCustomChannels)
+	if gs.AllowCustomChannels != nil {
+		t.Fatalf("global WebSummary must not set AllowCustomChannels (isBizEdition guard), got %v", *gs.AllowCustomChannels)
 	}
 
 	domesticSvc := &Service{origin: "https://beeftv.cn"}
@@ -198,7 +199,7 @@ func TestIsGlobalOriginAndWebSummary(t *testing.T) {
 	if ds.Market != "" || ds.Currency != "" {
 		t.Fatalf("domestic WebSummary = market=%q currency=%q, want empty", ds.Market, ds.Currency)
 	}
-	if ds.AllowCustomChannels == nil || *ds.AllowCustomChannels {
-		t.Fatalf("domestic WebSummary AllowCustomChannels = %v, want false", ds.AllowCustomChannels)
+	if ds.AllowCustomChannels != nil {
+		t.Fatalf("domestic WebSummary must not set AllowCustomChannels (isBizEdition guard), got %v", *ds.AllowCustomChannels)
 	}
 }
