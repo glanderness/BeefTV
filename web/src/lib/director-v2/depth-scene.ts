@@ -171,6 +171,42 @@ function buildPropMesh(THREE: ThreeModule, prop: StageProp, fallbackMat: import(
     return mesh;
 }
 
+/**
+ * Normalizes any imported 3D GLB prop (e.g. centered-origin Seed3D 3.0 with
+ * tier-dependent scale ~0.98m–2.0m, or bottom-grounded Hunyuan 3D 3.6 ~1.07m)
+ * so its largest dimension matches targetMax, X/Z are centered at 0, and its
+ * lowest point sits flush on y = 0 regardless of initial scene root transforms.
+ */
+export function normalizeGLBPropTransform(
+    THREE: ThreeModule,
+    root: import("three").Object3D,
+    propScale?: [number, number, number],
+): { scale: number; size: import("three").Vector3 } {
+    root.position.set(0, 0, 0);
+    root.scale.set(1, 1, 1);
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3();
+    if (box.isEmpty() || !Number.isFinite(box.min.y)) {
+        return { scale: 1, size };
+    }
+    box.getSize(size);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
+    const sx = propScale && Number.isFinite(propScale[0]) && propScale[0] > 0 ? propScale[0] : 1;
+    const sy = propScale && Number.isFinite(propScale[1]) && propScale[1] > 0 ? propScale[1] : 1;
+    const sz = propScale && Number.isFinite(propScale[2]) && propScale[2] > 0 ? propScale[2] : 1;
+    const base = 1 / maxDim;
+    const scaleX = base * sx;
+    const scaleY = base * sy;
+    const scaleZ = base * sz;
+    root.scale.set(scaleX, scaleY, scaleZ);
+    root.position.set(-center.x * scaleX, -box.min.y * scaleY, -center.z * scaleZ);
+    root.updateMatrixWorld(true);
+    return { scale: Math.max(scaleX, scaleY, scaleZ), size };
+}
+
 async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp, enableShadows = false): Promise<import("three").Object3D | null> {
     if (!prop.glbResourceId) return null;
     let revoke: (() => void) | undefined;
@@ -182,17 +218,7 @@ async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp, enableShado
         const gltf = await loader.loadAsync(loaded.url);
         const root = gltf.scene || gltf.scenes?.[0];
         if (!root) return null;
-        const box = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const center = new THREE.Vector3();
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
-        const [sx, sy, sz] = prop.scale && prop.scale[0] > 0 ? prop.scale : [1, 1, 1];
-        const targetMax = Math.max(sx, sy, sz);
-        const s = targetMax / maxDim;
-        root.scale.set(s, s, s);
-        root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+        normalizeGLBPropTransform(THREE, root, prop.scale);
         const holder = new THREE.Group();
         holder.add(root);
         holder.position.set(prop.position[0], Math.max(0, prop.position[1]), prop.position[2]);

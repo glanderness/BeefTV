@@ -1,6 +1,6 @@
 ---
 name: beeftv-director-stage
-description: 当需要通过 3D 导演片场（V2）用内置片场模板、单张场景参考图 3D 重建、云端 WAND Previs 或混元 3D 道具搭建白模空间，安排角色走位与多镜运镜，并按需选择一步直出或两步法（精修首帧 + 视频成片）驱动主流视频模型时使用。不适合普通单图编辑、纯文字分镜编写或外部 Blender 工程交接（走 beeftv-dcc-handoff）。
+description: 当需要通过 3D 导演片场（V2）用内置片场模板、单张场景参考图 3D 重建、云端 WAND Previs 或云端 3D 道具（混元 3D / 豆包 Seed3D 3.0）搭建白模空间，安排角色走位与多镜运镜，并按需选择一步直出或两步法（精修首帧 + 视频成片）驱动主流视频模型时使用。不适合普通单图编辑、纯文字分镜编写或外部 Blender 工程交接（走 beeftv-dcc-handoff）。
 ---
 
 # BeefTV 3D 导演片场（V2）与白模出片指南
@@ -23,14 +23,16 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
    - **多轮迭代编辑与边界**：首轮完成后可传 `options.previous_task_id`（必须显式传 `options.aspect_ratio`，不会自动继承；与首轮 `options.blender_url` 互斥）定向微调机位与节奏，不必整段重跑。注：腾讯云的“视频转白模”（`reconstruct`）接口目前尚未接入 BeefTV。
    - **计费与临时链接**：提交时按档位预留上限（`pro` ¥15 / `flash` ¥5 / `lite` ¥1），完成后按四桶规划 Token + 云端渲染 `¥0.21/分钟` 精确结算多退少补；返回的 `.blend` / `brief.md` 直链有效期有限（约 12 小时），如需留档请及时下载转存。
    - **实测注意**：WAND Previs 会给不同阵营角色的头球直接上高饱和红/蓝纯色；若直接一步直出喂给不支持彩色头球清洗的模型，近景可能把蓝/红头球画成彩色脸。用 WAND Previs 预演视频接下游成片时，优先走**两步法（精修首帧 + 全能参考视频，推荐 `Seedance 2.5`）**或**一步直出接 `MiniMax H3` / `Wan 3.0`**。相比之下，BeefTV 本地 3D 片场采用中性浅灰头球，一步直出更不容易染脸。
-4. **云端高精度 3D 道具（混元 3D `director.prop.generate_3d`，付费操作需确认意图）**
-   - 仅在画面里存在**必须锁定三维外观的重点交互物件、产品或特写载具**（例如机车、武器、核心商品）时调用（默认 `hy-3d-3.6-flash` ¥1.20–¥3.60/次；高精可选 `hy-3d-3.6` ¥3.00–¥9.00/次），生成 `.glb` 自动贴地挂入片场。实测挂入真实 `.glb` 道具后，无论 `HappyWan` 一步直出还是 `Seedance 2.5` 两步法，在推进与环绕镜头下都能稳稳锁住物件外形与结构。
+4. **云端高精度 3D 道具（`director.prop.generate_3d`，付费操作需确认意图）**
+   - 仅在画面里存在**必须锁定三维外观的重点交互物件、产品或特写载具**（例如机车、武器、核心商品）时调用，生成 `.glb` 自动归一化尺寸并贴地挂入片场：
+     - **豆包 Seed3D 3.0（`doubao-seed3d-3.0`，图生 3D 专精）**：仅支持参考图输入（不支持纯文字描述），支持 5 档几何精度（`low`–`ultra`）与白模/贴图解耦；按实际几何与贴图 Token 原价结算（¥0.08/千 Token，Low 白模约 ¥1.12、Low+4K PBR 约 ¥3.04、High+4K PBR 约 ¥4.64），适合已有商品/道具参考图时的精细雕刻或低价白模占位。
+     - **混元 3D 3.6（`hy-3d-3.6-flash` ¥1.20–¥3.60 / `hy-3d-3.6` ¥3.00–¥9.00）**：文生 + 图生双全，适合无参考图直接文字描述生成 3D 道具，或对原图哑光色彩还原要求高的资产。
    - 普通的环境车流、路人、树荫、桌椅杂物一律交给下游视频模型自然渲染，**不要**用纯色大方块占位背景汽车或杂物（容易被视频模型直画成硬箱子）。
 
 ## 二、6 个原生工作区操作
 
 1. **`director.stage.create`**：新建或原地更新片场节点（选模板或绑参考图重建，支持 `actorStyle: "capsule" | "mannequin"` 与 `engine: "cloud" | "local"`）。
-2. **`director.prop.generate_3d`**：可选调用云端混元 3D 生成 `.glb` 道具并自动落地挂载到 `props`。
+2. **`director.prop.generate_3d`**：可选调用云端 3D 模型（`hy-3d-3.6-flash` / `hy-3d-3.6` / `doubao-seed3d-3.0`）生成 `.glb` 道具并自动归一化落地挂载到 `props`。
 3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），支持语义槽位（`center` / `left` / `right` / `foreground` / `left_foreground` / `right_foreground` / `background` / `left_background` / `right_background` / `over_shoulder_left` / `over_shoulder_right` / `left_of:<actorId>` / `right_of:<actorId>` / `beside:<actorId>` / `behind:<actorId>` / `opposite:<actorId>`）或精确 `[x, y, z]` 米制坐标、绑定画布角色卡（`characterNodeId`）与移动轨迹（`moveTo`）。编译器会自动贴地并拉开小于 0.65m 的重叠角色。
 4. **`director.camera.direct`**：规划单镜或多镜序列（`shotId` 如 `shot-1`、`shot-2`、`shot-3`），支持景别、角度（`eye_level` / `low_angle` / `high_angle` / `over_shoulder` / `bird_eye` / `rear_chase` / `low_side_track` / `dutch`）、焦距（`focalLengthMm`）、`subjectId`、`followSubject` 与运镜轨迹（`static` / `dolly_in` / `dolly_out` / `push_to_closeup` / `truck_*` / `orbit_*` / `orbit_180` / `crane_*` / `rear_chase` / `low_side_track` / `handheld`）。
 5. **`director.stage.inspect`（只读）**：无窗口时返回内置矢量俯视走位图，有打开工作台时返回 4 宫格 WebGL 真实视口接触图，同时返回提示词预览、间距调整记录与 `foreground_occlusion` 遮挡提醒。

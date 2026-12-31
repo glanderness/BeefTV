@@ -21,27 +21,30 @@ import (
 )
 
 const (
-	Cloud3DFlashModel = "hy-3d-3.6-flash"
-	Cloud3DFullModel  = "hy-3d-3.6"
+	Cloud3DFlashModel  = "hy-3d-3.6-flash"
+	Cloud3DFullModel   = "hy-3d-3.6"
+	Cloud3DSeed3DModel = "doubao-seed3d-3.0"
 
 	cloud3DPollInterval = 2 * time.Second
-	cloud3DMaxWait      = 3 * time.Minute
+	cloud3DMaxWait      = 6 * time.Minute
 	cloud3DMaxInputImg  = 10 << 20
-	cloud3DMaxGLBBytes  = 64 << 20
+	cloud3DMaxGLBBytes  = 96 << 20
 	cloud3DMaxPrevBytes = 16 << 20
 )
 
 type GenerateCloud3DPropRequest struct {
-	UserID          string `json:"-"`
-	IdempotencyKey  string `json:"-"`
-	Model           string `json:"model,omitempty"`
-	Prompt          string `json:"prompt,omitempty"`
-	ImageResourceID string `json:"imageResourceId,omitempty"`
-	ImageURL        string `json:"imageUrl,omitempty"`
-	EnablePBR       *bool  `json:"enablePbr,omitempty"`
-	FaceCount       int    `json:"faceCount,omitempty"`
-	GenerateType    string `json:"generateType,omitempty"`
-	PropName        string `json:"propName,omitempty"`
+	UserID            string `json:"-"`
+	IdempotencyKey    string `json:"-"`
+	Model             string `json:"model,omitempty"`
+	Prompt            string `json:"prompt,omitempty"`
+	ImageResourceID   string `json:"imageResourceId,omitempty"`
+	ImageURL          string `json:"imageUrl,omitempty"`
+	EnablePBR         *bool  `json:"enablePbr,omitempty"`
+	FaceCount         int    `json:"faceCount,omitempty"`
+	GenerateType      string `json:"generateType,omitempty"`
+	GeometryQuality   string `json:"geometryQuality,omitempty"`
+	TextureResolution string `json:"textureResolution,omitempty"`
+	PropName          string `json:"propName,omitempty"`
 }
 
 type GenerateCloud3DPropResult struct {
@@ -53,6 +56,9 @@ type GenerateCloud3DPropResult struct {
 	Model             string  `json:"model"`
 	TaskID            string  `json:"taskId"`
 	CreditsConsumed   int     `json:"creditsConsumed,omitempty"`
+	GeometryTokens    int     `json:"geometryTokens,omitempty"`
+	TextureTokens     int     `json:"textureTokens,omitempty"`
+	TotalTokens       int     `json:"totalTokens,omitempty"`
 	CostCNY           float64 `json:"costCny,omitempty"`
 }
 
@@ -62,10 +68,10 @@ func NormalizeCloud3DModel(raw string) (string, error) {
 		return Cloud3DFlashModel, nil
 	}
 	switch trimmed {
-	case Cloud3DFlashModel, Cloud3DFullModel:
+	case Cloud3DFlashModel, Cloud3DFullModel, Cloud3DSeed3DModel:
 		return trimmed, nil
 	default:
-		return "", fmt.Errorf("不支持的云端 3D 道具模型 %q（仅支持 %s 或 %s）", raw, Cloud3DFlashModel, Cloud3DFullModel)
+		return "", fmt.Errorf("不支持的云端 3D 道具模型 %q（仅支持 %s、%s 或 %s）", raw, Cloud3DFlashModel, Cloud3DFullModel, Cloud3DSeed3DModel)
 	}
 }
 
@@ -110,7 +116,11 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 	if err != nil {
 		return GenerateCloud3DPropResult{}, err
 	}
-	if prompt == "" && imageDataURI == "" {
+	if modelName == Cloud3DSeed3DModel {
+		if imageDataURI == "" {
+			return GenerateCloud3DPropResult{}, errors.New("豆包 Seed3D 3.0 仅支持参考图生 3D，请选择画布图片节点，或改用混元 3D 3.6 使用文字描述")
+		}
+	} else if prompt == "" && imageDataURI == "" {
 		return GenerateCloud3DPropResult{}, errors.New("请提供 3D 道具文字描述（prompt）或参考图（imageResourceId / imageUrl）")
 	}
 
@@ -122,20 +132,49 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 	payload := map[string]any{
 		"model": modelName,
 	}
-	if prompt != "" {
-		payload["prompt"] = prompt
-	}
-	if imageDataURI != "" {
+	if modelName == Cloud3DSeed3DModel {
 		payload["image_url"] = imageDataURI
-	}
-	if req.EnablePBR != nil {
-		payload["enable_pbr"] = *req.EnablePBR
-	}
-	if req.FaceCount > 0 {
-		payload["face_count"] = req.FaceCount
-	}
-	if gt := strings.TrimSpace(req.GenerateType); gt != "" {
-		payload["generate_type"] = gt
+		payload["file_format"] = "glb"
+		gq := strings.ToLower(strings.TrimSpace(req.GeometryQuality))
+		if gq == "" {
+			gq = "low"
+		}
+		switch gq {
+		case "low", "medium", "high", "xhigh", "ultra":
+		default:
+			return GenerateCloud3DPropResult{}, fmt.Errorf("豆包 Seed3D 3.0 几何精度仅支持 low / medium / high / xhigh / ultra（当前：%q）", req.GeometryQuality)
+		}
+		payload["geometry_quality"] = gq
+		tr := strings.ToLower(strings.TrimSpace(req.TextureResolution))
+		if tr != "" && tr != "4k" && tr != "8k" {
+			return GenerateCloud3DPropResult{}, fmt.Errorf("豆包 Seed3D 3.0 贴图分辨率仅支持 4k 或 8k（当前：%q）", req.TextureResolution)
+		}
+		if req.EnablePBR != nil {
+			payload["enable_pbr"] = *req.EnablePBR
+			if *req.EnablePBR && tr != "" {
+				payload["texture_resolution"] = tr
+			}
+		} else if strings.EqualFold(strings.TrimSpace(req.GenerateType), "Geometry") {
+			payload["generate_type"] = "Geometry"
+		} else if tr != "" {
+			payload["texture_resolution"] = tr
+		}
+	} else {
+		if prompt != "" {
+			payload["prompt"] = prompt
+		}
+		if imageDataURI != "" {
+			payload["image_url"] = imageDataURI
+		}
+		if req.EnablePBR != nil {
+			payload["enable_pbr"] = *req.EnablePBR
+		}
+		if req.FaceCount > 0 {
+			payload["face_count"] = req.FaceCount
+		}
+		if gt := strings.TrimSpace(req.GenerateType); gt != "" {
+			payload["generate_type"] = gt
+		}
 	}
 
 	bodyBytes, err := json.Marshal(payload)
@@ -191,6 +230,9 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 	defer cancel()
 
 	var creditsConsumed int
+	var geometryTokens int
+	var textureTokens int
+	var totalTokens int
 	var costCNY float64
 	var hasPreview bool
 	pollEndpoint := v1Base + "/3d/tasks/" + url.PathEscape(taskID)
@@ -202,6 +244,9 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 		switch strings.ToLower(strings.TrimSpace(status.Status)) {
 		case "completed", "succeeded":
 			creditsConsumed = status.CreditsConsumed
+			geometryTokens = status.GeometryTokens
+			textureTokens = status.TextureTokens
+			totalTokens = status.TotalTokens
 			costCNY = status.CostCNY
 			hasPreview = strings.TrimSpace(status.PreviewURL) != ""
 			goto ready
@@ -214,7 +259,7 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 		}
 		select {
 		case <-pollCtx.Done():
-			return GenerateCloud3DPropResult{}, errors.New("云端 3D 生成等待超时（超过 3 分钟），可在片场稍后重试")
+			return GenerateCloud3DPropResult{}, errors.New("云端 3D 生成等待超时（超过 6 分钟），可在片场稍后重试")
 		case <-time.After(pollInterval):
 		}
 	}
@@ -250,6 +295,9 @@ ready:
 		Model:           modelName,
 		TaskID:          taskID,
 		CreditsConsumed: creditsConsumed,
+		GeometryTokens:  geometryTokens,
+		TextureTokens:   textureTokens,
+		TotalTokens:     totalTokens,
 		CostCNY:         costCNY,
 	}
 
@@ -280,6 +328,9 @@ type cloud3DPollStatus struct {
 	Status          string  `json:"status"`
 	PreviewURL      string  `json:"preview_url"`
 	CreditsConsumed int     `json:"credits_consumed"`
+	GeometryTokens  int     `json:"geometry_tokens"`
+	TextureTokens   int     `json:"texture_tokens"`
+	TotalTokens     int     `json:"total_tokens"`
 	CostCNY         float64 `json:"cost_cny"`
 	Error           struct {
 		Message string `json:"message"`
@@ -331,6 +382,7 @@ func (r *Reconstructor) downloadCloud3DBytes(ctx context.Context, endpoint, apiK
 	}
 	baseClient := r.cloudHTTPClient(allowLocalOverride)
 	dlClient := *baseClient
+	dlClient.Timeout = 180 * time.Second
 	dlClient.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("下载云端 3D 资产重定向次数过多")

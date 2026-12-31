@@ -458,6 +458,8 @@ func opDirectorPropGenerate3D(ctx *Context, params json.RawMessage) (any, error)
 		SourceImageNodeID string         `json:"sourceImageNodeId"`
 		ImageResourceID   string         `json:"imageResourceId"`
 		EnablePBR         *bool          `json:"enablePbr"`
+		GeometryQuality   string         `json:"geometryQuality"`
+		TextureResolution string         `json:"textureResolution"`
 		Position          *director.Vec3 `json:"position"`
 		Scale             *director.Vec3 `json:"scale"`
 		RotationY         float64        `json:"rotationY"`
@@ -519,12 +521,12 @@ func opDirectorPropGenerate3D(ctx *Context, params json.RawMessage) (any, error)
 	var permit *paidSyncPermit
 	if ctx.Caller.Kind == CallerAssistant {
 		if ctx.DB() == nil {
-			return nil, PreconditionFailed("approval_required", "云端混元 3D 道具生成需要用户批准或有效制作预算包授权", map[string]any{
+			return nil, PreconditionFailed("approval_required", "云端 3D 道具生成需要用户批准或有效制作预算包授权", map[string]any{
 				"kind":   model.MandateKindImage,
 				"reason": "no_active_mandate",
 			})
 		}
-		digest := directorPropGenerate3DTargetDigest(args.CanvasID, args.NodeID, modelName, args.Prompt, args.SourceImageNodeID, args.ImageResourceID)
+		digest := directorPropGenerate3DTargetDigest(args.CanvasID, args.NodeID, modelName, args.Prompt, args.SourceImageNodeID, args.ImageResourceID, args.EnablePBR, args.GeometryQuality, args.TextureResolution)
 		var permitErr error
 		permit, permitErr = acquirePaidSyncPermit(ctx, args.CanvasID, model.MandateKindImage, "director.prop.generate_3d", digest)
 		if permitErr != nil {
@@ -533,14 +535,16 @@ func opDirectorPropGenerate3D(ctx *Context, params json.RawMessage) (any, error)
 	}
 
 	genRes, err := ctx.DirectorReconstructor.GenerateCloud3DProp(ctx.Context, director.GenerateCloud3DPropRequest{
-		UserID:          ctx.UserID,
-		IdempotencyKey:  strings.TrimSpace(ctx.OperationID),
-		Model:           modelName,
-		Prompt:          args.Prompt,
-		PropName:        propName,
-		ImageResourceID: imgResID,
-		ImageURL:        imgURL,
-		EnablePBR:       args.EnablePBR,
+		UserID:            ctx.UserID,
+		IdempotencyKey:    strings.TrimSpace(ctx.OperationID),
+		Model:             modelName,
+		Prompt:            args.Prompt,
+		PropName:          propName,
+		ImageResourceID:   imgResID,
+		ImageURL:          imgURL,
+		EnablePBR:         args.EnablePBR,
+		GeometryQuality:   args.GeometryQuality,
+		TextureResolution: args.TextureResolution,
 	})
 	if err != nil {
 		if permit != nil {
@@ -608,6 +612,9 @@ func opDirectorPropGenerate3D(ctx *Context, params json.RawMessage) (any, error)
 		"previewResourceId": genRes.PreviewResourceID,
 		"model":             genRes.Model,
 		"creditsConsumed":   genRes.CreditsConsumed,
+		"geometryTokens":    genRes.GeometryTokens,
+		"textureTokens":     genRes.TextureTokens,
+		"totalTokens":       genRes.TotalTokens,
 		"costCny":           genRes.CostCNY,
 		"directorStage":     latestSpec,
 	}, nil

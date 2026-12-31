@@ -49,6 +49,7 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "pixverse-v7": "PixVerse V7",
     "hy-3d-3.6": "混元 3D 3.6",
     "hy-3d-3.6-flash": "混元 3D 3.6 Flash",
+    "doubao-seed3d-3.0": "豆包 Seed3D 3.0",
     "wand-vega-previs-1.0-flash": "WAND-Vega-Previs 1.0 Flash",
     "wand-vega-previs-1.0-lite": "WAND-Vega-Previs 1.0 Lite",
     "wand-vega-previs-1.0-pro": "WAND-Vega-Previs 1.0 Pro",

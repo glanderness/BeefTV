@@ -135,18 +135,20 @@ func registerDirectorStageOps(r *Registry) {
 		ReplaySafe:        false,
 		SubmitsGeneration: true,
 		ID:                "director.prop.generate_3d",
-		Category:        "canvas",
-		Summary:         "调用云端混元 3D（默认 hy-3d-3.6-flash ¥1.20–¥3.60/次，可选 hy-3d-3.6 ¥3.00–¥9.00/次）生成高精度 3D GLB 道具并挂载到导演片场",
-		Scope:           ScopeCanvas,
+		Category:          "canvas",
+		Summary:           "调用云端 3D 生成高精度 GLB 道具并自动归一化贴地挂载到导演片场（支持混元 hy-3d-3.6-flash / hy-3d-3.6 文生或图生，以及豆包 doubao-seed3d-3.0 图生专精与低价白模）",
+		Scope:             ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","properties":{` +
 			`"canvasId":{"type":"string"},` +
 			`"nodeId":{"type":"string"},` +
 			`"propName":{"type":"string","description":"道具显示名称"},` +
-			`"model":{"type":"string","enum":["hy-3d-3.6-flash","hy-3d-3.6"],"description":"混元 3D 模型，默认 hy-3d-3.6-flash"},` +
-			`"prompt":{"type":"string","description":"道具文字描述（与 sourceImageNodeId / imageResourceId 至少提供一项）"},` +
+			`"model":{"type":"string","enum":["hy-3d-3.6-flash","hy-3d-3.6","doubao-seed3d-3.0"],"description":"云端 3D 模型：hy-3d-3.6-flash（默认，文生/图生）、hy-3d-3.6（高精文生/图生）或 doubao-seed3d-3.0（图生 3D 专精，支持白模与 4K/8K PBR）"},` +
+			`"prompt":{"type":"string","description":"道具文字描述（仅混元 3D 支持；doubao-seed3d-3.0 须传参考图）"},` +
 			`"sourceImageNodeId":{"type":"string","description":"可选；引用画布上的图片节点作为参考图"},` +
 			`"imageResourceId":{"type":"string","description":"可选；直接指定参考图片资源 ID"},` +
-			`"enablePbr":{"type":"boolean","description":"是否开启 PBR 材质（默认 false）"},` +
+			`"enablePbr":{"type":"boolean","description":"是否开启 PBR 材质贴图（混元默认 false；Seed3D 3.0 设为 false 仅生成低价白模）"},` +
+			`"geometryQuality":{"type":"string","enum":["low","medium","high","xhigh","ultra"],"description":"doubao-seed3d-3.0 专用几何精细度（默认 low）"},` +
+			`"textureResolution":{"type":"string","enum":["4k","8k"],"description":"doubao-seed3d-3.0 专用 PBR 贴图分辨率（默认 4k）"},` +
 			`"position":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,"description":"道具落地坐标 [x, y, z]，y 默认贴地"},` +
 			`"scale":{"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,"description":"缩放比例 [sx, sy, sz]"},` +
 			`"rotationY":{"type":"number","description":"绕 Y 轴旋转角度（度）"},` +

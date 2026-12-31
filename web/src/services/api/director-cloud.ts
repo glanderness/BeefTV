@@ -9,12 +9,23 @@ export const CLOUD_PREVIS_MODELS = [
 ] as const;
 
 export const CLOUD_HY3D_MODELS = [
-    { id: "hy-3d-3.6-flash", label: "混元 3D 3.6 Flash", priceHint: "10–30 积分（¥1.20–¥3.60）" },
-    { id: "hy-3d-3.6", label: "混元 3D 3.6", priceHint: "25–75 积分（¥3.00–¥9.00）" },
+    { id: "hy-3d-3.6-flash", label: "混元 3D 3.6 Flash", priceHint: "¥1.20–¥3.60", imageOnly: false },
+    { id: "hy-3d-3.6", label: "混元 3D 3.6", priceHint: "¥3.00–¥9.00", imageOnly: false },
+    { id: "doubao-seed3d-3.0", label: "豆包 Seed3D 3.0", priceHint: "图生 · ¥1.12 起", imageOnly: true },
+] as const;
+
+export const SEED3D_GEOMETRY_QUALITIES = [
+    { id: "low", label: "快速 Low" },
+    { id: "medium", label: "标准 Medium" },
+    { id: "high", label: "精雕 High" },
+    { id: "xhigh", label: "超高 XHigh" },
+    { id: "ultra", label: "极致 Ultra" },
 ] as const;
 
 export type CloudPrevisModelId = (typeof CLOUD_PREVIS_MODELS)[number]["id"];
 export type CloudHy3DModelId = (typeof CLOUD_HY3D_MODELS)[number]["id"];
+export type Seed3DGeometryQuality = (typeof SEED3D_GEOMETRY_QUALITIES)[number]["id"];
+export type Seed3DTextureResolution = "4k" | "8k";
 
 export type MultiCutPresetId = "three_cam_chase" | "ots_shot_reverse" | "overhead_to_closeup";
 
@@ -32,6 +43,8 @@ export type Cloud3DPropGenerateRequest = {
     imageResourceId?: string;
     imageUrl?: string;
     enablePbr?: boolean;
+    geometryQuality?: Seed3DGeometryQuality;
+    textureResolution?: Seed3DTextureResolution;
 };
 
 export type Cloud3DPropGenerateResponse = {
@@ -43,6 +56,9 @@ export type Cloud3DPropGenerateResponse = {
     model: string;
     taskId: string;
     creditsConsumed?: number;
+    geometryTokens?: number;
+    textureTokens?: number;
+    totalTokens?: number;
     costCny?: number;
 };
 
@@ -208,7 +224,7 @@ export function generateDirectorCloud3DProp(
         `/canvas-projects/${encodeURIComponent(projectId)}/director/cloud-3d/generate`,
         payload,
         {
-            timeout: 240_000,
+            timeout: 400_000,
             headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
         },
     );

@@ -5589,7 +5589,7 @@
   {
     "id": "director.prop.generate_3d",
     "category": "canvas",
-    "summary": "调用云端混元 3D（默认 hy-3d-3.6-flash ¥1.20–¥3.60/次，可选 hy-3d-3.6 ¥3.00–¥9.00/次）生成高精度 3D GLB 道具并挂载到导演片场",
+    "summary": "调用云端 3D 生成高精度 GLB 道具并自动归一化贴地挂载到导演片场（支持混元 hy-3d-3.6-flash / hy-3d-3.6 文生或图生，以及豆包 doubao-seed3d-3.0 图生专精与低价白模）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -5598,21 +5598,33 @@
           "type": "string"
         },
         "enablePbr": {
-          "description": "是否开启 PBR 材质（默认 false）",
+          "description": "是否开启 PBR 材质贴图（混元默认 false；Seed3D 3.0 设为 false 仅生成低价白模）",
           "type": "boolean"
         },
         "expectedRevision": {
           "type": "integer"
+        },
+        "geometryQuality": {
+          "description": "doubao-seed3d-3.0 专用几何精细度（默认 low）",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "ultra"
+          ],
+          "type": "string"
         },
         "imageResourceId": {
           "description": "可选；直接指定参考图片资源 ID",
           "type": "string"
         },
         "model": {
-          "description": "混元 3D 模型，默认 hy-3d-3.6-flash",
+          "description": "云端 3D 模型：hy-3d-3.6-flash（默认，文生/图生）、hy-3d-3.6（高精文生/图生）或 doubao-seed3d-3.0（图生 3D 专精，支持白模与 4K/8K PBR）",
           "enum": [
             "hy-3d-3.6-flash",
-            "hy-3d-3.6"
+            "hy-3d-3.6",
+            "doubao-seed3d-3.0"
           ],
           "type": "string"
         },
@@ -5633,7 +5645,7 @@
           "type": "array"
         },
         "prompt": {
-          "description": "道具文字描述（与 sourceImageNodeId / imageResourceId 至少提供一项）",
+          "description": "道具文字描述（仅混元 3D 支持；doubao-seed3d-3.0 须传参考图）",
           "type": "string"
         },
         "propName": {
@@ -5656,6 +5668,14 @@
         "sourceImageNodeId": {
           "description": "可选；引用画布上的图片节点作为参考图",
           "type": "string"
+        },
+        "textureResolution": {
+          "description": "doubao-seed3d-3.0 专用 PBR 贴图分辨率（默认 4k）",
+          "enum": [
+            "4k",
+            "8k"
+          ],
+          "type": "string"
         }
       },
       "required": [
@@ -5672,7 +5692,7 @@
     ],
     "replay": "unsafe",
     "submitsGeneration": true,
-    "timeoutMs": 185000,
+    "timeoutMs": 400000,
     "assistantDeferred": true
   },
   {
