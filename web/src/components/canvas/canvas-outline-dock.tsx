@@ -40,7 +40,7 @@ export function CanvasOutlineDock({ open, onOpenChange, panelId, count, children
                 height: area.height,
                 left: box ? box.left - area.left : inset,
                 top: box ? box.bottom - area.top + inset : 48,
-                barWidth: element.offsetWidth,
+                barWidth: element.querySelector<HTMLElement>(".canvas-outline-bar")?.offsetWidth ?? element.offsetWidth,
             });
         };
         measure();

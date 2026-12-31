@@ -11,6 +11,7 @@ import {
   splitSubtitleClip,
 } from "../src/lib/timeline/timeline-view";
 import { appendNodeClipToTimeline } from "../src/lib/timeline/timeline-build";
+import { localizeDefaultTrackLabel } from "../src/lib/timeline/timeline-tracks";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "../src/types/timeline";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 
@@ -161,5 +162,17 @@ describe("P0.5 timeline usability regressions", () => {
 
     const tiny: TimelineClip = { ...sub, durationMs: 400, text: "短" };
     expect(splitSubtitleClip(tiny)).toBeNull();
+  });
+
+  it("localizeDefaultTrackLabel translates default Chinese track labels in English UI without altering custom names", () => {
+    expect(localizeDefaultTrackLabel("音频 1", true)).toBe("Audio 1");
+    expect(localizeDefaultTrackLabel("视频 2", true)).toBe("Video 2");
+    expect(localizeDefaultTrackLabel("字幕 1", true)).toBe("Subtitles 1");
+    expect(localizeDefaultTrackLabel("文字 3", true)).toBe("Text 3");
+    expect(localizeDefaultTrackLabel("图片 1", true)).toBe("Image 1");
+    expect(localizeDefaultTrackLabel("叠画 4", true)).toBe("Overlay 4");
+    expect(localizeDefaultTrackLabel("Audio 1", true)).toBe("Audio 1");
+    expect(localizeDefaultTrackLabel("配乐轨", true)).toBe("配乐轨");
+    expect(localizeDefaultTrackLabel("音频 1", false)).toBe("音频 1");
   });
 });

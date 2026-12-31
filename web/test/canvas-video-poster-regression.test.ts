@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
-import { acquireCanvasVideoPreview, CANVAS_VIDEO_PREVIEW_VERSION, canvasVideoPreviewNeedsHydration } from "../src/services/canvas-video-preview";
+import { acquireCanvasVideoPreview, CANVAS_VIDEO_PREVIEW_VERSION, canvasVideoPreviewNeedsHydration, resolveServerVideoPosterUrl } from "../src/services/canvas-video-preview";
+import { resetWorkspaceMode, setWorkspaceCapabilitySnapshot } from "../src/services/workspace-mode";
 import * as canvasVideoSourceModule from "../src/services/canvas-video-source";
 import { capturePresentedVideoPoster } from "../src/lib/video-poster";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
@@ -163,6 +164,20 @@ test("video preview retries with compatible playback when first poster capture r
         acquireSpy.mockRestore();
         globalThis.window = originalWindow;
         globalThis.document = originalDocument;
+    }
+});
+
+test("resolveServerVideoPosterUrl returns same-origin poster URL in web workspace mode", () => {
+    setWorkspaceCapabilitySnapshot({
+        contractVersion: 1,
+        profile: "web",
+        capabilities: { localAssets: false, providerCalls: true },
+    });
+    try {
+        expect(resolveServerVideoPosterUrl(node())).toBe("/api/resources/source/asset/poster.jpg?variant=poster");
+        expect(canvasVideoPreviewNeedsHydration(node())).toBe(false);
+    } finally {
+        resetWorkspaceMode();
     }
 });
 
