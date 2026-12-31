@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, History, Sparkles } from "lucide-react";
+import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, History, Sparkles, Users } from "lucide-react";
 
 import { WorkspaceBrandLink } from "@/components/layout/workspace-brand-link";
+import { AccountSettingsModal } from "@/components/account-settings/account-settings-modal";
+import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import {
+    WorkspaceAccountBalancePopover,
+    formatCompactBalancePill,
+} from "@/components/layout/workspace-account-balance-popover";
 import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebarOpen } from "@/components/layout/workspace-sidebar-state";
 import { WorkspaceSidebarToggle } from "@/components/layout/workspace-sidebar-toggle";
 import type { CanvasCloudSyncIndicator } from "@/components/cloud-sync/use-cloud-sync-indicator";
@@ -11,7 +17,9 @@ import { l as pickLocale, useI18n } from "@/i18n";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
+import { cn } from "@/lib/utils";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 import { CanvasProjectSwitcher, type CanvasTopBarProjectGroup } from "./canvas-project-switcher";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Button } from "@/components/ui/base/buttons";
@@ -77,13 +85,35 @@ export function CanvasTopBar({
     readOnly = false,
     onDuplicateProject,
 }: CanvasTopBarProps) {
-    const { l } = useI18n();
+    const { l, t } = useI18n();
     const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
     const titleRef = useRef<HTMLDivElement>(null);
     const titleEditSettledRef = useRef(false);
     const [canvasSidebarOpen, setCanvasSidebarOpen] = useState(readCanvasSidebarOpen);
+    const [balancePopoverOpen, setBalancePopoverOpen] = useState(false);
+    const [localAccountOpen, setLocalAccountOpen] = useState(false);
+    const [isWideTopBar, setIsWideTopBar] = useState(() =>
+        typeof window === "undefined" || typeof window.matchMedia !== "function"
+            ? true
+            : window.matchMedia("(min-width: 1024px)").matches,
+    );
+    const hostMounted = useSettingsModalStore((state) => state.hostMounted);
+    const openSettings = useSettingsModalStore((state) => state.openSettings);
+    const connection = useOptionalBeefTVConnection()?.connection ?? null;
+    const compactBalance = formatCompactBalancePill(connection);
     useEffect(() => subscribeCanvasSidebarOpen(setCanvasSidebarOpen), []);
+    useEffect(() => {
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+        const mq = window.matchMedia("(min-width: 1024px)");
+        const sync = () => {
+            setIsWideTopBar(mq.matches);
+            setBalancePopoverOpen(false);
+        };
+        sync();
+        mq.addEventListener("change", sync);
+        return () => mq.removeEventListener("change", sync);
+    }, []);
 
     useEffect(() => {
         if (isTitleEditing) titleEditSettledRef.current = false;
@@ -102,6 +132,47 @@ export function CanvasTopBar({
     };
 
     const multiProjectChromeVisible = !readOnly && !isEmbeddedRuntime();
+    const showCollapsedBalancePill = multiProjectChromeVisible && !canvasSidebarOpen && Boolean(compactBalance);
+
+    const openAccountSettings = () => {
+        setBalancePopoverOpen(false);
+        if (hostMounted) {
+            openSettings("account");
+            return;
+        }
+        setLocalAccountOpen(true);
+    };
+
+    const collapsedBalancePill = showCollapsedBalancePill && compactBalance ? (
+        <>
+            <WorkspaceAccountBalancePopover
+                open={balancePopoverOpen}
+                onOpenChange={setBalancePopoverOpen}
+                placement="bottomRight"
+                onOpenAccountSettings={openAccountSettings}
+            >
+                <button
+                    type="button"
+                    data-low={compactBalance.isLow ? "true" : undefined}
+                    className={cn(
+                        "canvas-topbar-balance-pill canvas-topbar-action inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium tabular-nums transition-colors",
+                    )}
+                    style={compactBalance.isLow ? undefined : { color: theme.node.text }}
+                    aria-label={t("nav.accountBalanceAria", { balance: compactBalance.text })}
+                    aria-haspopup="dialog"
+                    aria-expanded={balancePopoverOpen}
+                >
+                    {compactBalance.isLow ? (
+                        <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                    ) : compactBalance.isTeamSpace ? (
+                        <Users className="size-3 shrink-0 opacity-75" strokeWidth={1.8} aria-hidden="true" />
+                    ) : null}
+                    <span>{compactBalance.text}</span>
+                </button>
+            </WorkspaceAccountBalancePopover>
+            <span className="canvas-topbar-balance-divider shrink-0" aria-hidden="true" />
+        </>
+    ) : null;
 
     useEffect(() => {
         if (!isTitleEditing) return;
@@ -180,6 +251,7 @@ export function CanvasTopBar({
         <div
             className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2"
             data-sidebar-open={multiProjectChromeVisible && canvasSidebarOpen ? "true" : "false"}
+            data-canvas-theme={theme.mode}
         >
             <div className="pointer-events-none flex min-w-0 items-center gap-2">
                 <div
@@ -286,17 +358,22 @@ export function CanvasTopBar({
             <div className="canvas-topbar-drag-region" aria-hidden="true" />
 
             <div className="canvas-topbar-cluster canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex" style={dockStyle}>
+                {isWideTopBar ? collapsedBalancePill : null}
                 {timelineAndWorkflowActions}
                 {trailingActions}
             </div>
 
             <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1 lg:hidden" style={dockStyle}>
+                {!isWideTopBar ? collapsedBalancePill : null}
                 {timelineAndWorkflowActions}
                 <CanvasTopBarTooltip label={l("进入专注模式（Shift + Ctrl/Cmd + F）", "Focus Mode (Shift + Ctrl/Cmd + F)")}>
                     <Button variant="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label={l("进入专注模式", "Focus Mode")} />
                 </CanvasTopBarTooltip>
                 {trailingActions}
             </div>
+            {!hostMounted && showCollapsedBalancePill ? (
+                <AccountSettingsModal open={localAccountOpen} initialSection="account" onClose={() => setLocalAccountOpen(false)} />
+            ) : null}
         </div>
     );
 }

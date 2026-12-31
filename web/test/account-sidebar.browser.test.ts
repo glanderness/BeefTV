@@ -801,9 +801,12 @@ test("desktop sidebar account opens recharge settings directly for accounts with
             await page.goto(server.url.toString());
             if (collapsed) await page.getByRole("button", { name: "切换侧栏收起" }).click();
             await accountButton.click();
+            const popover = page.getByRole("dialog", { name: "切换工作空间与扣费池" });
+            await popover.waitFor();
+            await popover.getByRole("menuitemradio", { name: /个人空间/ }).waitFor();
+            await popover.getByRole("button", { name: "充值与余额设置" }).click();
             await modal.getByRole("heading", { name: "账户充值" }).waitFor();
             await modal.locator(".account-recharge-options").waitFor();
-            expect(await page.getByRole("menu", { name: "切换工作空间与扣费池" }).count()).toBe(0);
             expect(await modal.locator(".account-space-picker").isVisible()).toBe(true);
         }
     } finally {
@@ -820,6 +823,7 @@ test("catalog_failed keeps authenticated account identity/wallet and retries bac
         const trigger = page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true });
         await trigger.waitFor();
         await trigger.click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
 
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
@@ -1523,6 +1527,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         const balance = modal.getByRole("button", { name: /余额与用量.*¥ 28\.50/ });
@@ -1739,6 +1744,7 @@ test("topup info failure blocks unverified payment submission until retried; car
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
 
@@ -1837,6 +1843,7 @@ test("slow topup/info response cannot overwrite a newer reconciled balance from 
         });
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
 
@@ -1866,6 +1873,7 @@ test("connected account balance pane supports switching accounts and confirming 
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByText("¥ 28.50").waitFor();
