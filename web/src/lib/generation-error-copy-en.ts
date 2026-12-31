@@ -52,8 +52,8 @@ export function hasHanCharacters(value: string): boolean {
     return /[\u4e00-\u9fff]/.test(value);
 }
 
-export function hasLatinLetters(value: string): boolean {
-    return /[A-Za-z]/.test(value);
+export function hasEnglishProse(value: string): boolean {
+    return /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(value);
 }
 
 export function englishCopyForCategory(category: GenerationErrorCategory): CategoryCopy {
@@ -76,7 +76,7 @@ export function resolveEnglishDisplayCopy(
         chineseFallback &&
         !hasHanCharacters(rawCopy.reason) &&
         !hasHanCharacters(rawCopy.action) &&
-        (hasLatinLetters(rawCopy.reason) || hasLatinLetters(rawCopy.action))
+        (hasEnglishProse(rawCopy.reason) || hasEnglishProse(rawCopy.action))
     ) {
         return chineseFallback;
     }

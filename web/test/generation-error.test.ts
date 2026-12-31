@@ -1220,7 +1220,8 @@ test("symmetric cross-locale fallback prevents English/Chinese mismatch when UI 
         const switchedToZh = nodeFailureExplanation(metadata);
         expect(switchedToZh.reason).toBe("请求过于频繁");
         expect(switchedToZh.action).toBe("请稍后再试");
-        expect(switchedToZh.summary).not.toMatch(/generation channel/i);
+        expect(switchedToZh.message).toContain("请求过于频繁");
+        expect(switchedToZh.message).not.toMatch(/generation channel/i);
 
         // Re-explaining an English persisted errorDetails string strips Diagnostic ID without duplication.
         const reparsed = explainGenerationError(

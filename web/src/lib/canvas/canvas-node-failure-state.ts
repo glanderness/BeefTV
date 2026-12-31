@@ -48,9 +48,7 @@ export function nodeFailureExplanation(metadata?: CanvasNodeMetadata, input = fa
     const saved = metadata?.generationFailure;
     if (sameFailureSource(saved, input.source) && saved?.explanation
         && GENERATION_ERROR_CATEGORIES.includes(saved.explanation.category)) {
-        return localizeGenerationFailure(saved.explanation, {
-            taskId: input.context.taskId,
-        });
+        return localizeGenerationFailure(saved.explanation);
     }
     return explainGenerationError(input.error, input.context);
 }

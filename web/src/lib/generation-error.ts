@@ -146,14 +146,12 @@ export function localizeGenerationFailure(
         { reason: saved.reason, action: saved.action },
         CATEGORY_COPY[saved.category] || CATEGORY_COPY.unknown,
     );
-    const localizedSummary = saved.summary
-        ? resolveEnglishDisplayCopy(
-              locale,
-              saved.category,
-              { reason: saved.summary, action: "" },
-              { reason: localized.reason, action: "" },
-          ).reason
-        : saved.summary;
+    const reasonChanged = localized.reason !== saved.reason;
+    const actionChanged = localized.action !== saved.action;
+    if (!reasonChanged && !actionChanged && taskId === saved.taskId && requestId === saved.requestId) {
+        return saved;
+    }
+    const localizedSummary = reasonChanged && saved.summary === saved.reason ? localized.reason : saved.summary;
     return {
         ...saved,
         summary: localizedSummary,
