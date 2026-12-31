@@ -61,6 +61,14 @@ const SINGLE_CALL_APPROVAL_KINDS = new Set([
 ]);
 
 const CLOUD_MEDIA_APPROVAL_KINDS = new Set(["cloud_media"]);
+const CLOUD_MEDIA_OP_NAMES = new Set([
+    "canvas.video.separate_audio",
+    "canvas.video.add_label",
+    "canvas.video.split_shots",
+    "canvas.timeline.render",
+    "canvas.timeline.render_adhoc",
+    "canvas.timeline.deliver",
+]);
 
 export function describeAssistantApproval(
     approval: AssistantPendingApproval,
@@ -71,10 +79,16 @@ export function describeAssistantApproval(
     const unquotedCount = typeof approval.unquotedCount === "number" && approval.unquotedCount > 0 ? approval.unquotedCount : 0;
     const rawKinds = approval.kinds || (approval.kind ? [approval.kind] : []);
     const isCloudMediaApproval =
-        !hasQuotedAmount &&
-        unquotedCount === 0 &&
-        rawKinds.length > 0 &&
-        rawKinds.every((k) => CLOUD_MEDIA_APPROVAL_KINDS.has(k));
+        (
+            !hasQuotedAmount &&
+            unquotedCount === 0 &&
+            rawKinds.length > 0 &&
+            rawKinds.every((k) => CLOUD_MEDIA_APPROVAL_KINDS.has(k))
+        ) || (
+            !hasQuotedAmount &&
+            (rawKinds.length === 0 || rawKinds.every((k) => k === "cloud_media" || k === "video")) &&
+            (CLOUD_MEDIA_OP_NAMES.has(approval.opName || "") || (approval.summary || "").trim() === "调用网页版云端媒体处理服务")
+        );
     const badgeText = isCloudMediaApproval
         ? localize("消耗云端分钟数", "Uses cloud minutes")
         : hasQuotedAmount
@@ -95,12 +109,14 @@ export function describeAssistantApproval(
     const isExternalMcp =
         isSingleCallApproval && rawKinds.every((k) => k === "external_mcp");
     const supportsMandate = !isSingleCallApproval && approval.opName !== "canvas.generation.order";
-    const kindLabels = rawKinds
-        .map((k) => {
-            const pair = Object.hasOwn(KIND_LABELS, k) ? KIND_LABELS[k] : undefined;
-            return pair ? localize(pair[0], pair[1]) : k;
-        })
-        .filter(Boolean);
+    const kindLabels = isCloudMediaApproval
+        ? [localize("云端媒体处理", "Cloud media")]
+        : rawKinds
+            .map((k) => {
+                const pair = Object.hasOwn(KIND_LABELS, k) ? KIND_LABELS[k] : undefined;
+                return pair ? localize(pair[0], pair[1]) : k;
+            })
+            .filter(Boolean);
     const statusHeading = isExternalMcp
         ? localize("外部工具调用", "External Tool")
         : isCloudMediaApproval

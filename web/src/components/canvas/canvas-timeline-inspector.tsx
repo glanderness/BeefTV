@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Progress } from "@/components/ui/base/progress";
 import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { Archive, ChevronDown, Clapperboard, FolderOutput, Trash2, X } from "lucide-react";
+import { Archive, ChevronDown, Clapperboard, FolderOutput, Info, Trash2, X } from "lucide-react";
 import { l } from "@/i18n";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
 import type { TimelineDraftTarget } from "@/services/api/timeline-draft";
@@ -210,11 +210,11 @@ export function CanvasTimelineInspector({
             <div className="media-editor-footer flex flex-wrap items-center gap-3">
                 {webMode && cloudQuota ? (
                     <span
-                        className="text-xs leading-[18px] tabular-nums"
+                        className="inline-flex cursor-help items-center gap-1 text-xs leading-[18px] tabular-nums"
                         style={{ color: theme.node.muted }}
                         title={l(
-                            "云端合成、转码与转写优先使用每月赠送分钟数；超额部分按标准费率从余额扣除（AI 生成另计）。",
-                            "Cloud rendering, transcoding, and transcription use included monthly minutes first; any extra usage is billed from your balance. AI generation is billed separately.",
+                            "预览与保存免费。云端合成、转码与转写优先使用每月赠送分钟数；超额部分按标准费率从余额扣除（AI 生成另计）。",
+                            "Preview & Save are free. Cloud rendering, transcoding, and transcription use included monthly minutes first; any extra usage is billed from your balance. AI generation is billed separately.",
                         )}
                     >
                         {cloudQuota.included_minutes_remaining > 0
@@ -226,6 +226,7 @@ export function CanvasTimelineInspector({
                                 "云端渲染按余额计费",
                                 "Cloud render billed from balance",
                             )}
+                        <Info className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
                     </span>
                 ) : null}
                 {inlineFeedback ? (

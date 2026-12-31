@@ -485,11 +485,11 @@ export function taskStopActionKind(task?: TaskOutcomeSource | null): TaskStopAct
 export function taskStopActionLabel(kind: Exclude<TaskStopActionKind, null>): string {
     switch (kind) {
         case "cancel":
-            return "取消任务";
+            return l("取消任务", "Cancel");
         case "stop_retrieve":
-            return "停止自动取回";
+            return l("停止自动取回", "Stop fetch");
         case "pause_download":
-            return "暂停下载";
+            return l("暂停下载", "Pause");
     }
 }
 
@@ -504,24 +504,24 @@ export function nodeBadgeFromOutcome(
 ): CanvasNodeStatusBadge | null {
     if (!status || status === "idle" || status === "loading") return null;
     if (status === "success") {
-        return { tone: "success", label: "完成", ariaLabel: "生成完成" };
+        return { tone: "success", label: l("完成", "Done"), ariaLabel: l("生成完成", "Completed") };
     }
     if (status !== "error") return null;
     if (outcome?.phase === "fetching") {
-        return { tone: "neutral", label: "取回中", ariaLabel: "正在取回结果" };
+        return { tone: "neutral", label: l("取回中", "Fetching"), ariaLabel: l("正在取回结果", "Fetching result") };
     }
     if (outcome?.phase === "retrievable" || options?.resultPending) {
         return isRetrievableActive(outcome, options?.stage)
-            ? { tone: "neutral", label: "取回中", ariaLabel: "正在自动取回结果" }
-            : { tone: "neutral", label: "待取回", ariaLabel: "结果待取回" };
+            ? { tone: "neutral", label: l("取回中", "Fetching"), ariaLabel: l("正在自动取回结果", "Retrieving result") }
+            : { tone: "neutral", label: l("待取回", "Retrieve"), ariaLabel: l("结果待取回", "Ready to retrieve") };
     }
     if (outcome?.reason === "result_target_unavailable") {
-        return { tone: "neutral", label: "待取回", ariaLabel: "结果已保存，待取回" };
+        return { tone: "neutral", label: l("待取回", "Retrieve"), ariaLabel: l("结果已保存，待取回", "Saved, ready to retrieve") };
     }
     if (isTaskOutcomeReconciling(outcome)) {
-        return { tone: "neutral", label: "核对中", ariaLabel: "正在核对本次提交" };
+        return { tone: "neutral", label: l("核对中", "Verifying"), ariaLabel: l("正在核对本次提交", "Verifying submission") };
     }
-    return { tone: "error", label: "失败", ariaLabel: "生成失败" };
+    return { tone: "error", label: l("失败", "Failed"), ariaLabel: l("生成失败", "Generation failed") };
 }
 
 export function isTaskRegenerateBlocked(source?: TaskOutcome | TaskOutcomeSource | null): boolean {

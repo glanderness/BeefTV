@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { AlertCircle, Clock3, Download, FileText, Pause, Square } from "lucide-react";
+import { l } from "@/i18n";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/lib/generation-delivery-progress";
 import { cloudQueuedStageDisplay, formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
@@ -279,12 +280,12 @@ function GenerationProgressDetails({
     const stopAction = !backgroundRetrieving && !backgroundReconciling && controls
         ? (taskStopActionKind(displayTask) ?? (displayTask.status === "succeeded" && !deliveryStopped ? "pause_download" : null))
         : null;
-    const stopLabel = stopAction ? taskStopActionLabel(stopAction) : "取消";
+    const stopLabel = stopAction ? taskStopActionLabel(stopAction) : l("取消", "Cancel");
     const stopAriaLabel = stopAction === "pause_download"
-        ? "停止取回结果"
+        ? l("停止取回结果", "Pause download")
         : stopAction === "stop_retrieve"
-            ? "停止自动取回"
-            : "取消生成任务";
+            ? l("停止自动取回", "Stop automatic fetch")
+            : l("取消生成任务", "Cancel generation task");
 
     const isPauseStop = stopAction === "pause_download" || stopAction === "stop_retrieve";
     const metaParts = [
@@ -398,7 +399,7 @@ function GenerationProgressDetails({
                                     aria-label={stopAriaLabel}
                                 >
                                     {isPauseStop ? <Pause className="size-3" /> : <Square className="size-3" />}
-                                    {stopAction === "cancel" || !stopAction ? "取消" : stopLabel}
+                                    {stopAction === "cancel" || !stopAction ? l("取消", "Cancel") : stopLabel}
                                 </button>
                             ) : null}
                         </div>
