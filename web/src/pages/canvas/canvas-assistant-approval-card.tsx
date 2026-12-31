@@ -34,7 +34,10 @@ function localizeApprovalSummary(raw: string, localize: (zh: string, en: string)
     if (text === "调用网页版云端媒体处理服务") return localize(text, "Run cloud media processing");
     if (text === "调用云端语音转写服务") return localize(text, "Run cloud transcription");
     const genBatch = text.match(/^生成\s*(\d+)\s*个素材节点（(.+)）$/);
-    if (genBatch) return localize(text, `Generate ${genBatch[1]} media nodes (${genBatch[2].replace(/ 等$/, ", etc.")})`);
+    if (genBatch) {
+        const count = Number(genBatch[1]);
+        return localize(text, `Generate ${count} media node${count === 1 ? "" : "s"} (${genBatch[2].replace(/ 等$/, ", etc.")})`);
+    }
     const redoSingle = text.match(/^重做「(.+?)」（(.+)）$/);
     if (redoSingle) return localize(text, `Regenerate "${redoSingle[1]}" (${redoSingle[2]})`);
     const redoPlain = text.match(/^重做「(.+?)」$/);
@@ -75,7 +78,7 @@ export function describeAssistantApproval(
     const supportsMandate = !isSingleCallApproval && approval.opName !== "canvas.generation.order";
     const kindLabels = rawKinds
         .map((k) => {
-            const pair = KIND_LABELS[k];
+            const pair = Object.hasOwn(KIND_LABELS, k) ? KIND_LABELS[k] : undefined;
             return pair ? localize(pair[0], pair[1]) : k;
         })
         .filter(Boolean);
@@ -196,7 +199,7 @@ export function CanvasAssistantApprovalCard({
                     <div className="canvas-assistant-proposal-targets">
                         {approval.targets.map((target, index) => (
                             <div key={target.nodeId || index} className="canvas-assistant-proposal-target">
-                                <div>{target.title || (KIND_LABELS[target.kind || ""] ? l(KIND_LABELS[target.kind || ""][0], KIND_LABELS[target.kind || ""][1]) : l("素材节点", "Media Node"))}</div>
+                                <div>{target.title || (target.kind && Object.hasOwn(KIND_LABELS, target.kind) ? l(KIND_LABELS[target.kind][0], KIND_LABELS[target.kind][1]) : l("素材节点", "Media Node"))}</div>
                                 {target.model ? <div className="canvas-assistant-meta">{resolveModelDisplayNameById(config, target.model)}</div> : null}
                             </div>
                         ))}

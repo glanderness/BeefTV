@@ -436,22 +436,22 @@ export function assistantUnresolvedFailures(
         });
         if (resolved) return;
         const label = callTool === "canvas_generation_propose" && /^production_seedream_multiple_outputs(?::|$)/.test(call.error || "")
-            ? "整片制作暂不支持 Seedream 图层拆分或组图。请先在画布生成图片，再用已有图片继续制作。"
+            ? l("整片制作暂不支持 Seedream 图层拆分或组图。请先在画布生成图片，再用已有图片继续制作。", "Seedream layer split / image grids are not supported in full-film mode. Generate the image on the canvas first.")
             : callTool === "media_inspect"
                 ? call.args?.mode === "audio"
-                    ? "部分音频片段未能听取"
+                    ? l("部分音频片段未能听取", "Some audio clips could not be inspected")
                     : call.args?.mode === "video"
-                        ? "部分视频片段未能查看"
+                        ? l("部分视频片段未能查看", "Some video clips could not be inspected")
                         : !call.args?.mode || call.args.mode === "frames"
-                            ? "部分画面未能查看"
-                            : `${assistantActionLabel(call.tool)}没有成功`
-                : `${assistantActionLabel(call.tool)}没有成功`;
+                            ? l("部分画面未能查看", "Some frames could not be inspected")
+                            : assistantFailedActionText(call)
+                : assistantFailedActionText(call);
         const entry = counts.get(label) ?? { count: 0, targets: new Set<string>() };
         entry.count += 1;
         entry.targets.add(target);
         counts.set(label, entry);
     });
     return [...counts.entries()].map(([label, { count, targets }]) =>
-        count > 1 ? `${label}（${count} ${targets.size > 1 ? "处" : "次"}）` : label,
+        count > 1 ? l(`${label}（${count} ${targets.size > 1 ? "处" : "次"}）`, `${label} (${count}×)`) : label,
     );
 }

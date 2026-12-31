@@ -294,8 +294,8 @@ export function isBeefTVUSDMode(
     summaryOrInfo: { currency?: string; market?: string } | null | undefined,
 ): boolean {
     return (
-        String(summaryOrInfo?.currency || "").toUpperCase() === "USD" ||
-        String(summaryOrInfo?.market || "").toLowerCase() === "global"
+        String(summaryOrInfo?.currency || "").trim().toUpperCase() === "USD" ||
+        String(summaryOrInfo?.market || "").trim().toLowerCase() === "global"
     );
 }
 

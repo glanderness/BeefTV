@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { l } from "@/i18n";
 
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { resolveAssistantModel } from "@/lib/assistant-model";
@@ -879,8 +880,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     useEffect(() => {
         if (!canvasId || canvasPendingApprovals.length > 0) return;
         const target = runFor(canvasId);
-        if (target.lifecycleNotice !== "等待你确认继续执行。") return;
-        target.lifecycleNotice = target.streaming ? "已处理待确认项，正在继续执行…" : null;
+        const approvalNotice = assistantLifecycleText("approval");
+        if (target.lifecycleNotice !== approvalNotice && target.lifecycleNotice !== "等待你确认继续执行。") return;
+        target.lifecycleNotice = target.streaming ? l("已处理待确认项，正在继续执行…", "Approval resolved — continuing…") : null;
         rerenderIfActive(canvasId);
     }, [canvasId, canvasPendingApprovals.length, rerenderIfActive, runFor]);
 

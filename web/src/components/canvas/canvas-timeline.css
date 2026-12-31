@@ -83,7 +83,7 @@
     background: var(--tl-line);
 }
 .timeline-track-tools {
-    --tl-edit-width: calc(38px + 5em);
+    --tl-edit-width: calc(38px + 6em);
     margin-left: auto;
     display: flex;
     gap: 4px;
@@ -117,7 +117,7 @@
     outline-offset: -2px;
 }
 .canvas-timeline-toolbar [data-slot="button"].timeline-edit-tool {
-    --tl-edit-width: calc(38px + 6em + var(--tl-count-width, 0ch));
+    --tl-edit-width: calc(38px + 7.5em + var(--tl-count-width, 0ch));
 }
 .canvas-timeline-toolbar button.timeline-edit-tool {
     position: relative;
@@ -425,6 +425,7 @@
 /* 窄窗下把名称放在图标上方，保持轨道和两行工具的位置。 */
 @media (max-width: 530px) {
     .canvas-timeline-dialog .canvas-timeline-toolbar { overflow: visible; }
+    .canvas-timeline-toolbar button.timeline-edit-tool { overflow: visible; }
     .canvas-timeline-toolbar [data-slot="button"].timeline-edit-tool, .timeline-track-tools { --tl-edit-width: 30px; }
     .timeline-track-tools > span:first-child .timeline-tool-label { left: 0; right: auto; }
     .timeline-tool-label {
@@ -447,6 +448,7 @@
         min-width: 26px;
         width: 26px;
         padding-inline: 0;
+        justify-content: center;
     }
     .canvas-timeline-preview .timeline-time { min-width: 0; padding-inline: 4px; }
 }
