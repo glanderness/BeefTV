@@ -326,6 +326,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     keepBelowNode={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || Boolean(dialogNode.metadata?.videoReversePrompt?.factIR)}
                     avoidBottomDock={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || dialogNode.type === CanvasNodeType.Text}
                     flipAboveOnOverlap={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || dialogNode.type === CanvasNodeType.Text}
+                    preventNodeOverlap={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio}
                     aboveTopClearance={isCanvasMediaResultNode(dialogNode) && toolbarNode?.id === dialogNode.id && !isMediaGenerating ? 56 : 0}
                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}

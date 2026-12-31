@@ -151,12 +151,31 @@ export function CanvasSelectionToolbar({
     );
 }
 
-export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidth, panelMinWidth = 660, panelMaxWidth = 920, panelWidthScale = 1.5, panelHeight = 190, dragOffset, isDragging = false, allowOverflow = false, keepBelowNode = false, avoidBottomDock = false, flipAboveOnOverlap = false, aboveTopClearance = 0, className, children }: { node: CanvasNodeData; viewport: ViewportTransform; containerRef: RefObject<HTMLDivElement | null>; panelWidth?: number; panelMinWidth?: number; panelMaxWidth?: number; panelWidthScale?: number; panelHeight?: number; dragOffset?: Position | null; isDragging?: boolean; allowOverflow?: boolean; keepBelowNode?: boolean; avoidBottomDock?: boolean; flipAboveOnOverlap?: boolean; aboveTopClearance?: number; className?: string; children: ReactNode }) {
+export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidth, panelMinWidth = 660, panelMaxWidth = 920, panelWidthScale = 1.5, panelHeight = 190, dragOffset, isDragging = false, allowOverflow = false, keepBelowNode = false, avoidBottomDock = false, flipAboveOnOverlap = false, aboveTopClearance = 0, preventNodeOverlap = false, topClearance, className, children }: { node: CanvasNodeData; viewport: ViewportTransform; containerRef: RefObject<HTMLDivElement | null>; panelWidth?: number; panelMinWidth?: number; panelMaxWidth?: number; panelWidthScale?: number; panelHeight?: number; dragOffset?: Position | null; isDragging?: boolean; allowOverflow?: boolean; keepBelowNode?: boolean; avoidBottomDock?: boolean; flipAboveOnOverlap?: boolean; aboveTopClearance?: number; preventNodeOverlap?: boolean; topClearance?: number; className?: string; children: ReactNode }) {
     const panelRef = useRef<HTMLDivElement>(null);
     const { bringToFront, zIndex } = useCanvasOverlayLayer(`node-panel:${node.id}`, "var(--z-modal-overlay)");
-    const positionOptions = { flipAboveOnOverlap, aboveTopClearance };
+    const resolveTopClearance = (container: HTMLDivElement | null) => {
+        if (topClearance !== undefined) return topClearance;
+        if (!flipAboveOnOverlap) return undefined;
+        if (!container) return 64;
+        const editorRoot = container.closest<HTMLElement>("[data-canvas-editor]") ?? document;
+        const topbar = editorRoot.querySelector<HTMLElement>(".canvas-topbar");
+        const topbarHeight = topbar?.getBoundingClientRect().height ?? 0;
+        if (topbarHeight > 0) return Math.ceil(topbarHeight) + 6;
+        return 64;
+    };
     const initialWidth = resolveNodePanelWidth(node, viewport, panelWidth, panelMinWidth, panelMaxWidth, panelWidthScale);
-    const initialPosition = getNodePanelPosition(node, viewport, { width: containerRef.current?.clientWidth || 0, height: containerRef.current?.clientHeight || 0 }, initialWidth, panelHeight, dragOffset, keepBelowNode, avoidBottomDock, positionOptions);
+    const initialPosition = getNodePanelPosition(
+        node,
+        viewport,
+        { width: containerRef.current?.clientWidth || 0, height: containerRef.current?.clientHeight || 0 },
+        initialWidth,
+        panelHeight,
+        dragOffset,
+        keepBelowNode,
+        avoidBottomDock,
+        { flipAboveOnOverlap, aboveTopClearance, preventNodeOverlap, topClearance: resolveTopClearance(containerRef.current) },
+    );
 
     useLayoutEffect(() => {
         bringToFront();
@@ -174,13 +193,15 @@ export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidt
         const update = (nextViewport: ViewportTransform) => {
             liveViewport = nextViewport;
             const nextWidth = resolveNodePanelWidth(node, nextViewport, panelWidth, panelMinWidth, panelMaxWidth, panelWidthScale);
-            if (nextWidth !== lastWidth) {
-                panel.style.width = `${nextWidth}px`;
-                lastWidth = nextWidth;
-            }
-            const opts = { flipAboveOnOverlap, aboveTopClearance };
+            const opts = { flipAboveOnOverlap, aboveTopClearance, preventNodeOverlap, topClearance: resolveTopClearance(container) };
             const position = getNodePanelPosition(node, nextViewport, viewportSize, nextWidth, measuredHeight, liveDragOffset, keepBelowNode, avoidBottomDock, opts);
+            const resolvedWidth = position.width ?? nextWidth;
+            if (resolvedWidth !== lastWidth) {
+                panel.style.width = `${resolvedWidth}px`;
+                lastWidth = resolvedWidth;
+            }
             panel.style.transform = `translate3d(${position.left}px, ${position.top}px, 0)`;
+            panel.setAttribute("data-panel-placement", position.placement);
         };
         update(viewport);
         const resizeObserver = new ResizeObserver(() => {
@@ -200,7 +221,7 @@ export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidt
             unsubscribeViewport();
             unsubscribeDrag();
         };
-    }, [aboveTopClearance, avoidBottomDock, containerRef, dragOffset?.x, dragOffset?.y, flipAboveOnOverlap, isDragging, keepBelowNode, node.height, node.id, node.position.x, node.position.y, node.width, panelHeight, panelMaxWidth, panelMinWidth, panelWidth, panelWidthScale, viewport]);
+    }, [aboveTopClearance, avoidBottomDock, containerRef, dragOffset?.x, dragOffset?.y, flipAboveOnOverlap, isDragging, keepBelowNode, node.height, node.id, node.position.x, node.position.y, node.width, panelHeight, panelMaxWidth, panelMinWidth, panelWidth, panelWidthScale, preventNodeOverlap, topClearance, viewport]);
 
     return (
         <div
@@ -208,8 +229,9 @@ export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidt
             data-canvas-no-zoom
             data-canvas-node-panel
             data-canvas-panel-node-id={node.id}
+            data-panel-placement={initialPosition.placement}
             className={`thin-scrollbar absolute max-w-[calc(100%_-_24px)] ${allowOverflow ? "overflow-visible" : "overflow-y-auto"}${className ? ` ${className}` : ""}`}
-            style={{ left: 0, top: 0, transform: `translate3d(${initialPosition.left}px, ${initialPosition.top}px, 0)`, width: initialWidth, maxHeight: allowOverflow ? "none" : "calc(100% - 84px)", zIndex }}
+            style={{ left: 0, top: 0, transform: `translate3d(${initialPosition.left}px, ${initialPosition.top}px, 0)`, width: initialPosition.width ?? initialWidth, maxHeight: allowOverflow ? "none" : "calc(100% - 84px)", zIndex }}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDownCapture={bringToFront}
             onFocusCapture={bringToFront}
