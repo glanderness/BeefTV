@@ -637,6 +637,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             selectedAssetReferences={inputReady ? pickedAssetReferences : undefined}
             attachmentReferenceRequest={attachmentReferenceRequest}
             persistedExternalReferences={externalReferences}
+            onLocateReferenceNode={!isPage ? (nodeId) => onLocateNodes([nodeId]) : undefined}
             onSelectExternalReference={(reference) => {
                 const resolved = snapshotFromExternalMentionReference(reference);
                 if (!resolved) return;

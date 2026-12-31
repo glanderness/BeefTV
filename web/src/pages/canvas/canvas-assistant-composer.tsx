@@ -113,6 +113,7 @@ type Props = {
     selectedAssetReferences?: CanvasResourceReference[];
     persistedExternalReferences?: Record<string, ProviderExternalAssetSnapshot>;
     onSelectExternalReference?: (reference: CanvasResourceReference) => void;
+    onLocateReferenceNode?: (nodeId: string) => void;
     selectedCount: number;
     selectionAttached: boolean;
     onDetachSelection: () => void;
@@ -185,6 +186,7 @@ export function CanvasAssistantComposer({
     selectedAssetReferences,
     persistedExternalReferences,
     onSelectExternalReference,
+    onLocateReferenceNode,
     selectedCount,
     selectionAttached,
     onDetachSelection,
@@ -617,6 +619,7 @@ export function CanvasAssistantComposer({
                             selectedAssetReferences={selectedAssetReferences}
                             onChange={onChange}
                             onSelectionRangeChange={setSelectionRange}
+                            onLocateReferenceNode={onLocateReferenceNode}
                             caretRequest={caretRequest}
                             insertReferenceRequest={attachmentReferenceRequest}
                             fallbackSelection={selectionRange}

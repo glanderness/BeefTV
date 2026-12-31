@@ -358,6 +358,22 @@
         font-size: inherit;
     }
 
+    .canvas-resource-inline-mention[data-mention-locatable="true"] {
+        transition: background-color 120ms ease, box-shadow 120ms ease;
+    }
+
+    .canvas-resource-inline-mention[data-mention-locatable="true"]:hover {
+        background: var(--canvas-composer-control-hover, color-mix(in srgb, currentColor 10%, var(--canvas-composer-control-surface)));
+    }
+
+    [data-locate-modifier="true"] .canvas-resource-inline-mention[data-mention-locatable="true"] {
+        cursor: pointer;
+    }
+
+    [data-locate-modifier="true"] .canvas-resource-inline-mention[data-mention-locatable="true"]:hover {
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent);
+    }
+
     .canvas-resource-inline-skill-icon {
         display: inline-grid;
         width: var(--canvas-mention-chip-preview-size);

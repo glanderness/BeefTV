@@ -128,13 +128,66 @@ export function resolveEditableMentionRemoval(
     };
 }
 
-export function createInlineMentionChip(reference: CanvasResourceReference, token: string) {
+export function isMacLocatePlatform(platform?: string): boolean {
+    const target = platform ?? (typeof navigator !== "undefined" ? `${navigator.platform || ""} ${navigator.userAgent || ""}` : "");
+    return /Mac|iPhone|iPad|iPod/i.test(target);
+}
+
+export function mentionLocateModifierLabel(platform?: string): "⌘" | "Ctrl" {
+    return isMacLocatePlatform(platform) ? "⌘" : "Ctrl";
+}
+
+export function isMentionReferenceLocatable(reference: CanvasResourceReference, canLocate: boolean): boolean {
+    return Boolean(canLocate && reference.nodeId && reference.kind !== "skill");
+}
+
+export function inlineMentionChipTitle(
+    reference: CanvasResourceReference,
+    options?: { canLocate?: boolean; platform?: string },
+): string {
+    const name = canvasResourceDisplayName(reference);
+    const hasPreview = Boolean(referencePreviewUrl(reference));
+    const locatable = isMentionReferenceLocatable(reference, Boolean(options?.canLocate));
+    const mod = mentionLocateModifierLabel(options?.platform);
+    if (hasPreview && locatable) return `${name} · 双击放大 · ${mod}+点击定位`;
+    if (hasPreview) return `${name} · 双击放大`;
+    if (locatable) return `${name} · 双击或 ${mod}+点击定位`;
+    return name;
+}
+
+export function resolveInlineMentionChipAction(
+    reference: CanvasResourceReference,
+    trigger: "click" | "doubleClick",
+    options?: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; button?: number; canLocate?: boolean; platform?: string },
+): "preview" | "locate" | null {
+    const locatable = isMentionReferenceLocatable(reference, Boolean(options?.canLocate));
+    if (trigger === "click") {
+        // On macOS, Ctrl+primary click triggers the native context menu instead of a click event;
+        // gate strictly by platform modifier so Ctrl+click never steals focus or suppresses selection.
+        const modifierMatched = isMacLocatePlatform(options?.platform) ? Boolean(options?.metaKey) : Boolean(options?.ctrlKey);
+        if (modifierMatched && !options?.altKey && (options?.button ?? 0) === 0 && locatable) {
+            return "locate";
+        }
+        return null;
+    }
+    if (referencePreviewUrl(reference)) return "preview";
+    return locatable ? "locate" : null;
+}
+
+export function createInlineMentionChip(
+    reference: CanvasResourceReference,
+    token: string,
+    options?: { canLocate?: boolean; platform?: string },
+) {
     const chip = document.createElement("span");
     chip.contentEditable = "false";
     chip.dataset.mentionToken = token;
     chip.dataset.mentionReferenceId = reference.id;
     chip.className = `canvas-resource-inline-mention ${reference.kind === "skill" ? "is-skill" : reference.kind === "text" ? "is-node" : ""}`;
-    chip.title = `${canvasResourceDisplayName(reference)} · 双击放大预览`;
+    chip.title = inlineMentionChipTitle(reference, options);
+    if (isMentionReferenceLocatable(reference, Boolean(options?.canLocate))) {
+        chip.dataset.mentionLocatable = "true";
+    }
     if (reference.kind === "skill") chip.style.setProperty("--canvas-skill-mention-color", skillMentionColor(reference));
 
     const prefix = document.createElement("span");
@@ -166,6 +219,7 @@ export function skillMentionColor(reference: CanvasResourceReference) {
 }
 
 export function referencePreviewUrl(reference: CanvasResourceReference) {
+    if (reference.kind !== "image" && reference.kind !== "video" && reference.kind !== "character") return "";
     const previewUrl = reference.previewUrl && !isProtectedResourceFileUrl(reference.previewUrl) ? reference.previewUrl : "";
     const mediaUrl = reference.kind === "video" && reference.mediaUrl && !isProtectedResourceFileUrl(reference.mediaUrl) ? reference.mediaUrl : "";
     return previewUrl || mediaUrl || "";
@@ -290,15 +344,22 @@ function matchMentionAt(
     return slotMatch;
 }
 
-export function renderEditableContent(editor: HTMLElement, value: string, references: CanvasResourceReference[], issues: CanvasReferenceIssue[]) {
+export function renderEditableContent(
+    editor: HTMLElement,
+    value: string,
+    references: CanvasResourceReference[],
+    issues: CanvasReferenceIssue[],
+    options?: { canLocate?: boolean; platform?: string },
+) {
     const invalid = issues.map((issue): CanvasResourceReference => ({ id: issue.token, nodeId: "", kind: "text", title: issue.title, label: issue.title, mentionToken: issue.token, active: false }));
     const parts = splitMentionText(value, [...references, ...invalid]);
     const nodes = parts.map((part) => {
         if (part.type !== "mention") return document.createTextNode(part.text);
-        const chip = createInlineMentionChip(part.reference, part.token);
+        const chip = createInlineMentionChip(part.reference, part.token, options);
         const issue = issues.find((item) => item.token === part.token);
         if (issue) {
             chip.classList.add("is-invalid");
+            delete chip.dataset.mentionLocatable;
             if (chip.firstElementChild) chip.firstElementChild.textContent = "!";
             chip.title = issue.reason;
             chip.setAttribute("aria-label", `${issue.title}，${issue.reason}`);
@@ -596,9 +657,14 @@ export function clamp(value: number, min: number, max: number) {
 }
 
 /** Resource URLs resolve independently of prompt text; keep chips fresh without replacing the editable selection. */
-export function syncInlineMentionPreviews(editor: HTMLElement, references: CanvasResourceReference[]) {
+export function syncInlineMentionPreviews(
+    editor: HTMLElement,
+    references: CanvasResourceReference[],
+    options?: { canLocate?: boolean; platform?: string },
+) {
     const byId = new Map(references.map((reference) => [reference.id, reference]));
     editor.querySelectorAll<HTMLElement>("[data-mention-reference-id]").forEach((chip) => {
+        if (chip.classList.contains("is-invalid")) return;
         const reference = byId.get(chip.dataset.mentionReferenceId || "");
         if (!reference) return;
         const preview = chip.querySelector<HTMLElement>(".canvas-resource-inline-preview");
@@ -615,6 +681,11 @@ export function syncInlineMentionPreviews(editor: HTMLElement, references: Canva
         const label = chip.querySelector(".canvas-resource-inline-label");
         const displayName = canvasResourceDisplayName(reference);
         if (label && label.textContent !== displayName) label.textContent = displayName;
-        chip.title = `${displayName} · 双击放大预览`;
+        chip.title = inlineMentionChipTitle(reference, options);
+        if (isMentionReferenceLocatable(reference, Boolean(options?.canLocate))) {
+            chip.dataset.mentionLocatable = "true";
+        } else {
+            delete chip.dataset.mentionLocatable;
+        }
     });
 }
