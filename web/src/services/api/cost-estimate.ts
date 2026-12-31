@@ -8,6 +8,8 @@ export type CostEstimate = {
     label?: string;
     /** 按实际产出量事后结算（如拆图层、含参考视频）。 */
     variable?: boolean;
+    /** 官方报价暂时连不上或超时；不猜测旧价、不阻塞提交。 */
+    unavailable?: boolean;
     basis: string;
     text: string;
     /** 先扣、出账后结算的金额，不计入合计。 */
@@ -18,6 +20,7 @@ export type CostSummary = {
     amount: number;
     priced: number;
     unknown: number;
+    unavailable?: number;
     approx?: boolean;
     text: string;
 };

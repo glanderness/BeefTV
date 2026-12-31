@@ -221,8 +221,9 @@ export function useCanvasNodeGenerationPreview({
         : "";
     const { estimate, previousEstimate } = useGenerationCostEstimateState(costTarget, {
         refreshKey: `${priceChannel.modelProfiles?.length || 0}:${catalogConfigRevision}`,
+        isOfficial: isOfficialBeefTVChannel,
     });
-    const previousImagePrice = mode === "image" ? previousEstimate : null;
+    const previousImagePrice = mode === "image" && !previousEstimate?.unavailable ? previousEstimate : null;
     const costRefreshing = Boolean(previousImagePrice?.label);
     const costDisplay = useMemo(
         () => resolveInlineCostDisplay({
@@ -431,7 +432,7 @@ export function CanvasNodePromptFooterControls({
                     <GenerationCostLabel
                         display={costDisplay}
                         className={`canvas-node-composer-submit-cost pr-1 font-medium${mode === "image" ? " canvas-image-submit-cost" : ""}`}
-                        style={{ color: isSubmitDisabled ? theme.node.muted : theme.node.text }}
+                        style={{ color: isSubmitDisabled || costDisplay.unavailable ? theme.node.muted : theme.node.text }}
                     />
                 ) : null}
                 {preview.activeTeamBillingLabel ? (

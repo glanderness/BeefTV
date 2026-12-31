@@ -46,9 +46,12 @@ func buildGenerationReserveItems(
 		}
 		amount := 0.0
 		isUnquoted := true
+		isUnavailable := false
 		if i < len(est.Items) {
 			quote := est.Items[i]
 			switch {
+			case quote.Unavailable:
+				isUnavailable = true
 			case quote.Reserve != nil && !math.IsNaN(*quote.Reserve) && !math.IsInf(*quote.Reserve, 0) && roundCNY(*quote.Reserve) > 0:
 				amount = roundCNY(*quote.Reserve)
 				isUnquoted = false
@@ -63,13 +66,23 @@ func buildGenerationReserveItems(
 			totalQuotedCNY = roundCNY(totalQuotedCNY + amount)
 		}
 		items = append(items, MandateReserveItem{
-			CallID:    callPrefix + ":" + target.NodeID,
-			Kind:      target.Kind,
-			AmountCNY: amount,
-			Unquoted:  isUnquoted,
+			CallID:      callPrefix + ":" + target.NodeID,
+			Kind:        target.Kind,
+			AmountCNY:   amount,
+			Unquoted:    isUnquoted,
+			Unavailable: isUnavailable,
 		})
 	}
 	return items, totalQuotedCNY, unquotedCount, kinds
+}
+
+func reserveItemsHaveUnavailable(items []MandateReserveItem) bool {
+	for _, item := range items {
+		if item.Unavailable {
+			return true
+		}
+	}
+	return false
 }
 
 func checkMandateCapacity(
@@ -77,6 +90,7 @@ func checkMandateCapacity(
 	kinds []string,
 	quotedCNY float64,
 	unquotedCount int,
+	hasUnavailable bool,
 	now time.Time,
 ) (ok bool, reason, message string) {
 	if mandate == nil {
@@ -89,6 +103,9 @@ func checkMandateCapacity(
 		if !mandateAllowsKind(mandate, k) {
 			return false, "mandate_kind_not_allowed", "当前预算包未授权该类型操作: " + k
 		}
+	}
+	if hasUnavailable {
+		return false, "mandate_quote_unavailable", "暂时没拉到官方报价，为避免超预算需要你单独确认"
 	}
 	if unquotedCount > 0 {
 		rem := mandateRemainingUnquoted(mandate)
@@ -235,6 +252,7 @@ func EvaluatePaidToolPrecheckInTx(
 	var targetDigest string
 	var quotedCNY float64
 	var unquotedCount int
+	var hasUnavailable bool
 	var summary string
 	var details map[string]any
 
@@ -312,7 +330,9 @@ func EvaluatePaidToolPrecheckInTx(
 					}, nil
 				}
 			}
-			_, quotedCNY, unquotedCount, kinds = buildGenerationReserveItems(domain, nodes, targets, "precheck")
+			var reserveItems []MandateReserveItem
+			reserveItems, quotedCNY, unquotedCount, kinds = buildGenerationReserveItems(domain, nodes, targets, "precheck")
+			hasUnavailable = reserveItemsHaveUnavailable(reserveItems)
 			actionLabel := "生成"
 			if opName == "canvas.generation.regenerate" {
 				actionLabel = "重做"
@@ -541,7 +561,7 @@ func EvaluatePaidToolPrecheckInTx(
 		v := ProjectProductionMandate(*mandate)
 		mandateView = &v
 	}
-	if ok, reason, msg := checkMandateCapacity(mandate, kinds, quotedCNY, unquotedCount, now); ok {
+	if ok, reason, msg := checkMandateCapacity(mandate, kinds, quotedCNY, unquotedCount, hasUnavailable, now); ok {
 		return ToolPrecheckResult{
 			Decision:      "allow",
 			Reason:        "active_mandate",

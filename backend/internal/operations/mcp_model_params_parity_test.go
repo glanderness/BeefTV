@@ -144,8 +144,8 @@ func TestMidjourneyFixedOutputsAndStyleParamsEndToEnd(t *testing.T) {
 		t.Fatalf("proposal prompt = %q, want %q", gotPrompt, wantPrompt)
 	}
 	est := targets[0]["estimate"].(pricing.Estimate)
-	if est.Amount == nil || *est.Amount != 1.62 {
-		t.Fatalf("expected ¥1.62 for 4-image Midjourney batch, got %+v", est)
+	if !est.Unavailable || est.Amount != nil {
+		t.Fatalf("expected honest Unavailable estimate without server pricing stub, got %+v", est)
 	}
 
 	// BuildGenerationTargetConfig sets count="4" and omits mj* keys from config.
@@ -279,12 +279,19 @@ func TestVideoDraftAndAudioLyricsOptimizerParity(t *testing.T) {
 	if op := estimateVideoOperation(byID["v-final"]); op != "draft_to_final" {
 		t.Fatalf("expected draft_to_final operation for videoDraftTaskId, got %q", op)
 	}
+	prepDraft := prepareEstimateTarget(probe.catalog, EstimateTarget{
+		ModelKey: "beeftv::seedance-2.5", Kind: "video",
+		Parameters: map[string]string{"vquality": "1080p", "seconds": "5", "draft": "true"},
+	})
+	if prepDraft.request.Resolution != "480p" {
+		t.Fatalf("expected draft=true to forward resolution=480p to server, got %+v", prepDraft.request)
+	}
 	est := EstimateGenerationCost(probe, []EstimateTarget{{
 		ModelKey: "beeftv::seedance-2.5", Kind: "video",
 		Parameters: map[string]string{"vquality": "1080p", "seconds": "5", "draft": "true"},
 	}})
-	if est.Items[0].Amount == nil || *est.Items[0].Amount != 0.75 {
-		t.Fatalf("expected draft=true to quote at 480p (5*0.15=0.75), got %+v", est.Items[0])
+	if !est.Items[0].Unavailable || est.Items[0].Amount != nil {
+		t.Fatalf("expected offline draft=true estimate to return Unavailable, got %+v", est.Items[0])
 	}
 	body := []byte(`{"channels":[{"id":"beeftv","name":"BeefTV","baseUrl":"https://beeftv.cn/v1","apiKey":"k","enabled":true,"models":[{"id":"seedance-2.5","model":"seedance-2.5","protocol":"newapi","enabled":true}]}]}`)
 	vCfg, err := BuildGenerationTargetConfig(body, byID["v-draft"])
@@ -350,16 +357,22 @@ func TestSwitchAwayFromOutputFormatAndStaleMidjourneyEstimate(t *testing.T) {
 		})
 	}
 
-	// Important #4 regression: direct generation.estimate with stale count="1" still quotes 4 images (¥1.62).
+	// Important #4 regression: direct generation.estimate normalizes Midjourney count="1" -> 4 when calling server (offline returns Unavailable).
 	probe := mcpParityProbe(t, []map[string]any{{
 		"id": "mj-stale-ro", "type": "image", "title": "Stale",
 		"metadata": map[string]any{"model": "beeftv::midjourney-v8.2", "composerContent": "city", "count": 1},
 	}})
+	prepMJ := prepareEstimateTarget(probe.catalog, EstimateTarget{
+		ModelKey: "beeftv::midjourney-v8.2", Kind: "image", Parameters: map[string]string{"count": "1"},
+	})
+	if prepMJ.request.Count != 4 {
+		t.Fatalf("expected stale count=1 on Midjourney to normalize to 4, got %+v", prepMJ.request)
+	}
 	est := EstimateGenerationCost(probe, []EstimateTarget{{
 		ModelKey: "beeftv::midjourney-v8.2", Kind: "image", Parameters: map[string]string{"count": "1"},
 	}})
-	if est.Items[0].Amount == nil || *est.Items[0].Amount != 1.62 {
-		t.Fatalf("expected stale count=1 on Midjourney to still quote ¥1.62, got %+v", est.Items[0])
+	if !est.Items[0].Unavailable || est.Items[0].Amount != nil {
+		t.Fatalf("expected offline Midjourney estimate to return Unavailable, got %+v", est.Items[0])
 	}
 	// ReadOnly propose must also reject stale count=1 cleanly before estimating.
 	roCtx := &Context{UserID: "owner", Domain: probe, Caller: ExternalCaller(true)}

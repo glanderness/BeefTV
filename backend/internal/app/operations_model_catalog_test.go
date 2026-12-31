@@ -156,9 +156,13 @@ func TestAgentModelCatalogKeepsUnlimitedPromptImageModelsPriced(t *testing.T) {
 	if len(catalog.Channels) != 1 || len(catalog.Channels[0].Models) != 1 || catalog.Channels[0].Models[0].ModelKey != "gpt-image-2" {
 		t.Fatalf("the image model left the assistant catalog: %#v", catalog)
 	}
+	if catalog.Channels[0].Models[0].Pricing == nil || catalog.Channels[0].Models[0].Pricing.Image == nil || catalog.Channels[0].Models[0].Pricing.Image.Output["low"]["2K"] != 0.7 {
+		t.Fatalf("catalog lost pricing metadata: %+v", catalog.Channels[0].Models[0].Pricing)
+	}
+	// Official BeefTV models never fall back to stale local mirror pricing when disconnected.
 	got := operations.EstimateGenerationCost(session, []operations.EstimateTarget{{ModelKey: "beeftv::gpt-image-2", Kind: "image", Parameters: map[string]string{"count": "2"}}})
-	if got.Items[0].Amount == nil || *got.Items[0].Amount != 0.7 {
-		t.Fatalf("estimate: %+v", got.Items[0])
+	if got.Items[0].Amount != nil || !got.Items[0].Unavailable {
+		t.Fatalf("expected offline official estimate to return Unavailable, got: %+v", got.Items[0])
 	}
 }
 

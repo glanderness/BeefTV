@@ -223,3 +223,24 @@ test("批量创作表在估算等待、弹窗确认前修改表格或切换项�
         await page.close();
     }
 }, 30000);
+
+test("官方模型报价请求失败时诚实显示「暂未显示报价」灰态角标与说明，不留空白", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.addInitScript(() => {
+            window.__costEstimateFetcher = async () => {
+                throw new Error("offline");
+            };
+        });
+        await page.goto(server.url.href);
+        const badge = page.getByTestId("generation-cost-badge");
+        await badge.waitFor({ state: "visible" });
+        expect(await badge.textContent()).toBe("暂未显示报价");
+        expect(await badge.getAttribute("data-unavailable")).toBe("true");
+        await badge.focus();
+        await page.getByRole("tooltip").waitFor({ state: "visible" });
+        expect(await page.getByRole("tooltip").textContent()).toContain("暂时没拉到价格，仍可直接提交（按官方当前价格扣费）");
+    } finally {
+        await page.close();
+    }
+}, 30000);

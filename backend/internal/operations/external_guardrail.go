@@ -200,10 +200,11 @@ func CheckExternalGenerationGuardrail(
 			"external_budget_price_unknown",
 			"当前启用了外部 Agent 付费额度上限，但所选模型暂无固定报价，已阻止直接提交；请在「BeefTV MCP」页调整上限或改用已定价模型",
 			map[string]any{
-				"unknownCount":   estimate.Summary.Unknown,
-				"variable":       isVariable,
-				"maxPerCallCny":  cfg.MaxPerCallCNY,
-				"dailyBudgetCny": cfg.DailyBudgetCNY,
+				"unknownCount":     estimate.Summary.Unknown,
+				"unavailableCount": estimate.Summary.Unavailable,
+				"variable":         isVariable,
+				"maxPerCallCny":    cfg.MaxPerCallCNY,
+				"dailyBudgetCny":   cfg.DailyBudgetCNY,
 			},
 		)
 	}

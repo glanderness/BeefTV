@@ -16,13 +16,17 @@ import (
 )
 
 // ServerPricingEstimator calls the authoritative BeefTV pricing estimate API
-// when a live BeefTV connection is active. Callers that do not implement it
-// fall back to local catalog pricing.
+// when a live BeefTV connection is active. When unavailable, official BeefTV
+// targets report pricing.Unavailable instead of guessing stale local prices.
 type ServerPricingEstimator interface {
 	EstimateServerPricing(ctx context.Context, req beeftv.PricingEstimateRequest) (beeftv.PricingEstimateResponse, error)
 }
 
-const serverPricingEstimateTimeout = 3 * time.Second
+const (
+	serverPricingEstimateTimeout = 3 * time.Second
+	unavailableCostLabel         = "暂未显示报价"
+	unavailableCostReason        = "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试"
+)
 
 // EstimateTarget is one planned generation as the canvas would submit it.
 type EstimateTarget struct {
@@ -47,7 +51,7 @@ type GenerationEstimate struct {
 }
 
 func registerGenerationEstimateOp(r *Registry) {
-	r.Register(Op{AssistantCanvas: true, ID: "generation.estimate", Summary: "估算一组生成的费用（官方渠道优先使用服务端估价接口，离线或自建渠道回退到本地目录）；不写入、不建任务，没有价格的项目会写明原因", ReadOnly: true, Scope: ScopeWorkspaceRead,
+	r.Register(Op{AssistantCanvas: true, ID: "generation.estimate", Summary: "估算一组生成的费用（官方由服务端计算，断连返回暂未显示报价）；不写入、不建任务，无价项目写明原因", ReadOnly: true, Scope: ScopeWorkspaceRead,
 		Params: json.RawMessage(`{"type":"object","properties":{"targets":{"type":"array","minItems":1,"items":{"type":"object","properties":{"modelKey":{"type":"string"},"kind":{"type":"string","enum":["image","video","audio"]},"parameters":{"type":"object","additionalProperties":{"type":"string"},"description":"与节点相同的生成参数，如 size、quality、count、vquality、seconds"},"referenceImages":{"type":"integer","minimum":0},"referenceVideos":{"type":"integer","minimum":0},"referenceVideoSeconds":{"type":"number","minimum":0,"description":"参考视频总时长（秒）"},"sourceDurationSeconds":{"type":"number","minimum":0,"description":"随原视频时长操作的源视频时长（秒）"},"operation":{"type":"string","description":"生成操作，如 inpaint、replace_element、style_transfer、draft_to_final"},"text":{"type":"string","description":"配音台词"}},"required":["modelKey","kind"]}}},"required":["targets"]}`),
 		Handler: func(ctx *Context, raw json.RawMessage) (any, error) {
 			var args struct {
@@ -96,16 +100,18 @@ type preparedEstimateTarget struct {
 	request   pricing.Target
 }
 
-// EstimateGenerationCost prices planned targets. For official BeefTV channel
-// targets it prefers the authoritative server POST /v1/pricing/estimate API
-// when available, falling back seamlessly to the saved local catalog when
-// offline, unconfigured, or for BYOK channels.
+// EstimateGenerationCost prices planned targets. Official BeefTV channel
+// targets are priced exclusively by the authoritative server
+// POST /v1/pricing/estimate API; when unreachable or unconfigured they return
+// an honest Unavailable estimate instead of guessing stale local prices.
+// Third-party BYOK channels use only simple declared flat rates.
 func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationEstimate {
 	var catalog *modelcatalog.CatalogResponse
 	if reader, ok := domain.(ModelCatalogReader); ok {
 		catalog, _ = reader.AgentModelCatalog()
 	}
 	prepared := make([]preparedEstimateTarget, len(targets))
+	isManaged := make([]bool, len(targets))
 	serverIndices := make([]int, 0, len(targets))
 	serverTargets := make([]beeftv.PricingEstimateTarget, 0, len(targets))
 	for i, target := range targets {
@@ -115,6 +121,7 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 		if item.found && item.model.ManagedBeefTV != nil {
 			managedBeefTV = *item.model.ManagedBeefTV
 		}
+		isManaged[i] = managedBeefTV
 		if managedBeefTV && item.shortKey != "" && (catalog == nil || item.found) {
 			modelKey := item.shortKey
 			if item.found && strings.TrimSpace(item.model.ModelKey) != "" {
@@ -159,7 +166,7 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 					items[idx] = resp.Items[j]
 					pricedByServer[idx] = true
 				}
-				if len(serverIndices) == len(targets) && strings.TrimSpace(resp.Summary.Text) != "" && resp.Summary.Priced+resp.Summary.Unknown == len(targets) {
+				if len(serverIndices) == len(targets) && strings.TrimSpace(resp.Summary.Text) != "" && resp.Summary.Priced+resp.Summary.Unknown+resp.Summary.Unavailable == len(targets) {
 					summary := resp.Summary
 					serverSummary = &summary
 				}
@@ -169,6 +176,14 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 
 	for i, item := range prepared {
 		if pricedByServer[i] {
+			continue
+		}
+		if isManaged[i] {
+			if item.shortKey == "" || (catalog != nil && !item.found) {
+				items[i] = pricing.Unknown("找不到这个模型，暂无价格")
+				continue
+			}
+			items[i] = pricing.Unavailable(unavailableCostLabel, unavailableCostReason)
 			continue
 		}
 		items[i] = estimatePreparedTarget(item)
@@ -278,16 +293,12 @@ func estimatePreparedTarget(item preparedEstimateTarget) pricing.Estimate {
 		return pricing.Unknown("找不到这个模型，暂无价格")
 	}
 	table := item.model.Pricing
-	if item.request.Kind == "video" && len(item.model.VideoPricing) > 0 {
-		table = pricing.MergeVideoQuote(table, pricing.FromVideoQuote(item.model.VideoPricing))
-	}
-	if table == nil {
-		if item.channelID != beeftv.ChannelID {
-			return pricing.Unknown("自带 Key 的渠道暂无价格，按该渠道实际计费")
+	if table == nil && item.request.Kind == "video" && len(item.model.VideoPricing) > 0 {
+		if quoted := pricing.FromVideoQuote(item.model.VideoPricing); quoted != nil && quoted.VideoMode == "seconds" {
+			table = quoted
 		}
-		return pricing.Unknown("这个模型暂无价格")
 	}
-	return pricing.Quote(table, item.request)
+	return pricing.QuoteSimple(table, item.request)
 }
 
 func parsePositiveFiniteFloat(raw string) float64 {

@@ -55,11 +55,11 @@ func TestGenerationEstimateForwardsDownloadAndEditCoverageFields(t *testing.T) {
 	if probe.got.Targets[1].SourceDurationSeconds != 8 || probe.got.Targets[1].Seconds != 0 || probe.got.Targets[1].Operation != "replace_element" {
 		t.Fatalf("second target not forwarded: %+v", probe.got.Targets[1])
 	}
-	if got.Items[0].Amount == nil || *got.Items[0].Amount != 4.32 || !got.Items[0].Approx {
-		t.Fatalf("local merged combined estimate = %+v", got.Items[0])
+	if !got.Items[0].Unavailable || got.Items[0].Amount != nil {
+		t.Fatalf("offline official combined estimate must return Unavailable = %+v", got.Items[0])
 	}
-	if got.Items[1].Amount == nil || *got.Items[1].Amount != 7.68 || !got.Items[1].Approx {
-		t.Fatalf("local source-duration estimate = %+v", got.Items[1])
+	if !got.Items[1].Unavailable || got.Items[1].Amount != nil {
+		t.Fatalf("offline official source-duration estimate must return Unavailable = %+v", got.Items[1])
 	}
 }
 

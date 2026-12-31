@@ -263,9 +263,12 @@ func TestDynamicRangeAndFourKRatioConfigureValidationAndProposalSanitization(t *
 	if prepared.request.DynamicRange != "hdr" {
 		t.Fatalf("expected prepareEstimateTarget to keep hdr for kling-4.0 vquality=1080, got %+v", prepared.request)
 	}
+	if prepared.request.Seconds != 5 || prepared.request.Resolution != "1080" {
+		t.Fatalf("expected prepared request 1080/5s, got %+v", prepared.request)
+	}
 	est := estimatePreparedTarget(prepared)
-	if est.Amount == nil || *est.Amount != 7.5 || !strings.Contains(est.Basis, "1080p HDR") {
-		t.Fatalf("expected kling-4.0 1080 HDR 5s = ¥7.5, got %+v", est)
+	if est.Amount != nil || est.Label != "" {
+		t.Fatalf("expected complex HDR pricing to stay server-only (not under-priced locally), got %+v", est)
 	}
 	klingRecParams := map[string]string{"vquality": "1080", "videoDynamicRange": "hdr"}
 	klingRecMeta := map[string]any{"videoDynamicRange": "hdr"}
