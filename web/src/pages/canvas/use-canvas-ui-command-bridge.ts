@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ExternalTimelineSeekRequest } from "@/components/canvas/canvas-timeline-dialog";
+import { useInteractiveTourStore } from "@/components/canvas/interactive-tour/tour-store";
 import { navigateToSettings, openAccountSettingsModal } from "@/lib/settings-navigation";
 import { subscribeCanvasUiCommand, type CanvasUiCommand } from "@/services/canvas-external-writes";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -354,6 +355,31 @@ export function executeCanvasUiCommand(command: CanvasUiCommand, target: CanvasU
                 return true;
             }
             openAccountSettingsModal("general");
+            return true;
+        }
+        case "start_tour": {
+            // If Agent triggers the 3D Director tour while a Director node exists, open it so spotlights bind immediately.
+            if (command.tourId === "director_3d" && !target.readOnly) {
+                const directorNode = nodes.find(
+                    (node) =>
+                        node.type === CanvasNodeType.Director &&
+                        !(node.metadata?.directorSceneId && !node.metadata?.directorStage),
+                );
+                if (directorNode) {
+                    target.dialogs.setDirectorNodeId(directorNode.id);
+                }
+            }
+            return useInteractiveTourStore.getState().startTour(
+                {
+                    tourId: command.tourId,
+                    tourTitle: command.tourTitle,
+                    tourSteps: command.tourSteps,
+                },
+                "agent",
+            );
+        }
+        case "stop_tour": {
+            useInteractiveTourStore.getState().stopTour();
             return true;
         }
         case "director_render": {

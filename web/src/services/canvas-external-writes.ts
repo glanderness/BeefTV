@@ -81,6 +81,8 @@ export type CanvasUiCommandAction =
     | "open_panel"
     | "close_panel"
     | "open_settings"
+    | "start_tour"
+    | "stop_tour"
     | "director_render";
 
 export type CanvasUiCommand = {
@@ -97,6 +99,9 @@ export type CanvasUiCommand = {
     settingsSection?: string;
     openPromptPanel?: boolean;
     openToolbar?: boolean;
+    tourId?: string;
+    tourTitle?: string;
+    tourSteps?: import("@/components/canvas/interactive-tour/tour-catalog").InteractiveTourStep[];
     directorRender?: import("@/lib/director-v2/types").DirectorRenderCommandPayload;
     issuedAt?: string;
 };

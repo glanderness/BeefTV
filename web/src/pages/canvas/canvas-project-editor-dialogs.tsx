@@ -4,6 +4,7 @@ import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { buildEntityCardDraftFromNode, entityAssetToInsertPayload, getLiveEntityCardsSnapshot, publishLiveEntityCards, refreshCanvasEntityReferenceNodes } from "@/lib/entity-card";
 import { buildCanvasCharacterPayloadNode } from "./canvas-upload-asset-payload";
 import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import { useDirectorInStageRender } from "@/components/canvas/director-v2/use-director-in-stage-render";
 import type { DirectorImageOption } from "@/components/canvas/director-v2/director-v2-workbench";
 import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 import type { AssetPickerMediaKind } from "@/components/assets/asset-library-picker-modal";
@@ -140,6 +141,14 @@ export function CanvasProjectEditorDialogs({
     const queryClient = useContext(QueryClientContext);
     const shouldMountEntitySync = Boolean(queryClient);
     const { nodeById, infoNode, previewNode, activeScriptNode, activeDirectorNode, versionCompareNodes } = renderModel;
+    const directorInStageRender = useDirectorInStageRender({
+        projectId,
+        directorNodeId: dialogs.directorNodeId,
+        nodes,
+        nodesRef: document.nodesRef,
+        exportDraftsForRender: director.exportDirectorDrafts,
+        handleGenerateNode: generation.handleGenerateNode,
+    });
     const activeStyleProfileJson = nodes.find((node) => node.metadata?.workflowKind === "styleboard")?.metadata?.styleProfileJson;
     const activeStyleProfile = useMemo(() => parseStyleProfile(activeStyleProfileJson), [activeStyleProfileJson]);
     const directorImageOptions: DirectorImageOption[] = nodes
@@ -391,12 +400,21 @@ export function CanvasProjectEditorDialogs({
                         reconstructError={director.reconstructError}
                         exporting={director.exporting}
                         readOnly={readOnly}
+                        inStageRenderState={directorInStageRender.renderState}
                         onClose={() => dialogs.setDirectorNodeId(null)}
                         onChangeSpec={(next) => director.saveDirectorSpec(activeDirectorNode.id, next)}
                         onAppendProp={(prop) => director.appendDirectorProp(activeDirectorNode.id, prop)}
                         onUploadReferenceImage={readOnly ? undefined : (file) => director.uploadDirectorReferenceImage(activeDirectorNode.id, file)}
                         onReconstruct={(mode, srcId) => void director.reconstructDirectorStage(activeDirectorNode.id, mode, srcId)}
                         onExportDrafts={(sequence) => void director.exportDirectorDrafts(activeDirectorNode.id, { sequence })}
+                        onStartInStageRender={(params) => void directorInStageRender.startInStageRender(params)}
+                        onResetInStageRender={directorInStageRender.resetInStageRender}
+                        onRevealCanvasDrafts={() => {
+                            const targetId = directorInStageRender.renderState.videoNodeId || directorInStageRender.renderState.heroNodeId;
+                            dialogs.setDirectorNodeId(null);
+                            if (targetId) onFocusNode(targetId);
+                        }}
+                        onAskAssistant={onRequestAssistantDraft}
                         onCreateCloudPrevisDraft={(model) => director.createCloudPrevisDraft(activeDirectorNode.id, model)}
                     />
                 </Suspense>

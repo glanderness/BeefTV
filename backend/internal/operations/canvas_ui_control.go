@@ -60,6 +60,9 @@ type CanvasUICommand struct {
 	SettingsSection string                 `json:"settingsSection,omitempty"`
 	OpenPromptPanel *bool                  `json:"openPromptPanel,omitempty"`
 	OpenToolbar     *bool                  `json:"openToolbar,omitempty"`
+	TourID          string                 `json:"tourId,omitempty"`
+	TourTitle       string                 `json:"tourTitle,omitempty"`
+	TourSteps       []UITourStep           `json:"tourSteps,omitempty"`
 	DirectorRender  *DirectorRenderRequest `json:"directorRender,omitempty"`
 	IssuedAt        string                 `json:"issuedAt"`
 }
@@ -710,11 +713,11 @@ func registerCanvasUIControlOp(r *Registry) {
 		ReadOnly:        true,
 		ID:              "canvas.ui.control",
 		Category:        "canvas",
-		Summary:         "控制当前打开的画布界面视图：聚焦/选中节点、缩放适配画布、打开或跳转时间线播放头、打开节点预览与编辑面板（仅操控界面视角，不修改画布数据）",
+		Summary:         "控制当前打开的画布界面视图：聚焦/选中节点、缩放适配画布、打开或跳转时间线播放头、打开节点预览与编辑面板，或呼出交互式动画聚光灯教程（仅操控界面视角，不修改画布数据）",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"canvasId":{"type":"string"},` +
-			`"action":{"type":"string","enum":["focus_node","fit_view","select_nodes","set_zoom","open_timeline","seek_timeline","close_timeline","open_panel","close_panel","open_settings"],"description":"界面控制动作"},` +
+			`"action":{"type":"string","enum":["focus_node","fit_view","select_nodes","set_zoom","open_timeline","seek_timeline","close_timeline","open_panel","close_panel","open_settings","start_tour","stop_tour"],"description":"界面控制动作；start_tour 可在真实界面上呼出交互式动画聚光灯教程"},` +
 			`"nodeId":{"type":"string","description":"目标节点 ID（focus_node / open_timeline / 节点面板可用）"},` +
 			`"nodeIds":{"type":"array","items":{"type":"string"},"description":"多节点 ID 列表（focus_node 聚焦多节点或 select_nodes 选中节点，空数组清空选中）"},` +
 			`"scope":{"type":"string","enum":["all","selection"],"description":"fit_view 适配范围：all 全画布（默认）或 selection 仅选中节点"},` +
@@ -724,7 +727,10 @@ func registerCanvasUIControlOp(r *Registry) {
 			`"panel":{"type":"string","enum":["preview","info","subtitle","subtitle_erase","frames","mask_edit","crop","annotation","angle","lighting","emotion","image_resize","text_editor","script_editor","director","drawing","history","style_picker","node_search","assistant","cloud_sync","all"],"description":"open_panel / close_panel 目标面板（cloud_sync 打开画布云同步弹窗；all 仅用于 close_panel）"},` +
 			`"settingsSection":{"type":"string","enum":["general","storage","channels","prompts","diagnostics","account","models","mcp","plugins"],"description":"open_settings 要打开的设置分区（默认 storage）"},` +
 			`"openPromptPanel":{"type":"boolean","description":"focus_node 时是否打开节点提示词面板（默认按前端默认行为）"},` +
-			`"openToolbar":{"type":"boolean","description":"focus_node 时是否显示节点悬浮工具条"}` +
+			`"openToolbar":{"type":"boolean","description":"focus_node 时是否显示节点悬浮工具条"},` +
+			`"tourId":{"type":"string","enum":["director_3d","canvas_basics","first_video","cloud_sync","timeline_deliver"],"description":"start_tour 内置交互式动画教程 ID"},` +
+			`"tourTitle":{"type":"string","maxLength":80,"description":"start_tour 自定义动画教程标题（可选）"},` +
+			`"tourSteps":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$","description":"界面锚点 data-tour-id"},"title":{"type":"string","maxLength":80},"body":{"type":"string","maxLength":300},"gesture":{"type":"string","enum":["click","drag","type","spotlight"]},"placement":{"type":"string","enum":["auto","top","bottom","left","right"]}},"required":["target","title","body"]},"description":"start_tour 自定义动画教程步骤（可选，优先级高于 tourId）"}` +
 			`},"required":["canvasId","action"]}`),
 		Handler: opCanvasUIControl,
 	})
@@ -732,18 +738,21 @@ func registerCanvasUIControlOp(r *Registry) {
 
 func opCanvasUIControl(ctx *Context, raw json.RawMessage) (any, error) {
 	var args struct {
-		CanvasID        string   `json:"canvasId"`
-		Action          string   `json:"action"`
-		NodeID          string   `json:"nodeId,omitempty"`
-		NodeIDs         []string `json:"nodeIds,omitempty"`
-		Scope           string   `json:"scope,omitempty"`
-		Scale           *float64 `json:"scale,omitempty"`
-		TimeMs          *int64   `json:"timeMs,omitempty"`
-		Play            *bool    `json:"play,omitempty"`
-		Panel           string   `json:"panel,omitempty"`
-		SettingsSection string   `json:"settingsSection,omitempty"`
-		OpenPromptPanel *bool    `json:"openPromptPanel,omitempty"`
-		OpenToolbar     *bool    `json:"openToolbar,omitempty"`
+		CanvasID        string       `json:"canvasId"`
+		Action          string       `json:"action"`
+		NodeID          string       `json:"nodeId,omitempty"`
+		NodeIDs         []string     `json:"nodeIds,omitempty"`
+		Scope           string       `json:"scope,omitempty"`
+		Scale           *float64     `json:"scale,omitempty"`
+		TimeMs          *int64       `json:"timeMs,omitempty"`
+		Play            *bool        `json:"play,omitempty"`
+		Panel           string       `json:"panel,omitempty"`
+		SettingsSection string       `json:"settingsSection,omitempty"`
+		OpenPromptPanel *bool        `json:"openPromptPanel,omitempty"`
+		OpenToolbar     *bool        `json:"openToolbar,omitempty"`
+		TourID          string       `json:"tourId,omitempty"`
+		TourTitle       string       `json:"tourTitle,omitempty"`
+		TourSteps       []UITourStep `json:"tourSteps,omitempty"`
 	}
 	if err := decodeParams(raw, &args); err != nil {
 		return nil, err
@@ -908,6 +917,18 @@ func opCanvasUIControl(ctx *Context, raw json.RawMessage) (any, error) {
 			return nil, InvalidArg("invalid_params", "不支持打开的设置分区: "+section)
 		}
 		cmd.SettingsSection = section
+
+	case "start_tour":
+		tourID, tourTitle, cleanSteps, err := validateAndNormalizeStartTour(args.TourID, args.TourTitle, args.TourSteps)
+		if err != nil {
+			return nil, err
+		}
+		cmd.TourID = tourID
+		cmd.TourTitle = tourTitle
+		cmd.TourSteps = cleanSteps
+
+	case "stop_tour":
+		// 无需额外参数
 
 	default:
 		return nil, InvalidArg("invalid_params", "不支持的界面控制动作: "+args.Action)

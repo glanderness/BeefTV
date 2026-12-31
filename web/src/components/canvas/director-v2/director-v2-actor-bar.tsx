@@ -3,6 +3,7 @@ import { ChevronDown, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 
 import { ACTOR_COLOR_ORDER, BODY_PRESETS, COLOR_TAG_HEX, DIRECTOR_POSES, poseLabel } from "@/lib/director-v2/presets";
 import type { ActorStyle, CompiledCastMember } from "@/lib/director-v2/types";
+import { DirectorPoseIcon, QUICK_POSE_PRESETS } from "./director-v2-pose-icons";
 
 const POSE_GROUPS = [
     {
@@ -46,6 +47,11 @@ export function DirectorV2ActorBar({
 }: DirectorV2ActorBarProps) {
     const [subPanel, setSubPanel] = useState<"pose" | "body" | null>(null);
     const activeBodyLabel = BODY_PRESETS.find((b) => b.id === (selectedActor?.bodyPreset || "standard_male"))?.label || "标准成年男性 (1.72m)";
+
+    const selectPose = (poseId: string) => {
+        if (readOnly) return;
+        onUpdateSelectedActor({ pose: poseId });
+    };
 
     const stepPos = (axis: 0 | 2, delta: number) => {
         if (!selectedActor || readOnly) return;
@@ -101,7 +107,7 @@ export function DirectorV2ActorBar({
                                                 aria-pressed={active}
                                                 disabled={readOnly}
                                                 onClick={() => {
-                                                    onUpdateSelectedActor({ pose: pose.id });
+                                                    selectPose(pose.id);
                                                     setSubPanel(null);
                                                 }}
                                                 className="director-btn-spring h-7 rounded-lg border px-2 text-[11px] font-medium disabled:opacity-45"
@@ -285,7 +291,7 @@ export function DirectorV2ActorBar({
                                     background: "var(--director-chip-bg)",
                                 }}
                             >
-                                <span>姿态：{poseLabel(selectedActor.pose)}</span>
+                                <span>更多姿态：{poseLabel(selectedActor.pose)}</span>
                                 <ChevronDown className="size-3 opacity-65" />
                             </button>
 
@@ -315,6 +321,36 @@ export function DirectorV2ActorBar({
                                 <Trash2 className="size-3.5" />
                             </button>
                         </div>
+                    </div>
+
+                    {/* Row 2.5: Visual Quick-Pose Silhouette Strip (auto-switches capsule -> mannequin) */}
+                    <div
+                        data-testid="director-v2-quick-poses"
+                        className="flex flex-wrap items-center gap-1"
+                        role="group"
+                        aria-label="常用动作姿态快捷栏"
+                    >
+                        {QUICK_POSE_PRESETS.map((preset) => {
+                            const active = (selectedActor.pose || "stand") === preset.id;
+                            return (
+                                <button
+                                    key={preset.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    disabled={readOnly}
+                                    onClick={() => selectPose(preset.id)}
+                                    className="director-btn-spring inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium disabled:opacity-45"
+                                    style={{
+                                        borderColor: active ? "var(--director-primary-bg)" : "var(--director-glass-border)",
+                                        background: active ? "var(--director-primary-bg)" : "var(--director-chip-bg)",
+                                        color: active ? "var(--director-primary-fg)" : "var(--director-hud-text)",
+                                    }}
+                                >
+                                    <DirectorPoseIcon poseId={preset.id} className="size-3.5 shrink-0" />
+                                    <span>{preset.label}</span>
+                                </button>
+                            );
+                        })}
                     </div>
 
                     {/* Row 3: Direct X/Z Position Steppers + Facing Quick Buttons */}

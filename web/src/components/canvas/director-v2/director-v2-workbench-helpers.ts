@@ -1,5 +1,5 @@
-import { normalizeDirectorStageSpec, templatePropsFor } from "@/lib/director-v2/compiler";
-import type { DirectorShot, DirectorStageSpec, StageProp } from "@/lib/director-v2/types";
+import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import type { DirectorShot, DirectorStageSpec } from "@/lib/director-v2/types";
 
 export type DirectorWorkbenchPopover = "scene" | "cloud" | "export" | "shot" | "actor" | null;
 
@@ -58,64 +58,4 @@ export function computeShotStartSec(
         cursor += Math.max(1, shot.durationSec || 5);
     }
     return 0;
-}
-
-export function buildSampleStandoffSpec(spec: DirectorStageSpec, customProps: StageProp[]): DirectorStageSpec {
-    return {
-        ...spec,
-        title: spec.title === "3D 导演片场 1" || spec.title === "3D 导演片场" ? "街头双人对峙" : spec.title,
-        activeShotId: "shot-1",
-        stage: {
-            ...spec.stage,
-            kind: "template",
-            templateId: "street_alley",
-            actorStyle: "mannequin",
-        },
-        props: [...templatePropsFor("street_alley"), ...customProps],
-        cast: [
-            {
-                id: "actor-hero",
-                name: "主角",
-                colorTag: "red",
-                bodyPreset: "standard_male",
-                position: [-0.65, 0, -0.55],
-                facing: "actor:actor-rival",
-                pose: "fight_guard",
-            },
-            {
-                id: "actor-rival",
-                name: "对手",
-                colorTag: "amber",
-                bodyPreset: "standard_male",
-                position: [0.75, 0, -0.65],
-                facing: "actor:actor-hero",
-                pose: "hands_hips",
-            },
-        ],
-        shots: [
-            {
-                id: "shot-1",
-                name: "镜 1 · 街头推进",
-                durationSec: 4,
-                fps: 24,
-                shotSize: "full",
-                angle: "low_angle",
-                focalLengthMm: 24,
-                cameraMove: "dolly_in",
-                subjectId: "actor-hero",
-            },
-            {
-                id: "shot-2",
-                name: "镜 2 · 过肩环绕",
-                durationSec: 4,
-                fps: 24,
-                shotSize: "medium_close",
-                angle: "over_shoulder",
-                focalLengthMm: 50,
-                cameraMove: "orbit_right",
-                subjectId: "actor-rival",
-                overShoulderActorId: "actor-hero",
-            },
-        ],
-    };
 }

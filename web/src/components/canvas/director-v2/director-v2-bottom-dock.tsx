@@ -236,6 +236,7 @@ export function DirectorV2BottomDock({
                 <div className="flex items-center gap-1.5">
                     <button
                         type="button"
+                        data-tour-id="director-actor-toggle"
                         aria-expanded={actorBarOpen}
                         onClick={onToggleActorBar}
                         className="director-btn-spring inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium"

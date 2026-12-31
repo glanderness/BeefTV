@@ -37,6 +37,7 @@ import type { AssistantComposerRequest } from "./canvas-assistant-director-actio
 import { parseCanvasNavigationState, shouldAutoFitCanvasOnOpen } from "./canvas-navigation-focus";
 import { useExternalMcpActivityToast } from "@/hooks/use-external-mcp-activity-toast";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
+import { InteractiveTourOverlay } from "@/components/canvas/interactive-tour/interactive-tour-overlay";
 import { CanvasProjectStage } from "./canvas-project-stage";
 import { CanvasTopBar, formatCanvasTopBarTitle } from "./canvas-project-top-bar";
 import { CanvasRefreshShell } from "./canvas-refresh-shell";
@@ -949,6 +950,7 @@ function InfiniteCanvasPage() {
                     }
                 }}
             />
+            <InteractiveTourOverlay />
         </>
     );
 }

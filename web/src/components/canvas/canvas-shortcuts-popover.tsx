@@ -1,6 +1,8 @@
-import { SlidersHorizontal } from "lucide-react";
+import { PlayCircle, SlidersHorizontal } from "lucide-react";
 
 import { CANVAS_SHORTCUTS } from "@/lib/canvas/canvas-shortcuts";
+import { SHORTCUT_MENU_TOURS } from "@/components/canvas/interactive-tour/tour-catalog";
+import { useInteractiveTourStore } from "@/components/canvas/interactive-tour/tour-store";
 import { useI18n } from "@/i18n";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -50,6 +52,27 @@ export function CanvasShortcutsPopover({ x, theme, onClose }: { x: number; theme
                 })}
             </div>
             <div className="mt-1.5 border-t pt-1.5" style={{ borderColor: theme.toolbar.border }}>
+                <div className="mb-1 flex items-center gap-1 px-1 text-[11px] font-medium opacity-70">
+                    <PlayCircle className="size-3.5" />
+                    <span>{l("交互式动画教程", "Interactive Guided Tours")}</span>
+                </div>
+                <div className="mb-1.5 grid grid-cols-2 gap-1">
+                    {SHORTCUT_MENU_TOURS.map((tour) => (
+                        <button
+                            key={tour.id}
+                            type="button"
+                            data-testid={`canvas-shortcuts-tour-${tour.id}`}
+                            onClick={() => {
+                                onClose?.();
+                                useInteractiveTourStore.getState().startTour(tour.id, "user");
+                            }}
+                            className="rounded-[var(--r-sm)] border px-2 py-1 text-left text-[11px] font-medium opacity-85 transition-opacity hover:opacity-100"
+                            style={{ borderColor: theme.toolbar.border, color: theme.node.text }}
+                        >
+                            {tour.label}
+                        </button>
+                    ))}
+                </div>
                 <button
                     type="button"
                     data-testid="canvas-shortcuts-open-settings"

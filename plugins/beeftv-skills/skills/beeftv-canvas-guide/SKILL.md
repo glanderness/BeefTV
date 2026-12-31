@@ -75,9 +75,13 @@ description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口�
   - **批量创作表（`batch-table`）**：适合电商批量换装和多参考图组合生图，支持最多 6 组参考图列与全局提示词。
   - **可折叠分组（`frame`）与跨项目分组模板**：画布统一的空间归纳与玩法容器（合并原背板与本地画布文件夹），可容纳任意非容器节点（剧集、分镜、角色组、参考素材或玩法节点链），在画布原地展开与折叠为封面卡，外部连线自动汇聚到卡片边缘；展开态标题栏极简只显 `[v] 标题`（双击或右键重命名，右键可解散分组、存为分组模板或导出 `.beeftv-group.json` 分享），选中/悬停且组内有可运行生成节点时浮出「运行」按连线波次执行（与多选工具栏的「运行选中」共用同一引擎）；已保存的分组模板可在左下角「资产管理 → 模板」或右键画布空白处「插入分组模板」跨项目一键插入或导入他人分享文件；助手可直接调用 `canvas.region.manage`（`create` / `add_nodes` / `remove_nodes` / `toggle_collapse` / `unpack`）管理分组，调用 `canvas.group_template.manage`（`list` / `save` / `insert` / `delete`）管理跨项目分组模板，并通过 `canvas.digest` 读取各分组的 `collapsed`、`childIds` 与子节点的 `parentId`。
 
-## 4. 界面带路与人机接力（`canvas.ui.control`）
+## 4. 界面带路、交互式动画教程与人机接力（`canvas.ui.control`）
 
-当用户找不到入口、想看某个节点，或需要人工进行涂抹/手绘/镜头球微调时，主动调用 `canvas.ui.control` 帮用户把画布切过去：
+当用户问「BeefTV 怎么用」「3D 导演台怎么用」「怎么剪辑导出」「怎么开云同步」，或找不到某个按钮、想跟着实操学一遍时，**优先用 `canvas.ui.control` 直接在真实界面上呼出交互式动画聚光灯教程**（高亮真实按钮 + 点击/拖拽动画手势 + 气泡说明，不甩干巴巴的长说明书）；凡是工具能直接代办的，也同时提供帮用户直接做：
+- **交互式动画聚光灯教程（`start_tour` / `stop_tour`）**：
+  - 呼出内置动画教程：`canvas.ui.control(canvasId=..., action="start_tour", tourId="director_3d" | "canvas_basics" | "first_video" | "cloud_sync" | "timeline_deliver")`（其中 `director_3d` 在画布已有 3D 导演片场节点时会自动打开片场再高亮步骤）。
+  - 呼出自定义步骤引导：传 `tourSteps: [{ target, title, body, gesture: "click"|"drag"|"type"|"spotlight", placement }]`（最多 8 步，常用界面锚点含 `canvas-toolbar-add`、`canvas-toolbar-assistant`、`canvas-toolbar-timeline`、`canvas-header-cloud-sync`、`director-prompt-bar`、`director-actor-toggle`、`director-view-switcher`、`director-cinema-render`）。
+  - 结束引导：`canvas.ui.control(canvasId=..., action="stop_tour")`。
 - 定位/框选/缩放：`focus_node`（可附带 `openPromptPanel: true` 直接展开提示词输入面板）、`select_nodes`、`fit_view`、`set_zoom`。
 - 时间线控制：`open_timeline`、`seek_timeline`（跳到指定毫秒并可选播放）、`close_timeline`。
 - 直接打开界面面板（`open_panel`）：

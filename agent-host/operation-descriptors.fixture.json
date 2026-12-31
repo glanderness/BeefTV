@@ -4636,7 +4636,7 @@
   {
     "id": "canvas.ui.control",
     "category": "canvas",
-    "summary": "控制当前打开的画布界面视图：聚焦/选中节点、缩放适配画布、打开或跳转时间线播放头、打开节点预览与编辑面板（仅操控界面视角，不修改画布数据）",
+    "summary": "控制当前打开的画布界面视图：聚焦/选中节点、缩放适配画布、打开或跳转时间线播放头、打开节点预览与编辑面板，或呼出交互式动画聚光灯教程（仅操控界面视角，不修改画布数据）",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -4658,9 +4658,11 @@
             "close_timeline",
             "open_panel",
             "close_panel",
-            "open_settings"
+            "open_settings",
+            "start_tour",
+            "stop_tour"
           ],
-          "description": "界面控制动作"
+          "description": "界面控制动作；start_tour 可在真实界面上呼出交互式动画聚光灯教程"
         },
         "nodeId": {
           "type": "string",
@@ -4746,6 +4748,70 @@
         "openToolbar": {
           "type": "boolean",
           "description": "focus_node 时是否显示节点悬浮工具条"
+        },
+        "tourId": {
+          "type": "string",
+          "enum": [
+            "director_3d",
+            "canvas_basics",
+            "first_video",
+            "cloud_sync",
+            "timeline_deliver"
+          ],
+          "description": "start_tour 内置交互式动画教程 ID"
+        },
+        "tourTitle": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "start_tour 自定义动画教程标题（可选）"
+        },
+        "tourSteps": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "target": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+                "description": "界面锚点 data-tour-id"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "gesture": {
+                "type": "string",
+                "enum": [
+                  "click",
+                  "drag",
+                  "type",
+                  "spotlight"
+                ]
+              },
+              "placement": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "top",
+                  "bottom",
+                  "left",
+                  "right"
+                ]
+              }
+            },
+            "required": [
+              "target",
+              "title",
+              "body"
+            ]
+          },
+          "description": "start_tour 自定义动画教程步骤（可选，优先级高于 tourId）"
         }
       },
       "required": [

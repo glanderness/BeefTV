@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Box, Camera, ChevronDown, Clapperboard, Eye, Layers, Loader2, X } from "lucide-react";
+import { Box, Camera, ChevronDown, Clapperboard, Eye, HelpCircle, Layers, Loader2, Sparkles, X } from "lucide-react";
 
 import type { DirectorViewMode } from "@/lib/director-v2/depth-scene";
 import type { CameraViewMode } from "./director-v2-viewport";
@@ -13,6 +13,7 @@ type DirectorV2TopHudProps = {
     openPopover: string | null;
     readOnly: boolean;
     exporting: boolean;
+    inStageRenderStage?: string;
     generatingProp: boolean;
     customPropCount: number;
     sceneTriggerRef: RefObject<HTMLButtonElement | null>;
@@ -22,6 +23,7 @@ type DirectorV2TopHudProps = {
     onCameraViewChange: (mode: CameraViewMode) => void;
     onCycleViewMode: () => void;
     onTogglePopover: (name: "scene" | "cloud" | "export") => void;
+    onStartTour?: () => void;
     onClose: () => void;
 };
 
@@ -40,6 +42,7 @@ export function DirectorV2TopHud({
     openPopover,
     readOnly,
     exporting,
+    inStageRenderStage = "idle",
     generatingProp,
     customPropCount,
     sceneTriggerRef,
@@ -49,6 +52,7 @@ export function DirectorV2TopHud({
     onCameraViewChange,
     onCycleViewMode,
     onTogglePopover,
+    onStartTour,
     onClose,
 }: DirectorV2TopHudProps) {
     const activeViewIdx = Math.max(0, VIEW_MODES.findIndex(([m]) => m === cameraView));
@@ -95,6 +99,7 @@ export function DirectorV2TopHud({
 
             {/* Center: Spring Sliding View Switcher + Clay/Depth Mode */}
             <div
+                data-tour-id="director-view-switcher"
                 className="flex items-center gap-1 rounded-xl p-0.5 text-[12px]"
                 style={{ background: "var(--director-chip-bg)" }}
             >
@@ -173,17 +178,51 @@ export function DirectorV2TopHud({
                 <button
                     ref={exportTriggerRef}
                     type="button"
+                    data-tour-id="director-cinema-render"
                     aria-expanded={openPopover === "export"}
-                    disabled={readOnly || exporting}
+                    disabled={readOnly}
                     onClick={() => onTogglePopover("export")}
-                    title="导出本地免费白模草稿，或创建云端 AI 动态预演视频"
+                    title="原地一键出电影成片，或免费导出 3D 白模 / 云端预演"
                     className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold disabled:opacity-50"
                     style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
                 >
-                    {exporting ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                    <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出 / 预演"}</span>
-                    {!readOnly && !exporting ? <ChevronDown className="size-3 opacity-75" /> : null}
+                    {exporting ||
+                    inStageRenderStage === "exporting_clay" ||
+                    inStageRenderStage === "generating_hero" ||
+                    inStageRenderStage === "generating_video" ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                        <Sparkles className="size-3" />
+                    )}
+                    <span>
+                        {readOnly
+                            ? "只读预览"
+                            : inStageRenderStage === "generating_hero"
+                              ? "精修首帧中…"
+                              : inStageRenderStage === "generating_video"
+                                ? "成片生成中…"
+                                : inStageRenderStage === "done"
+                                  ? "成片已就绪"
+                                  : exporting || inStageRenderStage === "exporting_clay"
+                                    ? "白模渲染中…"
+                                    : "一键出片"}
+                    </span>
+                    {!readOnly ? <ChevronDown className="size-3 opacity-75" /> : null}
                 </button>
+
+                {onStartTour ? (
+                    <button
+                        type="button"
+                        data-testid="director-top-hud-tour"
+                        aria-label="播放 3D 片场动画教程"
+                        title="播放 3D 片场互动动画教程"
+                        onClick={onStartTour}
+                        className="director-btn-spring grid size-7 shrink-0 place-items-center rounded-full"
+                        style={{ background: "var(--director-chip-bg)" }}
+                    >
+                        <HelpCircle className="size-3.5" />
+                    </button>
+                ) : null}
 
                 <button
                     type="button"
