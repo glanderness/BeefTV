@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -10,10 +11,26 @@ import (
 
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/kernel"
+	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/transcription"
 
 	"github.com/gin-gonic/gin"
 )
+
+type beeftvAccountActivityAdapter struct {
+	svc beefTVConnections
+}
+
+func (a beeftvAccountActivityAdapter) AccountActivity(ctx context.Context, tab string, page, pageSize int) (beeftv.AccountActivityView, error) {
+	if isNilService(a.svc) {
+		return beeftv.AccountActivityView{}, operations.Unsupported("account_activity_unavailable", "当前运行环境尚未连接 BeefTV 账户，无法查询余额与消费明细")
+	}
+	conn := a.svc.BeefTV()
+	if conn == nil {
+		return beeftv.AccountActivityView{}, operations.Unsupported("account_activity_unavailable", "当前运行环境尚未连接 BeefTV 账户，无法查询余额与消费明细")
+	}
+	return conn.AccountActivity(ctx, tab, page, pageSize)
+}
 
 // beefTVConnections resolves the local workspace and the managed connection.
 // A nil connection is still reported as not initialized.

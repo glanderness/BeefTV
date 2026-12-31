@@ -8031,6 +8031,47 @@
     "replay": "safe"
   },
   {
+    "id": "workspace.account.activity",
+    "category": "workspace",
+    "summary": "只读查询当前 BeefTV 账号钱包余额、消费扣费、预扣退差、充值订单与积分有效期批次（不含任何密钥或支付动作）",
+    "readOnly": true,
+    "scope": "workspace_read",
+    "params": {
+      "type": "object",
+      "properties": {
+        "tab": {
+          "type": "string",
+          "enum": [
+            "usage",
+            "topups",
+            "lots"
+          ],
+          "description": "查询明细类型：usage 消费与预扣/退差（默认）、topups 充值订单、lots 积分批次与有效期"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "页码（默认 1）"
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "每页条数（默认 20，最大 50）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
+  },
+  {
     "id": "workspace.channel.list",
     "category": "workspace",
     "summary": "查看已配置模型渠道（已脱敏）、默认模型、可用协议插件列表及联网搜索状态",

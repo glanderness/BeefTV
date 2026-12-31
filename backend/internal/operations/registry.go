@@ -57,6 +57,7 @@ type Context struct {
 	WebSearch             WebSearchHost
 	LocalMount            LocalMountHost
 	WorkspaceSettings     WorkspaceSettingsHost
+	AccountActivity       AccountActivityHost
 	StorageCleanup        StorageCleanupHost
 	CloudSync             CloudSyncHost
 	Diagnostics           DiagnosticsHost
@@ -144,6 +145,7 @@ type Registry struct {
 	webSearch             WebSearchHost
 	localMount            LocalMountHost
 	workspaceSettings     WorkspaceSettingsHost
+	accountActivity       AccountActivityHost
 	storageCleanup        StorageCleanupHost
 	cloudSync             CloudSyncHost
 	diagnostics           DiagnosticsHost
@@ -221,6 +223,12 @@ func (r *Registry) SetLocalMountHost(host LocalMountHost) {
 func (r *Registry) SetWorkspaceSettingsHost(host WorkspaceSettingsHost) {
 	if r != nil {
 		r.workspaceSettings = host
+	}
+}
+
+func (r *Registry) SetAccountActivityHost(host AccountActivityHost) {
+	if r != nil {
+		r.accountActivity = host
 	}
 }
 
@@ -705,7 +713,7 @@ func (r *Registry) Execute(req Request) (Result, error) {
 		if trackCanvasWrite {
 			beforeCanvasRaw, _ = domain.UserCanvasProject(req.UserID, target.CanvasID)
 		}
-		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics, DirectorReconstructor: r.directorReconstructor, DirectorResources: r.directorResources, BillingDisplayFn: r.billingDisplay}
+		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, AccountActivity: r.accountActivity, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics, DirectorReconstructor: r.directorReconstructor, DirectorResources: r.directorResources, BillingDisplayFn: r.billingDisplay}
 		if controller, ok := r.binder.(TaskController); ok {
 			execCtx.TaskControl = controller
 		}

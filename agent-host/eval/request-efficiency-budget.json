@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3527,
-  "maxToolsChars": 49098,
-  "maxHeaderPlusToolsChars": 52625,
+  "maxToolsChars": 49607,
+  "maxHeaderPlusToolsChars": 53134,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -47,6 +47,7 @@
     "task_get": 171,
     "web_fetch": 390,
     "web_search": 356,
+    "workspace_account_activity": 508,
     "canvas_timeline_deliver": 3437,
     "plan_update": 487,
     "assistant_decision_card": 2467,
@@ -267,6 +268,11 @@
       "reason": "audioDuration 参数说明补充仅无参考写歌/纯音乐生效，改词翻唱不支持（+42 chars）",
       "maxToolsChars": 49098,
       "maxHeaderPlusToolsChars": 52625
+    },
+    {
+      "reason": "新增只读钱包余额与消费退差查询工具 workspace.account.activity",
+      "maxToolsChars": 49607,
+      "maxHeaderPlusToolsChars": 53134
     }
   ]
 }

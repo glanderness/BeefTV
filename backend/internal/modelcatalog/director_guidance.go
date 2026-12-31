@@ -617,7 +617,7 @@ func deriveCautions(capKind, family, modelKey, displayName string, capConfig map
 		id := strings.ToLower(strings.TrimSpace(modelKey + " " + displayName))
 		if audioSupportsOp(capConfig, "generate") || strings.Contains(id, "music") || strings.Contains(id, "suno") || strings.Contains(id, "bgm") || strings.Contains(id, "minimax-music") {
 			if supported, declared := audioSupportsRefKind(capConfig, "audio"); supported {
-				return []string{"支持5种音乐模式（单次最多连1个参考素材，音频/图片/视频三选一）：连1段音频为歌曲混音/改词重唱（prompt必填风格词+audioLyrics新词必填，注意会重新编曲重唱而非逐毫秒原轨替换）；连1张图或视频为画面配乐（可设audioStart/audioEnd毫秒）；无参考写audioLyrics为歌词生曲（可设audioGender/audioDuration），设audioIsInstrumental=true为纯音乐，不写歌词只写prompt为提示词生曲（可设audioStyles/audioDuration）；输出尾部默认含约5秒官方AI水印播报"}
+				return []string{"支持5种音乐模式（单次最多连1个媒体参考素材，音频/图片/视频三选一，歌词文本节点不计入）：连1段音频为改词翻唱（prompt必填风格词+audioLyrics新词必填；短旋律会扩编为整首，建议写足主/副歌并试听）；连1张图或视频为画面配乐（可设audioStart/audioEnd毫秒）；无参考写audioLyrics为歌词生曲（可设audioGender/audioDuration），设audioIsInstrumental=true为纯音乐，不写歌词只写prompt为提示词生曲（可设audioStyles/audioDuration）；参考¥1.90–¥6.00/首（预扣¥6.00自动退差）；尾部强制附加约3.9秒静音+1.8秒「当前内容由AI生成」播报（剪辑可裁尾约5.7秒）"}
 			} else if declared || strings.Contains(id, "minimax-music") || strings.Contains(id, "mureka") {
 				return []string{"仅支持文字曲风与歌词从头编曲，不支持参考音频、伴奏输入或原曲换词翻唱；遇到保留原曲/原唱换词需求应直接如实告知，勿先分轨再承诺绑定伴奏生成"}
 			}
