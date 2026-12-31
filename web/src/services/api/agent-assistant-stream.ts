@@ -157,6 +157,69 @@ export async function observeAssistantTurnStream(
     }
 }
 
+const STREAM_RECONNECT_BACKOFFS_MS = [800, 1500];
+const RETRYABLE_STREAM_DETACH_REASONS = new Set([
+    "stream_disconnected",
+    "interrupted",
+    "observer_error",
+    "host_unreachable",
+    "queued_on_other_host",
+    "model_unavailable_for_resume",
+    "turn_model_frozen",
+    "model_not_configured",
+    "http_502",
+    "http_503",
+    "http_504",
+    "http_429",
+    "http_408",
+]);
+
+/**
+ * 带有限静默重连的只读观测流封装：遇到瞬时断连（如蓝绿发布切槽）先静默重连，
+ * 重连成功则无感继续接收快照与事件；耗尽或非瞬时错误立即抛出给上层回退 /history。
+ */
+export async function observeAssistantTurnStreamWithReconnect(
+    canvasId: string,
+    target: { sessionId?: string; turnId: string; requestId?: string },
+    handlers: StreamHandlers,
+    signal?: AbortSignal,
+    options?: {
+        backoffsMs?: number[];
+        shouldRetry?: () => boolean;
+        observe?: typeof observeAssistantTurnStream;
+    },
+): Promise<void> {
+    const backoffsMs = options?.backoffsMs ?? STREAM_RECONNECT_BACKOFFS_MS;
+    const observe = options?.observe ?? observeAssistantTurnStream;
+    for (let attempt = 0; ; attempt += 1) {
+        try {
+            await observe(canvasId, target, handlers, signal);
+            return;
+        } catch (err) {
+            if (err instanceof AgentStreamDetachedError && signal?.aborted) {
+                throw new DOMException("Aborted", "AbortError");
+            }
+            const retryable = err instanceof AgentStreamDetachedError
+                && RETRYABLE_STREAM_DETACH_REASONS.has(err.reason)
+                && (options?.shouldRetry ? options.shouldRetry() : true)
+                && attempt < backoffsMs.length;
+            if (!retryable) throw err;
+            const delayMs = backoffsMs[attempt];
+            await new Promise<void>((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    signal?.removeEventListener("abort", onAbort);
+                    resolve();
+                }, delayMs);
+                const onAbort = () => {
+                    clearTimeout(timer);
+                    reject(new DOMException("Aborted", "AbortError"));
+                };
+                signal?.addEventListener("abort", onAbort, { once: true });
+            });
+        }
+    }
+}
+
 // NDJSON 流式对话：保留给直接消费单连接 /assistant/chat 的既有测试与调用方。
 export async function streamAgentChat(
     canvasId: string,

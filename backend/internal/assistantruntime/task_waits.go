@@ -61,6 +61,10 @@ type subControl struct {
 // TaskWaitRegistry stores active parked-tool wait subscriptions (optionally
 // persisted under DataDir) and dispatches POST /signals to agent-host as soon
 // as subscribed business tasks settle, fail, or cancel.
+type sharedTaskWaitStore interface {
+	IsSharedStore() bool
+}
+
 type TaskWaitRegistry struct {
 	host            *Host
 	store           TaskWaitStore
@@ -68,6 +72,9 @@ type TaskWaitRegistry struct {
 	notifyCh        chan struct{}
 	mu              sync.Mutex
 	subs            map[string]TaskWaitSubscription
+	knownStoreKeys  map[string]bool
+	storeGen        map[string]uint64
+	pendingStoreOps map[string]int
 	subCtrl         map[string]*subControl
 	nextEpoch       uint64
 	retryFailures   map[string]int
@@ -99,6 +106,9 @@ func newTaskWaitRegistry(host *Host, dataDir string, stores ...TaskWaitStore) *T
 		store:           store,
 		notifyCh:        make(chan struct{}, 1),
 		subs:            map[string]TaskWaitSubscription{},
+		knownStoreKeys:  map[string]bool{},
+		storeGen:        map[string]uint64{},
+		pendingStoreOps: map[string]int{},
 		subCtrl:         map[string]*subControl{},
 		retryFailures:   map[string]int{},
 		nextAttemptAt:   map[string]time.Time{},
@@ -149,6 +159,7 @@ func (r *TaskWaitRegistry) ensureControlLocked(key string) *subControl {
 
 func (r *TaskWaitRegistry) removeLocked(key string) {
 	delete(r.subs, key)
+	delete(r.knownStoreKeys, key)
 	delete(r.retryFailures, key)
 	delete(r.nextAttemptAt, key)
 	if ctrl := r.subCtrl[key]; ctrl != nil {
@@ -236,9 +247,11 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 	delete(r.retryFailures, key)
 	delete(r.nextAttemptAt, key)
 	r.paused = false
+	r.markLocalStoreMutationLocked(key)
 	r.startWatcherLocked()
 	r.mu.Unlock()
 	if r.store != nil {
+		defer r.finishLocalStoreMutation(key)
 		if err := r.syncStoreKey(key, persistedSub); err != nil {
 			log.Printf("task_wait_upsert_failed key=%q err=%v", key, err)
 			return err
@@ -286,12 +299,14 @@ func (r *TaskWaitRegistry) Cancel(canvasID, sessionID string, durableTaskID int6
 		key := taskWaitKey(tenantKey, canvasID, sessionID, durableTaskID)
 		if existing, ok := r.subs[key]; ok {
 			removed = append(removed, existing)
+			r.markLocalStoreMutationLocked(key)
 			r.removeLocked(key)
 		}
 	} else if canvasID != "" || sessionID != "" {
 		for key, sub := range r.subs {
 			if (tenantKey == "" || sub.TenantKey == tenantKey) && (canvasID == "" || sub.CanvasID == canvasID) && (sessionID == "" || sub.SessionID == sessionID) {
 				removed = append(removed, sub)
+				r.markLocalStoreMutationLocked(key)
 				r.removeLocked(key)
 			}
 		}
@@ -300,7 +315,9 @@ func (r *TaskWaitRegistry) Cancel(canvasID, sessionID string, durableTaskID int6
 	if len(removed) > 0 && r.store != nil {
 		for _, sub := range removed {
 			key := taskWaitKey(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID)
-			if err := r.syncStoreKey(key, sub); err != nil {
+			err := r.syncStoreKey(key, sub)
+			r.finishLocalStoreMutation(key)
+			if err != nil {
 				log.Printf("task_wait_delete_failed canvas=%q session=%q err=%v", sub.CanvasID, sub.SessionID, err)
 			}
 		}
@@ -318,7 +335,7 @@ func (r *TaskWaitRegistry) NotifyTaskChanged(taskID string) {
 	}
 	taskID = strings.TrimSpace(taskID)
 	r.mu.Lock()
-	relevant := len(r.subs) > 0 && taskID == ""
+	relevant := r.isSharedStore() || (len(r.subs) > 0 && taskID == "")
 	if !relevant && taskID != "" {
 		for _, sub := range r.subs {
 			for _, id := range sub.TaskIDs {
@@ -435,7 +452,7 @@ func (r *TaskWaitRegistry) signalWake() {
 }
 
 func (r *TaskWaitRegistry) startWatcherLocked() {
-	if r.closed || r.paused || r.watching || r.evaluator == nil || len(r.subs) == 0 {
+	if r.closed || r.paused || r.watching || r.evaluator == nil || (!r.isSharedStore() && len(r.subs) == 0) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -465,7 +482,7 @@ func (r *TaskWaitRegistry) watchLoop(ctx context.Context, done chan struct{}, in
 	for {
 		nextWait := r.sweep(ctx)
 		r.mu.Lock()
-		shouldExit := r.closed || r.paused || r.evaluator == nil || len(r.subs) == 0
+		shouldExit := r.closed || r.paused || r.evaluator == nil || (!r.isSharedStore() && len(r.subs) == 0)
 		if shouldExit && r.watchDone == done {
 			r.watching = false
 			r.cancelWatch = nil
@@ -519,6 +536,7 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 	if ctx.Err() != nil {
 		return 0
 	}
+	r.syncFromStore()
 	now := time.Now().UTC()
 	var earliestRetry time.Time
 	r.mu.Lock()
@@ -532,6 +550,7 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 	for key, sub := range r.subs {
 		if createdAt, err := time.Parse(time.RFC3339Nano, sub.CreatedAt); err == nil && now.Sub(createdAt) > taskWaitMaxAge {
 			prunedSubs = append(prunedSubs, sub)
+			r.markLocalStoreMutationLocked(key)
 			r.removeLocked(key)
 			continue
 		}
@@ -547,6 +566,7 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 		}
 		if len(pending) == 0 {
 			prunedSubs = append(prunedSubs, sub)
+			r.markLocalStoreMutationLocked(key)
 			r.removeLocked(key)
 			continue
 		}
@@ -569,7 +589,9 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 	if len(prunedSubs) > 0 && r.store != nil {
 		for _, sub := range prunedSubs {
 			key := taskWaitKey(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID)
-			if err := r.syncStoreKey(key, sub); err != nil {
+			err := r.syncStoreKey(key, sub)
+			r.finishLocalStoreMutation(key)
+			if err != nil {
 				log.Printf("task_wait_prune_failed canvas=%q session=%q err=%v", sub.CanvasID, sub.SessionID, err)
 			}
 		}
@@ -818,8 +840,10 @@ func (r *TaskWaitRegistry) markDelivered(key string, epoch uint64, taskID string
 	} else {
 		r.subs[key] = sub
 	}
+	r.markLocalStoreMutationLocked(key)
 	r.mu.Unlock()
 	if r.store != nil {
+		defer r.finishLocalStoreMutation(key)
 		if err := r.syncStoreKey(key, sub); err != nil {
 			if allDone {
 				log.Printf("task_wait_delete_delivered_failed key=%q err=%v", key, err)
@@ -842,9 +866,11 @@ func (r *TaskWaitRegistry) dropSubscription(key string, epoch uint64) {
 		r.mu.Unlock()
 		return
 	}
+	r.markLocalStoreMutationLocked(key)
 	r.removeLocked(key)
 	r.mu.Unlock()
 	if r.store != nil {
+		defer r.finishLocalStoreMutation(key)
 		if err := r.syncStoreKey(key, sub); err != nil {
 			log.Printf("task_wait_drop_delete_failed key=%q err=%v", key, err)
 		}
@@ -879,6 +905,7 @@ func (r *TaskWaitRegistry) load() {
 		}
 		key := taskWaitKey(item.TenantKey, item.CanvasID, item.SessionID, item.DurableTaskID)
 		r.subs[key] = item
+		r.knownStoreKeys[key] = true
 		r.ensureControlLocked(key)
 	}
 }

@@ -33,7 +33,7 @@ export * from "./agent-assistant-types";
 export { ensureAgentUiSession, resetAgentUiSession };
 export { requestAssistantTakeover, handbackAssistantTakeover } from "./assistant-takeover";
 export { submitAssistantDecisionCard } from "./assistant-decision-cards";
-export { submitAssistantTurn, observeAssistantTurnStream, streamAgentChat, cancelAgentChat, steerAgentChat } from "./agent-assistant-stream";
+export { submitAssistantTurn, observeAssistantTurnStream, observeAssistantTurnStreamWithReconnect, streamAgentChat, cancelAgentChat, steerAgentChat } from "./agent-assistant-stream";
 
 // 与服务端技能脚本最大超时一致，另留出排队和结果回传时间。
 const SKILL_SCRIPT_MAX_TIMEOUT_SEC = 1800;

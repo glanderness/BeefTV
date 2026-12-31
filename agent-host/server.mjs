@@ -36,6 +36,7 @@ import {
   createBudgetContextView,
   createDynamicBeeftvProvider,
   extractOpsForwardHeaders,
+  extractRuntimeAuthHeader,
   extractTenantKey,
   getRequestContext,
   isMultiTenantEnabled,
@@ -745,11 +746,17 @@ async function handleAuthenticatedRequest(req, res, url, tenantKey) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+const MAX_HTTP_HEADER_SIZE_BYTES = 128 * 1024;
+const server = http.createServer({ maxHeaderSize: MAX_HTTP_HEADER_SIZE_BYTES }, async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const auth = authorized(req);
   if (url.pathname !== '/health' && !auth.ok) {
     respond(res, 403, { code: 403, reason: auth.reason });
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/drain') {
+    turnQueue.beginDrain();
+    respond(res, 200, { ok: true, draining: true });
     return;
   }
   if (req.method === 'GET' && url.pathname === '/health') {
@@ -796,7 +803,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const opsForwardHeaders = extractOpsForwardHeaders(req);
-  await runWithRequestContext({ tenantKey, opsForwardHeaders, runtimeAuth: null }, () =>
+  const runtimeAuth = extractRuntimeAuthHeader(req);
+  await runWithRequestContext({ tenantKey, opsForwardHeaders, runtimeAuth }, () =>
     handleAuthenticatedRequest(req, res, url, tenantKey));
 });
 

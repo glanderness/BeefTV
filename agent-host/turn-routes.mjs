@@ -442,6 +442,18 @@ export function createTurnRouteHandlers({
       return value;
     };
     const readDurableHistoryEntry = async (entry, { isMounted = true } = {}) => {
+      if (isMounted && !entry.running && !entry.runtimeAuth) {
+        const reqCtx = getRequestContext();
+        if (reqCtx?.runtimeAuth || (reqCtx?.opsForwardHeaders && Object.keys(reqCtx.opsForwardHeaders).length > 0)) {
+          attachEntryEphemeralContext(entry, {
+            tenantKey: reqCtx.tenantKey || '',
+            runtimeAuth: reqCtx.runtimeAuth || null,
+            ...(reqCtx.opsForwardHeaders && Object.keys(reqCtx.opsForwardHeaders).length > 0
+              ? { opsForwardHeaders: reqCtx.opsForwardHeaders }
+              : {}),
+          });
+        }
+      }
       const recovery = isMounted
         ? await durable.recoverForRead(entry)
         : await durable.inspectReadOnlyEntry(entry);
@@ -453,10 +465,21 @@ export function createTurnRouteHandlers({
       }
       const value = await durable.historyOf(entry);
       if (recovery.unresumableTurn && value.active?.requestId === recovery.unresumableTurn.requestId) {
-        value.turns = [...value.turns, recovery.unresumableTurn];
-        value.active = null;
-        if (recovery.unresumableReason && TRANSIENT_UNRESUMABLE_REASONS.has(recovery.unresumableReason)) {
+        const isTransient = Boolean(recovery.unresumableReason && TRANSIENT_UNRESUMABLE_REASONS.has(recovery.unresumableReason));
+        const isParked = Boolean(
+          value.active?.parked
+          || (Array.isArray(value.active?.parkedTools) && value.active.parkedTools.length > 0)
+          || (isMounted && Array.isArray(entry.parkedTools) && entry.parkedTools.length > 0),
+        );
+        if (isTransient && isParked) {
           value.pausedTurnReason = recovery.unresumableReason;
+          value.active.pausedTurnReason = recovery.unresumableReason;
+        } else {
+          value.turns = [...value.turns, recovery.unresumableTurn];
+          value.active = null;
+          if (isTransient) {
+            value.pausedTurnReason = recovery.unresumableReason;
+          }
         }
       }
       const ownsProjection = Boolean(isMounted && value.active && entry.turnProjectionTurnId && value.active.turnId === entry.turnProjectionTurnId);
@@ -618,9 +641,31 @@ export function createTurnRouteHandlers({
     const entry = live?.sessionId === targetSessionId
       ? live
       : await durable.activateSession(canvasId, targetSessionId, { publishPointer: false });
+    if (!entry.running && !entry.runtimeAuth) {
+      const reqCtx = getRequestContext();
+      if (reqCtx?.runtimeAuth || (reqCtx?.opsForwardHeaders && Object.keys(reqCtx.opsForwardHeaders).length > 0)) {
+        attachEntryEphemeralContext(entry, {
+          tenantKey: reqCtx.tenantKey || '',
+          runtimeAuth: reqCtx.runtimeAuth || null,
+          ...(reqCtx.opsForwardHeaders && Object.keys(reqCtx.opsForwardHeaders).length > 0
+            ? { opsForwardHeaders: reqCtx.opsForwardHeaders }
+            : {}),
+        });
+      }
+    }
     const recovery = await durable.recoverForRead(entry);
     if (recovery.submission) followDurable(entry, recovery.submission);
     const snapshot = await durable.historyOf(entry, { includeContext: false });
+    if (recovery.unresumableReason && TRANSIENT_UNRESUMABLE_REASONS.has(recovery.unresumableReason)) {
+      const matchesTransient = Boolean(
+        recovery.unresumableTurn
+        && ((turnId && recovery.unresumableTurn.turnId === turnId) || (requestId && recovery.unresumableTurn.requestId === requestId)),
+      );
+      if (matchesTransient || (snapshot.active && ((turnId && snapshot.active.turnId === turnId) || (requestId && snapshot.active.requestId === requestId)))) {
+        respond(res, 503, { code: 503, reason: recovery.unresumableReason });
+        return;
+      }
+    }
     const settled = (snapshot.turns || []).find((turn) => (turnId && turn.turnId === turnId) || (requestId && turn.requestId === requestId))
       || (recovery.unresumableTurn && ((turnId && recovery.unresumableTurn.turnId === turnId) || (requestId && recovery.unresumableTurn.requestId === requestId)) ? recovery.unresumableTurn : null);
     if (settled) {

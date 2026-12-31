@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
@@ -469,6 +471,61 @@ func TestBuildWebRuntimeAuthPayloadModelExplicitAndCatalog(t *testing.T) {
 	explicit := buildWebRuntimeAuthPayload(ctx, beef, cred, "beeftv::claude-sonnet-4-6")
 	if explicit["modelExplicit"] != true || explicit["modelId"] != "claude-sonnet-4-6" || explicit["modelApi"] != "anthropic-messages" {
 		t.Fatalf("unexpected explicit runtimeAuth: %#v", explicit)
+	}
+}
+
+func TestAttachWebRuntimeAuthHeaderSetsEncodedAuthAndOpsHeaders(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/assistant/history?canvasId=c1", nil)
+	c.Set(webModeGinKey, true)
+	c.Set(webPrincipalGinKey, &WebPrincipal{
+		User:            &model.User{ID: "u-1"},
+		RawSessionToken: "sess-tok",
+		EffectiveTeamID: "team-9",
+		Credential: beeftv.Credential{
+			BaseURL:   "https://api.beeftv.ai",
+			APIKey:    "sk-header-test",
+			AccountID: "acc-1",
+		},
+	})
+	upstream := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9999/history?canvasId=c1", nil)
+	attachWebRuntimeAuthHeader(c, upstream)
+
+	if got := upstream.Header.Get(assistantruntime.ForwardUserIDHeader); got != "u-1" {
+		t.Fatalf("expected user id header u-1, got %q", got)
+	}
+	if got := upstream.Header.Get(assistantruntime.ForwardTeamIDHeader); got != "team-9" {
+		t.Fatalf("expected team id header team-9, got %q", got)
+	}
+	if got := upstream.Header.Get(assistantruntime.ForwardWebSessionTokenHeader); got != "sess-tok" {
+		t.Fatalf("expected session token header, got %q", got)
+	}
+	encoded := upstream.Header.Get(webRuntimeAuthHeader)
+	if encoded == "" {
+		t.Fatal("expected X-Beeftv-Runtime-Auth header to be set")
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatalf("decode runtime auth header: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal runtime auth header: %v", err)
+	}
+	if decoded["apiKey"] != "sk-header-test" {
+		t.Fatalf("expected apiKey sk-header-test, got %#v", decoded["apiKey"])
+	}
+
+	// Non-web mode request must be a no-op.
+	w2 := httptest.NewRecorder()
+	c2, _ := gin.CreateTestContext(w2)
+	c2.Request = httptest.NewRequest(http.MethodGet, "/api/assistant/history?canvasId=c1", nil)
+	upstream2 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9999/history?canvasId=c1", nil)
+	attachWebRuntimeAuthHeader(c2, upstream2)
+	if upstream2.Header.Get(webRuntimeAuthHeader) != "" {
+		t.Fatalf("expected non-web mode not to attach runtime auth header")
 	}
 }
 

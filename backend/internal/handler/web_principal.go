@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -24,6 +25,7 @@ const (
 	webModeGinKey        = "canvas.web.mode"
 	webPrincipalGinKey   = "canvas.web.principal"
 	agentHostTokenHeader = "X-Beeftv-Agent-Token"
+	webRuntimeAuthHeader = "X-Beeftv-Runtime-Auth"
 )
 
 type WebPrincipal struct {
@@ -501,6 +503,38 @@ func buildWebAssistantTurnEnvelope(c *gin.Context, body []byte) ([]byte, error) 
 	}
 	payload["opsForwardHeaders"] = opsHeaders
 	return json.Marshal(payload)
+}
+
+func attachWebRuntimeAuthHeader(c *gin.Context, req *http.Request) {
+	if !IsWebModeRequest(c) || req == nil {
+		return
+	}
+	principal, ok := WebPrincipalFromContext(c)
+	if !ok || principal.User == nil {
+		return
+	}
+	if req.Header.Get(assistantruntime.ForwardUserIDHeader) == "" && strings.TrimSpace(principal.User.ID) != "" {
+		req.Header.Set(assistantruntime.ForwardUserIDHeader, principal.User.ID)
+	}
+	if req.Header.Get(assistantruntime.ForwardTeamIDHeader) == "" && strings.TrimSpace(principal.EffectiveTeamID) != "" {
+		req.Header.Set(assistantruntime.ForwardTeamIDHeader, principal.EffectiveTeamID)
+	}
+	if req.Header.Get(assistantruntime.ForwardWebSessionTokenHeader) == "" && strings.TrimSpace(principal.RawSessionToken) != "" {
+		req.Header.Set(assistantruntime.ForwardWebSessionTokenHeader, principal.RawSessionToken)
+	}
+	var beef *beeftv.Service
+	if deps, okDeps := runtimeDependencies(c); okDeps {
+		beef = deps.BeefTV
+	}
+	authPayload := buildWebRuntimeAuthPayload(c.Request.Context(), beef, principal.Credential, "")
+	if len(authPayload) == 0 {
+		return
+	}
+	raw, err := json.Marshal(authPayload)
+	if err != nil || len(raw) == 0 || len(raw) > 48<<10 {
+		return
+	}
+	req.Header.Set(webRuntimeAuthHeader, base64.StdEncoding.EncodeToString(raw))
 }
 
 func WebPrincipalContextError(err error) int {
