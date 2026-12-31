@@ -406,18 +406,18 @@ export function DirectorV2ActorBar({
                         style={{ borderColor: "var(--director-glass-border)" }}
                     >
                         <span className="shrink-0 font-medium" style={{ color: "var(--director-hud-muted)" }}>
-                            主角定妆图
+                            角色定妆图
                         </span>
                         {boundImageSrc ? (
                             <img
                                 src={boundImageSrc}
-                                alt={boundImage?.title || "主角定妆图"}
+                                alt={boundImage?.title || "角色定妆图"}
                                 className="size-6 shrink-0 rounded-md border object-cover"
                                 style={{ borderColor: "var(--director-glass-border-strong)" }}
                             />
                         ) : null}
                         <select
-                            aria-label="绑定主角定妆图"
+                            aria-label="绑定角色定妆图"
                             value={boundImage ? selectedActor.characterNodeId || "" : ""}
                             disabled={readOnly}
                             onChange={(e) =>
@@ -462,7 +462,7 @@ export function DirectorV2ActorBar({
                                     }}
                                 >
                                     {uploadingCharacter ? <Loader2 className="size-3 animate-spin" /> : <ImagePlus className="size-3" />}
-                                    <span>{uploadingCharacter ? "上传中…" : "传主角图"}</span>
+                                    <span>{uploadingCharacter ? "上传中…" : "传定妆图"}</span>
                                 </button>
                             </>
                         ) : null}

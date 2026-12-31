@@ -31,6 +31,7 @@ type UseCanvasDirectorOptions = {
     nodesRef: { current: CanvasNodeData[] };
     connectionsRef: { current: CanvasConnection[] };
     getCanvasCenter: () => Position;
+    focusNodesInView?: (targetNodes: CanvasNodeData[], maxScale?: number) => boolean;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setDirectorNodeId: Dispatch<SetStateAction<string | null>>;
@@ -106,6 +107,7 @@ export function useCanvasDirector({
     nodesRef,
     connectionsRef,
     getCanvasCenter,
+    focusNodesInView,
     setNodes,
     setConnections,
     setDirectorNodeId,
@@ -432,7 +434,7 @@ export function useCanvasDirector({
 
             if (firstFrameUploaded) {
                 firstFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                firstFrameRefNode.title = `首帧图${shotSuffix}`;
+                firstFrameRefNode.title = `首帧白模（¥0）${shotSuffix}`;
                 firstFrameRefNode.metadata = {
                     ...firstFrameRefNode.metadata,
                     status: "success",
@@ -446,7 +448,7 @@ export function useCanvasDirector({
             }
             if (endFrameUploaded) {
                 endFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                endFrameRefNode.title = `尾帧图${shotSuffix}`;
+                endFrameRefNode.title = `尾帧白模（构图参考）${shotSuffix}`;
                 endFrameRefNode.metadata = {
                     ...endFrameRefNode.metadata,
                     status: "success",
@@ -460,7 +462,7 @@ export function useCanvasDirector({
             }
             if (clayVideoUploaded) {
                 clayVideoRefNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                clayVideoRefNode.title = `3D 白模${shotSuffix}`;
+                clayVideoRefNode.title = `3D 白模（¥0）${shotSuffix}`;
                 clayVideoRefNode.metadata = {
                     ...clayVideoRefNode.metadata,
                     status: "success",
@@ -591,7 +593,13 @@ export function useCanvasDirector({
             setConnections(nextConnections);
             pageUi.getState().setSelectedNodeIds(new Set([heroNode.id]));
             setDirectorNodeId(null);
-            message.success("已导出到画布分组：先生成当前选中的「精修首帧」，再生成右侧「电影成片」", 5);
+            if (focusNodesInView) {
+                const focusTargets = [latestDirector, ...exportedNodes];
+                requestAnimationFrame(() => {
+                    focusNodesInView(focusTargets, 1);
+                });
+            }
+            message.success("已免费导出到画布：先生成当前选中的「精修首帧」验脸，满意再生成右侧「电影成片」", 5);
             return {
                 heroNodeId: heroNode.id,
                 videoNodeId: videoNode.id,
@@ -610,7 +618,7 @@ export function useCanvasDirector({
                 setExporting(false);
             }
         }
-    }, [connectionsRef, directorNodeId, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
+    }, [connectionsRef, directorNodeId, focusNodesInView, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
 
     const createCloudPrevisDraft = useCallback((targetNodeId?: string, model: CloudPrevisModelId = "wand-vega-previs-1.0-flash") => {
         const resolvedId = targetNodeId || directorNodeId;

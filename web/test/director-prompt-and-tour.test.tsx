@@ -145,10 +145,10 @@ describe("DirectorV2ExportPopover, manual character binding & local GLB prop con
             />,
         );
         expect(html).toContain('data-testid="director-actor-character-binding"');
-        expect(html).toContain("主角定妆图");
+        expect(html).toContain("角色定妆图");
         expect(html).toContain("女主定妆照");
         expect(html).toContain("已绑图");
-        expect(html).toContain("传主角图");
+        expect(html).toContain("传定妆图");
     });
 
     test("renders local GLB upload button and inline prop transform controls", () => {
@@ -173,6 +173,8 @@ describe("DirectorV2ExportPopover, manual character binding & local GLB prop con
             setConfirmingProp: () => {},
             propNotice: null,
             propError: null,
+            glbNotice: null,
+            glbError: null,
             handleGenerateProp: async () => {},
             handleUploadGlbFile: async () => {},
         };

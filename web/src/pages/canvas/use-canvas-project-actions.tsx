@@ -208,6 +208,7 @@ export function useCanvasProjectActions({
         nodesRef,
         connectionsRef,
         getCanvasCenter: viewportController.getCanvasCenter,
+        focusNodesInView: viewportController.focusNodesInView,
         setNodes,
         setConnections,
         setDirectorNodeId,

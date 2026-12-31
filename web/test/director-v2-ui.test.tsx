@@ -81,7 +81,7 @@ describe("director-v2 UI components", () => {
         expect(html).toContain("1 角色");
         expect(html).toContain("5s · 24fps");
         expect(html).toContain("进入 3D 片场");
-        expect(html).toContain("生成首帧+视频");
+        expect(html).toContain("导出白模 (¥0)");
 
         const multiSpec = applyMultiCutPreset(defaultStageSpec("多镜动作"), "three_cam_chase");
         const multiHtml = renderToStaticMarkup(

@@ -46,6 +46,8 @@ export type DirectorCloudPropController = {
     setConfirmingProp: (next: boolean) => void;
     propNotice: string | null;
     propError: string | null;
+    glbNotice: string | null;
+    glbError: string | null;
     handleGenerateProp: () => Promise<void>;
     handleUploadGlbFile: (file: File) => Promise<void>;
 };
@@ -79,6 +81,8 @@ export function useDirectorCloudProp({
     const [confirmingProp, setConfirmingProp] = useState(false);
     const [propNotice, setPropNotice] = useState<string | null>(null);
     const [propError, setPropError] = useState<string | null>(null);
+    const [glbNotice, setGlbNotice] = useState<string | null>(null);
+    const [glbError, setGlbError] = useState<string | null>(null);
 
     const mountedRef = useRef(true);
     const specRef = useRef(spec);
@@ -220,13 +224,13 @@ export function useDirectorCloudProp({
         if (readOnly || inFlightRef.current) return;
         const lowerName = file.name.toLowerCase();
         if (!lowerName.endsWith(".glb") && !lowerName.endsWith(".gltf")) {
-            setPropError("仅支持上传 .glb 或 .gltf 格式的 3D 模型");
+            setGlbError("仅支持上传 .glb 或 .gltf 格式的 3D 模型");
             return;
         }
         inFlightRef.current = true;
         setUploadingGlb(true);
-        setPropError(null);
-        setPropNotice(null);
+        setGlbError(null);
+        setGlbNotice(null);
         try {
             const uploaded = await uploadResourceFile(file, "file", { fileName: file.name });
             const latestSpec = specRef.current;
@@ -249,10 +253,10 @@ export function useDirectorCloudProp({
             }
             if (!mountedRef.current) return;
             onSelectProp?.(nextProp.id);
-            setPropNotice(`已免费导入本地 3D 模型「${cleanTitle}」，可直接在画面拖位置`);
+            setGlbNotice(`已免费导入「${cleanTitle}」，可直接在画面拖动位置`);
         } catch (err) {
             if (!mountedRef.current) return;
-            setPropError(err instanceof Error && err.message.trim() ? err.message.trim() : "本地 3D 模型上传失败");
+            setGlbError(err instanceof Error && err.message.trim() ? err.message.trim() : "本地 3D 模型上传失败");
         } finally {
             inFlightRef.current = false;
             if (mountedRef.current) {
@@ -282,6 +286,8 @@ export function useDirectorCloudProp({
         setConfirmingProp,
         propNotice,
         propError,
+        glbNotice,
+        glbError,
         handleGenerateProp,
         handleUploadGlbFile,
     };
@@ -449,37 +455,41 @@ export function DirectorV2CloudPopover({
         >
             {/* Local GLB Upload (¥0) */}
             <div
-                className="flex items-center justify-between gap-2 rounded-xl border border-dashed px-2.5 py-2"
+                className="flex flex-col gap-1.5 rounded-xl border border-dashed px-2.5 py-2"
                 style={{ borderColor: "var(--director-glass-border)", background: "var(--director-chip-bg)" }}
             >
-                <input
-                    ref={glbInputRef}
-                    type="file"
-                    accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
-                    className="hidden"
-                    onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file) void propController.handleUploadGlbFile(file);
-                    }}
-                />
-                <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold">导入本地 3D 模型（.glb）</div>
-                    <div className="text-[10px]" style={{ color: "var(--director-hud-muted)" }}>
-                        优先传单文件 .glb，Blender / 外部汽车道具直接免费进片场
+                <div className="flex items-center justify-between gap-2">
+                    <input
+                        ref={glbInputRef}
+                        type="file"
+                        accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+                        className="hidden"
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (file) void propController.handleUploadGlbFile(file);
+                        }}
+                    />
+                    <div className="min-w-0 flex-1">
+                        <div className="text-[11px] font-semibold">导入本地 3D 模型（.glb）</div>
+                        <div className="text-[10px]" style={{ color: "var(--director-hud-muted)" }}>
+                            优先传单文件 .glb，Blender / 外部汽车道具直接免费进片场
+                        </div>
                     </div>
+                    <button
+                        type="button"
+                        data-testid="director-upload-glb-prop"
+                        disabled={readOnly || propController.uploadingGlb || propController.generatingProp}
+                        onClick={() => glbInputRef.current?.click()}
+                        className="director-btn-spring inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium disabled:opacity-45"
+                        style={{ borderColor: "var(--director-glass-border)", background: "var(--director-chip-hover)" }}
+                    >
+                        {propController.uploadingGlb ? <Loader2 className="size-3 animate-spin" /> : <FolderUp className="size-3" />}
+                        <span>{propController.uploadingGlb ? "上传中…" : "上传 .glb · ¥0"}</span>
+                    </button>
                 </div>
-                <button
-                    type="button"
-                    data-testid="director-upload-glb-prop"
-                    disabled={readOnly || propController.uploadingGlb || propController.generatingProp}
-                    onClick={() => glbInputRef.current?.click()}
-                    className="director-btn-spring inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium disabled:opacity-45"
-                    style={{ borderColor: "var(--director-glass-border)", background: "var(--director-chip-hover)" }}
-                >
-                    {propController.uploadingGlb ? <Loader2 className="size-3 animate-spin" /> : <FolderUp className="size-3" />}
-                    <span>{propController.uploadingGlb ? "上传中…" : "上传 .glb · ¥0"}</span>
-                </button>
+                {propController.glbNotice ? <div className="text-[11px] text-emerald-700 dark:text-emerald-400">{propController.glbNotice}</div> : null}
+                {propController.glbError ? <div className="text-[11px] text-red-600 dark:text-red-400">{propController.glbError}</div> : null}
             </div>
 
             {/* Dedicated 3D Object / Prop Generator */}
@@ -488,6 +498,12 @@ export function DirectorV2CloudPopover({
                     <div className="flex flex-col gap-0.5">
                         <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold">
                             <Box className="size-3.5" /> 3D 立体道具（挂入片场）
+                            <span
+                                className="rounded-full px-1.5 py-0.2 text-[10px] font-normal"
+                                style={{ background: "var(--director-chip-bg)", color: "var(--director-hud-muted)" }}
+                            >
+                                云端 · 付费
+                            </span>
                         </span>
                         <span className="text-[11px]" style={{ color: "var(--director-hud-muted)" }}>
                             生成单件物品（商品、机车、武器）放进片场，环拍不穿帮
@@ -823,7 +839,7 @@ export function DirectorV2CloudPopover({
                                     <span style={{ color: "var(--director-hud-muted)" }}>左右</span>
                                     <div className="flex items-center gap-1">
                                         <button type="button" aria-label="道具向左" disabled={readOnly} onClick={() => stepPropPosition(selectedProp, 0, -0.4)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Minus className="size-3" /></button>
-                                        <span className="director-tabular w-9 text-center">{selectedProp.position[0].toFixed(1)}</span>
+                                        <span className="director-tabular w-11 text-center">{selectedProp.position[0].toFixed(1)}m</span>
                                         <button type="button" aria-label="道具向右" disabled={readOnly} onClick={() => stepPropPosition(selectedProp, 0, 0.4)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Plus className="size-3" /></button>
                                     </div>
                                 </div>
@@ -831,7 +847,7 @@ export function DirectorV2CloudPopover({
                                     <span style={{ color: "var(--director-hud-muted)" }}>前后</span>
                                     <div className="flex items-center gap-1">
                                         <button type="button" aria-label="道具向前" disabled={readOnly} onClick={() => stepPropPosition(selectedProp, 2, -0.4)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Minus className="size-3" /></button>
-                                        <span className="director-tabular w-9 text-center">{selectedProp.position[2].toFixed(1)}</span>
+                                        <span className="director-tabular w-11 text-center">{selectedProp.position[2].toFixed(1)}m</span>
                                         <button type="button" aria-label="道具向后" disabled={readOnly} onClick={() => stepPropPosition(selectedProp, 2, 0.4)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Plus className="size-3" /></button>
                                     </div>
                                 </div>
@@ -839,7 +855,7 @@ export function DirectorV2CloudPopover({
                                     <span style={{ color: "var(--director-hud-muted)" }}>高度</span>
                                     <div className="flex items-center gap-1">
                                         <button type="button" aria-label="道具降低" disabled={readOnly} onClick={() => stepPropPosition(selectedProp, 1, -0.25)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Minus className="size-3" /></button>
-                                        <span className="director-tabular w-9 text-center">{selectedProp.position[1].toFixed(1)}</span>
+                                        <span className="director-tabular w-11 text-center">{selectedProp.position[1].toFixed(1)}m</span>
                                         <button type="button" aria-label="道具升高" disabled={readOnly} onClick={() => stepPropPosition(selectedProp, 1, 0.25)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Plus className="size-3" /></button>
                                     </div>
                                 </div>
@@ -847,7 +863,7 @@ export function DirectorV2CloudPopover({
                                     <span style={{ color: "var(--director-hud-muted)" }}>大小</span>
                                     <div className="flex items-center gap-1">
                                         <button type="button" aria-label="道具缩小" disabled={readOnly} onClick={() => stepPropScale(selectedProp, 0.85)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Minus className="size-3" /></button>
-                                        <span className="director-tabular w-9 text-center">{(selectedProp.scale?.[0] ?? 1).toFixed(1)}x</span>
+                                        <span className="director-tabular w-11 text-center">{(selectedProp.scale?.[0] ?? 1).toFixed(1)}x</span>
                                         <button type="button" aria-label="道具放大" disabled={readOnly} onClick={() => stepPropScale(selectedProp, 1.2)} className="grid size-5 place-items-center rounded hover:bg-black/10 disabled:opacity-40"><Plus className="size-3" /></button>
                                     </div>
                                 </div>
@@ -856,12 +872,12 @@ export function DirectorV2CloudPopover({
                                 <span className="inline-flex items-center gap-1" style={{ color: "var(--director-hud-muted)" }}>
                                     <RotateCw className="size-3" /> 朝向角度
                                 </span>
-                                <div className="flex items-center gap-1">
-                                    <button type="button" aria-label="道具左转" disabled={readOnly} onClick={() => stepPropYaw(selectedProp, -30)} className="rounded px-1.5 py-0.5 hover:bg-black/10 disabled:opacity-40">-30°</button>
-                                    <span className="director-tabular w-10 text-center">
+                                <div className="flex items-center gap-1.5">
+                                    <button type="button" aria-label="道具左转" disabled={readOnly} onClick={() => stepPropYaw(selectedProp, -30)} className="rounded-md border px-1.5 py-0.5 text-[10px] hover:bg-black/10 disabled:opacity-40" style={{ borderColor: "var(--director-glass-border)" }}>左转 30°</button>
+                                    <span className="director-tabular w-10 text-center font-medium">
                                         {Math.round((((selectedProp.rotationY || 0) % 360) + 360) % 360)}°
                                     </span>
-                                    <button type="button" aria-label="道具右转" disabled={readOnly} onClick={() => stepPropYaw(selectedProp, 30)} className="rounded px-1.5 py-0.5 hover:bg-black/10 disabled:opacity-40">+30°</button>
+                                    <button type="button" aria-label="道具右转" disabled={readOnly} onClick={() => stepPropYaw(selectedProp, 30)} className="rounded-md border px-1.5 py-0.5 text-[10px] hover:bg-black/10 disabled:opacity-40" style={{ borderColor: "var(--director-glass-border)" }}>右转 30°</button>
                                 </div>
                             </div>
                         </div>

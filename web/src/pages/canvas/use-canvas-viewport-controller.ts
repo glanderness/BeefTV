@@ -378,6 +378,7 @@ export function useCanvasViewportController({
         fitCanvasSelection,
         focusCanvasImageNode,
         focusCanvasNode,
+        focusNodesInView,
         followCanvasNodes,
         getCanvasCenter,
         getCanvasVisibleBounds,
