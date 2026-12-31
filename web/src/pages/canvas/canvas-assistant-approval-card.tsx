@@ -90,7 +90,7 @@ export function describeAssistantApproval(
             (CLOUD_MEDIA_OP_NAMES.has(approval.opName || "") || (approval.summary || "").trim() === "调用网页版云端媒体处理服务")
         );
     const badgeText = isCloudMediaApproval
-        ? localize("消耗云端分钟数", "Uses cloud minutes")
+        ? localize("云端额度/余额", "Cloud minutes / balance")
         : hasQuotedAmount
             ? localize(
                 `约 ${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`,
@@ -131,7 +131,7 @@ export function describeAssistantApproval(
         (isExternalMcp
             ? localize("助手请求调用外部工具，请确认是否继续。", "The agent wants to call an external tool. Approve to continue.")
             : isCloudMediaApproval
-                ? localize("助手请求在云端处理或渲染媒体，将优先使用每月赠送的云端分钟数。", "The agent wants to process or render media in the cloud using your included monthly minutes first.")
+                ? localize("助手请求在云端处理或渲染媒体，将优先使用每月赠送的云端分钟数，超额按余额计费。", "The agent wants to process or render media in the cloud using your included monthly minutes first, then your balance for any overage.")
                 : isSingleCallApproval
                     ? localize("助手请求执行一项工作区变更，请确认是否继续。", "The agent wants to modify your workspace. Approve to continue.")
                     : localize("助手请求执行一项付费操作，请确认是否放行。", "The agent wants to run a billable generation. Approve to continue."));

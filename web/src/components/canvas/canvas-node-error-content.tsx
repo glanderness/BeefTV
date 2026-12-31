@@ -21,7 +21,9 @@ import {
     resolveModerationStageHint,
 } from "@/lib/generation-failure-ux";
 import { useConfigStore } from "@/stores/use-config-store";
-import { isRetrievableActive, isTaskOutcomeReconciling, readNodeTaskOutcome } from "@/lib/task-outcome";
+import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
+import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
+import { isRetrievableActive, isTaskOutcomeReconciling, nodeBadgeFromOutcome, readNodeTaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeDiagnosticContext } from "@/services/diagnostics/canvas-media-diagnostics";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -42,6 +44,50 @@ export type CanvasNodeErrorContentProps = {
 
 const EMPTY_NODES: CanvasNodeData[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
+
+const INLINE_SHORT_ERROR_NODE_TYPES: ReadonlySet<string> = new Set([
+    CanvasNodeType.Audio,
+    CanvasNodeType.Image,
+    CanvasNodeType.Video,
+    CanvasNodeType.Text,
+]);
+
+/** Single source of truth for suppressing the outer corner badge and rendering it inline on short error cards. */
+export function resolveInlineShortErrorBadge(
+    node: CanvasNodeData,
+    options?: { isEditingContent?: boolean; isBatchRoot?: boolean },
+) {
+    if (
+        node.height > 160 ||
+        node.metadata?.status !== "error" ||
+        !INLINE_SHORT_ERROR_NODE_TYPES.has(node.type) ||
+        options?.isBatchRoot ||
+        Boolean(node.metadata?.batchRootId) ||
+        isFileUploadOverlayActive(node.metadata) ||
+        usesCanvasCustomNodeContent(node, Boolean(options?.isEditingContent)) ||
+        isActiveBackgroundProgressNode(node)
+    ) {
+        return undefined;
+    }
+    const failureView = canvasNodeFailureView(node);
+    if (failureView.cardSubmissionUncertain) return undefined;
+    const resolvedOutcome = authoritativeNodeOutcome(node.metadata) ?? readNodeTaskOutcome(node.metadata);
+    const taskStage = node.metadata?.taskStage?.trim() || "";
+    if (
+        resolvedOutcome?.phase === "fetching" ||
+        resolvedOutcome?.phase === "retrievable" ||
+        resolvedOutcome?.reason === "result_target_unavailable" ||
+        isRetrievableActive(resolvedOutcome, taskStage) ||
+        isTaskOutcomeReconciling(resolvedOutcome)
+    ) {
+        return undefined;
+    }
+    const badge = nodeBadgeFromOutcome(failureView.outcome, node.metadata?.status, {
+        stage: node.metadata?.taskStage,
+        resultPending: failureView.canReload,
+    });
+    return badge?.tone === "error" ? badge : undefined;
+}
 
 export function resolveCanvasNodeBackgroundProgress(node: CanvasNodeData, readOnly?: boolean) {
     const batchChild = Boolean(node.metadata?.batchRootId);
@@ -210,13 +256,14 @@ export function CanvasNodeErrorContent({
     }
 
     const isShortCard = node.height <= 160;
+    const inlineStatusBadge = resolveInlineShortErrorBadge(node);
     return (
         <div
             data-canvas-no-zoom
             data-canvas-wheel-scroll
             data-canvas-live-scale
             data-compact-short={isShortCard ? "true" : undefined}
-            className={`canvas-node-error-content flex max-w-[320px] flex-col items-center overflow-y-auto text-center ${isShortCard ? "gap-1 px-2.5 pb-1.5 pt-2" : "gap-1.5 px-3 pb-2 pt-6"}`}
+            className={`canvas-node-error-content flex max-w-[320px] flex-col items-center overflow-y-auto text-center ${isShortCard ? "gap-1 px-2.5 py-1.5" : "gap-1.5 px-3 pb-2 pt-6"}`}
             style={{
                 boxSizing: "border-box",
                 width: `min(320px, calc(${Math.max(1, node.width)}px * var(--canvas-live-scale, 1)))`,
@@ -228,6 +275,8 @@ export function CanvasNodeErrorContent({
             <div className="my-auto w-full" style={{ color: theme.node.text }}>
                 <GenerationFailureNotice
                     compact
+                    compactShort={isShortCard}
+                    inlineStatusBadge={inlineStatusBadge}
                     tone={noticeTone}
                     hideUpstreamDetail={noticeTone !== "error"}
                     summaryOnly={batchChild}

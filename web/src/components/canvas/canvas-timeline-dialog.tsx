@@ -971,7 +971,7 @@ export function CanvasTimelineDialog({
 
                 <CanvasTimelineInspector
                     canSave={draft.clips.length > 0 || Boolean(timeline?.clips.length)}
-                    theme={theme} saving={saving} hasRenderableMedia={hasRenderableMedia}
+                    theme={theme} saving={saving} hasRenderableMedia={hasRenderableMedia} durationMs={durationMs}
                     exporting={exporting} exportPercent={exportPercent} exportDetail={exportDetail} finalizingExport={finalizingExport}
                     selectedCount={selectedClipIds.length} inlineFeedback={inlineFeedback} onDismissFeedback={dismissFeedback}
                     onDeleteSelected={deleteSelectedClip}

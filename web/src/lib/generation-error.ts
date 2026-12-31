@@ -577,7 +577,7 @@ function classifyUnknown(error: unknown, context: GenerationFailureContext): Cla
         if (["node_task_mismatch", "node_mismatch", "canvas_mismatch", "node_deleted"].includes(String(record.reason || ""))) {
             return { category: "result_target_unavailable", status: numericStatus(record.status), fromCode: true, retryable: false };
         }
-        const backendFailure = backendTaskFailure(record);
+        const backendFailure = backendTaskFailure(record, locale);
         if (backendFailure) return backendFailure;
         if (record.code === "download_failed" || record.code === "result_apply_failed" || record.code === "result_target_unavailable") {
             return { category: record.code, fromCode: true, retryable: false };
@@ -629,7 +629,19 @@ const BACKEND_FAILURE_CATEGORIES: ReadonlySet<string> = new Set(
 // 后端把这几类标为「结果未确认」；任务接口没有单独的字段，按类别判断。
 const BACKEND_UNCERTAIN_CATEGORIES: ReadonlySet<string> = new Set(["submission_uncertain", "download_failed", "timeout", "partial_success", "results_missing"]);
 
-function backendTaskFailure(record: Record<string, unknown>): Classified | undefined {
+function matchInstrumentalLyricsCopy(message: string, locale: AppLocale): { reason: string; action: string } | undefined {
+    const zhMatch =
+        /(?:纯音乐|无人声).{0,8}(?:不支持|不能|禁止|无法|无需|不可)(?:填写|添加|传入|使用|包含)?歌词|(?:不支持|不能|禁止|无法)(?:在)?纯音乐(?:模式)?(?:下)?(?:填写|添加|传入)?歌词/.test(message);
+    const enMatch =
+        /\binstrumental\b(?:\s+mode)?\s+(?:does\s+not|doesn't|can(?:not|'t)|will\s+not|won't)\s+(?:support|accept|allow|take|use)\s+lyrics\b|\blyrics\s+(?:are|is)\s+(?:not\s+(?:allowed|supported|accepted)|forbidden|disallowed)\s+(?:in|for|with)\s+(?:an?\s+)?instrumental\b/i.test(message);
+    if (!zhMatch && !enMatch) return undefined;
+    return {
+        reason: locale === "en" ? "Instrumental mode does not accept lyrics" : "纯音乐模式不支持填写歌词",
+        action: locale === "en" ? "Clear the lyrics or switch to vocal mode and try again" : "请清空歌词或切换为歌词写歌模式后重试",
+    };
+}
+
+function backendTaskFailure(record: Record<string, unknown>, locale: AppLocale = getActiveLocale()): Classified | undefined {
     const category = record.code;
     if (typeof category !== "string" || !BACKEND_FAILURE_CATEGORIES.has(category) || typeof record.message !== "string") return undefined;
     if (record.status !== undefined || record.statusCode !== undefined || record.response !== undefined || record.data !== undefined || record.body !== undefined) {
@@ -649,10 +661,11 @@ function backendTaskFailure(record: Record<string, unknown>): Classified | undef
             actionParts = [commaSplit[2].trim()];
         }
     }
+    const instrumentalCopy = category === "invalid_params" ? matchInstrumentalLyricsCopy(body, locale) : undefined;
     return {
         category: category as GenerationErrorCategory,
-        reason: sanitizeProviderText(reason) || undefined,
-        action: sanitizeProviderText(actionParts.join("。")) || undefined,
+        reason: instrumentalCopy?.reason || sanitizeProviderText(reason) || undefined,
+        action: instrumentalCopy?.action || sanitizeProviderText(actionParts.join("。")) || undefined,
         requestId: sanitizeDebugId(allowlistedString(record.request_id) || allowlistedString(record.requestId))
             || sanitizeDebugId(debug.match(/(?:^| · )(?:请求|Request) ([A-Za-z0-9._:-]{6,127})$/)?.[1]),
         taskId: sanitizeDebugId(allowlistedString(record.task_id) || allowlistedString(record.taskId))
@@ -936,6 +949,11 @@ function specialize(classified: Classified, fields: ExtractedFields, locale: App
         classified.category = "invalid_params";
         classified.reason = "当前模型为思考或推理模式，不支持强制工具调用";
         classified.action = "请改用自动工具选择或更换非思考模式模型";
+    }
+    const instrumentalCopy = classified.category === "invalid_params" ? matchInstrumentalLyricsCopy(rawMessage, locale) : undefined;
+    if (instrumentalCopy) {
+        classified.reason = instrumentalCopy.reason;
+        classified.action = instrumentalCopy.action;
     }
     if (classified.reason) classified.fromCode = true;
     if (classified.category === "invalid_params" && !classified.reason) {

@@ -337,13 +337,13 @@
 .timeline-track-labels { width: clamp(148px, var(--tl-labels-width, 204px), 288px); }
 .timeline-track-labels > div { flex-shrink: 0; }
 .timeline-track-labels > div:not(:first-child) { gap: 4px; padding-inline: 8px; }
-.timeline-track-labels .timeline-kind { width: 20px; height: 20px; }
+.timeline-track-labels .timeline-kind { min-width: 24px; width: auto; height: 20px; padding-inline: 4px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .timeline-clip { top: 3px; bottom: 3px; }
 @media (max-width: 639px) {
     .timeline-track-labels { width: 112px; }
     .timeline-labels-divider { display: none; }
     .timeline-track-labels > div:not(:first-child) { padding-inline: 6px; }
-    .timeline-track-labels .timeline-kind { display: none; }
+    .timeline-track-labels .timeline-kind { min-width: 22px; height: 18px; padding-inline: 3px; font-size: 10px; }
 }
 .timeline-heading button:focus-visible, .timeline-index button:focus-visible, .timeline-player button:focus-visible,
 .timeline-upload:focus-visible {

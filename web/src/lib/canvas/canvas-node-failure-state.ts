@@ -1,5 +1,7 @@
 import { isFileUploadOverlayActive, stripStaleFileUploadMetadata } from "@/lib/canvas/canvas-file-upload";
 import { explainGenerationError, GENERATION_ERROR_CATEGORIES, localizeGenerationFailure, type GenerationFailureExplanation } from "@/lib/generation-error";
+import { DEFAULT_GENERATION_ERROR_MESSAGE } from "@/lib/generation-error-classifiers";
+import { DEFAULT_GENERATION_ERROR_MESSAGE_EN } from "@/lib/generation-error-copy-en";
 import { normalizeTaskOutcome, readNodeTaskOutcome, readyTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 
@@ -29,8 +31,33 @@ export function authoritativeNodeOutcome(metadata?: CanvasNodeMetadata) {
     return hasLocalNodeOutcome(metadata) ? undefined : normalizeTaskOutcome(metadata?.taskOutcome);
 }
 
+function isGenericFailureDetails(value?: string): boolean {
+    const trimmed = value?.trim();
+    if (!trimmed) return true;
+    const stripped = trimmed
+        .replace(/(?:。排查编号：[\s\S]*|\.\s*(?:Diagnostic ID|Support reference ID):[\s\S]*)$/i, "")
+        .replace(/[。.]+\s*$/u, "")
+        .trim();
+    const defaultZh = DEFAULT_GENERATION_ERROR_MESSAGE.replace(/[。.]+\s*$/u, "").trim();
+    const defaultEn = DEFAULT_GENERATION_ERROR_MESSAGE_EN.replace(/[。.]+\s*$/u, "").trim();
+    return (
+        stripped === defaultZh ||
+        stripped.toLowerCase() === defaultEn.toLowerCase() ||
+        /^(?:生成失败[。.\s]*请查看详情后再决定是否重试|Generation failed[.\s]+Please check the details before (?:trying again|deciding whether to retry))$/i.test(stripped)
+    );
+}
+
 function failureInput(metadata?: CanvasNodeMetadata, authoritative = Boolean(authoritativeNodeOutcome(metadata))) {
-    const error = { code: metadata?.generationErrorCode || metadata?.taskErrorCode, message: metadata?.errorDetails };
+    const rawDetails = metadata?.errorDetails?.trim();
+    const rawSummary = metadata?.generationErrorSummary?.trim();
+    let effectiveMessage = metadata?.errorDetails;
+    if (!rawDetails || isGenericFailureDetails(rawDetails)) {
+        if (rawSummary) {
+            const debugSuffix = rawDetails?.match(/(。排查编号：[\s\S]*|\.\s*(?:Diagnostic ID|Support reference ID):[\s\S]*)$/i)?.[1] || "";
+            effectiveMessage = debugSuffix ? `${rawSummary}${debugSuffix}` : rawSummary;
+        }
+    }
+    const error = { code: metadata?.generationErrorCode || metadata?.taskErrorCode, message: effectiveMessage };
     const context = {
         taskId: metadata?.taskId,
         model: metadata?.model,

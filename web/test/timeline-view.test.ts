@@ -11,7 +11,7 @@ import {
   splitSubtitleClip,
 } from "../src/lib/timeline/timeline-view";
 import { appendNodeClipToTimeline } from "../src/lib/timeline/timeline-build";
-import { localizeDefaultTrackLabel } from "../src/lib/timeline/timeline-tracks";
+import { formatTimelineTrackDisplay, localizeDefaultTrackLabel } from "../src/lib/timeline/timeline-tracks";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "../src/types/timeline";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 
@@ -174,5 +174,22 @@ describe("P0.5 timeline usability regressions", () => {
     expect(localizeDefaultTrackLabel("Audio 1", true)).toBe("Audio 1");
     expect(localizeDefaultTrackLabel("配乐轨", true)).toBe("配乐轨");
     expect(localizeDefaultTrackLabel("音频 1", false)).toBe("音频 1");
+  });
+
+  it("formatTimelineTrackDisplay unifies track badges and cleans redundant prefixes and ALL-CAPS labels", () => {
+    expect(formatTimelineTrackDisplay({ kind: "video", label: "V1 · PICTURE" }, 1, true)).toEqual({ code: "V1", label: "Picture" });
+    expect(formatTimelineTrackDisplay({ kind: "subtitle", label: "S1 · ENGLISH SUBTITLES" }, 1, true)).toEqual({ code: "S1", label: "English Subtitles" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "Audio 1" }, 1, true)).toEqual({ code: "A1", label: "Audio" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "音频 1" }, 1, true)).toEqual({ code: "A1", label: "Audio" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "音频 1" }, 1, false)).toEqual({ code: "A1", label: "音频" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "A1 - BGM" }, 1, true)).toEqual({ code: "A1", label: "BGM" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "A2 · SFX" }, 2, true)).toEqual({ code: "A2", label: "SFX" });
+    expect(formatTimelineTrackDisplay({ kind: "video", label: "V2: MAIN BGM TRACK" }, 2, true)).toEqual({ code: "V2", label: "Main BGM Track" });
+    expect(formatTimelineTrackDisplay({ kind: "text", label: "Text 1" }, 1, true)).toEqual({ code: "T1", label: "Text" });
+    expect(formatTimelineTrackDisplay({ kind: "subtitle", label: "Subtitles 1" }, 1, true)).toEqual({ code: "S1", label: "Subtitles" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "(BGM) VO/SFX" }, 1, true)).toEqual({ code: "A1", label: "(BGM) VO/SFX" });
+    expect(formatTimelineTrackDisplay({ kind: "video", label: "VFX COMP" }, 1, true)).toEqual({ code: "V1", label: "VFX Comp" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "配乐轨" }, 1, true)).toEqual({ code: "A1", label: "配乐轨" });
+    expect(formatTimelineTrackDisplay({ kind: "video", label: "Video 2" }, 1, true)).toEqual({ code: "V1", label: "Video 2" });
   });
 });
