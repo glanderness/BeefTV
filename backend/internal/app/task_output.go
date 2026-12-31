@@ -6,7 +6,6 @@ import (
 )
 
 type TaskSummary = localtask.Summary
-type TaskClientContext = localtask.ClientContext
 
 func taskSummariesForOutput(tasks []model.Task) []TaskSummary {
 	return localtask.SummariesForOutput(tasks)
@@ -14,14 +13,6 @@ func taskSummariesForOutput(tasks []model.Task) []TaskSummary {
 
 func taskSummaryForOutput(task model.Task) TaskSummary {
 	return localtask.SummaryForOutput(task)
-}
-
-func taskClientContext(raw string) *TaskClientContext {
-	return localtask.ClientContextFromInput(raw)
-}
-
-func taskMediaPreviewWithPoster(raw string, taskType string) (string, string, string) {
-	return localtask.MediaPreviewWithPoster(raw, taskType)
 }
 
 func taskForOutput(task model.Task) *model.Task {

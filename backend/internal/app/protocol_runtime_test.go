@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/protocol"
 )
 
@@ -253,7 +254,7 @@ func TestSeedanceLegacyProtocolResolvesInstalledProvider(t *testing.T) {
 		if !ok || adapter.Metadata().ID != "newapi" {
 			t.Fatalf("%s did not resolve installed newapi provider", id)
 		}
-		if err := validateGenerationInterfaceWithRegistry(center.registrySnapshot(), "video", id); err != nil {
+		if err := generation.ValidateGenerationInterfaceWithRegistry(center.registrySnapshot(), "video", id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -270,7 +271,7 @@ func TestSeedanceLegacyProtocolResolvesInstalledProvider(t *testing.T) {
 		if !ok || adapter.Metadata().Enabled {
 			t.Fatalf("%s bypassed disabled plugin", id)
 		}
-		if err := validateGenerationInterfaceWithRegistry(center.registrySnapshot(), "video", id); err == nil {
+		if err := generation.ValidateGenerationInterfaceWithRegistry(center.registrySnapshot(), "video", id); err == nil {
 			t.Fatalf("%s accepted disabled plugin", id)
 		}
 	}

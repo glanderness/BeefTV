@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/model"
+	localproject "infinite-canvas/backend/internal/project"
 	"infinite-canvas/backend/internal/repository"
 
 	"gorm.io/driver/sqlite"
@@ -72,8 +73,8 @@ func TestRegisterTaskOutputFromTaskPersistsMediaAssetAndArtifactIdempotently(t *
 	if err := service.RegisterTaskOutputFromTask(task); err != nil {
 		t.Fatal(err)
 	}
-	assetID := workflowGeneratedEntityID("asset", task.ID)
-	versionID := workflowGeneratedEntityID("version", task.ID)
+	assetID := localproject.GeneratedEntityID("asset", task.ID)
+	versionID := localproject.GeneratedEntityID("version", task.ID)
 	checks := []struct {
 		table string
 		where string

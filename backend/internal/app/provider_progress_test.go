@@ -1,6 +1,11 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"infinite-canvas/backend/internal/generation"
+	localtask "infinite-canvas/backend/internal/task"
+)
 
 func TestProviderProgressFromResponse(t *testing.T) {
 	tests := []struct {
@@ -20,9 +25,9 @@ func TestProviderProgressFromResponse(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := providerProgressFromResponse([]byte(tt.body))
+			got, ok := generation.ProviderProgressFromResponse([]byte(tt.body))
 			if got != tt.want || ok != tt.ok {
-				t.Fatalf("providerProgressFromResponse() = (%d, %v), want (%d, %v)", got, ok, tt.want, tt.ok)
+				t.Fatalf("ProviderProgressFromResponse() = (%d, %v), want (%d, %v)", got, ok, tt.want, tt.ok)
 			}
 		})
 	}
@@ -30,12 +35,12 @@ func TestProviderProgressFromResponse(t *testing.T) {
 
 func TestTaskUsesUpstreamReportedProgress(t *testing.T) {
 	for _, taskType := range []string{"canvas_image", "canvas_video", "video_shot"} {
-		if !taskUsesUpstreamReportedProgress(taskType) {
+		if !localtask.TaskUsesUpstreamReportedProgress(taskType) {
 			t.Fatalf("task type %q should use upstream progress", taskType)
 		}
 	}
 	for _, taskType := range []string{"canvas_text", "canvas_audio", "text_generation"} {
-		if taskUsesUpstreamReportedProgress(taskType) {
+		if localtask.TaskUsesUpstreamReportedProgress(taskType) {
 			t.Fatalf("task type %q should keep internal progress", taskType)
 		}
 	}

@@ -267,7 +267,7 @@ func TestImageSubmissionDiskRestartReplaysOneGenerationAndCompletesOnce(t *testi
 	if err := json.Unmarshal(data, &payload); err != nil {
 		t.Fatal(err)
 	}
-	images, err := imageDataURLs(payload)
+	images, err := generation.ImageDataURLs(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
