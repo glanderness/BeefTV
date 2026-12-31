@@ -209,12 +209,14 @@ export function CanvasNodeErrorContent({
         );
     }
 
+    const isShortCard = node.height <= 160;
     return (
         <div
             data-canvas-no-zoom
             data-canvas-wheel-scroll
             data-canvas-live-scale
-            className="canvas-node-error-content flex max-w-[320px] flex-col items-center gap-1.5 overflow-y-auto px-3 pb-2 pt-6 text-center"
+            data-compact-short={isShortCard ? "true" : undefined}
+            className={`canvas-node-error-content flex max-w-[320px] flex-col items-center overflow-y-auto text-center ${isShortCard ? "gap-1 px-2.5 pb-1.5 pt-2" : "gap-1.5 px-3 pb-2 pt-6"}`}
             style={{
                 boxSizing: "border-box",
                 width: `min(320px, calc(${Math.max(1, node.width)}px * var(--canvas-live-scale, 1)))`,

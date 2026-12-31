@@ -334,7 +334,7 @@
     border-radius: 12px;
     background: var(--tl-soft);
 }
-.timeline-track-labels { width: clamp(148px, var(--tl-labels-width, 150px), 288px); }
+.timeline-track-labels { width: clamp(172px, var(--tl-labels-width, 204px), 288px); }
 .timeline-track-labels > div { flex-shrink: 0; }
 .timeline-track-labels > div:not(:first-child) { gap: 4px; padding-inline: 8px; }
 .timeline-track-labels .timeline-kind { width: 20px; height: 20px; }

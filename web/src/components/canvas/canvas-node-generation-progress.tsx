@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { AlertCircle, Clock3, Download, FileText, Pause, Square } from "lucide-react";
+import { l } from "@/i18n";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/lib/generation-delivery-progress";
 import { cloudQueuedStageDisplay, formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
@@ -279,7 +280,7 @@ function GenerationProgressDetails({
     const stopAction = !backgroundRetrieving && !backgroundReconciling && controls
         ? (taskStopActionKind(displayTask) ?? (displayTask.status === "succeeded" && !deliveryStopped ? "pause_download" : null))
         : null;
-    const stopLabel = stopAction ? taskStopActionLabel(stopAction) : "取消";
+    const stopLabel = stopAction ? taskStopActionLabel(stopAction) : l("取消", "Cancel");
     const stopAriaLabel = stopAction === "pause_download"
         ? "停止取回结果"
         : stopAction === "stop_retrieve"

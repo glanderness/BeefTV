@@ -206,6 +206,11 @@
     .generation-failure-notice .generation-failure-actions .generation-failure-button.is-primary:hover:not(:disabled) { border-color: transparent; background: var(--control-check-hover-bg); }
     .generation-failure-notice .generation-failure-actions .generation-failure-button svg { width: 14px; height: 14px; }
     .generation-failure-notice.is-compact .generation-failure-actions .generation-failure-button { height: 26px; min-height: 26px; padding: 0 8px; font-size: var(--fs-caption); }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact { gap: 3px; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice .generation-failure-meta .generation-failure-billing-pill { padding: 1px 7px; font-size: 11px; line-height: 1.25; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-reason { font-size: 11px; line-height: 1.25; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-actions { gap: 4px; padding-top: 1px; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-actions .generation-failure-button { height: 22px; min-height: 22px; padding: 0 7px; font-size: 11px; }
     @keyframes canvas-batch-child-in {
         from {
             opacity: 0;

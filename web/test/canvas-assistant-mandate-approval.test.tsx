@@ -183,6 +183,32 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).not.toContain("无报价");
     });
 
+    test("CanvasAssistantApprovalCard 对旧版云端媒体审批记录（kinds=video, unquotedCount=1）兜底按单步云端媒体确认展示", () => {
+        const legacyApproval: AssistantPendingApproval = {
+            proposalId: "ap-cloud-legacy",
+            toolName: "canvas_timeline_render",
+            opName: "canvas.timeline.render",
+            summary: "调用网页版云端媒体处理服务",
+            unquotedCount: 1,
+            kinds: ["video"],
+        };
+        const html = renderToStaticMarkup(
+            <CanvasAssistantApprovalCard
+                approval={legacyApproval}
+                onApproveOnce={() => {}}
+                onApproveMandate={() => {}}
+                onReject={() => {}}
+            />,
+        );
+        expect(html).toContain("待批准 · 云端媒体处理");
+        expect(html).toContain("消耗云端分钟数");
+        expect(html).toContain("操作类型：云端媒体处理");
+        expect(html).toContain("确认执行");
+        expect(html).not.toContain("视频生成");
+        expect(html).not.toContain("预算内自动放行");
+        expect(html).not.toContain("无报价");
+    });
+
     test("CanvasAssistantTurnView 旧生成方案卡统一只读展示，并保留错误回显与排查信息入口", () => {
         const proposal: AssistantGenerationProposal = {
             proposalId: "gp-1",

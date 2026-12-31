@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { AlertCircle, LoaderCircle, Pause, Play } from "lucide-react";
+import { l } from "@/i18n";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { useCanvasNodeActions } from "./canvas-node-action-context";
@@ -117,7 +118,7 @@ export function CanvasAudioPlayer({ node, theme }: CanvasAudioPlayerProps) {
             {isError ? (
                 <div role="status" className="flex min-w-0 items-center gap-1.5 truncate text-[var(--fs-tiny)]" style={{ color: theme.accent.danger || theme.node.muted }}>
                     <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{snapshot.error || "音频播放失败"}</span>
+                    <span className="truncate">{snapshot.error || l("音频播放失败", "Audio playback failed")}</span>
                 </div>
             ) : null}
         </div>

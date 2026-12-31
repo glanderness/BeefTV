@@ -803,7 +803,7 @@ function ResizeHandle({ corner, maxScale, onMouseDown }: { corner: ResizeCorner;
 // 节点状态徽章（对应 #97 决策2 & #297：统一从 TaskOutcome 派生，待取回/取回中用中性徽章）
 function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme: CanvasTheme }) {
     if (badge.tone === "neutral") {
-        const retrieving = badge.label === "取回中";
+        const retrieving = badge.label === "取回中" || badge.label === "Fetching";
         return (
             <div
                 data-node-status-badge="neutral"
