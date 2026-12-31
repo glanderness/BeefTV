@@ -191,6 +191,7 @@ export default function AssetsPage() {
                 onSelectExternalSource={navigateToExternalSource}
                 saving={c.historySaving}
                 onSaveToLibrary={c.saveHistoryAssetToLibrary}
+                onRemoveFromLibrary={c.removeHistoryAssetsFromLibrary}
                 onDownload={c.downloadImage}
                 onDownloadBatch={c.downloadImagesBatch}
                 onDelete={c.deleteHistoryAsset}
@@ -383,9 +384,12 @@ export default function AssetsPage() {
                                 <AssetsBatchBar
                                     count={c.selectedAssets.length}
                                     allSelected={c.allFilteredSelected}
+                                    generatedSelectedCount={c.selectedAssets.filter(isWorkspaceGeneratedHistoryAsset).length}
+                                    removingFromLibrary={c.historySaving}
                                     onSelectAll={() => c.setSelectedIds((current) => Array.from(new Set([...current, ...c.visibleAssetIds])))}
                                     onClear={() => c.setSelectedIds([])}
                                     onOrganizeWithAgent={startOrganizeWithAgent}
+                                    onRemoveFromLibrary={() => void c.removeHistoryAssetsFromLibrary(c.selectedAssets)}
                                     onExport={() => void c.exportSelectedAssets()}
                                     onDelete={() => c.setBatchDeleteOpen(true)}
                                     folderOptions={c.folderSelectOptions}
@@ -428,6 +432,7 @@ export default function AssetsPage() {
                                                                 onCopy={c.copyAssetText}
                                                                 onDownload={c.downloadImage}
                                                                 onDelete={() => c.setDeletingAsset(asset)}
+                                                                onRemoveFromLibrary={(target) => void c.removeHistoryAssetsFromLibrary([target])}
                                                                 onConfirmDelete={c.confirmDelete}
                                                                 onCancelDelete={() => c.setDeletingAsset(null)}
                                                                 folderOptions={c.folderSelectOptions}
@@ -494,6 +499,9 @@ export default function AssetsPage() {
                 includesHistory={c.selectedAssets.some(isWorkspaceGeneratedHistoryAsset)}
                 onCancelBatchDelete={() => c.setBatchDeleteOpen(false)}
                 onConfirmBatchDelete={c.confirmBatchDelete}
+                singleDeleteAsset={c.deletingAsset && isWorkspaceGeneratedHistoryAsset(c.deletingAsset) ? c.deletingAsset : null}
+                onCancelSingleDelete={() => c.setDeletingAsset(null)}
+                onConfirmSingleDelete={c.confirmDelete}
             />
         </>
     );

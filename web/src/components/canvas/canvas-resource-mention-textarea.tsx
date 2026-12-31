@@ -108,6 +108,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const interactingWithMenuRef = useRef(false);
     const interactingTimerRef = useRef<number | null>(null);
     const [mention, setMention] = useState<MentionState | null>(null);
+    const [activeSection, setActiveSection] = useState<string | null>(null);
     const [activeIndex, setActiveIndex] = useState(-1);
     const [autoLinkCursor, setAutoLinkCursor] = useState<number | null>(null);
     const autoLinkSuggestionRef = useRef<HTMLButtonElement | null>(null);
@@ -229,13 +230,43 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         }));
     }, [externalSources.loading, externalSources.sources, includeExternalAssets, loadedExternalMentionReferences]);
     const activeCanvasReferences = useMemo(() => canvasReferences.filter((item) => item.active), [canvasReferences]);
-    const availableReferences = useMemo(() => [...(onSelectReference ? canvasReferences : activeCanvasReferences), ...assetReferences, ...externalMentionReferences], [onSelectReference, canvasReferences, activeCanvasReferences, assetReferences, externalMentionReferences]);
+    const canvasMenuReferences = useMemo(
+        () => onSelectReference ? [...activeCanvasReferences, ...canvasReferences.filter((item) => !item.active)] : activeCanvasReferences,
+        [activeCanvasReferences, canvasReferences, onSelectReference],
+    );
+    const canvasBoundAssetIds = useMemo(
+        () => new Set(canvasReferences.map((item) => item.boundAssetId).filter((id): id is string => Boolean(id))),
+        [canvasReferences],
+    );
+    const menuAssetReferences = useMemo(
+        () => onSelectReference ? assetReferences.filter((item) => !item.assetId || !canvasBoundAssetIds.has(item.assetId)) : assetReferences,
+        [assetReferences, canvasBoundAssetIds, onSelectReference],
+    );
+    const availableReferences = useMemo(
+        () => [...canvasMenuReferences, ...menuAssetReferences, ...externalMentionReferences],
+        [canvasMenuReferences, externalMentionReferences, menuAssetReferences],
+    );
     const candidates = useMemo(() => {
         if (!mention) return [];
         const query = mention.query.trim().toLowerCase();
-        if (!query) return onSelectReference ? canvasReferences : activeCanvasReferences;
+        if (!query) {
+            if (activeSection === "entities") {
+                return menuAssetReferences.filter((item) => item.kind === "character");
+            }
+            if (activeSection === "personal") {
+                return menuAssetReferences.filter((item) => item.kind !== "character");
+            }
+            if (activeSection?.startsWith("external:")) {
+                const sourceId = activeSection.slice("external:".length);
+                return externalSourceGroups.find((source) => source.id === sourceId)?.references ?? [];
+            }
+            const connectedNodes = canvasMenuReferences.filter((item) => item.kind !== "skill");
+            const skillNodes = canvasMenuReferences.filter((item) => item.kind === "skill");
+            const topEntities = menuAssetReferences.filter((item) => item.kind === "character").slice(0, 6);
+            return [...connectedNodes, ...skillNodes, ...topEntities];
+        }
         return availableReferences.filter((item) => `${item.label} ${item.title} ${item.kind} ${item.category || ""} ${item.externalSourceName || ""} ${item.searchText || item.text || ""}`.toLowerCase().includes(query));
-    }, [onSelectReference, canvasReferences, activeCanvasReferences, availableReferences, mention]);
+    }, [activeSection, availableReferences, canvasMenuReferences, externalSourceGroups, mention, menuAssetReferences]);
     const activeReferences = useMemo(() => {
         if (!highlightLabels) return [];
         return [
@@ -371,6 +402,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
 
     const closeMention = () => {
         setMention(null);
+        setActiveSection(null);
         setActiveIndex(-1);
         replacingTokenRef.current = null;
     };
@@ -391,21 +423,22 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         }
     };
 
-    const insertReference = (reference: CanvasResourceReference) => {
-        if (!mention) return;
+    const insertReference = (reference: CanvasResourceReference): boolean => {
+        if (!mention) return false;
         let selected: CanvasResourceReference | undefined = reference;
         if (reference.externalAssetId) {
             onSelectExternalReference?.(reference);
         } else if (onSelectReference) {
             selected = onSelectReference(reference);
         }
-        if (!selected) return;
+        if (!selected) return false;
         const replacement = replacingTokenRef.current;
         // 替换失效引用只更新绑定；普通插入保留提示词中完整写出的名称。
         const insertText = replacement ? canvasResourceMentionToken(selected) : canvasResourceReferenceInsertText(selected, value.slice(mention.start + 1, mention.end));
         const next = replacement ? replaceCanvasReferenceToken(value, replacement, insertText) : `${value.slice(0, mention.start)}${insertText}${value.slice(mention.end)}`;
         closeMention();
         updateValue(next, mention.start + insertText.length);
+        return true;
     };
 
     useLayoutEffect(() => {
@@ -593,16 +626,22 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             replacing={Boolean(replacingTokenRef.current)}
             nodeSectionLabel={nodeSectionLabel}
             anchor={menuAnchor}
-            connectedReferences={activeCanvasReferences}
-            assetReferences={assetReferences}
+            connectedReferences={canvasMenuReferences}
+            assetReferences={menuAssetReferences}
             externalSources={externalSourceGroups}
             filteredReferences={candidates}
             query={mention.query}
+            activeSection={activeSection}
+            onActiveSectionChange={(section) => {
+                setActiveSection(section);
+                setActiveIndex(-1);
+            }}
             cursorOffset={mention.end}
             activeReferenceId={activeIndex >= 0 ? candidates[Math.min(activeIndex, candidates.length - 1)]?.id : undefined}
             preferredWidth={mentionMenuWidth}
             onQueryChange={(query) => {
                 setMention((current) => current ? { ...current, query } : current);
+                if (query.trim()) setActiveSection(null);
                 setActiveIndex(-1);
             }}
             onClose={closeMention}
@@ -730,7 +769,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     onPointerDown={(event) => props.onPointerDown?.(event as unknown as React.PointerEvent<HTMLTextAreaElement>)}
                     onDoubleClick={(event) => {
                         const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-mention-reference-id]") : null;
-                        const reference = chip ? availableReferences.find((item) => item.id === chip.dataset.mentionReferenceId) : undefined;
+                        const reference = chip ? activeReferences.find((item) => item.id === chip.dataset.mentionReferenceId) : undefined;
                         if (!reference || !referencePreviewUrl(reference)) return;
                         event.preventDefault();
                         event.stopPropagation();

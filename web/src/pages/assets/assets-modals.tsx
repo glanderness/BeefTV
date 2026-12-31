@@ -32,6 +32,9 @@ export function AssetsLibraryModals({
     includesHistory,
     onCancelBatchDelete,
     onConfirmBatchDelete,
+    singleDeleteAsset,
+    onCancelSingleDelete,
+    onConfirmSingleDelete,
 }: {
     previewAsset: LibraryAsset | null;
     onClosePreview: () => void;
@@ -56,6 +59,9 @@ export function AssetsLibraryModals({
     includesHistory: boolean;
     onCancelBatchDelete: () => void;
     onConfirmBatchDelete: () => Promise<void>;
+    singleDeleteAsset?: LibraryAsset | null;
+    onCancelSingleDelete?: () => void;
+    onConfirmSingleDelete?: () => Promise<void>;
 }) {
     return (
         <>
@@ -98,6 +104,22 @@ export function AssetsLibraryModals({
                     </label>
                 ) : null}
             </AppNameModal>
+
+            <AppModal
+                variant="confirm"
+                title="彻底删除素材"
+                open={Boolean(singleDeleteAsset)}
+                onCancel={() => { if (!deleteInFlight.current) onCancelSingleDelete?.(); }}
+                onOk={() => void onConfirmSingleDelete?.()}
+                confirmLoading={deletePending}
+                closable={!deletePending}
+                okText="彻底删除"
+                okButtonProps={{ danger: true }}
+                cancelButtonProps={{ disabled: deletePending }}
+                cancelText="取消"
+            >
+                确定彻底删除「{singleDeleteAsset?.title}」吗？对应的生成历史也会一并删除，无法恢复。如果只是不想在个人资产库看到它，请点卡片上的「移出资产库」。
+            </AppModal>
 
             <AppModal
                 variant="confirm"

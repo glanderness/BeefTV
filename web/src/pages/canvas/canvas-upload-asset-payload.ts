@@ -1,4 +1,6 @@
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
+import type { InsertableAsset } from "@/lib/canvas/asset-insert-payload";
+import { entityAssetToInsertPayload } from "@/lib/entity-card";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
@@ -114,6 +116,144 @@ export function buildCanvasCharacterPayloadNode(
             status: NODE_STATUS_SUCCESS,
             fontSize: 14,
         },
+    } satisfies CanvasNodeData;
+}
+
+const MENTION_ASSET_GAP_X = 48;
+const MENTION_ASSET_GAP_Y = 28;
+const MENTION_ASSET_PADDING = 24;
+
+export function estimateMentionAssetNodeSize(asset: InsertableAsset): { width: number; height: number } {
+    if (asset.kind === "entity") return { width: 320, height: 260 };
+    if (asset.kind === "text") return { ...NODE_DEFAULT_SIZE[CanvasNodeType.Text] };
+    if (asset.kind === "audio") return { ...NODE_DEFAULT_SIZE[CanvasNodeType.Audio] };
+    if (asset.kind === "video") {
+        const spec = NODE_DEFAULT_SIZE[CanvasNodeType.Video];
+        return fitNodeSize(asset.data.width || spec.width, asset.data.height || spec.height, VIDEO_NODE_MAX_SIZE.width, VIDEO_NODE_MAX_SIZE.height);
+    }
+    return fitNodeSize(asset.data.width || 512, asset.data.height || 512);
+}
+
+/** Find a collision-free top-left position to the left of `targetNode` for an auto-placed @ mention asset node. */
+export function findMentionAssetNodePosition(
+    targetNode: Pick<CanvasNodeData, "position" | "width" | "height">,
+    size: { width: number; height: number },
+    existingNodes: readonly Pick<CanvasNodeData, "position" | "width" | "height">[],
+): Position {
+    const x = Math.round(targetNode.position.x - size.width - MENTION_ASSET_GAP_X);
+    let y = Math.round(targetNode.position.y);
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+        const colliding = existingNodes.find((node) => {
+            const nw = node.width > 0 ? node.width : 320;
+            const nh = node.height > 0 ? node.height : 240;
+            return (
+                x - MENTION_ASSET_PADDING < node.position.x + nw &&
+                x + size.width + MENTION_ASSET_PADDING > node.position.x &&
+                y - MENTION_ASSET_PADDING < node.position.y + nh &&
+                y + size.height + MENTION_ASSET_PADDING > node.position.y
+            );
+        });
+        if (!colliding) break;
+        const nh = colliding.height > 0 ? colliding.height : 240;
+        y = Math.max(y + 40, Math.round(colliding.position.y + nh + MENTION_ASSET_GAP_Y));
+    }
+    return { x, y };
+}
+
+/** Synchronously materialize a personal-library asset as a ready-to-connect canvas node at `topLeft`. */
+export function buildSyncCanvasAssetNode(asset: InsertableAsset, topLeft: Position): CanvasNodeData {
+    const size = estimateMentionAssetNodeSize(asset);
+    if (asset.kind === "entity") {
+        const node = buildCanvasCharacterPayloadNode(entityAssetToInsertPayload(asset), {
+            x: topLeft.x + size.width / 2,
+            y: topLeft.y + size.height / 2,
+        });
+        return { ...node, position: topLeft };
+    }
+    if (asset.kind === "text") {
+        const created = createCanvasNode(
+            CanvasNodeType.Text,
+            { x: topLeft.x + size.width / 2, y: topLeft.y + size.height / 2 },
+            { content: asset.data.content, status: NODE_STATUS_SUCCESS, assetId: asset.id },
+        );
+        return {
+            ...created,
+            position: topLeft,
+            title: asset.title.trim() || asset.data.content.slice(0, 32) || "Assistant Text",
+        };
+    }
+    if (asset.kind === "audio") {
+        return {
+            id: `audio-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: CanvasNodeType.Audio,
+            title: asset.title,
+            position: topLeft,
+            width: size.width,
+            height: size.height,
+            metadata: mediaResultMetadata("library", {
+                content: asset.data.url,
+                storageKey: asset.data.storageKey,
+                durationMs: asset.data.durationMs,
+                bytes: asset.data.bytes,
+                mimeType: asset.data.mimeType || "audio/mpeg",
+                assetId: asset.id,
+                status: NODE_STATUS_SUCCESS,
+            }),
+        } satisfies CanvasNodeData;
+    }
+    if (asset.kind === "video") {
+        return {
+            id: `video-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: CanvasNodeType.Video,
+            title: asset.title,
+            position: topLeft,
+            width: size.width,
+            height: size.height,
+            metadata: mediaResultMetadata("library", {
+                content: asset.data.url,
+                storageKey: asset.data.storageKey,
+                status: NODE_STATUS_SUCCESS,
+                naturalWidth: asset.data.width,
+                naturalHeight: asset.data.height,
+                durationMs: asset.data.durationMs,
+                hasAudio: asset.data.hasAudio,
+                bytes: asset.data.bytes,
+                mimeType: asset.data.mimeType || "video/mp4",
+                assetId: asset.id,
+            }),
+        } satisfies CanvasNodeData;
+    }
+    const width = asset.data.width || size.width;
+    const height = asset.data.height || size.height;
+    const metadata = asset.data.storageKey
+        ? imageMetadata({
+              url: asset.data.dataUrl,
+              storageKey: asset.data.storageKey,
+              width,
+              height,
+              bytes: asset.data.bytes || 0,
+              mimeType: asset.data.mimeType || "image/png",
+          })
+        : {
+              content: asset.data.dataUrl,
+              status: NODE_STATUS_SUCCESS,
+              naturalWidth: asset.data.width,
+              naturalHeight: asset.data.height,
+              bytes: asset.data.bytes,
+              mimeType: asset.data.mimeType,
+          };
+    return {
+        id: `image-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: CanvasNodeType.Image,
+        title: asset.title.slice(0, 32) || "Generated Image",
+        position: topLeft,
+        width: size.width,
+        height: size.height,
+        metadata: mediaResultMetadata("library", {
+            ...metadata,
+            prompt: asset.title,
+            assetId: asset.id,
+        }),
     } satisfies CanvasNodeData;
 }
 

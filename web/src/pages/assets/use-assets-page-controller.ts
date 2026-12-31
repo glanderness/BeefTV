@@ -8,7 +8,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
 import { entityCardIsLocked, entityCardVersion, normalizeEntityCategory } from "@/lib/entity-card";
 import { loadAssetLibraryPage, localSavedRemotePendingMessage } from "@/services/local-workspace-sync";
-import { sortLibraryAssets, isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset, usesWorkspaceAssetLibraryApi, WORKSPACE_ASSET_UNLINKED_PROJECT, workspaceAssetAllProjectsCount, workspaceAssetCountSum, workspaceAssetProjectLabel, workspaceAssetProjectOptions, workspaceAssetTraversalTotal } from "@/services/workspace-asset-read";
+import { buildRemovedFromPersonalLibraryAsset, sortLibraryAssets, isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset, usesWorkspaceAssetLibraryApi, WORKSPACE_ASSET_UNLINKED_PROJECT, workspaceAssetAllProjectsCount, workspaceAssetCountSum, workspaceAssetProjectLabel, workspaceAssetProjectOptions, workspaceAssetTraversalTotal } from "@/services/workspace-asset-read";
 import { deleteWorkspaceAsset, persistWorkspaceAssetChanges, persistWorkspaceAssetLink, saveUnifiedEntityCardAsset } from "@/services/workspace-asset-repository";
 import {
     assignWorkspaceAssetsFolder,
@@ -22,7 +22,7 @@ import {
     usesWorkspaceAssetFolderApi,
 } from "@/services/workspace-asset-folders";
 import { uploadWorkspaceAssetFiles } from "@/services/workspace-asset-upload";
-import { flushAssetStorePersistence, useAssetStore, type Asset, type AssetCategory, type AssetKind, type EntityAsset, type EntityCategory } from "@/stores/use-asset-store";
+import { flushAssetStorePersistence, runAssetStoreProjection, useAssetStore, type Asset, type AssetCategory, type AssetKind, type EntityAsset, type EntityCategory } from "@/stores/use-asset-store";
 import { useUserStore } from "@/stores/use-user-store";
 import type { AssetFolder } from "@/services/api/workspace-data";
 import {
@@ -525,6 +525,67 @@ export function useAssetsPageController() {
         }
     };
 
+    const removeHistoryAssetsFromLibrary = async (items: LibraryAsset[]) => {
+        const pending = items.filter((item) => isWorkspaceGeneratedHistoryAsset(item) && isWorkspacePersonalLibraryAsset(item));
+        if (savingHistory.current || !pending.length) return;
+        savingHistory.current = true;
+        setHistorySaving(true);
+        const removed = new Map<string, LibraryAsset>();
+        const failures: string[] = [];
+        try {
+            for (const asset of pending) {
+                const next = buildRemovedFromPersonalLibraryAsset(asset);
+                try {
+                    // 先持久化成功再投影内存状态，避免请求失败留下脏本地草稿。
+                    await persistWorkspaceAssetLink({ asset: next, folderId: "" });
+                    if (useAssetStore.getState().assets.some((item) => item.id === asset.id)) {
+                        runAssetStoreProjection(() => {
+                            useAssetStore.setState((state) => ({
+                                assets: state.assets.map((item) =>
+                                    item.id === asset.id ? { ...item, folderId: undefined, metadata: next.metadata } : item,
+                                ),
+                            }));
+                        });
+                    }
+                    removed.set(asset.id, next);
+                } catch (error) {
+                    failures.push(error instanceof Error ? error.message : "移出个人资产库失败");
+                }
+            }
+            if (removed.size) {
+                const removedIds = new Set(removed.keys());
+                setHistoryAssets((current) => current.map((item) => (removed.get(item.id) as LibraryAsset | undefined) ?? item));
+                setSelectedIds((current) => current.filter((id) => !removedIds.has(id)));
+                if (sourceTab === "personal") {
+                    setPreviewAsset((current) => (current && removedIds.has(current.id) ? null : current));
+                }
+                for (const [queryKey] of queryClient.getQueriesData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>({ queryKey: assetLibraryQueryKey() })) {
+                    const isPersonalQuery = Array.isArray(queryKey) && queryKey.includes("library");
+                    queryClient.setQueryData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>(queryKey, (current) => {
+                        if (!current || !Array.isArray(current.assets)) return current;
+                        if (isPersonalQuery) {
+                            const remaining = current.assets.filter((item) => !removedIds.has(item.id));
+                            const delta = current.assets.length - remaining.length;
+                            return {
+                                ...current,
+                                assets: remaining,
+                                total: Math.max(0, current.total - delta),
+                                canonicalTotal: Math.max(0, current.canonicalTotal - delta),
+                            };
+                        }
+                        return { ...current, assets: current.assets.map((item) => removed.get(item.id) ?? item) };
+                    });
+                }
+                await Promise.all([invalidateAssetLibrary(), queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() })]);
+            }
+            if (failures.length) message.error(`已移出 ${removed.size} 个，${failures.length} 个未完成。${failures[0]}`);
+            else message.success(removed.size === 1 ? "已移出个人资产库（生成历史已保留）" : `已移出 ${removed.size} 个素材（生成历史已保留）`);
+        } finally {
+            savingHistory.current = false;
+            setHistorySaving(false);
+        }
+    };
+
     const deleteHistoryAsset = async (asset: LibraryAsset) => {
         try {
             await deleteWorkspaceAsset(asset.id);
@@ -692,6 +753,7 @@ export function useAssetsPageController() {
         downloadImage,
         downloadImagesBatch,
         saveHistoryAssetToLibrary,
+        removeHistoryAssetsFromLibrary,
         historySaving,
         deleteHistoryAsset,
         confirmDelete,

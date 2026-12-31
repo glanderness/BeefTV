@@ -562,6 +562,21 @@ export function isWorkspacePersonalLibraryAsset(asset: Pick<Asset, "kind" | "sou
     );
 }
 
+/** Clear all personal-library membership flags while keeping generation history metadata intact. */
+export function buildRemovedFromPersonalLibraryAsset<T extends Asset>(asset: T): T {
+    const metadata: Record<string, unknown> = { ...(asset.metadata || {}) };
+    delete metadata.savedToLibrary;
+    delete metadata.favorite;
+    if (metadata.source === "canvas-manual") {
+        delete metadata.source;
+    }
+    return {
+        ...asset,
+        folderId: undefined,
+        metadata: Object.keys(metadata).length ? metadata : undefined,
+    };
+}
+
 export function workspaceAssetProjectLabel(asset: Pick<Asset, "metadata">) {
     const projectName = asset.metadata?.projectName;
     if (typeof projectName === "string" && projectName.trim()) return projectName.trim();

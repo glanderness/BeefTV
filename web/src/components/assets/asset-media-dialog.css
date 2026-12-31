@@ -214,6 +214,15 @@
     transition: opacity 140ms ease;
 }
 .asset-media-panel footer button:last-child { background: var(--foreground); color: var(--background); }
+.asset-media-panel footer button.is-secondary {
+    background: color-mix(in srgb, var(--foreground) 5%, transparent);
+    color: var(--foreground);
+    border: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+}
+.asset-media-panel footer button.is-secondary:hover {
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    opacity: 1;
+}
 .asset-media-panel footer button:hover { opacity: .82; }
 .asset-media-panel footer button:disabled { opacity: .55; cursor: default; }
 
