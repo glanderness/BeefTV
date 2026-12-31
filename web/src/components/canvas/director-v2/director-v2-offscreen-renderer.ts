@@ -63,6 +63,26 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType = "image/png"): Promis
     });
 }
 
+export const DIRECTOR_CLAY_MIME_CANDIDATES = [
+    "video/mp4;codecs=avc1.42E01E",
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp8",
+    "video/webm",
+] as const;
+
+export function selectDirectorClayMimeType(isTypeSupported?: (mime: string) => boolean): string | undefined {
+    return DIRECTOR_CLAY_MIME_CANDIDATES.find((candidate) =>
+        typeof isTypeSupported === "function" ? isTypeSupported(candidate) : candidate === "video/webm",
+    );
+}
+
+export function resolveDirectorClayRecordFps(requestedFps?: number): number {
+    const normalized =
+        requestedFps && requestedFps >= 12 && requestedFps <= 60 ? Math.round(requestedFps) : 24;
+    return Math.min(60, Math.max(30, normalized));
+}
+
 export async function renderDirectorExportAssets(options: {
     spec: DirectorStageSpec;
     shotId?: string;
@@ -74,8 +94,8 @@ export async function renderDirectorExportAssets(options: {
     fps?: number;
 }): Promise<RenderedDirectorExportAssets> {
     const { spec, shotId, sequence, sourceImageUrl, depthMapUrl, includeVideo = true } = options;
-    const width = 1280;
-    const height = 720;
+    const width = 960;
+    const height = 540;
     const THREE = await import("three");
     const useSequence = Boolean(sequence || shotId === "all");
     const compiled = useSequence ? compileDirectorSequence(spec) : compileDirectorStage(spec, shotId);
@@ -151,7 +171,7 @@ export async function renderDirectorExportAssets(options: {
                   ? compiled.totalDurationSec || compiled.activeShot.durationSec || 5
                   : compiled.activeShot.durationSec || 5;
         const durationSec = Math.min(DIRECTOR_MAX_DURATION_SEC, Math.max(1, rawDur));
-        const fps = options.fps && options.fps >= 12 && options.fps <= 60 ? Math.round(options.fps) : 24;
+        const recordFps = resolveDirectorClayRecordFps(options.fps);
         const hasMotion = Boolean(
             useSequence ||
             (shotSpec?.cameraMove && shotSpec.cameraMove !== "static") ||
@@ -170,12 +190,14 @@ export async function renderDirectorExportAssets(options: {
         let clayVideoBase64: string | undefined;
         let clayVideoMime: string | undefined;
         if (includeVideo && typeof MediaRecorder !== "undefined" && typeof offscreenCanvas.captureStream === "function") {
-            const mimeType = ["video/webm;codecs=vp8", "video/webm", "video/mp4"].find((candidate) =>
-                typeof MediaRecorder.isTypeSupported === "function" ? MediaRecorder.isTypeSupported(candidate) : candidate === "video/webm",
+            const mimeType = selectDirectorClayMimeType(
+                typeof MediaRecorder.isTypeSupported === "function"
+                    ? (candidate) => MediaRecorder.isTypeSupported(candidate)
+                    : undefined,
             );
             if (mimeType) {
                 try {
-                    const stream = offscreenCanvas.captureStream(fps);
+                    const stream = offscreenCanvas.captureStream(recordFps);
                     const recorder = new MediaRecorder(stream, { mimeType });
                     const chunks: Blob[] = [];
                     recorder.ondataavailable = (ev) => {
@@ -185,8 +207,8 @@ export async function renderDirectorExportAssets(options: {
                         recorder.onstop = () => resolve();
                     });
                     recorder.start();
-                    const totalFrames = Math.round(durationSec * fps);
-                    const frameDelay = 1000 / fps;
+                    const totalFrames = Math.round(durationSec * recordFps);
+                    const frameDelay = 1000 / recordFps;
                     const startMs = performance.now();
                     for (let i = 0; i < totalFrames; i++) {
                         renderAt((i / Math.max(1, totalFrames - 1)) * durationSec);
