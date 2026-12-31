@@ -68,18 +68,40 @@ export function activityBadgeLabel(activity: Pick<CanvasAgentActivity, "phase" |
     return l("助手编辑中", "Editing by Agent");
 }
 
+function localizeAgentActor(raw?: string): string {
+    const trimmed = raw?.trim();
+    if (!trimmed || trimmed === "创作助手") return l("创作助手", "Agent");
+    return trimmed;
+}
+
+function localizeAgentSummary(raw?: string): string {
+    const trimmed = raw?.trim();
+    if (!trimmed) return l("处理画布", "Working on canvas");
+    if (trimmed === "查看节点详情") return l(trimmed, "Inspecting node details");
+    if (trimmed === "更新时间线") return l(trimmed, "Updating timeline");
+    if (trimmed === "连接画布节点") return l(trimmed, "Connecting canvas nodes");
+    if (trimmed === "准备生成方案与报价") return l(trimmed, "Preparing generation plan");
+    if (trimmed === "新增分镜与首帧节点") return l(trimmed, "Adding storyboard and frame nodes");
+    if (trimmed.startsWith("修改 ")) return l(trimmed, `Updating ${trimmed.slice(3)}`);
+    if (trimmed.startsWith("创建 ")) return l(trimmed, `Creating ${trimmed.slice(3)}`);
+    if (trimmed.startsWith("新增 ")) return l(trimmed, `Adding ${trimmed.slice(3)}`);
+    if (trimmed.startsWith("查看 ")) return l(trimmed, `Inspecting ${trimmed.slice(3)}`);
+    if (trimmed.startsWith("删除 ")) return l(trimmed, `Deleting ${trimmed.slice(3)}`);
+    return trimmed;
+}
+
 export function formatAgentActivityText(
     activity: Pick<CanvasAgentActivity, "clientLabel" | "summary" | "phase" | "focusNodeIds">,
     nodes: readonly Pick<CanvasNodeData, "id" | "title">[] = [],
 ): string {
-    const actor = activity.clientLabel?.trim() || l("创作助手", "Agent");
-    const summary = activity.summary?.trim() || l("处理画布", "Working on canvas");
+    const actor = localizeAgentActor(activity.clientLabel);
+    const summary = localizeAgentSummary(activity.summary);
     if (activity.phase === "inspect" && activity.focusNodeIds?.length) {
         const titles = activity.focusNodeIds
             .map((id) => nodes.find((node) => node.id === id)?.title?.trim())
             .filter((title): title is string => Boolean(title));
-        if (titles.length === 1) return `${actor} · 查看「${titles[0]}」`;
-        if (titles.length > 1) return `${actor} · 查看 ${titles[0]} 等 ${titles.length} 个节点`;
+        if (titles.length === 1) return l(`${actor} · 查看「${titles[0]}」`, `${actor} · Inspecting "${titles[0]}"`);
+        if (titles.length > 1) return l(`${actor} · 查看 ${titles[0]} 等 ${titles.length} 个节点`, `${actor} · Inspecting ${titles[0]} + ${titles.length - 1} more`);
     }
     return `${actor} · ${summary}`;
 }
@@ -255,7 +277,7 @@ export function buildAgentCameraBeats(
 
     const allTargetIds = targets.map((n) => n.id);
     const batchIdSet = new Set(allTargetIds);
-    const actor = activity.clientLabel?.trim() || "创作助手";
+    const actor = localizeAgentActor(activity.clientLabel);
     const badge = activityBadgeLabel(activity);
 
     // 1. 报价确认：拉远全景俯瞰全部提案节点与连线

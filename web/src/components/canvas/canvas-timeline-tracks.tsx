@@ -518,7 +518,7 @@ export function CanvasTimelineTrackArea({
                             <span className="timeline-kind grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
                                 {track.kind === "video" ? "V" : track.kind === "overlay" ? "O" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
                             </span>
-                            <span className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{displayLabel}</span>
+                            <span title={displayLabel} className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{displayLabel}</span>
                             {isSubTrack && onAddManualSubtitle ? (
                                 <button
                                     type="button"

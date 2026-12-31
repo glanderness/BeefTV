@@ -46,12 +46,12 @@ func TestWebModePaidMediaPrecheckAndGate(t *testing.T) {
 		wantKind string
 	}{
 		{"media_transcribe", "media.transcribe", `{"canvasId":"c1","resourceId":"res-1"}`, model.MandateKindMediaTranscribe},
-		{"canvas_video_separate_audio", "canvas.video.separate_audio", `{"canvasId":"c1","nodeId":"v1","expectedRevision":0}`, model.MandateKindVideo},
-		{"canvas_video_add_label", "canvas.video.add_label", `{"canvasId":"c1","nodeId":"v1","expectedRevision":0,"text":"AI生成"}`, model.MandateKindVideo},
-		{"canvas_video_split_shots", "canvas.video.split_shots", `{"canvasId":"c1","nodeId":"v1","expectedRevision":0,"cutsMs":[1000]}`, model.MandateKindVideo},
-		{"canvas_timeline_render", "canvas.timeline.render", `{"canvasId":"c1","expectedRevision":0}`, model.MandateKindVideo},
-		{"canvas_timeline_render_adhoc", "canvas.timeline.render_adhoc", `{"canvasId":"c1","timeline":{}}`, model.MandateKindVideo},
-		{"canvas_timeline_deliver", "canvas.timeline.deliver", `{"canvasId":"c1","expectedRevision":0}`, model.MandateKindVideo},
+		{"canvas_video_separate_audio", "canvas.video.separate_audio", `{"canvasId":"c1","nodeId":"v1","expectedRevision":0}`, model.MandateKindCloudMedia},
+		{"canvas_video_add_label", "canvas.video.add_label", `{"canvasId":"c1","nodeId":"v1","expectedRevision":0,"text":"AI生成"}`, model.MandateKindCloudMedia},
+		{"canvas_video_split_shots", "canvas.video.split_shots", `{"canvasId":"c1","nodeId":"v1","expectedRevision":0,"cutsMs":[1000]}`, model.MandateKindCloudMedia},
+		{"canvas_timeline_render", "canvas.timeline.render", `{"canvasId":"c1","expectedRevision":0}`, model.MandateKindCloudMedia},
+		{"canvas_timeline_render_adhoc", "canvas.timeline.render_adhoc", `{"canvasId":"c1","timeline":{}}`, model.MandateKindCloudMedia},
+		{"canvas_timeline_deliver", "canvas.timeline.deliver", `{"canvasId":"c1","expectedRevision":0}`, model.MandateKindCloudMedia},
 	}
 
 	// Desktop mode (SetWebMode(false)): all 7 return allow cleanly.
@@ -97,6 +97,37 @@ func TestWebModePaidMediaPrecheckAndGate(t *testing.T) {
 	}
 	if _, err := acquireWebCloudMediaPermit(execCtx, "c1", "canvas.video.add_label", "v1:AI生成"); AsError(err) == nil || AsError(err).Reason != "approval_required" {
 		t.Fatalf("expected approval_required from acquireWebCloudMediaPermit, got %v", err)
+	}
+
+	// With an active legacy mandate (MaxUnquotedCount: 0, AllowedKinds: ["image","video"]),
+	// cloud_media ops are allowed automatically without consuming unquoted slots.
+	legacyMandate, err := CreateProductionMandateInTx(db, "owner", CreateProductionMandateInput{
+		CanvasID:         "c1",
+		SessionID:        "sess-w",
+		MaxAmountCNY:     10,
+		MaxUnquotedCount: 0,
+		AllowedKinds:     []string{model.MandateKindImage, model.MandateKindVideo},
+		ApprovedBy:       "ui",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	renderPrecheck, err := EvaluatePaidToolPrecheckInTx(db, d, "owner", ToolPrecheckRequest{
+		CanvasID: "c1", SessionID: "sess-w", TurnID: "t-web",
+		ToolName: "canvas_timeline_render", OpName: "canvas.timeline.render", CallID: "call-web-render-auto",
+		Params: json.RawMessage(`{"canvasId":"c1","expectedRevision":0}`),
+	})
+	if err != nil || renderPrecheck.Decision != "allow" || renderPrecheck.UnquotedCount != 0 {
+		t.Fatalf("expected active legacy mandate to auto-allow cloud_media with 0 unquoted, got (%+v, %v)", renderPrecheck, err)
+	}
+	permit, err := acquireWebCloudMediaPermit(execCtx, "c1", "canvas.timeline.render", "timeline")
+	if err != nil || permit == nil || permit.mandateID != legacyMandate.ID {
+		t.Fatalf("expected acquireWebCloudMediaPermit to succeed under legacy mandate, got (%+v, %v)", permit, err)
+	}
+	permit.Settle("")
+	afterMandate, err := GetProductionMandateInTx(db, "owner", legacyMandate.ID)
+	if err != nil || afterMandate.UsedUnquotedCount != 0 || afterMandate.SpentAmountCNY != 0 {
+		t.Fatalf("expected cloud_media not to consume unquoted/budget slots, got (%+v, %v)", afterMandate, err)
 	}
 }
 

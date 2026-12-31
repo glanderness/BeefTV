@@ -23,6 +23,7 @@ const KIND_LABELS: Record<string, [string, string]> = {
     media_transcribe: ["云端转写", "Cloud transcription"],
     media_upscale: ["画质超分", "Upscaling"],
     media_erase: ["视频智能擦除", "Smart erase"],
+    cloud_media: ["云端媒体处理", "Cloud media"],
     workspace_config: ["工作区配置", "Workspace config"],
     plugin_install: ["安装插件", "Install plugin"],
     skill_install: ["安装技能", "Install skill"],
@@ -33,6 +34,12 @@ function localizeApprovalSummary(raw: string, localize: (zh: string, en: string)
     const text = raw.trim();
     if (!text) return "";
     if (text === "调用网页版云端媒体处理服务") return localize(text, "Run cloud media processing");
+    if (text === "云端提取视频音轨") return localize(text, "Extract video audio in cloud");
+    if (text === "云端添加视频标识") return localize(text, "Add video label in cloud");
+    if (text === "云端切分视频镜头") return localize(text, "Split video shots in cloud");
+    if (text === "云端渲染时间线成片") return localize(text, "Render final cut in cloud");
+    if (text === "云端渲染临时时间线") return localize(text, "Render preview timeline in cloud");
+    if (text === "云端渲染并打包交付") return localize(text, "Render and package delivery in cloud");
     if (text === "调用云端语音转写服务") return localize(text, "Run cloud transcription");
     const genBatch = text.match(/^生成\s*(\d+)\s*个素材节点（(.+)）$/);
     if (genBatch) {
@@ -53,6 +60,8 @@ const SINGLE_CALL_APPROVAL_KINDS = new Set([
     "external_mcp",
 ]);
 
+const CLOUD_MEDIA_APPROVAL_KINDS = new Set(["cloud_media"]);
+
 export function describeAssistantApproval(
     approval: AssistantPendingApproval,
     connection?: BeefTVConnectionSummary | null,
@@ -60,20 +69,29 @@ export function describeAssistantApproval(
 ) {
     const hasQuotedAmount = typeof approval.estimatedCny === "number" && Number.isFinite(approval.estimatedCny) && approval.estimatedCny > 0;
     const unquotedCount = typeof approval.unquotedCount === "number" && approval.unquotedCount > 0 ? approval.unquotedCount : 0;
-    const badgeText = hasQuotedAmount
-        ? localize(
-            `约 ${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`,
-            `~${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} unquoted` : ""}`,
-        )
-        : unquotedCount > 0
-            ? localize(`${unquotedCount} 项无报价`, `${unquotedCount} unquoted`)
-            : null;
     const rawKinds = approval.kinds || (approval.kind ? [approval.kind] : []);
-    const isSingleCallApproval =
+    const isCloudMediaApproval =
         !hasQuotedAmount &&
         unquotedCount === 0 &&
         rawKinds.length > 0 &&
-        rawKinds.every((k) => SINGLE_CALL_APPROVAL_KINDS.has(k));
+        rawKinds.every((k) => CLOUD_MEDIA_APPROVAL_KINDS.has(k));
+    const badgeText = isCloudMediaApproval
+        ? localize("消耗云端分钟数", "Uses cloud minutes")
+        : hasQuotedAmount
+            ? localize(
+                `约 ${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} 项无报价` : ""}`,
+                `~${formatMandateCny(approval.estimatedCny!, connection)}${unquotedCount > 0 ? ` + ${unquotedCount} unestimated` : ""}`,
+            )
+            : unquotedCount > 0
+                ? localize(`${unquotedCount} 项无报价`, `${unquotedCount} unestimated`)
+                : null;
+    const isSingleCallApproval =
+        isCloudMediaApproval || (
+            !hasQuotedAmount &&
+            unquotedCount === 0 &&
+            rawKinds.length > 0 &&
+            rawKinds.every((k) => SINGLE_CALL_APPROVAL_KINDS.has(k))
+        );
     const isExternalMcp =
         isSingleCallApproval && rawKinds.every((k) => k === "external_mcp");
     const supportsMandate = !isSingleCallApproval && approval.opName !== "canvas.generation.order";
@@ -85,24 +103,29 @@ export function describeAssistantApproval(
         .filter(Boolean);
     const statusHeading = isExternalMcp
         ? localize("外部工具调用", "External Tool")
-        : isSingleCallApproval
-            ? localize("工作区变更", "Workspace Change")
-            : localize("付费操作", "Generation Cost");
+        : isCloudMediaApproval
+            ? localize("云端媒体处理", "Cloud Media")
+            : isSingleCallApproval
+                ? localize("工作区变更", "Workspace Change")
+                : localize("付费操作", "Generation Cost");
     const summaryLine =
         localizeApprovalSummary(approval.summary || "", localize) ||
         localizeApprovalSummary(approval.message || "", localize) ||
         localizeApprovalSummary(approval.reason || "", localize) ||
         (isExternalMcp
             ? localize("助手请求调用外部工具，请确认是否继续。", "The agent wants to call an external tool. Approve to continue.")
-            : isSingleCallApproval
-                ? localize("助手请求执行一项工作区变更，请确认是否继续。", "The agent wants to modify your workspace. Approve to continue.")
-                : localize("助手请求执行一项付费操作，请确认是否放行。", "The agent wants to run a billable generation. Approve to continue."));
+            : isCloudMediaApproval
+                ? localize("助手请求在云端处理或渲染媒体，将优先使用每月赠送的云端分钟数。", "The agent wants to process or render media in the cloud using your included monthly minutes first.")
+                : isSingleCallApproval
+                    ? localize("助手请求执行一项工作区变更，请确认是否继续。", "The agent wants to modify your workspace. Approve to continue.")
+                    : localize("助手请求执行一项付费操作，请确认是否放行。", "The agent wants to run a billable generation. Approve to continue."));
     return {
         hasQuotedAmount,
         unquotedCount,
         badgeText,
         kindLabels,
         isSingleCallApproval,
+        isCloudMediaApproval,
         isExternalMcp,
         supportsMandate,
         statusHeading,
@@ -122,7 +145,7 @@ export function resolveSuggestedCap(suggestedCapCny?: number): number {
 }
 
 export function buildCapOptions(suggested: number): number[] {
-    const merged = new Set<number>([suggested, 20, 50, 100]);
+    const merged = new Set<number>(suggested <= 10 ? [suggested, 5, 20, 50, 100] : [suggested, 20, 50, 100]);
     return [...merged].filter((n) => n > 0).sort((a, b) => a - b).slice(0, 4);
 }
 
@@ -159,6 +182,7 @@ export function CanvasAssistantApprovalCard({
         badgeText,
         kindLabels,
         isSingleCallApproval,
+        isCloudMediaApproval,
         isExternalMcp,
         supportsMandate,
         statusHeading: baseHeading,
@@ -167,9 +191,11 @@ export function CanvasAssistantApprovalCard({
     const optedInUnquotedLimit = Math.max(4, unquotedCount);
     const regionLabel = isExternalMcp
         ? l("待批准外部工具调用", "Pending external tool call")
-        : isSingleCallApproval
-            ? l("待批准工作区变更", "Pending workspace change")
-            : l("待批准付费操作", "Pending billable action");
+        : isCloudMediaApproval
+            ? l("待批准云端媒体处理", "Pending cloud media action")
+            : isSingleCallApproval
+                ? l("待批准工作区变更", "Pending workspace change")
+                : l("待批准付费操作", "Pending billable action");
     const statusHeading = `${l("待批准", "Approval")} · ${baseHeading}`;
 
     const handleApproveMandate = () => {
@@ -233,8 +259,8 @@ export function CanvasAssistantApprovalCard({
                             onChange={(event) => setAllowUnquoted(event.target.checked)}
                         />
                         <span>{creditsMode || isWebWorkspaceMode() || beefConnection?.allowCustomChannels === false
-                            ? l(`同时允许无报价调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unquoted calls (up to ${optedInUnquotedLimit})`)
-                            : l(`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unquoted / BYOK calls (up to ${optedInUnquotedLimit})`)}</span>
+                            ? l(`同时允许无报价调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unestimated steps (up to ${optedInUnquotedLimit})`)
+                            : l(`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unestimated / BYOK steps (up to ${optedInUnquotedLimit})`)}</span>
                     </label>
                 </>
             ) : null}

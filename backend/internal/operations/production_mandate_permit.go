@@ -273,6 +273,28 @@ func acquirePaidSyncPermit(ctx *Context, canvasID, kind, opName, targetDigest st
 				return err
 			}
 			if mID := strings.TrimSpace(approved.MandateID); mID != "" {
+				if kind == model.MandateKindCloudMedia {
+					mandate, mErr := GetProductionMandateInTx(tx, ctx.UserID, mID)
+					if mErr != nil {
+						return mErr
+					}
+					if mandate.Status != model.MandateStatusActive || mandateIsExpired(mandate, now) {
+						return PreconditionFailed("approval_required", "当前制作预算包已不可用，请重新确认", map[string]any{
+							"mandateId":     mandate.ID,
+							"mandateStatus": mandate.Status,
+							"reason":        "mandate_" + mandate.Status,
+						})
+					}
+					if !mandateAllowsKind(mandate, kind) {
+						return PreconditionFailed("approval_required", "当前制作预算包未授权该类型操作，请确认", map[string]any{
+							"mandateId": mandate.ID,
+							"kind":      kind,
+							"reason":    "mandate_kind_not_allowed",
+						})
+					}
+					permit = &paidSyncPermit{db: db, userID: ctx.UserID, mandateID: mID}
+					return nil
+				}
 				res, _, rErr := ReserveMandateInTx(tx, ctx.UserID, mID, MandateReserveItem{
 					CallID:   reserveCallID,
 					Kind:     kind,
@@ -296,6 +318,19 @@ func acquirePaidSyncPermit(ctx *Context, canvasID, kind, opName, targetDigest st
 				"kind":   kind,
 				"reason": "no_active_mandate",
 			})
+		}
+		if kind == model.MandateKindCloudMedia {
+			if !mandateAllowsKind(mandate, kind) {
+				return PreconditionFailed("approval_required", "当前制作预算包未授权该类型操作，请确认", map[string]any{
+					"mandateId": mandate.ID,
+					"kind":      kind,
+					"reason":    "mandate_kind_not_allowed",
+				})
+			}
+			// Cloud media ops consume included cloud minutes / balance rather than
+			// unquoted AI generation slots, so allow them under any active mandate.
+			permit = &paidSyncPermit{db: db, userID: ctx.UserID, mandateID: mandate.ID}
+			return nil
 		}
 		res, _, err := ReserveMandateInTx(tx, ctx.UserID, mandate.ID, MandateReserveItem{
 			CallID:   reserveCallID,

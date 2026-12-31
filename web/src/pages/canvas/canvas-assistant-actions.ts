@@ -346,6 +346,41 @@ function sameMediaTarget(
     return false;
 }
 
+function mediaArgsHaveWindow(args: Record<string, unknown> | undefined): boolean {
+    if (!args) return false;
+    return args.startMs !== undefined || args.endMs !== undefined || args.start !== undefined || args.end !== undefined;
+}
+
+function sameMediaWindow(before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined): boolean {
+    const b = before || {};
+    const a = after || {};
+    if (!mediaArgsHaveWindow(b) && !mediaArgsHaveWindow(a)) return true;
+    for (const key of ["startMs", "endMs", "start", "end"] as const) {
+        if (JSON.stringify(b[key]) !== JSON.stringify(a[key])) return false;
+    }
+    return true;
+}
+
+function isStaticImageMediaCall(
+    call: AgentToolCall,
+    later: AgentToolCall,
+    context?: FailureContext,
+): boolean {
+    const nodeId = typeof (later.args?.nodeId ?? call.args?.nodeId) === "string"
+        ? String(later.args?.nodeId ?? call.args?.nodeId).trim()
+        : "";
+    if (nodeId) {
+        const node = context?.nodes?.find((item) => item.id === nodeId);
+        if (node?.type === "image") return true;
+    }
+    const laterRes = mediaCallResolvedResourceId(later, context);
+    if (laterRes) {
+        const node = context?.nodes?.find((item) => (item.metadata?.storageKey || "").trim() === `resource:${laterRes}`);
+        if (node?.type === "image") return true;
+    }
+    return /media_part_too_large/i.test(call.error || "");
+}
+
 /**
  * 这一轮里最后仍没做成的事：失败后又重试成功的步骤不再提示，
  * 同类失败合并成一句，避免把助手的中间重试当成错误摆给用户。
@@ -364,7 +399,21 @@ export function assistantUnresolvedFailures(
         if (!target) return;
         const callTool = normalizeAssistantToolName(call.tool);
         const resolved = list.slice(index + 1).some((later) => {
-            if (later.isError || normalizeAssistantToolName(later.tool) !== callTool) return false;
+            if (later.isError) return false;
+            const laterTool = normalizeAssistantToolName(later.tool);
+            // 静态大图 media_inspect 因体积超限（412 media_part_too_large）失败后，同目标改用 media_overview 缩略图成功，视为已恢复。
+            if (
+                callTool === "media_inspect"
+                && laterTool === "media_overview"
+                && mediaInspectModality(call.args) === "frames"
+                && !mediaArgsHaveWindow(call.args)
+                && !call.args?.imageCrop
+                && sameMediaTarget(call, later, context)
+                && isStaticImageMediaCall(call, later, context)
+            ) {
+                return true;
+            }
+            if (laterTool !== callTool) return false;
             if (assistantActionTarget(later) === target) return true;
             // 有依赖关系的节点首次同批 propose 失败后，改用分步生产方案覆盖原全部节点，属于重试成功。
             if (callTool === "canvas_generation_propose") {
@@ -382,12 +431,7 @@ export function assistantUnresolvedFailures(
                 if (!sameMediaTarget(call, later, context)) return false;
                 const before = call.args || {};
                 const after = later.args || {};
-                const hasWindow = (args: Record<string, unknown>) => args.startMs !== undefined || args.endMs !== undefined || args.start !== undefined || args.end !== undefined;
-                if (hasWindow(before) || hasWindow(after)) {
-                    for (const key of ["startMs", "endMs", "start", "end"] as const) {
-                        if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) return false;
-                    }
-                }
+                if (!sameMediaWindow(before, after)) return false;
                 const beforeVer = String(before.expectedVersion ?? "").trim();
                 const afterVer = String(after.expectedVersion ?? "").trim();
                 if (beforeVer && afterVer && beforeVer !== afterVer) return false;
@@ -395,11 +439,25 @@ export function assistantUnresolvedFailures(
                 if (JSON.stringify(before.imageCrop ?? null) !== JSON.stringify(after.imageCrop ?? null)) return false;
                 return true;
             }
-            // 同一节点的 overview 补齐缺失 resourceId，或从 resourceId / 误填为 assetId 的 resourceId 切到可证实指向同一资源的 nodeId/assetId 后成功，属于原步骤的重试。
-            // 不合并不同素材、片段、版本，也不让 overview 代替 inspect。
+            // 同一素材的 overview 补齐缺失 resourceId、修正非法参数或切换等价定位符后在相同区间重试成功，属于原步骤恢复。
+            // 不合并不同素材、不同时间片段或不同版本，也不让视频 overview 代替视频 inspect。
             if (callTool !== "media_overview") return false;
             const before = call.args || {};
             const after = later.args || {};
+            if (sameMediaTarget(call, later, context)) {
+                const bCanvas = typeof before.canvasId === "string" ? before.canvasId.trim() : "";
+                const aCanvas = typeof after.canvasId === "string" ? after.canvasId.trim() : "";
+                const canvasCompatible = !bCanvas || !aCanvas || bCanvas === aCanvas;
+                const beforeVer = String(before.expectedVersion ?? "").trim();
+                const afterVer = String(after.expectedVersion ?? "").trim();
+                const verCompatible = (!beforeVer && !afterVer) || (beforeVer && afterVer ? beforeVer === afterVer : !beforeVer);
+                if (canvasCompatible && verCompatible && sameMediaWindow(before, after)) {
+                    return true;
+                }
+                if (canvasCompatible && verCompatible && isStaticImageMediaCall(call, later, context)) {
+                    return true;
+                }
+            }
             if (!before.resourceId && after.resourceId && Boolean(before.nodeId || before.assetId)) {
                 const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
                 keys.delete("resourceId");

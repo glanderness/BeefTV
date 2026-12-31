@@ -1,6 +1,7 @@
 import { PanelLeft } from "lucide-react";
 import { useMemo, type CSSProperties } from "react";
 
+import { useI18n } from "@/i18n";
 import { countWorkspaceLiveProjects, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { Tooltip } from "@/components/ui/base/tooltip";
 
@@ -19,6 +20,7 @@ export function WorkspaceSidebarToggle({
     project?: boolean;
     style?: CSSProperties;
 }) {
+    const { l } = useI18n();
     const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => project ? state.sessionsByCanvas : undefined);
     const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => project ? state.activeTasksByCanvas : undefined);
     const pendingCount = useWorkspaceMultiProjectStore((state) => project ? state.pendingApprovals.length : 0);
@@ -28,12 +30,16 @@ export function WorkspaceSidebarToggle({
             : 0,
         [sessionsByCanvas, activeTasksByCanvas],
     );
-    const status = pendingCount > 0 ? `${pendingCount} 项待确认` : runningCount > 0 ? `${runningCount} 个项目进行中` : undefined;
+    const status = pendingCount > 0
+        ? l(`${pendingCount} 项待确认`, `${pendingCount} pending`)
+        : runningCount > 0
+            ? l(`${runningCount} 个项目进行中`, `${runningCount} active`)
+            : undefined;
     const tooltip = [label, !expanded ? status : undefined].filter(Boolean).join(" · ");
 
     return (
         <Tooltip
-            title={`${tooltip}（Ctrl/Cmd + \\）`}
+            title={l(`${tooltip}（Ctrl/Cmd + \\）`, `${tooltip} (Ctrl/Cmd + \\)`)}
             placement={expanded ? "right" : "bottom"}
 
         >

@@ -209,8 +209,23 @@ export function CanvasTimelineInspector({
 
             <div className="media-editor-footer flex flex-wrap items-center gap-3">
                 {webMode && cloudQuota ? (
-                    <span className="text-xs leading-[18px] tabular-nums" style={{ color: theme.node.muted }}>
-                        {l(`云端处理本月剩余 ${cloudQuota.included_minutes_remaining.toFixed(1)} 分钟`, `Cloud media left this month: ${cloudQuota.included_minutes_remaining.toFixed(1)} min`)}
+                    <span
+                        className="text-xs leading-[18px] tabular-nums"
+                        style={{ color: theme.node.muted }}
+                        title={l(
+                            "云端合成、转码与转写优先使用每月赠送分钟数；超额部分按标准费率从余额扣除（AI 生成另计）。",
+                            "Cloud rendering, transcoding, and transcription use included monthly minutes first; any extra usage is billed from your balance. AI generation is billed separately.",
+                        )}
+                    >
+                        {cloudQuota.included_minutes_remaining > 0
+                            ? l(
+                                `本月赠送云端渲染剩余 ${cloudQuota.included_minutes_remaining.toFixed(1)} 分钟`,
+                                `Included cloud render: ${cloudQuota.included_minutes_remaining.toFixed(1)} min left`,
+                            )
+                            : l(
+                                "云端渲染按余额计费",
+                                "Cloud render billed from balance",
+                            )}
                     </span>
                 ) : null}
                 {inlineFeedback ? (

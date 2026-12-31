@@ -116,6 +116,7 @@ var validMandateKinds = map[string]bool{
 	model.MandateKindMediaTranscribe: true,
 	model.MandateKindMediaUpscale:    true,
 	model.MandateKindMediaErase:      true,
+	model.MandateKindCloudMedia:      true,
 }
 
 func defaultMandateKinds() []string {
@@ -126,6 +127,7 @@ func defaultMandateKinds() []string {
 		model.MandateKindMediaTranscribe,
 		model.MandateKindMediaUpscale,
 		model.MandateKindMediaErase,
+		model.MandateKindCloudMedia,
 	}
 }
 
@@ -224,6 +226,11 @@ func mandateAllowsKind(m *model.AssistantProductionMandate, kind string) bool {
 	target := strings.ToLower(strings.TrimSpace(kind))
 	for _, allowed := range parseMandateAllowedKinds(m.AllowedKindsJSON) {
 		if allowed == target {
+			return true
+		}
+		// Legacy mandates created before MandateKindCloudMedia existed granted
+		// video for web cloud media ops; treat video as covering cloud_media.
+		if target == model.MandateKindCloudMedia && allowed == model.MandateKindVideo {
 			return true
 		}
 	}

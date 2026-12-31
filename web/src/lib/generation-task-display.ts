@@ -23,15 +23,24 @@ export function isGenerationTaskSubmissionUncertain(task: GenerationTaskDisplayT
     return task.stage === "submission_unknown";
 }
 
+const STATUS_LABEL_EN: Record<TaskStatus, string> = {
+    queued: "Queued",
+    running: "Generating",
+    text_replay: "Failed",
+    succeeded: "Completed",
+    failed: "Failed",
+    cancelled: "Cancelled",
+};
+
 export function generationTaskStatusLabel(task: GenerationTaskDisplayTarget) {
     const outcome = normalizeTaskOutcome(task.outcome);
     if (outcome) {
         return taskOutcomeCopy(outcome, undefined, { providerCancelStatus: task.providerCancelStatus, stage: task.stage }).badge;
     }
-    if (task.stage === "recovery_stopped") return "待取回结果";
-    if (isGenerationTaskSubmissionUncertain(task)) return "提交结果待确认";
-    if (task.stage === "delivery_paused" || task.stage === "delivery_timed_out") return "待取回结果";
-    return statusLabel[task.status];
+    if (task.stage === "recovery_stopped") return l("待取回结果", "Ready to retrieve");
+    if (isGenerationTaskSubmissionUncertain(task)) return l("提交结果待确认", "Confirming submission");
+    if (task.stage === "delivery_paused" || task.stage === "delivery_timed_out") return l("待取回结果", "Ready to retrieve");
+    return l(statusLabel[task.status], STATUS_LABEL_EN[task.status]);
 }
 
 export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
@@ -45,12 +54,17 @@ export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
     ) {
         return taskOutcomeCopy(outcome, undefined, { providerCancelStatus: task.providerCancelStatus, stage: task.stage }).reason;
     }
-    if (!outcome && task.stage === "recovery_stopped") return "已停止自动取回，原任务结果仍会保留";
-    if (isGenerationTaskSubmissionUncertain(task)) return "为避免重复创建上游任务，未自动重试";
-    if (task.stage === "delivery_paused") return "已暂停取回结果";
-    if (task.stage === "delivery_timed_out") return "下载超时，可继续取回原结果";
-    if (task.stage === "generating") return "生成中";
-    if (task.stage === "queued") return "排队中";
+    if (!outcome && task.stage === "recovery_stopped") return l("已停止自动取回，原任务结果仍会保留", "Auto-fetch paused; original result is kept");
+    if (isGenerationTaskSubmissionUncertain(task)) return l("为避免重复创建上游任务，未自动重试", "Not auto-retried to avoid duplicate runs");
+    if (task.stage === "delivery_paused") return l("已暂停取回结果", "Result download paused");
+    if (task.stage === "delivery_timed_out") return l("下载超时，可继续取回原结果", "Download timed out; resume to fetch");
+    if (task.stage === "generating") return l("生成中", "Generating");
+    if (task.stage === "queued") return l("排队中", "Queued");
+    const cloudQueued = cloudQueuedStageDisplay(task.stage);
+    if (cloudQueued) return cloudQueued.title;
+    if (task.stage === "等待队列调度") return l(task.stage, "Waiting in queue");
+    if (task.stage === "后端接管任务") return l(task.stage, "Queued on server");
+    if (task.stage === "正在连接上游" || task.stage === "调用生成模型") return l(task.stage, "Starting generation");
     return task.stage || generationTaskStatusLabel(task);
 }
 
@@ -69,7 +83,9 @@ export function cloudQueuedStageDisplay(stage?: string): { title: string; detail
     const positionDetail = match?.[1]?.trim();
     return {
         title: l("任务正常排队中", "Queued"),
-        detail: positionDetail ? l(`${positionDetail} · 轮到后自动开始`, `${positionDetail} · Starting automatically`) : l("请勿重复提交，轮到后自动开始", "Queued — will start automatically"),
+        detail: positionDetail
+            ? l(`${positionDetail} · 轮到后自动开始`, `${positionDetail.replace(/第\s*(\d+)\s*位/, "#$1 in queue")} · Starting automatically`)
+            : l("请勿重复提交，轮到后自动开始", "Queued — will start automatically"),
     };
 }
 
