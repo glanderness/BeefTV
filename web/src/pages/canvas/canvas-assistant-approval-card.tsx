@@ -13,6 +13,7 @@ import {
     type BeefTVConnectionSummary,
 } from "@/services/api/beeftv-connection";
 import { Button } from "@/components/ui/base/buttons";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 const KIND_LABELS: Record<string, [string, string]> = {
     image: ["图片生成", "Image generation"],
@@ -231,7 +232,7 @@ export function CanvasAssistantApprovalCard({
                             disabled={busy || disabled}
                             onChange={(event) => setAllowUnquoted(event.target.checked)}
                         />
-                        <span>{creditsMode || beefConnection?.allowCustomChannels === false
+                        <span>{creditsMode || isWebWorkspaceMode() || beefConnection?.allowCustomChannels === false
                             ? l(`同时允许无报价调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unquoted calls (up to ${optedInUnquotedLimit})`)
                             : l(`同时允许无报价/自带 Key 调用（限 ${optedInUnquotedLimit} 次）`, `Also allow unquoted / BYOK calls (up to ${optedInUnquotedLimit})`)}</span>
                     </label>

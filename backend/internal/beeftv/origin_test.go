@@ -172,3 +172,34 @@ func TestIsManagedBaseURL(t *testing.T) {
 		t.Fatal("unexpected managed match for different loopback port")
 	}
 }
+
+func TestIsGlobalOriginAndWebSummary(t *testing.T) {
+	for _, global := range []string{"https://api.beeftv.ai", "https://api.beeftv.ai:443/", "https://beeftv.ai"} {
+		if !IsGlobalOrigin(global) {
+			t.Fatalf("expected %q to be global", global)
+		}
+	}
+	for _, nonGlobal := range []string{"https://beeftv.cn", "http://api.beeftv.ai", "https://evil.beeftv.ai", "https://api.beeftv.ai.evil.com"} {
+		if IsGlobalOrigin(nonGlobal) {
+			t.Fatalf("expected %q not to be global", nonGlobal)
+		}
+	}
+
+	globalSvc := &Service{origin: "https://api.beeftv.ai"}
+	gs := globalSvc.WebSummary(6922, "u", "User", "u@example.com", "", nil)
+	if gs.Market != "global" || gs.Currency != "USD" {
+		t.Fatalf("global WebSummary = market=%q currency=%q, want global/USD", gs.Market, gs.Currency)
+	}
+	if gs.AllowCustomChannels != nil {
+		t.Fatalf("global WebSummary must not set AllowCustomChannels (isBizEdition guard), got %v", *gs.AllowCustomChannels)
+	}
+
+	domesticSvc := &Service{origin: "https://beeftv.cn"}
+	ds := domesticSvc.WebSummary(1, "d", "Dom", "d@example.com", "", nil)
+	if ds.Market != "" || ds.Currency != "" {
+		t.Fatalf("domestic WebSummary = market=%q currency=%q, want empty", ds.Market, ds.Currency)
+	}
+	if ds.AllowCustomChannels != nil {
+		t.Fatalf("domestic WebSummary must not set AllowCustomChannels (isBizEdition guard), got %v", *ds.AllowCustomChannels)
+	}
+}

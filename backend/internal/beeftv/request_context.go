@@ -332,6 +332,10 @@ func (s *Service) WebSummary(beefUserID int, username, displayName, email, activ
 		ActiveTeamID:  strings.TrimSpace(activeTeamID),
 		Teams:         teams,
 	}
+	if IsGlobalOrigin(origin) {
+		summary.Market = "global"
+		summary.Currency = "USD"
+	}
 	for _, tm := range teams {
 		if tm.ID == summary.ActiveTeamID && summary.ActiveTeamID != "" {
 			summary.ActiveTeamName = tm.Name
