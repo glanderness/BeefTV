@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { DirectorV2ActorBar } from "@/components/canvas/director-v2/director-v2-actor-bar";
 import { DirectorV2CloudPopover, type DirectorCloudPropController } from "@/components/canvas/director-v2/director-v2-cloud-panels";
 import { DirectorV2ExportPopover } from "@/components/canvas/director-v2/director-v2-export-popover";
+import { syncCustomPropTransforms } from "@/components/canvas/director-v2/director-v2-viewport";
 import { InteractiveTourOverlay } from "@/components/canvas/interactive-tour/interactive-tour-overlay";
 import { resolveInteractiveTour } from "@/components/canvas/interactive-tour/tour-catalog";
 import { useInteractiveTourStore } from "@/components/canvas/interactive-tour/tour-store";
@@ -186,7 +187,7 @@ describe("DirectorV2ExportPopover, manual character binding & local GLB prop con
                         shape: "box",
                         position: [1.2, 0, -2.4],
                         scale: [1.4, 1.4, 1.4],
-                        rotationY: Math.PI / 6,
+                        rotationY: 30,
                         glbResourceId: "res-glb-1",
                     },
                 ]}
@@ -202,5 +203,43 @@ describe("DirectorV2ExportPopover, manual character binding & local GLB prop con
         expect(html).toContain('data-testid="director-prop-transform-controls"');
         expect(html).toContain("摆放微调：复古跑车");
         expect(html).toContain("朝向角度");
+        expect(html).toContain("30°");
+    });
+
+    test("syncCustomPropTransforms converts degrees to radians and ignores fallback boxes", () => {
+        const glbHolder = {
+            name: "prop:car",
+            userData: { isGlbPropHolder: true },
+            position: { x: 0, y: 0, z: 0, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } },
+            scale: { x: 1, y: 1, z: 1, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } },
+            rotation: { y: 0 },
+        };
+        const fallbackBox = {
+            name: "prop:broken",
+            userData: {},
+            position: { x: 0, y: 0.6, z: -2, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } },
+            scale: { x: 1, y: 1, z: 1, set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; } },
+            rotation: { y: 0 },
+        };
+        const fakeStage = {
+            getObjectByName(name: string) {
+                if (name === "prop:car") return glbHolder;
+                if (name === "prop:broken") return fallbackBox;
+                return undefined;
+            },
+        } as unknown as import("three").Object3D;
+
+        const changed = syncCustomPropTransforms(fakeStage, [
+            { id: "car", name: "跑车", preset: "crate", shape: "box", position: [2, 0.5, -3], scale: [1.8, 1.8, 1.8], rotationY: 90, glbResourceId: "res-1" },
+            { id: "broken", name: "坏模型", preset: "crate", shape: "box", position: [1, 0, -2], scale: [2, 2, 2], rotationY: 45, glbResourceId: "res-2" },
+        ]);
+        expect(changed).toBe(true);
+        expect(glbHolder.position.x).toBe(2);
+        expect(glbHolder.position.y).toBe(0.5);
+        expect(glbHolder.scale.x).toBe(1.8);
+        expect(glbHolder.rotation.y).toBeCloseTo(Math.PI / 2, 5);
+        // Fallback box without isGlbPropHolder must stay untouched (no double-scaling or ground clipping)
+        expect(fallbackBox.scale.x).toBe(1);
+        expect(fallbackBox.position.y).toBe(0.6);
     });
 });

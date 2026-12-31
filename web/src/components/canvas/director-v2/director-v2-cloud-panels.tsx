@@ -193,8 +193,8 @@ export function useDirectorCloudProp({
             } else {
                 onChangeSpec({ ...latestSpec, props: [...latestSpec.props, nextProp] });
             }
-            onSelectProp?.(nextProp.id);
             if (!mountedRef.current) return;
+            onSelectProp?.(nextProp.id);
             let costText = "";
             if (typeof res.costCny === "number" && res.costCny > 0) {
                 if (typeof res.totalTokens === "number" && res.totalTokens > 0) {
@@ -247,8 +247,8 @@ export function useDirectorCloudProp({
             } else {
                 onChangeSpec({ ...latestSpec, props: [...latestSpec.props, nextProp] });
             }
-            onSelectProp?.(nextProp.id);
             if (!mountedRef.current) return;
+            onSelectProp?.(nextProp.id);
             setPropNotice(`已免费导入本地 3D 模型「${cleanTitle}」，可直接在画面拖位置`);
         } catch (err) {
             if (!mountedRef.current) return;
@@ -413,9 +413,9 @@ export function DirectorV2CloudPopover({
     };
     const stepPropYaw = (prop: StageProp, deltaDeg: number) => {
         if (!onUpdateProp || readOnly) return;
-        const curDeg = Math.round(((prop.rotationY || 0) * 180) / Math.PI);
-        const nextDeg = ((curDeg + deltaDeg) % 360 + 360) % 360;
-        onUpdateProp(prop.id, { rotationY: Number(((nextDeg * Math.PI) / 180).toFixed(4)) });
+        const curDeg = Math.round(prop.rotationY || 0);
+        const nextDeg = (((curDeg + deltaDeg) % 360) + 360) % 360;
+        onUpdateProp(prop.id, { rotationY: nextDeg });
     };
 
     const selectedHy3dMeta = CLOUD_HY3D_MODELS.find((m) => m.id === propController.hy3dModel) || CLOUD_HY3D_MODELS[0];
@@ -466,7 +466,7 @@ export function DirectorV2CloudPopover({
                 <div className="min-w-0 flex-1">
                     <div className="text-[11px] font-semibold">导入本地 3D 模型（.glb）</div>
                     <div className="text-[10px]" style={{ color: "var(--director-hud-muted)" }}>
-                        Blender / 外部下载的汽车、家具或道具直接免费放进片场
+                        优先传单文件 .glb，Blender / 外部汽车道具直接免费进片场
                     </div>
                 </div>
                 <button
@@ -715,7 +715,7 @@ export function DirectorV2CloudPopover({
 
                         <button
                             type="button"
-                            disabled={readOnly || propController.generatingProp || (needsImage && imageOptions.length === 0)}
+                            disabled={readOnly || propController.generatingProp || propController.uploadingGlb || (needsImage && imageOptions.length === 0)}
                             onClick={() => void propController.handleGenerateProp()}
                             className="director-btn-spring inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-[11px] font-semibold disabled:opacity-45"
                             style={{
@@ -859,7 +859,7 @@ export function DirectorV2CloudPopover({
                                 <div className="flex items-center gap-1">
                                     <button type="button" aria-label="道具左转" disabled={readOnly} onClick={() => stepPropYaw(selectedProp, -30)} className="rounded px-1.5 py-0.5 hover:bg-black/10 disabled:opacity-40">-30°</button>
                                     <span className="director-tabular w-10 text-center">
-                                        {Math.round((((selectedProp.rotationY || 0) * 180) / Math.PI + 360) % 360)}°
+                                        {Math.round((((selectedProp.rotationY || 0) % 360) + 360) % 360)}°
                                     </span>
                                     <button type="button" aria-label="道具右转" disabled={readOnly} onClick={() => stepPropYaw(selectedProp, 30)} className="rounded px-1.5 py-0.5 hover:bg-black/10 disabled:opacity-40">+30°</button>
                                 </div>

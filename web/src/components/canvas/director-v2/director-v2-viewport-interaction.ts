@@ -155,10 +155,14 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
         const stageGroup = getStageGroup?.();
         if (!stageGroup) return null;
         const propRoots: import("three").Object3D[] = [];
+        const propRootIds = new Map<import("three").Object3D, string>();
         for (const p of latestRef.current.compiled.spec.props) {
             if (!p.glbResourceId) continue;
             const obj = stageGroup.getObjectByName(`prop:${p.id}`);
-            if (obj) propRoots.push(obj);
+            if (obj) {
+                propRoots.push(obj);
+                propRootIds.set(obj, p.id);
+            }
         }
         if (propRoots.length === 0) return null;
         toNdc(ev);
@@ -167,9 +171,10 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
         const hits = raycaster.intersectObjects(propRoots, true);
         if (hits.length === 0) return null;
         let obj: import("three").Object3D | null = hits[0].object;
-        while (obj && !obj.name.startsWith("prop:")) obj = obj.parent;
-        if (obj?.name.startsWith("prop:")) {
-            return { propId: obj.name.slice(5), obj, point: hits[0].point.clone() };
+        while (obj && !propRootIds.has(obj)) obj = obj.parent;
+        const propId = obj ? propRootIds.get(obj) : undefined;
+        if (obj && propId) {
+            return { propId, obj, point: hits[0].point.clone() };
         }
         return null;
     };
@@ -372,8 +377,8 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
             }
             dragRef.current.lastX = ev.clientX;
             dragRef.current.lastY = ev.clientY;
-            const clampedX = Math.max(-7, Math.min(7, +rawX.toFixed(2)));
-            const clampedZ = Math.max(-7, Math.min(7, +rawZ.toFixed(2)));
+            const clampedX = Math.max(-10, Math.min(10, +rawX.toFixed(2)));
+            const clampedZ = Math.max(-10, Math.min(10, +rawZ.toFixed(2)));
             if (propObj) {
                 propObj.position.x = clampedX;
                 propObj.position.z = clampedZ;
@@ -447,10 +452,13 @@ export function bindDirectorViewportInteraction(params: BindViewportInteractionP
         }
         const hovered = hitActorAt(ev);
         const nextHoverId = hovered?.actorId ?? null;
+        const hoveringProp = !nextHoverId && !latestRef.current.readOnly && Boolean(latestRef.current.onMoveProp && hitCustomPropAt(ev));
         if (hoveredActorIdRef.current !== nextHoverId) {
             hoveredActorIdRef.current = nextHoverId;
-            setHoveringActor(Boolean(nextHoverId || hoveredGizmoRef.current));
+            setHoveringActor(Boolean(nextHoverId || hoveringProp || hoveredGizmoRef.current));
             applyAndRender({ animate: false });
+        } else if (!nextHoverId && !hoveredGizmoRef.current) {
+            setHoveringActor(hoveringProp);
         }
     };
 

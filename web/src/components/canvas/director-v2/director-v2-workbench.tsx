@@ -135,6 +135,8 @@ export function DirectorV2Workbench({
     sequenceTimeRef.current = sequenceTimeSec;
     const shotsRef = useRef(spec.shots);
     shotsRef.current = spec.shots;
+    const specRef = useRef(spec);
+    specRef.current = spec;
     const totalDurationRef = useRef(0);
 
     const recordLocalSig = (sig: string) => {
@@ -456,15 +458,22 @@ export function DirectorV2Workbench({
         emitLocalChange(nextSpec);
     };
 
+    const updateActorById = (actorId: string, patch: Partial<DirectorStageSpec["cast"][number]>) => {
+        if (readOnly) return;
+        const latest = specRef.current;
+        if (!latest.cast.some((c) => c.id === actorId)) return;
+        const needsMannequin =
+            Boolean(patch.pose && patch.pose !== "stand") && (latest.stage.actorStyle || "capsule") !== "mannequin";
+        emitLocalChange({
+            ...latest,
+            stage: needsMannequin ? { ...latest.stage, actorStyle: "mannequin" } : latest.stage,
+            cast: latest.cast.map((c) => (c.id === actorId ? { ...c, ...patch } : c)),
+        });
+    };
+
     const updateSelectedActor = (patch: Partial<DirectorStageSpec["cast"][number]>) => {
         if (readOnly || !selectedActor) return;
-        const needsMannequin =
-            Boolean(patch.pose && patch.pose !== "stand") && (spec.stage.actorStyle || "capsule") !== "mannequin";
-        emitLocalChange({
-            ...spec,
-            stage: needsMannequin ? { ...spec.stage, actorStyle: "mannequin" } : spec.stage,
-            cast: spec.cast.map((c) => (c.id === selectedActor.id ? { ...c, ...patch } : c)),
-        });
+        updateActorById(selectedActor.id, patch);
     };
 
     const moveActor = (actorId: string, pos: Vec3) => {
@@ -813,6 +822,7 @@ export function DirectorV2Workbench({
                                 if (!readOnly) emitLocalChange({ ...spec, stage: { ...spec.stage, actorStyle: style } });
                             }}
                             onUpdateSelectedActor={updateSelectedActor}
+                            onUpdateActorById={updateActorById}
                             onRemoveSelectedActor={() => {
                                 if (readOnly || !selectedActor) return;
                                 emitLocalChange({ ...spec, cast: spec.cast.filter((c) => c.id !== selectedActor.id) });

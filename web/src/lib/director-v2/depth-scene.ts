@@ -228,6 +228,7 @@ async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp, enableShado
         holder.position.set(prop.position[0], Math.max(0, prop.position[1]), prop.position[2]);
         holder.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
         holder.name = `prop:${prop.id}`;
+        holder.userData.isGlbPropHolder = true;
         if (enableShadows) {
             holder.traverse((child) => {
                 const mesh = child as import("three").Mesh;

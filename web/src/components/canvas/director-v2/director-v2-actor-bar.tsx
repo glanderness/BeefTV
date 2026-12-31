@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ImagePlus, Loader2, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 
 import { ACTOR_COLOR_ORDER, BODY_PRESETS, COLOR_TAG_HEX, DIRECTOR_POSES, poseLabel } from "@/lib/director-v2/presets";
 import type { ActorStyle, CompiledCastMember } from "@/lib/director-v2/types";
+import { resourceFileUrl } from "@/services/api/resources";
 import type { DirectorImageOption } from "./director-v2-workbench";
 import { DirectorPoseIcon, QUICK_POSE_PRESETS } from "./director-v2-pose-icons";
 
@@ -31,6 +32,7 @@ type DirectorV2ActorBarProps = {
     onAddActor: () => void;
     onChangeActorStyle: (style: ActorStyle) => void;
     onUpdateSelectedActor: (patch: Partial<CompiledCastMember>) => void;
+    onUpdateActorById?: (actorId: string, patch: Partial<CompiledCastMember>) => void;
     onRemoveSelectedActor: () => void;
     onUploadReferenceImage?: (file: File) => Promise<DirectorImageOption | null>;
     onClose: () => void;
@@ -46,6 +48,7 @@ export function DirectorV2ActorBar({
     onAddActor,
     onChangeActorStyle,
     onUpdateSelectedActor,
+    onUpdateActorById,
     onRemoveSelectedActor,
     onUploadReferenceImage,
     onClose,
@@ -53,21 +56,33 @@ export function DirectorV2ActorBar({
     const [subPanel, setSubPanel] = useState<"pose" | "body" | null>(null);
     const [uploadingCharacter, setUploadingCharacter] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
     const activeBodyLabel = BODY_PRESETS.find((b) => b.id === (selectedActor?.bodyPreset || "standard_male"))?.label || "标准成年男性 (1.72m)";
     const boundImage = selectedActor?.characterNodeId
         ? imageOptions.find((img) => img.nodeId === selectedActor.characterNodeId)
         : undefined;
+    const boundImageSrc = boundImage?.resourceId ? resourceFileUrl(boundImage.resourceId) : boundImage?.url;
 
     const handleUploadCharacterImage = async (file: File) => {
         if (!onUploadReferenceImage || !selectedActor || readOnly) return;
+        const targetActorId = selectedActor.id;
         setUploadingCharacter(true);
         try {
             const uploaded = await onUploadReferenceImage(file);
-            if (uploaded?.nodeId) {
+            if (!uploaded?.nodeId) return;
+            if (onUpdateActorById) {
+                onUpdateActorById(targetActorId, { characterNodeId: uploaded.nodeId });
+            } else if (mountedRef.current) {
                 onUpdateSelectedActor({ characterNodeId: uploaded.nodeId });
             }
         } finally {
-            setUploadingCharacter(false);
+            if (mountedRef.current) setUploadingCharacter(false);
         }
     };
 
@@ -199,7 +214,7 @@ export function DirectorV2ActorBar({
                                     style={{ background: COLOR_TAG_HEX[actor.colorTag] || "#3b82f6" }}
                                 />
                                 <span>{actor.name}</span>
-                                {actor.characterNodeId ? (
+                                {actor.characterNodeId && imageOptions.some((img) => img.nodeId === actor.characterNodeId) ? (
                                     <span
                                         className="rounded px-1 text-[10px] font-medium"
                                         style={{ background: "var(--director-chip-bg)", color: "var(--director-hud-muted)" }}
@@ -393,17 +408,17 @@ export function DirectorV2ActorBar({
                         <span className="shrink-0 font-medium" style={{ color: "var(--director-hud-muted)" }}>
                             主角定妆图
                         </span>
-                        {boundImage?.url ? (
+                        {boundImageSrc ? (
                             <img
-                                src={boundImage.url}
-                                alt={boundImage.title}
+                                src={boundImageSrc}
+                                alt={boundImage?.title || "主角定妆图"}
                                 className="size-6 shrink-0 rounded-md border object-cover"
                                 style={{ borderColor: "var(--director-glass-border-strong)" }}
                             />
                         ) : null}
                         <select
                             aria-label="绑定主角定妆图"
-                            value={selectedActor.characterNodeId || ""}
+                            value={boundImage ? selectedActor.characterNodeId || "" : ""}
                             disabled={readOnly}
                             onChange={(e) =>
                                 onUpdateSelectedActor({

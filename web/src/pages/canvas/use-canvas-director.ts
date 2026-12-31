@@ -475,10 +475,19 @@ export function useCanvasDirector({
             }
 
             const heroRefs: string[] = [];
-            if (firstFrameRefNode) heroRefs.push(`@[node:${firstFrameRefNode.id}]`);
-            if (spec.stage.sourceImageNodeId) heroRefs.push(`@[node:${spec.stage.sourceImageNodeId}]`);
+            const pushHeroRef = (id?: string) => {
+                if (!id) return;
+                const token = `@[node:${id}]`;
+                if (!heroRefs.includes(token)) heroRefs.push(token);
+            };
+            pushHeroRef(firstFrameRefNode?.id);
+            if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {
+                pushHeroRef(spec.stage.sourceImageNodeId);
+            }
             for (const member of spec.cast) {
-                if (member.characterNodeId) heroRefs.push(`@[node:${member.characterNodeId}]`);
+                if (member.characterNodeId && nodesRef.current.some((item) => item.id === member.characterNodeId)) {
+                    pushHeroRef(member.characterNodeId);
+                }
             }
             const heroPrompt = heroRefs.length > 0
                 ? `参考构图与主体：${heroRefs.join(" ")}。${prompts.heroFramePrompt}`
