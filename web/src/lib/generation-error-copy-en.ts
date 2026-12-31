@@ -52,6 +52,10 @@ export function hasHanCharacters(value: string): boolean {
     return /[\u4e00-\u9fff]/.test(value);
 }
 
+export function hasLatinLetters(value: string): boolean {
+    return /[A-Za-z]/.test(value);
+}
+
 export function englishCopyForCategory(category: GenerationErrorCategory): CategoryCopy {
     return CATEGORY_COPY_EN[category] || CATEGORY_COPY_EN.unknown;
 }
@@ -60,12 +64,23 @@ export function resolveEnglishDisplayCopy(
     locale: AppLocale,
     category: GenerationErrorCategory,
     rawCopy: CategoryCopy,
+    chineseFallback?: CategoryCopy,
 ): CategoryCopy {
-    if (locale !== "en") return rawCopy;
-    if (!hasHanCharacters(rawCopy.reason) && !hasHanCharacters(rawCopy.action)) {
-        return rawCopy;
+    if (locale === "en") {
+        if (!hasHanCharacters(rawCopy.reason) && !hasHanCharacters(rawCopy.action)) {
+            return rawCopy;
+        }
+        return englishCopyForCategory(category);
     }
-    return englishCopyForCategory(category);
+    if (
+        chineseFallback &&
+        !hasHanCharacters(rawCopy.reason) &&
+        !hasHanCharacters(rawCopy.action) &&
+        (hasLatinLetters(rawCopy.reason) || hasLatinLetters(rawCopy.action))
+    ) {
+        return chineseFallback;
+    }
+    return rawCopy;
 }
 
 export const DIAGNOSTIC_LABELS_EN = {

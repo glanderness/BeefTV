@@ -1,5 +1,6 @@
-import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
+import axios, { AxiosHeaders, type AxiosRequestConfig, type AxiosResponse } from "axios";
 
+import { getActiveLocale } from "@/i18n/store";
 import {
     encodeSameOriginBinaryPayload,
     needsSameOriginBinaryEncoding,
@@ -56,6 +57,18 @@ export let apiBaseURL = import.meta.env.VITE_CANVAS_BACKEND_URL || "/api";
 // 本地预览和桌面模式都必须在后端暂不可用时尽快降级到本地工作区；
 // 没有超时会让启动水合一直停留在 loading，Playwright 和用户都看不到页面。
 export const apiClient = axios.create({ baseURL: apiBaseURL, withCredentials: true, timeout: 4_000 });
+
+apiClient.interceptors.request.use((config) => {
+    const locale = getActiveLocale();
+    if (locale) {
+        const headers = AxiosHeaders.from(config.headers);
+        if (!headers.has("X-BeefTV-Locale")) {
+            headers.set("X-BeefTV-Locale", locale);
+        }
+        config.headers = headers;
+    }
+    return config;
+});
 
 export function configureWebApiRuntime(webMode: boolean) {
     apiClient.defaults.timeout = webMode ? 20_000 : 4_000;

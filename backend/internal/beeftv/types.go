@@ -23,6 +23,7 @@ const (
 	BalanceAvailable     = "available"
 	CatalogETagHeader    = "X-BeefTV-Catalog-ETag"
 	TeamIDHeader         = "X-BeefTV-Team-ID"
+	LocaleHeader         = "X-BeefTV-Locale"
 	connectionSchema     = 1
 	connectionStoreFile  = "beeftv-connection.json"
 )

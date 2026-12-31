@@ -36,7 +36,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const webCORSAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Trace-ID, X-Canvas-Stream-Client, Traceparent, X-Beeftv-Team-Id"
+const webCORSAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Trace-ID, X-Canvas-Stream-Client, Traceparent, X-Beeftv-Team-Id, X-BeefTV-Locale"
 
 func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	if err := cfg.Web.Validate(cfg.DatabaseDriver, cfg.DatabaseURL); err != nil {
@@ -358,6 +358,9 @@ func webAcceptLanguagePrefersEnglish(header string) bool {
 
 func webRequestPrefersEnglish(c *gin.Context, beefTVOrigin string) bool {
 	if c != nil && c.Request != nil {
+		if explicit := beeftv.NormalizeLocale(c.GetHeader(beeftv.LocaleHeader)); explicit != "" {
+			return explicit == "en"
+		}
 		host := webNormalizeHost(c.GetHeader("X-Forwarded-Host"))
 		if host == "" {
 			host = webNormalizeHost(c.Request.Host)

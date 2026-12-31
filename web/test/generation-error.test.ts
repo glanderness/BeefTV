@@ -293,9 +293,12 @@ import {
     generationFailureMetadata,
     generationInputFingerprint,
     isContentModerationError,
+    preserveGenerationFailure,
     shouldBlockAutomaticRetry,
     unchangedModeratedPrompt,
 } from "../src/lib/generation-error";
+import { nodeFailureExplanation } from "../src/lib/canvas/canvas-node-failure-state";
+import { useLocaleStore } from "../src/i18n/store";
 import { readFetchError, readStatusError } from "../src/services/api/image-response";
 import { ChannelResponseError, normalizeChannelFailure } from "../src/services/api/channel-transport";
 import { AxiosError } from "axios";
@@ -1148,4 +1151,86 @@ test("rate limit exceeded text never misclassifies as request too large while re
     expect(explainGenerationError({ status: 400, data: { error: { code: "FaceDetectionSuspect", message: "opaque" } } }).category).toBe("moderation_reference");
     expect(explainGenerationError({ status: 400, data: { error: { code: "InputMediaSensitiveContent", message: "opaque" } } }).category).toBe("moderation_reference");
     expect(explainGenerationError({ status: 400, data: { error: { code: "OutputMediaSensitiveContent", message: "opaque" } } }).category).toBe("moderation_output");
+});
+
+test("symmetric cross-locale fallback prevents English/Chinese mismatch when UI locale changes", () => {
+    const err = new Error("upstream failed");
+    preserveGenerationFailure(err, {
+        category: "throttled",
+        summary: "The generation channel is currently busy",
+        reason: "The generation channel is currently busy; no charge was incurred, please retry later",
+        action: "",
+        message: "The generation channel is currently busy; no charge was incurred, please retry later",
+        errorCode: "throttled",
+        retryable: true,
+        uncertain: false,
+        moderation: false,
+        blockAutomaticRetry: false,
+        blockManualRetry: false,
+    });
+    // Viewing a saved English failure in English UI keeps the exact server sentence.
+    expect(explainGenerationError(err, { locale: "en" }).reason).toBe(
+        "The generation channel is currently busy; no charge was incurred, please retry later",
+    );
+    // Switching UI to Chinese falls back cleanly to Chinese category copy instead of showing English prose.
+    const zhView = explainGenerationError(err, { locale: "zh-CN" });
+    expect(zhView.reason).toBe("请求过于频繁");
+    expect(zhView.action).toBe("请稍后再试");
+
+    const zhErr = new Error("upstream failed");
+    preserveGenerationFailure(zhErr, {
+        category: "throttled",
+        summary: "当前生成通道繁忙，本次未扣费，请稍后重试",
+        reason: "当前生成通道繁忙，本次未扣费，请稍后重试",
+        action: "",
+        message: "当前生成通道繁忙，本次未扣费，请稍后重试",
+        errorCode: "throttled",
+        retryable: true,
+        uncertain: false,
+        moderation: false,
+        blockAutomaticRetry: false,
+        blockManualRetry: false,
+    });
+    // Switching UI to English falls back cleanly to English category copy instead of leaking Chinese.
+    const enView = explainGenerationError(zhErr, { locale: "en" });
+    expect(enView.reason).toBe("Too many requests");
+
+    // Persisted failed canvas node re-localizes when UI locale switches mid-session.
+    const previousPreference = useLocaleStore.getState().preference;
+    try {
+        useLocaleStore.getState().setPreference("en");
+        const enExplanation = explainGenerationError(err, { locale: "en", taskId: "task-cross-1" });
+        const metadata = {
+            status: "error" as const,
+            taskStatus: "failed" as const,
+            taskId: "task-cross-1",
+            generationErrorCode: "throttled",
+            errorDetails: enExplanation.message,
+            generationFailure: {
+                version: 1 as const,
+                source: ["throttled", enExplanation.message, "task-cross-1", null, null, null],
+                explanation: enExplanation,
+            },
+        };
+        expect(nodeFailureExplanation(metadata).reason).toBe(
+            "The generation channel is currently busy; no charge was incurred, please retry later",
+        );
+
+        useLocaleStore.getState().setPreference("zh-CN");
+        const switchedToZh = nodeFailureExplanation(metadata);
+        expect(switchedToZh.reason).toBe("请求过于频繁");
+        expect(switchedToZh.action).toBe("请稍后再试");
+        expect(switchedToZh.summary).not.toMatch(/generation channel/i);
+
+        // Re-explaining an English persisted errorDetails string strips Diagnostic ID without duplication.
+        const reparsed = explainGenerationError(
+            { code: "throttled", message: "The generation channel is currently busy. Diagnostic ID: Task task_abc123 · Request req_xyz789." },
+            { locale: "en" },
+        );
+        expect(reparsed.taskId).toBe("task_abc123");
+        expect(reparsed.requestId).toBe("req_xyz789");
+        expect(reparsed.message.match(/Diagnostic ID:/g)?.length).toBe(1);
+    } finally {
+        useLocaleStore.getState().setPreference(previousPreference);
+    }
 });

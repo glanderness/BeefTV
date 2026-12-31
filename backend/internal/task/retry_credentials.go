@@ -31,6 +31,7 @@ func stripManagedSecretsForRetry(input map[string]any) {
 	delete(config, "managedAccountEmail")
 	delete(config, "managedTokenId")
 	delete(config, "managedTeamId")
+	delete(config, "managedLocale")
 }
 
 func hasResolvedAPIKey(input map[string]any) bool {
@@ -71,6 +72,9 @@ func (s *Service) validateRetryCredentialRefresh(task *model.Task, refresh retry
 			}
 			delete(config, key)
 		}
+		// managedLocale is UI display metadata, not a credential: changing UI
+		// language neither satisfies a credential refresh nor alters task content.
+		delete(config, "managedLocale")
 		encoded, _ := json.Marshal(connection)
 		credentials = append(credentials, string(encoded))
 	}
