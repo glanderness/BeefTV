@@ -315,7 +315,10 @@
 .asset-hover-actions button { display: grid; min-width: 0; height: 32px; flex: 1 1 0; place-items: center; border: 0; border-radius: 8px; background: rgba(0,0,0,.25); color: #fff; cursor: pointer; backdrop-filter: blur(10px); transition: background-color 150ms ease; }
 .asset-hover-actions button:hover, .asset-hover-actions button:focus-visible { background: rgba(0,0,0,.4); outline: none; }
 .assets-library-page .asset-hover-actions button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
-.asset-hover-actions button.is-danger { color: #e74c3c; }
+.asset-hover-actions button.is-danger { color: var(--status-danger, #e74c3c); }
+.asset-hover-actions button.is-remove { color: var(--status-warning, #fde68a); }
+.asset-hover-actions button.is-saved { background: rgba(16, 185, 129, 0.28); color: #6ee7b7; }
+.asset-hover-actions button.is-saved:hover, .asset-hover-actions button.is-saved:focus-visible { background: rgba(16, 185, 129, 0.42); }
 .assets-select-check {
     position: absolute;
     top: 8px;

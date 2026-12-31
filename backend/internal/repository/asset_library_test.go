@@ -875,6 +875,51 @@ func TestUserAssetFacetsForFilterScopesCategoryCountsAndNormalizesEmpty(t *testi
 	}
 }
 
+func TestUpsertAssetClearsPersonalLibraryFlagsWhileKeepingGeneratedHistory(t *testing.T) {
+	repo, _ := newAssetLibraryTestRepository(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	folder := &model.AssetFolder{ID: "folder-personal", UserID: "user-1", Name: "收藏夹", CreatedAt: now, UpdatedAt: now}
+	if err := repo.CreateAssetFolder(folder); err != nil {
+		t.Fatal(err)
+	}
+	item := &model.Asset{
+		ID:          "gen-removable",
+		UserID:      "user-1",
+		FolderID:    "folder-personal",
+		Kind:        "image",
+		Category:    model.AssetCategoryMaterial,
+		Status:      model.AssetVersionStatusConfirmed,
+		Title:       "可移出生成图",
+		PayloadJSON: `{"id":"gen-removable","title":"可移出生成图","source":"生成任务","folderId":"folder-personal","metadata":{"savedToLibrary":true,"favorite":true,"source":"canvas-manual","generationEffectKey":"fx-removable"}}`,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := repo.UpsertAsset(item); err != nil {
+		t.Fatal(err)
+	}
+	_, personalTotal, err := repo.UserAssetsPage("user-1", 1, 20, UserAssetPageFilter{Status: "active", Personal: true})
+	if err != nil || personalTotal != 1 {
+		t.Fatalf("expected 1 personal asset before removal, got %d (err=%v)", personalTotal, err)
+	}
+
+	// Simulate buildRemovedFromPersonalLibraryAsset followed by UpsertAsset.
+	item.FolderID = ""
+	item.PayloadJSON = `{"id":"gen-removable","title":"可移出生成图","source":"生成任务","metadata":{"generationEffectKey":"fx-removable"}}`
+	item.UpdatedAt = now.Add(time.Second)
+	if err := repo.UpsertAsset(item); err != nil {
+		t.Fatal(err)
+	}
+
+	_, personalAfter, err := repo.UserAssetsPage("user-1", 1, 20, UserAssetPageFilter{Status: "active", Personal: true})
+	if err != nil || personalAfter != 0 {
+		t.Fatalf("expected 0 personal assets after removal, got %d (err=%v)", personalAfter, err)
+	}
+	genItems, genTotal, err := repo.UserAssetsPage("user-1", 1, 20, UserAssetPageFilter{Status: "active", Generated: true})
+	if err != nil || genTotal != 1 || len(genItems) != 1 || genItems[0].ID != "gen-removable" {
+		t.Fatalf("expected generated history preserved after removal, got total=%d items=%s err=%v", genTotal, assetIDs(genItems), err)
+	}
+}
+
 func assetIDs(assets []model.Asset) string {
 	ids := make([]string, len(assets))
 	for index, asset := range assets {

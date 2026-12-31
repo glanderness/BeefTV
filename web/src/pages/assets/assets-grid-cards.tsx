@@ -1,7 +1,7 @@
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { useRef, useState, type ReactNode } from "react";
 
-import { Box, CheckCheck, ChevronDown, Copy, Download, FileText, FileX2, FolderOpen, Lock, MapPin, MoreHorizontal, Package, PencilLine, ShieldCheck, Sparkles, UserRound, Volume2 } from "lucide-react";
+import { Box, CheckCheck, ChevronDown, Copy, Download, FileText, FileX2, FolderMinus, FolderOpen, FolderX, Lock, MapPin, MoreHorizontal, Package, PencilLine, ShieldCheck, Sparkles, Trash2, UserRound, Volume2 } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -28,6 +28,7 @@ export function buildAssetCardMenuItems({
     onCopy,
     onDownload,
     onMoveToFolder,
+    onHardDelete,
 }: {
     asset: LibraryAsset;
     folderOptions: Array<{ label: string; value: string }>;
@@ -37,6 +38,7 @@ export function buildAssetCardMenuItems({
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
     onMoveToFolder: (folderId: string) => void;
+    onHardDelete?: () => void;
 }): NonNullable<MenuProps["items"]> {
     return [
         ...(asset.kind === "entity" && onEditEntity ? [{ key: "edit-entity", icon: <UserRound className="size-3.5" />, label: pickLocale("编辑主体卡", "Edit Entity Card"), onClick: onEditEntity }] : []),
@@ -45,6 +47,10 @@ export function buildAssetCardMenuItems({
         ...(asset.kind === "image" || asset.kind === "video" || asset.kind === "audio" || asset.kind === "model" ? [{ key: "download", icon: <Download className="size-3.5" />, label: pickLocale("下载", "Download"), onClick: () => onDownload(asset) }] : []),
         { key: "move", icon: <FolderOpen className="size-3.5" />, label: pickLocale("移动到分类", "Move to Category"), children: folderOptions.map((folder) => ({ key: folder.value || "uncategorized", label: folder.label, onClick: () => onMoveToFolder(folder.value) })) },
         ...pluginItemActions.map((entry) => ({ key: `plugin:${entry.entryId}`, icon: entry.payload.icon, label: entry.payload.label, onClick: () => void entry.payload.onSelect(asset as Asset) })),
+        ...(onHardDelete ? [
+            { type: "divider" as const },
+            { key: "hard-delete", icon: <Trash2 className="size-3.5" />, label: pickLocale("彻底删除（含生成历史）", "Delete Permanently (with history)"), danger: true, onClick: onHardDelete },
+        ] : []),
     ];
 }
 
@@ -60,6 +66,7 @@ export function AssetCard({
     onCopy,
     onDownload,
     onDelete,
+    onRemoveFromLibrary,
     onConfirmDelete,
     onCancelDelete,
     folderOptions,
@@ -76,6 +83,7 @@ export function AssetCard({
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
     onDelete: () => void;
+    onRemoveFromLibrary?: (asset: LibraryAsset) => void;
     onConfirmDelete: () => Promise<void>;
     onCancelDelete: () => void;
     folderOptions: Array<{ label: string; value: string }>;
@@ -98,6 +106,8 @@ export function AssetCard({
         if (typeof entry.payload.when === "function") return entry.payload.when({ asset: asset as Asset });
         return true;
     });
+    const isGeneratedAsset = isWorkspaceGeneratedHistoryAsset(asset);
+    const canRemoveOnly = isGeneratedAsset && Boolean(onRemoveFromLibrary);
     const menuItems: MenuProps["items"] = buildAssetCardMenuItems({
         asset,
         folderOptions,
@@ -107,6 +117,7 @@ export function AssetCard({
         onCopy,
         onDownload,
         onMoveToFolder,
+        onHardDelete: canRemoveOnly ? onDelete : undefined,
     });
     return (
         <AssetLibraryCard selected={selected} className={menuOpen || deleting ? "has-open-menu" : undefined}>
@@ -122,14 +133,26 @@ export function AssetCard({
                         >
                             <Sparkles className="size-4" />
                         </AssetCardAction>
-                        <AssetCardDelete
-                            title={asset.title}
-                            note={isWorkspaceGeneratedHistoryAsset(asset) ? "对应的生成历史也会被删除。" : undefined}
-                            open={deleting}
-                            pending={deletePending}
-                            onOpenChange={(open) => open ? onDelete() : onCancelDelete()}
-                            onConfirm={onConfirmDelete}
-                        />
+                        {canRemoveOnly ? (
+                            <AssetCardAction
+                                className="is-remove"
+                                aria-label={`移出资产库 ${asset.title}`}
+                                hint="移出资产库（保留生成历史）"
+                                disabled={deletePending}
+                                onClick={() => onRemoveFromLibrary?.(asset)}
+                            >
+                                <FolderX className="size-4" />
+                            </AssetCardAction>
+                        ) : (
+                            <AssetCardDelete
+                                title={asset.title}
+                                note={isGeneratedAsset ? "对应的生成历史也会被删除。" : undefined}
+                                open={deleting}
+                                pending={deletePending}
+                                onOpenChange={(open) => open ? onDelete() : onCancelDelete()}
+                                onConfirm={onConfirmDelete}
+                            />
+                        )}
                         <Dropdown classNames={{ root: "asset-actions-menu" }} trigger={["click"]} open={menuOpen} onOpenChange={setMenuOpen} menu={{ items: menuItems, onClick: () => setMenuOpen(false) }}>
                             <AssetCardAction aria-label="更多素材操作" aria-haspopup="menu" hint={menuOpen ? null : "更多操作"}>
                                 <MoreHorizontal className="size-4" />
@@ -280,9 +303,12 @@ function EntityCardCover({ asset }: { asset: LibraryAsset & { kind: "entity" } }
 export function AssetsBatchBar({
     count,
     allSelected,
+    generatedSelectedCount = 0,
+    removingFromLibrary = false,
     onSelectAll,
     onClear,
     onOrganizeWithAgent,
+    onRemoveFromLibrary,
     onExport,
     onDelete,
     folderOptions,
@@ -290,9 +316,12 @@ export function AssetsBatchBar({
 }: {
     count: number;
     allSelected: boolean;
+    generatedSelectedCount?: number;
+    removingFromLibrary?: boolean;
     onSelectAll: () => void;
     onClear: () => void;
     onOrganizeWithAgent?: () => void;
+    onRemoveFromLibrary?: () => void;
     onExport: () => void;
     onDelete: () => void;
     folderOptions: Array<{ label: string; value: string }>;
@@ -307,6 +336,12 @@ export function AssetsBatchBar({
                 </button>
             }
         >
+            {onRemoveFromLibrary && generatedSelectedCount > 0 ? (
+                <button type="button" disabled={removingFromLibrary} onClick={onRemoveFromLibrary}>
+                    <FolderMinus size={14} aria-hidden="true" />
+                    {removingFromLibrary ? "正在移出…" : generatedSelectedCount < count ? `移出生成图 (${generatedSelectedCount})` : "移出资产库"}
+                </button>
+            ) : null}
             <Dropdown
                 trigger={["click"]}
                 menu={{ items: folderOptions.map((folder) => ({ key: folder.value || "uncategorized", label: folder.label, onClick: () => onMoveToFolder(folder.value) })) }}

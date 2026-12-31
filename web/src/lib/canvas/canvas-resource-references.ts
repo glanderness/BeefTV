@@ -25,6 +25,8 @@ export type CanvasResourceReference = {
     /** 仅素材库视频在没有静态封面时使用的首帧回退源。 */
     mediaUrl?: string;
     storageKey?: string;
+    /** 当前画布节点关联的个人资产库 ID（仅用于 @ 菜单去重，不影响 @[node:...] 引用）。 */
+    boundAssetId?: string;
     /** 视频首帧是独立的图片资源，不能用视频 storageKey 解析。 */
     previewStorageKey?: string;
     /** Share display-only poster leases with canvas video nodes. */
@@ -511,6 +513,7 @@ export function buildCanvasAgentMentionReferences(nodes: CanvasNodeData[]): Canv
                     : node.metadata?.previewContent || node.metadata?.content,
             ...(kind === "image" && node.type === CanvasNodeType.Image ? { transparentCapable: canvasNodeSupportsTransparency(node) } : {}),
             storageKey: node.metadata?.storageKey,
+            ...(canvasNodeBoundAssetId(node) ? { boundAssetId: canvasNodeBoundAssetId(node) } : {}),
             previewStorageKey: node.type === CanvasNodeType.Video ? node.metadata?.videoPreview?.storageKey : undefined,
             videoPreviewSource: node.type === CanvasNodeType.Video ? { metadata: node.metadata } : undefined,
             drawingId: node.type === CanvasNodeType.Drawing ? node.metadata?.drawingId : undefined,
@@ -737,6 +740,7 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
                         : node.metadata?.previewContent || node.metadata?.content,
                 ...(kind === "image" && node.type === CanvasNodeType.Image ? { transparentCapable: canvasNodeSupportsTransparency(node) } : {}),
                 storageKey: node.metadata?.storageKey,
+                ...(canvasNodeBoundAssetId(node) ? { boundAssetId: canvasNodeBoundAssetId(node) } : {}),
                 previewStorageKey: node.type === CanvasNodeType.Video ? node.metadata?.videoPreview?.storageKey : undefined,
                 videoPreviewSource: node.type === CanvasNodeType.Video ? { metadata: node.metadata } : undefined,
                 drawingId: node.type === CanvasNodeType.Drawing ? node.metadata?.drawingId : undefined,
@@ -764,6 +768,12 @@ function labelForKind(kind: CanvasResourceKind, index: number, entityCategory?: 
 
 export function isCanvasTextResourceNode(node: CanvasNodeData) {
     return resourceKind(node) === "text";
+}
+
+function canvasNodeBoundAssetId(node: CanvasNodeData): string | undefined {
+    const raw = node.metadata?.workflowKind === "character" ? node.metadata.characterAssetId : node.metadata?.assetId;
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    return trimmed || undefined;
 }
 
 function isResourceNode(node: CanvasNodeData) {

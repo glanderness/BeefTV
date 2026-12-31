@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Check, Download, FolderPlus } from "lucide-react";
+import { Check, Download, FolderMinus, FolderPlus } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AssetMediaDialog, formatAssetClock } from "@/components/assets/asset-detail-drawer";
@@ -39,6 +39,7 @@ export function GenerationHistorySurface({
     onSelectMount,
     onSelectExternalSource,
     onSaveToLibrary,
+    onRemoveFromLibrary,
     saving = false,
     onDownload,
     onDownloadBatch,
@@ -63,6 +64,7 @@ export function GenerationHistorySurface({
     onSelectExternalSource?: (sourceId: string) => void;
     saving?: boolean;
     onSaveToLibrary: (assets: LibraryAsset[]) => Promise<void> | void;
+    onRemoveFromLibrary?: (assets: LibraryAsset[]) => Promise<void> | void;
     onDownload: (asset: LibraryAsset) => void;
     onDownloadBatch?: (assets: LibraryAsset[]) => void;
     onDelete: (asset: LibraryAsset) => Promise<boolean | undefined>;
@@ -177,6 +179,7 @@ export function GenerationHistorySurface({
                             downloading={batchDownloading}
                             allSaved={selectedHistoryAssets.every(isWorkspacePersonalLibraryAsset)}
                             onSaveAll={() => void onSaveToLibrary(selectedHistoryAssets)}
+                            onRemoveAll={onRemoveFromLibrary ? () => void onRemoveFromLibrary(selectedHistoryAssets) : undefined}
                             onDownloadAll={() => {
                                 if (batchDownloading) return;
                                 if (onDownloadBatch) {
@@ -222,7 +225,17 @@ export function GenerationHistorySurface({
                                                 {clock && <span className="asset-duration-badge is-top-left">{clock}</span>}
                                                 <AssetCardSelect title={asset.title} selected={selectedHistoryIds.has(asset.id)} onSelect={() => toggleHistorySelection(asset.id)} />
                                                 <div className="asset-hover-actions" role="group" aria-label="生成结果操作" onClick={(event) => event.stopPropagation()}>
-                                                    <AssetCardAction disabled={savedToLibrary || saving} aria-label={`${savedToLibrary ? "已存资产库" : "存入资产库"} ${asset.title}`} hint={savedToLibrary ? "已存资产库" : "存入资产库"} onClick={() => void onSaveToLibrary([asset])}>{savedToLibrary ? <Check className="size-4" /> : <FolderPlus className="size-4" />}<span className="sr-only">{savedToLibrary ? "已存资产库" : "存入资产库"}</span></AssetCardAction>
+                                                    <AssetCardAction
+                                                        className={savedToLibrary ? "is-saved" : undefined}
+                                                        disabled={saving || (savedToLibrary && !onRemoveFromLibrary)}
+                                                        aria-pressed={savedToLibrary}
+                                                        aria-label={`${savedToLibrary ? (onRemoveFromLibrary ? "移出资产库" : "已存资产库") : "存入资产库"} ${asset.title}`}
+                                                        hint={savedToLibrary ? (onRemoveFromLibrary ? "已存资产库（点击移出）" : "已存资产库") : "存入资产库"}
+                                                        onClick={() => void (savedToLibrary ? onRemoveFromLibrary?.([asset]) : onSaveToLibrary([asset]))}
+                                                    >
+                                                        {savedToLibrary ? <Check className="size-4" /> : <FolderPlus className="size-4" />}
+                                                        <span className="sr-only">{savedToLibrary ? (onRemoveFromLibrary ? "移出资产库" : "已存资产库") : "存入资产库"}</span>
+                                                    </AssetCardAction>
                                                     <AssetCardAction aria-label={`下载 ${asset.title}`} hint="下载" onClick={() => onDownload(asset)}><Download className="size-4" /></AssetCardAction>
                                                     <AssetCardDelete
                                                         title={asset.title}
@@ -278,9 +291,15 @@ export function GenerationHistorySurface({
                 {pendingDelete.length === 1 ? `删除「${pendingDelete[0].title}」后将无法恢复。` : `删除已选择的 ${pendingDelete.length} 个素材后将无法恢复。`}{pendingDelete.some(isWorkspacePersonalLibraryAsset) && "已存入个人资产库的素材也会同步删除。"}{deleteNote}
             </AppModal>
             <AssetMediaDialog asset={preview} onClose={() => setPreviewAsset(null)} onDownload={onDownload}>
-                {preview && <button type="button" disabled={Boolean(savedPreview) || saving} onClick={() => void onSaveToLibrary([preview])}>
-                    {savedPreview ? "已存入资产库" : "存入资产库"}
-                    {savedPreview ? <Check size={16} /> : <FolderPlus size={16} />}
+                {preview && <button
+                    type="button"
+                    className={savedPreview && onRemoveFromLibrary ? "is-secondary" : undefined}
+                    title={savedPreview && onRemoveFromLibrary ? "移出后仍保留在生成历史，不会删除原图" : undefined}
+                    disabled={saving || (Boolean(savedPreview) && !onRemoveFromLibrary)}
+                    onClick={() => void (savedPreview ? onRemoveFromLibrary?.([preview]) : onSaveToLibrary([preview]))}
+                >
+                    {savedPreview ? (onRemoveFromLibrary ? "移出资产库" : "已存入资产库") : "存入资产库"}
+                    {savedPreview ? (onRemoveFromLibrary ? <FolderMinus size={16} /> : <Check size={16} />) : <FolderPlus size={16} />}
                 </button>}
             </AssetMediaDialog>
         </>
@@ -290,6 +309,7 @@ export function GenerationHistorySurface({
 export function GenerationHistoryBatchBar({
     count,
     onSaveAll,
+    onRemoveAll,
     saving = false,
     downloading = false,
     allSaved = false,
@@ -299,6 +319,7 @@ export function GenerationHistoryBatchBar({
 }: {
     count: number;
     onSaveAll: () => void;
+    onRemoveAll?: () => void;
     saving?: boolean;
     downloading?: boolean;
     allSaved?: boolean;
@@ -306,11 +327,17 @@ export function GenerationHistoryBatchBar({
     onDeleteAll: () => void;
     onClear: () => void;
 }) {
+    const canRemoveAll = allSaved && Boolean(onRemoveAll);
     return (
         <AssetsSelectionToolbar label="生成历史批量操作" count={count} onClear={onClear} onDelete={onDeleteAll}>
-            <button type="button" className="assets-batch-primary" disabled={saving || allSaved} onClick={onSaveAll}>
-                <FolderPlus size={14} aria-hidden="true" />
-                {saving ? "正在存入…" : allSaved ? "已存入资产库" : "存入资产库"}
+            <button
+                type="button"
+                className="assets-batch-primary"
+                disabled={saving || (allSaved && !canRemoveAll)}
+                onClick={canRemoveAll ? onRemoveAll : onSaveAll}
+            >
+                {canRemoveAll ? <FolderMinus size={14} aria-hidden="true" /> : <FolderPlus size={14} aria-hidden="true" />}
+                {saving ? (canRemoveAll ? "正在移出…" : "正在存入…") : canRemoveAll ? "移出资产库" : allSaved ? "已存入资产库" : "存入资产库"}
             </button>
             <button type="button" disabled={downloading} onClick={onDownloadAll}>
                 <Download size={14} aria-hidden="true" />

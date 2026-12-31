@@ -5,7 +5,6 @@ import { ArrowLeft, ChevronRight, FileText, Folder, Image as ImageIcon, LoaderCi
 
 import { canvasPopoverLayer } from "@/lib/canvas/canvas-popover-layer";
 import { canvasResourceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { entityCategoryLabel } from "@/lib/entity-card";
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
 import { CanvasNodeType } from "@/types/canvas";
 import { referencePreviewUrl } from "./canvas-mention-editable-dom";
@@ -20,7 +19,7 @@ export type MentionExternalSourceGroup = {
     references: CanvasResourceReference[];
 };
 
-export function MentionMenu({ anchor, connectedReferences, assetReferences, externalSources = [], filteredReferences, query, cursorOffset, activeReferenceId, preferredWidth, onQueryChange, onClose, onSelect, onNavigate, nodeSectionLabel, replacing }: {
+export function MentionMenu({ anchor, connectedReferences, assetReferences, externalSources = [], filteredReferences, query, activeSection, onActiveSectionChange, cursorOffset, activeReferenceId, preferredWidth, onQueryChange, onClose, onSelect, onNavigate, nodeSectionLabel, replacing }: {
     replacing?: boolean;
     nodeSectionLabel: string;
     anchor: HTMLElement;
@@ -29,17 +28,18 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
     externalSources?: MentionExternalSourceGroup[];
     filteredReferences: CanvasResourceReference[];
     query: string;
+    activeSection: string | null;
+    onActiveSectionChange: (section: string | null) => void;
     cursorOffset: number;
     activeReferenceId?: string;
     preferredWidth: number;
     onQueryChange: (query: string) => void;
     onClose: () => void;
-    onSelect: (reference: CanvasResourceReference) => void;
+    onSelect: (reference: CanvasResourceReference) => boolean | void;
     onNavigate?: (direction: "up" | "down") => void;
 }) {
     const menuRef = useRef<HTMLDivElement | null>(null);
     const selectedRef = useRef(false);
-    const [activeSection, setActiveSection] = useState<string | null>(null);
     const position = useMentionMenuPosition(anchor, cursorOffset, preferredWidth);
     const popoverLayer = canvasPopoverLayer(anchor);
 
@@ -53,9 +53,13 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
     const selectReference = (reference: CanvasResourceReference) => {
         if (selectedRef.current) return;
         selectedRef.current = true;
-        onSelect(reference);
+        if (onSelect(reference) === false) {
+            selectedRef.current = false;
+        }
     };
     const connectedNodes = connectedReferences.filter((item) => item.kind !== "skill");
+    const linkedCanvasNodes = connectedNodes.filter((item) => item.active);
+    const unlinkedCanvasNodes = connectedNodes.filter((item) => !item.active);
     const skillReferences = connectedReferences.filter((item) => item.kind === "skill");
     const entityAssetReferences = assetReferences.filter((item) => item.kind === "character");
     const otherAssetReferences = assetReferences.filter((item) => item.kind !== "character");
@@ -160,7 +164,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                             onClick={(event) => {
                                 event.preventDefault();
                                 event.stopPropagation();
-                                setActiveSection(null);
+                                onActiveSectionChange(null);
                             }}
                         >
                             <ArrowLeft aria-hidden />
@@ -180,10 +184,16 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                     </>
                 ) : (
                     <>
-                        {connectedNodes.length ? (
+                        {linkedCanvasNodes.length ? (
                             <section className="canvas-resource-mention-section">
-                                <h4><span>{nodeSectionLabel}</span><small>{connectedNodes.length}</small></h4>
-                                <MentionReferenceList references={connectedNodes} activeReferenceId={activeReferenceId} onSelect={selectReference} />
+                                <h4><span>{nodeSectionLabel}</span><small>{linkedCanvasNodes.length}</small></h4>
+                                <MentionReferenceList references={linkedCanvasNodes} activeReferenceId={activeReferenceId} onSelect={selectReference} />
+                            </section>
+                        ) : null}
+                        {unlinkedCanvasNodes.length ? (
+                            <section className="canvas-resource-mention-section">
+                                <h4><span>{nodeSectionLabel === "画布节点" ? "画布未连线" : "画布其他节点"}</span><small>{unlinkedCanvasNodes.length}</small></h4>
+                                <MentionReferenceList references={unlinkedCanvasNodes} activeReferenceId={activeReferenceId} onSelect={selectReference} />
                             </section>
                         ) : null}
                         {skillReferences.length ? (
@@ -194,7 +204,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                         ) : null}
                         {entityAssetReferences.length ? (
                             <section className="canvas-resource-mention-section">
-                                <h4><span>主体卡（直接引用）</span><small>{entityAssetReferences.length}</small></h4>
+                                <h4><span>角色与主体</span><small>{entityAssetReferences.length}</small></h4>
                                 <MentionReferenceList references={entityAssetReferences.slice(0, 6)} activeReferenceId={activeReferenceId} onSelect={selectReference} />
                                 {entityAssetReferences.length > 6 ? (
                                     <button
@@ -207,7 +217,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                                         onClick={(event) => {
                                             event.preventDefault();
                                             event.stopPropagation();
-                                            setActiveSection("entities");
+                                            onActiveSectionChange("entities");
                                         }}
                                     >
                                         <UserRound aria-hidden />
@@ -230,7 +240,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                                         onClick={(event) => {
                                             event.preventDefault();
                                             event.stopPropagation();
-                                            setActiveSection("personal");
+                                            onActiveSectionChange("personal");
                                         }}
                                     >
                                         <Folder aria-hidden />
@@ -252,7 +262,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                                     onClick={(event) => {
                                         event.preventDefault();
                                         event.stopPropagation();
-                                        setActiveSection(`external:${source.id}`);
+                                        onActiveSectionChange(`external:${source.id}`);
                                     }}
                                 >
                                     <Puzzle aria-hidden />
@@ -294,11 +304,13 @@ function MentionReferenceList({ references, activeReferenceId, onSelect }: { ref
                     <strong title={canvasResourceDisplayName(reference)}>{canvasResourceDisplayName(reference)}</strong>
                     {reference.kind === "skill"
                         ? <em>技能</em>
-                        : reference.assetId && reference.kind === "character"
-                          ? <em>{entityCategoryLabel(reference.category)}</em>
-                          : reference.label && reference.label !== canvasResourceDisplayName(reference)
-                            ? <em>@{reference.label}</em>
-                            : null}
+                        : reference.assetId && !reference.nodeId
+                          ? <em>上画布并连线</em>
+                          : !reference.active && reference.nodeId
+                            ? <em>点击连线</em>
+                            : reference.label && reference.label !== canvasResourceDisplayName(reference)
+                              ? <em>@{reference.label}</em>
+                              : null}
                 </span>
                 {reference.kind === "skill" ? (
                     <span className="canvas-resource-mention-meta"><span>{reference.skill?.description || reference.text || "工作流技能"}</span><small>{reference.skill?.version ? `v${reference.skill.version}` : ""}{reference.skill?.fileCount ? ` · ${reference.skill.fileCount} 文件` : ""}</small></span>
