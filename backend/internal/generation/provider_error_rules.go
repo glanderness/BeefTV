@@ -16,7 +16,7 @@ var (
 	heightRangePattern        = regexp.MustCompile(`(?i)\bheight\s+(?:must\s+be|should\s+be)\s+between\s+(\d+)\s*(?:px|pixels?)?\s+and\s+(\d+)\s*(?:px|pixels?)`)
 	aspectRangePattern        = regexp.MustCompile(`(?i)aspect(?:\s*ratio)?\s+(?:must\s+be|should\s+be)\s+between\s+(\d+(?:\.\d+)?)\s+and\s+(\d+(?:\.\d+)?)`)
 	pixelRangePattern         = regexp.MustCompile(`(?i)(?:pixel(?:s)?(?:\s+count)?|total\s+pixels)\s+(?:must\s+be|should\s+be)\s+between\s+(\d+)\s+and\s+(\d+)`)
-	requestTooLargePattern    = regexp.MustCompile(`(?i)(?:request\s+(?:body|entity|payload)|payload)\s+(?:is\s+)?too\s+large|(?:request|payload).{0,24}(?:exceeds?|larger than)`)
+	requestTooLargePattern    = regexp.MustCompile(`(?i)(?:request\s+(?:(?:body|entity|payload)(?:\s+size)?|size)|payload(?:\s+size)?)\s+(?:is\s+)?too\s+large|(?:request\s+(?:(?:body|entity|payload)(?:\s+size)?|size)|payload(?:\s+size)?)\b.{0,24}\b(?:exceeds?|exceeded|larger than)\b`)
 	singleFileTooLargePattern = regexp.MustCompile(`(?i)(?:file|image|video|audio)\s+too\s+large|(?:file|image|video|audio).{0,24}(?:exceeds?|larger than)\s+\d+`)
 	durationAtMostPattern     = regexp.MustCompile(`(?i)\bduration\s+(?:must|should)\s+be\s+at\s+most\s+(\d{1,6}(?:\.\d{1,6})?)\s*s\s*,\s*got\s+(\d{1,6}(?:\.\d{1,6})?)\s*s\b`)
 	durationAtLeastPattern    = regexp.MustCompile(`(?i)\bduration\s+(?:must|should)\s+be\s+at\s+least\s+(\d{1,6}(?:\.\d{1,6})?)\s*s\s*,\s*got\s+(\d{1,6}(?:\.\d{1,6})?)\s*s\b`)
@@ -147,8 +147,6 @@ func categoryFromProviderMessage(raw string) (FailureCategory, bool) {
 		strings.Contains(normalized, "voice id not exist"),
 		strings.Contains(normalized, "voice_id not exist"):
 		return CategoryInvalidParams, true
-	case inputImageSizePattern.MatchString(normalized) || requestTooLargePattern.MatchString(normalized) || singleFileTooLargePattern.MatchString(normalized) || strings.HasPrefix(normalized, "整次请求的数据量超过接口上限"):
-		return CategoryInputTooLarge, true
 	case strings.Contains(normalized, "thinking") && strings.Contains(normalized, "tool_choice"),
 		strings.Contains(normalized, "reasoning") && strings.Contains(normalized, "tool_choice"),
 		strings.Contains(normalized, "tool_choice") && (strings.Contains(normalized, "not support") || strings.Contains(normalized, "unsupported")):
@@ -164,8 +162,10 @@ func categoryFromProviderMessage(raw string) (FailureCategory, bool) {
 			return CategoryQuotaUpstream, true
 		}
 		return CategoryQuotaUnknown, true
-	case strings.Contains(normalized, "rate limit") || strings.Contains(normalized, "too many requests") || strings.Contains(normalized, "throttl") || strings.Contains(normalized, "频繁"):
+	case strings.Contains(normalized, "rate limit") || strings.Contains(normalized, "request limit exceeded") || strings.Contains(normalized, "too many requests") || strings.Contains(normalized, "throttl") || strings.Contains(normalized, "频繁"):
 		return CategoryThrottled, true
+	case inputImageSizePattern.MatchString(normalized) || requestTooLargePattern.MatchString(normalized) || singleFileTooLargePattern.MatchString(normalized) || strings.HasPrefix(normalized, "整次请求的数据量超过接口上限"):
+		return CategoryInputTooLarge, true
 	case strings.Contains(normalized, "context length") || strings.Contains(normalized, "maximum context") || strings.Contains(normalized, "too many tokens") || strings.Contains(normalized, "max_tokens") || strings.Contains(normalized, "长度") && (strings.Contains(normalized, "最大") || strings.Contains(normalized, "超出")):
 		return CategoryContextTooLong, true
 	case strings.Contains(normalized, "model_not_found") || strings.Contains(normalized, "model not found") || strings.Contains(normalized, "does not exist") && strings.Contains(normalized, "model") || strings.Contains(normalized, "模型不存在") || strings.Contains(normalized, "模型或模型接口不存在") || strings.Contains(normalized, "405 method not allowed") || strings.Contains(normalized, "method not allowed") || strings.Contains(normalized, "http 405") || strings.Contains(normalized, "status 405"):
@@ -258,7 +258,9 @@ func specializeModeration(failure *Failure, fields extractedFields) {
 		failure.Action = "请调整提示词或参考素材后重新生成"
 		return
 	}
-	failure.Category = moderationCategoryFromMessage(normalized)
+	if failure.Category == CategoryModerationInput {
+		failure.Category = moderationCategoryFromMessage(normalized)
+	}
 }
 
 func refineInvalidParams(failure *Failure, fields extractedFields) {

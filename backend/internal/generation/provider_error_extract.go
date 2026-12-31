@@ -72,10 +72,16 @@ var providerCodeCategories = map[string]FailureCategory{
 	"content_filter_error":               CategoryModerationInput,
 	"content_policy_violation":           CategoryModerationInput,
 	"content_policy":                     CategoryModerationInput,
+	"content_moderation_rejected":        CategoryModerationInput,
 	"datainspectionfailed":               CategoryModerationInput,
 	"prohibited_content":                 CategoryModerationInput,
 	"safety":                             CategoryModerationInput,
 	"blocked_reason_safety":              CategoryModerationInput,
+	"facedetectionsuspect":               CategoryModerationReference,
+	"inputmediasensitivecontent":         CategoryModerationReference,
+	"inputmediacopyrightrestricted":      CategoryModerationReference,
+	"outputmediasensitivecontent":        CategoryModerationOutput,
+	"outputmediacopyrightrestricted":     CategoryModerationOutput,
 	"invalid_request":                    CategoryInvalidParams,
 	"invalid_video_parameters":           CategoryInvalidParams,
 	"invalid_reference_image":            CategoryInvalidParams,
@@ -116,6 +122,9 @@ var providerCodeCategories = map[string]FailureCategory{
 	"model_temporarily_unavailable":      CategoryProviderUnavailable,
 	"model_route_unavailable":            CategoryProviderUnavailable,
 	"rate_limit_exceeded":                CategoryThrottled,
+	"ratelimitexceeded":                  CategoryThrottled,
+	"request_limit_exceeded":             CategoryThrottled,
+	"requestlimitexceeded":               CategoryThrottled,
 	"rate_limit_error":                   CategoryThrottled,
 	"throttling":                         CategoryThrottled,
 	"too_many_requests":                  CategoryThrottled,
@@ -299,14 +308,22 @@ func walkProviderFields(payload map[string]any, depth int) extractedFields {
 	if payload == nil || depth > maxWalkDepth {
 		return fields
 	}
-	fields.Code = firstNonEmpty(fields.Code, allowlistedString(payload["code"]))
-	fields.Type = firstNonEmpty(fields.Type, allowlistedString(payload["type"]))
-	fields.Status = firstNonEmpty(fields.Status, allowlistedString(payload["status"]))
-	fields.Message = firstNonEmpty(fields.Message, allowlistedString(payload["message"]), allowlistedString(payload["msg"]), allowlistedString(payload["detail"]))
+	fields.Code = firstNonEmpty(fields.Code, allowlistedString(payload["code"]), allowlistedString(payload["Code"]))
+	fields.Type = firstNonEmpty(fields.Type, allowlistedString(payload["type"]), allowlistedString(payload["Type"]))
+	fields.Status = firstNonEmpty(fields.Status, allowlistedString(payload["status"]), allowlistedString(payload["Status"]))
+	fields.Message = firstNonEmpty(fields.Message, allowlistedString(payload["message"]), allowlistedString(payload["Message"]), allowlistedString(payload["msg"]), allowlistedString(payload["detail"]))
 	fields.Param = firstNonEmpty(fields.Param, allowlistedString(payload["param"]), allowlistedString(payload["parameter"]))
-	fields.RequestID = firstNonEmpty(fields.RequestID, allowlistedString(payload["request_id"]), allowlistedString(payload["requestId"]), allowlistedString(payload["request-id"]))
+	fields.RequestID = firstNonEmpty(fields.RequestID, allowlistedString(payload["request_id"]), allowlistedString(payload["requestId"]), allowlistedString(payload["RequestId"]), allowlistedString(payload["request-id"]))
 	fields.TaskID = firstNonEmpty(fields.TaskID, allowlistedString(payload["task_id"]), allowlistedString(payload["taskId"]))
 	if nested := mapValue(payload["error"]); nested != nil {
+		child := walkProviderFields(nested, depth+1)
+		fields = mergeExtracted(child, fields)
+	}
+	if nested := mapValue(payload["Error"]); nested != nil {
+		child := walkProviderFields(nested, depth+1)
+		fields = mergeExtracted(child, fields)
+	}
+	if nested := mapValue(payload["Response"]); nested != nil {
 		child := walkProviderFields(nested, depth+1)
 		fields = mergeExtracted(child, fields)
 	}
