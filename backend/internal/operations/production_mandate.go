@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,9 @@ const creditsCostDisplayNote = "企业版按积分计费：免确认上限不等
 func defaultEnvBillingDisplay() BillingDisplay {
 	if beeftv.IsBizEditionEnv() {
 		return BillingDisplay{Unit: "credits", CreditsPerCNY: 100}
+	}
+	if beeftv.IsGlobalOrigin(os.Getenv(beeftv.OfficialOriginEnv)) {
+		return BillingDisplay{Unit: "usd"}
 	}
 	return BillingDisplay{Unit: "cny"}
 }
@@ -507,6 +511,8 @@ func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, n
 	if m.MaxAmountCNY > 0 {
 		if display.isCredits() {
 			parts = append(parts, fmt.Sprintf("本画布免确认上限剩余 %s / 上限 %s", formatBillingAmount(remCNY, display), formatBillingAmount(m.MaxAmountCNY, display)))
+		} else if display.isUSD() {
+			parts = append(parts, fmt.Sprintf("剩余 %s / 上限 %s", formatBillingAmount(remCNY, display), formatBillingAmount(m.MaxAmountCNY, display)))
 		} else {
 			parts = append(parts, fmt.Sprintf("剩余 ¥%.2f / 上限 ¥%.2f", remCNY, roundCNY(m.MaxAmountCNY)))
 		}
@@ -516,6 +522,9 @@ func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, n
 	}
 	if display.isCredits() {
 		return "本片制作预算包已生效（" + strings.Join(parts, "，") + "；当前为企业版积分计价，1 元 = " + strconv.Itoa(display.creditsRate()) + " 积分；此上限仅控制本画布免确认放行，不等于用户账户余额；向用户说明费用时只报积分、不要写人民币 ¥）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
+	}
+	if display.isUSD() {
+		return "本片制作预算包已生效（" + strings.Join(parts, "，") + "；当前为美元 USD 计价；此上限仅控制本画布免确认放行，不等于用户账户余额；向用户说明费用时只报美元 $、不要写人民币 ¥）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 	}
 	return "本片制作预算包已生效（" + strings.Join(parts, "，") + "）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 }

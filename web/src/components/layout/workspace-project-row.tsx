@@ -22,6 +22,7 @@ import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import type { CanvasFolder, CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { useI18n } from "@/i18n";
 
 export type WorkspaceProjectRowProps = {
     project: CanvasProject;
@@ -82,6 +83,7 @@ export function WorkspaceProjectRow({
     onMoveToFolder,
     onCreateFolderAndMove,
 }: WorkspaceProjectRowProps) {
+    const { l } = useI18n();
     const dotPhase = activity?.phase ?? "idle";
     const hasLiveState = dotPhase !== "idle";
     const isLive = Boolean(activity?.isLive);
@@ -89,7 +91,7 @@ export function WorkspaceProjectRow({
     const targetCanvasId = activity?.targetCanvasId ?? project.id;
     const label = resolveCanvasProjectDisplayTitle(project, allProjects);
     const inProject = Boolean(project.folderId && folders.some((folder) => folder.id === project.folderId));
-    const unitNoun = "画布";
+    const unitNoun = l("画布", "canvas");
 
     const moveMenuChildren: NonNullable<MenuProps["items"]> = [
         ...folders.map((folder) => ({
@@ -110,7 +112,7 @@ export function WorkspaceProjectRow({
                   {
                       key: "move:root",
                       icon: <FolderMinus size={13.5} strokeWidth={1.8} />,
-                      label: "移出项目（设为散画布）",
+                      label: l("移出项目（设为散画布）", "Remove from project"),
                       onClick: () => onMoveToFolder(undefined),
                   },
               ]
@@ -119,7 +121,7 @@ export function WorkspaceProjectRow({
         {
             key: "move:new-project",
             icon: <FolderPlus size={13.5} strokeWidth={1.8} />,
-            label: "新建项目并移入",
+            label: l("新建项目并移入", "New project & move"),
             onClick: onCreateFolderAndMove,
         },
     ];
@@ -128,7 +130,7 @@ export function WorkspaceProjectRow({
         {
             key: "new-window",
             icon: <ExternalLink size={14} strokeWidth={1.8} />,
-            label: "在新窗口打开",
+            label: l("在新窗口打开", "Open in new window"),
             onClick: () => onOpenInNewWindow(targetCanvasId, label),
         },
         ...(!(isEmbeddedRuntime() && onCanvasRoute)
@@ -137,47 +139,49 @@ export function WorkspaceProjectRow({
                 icon: onCanvasRoute
                     ? <MessageSquare size={14} strokeWidth={1.8} />
                     : <ArrowUpRight size={14} strokeWidth={1.8} />,
-                label: onCanvasRoute ? "切到 Agent 对话" : "在画布中打开",
+                label: onCanvasRoute ? l("切到 Agent 对话", "Switch to Agent chat") : l("在画布中打开", "Open in canvas"),
                 onClick: () => onOpen(targetCanvasId, onCanvasRoute ? "studio" : "canvas"),
             }]
             : []),
         {
             key: "move-to-project",
             icon: <FolderInput size={14} strokeWidth={1.8} />,
-            label: inProject ? "移至其他项目" : "移入项目",
+            label: inProject ? l("移至其他项目", "Move to another project") : l("移入项目", "Move to project"),
             children: moveMenuChildren,
         },
         { type: "divider" },
         {
             key: "rename",
             icon: <Pencil size={14} strokeWidth={1.8} />,
-            label: "重命名",
+            label: l("重命名", "Rename"),
             onClick: onStartRename,
         },
         {
             key: "duplicate",
             icon: <Copy size={14} strokeWidth={1.8} />,
-            label: "创建副本",
+            label: l("创建副本", "Duplicate"),
             onClick: onDuplicate,
         },
         {
             key: "download-media",
             icon: <ImageDown size={14} strokeWidth={1.8} />,
-            label: "下载全部素材",
+            label: l("下载全部素材", "Download all media"),
             disabled: isBusy,
             onClick: onDownloadMedia,
         },
         {
             key: "export",
             icon: <Download size={14} strokeWidth={1.8} />,
-            label: `导出${unitNoun}`,
+            label: l(`导出${unitNoun}`, `Export ${unitNoun}`),
             disabled: isBusy,
             onClick: onExport,
         },
         {
             key: "archive",
             icon: <Archive size={14} strokeWidth={1.8} />,
-            label: isLive ? `归档${unitNoun}（运行中不可归档）` : `归档${unitNoun}`,
+            label: isLive
+                ? l(`归档${unitNoun}（运行中不可归档）`, `Archive ${unitNoun} (running)`)
+                : l(`归档${unitNoun}`, `Archive ${unitNoun}`),
             disabled: isLive || isArchiving,
             onClick: onArchive,
         },
@@ -186,7 +190,7 @@ export function WorkspaceProjectRow({
             key: "delete",
             icon: <Trash2 size={14} strokeWidth={1.8} />,
             danger: true,
-            label: `删除${unitNoun}`,
+            label: l(`删除${unitNoun}`, `Delete ${unitNoun}`),
             onClick: onDelete,
         },
     ];
@@ -208,7 +212,7 @@ export function WorkspaceProjectRow({
             menu={{
                 items: rowMenuItems,
                 onClick: ({ domEvent }) => domEvent.stopPropagation(),
-                "aria-label": `${unitNoun}操作`,
+                "aria-label": l(`${unitNoun}操作`, "Canvas actions"),
             }}
         >
             <div
@@ -235,7 +239,7 @@ export function WorkspaceProjectRow({
                     <input
                         type="text"
                         className="workspace-active-project-rename-input"
-                        aria-label={`重命名${unitNoun} ${label}`}
+                        aria-label={l(`重命名${unitNoun} ${label}`, `Rename ${unitNoun} ${label}`)}
                         value={editingTitle}
                         autoFocus
                         onFocus={(event) => event.currentTarget.select()}
@@ -284,14 +288,14 @@ export function WorkspaceProjectRow({
                             ) : null}
                             <div className="workspace-active-project-actions">
                                 <Tooltip
-                                    title={isLive ? "运行中，完成后可归档" : "归档"}
+                                    title={isLive ? l("运行中，完成后可归档", "Running — archive once complete") : l("归档", "Archive")}
                                     delay={350}
                                     placement="top"
                                 >
                                     <button
                                         type="button"
                                         className="workspace-active-project-action-btn"
-                                        aria-label={`归档画布 ${label}`}
+                                        aria-label={l(`归档${unitNoun} ${label}`, `Archive ${unitNoun} ${label}`)}
                                         disabled={isLive || isArchiving}
                                         onClick={(event) => {
                                             event.stopPropagation();
@@ -302,14 +306,14 @@ export function WorkspaceProjectRow({
                                     </button>
                                 </Tooltip>
                                 <Tooltip
-                                    title={isMenuOpen ? "" : "更多选项"}
+                                    title={isMenuOpen ? "" : l("更多选项", "More options")}
                                     delay={350}
                                     placement="top"
                                 >
                                     <button
                                         type="button"
                                         className="workspace-active-project-more-btn"
-                                        aria-label={`更多选项 ${label}`}
+                                        aria-label={l(`更多选项 ${label}`, `More options ${label}`)}
                                         aria-haspopup="menu"
                                         aria-expanded={isMenuOpen}
                                         onClick={(event) => {

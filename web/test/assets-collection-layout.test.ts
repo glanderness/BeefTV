@@ -98,12 +98,12 @@ describe("asset upload entry points", () => {
 describe("project card actions", () => {
     test("project cards expose the LibTV-style overflow actions", () => {
         const canvasCard = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-folder-card.tsx"), "utf8");
-        expect(canvasCard).toContain('label: "打开"');
-        expect(canvasCard).toContain('label: "重命名"');
-        expect(canvasCard).toContain('label: project.folderId ? "移至其他项目" : "移入项目"');
+        expect(canvasCard).toContain('label: l("打开", "Open")');
+        expect(canvasCard).toContain('label: l("重命名", "Rename")');
+        expect(canvasCard).toContain('label: project.folderId ? l("移至其他项目", "Move to another project") : l("移入项目", "Move to project")');
         expect(canvasCard).toContain("<LibraryCardShell");
-        expect(canvasCard).toContain('label: "创建副本"');
-        expect(canvasCard).toContain('label: "修改封面"');
+        expect(canvasCard).toContain('label: l("创建副本", "Duplicate")');
+        expect(canvasCard).toContain('label: l("修改封面", "Change cover")');
         expect(canvasCard).toContain("beeftv-project-cover:");
         expect(canvasCard).toContain("onDuplicate");
         expect(canvasCard).not.toContain("summarizePreviewNodeTypes");
