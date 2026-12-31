@@ -158,11 +158,21 @@ func TestInspectRemoteMediaFlowAndErrors(t *testing.T) {
 		EndMs:           2000,
 		Mode:            "frames",
 	})
-	if !handled || err == nil || !strings.Contains(err.Error(), "素材内容已变化") {
+	if !handled || err == nil {
 		t.Fatalf("expected stale_media_version conflict, got handled=%v err=%v", handled, err)
 	}
+	opErr := operations.AsError(err)
+	if opErr.Code != operations.CodeConflict || opErr.Reason != "stale_media_version" || opErr.Details["currentVersion"] != sha {
+		t.Fatalf("unexpected stale_media_version error: %+v", opErr)
+	}
 
-	// 4. Remote 4xx error mapping
+	// 4. Empty content marshals as [] rather than null.
+	emptyRes := operations.MediaResult{Content: make([]operations.MediaPart, 0)}
+	if rawJSON, mErr := json.Marshal(emptyRes); mErr != nil || !strings.Contains(string(rawJSON), `"content":[]`) {
+		t.Fatalf("expected empty content JSON array, got %s err=%v", string(rawJSON), mErr)
+	}
+
+	// 5. Remote 4xx error mapping
 	failStatus = http.StatusBadRequest
 	failCode = "media_interval_too_long"
 	failMsg = "每次查看或听取最多 15 秒"

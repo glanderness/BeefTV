@@ -329,23 +329,25 @@ func TestSyncBlobHandoff503DoesNotPoisonConcurrentFallbackUpload(t *testing.T) {
 
 	handoffStarted := make(chan struct{})
 	releaseHandoff := make(chan struct{})
+	fallbackStarted := make(chan struct{})
 	var handoffCalls atomic.Int32
 	var fallbackCalls atomic.Int32
+	var validateCalls atomic.Int32
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/media/uploads/from-sync-blob":
-			n := handoffCalls.Add(1)
-			if n == 1 {
-				close(handoffStarted)
-				<-releaseHandoff
-			}
+			handoffCalls.Add(1)
+			close(handoffStarted)
+			<-releaseHandoff
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"error": map[string]any{"code": "sync_handoff_unavailable", "message": "cross region"},
 			})
 		case "/v1/media/uploads":
-			fallbackCalls.Add(1)
+			if fallbackCalls.Add(1) == 1 {
+				close(fallbackStarted)
+			}
 			_ = json.NewEncoder(w).Encode(UploadSession{UploadURL: srv.URL + "/put", UploadMethod: http.MethodPut, Ticket: "t1"})
 		case "/put":
 			_, _ = io.Copy(io.Discard, r.Body)
@@ -371,6 +373,14 @@ func TestSyncBlobHandoff503DoesNotPoisonConcurrentFallbackUpload(t *testing.T) {
 		UploadCache:   NewUploadCache(64, 30*time.Minute),
 		ResolveSyncBlob: func(context.Context, string) (SyncBlobSource, bool) {
 			return SyncBlobSource{SHA256: sha, Bytes: int64(len(pngData)), Mime: "image/png"}, true
+		},
+		ValidateSyncBlob: func(context.Context, LocalMediaReference, int64, string) error {
+			// Call #2 skips handoff and goes straight into direct upload (inflight)
+			// while call #1 is still blocked inside handoffInflight.
+			if validateCalls.Add(1) == 2 {
+				return ErrSyncBlobNeedsLocalProbe
+			}
+			return nil
 		},
 		Open: func(context.Context, string) (io.ReadCloser, string, int64, error) {
 			return io.NopCloser(bytes.NewReader(pngData)), "image/png", int64(len(pngData)), nil
@@ -399,10 +409,17 @@ func TestSyncBlobHandoff503DoesNotPoisonConcurrentFallbackUpload(t *testing.T) {
 		u, e := client.UploadReference(context.Background(), ref)
 		ch2 <- res{u, e}
 	}()
-	time.Sleep(40 * time.Millisecond)
+	// Direct upload MUST complete while handoff is still blocked; on the buggy
+	// shared-map implementation this deadlocks waiting for releaseHandoff.
+	select {
+	case <-fallbackStarted:
+	case <-time.After(2 * time.Second):
+		close(releaseHandoff)
+		t.Fatal("direct fallback upload was blocked by in-flight sync-blob handoff")
+	}
+	r2 := <-ch2
 	close(releaseHandoff)
-
-	r1, r2 := <-ch1, <-ch2
+	r1 := <-ch1
 	if r1.err != nil || r2.err != nil {
 		t.Fatalf("expected both concurrent callers to succeed without 503 poisoning: r1=%+v r2=%+v", r1, r2)
 	}
@@ -410,7 +427,7 @@ func TestSyncBlobHandoff503DoesNotPoisonConcurrentFallbackUpload(t *testing.T) {
 	if !strings.HasSuffix(r1.url, wantSuffix) || !strings.HasSuffix(r2.url, wantSuffix) {
 		t.Fatalf("unexpected urls r1=%q r2=%q", r1.url, r2.url)
 	}
-	if fallbackCalls.Load() != 1 {
-		t.Fatalf("expected fallback direct upload to deduplicate to 1 call, got %d", fallbackCalls.Load())
+	if handoffCalls.Load() != 1 || fallbackCalls.Load() != 1 {
+		t.Fatalf("expected handoff=1 fallback=1, got handoff=%d fallback=%d", handoffCalls.Load(), fallbackCalls.Load())
 	}
 }

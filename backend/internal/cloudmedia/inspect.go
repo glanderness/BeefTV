@@ -172,7 +172,8 @@ func (s *Service) InspectRemoteMedia(ctx context.Context, userID string, req ope
 	if !isHexSHA256(sha) {
 		return operations.MediaResult{}, true, operations.PreconditionFailed("media_version_missing", "素材缺少有效云端内容校验值", nil)
 	}
-	if req.Operation != "media.overview" && req.ExpectedVersion != "" && !strings.EqualFold(strings.TrimSpace(req.ExpectedVersion), sha) {
+	expectedVer := strings.TrimSpace(req.ExpectedVersion)
+	if req.Operation != "media.overview" && expectedVer != "" && !strings.EqualFold(expectedVer, sha) {
 		return operations.MediaResult{}, true, operations.Conflict(
 			"stale_media_version",
 			"素材内容已变化，请将 expectedVersion 设为 details.currentVersion（或省略 expectedVersion）后重试；如需先确认最新素材内容，可重新读取 media.overview",
@@ -225,6 +226,7 @@ func (s *Service) InspectRemoteMedia(ctx context.Context, userID string, req ope
 		DurationMs:   remoteRes.DurationMs,
 		HasVideo:     remoteRes.HasVideo,
 		HasAudio:     remoteRes.HasAudio,
+		Content:      make([]operations.MediaPart, 0, len(remoteRes.Content)),
 		SceneCutsMs:  remoteRes.SceneCutsMs,
 		MeanDB:       remoteRes.MeanDB,
 		PeakDB:       remoteRes.PeakDB,

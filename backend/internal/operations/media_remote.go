@@ -60,6 +60,11 @@ func tryInspectRemoteMedia(
 	}
 	inspector, ok := opCtx.Domain.(RemoteMediaInspector)
 	if !ok || inspector == nil {
+		if provider, hasProvider := opCtx.Domain.(interface{ CloudMedia() any }); hasProvider && provider != nil {
+			inspector, ok = provider.CloudMedia().(RemoteMediaInspector)
+		}
+	}
+	if !ok || inspector == nil {
 		return MediaResult{}, false, nil
 	}
 	var remoteEv *RemoteMediaInspectEvidence

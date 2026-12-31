@@ -659,39 +659,24 @@ func (s *Service) DeleteResourcesInSpace(ctx context.Context, userID string, res
 	return s.db.Where("space_key = ? AND resource_id IN ?", spaceKey, clean).Delete(&model.WebCloudResource{}).Error
 }
 
-func isPosterUnsupportedErr(err error) bool {
+func isModeUnsupportedErr(err error, mode string) bool {
 	if err == nil {
 		return false
 	}
-	msg := strings.ToLower(err.Error())
-	if strings.Contains(msg, "poster_not_supported") {
+	if strings.Contains(strings.ToLower(err.Error()), mode+"_not_supported") {
 		return true
 	}
 	var appErr *kernel.AppError
 	if errors.As(err, &appErr) {
-		if strings.Contains(strings.ToLower(string(appErr.Reason)), "poster") || appErr.Status == http.StatusBadRequest || appErr.Status == http.StatusUnprocessableEntity {
-			return true
-		}
+		return strings.Contains(strings.ToLower(string(appErr.Reason)), mode) ||
+			appErr.Status == http.StatusBadRequest ||
+			appErr.Status == http.StatusUnprocessableEntity
 	}
 	return false
 }
 
-func isPreviewUnsupportedErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := strings.ToLower(err.Error())
-	if strings.Contains(msg, "preview_not_supported") {
-		return true
-	}
-	var appErr *kernel.AppError
-	if errors.As(err, &appErr) {
-		if strings.Contains(strings.ToLower(string(appErr.Reason)), "preview") || appErr.Status == http.StatusBadRequest || appErr.Status == http.StatusUnprocessableEntity {
-			return true
-		}
-	}
-	return false
-}
+func isPosterUnsupportedErr(err error) bool  { return isModeUnsupportedErr(err, "poster") }
+func isPreviewUnsupportedErr(err error) bool { return isModeUnsupportedErr(err, "preview") }
 
 func extractPresignedDownloadURL(resp cloudsync.PresignDownloadResponse, sha string) string {
 	for k, u := range resp.URLs {
