@@ -326,6 +326,20 @@ describe("generation history card actions", () => {
         const batchHtml = renderToStaticMarkup(
             createElement(GenerationHistoryBatchBar, {
                 count: 1,
+                allSelected: false,
+                onSelectAll: () => undefined,
+                onSaveAll: () => undefined,
+                onDownloadAll: () => undefined,
+                onDeleteAll: () => undefined,
+                onClear: () => undefined,
+            }),
+        );
+        const batchAllSelectedMoreHtml = renderToStaticMarkup(
+            createElement(GenerationHistoryBatchBar, {
+                count: 2,
+                allSelected: true,
+                hasMore: true,
+                onSelectAll: () => undefined,
                 onSaveAll: () => undefined,
                 onDownloadAll: () => undefined,
                 onDeleteAll: () => undefined,
@@ -335,6 +349,12 @@ describe("generation history card actions", () => {
         expect(surfaceHtml).toContain('aria-label="选择 镜头一帧"');
         expect(batchHtml).toContain('aria-label="生成历史批量操作"');
         expect(batchHtml).toContain("已选择 <strong>1</strong> 个素材");
+        const selectAllIndex = batchHtml.indexOf("全选");
+        const clearIndex = batchHtml.indexOf("取消选择");
+        expect(selectAllIndex).toBeGreaterThanOrEqual(0);
+        expect(selectAllIndex).toBeLessThan(clearIndex);
+        expect(batchHtml).not.toContain("全选已加载");
+        expect(batchAllSelectedMoreHtml).toMatch(/<button[^>]*disabled=""[^>]*>.*?全选已加载<\/button>/);
         expect(surfaceHtml).toContain('type="checkbox"');
     });
 
