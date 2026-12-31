@@ -264,6 +264,7 @@ async function openWeChatRecharge() {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(server.url.toString());
     await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+    await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
     const modal = page.locator(".account-settings-modal");
     await modal.waitFor();
     await page.waitForFunction(() => {
@@ -599,6 +600,7 @@ test("inline Alipay QR iframe renders below recharge controls with sandbox, subm
     try {
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByRole("button", { name: "支付宝" }).click();
@@ -683,6 +685,7 @@ test("card checkout uses in-app checkout window copy, supports browser escape ha
     try {
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByRole("button", { name: "国际银行卡" }).click();
@@ -747,6 +750,7 @@ test("confirm copy adapts when inAppWindowSupported is false and Alipay validato
     try {
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
+        await page.getByRole("dialog", { name: "切换工作空间与扣费池" }).getByRole("button", { name: "充值与余额设置" }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByRole("button", { name: "国际银行卡" }).click();
