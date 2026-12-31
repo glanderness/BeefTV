@@ -1,6 +1,7 @@
 package beeftv
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"infinite-canvas/backend/internal/channelurl"
@@ -200,6 +201,44 @@ func IsManagedChannel(channelID, credentialRef, _ string) bool {
 	return strings.TrimSpace(credentialRef) == CredentialRef || strings.TrimSpace(channelID) == ChannelID
 }
 
+type localeContextKey struct{}
+
+// NormalizeLocale maps a BeefTV UI locale header to a canonical supported
+// locale ("zh-CN" or "en"), returning "" for absent or unsupported values.
+func NormalizeLocale(raw string) string {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	if lower == "" {
+		return ""
+	}
+	switch {
+	case lower == "en" || strings.HasPrefix(lower, "en-"):
+		return "en"
+	case lower == "zh" || strings.HasPrefix(lower, "zh-"):
+		return "zh-CN"
+	default:
+		return ""
+	}
+}
+
+func WithLocaleContext(ctx context.Context, raw string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	locale := NormalizeLocale(raw)
+	if locale == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, localeContextKey{}, locale)
+}
+
+func LocaleFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	v, _ := ctx.Value(localeContextKey{}).(string)
+	return NormalizeLocale(v)
+}
+
 // WithTeamHeader attaches or strips X-BeefTV-Team-ID on outbound headers for
 // managed official channels. Non-managed / BYOK channels are returned unchanged.
 func WithTeamHeader(headers []outbound.OutboundHeader, channelID, baseURL, teamID string) []outbound.OutboundHeader {
@@ -267,6 +306,18 @@ func ManagedTaskTeamID(inputJSON string) string {
 		return ""
 	}
 	return strings.TrimSpace(input.Config.ManagedTeamID)
+}
+
+func ManagedTaskLocale(inputJSON string) string {
+	var input struct {
+		Config struct {
+			ManagedLocale string `json:"managedLocale"`
+		} `json:"config"`
+	}
+	if json.Unmarshal([]byte(inputJSON), &input) != nil {
+		return ""
+	}
+	return NormalizeLocale(input.Config.ManagedLocale)
 }
 
 func ManagedTaskAccountEmail(inputJSON string) string {

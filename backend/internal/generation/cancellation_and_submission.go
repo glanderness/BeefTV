@@ -309,6 +309,7 @@ func DeleteProviderTask(ctx context.Context, config Config, path string) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+config.APIKey)
 	outbound.ApplyOutboundHeaders(req, config.Headers)
+	applyManagedLocaleHeader(req, config)
 	data, _, err := DoBinary(req)
 	if err != nil {
 		return err
@@ -550,7 +551,7 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 	next := make(map[string]any, len(config)+6)
 	for key, value := range config {
 		switch key {
-		case "apiKey", "secretKey", "accessKey", "accessKeySecret", "headers", "customHeaders", "credentialRef", "managedAccountId", "managedAccountEmail", "managedTokenId", "managedTeamId":
+		case "apiKey", "secretKey", "accessKey", "accessKeySecret", "headers", "customHeaders", "credentialRef", "managedAccountId", "managedAccountEmail", "managedTokenId", "managedTeamId", "managedLocale":
 			if !webMode && !bizManagedOnly && (key == "secretKey" || key == "accessKey" || key == "accessKeySecret" || key == "headers" || key == "customHeaders") {
 				next[key] = value
 			}
@@ -578,6 +579,9 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 	}
 	if strings.TrimSpace(cred.ActiveTeamID) != "" {
 		next["managedTeamId"] = strings.TrimSpace(cred.ActiveTeamID)
+	}
+	if locale := beeftv.LocaleFromContext(ctx); locale != "" {
+		next["managedLocale"] = locale
 	}
 	input["config"] = next
 	return input, nil

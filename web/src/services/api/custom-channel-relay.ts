@@ -1,3 +1,4 @@
+import { getActiveLocale } from "@/i18n/store";
 import { apiBaseURL } from "@/services/api/request";
 import { isSystemProxyBaseUrl, MANAGED_BEEFTV_CREDENTIAL_REF, type AiConfig, type ChannelHeader } from "@/stores/use-config-store";
 
@@ -28,6 +29,10 @@ export function channelRequest(config: RelayConfig, upstreamUrl: string, headers
         return { url: normalizedUpstreamUrl, headers: Object.fromEntries(normalizedHeaders.entries()), credentials: "omit" };
     }
     if (isSystemProxyBaseUrl(config.baseUrl)) {
+        const locale = getActiveLocale();
+        if (locale && !normalizedHeaders.has("X-BeefTV-Locale")) {
+            normalizedHeaders.set("X-BeefTV-Locale", locale);
+        }
         return { url: upstreamUrl, headers: Object.fromEntries(normalizedHeaders.entries()), credentials: "include" };
     }
 
@@ -39,6 +44,10 @@ export function channelRequest(config: RelayConfig, upstreamUrl: string, headers
     normalizedHeaders.set("X-Canvas-Upstream-URL", normalizedUpstreamUrl);
     normalizedHeaders.set("X-Canvas-Upstream-Format", config.apiFormat === "gemini" ? "gemini" : config.apiFormat === "claude" ? "claude" : "openai");
     normalizedHeaders.set("X-Canvas-Upstream-Base-URL", normalizedBaseUrl);
+    const locale = getActiveLocale();
+    if (locale && !normalizedHeaders.has("X-BeefTV-Locale")) {
+        normalizedHeaders.set("X-BeefTV-Locale", locale);
+    }
     if (config.headers?.length) normalizedHeaders.set("X-Canvas-Upstream-Headers", encodeChannelHeaders(config.headers));
     return {
         url: `${apiBaseURL.replace(/\/+$/u, "")}/ai/custom`,

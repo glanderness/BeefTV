@@ -472,6 +472,11 @@ func (s *Service) ManagedTaskQuery(ctx context.Context, task model.Task, row *mo
 	}
 	client := &beeftv.MediaClient{BaseURL: base, APIKey: apiKey, Headers: headers}
 	if officialManaged {
+		if locale := beeftv.ManagedTaskLocale(task.InputJSON); locale != "" {
+			client.Locale = locale
+		} else if locale := beeftv.LocaleFromContext(ctx); locale != "" {
+			client.Locale = locale
+		}
 		client.RefreshCredential = func(refreshCtx context.Context, currentBaseURL, currentAPIKey string) (string, string, beeftv.CredentialRefreshStatus) {
 			return s.resolveLiveManagedCredential(refreshCtx, task, currentBaseURL, currentAPIKey)
 		}

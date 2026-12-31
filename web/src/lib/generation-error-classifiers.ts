@@ -613,10 +613,11 @@ export function extractExplicitHttpStatus(raw: string) {
 }
 
 export function explanationCopy(classified: Classified, locale: AppLocale = getActiveLocale()): CategoryCopy {
+    const zhFallback = CATEGORY_COPY[classified.category] || CATEGORY_COPY.unknown;
     const raw = classified.reason
         ? { reason: classified.reason, action: classified.action || "" }
-        : CATEGORY_COPY[classified.category] || CATEGORY_COPY.unknown;
-    return resolveEnglishDisplayCopy(locale, classified.category, raw);
+        : zhFallback;
+    return resolveEnglishDisplayCopy(locale, classified.category, raw, zhFallback);
 }
 
 export function debugIdLine(taskId?: string, requestId?: string, locale: AppLocale = getActiveLocale()) {

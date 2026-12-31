@@ -106,6 +106,7 @@ func GetJSON(ctx context.Context, config Config, path string, target interface{}
 	}
 	req.Header.Set("Authorization", "Bearer "+config.APIKey)
 	outbound.ApplyOutboundHeaders(req, config.Headers)
+	applyManagedLocaleHeader(req, config)
 	return DoJSON(req, target)
 }
 
@@ -118,6 +119,7 @@ func PostForm(ctx context.Context, config Config, path string, contentType strin
 	req.Header.Set("Content-Type", contentType)
 	outbound.ApplyOutboundHeaders(req, config.Headers)
 	applyManagedTeamHeader(req, config)
+	applyManagedLocaleHeader(req, config)
 	return DoJSON(req, target)
 }
 
@@ -192,6 +194,7 @@ func PostGeminiJSON(ctx context.Context, config Config, path string, body interf
 	req.Header.Set("x-goog-api-key", config.APIKey)
 	outbound.ApplyOutboundHeaders(req, config.Headers)
 	applyManagedTeamHeader(req, config)
+	applyManagedLocaleHeader(req, config)
 	return DoJSON(req, target)
 }
 
@@ -203,6 +206,7 @@ func GetGeminiJSON(ctx context.Context, config Config, path string, target inter
 	req.Header.Set("x-goog-api-key", config.APIKey)
 	outbound.ApplyOutboundHeaders(req, config.Headers)
 	applyManagedTeamHeader(req, config)
+	applyManagedLocaleHeader(req, config)
 	return DoJSON(req, target)
 }
 
@@ -225,6 +229,7 @@ func newJSONRequest(ctx context.Context, method, rawURL string, config Config, b
 	}
 	outbound.ApplyOutboundHeaders(req, config.Headers)
 	applyManagedTeamHeader(req, config)
+	applyManagedLocaleHeader(req, config)
 	return req, nil
 }
 
@@ -237,6 +242,19 @@ func applyManagedTeamHeader(req *http.Request, config Config) {
 	}
 	if teamID := strings.TrimSpace(config.ManagedTeamID); teamID != "" {
 		req.Header.Set(beeftv.TeamIDHeader, teamID)
+	}
+}
+
+func applyManagedLocaleHeader(req *http.Request, config Config) {
+	if req == nil || !managedConnection(config) {
+		return
+	}
+	locale := beeftv.NormalizeLocale(config.ManagedLocale)
+	if locale == "" {
+		locale = beeftv.LocaleFromContext(req.Context())
+	}
+	if locale != "" {
+		req.Header.Set(beeftv.LocaleHeader, locale)
 	}
 }
 

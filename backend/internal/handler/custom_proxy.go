@@ -185,6 +185,12 @@ func proxyCustomRelayRequestWithService(c *gin.Context, policy app.RuntimeReques
 	if managedTarget && managedTeamID != "" && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 		upstreamReq.Header.Set(beeftv.TeamIDHeader, managedTeamID)
 	}
+	upstreamReq.Header.Del(beeftv.LocaleHeader)
+	if managedTarget {
+		if locale := beeftv.LocaleFromContext(c.Request.Context()); locale != "" {
+			upstreamReq.Header.Set(beeftv.LocaleHeader, locale)
+		}
+	}
 	if apiFormat == "gemini" {
 		upstreamReq.Header.Set("x-goog-api-key", apiKey)
 	} else if apiFormat == "claude" {

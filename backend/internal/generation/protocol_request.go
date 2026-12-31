@@ -480,6 +480,7 @@ func buildProtocolHTTPRequest(ctx context.Context, config Config, spec protocol.
 		}
 		outbound.ApplyOutboundHeaders(req, config.Headers)
 		applyManagedTeamHeader(req, config)
+		applyManagedLocaleHeader(req, config)
 		if err := ApplyProtocolAuth(req, config, spec.Auth); err != nil {
 			return nil, RequestPreparationError{Cause: err}
 		}

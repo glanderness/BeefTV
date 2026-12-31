@@ -132,22 +132,47 @@ export function preserveGenerationFailure(error: Error, explanation: GenerationF
     normalizedFailures.set(error, explanation);
 }
 
+export function localizeGenerationFailure(
+    saved: GenerationFailureExplanation,
+    context: Pick<GenerationFailureContext, "locale" | "taskId" | "providerRequestId"> = {},
+): GenerationFailureExplanation {
+    const locale = context.locale ?? getActiveLocale();
+    const fallbackMessage = locale === "en" ? DEFAULT_GENERATION_ERROR_MESSAGE_EN : DEFAULT_GENERATION_ERROR_MESSAGE;
+    const taskId = saved.taskId || context.taskId;
+    const requestId = saved.requestId || context.providerRequestId;
+    const localized = resolveEnglishDisplayCopy(
+        locale,
+        saved.category,
+        { reason: saved.reason, action: saved.action },
+        CATEGORY_COPY[saved.category] || CATEGORY_COPY.unknown,
+    );
+    const reasonChanged = localized.reason !== saved.reason;
+    const actionChanged = localized.action !== saved.action;
+    if (!reasonChanged && !actionChanged && taskId === saved.taskId && requestId === saved.requestId) {
+        return saved;
+    }
+    const localizedSummary = reasonChanged && saved.summary === saved.reason ? localized.reason : saved.summary;
+    return {
+        ...saved,
+        summary: localizedSummary,
+        reason: localized.reason,
+        action: localized.action,
+        taskId,
+        requestId,
+        message: joinSentencesForLocale(locale, localized.reason, localized.action, debugIdLine(taskId, requestId, locale)) || fallbackMessage,
+    };
+}
+
 export function explainGenerationError(error: unknown, context: GenerationFailureContext = {}): GenerationFailureExplanation {
     const locale = context.locale ?? getActiveLocale();
     const fallbackMessage = locale === "en" ? DEFAULT_GENERATION_ERROR_MESSAGE_EN : DEFAULT_GENERATION_ERROR_MESSAGE;
     const saved = error instanceof Error ? normalizedFailures.get(error) : undefined;
     if (saved) {
-        const taskId = saved.taskId || context.taskId;
-        const requestId = saved.requestId || context.providerRequestId;
-        const localized = resolveEnglishDisplayCopy(locale, saved.category, { reason: saved.reason, action: saved.action });
-        return {
-            ...saved,
-            reason: localized.reason,
-            action: localized.action,
-            taskId,
-            requestId,
-            message: joinSentencesForLocale(locale, localized.reason, localized.action, debugIdLine(taskId, requestId, locale)) || fallbackMessage,
-        };
+        return localizeGenerationFailure(saved, {
+            locale,
+            taskId: context.taskId,
+            providerRequestId: context.providerRequestId,
+        });
     }
     const classified = classifyUnknown(error, context);
     const copy = explanationCopy(classified, locale);
@@ -612,9 +637,9 @@ function backendTaskFailure(record: Record<string, unknown>): Classified | undef
     }
     const text = record.message.trim();
     if (!text) return undefined;
-    // 回传给后端的排查编号会被 explainGenerationError 重新拼上，这里先拆下来。
-    const debugMatch = text.match(/。排查编号：([^。]+)。?$/);
-    const debug = debugMatch?.[1] || "";
+    // 回传给后端的排查编号会被 explainGenerationError 重新拼上，这里先拆下来（中英文格式都兼容，且保留 ID 内的点号）。
+    const debugMatch = text.match(/(?:。排查编号：([^。]+)。?|\.\s*(?:Diagnostic ID|Support reference ID):\s*([^\n]+?)\.?)$/);
+    const debug = debugMatch?.[1] || debugMatch?.[2] || "";
     const body = debugMatch ? text.slice(0, debugMatch.index) : text;
     let [reason = "", ...actionParts] = body.split("。").map((part) => part.trim()).filter(Boolean);
     if (actionParts.length === 0 && reason) {
@@ -628,8 +653,10 @@ function backendTaskFailure(record: Record<string, unknown>): Classified | undef
         category: category as GenerationErrorCategory,
         reason: sanitizeProviderText(reason) || undefined,
         action: sanitizeProviderText(actionParts.join("。")) || undefined,
-        requestId: sanitizeDebugId(allowlistedString(record.request_id) || allowlistedString(record.requestId)) || sanitizeDebugId(debug.match(/(?:^| · )请求 ([A-Za-z0-9._:-]{6,127})$/)?.[1]),
-        taskId: sanitizeDebugId(allowlistedString(record.task_id) || allowlistedString(record.taskId)) || sanitizeDebugId(debug.match(/^任务 ([A-Za-z0-9._:-]{6,127})(?: · |$)/)?.[1]),
+        requestId: sanitizeDebugId(allowlistedString(record.request_id) || allowlistedString(record.requestId))
+            || sanitizeDebugId(debug.match(/(?:^| · )(?:请求|Request) ([A-Za-z0-9._:-]{6,127})$/)?.[1]),
+        taskId: sanitizeDebugId(allowlistedString(record.task_id) || allowlistedString(record.taskId))
+            || sanitizeDebugId(debug.match(/^(?:任务|Task) ([A-Za-z0-9._:-]{6,127})(?: · |$)/)?.[1]),
         fromCode: true,
         uncertain: BACKEND_UNCERTAIN_CATEGORIES.has(category),
         retryable: retryableCategory(category as GenerationErrorCategory) && !BACKEND_UNCERTAIN_CATEGORIES.has(category),

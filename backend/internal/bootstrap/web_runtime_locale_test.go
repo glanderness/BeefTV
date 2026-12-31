@@ -15,6 +15,7 @@ func TestWebRequestPrefersEnglishByHostAndOrigin(t *testing.T) {
 		name           string
 		host           string
 		forwardedHost  string
+		explicitLocale string
 		acceptLanguage string
 		beefTVOrigin   string
 		want           bool
@@ -22,6 +23,9 @@ func TestWebRequestPrefersEnglishByHostAndOrigin(t *testing.T) {
 		{name: "app.beeftv.ai host", host: "app.beeftv.ai", beefTVOrigin: "https://beeftv.cn", want: true},
 		{name: "forwarded app.beeftv.ai", host: "127.0.0.1:18090", forwardedHost: "app.beeftv.ai", beefTVOrigin: "https://beeftv.cn", want: true},
 		{name: "web.beeftv.cn host overrides global origin", host: "web.beeftv.cn", beefTVOrigin: "https://api.beeftv.ai", want: false},
+		{name: "explicit en overrides domestic host", host: "web.beeftv.cn", explicitLocale: "en", beefTVOrigin: "https://beeftv.cn", want: true},
+		{name: "explicit zh-CN overrides global host", host: "app.beeftv.ai", explicitLocale: "zh-CN", beefTVOrigin: "https://api.beeftv.ai", want: false},
+		{name: "invalid explicit locale falls back to host", host: "web.beeftv.cn", explicitLocale: "fr-FR", beefTVOrigin: "https://beeftv.cn", want: false},
 		{name: "global origin fallback", host: "127.0.0.1:18090", beefTVOrigin: "https://api.beeftv.ai", want: true},
 		{name: "accept-language english", host: "localhost:18090", acceptLanguage: "en-US,en;q=0.9,zh-CN;q=0.8", beefTVOrigin: "", want: true},
 		{name: "accept-language chinese", host: "localhost:18090", acceptLanguage: "zh-CN,zh;q=0.9,en;q=0.8", beefTVOrigin: "", want: false},
@@ -35,6 +39,9 @@ func TestWebRequestPrefersEnglishByHostAndOrigin(t *testing.T) {
 			req.Host = tc.host
 			if tc.forwardedHost != "" {
 				req.Header.Set("X-Forwarded-Host", tc.forwardedHost)
+			}
+			if tc.explicitLocale != "" {
+				req.Header.Set("X-BeefTV-Locale", tc.explicitLocale)
 			}
 			if tc.acceptLanguage != "" {
 				req.Header.Set("Accept-Language", tc.acceptLanguage)
@@ -71,5 +78,16 @@ func TestWebCORSMiddlewareLocalizesForbiddenMessage(t *testing.T) {
 	r.ServeHTTP(wZH, reqZH)
 	if wZH.Code != http.StatusForbidden || !strings.Contains(wZH.Body.String(), "不允许的跨域来源") {
 		t.Fatalf("expected Chinese CORS message, got %d %s", wZH.Code, wZH.Body.String())
+	}
+
+	// Preflight allows explicit UI locale header
+	preflight := httptest.NewRequest(http.MethodOptions, "https://app.beeftv.ai/api/ping", nil)
+	preflight.Header.Set("Origin", "https://app.beeftv.ai")
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodPost)
+	preflight.Header.Set("Access-Control-Request-Headers", "content-type, x-beeftv-locale")
+	wPre := httptest.NewRecorder()
+	r.ServeHTTP(wPre, preflight)
+	if wPre.Code != http.StatusNoContent || !strings.Contains(strings.ToLower(wPre.Header().Get("Access-Control-Allow-Headers")), "x-beeftv-locale") {
+		t.Fatalf("expected web CORS preflight to allow X-BeefTV-Locale, got %d headers=%q", wPre.Code, wPre.Header().Get("Access-Control-Allow-Headers"))
 	}
 }

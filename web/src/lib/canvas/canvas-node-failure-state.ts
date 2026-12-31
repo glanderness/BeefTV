@@ -1,5 +1,5 @@
 import { isFileUploadOverlayActive, stripStaleFileUploadMetadata } from "@/lib/canvas/canvas-file-upload";
-import { explainGenerationError, GENERATION_ERROR_CATEGORIES, type GenerationFailureExplanation } from "@/lib/generation-error";
+import { explainGenerationError, GENERATION_ERROR_CATEGORIES, localizeGenerationFailure, type GenerationFailureExplanation } from "@/lib/generation-error";
 import { normalizeTaskOutcome, readNodeTaskOutcome, readyTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 
@@ -47,7 +47,9 @@ function sameFailureSource(saved: CanvasFailureRecord | undefined, source: Array
 export function nodeFailureExplanation(metadata?: CanvasNodeMetadata, input = failureInput(metadata)): GenerationFailureExplanation {
     const saved = metadata?.generationFailure;
     if (sameFailureSource(saved, input.source) && saved?.explanation
-        && GENERATION_ERROR_CATEGORIES.includes(saved.explanation.category)) return saved.explanation;
+        && GENERATION_ERROR_CATEGORIES.includes(saved.explanation.category)) {
+        return localizeGenerationFailure(saved.explanation);
+    }
     return explainGenerationError(input.error, input.context);
 }
 

@@ -321,6 +321,7 @@ type MediaClient struct {
 	BaseURL                     string
 	APIKey                      string
 	TeamID                      string
+	Locale                      string
 	Headers                     http.Header
 	Client                      *http.Client
 	AllowHTTPTest               bool
@@ -417,6 +418,9 @@ func (c *MediaClient) request(ctx context.Context, method, path string, body any
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	if teamID := strings.TrimSpace(c.TeamID); teamID != "" && shouldAttachMediaTeamHeader(method, path) {
 		req.Header.Set(TeamIDHeader, teamID)
+	}
+	if locale := NormalizeLocale(c.Locale); locale != "" {
+		req.Header.Set(LocaleHeader, locale)
 	}
 	req.Header.Set(MediaProtocolHeader, MediaProtocolVersion)
 	req.Header.Set(PublicMediaProtocolHeader, MediaProtocolVersion)

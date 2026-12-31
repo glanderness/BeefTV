@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { useLocaleStore } from "../src/i18n/store";
+import { channelRequest } from "../src/services/api/custom-channel-relay";
 import { ApiError, apiClient, compactApiParams, http, request, serializeApiParams } from "../src/services/api/request";
 
 describe("backend API request error semantics", () => {
@@ -113,5 +115,50 @@ describe("backend API list query params", () => {
         expect(query.has("project_id")).toBe(false);
         expect(query.has("folder_id")).toBe(false);
         expect(query.has("limit")).toBe(false);
+    });
+});
+
+describe("apiClient explicit UI locale header", () => {
+    test("attaches X-BeefTV-Locale from active UI locale and updates dynamically on switch", async () => {
+        const previousPreference = useLocaleStore.getState().preference;
+        const captured: string[] = [];
+        const adapter = async (config: import("axios").InternalAxiosRequestConfig) => {
+            const value = typeof config.headers?.get === "function"
+                ? config.headers.get("X-BeefTV-Locale")
+                : config.headers?.["X-BeefTV-Locale"];
+            captured.push(String(value ?? ""));
+            return { data: { code: 0, data: null, msg: "ok" }, status: 200, statusText: "OK", headers: {}, config };
+        };
+        try {
+            useLocaleStore.getState().setPreference("en");
+            await apiClient.get("/probe", { adapter });
+            useLocaleStore.getState().setPreference("zh-CN");
+            await apiClient.get("/probe", { adapter });
+            await apiClient.get("/probe", { adapter, headers: { "X-BeefTV-Locale": "en" } });
+            expect(captured).toEqual(["en", "zh-CN", "en"]);
+        } finally {
+            useLocaleStore.getState().setPreference(previousPreference);
+        }
+    });
+
+    test("channelRequest attaches X-BeefTV-Locale on backend relay routes only", () => {
+        const previousPreference = useLocaleStore.getState().preference;
+        try {
+            useLocaleStore.getState().setPreference("en");
+            const relayed = channelRequest(
+                { baseUrl: "https://beeftv.cn/v1", apiKey: "sk-managed", apiFormat: "openai", credentialRef: "managed:beeftv" },
+                "https://beeftv.cn/v1/chat/completions",
+            );
+            expect(relayed.headers["x-beeftv-locale"]).toBe("en");
+
+            useLocaleStore.getState().setPreference("zh-CN");
+            const relayedZh = channelRequest(
+                { baseUrl: "https://beeftv.ai/v1", apiKey: "sk-managed", apiFormat: "openai", credentialRef: "managed:beeftv" },
+                "https://beeftv.ai/v1/chat/completions",
+            );
+            expect(relayedZh.headers["x-beeftv-locale"]).toBe("zh-CN");
+        } finally {
+            useLocaleStore.getState().setPreference(previousPreference);
+        }
     });
 });

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/supporttrace"
 
 	"github.com/gin-gonic/gin"
@@ -24,7 +25,11 @@ var correlationIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,96}$`)
 // requestId 不能被客户端覆盖；traceId 只接受有限字符集，避免把任意请求头内容写入日志和诊断包。
 func RequestCorrelationMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Request = c.Request.WithContext(supporttrace.Extract(c.Request.Context(), c.Request.Header))
+		reqCtx := supporttrace.Extract(c.Request.Context(), c.Request.Header)
+		if locale := beeftv.NormalizeLocale(c.GetHeader(beeftv.LocaleHeader)); locale != "" {
+			reqCtx = beeftv.WithLocaleContext(reqCtx, locale)
+		}
+		c.Request = c.Request.WithContext(reqCtx)
 		requestID := newCorrelationID("req")
 		traceID := supporttrace.TraceID(c.Request.Context())
 		if traceID == "" {
