@@ -211,7 +211,9 @@
     .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice .generation-failure-meta .generation-failure-status-pill { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-full); background: color-mix(in oklch, var(--status-error) 18%, var(--background)); padding: 1px 7px; color: var(--status-error); font-size: 11px; font-weight: 550; line-height: 1.25; }
     .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice .generation-failure-meta .generation-failure-status-pill svg { width: 12px; height: 12px; }
     .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice .generation-failure-meta .generation-failure-billing-pill { padding: 1px 7px; font-size: 11px; line-height: 1.25; }
-    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-reason { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.25; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-reason { display: flex; max-width: 100%; align-items: center; justify-content: center; gap: 4px; font-size: 11px; line-height: 1.25; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-reason > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-status-icon { margin-top: 0; }
     .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-actions { gap: 4px; padding-top: 1px; }
     .canvas-node-error-content[data-compact-short="true"] .generation-failure-notice.is-compact .generation-failure-actions .generation-failure-button { height: 22px; min-height: 22px; padding: 0 7px; font-size: 11px; }
     @keyframes canvas-batch-child-in {

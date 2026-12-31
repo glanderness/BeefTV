@@ -630,7 +630,11 @@ const BACKEND_FAILURE_CATEGORIES: ReadonlySet<string> = new Set(
 const BACKEND_UNCERTAIN_CATEGORIES: ReadonlySet<string> = new Set(["submission_uncertain", "download_failed", "timeout", "partial_success", "results_missing"]);
 
 function matchInstrumentalLyricsCopy(message: string, locale: AppLocale): { reason: string; action: string } | undefined {
-    if (!/(?:纯音乐|instrumental).*(?:不支持.*歌词|lyrics)|不支持填写歌词/i.test(message)) return undefined;
+    const zhMatch =
+        /(?:纯音乐|无人声).{0,8}(?:不支持|不能|禁止|无法|无需|不可)(?:填写|添加|传入|使用|包含)?歌词|(?:不支持|不能|禁止|无法)(?:在)?纯音乐(?:模式)?(?:下)?(?:填写|添加|传入)?歌词/.test(message);
+    const enMatch =
+        /\binstrumental\b(?:\s+mode)?\s+(?:does\s+not|doesn't|can(?:not|'t)|will\s+not|won't)\s+(?:support|accept|allow|take|use)\s+lyrics\b|\blyrics\s+(?:are|is)\s+(?:not\s+(?:allowed|supported|accepted)|forbidden|disallowed)\s+(?:in|for|with)\s+(?:an?\s+)?instrumental\b/i.test(message);
+    if (!zhMatch && !enMatch) return undefined;
     return {
         reason: locale === "en" ? "Instrumental mode does not accept lyrics" : "纯音乐模式不支持填写歌词",
         action: locale === "en" ? "Clear the lyrics or switch to vocal mode and try again" : "请清空歌词或切换为歌词写歌模式后重试",

@@ -21,6 +21,8 @@ import {
     resolveModerationStageHint,
 } from "@/lib/generation-failure-ux";
 import { useConfigStore } from "@/stores/use-config-store";
+import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
+import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
 import { isRetrievableActive, isTaskOutcomeReconciling, nodeBadgeFromOutcome, readNodeTaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeDiagnosticContext } from "@/services/diagnostics/canvas-media-diagnostics";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -42,6 +44,50 @@ export type CanvasNodeErrorContentProps = {
 
 const EMPTY_NODES: CanvasNodeData[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
+
+const INLINE_SHORT_ERROR_NODE_TYPES: ReadonlySet<string> = new Set([
+    CanvasNodeType.Audio,
+    CanvasNodeType.Image,
+    CanvasNodeType.Video,
+    CanvasNodeType.Text,
+]);
+
+/** Single source of truth for suppressing the outer corner badge and rendering it inline on short error cards. */
+export function resolveInlineShortErrorBadge(
+    node: CanvasNodeData,
+    options?: { isEditingContent?: boolean; isBatchRoot?: boolean },
+) {
+    if (
+        node.height > 160 ||
+        node.metadata?.status !== "error" ||
+        !INLINE_SHORT_ERROR_NODE_TYPES.has(node.type) ||
+        options?.isBatchRoot ||
+        Boolean(node.metadata?.batchRootId) ||
+        isFileUploadOverlayActive(node.metadata) ||
+        usesCanvasCustomNodeContent(node, Boolean(options?.isEditingContent)) ||
+        isActiveBackgroundProgressNode(node)
+    ) {
+        return undefined;
+    }
+    const failureView = canvasNodeFailureView(node);
+    if (failureView.cardSubmissionUncertain) return undefined;
+    const resolvedOutcome = authoritativeNodeOutcome(node.metadata) ?? readNodeTaskOutcome(node.metadata);
+    const taskStage = node.metadata?.taskStage?.trim() || "";
+    if (
+        resolvedOutcome?.phase === "fetching" ||
+        resolvedOutcome?.phase === "retrievable" ||
+        resolvedOutcome?.reason === "result_target_unavailable" ||
+        isRetrievableActive(resolvedOutcome, taskStage) ||
+        isTaskOutcomeReconciling(resolvedOutcome)
+    ) {
+        return undefined;
+    }
+    const badge = nodeBadgeFromOutcome(failureView.outcome, node.metadata?.status, {
+        stage: node.metadata?.taskStage,
+        resultPending: failureView.canReload,
+    });
+    return badge?.tone === "error" ? badge : undefined;
+}
 
 export function resolveCanvasNodeBackgroundProgress(node: CanvasNodeData, readOnly?: boolean) {
     const batchChild = Boolean(node.metadata?.batchRootId);
@@ -210,14 +256,7 @@ export function CanvasNodeErrorContent({
     }
 
     const isShortCard = node.height <= 160;
-    const inlineBadgeCandidate =
-        isShortCard && noticeTone === "error" && !batchChild
-            ? nodeBadgeFromOutcome(failureView.outcome, node.metadata?.status, {
-                  stage: node.metadata?.taskStage,
-                  resultPending: canReload,
-              })
-            : null;
-    const inlineStatusBadge = inlineBadgeCandidate?.tone === "error" ? inlineBadgeCandidate : undefined;
+    const inlineStatusBadge = resolveInlineShortErrorBadge(node);
     return (
         <div
             data-canvas-no-zoom

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
 import { CanvasNode } from "@/components/canvas/canvas-node";
-import { CanvasNodeErrorContent } from "@/components/canvas/canvas-node-error-content";
+import { CanvasNodeErrorContent, resolveInlineShortErrorBadge } from "@/components/canvas/canvas-node-error-content";
 import { CanvasNodeGenerationProgress } from "@/components/canvas/canvas-node-generation-progress";
 import { canvasNodeFailureExplanation } from "@/lib/canvas/canvas-depth-capture";
 import { formatTaskTimestamp } from "@/lib/task-detail-diagnostics";
@@ -370,5 +370,62 @@ describe("#297 task outcome panel visibility, stop actions, and node status badg
         expect(html).toContain('title="纯音乐模式不支持填写歌词 — 请清空歌词或切换为歌词写歌模式后重试"');
         expect(html).not.toContain('class="generation-failure-action"');
         expect(html).not.toContain('class="generation-failure-upstream"');
+
+        // Opposite/unrelated invalid_params messages must NOT trigger instrumental-lyrics mapping.
+        for (const msg of [
+            "instrumental=false requires lyrics",
+            "when instrumental is false, lyrics must be non-empty",
+            "instrumental mode error: lyrics length exceeds limit",
+            "纯音乐参数错误：when not instrumental, lyrics is required",
+            "音效模式不支持填写歌词",
+        ]) {
+            const negNode = makeNode("node-neg", {
+                status: "error",
+                taskId: "task-neg",
+                taskStatus: "failed",
+                taskErrorCode: "invalid_params",
+                errorDetails: msg,
+                taskOutcome: { phase: "failed", reason: "not_charged", regenerate: "allowed" },
+            });
+            expect(canvasNodeFailureExplanation(negNode).reason).not.toContain("纯音乐模式不支持填写歌词");
+            expect(canvasNodeFailureExplanation(negNode).reason).not.toContain("Instrumental mode does not accept lyrics");
+        }
+
+        // Badge parity: uncertain failures and non-error-content node types keep outer badge (resolveInlineShortErrorBadge returns undefined).
+        const uncertainShort = makeNode("node-uncertain-short", {
+            status: "error",
+            taskId: "task-uncertain",
+            taskStatus: "failed",
+            taskStage: "submission_unknown",
+            taskErrorCode: "submission_uncertain",
+            errorDetails: "Submission uncertain",
+        });
+        uncertainShort.type = "audio" as typeof uncertainShort.type;
+        uncertainShort.height = 120;
+        expect(resolveInlineShortErrorBadge(uncertainShort)).toBeUndefined();
+
+        const upscaleShort = makeNode("node-upscale-short", {
+            status: "error",
+            taskId: "task-upscale",
+            taskStatus: "failed",
+            taskErrorCode: "provider_unavailable",
+            errorDetails: "Service unavailable",
+            taskOutcome: { phase: "failed", reason: "not_charged", regenerate: "allowed" },
+        });
+        upscaleShort.type = "upscale" as typeof upscaleShort.type;
+        upscaleShort.height = 120;
+        expect(resolveInlineShortErrorBadge(upscaleShort)).toBeUndefined();
+
+        // Generic errorDetails with embedded Diagnostic ID keeps requestId when falling back to generationErrorSummary.
+        const withReqId = makeNode("node-reqid", {
+            status: "error",
+            taskId: "task-req-1",
+            taskStatus: "failed",
+            taskErrorCode: "invalid_params",
+            generationErrorSummary: "纯音乐模式不支持填写歌词。请清空歌词或切换为歌词写歌模式后重试。",
+            errorDetails: "Generation failed. Please check the details before deciding whether to retry. Diagnostic ID: Task task-req-1 · Request req-abc-123.",
+            taskOutcome: { phase: "failed", reason: "not_charged", regenerate: "allowed" },
+        });
+        expect(canvasNodeFailureExplanation(withReqId).requestId).toBe("req-abc-123");
     });
 });

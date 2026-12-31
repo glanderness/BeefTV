@@ -185,6 +185,10 @@ describe("P0.5 timeline usability regressions", () => {
     expect(formatTimelineTrackDisplay({ kind: "audio", label: "A1 - BGM" }, 1, true)).toEqual({ code: "A1", label: "BGM" });
     expect(formatTimelineTrackDisplay({ kind: "audio", label: "A2 · SFX" }, 2, true)).toEqual({ code: "A2", label: "SFX" });
     expect(formatTimelineTrackDisplay({ kind: "video", label: "V2: MAIN BGM TRACK" }, 2, true)).toEqual({ code: "V2", label: "Main BGM Track" });
+    expect(formatTimelineTrackDisplay({ kind: "text", label: "Text 1" }, 1, true)).toEqual({ code: "T1", label: "Text" });
+    expect(formatTimelineTrackDisplay({ kind: "subtitle", label: "Subtitles 1" }, 1, true)).toEqual({ code: "S1", label: "Subtitles" });
+    expect(formatTimelineTrackDisplay({ kind: "audio", label: "(BGM) VO/SFX" }, 1, true)).toEqual({ code: "A1", label: "(BGM) VO/SFX" });
+    expect(formatTimelineTrackDisplay({ kind: "video", label: "VFX COMP" }, 1, true)).toEqual({ code: "V1", label: "VFX Comp" });
     expect(formatTimelineTrackDisplay({ kind: "audio", label: "配乐轨" }, 1, true)).toEqual({ code: "A1", label: "配乐轨" });
     expect(formatTimelineTrackDisplay({ kind: "video", label: "Video 2" }, 1, true)).toEqual({ code: "V1", label: "Video 2" });
   });

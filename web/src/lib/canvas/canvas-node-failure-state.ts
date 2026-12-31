@@ -35,7 +35,7 @@ function isGenericFailureDetails(value?: string): boolean {
     const trimmed = value?.trim();
     if (!trimmed) return true;
     const stripped = trimmed
-        .replace(/(?:。排查编号：.*|Diagnostic ID:.*)$/i, "")
+        .replace(/(?:。排查编号：[\s\S]*|\.\s*(?:Diagnostic ID|Support reference ID):[\s\S]*)$/i, "")
         .replace(/[。.]+\s*$/u, "")
         .trim();
     const defaultZh = DEFAULT_GENERATION_ERROR_MESSAGE.replace(/[。.]+\s*$/u, "").trim();
@@ -50,10 +50,13 @@ function isGenericFailureDetails(value?: string): boolean {
 function failureInput(metadata?: CanvasNodeMetadata, authoritative = Boolean(authoritativeNodeOutcome(metadata))) {
     const rawDetails = metadata?.errorDetails?.trim();
     const rawSummary = metadata?.generationErrorSummary?.trim();
-    const effectiveMessage =
-        rawDetails && !isGenericFailureDetails(rawDetails)
-            ? metadata?.errorDetails
-            : rawSummary || metadata?.errorDetails;
+    let effectiveMessage = metadata?.errorDetails;
+    if (!rawDetails || isGenericFailureDetails(rawDetails)) {
+        if (rawSummary) {
+            const debugSuffix = rawDetails?.match(/(。排查编号：[\s\S]*|\.\s*(?:Diagnostic ID|Support reference ID):[\s\S]*)$/i)?.[1] || "";
+            effectiveMessage = debugSuffix ? `${rawSummary}${debugSuffix}` : rawSummary;
+        }
+    }
     const error = { code: metadata?.generationErrorCode || metadata?.taskErrorCode, message: effectiveMessage };
     const context = {
         taskId: metadata?.taskId,

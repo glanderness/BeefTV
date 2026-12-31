@@ -517,12 +517,13 @@ export function CanvasTimelineTrackArea({
                     const canToggleVisibility = track.kind !== "audio" || hidden;
                     const isSubTrack = track.kind === "subtitle";
                     const { code: trackCode, label: displayLabel } = formatTimelineTrackDisplay(track, kindIndex, isEn);
+                    const accessibleLabel = `${trackCode} ${displayLabel}`;
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>
                             <span className="timeline-kind grid shrink-0 place-items-center rounded-md leading-none" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
                                 {trackCode}
                             </span>
-                            <span title={displayLabel} className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{displayLabel}</span>
+                            <span title={accessibleLabel} className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{displayLabel}</span>
                             {isSubTrack && onAddManualSubtitle ? (
                                 <button
                                     type="button"
@@ -540,7 +541,7 @@ export function CanvasTimelineTrackArea({
                                 <button
                                     type="button"
                                     data-track-mute-toggle={track.id}
-                                    aria-label={muted ? l(`取消静音 ${displayLabel}`, `Unmute ${displayLabel}`) : l(`静音轨道 ${displayLabel}`, `Mute ${displayLabel}`)}
+                                    aria-label={muted ? l(`取消静音 ${accessibleLabel}`, `Unmute ${accessibleLabel}`) : l(`静音轨道 ${accessibleLabel}`, `Mute ${accessibleLabel}`)}
                                     aria-pressed={muted}
                                     title={muted ? l("取消静音", "Unmute") : l("静音轨道", "Mute")}
                                     onClick={() => onToggleTrackMute(track.id)}
@@ -557,7 +558,7 @@ export function CanvasTimelineTrackArea({
                                 <button
                                     type="button"
                                     data-track-visibility-toggle={track.id}
-                                    aria-label={hidden ? l(`显示轨道 ${displayLabel}`, `Show ${displayLabel}`) : l(`隐藏轨道 ${displayLabel}`, `Hide ${displayLabel}`)}
+                                    aria-label={hidden ? l(`显示轨道 ${accessibleLabel}`, `Show ${accessibleLabel}`) : l(`隐藏轨道 ${accessibleLabel}`, `Hide ${accessibleLabel}`)}
                                     aria-pressed={hidden}
                                     title={hidden ? l("显示轨道", "Show track") : l("隐藏轨道", "Hide track")}
                                     onClick={() => onToggleTrackVisibility(track.id)}

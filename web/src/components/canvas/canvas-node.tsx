@@ -23,6 +23,7 @@ import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canv
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { canNodeAcceptInputConnection, canNodeOutputConnection, getNodeMinSize, shouldKeepAspectRatio } from "@/lib/canvas/node-registry";
 import { CanvasNodeContent } from "./canvas-node-content";
+import { resolveInlineShortErrorBadge } from "./canvas-node-error-content";
 import { isActiveBackgroundProgressNode } from "./canvas-node-generation-progress";
 import { NodeExternalHeader } from "./node-external-header";
 import { CanvasVideoCropEditor, type CanvasVideoCropRect } from "./canvas-video-crop-dialog";
@@ -536,14 +537,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     {/* 仅在执行中或异常时显示状态；转圈卡片与成功态不叠左上角药丸；矮错误卡合并进卡片顶行。 */}
                     {statusBadge &&
                     (isBatchRoot || isBatchChild || !isActiveBackgroundProgressNode(data)) &&
-                    !(
-                        data.height <= 160 &&
-                        data.type !== CanvasNodeType.Frame &&
-                        data.metadata?.status === "error" &&
-                        statusBadge.tone === "error" &&
-                        !isBatchRoot &&
-                        !isBatchChild
-                    ) ? (
+                    !resolveInlineShortErrorBadge(data, { isEditingContent, isBatchRoot }) ? (
                         <NodeStatusBadge badge={statusBadge} theme={theme} />
                     ) : null}
                     <CanvasNodeContent

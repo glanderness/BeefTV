@@ -343,7 +343,7 @@
     .timeline-track-labels { width: 112px; }
     .timeline-labels-divider { display: none; }
     .timeline-track-labels > div:not(:first-child) { padding-inline: 6px; }
-    .timeline-track-labels .timeline-kind { display: none; }
+    .timeline-track-labels .timeline-kind { min-width: 22px; height: 18px; padding-inline: 3px; font-size: 10px; }
 }
 .timeline-heading button:focus-visible, .timeline-index button:focus-visible, .timeline-player button:focus-visible,
 .timeline-upload:focus-visible {

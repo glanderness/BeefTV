@@ -16,26 +16,26 @@ const DEFAULT_TRACK_LABEL_EN: Record<string, string> = {
     叠画: "Overlay",
 };
 
-const TRACK_ACRONYMS = new Set(["BGM", "SFX", "VO", "OST", "AI", "UI", "HD", "4K", "3D", "HUD", "FPS", "HDR", "LUT"]);
+const TRACK_ACRONYMS = new Set([
+    "BGM", "SFX", "VO", "OST", "AI", "UI", "HD", "4K", "3D", "HUD", "FPS", "HDR", "LUT",
+    "VFX", "SRT", "VTT", "ADR", "TV", "CG", "RGB",
+]);
 
 function trackKindPrefix(kind: TimelineTrack["kind"]): string {
     if (kind === "video") return "V";
     if (kind === "overlay") return "O";
     if (kind === "audio") return "A";
     if (kind === "image") return "I";
+    if (kind === "text") return "T";
     return "S";
 }
 
 function toTitleCaseLabel(label: string): string {
-    return label
-        .split(/(\s+)/)
-        .map((part) => {
-            if (!part.trim()) return part;
-            const upper = part.toUpperCase();
-            if (TRACK_ACRONYMS.has(upper)) return upper;
-            return upper.charAt(0) + upper.slice(1).toLowerCase();
-        })
-        .join("");
+    return label.replace(/[A-Za-z0-9]+/g, (word) => {
+        const upper = word.toUpperCase();
+        if (TRACK_ACRONYMS.has(upper)) return upper;
+        return upper.charAt(0) + upper.slice(1).toLowerCase();
+    });
 }
 
 /** Translate default Chinese track names (e.g. "音频 1") for English UI without mutating saved project data. */

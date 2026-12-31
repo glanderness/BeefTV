@@ -109,62 +109,62 @@ export function CanvasTimelineInspector({
             .catch(() => {});
         return () => controller.abort();
     }, [webMode]);
-    const renderMinutes = hasRenderableMedia && durationMs && durationMs > 0 ? Math.max(0.1, durationMs / 60_000) : 0;
+    const renderMinutes =
+        hasRenderableMedia && typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0
+            ? Math.max(0.1, durationMs / 60_000)
+            : 0;
     const renderMinutesText = renderMinutes > 0 ? renderMinutes.toFixed(1) : "";
     const remainingMinutes = cloudQuota?.included_minutes_remaining ?? 0;
+    const hasOverage = remainingMinutes > 0 && renderMinutes > remainingMinutes;
     const cnyStandardRate = cloudQuota?.pricing?.compose_standard_cny_per_min ?? 0;
     const estimatedCny =
         !isUSD && remainingMinutes <= 0 && cnyStandardRate > 0 && renderMinutes > 0
             ? (renderMinutes * cnyStandardRate).toFixed(2)
             : "";
+    const durationSuffix = renderMinutesText ? l(` · 当前约 ${renderMinutesText} 分钟`, ` · ~${renderMinutesText} min`) : "";
     const cloudFooterText = cloudQuota
         ? remainingMinutes > 0
-            ? l(
-                `本月赠送云端渲染剩余 ${remainingMinutes.toFixed(1)} 分钟${renderMinutesText ? ` · 当前约 ${renderMinutesText} 分钟` : ""}`,
-                `Included cloud render: ${remainingMinutes.toFixed(1)} min left${renderMinutesText ? ` · ~${renderMinutesText} min` : ""}`,
-            )
+            ? hasOverage
+                ? l(
+                    `本月赠送云端渲染剩余 ${remainingMinutes.toFixed(1)} 分钟${durationSuffix}（超出部分按余额计费）`,
+                    `Included cloud render: ${remainingMinutes.toFixed(1)} min left${durationSuffix} (overage billed from balance)`,
+                )
+                : l(
+                    `本月赠送云端渲染剩余 ${remainingMinutes.toFixed(1)} 分钟${durationSuffix}`,
+                    `Included cloud render: ${remainingMinutes.toFixed(1)} min left${durationSuffix}`,
+                )
             : estimatedCny
                 ? l(
                     `云端渲染按余额计费 · 预计约 ¥${estimatedCny}（约 ${renderMinutesText} 分钟）`,
                     `Cloud render billed from balance · Est. ¥${estimatedCny} (~${renderMinutesText} min)`,
                 )
                 : l(
-                    `云端渲染按余额计费${renderMinutesText ? ` · 当前约 ${renderMinutesText} 分钟` : ""}`,
-                    `Cloud render billed from balance${renderMinutesText ? ` · ~${renderMinutesText} min` : ""}`,
+                    `云端渲染按余额计费${durationSuffix}`,
+                    `Cloud render billed from balance${durationSuffix}`,
                 )
         : "";
-    const cloudExportTooltip = !webMode
-        ? ""
-        : cloudQuota && remainingMinutes > 0
-            ? l(
-                `云端渲染${renderMinutesText ? `（约 ${renderMinutesText} 分钟）` : ""}，优先扣赠送分钟数；预览与保存免费`,
-                `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — uses included minutes first. Preview & Save are free.`,
-            )
-            : estimatedCny
+    const cloudBillingSummary =
+        cloudQuota && remainingMinutes > 0
+            ? hasOverage
                 ? l(
-                    `云端渲染（约 ${renderMinutesText} 分钟，预计约 ¥${estimatedCny}），按余额计费；预览与保存免费`,
-                    `Cloud render (~${renderMinutesText} min, est. ¥${estimatedCny}) — billed from balance. Preview & Save are free.`,
+                    `云端渲染${renderMinutesText ? `（约 ${renderMinutesText} 分钟）` : ""}，优先扣赠送分钟数，超出部分按余额计费`,
+                    `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — uses included minutes first, then balance`,
                 )
                 : l(
-                    `云端渲染${renderMinutesText ? `（约 ${renderMinutesText} 分钟）` : ""}，按余额计费；预览与保存免费`,
-                    `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — billed from balance. Preview & Save are free.`,
-                );
-    const exportVideoSubtitle = webMode
-        ? cloudQuota && remainingMinutes > 0
-            ? l(
-                `云端渲染${renderMinutesText ? `（约 ${renderMinutesText} 分钟）` : ""}，优先扣赠送分钟数`,
-                `Render MP4 in cloud${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — uses included minutes first`,
-            )
+                    `云端渲染${renderMinutesText ? `（约 ${renderMinutesText} 分钟）` : ""}，优先扣赠送分钟数`,
+                    `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — uses included minutes first`,
+                )
             : estimatedCny
                 ? l(
                     `云端渲染（约 ${renderMinutesText} 分钟，预计约 ¥${estimatedCny}），按余额计费`,
-                    `Render MP4 in cloud (~${renderMinutesText} min, est. ¥${estimatedCny}) — billed from balance`,
+                    `Cloud render (~${renderMinutesText} min, est. ¥${estimatedCny}) — billed from balance`,
                 )
                 : l(
                     `云端渲染${renderMinutesText ? `（约 ${renderMinutesText} 分钟）` : ""}，按余额计费`,
-                    `Render MP4 in cloud${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — billed from balance`,
-                )
-        : l("渲染当前时间线并保存视频成片", "Render timeline and save MP4");
+                    `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — billed from balance`,
+                );
+    const cloudExportTooltip = webMode ? l(`${cloudBillingSummary}；预览与保存免费`, `${cloudBillingSummary}. Preview & Save are free.`) : "";
+    const exportVideoSubtitle = webMode ? cloudBillingSummary : l("渲染当前时间线并保存视频成片", "Render timeline and save MP4");
     const isMultiSelected = selectedCount > 1;
     const isDarkTheme = theme.mode === "dark";
     const exportDisabled = saving || !hasRenderableMedia;
