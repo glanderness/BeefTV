@@ -226,3 +226,117 @@
         animation: none;
     }
 }
+
+.canvas-top-hud-stack {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    pointer-events: none;
+    z-index: var(--z-toolbar);
+}
+
+.canvas-top-hud-stack > .canvas-agent-follow-hud-anchor,
+.canvas-top-hud-stack > .canvas-jump-return-pill-anchor {
+    position: static;
+    padding: 0;
+    width: 100%;
+}
+
+@container canvas-work-area (max-width: 1120px) {
+    .canvas-top-hud-stack {
+        top: calc(var(--canvas-topbar-h, 48px) + 8px);
+    }
+
+    [data-canvas-editor]:has(.canvas-agent-follow-hud-anchor) .canvas-outline-dock {
+        top: calc(var(--canvas-topbar-h, 48px) + 56px);
+    }
+
+    [data-canvas-editor]:has(.canvas-agent-follow-hud-anchor) .canvas-active-task-panel {
+        --canvas-active-task-top: calc(var(--canvas-topbar-h, 48px) + 56px);
+    }
+}
+
+.canvas-jump-return-pill-anchor {
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.canvas-jump-return-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: min(320px, 100%);
+    padding: 3px;
+    border-radius: var(--r-full);
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+    color: var(--user-ink);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--user-ink) 12%, transparent);
+    backdrop-filter: blur(16px);
+    pointer-events: auto;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.dark .canvas-jump-return-pill {
+    background: color-mix(in srgb, var(--card) 90%, transparent);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+
+.canvas-jump-return-pill-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    min-width: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+}
+
+.canvas-jump-return-pill-action:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.canvas-jump-return-pill-label {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-jump-return-pill-close {
+    display: inline-grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--user-ink-muted, currentColor);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+}
+
+.canvas-jump-return-pill-close:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+}
+
+.canvas-jump-return-pill button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}

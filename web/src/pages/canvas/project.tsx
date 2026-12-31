@@ -8,6 +8,7 @@ import { CloudSyncModal, useCloudSyncAvailable } from "@/components/cloud-sync/C
 import { useCanvasCloudSyncIndicator } from "@/components/cloud-sync/use-cloud-sync-indicator";
 import { CanvasOverlayLayerProvider } from "@/components/canvas/canvas-overlay-layer";
 import { CanvasStagePortalProvider } from "@/components/canvas/canvas-stage-portal";
+import { CanvasJumpReturnPill } from "./canvas-jump-return-pill";
 import { CanvasStageRegionCapture } from "@/components/canvas/canvas-stage-region-capture";
 import { CanvasAgentQuickQuote } from "@/components/canvas/canvas-agent-quick-quote";
 import { useCanvasStageCollab } from "./use-canvas-stage-collab";
@@ -411,7 +412,11 @@ function InfiniteCanvasPage() {
         virtualizationPausedRef: lodActiveRef,
         lodEnterScaleRef,
     });
-    const { focusCanvasNode, getCanvasCenter, getCanvasVisibleBounds, screenToCanvas } = viewportController;
+    const { focusCanvasNode, getCanvasCenter, getCanvasVisibleBounds, returnToPreviousLocation, screenToCanvas } = viewportController;
+    const jumpReturnStack = pageUi((state) => state.jumpReturnStack);
+    const activeJumpReturnAnchor = !focusMode && !versions.preview && jumpReturnStack.length
+        ? jumpReturnStack[jumpReturnStack.length - 1] ?? null
+        : null;
 
     // Pan only the viewport (never the node) when a newly connected target
     // crosses the visible canvas safe area, including under the Agent dock.
@@ -758,6 +763,7 @@ function InfiniteCanvasPage() {
                                 />
                             ) : null}
 
+                            <div className="canvas-top-hud-stack">
                             <CanvasAgentFollowHud
                                 visible={agentFollow.visible}
                                 working={agentFollow.working}
@@ -774,6 +780,12 @@ function InfiniteCanvasPage() {
                                 onRequestTakeover={() => void assistant.requestTakeover({ trigger: "manual" })}
                                 onHandbackTakeover={(opts) => assistant.handbackTakeover(opts)}
                             />
+                            <CanvasJumpReturnPill
+                                anchor={activeJumpReturnAnchor}
+                                onReturn={returnToPreviousLocation}
+                                onDismiss={() => pageUi.getState().clearJumpReturnStack()}
+                            />
+                            </div>
 
                             <CanvasProjectStage
                                 projectId={projectId}

@@ -26,6 +26,7 @@ import type { useCanvasNodeEditor } from "./use-canvas-node-editor";
 import type { useCanvasNodeOperations } from "./use-canvas-node-operations";
 import type { useCanvasSelectionController } from "./use-canvas-selection-controller";
 import type { useCanvasNodeReferences } from "./use-canvas-node-references";
+import type { FocusCanvasNodeOptions } from "./use-canvas-viewport-controller";
 const EMPTY_RESOURCE_REFERENCES: CanvasResourceReference[] = [];
 const EMPTY_TEXT_NODES: CanvasNodeData[] = [];
 
@@ -41,7 +42,7 @@ type Props = {
     mediaTools?: ReturnType<typeof useCanvasMediaTools>;
     pageUi: CanvasPageUiStoreHook;
     referenceActions: ReturnType<typeof useCanvasNodeReferences>;
-    onFocusNode: (id: string) => void;
+    onFocusNode: (id: string, options?: FocusCanvasNodeOptions) => void;
     onCreateReplacement: ReturnType<typeof useCanvasNodeOperations>["createGenerationReplacement"];
     onNodeMouseDown: ReturnType<typeof useCanvasSelectionController>["handleNodeMouseDown"];
 };
@@ -105,7 +106,9 @@ export function CanvasProjectNodePrompt({ node: panelNode, projectId, videoModel
             node={panelNode}
             referenceNodes={nodesRef.current}
             referenceConnections={connectionsRef.current}
-            onLocateReferenceNode={focusCanvasNode}
+            onLocateReferenceNode={(targetNodeId) => focusCanvasNode(targetNodeId, {
+                recordReturnFrom: { nodeId: panelNode.id, nodeTitle: panelNode.title?.trim() || null },
+            })}
             isRunning={isCanvasNodeGenerating(panelNode, runningNodeId)}
             mentionReferences={mentionReferences}
             onAddReference={referenceActions.addTextReference}
