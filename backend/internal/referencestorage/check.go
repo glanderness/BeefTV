@@ -81,7 +81,7 @@ func deleteCheckObject(ctx context.Context, config Config, key string, client *h
 	digest := fmt.Sprintf("%x", sha256.Sum256(nil))
 	request.Header.Set("X-Amz-Content-Sha256", digest)
 	request.URL.Opaque = "//" + request.URL.Host + request.URL.EscapedPath()
-	if err = v4.NewSigner().SignHTTP(ctx, aws.Credentials{AccessKeyID: config.AccessKeyID, SecretAccessKey: config.SecretAccessKey}, request, digest, "s3", config.Region, time.Now(), func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true }); err != nil {
+	if err = v4.NewSigner().SignHTTP(ctx, aws.Credentials{AccessKeyID: config.AccessKeyID, SecretAccessKey: config.SecretAccessKey}, request, digest, "s3", signingRegion(config), time.Now(), func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true }); err != nil {
 		return errors.New("存储测试文件清理签名失败")
 	}
 	response, err := client.Do(request)

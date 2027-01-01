@@ -55,7 +55,7 @@ BeefTV 的全部核心创作能力——从对话、生图、生视频、音频�
 | **云端语音转写 / 自动字幕（ASR）** | 本地免费 `whisper.cpp` | 任意 OpenAI 兼容 `/v1/audio/transcriptions` 渠道（设置页开启开关或目录声明 `audio.transcriptions`） | Multipart 上传 · `verbose_json` 时间戳 |
 | **多模态影音审片与视频反推** | 任意 OpenAI Chat 兼容多模态模型 | 设置页勾选 `图片 / 视频 / 音频` 或目录声明 `input_modalities` | OpenAI 多模态消息 · 支持对象存储 URL 转发 |
 | **联网搜索与网页读取** | 设置页内置 Tavily / Exa / DeepSeek / 兼容搜索接口 | — | 同步 JSON |
-| **参考素材对象存储托管** | 设置页配置自定义 S3 / R2 / OSS / COS | 协议插件 `mediaUpload` 或 `managed-media-v1` 预签名上传 | 预签名直传 / Multipart 上传 |
+| **参考素材对象存储托管** | 设置页配置自定义 S3 / R2 / COS / OSS / TOS / 七牛 | 协议插件 `mediaUpload` 或 `managed-media-v1` 预签名上传 | 预签名直传 / Multipart 上传 |
 
 ---
 
