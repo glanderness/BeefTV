@@ -783,6 +783,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onDeleteNode={(nodeId) => deleteNodes(new Set([nodeId]))}
                 onDeleteConnection={deleteConnection}
                 onSaveAsset={(node) => void saveNodeAsset(node)}
+                onDownload={nodeEditor.downloadNodeImage}
                 onViewMedia={(node) => setPreviewNodeId(node.id)}
                 onInfoNode={readOnly ? undefined : (node) => setInfoNodeId(node.id)}
                 onEditText={openTextNodeEditor}

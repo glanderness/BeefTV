@@ -88,6 +88,7 @@ type CanvasNodeContextMenuProps = {
     onResetNodeSize?: () => void;
     onDelete: () => void;
     onSaveAsset: () => void;
+    onDownload?: () => void;
     onViewMedia: () => void;
     onNodeInfo?: () => void;
     onEditText: () => void;
@@ -161,6 +162,7 @@ export function CanvasNodeContextMenu({
     onResetNodeSize,
     onDelete,
     onSaveAsset,
+    onDownload,
     onViewMedia,
     onNodeInfo,
     onEditText,
@@ -406,6 +408,7 @@ export function CanvasNodeContextMenu({
                                     {isImage ? (
                                         <>
                                             <MenuButton icon={<Maximize2 />} label={l("全景预览", "Preview")} disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
+                                            {onDownload ? <MenuButton icon={<Download />} label={l("下载图片", "Download Image")} disabled={!hasNodeContent && !node?.metadata?.storageKey} onClick={() => runAction(onDownload)} /> : null}
                                             <MenuButton
                                                 icon={<Info />}
                                                 label={(node?.metadata?.imageHistory?.length || 0) > 1 ? l(`生成信息与历史 (${node!.metadata!.imageHistory!.length})`, `Info & History (${node!.metadata!.imageHistory!.length})`) : l("生成信息", "Generation Info")}
@@ -441,6 +444,7 @@ export function CanvasNodeContextMenu({
                                     ) : (
                                         <>
                                             <MenuButton icon={<Maximize2 />} label={l("全景预览", "Preview")} disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
+                                            {onDownload ? <MenuButton icon={<Download />} label={l("下载视频", "Download Video")} disabled={!hasVideoPayload} onClick={() => runAction(onDownload)} /> : null}
                                             {onSendToTimeline ? (
                                                 <MenuButton
                                                     icon={<Clapperboard />}
@@ -580,7 +584,12 @@ export function CanvasNodeContextMenu({
                                             ) : null}
                                         </>
                                     ) : (
-                                        <MenuButton icon={<FolderPlus />} label={l("保存到我的素材", "Save to Library")} disabled={!canSaveAsset} onClick={() => runAction(onSaveAsset)} />
+                                        <>
+                                            {isAudio && onDownload ? (
+                                                <MenuButton icon={<Download />} label={l("下载音频", "Download Audio")} disabled={!hasNodeContent && !node?.metadata?.storageKey} onClick={() => runAction(onDownload)} />
+                                            ) : null}
+                                            <MenuButton icon={<FolderPlus />} label={l("保存到我的素材", "Save to Library")} disabled={!canSaveAsset} onClick={() => runAction(onSaveAsset)} />
+                                        </>
                                     )}
                                     {isAudio && onSendToTimeline ? (
                                         <MenuButton

@@ -657,7 +657,7 @@ export function useCanvasDirector({
         };
 
         const globalConfig = useConfigStore.getState().config;
-        const heroPrompt = `${shotPrompts?.heroFramePrompt || spec.title || "请结合角色设定与场景光影精修高清首帧"}（请待左侧 AI 动态预演视频生成后，点视频顶部「关键帧截取」提取第 1 帧连入本节点）`;
+        const heroPrompt = `${shotPrompts?.heroFramePrompt || spec.title || "请结合角色设定与场景光影精修高清首帧"}（请待左侧 AI 动态预演视频生成后，点视频顶部「截帧」提取第 1 帧连入本节点）`;
         heroNode.position = { x: layout.heroX, y: layout.baseY };
         heroNode.title = "精修首帧";
         heroNode.metadata = preferredMediaGeneratorMetadata(globalConfig, "image", {

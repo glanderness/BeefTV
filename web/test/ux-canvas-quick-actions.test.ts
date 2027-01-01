@@ -71,8 +71,7 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
         processTools: [makeTool("matting", "智能抠图", "process", "拆分与标记"), makeTool("split", "拆分图片", "process", "拆分与标记")],
         imageSettingsTools: [makeTool("replace", "替换图片", "utility", "素材"), makeTool("info", "节点信息", "utility", "节点管理")],
         inlineKeyframeTools: [makeTool("keyframe-current", "截取当前帧", "process", "提取素材"), makeTool("keyframe-first", "截取首帧", "process", "提取素材")],
-        videoProcessingTools: [makeTool("trimRegenerate", "视频裁剪", "process", "本地处理"), makeTool("videoDubbing", "AI 配音", "process", "云端处理")],
-        videoPostProductionTools: [makeTool("subtitles", "字幕", "primary"), makeTool("timeline", "剪辑", "workspace", "项目剪辑")],
+        videoProcessingTools: [makeTool("trimRegenerate", "视频裁剪", "process", "本地处理"), makeTool("subtitles", "字幕", "primary", "后期剪辑"), makeTool("videoDubbing", "AI 配音", "process", "云端处理")],
         videoSettingsTools: [makeTool("uploadVideo", "替换视频", "utility", "素材"), makeTool("info", "节点信息", "utility", "节点管理")],
     };
 
@@ -89,15 +88,15 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
         expect(folded.processTools.find((tool) => tool.id === "matting")?.section).toBe("进阶工具");
     });
 
-    test("keeps keyframes separate from processing and exposes separate video post-production and settings", () => {
+    test("keeps keyframes separate from processing and preserves merged post-production and settings", () => {
         const folded = foldCreatorToolbarTools({ ...sampleTools, isImage: false });
         expect(folded.inlineKeyframeTools).toEqual(sampleTools.inlineKeyframeTools);
-        expect(folded.videoPostProductionTools).toEqual(sampleTools.videoPostProductionTools);
         expect(folded.videoSettingsTools).toEqual(sampleTools.videoSettingsTools);
         expect(folded.videoProcessingTools.map((tool) => tool.id)).toEqual([
-            "trimRegenerate", "videoDubbing",
+            "trimRegenerate", "subtitles", "videoDubbing",
         ]);
         expect(folded.videoProcessingTools.find((tool) => tool.id === "trimRegenerate")?.section).toBe("本地处理");
+        expect(folded.videoProcessingTools.find((tool) => tool.id === "subtitles")?.section).toBe("后期剪辑");
         expect(folded.videoProcessingTools.find((tool) => tool.id === "videoDubbing")?.section).toBe("云端处理");
     });
 
@@ -109,7 +108,7 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
 
         const vidDev = foldCreatorToolbarTools({ ...sampleTools, simpleMode: true, isImage: false });
         expect(vidDev.inlineKeyframeTools).toHaveLength(2);
-        expect(vidDev.videoPostProductionTools).toHaveLength(2);
+        expect(vidDev.videoProcessingTools).toHaveLength(3);
         expect(vidDev.videoSettingsTools).toHaveLength(2);
     });
 });

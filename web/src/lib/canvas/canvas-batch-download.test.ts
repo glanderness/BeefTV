@@ -630,6 +630,39 @@ describe("canvas-batch-download", () => {
             }),
         );
         assert.equal(canvasMenuMarkup.includes("批量下载素材 (2)"), true);
+
+        const singleVideoMarkup = renderToStaticMarkup(
+            createElement(CanvasNodeContextMenu, {
+                ...baseProps,
+                selectedCount: 1,
+                node: makeNode({ id: "v1", type: CanvasNodeType.Video, metadata: { content: "/api/resources/v1/file" } }),
+                onDownload: noop,
+                menu: { type: "node", x: 100, y: 100, nodeId: "v1" },
+            }),
+        );
+        assert.equal(singleVideoMarkup.includes("下载视频"), true);
+
+        const singleImageMarkup = renderToStaticMarkup(
+            createElement(CanvasNodeContextMenu, {
+                ...baseProps,
+                selectedCount: 1,
+                node: makeNode({ id: "i1", type: CanvasNodeType.Image, metadata: { storageKey: "resource:i1" } }),
+                onDownload: noop,
+                menu: { type: "node", x: 100, y: 100, nodeId: "i1" },
+            }),
+        );
+        assert.equal(singleImageMarkup.includes("下载图片"), true);
+
+        const singleAudioMarkup = renderToStaticMarkup(
+            createElement(CanvasNodeContextMenu, {
+                ...baseProps,
+                selectedCount: 1,
+                node: makeNode({ id: "a1", type: CanvasNodeType.Audio, metadata: { content: "/api/resources/a1/file" } }),
+                onDownload: noop,
+                menu: { type: "node", x: 100, y: 100, nodeId: "a1" },
+            }),
+        );
+        assert.equal(singleAudioMarkup.includes("下载音频"), true);
     });
 
     test("downloadCanvasProjectsMediaByIds aggregates media across canvases, handles empty projects, and guards concurrency", async () => {

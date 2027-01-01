@@ -4,6 +4,10 @@
     overflow: visible;
 }
 
+.canvas-node-toolbar-menu-shell {
+    position: relative;
+}
+
 .canvas-node-toolbar-menu-stack {
     display: flex;
     flex-direction: column;
@@ -12,6 +16,22 @@
     box-shadow: var(--workspace-menu-shadow);
     overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+.canvas-node-toolbar-scroll-hint {
+    position: absolute;
+    inset-inline: 1px;
+    bottom: 1px;
+    height: 30px;
+    border-bottom-left-radius: var(--workspace-menu-radius, 12px);
+    border-bottom-right-radius: var(--workspace-menu-radius, 12px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 3px;
+    pointer-events: none;
+    color: var(--user-ink-muted);
+    background: linear-gradient(to bottom, transparent, var(--ui-control) 76%);
 }
 
 .canvas-node-toolbar-menu-split .canvas-node-toolbar-menu-stack {

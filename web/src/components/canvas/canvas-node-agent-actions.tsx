@@ -175,7 +175,6 @@ export type FoldedToolbarInput = {
     imageSettingsTools: ToolbarTool[];
     inlineKeyframeTools: ToolbarTool[];
     videoProcessingTools: ToolbarTool[];
-    videoPostProductionTools: ToolbarTool[];
     videoSettingsTools: ToolbarTool[];
 };
 
@@ -187,7 +186,6 @@ export type FoldedToolbarResult = {
     imageSettingsTools: ToolbarTool[];
     inlineKeyframeTools: ToolbarTool[];
     videoProcessingTools: ToolbarTool[];
-    videoPostProductionTools: ToolbarTool[];
     videoSettingsTools: ToolbarTool[];
 };
 
@@ -208,7 +206,6 @@ export function foldCreatorToolbarTools(input: FoldedToolbarInput): FoldedToolba
             imageSettingsTools: input.imageSettingsTools,
             inlineKeyframeTools: input.inlineKeyframeTools,
             videoProcessingTools: input.videoProcessingTools,
-            videoPostProductionTools: input.videoPostProductionTools,
             videoSettingsTools: input.videoSettingsTools,
         };
     }
@@ -225,7 +222,6 @@ export function foldCreatorToolbarTools(input: FoldedToolbarInput): FoldedToolba
             imageSettingsTools: input.imageSettingsTools,
             inlineKeyframeTools: input.inlineKeyframeTools,
             videoProcessingTools: input.videoProcessingTools,
-            videoPostProductionTools: input.videoPostProductionTools,
             videoSettingsTools: input.videoSettingsTools,
         };
     }
@@ -238,7 +234,6 @@ export function foldCreatorToolbarTools(input: FoldedToolbarInput): FoldedToolba
         imageSettingsTools: input.imageSettingsTools,
         inlineKeyframeTools: input.inlineKeyframeTools,
         videoProcessingTools: input.videoProcessingTools,
-        videoPostProductionTools: input.videoPostProductionTools,
         videoSettingsTools: input.videoSettingsTools,
     };
 }
