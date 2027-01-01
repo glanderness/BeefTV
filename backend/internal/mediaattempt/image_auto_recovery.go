@@ -82,6 +82,9 @@ func imageSettlementNeedsPolling(task model.Task) bool {
 }
 
 func ImageRecoveryNeedsPolling(task model.Task) bool {
+	if task.Status == model.TaskStatusCancelled {
+		return imageSettlementNeedsPolling(task)
+	}
 	return task.RecoveryOutcome == nil || *task.RecoveryOutcome == "" || imageSettlementNeedsPolling(task)
 }
 
@@ -151,8 +154,9 @@ func (s *Service) RecoverFailedImage(ctx context.Context, candidate model.Task) 
 	if err != nil {
 		return err
 	}
-	recheck := s.ManagedImageAllowsRecheck(ctx, *task)
-	if task.LeaseOwner != owner || task.Status != model.TaskStatusFailed || (!localtask.ManualRecovery(ctx) && task.Stage == model.TaskStageRecoveryStopped) || (!ImageRecoveryNeedsPolling(*task) && !recheck) {
+	recheck := task.Status == model.TaskStatusFailed && s.ManagedImageAllowsRecheck(ctx, *task)
+	canPoll := task.Status == model.TaskStatusFailed || (task.Status == model.TaskStatusCancelled && task.MediaSettlementPending())
+	if task.LeaseOwner != owner || !canPoll || (!localtask.ManualRecovery(ctx) && task.Stage == model.TaskStageRecoveryStopped) || (!ImageRecoveryNeedsPolling(*task) && !recheck) {
 		return nil
 	}
 	var outcome string
@@ -169,8 +173,8 @@ func (s *Service) RecoverFailedImage(ctx context.Context, candidate model.Task) 
 			}
 			if latest.BeefBillingState != nil {
 				task.BeefBillingState = latest.BeefBillingState
-				task.BeefReconcileDeadline = latest.BeefReconcileDeadline
 			}
+			task.BeefReconcileDeadline = latest.BeefReconcileDeadline
 		}
 		if len(result) > 0 && recoveryErr == nil {
 			task.Error, task.FailureDiagnostics = "", nil

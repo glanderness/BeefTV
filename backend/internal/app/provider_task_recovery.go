@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"strings"
-	"time"
 
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/model"
@@ -62,16 +61,7 @@ func (s *Service) queryFailedVideoTask(ctx context.Context, task *model.Task, cl
 					return nil, projection.Status, nil, qErr
 				}
 				if mq.OfficialManaged {
-					if projection.BillingState != nil {
-						t.BeefBillingState = projection.BillingState
-					}
-					if projection.UsageState != nil {
-						t.BeefUsageState = projection.UsageState
-					}
-					if projection.ReconcileDeadline != nil {
-						value := time.Unix(*projection.ReconcileDeadline, 0).UTC().Format(time.RFC3339)
-						t.BeefReconcileDeadline = &value
-					}
+					localtask.ApplyManagedProjectionSettlement(t, projection)
 				}
 				var res map[string]interface{}
 				if projection.Status == "completed" {

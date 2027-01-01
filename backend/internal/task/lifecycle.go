@@ -246,7 +246,9 @@ func (s *Service) Cancel(ctx context.Context, userID, id string) (*model.Task, e
 	}
 	s.log(task.UserID, task.ID, "warn", "用户主动取消任务", "")
 
-	if task.ProviderRequestID != "" && s.deps.Provider != nil {
+	needsProviderCancel := task.ProviderRequestID != "" ||
+		((task.Type != "canvas_image" || task.IsUpscale()) && (task.ImageJobID != "" || task.MediaSettlementPending() || beeftv.IsManagedTaskInput(task.InputJSON)))
+	if needsProviderCancel && s.deps.Provider != nil {
 		cancelTask := *task
 		run := func() {
 			requestCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
