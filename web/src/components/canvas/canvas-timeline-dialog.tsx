@@ -170,7 +170,7 @@ export function CanvasTimelineDialog({
     }, []);
     const [saving, setSaving] = useState(false);
     const gestureSnapshotRef = useRef<TimelineProject | null>(null);
-    const defaultBaseTitle = node?.title?.trim() || "成片";
+    const defaultBaseTitle = node?.title?.trim() || l("成片", "final-cut");
     const {
         exporting,
         finalizingExport,
@@ -843,7 +843,7 @@ export function CanvasTimelineDialog({
                     loadingModels={autoSubtitle.loadingModels}
                     onRefreshModels={() => void autoSubtitle.refreshModels()}
                     open={autoOpen} onOpenChange={showAuto} onOpen={autoSubtitle.ensureModelsLoaded}
-                    running={autoSubtitle.running} status={autoSubtitle.status}
+                    running={autoSubtitle.running} status={autoSubtitle.status} errorDetail={autoSubtitle.errorDetail}
                     targetsCount={autoSubtitle.targetsCount}
                     fromSelection={autoSubtitle.fromSelection}
                     scope={autoSubtitle.scope} onScopeChange={autoSubtitle.setScope}

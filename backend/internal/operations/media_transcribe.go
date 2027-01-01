@@ -272,13 +272,48 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 		}
 	}
 
+	effectiveResourceID := resourceID
+	effectiveMimeType := resource.MimeType
+	if isPaidCloud {
+		if cloudDeriver, hasCloudMedia := ctx.MediaDeriver.(interface {
+			CloudMedia() localasset.CloudMediaBackend
+		}); hasCloudMedia && cloudDeriver != nil && cloudDeriver.CloudMedia() != nil && !transcription.IsDirectCloudAudioMIME(resource.MimeType) {
+			artifactKey := strings.ToLower(strings.TrimSpace(resource.ETag))
+			if artifactKey == "" {
+				artifactKey = strings.TrimSpace(resourceID)
+			}
+			artifactIdentity := "beeftv-asr-audio:" + artifactKey
+			audioReqID := "asraud-" + strings.TrimSpace(ctx.OperationID)
+			if audioReqID == "asraud-" {
+				audioReqID = "asraud-" + artifactKey
+			}
+			audioRes, extractErr := cloudDeriver.CloudMedia().ExtractVideoAudioOnly(ctx.Context, ctx.UserID, resourceID, audioReqID, "", artifactIdentity, nil, nil)
+			if extractErr != nil || audioRes == nil {
+				if permit != nil {
+					permit.Release()
+				}
+				msg := "云端音轨提取失败，请稍后重试"
+				if extractErr != nil {
+					msg = extractErr.Error()
+				}
+				return nil, PreconditionFailed("media_transcribe_failed", msg, nil)
+			}
+			effectiveResourceID = audioRes.ID
+			if strings.TrimSpace(audioRes.MimeType) != "" {
+				effectiveMimeType = audioRes.MimeType
+			} else {
+				effectiveMimeType = "audio/mpeg"
+			}
+		}
+	}
+
 	clientCopy := *client
 	clientCopy.WordTimestamps = args.WordTimestamps
 	executor := &transcription.Executor{
-		Media:  mediaTranscribeOpener{opener: opener, userID: ctx.UserID, mimeType: resource.MimeType},
+		Media:  mediaTranscribeOpener{opener: opener, userID: ctx.UserID, mimeType: effectiveMimeType},
 		Client: &clientCopy,
 	}
-	result, runErr := executor.Run(ctx.Context, resourceID, args.Language, nil)
+	result, runErr := executor.Run(ctx.Context, effectiveResourceID, args.Language, nil)
 	if runErr != nil {
 		if permit != nil {
 			permit.Release()

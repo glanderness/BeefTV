@@ -22,7 +22,10 @@ func (e *Executor) Run(ctx context.Context, resourceID, language string, progres
 		return Result{}, fmt.Errorf("无法读取待转写媒体，可能已被删除")
 	}
 	media, reader, err := e.Media.Open(ctx, resourceID)
-	if err != nil || reader == nil {
+	if err != nil {
+		return Result{}, fmt.Errorf("无法读取待转写媒体: %w", err)
+	}
+	if reader == nil {
 		return Result{}, fmt.Errorf("无法读取待转写媒体，可能已被删除")
 	}
 	defer reader.Close()
@@ -32,7 +35,19 @@ func (e *Executor) Run(ctx context.Context, resourceID, language string, progres
 	if err := reportProgress(progress, "等待转写服务", 15); err != nil {
 		return Result{}, err
 	}
-	wavPath, cleanup, err := PrepareWAV(ctx, reader, media.MimeType)
+	client := e.Client
+	if client == nil {
+		client = NewClient("")
+	}
+	var (
+		audioPath string
+		cleanup   func()
+	)
+	if client.Model != "" && IsDirectCloudAudioMIME(media.MimeType) {
+		audioPath, cleanup, err = PrepareDirectAudio(reader, media.MimeType, 25<<20)
+	} else {
+		audioPath, cleanup, err = PrepareWAV(ctx, reader, media.MimeType)
+	}
 	if cleanup != nil {
 		defer cleanup()
 	}
@@ -42,11 +57,7 @@ func (e *Executor) Run(ctx context.Context, resourceID, language string, progres
 	if err := reportProgress(progress, "正在转写…", 40); err != nil {
 		return Result{}, err
 	}
-	client := e.Client
-	if client == nil {
-		client = NewClient("")
-	}
-	transcript, err := client.Transcribe(ctx, wavPath, language)
+	transcript, err := client.Transcribe(ctx, audioPath, language)
 	if err != nil {
 		return Result{}, err
 	}

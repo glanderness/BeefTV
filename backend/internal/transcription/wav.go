@@ -16,6 +16,57 @@ import (
 // ErrNoAudioStream indicates the input video has no decodable audio track for transcription.
 var ErrNoAudioStream = errors.New("该视频不含音轨，无法识别语音字幕")
 
+// IsDirectCloudAudioMIME reports whether mime is an audio format that cloud
+// transcription endpoints (/v1/audio/transcriptions, TokenHub ASR) accept directly
+// without local ffmpeg transcoding.
+func IsDirectCloudAudioMIME(mime string) bool {
+	base := strings.ToLower(strings.TrimSpace(strings.Split(mime, ";")[0]))
+	switch base {
+	case "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/ogg", "audio/opus":
+		return true
+	default:
+		return false
+	}
+}
+
+// PrepareDirectAudio writes a cloud-ready audio stream directly to a temp file
+// without invoking ffmpeg. The caller must invoke cleanup.
+func PrepareDirectAudio(reader io.Reader, mime string, maxBytes int64) (string, func(), error) {
+	if maxBytes <= 0 {
+		maxBytes = 25 << 20
+	}
+	tmpDir, err := os.MkdirTemp("", "beeftv-asr-direct-*")
+	if err != nil {
+		return "", nil, fmt.Errorf("创建临时目录失败: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(tmpDir) }
+	outPath := filepath.Join(tmpDir, "audio"+ExtForMIME(mime))
+	outFile, err := os.Create(outPath)
+	if err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("写入待转写音频失败: %w", err)
+	}
+	n, err := io.Copy(outFile, io.LimitReader(reader, maxBytes+1))
+	if err != nil {
+		outFile.Close()
+		cleanup()
+		return "", nil, fmt.Errorf("读取待转写音频失败: %w", err)
+	}
+	if err := outFile.Close(); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("关闭临时文件失败: %w", err)
+	}
+	if n > maxBytes {
+		cleanup()
+		return "", nil, fmt.Errorf("云端转写音频超过 %d MB，请缩短素材后重试", maxBytes>>20)
+	}
+	if n == 0 {
+		cleanup()
+		return "", nil, fmt.Errorf("待转写音频为空")
+	}
+	return outPath, cleanup, nil
+}
+
 func isNoAudioStreamOutput(detail string) bool {
 	lower := strings.ToLower(detail)
 	return strings.Contains(lower, "output file does not contain any stream") ||

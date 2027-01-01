@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { l } from "@/i18n";
 
 import { projectSourceEntriesToTimelineClip } from "@/lib/timeline/timeline-build";
 import { DEFAULT_SUBTITLE_TRACK_ID, getSubtitleTracks } from "@/lib/timeline/timeline-tracks";
@@ -180,6 +181,70 @@ type UseTimelineAutoSubtitleOptions = {
     onDone?: (count: number, first: TimelineClip, skipped: string) => void;
 };
 
+function localizeTranscriptionStage(stage?: string): string {
+    const clean = (stage || "").trim();
+    switch (clean) {
+        case "": return l("正在转写…", "Transcribing…");
+        case "提取音轨…": return l("提取音轨…", "Extracting audio track…");
+        case "等待转写服务": return l("等待转写服务", "Waiting for transcription service…");
+        case "正在转写…": return l("正在转写…", "Transcribing…");
+        case "整理字幕…": return l("整理字幕…", "Formatting captions…");
+        case "提交云端语音转写…": return l("提交云端语音转写…", "Submitting cloud transcription…");
+        case "云端语音转写中…": return l("云端语音转写中…", "Transcribing in the cloud…");
+        case "转写完成": return l("转写完成", "Transcription complete");
+        case "转写失败": return l("转写失败", "Transcription failed");
+        default: return l(clean, "Transcribing…");
+    }
+}
+
+function localizeAutoSubtitleError(error: unknown): string {
+    if (isNoAudioStreamError(error)) {
+        return l("所选视频不含音轨，无法识别语音字幕", "Selected video clip has no audio track.");
+    }
+    const diagCode = (error && typeof error === "object")
+        ? (error as { failureDiagnostics?: { providerCode?: string } }).failureDiagnostics?.providerCode
+        : undefined;
+    switch (diagCode) {
+        case "no_audio_stream":
+            return l("所选视频不含音轨，无法识别语音字幕", "Selected video clip has no audio track.");
+        case "ffmpeg_unavailable":
+            return l("音频预处理暂不可用，请展开详情查看", "Audio preprocessing is unavailable. See details.");
+        case "transcription_quota":
+            return l("云端转写额度不足，请检查余额后重试", "Insufficient credits for cloud transcription.");
+        case "transcription_failed":
+            return l("字幕转写失败，请展开详情查看", "Transcription failed. See details.");
+        default:
+            return error instanceof Error && error.message.trim()
+                ? error.message
+                : l("自动识别字幕失败", "Auto-captions failed.");
+    }
+}
+
+function formatAutoSubtitleErrorDetail(error: unknown): string {
+    if (!error || typeof error !== "object") return "";
+    const rec = error as {
+        message?: string;
+        taskId?: string;
+        code?: string;
+        failureDiagnostics?: {
+            summary?: string;
+            providerCode?: string;
+            stage?: string;
+            httpStatus?: number;
+            source?: string;
+        };
+    };
+    const parts: string[] = [];
+    const diag = rec.failureDiagnostics;
+    if (diag?.summary) parts.push(diag.summary);
+    if (diag?.providerCode) parts.push(`Code: ${diag.providerCode}`);
+    else if (rec.code) parts.push(`Code: ${rec.code}`);
+    if (diag?.stage) parts.push(`Stage: ${diag.stage}`);
+    if (typeof diag?.httpStatus === "number" && diag.httpStatus > 0) parts.push(`HTTP: ${diag.httpStatus}`);
+    if (rec.taskId) parts.push(`Task: ${rec.taskId}`);
+    return parts.join("\n");
+}
+
 export function useTimelineAutoSubtitle({
     open,
     projectId,
@@ -196,6 +261,7 @@ export function useTimelineAutoSubtitle({
     const [loadingModels, setLoadingModels] = useState(false);
     const [running, setRunning] = useState(false);
     const [status, setStatus] = useState("");
+    const [errorDetail, setErrorDetail] = useState("");
     const [scopePreference, setScopePreference] = useState<AutoSubtitleScope | null>(null);
     const modelRef = useRef(model);
     modelRef.current = model;
@@ -222,17 +288,18 @@ export function useTimelineAutoSubtitle({
             getCurrentModel: () => modelRef.current,
             isUserSelected: () => userSelectedRef.current,
             onLoadingChange: setLoadingModels,
-            onClearStatusBeforeRefresh: () => setStatus(""),
+            onClearStatusBeforeRefresh: () => { setStatus(""); setErrorDetail(""); },
             onCatalogApplied: (resolved) => {
                 setModels(resolved.models);
                 setLocalWhisperConfigured(resolved.localWhisperConfigured);
                 setModelState(resolved.model);
-                if (resolved.shouldSetStatus) setStatus(resolved.status);
+                if (resolved.shouldSetStatus) { setStatus(resolved.status); setErrorDetail(""); }
             },
             onError: (error, { silentOnError, shouldSetStatus }) => {
                 if (error instanceof BeefTVConnectionChangedError) return;
                 if (!silentOnError && shouldSetStatus) {
-                    setStatus(error instanceof Error ? error.message : "读取转写模型失败");
+                    setStatus(error instanceof Error ? error.message : l("读取转写模型失败", "Failed to load transcription models"));
+                    setErrorDetail(formatAutoSubtitleErrorDetail(error));
                 }
             },
         });
@@ -258,6 +325,7 @@ export function useTimelineAutoSubtitle({
             busyRef.current = false;
             setRunning(false);
             setStatus("");
+            setErrorDetail("");
             setScopePreference(null);
         }
     }, [open, localWhisperBaseUrl]);
@@ -273,6 +341,7 @@ export function useTimelineAutoSubtitle({
         userSelectedRef.current = true;
         setModelState(nextModel);
         setStatus("");
+        setErrorDetail("");
     }, []);
 
     const selectedTargetsCount = useMemo(
@@ -311,24 +380,25 @@ export function useTimelineAutoSubtitle({
         controllerRef.current?.abort();
         busyRef.current = false;
         setRunning(false);
-        setStatus("已取消识别");
+        setStatus(l("已取消识别", "Transcription cancelled"));
+        setErrorDetail("");
     }, []);
 
     const run = useCallback(async () => {
         if (busyRef.current || catalogLoaderRef.current?.isLoading()) return;
         const ownedProjectId = projectRef.current.trim();
         if (!ownedProjectId) {
-            setStatus("请先保存项目后再使用自动识别字幕");
+            setStatus(l("请先保存项目后再使用自动识别字幕", "Save the project before generating captions"));
             return;
         }
         if (!model && (isWebWorkspaceMode() || localWhisperConfigured === false)) {
             setStatus(isWebWorkspaceMode()
-                ? "请先选择云端转写模型后再开始识别字幕"
-                : "请先选择云端转写模型，或在设置中配置本地 Whisper 服务");
+                ? l("请先选择云端转写模型后再开始识别字幕", "Select a cloud transcription model first")
+                : l("请先选择云端转写模型，或在设置中配置本地 Whisper 服务", "Select a cloud transcription model or configure local Whisper in Settings"));
             return;
         }
         if (!targets.length) {
-            setStatus("时间线上暂无可识别的音视频片段");
+            setStatus(l("时间线上暂无可识别的音视频片段", "No audio or video clips to transcribe"));
             return;
         }
         const clipSourceMap = new Map(targets.map((item) => [item.clip.id, item]));
@@ -345,14 +415,15 @@ export function useTimelineAutoSubtitle({
             uniqueSources.push(item);
         }
         if (!uniqueSources.length) {
-            setStatus("所选视频均不包含音轨，无法识别语音字幕");
+            setStatus(l("所选视频均不包含音轨，无法识别语音字幕", "Selected video clips have no audio track"));
             return;
         }
         const controller = new AbortController();
         controllerRef.current = controller;
         busyRef.current = true;
         setRunning(true);
-        setStatus(`正在准备识别 ${uniqueSources.length} 段素材…`);
+        setErrorDetail("");
+        setStatus(l(`正在准备识别 ${uniqueSources.length} 段素材…`, `Preparing ${uniqueSources.length} clip${uniqueSources.length === 1 ? "" : "s"}…`));
         const session = beginLocalExecutorSession(ownedProjectId, {
             controller,
             getLiveProjectId: () => projectRef.current.trim(),
@@ -366,7 +437,7 @@ export function useTimelineAutoSubtitle({
                 if (controller.signal.aborted) break;
                 let resourceId = target.resourceId;
                 if (!resourceId) {
-                    setStatus(`正在准备第 ${i + 1}/${uniqueSources.length} 段本地素材…`);
+                    setStatus(l(`正在准备第 ${i + 1}/${uniqueSources.length} 段本地素材…`, `Preparing clip ${i + 1}/${uniqueSources.length}…`));
                     const node = nodes.find((item) => item.id === target.clip.nodeId);
                     const resolved = await ensureBackendMediaResourceId({
                         storageKey: target.clip.directMedia?.storageKey ?? node?.metadata?.storageKey,
@@ -380,7 +451,7 @@ export function useTimelineAutoSubtitle({
                     });
                     resourceId = resolved.resourceId;
                 }
-                setStatus(`正在识别第 ${i + 1}/${uniqueSources.length} 段素材…`);
+                setStatus(l(`正在识别第 ${i + 1}/${uniqueSources.length} 段素材…`, `Transcribing clip ${i + 1}/${uniqueSources.length}…`));
                 try {
                     const { result } = await runOwnedTimelineTranscription({
                         session,
@@ -390,7 +461,8 @@ export function useTimelineAutoSubtitle({
                         clientOperationId: nextLocalExecutorClientOperationId(null),
                         onTaskUpdate: (task) => {
                             if (mountedRef.current) {
-                                setStatus(`第 ${i + 1}/${uniqueSources.length} 段：${task.stage || "正在转写…"}`);
+                                const stage = localizeTranscriptionStage(task.stage);
+                                setStatus(l(`第 ${i + 1}/${uniqueSources.length} 段：${stage}`, `Clip ${i + 1}/${uniqueSources.length}: ${stage}`));
                             }
                         },
                     });
@@ -420,9 +492,9 @@ export function useTimelineAutoSubtitle({
                     .map((clip) => ({ clip, sourceKey: clipSourceMap.get(clip.id)!.sourceKey }));
                 if (!liveTargets.length) {
                     if (segmentsBySourceKey.size === 0 && skippedSilentCount > 0) {
-                        setStatus("所选视频均不包含音轨，无法识别语音字幕");
+                        setStatus(l("所选视频均不包含音轨，无法识别语音字幕", "Selected video clips have no audio track"));
                     } else {
-                        setStatus("原目标片段已从时间线移除，未写入字幕");
+                        setStatus(l("原目标片段已从时间线移除，未写入字幕", "Target clips were removed from the timeline; no captions added"));
                     }
                     return;
                 }
@@ -441,8 +513,8 @@ export function useTimelineAutoSubtitle({
                 if (!newSubClips.length) {
                     setStatus(
                         skippedSilentCount > 0
-                            ? `未识别到有效语音台词（已跳过 ${skippedSilentCount} 段无音轨视频）`
-                            : "未识别到有效语音台词",
+                            ? l(`未识别到有效语音台词（已跳过 ${skippedSilentCount} 段无音轨视频）`, `No speech detected (skipped ${skippedSilentCount} silent clip${skippedSilentCount === 1 ? "" : "s"})`)
+                            : l("未识别到有效语音台词", "No speech detected"),
                     );
                     return;
                 }
@@ -460,7 +532,7 @@ export function useTimelineAutoSubtitle({
                         ? current.tracks
                         : [
                               ...current.tracks,
-                              { id: resolvedTrackId, kind: "subtitle" as const, label: "字幕轨", order: current.tracks.length, locked: true },
+                              { id: resolvedTrackId, kind: "subtitle" as const, label: l("字幕轨", "Subtitles"), order: current.tracks.length, locked: true },
                           ];
                     const kept = current.clips.filter((clip) => {
                         if (clip.kind !== "subtitle") return true;
@@ -479,13 +551,19 @@ export function useTimelineAutoSubtitle({
                     };
                 });
                 onMarkSubtitleNodesAuthored(Array.from(liveRangesByNode.keys()));
-                const silentSuffix = skippedSilentCount > 0 ? `（已跳过 ${skippedSilentCount} 段无音轨视频）` : "";
-                setStatus(`已自动生成 ${newSubClips.length} 条字幕${silentSuffix}，可用 ⌘/Ctrl+Z 撤销`);
+                const silentSuffix = skippedSilentCount > 0
+                    ? l(`（已跳过 ${skippedSilentCount} 段无音轨视频）`, ` (skipped ${skippedSilentCount} silent clip${skippedSilentCount === 1 ? "" : "s"})`)
+                    : "";
+                setStatus(l(
+                    `已自动生成 ${newSubClips.length} 条字幕${silentSuffix}，可用 ⌘/Ctrl+Z 撤销`,
+                    `Added ${newSubClips.length} caption${newSubClips.length === 1 ? "" : "s"}${silentSuffix}. Press ⌘/Ctrl+Z to undo.`,
+                ));
                 onDone?.(newSubClips.length, newSubClips[0], silentSuffix);
             });
         } catch (error) {
             if (mountedRef.current && !isLocalExecutorSessionStop(error)) {
-                setStatus(isNoAudioStreamError(error) ? "所选视频不含音轨，无法识别语音字幕" : (error instanceof Error ? error.message : "自动识别字幕失败"));
+                setStatus(localizeAutoSubtitleError(error));
+                setErrorDetail(formatAutoSubtitleErrorDetail(error));
             }
         } finally {
             busyRef.current = false;
@@ -504,6 +582,7 @@ export function useTimelineAutoSubtitle({
         ensureModelsLoaded,
         running,
         status,
+        errorDetail,
         targetsCount: targets.length,
         fromSelection,
         scope: effectiveScope,

@@ -166,7 +166,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                     }}
                     autoFocus
                 />
-            ) : project.title}
+            ) : (project.title === "未命名画布" ? l("未命名画布", "Untitled Canvas") : project.title)}
             actions={<>
                 <span className={cn("canvas-collection-select", (selected || organizeMode) && "is-visible")} onClick={(event) => event.stopPropagation()}>
                 <input

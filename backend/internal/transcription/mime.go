@@ -24,6 +24,8 @@ func ExtForMIME(mime string) string {
 		return ".aac"
 	case strings.HasPrefix(mime, "audio/ogg"), strings.HasPrefix(mime, "video/ogg"):
 		return ".ogg"
+	case strings.HasPrefix(mime, "audio/opus"):
+		return ".opus"
 	default:
 		return ".bin"
 	}

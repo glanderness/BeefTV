@@ -1,3 +1,5 @@
+import { getActiveLocale } from "@/i18n/store";
+
 export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>> = {
     // Chat / Assistant / VL
     "deepseek-v4.1-flash": "DeepSeek V4.1 Flash",
@@ -100,9 +102,23 @@ const MODEL_ID_TITLE_PATTERN = new RegExp(
     "gi",
 );
 
+const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES_EN: Readonly<Record<string, string>> = {
+    "hy-asr-3.0-preview": "Hunyuan ASR 3.0",
+    "hy-image-v3": "Hunyuan Image 3.0",
+    "hy-3d-3.6": "Hunyuan 3D 3.6",
+    "hy-3d-3.6-flash": "Hunyuan 3D 3.6 Flash",
+    "doubao-seed3d-3.0": "Doubao Seed3D 3.0",
+    "seed-audio-1.5-stem-separation": "Seed Audio 1.5 Stems",
+    "seed-audio-1.5-video-dubbing": "Seed Audio 1.5 Dubbing",
+    "seed-audio-1.5-video-translation": "Seed Audio 1.5 Translation",
+};
+
 export function knownOfficialModelDisplayName(modelId?: string): string {
     const key = (modelId || "").trim().toLowerCase();
     if (!key) return "";
+    if (getActiveLocale() === "en" && KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES_EN[key]) {
+        return KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES_EN[key];
+    }
     return KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES[key] || "";
 }
 

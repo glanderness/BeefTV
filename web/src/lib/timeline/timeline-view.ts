@@ -3,9 +3,10 @@
 
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineTrack } from "@/types/timeline";
+import { l } from "@/i18n";
 import { findBestBreakPoint } from "./srt-resegment";
 
-const GENERIC_CLIP_TITLE_RE = /^(?:视频|音频|图片|视频节点|音频节点|图片节点|视频片段|音频片段|图片片段|未命名|新视频|新音频|新图片)(?:\s*#?\d+)?$/i;
+const GENERIC_CLIP_TITLE_RE = /^(?:视频|音频|图片|视频节点|音频节点|图片节点|视频片段|音频片段|图片片段|未命名|新视频|新音频|新图片|video|audio|image|video node|audio node|image node|video clip|audio clip|image clip|untitled|new video|new audio|new image)(?:\s*#?\d+)?$/i;
 const MENTION_TAG_RE = /@\[(?:node|asset|external):[^\]]+\]/g;
 
 function cleanPromptSnippet(prompt: string | undefined, maxChars = 18): string {
@@ -23,7 +24,13 @@ function isMeaningfulClipTitle(title: string | undefined): boolean {
 }
 
 export function resolveNodeTimelineClipTitle(node: CanvasNodeData): string {
-    const fallback = node.type === "video" ? "视频片段" : node.type === "audio" ? "音频片段" : node.type === "image" ? "图片片段" : "片段";
+    const fallback = node.type === "video"
+        ? l("视频片段", "Video clip")
+        : node.type === "audio"
+            ? l("音频片段", "Audio clip")
+            : node.type === "image"
+                ? l("图片片段", "Image clip")
+                : l("片段", "Clip");
     if (isMeaningfulClipTitle(node.title)) return node.title.trim();
     const promptSnippet = cleanPromptSnippet(node.metadata?.composerContent ?? node.metadata?.prompt);
     if (promptSnippet) return promptSnippet;
@@ -42,14 +49,20 @@ export function resolveNodeTimelineClipTitle(node: CanvasNodeData): string {
 
 export function getTimelineClipTitle(clip: TimelineClip, nodes: CanvasNodeData[]): string {
     if (clip.kind === "subtitle") {
-        return clip.text?.trim() || clip.title?.trim() || "字幕";
+        return clip.text?.trim() || clip.title?.trim() || l("字幕", "Caption");
     }
     if (isMeaningfulClipTitle(clip.title)) return clip.title!.trim();
     if (isMeaningfulClipTitle(clip.directMedia?.title)) return clip.directMedia!.title!.trim();
     const node = nodes.find((item) => item.id === clip.nodeId);
     if (node) return resolveNodeTimelineClipTitle(node);
     return clip.title?.trim() || clip.directMedia?.title?.trim()
-        || ({ video: "视频片段", audio: "音频片段", image: "图片片段", subtitle: "字幕", text: "文字" }[clip.kind]);
+        || ({
+            video: l("视频片段", "Video clip"),
+            audio: l("音频片段", "Audio clip"),
+            image: l("图片片段", "Image clip"),
+            subtitle: l("字幕", "Caption"),
+            text: l("文字", "Text"),
+        }[clip.kind]);
 }
 
 export function getTimelinePreviewMediaSource(clip: TimelineClip, nodes: readonly CanvasNodeData[]) {

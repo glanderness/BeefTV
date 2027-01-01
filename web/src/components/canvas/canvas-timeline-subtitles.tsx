@@ -6,7 +6,11 @@ import { l } from "@/i18n";
 import { SubtitleTimeInput } from "./subtitle-time-input";
 import { MIN_CLIP_DURATION_MS } from "@/lib/timeline/timeline-view";
 import {
-    resolveTimelineSubtitleStyle, TIMELINE_SUBTITLE_POSITIONS, TIMELINE_SUBTITLE_PRESETS, TIMELINE_SUBTITLE_SCALES,
+    getTimelineSubtitlePresetLabel,
+    getTimelineSubtitlePresets,
+    getTimelineSubtitlePositions,
+    getTimelineSubtitleScales,
+    resolveTimelineSubtitleStyle,
 } from "@/lib/timeline/timeline-subtitle-presets";
 import type { SubtitlePosition, TimelineClip, TimelineSubtitleOutputStyle, TimelineSubtitleScale } from "@/types/timeline";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
@@ -18,11 +22,14 @@ type StyleProps = {
 
 export function TimelineSubtitleStyles({ style, onChange }: StyleProps) {
     const current = resolveTimelineSubtitleStyle(style);
+    const presets = getTimelineSubtitlePresets();
+    const positions = getTimelineSubtitlePositions();
+    const scales = getTimelineSubtitleScales();
     return (
         <div className="tl-caption-styles">
             <strong>{l("全片字幕样式", "Caption style")}</strong>
             <div role="radiogroup" aria-label={l("字幕样式预设", "Caption presets")}>
-                {TIMELINE_SUBTITLE_PRESETS.map(item => (
+                {presets.map(item => (
                     <button key={item.id} type="button" role="radio" aria-checked={current.preset === item.id}
                         title={item.description} onClick={() => onChange({ preset: item.id })}>
                         <span aria-hidden="true" style={{
@@ -34,10 +41,10 @@ export function TimelineSubtitleStyles({ style, onChange }: StyleProps) {
                 ))}
             </div>
             <div>{l("位置", "Position")}<SegmentedControl<SubtitlePosition> aria-label={l("字幕位置", "Caption position")} size="sm" value={current.position}
-                options={TIMELINE_SUBTITLE_POSITIONS.map(({ label, value }) => ({ label, value }))}
+                options={positions.map(({ label, value }) => ({ label, value }))}
                 onChange={position => onChange({ position })} /></div>
             <div>{l("字号", "Size")}<SegmentedControl<TimelineSubtitleScale> aria-label={l("字幕字号", "Caption size")} size="sm" value={current.scale}
-                options={TIMELINE_SUBTITLE_SCALES.map(({ label, value }) => ({ label, value }))}
+                options={scales.map(({ label, value }) => ({ label, value }))}
                 onChange={scale => onChange({ scale })} /></div>
         </div>
     );
@@ -62,7 +69,7 @@ export function TimelineSubtitleEditor({ clip, clips, focus, onFocused, onSelect
     const captions = useMemo(() => clips.filter(c => c.kind === "subtitle").sort((a, b) => a.startMs - b.startMs), [clips]);
     const index = captions.findIndex(c => c.id === clip.id);
     const end = clip.startMs + clip.durationMs;
-    const preset = TIMELINE_SUBTITLE_PRESETS.find(item => item.id === style?.preset) ?? TIMELINE_SUBTITLE_PRESETS[0];
+    const presetLabel = getTimelineSubtitlePresetLabel(style?.preset);
 
     useEffect(() => {
         if (!focus) return;
@@ -113,7 +120,7 @@ export function TimelineSubtitleEditor({ clip, clips, focus, onFocused, onSelect
                         <TimelineSubtitleStyles style={style} onChange={onChange} />
                     </div>}>
                     <button type="button" ref={styleButton} aria-expanded={open} aria-label={l("字幕预设样式", "Caption style preset")} title={l("全片字幕样式", "Caption style")}>
-                        {preset.label}<ChevronDown size={14} />
+                        {presetLabel}<ChevronDown size={14} />
                     </button>
                 </Popover>
             </div>

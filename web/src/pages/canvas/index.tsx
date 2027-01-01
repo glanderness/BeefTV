@@ -242,7 +242,7 @@ export default function CanvasPage() {
                 });
             return;
         }
-        const { id, saved } = beginLocalCanvasProject("未命名画布");
+        const { id, saved } = beginLocalCanvasProject(l("未命名画布", "Untitled Canvas"));
         void saved.then(() => {
             // Only enter after the desktop repository has accepted the new canvas.
             if (searchParams.get("stay") !== "1") {
@@ -251,7 +251,7 @@ export default function CanvasPage() {
             }
         }).catch((error) => {
             setCreationError(true);
-            message.error(error instanceof Error ? error.message : "创建项目失败，请重试");
+            message.error(error instanceof Error ? error.message : l("创建项目失败，请重试", "Failed to create project. Please try again."));
         });
     };
     const duplicateCanvasProject = useCallback(async (project: CanvasLibrarySummary) => {
@@ -483,13 +483,13 @@ export default function CanvasPage() {
             enterProject(recentTarget);
             return;
         }
-        const { id, saved } = beginLocalCanvasProject("未命名画布");
+        const { id, saved } = beginLocalCanvasProject(l("未命名画布", "Untitled Canvas"));
         void saved.then(() => {
             collapseCanvasSidebarForNewCanvas();
             enterProject(id, searchParams.get("assetPicker") === "1");
         }).catch((error) => {
             setCreationError(true);
-            message.error(error instanceof Error ? error.message : "创建项目失败，请重试");
+            message.error(error instanceof Error ? error.message : l("创建项目失败，请重试", "Failed to create project. Please try again."));
         });
     }, [activeProjects, hydrated, message, mode, projects, canvasHealth, enterProject, searchParams]);
 

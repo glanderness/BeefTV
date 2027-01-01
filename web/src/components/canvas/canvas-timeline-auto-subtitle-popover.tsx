@@ -29,6 +29,7 @@ type AutoSubtitlePopoverProps = {
     onOpen?: () => void;
     running: boolean;
     status: string;
+    errorDetail?: string;
     targetsCount: number;
     fromSelection: boolean;
     scope?: AutoSubtitleScope;
@@ -54,6 +55,7 @@ export function CanvasTimelineAutoSubtitlePopover({
     open, onOpenChange, onOpen,
     running,
     status,
+    errorDetail,
     targetsCount,
     fromSelection,
     scope = "all_unmuted",
@@ -141,7 +143,21 @@ export function CanvasTimelineAutoSubtitlePopover({
             </div>
             <TimelineSubtitleStyles style={subtitleStyle} onChange={onChangeSubtitleStyle} />
             <div className="tl-auto-caption-actions">
-                {status && <div role="status">{status}</div>}
+                {status && (
+                    <div role="status" className="flex flex-col gap-1">
+                        <span>{status}</span>
+                        {errorDetail ? (
+                            <details className="text-[11px] leading-4" style={{ color: theme.node.muted }}>
+                                <summary className="cursor-pointer select-none font-medium" style={{ color: theme.node.text }}>
+                                    {l("查看详情", "Details")}
+                                </summary>
+                                <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded border px-2 py-1 font-mono text-[10.5px]" style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}>
+                                    {errorDetail}
+                                </pre>
+                            </details>
+                        ) : null}
+                    </div>
+                )}
                 <div className="flex items-center gap-2">
                     <Button
                         className="flex-1"

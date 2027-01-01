@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { resolveEffectiveOutputOptions } from "@/lib/timeline/timeline-output-presets";
 import { getVisibleMediaClips } from "@/lib/timeline/timeline-to-ffmpeg";
 import { normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
@@ -66,13 +67,13 @@ export async function executeTimelineRender(params: {
     const { projectId, draft, nodes, controller, onProgress } = params;
     const normalized = normalizeTimelineProject(draft);
     const mediaClips = getVisibleMediaClips(normalized);
-    if (!mediaClips.length) throw new Error("时间线没有可渲染的媒体片段");
+    if (!mediaClips.length) throw new Error(l("时间线没有可渲染的媒体片段", "No media clips to render on the timeline"));
     const effectiveOptions = resolveEffectiveOutputOptions(normalized, nodes);
 
     if (!canUseNativeTimelineRender(projectId, normalized, nodes)) {
         throw new Error(isWebWorkspaceMode()
-            ? "时间线云端导出需要先将所有素材上传到云空间"
-            : "请先保存画布并确保所有素材已保存到本地资源库后再导出成片");
+            ? l("时间线云端导出需要先将所有素材上传到云空间", "Upload all timeline clips to cloud storage before exporting")
+            : l("请先保存画布并确保所有素材已保存到本地资源库后再导出成片", "Save the canvas and ensure all clips are stored locally before exporting"));
     }
     const ownedProjectId = projectId!.trim();
     const webMode = isWebWorkspaceMode();
@@ -82,7 +83,7 @@ export async function executeTimelineRender(params: {
     };
     controller.signal.addEventListener("abort", onAbort, { once: true });
     try {
-        onProgress(5, webMode ? "提交云端媒体合成任务…" : "提交本地原生渲染任务…");
+        onProgress(5, webMode ? l("提交云端媒体合成任务…", "Submitting cloud render…") : l("提交本地原生渲染任务…", "Submitting local render…"));
         const session = beginLocalExecutorSession(ownedProjectId, {
             controller,
             getLiveProjectId: () => ownedProjectId,
@@ -100,13 +101,16 @@ export async function executeTimelineRender(params: {
                     void cancelGenerationTask(task.id).catch(() => undefined);
                     return;
                 }
-                onProgress(Math.max(5, task.progress || 5), task.stage || "时间线渲染任务已进入队列");
+                onProgress(Math.max(5, task.progress || 5), task.stage ? l(task.stage, "Render queued…") : l("时间线渲染任务已进入队列", "Render queued…"));
             },
             onTaskUpdate: (task) => {
-                onProgress(Math.min(99, Math.max(5, task.progress || 5)), task.stage || (webMode ? "正在云端合成渲染…" : "正在本地渲染…"));
+                onProgress(
+                    Math.min(99, Math.max(5, task.progress || 5)),
+                    task.stage ? l(task.stage, webMode ? "Rendering in the cloud…" : "Rendering locally…") : (webMode ? l("正在云端合成渲染…", "Rendering in the cloud…") : l("正在本地渲染…", "Rendering locally…")),
+                );
             },
         });
-        onProgress(100, webMode ? "云端合成完成" : "本地渲染完成");
+        onProgress(100, webMode ? l("云端合成完成", "Cloud render complete") : l("本地渲染完成", "Render complete"));
         return {
             mode: "native",
             resourceId: result.resourceId,
@@ -118,7 +122,7 @@ export async function executeTimelineRender(params: {
         };
     } catch (error) {
         if (controller.signal.aborted || isLocalExecutorSessionStop(error)) {
-            throw new DOMException("导出已取消", "AbortError");
+            throw new DOMException(l("导出已取消", "Export cancelled"), "AbortError");
         }
         throw error;
     } finally {

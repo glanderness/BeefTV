@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { Dropdown, type MenuProps } from "@/components/ui/base/dropdown";
 import { Check, ChevronRight, CloudDownload, CloudUpload, Folder, History, MoreHorizontal, Trash2, TriangleAlert } from "lucide-react";
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -57,7 +58,7 @@ export function CloudSyncCanvasRow({
     onConfirmDeleteCanvas,
 }: CloudSyncCanvasRowProps) {
     const { canvasId, localExists, cloudExists, syncState } = item;
-    const title = item.title || "未命名画布";
+    const title = !item.title || item.title === "未命名画布" ? l("未命名画布", "Untitled Canvas") : item.title;
     const rowRef = useRef<HTMLDivElement>(null);
     const returnToMenu = () => requestAnimationFrame(() => rowRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus());
     const expanded = activeRevisionCanvasId === canvasId && cloudExists;

@@ -550,7 +550,60 @@ func ProcessTimelineTranscription(
 			executor.Client.WordTimestamps = true
 		}
 	}
-	result, err := executor.Run(ctx, input.ResourceID, input.Language, func(stage string, percent int) error {
+	minProgress := 0
+	effectiveResourceID := input.ResourceID
+	if input.Model != "" && len(cloudResources) > 0 && cloudResources[0] != nil && cloudResources[0].CloudMedia() != nil {
+		if beef != nil {
+			ctx = beef.WithResolvedUserCredential(ctx, task.UserID, input.ManagedTeamID)
+		}
+		res, lookupErr := cloudResources[0].ResourceContext(ctx, task.UserID, input.ResourceID)
+		if lookupErr != nil || res == nil {
+			return FailTimelineTask(repo, logInfo, task, "转写失败", "无法读取待转写媒体，可能已被删除")
+		}
+		if !transcription.IsDirectCloudAudioMIME(res.MimeType) {
+			artifactKey := strings.ToLower(strings.TrimSpace(res.ETag))
+			if artifactKey == "" {
+				artifactKey = strings.TrimSpace(res.ID)
+			}
+			artifactIdentity := "beeftv-asr-audio:" + artifactKey
+			audioReqID := fmt.Sprintf("beeftv-asraud:%s:a%d", task.ID, max(1, task.Attempts))
+			audioRes, extractErr := cloudResources[0].CloudMedia().ExtractVideoAudioOnly(
+				ctx,
+				task.UserID,
+				input.ResourceID,
+				audioReqID,
+				"",
+				artifactIdentity,
+				nil,
+				func(stage string, percent int) error {
+					mapped := 10 + percent/4
+					if mapped < 10 {
+						mapped = 10
+					}
+					if mapped > 35 {
+						mapped = 35
+					}
+					if strings.TrimSpace(stage) == "" {
+						stage = "提取音轨…"
+					}
+					return UpdateTimelineTaskProgress(repo, task, stage, mapped)
+				},
+			)
+			if extractErr != nil || audioRes == nil {
+				msg := "云端音轨提取失败，请稍后重试"
+				if extractErr != nil {
+					msg = extractErr.Error()
+				}
+				return FailTimelineTask(repo, logInfo, task, "转写失败", msg)
+			}
+			effectiveResourceID = audioRes.ID
+			minProgress = 35
+		}
+	}
+	result, err := executor.Run(ctx, effectiveResourceID, input.Language, func(stage string, percent int) error {
+		if percent < minProgress {
+			percent = minProgress
+		}
 		return UpdateTimelineTaskProgress(repo, task, stage, percent)
 	})
 	if err != nil {
@@ -827,12 +880,17 @@ func classifyLocalTaskFailure(taskType, stage, message string) (string, string) 
 			return "encode", "local_render_failed"
 		}
 	case model.TaskTypeTimelineTranscription:
+		isCloudUpstreamFailure := strings.HasPrefix(lower, "云端转写失败")
 		switch {
 		case strings.Contains(lower, "不含音轨") || strings.Contains(lower, "没有音轨") || strings.Contains(lower, "no audio") || strings.Contains(lower, "does not contain any stream"):
 			return "prepare", "no_audio_stream"
-		case strings.Contains(lower, "whisper"):
+		case strings.Contains(lower, "音频预处理依赖") || strings.Contains(lower, "需要 ffmpeg") || (strings.Contains(lower, "ffmpeg") && strings.Contains(lower, "未安装")):
+			return "prepare", "ffmpeg_unavailable"
+		case strings.HasPrefix(lower, "云端转写额度不足") || strings.Contains(lower, "http 402"):
+			return "transcribe", "transcription_quota"
+		case !isCloudUpstreamFailure && strings.Contains(lower, "whisper"):
 			return "transcribe", "local_whisper_unconfigured"
-		case strings.Contains(lower, "beeftv"):
+		case !isCloudUpstreamFailure && strings.Contains(lower, "beeftv"):
 			return "transcribe", "beeftv_not_connected"
 		case strings.Contains(lower, "资源引用"):
 			return "prepare", "source_missing"

@@ -370,13 +370,11 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
     lines.push(`内容节点（正文仅为预览，长原文用 canvas_get 配合 readView 按当前版本分段读取）：${documents.slice(0, 8).map((node) => formatDocumentNodeDigest(node, byId)).join('；')}${documents.length > 8 ? `…共 ${documents.length} 个` : ''}`);
   }
 
-  const rowBound = new Set();
+  const rowBound = collectStoryboardBoundMediaIds(nodes, Array.isArray(canvas?.connections) ? canvas.connections : []);
   for (const board of nodes.filter((node) => node.type === 'script')) {
     const rows = storyboardRows(board);
     lines.push(`分镜板「${clip(board.title, 24)}」id=${board.id}，共 ${rows.length} 镜：`);
     rows.forEach((row, index) => {
-      if (row.imageNodeId) rowBound.add(row.imageNodeId);
-      if (row.videoNodeId) rowBound.add(row.videoNodeId);
       const image = row.imageNodeId ? formatMediaStatus(byId.get(row.imageNodeId)) : '未建';
       const video = row.videoNodeId ? formatMediaStatus(byId.get(row.videoNodeId)) : '未建';
       const prompts = `${row.imageGenerationPrompt ? '图词✓' : '图词✗'} ${row.videoMotionPrompt ? '视词✓' : '视词✗'}`;
@@ -508,6 +506,41 @@ function isNonStoryboardMediaNode(node) {
   return false;
 }
 
+// Collect node IDs that are already bound to storyboard rows directly (imageNodeId/videoNodeId),
+// attached via row.assetBindings[].nodeId, or wired as reference inputs into storyboard shot nodes.
+function collectStoryboardBoundMediaIds(nodes, connections) {
+  const boundIds = new Set();
+  const shotNodeIds = new Set();
+  for (const node of nodes) {
+    if (node.type !== 'script') continue;
+    for (const row of storyboardRows(node)) {
+      if (row.imageNodeId) {
+        boundIds.add(row.imageNodeId);
+        shotNodeIds.add(row.imageNodeId);
+      }
+      if (row.videoNodeId) {
+        boundIds.add(row.videoNodeId);
+        shotNodeIds.add(row.videoNodeId);
+      }
+      if (Array.isArray(row.assetBindings)) {
+        for (const binding of row.assetBindings) {
+          if (binding && typeof binding.nodeId === 'string' && binding.nodeId) {
+            boundIds.add(binding.nodeId);
+          }
+        }
+      }
+    }
+  }
+  if (shotNodeIds.size > 0 && Array.isArray(connections)) {
+    for (const edge of connections) {
+      if (edge && typeof edge.fromNodeId === 'string' && edge.fromNodeId && shotNodeIds.has(edge.toNodeId)) {
+        boundIds.add(edge.fromNodeId);
+      }
+    }
+  }
+  return boundIds;
+}
+
 // 检查本轮新建的媒体节点是否已回写分镜行且视频节点已连线首帧图；未补齐时返回单行提醒。
 export function buildUnboundMediaReminder(canvas, createdNodeIds) {
   if (!canvas || !Array.isArray(createdNodeIds) || createdNodeIds.length === 0) return '';
@@ -516,26 +549,26 @@ export function buildUnboundMediaReminder(canvas, createdNodeIds) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const scriptNodes = nodes.filter((n) => n.type === 'script' && (n.metadata?.storyboard?.rows?.length || 0) > 0);
   if (scriptNodes.length === 0) return '';
-  const boundIds = new Set();
-  for (const s of scriptNodes) {
-    for (const r of s.metadata?.storyboard?.rows || []) {
-      if (r.imageNodeId) boundIds.add(r.imageNodeId);
-      if (r.videoNodeId) boundIds.add(r.videoNodeId);
-    }
-  }
+  const boundIds = collectStoryboardBoundMediaIds(scriptNodes, connections);
   const createdSet = new Set(createdNodeIds);
   const candidateMedia = nodes.filter(
     (n) => createdSet.has(n.id) && (n.type === 'image' || n.type === 'video') && !isNonStoryboardMediaNode(n),
   );
+  const expectedFirstFrameByVideoId = new Map();
+  for (const s of scriptNodes) {
+    for (const r of storyboardRows(s)) {
+      if (r.videoNodeId && r.imageNodeId) {
+        expectedFirstFrameByVideoId.set(r.videoNodeId, r.imageNodeId);
+      }
+    }
+  }
   const unboundMedia = candidateMedia.filter((n) => !boundIds.has(n.id));
-  const createdImages = candidateMedia.filter((n) => n.type === 'image');
-  const unlinkedVideos = createdImages.length > 0
-    ? candidateMedia.filter(
-        (n) =>
-          n.type === 'video' &&
-          !connections.some((e) => e.toNodeId === n.id && byId.get(e.fromNodeId)?.type === 'image'),
-      )
-    : [];
+  const unlinkedVideos = candidateMedia.filter(
+    (n) =>
+      n.type === 'video' &&
+      expectedFirstFrameByVideoId.has(n.id) &&
+      !connections.some((e) => e.toNodeId === n.id && byId.get(e.fromNodeId)?.type === 'image'),
+  );
   if (unboundMedia.length === 0 && unlinkedVideos.length === 0) return '';
   const hints = [];
   if (unboundMedia.length > 0) {
