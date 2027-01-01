@@ -529,6 +529,8 @@ export type CanvasNodeMetadata = {
     videoReferenceOrder?: string[];
     /** 连入当前视频节点的参考视频中，标记为「仅引用声音」的源节点 ID（生成时自动提取音轨、不传原画面人脸）。 */
     videoAudioOnlyNodeIds?: string[];
+    /** 连入当前视频节点的参考视频中，标记为「仅引用画面（去原声）」的源节点 ID（生成时自动剥离原片音轨、防台词串音）。 */
+    videoMutedNodeIds?: string[];
     videoFrameSourceNodeId?: string;
     videoFrameTimeMs?: number;
     /** Traceability for media operations created from an existing video node. */

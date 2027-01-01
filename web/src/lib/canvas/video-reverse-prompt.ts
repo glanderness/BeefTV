@@ -476,6 +476,8 @@ export function buildDownstreamVideoNodesFromReversePrompt(
             parts.length > 1
                 ? `${textNode.title || "反推生片"} · Part ${part.partIndex}`
                 : `${isReplaceElement ? "元素替换" : attachHappyWanWorldSwapRef ? "世界观替换" : "反推生片"} · ${reverseTargetModelDisplayName(config, resolvedModel || state.targetModel) || "视频"}`;
+        const attachSourceVideo = Boolean((isReplaceElement || attachHappyWanWorldSwapRef || attachH3RefVideo || attachSeedance25RefVideo) && state.sourceNodeId);
+        const muteSourceForSwap = Boolean(attachSourceVideo && (state.replacementSubject || "").trim());
         nodes.push({
             id: nodeId,
             type: CanvasNodeType.Video,
@@ -495,11 +497,12 @@ export function buildDownstreamVideoNodesFromReversePrompt(
                 watermark: "false",
                 draft: "false",
                 ...(isReplaceElement ? { videoEditOperation: "replace_element" as const } : {}),
+                ...(muteSourceForSwap && state.sourceNodeId ? { videoMutedNodeIds: [state.sourceNodeId] } : {}),
                 generatedFromNodeId: textNode.id,
             },
         });
         connections.push({ id: nanoid(), fromNodeId: textNode.id, toNodeId: nodeId });
-        if ((isReplaceElement || attachHappyWanWorldSwapRef || attachH3RefVideo || attachSeedance25RefVideo) && state.sourceNodeId) {
+        if (attachSourceVideo && state.sourceNodeId) {
             connections.push({ id: nanoid(), fromNodeId: state.sourceNodeId, toNodeId: nodeId });
         }
     }
@@ -695,6 +698,7 @@ export function buildClonePipelineGroupFromReversePrompt(
     const anchorIds = anchorNodes.map((node) => node.id);
     const videoColX = hasAnchors ? imgSpec.width + colGap : 0;
 
+    const muteSourceForSwap = Boolean((state.replacementSubject || "").trim());
     const videoNodes: CanvasNodeData[] = rawVideos.map((node, idx) => {
         const hasSourceRef = Boolean(state.sourceNodeId && sourceConnSet.has(node.id));
         const referenceOrder = [
@@ -709,6 +713,9 @@ export function buildClonePipelineGroupFromReversePrompt(
                 ...node.metadata,
                 ...(previewQuality ? { vquality: previewQuality } : {}),
                 ...(referenceOrder.length > 0 ? { videoReferenceOrder: referenceOrder } : {}),
+                ...(hasSourceRef && state.sourceNodeId && muteSourceForSwap
+                    ? { videoMutedNodeIds: [state.sourceNodeId] }
+                    : {}),
             },
         };
     });
@@ -731,7 +738,7 @@ export function buildClonePipelineGroupFromReversePrompt(
     }));
 
     const shortModel = reverseTargetModelDisplayName(config, resolvedModel || state.targetModel) || "视频";
-    const groupTitle = `爆款复刻 · ${shortModel}${previewQuality ? " (480p 试样)" : ""}`.slice(0, 36);
+    const groupTitle = `参考生片 · ${shortModel}${previewQuality ? " (480p 试样)" : ""}`.slice(0, 36);
     const group: CanvasNodeData = {
         id: groupId,
         type: CanvasNodeType.Frame,

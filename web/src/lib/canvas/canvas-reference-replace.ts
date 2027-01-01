@@ -62,6 +62,16 @@ export function migrateCanvasNodeReferenceMetadata(
     if (nextOrder) patch.videoReferenceOrder = nextOrder;
     const nextAudioOnly = remapOrDrop(metadata.videoAudioOnlyNodeIds, Boolean(replacement?.isVideo));
     if (nextAudioOnly) patch.videoAudioOnlyNodeIds = nextAudioOnly.length > 0 ? nextAudioOnly : undefined;
+    const effectiveAudioOnly = new Set(nextAudioOnly ?? metadata.videoAudioOnlyNodeIds ?? []);
+    const nextMuted = remapOrDrop(metadata.videoMutedNodeIds, Boolean(replacement?.isVideo));
+    if (nextMuted) {
+        const disjointMuted = nextMuted.filter((id) => !effectiveAudioOnly.has(id));
+        patch.videoMutedNodeIds = disjointMuted.length > 0 ? disjointMuted : undefined;
+    } else if (nextAudioOnly?.length && metadata.videoMutedNodeIds?.some((id) => effectiveAudioOnly.has(id))) {
+        const disjointMuted = metadata.videoMutedNodeIds.filter((id) => !effectiveAudioOnly.has(id));
+        patch.videoMutedNodeIds = disjointMuted.length > 0 ? disjointMuted : undefined;
+        changed = true;
+    }
     if (includeShotAssets && metadata.workflowKind === "shot") {
         const nextShotAssets = remapOrDrop(metadata.referenceAssetNodeIds, Boolean(replacement?.isMediaOrCharacter));
         if (nextShotAssets) patch.referenceAssetNodeIds = nextShotAssets;
@@ -78,6 +88,7 @@ function hasReferenceMetadataToClean(metadata: CanvasNodeData["metadata"] | unde
         || metadata.videoMiddleFrameNodeId
         || metadata.videoReferenceOrder?.length
         || metadata.videoAudioOnlyNodeIds?.length
+        || metadata.videoMutedNodeIds?.length
         || (metadata.workflowKind === "shot" && metadata.referenceAssetNodeIds?.length),
     );
 }

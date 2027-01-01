@@ -11,6 +11,8 @@ export type ReferenceVideo = {
     height?: number;
     durationMs?: number;
     providerAsset?: ProviderExternalAssetRef;
+    /** 若由参考视频切为「仅引用画面（去原声）」，提交前自动剥离原片音轨并替换为静音视频。 */
+    stripAudioFromVideo?: boolean;
 };
 
 export type ReferenceAudio = {

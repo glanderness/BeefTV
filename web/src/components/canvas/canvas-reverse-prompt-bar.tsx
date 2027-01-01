@@ -251,10 +251,10 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         onClick={() => void handleSpawnPrimary()}
                         className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-sm)] px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
                         style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
-                        title="自动创建含锚点图与 480p 试样视频草稿的可折叠分组并连好线，不会立即扣费"
+                        title="自动创建含锚点图与 480p 试样视频草稿的可折叠生成分组并连好线，不会立即扣费"
                     >
                         <Layers3 className="size-3" />
-                        <span>一键搭好复刻分组（¥0）</span>
+                        <span>一键搭好生成分组（¥0）</span>
                     </button>
                 ) : null}
                 <button

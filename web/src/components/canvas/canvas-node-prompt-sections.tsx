@@ -375,6 +375,7 @@ export function CanvasNodePromptEditorSection({
                     theme={theme}
                     videoModeState={videoModeState}
                     videoAudioOnlyNodeIds={mode === "video" ? node.metadata?.videoAudioOnlyNodeIds : undefined}
+                    videoMutedNodeIds={mode === "video" ? node.metadata?.videoMutedNodeIds : undefined}
                     videoEditOperation={mode === "video" ? node.metadata?.videoEditOperation : undefined}
                     pickConnectActive={pickConnectActive}
                     onTogglePickConnect={onTogglePickConnect}

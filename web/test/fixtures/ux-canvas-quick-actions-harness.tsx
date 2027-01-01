@@ -192,7 +192,6 @@ function QuickActionsHarness() {
                                         autoSend: Boolean(options?.autoSend),
                                     });
                                 }}
-                                onOpenGroupTemplates={noop}
                             />
                         </div>
                     </CanvasNodeActionContext.Provider>

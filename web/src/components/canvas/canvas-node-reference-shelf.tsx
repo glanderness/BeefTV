@@ -1,7 +1,7 @@
 import { l, useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { Fragment, useState, type ComponentProps } from "react";
-import { ArrowLeftRight, AtSign, FileText, ImageIcon, Link2, MapPin, Music2, Package, Pencil, Plus, SlidersHorizontal, UserRound, Video, X } from "lucide-react";
+import { ArrowLeftRight, AtSign, FileText, ImageIcon, Link2, MapPin, Music2, Package, Pencil, Plus, SlidersHorizontal, UserRound, Video, VolumeX, X } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -234,6 +234,7 @@ export function ConnectedReferenceShelf({
     onReplaceReferenceFiles,
     videoModeState,
     videoAudioOnlyNodeIds,
+    videoMutedNodeIds,
     videoEditOperation,
     pickConnectActive = false,
     onTogglePickConnect,
@@ -252,6 +253,7 @@ export function ConnectedReferenceShelf({
     onReplaceReferenceFiles?: (oldReference: CanvasResourceReference, files: File[]) => void;
     videoModeState?: VideoReferenceModeState;
     videoAudioOnlyNodeIds?: string[];
+    videoMutedNodeIds?: string[];
     videoEditOperation?: string;
     pickConnectActive?: boolean;
     onTogglePickConnect?: () => void;
@@ -274,13 +276,27 @@ export function ConnectedReferenceShelf({
     const showAddRefSlot = Boolean(isAddImagePromptMode && onTogglePickConnect && !hasImageOrCharacterRef);
     if (!activeReferences.length && !showAddRefSlot) return null;
     const audioOnlyVideoSet = new Set(videoAudioOnlyNodeIds ?? []);
+    const mutedVideoSet = new Set(videoMutedNodeIds ?? []);
 
-    const toggleVideoAudioOnly = (nodeId: string) => {
+    // 三态循环：音画（默认）-> 仅画面（去原声，防台词串音）-> 仅声音（去原画面人脸）-> 音画
+    const cycleVideoReferenceMode = (nodeId: string) => {
         if (!onVideoMetadataChange) return;
-        const next = new Set(audioOnlyVideoSet);
-        if (next.has(nodeId)) next.delete(nodeId);
-        else next.add(nodeId);
-        onVideoMetadataChange({ videoAudioOnlyNodeIds: next.size ? [...next] : undefined });
+        const nextAudioOnly = new Set(audioOnlyVideoSet);
+        const nextMuted = new Set(mutedVideoSet);
+        if (nextAudioOnly.has(nodeId)) {
+            nextAudioOnly.delete(nodeId);
+            nextMuted.delete(nodeId);
+        } else if (nextMuted.has(nodeId)) {
+            nextMuted.delete(nodeId);
+            nextAudioOnly.add(nodeId);
+        } else {
+            nextAudioOnly.delete(nodeId);
+            nextMuted.add(nodeId);
+        }
+        onVideoMetadataChange({
+            videoAudioOnlyNodeIds: nextAudioOnly.size ? [...nextAudioOnly] : undefined,
+            videoMutedNodeIds: nextMuted.size ? [...nextMuted] : undefined,
+        });
     };
 
     const moveReference = (sourceId: string, targetId: string) => {
@@ -431,21 +447,25 @@ export function ConnectedReferenceShelf({
         }
         if (reference.kind === "video" && !reference.providerAsset && onVideoMetadataChange) {
             const isAudioOnly = audioOnlyVideoSet.has(reference.nodeId);
+            const isVideoOnly = !isAudioOnly && mutedVideoSet.has(reference.nodeId);
+            const refMode = isAudioOnly ? "audio-only" : isVideoOnly ? "video-only" : "av";
+            const tooltipTitle = isAudioOnly
+                ? l("已设为仅引用声音（生成时自动提取音轨，不带入原画面与人脸）；点击恢复音画引用", "Audio-only reference (extracts audio track without video frames or faces). Click to restore A/V")
+                : isVideoOnly
+                  ? l("已设为仅引用画面（生成时自动剥离原片音轨，保留运镜与动作、防原片台词串音）；点击切为「仅声音」", "Video-only reference (strips original audio before generating to prevent dialogue bleed). Click to switch to audio-only")
+                  : l("当前同时引用画面与声音；点击切为「仅画面（去原声）」，防原片台词串入新视频", "Referencing both video and audio. Click to switch to video-only (mute source audio) to avoid dialogue bleed");
+            const active = isAudioOnly || isVideoOnly;
             return (
-                <Tooltip
-                    title={
-                        isAudioOnly
-                            ? l("已设为仅引用声音（生成时自动提取音轨，不带入原画面与人脸）；点击恢复音画引用", "Audio-only reference (extracts audio track without video frames or faces). Click to restore audio + video")
-                            : l("当前同时引用画面与声音；点击切换为「仅声音」，避免把原视频人脸带进新画面", "Referencing video and audio. Click to switch to audio-only to avoid carrying over faces")
-                    }
-                >
+                <Tooltip title={tooltipTitle}>
                     <button
                         type="button"
-                        aria-pressed={isAudioOnly}
+                        aria-pressed={active}
+                        data-reference-video-mode={refMode}
                         data-reference-video-audio-only={isAudioOnly ? "true" : "false"}
+                        data-reference-video-muted={isVideoOnly ? "true" : "false"}
                         className="mr-1.5 inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 self-center rounded px-1.5 text-[var(--fs-label)] font-medium leading-none transition-colors hover:opacity-85"
                         style={
-                            isAudioOnly
+                            active
                                 ? { background: theme.node.activeStroke, color: theme.canvas.background }
                                 : {
                                       background: theme.node.panel,
@@ -457,11 +477,11 @@ export function ConnectedReferenceShelf({
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                             event.stopPropagation();
-                            toggleVideoAudioOnly(reference.nodeId);
+                            cycleVideoReferenceMode(reference.nodeId);
                         }}
                     >
-                        <Music2 className="size-2.5" aria-hidden="true" />
-                        <span>{isAudioOnly ? l("仅声音", "Audio only") : l("音画", "A/V")}</span>
+                        {isVideoOnly ? <VolumeX className="size-2.5" aria-hidden="true" /> : <Music2 className="size-2.5" aria-hidden="true" />}
+                        <span>{isAudioOnly ? l("仅声音", "Audio only") : isVideoOnly ? l("仅画面", "Video only") : l("音画", "A/V")}</span>
                     </button>
                 </Tooltip>
             );
