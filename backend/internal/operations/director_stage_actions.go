@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"infinite-canvas/backend/internal/canvas"
@@ -393,7 +394,10 @@ func opDirectorStageInspect(ctx *Context, params json.RawMessage) (any, error) {
 
 	if ctx.CanvasUIBridge != nil {
 		specRaw, _ := json.Marshal(spec)
-		_, srcURL := extractNodeResourceRef(findMapNode(doc, spec.Stage.SourceImageNodeID))
+		srcResID, srcURL := extractNodeResourceRef(findMapNode(doc, spec.Stage.SourceImageNodeID))
+		if srcResID != "" {
+			srcURL = "/api/resources/" + url.PathEscape(srcResID) + "/file"
+		}
 		depthURL := ""
 		if spec.Stage.DepthMapResourceID != "" {
 			depthURL = "/api/resources/" + spec.Stage.DepthMapResourceID + "/file"

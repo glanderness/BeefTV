@@ -3,6 +3,7 @@ package operations
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -80,7 +81,10 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	viewportConnected := false
 	if ctx.CanvasUIBridge != nil {
 		specRaw, _ := json.Marshal(spec)
-		_, srcURL := extractNodeResourceRef(findMapNode(doc, spec.Stage.SourceImageNodeID))
+		srcResID, srcURL := extractNodeResourceRef(findMapNode(doc, spec.Stage.SourceImageNodeID))
+		if srcResID != "" {
+			srcURL = "/api/resources/" + url.PathEscape(srcResID) + "/file"
+		}
 		depthURL := ""
 		if spec.Stage.DepthMapResourceID != "" {
 			depthURL = "/api/resources/" + spec.Stage.DepthMapResourceID + "/file"

@@ -380,6 +380,7 @@ export function useCanvasDirector({
             try {
                 const { renderDirectorExportAssets } = await import("@/components/canvas/director-v2/director-v2-offscreen-renderer");
                 renderedAssets = await renderDirectorExportAssets({
+                    canvasId: projectId,
                     spec,
                     shotId: useSequence ? "all" : activeShot.id,
                     sequence: useSequence,
