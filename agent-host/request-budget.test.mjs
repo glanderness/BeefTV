@@ -93,6 +93,6 @@ describe("server 接线", () => {
 
     test("Chat 信封里的引用进入模型上下文", () => {
         // Durable 路径把整封 Chat 信封交给 turnContextPrefix：选中对象与引用都在其中。
-        expect(serverSource).toContain("turnContextPrefix(body)");
+        expect(serverSource).toContain("turnContextPrefix({ ...body, locale: turnLocale })");
     });
 });

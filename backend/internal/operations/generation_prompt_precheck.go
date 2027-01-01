@@ -17,6 +17,7 @@ type PromptPrecheckWarning struct {
 	NodeID   string `json:"nodeId"`
 	Code     string `json:"code"`
 	Severity string `json:"severity"` // "high" | "medium"
+	Blocking bool   `json:"blocking"`
 	Message  string `json:"message"`
 	FixHint  string `json:"fixHint,omitempty"`
 }
@@ -29,6 +30,7 @@ type promptPrecheckInput struct {
 	Parameters       map[string]string
 	ReferenceNodeIDs []string
 	ExternalAssets   []ExternalAssetTargetRef
+	Locale           string
 }
 
 var (
@@ -40,7 +42,7 @@ var (
 	reQuotedDialogue         = regexp.MustCompile(`[“"]([^”"\n]{2,160})[”"]`)
 	reVisualSignBeforeQ      = regexp.MustCompile(`(?i)(?:牌匾|匾额|横匾|招牌|封条|字样|大字|标语|字幕|写着|书写|刻着|印着|文字|\bsign\b|\bplaque\b|\bbanner\b|\btitle\b|\bcaption\b|\btext\b|\breads\b|\bwritten\b)[^，。；\n]{0,16}$`)
 	reDialogueCueBeforeQ     = regexp.MustCompile(`(?i)(?:说|道|问|喊|低语|耳语|开口|回答|回应|独白|旁白|台词|对白|冷笑|轻声|沉声|平静|冷静|缓慢|果断|\bsays?\b|\bsaid\b|\basks?\b|\basked\b|\bshouts?\b|\bshouted\b|\bwhispers?\b|\bwhispered\b|\bspeaks?\b|\bspoke\b|\breplies?\b|\breplied\b|\bdialogue\b|\bvoiceover\b|\bmonologue\b)[^，。；\n]{0,12}$`)
-	reImageMissingRefHint    = regexp.MustCompile(`参考(?:这张|该|原|上述|前面|上文|那张|此)(?:图片|图)|基于(?:这张|该|原|此)(?:图片|图)|保留(?:原图|当前)(?:构图|角色|人物|画风|外貌)|与原图(?:一致|相同)|原图(?:中的|里的|角色|人物|风格)|延展(?:一组)?不同(?:景别|角度)|同一(?:角色|人物|主角)[^，。；\n]{0,12}(?:多角度|不同角度|不同景别)|@\[node:[^\]]+\]`)
+	reImageMissingRefHint    = regexp.MustCompile(`(?i)参考(?:这张|该|原|上述|前面|上文|那张|此)(?:图片|图)|基于(?:这张|该|原|此)(?:图片|图)|保留(?:原图|当前)(?:构图|角色|人物|画风|外貌)|与原图(?:一致|相同)|原图(?:中的|里的|角色|人物|风格)|延展(?:一组)?不同(?:景别|角度)|同一(?:角色|人物|主角)[^，。；\n]{0,12}(?:多角度|不同角度|不同景别)|@\[node:[^\]]+\]|\brefer(?:ence)?\s+(?:to\s+)?(?:this|the\s+original|the\s+attached)\s+image\b|\bbased\s+on\s+(?:this|the\s+original)\s+image\b|\bsame\s+(?:character|subject)\b[^,.;\n]{0,16}\b(?:angles?|views?|shots?)\b`)
 )
 
 type timeRangeMatch struct {
@@ -165,15 +167,26 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 	prompt := strings.TrimSpace(in.Prompt)
 	kind := strings.ToLower(strings.TrimSpace(in.Kind))
 	family := modelcatalog.ModelFamily(kind, in.ModelKey, "")
+	isEn := strings.EqualFold(strings.TrimSpace(in.Locale), "en")
 	warnings := []PromptPrecheckWarning{}
 	add := func(code, severity, msg, hint string) {
+		if isEn && code != "dialogue_pace_too_fast" {
+			msg, hint = localizePromptWarningEN(code, msg, hint)
+		}
 		warnings = append(warnings, PromptPrecheckWarning{
 			NodeID:   in.NodeID,
 			Code:     code,
 			Severity: severity,
+			Blocking: severity == "high",
 			Message:  msg,
 			FixHint:  hint,
 		})
+	}
+	pick := func(zh, en string) string {
+		if isEn {
+			return en
+		}
+		return zh
 	}
 
 	seconds := parsePositiveFiniteFloat(in.Parameters["seconds"])
@@ -317,8 +330,28 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 			maxRecommended := int(math.Ceil(seconds*4.5)) + 4
 			if dialogueChars > maxRecommended {
 				add("dialogue_pace_too_fast", "medium",
-					"当前镜头台词约 "+strconv.Itoa(dialogueChars)+" 字，超出 "+strconv.FormatFloat(seconds, 'f', -1, 64)+" 秒舒适语速上限（建议 ≤"+strconv.Itoa(int(math.Floor(seconds*4.0)))+" 字）",
-					"精简台词或拉长镜头时长，并在开口前预留 0.5–0.8 秒视觉缓冲防吞字")
+					pick(
+						"当前镜头台词约 "+strconv.Itoa(dialogueChars)+" 字，超出 "+strconv.FormatFloat(seconds, 'f', -1, 64)+" 秒舒适语速上限（建议 ≤"+strconv.Itoa(int(math.Floor(seconds*4.0)))+" 字）",
+						"Dialogue is ~"+strconv.Itoa(dialogueChars)+" chars for a "+strconv.FormatFloat(seconds, 'f', -1, 64)+"s shot (comfortably ≤"+strconv.Itoa(int(math.Floor(seconds*4.0)))+" chars)",
+					),
+					pick(
+						"精简台词或拉长镜头时长，并在开口前预留 0.5–0.8 秒视觉缓冲防吞字",
+						"Trim dialogue or extend duration, leaving a 0.5–0.8s visual lead-in before speech",
+					))
+			} else if dialogueChars == 0 {
+				words := countQuotedDialogueWords(prompt)
+				maxWords := int(math.Ceil(seconds*2.8)) + 2
+				if words > maxWords {
+					add("dialogue_pace_too_fast", "medium",
+						pick(
+							"当前镜头英文台词约 "+strconv.Itoa(words)+" 词，超出 "+strconv.FormatFloat(seconds, 'f', -1, 64)+" 秒舒适语速上限（建议 ≤"+strconv.Itoa(int(math.Floor(seconds*2.5)))+" 词）",
+							"Dialogue is ~"+strconv.Itoa(words)+" words for a "+strconv.FormatFloat(seconds, 'f', -1, 64)+"s shot (comfortably ≤"+strconv.Itoa(int(math.Floor(seconds*2.5)))+" words)",
+						),
+						pick(
+							"精简台词或拉长镜头时长，并在开口前预留 0.5–0.8 秒视觉缓冲防吞字",
+							"Trim dialogue or extend duration, leaving a 0.5–0.8s visual lead-in before speech",
+						))
+				}
 			}
 		}
 	}
@@ -438,6 +471,7 @@ func evaluateConfiguredNodesPromptWarnings(ctx *Context, doc map[string]any, can
 			Parameters:       stringParameters(meta),
 			ReferenceNodeIDs: refIDs,
 			ExternalAssets:   externalAssets,
+			Locale:           contextLocale(ctx),
 		}, owned, bible, catalog)
 		all = append(all, warnings...)
 	}
@@ -472,6 +506,7 @@ func attachProposePromptWarnings(ctx *Context, canvasID string, owned map[string
 			Parameters:       target.Parameters,
 			ReferenceNodeIDs: target.ReferenceNodeIDs,
 			ExternalAssets:   target.ExternalAssets,
+			Locale:           contextLocale(ctx),
 		}, owned, bible, catalog)
 		if len(warnings) > 0 {
 			targetsSummary[i]["promptWarnings"] = warnings
@@ -663,6 +698,27 @@ func countQuotedDialogueCJK(prompt string) int {
 		if cjk > 0 && (reDialogueCueBeforeQ.MatchString(prefix) || hasColon || cjk >= 6) {
 			total += cjk
 		}
+	}
+	return total
+}
+
+func countQuotedDialogueWords(prompt string) int {
+	indices := reQuotedDialogue.FindAllStringSubmatchIndex(prompt, -1)
+	if len(indices) == 0 {
+		return 0
+	}
+	total := 0
+	for _, loc := range indices {
+		start := loc[0]
+		innerStart, innerEnd := loc[2], loc[3]
+		prefix := tailRunes(prompt[:start], 28)
+		if reVisualSignBeforeQ.MatchString(prefix) && !reDialogueCueBeforeQ.MatchString(prefix) {
+			continue
+		}
+		if !reDialogueCueBeforeQ.MatchString(prefix) {
+			continue
+		}
+		total += len(strings.Fields(prompt[innerStart:innerEnd]))
 	}
 	return total
 }

@@ -46,7 +46,7 @@
    - 混音层次：旁白清晰突出（音量约 `1.0`），BGM 在旁白期间柔和压低铺底（`0.15–0.22`），开场/气口/结尾适当抬升（`0.45–0.60`）并配淡入淡出；视频原生环境音若压过旁白则压低（`0.25–0.40`）。
 2. **多行字幕与时间线一键交付**：
    - 多行字幕在字幕 clip 使用 `lines` 字符串数组，由工具写入真实换行，不把 `\n` 字面写进正文；片尾留足阅读时间。
-   - 优先一次 `canvas_timeline_deliver` 提交 `expectedRevision`、完整 `timeline`（含 `output.width/height/fps`）与成片 `title`，一步完成保存、免费本地渲染、成片绑定与可编辑工程 ZIP 导出；若 `pending`/`incomplete`，保留 `receipts` 原任务只续查或续跑 `failedStep`，不重复渲染。
+   - 优先一次 `canvas_timeline_deliver` 提交 `expectedRevision`、完整 `timeline`（含 `output.width/height/fps`）与成片 `title`，默认完成保存、渲染与成片绑定；仅在用户需要工程包时传 `exportProject: true` 一并导出可编辑工程 ZIP。若 `pending`/`incomplete`，保留 `receipts` 原任务只续查或续跑 `failedStep`，不重复渲染。
    - 交付工具返回 `project` 成功回执后不再重复调 `canvas_project_export`；未返回工程回执时不可声称已导出工程 ZIP。
 3. **成片终审**：
    - 已知 ≤15 秒成片区间时，优先一次 `media_overview` 传 `evidence: { startMs, endMs, modes, checks: true }` 拿同份字节的真实证据（构图/字幕用 `frames`，连续动作/接点用 `video`，声音用 `audio`），长片按明确区间分段核验。

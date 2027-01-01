@@ -34,5 +34,6 @@ test('delivery composition retains compatible standalone update schema and compl
   const update = tools.find(t => t.label === 'canvas.timeline.update');
   assert.equal(update.parameters.oneOf, undefined);
   assert(delivery.parameters.properties.timeline.properties.clips.items.properties.lines);
+  assert.equal(delivery.parameters.properties.exportProject?.type, 'boolean');
   await assert.rejects(delivery.execute('test', {timeline:{},refreshNodeIds:['test']}, undefined, {}), /二选一/);
 });

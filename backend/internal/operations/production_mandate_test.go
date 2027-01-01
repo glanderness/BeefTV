@@ -1493,6 +1493,12 @@ func TestActiveMandateDigestUSDMode(t *testing.T) {
 	if strings.Contains(digest, "¥87") || strings.Contains(digest, "¥100") {
 		t.Fatalf("usd digest must not quote CNY amounts: %s", digest)
 	}
+	enDigest := FormatActiveMandateDigestWithBillingAndLocale(m, now, BillingDisplay{Unit: "usd"}, "en")
+	for _, want := range []string{"Active production budget pack", "remaining $87.50 / cap $100.00", "billed in USD ($)", "never ¥"} {
+		if !strings.Contains(enDigest, want) {
+			t.Fatalf("en usd digest missing %q: %s", want, enDigest)
+		}
+	}
 }
 
 func TestDefaultEnvBillingDisplay(t *testing.T) {

@@ -126,7 +126,8 @@ function cleanId(value, fallback, seen = null) {
   return candidate;
 }
 
-export function normalizeDecisionCardInput(raw, { allowedNodeIds = null } = {}) {
+export function normalizeDecisionCardInput(raw, { allowedNodeIds = null, locale = 'zh-CN' } = {}) {
+  const isEn = locale === 'en';
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('decision_card_invalid: 参数必须是对象');
   }
@@ -179,7 +180,7 @@ export function normalizeDecisionCardInput(raw, { allowedNodeIds = null } = {}) 
     const minCount = Number.isFinite(raw.minCount) ? Math.max(1, Math.min(8, Math.floor(raw.minCount))) : 1;
     const maxCount = Number.isFinite(raw.maxCount) ? Math.max(minCount, Math.min(8, Math.floor(raw.maxCount))) : Math.max(minCount, 4);
     const allowAiFallback = raw.allowAiFallback !== false;
-    const fallbackLabel = cleanStr(raw.fallbackLabel, 60) || '我暂时没有素材，先让 AI 帮我生成';
+    const fallbackLabel = cleanStr(raw.fallbackLabel, 60) || (isEn ? "I don't have assets yet — let AI generate them" : '我暂时没有素材，先让 AI 帮我生成');
     return { ...base, mediaKind, minCount, maxCount, allowAiFallback, fallbackLabel };
   }
 
@@ -197,7 +198,7 @@ export function normalizeDecisionCardInput(raw, { allowedNodeIds = null } = {}) 
       if (!allowedNodeIds || !allowedNodeIds.has(nodeId)) {
         throw new Error(`decision_card_scope_denied: 节点 ${nodeId} 不属于当前画布`);
       }
-      const label = cleanStr(item?.label, 80) || `候选 ${idx + 1}`;
+      const label = cleanStr(item?.label, 80) || (isEn ? `Candidate ${idx + 1}` : `候选 ${idx + 1}`);
       const caption = cleanStr(item?.caption, 140);
       return {
         id: cleanId(item?.id, `item_${idx + 1}`, seenItemIds),
@@ -217,7 +218,9 @@ export function normalizeDecisionCardInput(raw, { allowedNodeIds = null } = {}) 
     }
     const issueTags = Array.isArray(raw.issueTags)
       ? raw.issueTags.map((tag) => cleanStr(tag, 32)).filter(Boolean).slice(0, 8)
-      : ['人物走形', '构图偏了', '风格不一致', '口型/声音问题'];
+      : (isEn
+        ? ['Character drift', 'Framing off', 'Style mismatch', 'Lip-sync / audio issue']
+        : ['人物走形', '构图偏了', '风格不一致', '口型/声音问题']);
     return { ...base, items, issueTags };
   }
 
@@ -247,9 +250,12 @@ export function normalizeDecisionCardInput(raw, { allowedNodeIds = null } = {}) 
   return { ...base, options };
 }
 
-export function formatDecisionCardSummary(card, submission) {
+export function formatDecisionCardSummary(card, submission, locale = 'zh-CN') {
+  const isEn = locale === 'en';
   if (!submission || submission.action === 'cancel') {
-    return '用户跳过了这张决策卡，希望直接通过对话继续沟通。';
+    return isEn
+      ? 'User skipped this decision card and prefers to continue in chat.'
+      : '用户跳过了这张决策卡，希望直接通过对话继续沟通。';
   }
   const parts = [];
   if (card.cardType === 'question' && submission.answers && typeof submission.answers === 'object') {
@@ -258,36 +264,44 @@ export function formatDecisionCardSummary(card, submission) {
       if (!ans) continue;
       const labels = (Array.isArray(ans.selectedIds) ? ans.selectedIds : [])
         .map((id) => q.options?.find((o) => o.id === id)?.label || id);
-      if (ans.customText) labels.push(`其他：${ans.customText}`);
-      if (labels.length > 0) parts.push(`${q.prompt} → ${labels.join('、')}`);
+      if (ans.customText) labels.push(isEn ? `Other: ${ans.customText}` : `其他：${ans.customText}`);
+      if (labels.length > 0) parts.push(`${q.prompt} → ${labels.join(isEn ? ', ' : '、')}`);
     }
   } else if (card.cardType === 'asset_input') {
     if (submission.source === 'ai_fallback') {
-      parts.push(`用户选择：${card.fallbackLabel || '先让 AI 生成替代素材'}`);
+      parts.push(isEn
+        ? `User chose: ${card.fallbackLabel || 'Let AI generate fallback assets'}`
+        : `用户选择：${card.fallbackLabel || '先让 AI 生成替代素材'}`);
     } else {
       const count = (submission.nodeIds?.length || 0) + (submission.assetIds?.length || 0) + (submission.attachments?.length || 0);
-      parts.push(`用户已提供 ${Math.max(1, count)} 份素材（来源：${submission.source || 'upload'}）`);
+      parts.push(isEn
+        ? `User provided ${Math.max(1, count)} asset(s) (source: ${submission.source || 'upload'})`
+        : `用户已提供 ${Math.max(1, count)} 份素材（来源：${submission.source || 'upload'}）`);
     }
   } else if (card.cardType === 'media_pick') {
     const selected = (Array.isArray(submission.selectedIds) ? submission.selectedIds : [])
       .map((id) => card.items?.find((it) => it.id === id)?.label || id);
-    if (selected.length > 0) parts.push(`选中：${selected.join('、')}`);
+    if (selected.length > 0) parts.push(isEn ? `Selected: ${selected.join(', ')}` : `选中：${selected.join('、')}`);
   } else if (card.cardType === 'media_compare') {
     if (submission.verdict === 'rework') {
       const tags = Array.isArray(submission.issueTags) && submission.issueTags.length > 0
-        ? `（问题：${submission.issueTags.join('、')}）`
+        ? (isEn ? ` (issues: ${submission.issueTags.join(', ')})` : `（问题：${submission.issueTags.join('、')}）`)
         : '';
-      parts.push(`结论：需要局部返工${tags}`);
+      parts.push(isEn ? `Verdict: rework needed${tags}` : `结论：需要局部返工${tags}`);
     } else {
       const picked = card.items?.find((it) => it.id === submission.pickedId);
-      parts.push(`采用：${picked?.label || submission.pickedId || '已选版本'}`);
+      parts.push(isEn
+        ? `Picked: ${picked?.label || submission.pickedId || 'selected version'}`
+        : `采用：${picked?.label || submission.pickedId || '已选版本'}`);
     }
   } else if (card.cardType === 'plan_choice') {
     const picked = card.options?.find((o) => o.id === submission.optionId);
-    parts.push(`拍板方案：${picked?.title || submission.optionId || '已选方案'}`);
+    parts.push(isEn
+      ? `Selected plan: ${picked?.title || submission.optionId || 'selected option'}`
+      : `拍板方案：${picked?.title || submission.optionId || '已选方案'}`);
   }
-  if (submission.note) parts.push(`补充说明：${submission.note}`);
-  return parts.join('；') || '用户已提交选择。';
+  if (submission.note) parts.push(isEn ? `Note: ${submission.note}` : `补充说明：${submission.note}`);
+  return parts.join(isEn ? '; ' : '；') || (isEn ? 'User submitted selection.' : '用户已提交选择。');
 }
 
 export function createDecisionCardHostTool({
@@ -321,14 +335,15 @@ export function createDecisionCardHostTool({
             await api.details({ beeftvDecisionCard: null }, context).catch(() => {});
           }
           if (signalState.kind === 'expired') {
+            const turnLocale = entry?.turn?.locale || 'zh-CN';
             return {
-              content: [{ type: 'text', text: JSON.stringify({ cardId: existingCard.cardId, action: 'expired', summary: '决策卡等待超时，请询问用户是否继续。' }) }],
+              content: [{ type: 'text', text: JSON.stringify({ cardId: existingCard.cardId, action: 'expired', summary: turnLocale === 'en' ? 'Decision card timed out; please ask the user whether to continue.' : '决策卡等待超时，请询问用户是否继续。' }) }],
             };
           }
           const submission = signalState.kind === 'value' && signalState.value && typeof signalState.value === 'object'
             ? signalState.value
             : { action: 'cancel' };
-          const summaryText = formatDecisionCardSummary(existingCard, submission);
+          const summaryText = formatDecisionCardSummary(existingCard, submission, entry?.turn?.locale || 'zh-CN');
           if (entry?.turn) {
             if (!Array.isArray(entry.turn.resolvedDecisionCards)) entry.turn.resolvedDecisionCards = [];
             entry.turn.resolvedDecisionCards.push({
@@ -377,7 +392,7 @@ export function createDecisionCardHostTool({
         }
         allowedNodeIds = new Set(canvas.nodes.map((n) => String(n?.id || '').trim()).filter(Boolean));
       }
-      const normalized = normalizeDecisionCardInput(rawArgs, { allowedNodeIds });
+      const normalized = normalizeDecisionCardInput(rawArgs, { allowedNodeIds, locale: entry?.turn?.locale || 'zh-CN' });
       const cardId = `dc_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
       const cardMeta = {
         ...normalized,

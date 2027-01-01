@@ -308,7 +308,7 @@ export function formatSkillCatalog(items, { total = items?.length || 0, toolName
     '<available_skills>',
   ];
   if (hiddenModelSkills > 0) {
-    lines.splice(1, 0, `另有 ${hiddenModelSkills} 个模型与参考图专项写作技能已内置（未展开占列）：查 model_catalog 选定模型后，若返回的 directorGuidance.recommendedSkillId 非空（或 canvas_node_configure 返回 recommendedSkillId），必须先调用 skill_load(id) 读取该模型写作规则再配参写词。`);
+    lines.splice(1, 0, `另有 ${hiddenModelSkills} 个模型与参考图专项写作技能已内置（未展开占列）：查 model_catalog 选定模型后，directorGuidance 已提供关键能力与注意事项；需要特定模型提示词语法或模板时可按需调用 skill_load(id) 读取（见 directorGuidance.recommendedSkillId 或 canvas_node_configure 返回的 recommendedSkillId）。`);
   }
   if (total > items.length) {
     lines.splice(1, 0, `当前共安装 ${total} 个技能，此处显示前 ${items.length} 个；可调用 skill_catalog，传 q 搜索名称和说明，或用 offset、limit 翻页。找到 id 后调用 skill_load 读取。`);
@@ -350,7 +350,10 @@ export function createSkillCatalogSection({ readCatalog, cache = {}, getToolName
 
 export const SKILL_LOAD_PARAMETERS = {
   type: 'object',
-  properties: { id: { type: 'string', description: '技能目录里的 id' } },
+  properties: {
+    id: { type: 'string' },
+    action: { type: 'string', enum: ['load', 'unload'] },
+  },
   required: ['id'],
   additionalProperties: false,
 };

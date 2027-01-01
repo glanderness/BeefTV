@@ -199,7 +199,7 @@ describe('creative producer durable host', () => {
     }
   });
 
-  test('plan_update maintains <beeftv_plan> and onYield continues todo steps until needs_user', async () => {
+  test('plan_update maintains <beeftv_plan> and onYield continues doing steps until needs_user', async () => {
     const fixture = await createProducerFixture({
       script(_body, callIndex) {
         if (callIndex === 1) {
@@ -210,7 +210,7 @@ describe('creative producer durable host', () => {
                 goal: '制作两镜短剧并提议首帧',
                 items: [
                   { id: 's1', title: '编写分镜脚本', status: 'done' },
-                  { id: 's2', title: '创建首帧节点并提议生成', status: 'todo' },
+                  { id: 's2', title: '创建首帧节点并提议生成', status: 'doing' },
                 ],
               },
             },
@@ -242,7 +242,7 @@ describe('creative producer durable host', () => {
       const record = await fixture.store.wait(entry, sub);
 
       expect(fixture.payloads.length).toBe(4);
-      expect(userText(fixture.payloads[2])).toContain('计划还没做完。继续做「创建首帧节点并提议生成」');
+      expect(userText(fixture.payloads[2])).toContain('计划还没做完。步骤「创建首帧节点并提议生成」仍在进行中');
       expect(systemText(fixture.payloads[3])).not.toContain('<beeftv_plan>');
       expect(systemText(fixture.payloads[3])).toBe(systemText(fixture.payloads[0]));
       expect(userText(fixture.payloads[3])).toContain('<beeftv_plan>');

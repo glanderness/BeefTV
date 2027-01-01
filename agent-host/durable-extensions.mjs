@@ -7,7 +7,7 @@ import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode';
 import { officialNativeHistory } from './native-history.mjs';
 import { downgradeUnpinnedAssistantMessages } from './media-content.mjs';
 import { adaptProviderPromptCache } from './prompt-cache.mjs';
-import { SYSTEM_PROMPT } from './system-prompt.mjs';
+import { SYSTEM_PROMPT, systemPromptForLocale } from './system-prompt.mjs';
 import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, expandSkillContent, loadPinnedSkills, loadedSkillRecord,
   normalizeSkillCatalog, sameSkillPin, skillsToLoad } from './skill-resource.mjs';
 import { createPersonalizationExtension } from './personalization.mjs';
@@ -202,7 +202,7 @@ export async function installDurableExtensions({
   function hostTools() {
     const items = [{
       name: 'plan_update', label: 'plan.update', readOnly: true, replay: 'safe',
-      description: '更新当前创作计划（整体替换步骤清单）',
+      description: '更新创作计划',
       parameters: PLAN_UPDATE_PARAMETERS,
       execute: async (toolCallId, args) => {
         const started = Date.now();
@@ -226,9 +226,22 @@ export async function installDurableExtensions({
     if (skills) {
       items.push({
         name: 'skill_load', label: 'skill.load', readOnly: false, replay: 'safe',
-        description: '按技能目录 id 加载已安装技能正文',
+        description: '加载或卸载技能',
         parameters: SKILL_LOAD_PARAMETERS,
         execute: async (_toolCallId, args, signal) => {
+          const action = args?.action === 'unload' ? 'unload' : 'load';
+          const skillId = String(args?.id || '').trim();
+          if (action === 'unload') {
+            if (!skillId) throw fail('invalid_params: 缺少技能 id');
+            let removed = false;
+            await update(entry, (doc) => {
+              const prev = Array.isArray(doc.loadedSkills) ? doc.loadedSkills : [];
+              const next = prev.filter((item) => item?.skillId !== skillId);
+              removed = next.length !== prev.length;
+              doc.loadedSkills = next;
+            });
+            return { content: [{ type: 'text', text: removed ? `已卸载技能 ${skillId}，后续不再受其步骤约束。` : `技能 ${skillId} 当前未加载。` }] };
+          }
           const resolved = await resolveSkillPinById(args?.id, signal);
           if (!resolved) throw fail('skill_not_installed: 技能目录里没有这个 id');
           const [resource] = await loadPinnedSkills({ pins: [resolved.pin], signal,
@@ -237,7 +250,7 @@ export async function installDurableExtensions({
           await update(entry, (doc) => {
             doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, [loadedSkillRecord(resource, 'tool', entry.turn.turnId)]);
           });
-          return { content: [{ type: 'text', text: expandSkillContent('按上面技能的步骤继续当前任务。', [resource]) }] };
+          return { content: [{ type: 'text', text: expandSkillContent('按当前任务需要参考上面技能；切换话题时可调用 skill_load({ id, action: "unload" })。', [resource]) }] };
         },
       });
     }
@@ -663,15 +676,17 @@ export async function installDurableExtensions({
           const latestLoaded = latestLoadedSkillRecords(nativeDoc?.loadedSkills)
             .filter((rec) => rec?.skillId && rec?.versionId && skillHashPattern.test(rec?.contentHash || ''));
           if (skills && typeof skills.readVersion === 'function' && latestLoaded.length > 0) {
-            const missingPins = latestLoaded
-              .filter((rec) => !skillBlockVisible(baseMessages, rec))
-              .map((rec) => ({ skillId: rec.skillId, versionId: rec.versionId, contentHash: rec.contentHash }));
-            if (missingPins.length > 0) {
+            const selectedLoaded = latestLoaded.filter((rec) => rec.source === 'selected');
+            const toolLoaded = latestLoaded.filter((rec) => rec.source !== 'selected').slice(-2);
+            const candidates = [...selectedLoaded, ...toolLoaded];
+            const missingRecs = candidates.filter((rec) => !skillBlockVisible(baseMessages, rec));
+            if (missingRecs.length > 0) {
               const agent = await _runtime.agent(context);
               const ref = agent.model;
               const model = ref ? _runtime.models.getModel(ref.provider, ref.modelId) : undefined;
               const restored = [];
-              for (const pin of missingPins) {
+              for (const rec of missingRecs) {
+                const pin = { skillId: rec.skillId, versionId: rec.versionId, contentHash: rec.contentHash };
                 try {
                   const [resource] = await loadPinnedSkills({
                     pins: [pin],
@@ -680,6 +695,9 @@ export async function installDurableExtensions({
                   });
                   if (resource) restored.push(resource);
                 } catch (error) {
+                  // Only explicit user-selected /skill pins fail closed on restore;
+                  // self-loaded reference skills are best-effort.
+                  if (rec.source !== 'selected') continue;
                   if (!entry.generation.aborted && !context?.abortSignal?.aborted) {
                     const reason = error?.reason || 'skill_version_unavailable';
                     entry.generation.toolGateFailure = { reason, message: error?.message || `技能正文恢复失败: ${pin.skillId}` };
@@ -689,7 +707,7 @@ export async function installDurableExtensions({
                 }
               }
               if (restored.length > 0) {
-                restoredSkillsText = restoredSkillMessage(fitRestoredSkills(restored, model?.contextWindow)).content[0].text;
+                restoredSkillsText = restoredSkillMessage(fitRestoredSkills(restored, model?.contextWindow), Date.now(), entry.turn?.locale || 'zh-CN').content[0].text;
               }
             }
           }
@@ -699,7 +717,7 @@ export async function installDurableExtensions({
               : '';
           const messages = withCurrentStudio(baseMessages, studioDigest, {
             includeStudio: typeof readCanvas === 'function',
-            planText: renderPlanSection(nativeDoc?.plan) || '',
+            planText: renderPlanSection(nativeDoc?.plan, entry.turn?.locale || 'zh-CN') || '',
             restoredSkillsText,
             mediaCutoffEntryId: cutoffEval.cutoffEntryId,
             mediaCutoffMessageIndex: cutoffEval.cutoffMessageIndex,
@@ -747,6 +765,7 @@ export async function installDurableExtensions({
         const prompt = planContinuation(doc?.plan, {
           continuations: cont.planContinuations || 0,
           maxContinuations: maxPlanContinuations,
+          locale: entry.turn?.locale || 'zh-CN',
         });
         if (!prompt) return;
         await mutateTurnContinuation(entry, (draft) => {
@@ -795,15 +814,28 @@ export async function installDurableExtensions({
       const latestTools = [...selectedHostTools, ...builtinExtensionTools, ...entry.pluginTools];
       entry.toolNames = latestTools.map((tool) => tool.name);
       if (entry.root) {
+        const resolvedInstructions =
+          instructions === SYSTEM_PROMPT && entry.sessionLocale
+            ? systemPromptForLocale(entry.sessionLocale)
+            : instructions;
+        entry._configuredInstructions = resolvedInstructions;
         await entry.root.configure({
           tools: latestTools,
-          instructions,
+          instructions: resolvedInstructions,
         }, CTX);
       }
     });
     configureQueue = next;
     return next;
   }
+  entry.syncSessionLocale = async () => {
+    const target =
+      instructions === SYSTEM_PROMPT && entry.sessionLocale
+        ? systemPromptForLocale(entry.sessionLocale)
+        : instructions;
+    if (entry._configuredInstructions === target) return;
+    await syncActiveTools();
+  };
 
   entry.hasHostToolsDrift = (mode = entry.permissionMode || entry.generation.permissionMode || 'full-access') => {
     const probeGeneration = { ...entry.generation, permissionMode: mode };

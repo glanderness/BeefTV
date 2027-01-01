@@ -269,10 +269,12 @@ function findCatalogModel(modelId, api, baseUrl = '') {
 // This compatibility route has returned concatenated arguments for distinct
 // calls, including when parallel_tool_calls=false. Never guess missing names
 // or IDs from that payload. Business tools retain their own batch parameters.
-export function toolCallCapabilityContext({ api, modelId }) {
-  return api === 'openai-completions' && modelId === 'gemini-3.8-flash'
-    ? '[本轮工具通路限制，优先于多工具合并建议和「计划更新与提方案同一次响应发出」的要求：每条模型响应只调用一个工具，等结果再决定下一步；不能同一响应发出多个不同工具调用。优先用单个业务工具的批量或组合参数：model_catalog capabilities、canvas_script_prepare script、混合 canvas_generation_submit。需要成片和可编辑工程时使用 canvas_timeline_deliver，一次完成时间线保存、合成、画布绑定和工程导出；不要拆成逐步调用，只有组合回执明确失败时才恢复对应原步骤。计划更新与其他工具也分开。这是兼容通路限制，不需要用户逐步确认或人工续做。]'
-    : '';
+export function toolCallCapabilityContext({ api, modelId, locale = 'zh-CN' }) {
+  if (!(api === 'openai-completions' && modelId === 'gemini-3.8-flash')) return '';
+  if (locale === 'en') {
+    return '[Tool transport constraint: call only ONE tool per model response and wait for its result before the next call. Do not emit multiple tool calls in the same response. Prefer batch/composite tools (model_catalog capabilities, canvas_script_prepare script, batched canvas_generation_submit, canvas_timeline_deliver). Keep plan_update separate. This is a transport workaround, not a user approval step.]';
+  }
+  return '[本轮工具通路限制，优先于多工具合并建议和「计划更新与提方案同一次响应发出」的要求：每条模型响应只调用一个工具，等结果再决定下一步；不能同一响应发出多个不同工具调用。优先用单个业务工具的批量或组合参数：model_catalog capabilities、canvas_script_prepare script、混合 canvas_generation_submit。需要成片和可编辑工程时使用 canvas_timeline_deliver，一次完成时间线保存、合成、画布绑定和工程导出；不要拆成逐步调用，只有组合回执明确失败时才恢复对应原步骤。计划更新与其他工具也分开。这是兼容通路限制，不需要用户逐步确认或人工续做。]';
 }
 
 const LEGACY_TURN_ACCUMULATOR_KEYS = [
@@ -432,7 +434,26 @@ export function appendExternalReferencesToContent(content, references = []) {
 // turnContextPrefix 把后端验证过、随 Chat 信封下发的范围交给模型当固定上下文。
 // 这里只是「告诉模型可以引用什么」，真正的授权仍在后端按回合记录裁决：
 // 模型即使编造别的 assetId/canvasId，工具调用也会在共享操作层被 scope_denied 拒绝。
-export function turnContextPrefix({ canvasId, selectedNodeIds = [], references = [], permissionMode = 'canvas' }) {
+export function turnContextPrefix({ canvasId, selectedNodeIds = [], references = [], permissionMode = 'canvas', locale = 'zh-CN' }) {
+  if (locale === 'en') {
+    const parts = [`Current canvas ${canvasId}`];
+    parts.push(
+      permissionMode === 'read-only'
+        ? 'read-only workspace access; cannot edit or generate'
+        : permissionMode === 'full-access'
+          ? 'can read and edit canvases in this workspace; paid generation still requires user confirmation'
+          : 'can edit current canvas; other canvases are read-only',
+    );
+    const selected = selectedNodeIds.map((id) => String(id)).filter(Boolean);
+    if (selected.length > 0) parts.push(`Selected: ${selected.join(', ')}`);
+    const assets = references.filter((item) => item?.kind === 'asset' && item.id).map((item) => String(item.id));
+    const canvases = references.filter((item) => item?.kind === 'canvas' && item.id).map((item) => String(item.id));
+    const externalSummary = formatExternalReferencesSummary(references);
+    if (assets.length > 0) parts.push(`Referenced assets: ${assets.join(', ')}`);
+    if (canvases.length > 0) parts.push(`Referenced canvases${permissionMode === 'full-access' ? '' : ' (read-only)'}: ${canvases.join(', ')}`);
+    if (externalSummary) parts.push(externalSummary);
+    return `[${parts.join(' | ')}]`;
+  }
   const parts = [`当前画布 ${canvasId}`];
   parts.push(permissionMode==='read-only' ? '只能读取工作区内容，不能修改或生成' : permissionMode==='full-access' ? '可以读取和修改本工作区的画布；付费生成仍需用户确认' : '可修改当前画布，其他画布只读');
   const selected = selectedNodeIds.map((id) => String(id)).filter(Boolean);

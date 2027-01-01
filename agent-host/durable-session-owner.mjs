@@ -61,6 +61,7 @@ const STATE = defineDoc({
     turns: [],
     loadedSkills: [],
     plan: emptyPlan(),
+    sessionLocale: '',
     studioDigestText: '',
     lastStudioSnapshot: null,
     lastStudioSnapshotRevision: null,
@@ -101,7 +102,7 @@ export function createDurableSessionStore({
   dispatchDiagnostics = null,
   skills = null,
   readCanvas = null,
-  maxPlanContinuations = 6,
+  maxPlanContinuations = 2,
   thinkingLevel = agentThinkingLevel(),
   opsRequest = null,
   precheckTool = null,
@@ -249,8 +250,9 @@ export function createDurableSessionStore({
     }
     return modelRef;
   }
-  function hydrate(entry, active) {
+  function hydrate(entry, active, docLocale = '') {
     entry.busy = Boolean(active);
+    if (docLocale && !entry.sessionLocale) entry.sessionLocale = docLocale;
     if (!active) return;
     const restored = active.effects ? JSON.parse(JSON.stringify(active.effects)) : {};
     for (const key of TURN_ACCUMULATOR_KEYS) {
@@ -262,6 +264,10 @@ export function createDurableSessionStore({
     if (activeModelId && !entry._activeModelId) entry._activeModelId = activeModelId;
     entry.permissionMode = active.permissionMode || 'canvas';
     entry.generation.permissionMode = entry.permissionMode;
+    if (active.locale) {
+      entry.turn.locale = active.locale;
+      if (!entry.sessionLocale) entry.sessionLocale = active.locale;
+    }
     if (active.webMode === true) entry.webMode = true;
     entry.generation.aborted ||= Boolean(active.stopped);
     entry.generation.intentEpoch = active.intentEpoch || 0;

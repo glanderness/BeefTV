@@ -322,7 +322,7 @@ export function createDurableSessionRepository({
           throw fail('durable_version_mismatch');
         }
         if (hostState?.active) {
-          hydrate(entry, hostState.active);
+          hydrate(entry, hostState.active, hostState.sessionLocale || '');
           entry.busy = false;
           entry.log.push(...(hostState.active.log || []));
         }
@@ -357,7 +357,8 @@ export function createDurableSessionRepository({
         hostState = await state(entry);
       }
       if (hostState.canvasId !== canvasId || hostState.sessionId !== sessionId || hostState.version !== durableVersion) throw fail('durable_version_mismatch');
-      hydrate(entry, hostState.active);
+      hydrate(entry, hostState.active, hostState.sessionLocale || '');
+      if (entry.sessionLocale) await entry.syncSessionLocale?.();
       entry.log.push(...(hostState.active?.log || []));
       return entry;
     } catch (error) {

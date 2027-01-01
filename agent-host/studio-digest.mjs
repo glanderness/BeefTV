@@ -51,7 +51,7 @@ function extractMessageText(message) {
 }
 
 const SERIALIZED_STUDIO_TAIL_RE =
-  /^(?:\[系统恢复：以下技能之前已加载，因对话被压缩，原文补回。[\s\S]*<\/skill>(?:\n\n|$))?(?:<beeftv_plan>\n[\s\S]*\n<\/beeftv_plan>(?:\n\n|$))?(?:<beeftv_studio>\n[\s\S]*\n<\/beeftv_studio>)?$/;
+  /^(?:(?:\[系统恢复：以下技能之前已加载，因对话被压缩，原文补回。|\[System restore: the following skill\(s\) were loaded earlier and restored after context compaction\.)[\s\S]*<\/skill>(?:\n\n|$))?(?:<beeftv_plan>\n[\s\S]*\n<\/beeftv_plan>(?:\n\n|$))?(?:<beeftv_studio>\n[\s\S]*\n<\/beeftv_studio>)?$/;
 
 export function isTransientStudioTailText(raw) {
   const text = typeof raw === 'string' ? raw.trim() : '';
@@ -59,7 +59,8 @@ export function isTransientStudioTailText(raw) {
   return (
     (text.startsWith('<beeftv_studio>\n') ||
       text.startsWith('<beeftv_plan>\n') ||
-      text.startsWith('[系统恢复：以下技能之前已加载，因对话被压缩，原文补回。')) &&
+      text.startsWith('[系统恢复：以下技能之前已加载，因对话被压缩，原文补回。') ||
+      text.startsWith('[System restore: the following skill(s) were loaded earlier and restored after context compaction.')) &&
     SERIALIZED_STUDIO_TAIL_RE.test(text)
   );
 }

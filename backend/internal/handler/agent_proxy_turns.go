@@ -20,6 +20,7 @@ import (
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/skills"
 	"infinite-canvas/backend/internal/supporttrace"
@@ -220,7 +221,7 @@ func registerAgentProxyTurnRoutes(
 		}
 		c.Header("X-Beeftv-Turn-Admission", "admitted")
 		svc.SupportTrace().Event(c.Request.Context(), "assistant.turn", supporttrace.Fields{UserID: c.GetString("agentUserId"), CanvasID: payload.CanvasID, TurnID: turnID, SessionID: payload.SessionID, Reason: "turn_opened"})
-		forwarded, err := withTurnEnvelope(body, turnID, revisionBefore, references, input.PermissionMode)
+		forwarded, err := withTurnEnvelope(body, turnID, revisionBefore, references, input.PermissionMode, beeftv.LocaleFromContext(c.Request.Context()))
 		if err == nil && IsWebModeRequest(c) {
 			forwarded, err = buildWebAssistantTurnEnvelope(c, forwarded)
 		}
@@ -519,7 +520,7 @@ func assistantTerminalLine(line []byte, turnID string) bool {
 // withTurnEnvelope 把后端决定的轮次标识、轮前版本、权限模式与已校验的额外引用补进转发体：
 // 这些受信任字段必须由后端生成/校验，宿主不能自报轮次身份，模型也不能自授引用；
 // 关闭 HTML 转义避免含大量 < > & 的提示词在转发时体积膨胀。
-func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, references []assistantReference, permissionMode string) ([]byte, error) {
+func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, references []assistantReference, permissionMode string, locale string) ([]byte, error) {
 	var payload map[string]any
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, err
@@ -527,6 +528,9 @@ func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, referenc
 	payload["turnId"] = turnID
 	payload["revisionBefore"] = revisionBefore
 	payload["permissionMode"] = permissionMode
+	if trimmedLocale := beeftv.NormalizeLocale(locale); trimmedLocale != "" {
+		payload["locale"] = trimmedLocale
+	}
 	delete(payload, "pendingCanvasSync")
 	if len(references) > 0 {
 		payload["references"] = references

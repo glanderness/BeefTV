@@ -512,6 +512,9 @@ func buildWebAssistantTurnEnvelope(c *gin.Context, body []byte) ([]byte, error) 
 	if strings.TrimSpace(principal.EffectiveTeamID) != "" {
 		opsHeaders["X-Beeftv-Team-Id"] = principal.EffectiveTeamID
 	}
+	if locale := beeftv.LocaleFromContext(c.Request.Context()); locale != "" {
+		opsHeaders[beeftv.LocaleHeader] = locale
+	}
 	payload["opsForwardHeaders"] = opsHeaders
 	return json.Marshal(payload)
 }
@@ -532,6 +535,11 @@ func attachWebRuntimeAuthHeader(c *gin.Context, req *http.Request) {
 	}
 	if req.Header.Get(assistantruntime.ForwardWebSessionTokenHeader) == "" && strings.TrimSpace(principal.RawSessionToken) != "" {
 		req.Header.Set(assistantruntime.ForwardWebSessionTokenHeader, principal.RawSessionToken)
+	}
+	if req.Header.Get(beeftv.LocaleHeader) == "" {
+		if locale := beeftv.LocaleFromContext(c.Request.Context()); locale != "" {
+			req.Header.Set(beeftv.LocaleHeader, locale)
+		}
 	}
 	var beef *beeftv.Service
 	if deps, okDeps := runtimeDependencies(c); okDeps {

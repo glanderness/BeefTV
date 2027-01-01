@@ -64,10 +64,35 @@ function supportsNativeImage(model) {
 }
 
 export function mediaCapabilityContext(model) {
+  const locale = model?.locale === 'en' ? 'en' : 'zh-CN';
   const declared = normalizeInputModalities(model?.inputModalities);
   const supportsVideo = defaultSupportsNativeMedia({ ...model, modality: 'video' });
   const supportsAudio = defaultSupportsNativeMedia({ ...model, modality: 'audio' });
   const supportsImage = supportsNativeImage(model);
+  if (locale === 'en') {
+    if (supportsVideo && supportsAudio) {
+      return supportsImage
+        ? '[Media capabilities: supports frames, video, and audio directly; report only what was actually read.]'
+        : '[Media capabilities: supports video and audio directly (no standalone images); report only what was actually read.]';
+    }
+    if (supportsVideo) {
+      return supportsImage
+        ? '[Media capabilities: primary model can inspect frames and video visuals plus objective checks, not audio. Use media_review mode=video/audio for dialogue, lip-sync, or music checks; mark uninspected if unavailable.]'
+        : '[Media capabilities: primary model can inspect video visuals plus objective checks, not standalone images or audio. Use media_review for stills/audio/dialogue checks; mark uninspected if unavailable.]';
+    }
+    if (supportsAudio) {
+      return supportsImage
+        ? '[Media capabilities: primary model can inspect frames and audio plus objective checks, not video motion. Use media_review mode=video for continuous motion checks; mark uninspected if unavailable.]'
+        : '[Media capabilities: primary model can inspect audio plus objective checks, not images or video. Use media_review mode=video for visual checks; mark uninspected if unavailable.]';
+    }
+    if (declared.length > 0 && !supportsImage) {
+      return '[Media capabilities: text-only primary model. Use media_review for image/video/audio inspection and media_check for free objective checks; mark uninspected if unavailable.]';
+    }
+    if (declared.length === 0) {
+      return '[Media capabilities: native image/video/audio input not declared. Use media_review for image/video/audio inspection and media_check for free objective checks; mark uninspected if unavailable.]';
+    }
+    return '[Media capabilities: primary model can inspect frames and objective checks, not video/audio. Use media_review mode=video/audio for motion and sound checks; mark uninspected if unavailable.]';
+  }
   if (supportsVideo && supportsAudio) {
     return supportsImage
       ? '[本轮媒体能力：可请求 frames 静态画面、video 连续视频和 audio 音频；结论以实际成功读取的内容为准。]'

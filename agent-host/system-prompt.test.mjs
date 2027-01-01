@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { expect, test } from 'bun:test';
-import { SYSTEM_PROMPT } from './system-prompt.mjs';
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_EN, systemPromptForLocale } from './system-prompt.mjs';
 
 test('media policy chooses minimum evidence and never presents frames as watched or heard media', () => {
   for (const instruction of ['最低必要', 'mode=frames', 'mode=video', 'mode=audio', '静态截图', '不能据此声称', '15 秒', '分段', '实际读取的区间']) {
@@ -15,11 +15,14 @@ test('media policy chooses minimum evidence and never presents frames as watched
   expect(SYSTEM_PROMPT).toContain('媒体检查不能证明 ZIP 已生成');
 });
 
-test('skills preserve ordered work without imposing a confirmation after every step', () => {
-  for (const instruction of ['之后每一轮都按它的步骤顺序执行', '连续推进无需确认的步骤', '用户明确要求分步确认', '系统暂停等待审批时才暂停', '当前提供的工具与模型目录', '数量、画幅、类别', '先用 skill_load 读取', '没做的步骤不能说成已完成']) {
+test('skills apply to matching workflow without permanently locking topic switches', () => {
+  for (const instruction of ['仅在继续对应工作流时按其步骤与限制执行', '连续推进无需确认的步骤', '用户明确要求分步确认', '系统暂停等待审批时才暂停', '当前工具与模型目录', 'action:"unload"', '按需 skill_load 读取', '没做的步骤不能说成已完成']) {
     expect(SYSTEM_PROMPT).toContain(instruction);
   }
   expect(SYSTEM_PROMPT).toContain('不要因题材相同而把单张图片、单个视频扩展成整套流程');
+  expect(SYSTEM_PROMPT_EN.length).toBeLessThanOrEqual(2500);
+  expect(systemPromptForLocale('en')).toBe(SYSTEM_PROMPT_EN);
+  expect(systemPromptForLocale('zh-CN')).toBe(SYSTEM_PROMPT);
 });
 
 test('storyboard image and video nodes are bound back to their rows with the row prompts', () => {

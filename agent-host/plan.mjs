@@ -52,13 +52,21 @@ export function applyPlanUpdate(current, args, now = new Date().toISOString()) {
       seen.add(id);
       return { id, title: clip(item.title, 60), status: item.status, ...(item.note ? { note: clip(item.note, 120) } : {}) };
     });
-    if (next.items.filter((item) => item.status === 'doing').length > 1) throw fail('invalid_plan: 同一时间只能有一步“进行中”');
   }
   return next;
 }
 
 // 系统提示里的计划段落：每轮都是最新状态，压缩后也不会丢。
-export function renderPlanSection(plan) {
+const LABEL_EN = { todo: 'todo', doing: 'doing', done: 'done', needs_user: 'needs user', blocked: 'blocked' };
+export function renderPlanSection(plan, locale = 'zh-CN') {
+  if (locale === 'en') {
+    if (!plan?.items?.length) return plan?.updatedAt ? 'Current production plan: all steps completed.' : undefined;
+    const lines = ['Current production plan (maintain via plan_update):'];
+    if (plan.goal) lines.push(`Goal: ${plan.goal}`);
+    plan.items.forEach((item, index) => lines.push(`${index + 1}. [${LABEL_EN[item.status] || item.status}] ${item.title}${item.note ? ` (${item.note})` : ''}  (${item.id})`));
+    lines.push('Update status when steps finish; mark needs_user and stop when confirmation or paid approval is needed; mark blocked on errors; never mark unfinished steps done.');
+    return lines.join('\n');
+  }
   if (!plan?.items?.length) return plan?.updatedAt ? '当前制作计划：所有步骤已完成。' : undefined;
   const lines = ['当前制作计划（你自己维护；用 plan_update 更新）：'];
   if (plan.goal) lines.push(`目标：${plan.goal}`);
@@ -67,13 +75,17 @@ export function renderPlanSection(plan) {
   return lines.join('\n');
 }
 
-// 一轮回答结束时是否应该自动接着做下一步。预算和次数上限由调用方给出。
-export function planContinuation(plan, { continuations = 0, maxContinuations = 6 } = {}) {
+// 一轮回答结束时是否应该自动接着做下一步。仅当仍有进行中(doing)步骤时才续跑，
+// 避免模型已交付阶段结果、仅剩待做(todo)步骤时被强行拉回循环。
+export function planContinuation(plan, { continuations = 0, maxContinuations = 2, locale = 'zh-CN' } = {}) {
   if (!plan?.items?.length || continuations >= maxContinuations) return undefined;
   if (plan.items.some((item) => item.status === 'needs_user' || item.status === 'blocked')) return undefined;
-  const next = plan.items.find((item) => item.status === 'doing') || plan.items.find((item) => item.status === 'todo');
+  const next = plan.items.find((item) => item.status === 'doing');
   if (!next) return undefined;
-  return `计划还没做完。继续做「${next.title}」；做完用 plan_update 更新状态。遇到需要用户确认、回答或点“生成”的地方，标 needs_user 并停下来。`;
+  if (locale === 'en') {
+    return `Step "${next.title}" is still in progress. Continue finishing it and update status via plan_update, or mark remaining items done/needs_user and stop if the user's request is satisfied.`;
+  }
+  return `计划还没做完。步骤「${next.title}」仍在进行中，请继续完成并用 plan_update 更新状态；若当前要求已满足或需用户确认，请标 done/needs_user 后停下。`;
 }
 
 // 给界面看的计划（不含内部字段）。
