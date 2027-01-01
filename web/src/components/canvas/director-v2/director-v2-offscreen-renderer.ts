@@ -100,13 +100,24 @@ export type DirectorFrameCapturePlan = {
 
 export const DIRECTOR_MAX_ENCODE_FRAMES = 600;
 
-export function resolveDirectorFrameCapturePlan(durationSec: number): DirectorFrameCapturePlan {
+export function resolveDirectorFrameCapturePlan(
+    durationSec: number,
+    measuredFrameMs?: number,
+): DirectorFrameCapturePlan {
     const safeDur = Math.min(
         DIRECTOR_MAX_DURATION_SEC,
         Math.max(1, Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 5),
     );
     const captureFps = safeDur <= 20 ? 12 : 10;
-    const totalFrames = Math.max(2, Math.min(DIRECTOR_MAX_ENCODE_FRAMES, Math.round(safeDur * captureFps)));
+    let totalFrames = Math.max(2, Math.min(DIRECTOR_MAX_ENCODE_FRAMES, Math.round(safeDur * captureFps)));
+    if (typeof measuredFrameMs === "number" && Number.isFinite(measuredFrameMs) && measuredFrameMs > 0) {
+        // Keep offscreen frame capture safely inside the viewport render timeout even with high-poly GLB props on slow GPUs.
+        const targetRenderBudgetMs = Math.min(35_000, Math.max(15_000, safeDur * 900));
+        const maxFramesBySpeed = Math.max(2, Math.floor(targetRenderBudgetMs / measuredFrameMs));
+        if (maxFramesBySpeed < totalFrames) {
+            totalFrames = maxFramesBySpeed;
+        }
+    }
     return {
         captureFps,
         totalFrames,
@@ -323,12 +334,21 @@ export async function renderDirectorExportAssets(options: {
         if (includeVideo && canvasId && typeof offscreenCanvas.toBlob === "function") {
             try {
                 // Deterministic frame stepping + backend FFmpeg encoding avoids WKWebView/background-tab MediaRecorder truncation.
-                const plan = resolveDirectorFrameCapturePlan(durationSec);
-                const frames: Blob[] = [];
+                // Measure frame 0 render + JPEG encode cost first so heavy GLB props adapt frame count instead of timing out.
                 const maxPayloadBytes = 56 * 1024 * 1024;
+                let jpegQuality = durationSec > 20 ? 0.74 : 0.80;
+                const probeStart = typeof performance !== "undefined" ? performance.now() : Date.now();
+                renderAt(0);
+                const firstJpeg = await canvasToBlob(offscreenCanvas, "image/jpeg", jpegQuality);
+                const probeMs = Math.max(1, (typeof performance !== "undefined" ? performance.now() : Date.now()) - probeStart);
+                const plan = resolveDirectorFrameCapturePlan(durationSec, probeMs);
+                const frames: Blob[] = [];
                 let totalBytes = 0;
-                let jpegQuality = plan.durationSec > 20 ? 0.74 : 0.80;
-                for (let i = 0; i < plan.totalFrames; i++) {
+                if (firstJpeg && firstJpeg.size > 0) {
+                    frames.push(firstJpeg);
+                    totalBytes += firstJpeg.size;
+                }
+                for (let i = 1; i < plan.totalFrames && frames.length > 0; i++) {
                     renderAt((i / Math.max(1, plan.totalFrames - 1)) * plan.durationSec);
                     const frameBlob = await canvasToBlob(offscreenCanvas, "image/jpeg", jpegQuality);
                     if (!frameBlob || frameBlob.size === 0) {

@@ -374,7 +374,7 @@ func RegisterDirectorRoutes(
 			return
 		}
 		fps, _ := strconv.ParseFloat(strings.TrimSpace(c.PostForm("fps")), 64)
-		if math.IsNaN(fps) || math.IsInf(fps, 0) || !(fps >= 1 && fps <= 60) {
+		if math.IsNaN(fps) || math.IsInf(fps, 0) || !(fps >= 0.25 && fps <= 60) {
 			fps = 12
 		}
 		durationSec, _ := strconv.ParseFloat(strings.TrimSpace(c.PostForm("durationSec")), 64)
@@ -555,7 +555,7 @@ func validateDirectorFrameBytes(raw []byte) (image.Config, string, error) {
 }
 
 func buildDirectorFramesToMP4Args(ffmpegBin, inputPattern, outPath string, srcFPS, durationSec float64) []string {
-	if math.IsNaN(srcFPS) || math.IsInf(srcFPS, 0) || !(srcFPS >= 1 && srcFPS <= 60) {
+	if math.IsNaN(srcFPS) || math.IsInf(srcFPS, 0) || !(srcFPS >= 0.25 && srcFPS <= 60) {
 		srcFPS = 12
 	}
 	args := []string{

@@ -97,5 +97,14 @@ describe("director-v2-offscreen-renderer", () => {
         const clamped = resolveDirectorFrameCapturePlan(999);
         expect(clamped.durationSec).toBe(45);
         expect(clamped.totalFrames).toBeLessThanOrEqual(DIRECTOR_MAX_ENCODE_FRAMES);
+
+        // Heavy GLB prop on slow GPU adapts frame count within render budget while keeping exact duration ratio.
+        const slowGpu = resolveDirectorFrameCapturePlan(30, 600);
+        expect(slowGpu.totalFrames).toBe(45);
+        expect(slowGpu.totalFrames / slowGpu.effectiveFps).toBeCloseTo(30, 5);
+
+        // Fast GPU keeps full target frame count.
+        const fastGpu = resolveDirectorFrameCapturePlan(30, 15);
+        expect(fastGpu.totalFrames).toBe(300);
     });
 });
