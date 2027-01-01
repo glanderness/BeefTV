@@ -1,7 +1,7 @@
 // Deterministic composition inside one official Durable tool. Every side effect
 // remains an existing Go operation, with its own receipt and nested task key.
 export function timelineDeliveryTool(tools) {
-  const required = ['canvas.get', 'canvas.timeline.update', 'canvas.timeline.render', 'canvas.nodes.create', 'canvas.task.bind', 'canvas.project.export'];
+  const required = ['canvas.get', 'canvas.timeline.update', 'canvas.timeline.render', 'canvas.nodes.create', 'canvas.task.bind'];
   const byOperation = new Map(tools.map(tool => [tool.label, tool]));
   if (!required.every(name => byOperation.has(name))) return null;
   const render = byOperation.get('canvas.timeline.render');
@@ -20,7 +20,7 @@ export function timelineDeliveryTool(tools) {
   };
   return {
     name: 'canvas_timeline_deliver', label: 'canvas.timeline.deliver', readOnly: false, replay: 'safe',
-    description: '一次完成时间线保存、本地渲染、创建成片节点绑定与导出工程 ZIP；局部重生成传 refreshNodeIds',
+    description: '保存渲染绑定成片',
     parameters: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -29,12 +29,17 @@ export function timelineDeliveryTool(tools) {
         refreshNodeIds: byOperation.get('canvas.timeline.update').parameters.properties.refreshNodeIds,
         options: render.parameters.properties.options,
         title: { type: 'string', maxLength: 120 },
+        exportProject: { type: 'boolean' },
         ...(render.parameters.properties.canvasId ? { canvasId: render.parameters.properties.canvasId } : {}),
       },
       required: ['expectedRevision'],
     },
     execute: async (_id, args, signal, api) => {
       if (args.timeline !== undefined && args.refreshNodeIds !== undefined) throw new Error('invalid_params: timeline 与 refreshNodeIds 二选一');
+      const shouldExport = args.exportProject === true;
+      if (shouldExport && !byOperation.has('canvas.project.export')) {
+        throw new Error('operation_unavailable: canvas.project.export');
+      }
       const receipts = {};
       const canvas = args.canvasId === undefined ? {} : { canvasId: args.canvasId };
       let step;
@@ -106,13 +111,17 @@ export function timelineDeliveryTool(tools) {
         if (!nodeId) throw new Error('delivery_node_missing');
         const bound = await call('canvas.task.bind', { taskId: rendered.taskId, nodeId, outputIndex: 0 }, 'bind');
         if (bound.bindingStatus !== 'bound' || !Number.isSafeInteger(bound.revision)) throw new Error('delivery_binding_missing');
-        const project = await call('canvas.project.export', { expectedRevision: bound.revision }, 'project');
+        const project = shouldExport
+          ? await call('canvas.project.export', { expectedRevision: bound.revision }, 'project')
+          : undefined;
         return response({ status: 'delivered', canvasId: bound.canvasId, revision: bound.revision, nodeId,
-          taskId: rendered.taskId, project,
+          taskId: rendered.taskId, ...(project ? { project } : {}),
           local: rendered.local !== undefined ? rendered.local : true,
           charged: rendered.charged === true,
           ...(rendered.cloudMedia === true ? { cloudMedia: true } : {}),
-          note: '视频和可编辑工程已保存；尚须读取成片检查实际画面、声音及字幕。' });
+          note: project
+            ? '视频和可编辑工程已保存；尚须读取成片检查实际画面、声音及字幕。'
+            : '视频已保存并绑定到画布（未导出工程 ZIP）；尚须读取成片检查实际画面、声音及字幕。' });
       } catch (error) {
         if (signal?.aborted || !error.deliveryStep) throw error;
         return response({ status: 'incomplete', failedStep: step, error: error.message, details: error.details,

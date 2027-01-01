@@ -92,24 +92,41 @@ func checkMandateCapacity(
 	unquotedCount int,
 	hasUnavailable bool,
 	now time.Time,
+	localeOpt ...string,
 ) (ok bool, reason, message string) {
+	isEn := len(localeOpt) > 0 && strings.EqualFold(strings.TrimSpace(localeOpt[0]), "en")
 	if mandate == nil {
+		if isEn {
+			return false, "no_active_mandate", "No active production budget pack yet; approve this call or authorize a budget pack"
+		}
 		return false, "no_active_mandate", "尚未授权本片预算包，请批准本次调用或批准本片预算包"
 	}
 	if mandate.Status != model.MandateStatusActive || mandateIsExpired(mandate, now) {
+		if isEn {
+			return false, "mandate_" + mandate.Status, "Production budget pack is no longer active; please re-authorize"
+		}
 		return false, "mandate_" + mandate.Status, "当前预算包已不可用，请重新授权"
 	}
 	for _, k := range kinds {
 		if !mandateAllowsKind(mandate, k) {
+			if isEn {
+				return false, "mandate_kind_not_allowed", "Current budget pack does not cover this action type: " + k
+			}
 			return false, "mandate_kind_not_allowed", "当前预算包未授权该类型操作: " + k
 		}
 	}
 	if hasUnavailable {
+		if isEn {
+			return false, "mandate_quote_unavailable", "Official quote is temporarily unavailable; please confirm this call"
+		}
 		return false, "mandate_quote_unavailable", "暂时没拉到官方报价，为避免超预算需要你单独确认"
 	}
 	if unquotedCount > 0 {
 		rem := mandateRemainingUnquoted(mandate)
 		if mandate.MaxUnquotedCount <= 0 || unquotedCount > rem {
+			if isEn {
+				return false, "mandate_unquoted_not_allowed", "Unquoted or BYOK model calls require separate confirmation; remaining unquoted quota is insufficient"
+			}
 			return false, "mandate_unquoted_not_allowed", "未报价或自带 Key 模型需要单独确认，当前预算包未报价额度不足"
 		}
 	}
@@ -117,6 +134,9 @@ func checkMandateCapacity(
 		rem := mandateRemainingCNY(mandate)
 		if roundCNY(quotedCNY) > rem {
 			display := defaultEnvBillingDisplay()
+			if isEn {
+				return false, "mandate_budget_exceeded", fmt.Sprintf("Estimated %s exceeds remaining budget pack %s", formatBillingAmount(quotedCNY, display), formatBillingAmount(rem, display))
+			}
 			return false, "mandate_budget_exceeded", fmt.Sprintf("本次预估 %s 超出预算包剩余额度 %s", formatBillingAmount(quotedCNY, display), formatBillingAmount(rem, display))
 		}
 	}
@@ -524,9 +544,38 @@ func EvaluatePaidToolPrecheckInTx(
 			args.GeometryQuality,
 			args.TextureResolution,
 		)
+		precheckDisplay := defaultEnvBillingDisplay()
+		precheckLocale := ""
+		if tx != nil && tx.Statement != nil && tx.Statement.Context != nil {
+			precheckLocale = contextLocale(&Context{Context: tx.Statement.Context})
+		}
+		isEn := precheckLocale == "en"
 		if strings.EqualFold(modelName, "doubao-seed3d-3.0") {
-			est := seed3DEstimatedCNYRange(args.GeometryQuality, args.EnablePBR, args.TextureResolution)
-			summary = fmt.Sprintf("调用云端豆包 Seed3D 3.0（%s，约 %s/次，按 Token 实扣）生成片场 3D 道具", modelName, est)
+			if isEn {
+				if precheckDisplay.isUSD() {
+					summary = fmt.Sprintf("Generate 3D stage prop with %s (token-billed in USD)", modelName)
+				} else {
+					est := seed3DEstimatedCNYRange(args.GeometryQuality, args.EnablePBR, args.TextureResolution)
+					summary = fmt.Sprintf("Generate 3D stage prop with %s (est. %s/call, token-billed)", modelName, est)
+				}
+			} else if precheckDisplay.isUSD() {
+				summary = fmt.Sprintf("调用云端豆包 Seed3D 3.0（%s，按美元 USD Token 实扣）生成片场 3D 道具", modelName)
+			} else {
+				est := seed3DEstimatedCNYRange(args.GeometryQuality, args.EnablePBR, args.TextureResolution)
+				summary = fmt.Sprintf("调用云端豆包 Seed3D 3.0（%s，约 %s/次，按 Token 实扣）生成片场 3D 道具", modelName, est)
+			}
+		} else if isEn {
+			if precheckDisplay.isUSD() {
+				summary = fmt.Sprintf("Generate 3D stage prop with %s (billed per call in USD)", modelName)
+			} else {
+				priceRange := "¥1.20–¥3.60"
+				if strings.EqualFold(modelName, "hy-3d-3.6") {
+					priceRange = "¥3.00–¥9.00"
+				}
+				summary = fmt.Sprintf("Generate 3D stage prop with %s (est. %s/call)", modelName, priceRange)
+			}
+		} else if precheckDisplay.isUSD() {
+			summary = fmt.Sprintf("调用云端混元 3D（%s，按美元 USD 计费）生成片场 3D 道具", modelName)
 		} else {
 			priceRange := "¥1.20–¥3.60"
 			if strings.EqualFold(modelName, "hy-3d-3.6") {
@@ -576,7 +625,11 @@ func EvaluatePaidToolPrecheckInTx(
 		v := ProjectProductionMandate(*mandate)
 		mandateView = &v
 	}
-	if ok, reason, msg := checkMandateCapacity(mandate, kinds, quotedCNY, unquotedCount, hasUnavailable, now); ok {
+	txLocale := ""
+	if tx != nil && tx.Statement != nil && tx.Statement.Context != nil {
+		txLocale = contextLocale(&Context{Context: tx.Statement.Context})
+	}
+	if ok, reason, msg := checkMandateCapacity(mandate, kinds, quotedCNY, unquotedCount, hasUnavailable, now, txLocale); ok {
 		return ToolPrecheckResult{
 			Decision:      "allow",
 			Reason:        "active_mandate",

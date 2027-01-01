@@ -140,7 +140,7 @@ export function createDurableTurnAdmission({
           JSON.stringify(skillsToLoad(existing.active.skills || [])) !== JSON.stringify(skillsToLoad(input.skills || [])))) throw fail('submission_request_conflict');
         const auth = await authorization(entry, input.turnId);
         const modelRef = await turnModel(entry, existing.active);
-        const admittedInput = { ...input, modelRef, permissionMode: auth?.permissionMode || 'canvas' };
+        const admittedInput = { ...input, modelRef, permissionMode: auth?.permissionMode || 'canvas', ...(input.locale ? { locale: input.locale } : {}) };
         if (stopIntended(entry, await state(entry), requestId)) {
           onActiveCommitted?.();
           return existing.active ? stoppedRequest(entry, existing.active)
@@ -195,6 +195,7 @@ export function createDurableTurnAdmission({
               ...((expansion.records.length || studioDiff) ? { submittedContent } : {}),
             };
             doc.lastPermissionMode = admittedInput.permissionMode;
+            if (!doc.sessionLocale && admittedInput.locale) doc.sessionLocale = admittedInput.locale;
             if (expansion.records.length) doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, expansion.records);
           });
         }
@@ -203,7 +204,8 @@ export function createDurableTurnAdmission({
         if (stopIntended(entry, prepared, requestId)) return stoppedRequest(entry, prepared.active);
         const current = prepared;
         const admitted = current.active;
-        hydrate(entry, admitted);
+        hydrate(entry, admitted, current.sessionLocale || '');
+        if (entry.sessionLocale) await entry.syncSessionLocale?.();
         if (refreshedStudioAtAdmit && entry.turn.studioReadAvailable === true) entry.studioDigestFreshForNextRequest = true;
         if (stopIntended(entry, current, requestId)) return stoppedRequest(entry, admitted);
         entry.submittedRequest = requestId;

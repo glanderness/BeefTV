@@ -496,9 +496,9 @@ func FindActiveMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string, now 
 	return nil, nil
 }
 
-// FormatActiveMandateDigestWithBilling formats the active mandate digest using
-// either CNY or Enterprise credits display rules.
-func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, now time.Time, display BillingDisplay) string {
+// FormatActiveMandateDigestWithBillingAndLocale formats the active mandate digest
+// in English when locale == "en" (preserving Chinese output when unset/zh-CN).
+func FormatActiveMandateDigestWithBillingAndLocale(m *model.AssistantProductionMandate, now time.Time, display BillingDisplay, locale string) string {
 	if m == nil || m.Status != model.MandateStatusActive || mandateIsExpired(m, now) {
 		return ""
 	}
@@ -506,6 +506,33 @@ func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, n
 	remUnquoted := mandateRemainingUnquoted(m)
 	if remCNY <= 0 && remUnquoted <= 0 {
 		return ""
+	}
+	if strings.EqualFold(strings.TrimSpace(locale), "en") {
+		formatEN := func(amountCNY float64) string {
+			if display.isCredits() {
+				credits := roundCredits(amountCNY * float64(display.creditsRate()))
+				if math.Abs(credits-math.Round(credits)) < 0.005 {
+					return fmt.Sprintf("%d credits", int64(math.Round(credits)))
+				}
+				s := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(credits, 'f', 2, 64), "0"), ".")
+				return s + " credits"
+			}
+			return formatBillingAmount(amountCNY, display)
+		}
+		parts := []string{}
+		if m.MaxAmountCNY > 0 {
+			parts = append(parts, fmt.Sprintf("remaining %s / cap %s", formatEN(remCNY), formatEN(m.MaxAmountCNY)))
+		}
+		if m.MaxUnquotedCount > 0 {
+			parts = append(parts, fmt.Sprintf("unquoted left %d/%d", remUnquoted, m.MaxUnquotedCount))
+		}
+		unitNote := ""
+		if display.isCredits() {
+			unitNote = "; billed in enterprise credits (" + strconv.Itoa(display.creditsRate()) + " credits = 1 CNY); cap controls auto-approval only, not account balance"
+		} else if display.isUSD() {
+			unitNote = "; billed in USD ($); cap controls auto-approval only, not account balance — report costs in USD $, never ¥"
+		}
+		return "Active production budget pack (" + strings.Join(parts, ", ") + unitNote + "): within quota you may call canvas_generation_submit or canvas_generation_regenerate continuously without stopping; over-quota or uncovered calls pause automatically for user approval."
 	}
 	parts := []string{}
 	if m.MaxAmountCNY > 0 {
@@ -561,7 +588,7 @@ func activeMandateDigestForCanvas(ctx *Context, canvasID string) string {
 	if err != nil || mandate == nil {
 		return ""
 	}
-	return FormatActiveMandateDigestWithBilling(mandate, now, resolveBillingDisplay(ctx))
+	return FormatActiveMandateDigestWithBillingAndLocale(mandate, now, resolveBillingDisplay(ctx), contextLocale(ctx))
 }
 
 // HasAnyMandateInTx reports whether any mandate (active or exhausted) exists for this canvas.

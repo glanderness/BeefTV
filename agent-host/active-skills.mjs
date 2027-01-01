@@ -67,9 +67,11 @@ export function upsertLoadedSkills(existing = [], incoming = []) {
 }
 
 // 补回消息：用同一个官方格式的技能块，前面写明原因，避免模型当成新要求。
-export function restoredSkillMessage(resources, now = Date.now()) {
-  const text = ['[系统恢复：以下技能之前已加载，因对话被压缩，原文补回。继续按它的步骤、数量和画幅限制执行；用户换了话题就不再适用。]',
-    ...resources.map(formatSkillBlock)].join('\n\n');
+export function restoredSkillMessage(resources, now = Date.now(), locale = 'zh-CN') {
+  const header = locale === 'en'
+    ? '[System restore: the following skill(s) were loaded earlier and restored after context compaction. Apply them only while working on the matching workflow; if the user changed topic or narrowed scope, follow the latest request.]'
+    : '[系统恢复：以下技能之前已加载，因对话被压缩，原文补回。仅在继续对应工作流时参考；用户换了话题、缩小范围或已结束该流程时按最新要求执行。]';
+  const text = [header, ...resources.map(formatSkillBlock)].join('\n\n');
   return { role: 'user', content: [{ type: 'text', text }], timestamp: now };
 }
 

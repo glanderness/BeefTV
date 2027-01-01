@@ -16,7 +16,8 @@ describe('plan', () => {
   test('非法输入被拒绝并给出机器可读原因', () => {
     expect(() => applyPlanUpdate(emptyPlan(), { items: [item('s1', 'oops')] })).toThrow('invalid_plan');
     expect(() => applyPlanUpdate(emptyPlan(), { items: [item('s1', 'todo'), item('s1', 'todo')] })).toThrow('步骤编号重复');
-    expect(() => applyPlanUpdate(emptyPlan(), { items: [item('a', 'doing'), item('b', 'doing')] })).toThrow('只能有一步');
+    const parallel = applyPlanUpdate(emptyPlan(), { items: [item('a', 'doing'), item('b', 'doing')] });
+    expect(parallel.items.filter((x) => x.status === 'doing').length).toBe(2);
     expect(() => applyPlanUpdate(emptyPlan(), { items: Array.from({ length: PLAN_MAX_ITEMS + 1 }, (_, i) => item(`s${i}`, 'todo')) })).toThrow('最多');
     expect(() => applyPlanUpdate(emptyPlan(), 'x')).toThrow('invalid_plan');
   });
@@ -29,14 +30,15 @@ describe('plan', () => {
     expect(text).toContain('2. [等你确认] 首帧确认');
     expect(text).toContain('没有实际做完的步骤不能标 done');
   });
-  test('续跑：有待做且无需用户时继续；等用户/卡住/做完/超次数时停', () => {
+  test('续跑：仅进行中(doing)且无需用户时继续；仅待做/等用户/卡住/做完/超次数时停', () => {
     const plan = (...items) => applyPlanUpdate(emptyPlan(), { items });
-    expect(planContinuation(plan(item('a', 'done'), item('b', 'todo', '分镜脚本')))).toContain('分镜脚本');
+    expect(planContinuation(plan(item('a', 'done'), item('b', 'todo', '分镜脚本')))).toBeUndefined();
     expect(planContinuation(plan(item('a', 'doing', '角色设定'), item('b', 'todo')))).toContain('角色设定');
+    expect(planContinuation(plan(item('a', 'doing', 'Hero Anchor'), item('b', 'todo')), { locale: 'en' })).toContain('Hero Anchor');
     expect(planContinuation(plan(item('a', 'needs_user'), item('b', 'todo')))).toBeUndefined();
     expect(planContinuation(plan(item('a', 'blocked'), item('b', 'todo')))).toBeUndefined();
     expect(planContinuation(plan(item('a', 'done')))).toBeUndefined();
-    expect(planContinuation(plan(item('a', 'todo')), { continuations: 6 })).toBeUndefined();
+    expect(planContinuation(plan(item('a', 'doing')), { continuations: 2 })).toBeUndefined();
     expect(planContinuation(emptyPlan())).toBeUndefined();
   });
   test('给界面的投影带完成进度', () => {

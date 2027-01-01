@@ -59,9 +59,9 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
      - **局部物体替换/换装/去穿帮物体（非字幕水印）**：按 `region` 与 `timestampSec` 对对应视频节点发起视频编辑（如 `happywan` 的元素替换 `replace_element` / `seedance-2.5` 多模态视频参考编辑），或先修对应关键帧图片再局部重拍，费用先透明报价确认后提交。
 5. **表演构图已过关仅清晰度不够 → 只升清、绝不新种子重渲**：调用 `canvas.media.upscale` 提清（同提示词换高清从头重渲会变成另一场表演，保不住已通过的演技）。
 
-### 3.2 外科手术式单变量改词表（必须重拍时，一次只动 1 个词段）
+### 3.2 精准定向改词表（重拍时保住已合格部分，一次修齐所有明确缺陷）
 
-必须重拍单镜时，**严禁推倒重写整段提示词**，只按审片病症修改对应的 1 个变量，其余已通过的参考图绑定、画风与景别全部锁死：
+必须重拍单镜时，**避免盲目推倒重写整段提示词**：保留已通过的参考图绑定、画风与景别，把审片已取证的缺陷一次精准改齐（少浪费重生成次数）：
 
 | 审片病症 | 单变量改法（只动这一处） |
 | --- | --- |
@@ -81,7 +81,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 
 ### 3.3 原地重做、局部刷新与复验交付
 
-1. **只改根因再原地重做**：先用 `canvas.node.configure` / `canvas.node.update` 修好问题字段（如首帧有错先修首帧图，再修视频节点 `prompt` / `videoStartFrameNodeId`），确认回执 `promptWarnings` 清零后直接调用 `canvas.generation.regenerate` 原地替换该节点（旧版本自动留在素材库可回退比较；外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再 `regenerate`）。
+1. **只改根因再原地重做**：先用 `canvas.node.configure` / `canvas.node.update` 修好问题字段（如首帧有错先修首帧图，再修视频节点 `prompt` / `videoStartFrameNodeId`），确认回执中 `severity: "high"` 的 `promptWarnings` 已修复（`medium` 仅作参考）后直接调用 `canvas.generation.regenerate` 原地替换该节点（旧版本自动留在素材库可回退比较；外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再 `regenerate`）。
 2. **纯器乐 BGM 必做全段听审防“念词”**：音乐模型在长段英文风格描述下可能在中后段把提示词直接念/唱成外语人声；入轨前须用 `media.review(mode="audio")` 分段核验无人声污染，发现污染直接 0 元改用已确认纯净的器乐段或重出。
 3. **局部刷新成片**：剪辑结构不变、仅替换了个别镜头时，直接调用 `canvas.timeline.deliver` 传 `refreshNodeIds: [<重做节点ID>]`，保留原有字幕、音轨与转场并免费本地重渲。
 4. **引导用户核看问题点**：需要用户确认某个缺陷或切点时，用 `canvas.ui.control`（`focus_node`、`open_panel(panel="preview")`、`seek_timeline(timeMs=...)`）直接定位。

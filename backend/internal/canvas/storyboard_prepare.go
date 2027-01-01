@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"infinite-canvas/backend/internal/kernel"
 )
@@ -57,10 +58,6 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 	}
 	explicitVideoOp, _ := input.Video["videoEditOperation"].(string)
 	explicitVideoOp = strings.TrimSpace(explicitVideoOp)
-	isMultiRefVideoOp := explicitVideoOp == "reference_to_video" || explicitVideoOp == "replace_element" || explicitVideoOp == "style_transfer"
-	if len(input.Image) == 0 && len(input.ReferenceNodeIDs) > 0 && !isMultiRefVideoOp {
-		return fail("角色或风格参考用于首帧图片；视频沿用各分镜自己的首帧（多参/换角/风格迁移请显式传 video.videoEditOperation）")
-	}
 	var doc, storyboard map[string]any
 	var rows []any
 	var err error
@@ -167,8 +164,6 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				if node := findCanvasNode(doc, id); node == nil || canvasNodeType(node) != "image" {
 					return fail("分镜首帧节点已不存在，请先修正绑定")
 				}
-			} else if len(refs) > 0 && !isMultiRefVideoOp {
-				return fail("此分镜已有角色或素材参考，请先准备首帧图片再制作视频")
 			}
 		}
 	}
@@ -269,20 +264,31 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 					return fail(err.Error())
 				}
 			}
+			mb := rowMediaBindings[id]
+			// Exclude AudioRefs from reference_to_video auto-selection so audio-only rows can resolve to audio_to_video.
+			hasRowMediaRefs := len(mb.VisualRefs) > 0 || len(mb.MotionRefs) > 0
+			resolvedVideoOp := explicitVideoOp
 			if kind == "video" {
 				seconds, _ := row["durationSeconds"].(float64)
 				metadata["seconds"] = strconv.FormatFloat(seconds, 'f', -1, 64)
 				if explicitVideoOp != "" {
-					metadata["videoEditOperation"] = explicitVideoOp
-					if explicitVideoOp == "image_to_video" && shot.ImageNodeID != "" {
+					if explicitVideoOp == "reference_to_video" && shot.ImageNodeID == "" && !hasRowMediaRefs {
+						resolvedVideoOp = "text_to_video"
+					}
+					metadata["videoEditOperation"] = resolvedVideoOp
+					if resolvedVideoOp == "image_to_video" && shot.ImageNodeID != "" {
 						metadata["videoStartFrameNodeId"] = shot.ImageNodeID
 					}
+				} else if shot.ImageNodeID != "" {
+					resolvedVideoOp = "image_to_video"
+					metadata["videoEditOperation"] = resolvedVideoOp
+					metadata["videoStartFrameNodeId"] = shot.ImageNodeID
+				} else if hasRowMediaRefs {
+					resolvedVideoOp = "reference_to_video"
+					metadata["videoEditOperation"] = resolvedVideoOp
 				} else {
-					metadata["videoEditOperation"] = "text_to_video"
-					if shot.ImageNodeID != "" {
-						metadata["videoEditOperation"] = "image_to_video"
-						metadata["videoStartFrameNodeId"] = shot.ImageNodeID
-					}
+					resolvedVideoOp = "text_to_video"
+					metadata["videoEditOperation"] = resolvedVideoOp
 				}
 			} else {
 				// Each row owns one first frame, even when the global count is higher.
@@ -302,8 +308,7 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				}
 			} else {
 				shot.VideoNodeID = createdID
-				mb := rowMediaBindings[id]
-				switch explicitVideoOp {
+				switch resolvedVideoOp {
 				case "reference_to_video":
 					seenConn := map[string]bool{}
 					connectOnce := func(from string) {
@@ -657,7 +662,7 @@ func compileStoryboardVideoPrompt(motion, dialogue string, generateAudio bool) s
 
 func stripStoryboardDialoguePrefix(dialogue string) string {
 	trimmed := strings.TrimSpace(dialogue)
-	for _, prefix := range []string{"对白：", "对白:", "台词：", "台词:"} {
+	for _, prefix := range []string{"对白：", "对白:", "台词：", "台词:", "Dialogue:", "dialogue:", "DIALOGUE:"} {
 		if strings.HasPrefix(trimmed, prefix) {
 			return strings.TrimSpace(strings.TrimPrefix(trimmed, prefix))
 		}
@@ -748,6 +753,22 @@ func splitStoryboardDialogueSpeaker(dialogue string) (string, string, bool) {
 }
 
 func formatStoryboardDialogueClause(dialogue string) string {
+	hasCJK := false
+	for _, r := range dialogue {
+		if unicode.Is(unicode.Han, r) {
+			hasCJK = true
+			break
+		}
+	}
+	if !hasCJK {
+		if strings.ContainsAny(dialogue, "“”\"「」『』") {
+			return "Dialogue: " + dialogue
+		}
+		if speaker, line, ok := splitStoryboardDialogueSpeaker(dialogue); ok {
+			return fmt.Sprintf("Dialogue: %s: \"%s\"", speaker, line)
+		}
+		return fmt.Sprintf("Dialogue: \"%s\"", dialogue)
+	}
 	if strings.ContainsAny(dialogue, "“”\"「」『』") {
 		return "对白：" + dialogue
 	}

@@ -53,7 +53,7 @@ export function storyboardComposerContent(prompt: string, referenceNodeIds: stri
 }
 
 const EMPTY_STORYBOARD_DIALOGUES = new Set(["无", "无对白", "无台词", "无旁白", "无语言", "略", "-", "—", "——", "none", "n/a", "nil"]);
-const STORYBOARD_DIALOGUE_PREFIX = /^(?:对白|台词)[：:]\s*/u;
+const STORYBOARD_DIALOGUE_PREFIX = /^(?:对白|台词|dialogue)[：:]\s*/iu;
 const STORYBOARD_DIALOGUE_QUOTES = /[“”"「」『』]/u;
 const STORYBOARD_DIALOGUE_NORMALIZE = /[\s"'“”‘’「」『』]/gu;
 
@@ -101,6 +101,13 @@ function storyboardPromptContainsDialogue(motion: string, dialogue: string): boo
 }
 
 function formatStoryboardDialogueClause(dialogue: string): string {
+    const hasCJK = /\p{Script=Han}/u.test(dialogue);
+    if (!hasCJK) {
+        if (STORYBOARD_DIALOGUE_QUOTES.test(dialogue)) return `Dialogue: ${dialogue}`;
+        const split = splitStoryboardDialogueSpeaker(dialogue);
+        if (split) return `Dialogue: ${split[0]}: "${split[1]}"`;
+        return `Dialogue: "${dialogue}"`;
+    }
     if (STORYBOARD_DIALOGUE_QUOTES.test(dialogue)) return `对白：${dialogue}`;
     const split = splitStoryboardDialogueSpeaker(dialogue);
     if (split) return `对白：${split[0]}：“${split[1]}”`;

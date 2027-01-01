@@ -3,6 +3,7 @@ package operations
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gorm.io/driver/sqlite"
@@ -584,5 +585,69 @@ func TestGenerationPromptPrecheckStructuralDialogueAndUnwiredMention(t *testing.
 	}, owned, nil, defaultOffCatalog)
 	if hasWarningCode(allWired, "prompt_unwired_node_mention") {
 		t.Fatalf("connected mentions and self mention must not trigger prompt_unwired_node_mention, got %+v", allWired)
+	}
+}
+
+func TestPromptWarningsBlockingFlagAndEnglishDialoguePace(t *testing.T) {
+	w := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-en",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     `0s-3s close-up. Maya says: "We have less than three minutes before the entire station locks down and nobody leaves alive."`,
+		Parameters: map[string]string{"seconds": "3", "generateAudio": "true"},
+		Locale:     "en",
+	}, nil, nil, nil)
+	var found *PromptPrecheckWarning
+	for i := range w {
+		if w[i].Code == "dialogue_pace_too_fast" {
+			found = &w[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected dialogue_pace_too_fast for fast English dialogue, got %+v", w)
+	}
+	if found.Severity != "medium" || found.Blocking {
+		t.Fatalf("medium warning must have Blocking=false, got %+v", found)
+	}
+	if !strings.Contains(found.Message, "words") {
+		t.Fatalf("expected English word pace message, got %q", found.Message)
+	}
+	colonOnly := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-en-colon",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     `Maya: "We have less than three minutes before the entire station locks down and nobody leaves alive."`,
+		Parameters: map[string]string{"seconds": "3", "generateAudio": "true"},
+		Locale:     "en",
+	}, nil, nil, nil)
+	if !hasWarningCode(colonOnly, "dialogue_pace_too_fast") {
+		t.Fatalf("expected dialogue_pace_too_fast for colon-only English dialogue, got %+v", colonOnly)
+	}
+	unwiredEN := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-unwired",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     "Cut to @[node:missing-hero] in the hall",
+		Parameters: map[string]string{"seconds": "4", "generateAudio": "false"},
+		Locale:     "en",
+	}, nil, nil, nil)
+	if len(unwiredEN) == 0 || !strings.Contains(unwiredEN[0].Message, "missing-hero") {
+		t.Fatalf("expected dynamic node ID in English warning, got %+v", unwiredEN)
+	}
+	hard := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "i-1",
+		Kind:       "image",
+		ModelKey:   "beeftv::gpt-image-2.5",
+		Prompt:     "Keep the same character from different angles",
+		Parameters: map[string]string{},
+		Locale:     "en",
+	}, nil, nil, nil)
+	if !hasWarningCode(hard, "image_missing_reference_connection") {
+		t.Fatalf("expected English image_missing_reference_connection, got %+v", hard)
+	}
+	for _, item := range hard {
+		if item.Code == "image_missing_reference_connection" && !item.Blocking {
+			t.Fatalf("high warning must have Blocking=true, got %+v", item)
+		}
 	}
 }

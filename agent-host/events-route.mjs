@@ -53,10 +53,12 @@ export async function handleEventsRoute(req, res, {
     ) {
       const entry = await durable.ensureCurrentSession(canvasId, currentSessionId).catch(() => null);
       if (entry) {
+        const wakeLocale = entry.sessionLocale || 'zh-CN';
+        const forwardOpsHeaders = { ...mergedOpsHeaders, 'X-BeefTV-Locale': wakeLocale };
         attachEntryEphemeralContext(entry, {
           tenantKey: activeCtx.tenantKey || '',
           runtimeAuth,
-          opsForwardHeaders: mergedOpsHeaders,
+          opsForwardHeaders: forwardOpsHeaders,
         });
         const activeApi = runtimeAuth?.modelApi || modelApi;
         const activeModelId = runtimeAuth?.modelId || modelId;
@@ -67,7 +69,7 @@ export async function handleEventsRoute(req, res, {
         const wakeText = `<canvas_event kind="${cleanKind}">\n${message}\n</canvas_event>`;
         const content = [{
           type: 'text',
-          text: `${turnContextPrefix({ canvasId })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId })}\n${wakeText}`,
+          text: `${turnContextPrefix({ canvasId, locale: wakeLocale })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities, locale: wakeLocale })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId, locale: wakeLocale })}\n${wakeText}`,
         }];
         const permissionMode = typeof durable.resolvedPermissionMode === 'function'
           ? await durable.resolvedPermissionMode(entry, body.permissionMode)
@@ -94,6 +96,7 @@ export async function handleEventsRoute(req, res, {
             const submission = await durable.submit(entry, {
               turnId,
               requestId: `event:${requestId}`,
+              locale: wakeLocale,
               content,
               userText,
               revisionBefore,

@@ -17,6 +17,7 @@ type PromptPrecheckWarning struct {
 	NodeID   string `json:"nodeId"`
 	Code     string `json:"code"`
 	Severity string `json:"severity"` // "high" | "medium"
+	Blocking bool   `json:"blocking"`
 	Message  string `json:"message"`
 	FixHint  string `json:"fixHint,omitempty"`
 }
@@ -29,6 +30,7 @@ type promptPrecheckInput struct {
 	Parameters       map[string]string
 	ReferenceNodeIDs []string
 	ExternalAssets   []ExternalAssetTargetRef
+	Locale           string
 }
 
 var (
@@ -40,7 +42,7 @@ var (
 	reQuotedDialogue         = regexp.MustCompile(`[“"]([^”"\n]{2,160})[”"]`)
 	reVisualSignBeforeQ      = regexp.MustCompile(`(?i)(?:牌匾|匾额|横匾|招牌|封条|字样|大字|标语|字幕|写着|书写|刻着|印着|文字|\bsign\b|\bplaque\b|\bbanner\b|\btitle\b|\bcaption\b|\btext\b|\breads\b|\bwritten\b)[^，。；\n]{0,16}$`)
 	reDialogueCueBeforeQ     = regexp.MustCompile(`(?i)(?:说|道|问|喊|低语|耳语|开口|回答|回应|独白|旁白|台词|对白|冷笑|轻声|沉声|平静|冷静|缓慢|果断|\bsays?\b|\bsaid\b|\basks?\b|\basked\b|\bshouts?\b|\bshouted\b|\bwhispers?\b|\bwhispered\b|\bspeaks?\b|\bspoke\b|\breplies?\b|\breplied\b|\bdialogue\b|\bvoiceover\b|\bmonologue\b)[^，。；\n]{0,12}$`)
-	reImageMissingRefHint    = regexp.MustCompile(`参考(?:这张|该|原|上述|前面|上文|那张|此)(?:图片|图)|基于(?:这张|该|原|此)(?:图片|图)|保留(?:原图|当前)(?:构图|角色|人物|画风|外貌)|与原图(?:一致|相同)|原图(?:中的|里的|角色|人物|风格)|延展(?:一组)?不同(?:景别|角度)|同一(?:角色|人物|主角)[^，。；\n]{0,12}(?:多角度|不同角度|不同景别)|@\[node:[^\]]+\]`)
+	reImageMissingRefHint    = regexp.MustCompile(`(?i)参考(?:这张|该|原|上述|前面|上文|那张|此)(?:图片|图)|基于(?:这张|该|原|此)(?:图片|图)|保留(?:原图|当前)(?:构图|角色|人物|画风|外貌)|与原图(?:一致|相同)|原图(?:中的|里的|角色|人物|风格)|延展(?:一组)?不同(?:景别|角度)|同一(?:角色|人物|主角)[^，。；\n]{0,12}(?:多角度|不同角度|不同景别)|@\[node:[^\]]+\]|\brefer(?:ence)?\s+(?:to\s+)?(?:this|the\s+original|the\s+attached)\s+image\b|\bbased\s+on\s+(?:this|the\s+original)\s+image\b|\bsame\s+(?:character|subject)\b[^,.;\n]{0,16}\b(?:angles?|views?|shots?)\b`)
 )
 
 type timeRangeMatch struct {
@@ -165,15 +167,26 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 	prompt := strings.TrimSpace(in.Prompt)
 	kind := strings.ToLower(strings.TrimSpace(in.Kind))
 	family := modelcatalog.ModelFamily(kind, in.ModelKey, "")
+	isEn := strings.EqualFold(strings.TrimSpace(in.Locale), "en")
 	warnings := []PromptPrecheckWarning{}
 	add := func(code, severity, msg, hint string) {
+		if isEn && code != "dialogue_pace_too_fast" && code != "video_ref_images_exceeded" && code != "video_ref_videos_exceeded" && code != "video_ref_audios_exceeded" && code != "image_ref_limit_exceeded" && code != "prompt_unwired_node_mention" && code != "bible_video_model_drift" {
+			msg, hint = localizePromptWarningEN(code, msg, hint)
+		}
 		warnings = append(warnings, PromptPrecheckWarning{
 			NodeID:   in.NodeID,
 			Code:     code,
 			Severity: severity,
+			Blocking: severity == "high",
 			Message:  msg,
 			FixHint:  hint,
 		})
+	}
+	pick := func(zh, en string) string {
+		if isEn {
+			return en
+		}
+		return zh
 	}
 
 	seconds := parsePositiveFiniteFloat(in.Parameters["seconds"])
@@ -199,25 +212,49 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 				}
 				if vc.References.MaxImages > 0 && refImages > vc.References.MaxImages {
 					add("video_ref_images_exceeded", "high",
-						"当前视频模型参考图上限为 "+strconv.Itoa(vc.References.MaxImages)+" 张（已连 "+strconv.Itoa(refImages)+" 张）",
-						"精简参考图至 ≤"+strconv.Itoa(vc.References.MaxImages)+" 张")
+						pick(
+							"当前视频模型参考图上限为 "+strconv.Itoa(vc.References.MaxImages)+" 张（已连 "+strconv.Itoa(refImages)+" 张）",
+							"Connected reference images ("+strconv.Itoa(refImages)+") exceed this video model's limit ("+strconv.Itoa(vc.References.MaxImages)+").",
+						),
+						pick(
+							"精简参考图至 ≤"+strconv.Itoa(vc.References.MaxImages)+" 张",
+							"Reduce connected reference images to <="+strconv.Itoa(vc.References.MaxImages)+".",
+						))
 				}
 				if vc.References.MaxVideos > 0 && refVideos > vc.References.MaxVideos {
 					add("video_ref_videos_exceeded", "high",
-						"当前视频模型参考视频上限为 "+strconv.Itoa(vc.References.MaxVideos)+" 段（已连 "+strconv.Itoa(refVideos)+" 段）",
-						"精简参考视频至 ≤"+strconv.Itoa(vc.References.MaxVideos)+" 段")
+						pick(
+							"当前视频模型参考视频上限为 "+strconv.Itoa(vc.References.MaxVideos)+" 段（已连 "+strconv.Itoa(refVideos)+" 段）",
+							"Connected reference videos ("+strconv.Itoa(refVideos)+") exceed this video model's limit ("+strconv.Itoa(vc.References.MaxVideos)+").",
+						),
+						pick(
+							"精简参考视频至 ≤"+strconv.Itoa(vc.References.MaxVideos)+" 段",
+							"Reduce connected reference videos to <="+strconv.Itoa(vc.References.MaxVideos)+".",
+						))
 				}
 				if vc.References.MaxAudios > 0 && refAudios > vc.References.MaxAudios {
 					add("video_ref_audios_exceeded", "high",
-						"当前视频模型参考音频上限为 "+strconv.Itoa(vc.References.MaxAudios)+" 段（已连 "+strconv.Itoa(refAudios)+" 段）",
-						"精简参考音频至 ≤"+strconv.Itoa(vc.References.MaxAudios)+" 段")
+						pick(
+							"当前视频模型参考音频上限为 "+strconv.Itoa(vc.References.MaxAudios)+" 段（已连 "+strconv.Itoa(refAudios)+" 段）",
+							"Connected reference audios ("+strconv.Itoa(refAudios)+") exceed this video model's limit ("+strconv.Itoa(vc.References.MaxAudios)+").",
+						),
+						pick(
+							"精简参考音频至 ≤"+strconv.Itoa(vc.References.MaxAudios)+" 段",
+							"Reduce connected reference audios to <="+strconv.Itoa(vc.References.MaxAudios)+".",
+						))
 				}
 			}
 		case "image":
 			if ic := capCfg.Image; ic != nil && ic.References.MaxImages > 0 && refImages > ic.References.MaxImages {
 				add("image_ref_limit_exceeded", "high",
-					"当前图片模型参考图上限为 "+strconv.Itoa(ic.References.MaxImages)+" 张（已连 "+strconv.Itoa(refImages)+" 张）",
-					"精简参考图至 ≤"+strconv.Itoa(ic.References.MaxImages)+" 张")
+					pick(
+						"当前图片模型参考图上限为 "+strconv.Itoa(ic.References.MaxImages)+" 张（已连 "+strconv.Itoa(refImages)+" 张）",
+						"Connected reference images ("+strconv.Itoa(refImages)+") exceed this image model's limit ("+strconv.Itoa(ic.References.MaxImages)+").",
+					),
+					pick(
+						"精简参考图至 ≤"+strconv.Itoa(ic.References.MaxImages)+" 张",
+						"Reduce connected reference images to <="+strconv.Itoa(ic.References.MaxImages)+".",
+					))
 			}
 		}
 	}
@@ -247,8 +284,14 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 	if prompt != "" {
 		if unwired := findUnwiredNodeMentions(prompt, in.NodeID, in.ReferenceNodeIDs); len(unwired) > 0 {
 			add("prompt_unwired_node_mention", "high",
-				"提示词引用了未连接的画布节点："+strings.Join(unwired, "、"),
-				"请先通过 canvas.edges.create（或建节点时传 referenceNodeIds）连接上述节点，再提交生成")
+				pick(
+					"提示词引用了未连接的画布节点："+strings.Join(unwired, "、"),
+					"Prompt references unconnected canvas node(s): "+strings.Join(unwired, ", "),
+				),
+				pick(
+					"请先通过 canvas.edges.create（或建节点时传 referenceNodeIds）连接上述节点，再提交生成",
+					"Connect the node(s) with canvas.edges.create (or referenceNodeIds) before submitting.",
+				))
 		}
 		if kind == "image" && refImages == 0 && len(in.ReferenceNodeIDs) == 0 && len(in.ExternalAssets) == 0 && reImageMissingRefHint.MatchString(prompt) {
 			add("image_missing_reference_connection", "high",
@@ -317,8 +360,28 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 			maxRecommended := int(math.Ceil(seconds*4.5)) + 4
 			if dialogueChars > maxRecommended {
 				add("dialogue_pace_too_fast", "medium",
-					"当前镜头台词约 "+strconv.Itoa(dialogueChars)+" 字，超出 "+strconv.FormatFloat(seconds, 'f', -1, 64)+" 秒舒适语速上限（建议 ≤"+strconv.Itoa(int(math.Floor(seconds*4.0)))+" 字）",
-					"精简台词或拉长镜头时长，并在开口前预留 0.5–0.8 秒视觉缓冲防吞字")
+					pick(
+						"当前镜头台词约 "+strconv.Itoa(dialogueChars)+" 字，超出 "+strconv.FormatFloat(seconds, 'f', -1, 64)+" 秒舒适语速上限（建议 ≤"+strconv.Itoa(int(math.Floor(seconds*4.0)))+" 字）",
+						"Dialogue is ~"+strconv.Itoa(dialogueChars)+" chars for a "+strconv.FormatFloat(seconds, 'f', -1, 64)+"s shot (comfortably ≤"+strconv.Itoa(int(math.Floor(seconds*4.0)))+" chars)",
+					),
+					pick(
+						"精简台词或拉长镜头时长，并在开口前预留 0.5–0.8 秒视觉缓冲防吞字",
+						"Trim dialogue or extend duration, leaving a 0.5–0.8s visual lead-in before speech",
+					))
+			} else if dialogueChars == 0 {
+				words := countQuotedDialogueWords(prompt)
+				maxWords := int(math.Ceil(seconds*2.8)) + 2
+				if words > maxWords {
+					add("dialogue_pace_too_fast", "medium",
+						pick(
+							"当前镜头英文台词约 "+strconv.Itoa(words)+" 词，超出 "+strconv.FormatFloat(seconds, 'f', -1, 64)+" 秒舒适语速上限（建议 ≤"+strconv.Itoa(int(math.Floor(seconds*2.5)))+" 词）",
+							"Dialogue is ~"+strconv.Itoa(words)+" words for a "+strconv.FormatFloat(seconds, 'f', -1, 64)+"s shot (comfortably ≤"+strconv.Itoa(int(math.Floor(seconds*2.5)))+" words)",
+						),
+						pick(
+							"精简台词或拉长镜头时长，并在开口前预留 0.5–0.8 秒视觉缓冲防吞字",
+							"Trim dialogue or extend duration, leaving a 0.5–0.8s visual lead-in before speech",
+						))
+				}
 			}
 		}
 	}
@@ -329,12 +392,18 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 		if kind == "video" && strings.TrimSpace(policy.PrimaryVideoModel) != "" && strings.TrimSpace(in.ModelKey) != "" {
 			if !sameModelChoice(in.ModelKey, policy.PrimaryVideoModel) &&
 				(strings.TrimSpace(policy.DraftVideoModel) == "" || !sameModelChoice(in.ModelKey, policy.DraftVideoModel)) {
-				msg := "当前视频节点模型（" + in.ModelKey + "）与设定集锁定的主力视频模型（" + policy.PrimaryVideoModel + "）不一致"
+				msg := pick(
+					"当前视频节点模型（"+in.ModelKey+"）与设定集锁定的主力视频模型（"+policy.PrimaryVideoModel+"）不一致",
+					"Video node model ("+in.ModelKey+") differs from the creative bible's primary video model ("+policy.PrimaryVideoModel+").",
+				)
 				if strings.TrimSpace(policy.DraftVideoModel) != "" {
-					msg += "（试片模型：" + policy.DraftVideoModel + "）"
+					msg += pick("（试片模型："+policy.DraftVideoModel+"）", " (draft model: "+policy.DraftVideoModel+")")
 				}
 				add("bible_video_model_drift", "medium", msg,
-					"同剧主表演镜建议保持同一主模型防串戏；若本镜属高光特写或转场特例，确认合理后再提交")
+					pick(
+						"同剧主表演镜建议保持同一主模型防串戏；若本镜属高光特写或转场特例，确认合理后再提交",
+						"Keep one primary video model across main shots for consistency, or proceed if intentional.",
+					))
 			}
 		}
 		if policy.FirstHandAnchorsOnly != nil && *policy.FirstHandAnchorsOnly && kind == "image" && hasChainedVideoReference(in.ReferenceNodeIDs, in.ExternalAssets, owned) {
@@ -438,6 +507,7 @@ func evaluateConfiguredNodesPromptWarnings(ctx *Context, doc map[string]any, can
 			Parameters:       stringParameters(meta),
 			ReferenceNodeIDs: refIDs,
 			ExternalAssets:   externalAssets,
+			Locale:           contextLocale(ctx),
 		}, owned, bible, catalog)
 		all = append(all, warnings...)
 	}
@@ -472,6 +542,7 @@ func attachProposePromptWarnings(ctx *Context, canvasID string, owned map[string
 			Parameters:       target.Parameters,
 			ReferenceNodeIDs: target.ReferenceNodeIDs,
 			ExternalAssets:   target.ExternalAssets,
+			Locale:           contextLocale(ctx),
 		}, owned, bible, catalog)
 		if len(warnings) > 0 {
 			targetsSummary[i]["promptWarnings"] = warnings
@@ -663,6 +734,29 @@ func countQuotedDialogueCJK(prompt string) int {
 		if cjk > 0 && (reDialogueCueBeforeQ.MatchString(prefix) || hasColon || cjk >= 6) {
 			total += cjk
 		}
+	}
+	return total
+}
+
+func countQuotedDialogueWords(prompt string) int {
+	indices := reQuotedDialogue.FindAllStringSubmatchIndex(prompt, -1)
+	if len(indices) == 0 {
+		return 0
+	}
+	total := 0
+	for _, loc := range indices {
+		start := loc[0]
+		innerStart, innerEnd := loc[2], loc[3]
+		prefix := tailRunes(prompt[:start], 28)
+		if reVisualSignBeforeQ.MatchString(prefix) && !reDialogueCueBeforeQ.MatchString(prefix) {
+			continue
+		}
+		trimmedPrefix := strings.TrimSpace(prefix)
+		hasColon := strings.HasSuffix(trimmedPrefix, "：") || strings.HasSuffix(trimmedPrefix, ":")
+		if !reDialogueCueBeforeQ.MatchString(prefix) && !hasColon {
+			continue
+		}
+		total += len(strings.Fields(prompt[innerStart:innerEnd]))
 	}
 	return total
 }

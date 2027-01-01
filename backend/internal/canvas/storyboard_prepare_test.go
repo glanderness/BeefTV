@@ -429,4 +429,48 @@ func TestPrepareStoryboardCompilesDialogueIntoAudioVideoPrompt(t *testing.T) {
 	if got := compileStoryboardVideoPrompt(h3Prompt, "主角：走！", true); got != h3Prompt {
 		t.Fatalf("structured H3 prompt was mutated: got %q", got)
 	}
+	// 纯英文对白不得强插中文「对白：」前缀。
+	if got := compileStoryboardVideoPrompt("Maya turns toward the window", "Maya: Let's move.", true); got != "Maya turns toward the window\nDialogue: Maya: \"Let's move.\"" {
+		t.Fatalf("english dialogue clause unexpected: got %q", got)
+	}
+}
+
+func TestPrepareStoryboardMixedAnchorAndBRollVideoBatch(t *testing.T) {
+	svc, canvasID, rev, rowIDs := preparationFixture(t)
+	doc, _ := svc.loadCanvasDoc("owner", canvasID)
+	heroID := newCanvasNodeID()
+	doc["nodes"] = append(canvasDocNodes(doc), map[string]any{
+		"id":       heroID,
+		"type":     "image",
+		"title":    "Hero Anchor",
+		"metadata": map[string]any{"status": "succeeded"},
+	})
+	metadata := findCanvasNode(doc, "script")["metadata"].(map[string]any)
+	storyboard := metadata["storyboard"].(map[string]any)
+	rows := storyboard["rows"].([]any)
+	row1 := rows[0].(map[string]any)
+	row1["assetBindings"] = []any{map[string]any{"nodeId": heroID, "role": "character"}}
+	row1["videoMotionPrompt"] = "Hero enters room"
+	row2 := rows[1].(map[string]any)
+	row2["videoMotionPrompt"] = "Rain ripples on empty street"
+	summary, err := svc.saveCanvasDocWithRevision("owner", canvasID, doc, rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, prepared, err := svc.PrepareUserCanvasStoryboard("owner", canvasID, "script", StoryboardPreparation{
+		RowIDs: rowIDs,
+		Video:  map[string]any{"model": "video-model"},
+	}, summary.Revision)
+	if err != nil {
+		t.Fatalf("mixed anchor+b-roll video batch should succeed, got %v", err)
+	}
+	updated, _ := svc.loadCanvasDoc("owner", canvasID)
+	v1 := findCanvasNode(updated, prepared.Shots[0].VideoNodeID)["metadata"].(map[string]any)
+	v2 := findCanvasNode(updated, prepared.Shots[1].VideoNodeID)["metadata"].(map[string]any)
+	if v1["videoEditOperation"] != "reference_to_video" {
+		t.Fatalf("anchor row videoEditOperation = %v, want reference_to_video", v1["videoEditOperation"])
+	}
+	if v2["videoEditOperation"] != "text_to_video" {
+		t.Fatalf("b-roll row videoEditOperation = %v, want text_to_video", v2["videoEditOperation"])
+	}
 }

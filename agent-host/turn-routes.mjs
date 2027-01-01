@@ -15,6 +15,7 @@ import {
 import { attachmentContent, mediaCapabilityContext } from './media-content.mjs';
 import { prepareUserMessageBody } from './personalization.mjs';
 import { MAX_TURN_BODY_BYTES, readJsonBody, respond, sendLine } from './http-utils.mjs';
+import { headerLocale, resolveLocale } from './locale.mjs';
 import {
   attachEntryEphemeralContext,
   getRequestContext,
@@ -207,23 +208,26 @@ export function createTurnRouteHandlers({
       });
       await syncExtensionsIfChanged();
       const entry = await durable.ensureSession(canvasId, requestedSessionId);
-      attachEntryEphemeralContext(entry, {
-        tenantKey: activeCtx.tenantKey || '',
-        runtimeAuth,
-        opsForwardHeaders: mergedOpsHeaders,
-      });
       const activeApi = runtimeAuth?.modelApi || modelApi;
       const activeModelId = runtimeAuth?.modelId || modelId;
       const activeModalities = runtimeAuth?.inputModalities?.length ? runtimeAuth.inputModalities : inputModalities;
+      const turnLocale = resolveLocale(entry.sessionLocale, body.locale, headerLocale(mergedOpsHeaders));
+      body.locale = turnLocale;
+      const forwardOpsHeaders = { ...mergedOpsHeaders, 'X-BeefTV-Locale': turnLocale };
+      attachEntryEphemeralContext(entry, {
+        tenantKey: activeCtx.tenantKey || '',
+        runtimeAuth,
+        opsForwardHeaders: forwardOpsHeaders,
+      });
       const contentBody = prepareUserMessageBody(body, personalizationDataDir);
       const content = await attachmentContent(contentBody, turnId, ops.opsRequest);
-      content[0].text = `${turnContextPrefix(body)}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId })}\n${content[0].text}`;
+      content[0].text = `${turnContextPrefix({ ...body, locale: turnLocale })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities, locale: turnLocale })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId, locale: turnLocale })}\n${content[0].text}`;
       const tenantKey = String(activeCtx.tenantKey || '').trim();
-      const submitPayload = { ...body, content, userText, revisionBefore, requestId };
+      const submitPayload = { ...body, locale: turnLocale, content, userText, revisionBefore, requestId };
       const capturedCtx = {
         ...(tenantKey ? { tenantKey } : {}),
         ...(runtimeAuth ? { runtimeAuth } : {}),
-        opsForwardHeaders: mergedOpsHeaders,
+        opsForwardHeaders: forwardOpsHeaders,
       };
       const existingQueued = turnQueue?.enabled
         ? turnQueue.findQueuedByTurn(canvasId, turnId, requestId, tenantKey)

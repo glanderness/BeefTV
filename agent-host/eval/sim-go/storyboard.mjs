@@ -349,9 +349,6 @@ export const STORYBOARD_OPS = {
     if ((!scriptDraft && rowIds.length < 1) || rowIds.length > 8 || referenceNodeIds.length > 4 || (!scriptDraft && !imageCfg && !videoCfg)) {
       throw invalidArg('invalid_params', '请选择 1..8 个分镜及图片或视频参数，参考图片最多 4 张');
     }
-    if (!imageCfg && referenceNodeIds.length > 0) {
-      throw invalidArg('invalid_params', '角色或风格参考用于首帧图片；视频沿用各分镜自己的首帧');
-    }
     const titleTemplates = {};
     for (const [kind, cfg] of [['image', imageCfg], ['video', videoCfg]]) {
       if (!cfg || cfg.title === undefined) continue;
@@ -482,8 +479,14 @@ export const STORYBOARD_OPS = {
         }
         if (kind === 'video') {
           meta.seconds = String(row.durationSeconds || 6);
-          meta.videoEditOperation = shot.imageNodeId ? 'image_to_video' : 'text_to_video';
-          if (shot.imageNodeId) meta.videoStartFrameNodeId = shot.imageNodeId;
+          const hasRowRefs = !imageCfg && referenceNodeIds.length > 0;
+          const explicitOp = typeof cfg.videoEditOperation === 'string' ? cfg.videoEditOperation.trim() : '';
+          if (explicitOp) {
+            meta.videoEditOperation = explicitOp === 'reference_to_video' && !shot.imageNodeId && !hasRowRefs ? 'text_to_video' : explicitOp;
+          } else {
+            meta.videoEditOperation = shot.imageNodeId ? 'image_to_video' : (hasRowRefs ? 'reference_to_video' : 'text_to_video');
+          }
+          if (meta.videoEditOperation === 'image_to_video' && shot.imageNodeId) meta.videoStartFrameNodeId = shot.imageNodeId;
         } else {
           meta.count = 1;
         }
@@ -509,7 +512,17 @@ export const STORYBOARD_OPS = {
           }
         } else {
           shot.videoNodeId = mId;
-          if (shot.imageNodeId) {
+          if (meta.videoEditOperation === 'reference_to_video') {
+            const seenConn = new Set();
+            for (const fromId of [shot.imageNodeId, ...referenceNodeIds]) {
+              if (!fromId || seenConn.has(fromId)) continue;
+              seenConn.add(fromId);
+              state.seq.edge += 1;
+              const eId = `edge-${state.seq.edge}`;
+              doc.connections.push({ id: eId, fromNodeId: fromId, toNodeId: mId, relation: 'storyboard-asset-reference', storyboardRowId: rId });
+              createdEdgeIds.push(eId);
+            }
+          } else if (meta.videoEditOperation !== 'text_to_video' && shot.imageNodeId) {
             state.seq.edge += 1;
             const eId = `edge-${state.seq.edge}`;
             doc.connections.push({ id: eId, fromNodeId: shot.imageNodeId, toNodeId: mId, relation: 'storyboard-asset-reference', storyboardRowId: rId });

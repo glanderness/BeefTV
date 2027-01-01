@@ -19,6 +19,7 @@ export const ALLOWED_OPS_FORWARD_HEADERS = new Map([
   ['x-beeftv-user-id', 'X-Beeftv-User-Id'],
   ['x-beeftv-team-id', 'X-Beeftv-Team-Id'],
   ['x-beeftv-web-session-token', 'X-Beeftv-Web-Session-Token'],
+  ['x-beeftv-locale', 'X-BeefTV-Locale'],
 ]);
 
 export const requestContextStore = new AsyncLocalStorage();

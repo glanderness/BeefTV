@@ -595,3 +595,43 @@ test('post-compaction skill restoration fails closed without calling provider wh
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('skill_load action=unload removes tool-loaded skills while keeping user-selected pins', { timeout: 60000 }, async () => {
+  const directory = temp('skill-unload');
+  let fixture;
+  let step = 0;
+  try {
+    fixture = await skillFixture(directory, {
+      script: (body) => {
+        step += 1;
+        if (step === 1) return { name: 'skill_load', args: { id: 'batches' } };
+        if (step === 2) return { name: 'skill_load', args: { id: 'batches', action: 'unload' } };
+        if (step === 3) return null; // finish turn 1
+        if (step === 4) return null; // finish turn 2 (selected pin)
+        if (step === 5) return { name: 'skill_load', args: { id: 'batches', action: 'unload' } };
+        if (step === 6) {
+          const toolText = JSON.stringify(body.messages.filter((m) => m.role === 'tool').at(-1)?.content || '');
+          assert.ok(toolText.includes('用户主动选用'), `expected selected-pin rejection message, got ${toolText}`);
+        }
+        return null;
+      },
+    });
+    const entry = await fixture.store.createSession('canvas');
+    const t1 = await fixture.store.submit(entry, { turnId: 'u1', content: 'load-and-unload-tool' });
+    assert.equal((await fixture.store.wait(entry, t1)).error, null);
+    assert.equal(step, 3, 'turn 1 must have executed load, unload, and reply');
+    const afterToolUnload = await loadedSkillsOf(entry);
+    assert.equal(afterToolUnload.some((s) => s.skillId === 'batches'), false, 'tool-loaded skill should unload cleanly');
+
+    const t2 = await fixture.store.submit(entry, { turnId: 'u2', content: 'pin selected', skills: [batches] });
+    assert.equal((await fixture.store.wait(entry, t2)).error, null);
+    const t3 = await fixture.store.submit(entry, { turnId: 'u3', content: 'unload-selected' });
+    assert.equal((await fixture.store.wait(entry, t3)).error, null);
+    assert.equal(step, 6, 'turn 3 must have attempted unload on selected pin');
+    const afterSelUnload = await loadedSkillsOf(entry);
+    assert.equal(afterSelUnload.some((s) => s.skillId === 'batches' && s.source === 'selected'), true, 'user-selected pin must survive unload');
+  } finally {
+    await fixture?.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

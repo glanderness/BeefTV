@@ -13,7 +13,7 @@ const timeline = { version: 2, durationMs: 12000, tracks: [{ id: 'video', kind: 
   clips: [{ id: 'shot', kind: 'video', trackId: 'video', nodeId: 'source', startMs: 0, durationMs: 12000 }],
   output: { width: 480, height: 854, fps: 24 } };
 
-for (const scenario of ['delivery', 'refresh', 'lines', 'large-bind', 'foreign-edit', 'export-failure', 'export-recovery']) {
+for (const scenario of ['delivery', 'delivery-no-export', 'refresh', 'lines', 'large-bind', 'foreign-edit', 'export-failure', 'export-recovery']) {
   test(`one official tool performs delivery: ${scenario}`, { timeout: 30000 }, async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-delivery-'));
     let revision = 5;
@@ -80,7 +80,8 @@ for (const scenario of ['delivery', 'refresh', 'lines', 'large-bind', 'foreign-e
         if (++responses === 1) {
           assert.ok(body.tools.some(tool => tool.function.name === 'canvas_timeline_deliver'));
           return { toolCalls: [{ id: 'deliver', name: 'canvas_timeline_deliver', args: { expectedRevision: 5,
-            ...(scenario === 'refresh' ? { refreshNodeIds: ['source'] } : { timeline: requestTimeline }), title: '新成片' } }] };
+            ...(scenario === 'refresh' ? { refreshNodeIds: ['source'] } : { timeline: requestTimeline }),
+            ...(scenario === 'delivery-no-export' ? {} : { exportProject: true }), title: '新成片' } }] };
         }
         if (scenario === 'export-recovery' && responses === 2) {
           return { toolCalls: [{ id: 'resume-export', name: 'canvas_project_export', args: { expectedRevision: 8 } }] };
@@ -101,7 +102,14 @@ for (const scenario of ['delivery', 'refresh', 'lines', 'large-bind', 'foreign-e
         assert.equal(delivered.receipts.bind.canvas, undefined);
         assert.ok(JSON.stringify(delivered).length < 10000, 'nested delivery must not expose source prompts');
       }
-      if (scenario === 'delivery' || scenario === 'refresh' || scenario === 'large-bind' || scenario === 'lines') {
+      if (scenario === 'delivery-no-export') {
+        assert.equal(delivered.result.status, 'delivered');
+        assert.equal(delivered.result.project, undefined);
+        assert.equal(posts.filter(post => post.op === 'canvas.project.export').length, 0);
+        assert.equal(delivered.result.nodeId, 'result-node');
+        assert.equal(delivered.result.revision, 8);
+        assert.equal(result.change, null);
+      } else if (scenario === 'delivery' || scenario === 'refresh' || scenario === 'large-bind' || scenario === 'lines') {
         assert.equal(delivered.result.status, 'delivered');
         assert.equal(delivered.result.project.resourceId, 'project-zip');
         assert.equal(delivered.result.nodeId, 'result-node');

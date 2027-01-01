@@ -18,7 +18,7 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 构造 `timeline` 对象时遵循以下硬约束，确保一次通过校验：
 
 - **必填顶层结构**：`version: 2`、`durationMs`（与主画面总时长一致）、`tracks`、`clips`、`output`（如 `{ width: 1080, height: 1920, fps: 30, burnSubtitles: true, normalizeLoudness: true }`；直接交付带字幕 MP4 成片时设 `burnSubtitles: true`，只导出无字幕母版或可编辑草稿时改设 `false`；`normalizeLoudness: true` 会将最终混音均衡到适合抖音/红果等手机端播放的 -15 LUFS / -1.5 dBFS）。
-- **杜绝首尾死静帧与缺音效**：面向竖屏短剧发布时，不要用静止图片撑起 2 秒以上片头或片尾（黄金前 3 秒直接进动态画面与钩子）；有雨夜、开关、敲门等场景提示时，给时间线配齐环境/动作音效轨，不要只留干旁白。
+- **按片型把控首尾节奏与音效**：竖屏短剧/信息流通常直接进动态画面与钩子；纪录片、情绪片、片头/片尾卡按题材需要留足阅读时间，避免无意死黑或卡帧。有雨夜、开关、敲门等场景提示时，可按需配齐环境/动作音效轨。
 - **轨道不重叠规则与轻叠画层（`overlay` 轨）**：同一时间点上，主画面轨道（`video` / `image`）上的可见片段不可重叠；如需在主画面上方叠加透明图片（PNG 卡片、角标、Logo）、透明动效视频或左下角圆形画中画（PiP），请放入 `kind: "overlay"` 轨并在片段上填写 `overlay: { x, y, width, height, shape: "rect" | "rounded" | "circle", opacity, borderWidth, borderColor }`（归一化 `0..1` 坐标，`circle` 自动按短边取正圆并支持白边描边，叠画层默认静音不干扰主轨人声）；音频片段（`audio`）允许跨轨叠加，用于原声、旁白与背景音乐分层混音。
 - **素材必须已绑定**：每个 `video` / `image` / `audio` 片段引用的 `nodeId` 都必须是当前画布上已就绪且已绑定素材的节点。
 - **混音与淡变**：
@@ -31,7 +31,7 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 - **多行字幕写法**：
   - 全片样式写入 `output.subtitleStyle.preset`，可选经典白字 `classic-white`、电影黄字 `cinema-yellow`、黑底半透 `dark-box`、活力橙边 `warm-orange`、极简柔影 `minimal-shadow`、清透冰蓝 `ice-blue`。仅覆盖本次渲染时使用 `options.subtitleStyle.preset`。
   - 字幕片段放在 `subtitle` 轨，**优先使用 `lines` 字符串数组**（例如 `lines: ["第一行字幕", "第二行字幕"]`），由工具写入真实换行，不要把字面量 `\n` 塞进单行 `text`。
-  - 每行中文字数控制在 14–18 字内、英文字数适中，避免折行遮挡人物面部；片尾字幕或标题卡留足至少 2 秒阅读时间。
+  - 按画幅控制单行字数（竖屏宜短、横屏可适当放宽），避免折行遮挡人物面部或 UI 安全区；片尾字幕或标题卡留足阅读时间。
 
 ## 3. 最小合法 Timeline v2 样例（防字段写错一次通过）
 
@@ -70,7 +70,7 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 
 - **首次交付**：传 `expectedRevision`、完整 `timeline`、清晰的成片 `title`（重名时服务端自动加序号）。
 - **局部镜头重做后重新渲染**：若剪辑结构、字幕与音轨无需改动，只传 `expectedRevision` 和 `refreshNodeIds: [<重做后的节点ID>]`（不要同时传 `timeline`），服务端只刷新对应片段的素材引用并重新渲染。
-- **内置助手（`canvas_timeline_deliver`）**：桌面端同步等待渲染完成、自动绑定成片节点并一并导出可编辑工程 ZIP，返回 `status: "delivered"`、`nodeId` 与 `project` 工程回执；若返回 `incomplete`，只继续 `failedStep`（如单独补调 `canvas_project_export`），绝不重复渲染。网页版调用会消耗当月云端处理分钟额度或算力余额，内置助手发起前需先由用户确认后再由网页端执行。
+- **内置助手（`canvas_timeline_deliver`）**：桌面端同步等待渲染完成并自动绑定成片节点，返回 `status: "delivered"`、`nodeId`；仅在用户需要工程包时传 `exportProject: true` 才会一并导出可编辑工程 ZIP 并返回 `project` 回执。若返回 `incomplete`，只继续 `failedStep`（如单独补调 `canvas_project_export`），绝不重复渲染。网页版调用会消耗当月云端处理分钟额度或算力余额，内置助手发起前需先由用户确认后再由网页端执行。
 - **外部 MCP（`canvas.timeline.deliver`）**：发起异步渲染并返回 `renderTaskId` 与 `resultNodeId`；先用 `task.wait`（带 `canvasId` 与 `nodeId: resultNodeId`）等待渲染落盘绑定完成，再按需调用 `canvas.project.export` 导出可编辑工程 ZIP。
 
 ## 5. 交付前成片实检与汇报

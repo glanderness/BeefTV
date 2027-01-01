@@ -8,7 +8,7 @@ import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { Harness, LiveDoc, ProviderDoc, createRegistry } from '@earendil-works/pi-durable';
 import { canvasKey } from './session-identity.mjs';
 import { newTurnAccumulator, sessionTitle } from './canvas-turn.mjs';
-import { SYSTEM_PROMPT } from './system-prompt.mjs';
+import { SYSTEM_PROMPT, systemPromptForLocale } from './system-prompt.mjs';
 import { emptyPlan, publicPlan } from './plan.mjs';
 import { collectTurnToolPreviews, pruneSessionTurnPreviews } from './mcp-preview.mjs';
 import { durableLifecycleState, extractParkedToolsFromLive, publicDurableTurn } from './durable-turn-projection.mjs';
@@ -322,7 +322,7 @@ export function createDurableSessionRepository({
           throw fail('durable_version_mismatch');
         }
         if (hostState?.active) {
-          hydrate(entry, hostState.active);
+          hydrate(entry, hostState.active, hostState.sessionLocale || '');
           entry.busy = false;
           entry.log.push(...(hostState.active.log || []));
         }
@@ -357,7 +357,8 @@ export function createDurableSessionRepository({
         hostState = await state(entry);
       }
       if (hostState.canvasId !== canvasId || hostState.sessionId !== sessionId || hostState.version !== durableVersion) throw fail('durable_version_mismatch');
-      hydrate(entry, hostState.active);
+      hydrate(entry, hostState.active, hostState.sessionLocale || '');
+      if (entry.sessionLocale) await entry.syncSessionLocale?.();
       entry.log.push(...(hostState.active?.log || []));
       return entry;
     } catch (error) {
@@ -772,18 +773,24 @@ export function createDurableSessionRepository({
           : configuredModel?.provider && configuredModel?.modelId
             ? configuredModel
             : { provider: configuredModel?.provider || 'beeftv', modelId: 'unconfigured' };
+        const forkedLocale = sourceDocCopy.sessionLocale || '';
+        const forkedInstructions =
+          instructions === SYSTEM_PROMPT && forkedLocale
+            ? systemPromptForLocale(forkedLocale)
+            : instructions;
         const forkedConv = await parentConv.fork(atEntryId, {
           ownership: { kind: 'ownerless' },
           agent: {
             model: modelRef,
             tools,
-            instructions,
+            instructions: forkedInstructions,
             thinkingLevel: sourceDocCopy.thinkingLevel || sourceAgent?.thinkingLevel || thinkingLevel,
             cwd,
           },
           init: async (tx, id) => { (await tx.doc(ProviderDoc, id)).sessionId = newSessionId; },
         }, CTX);
         dstEntry.root = forkedConv;
+        dstEntry.sessionLocale = forkedLocale;
         const keptTurns = (sourceDocCopy.turns || []).slice(0, turnIndex + 1).map((turn) => ({
           ...turn,
           sessionId: newSessionId,
@@ -802,6 +809,7 @@ export function createDurableSessionRepository({
           doc.stopRequests = [];
           doc.turns = keptTurns;
           doc.plan = restoredPlan;
+          doc.sessionLocale = forkedLocale;
           doc.loadedSkills = (doc.loadedSkills || []).filter((item) => keptTurnIds.has(item?.turnId));
           doc.lastStudioSnapshot = null;
           doc.lastStudioSnapshotRevision = null;
