@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } f
 import { workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 import { Sparkles, Star } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { useI18n } from "@/i18n";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { skillSummary } from "@/pages/skills/skill-presentation";
 
@@ -112,9 +113,10 @@ export function ExtensionTile({ name, artwork, subtitle, subtitleTone, actions, 
 }
 
 export function SkillTile({ card, featured, busy }: { card: Card; featured?: boolean; busy: boolean }) {
+    const { l } = useI18n();
     const summary = skillSummary(card.description, card.builtin);
     const favorite = !card.managed && card.save && (
-        <button type="button" aria-label={card.favorite ? "取消收藏" : "收藏"} aria-pressed={card.favorite} onClick={card.save} disabled={busy}>
+        <button type="button" aria-label={card.favorite ? l("取消收藏", "Remove from favorites") : l("收藏", "Add to favorites")} aria-pressed={card.favorite} onClick={card.save} disabled={busy}>
             <Star size={16} fill={card.favorite ? "currentColor" : "none"} aria-hidden="true" />
         </button>
     );
@@ -124,10 +126,9 @@ export function SkillTile({ card, featured, busy }: { card: Card; featured?: boo
             featured={featured}
             artwork={card.artwork ?? <Media card={card} />}
             onOpen={card.open}
-            subtitle={undefined}
+            subtitle={!featured && card.statusLabel ? card.statusLabel : undefined}
             subtitleTone={!featured ? card.statusTone : undefined}
             actions={<>
-                {!featured && card.statusLabel && <span className="sk-status-tag" data-tone={card.statusTone}>{card.statusLabel}</span>}
                 {!featured && card.quick && (
                     <button type="button" className="sk-quick" disabled={busy} onClick={card.quick.run}
                         aria-label={card.quick.label + card.name}>{card.quick.label}</button>

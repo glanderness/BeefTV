@@ -299,6 +299,15 @@ func (s *Service) Status(ctx context.Context, userID string) (cloudsync.SyncStat
 	return status, nil
 }
 
+// PurgeTrash permanently empties trashed canvases in the caller's active Cloud Space.
+func (s *Service) PurgeTrash(ctx context.Context, userID string) (cloudsync.TrashPurgeResult, error) {
+	cred, _, err := s.resolveCred(ctx, userID, "")
+	if err != nil {
+		return cloudsync.TrashPurgeResult{}, err
+	}
+	return s.client.PurgeTrash(ctx, cred)
+}
+
 func (s *Service) cacheDrawings(spaceKey, canvasID string, revision int64, drawings []cloudsync.SyncDrawingRef) {
 	if s == nil || revision < 0 || strings.TrimSpace(spaceKey) == "" || strings.TrimSpace(canvasID) == "" {
 		return

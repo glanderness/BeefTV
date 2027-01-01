@@ -536,6 +536,24 @@ func newMockCloudSyncServer(t *testing.T) *mockCloudSyncServer {
 				Preferences: req.Preferences,
 			})
 
+		case path == "/v1/beeftv/sync/trash/purge" && r.Method == http.MethodPost:
+			m.mu.Lock()
+			purged := 0
+			for id, rec := range m.canvases[space] {
+				if rec != nil && rec.Detail.Deleted {
+					delete(m.canvases[space], id)
+					purged++
+				}
+			}
+			m.mu.Unlock()
+			writeData(http.StatusOK, cloudsync.TrashPurgeResult{
+				PurgedCanvases: purged,
+				FreedBlobs:     purged,
+				FreedBytes:     int64(purged) * 512,
+				UsedBytes:      0,
+				QuotaBytes:     10240,
+			})
+
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -1463,5 +1481,40 @@ func TestPresignDownloadPosterFallback(t *testing.T) {
 		if !errors.As(err, &appErr) || appErr.Status != http.StatusNotFound {
 			t.Fatalf("expected 404 ResourceFileMissing for poster_not_supported, got %v", err)
 		}
+	}
+}
+
+func TestPurgeTrash(t *testing.T) {
+	mock := newMockCloudSyncServer(t)
+	_, _, cs, _, _, _ := openCloudSpaceTestEnv(t, mock)
+
+	// Unconnected service (no BeefTV client) returns error
+	unconnected := New(Options{})
+	if _, err := unconnected.PurgeTrash(context.Background(), "u-missing"); err == nil {
+		t.Fatal("expected error for unconnected user")
+	}
+
+	// Connected user purges deleted canvases
+	ctx := cs.beefTV.WithResolvedUserCredential(context.Background(), "u1", "")
+	mock.mu.Lock()
+	mock.canvases["tok-u1"] = map[string]*mockCloudCanvas{
+		"deleted-1": {Detail: cloudsync.CloudCanvasDetail{CanvasID: "deleted-1", Deleted: true}},
+		"active-1":  {Detail: cloudsync.CloudCanvasDetail{CanvasID: "active-1", Deleted: false}},
+	}
+	mock.mu.Unlock()
+
+	res, err := cs.PurgeTrash(ctx, "u1")
+	if err != nil {
+		t.Fatalf("PurgeTrash failed: %v", err)
+	}
+	if res.PurgedCanvases != 1 || res.FreedBytes != 512 {
+		t.Fatalf("unexpected PurgeTrash result: %+v", res)
+	}
+	mock.mu.Lock()
+	_, stillDeleted := mock.canvases["tok-u1"]["deleted-1"]
+	_, stillActive := mock.canvases["tok-u1"]["active-1"]
+	mock.mu.Unlock()
+	if stillDeleted || !stillActive {
+		t.Fatalf("expected deleted-1 removed and active-1 kept (deleted=%v active=%v)", stillDeleted, stillActive)
 	}
 }

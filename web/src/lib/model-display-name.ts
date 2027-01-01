@@ -11,6 +11,7 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "minimax-m4": "MiniMax M4",
     "qwen3.8-omni-flash": "Qwen 3.8 Omni Flash",
     "coze-2-2-turbo": "Coze 2.2 Turbo",
+    "coze-2-2-turbo-261215": "Coze 2.2 Turbo",
     "wand-vega-vl-1.0-flash": "WAND Vega VL 1.0 Flash",
     "wand-vega-vl-1.0-lite": "WAND Vega VL 1.0 Lite",
     "wand-vega-vl-1.0-pro": "WAND Vega VL 1.0 Pro",

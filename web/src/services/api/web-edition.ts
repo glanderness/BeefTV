@@ -102,6 +102,32 @@ export type WebCloudSpaceStatus = {
     used_bytes?: number;
     monthly_download_limit_bytes?: number;
     monthly_download_used_bytes?: number;
+    trash_canvas_count?: number;
+    trash_retention_hours?: number;
+    can_purge_trash?: boolean;
+};
+
+export type WebTrashPurgeResult = {
+    purged_canvases: number;
+    freed_blobs: number;
+    freed_bytes: number;
+};
+
+export type WebFeedbackCategory = "bug" | "generation" | "billing" | "feature" | "other";
+
+export type WebFeedbackRequest = {
+    category: WebFeedbackCategory;
+    message: string;
+    pagePath?: string;
+    canvasId?: string;
+    locale?: string;
+    appVersion?: string;
+    diagnostics?: Record<string, unknown> | null;
+};
+
+export type WebFeedbackResponse = {
+    feedbackId: string;
+    receivedAt: string;
 };
 
 export type BrowserCloudPresignRequest = {
@@ -193,6 +219,14 @@ export function putWebPreferences(payload: {
 
 export function getWebCloudSpaceStatus(signal?: AbortSignal) {
     return http.get<{ status: WebCloudSpaceStatus }>("/cloud-space/status", { signal });
+}
+
+export function purgeWebCloudTrash(signal?: AbortSignal) {
+    return http.post<{ result: WebTrashPurgeResult }>("/cloud-space/trash/purge", {}, { signal });
+}
+
+export function submitWebFeedback(payload: WebFeedbackRequest, signal?: AbortSignal) {
+    return http.post<WebFeedbackResponse>("/web/feedback", payload, { signal, timeout: 15_000 });
 }
 
 export function getWebMediaQuota(signal?: AbortSignal) {

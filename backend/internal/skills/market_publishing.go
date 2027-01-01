@@ -198,7 +198,7 @@ func (s *Service) preparePublicationBundle(user, id, canvas string, meta skillhu
 
 func validatePublicationRequirements(requirements []string) error {
 	if checkMarketRequirements(requirements) != nil {
-		return &kernel.AppError{Status: 400, Code: 400, Reason: "invalid_skill_requirements", Message: "requirements 只接受 beeftv.canvas、model.image、model.video、model.audio。纯文字技能请使用空数组 []，其他条件写入 requirementNotes；修正后重新准备投稿。"}
+		return &kernel.AppError{Status: 400, Code: 400, Reason: "invalid_skill_requirements", Message: "requirements 只接受 beeftv.canvas、model.image、model.video、model.audio、desktop.byok、desktop.mcp、desktop.local_control。纯文字技能请使用空数组 []，其他条件写入 requirementNotes；修正后重新准备投稿。"}
 	}
 	return nil
 }

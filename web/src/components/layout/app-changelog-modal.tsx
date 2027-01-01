@@ -1,6 +1,8 @@
 import { ScrollText } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { useI18n } from "@/i18n";
 import { normalizeAppVersion, useChangelogModalStore } from "@/stores/use-changelog-modal-store";
 import { Button } from "@/components/ui/base/buttons";
 
@@ -31,6 +33,16 @@ export function isChangelogHostMounted() {
 
 export function formatAppVersionLabel(version: string) {
     return normalizeAppVersion(version);
+}
+
+/**
+ * In Web Edition, hide trailing git commit hash suffixes (e.g. `v3.1.0-d11e202` -> `v3.1.0`)
+ * so users see clean release versions instead of build hashes.
+ */
+export function formatDisplayAppVersion(version: string, webMode = isWebWorkspaceMode()) {
+    const normalized = normalizeAppVersion(version);
+    if (!webMode || !normalized) return normalized;
+    return normalized.replace(/-[0-9a-f]{7,40}$/i, "");
 }
 
 export function AppChangelogHost({
@@ -82,14 +94,16 @@ export function AppChangelogButton({
     labelClassName,
     versionClassName,
     icon,
-    label = "更新日志",
+    label,
     version,
     ariaLabel,
 }: AppChangelogButtonProps) {
+    const { l } = useI18n();
     const [localOpen, setLocalOpen] = useState(false);
     const openChangelog = useChangelogModalStore((state) => state.openChangelog);
-    const displayed = formatAppVersionLabel(version ?? APP_VERSION);
-    const resolvedAriaLabel = ariaLabel || (displayed ? `当前版本 ${displayed}，查看更新日志` : "查看更新日志");
+    const displayed = formatDisplayAppVersion(version ?? APP_VERSION);
+    const resolvedLabel = label ?? l("更新日志", "What's New");
+    const resolvedAriaLabel = ariaLabel || (displayed ? l(`当前版本 ${displayed}，查看更新日志`, `Version ${displayed}, view release notes`) : l("查看更新日志", "View release notes"));
 
     const handleClick = () => {
         if (changelogHostMounted) {
@@ -102,13 +116,13 @@ export function AppChangelogButton({
     return (
         <>
             {appearance === "button" ? (
-                <Button className={className} style={style} onClick={handleClick} aria-label={resolvedAriaLabel} title={displayed ? `当前版本 ${displayed}` : "更新日志"}>
-                    {label}
+                <Button className={className} style={style} onClick={handleClick} aria-label={resolvedAriaLabel} title={displayed ? l(`当前版本 ${displayed}`, `Version ${displayed}`) : l("更新日志", "What's New")}>
+                    {resolvedLabel}
                 </Button>
             ) : (
-                <button type="button" className={className} style={style} onClick={handleClick} aria-label={resolvedAriaLabel} title={displayed ? `当前版本 ${displayed}` : "更新日志"}>
+                <button type="button" className={className} style={style} onClick={handleClick} aria-label={resolvedAriaLabel} title={displayed ? l(`当前版本 ${displayed}`, `Version ${displayed}`) : l("更新日志", "What's New")}>
                     {showIcon ? (icon ?? <ScrollText className="size-4 shrink-0" />) : null}
-                    {showLabel ? <span className={`whitespace-nowrap ${labelClassName || ""}`}>{label}</span> : null}
+                    {showLabel ? <span className={`whitespace-nowrap ${labelClassName || ""}`}>{resolvedLabel}</span> : null}
                     {showVersion && displayed ? <span className={versionClassName}>{displayed}</span> : null}
                 </button>
             )}

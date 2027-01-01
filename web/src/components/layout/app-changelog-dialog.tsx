@@ -3,7 +3,10 @@ import { ArrowRight, Box, ChevronDown, FolderOpen, Images, Sparkles } from "luci
 import { useId, useState } from "react";
 
 import { appChangelogZh, type AppChangelogAction, type AppChangelogHighlight } from "@/components/layout/app-changelog.zh";
+import { formatDisplayAppVersion } from "@/components/layout/app-changelog-modal";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
+import { useI18n } from "@/i18n";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { navigateToSettings, navigateWorkspacePath } from "@/lib/settings-navigation";
@@ -92,14 +95,17 @@ export function AppChangelogDialog({
     onRestartUpdate,
     restartBusy = false,
 }: AppChangelogDialogProps) {
+    const { l } = useI18n();
+    const webMode = isWebWorkspaceMode();
     const reducedMotion = useReducedMotion();
     const [showLicenses, setShowLicenses] = useState(false);
     const theme = useThemeStore((state) => state.theme);
-    const version = normalizeAppVersion(typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "");
-    const publishedNotes = appChangelogZh.filter((entry) => !version || compareAppVersions(entry.version, version) <= 0);
-    const notes = publishedNotes[0] && normalizeAppVersion(publishedNotes[0].version) === version
+    const rawVersion = normalizeAppVersion(typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "");
+    const version = formatDisplayAppVersion(rawVersion, webMode);
+    const publishedNotes = appChangelogZh.filter((entry) => !rawVersion || compareAppVersions(entry.version, rawVersion) <= 0);
+    const notes = publishedNotes[0] && compareAppVersions(publishedNotes[0].version, rawVersion) === 0
         ? publishedNotes
-        : [{ version: version || "v0.0.0", changes: ["当前版本的更新内容将在发布后提供。"] }, ...publishedNotes];
+        : [{ version: version || "v0.0.0", changes: [l("当前版本的更新内容将在发布后提供。", "Release notes for this version will be published shortly.")] }, ...publishedNotes];
 
     const latestEntry = notes[0];
     const isPendingUpdate = mode === "pending-update" && Boolean(pendingRelease?.version);
@@ -109,9 +115,13 @@ export function AppChangelogDialog({
         : undefined;
     const pendingLines = pendingRelease?.notes ? parsePlainReleaseNotes(pendingRelease.notes) : [];
 
-    const highlights: AppChangelogHighlight[] = isPendingUpdate
+    const desktopOnlySections = new Set(["mcp"]);
+    const rawHighlights: AppChangelogHighlight[] = isPendingUpdate
         ? (pendingKnownEntry?.highlights ?? [])
         : (latestEntry?.highlights ?? []);
+    const highlights = webMode
+        ? rawHighlights.filter((item) => !(item.action?.type === "settings" && desktopOnlySections.has(item.action.section)))
+        : rawHighlights;
     const hasHighlights = highlights.length > 0;
     const isWhatsNew = mode === "whats-new" && hasHighlights;
 
@@ -138,12 +148,12 @@ export function AppChangelogDialog({
     };
 
     const headingTitle = showLicenses
-        ? "第三方许可与源码"
+        ? l("第三方许可与源码", "Third-Party Licenses & Source")
         : isPendingUpdate
-            ? "新版本已就绪"
+            ? l("新版本已就绪", "Update Ready")
             : isWhatsNew
-                ? "新版功能速览"
-                : "更新日志";
+                ? l("新版功能速览", "What's New")
+                : l("更新日志", "Release Notes");
 
     const headingVersion = showLicenses
         ? version
@@ -158,12 +168,12 @@ export function AppChangelogDialog({
                 className="app-changelog-licenses"
                 onClick={() => setShowLicenses(!showLicenses)}
             >
-                {showLicenses ? "返回更新内容" : "第三方许可与源码"}
+                {showLicenses ? l("返回更新内容", "Back to Release Notes") : l("第三方许可与源码", "Third-Party Licenses")}
             </button>
             <div className="app-changelog-footer-actions">
                 {isPendingUpdate && !showLicenses ? (
                     <>
-                        <Button onClick={handleClose}>稍后更新</Button>
+                        <Button onClick={handleClose}>{l("稍后更新", "Later")}</Button>
                         {onRestartUpdate ? (
                             <Button
                                 variant="primary"
@@ -173,13 +183,13 @@ export function AppChangelogDialog({
                                     onRestartUpdate();
                                 }}
                             >
-                                立即重启更新
+                                {l("立即重启更新", "Restart to Update")}
                             </Button>
                         ) : null}
                     </>
                 ) : (
                     <Button variant="primary" onClick={handleClose}>
-                        {isWhatsNew ? "开始使用" : "知道了"}
+                        {isWhatsNew ? l("开始使用", "Get Started") : l("知道了", "Got it")}
                     </Button>
                 )}
             </div>
@@ -213,7 +223,7 @@ export function AppChangelogDialog({
         >
             {showLicenses ? (
                 <iframe
-                    title="第三方许可与源码"
+                    title={l("第三方许可与源码", "Third-Party Licenses & Source")}
                     src={resolveEmbeddedAssetUrl("/licenses/index.html")}
                     className="block h-[min(60vh,560px)] w-full border-0"
                     style={{ colorScheme: theme }}
@@ -222,11 +232,11 @@ export function AppChangelogDialog({
                 <div className="app-changelog-scroll thin-scrollbar">
                     {isPendingUpdate && (
                         <p className="app-changelog-pending-note">
-                            更新包已下载并校验。立即重启会先保存当前工作，再打开新版本。
+                            {l("更新包已下载并校验。立即重启会先保存当前工作，再打开新版本。", "Update downloaded and verified. Restarting will save your work and launch the new version.")}
                         </p>
                     )}
                     {hasHighlights && (
-                        <section className="app-changelog-highlights" aria-label="本次更新亮点">
+                        <section className="app-changelog-highlights" aria-label={l("本次更新亮点", "Release Highlights")}>
                             {highlights.map((item) => (
                                 <HighlightRow key={item.title} item={item} onAction={isPendingUpdate ? undefined : runAction} />
                             ))}
@@ -237,20 +247,20 @@ export function AppChangelogDialog({
                             <ul className="app-changelog-list">
                                 {pendingLines.length > 0
                                     ? pendingLines.map((line, index) => <li key={index}>{line}</li>)
-                                    : <li>包含最新功能优化与稳定性修复，重启后即可查看完整更新说明。</li>}
+                                    : <li>{l("包含最新功能优化与稳定性修复，重启后即可查看完整更新说明。", "Includes the latest improvements and stability fixes. Restart to view full release notes.")}</li>}
                             </ul>
                         )
                     ) : (
                         <>
                             <ReleaseNotes
-                                title={hasHighlights ? "本次完整更新记录" : "本次更新"}
+                                title={hasHighlights ? l("本次完整更新记录", "Full Release Notes") : l("本次更新", "This Release")}
                                 changes={latestEntry.changes}
                                 expanded={!hasHighlights}
                             />
                             {notes.length > 1 && (
                                 <details className="app-changelog-release app-changelog-history">
                                     <summary className="app-changelog-release-summary">
-                                        历史版本
+                                        {l("历史版本", "Previous Releases")}
                                         <ChevronDown className="app-changelog-chevron" aria-hidden="true" />
                                     </summary>
                                     {notes.slice(1).map((entry) => (

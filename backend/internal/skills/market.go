@@ -78,7 +78,7 @@ func populateReleaseCompatibility(r *skillhub.Release) {
 		reasons = append(reasons, r.Compatibility.Reasons...)
 	}
 	for _, required := range r.Requirements {
-		if required != "beeftv.canvas" && required != "model.image" && required != "model.video" && required != "model.audio" {
+		if !IsKnownSkillCapability(required) {
 			status = "unsupported"
 			reasons = appendUniqueReason(reasons, "当前工作区尚未验证技能要求的能力："+required)
 		}

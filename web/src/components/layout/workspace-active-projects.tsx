@@ -75,7 +75,7 @@ export function WorkspaceActiveProjects({
     collapsed: boolean;
     onNavigate: () => void;
 }) {
-    const { l } = useI18n();
+    const { l, locale } = useI18n();
     const { message } = useFeedback();
     const navigate = useNavigate();
     const { pathname, search } = useLocation();
@@ -199,14 +199,14 @@ export function WorkspaceActiveProjects({
             liveProjects,
             idleCap: 14,
         });
-    }, [activityByProject, effectiveOnlyActive, groupBy, liveProjects, sortedProjects, useProjectTreeMode]);
+    }, [activityByProject, effectiveOnlyActive, groupBy, liveProjects, locale, sortedProjects, useProjectTreeMode]);
 
     const ungroupedTimeBuckets = useMemo(() => {
         if (!useProjectTreeMode) return [];
         const liveIdSet = new Set(liveProjects.map((project) => project.id));
         const nonLiveUngrouped = ungroupedCanvases.filter((project) => !liveIdSet.has(project.id));
         return buildTimeBuckets(nonLiveUngrouped, { includeLive: false, idleCap: 14 });
-    }, [liveProjects, ungroupedCanvases, useProjectTreeMode]);
+    }, [liveProjects, locale, ungroupedCanvases, useProjectTreeMode]);
 
     if (collapsed) return null;
 

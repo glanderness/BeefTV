@@ -1,3 +1,4 @@
+import { l as pickLocale } from "@/i18n";
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { ownedResourceIdFromMediaRef, resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import type { Asset, EntityAsset, EntityCategory, EntityRepresentation, EntityVoiceBinding } from "@/stores/asset-types";
@@ -58,11 +59,17 @@ export function normalizeEntityCategory(category?: string): EntityCategory {
 }
 
 export function entityCategoryLabel(category?: string): string {
-    return ENTITY_CATEGORY_META[normalizeEntityCategory(category)].label;
+    const normalized = normalizeEntityCategory(category);
+    if (normalized === "environment") return pickLocale("场景卡", "Environment");
+    if (normalized === "prop") return pickLocale("道具卡", "Prop");
+    return pickLocale("角色卡", "Character");
 }
 
 export function entityCategoryShortLabel(category?: string): string {
-    return ENTITY_CATEGORY_META[normalizeEntityCategory(category)].shortLabel;
+    const normalized = normalizeEntityCategory(category);
+    if (normalized === "environment") return pickLocale("场景", "Scene");
+    if (normalized === "prop") return pickLocale("道具", "Prop");
+    return pickLocale("角色", "Char");
 }
 
 export function entityRepresentationRoleLabel(role?: string, category?: EntityCategory): string {

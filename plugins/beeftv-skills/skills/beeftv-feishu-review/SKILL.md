@@ -1,6 +1,8 @@
 ---
 name: beeftv-feishu-review
 description: 仅限已连接飞书 MCP 时使用：拉取飞书文档评论或多维表格审片记录，映射 BeefTV 画布镜头低成本改稿，并在用户确认外部确认卡后回写飞书。不适合无飞书 MCP 连接时的纯画布审片修复（走 beeftv-media-review）。
+metadata:
+  requirements: [desktop.mcp]
 ---
 
 # 飞书审片意见联动改稿

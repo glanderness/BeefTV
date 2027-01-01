@@ -84,6 +84,8 @@ type SkillItem struct {
 	IsAdded         bool                 `json:"isAdded"`
 	IsOwner         bool                 `json:"isOwner"`
 	MarketRelease   *skillhub.Release    `json:"marketRelease,omitempty"`
+	Requirements    []string             `json:"requirements,omitempty"`
+	Locales         []string             `json:"locales,omitempty"`
 }
 
 type SkillCategory struct {
@@ -98,6 +100,8 @@ type SkillListRequest struct {
 	Search   string
 	Tag      string
 	Sort     string
+	WebMode  bool
+	Locale   string
 }
 
 type SkillList struct {
@@ -120,18 +124,25 @@ type SkillMutationRequest struct {
 	MarkdownURL   string               `json:"markdownUrl"`
 	ShowcaseMedia []SkillShowcaseMedia `json:"showcaseMedia"`
 	ExtraInfo     string               `json:"extraInfo"`
+	Requirements  *[]string            `json:"requirements,omitempty"`
 }
 
 func (s *Service) Skills(userID string, req SkillListRequest) (*SkillList, error) {
 	req = normalizeSkillListRequest(req)
+	limit := req.PageSize
+	offset := (req.Page - 1) * req.PageSize
+	if req.WebMode {
+		limit = -1
+		offset = 0
+	}
 	rows, total, err := s.repo.Skills(repository.SkillListFilter{
 		UserID: userID,
 		Scope:  req.Scope,
 		Search: req.Search,
 		Tag:    req.Tag,
 		Sort:   req.Sort,
-		Limit:  req.PageSize,
-		Offset: (req.Page - 1) * req.PageSize,
+		Limit:  limit,
+		Offset: offset,
 	})
 	if err != nil {
 		return nil, err
@@ -139,6 +150,26 @@ func (s *Service) Skills(userID string, req SkillListRequest) (*SkillList, error
 	items, err := s.skillItems(userID, rows, false)
 	if err != nil {
 		return nil, err
+	}
+	if req.WebMode {
+		filtered := make([]SkillItem, 0, len(items))
+		for _, item := range items {
+			if SkillRequiresDesktop(item.Requirements) || !SkillMatchesLocale(item.Locales, req.Locale) {
+				continue
+			}
+			filtered = append(filtered, item)
+		}
+		total = int64(len(filtered))
+		start := (req.Page - 1) * req.PageSize
+		if start >= len(filtered) {
+			items = []SkillItem{}
+		} else {
+			end := start + req.PageSize
+			if end > len(filtered) {
+				end = len(filtered)
+			}
+			items = filtered[start:end]
+		}
 	}
 	nextOffset := req.Page * req.PageSize
 	if int64(nextOffset) >= total {
@@ -156,6 +187,10 @@ func (s *Service) Skills(userID string, req SkillListRequest) (*SkillList, error
 }
 
 func (s *Service) AddedSkills(userID string) ([]SkillItem, error) {
+	return s.AddedSkillsForEnv(userID, false, "")
+}
+
+func (s *Service) AddedSkillsForEnv(userID string, webMode bool, locale string) ([]SkillItem, error) {
 	if err := s.ensureDefaultAddedBuiltinSkillsForUser(userID); err != nil {
 		return nil, err
 	}
@@ -169,9 +204,13 @@ func (s *Service) AddedSkills(userID string) ([]SkillItem, error) {
 	}
 	active := make([]SkillItem, 0, len(items))
 	for _, item := range items {
-		if item.IsAdded {
-			active = append(active, item)
+		if !item.IsAdded {
+			continue
 		}
+		if webMode && (SkillRequiresDesktop(item.Requirements) || !SkillMatchesLocale(item.Locales, locale)) {
+			continue
+		}
+		active = append(active, item)
 	}
 	return active, nil
 }
@@ -189,6 +228,12 @@ func (s *Service) SkillDetail(userID string, id string) (*SkillItem, error) {
 }
 
 func (s *Service) CreateSkill(userID string, req SkillMutationRequest) (*SkillItem, error) {
+	if _, _, err := normalizeSkillMutationRequest(req, true); err != nil {
+		return nil, err
+	}
+	if req.Requirements != nil {
+		req.Instruction = UpsertSkillFrontmatterRequirements(req.Instruction, *req.Requirements)
+	}
 	normalized, mediaJSON, err := normalizeSkillMutationRequest(req, true)
 	if err != nil {
 		return nil, err
@@ -215,6 +260,12 @@ func (s *Service) UpdateSkill(userID string, id string, req SkillMutationRequest
 		return nil, err
 	}
 	requireInstruction := skill.SourceType == "markdown" || skill.SourceType == "builtin" || skill.SourceType == ""
+	if _, _, err := normalizeSkillMutationRequest(req, requireInstruction); err != nil {
+		return nil, err
+	}
+	if requireInstruction && req.Requirements != nil {
+		req.Instruction = UpsertSkillFrontmatterRequirements(req.Instruction, *req.Requirements)
+	}
 	normalized, mediaJSON, err := normalizeSkillMutationRequest(req, requireInstruction)
 	if err != nil {
 		return nil, err
@@ -317,6 +368,7 @@ func (s *Service) skillItems(userID string, skills []model.Skill, includeInstruc
 	for _, state := range states {
 		stateBySkillID[state.SkillID] = state
 	}
+	builtinCaps := builtinSkillCapabilitiesMap()
 	items := make([]SkillItem, 0, len(skills))
 	for _, skill := range skills {
 		showcaseMedia, err := parseShowcaseMedia(skill.ShowcaseMediaJSON)
@@ -328,6 +380,14 @@ func (s *Service) skillItems(userID string, skills []model.Skill, includeInstruc
 		if release != nil && skill.SourceType == "market" {
 			ownerName = release.Author
 		}
+		fmReqs, fmLocales := ParseSkillFrontmatterCapabilities(skill.Instruction)
+		caps := builtinCaps[skill.ID]
+		var releaseReqs []string
+		if release != nil {
+			releaseReqs = release.Requirements
+		}
+		reqs := mergeSkillStringSlices(mergeSkillStringSlices(caps.Requirements, fmReqs), releaseReqs)
+		locales := mergeSkillStringSlices(caps.Locales, fmLocales)
 		ownerAvatarURL := strings.TrimSpace(skill.AuthorAvatarURL)
 		state := stateBySkillID[skill.ID]
 		metric := metrics[skill.ID]
@@ -347,7 +407,7 @@ func (s *Service) skillItems(userID string, skills []model.Skill, includeInstruc
 			LikeCount: metric.LikeCount, IsLike: state.Liked, OwnerUID: skill.OwnerID,
 			EffectiveUser: SkillEffectiveUser{Name: ownerName, AvatarURL: ownerAvatarURL, UID: skill.OwnerID}, ShowcaseMedia: showcaseMedia,
 			AddedCount: metric.AddedCount, ExtraInfo: skill.ExtraInfo, IsAdded: state.Added, IsOwner: skill.OwnerID == userID,
-			MarketRelease: release,
+			MarketRelease: release, Requirements: reqs, Locales: locales,
 		})
 	}
 	return items, nil

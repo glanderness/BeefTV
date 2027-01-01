@@ -2,6 +2,7 @@ import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Kbd } from "@/components/ui/base/kbd";
+import { useI18n } from "@/i18n";
 import {
     findShortcutConflict,
     formatShortcutKeys,
@@ -9,6 +10,7 @@ import {
     SHORTCUT_DEFINITIONS,
     SHORTCUT_DEFINITION_MAP,
     SHORTCUT_GROUP_LABELS,
+    SHORTCUT_GROUP_LABELS_EN,
     shortcutFromKeyboardEvent,
     useShortcutsStore,
     type ShortcutActionId,
@@ -19,6 +21,7 @@ import { Button } from "@/components/ui/base/buttons";
 const GROUP_ORDER: readonly ShortcutGroup[] = ["assistant", "canvas", "timeline"];
 
 export function ShortcutsSettingsPane() {
+    const { l, isEn } = useI18n();
     const overrides = useShortcutsStore((state) => state.overrides);
     const setShortcut = useShortcutsStore((state) => state.setShortcut);
     const resetShortcut = useShortcutsStore((state) => state.resetShortcut);
@@ -46,7 +49,12 @@ export function ShortcutsSettingsPane() {
             }
             const conflict = findShortcutConflict(recordingId, parsed.combo, overrides);
             if (conflict) {
-                setFeedback(`与「${conflict.title}」按键冲突，请先更换或改用其他组合`);
+                const conflictTitle = isEn ? conflict.titleEn : conflict.title;
+                setFeedback(
+                    isEn
+                        ? `Conflicts with "${conflictTitle}". Choose a different key combination.`
+                        : `与「${conflictTitle}」按键冲突，请先更换或改用其他组合`,
+                );
                 return;
             }
             setShortcut(recordingId, parsed.combo);
@@ -55,19 +63,20 @@ export function ShortcutsSettingsPane() {
         };
         window.addEventListener("keydown", onKeyDown, true);
         return () => window.removeEventListener("keydown", onKeyDown, true);
-    }, [overrides, recordingId, setShortcut]);
+    }, [isEn, overrides, recordingId, setShortcut]);
 
     const customizedCount = Object.keys(overrides).length;
+    const groupLabels = isEn ? SHORTCUT_GROUP_LABELS_EN : SHORTCUT_GROUP_LABELS;
 
     return (
         <div className="space-y-6">
             <div className="account-setting-row">
                 <div>
-                    <h3>自定义快捷键</h3>
-                    <p>点击任意快捷键键帽即可录制新组合，修改后立即在画布、AI 助手与时间线生效。</p>
+                    <h3>{l("自定义快捷键", "Custom Shortcuts")}</h3>
+                    <p>{l("点击任意快捷键键帽即可录制新组合，修改后立即在画布、AI 助手与时间线生效。", "Click any keycap to record a new shortcut. Changes apply immediately across Canvas, Agent, and Timeline.")}</p>
                 </div>
                 <Button size="sm" disabled={customizedCount === 0} onClick={() => { resetAll(); setRecordingId(null); setFeedback(""); }}>
-                    恢复全部默认
+                    {l("恢复全部默认", "Reset All")}
                 </Button>
             </div>
 
@@ -81,18 +90,20 @@ export function ShortcutsSettingsPane() {
                 const items = SHORTCUT_DEFINITIONS.filter((def) => def.group === group);
                 return (
                     <div key={group} className="space-y-2">
-                        <h4 className="text-xs font-medium text-[var(--muted-foreground)]">{SHORTCUT_GROUP_LABELS[group]}</h4>
+                        <h4 className="text-xs font-medium text-[var(--muted-foreground)]">{groupLabels[group]}</h4>
                         <div className="divide-y divide-[var(--border)] rounded-[var(--r-lg)] border border-[var(--border)] bg-[var(--card)]">
                             {items.map((def) => {
                                 const combo = resolveShortcutCombo(def.id, overrides);
                                 const isCustomized = Boolean(overrides[def.id]);
                                 const isRecording = recordingId === def.id;
                                 const keys = formatShortcutKeys(combo);
+                                const title = isEn ? def.titleEn : def.title;
+                                const description = isEn ? def.descriptionEn : def.description;
                                 return (
                                     <div key={def.id} className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                                         <div className="min-w-0">
-                                            <div className="text-[13px] font-medium text-[var(--foreground)]">{def.title}</div>
-                                            <div className="text-xs text-[var(--muted-foreground)]">{def.description}</div>
+                                            <div className="text-[13px] font-medium text-[var(--foreground)]">{title}</div>
+                                            <div className="text-xs text-[var(--muted-foreground)]">{description}</div>
                                         </div>
                                         <div className="flex shrink-0 items-center gap-1.5">
                                             <button
@@ -112,7 +123,7 @@ export function ShortcutsSettingsPane() {
                                                 }}
                                             >
                                                 {isRecording ? (
-                                                    <span className="text-[11px] font-medium text-[var(--primary)]">按下按键…</span>
+                                                    <span className="text-[11px] font-medium text-[var(--primary)]">{l("按下按键…", "Press keys…")}</span>
                                                 ) : (
                                                     <span className="inline-flex items-center gap-0.5">
                                                         {keys.map((token, idx) => (
@@ -124,8 +135,8 @@ export function ShortcutsSettingsPane() {
                                             {isCustomized ? (
                                                 <button
                                                     type="button"
-                                                    aria-label={`恢复默认：${def.title}`}
-                                                    title="恢复默认"
+                                                    aria-label={l(`恢复默认：${title}`, `Reset ${title} to default`)}
+                                                    title={l("恢复默认", "Reset to default")}
                                                     onClick={() => {
                                                         resetShortcut(def.id);
                                                         if (isRecording) setRecordingId(null);

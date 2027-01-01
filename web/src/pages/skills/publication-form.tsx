@@ -5,7 +5,8 @@ import { useRef } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PublicationTarget, SkillMetadata } from "@/services/api/skill-market";
 import type { Skill } from "@/services/api/skills";
-import { capabilityOptions, requirementLabel, unsupportedRequirements } from "./market-copy";
+import { getCapabilityOptions, requirementLabel, unsupportedRequirements } from "./market-copy";
+import { useI18n } from "@/i18n";
 import { Callout } from "@/components/ui/product/callout";
 import { Button } from "@/components/ui/base/buttons";
 import { Input, TextArea } from "@/components/ui/base/input";
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export function PublicationForm({ form, open, editing, busy, error, skills, selectSkill, submit, close, create }: Props) {
+    const { isEn, l } = useI18n();
     const requirements = Form.useWatch("requirements", form) || [];
     const target = Form.useWatch("publicationTarget", form);
     const extra = useRef<HTMLDetailsElement>(null);
@@ -56,7 +58,8 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                                 onChange={id => {
                                     selectSkill(id);
                                     const skill = eligible.find(item => item.skillId === id);
-                                    if (extra.current && (skill?.marketRelease || skill?.originalSkillId)) extra.current.open = true;
+                                    form.setFieldValue("requirements", skill?.requirements ?? []);
+                                    if (extra.current && (skill?.marketRelease || skill?.originalSkillId || skill?.requirements?.length)) extra.current.open = true;
                                 }} />
                         </Form.Item>
                         <Form.Item name="publicationTarget" label="投稿目标" rules={[{ required: true, message: "请选择投稿目标" }]}>
@@ -87,8 +90,8 @@ export function PublicationForm({ form, open, editing, busy, error, skills, sele
                         <Form.Item name="sourceUrl" label="来源链接" extra="改写他人技能时，请选择「发布新技能」并注明来源。" rules={[{ type: "url", message: "请填写完整链接" }]}>
                             <Input disabled={busy} placeholder="https://" />
                         </Form.Item>
-                        <Form.Item name="requirements" label="所需工具与模型" rules={[{ validator: (_, value: string[] = []) => unsupportedRequirements(value).length ? Promise.reject(new Error("请移除未确认的能力，纯文字技能可留空")) : Promise.resolve() }]}>
-                            <Select disabled={busy} mode="multiple" allowClear placeholder="纯文字技能可留空" options={[...capabilityOptions, ...unsupportedRequirements(requirements).map(value => ({ value, label: requirementLabel(value) }))]} />
+                        <Form.Item name="requirements" label={l("所需工具与运行能力", "Required Capabilities")} extra={l("勾选仅桌面端能力（如 BYOK / 本机 MCP / 桌面控制）后，网页版会自动过滤。", "Desktop-only capabilities (BYOK, local MCP, desktop control) are automatically filtered out on Web.")} rules={[{ validator: (_, value: string[] = []) => unsupportedRequirements(value).length ? Promise.reject(new Error("请移除未确认的能力，纯文字技能可留空")) : Promise.resolve() }]}>
+                            <Select disabled={busy} mode="multiple" allowClear placeholder={l("纯文字或双端通用可留空", "Leave empty for Web & Desktop")} options={[...getCapabilityOptions(isEn), ...unsupportedRequirements(requirements).map(value => ({ value, label: requirementLabel(value) }))]} />
                         </Form.Item>
                         <Form.Item name="requirementNotes" label="模型、素材和费用说明">
                             <TextArea disabled={busy} rows={2} maxLength={1000} placeholder="例如，生成视频时按所选模型计费" />

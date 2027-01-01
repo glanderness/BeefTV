@@ -1367,6 +1367,20 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Envelope"
+  /cloud-space/trash/purge:
+    post:
+      tags: [web]
+      summary: 清空当前活跃云空间回收站并释放已回收对象存储空间
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web/feedback:
+    post:
+      tags: [web]
+      summary: 提交网页版用户反馈与可选脱敏浏览器诊断快照
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
   /resources/cloud/presign-upload:
     post:
       tags: [web, resources]

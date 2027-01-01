@@ -218,6 +218,9 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 		}
 		registerWebCloudSpaceRoutes(api, dependencies.CloudSpace, cloudMedia, dependencies.BeefTV, cloudPolicies)
 	}
+	if dependencies.WebMode {
+		registerWebFeedbackRoutes(api, dataDir)
+	}
 	storageCleanupSvc := dependencies.StorageCleanup
 	if !dependencies.WebMode && storageCleanupSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
 		drainingCheck := func() bool {

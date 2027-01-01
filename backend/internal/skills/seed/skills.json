@@ -305,7 +305,10 @@
       "templates/async-get-poll.json": "{\n  \"apiVersion\": \"beeftv.plugin/v3\",\n  \"id\": \"custom-vendor-async-get\",\n  \"name\": \"Vendor Async GET Poll API\",\n  \"version\": \"1.0.0\",\n  \"description\": \"第三方异步 GET 轮询生视频声明式协议模板\",\n  \"permissions\": [\"generation.run\"],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"custom-vendor-async-video\",\n        \"label\": \"Vendor Async Video (GET Poll)\",\n        \"capabilities\": [\"video\"],\n        \"scopes\": [\"user.custom-channel\", \"canvas\", \"creation\", \"agent\"],\n        \"baseUrl\": \"https://api.vendor.example/v1\",\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/videos/tasks\",\n          \"body\": {\n            \"model\": { \"$ref\": \"request.model\" },\n            \"prompt\": { \"$ref\": \"request.prompt\" },\n            \"duration\": { \"$coalesce\": [{ \"$ref\": \"request.duration\" }, 5] },\n            \"aspect_ratio\": { \"$omitEmpty\": { \"$ref\": \"request.aspectRatio\" } }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/videos/tasks/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data.task_id\" },\n              { \"$ref\": \"response.task_id\" },\n              { \"$ref\": \"response.id\" },\n              { \"$ref\": \"taskId\" }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data.status\" },\n              { \"$ref\": \"response.status\" }\n            ]\n          },\n          \"videos\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data.video_url\" },\n              { \"$ref\": \"response.data.videos\" },\n              { \"$ref\": \"response.video_url\" }\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.error.message\" },\n              { \"$ref\": \"response.message\" },\n              { \"$ref\": \"response.msg\" }\n            ]\n          },\n          \"errorPaths\": [\"error.code\", \"error.message\", \"code\"],\n          \"successCodes\": [0, 200],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n",
       "templates/async-post-poll.json": "{\n  \"apiVersion\": \"beeftv.plugin/v3\",\n  \"id\": \"custom-vendor-async-post\",\n  \"name\": \"Vendor Async POST Poll API\",\n  \"version\": \"1.0.0\",\n  \"description\": \"第三方异步 POST 轮询生图/生视频声明式协议模板\",\n  \"permissions\": [\"generation.run\"],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"custom-vendor-async-image\",\n        \"label\": \"Vendor Async Image (POST Poll)\",\n        \"capabilities\": [\"image\"],\n        \"scopes\": [\"user.custom-channel\", \"canvas\", \"creation\", \"agent\"],\n        \"baseUrl\": \"https://relay.vendor.example/api/external/v1\",\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"description\": \"输出清晰度\",\n            \"values\": [\"1K\", \"2K\", \"4K\"]\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/image/task/create\",\n          \"body\": {\n            \"model\": { \"$ref\": \"request.model\" },\n            \"prompt\": { \"$ref\": \"request.prompt\" },\n            \"aspect_ratio\": { \"$omitEmpty\": { \"$ref\": \"request.aspectRatio\" } },\n            \"resolution\": {\n              \"$switch\": {\n                \"cases\": [\n                  { \"when\": { \"$in\": [{ \"$ref\": \"request.resolution\" }, [\"1K\", \"2K\", \"4K\"]] }, \"then\": { \"$ref\": \"request.resolution\" } }\n                ],\n                \"default\": \"1K\"\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"POST\",\n          \"path\": \"/image/task/status\",\n          \"body\": {\n            \"task_id\": { \"$ref\": \"taskId\" }\n          }\n        },\n        \"response\": {\n          \"taskId\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data.task_id\" },\n              { \"$ref\": \"response.task_id\" },\n              { \"$ref\": \"taskId\" }\n            ]\n          },\n          \"status\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data.status\" },\n              { \"$ref\": \"response.status\" }\n            ]\n          },\n          \"images\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data.images\" },\n              { \"$ref\": \"response.data.image_urls\" },\n              { \"$ref\": \"response.data.url\" },\n              { \"$ref\": \"response.url\" }\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.error.message\" },\n              { \"$ref\": \"response.message\" },\n              { \"$ref\": \"response.msg\" }\n            ]\n          },\n          \"errorPaths\": [\"error.code\", \"error.message\", \"code\"],\n          \"successCodes\": [0, 200],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n",
       "templates/sync-image.json": "{\n  \"apiVersion\": \"beeftv.plugin/v3\",\n  \"id\": \"custom-vendor-sync-image\",\n  \"name\": \"Vendor Sync Image API\",\n  \"version\": \"1.0.0\",\n  \"description\": \"第三方同步生图声明式协议模板\",\n  \"permissions\": [\"generation.run\"],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"custom-vendor-sync-image\",\n        \"label\": \"Vendor Sync Image\",\n        \"capabilities\": [\"image\"],\n        \"scopes\": [\"user.custom-channel\", \"canvas\", \"creation\", \"agent\"],\n        \"baseUrl\": \"https://api.vendor.example/v1\",\n        \"auth\": {\n          \"type\": \"bearer\",\n          \"field\": \"apiKey\"\n        },\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/images/generations\",\n          \"body\": {\n            \"model\": { \"$ref\": \"request.model\" },\n            \"prompt\": { \"$ref\": \"request.prompt\" },\n            \"aspect_ratio\": { \"$omitEmpty\": { \"$ref\": \"request.aspectRatio\" } },\n            \"n\": { \"$coalesce\": [{ \"$ref\": \"request.imageCount\" }, 1] }\n          }\n        },\n        \"response\": {\n          \"images\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.data\" },\n              { \"$ref\": \"response.images\" },\n              { \"$ref\": \"response.url\" }\n            ]\n          },\n          \"message\": {\n            \"$coalesce\": [\n              { \"$ref\": \"response.error.message\" },\n              { \"$ref\": \"response.message\" },\n              { \"$ref\": \"response.msg\" }\n            ]\n          },\n          \"errorPaths\": [\"error.code\", \"error.message\", \"code\"],\n          \"successCodes\": [0, 200],\n          \"resultEphemeral\": true\n        }\n      }\n    ]\n  }\n}\n"
-    }
+    },
+    "requirements": [
+      "desktop.byok"
+    ]
   },
   {
     "skill_id": "viral-video-clone",
@@ -458,7 +461,10 @@
     "showcase_media": [],
     "added_count": 0,
     "extra_info": "",
-    "default_added": true
+    "default_added": true,
+    "locales": [
+      "zh-CN"
+    ]
   },
   {
     "skill_id": "beeftv-feishu-review",
@@ -483,7 +489,10 @@
     "showcase_media": [],
     "added_count": 0,
     "extra_info": "",
-    "default_added": true
+    "default_added": true,
+    "requirements": [
+      "desktop.mcp"
+    ]
   },
   {
     "skill_id": "beeftv-dcc-handoff",
@@ -508,7 +517,10 @@
     "showcase_media": [],
     "added_count": 0,
     "extra_info": "",
-    "default_added": false
+    "default_added": false,
+    "requirements": [
+      "desktop.mcp"
+    ]
   },
   {
     "skill_id": "beeftv-computer-use",
@@ -533,7 +545,10 @@
     "showcase_media": [],
     "added_count": 0,
     "extra_info": "",
-    "default_added": false
+    "default_added": false,
+    "requirements": [
+      "desktop.local_control"
+    ]
   },
   {
     "skill_id": "beeftv-seed-audio-prompt",
@@ -633,7 +648,10 @@
     "showcase_media": [],
     "added_count": 0,
     "extra_info": "",
-    "default_added": true
+    "default_added": true,
+    "requirements": [
+      "desktop.byok"
+    ]
   },
   {
     "skill_id": "beeftv-happywan-prompt",

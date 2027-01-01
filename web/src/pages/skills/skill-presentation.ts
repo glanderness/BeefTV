@@ -1,3 +1,5 @@
+import { getActiveLocale } from "@/i18n";
+
 // These summaries are for the skill UI. Agent selection still uses the package description.
 const builtinSummaries = new Map(Object.entries({
     "novel-to-manju-agent": "把小说改编成漫剧剧本，保留关键情节和原文对白，补齐角色设定与分镜。",
@@ -28,8 +30,41 @@ const builtinSummaries = new Map(Object.entries({
     "beeftv-director-stage": "用场景模板或参考图搭建 3D 片场，预演角色走位和多镜头运镜。",
 }));
 
+const builtinSummariesEn = new Map(Object.entries({
+    "novel-to-manju-agent": "Adapt novels into comic-drama scripts with character sheets and storyboards.",
+    "ai-drama-reference-art": "Write 4-view character and 9-grid scene prompts for consistent short dramas.",
+    "seedance-clip-writer": "Write second-by-second Seedance video prompts for pacing, acting, and cuts.",
+    "14811816970252": "Turn an idea or script into a finished short film with storyboards, assets, and edits.",
+    "beeftv-h3-prompt": "Craft structured MiniMax H3 prompts for synchronized visuals, dialogue, and audio.",
+    "beeftv-climax-first": "Polish the climax shot first, then bridge forward and back with keyframes.",
+    "beeftv-media-review": "Inspect clips for artifacts, drift, black frames, or sync issues and patch them.",
+    "beeftv-timeline-deliver": "Assemble shots, voiceover, and captions on the timeline and export your film.",
+    "beeftv-ecosystem": "Connect third-party APIs, custom protocol plugins, and web search on Desktop.",
+    "viral-video-clone": "Remake reference videos by swapping subjects, products, or styles.",
+    "product-multilingual-ugc": "Turn product photos into talking-head UGC ads in multiple languages.",
+    "talking-head-auto-edit": "Trim pauses, add captions, and plan B-roll for talking-head footage.",
+    "beeftv-canvas-guide": "Learn canvas shortcuts, nodes, cloud sync, and common troubleshooting tips.",
+    "beeftv-director-styles": "Pick a consistent director style template for lighting, framing, and tone.",
+    "beeftv-drama-precheck": "Pre-shoot storyboard gates and pre-release compliance checks for short dramas.",
+    "beeftv-feishu-review": "Sync Feishu review comments to canvas shots for targeted revisions.",
+    "beeftv-dcc-handoff": "Hand off shots and timelines to Blender or DaVinci Resolve via MCP.",
+    "beeftv-computer-use": "Inspect and drive local desktop creative apps like Premiere, AE, or PS.",
+    "beeftv-seed-audio-prompt": "Generate dialogue, SFX, music, stems, and multilingual dubbing with Seed Audio.",
+    "beeftv-seedream-prompt": "Create character anchors, edits, typography, and layered assets with Seedream.",
+    "beeftv-wan3-prompt": "Write multi-shot Wan 3.0 prompts with explicit timing, ambience, and dialogue.",
+    "beeftv-kling3-prompt": "Write Kling 3.0 audio-video prompts with character and voice bindings.",
+    "beeftv-happywan-prompt": "Write HappyWan long-shot prompts, continuations, and element replacements.",
+    "beeftv-seedance25-prompt": "Draft Seedance 2.5 beats, 480p-to-HD workflows, and multi-modal references.",
+    "beeftv-kling4-prompt": "Write Kling 4.5 Preview continuous shots and keyframe bridges.",
+    "beeftv-director-stage": "Block characters and camera moves on a 3D Director Stage before rendering.",
+}));
+
 export function skillSummary(description: string, builtinId?: string) {
-    return (builtinId && builtinSummaries.get(builtinId)) || description.trim().replace(/\s+/g, " ");
+    if (builtinId) {
+        const localized = getActiveLocale() === "en" ? builtinSummariesEn.get(builtinId) : builtinSummaries.get(builtinId);
+        if (localized) return localized;
+    }
+    return description.trim().replace(/\s+/g, " ");
 }
 
 export function skillDisplayAuthor(author?: string | null) {

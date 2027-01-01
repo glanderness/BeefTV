@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import { getActiveLocale, useI18n, type AppLocale } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 type LibraryCardShellProps = {
@@ -82,7 +83,7 @@ export function LibraryCardShell({
 
 export function formatLibraryDate(value: string) {
     const timestamp = Date.parse(value);
-    if (!Number.isFinite(timestamp)) return "时间不可用";
+    if (!Number.isFinite(timestamp)) return getActiveLocale() === "en" ? "Time unavailable" : "时间不可用";
     const date = new Date(timestamp);
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
@@ -106,20 +107,32 @@ export function LibraryClock({ children }: { children: ReactNode }) {
 
 function LibraryTime({ value }: { value: string }) {
     const now = useContext(LibraryNow);
+    const { locale, l } = useI18n();
     const date = new Date(value);
-    if (!Number.isFinite(date.getTime())) return <span>时间不可用</span>;
-    return <time dateTime={value} title={date.toLocaleString("zh-CN")}>{formatLibraryTime(date, now ?? new Date())}</time>;
+    if (!Number.isFinite(date.getTime())) return <span>{l("时间不可用", "Time unavailable")}</span>;
+    return <time dateTime={value} title={date.toLocaleString(locale === "en" ? "en-US" : "zh-CN")}>{formatLibraryTime(date, now ?? new Date(), locale)}</time>;
 }
 
-export function formatLibraryTime(date: Date, now: Date) {
+export function formatLibraryTime(date: Date, now: Date, locale: AppLocale = getActiveLocale()) {
     const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
     const clock = date.toTimeString().slice(0, 5);
+    const isEn = locale === "en";
     if (date.toDateString() === now.toDateString()) {
-        if (minutes >= 0 && minutes < 60) return minutes === 0 ? "刚刚编辑" : `${minutes} 分钟前`;
-        return `今天 ${clock}`;
+        if (minutes >= 0 && minutes < 60) {
+            if (isEn) return minutes === 0 ? "Edited just now" : `${minutes}m ago`;
+            return minutes === 0 ? "刚刚编辑" : `${minutes} 分钟前`;
+        }
+        return isEn ? `Today ${clock}` : `今天 ${clock}`;
     }
     const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-    if (date.toDateString() === yesterday.toDateString()) return `昨天 ${clock}`;
+    if (date.toDateString() === yesterday.toDateString()) return isEn ? `Yesterday ${clock}` : `昨天 ${clock}`;
+    if (isEn) {
+        return date.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+        });
+    }
     const year = date.getFullYear() === now.getFullYear() ? "" : `${date.getFullYear()}年`;
     return `${year}${date.getMonth() + 1}月${date.getDate()}日`;
 }

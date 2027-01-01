@@ -13,6 +13,7 @@ import {
 } from "@/lib/canvas/canvas-appearance";
 import type { CanvasBackgroundMode, CanvasColorTheme, CanvasTheme } from "@/lib/canvas-theme";
 import type { CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
+import { useI18n } from "@/i18n";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Button } from "@/components/ui/base/buttons";
 import { Input } from "@/components/ui/base/input";
@@ -40,6 +41,7 @@ export function CanvasAppearanceControls({
     wheelBehavior: CanvasWheelBehavior;
     onWheelBehaviorChange: (behavior: CanvasWheelBehavior) => void;
 }) {
+    const { l } = useI18n();
     const [draft, setDraft] = useState(appearance);
 
     useEffect(() => setDraft(appearance), [appearance]);
@@ -76,35 +78,35 @@ export function CanvasAppearanceControls({
 
     return (
         <>
-            <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">主题模式</div>
+            <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">{l("主题模式", "Theme")}</div>
             <div className="mt-1 grid grid-cols-2 gap-1 rounded-[var(--dock-item-radius-labeled)] border p-1" style={{ background: theme.spatial.surface, borderColor: theme.toolbar.border }}>
-                <ThemeButton active={draft.mode === "follow"} label="跟随全局" theme={theme} onClick={() => { const next: CanvasAppearance = { ...draft, mode: "follow" }; setDraft(next); onAppearanceChange(next); }}><Link2 className="size-3.5" /></ThemeButton>
-                <ThemeButton active={draft.mode === "light"} label="浅色" theme={theme} onClick={() => selectFixedTheme("light")}><Sun className="size-3.5" /></ThemeButton>
-                <ThemeButton active={draft.mode === "dark"} label="深色" theme={theme} onClick={() => selectFixedTheme("dark")}><Moon className="size-3.5" /></ThemeButton>
-                <ThemeButton active={draft.mode === "custom"} label="自定义" theme={theme} onClick={selectCustomTheme}><Paintbrush className="size-3.5" /></ThemeButton>
+                <ThemeButton active={draft.mode === "follow"} label={l("跟随全局", "System")} theme={theme} onClick={() => { const next: CanvasAppearance = { ...draft, mode: "follow" }; setDraft(next); onAppearanceChange(next); }}><Link2 className="size-3.5" /></ThemeButton>
+                <ThemeButton active={draft.mode === "light"} label={l("浅色", "Light")} theme={theme} onClick={() => selectFixedTheme("light")}><Sun className="size-3.5" /></ThemeButton>
+                <ThemeButton active={draft.mode === "dark"} label={l("深色", "Dark")} theme={theme} onClick={() => selectFixedTheme("dark")}><Moon className="size-3.5" /></ThemeButton>
+                <ThemeButton active={draft.mode === "custom"} label={l("自定义", "Custom")} theme={theme} onClick={selectCustomTheme}><Paintbrush className="size-3.5" /></ThemeButton>
             </div>
 
             {draft.mode === "custom" && draft.custom ? (
                 <div className="mt-2.5 space-y-2.5 rounded-[var(--dock-item-radius-labeled)] border p-2.5" style={{ background: theme.spatial.surface, borderColor: theme.toolbar.border }}>
                     <div className="flex items-center justify-between gap-2">
-                        <span className="text-[var(--fs-tiny)] font-semibold">背景预设</span>
-                        <span className="text-[var(--fs-micro)] opacity-50">{draft.custom.baseTheme === "light" ? "浅色界面" : "深色界面"}</span>
+                        <span className="text-[var(--fs-tiny)] font-semibold">{l("背景预设", "Presets")}</span>
+                        <span className="text-[var(--fs-micro)] opacity-50">{draft.custom.baseTheme === "light" ? l("浅色界面", "Light UI") : l("深色界面", "Dark UI")}</span>
                     </div>
                     <div className="grid grid-cols-4 gap-1.5">
                         {presets.map((color) => (
-                            <button key={color} type="button" className="h-7 rounded-md border transition-transform hover:scale-[1.04] focus-visible:outline focus-visible:outline-2 motion-reduce:transition-none motion-reduce:hover:scale-100" style={{ background: color, borderColor: draft.custom?.backgroundColor === color ? theme.node.activeStroke : theme.toolbar.border }} aria-label={`使用背景颜色 ${color}`} title={color} onClick={() => updateCustom({ backgroundColor: color, backgroundBrightness: 0 })} />
+                            <button key={color} type="button" className="h-7 rounded-md border transition-transform hover:scale-[1.04] focus-visible:outline focus-visible:outline-2 motion-reduce:transition-none motion-reduce:hover:scale-100" style={{ background: color, borderColor: draft.custom?.backgroundColor === color ? theme.node.activeStroke : theme.toolbar.border }} aria-label={l(`使用背景颜色 ${color}`, `Use background color ${color}`)} title={color} onClick={() => updateCustom({ backgroundColor: color, backgroundBrightness: 0 })} />
                         ))}
                     </div>
-                    <ColorField label="画布背景" value={draft.custom.backgroundColor} theme={theme} onChange={(backgroundColor) => updateCustom({ backgroundColor, backgroundBrightness: 0 })} />
-                    <SliderField label="明亮度" value={draft.custom.backgroundBrightness} min={-30} max={30} suffix="%" onChange={(backgroundBrightness) => updateCustom({ backgroundBrightness })} />
-                    <ColorField label="网格颜色" value={draft.custom.gridColor} theme={theme} onChange={(gridColor) => updateCustom({ gridColor })} />
-                    <SliderField label="网格强度" value={draft.custom.gridOpacity} min={0} max={100} suffix="%" onChange={(gridOpacity) => updateCustom({ gridOpacity })} />
-                    <Button block size="sm" variant="text" icon={<RotateCcw className="size-3.5" />} onClick={resetCustom}>从继承主题重新开始</Button>
+                    <ColorField label={l("画布背景", "Background")} value={draft.custom.backgroundColor} theme={theme} onChange={(backgroundColor) => updateCustom({ backgroundColor, backgroundBrightness: 0 })} />
+                    <SliderField label={l("明亮度", "Brightness")} value={draft.custom.backgroundBrightness} min={-30} max={30} suffix="%" onChange={(backgroundBrightness) => updateCustom({ backgroundBrightness })} />
+                    <ColorField label={l("网格颜色", "Grid Color")} value={draft.custom.gridColor} theme={theme} onChange={(gridColor) => updateCustom({ gridColor })} />
+                    <SliderField label={l("网格强度", "Grid Opacity")} value={draft.custom.gridOpacity} min={0} max={100} suffix="%" onChange={(gridOpacity) => updateCustom({ gridOpacity })} />
+                    <Button block size="sm" variant="text" icon={<RotateCcw className="size-3.5" />} onClick={resetCustom}>{l("从继承主题重新开始", "Reset to Inherited Theme")}</Button>
                 </div>
             ) : null}
-            <Button block size="sm" variant="text" className="mt-2" icon={<Save className="size-3.5" />} onClick={saveAsDefault}>保存为默认</Button>
+            <Button block size="sm" variant="text" className="mt-2" icon={<Save className="size-3.5" />} onClick={saveAsDefault}>{l("保存为默认", "Save as Default")}</Button>
 
-            <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">空间网格</div>
+            <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">{l("空间网格", "Grid")}</div>
             <SegmentedControl
                 block
                 size="sm"
@@ -112,13 +114,13 @@ export function CanvasAppearanceControls({
                 value={backgroundMode}
                 onChange={(value) => onBackgroundModeChange(value as CanvasBackgroundMode)}
                 options={[
-                    { value: "dots", label: <span className="inline-flex items-center gap-1.5"><CircleDot className="size-3.5" />点</span> },
-                    { value: "lines", label: <span className="inline-flex items-center gap-1.5"><Grid2x2 className="size-3.5" />线</span> },
-                    { value: "blank", label: <span className="inline-flex items-center gap-1.5"><Square className="size-3.5" />空白</span> },
+                    { value: "dots", label: <span className="inline-flex items-center gap-1.5"><CircleDot className="size-3.5" />{l("点", "Dots")}</span> },
+                    { value: "lines", label: <span className="inline-flex items-center gap-1.5"><Grid2x2 className="size-3.5" />{l("线", "Lines")}</span> },
+                    { value: "blank", label: <span className="inline-flex items-center gap-1.5"><Square className="size-3.5" />{l("空白", "Blank")}</span> },
                 ]}
             />
 
-            <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">滚轮操作</div>
+            <div className="mt-3 text-[var(--fs-micro)] font-semibold uppercase opacity-45">{l("滚轮操作", "Scroll Wheel")}</div>
             <SegmentedControl
                 block
                 size="sm"
@@ -126,9 +128,9 @@ export function CanvasAppearanceControls({
                 value={wheelBehavior}
                 onChange={(value) => onWheelBehaviorChange(value as CanvasWheelBehavior)}
                 options={[
-                    { value: "auto", label: <span className="inline-flex items-center gap-1.5"><Wand2 className="size-3.5" />自动</span> },
-                    { value: "zoom", label: <span className="inline-flex items-center gap-1.5"><ZoomIn className="size-3.5" />缩放</span> },
-                    { value: "pan", label: <span className="inline-flex items-center gap-1.5"><Move className="size-3.5" />平移</span> },
+                    { value: "auto", label: <span className="inline-flex items-center gap-1.5"><Wand2 className="size-3.5" />{l("自动", "Auto")}</span> },
+                    { value: "zoom", label: <span className="inline-flex items-center gap-1.5"><ZoomIn className="size-3.5" />{l("缩放", "Zoom")}</span> },
+                    { value: "pan", label: <span className="inline-flex items-center gap-1.5"><Move className="size-3.5" />{l("平移", "Pan")}</span> },
                 ]}
             />
         </>
@@ -136,8 +138,10 @@ export function CanvasAppearanceControls({
 }
 
 function ThemeButton({ active, label, theme, onClick, children }: { active: boolean; label: string; theme: CanvasTheme; onClick: () => void; children: ReactNode }) {
+    const { l } = useI18n();
+    const aria = l(`切换到${label}主题`, `Switch to ${label} theme`);
     return (
-        <button type="button" className="inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[var(--dock-item-radius)] px-1 text-[var(--fs-tiny)] font-semibold transition-colors" style={active ? { background: theme.node.text, color: theme.node.panel } : { color: theme.toolbar.item }} aria-label={`切换到${label}主题`} aria-pressed={active} title={`切换到${label}主题`} onClick={onClick}>
+        <button type="button" className="inline-flex h-8 min-w-0 items-center justify-center gap-1 rounded-[var(--dock-item-radius)] px-1 text-[var(--fs-tiny)] font-semibold transition-colors" style={active ? { background: theme.node.text, color: theme.node.panel } : { color: theme.toolbar.item }} aria-label={aria} aria-pressed={active} title={aria} onClick={onClick}>
             {children}<span className="truncate">{label}</span>
         </button>
     );

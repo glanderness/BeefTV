@@ -12,6 +12,8 @@ import "./skill-editor.css";
 import { useEffect, useRef, useState } from "react";
 
 import { fallbackSkillCategories } from "@/pages/skills/skill-catalog";
+import { getCapabilityOptions } from "@/pages/skills/market-copy";
+import { useI18n } from "@/i18n";
 import { generateSkillDraft } from "@/lib/canvas/skill-drafting";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
@@ -36,6 +38,7 @@ function notes(values: SkillFormValues) {
 }
 
 export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSaved }: { draft?: Draft; onDraft?: (draft: Draft) => void; open: boolean; skill: Skill | null; onClose: () => void; onSaved: (skill: Skill) => void }) {
+    const { l, isEn } = useI18n();
     const { message, modal } = useFeedback();
     const [form] = Form.useForm<SkillFormValues>();
     const advancedRef = useRef<HTMLDetailsElement>(null);
@@ -64,6 +67,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
             ...draft?.values,
             kind: skillType(draft?.values.extraInfo || skill?.extraInfo).kind,
             extraInfo: skillType(draft?.values.extraInfo || skill?.extraInfo).notes,
+            requirements: draft?.values.requirements ?? skill?.requirements ?? [],
         });
         setDirty(false);
         setFailure("");
@@ -96,6 +100,7 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                 markdownUrl: values.markdownUrl || "",
                 showcaseMedia: (values.showcaseMedia || []).map((item) => ({ ...item, showcaseUri: item.showcaseUri || "" })),
                 extraInfo: notes(values),
+                requirements: values.requirements || [],
             };
             const result = skill ? await updateSkill(skill.skillId, input) : await createSkill(input);
             setDirty(false);
@@ -365,6 +370,19 @@ export function SkillEditorDrawer({ open, skill, draft, onDraft, onClose, onSave
                             <div className="skill-editor-advanced-content">
                                 <Form.Item name="tag" label="分类" rules={[{ required: true, message: "请选择技能分类" }]}>
                                     <Select disabled={busy} options={fallbackSkillCategories.map(({ value, label }) => ({ value, label }))} />
+                                </Form.Item>
+                                <Form.Item
+                                    name="requirements"
+                                    label={l("所需运行能力", "Required Capabilities")}
+                                    extra={l("留空表示网页版与桌面端均可用；勾选桌面端能力后网页版会自动隐藏。", "Leave empty for Web + Desktop. Selecting a Desktop-only capability automatically hides it on Web.")}
+                                >
+                                    <Select
+                                        mode="multiple"
+                                        allowClear
+                                        disabled={isPackageSkill || busy}
+                                        placeholder={l("默认网页与桌面通用", "Works on Web & Desktop")}
+                                        options={getCapabilityOptions(isEn)}
+                                    />
                                 </Form.Item>
                                 <Form.Item name="markdownUrl" label="来源链接" rules={[{ type: "url", message: "请输入有效的 HTTP(S) 链接" }]}>
                                     <Input type="url" inputMode="url" spellCheck={false} placeholder="https://" />

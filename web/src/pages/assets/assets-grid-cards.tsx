@@ -243,6 +243,7 @@ function ModelCover({ asset }: { asset: LibraryAsset & { kind: "model" } }) {
 }
 
 function EntityCardCover({ asset }: { asset: LibraryAsset & { kind: "entity" } }) {
+    const { l } = useI18n();
     const category = normalizeEntityCategory(asset.category);
     const cover = entityCardCover(asset);
     const repCount = entityCardRepresentations(asset).length;
@@ -275,24 +276,24 @@ function EntityCardCover({ asset }: { asset: LibraryAsset & { kind: "entity" } }
                 {entityCardIsLocked(asset) ? (
                     <span className="inline-flex items-center gap-0.5 rounded bg-amber-600/95 px-1.5 py-0.5 text-[11px] font-medium text-white">
                         <Lock className="size-3" />
-                        <span>已锁</span>
+                        <span>{l("已锁", "Locked")}</span>
                     </span>
                 ) : null}
                 {entityCardIsProjectExclusive(asset) ? (
                     <span className="inline-flex items-center gap-0.5 rounded bg-sky-600/95 px-1.5 py-0.5 text-[11px] font-medium text-white">
                         <ShieldCheck className="size-3" />
-                        <span>专属</span>
+                        <span>{l("专属", "Exclusive")}</span>
                     </span>
                 ) : null}
                 {repCount > 1 ? (
                     <span className="rounded bg-black/78 px-1.5 py-0.5 text-[11px] text-white/95 tabular-nums">
-                        {repCount} 图
+                        {l(`${repCount} 图`, `${repCount} imgs`)}
                     </span>
                 ) : null}
                 {hasVoice ? (
                     <span className="inline-flex items-center gap-0.5 rounded bg-emerald-600/95 px-1.5 py-0.5 text-[11px] font-medium text-white">
                         <Volume2 className="size-3" />
-                        <span>音色</span>
+                        <span>{l("音色", "Voice")}</span>
                     </span>
                 ) : null}
             </div>

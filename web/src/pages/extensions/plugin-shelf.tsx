@@ -220,7 +220,7 @@ function PluginPreview({ item, card, registry, manage, close, install, favoriteW
                         onClick={() => setView(full ? "docs" : "full")}><Expand size={16} /></button>}
                     {!full && <div className="sk-actions">
                         {item.installed && <button type="button" className="sk-primary" onClick={manage}><Settings2 size={15} />管理插件</button>}
-                        {isWebWorkspaceMode() ? <p>请在桌面端安装插件</p> :
+                        {isWebWorkspaceMode() ? null :
                             <button type="button" className={item.installed ? "" : "sk-primary"} onClick={install}>
                                 <Download size={15} />{item.installed ? "重新安装" : "安装插件"}
                             </button>}
