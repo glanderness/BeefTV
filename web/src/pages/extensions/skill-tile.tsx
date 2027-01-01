@@ -132,7 +132,7 @@ export function SkillTile({ card, featured, busy }: { card: Card; featured?: boo
             actions={<>
                 {!featured && card.quick && (
                     <button type="button" className="sk-quick" disabled={busy} onClick={card.quick.run}
-                        aria-label={`${card.quick.label} ${displayName}`}>{card.quick.label}</button>
+                        aria-label={l(`${card.quick.label}${displayName}`, `${card.quick.label} ${displayName}`)}>{card.quick.label}</button>
                 )}
                 {!featured && card.menu}
                 {favorite}
