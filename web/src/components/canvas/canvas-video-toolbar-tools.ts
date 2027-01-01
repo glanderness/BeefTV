@@ -120,14 +120,9 @@ function selectTools(tools: ToolbarTool[], ids: string[]) {
     });
 }
 
-export function resolveMediaNodeSettingsTools(
-    tools: ToolbarTool[],
-    media: "image" | "video",
-    options?: { includeInfo?: boolean },
-) {
+export function resolveMediaNodeSettingsTools(tools: ToolbarTool[], media: "image" | "video") {
     const [replace, aspectRatio] = media === "image" ? ["replace", "resize"] : ["uploadVideo", "video-aspect-ratio"];
-    const includeInfo = options?.includeInfo ?? !tools.some((tool) => tool.id === "generationInfo");
-    return selectTools(tools, includeInfo ? [replace, aspectRatio, "node-lock", "info"] : [replace, aspectRatio, "node-lock"]);
+    return selectTools(tools, ["info", replace, aspectRatio, "node-lock"]);
 }
 
 export function resolveVideoToolbarSections(input: VideoToolbarInput): VideoToolbarSections {

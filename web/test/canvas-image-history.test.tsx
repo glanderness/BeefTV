@@ -572,7 +572,7 @@ describe("canvas image node history stack & viewer workbench", () => {
         }
     });
 
-    test("renders generation info sidebar with valid CSS tokens, all 7 metadata fields, and hover toolbar info utility", () => {
+    test("renders generation info sidebar with valid CSS tokens, all 7 metadata fields, and hover toolbar more-menu info item", () => {
         const node = makeImageNode({
             metadata: {
                 ...makeImageNode().metadata,
@@ -652,15 +652,10 @@ describe("canvas image node history stack & viewer workbench", () => {
             } as ToolbarHandlers,
         };
         const resolvedTools = resolveToolbarTools("node-hover", toolCtx, null);
-        const generationInfoTool = resolvedTools.find((t) => t.id === "generationInfo")!;
         const nodeInfoTool = resolvedTools.find((t) => t.id === "info")!;
-        expect(resolveNodeToolbarPlacement(generationInfoTool, toolCtx).group).toBe("utility");
         expect(resolveNodeToolbarPlacement(nodeInfoTool, toolCtx).group).toBe("more");
-        generationInfoTool.run(toolCtx);
-        expect(openedViewerNode).toBeNull();
-        expect(openedInspectorNode).toBe(node);
-        openedInspectorNode = null;
         nodeInfoTool.run(toolCtx);
+        expect(openedViewerNode).toBeNull();
         expect(openedInspectorNode).toBe(node);
 
         const shelfHtml = renderToStaticMarkup(

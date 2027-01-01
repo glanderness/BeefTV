@@ -99,7 +99,10 @@ test("image toolbar removes regenerate and retains editing, quality enhancement,
         await page.getByRole("button", { name: "画质提升", exact: true }).click();
         await page.getByRole("button", { name: "图片工具" }).waitFor();
         expect(await page.getByRole("button", { name: "图片调整" }).count()).toBe(0);
-        const settings = page.getByRole("button", { name: "节点设置", exact: true });
+        const toolbar = page.getByRole("toolbar", { name: "节点快捷工具" });
+        const imageLabels = await toolbar.getByRole("button").evaluateAll(buttons => buttons.map(button => button.ariaLabel));
+        expect(imageLabels).toEqual(["问助手", "画质提升", "基础编辑", "图片工具", "预览", "下载", "更多"]);
+        const settings = page.getByRole("button", { name: "更多", exact: true });
         expect(await settings.count()).toBe(1);
 
         await askButton.click();
@@ -139,6 +142,11 @@ test("image toolbar removes regenerate and retains editing, quality enhancement,
         await page.getByRole("menuitem", { name: "智能抠图" }).waitFor();
         expect(await page.getByRole("menuitem", { name: /导演片场|替换图片|锁定尺寸和位置|宽高比/ }).count()).toBe(0);
         await settings.click();
+        await page.getByRole("menuitem", { name: "节点信息", exact: true }).click();
+        expect(await page.evaluate(() => (window as unknown as { __qaEvents: Array<Record<string, unknown>> }).__qaEvents
+            .some(event => event.type === "nodeInfo" && event.nodeId === "img-qa-1"))).toBe(true);
+        await settings.click();
+        await page.getByRole("menuitem", { name: "节点信息" }).waitFor();
         await page.getByRole("menuitem", { name: "替换图片" }).waitFor();
         await page.getByRole("menuitem", { name: "锁定尺寸和位置" }).waitFor();
         await page.getByRole("menuitem", { name: "解除宽高比锁定" }).click();
@@ -185,8 +193,9 @@ test("narrow image toolbars keep basic edits and settings accessible outside the
         const toolbar = page.getByRole("toolbar", { name: "节点快捷工具" });
         for (const width of [650, 390, 320]) {
             await page.setViewportSize({ width, height: 900 });
-            const settings = toolbar.getByRole("button", { name: "节点设置" });
+            const settings = toolbar.getByRole("button", { name: "更多" });
             await settings.click();
+            await page.getByRole("menuitem", { name: "节点信息" }).waitFor();
             await page.getByRole("menuitem", { name: "替换图片" }).waitFor();
             expect(await toolbar.getByRole("button").evaluateAll(buttons => buttons.every(button => {
                 const rect = button.getBoundingClientRect();
@@ -206,7 +215,7 @@ test("narrow image toolbars keep basic edits and settings accessible outside the
     }
 }, 30_000);
 
-test("video toolbar uses concise labels, merges post-production into processing, and keeps settings as a right-pinned gear icon", async () => {
+test("video toolbar uses concise labels, merges post-production into processing, and folds info into right-pinned more menu", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
         await page.goto(`${server.url}?theme=dark&node=video`);
@@ -214,8 +223,9 @@ test("video toolbar uses concise labels, merges post-production into processing,
         await page.getByRole("button", { name: "处理" }).waitFor();
         const toolbar = page.getByRole("toolbar", { name: "节点快捷工具" });
         const labels = await toolbar.getByRole("button").evaluateAll(buttons => buttons.map(button => button.ariaLabel));
-        expect(labels).toEqual(["问助手", "截帧", "二创", "处理", "预览", "生成信息", "下载", "视频设置"]);
+        expect(labels).toEqual(["问助手", "截帧", "二创", "处理", "预览", "下载", "更多"]);
         expect(await toolbar.getByRole("button", { name: "视频后期" }).count()).toBe(0);
+        expect(await toolbar.getByRole("button", { name: "生成信息" }).count()).toBe(0);
         await toolbar.getByRole("button", { name: "截帧" }).click();
         await page.getByRole("menuitem", { name: "截取当前帧" }).waitFor();
         expect(await page.getByRole("menuitem").allTextContents()).toEqual(["截取当前帧", "截取首帧", "截取尾帧"]);
@@ -234,9 +244,15 @@ test("video toolbar uses concise labels, merges post-production into processing,
         expect(await page.getByRole("button", { name: "画质提升", exact: true }).count()).toBe(0);
         expect(await processing.innerText()).toMatch(/本地处理[\s\S]*后期剪辑[\s\S]*字幕[\s\S]*剪辑[\s\S]*云端处理[\s\S]*画质提升[\s\S]*视频配音/);
         await processing.getByRole("menuitem", { name: "画质提升", exact: true }).click();
-        await page.getByRole("button", { name: "视频设置" }).click();
+        await page.getByRole("button", { name: "更多" }).click();
+        await page.getByRole("menuitem", { name: "节点信息", exact: true }).waitFor();
         await page.getByRole("menuitem", { name: "替换视频" }).waitFor();
-        expect(await page.getByRole("menuitem", { name: "节点信息", exact: true }).count()).toBe(0);
+        expect(await page.getByRole("menuitem", { name: "生成信息", exact: true }).count()).toBe(0);
+        await page.getByRole("menuitem", { name: "节点信息", exact: true }).click();
+        expect(await page.evaluate(() => (window as unknown as { __qaEvents: Array<Record<string, unknown>> }).__qaEvents
+            .some(event => event.type === "nodeInfo" && event.nodeId === "vid-qa-1"))).toBe(true);
+        await page.getByRole("button", { name: "更多" }).click();
+        await page.getByRole("menuitem", { name: "节点信息", exact: true }).waitFor();
         await maybeShot(page, "slice2-canvas-video-toolbar-dark");
     } finally {
         await page.close();
@@ -245,12 +261,12 @@ test("video toolbar uses concise labels, merges post-production into processing,
 
 test("video and image toolbars keep download and utility controls unclipped across widths, widen-back, and locales", async () => {
     const cases = [
-        { query: "theme=dark&node=video", locale: "zh", downloadLabel: "下载", settingsLabel: "视频设置", primaryTextLabel: "处理" },
-        { query: "theme=dark&node=video&draft=1", locale: "zh", downloadLabel: "下载", settingsLabel: "视频设置", primaryTextLabel: "处理" },
-        { query: "theme=dark&node=video", locale: "en", downloadLabel: "Download", settingsLabel: "Video Settings", primaryTextLabel: "Process" },
-        { query: "theme=dark&node=video&draft=1", locale: "en", downloadLabel: "Download", settingsLabel: "Video Settings", primaryTextLabel: "Process" },
-        { query: "theme=dark&node=image", locale: "zh", downloadLabel: "下载", settingsLabel: "节点设置", primaryTextLabel: "图片工具" },
-        { query: "theme=dark&node=image", locale: "en", downloadLabel: "Download", settingsLabel: "Node Settings", primaryTextLabel: "Image Tools" },
+        { query: "theme=dark&node=video", locale: "zh", downloadLabel: "下载", settingsLabel: "更多", primaryTextLabel: "处理" },
+        { query: "theme=dark&node=video&draft=1", locale: "zh", downloadLabel: "下载", settingsLabel: "更多", primaryTextLabel: "处理" },
+        { query: "theme=dark&node=video", locale: "en", downloadLabel: "Download", settingsLabel: "More", primaryTextLabel: "Process" },
+        { query: "theme=dark&node=video&draft=1", locale: "en", downloadLabel: "Download", settingsLabel: "More", primaryTextLabel: "Process" },
+        { query: "theme=dark&node=image", locale: "zh", downloadLabel: "下载", settingsLabel: "更多", primaryTextLabel: "图片工具" },
+        { query: "theme=dark&node=image", locale: "en", downloadLabel: "Download", settingsLabel: "More", primaryTextLabel: "Image Tools" },
     ] as const;
     for (const item of cases) {
         const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
