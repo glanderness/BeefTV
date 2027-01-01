@@ -247,6 +247,12 @@ func resolveManagedCatalogDefaults(models []CatalogModel, channelAliases map[str
 // BuildWebModelConfig builds a read-only, redacted model configuration for the active
 // ProfileWeb user without persisting credentials or catalog snapshots to disk.
 func (s *Service) BuildWebModelConfig(ctx context.Context) (map[string]any, error) {
+	return s.BuildWebModelConfigForUser(ctx, "")
+}
+
+// BuildWebModelConfigForUser builds a read-only, redacted model configuration
+// overlaid with the user's cloud-synced official model defaults and pins.
+func (s *Service) BuildWebModelConfigForUser(ctx context.Context, userID string) (map[string]any, error) {
 	if s == nil {
 		return nil, errNotConnected
 	}
@@ -283,6 +289,9 @@ func (s *Service) BuildWebModelConfig(ctx context.Context) (map[string]any, erro
 	}
 	if mediaReviewModel != "" {
 		cfg["mediaReviewModel"] = mediaReviewModel
+	}
+	if prefs := s.resolveWebModelPreferences(ctx, userID); prefs != nil {
+		applyWebModelPreferences(cfg, models, prefs)
 	}
 	return cfg, nil
 }

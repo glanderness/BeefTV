@@ -69,9 +69,17 @@ type Service struct {
 	sessionHydrateInflight map[sessionHydrateKey]*sessionHydrateCall
 	sessionPushHashes      map[sessionPushKey]string
 
+	prefsCacheMu sync.RWMutex
+	prefsCache   map[string]cachedPreferencesEntry
+
 	bgMu   sync.RWMutex
 	bgWG   sync.WaitGroup
 	closed atomic.Bool
+}
+
+type cachedPreferencesEntry struct {
+	fetchedAt time.Time
+	view      PreferencesView
 }
 
 type drawingCacheKey struct {

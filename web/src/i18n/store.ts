@@ -131,6 +131,7 @@ type LocaleStore = {
     preference: LocalePreference;
     locale: AppLocale;
     setPreference: (preference: LocalePreference) => void;
+    hydratePreference: (preference: LocalePreference) => void;
     refreshAutoLocale: () => void;
 };
 
@@ -147,6 +148,13 @@ export const useLocaleStore = create<LocaleStore>()((set, get) => ({
         writeStoredPreference(normalized);
         clearUrlLocaleOverride();
         const resolved = resolveEffectiveLocale(normalized, undefined, { respectUrlOverride: false });
+        applyDocumentLocale(resolved);
+        set({ preference: normalized, locale: resolved });
+    },
+    hydratePreference: (next) => {
+        const normalized = normalizeLocalePreference(next);
+        writeStoredPreference(normalized);
+        const resolved = resolveEffectiveLocale(normalized, undefined, { respectUrlOverride: true });
         applyDocumentLocale(resolved);
         set({ preference: normalized, locale: resolved });
     },

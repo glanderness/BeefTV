@@ -1,8 +1,8 @@
-import { getActiveUserScope } from "@/lib/user-scope";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { assistantMutationConfig, assistantReadConfig } from "./agent-assistant-session";
-import { ApiError, http } from "./request";
-import { getWebPreferences, putWebPreferences, type WebPreferencesView, type WebSafePreferencesPayload } from "./web-edition";
+import { http } from "./request";
+import type { WebPreferencesView, WebSafePreferencesPayload } from "./web-edition";
+import { loadWebPreferences, patchWebPreferences } from "./web-preferences-sync";
 
 export type AssistantPromptTemplate = {
     name: string;
@@ -29,8 +29,6 @@ const WEB_INSTRUCTIONS_MAX_BYTES = 16 * 1024;
 const WEB_MAX_PROMPTS = 64;
 const WEB_PROMPT_MAX_BYTES = 32 * 1024;
 
-let cachedWebPrefs: { scope: string; view: WebPreferencesView } | null = null;
-
 function mapWebPrefsToSnapshot(view: WebPreferencesView): AssistantPersonalizationSnapshot {
     const assistant = view?.preferences?.assistant;
     const rawPrompts = Array.isArray(assistant?.prompts) ? assistant.prompts : [];
@@ -50,52 +48,22 @@ function mapWebPrefsToSnapshot(view: WebPreferencesView): AssistantPersonalizati
     };
 }
 
-async function ensureWebPrefsView(): Promise<WebPreferencesView> {
-    const scope = getActiveUserScope();
-    if (cachedWebPrefs && cachedWebPrefs.scope === scope) return cachedWebPrefs.view;
-    const view = await getWebPreferences();
-    cachedWebPrefs = { scope, view };
-    return view;
-}
-
 async function mutateWebAssistantPreferences(
     updater: (current: NonNullable<WebSafePreferencesPayload["assistant"]>) => NonNullable<WebSafePreferencesPayload["assistant"]>,
 ): Promise<AssistantPersonalizationSnapshot> {
-    const applyOnce = async (view: WebPreferencesView): Promise<WebPreferencesView> => {
-        const basePrefs: WebSafePreferencesPayload = {
-            schemaVersion: view.preferences?.schemaVersion || 1,
-            workspace: view.preferences?.workspace || {},
-            assistant: updater({
-                instructions: view.preferences?.assistant?.instructions || "",
-                prompts: Array.isArray(view.preferences?.assistant?.prompts) ? [...view.preferences.assistant.prompts] : [],
-            }),
-        };
-        const updated = await putWebPreferences({
-            baseRevision: view.revision || 0,
-            force: false,
-            preferences: basePrefs,
-        });
-        cachedWebPrefs = { scope: getActiveUserScope(), view: updated };
-        return updated;
-    };
-
-    try {
-        const view = await ensureWebPrefsView();
-        return mapWebPrefsToSnapshot(await applyOnce(view));
-    } catch (error) {
-        if (error instanceof ApiError && error.status === 409) {
-            const fresh = await getWebPreferences();
-            cachedWebPrefs = { scope: getActiveUserScope(), view: fresh };
-            return mapWebPrefsToSnapshot(await applyOnce(fresh));
-        }
-        throw error;
-    }
+    const updated = await patchWebPreferences((current) => ({
+        ...current,
+        assistant: updater({
+            instructions: current.assistant?.instructions || "",
+            prompts: Array.isArray(current.assistant?.prompts) ? [...current.assistant.prompts] : [],
+        }),
+    }));
+    return mapWebPrefsToSnapshot(updated);
 }
 
 export async function getAssistantPersonalization(): Promise<AssistantPersonalizationSnapshot> {
     if (isWebWorkspaceMode()) {
-        const view = await getWebPreferences();
-        cachedWebPrefs = { scope: getActiveUserScope(), view };
+        const view = await loadWebPreferences(undefined, { force: true });
         return mapWebPrefsToSnapshot(view);
     }
     const data = await http.get<AssistantPersonalizationSnapshot>(

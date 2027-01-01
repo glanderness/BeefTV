@@ -35,6 +35,7 @@ import {
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { formatBeefTVBudgetAmount, isBeefTVCreditsMode } from "@/services/api/beeftv-connection";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { saveWebLocalePreference } from "@/services/web-default-models";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useThemeStore, type ThemePreference } from "@/stores/use-theme-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
@@ -311,7 +312,12 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             { label: t("settings.general.languageZh"), value: "zh-CN" },
                             { label: t("settings.general.languageEn"), value: "en" },
                         ]}
-                        onChange={(value) => setLocalePreference(value)}
+                        onChange={(value) => {
+                            setLocalePreference(value);
+                            if (isWebWorkspaceMode()) {
+                                saveWebLocalePreference(value);
+                            }
+                        }}
                     />
                 </div>
                 <div className="account-setting-row">

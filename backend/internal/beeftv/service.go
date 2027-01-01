@@ -39,10 +39,11 @@ type Options struct {
 }
 
 type Service struct {
-	webMode             bool
-	resolveUserCred     func(ctx context.Context, userID, teamID string) (Credential, error)
-	webCatalogMu        sync.Mutex
-	webCatalogByAccount map[string]cachedWebCatalog
+	webMode               bool
+	resolveUserCred       func(ctx context.Context, userID, teamID string) (Credential, error)
+	webModelPrefsResolver func(ctx context.Context, userID string) (*WebModelPreferences, error)
+	webCatalogMu          sync.Mutex
+	webCatalogByAccount   map[string]cachedWebCatalog
 	dataDir             string
 	origin              string
 	httpClient          *http.Client

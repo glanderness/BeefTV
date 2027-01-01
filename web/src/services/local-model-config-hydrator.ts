@@ -24,9 +24,15 @@ export async function hydrateLocalModelConfig() {
             return;
         }
         const result = await getWebModelConfig();
-        const normalizedConfig = applyWebDefaultModelOverrides(
-            localWorkspaceConfig(normalizeConfigSnapshot({ config: result.config }).config),
-        );
+        const serverConfig = localWorkspaceConfig(normalizeConfigSnapshot({ config: result.config }).config);
+        const hasServerPins = Boolean(result.config && typeof result.config === "object" && "userModelPreferences" in result.config);
+        const currentPins = useConfigStore.getState().config.userModelPreferences;
+        // Trust server-resolved cloud defaults on hydrate; only fill keys that
+        // the server left unset so stale localStorage never beats newer cloud state.
+        const normalizedConfig = applyWebDefaultModelOverrides({
+            ...serverConfig,
+            ...(hasServerPins ? {} : currentPins ? { userModelPreferences: currentPins } : {}),
+        }, undefined, { onlyMissing: true });
         applyingHydratedModelConfig = true;
         try {
             withoutModelConfigAutosave(() => {

@@ -15,6 +15,7 @@ import { ModelProviderMenu } from "@/components/model-provider-menu";
 import { ModelLogo } from "@/components/model-logo";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { saveWebUserModelPreferences } from "@/services/web-default-models";
 
 type ModelPickerProps = {
     config: AiConfig;
@@ -225,6 +226,9 @@ export function ModelPicker({
               })
             : withToggledPinnedModel(currentPrefs, primaryModel);
         store.replaceConfig({ ...store.config, userModelPreferences: nextPrefs });
+        if (isWebWorkspaceMode()) {
+            saveWebUserModelPreferences(nextPrefs);
+        }
     };
     const renderModelOption = (modelGroup: DisplayModelGroup, scope: "pinned" | "provider" = "provider") => {
         const selected = modelGroup.models.includes(current);
