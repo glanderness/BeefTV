@@ -11,6 +11,7 @@ import {
 } from '@earendil-works/pi-durable';
 import {
   EDITOR_SUBAGENT_TOOL_NAMES,
+  buildEditorInstructions,
   createEditorReviewHostTool,
   isRootConversation,
 } from './editor-subagent.mjs';
@@ -365,5 +366,19 @@ describe('Pi 1.12 native independent editor subagent', () => {
     expect(capturedResult?.details?.settledStatus).not.toBe('done');
     expect(entry.log.some((item) => item.tool === 'studio.editor.review' && item.isError === true)).toBe(true);
     await harness.close(CTX);
+  });
+
+  test('buildEditorInstructions enforces genre-agnostic objective defect rejection and motivation-based pacing', () => {
+    const zh = buildEditorInstructions('zh-CN');
+    expect(zh).toContain('客观画质硬伤门禁');
+    expect(zh).toContain('REJECT');
+    expect(zh).toContain('基于叙事动机');
+    expect(zh).toContain('audioCrossfadeMs');
+
+    const en = buildEditorInstructions('en-US');
+    expect(en).toContain('Objective Visual Defect Gate');
+    expect(en).toContain('REJECT / REGENERATE');
+    expect(en).toContain('Motivation-Based Pacing');
+    expect(en).toContain('audioCrossfadeMs');
   });
 });

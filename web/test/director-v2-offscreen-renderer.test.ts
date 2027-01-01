@@ -50,7 +50,7 @@ describe("director-v2-offscreen-renderer", () => {
         expect(resolveDirectorClayRecordFps(120)).toBe(30);
     });
 
-    it("enables reconstructed 3D depth mesh in offscreen export & inspect when depthMapUrl is present", () => {
+    it("keeps reconstructed 3D depth mesh for inspect while exporting clean matte clay for video models", () => {
         const baseSpec = (kind: "template" | "metric_3d" | "depth_mesh"): DirectorStageSpec => ({
             version: 2,
             title: "Test Stage",
@@ -60,6 +60,7 @@ describe("director-v2-offscreen-renderer", () => {
             shots: [{ id: "s1", name: "S1", durationSec: 5, shotSize: "wide", angle: "eye_level", cameraMove: "dolly_in" }],
         });
 
+        // Default ("inspect") keeps reconstructed photo/depth mesh for human & agent spatial preview.
         expect(resolveDirectorOffscreenStageOptions(baseSpec("template"), "/api/resources/src/file", "/api/resources/dep/file")).toEqual({
             viewMode: "clay_only",
             includeDepthMesh: false,
@@ -70,12 +71,24 @@ describe("director-v2-offscreen-renderer", () => {
             includeDepthMesh: true,
             backgroundHex: 0x111827,
         });
-        expect(resolveDirectorOffscreenStageOptions(baseSpec("depth_mesh"), undefined, "/api/resources/dep/file")).toEqual({
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("depth_mesh"), undefined, "/api/resources/dep/file", "inspect")).toEqual({
             viewMode: "clay_only",
             includeDepthMesh: true,
             backgroundHex: 0xd6dde6,
         });
-        expect(resolveDirectorOffscreenStageOptions(baseSpec("metric_3d"), "/api/resources/src/file", undefined)).toEqual({
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("metric_3d"), "/api/resources/src/file", undefined, "inspect")).toEqual({
+            viewMode: "clay_only",
+            includeDepthMesh: false,
+            backgroundHex: 0xd6dde6,
+        });
+
+        // Export ("export") always emits pure matte clay so single-view depth-mesh voids/shards never leak into AI video models.
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("metric_3d"), "/api/resources/src/file", "/api/resources/dep/file", "export")).toEqual({
+            viewMode: "clay_only",
+            includeDepthMesh: false,
+            backgroundHex: 0xd6dde6,
+        });
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("depth_mesh"), "/api/resources/src/file", "/api/resources/dep/file", "export")).toEqual({
             viewMode: "clay_only",
             includeDepthMesh: false,
             backgroundHex: 0xd6dde6,

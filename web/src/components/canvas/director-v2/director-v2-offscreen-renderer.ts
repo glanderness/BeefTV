@@ -63,6 +63,8 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType = "image/png", quality
     });
 }
 
+export type DirectorOffscreenRenderPurpose = "inspect" | "export";
+
 export type DirectorOffscreenStageOptions = {
     viewMode: DirectorViewMode;
     includeDepthMesh: boolean;
@@ -73,7 +75,20 @@ export function resolveDirectorOffscreenStageOptions(
     spec: DirectorStageSpec,
     sourceImageUrl?: string,
     depthMapUrl?: string,
+    purpose: DirectorOffscreenRenderPurpose = "inspect",
 ): DirectorOffscreenStageOptions {
+    // Exported 3D previs passes (first frame / clay video fed into downstream AI video models)
+    // always render clean matte clay without the single-view textured depth mesh so disocclusion
+    // voids, torn foreground shards, or RGB texture bleed never leak into generated footage.
+    // Spatial metric FOV, actor blocking, camera choreography, and GLB props remain intact,
+    // while interactive 3D viewport & inspect contact sheets keep the reconstructed photo mesh.
+    if (purpose === "export") {
+        return {
+            viewMode: "clay_only",
+            includeDepthMesh: false,
+            backgroundHex: 0xd6dde6,
+        };
+    }
     const hasDepth =
         Boolean(depthMapUrl?.trim()) && (spec.stage.kind === "metric_3d" || spec.stage.kind === "depth_mesh");
     if (hasDepth) {
@@ -238,7 +253,7 @@ export async function renderDirectorExportAssets(options: {
     const THREE = await import("three");
     const useSequence = Boolean(sequence || shotId === "all");
     const compiled = useSequence ? compileDirectorSequence(spec) : compileDirectorStage(spec, shotId);
-    const stageOpts = resolveDirectorOffscreenStageOptions(compiled.spec, sourceImageUrl, depthMapUrl);
+    const stageOpts = resolveDirectorOffscreenStageOptions(compiled.spec, sourceImageUrl, depthMapUrl, "export");
 
     const offscreenCanvas = document.createElement("canvas");
     offscreenCanvas.width = width;
@@ -260,7 +275,7 @@ export async function renderDirectorExportAssets(options: {
         rim.position.set(-8, 10, -8);
         scene.add(rim);
 
-        // Preserve reconstructed 3D depth scene when present; hide floor grid/UI cues so wireframes never leak into AI video inputs.
+        // Export clean matte clay (no single-view depth mesh, no floor grid/UI cues) so torn shards/wireframes never leak into AI video inputs.
         const stageGroup = await buildStageGroup(THREE, compiled.spec, {
             viewMode: stageOpts.viewMode,
             sourceImageUrl,
@@ -500,7 +515,7 @@ export async function runOffscreenDirectorRender(payload: DirectorRenderCommandP
 
         const THREE = await import("three");
         const compiled = compileDirectorStage(spec, shotId);
-        const inspectStageOpts = resolveDirectorOffscreenStageOptions(compiled.spec, sourceImageUrl, depthMapUrl);
+        const inspectStageOpts = resolveDirectorOffscreenStageOptions(compiled.spec, sourceImageUrl, depthMapUrl, "inspect");
 
         const offscreenCanvas = document.createElement("canvas");
         offscreenCanvas.width = width;

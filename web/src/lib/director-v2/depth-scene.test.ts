@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 
-import { normalizeGLBPropTransform } from "./depth-scene";
+import { buildCleanDepthMeshIndices, normalizeGLBPropTransform } from "./depth-scene";
 
 function buildBoxRoot(min: [number, number, number], max: [number, number, number], rootOffset?: [number, number, number]) {
     const w = max[0] - min[0];
@@ -108,4 +108,74 @@ test("normalizeGLBPropTransform safely handles empty groups, preserves non-unifo
     assertClose(fallbackSize.x, 1);
     assertClose(fallbackSize.y, 1);
     assertClose(fallbackSize.z, 1);
+});
+
+test("buildCleanDepthMeshIndices preserves smooth planes, erodes discontinuity rims, and culls floating depth islands", () => {
+    const w = 24;
+    const h = 24;
+    const depthM = new Float32Array(w * h).fill(12.0);
+    const skyMask = new Uint8Array(w * h);
+
+    // Add a sharp foreground slab (depth = 2.0m) in [2..9, 2..9] and a tiny 2x2 detached floating island at [18..19, 18..19].
+    for (let y = 2; y <= 9; y++) {
+        for (let x = 2; x <= 9; x++) {
+            depthM[y * w + x] = 2.0;
+        }
+    }
+    for (let y = 18; y <= 19; y++) {
+        for (let x = 18; x <= 19; x++) {
+            depthM[y * w + x] = 2.2;
+        }
+    }
+
+    const indices = buildCleanDepthMeshIndices({ width: w, height: h, depthM, skyMask });
+    assert.ok(indices.length > 0, "expected main background and foreground surfaces to survive");
+
+    const usedVerts = new Set(indices);
+    // Floating 2x2 foreground island at [18..19, 18..19] must be completely removed.
+    assert.equal(usedVerts.has(18 * w + 18), false, "tiny floating depth island should be culled");
+    assert.equal(usedVerts.has(19 * w + 19), false, "tiny floating depth island should be culled");
+
+    // No triangle may bridge the sharp 2m <-> 12m discontinuity step.
+    for (let i = 0; i < indices.length; i += 3) {
+        const d0 = depthM[indices[i]];
+        const d1 = depthM[indices[i + 1]];
+        const d2 = depthM[indices[i + 2]];
+        const ratio = Math.max(d0, d1, d2) / Math.min(d0, d1, d2);
+        assert.ok(ratio < 1.06, `triangle bridged discontinuity with ratio ${ratio}`);
+    }
+
+    // Interior vertices of both the main foreground slab and background plane remain intact.
+    assert.equal(usedVerts.has(5 * w + 5), true, "foreground slab interior should survive");
+    assert.equal(usedVerts.has(15 * w + 5), true, "background plane interior should survive");
+    // Boundary rim vertices right on the step are eroded away.
+    assert.equal(usedVerts.has(2 * w + 5), false, "discontinuity silhouette rim should be eroded");
+});
+
+test("buildCleanDepthMeshIndices safely rejects zero/NaN/Infinity depth maps, short buffers, and 1x1 grids", () => {
+    const w = 10;
+    const h = 10;
+    const zeros = new Float32Array(w * h);
+    const sky = new Uint8Array(w * h);
+    assert.deepEqual(buildCleanDepthMeshIndices({ width: w, height: h, depthM: zeros, skyMask: sky }), []);
+
+    const allNaN = new Float32Array(w * h).fill(Number.NaN);
+    assert.deepEqual(buildCleanDepthMeshIndices({ width: w, height: h, depthM: allNaN, skyMask: sky }), []);
+
+    const allInf = new Float32Array(w * h).fill(Number.POSITIVE_INFINITY);
+    assert.deepEqual(buildCleanDepthMeshIndices({ width: w, height: h, depthM: allInf, skyMask: sky }), []);
+
+    // Short buffer or tiny 1x1 grid returns empty safely.
+    assert.deepEqual(buildCleanDepthMeshIndices({ width: 1, height: 1, depthM: new Float32Array([5]), skyMask: new Uint8Array([0]) }), []);
+    assert.deepEqual(buildCleanDepthMeshIndices({ width: 10, height: 10, depthM: new Float32Array(4), skyMask: sky }), []);
+
+    // Sparse NaN hole in a valid plane erodes its 1-ring rim without leaking NaN vertices.
+    const plane = new Float32Array(w * h).fill(8.0);
+    plane[5 * w + 5] = Number.NaN;
+    const holeIndices = buildCleanDepthMeshIndices({ width: w, height: h, depthM: plane, skyMask: sky });
+    assert.ok(holeIndices.length > 0);
+    const used = new Set(holeIndices);
+    assert.equal(used.has(5 * w + 5), false, "NaN center vertex must be excluded");
+    assert.equal(used.has(5 * w + 4), false, "1-ring neighbor of NaN hole should be eroded");
+    assert.equal(used.has(1 * w + 1), true, "distant valid plane vertex should survive");
 });

@@ -39,10 +39,10 @@ export function buildEditorInstructions(locale = 'zh-CN') {
       'You have ZERO sunk-cost attachment to the raw takes. Treat every provided video/audio node as raw dailies (NOT sacred final footage).',
       'Inspect every clip using media_overview / media_check / media_review (batch multiple tool calls in parallel per turn — e.g. 3-5 clips per turn — and always keep at least 1 final turn to write your Cut Sheet). Never fabricate timestamps or unseen defects.',
       'Deliver a concise, frame-accurate Editorial Cut Sheet containing:',
-      '1) Per-clip beat & defect log (flag repetitive action loops, dead pauses, framing/prop/weapon glitches).',
-      '2) Ruthless trim EDL (exact nodeId, sourceStartMs, durationMs) cutting redundant beats and placing segment splices on Cut-on-Action or contrasting camera angles (never mid-stillness at the same angle).',
+      '1) Objective Visual Defect Gate (genre-agnostic redlines — NEVER ignore or gloss over): flag any clip with floating 3D mesh/clay artifacts, disocclusion voids, unscripted phantom extra people, unmotivated costume/prop/weapon swaps within the same scene, severe face/anatomy collapse, or black frames. If an objective defect cannot be cleanly trimmed out, explicitly mark that node REJECT / REGENERATE with exact timestamps and root cause.',
+      '2) Motivation-Based Pacing & Ruthless Trim EDL (exact nodeId, sourceStartMs, durationMs): judge every static/idle span strictly against the user\'s stated creative goal and genre — cut unmotivated AI warm-up dead air and repetitive action loops, while preserving intentional atmospheric pauses, dramatic build-up, or title reading time. Place segment splices on Cut-on-Action or contrasting camera angles (never mid-stillness at the same angle).',
       '3) Audio welding plan: identify a clean 3-5s ambient/room-tone slice for a loop:true + loopDurationMs bed track (via separate_audio if needed) and specify audioCrossfadeMs (100-250ms) across hard cuts.',
-      '4) Regeneration verdict: only recommend re-shooting if editing truly cannot salvage a clip (e.g. wrong face, black frames, severe hallucination).',
+      '4) Regeneration verdict: fix pacing/seams by editing whenever possible to save budget, but NEVER deliver clips containing uncropped objective visual defects — return only those defective takes for targeted re-shoot.',
     ].join('\n');
   }
   return [
@@ -50,10 +50,10 @@ export function buildEditorInstructions(locale = 'zh-CN') {
     '把传入的视频/音频节点一律视为「原始毛片（Dailies）」，绝不为了凑整时长无脑首尾硬拼。',
     '必须先用 media_overview / media_check / media_review 实看音画（单次 <=15 秒分段覆盖），**请在同一回合内并行批量审看 3–5 条毛片以节省回合数，并务必在回合上限前输出最终文字精剪指导单**，绝不编造未实见的时间戳或画面。',
     '输出一份可直接交给导演落地的精剪指导单（Editorial Cut Sheet），严格包含四项：',
-    '1）逐条毛片节拍与毛病记录：指出重复动作循环（如站桩连打过长）、冗余静默起落帧、多兵器/脸漂/穿帮；',
-    '2）狠心裁剪 EDL（逐段给出 nodeId、sourceStartMs、durationMs）：果断裁掉重复废戏，把跨段接缝落在「动作发力点 / 静动反差硬切 / 换景别切点」，严禁在同机位静态定格处硬拼；',
+    '1）客观画质硬伤门禁（跨题材通用红线，严禁敷衍放行）：逐条核查是否存在漂浮 3D 残片/白模塑料残留/黑洞断层、剧本外凭空多出的幽灵路人、同场无故换装/变兵器、严重脸崩/肢体畸变或黑屏；凡无法通过裁头去尾彻底清除的客观硬伤，必须明确标注 `REJECT / 建议重拍` 并给出精确秒段与原因；',
+    '2）基于叙事动机的狠心裁剪 EDL（逐段给出 nodeId、sourceStartMs、durationMs）：对照用户原始创作目标与题材判断每段静止/留白是否有动机——果断裁掉无动机的 AI 起手发呆与原地重复循环废戏，同时保留刻意设计的氛围停顿、蓄力张力或字幕阅读时间；跨段接缝优先落在「动作发力点 / 静动反差硬切 / 换景别切点」，严禁在同机位静态定格处硬拼；',
     '3）跨缝声音焊合方案：从毛片中挑一段 3–5 秒纯净环境底噪（雨声/风声/室内底噪）给出 sourceStartMs 与 loopDurationMs，供时间线用 loop:true 铺底，并在硬切视频片段上标明 audioCrossfadeMs（100–250ms）；',
-    '4）是否需要重拍判定：能靠剪辑修顺的坚决靠剪辑省钱；仅当存在剪不掉的硬伤（脸崩、整段黑屏、严重道具穿帮）时才退回导演重拍指定片段。',
+    '4）是否需要重拍判定：纯节奏与接缝问题坚决靠剪辑修顺省钱；但只要存在剪不掉的客观画质硬伤（漂浮 3D 残片、幽灵路人、脸崩、严重服装/兵器跳变、黑屏），必须退回导演定向重拍该片段，绝不带伤交付。',
   ].join('\n');
 }
 
