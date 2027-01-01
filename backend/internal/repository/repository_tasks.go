@@ -381,6 +381,10 @@ func (r *Repository) CancelTaskIfStatus(userID string, id string, expected model
 		Updates(map[string]any{
 			"status": model.TaskStatusCancelled, "stage": "任务已取消", "error": "任务已取消", "completed_at": &now,
 			"lease_owner": "", "lease_expires_at": nil, "updated_at": now,
+			// If a running task already observed cloud settlement before SaveTaskCompletion committed media,
+			// re-arm pending settlement so background recovery still retrieves the paid output instead of losing it.
+			"beef_billing_state": gorm.Expr("CASE WHEN LOWER(TRIM(COALESCE(beef_billing_state, ''))) = 'settled' THEN 'pending' ELSE beef_billing_state END"),
+			"beef_usage_state":   gorm.Expr("CASE WHEN LOWER(TRIM(COALESCE(beef_usage_state, ''))) = 'completed' THEN 'pending' ELSE beef_usage_state END"),
 		})
 	if result.RowsAffected == 1 && result.Error == nil {
 		r.notifyTaskChanged(id)

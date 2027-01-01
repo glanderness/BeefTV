@@ -185,7 +185,7 @@ func (r *Repository) UpdateTaskBeefImageSettlement(taskID string, billingState *
 		if reconcileDeadline == nil {
 			fenced["beef_reconcile_deadline"] = nil
 		}
-		if err := r.db.Model(&model.Task{}).Where("id = ? AND status NOT IN ?", taskID, []model.TaskStatus{model.TaskStatusRunning, model.TaskStatusCancelled}).Updates(fenced).Error; err != nil {
+		if err := r.db.Model(&model.Task{}).Where("id = ? AND status <> ?", taskID, model.TaskStatusCancelled).Updates(fenced).Error; err != nil {
 			return err
 		}
 		r.notifyTaskChanged(taskID)
