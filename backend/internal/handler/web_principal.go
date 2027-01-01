@@ -360,17 +360,28 @@ func resolveCatalogModelAPI(endpoints []string) string {
 	return "openai-completions"
 }
 
-func buildWebRuntimeAuthPayload(ctx context.Context, beef *beeftv.Service, cred beeftv.Credential, requestedModel string) map[string]any {
-	modelID := strings.TrimSpace(requestedModel)
-	if prefix, rest, hasSep := strings.Cut(modelID, "::"); hasSep {
-		cleanPrefix := strings.TrimSpace(prefix)
-		if cleanPrefix == "" || cleanPrefix == beeftv.ChannelID || cleanPrefix == "beeftv-official" {
-			modelID = strings.TrimSpace(rest)
+func buildWebRuntimeAuthPayloadForUser(ctx context.Context, beef *beeftv.Service, userID string, cred beeftv.Credential, requestedModel string) map[string]any {
+	if beef != nil && strings.TrimSpace(cred.APIKey) != "" {
+		if _, has := beeftv.RequestCredentialFromContext(ctx); !has {
+			ctx = beeftv.WithRequestCredential(ctx, cred)
 		}
 	}
-	modelExplicit := modelID != ""
-	if modelID == "" {
-		modelID = beeftv.DefaultManagedAssistantModel
+	modelID := beeftv.DefaultManagedAssistantModel
+	modelExplicit := false
+	if beef != nil {
+		modelID, modelExplicit = beef.ResolveWebAssistantModelID(ctx, userID, requestedModel)
+	} else {
+		trimmed := strings.TrimSpace(requestedModel)
+		if prefix, rest, hasSep := strings.Cut(trimmed, "::"); hasSep {
+			cleanPrefix := strings.TrimSpace(prefix)
+			if cleanPrefix == "" || cleanPrefix == beeftv.ChannelID || cleanPrefix == "beeftv-official" {
+				trimmed = strings.TrimSpace(rest)
+			}
+		}
+		if trimmed != "" {
+			modelID = trimmed
+			modelExplicit = true
+		}
 	}
 	modelAPI := "openai-completions"
 	var inputModalities, reasoningEfforts []string
@@ -452,7 +463,7 @@ func BuildWebSignalAuthResolver(authSvc *webauth.Service, beef *beeftv.Service) 
 				TeamID:          ta.TeamID,
 				WebSessionToken: ta.CallbackToken,
 			},
-			RuntimeAuth:       buildWebRuntimeAuthPayload(ctx, beef, ta.Credential, ""),
+			RuntimeAuth:       buildWebRuntimeAuthPayloadForUser(ctx, beef, ta.UserID, ta.Credential, ""),
 			OpsForwardHeaders: opsHeaders,
 		}, nil
 	}
@@ -493,7 +504,7 @@ func buildWebAssistantTurnEnvelope(c *gin.Context, body []byte) ([]byte, error) 
 	if deps, okDeps := runtimeDependencies(c); okDeps {
 		beef = deps.BeefTV
 	}
-	payload["runtimeAuth"] = buildWebRuntimeAuthPayload(c.Request.Context(), beef, principal.Credential, modelID)
+	payload["runtimeAuth"] = buildWebRuntimeAuthPayloadForUser(c.Request.Context(), beef, principal.User.ID, principal.Credential, modelID)
 	opsHeaders := map[string]string{
 		"X-Beeftv-User-Id":           principal.User.ID,
 		"X-Beeftv-Web-Session-Token": principal.RawSessionToken,
@@ -526,7 +537,7 @@ func attachWebRuntimeAuthHeader(c *gin.Context, req *http.Request) {
 	if deps, okDeps := runtimeDependencies(c); okDeps {
 		beef = deps.BeefTV
 	}
-	authPayload := buildWebRuntimeAuthPayload(c.Request.Context(), beef, principal.Credential, "")
+	authPayload := buildWebRuntimeAuthPayloadForUser(c.Request.Context(), beef, principal.User.ID, principal.Credential, "")
 	if len(authPayload) == 0 {
 		return
 	}

@@ -243,6 +243,9 @@ func (s *Service) WebLocalModelConfigJSON(ctx context.Context, userID, teamID st
 	if mediaReviewModel != "" {
 		cfg["mediaReviewModel"] = mediaReviewModel
 	}
+	if prefs := s.resolveWebModelPreferences(ctx, userID); prefs != nil {
+		applyWebModelPreferences(cfg, models, prefs)
+	}
 	return json.Marshal(cfg)
 }
 

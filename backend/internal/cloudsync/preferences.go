@@ -361,6 +361,13 @@ func (s *Service) PreferencesStatus(ctx context.Context) (PreferencesSyncStatus,
 	if err != nil {
 		return PreferencesSyncStatus{}, err
 	}
+	if remote.Exists && len(remote.Preferences) > 0 {
+		mergeRemoteWebOnlyPreferences(&payload, remote.Preferences)
+		if _, mergedHash, hashErr := MarshalCanonicalSafePreferences(payload); hashErr == nil {
+			localHash = mergedHash
+			status.LocalHash = mergedHash
+		}
+	}
 	status.CloudExists = remote.Exists
 	status.CloudRevision = remote.Revision
 	status.CloudHash = remote.ContentHash
@@ -373,6 +380,22 @@ func (s *Service) PreferencesStatus(ctx context.Context) (PreferencesSyncStatus,
 	return status, nil
 }
 
+func mergeRemoteWebOnlyPreferences(dst *SafePreferencesPayload, rawRemote json.RawMessage) {
+	if dst == nil || len(rawRemote) == 0 {
+		return
+	}
+	var remotePayload SafePreferencesPayload
+	if json.Unmarshal(rawRemote, &remotePayload) != nil {
+		return
+	}
+	if dst.Models == nil && remotePayload.Models != nil {
+		dst.Models = remotePayload.Models
+	}
+	if strings.TrimSpace(dst.Workspace.Locale) == "" && strings.TrimSpace(remotePayload.Workspace.Locale) != "" {
+		dst.Workspace.Locale = strings.TrimSpace(remotePayload.Workspace.Locale)
+	}
+}
+
 func (s *Service) PushPreferences(ctx context.Context, force bool) (PreferencesSyncStatus, error) {
 	cred, err := s.resolveCred()
 	if err != nil {
@@ -382,6 +405,16 @@ func (s *Service) PushPreferences(ctx context.Context, force bool) (PreferencesS
 	payload, err := BuildSafePreferencesPayload(ws, ap)
 	if err != nil {
 		return PreferencesSyncStatus{}, err
+	}
+	// Preserve web-synced official model defaults/pins and locale so a desktop
+	// push never wipes settings that desktop Preferences sources do not track.
+	// Abort on unexpected GET failure instead of silently overwriting cloud fields.
+	existingRemote, getErr := s.client.GetPreferences(ctx, cred)
+	if getErr != nil {
+		return PreferencesSyncStatus{}, getErr
+	}
+	if existingRemote.Exists && len(existingRemote.Preferences) > 0 {
+		mergeRemoteWebOnlyPreferences(&payload, existingRemote.Preferences)
 	}
 	canonical, localHash, err := MarshalCanonicalSafePreferences(payload)
 	if err != nil {
@@ -451,6 +484,7 @@ func (s *Service) PullPreferences(ctx context.Context) (PreferencesSyncStatus, e
 	if err != nil {
 		return PreferencesSyncStatus{}, err
 	}
+	mergeRemoteWebOnlyPreferences(&afterPayload, remote.Preferences)
 	_, afterHash, err := MarshalCanonicalSafePreferences(afterPayload)
 	if err != nil {
 		return PreferencesSyncStatus{}, err

@@ -4,10 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"infinite-canvas/backend/internal/assistantpersonalization"
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/kernel"
+)
+
+const (
+	preferencesCacheTTL       = 60 * time.Second
+	maxSafeModelKeyLength     = 128
+	maxSafeModelPreferenceLen = 200
 )
 
 // PreferencesView represents the resolved personal preferences stored in Cloud Sync.
@@ -52,6 +60,15 @@ func validateSafePreferences(input *cloudsync.SafePreferencesPayload) error {
 	if input.SchemaVersion != cloudsync.SafePreferencesSchemaVersion {
 		return kernel.BadAuthRequest("不支持的偏好设置版本")
 	}
+	switch strings.TrimSpace(input.Workspace.Locale) {
+	case "", "auto", "zh-CN", "en":
+		input.Workspace.Locale = strings.TrimSpace(input.Workspace.Locale)
+	default:
+		return kernel.BadAuthRequest("不支持的语言设置")
+	}
+	if err := validateSafeModelPreferences(input.Models); err != nil {
+		return err
+	}
 	if err := assistantpersonalization.ValidateInstructionsInput(input.Assistant.Instructions); err != nil {
 		return kernel.BadAuthRequest(err.Error())
 	}
@@ -75,6 +92,188 @@ func validateSafePreferences(input *cloudsync.SafePreferencesPayload) error {
 	}
 	input.Assistant.Prompts = prompts
 	return nil
+}
+
+func isValidSafeModelKey(key string) bool {
+	return strings.HasPrefix(key, "beeftv::") && len(key) > len("beeftv::") && len(key) <= maxSafeModelKeyLength
+}
+
+func validateSafeModelKeyList(raw []string, label string) ([]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	if len(raw) == 0 {
+		return []string{}, nil
+	}
+	capHint := len(raw)
+	if capHint > maxSafeModelPreferenceLen+1 {
+		capHint = maxSafeModelPreferenceLen + 1
+	}
+	out := make([]string, 0, capHint)
+	seen := make(map[string]struct{}, capHint)
+	for _, item := range raw {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
+		}
+		if !isValidSafeModelKey(trimmed) {
+			return nil, kernel.BadAuthRequest(label + "仅支持同步官方模型标识")
+		}
+		if _, dup := seen[trimmed]; dup {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+		if len(out) > maxSafeModelPreferenceLen {
+			return nil, kernel.BadAuthRequest(label + "数量超过上限")
+		}
+	}
+	return out, nil
+}
+
+func validateSafeModelPreferences(models *cloudsync.SafeModelPreferences) error {
+	if models == nil {
+		return nil
+	}
+	if dm := models.DefaultModels; dm != nil {
+		validateOpt := func(ptr **string, allowEmpty bool, label string) error {
+			if *ptr == nil {
+				return nil
+			}
+			val := strings.TrimSpace(**ptr)
+			if val == "" {
+				if allowEmpty {
+					empty := ""
+					*ptr = &empty
+					return nil
+				}
+				*ptr = nil
+				return nil
+			}
+			if !isValidSafeModelKey(val) {
+				return kernel.BadAuthRequest(label + "仅支持同步官方模型标识")
+			}
+			*ptr = &val
+			return nil
+		}
+		if err := validateOpt(&dm.TextModel, false, "默认文本模型"); err != nil {
+			return err
+		}
+		if err := validateOpt(&dm.ImageModel, false, "默认图像模型"); err != nil {
+			return err
+		}
+		if err := validateOpt(&dm.VideoModel, false, "默认视频模型"); err != nil {
+			return err
+		}
+		if err := validateOpt(&dm.AudioModel, false, "默认音频模型"); err != nil {
+			return err
+		}
+		if err := validateOpt(&dm.AssistantModel, true, "默认助手模型"); err != nil {
+			return err
+		}
+		if err := validateOpt(&dm.MediaReviewModel, true, "默认审片模型"); err != nil {
+			return err
+		}
+	}
+	pinned, err := validateSafeModelKeyList(models.PinnedModels, "置顶模型")
+	if err != nil {
+		return err
+	}
+	hidden, err := validateSafeModelKeyList(models.HiddenModels, "隐藏模型")
+	if err != nil {
+		return err
+	}
+	models.PinnedModels = pinned
+	models.HiddenModels = hidden
+	return nil
+}
+
+func (s *Service) invalidatePreferencesCache(userID string) {
+	cleanID := strings.TrimSpace(userID)
+	if cleanID == "" {
+		return
+	}
+	s.prefsCacheMu.Lock()
+	delete(s.prefsCache, cleanID)
+	s.prefsCacheMu.Unlock()
+}
+
+func (s *Service) storePreferencesCache(userID string, view PreferencesView) {
+	cleanID := strings.TrimSpace(userID)
+	if cleanID == "" {
+		return
+	}
+	s.prefsCacheMu.Lock()
+	if s.prefsCache == nil {
+		s.prefsCache = map[string]cachedPreferencesEntry{}
+	}
+	if existing, ok := s.prefsCache[cleanID]; ok && existing.view.Revision > view.Revision {
+		s.prefsCacheMu.Unlock()
+		return
+	}
+	s.prefsCache[cleanID] = cachedPreferencesEntry{
+		fetchedAt: time.Now(),
+		view:      view,
+	}
+	s.prefsCacheMu.Unlock()
+}
+
+// CachedModelPreferences returns the user's cloud-synced official model
+// defaults/pins/hidden list using a short per-user TTL cache invalidated on PUT.
+func (s *Service) CachedModelPreferences(ctx context.Context, userID string) (*beeftv.WebModelPreferences, error) {
+	cleanID := strings.TrimSpace(userID)
+	if cleanID == "" {
+		return nil, nil
+	}
+	s.prefsCacheMu.RLock()
+	entry, ok := s.prefsCache[cleanID]
+	s.prefsCacheMu.RUnlock()
+	var view PreferencesView
+	if ok && time.Since(entry.fetchedAt) < preferencesCacheTTL {
+		view = entry.view
+	} else {
+		fetched, err := s.GetPreferences(ctx, cleanID)
+		if err != nil {
+			return nil, err
+		}
+		view = fetched
+	}
+	if view.Preferences.Models == nil {
+		return nil, nil
+	}
+	src := view.Preferences.Models
+	out := &beeftv.WebModelPreferences{
+		PinnedModels: cloneStringSlice(src.PinnedModels),
+		HiddenModels: cloneStringSlice(src.HiddenModels),
+	}
+	if dm := src.DefaultModels; dm != nil {
+		out.DefaultModels = &beeftv.WebDefaultModels{
+			TextModel:        cloneStringPtr(dm.TextModel),
+			ImageModel:       cloneStringPtr(dm.ImageModel),
+			VideoModel:       cloneStringPtr(dm.VideoModel),
+			AudioModel:       cloneStringPtr(dm.AudioModel),
+			AssistantModel:   cloneStringPtr(dm.AssistantModel),
+			MediaReviewModel: cloneStringPtr(dm.MediaReviewModel),
+		}
+	}
+	return out, nil
+}
+
+func cloneStringSlice(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
+
+func cloneStringPtr(in *string) *string {
+	if in == nil {
+		return nil
+	}
+	v := *in
+	return &v
 }
 
 // GetPreferences loads personal UX + assistant preferences from beeftv.cn
@@ -101,13 +300,15 @@ func (s *Service) GetPreferences(ctx context.Context, userID string) (Preference
 			payload.Assistant.Prompts = []cloudsync.SafeAssistantPrompt{}
 		}
 	}
-	return PreferencesView{
+	view := PreferencesView{
 		Exists:         remote.Exists,
 		Revision:       remote.Revision,
 		ContentHash:    remote.ContentHash,
 		Preferences:    payload,
 		LastDeviceName: remote.LastDeviceName,
-	}, nil
+	}
+	s.storePreferencesCache(userID, view)
+	return view, nil
 }
 
 // PutPreferences saves personal UX + assistant preferences to beeftv.cn
@@ -138,22 +339,27 @@ func (s *Service) PutPreferences(
 		DeviceName:   s.deviceName,
 	})
 	if err != nil {
+		s.invalidatePreferencesCache(userID)
 		return PreferencesView{}, mapCloudSyncError(err)
 	}
 	var decoded cloudsync.SafePreferencesPayload
 	if len(remote.Preferences) > 0 {
-		_ = json.Unmarshal(remote.Preferences, &decoded)
+		if err := json.Unmarshal(remote.Preferences, &decoded); err != nil {
+			decoded = payload
+		}
 	} else {
 		decoded = payload
 	}
 	if decoded.Assistant.Prompts == nil {
 		decoded.Assistant.Prompts = []cloudsync.SafeAssistantPrompt{}
 	}
-	return PreferencesView{
+	view := PreferencesView{
 		Exists:         true,
 		Revision:       remote.Revision,
 		ContentHash:    remote.ContentHash,
 		Preferences:    decoded,
 		LastDeviceName: remote.LastDeviceName,
-	}, nil
+	}
+	s.storePreferencesCache(userID, view)
+	return view, nil
 }

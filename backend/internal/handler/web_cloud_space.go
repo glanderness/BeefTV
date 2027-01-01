@@ -158,10 +158,11 @@ func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, 
 
 	if beefTV != nil {
 		r.GET("/web/model-config", func(c *gin.Context) {
-			if _, okPrincipal := requirePrincipal(c); !okPrincipal {
+			p, okPrincipal := requirePrincipal(c)
+			if !okPrincipal {
 				return
 			}
-			cfg, err := beefTV.BuildWebModelConfig(c.Request.Context())
+			cfg, err := beefTV.BuildWebModelConfigForUser(c.Request.Context(), p.User.ID)
 			if err != nil {
 				failService(c, err)
 				return

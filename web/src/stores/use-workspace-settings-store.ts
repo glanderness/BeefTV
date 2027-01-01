@@ -33,7 +33,10 @@ import {
     type WorkspaceSettingsPatch,
     type WorkspaceSettingsSnapshot,
 } from "@/services/api/workspace-settings";
-import { getWebPreferences, putWebPreferences, type WebPreferencesView, type WebSafePreferencesPayload } from "@/services/api/web-edition";
+import { type WebPreferencesView } from "@/services/api/web-edition";
+import { getWebPreferencesWriteGen, loadWebPreferences, patchWebPreferences, resetWebPreferencesSyncCacheForTests } from "@/services/api/web-preferences-sync";
+import { syncWebModelPreferencesFromCloud } from "@/services/web-default-models";
+import { useLocaleStore } from "@/i18n";
 import { hydrateModelConfig, withoutModelConfigAutosave } from "@/services/model-config-repository";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { normalizeConfigSnapshot, useConfigStore, type AiConfig } from "@/stores/use-config-store";
@@ -232,10 +235,8 @@ type WorkspaceSettingsStore = {
 };
 
 let upgradeMigrationCompleted = false;
-let lastWebPreferencesPayload: WebSafePreferencesPayload | null = null;
 
 function webViewToSettingsSnapshot(view: WebPreferencesView): WorkspaceSettingsSnapshot {
-    lastWebPreferencesPayload = view.preferences;
     const base = readInitialWorkspacePreferences();
     const w = view.preferences?.workspace || {};
     const theme = w.theme === "light" || w.theme === "dark" || w.theme === "system" ? w.theme : base.theme;
@@ -274,7 +275,7 @@ function webViewToSettingsSnapshot(view: WebPreferencesView): WorkspaceSettingsS
 
 export function resetWorkspaceSettingsMigrationForTests(): void {
     upgradeMigrationCompleted = false;
-    lastWebPreferencesPayload = null;
+    resetWebPreferencesSyncCacheForTests();
 }
 
 // Save in click order. Overlay unsaved edits even when an SSE snapshot arrives mid-save.
@@ -332,9 +333,22 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
 
     hydrateFromBackend: async (signal) => {
         if (isWebWorkspaceMode()) {
+            const scope = getActiveUserScope();
+            const startGen = getWebPreferencesWriteGen();
             try {
-                const view = await getWebPreferences(signal);
-                if (signal?.aborted) return null;
+                const view = await loadWebPreferences(signal, { force: true });
+                if (signal?.aborted || scope !== getActiveUserScope() || startGen !== getWebPreferencesWriteGen()) {
+                    return null;
+                }
+                const cloudLocale = view.preferences?.workspace?.locale;
+                if (cloudLocale === "auto" || cloudLocale === "en" || cloudLocale === "zh-CN") {
+                    if (useLocaleStore.getState().preference !== cloudLocale) {
+                        useLocaleStore.getState().hydratePreference(cloudLocale);
+                    }
+                }
+                if (view.preferences?.models) {
+                    syncWebModelPreferencesFromCloud(view.preferences.models);
+                }
                 const snapshot = webViewToSettingsSnapshot(view);
                 get().applySnapshot(snapshot, { allowRevisionReset: true });
                 return snapshot;
@@ -416,10 +430,10 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
             if (scope !== getActiveUserScope()) return null;
             if (!isWebWorkspaceMode()) return patchWorkspaceSettings(patch);
             const optimistic = { ...(get().snapshot?.preferences ?? initialPreferences), ...changes };
-            const payload: WebSafePreferencesPayload = {
-                schemaVersion: lastWebPreferencesPayload?.schemaVersion || 1,
+            const savedView = await patchWebPreferences((current) => ({
+                ...current,
                 workspace: {
-                    ...(lastWebPreferencesPayload?.workspace || {}),
+                    ...(current.workspace || {}),
                     theme: optimistic.theme,
                     taskCompletionSound: optimistic.taskCompletionSound,
                     taskCompletionSoundPreset: optimistic.taskCompletionSoundPreset,
@@ -432,9 +446,7 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
                     canvasWheelBehavior: optimistic.canvasWheelBehavior,
                     canvasAgentFollow: optimistic.canvasAgentFollow,
                 },
-                assistant: lastWebPreferencesPayload?.assistant || { instructions: "", prompts: [] },
-            };
-            const savedView = await putWebPreferences({ baseRevision: get().revision, force: true, preferences: payload });
+            }));
             return scope === getActiveUserScope() ? webViewToSettingsSnapshot(savedView) : null;
         };
         const commit = async () => {

@@ -89,7 +89,7 @@ func attachWebSignalAuthToBody(c *gin.Context, reqCtx context.Context, host *ass
 				return reqCtx
 			}
 		}
-		bodyMap["runtimeAuth"] = buildWebRuntimeAuthPayload(reqCtx, deps.BeefTV, principal.Credential, "")
+		bodyMap["runtimeAuth"] = buildWebRuntimeAuthPayloadForUser(reqCtx, deps.BeefTV, principal.User.ID, principal.Credential, "")
 		opsHeaders := map[string]string{
 			assistantruntime.ForwardUserIDHeader:          principal.User.ID,
 			assistantruntime.ForwardWebSessionTokenHeader: principal.RawSessionToken,

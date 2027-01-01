@@ -48,7 +48,6 @@ export type WebAuthMeResponse = {
 
 export type WebSafeWorkspacePreferences = {
     theme?: string;
-    activeSkin?: string;
     taskCompletionSound?: boolean;
     taskCompletionSoundPreset?: string;
     taskCompletionSoundVolume?: number;
@@ -59,7 +58,22 @@ export type WebSafeWorkspacePreferences = {
     canvasShowConnections?: boolean;
     canvasWheelBehavior?: string;
     canvasAgentFollow?: boolean;
-    imageNodeActionLayout?: string;
+    locale?: string;
+};
+
+export type WebSafeDefaultModels = {
+    textModel?: string;
+    imageModel?: string;
+    videoModel?: string;
+    audioModel?: string;
+    assistantModel?: string;
+    mediaReviewModel?: string;
+};
+
+export type WebSafeModelPreferences = {
+    defaultModels?: WebSafeDefaultModels;
+    pinnedModels?: string[];
+    hiddenModels?: string[];
 };
 
 export type WebSafePreferencesPayload = {
@@ -69,6 +83,7 @@ export type WebSafePreferencesPayload = {
         instructions?: string;
         prompts?: Array<{ name: string; description: string; content: string }>;
     };
+    models?: WebSafeModelPreferences;
 };
 
 export type WebPreferencesView = {

@@ -642,6 +642,26 @@ type SafeWorkspacePreferences struct {
 	CanvasWheelBehavior       string `json:"canvasWheelBehavior"`
 	CanvasAgentFollow         bool   `json:"canvasAgentFollow"`
 	ShowHomeShowcase          *bool  `json:"showHomeShowcase,omitempty"`
+	Locale                    string `json:"locale,omitempty"`
+}
+
+// SafeDefaultModels stores explicit user default model selections (beeftv::*
+// only). Pointer fields distinguish "unset / use managed default" (nil) from
+// explicit "" ("follow textModel" for assistantModel, "disable" for
+// mediaReviewModel).
+type SafeDefaultModels struct {
+	TextModel        *string `json:"textModel,omitempty"`
+	ImageModel       *string `json:"imageModel,omitempty"`
+	VideoModel       *string `json:"videoModel,omitempty"`
+	AudioModel       *string `json:"audioModel,omitempty"`
+	AssistantModel   *string `json:"assistantModel,omitempty"`
+	MediaReviewModel *string `json:"mediaReviewModel,omitempty"`
+}
+
+type SafeModelPreferences struct {
+	DefaultModels *SafeDefaultModels `json:"defaultModels,omitempty"`
+	PinnedModels  []string           `json:"pinnedModels"`
+	HiddenModels  []string           `json:"hiddenModels"`
 }
 
 type SafeAssistantPrompt struct {
@@ -662,6 +682,7 @@ type SafePreferencesPayload struct {
 	SchemaVersion int                          `json:"schemaVersion"`
 	Workspace     SafeWorkspacePreferences     `json:"workspace"`
 	Assistant     SafeAssistantPersonalization `json:"assistant"`
+	Models        *SafeModelPreferences        `json:"models,omitempty"`
 }
 
 type RemotePreferencesResponse struct {

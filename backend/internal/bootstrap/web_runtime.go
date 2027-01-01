@@ -199,6 +199,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		SessionBridge:       canvasHandler.NewWebAgentHostSessionBridge(assistantHost),
 		AllowUnsafeTestURLs: cfg.Web.AllowLoopbackHTTP,
 	})
+	beefTVConnection.SetWebModelPreferencesResolver(cloudSpace.CachedModelPreferences)
 	svc.CanvasService().SetCloudBackend(cloudSpace)
 	svc.CanvasService().Library().SetCloudResourceStore(cloudSpace)
 	svc.ResourceService().SetCloudResourceStore(cloudSpace)

@@ -225,6 +225,11 @@ export function ModelPicker({
               })
             : withToggledPinnedModel(currentPrefs, primaryModel);
         store.replaceConfig({ ...store.config, userModelPreferences: nextPrefs });
+        if (isWebWorkspaceMode()) {
+            void import("@/services/web-default-models")
+                .then((mod) => mod.saveWebUserModelPreferences(nextPrefs))
+                .catch(() => undefined);
+        }
     };
     const renderModelOption = (modelGroup: DisplayModelGroup, scope: "pinned" | "provider" = "provider") => {
         const selected = modelGroup.models.includes(current);
