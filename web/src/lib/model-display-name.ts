@@ -37,12 +37,21 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "qwen-image-3.5": "Qwen Image 3.5",
 
     // Video / 3D / Previs
+    "minimax-h3": "MiniMax H3",
     "minimax-h3-beeftv": "MiniMax H3 BeefTV",
     "seedance-2.5": "Seedance 2.5",
     "seedance-2.5-flash": "Seedance 2.5 Flash",
+    "dreamina-seedance-2-5-260628": "Seedance 2.5",
+    "doubao-seedance-2-5-260628": "Seedance 2.5",
     "seedance-2.0": "Seedance 2.0",
+    "dreamina-seedance-2-0-260128": "Seedance 2.0",
+    "doubao-seedance-2-0-260128": "Seedance 2.0",
     "seedance-2.0-fast": "Seedance 2.0 Fast",
+    "dreamina-seedance-2-0-fast-260128": "Seedance 2.0 Fast",
+    "doubao-seedance-2-0-fast-260128": "Seedance 2.0 Fast",
     "seedance-2.0-mini": "Seedance 2.0 Mini",
+    "dreamina-seedance-2-0-mini-260615": "Seedance 2.0 Mini",
+    "doubao-seedance-2-0-mini-260615": "Seedance 2.0 Mini",
     "wan3.0-video": "Wan 3.0",
     "wan3.0-video-prime": "Wan 3.0 Prime",
     "kling-4.5-preview": "Kling 4.5 Preview",
@@ -56,6 +65,7 @@ export const KNOWN_OFFICIAL_MODEL_DISPLAY_NAMES: Readonly<Record<string, string>
     "wand-vega-previs-1.0-flash": "WAND-Vega-Previs 1.0 Flash",
     "wand-vega-previs-1.0-lite": "WAND-Vega-Previs 1.0 Lite",
     "wand-vega-previs-1.0-pro": "WAND-Vega-Previs 1.0 Pro",
+    "wand-vega-video-1.0-lite": "WAND Vega Video 1.0 Lite",
 
     // Audio / Speech / ASR
     "seed-audio-1.5": "Seed Audio 1.5",

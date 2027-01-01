@@ -22,7 +22,7 @@ import {
     type CanvasGroupTemplate,
 } from "@/lib/canvas/canvas-group-template";
 import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
-import { inferTargetDialectFamily, resolveWorkspaceVideoModelForTarget } from "@/lib/canvas/video-reverse-prompt";
+import { inferTargetDialectFamily, resolveWorkspaceVideoModelForTarget, reverseTargetModelDisplayName } from "@/lib/canvas/video-reverse-prompt";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { modelOptionName } from "@/stores/use-config-store";
 import { appQueryClient } from "@/lib/query-client";
@@ -352,7 +352,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                       return { ...node, metadata: nextMeta };
                   }
                   // Clamp incompatible parameters when falling back to a different model family.
-                  fallbackModelLabel = modelOptionName(resolved) || resolved;
+                  fallbackModelLabel = reverseTargetModelDisplayName(effectiveConfig, resolved) || resolved;
                   delete nextMeta.videoEditOperation;
                   const videoCap = modelCapabilityConfigFor(effectiveConfig, resolved).video;
                   if (nextMeta.seconds === "-1" && !videoCap?.duration?.values?.includes(-1)) {

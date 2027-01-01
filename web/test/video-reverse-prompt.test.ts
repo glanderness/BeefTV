@@ -174,7 +174,32 @@ test("builds target model options and compiles downstream video nodes for multi-
     expect(defaultReverseTargetModel(workspaceConfig)).toBe("beeftv::seedance-2.5");
     expect(targetModelDialectHint("seedance-2.0")).toContain("自动拆为 Part 1 / Part 2");
     expect(buildReversePromptResultTitle("测试原片", "video_prompt", "beeftv::seedance-2.5")).toBe(
-        "测试原片 · 视频提示词 (seedance-2.5)",
+        "测试原片 · 视频提示词 (Seedance 2.5)",
+    );
+    const customUpstreamConfig = {
+        ...workspaceConfig,
+        videoModel: "beeftv::dreamina-seedance-2-5-260628",
+        channels: [
+            createModelChannel({
+                id: "beeftv",
+                pinned: true,
+                scope: "system",
+                models: ["dreamina-seedance-2-5-260628", "qwen3.8-omni-flash"],
+                modelProfiles: [
+                    { model: "dreamina-seedance-2-5-260628", displayName: "Seedance 2.5", capability: "video", protocol: "newapi" },
+                    { model: "qwen3.8-omni-flash", displayName: "Qwen 3.8 Omni Flash", capability: "text", protocol: "chat-completion" },
+                ],
+            }),
+        ],
+    };
+    const friendlyOptions = buildReverseTargetModelOptions(customUpstreamConfig);
+    expect(friendlyOptions.find((opt) => opt.value === "beeftv::dreamina-seedance-2-5-260628")?.label).toBe("Seedance 2.5");
+    expect(buildReversePromptResultTitle("爆款参考原片", "video_prompt", "beeftv::dreamina-seedance-2-5-260628", customUpstreamConfig)).toBe(
+        "爆款参考原片 · 视频提示词 (Seedance 2.5)",
+    );
+    // Stale/removed channel ID still resolves friendly display name via cross-channel scan & known official names
+    expect(buildReversePromptResultTitle("历史节点", "video_prompt", "deleted-channel::dreamina-seedance-2-5-260628", customUpstreamConfig)).toBe(
+        "历史节点 · 视频提示词 (Seedance 2.5)",
     );
 
     const multiPartTextNode: CanvasNodeData = {
@@ -584,6 +609,8 @@ test("buildClonePipelineGroupFromReversePrompt creates wired 2-wave collapsible 
     const built = buildClonePipelineGroupFromReversePrompt(textNode, config, [src23s, textNode]);
     expect(built).not.toBeNull();
     expect(built!.group.type).toBe(CanvasNodeType.Frame);
+    expect(built!.group.title).toBe("爆款复刻 · Seedance 2.5 (480p 试样)");
+    expect(built!.videoNodes[0]?.title).toBe("反推生片 · Seedance 2.5");
     expect(built!.group.metadata?.workflowKind).toBe("viral-clone");
     expect(built!.anchorNodes.length).toBeGreaterThanOrEqual(2);
     expect(built!.videoNodes).toHaveLength(1);

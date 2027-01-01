@@ -1,4 +1,4 @@
-import { Crop, Film, Loader2, Quote, RotateCcw, UserRound, X } from "lucide-react";
+import { Crop, Film, Loader2, MessageSquareText, Quote, RotateCcw, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -107,11 +107,13 @@ export function CanvasAssistantQuoteChips({ quotes, pendingUploads, onRetryUploa
                 ]
                     .filter(Boolean)
                     .join(" · ");
+                const commentText = quote.comment?.replace(/\s+/g, " ").trim() || "";
                 const fullTooltip = [
                     quote.sourceLabel,
                     typeof quote.timestampSec === "number" ? formatQuoteTimestamp(quote.timestampSec) : "",
                     quote.region ? formatNormalizedRegionLabel(quote.region) : "",
                     quote.excerpt ? quote.excerpt.replace(/\s+/g, " ").trim() : "",
+                    commentText ? `评论：${commentText}` : "",
                 ].filter(Boolean).join(" · ");
 
                 if (hasVisual) {
@@ -144,7 +146,9 @@ export function CanvasAssistantQuoteChips({ quotes, pendingUploads, onRetryUploa
                                     className="truncate text-[11px] opacity-70"
                                     style={{ fontVariantNumeric: "tabular-nums" }}
                                 >
-                                    {hasError ? (linkedUpload?.error || "截图保存失败") : (metaLine || (busy ? "保存中…" : "局部画面"))}
+                                    {hasError
+                                        ? (linkedUpload?.error || "截图保存失败")
+                                        : (commentText || metaLine || (busy ? "保存中…" : "局部画面"))}
                                 </span>
                             </div>
                             {hasError && linkedUpload && onRetryUpload ? (
@@ -160,6 +164,41 @@ export function CanvasAssistantQuoteChips({ quotes, pendingUploads, onRetryUploa
                             <button
                                 type="button"
                                 aria-label={`移除引用：${quote.sourceLabel}`}
+                                onClick={() => onRemove(quote.id)}
+                                className="grid size-5 shrink-0 place-items-center rounded-md opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15"
+                            >
+                                <X className="size-3" />
+                            </button>
+                        </div>
+                    );
+                }
+
+                if (commentText) {
+                    return (
+                        <div
+                            key={quote.id}
+                            role="listitem"
+                            data-testid="assistant-quote-chip"
+                            data-quote-comment="true"
+                            title={fullTooltip}
+                            className="inline-flex max-w-full items-start gap-2 rounded-[10px] border px-2.5 py-1.5 text-xs"
+                            style={{
+                                borderColor: "var(--border)",
+                                background: "color-mix(in srgb, var(--muted) 72%, transparent)",
+                                color: "var(--foreground)",
+                            }}
+                        >
+                            <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-[var(--primary)]" aria-hidden="true" />
+                            <div className="flex min-w-0 max-w-[240px] flex-col gap-0.5 leading-snug">
+                                <span className="truncate text-[11px] opacity-70">
+                                    {quote.sourceLabel}
+                                    {metaLine ? ` · “${metaLine}”` : ""}
+                                </span>
+                                <span className="truncate text-[12px] font-medium">{commentText}</span>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label={`移除评论：${quote.sourceLabel}`}
                                 onClick={() => onRemove(quote.id)}
                                 className="grid size-5 shrink-0 place-items-center rounded-md opacity-60 transition-opacity hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15"
                             >

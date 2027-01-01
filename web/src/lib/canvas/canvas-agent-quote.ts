@@ -12,6 +12,7 @@ export type AssistantComposerQuote = {
     kind: AssistantQuoteKind;
     sourceLabel: string;
     excerpt?: string;
+    comment?: string;
     nodeId?: string;
     nodeIds?: string[];
     entityId?: string;
@@ -37,7 +38,7 @@ export function mergeAssistantComposerQuotes(
     if (!incoming.length) return [...current];
     const next = [...current];
     for (const item of incoming) {
-        const dup = next.some(
+        const dupIndex = next.findIndex(
             (existing) =>
                 existing.sourceLabel === item.sourceLabel &&
                 existing.excerpt === item.excerpt &&
@@ -46,7 +47,11 @@ export function mergeAssistantComposerQuotes(
                 existing.timestampSec === item.timestampSec &&
                 JSON.stringify(existing.region || null) === JSON.stringify(item.region || null),
         );
-        if (!dup) next.push(item);
+        if (dupIndex === -1) {
+            next.push(item);
+        } else if (item.comment?.trim() && item.comment.trim() !== next[dupIndex]?.comment?.trim()) {
+            next[dupIndex] = { ...next[dupIndex]!, comment: item.comment.trim() };
+        }
     }
     return next.slice(-maxItems);
 }
@@ -106,9 +111,11 @@ export function formatQuotesForAssistantPrompt(quotes: readonly AssistantCompose
         }
         const header = `> [引用 · ${metaParts.join(" · ")}]`;
         const excerpt = quote.excerpt ? normalizeQuoteExcerpt(quote.excerpt) : "";
-        if (!excerpt) return header;
-        const bodyLines = excerpt.split("\n").map((line) => `> ${line}`).join("\n");
-        return `${header}\n${bodyLines}`;
+        const comment = quote.comment?.trim() || "";
+        const quoteBlock = excerpt
+            ? `${header}\n${excerpt.split("\n").map((line) => `> ${line}`).join("\n")}`
+            : header;
+        return comment ? `${quoteBlock}\n${comment}` : quoteBlock;
     });
     const prefix = blocks.join("\n\n");
     return trimmedUser ? `${prefix}\n\n${trimmedUser}` : prefix;
@@ -123,6 +130,7 @@ type QuoteAnchorMetadata = {
 
 const QUOTE_EXCLUDED_CHROME_SELECTOR = [
     "[data-assistant-composer-root='true']",
+    "[data-agent-inline-comment='true']",
     ".canvas-assistant-composer",
     "[data-agent-quick-quote='off']",
     ".canvas-topbar",
@@ -228,6 +236,42 @@ export function computeQuickQuotePillPosition(input: {
     return { left, top, placement };
 }
 
+export function computeInlineCommentPopoverPosition(input: {
+    rect: StageRect | null;
+    viewportWidth: number;
+    viewportHeight: number;
+    minTop?: number;
+    popoverWidth?: number;
+    popoverHeight?: number;
+    gap?: number;
+}): { left: number; top: number; width: number; placement: "below" | "above" } {
+    const margin = 12;
+    const width = Math.min(input.popoverWidth ?? 340, Math.max(240, input.viewportWidth - margin * 2));
+    const height = input.popoverHeight ?? 136;
+    const gap = input.gap ?? 10;
+    const minTop = Math.max(margin, input.minTop ?? margin);
+    const maxBottom = Math.max(minTop + height, input.viewportHeight - margin);
+
+    const anchor = input.rect ?? {
+        left: Math.round(input.viewportWidth / 2),
+        top: Math.round(input.viewportHeight * 0.35),
+        width: 0,
+        height: 20,
+    };
+    const desiredLeft = anchor.left + anchor.width / 2 - width / 2;
+    const left = Math.max(margin, Math.min(input.viewportWidth - width - margin, Math.round(desiredLeft)));
+
+    const belowTop = Math.round(anchor.top + anchor.height + gap);
+    const aboveTop = Math.round(anchor.top - height - gap);
+    if (belowTop + height <= maxBottom) {
+        return { left, top: Math.max(minTop, belowTop), width, placement: "below" };
+    }
+    if (aboveTop >= minTop) {
+        return { left, top: aboveTop, width, placement: "above" };
+    }
+    return { left, top: Math.max(minTop, maxBottom - height), width, placement: "below" };
+}
+
 function resolveAnchorMetadata(el: Element | null, fallbackSource?: QuoteAnchorMetadata): QuoteAnchorMetadata {
     const annotated = el?.closest<HTMLElement>("[data-agent-quote-source]");
     if (annotated) {
@@ -259,6 +303,8 @@ export type ExtractedSelectionQuote = {
     quote: AssistantComposerQuote;
     /** Approximate viewport anchor rectangle for placing the floating "问助手" pill. */
     rect: { left: number; top: number; width: number; height: number } | null;
+    /** Individual line rectangles for highlighting non-editable DOM selections while typing an inline comment. */
+    clientRects?: StageRect[];
     isEditableSelection: boolean;
 };
 
@@ -316,6 +362,10 @@ export function extractSelectedQuoteFromDocument(
     if (!containerEl || isQuoteExcludedTarget(containerEl, false)) return null;
     const anchor = resolveAnchorMetadata(containerEl, fallbackSource);
     const box = range.getBoundingClientRect();
+    const rawClientRects = typeof range.getClientRects === "function" ? Array.from(range.getClientRects()) : [];
+    const clientRects: StageRect[] = rawClientRects
+        .filter((item) => item.width > 1 && item.height > 1)
+        .map((item) => ({ left: item.left, top: item.top, width: item.width, height: item.height }));
     return {
         quote: {
             id: `quote-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -326,6 +376,7 @@ export function extractSelectedQuoteFromDocument(
             entityId: anchor.entityId,
         },
         rect: box.width > 0 || box.height > 0 ? { left: box.left, top: box.top, width: box.width, height: box.height } : null,
+        clientRects: clientRects.length > 0 ? clientRects : undefined,
         isEditableSelection: false,
     };
 }

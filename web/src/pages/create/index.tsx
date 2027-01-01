@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
+import { CanvasAgentQuickQuote } from "@/components/canvas/canvas-agent-quick-quote";
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
@@ -12,6 +13,7 @@ import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
+import type { AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
 import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import { measureLaunchpadComposerRect } from "@/pages/canvas/launchpad-canvas-morph";
 import { CanvasAssistantSidebar } from "@/pages/canvas/canvas-assistant-sidebar";
@@ -281,6 +283,22 @@ function CreatePageContent() {
     const handleImportTemplateBundle = useImportShowcaseTemplateBundle();
     const [pendingTemplateBundle, setPendingTemplateBundle] = useState<TemplateBundleOpenRequest | null>(null);
     const [importingDeepLinkTemplate, setImportingDeepLinkTemplate] = useState(false);
+    const [pendingComposerRequest, setPendingComposerRequest] = useState<AssistantComposerRequest | null>(null);
+    const composerRequestSeqRef = useRef(0);
+    const handleQuoteToAssistant = useCallback((quote: AssistantComposerQuote) => {
+        if (embedded || switchingProject) return;
+        setPendingComposerRequest({ id: ++composerRequestSeqRef.current, text: "", quotes: [quote] });
+    }, [embedded, switchingProject]);
+    const handleFocusAssistant = useCallback(() => {
+        if (embedded || switchingProject) return;
+        setPendingComposerRequest({ id: ++composerRequestSeqRef.current, text: "", focusOnly: true });
+    }, [embedded, switchingProject]);
+    const handleConsumeComposerRequest = useCallback((id: number) => {
+        setPendingComposerRequest((current) => (current?.id === id ? null : current));
+    }, []);
+    useEffect(() => {
+        setPendingComposerRequest(null);
+    }, [canvasId]);
     const deepLinkImportAbortRef = useRef<AbortController | null>(null);
     const requestedTemplateSlug = (searchParams.get("openTemplate") || "").trim();
 
@@ -419,6 +437,17 @@ function CreatePageContent() {
                 nodes={nodes}
                 onLocateNodes={handleLocateNodes}
                 onOpenModelSettings={() => navigateToSettings({ section: "models" })}
+                pendingComposerRequest={pendingComposerRequest}
+                onConsumeComposerRequest={handleConsumeComposerRequest}
+            />
+            <CanvasAgentQuickQuote
+                enabled={!embedded && !switchingProject}
+                workspaceRootRef={projectPanelRef}
+                resolveFallbackContext={() => null}
+                onToggleAssistant={handleFocusAssistant}
+                onQuoteToAssistant={handleQuoteToAssistant}
+                onInsertSelectedNodes={() => {}}
+                onFocusAssistant={handleFocusAssistant}
             />
             {!embedded ? (
                 <TemplateBundleOpenModal

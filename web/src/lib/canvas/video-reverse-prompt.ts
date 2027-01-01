@@ -6,7 +6,15 @@ import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-genera
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import type { FactOutputMode } from "@/services/api/operations";
-import { encodeChannelModel, modelOptionName, type AiConfig } from "@/stores/use-config-store";
+import {
+    encodeChannelModel,
+    isChannelModelValue,
+    modelDisplayName,
+    modelOptionLabel,
+    modelOptionName,
+    resolveModelDisplayNameById,
+    type AiConfig,
+} from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 
 export type FactOutputModeOption = {
@@ -21,7 +29,7 @@ export const FACT_OUTPUT_MODE_OPTIONS: readonly FactOutputModeOption[] = [
         value: "video_prompt",
         label: "视频生片提示词",
         shortLabel: "视频提示词",
-        description: "按目标模型方言直接编译为可粘贴生片的提示词",
+        description: "按所选模型的写法直接生成可粘贴生片的提示词",
     },
     {
         value: "storyboard_table",
@@ -45,7 +53,7 @@ export const FACT_OUTPUT_MODE_OPTIONS: readonly FactOutputModeOption[] = [
         value: "fact_json",
         label: "结构化事实 JSON",
         shortLabel: "事实 JSON",
-        description: "输出完整 MediaFactIR JSON，供 Agent 或脚本二次处理",
+        description: "输出完整结构化 JSON，供助手或脚本二次处理",
     },
 ];
 
@@ -102,10 +110,33 @@ export function targetModelDialectHint(rawModel: string): string {
     }
 }
 
+export function reverseTargetModelDisplayName(config: AiConfig | null | undefined, rawModel?: string): string {
+    const trimmed = (rawModel || "").trim();
+    if (!trimmed) return "";
+    const bare = modelOptionName(trimmed).trim();
+    if (config) {
+        if (isChannelModelValue(trimmed)) {
+            const display = modelDisplayName(config, trimmed);
+            if (display && display !== "系统模型" && display !== bare) return display;
+        }
+        for (const channel of config.channels || []) {
+            if (channel.enabled === false) continue;
+            const profile = channel.modelProfiles?.find((item) => item.model === bare);
+            if (profile?.displayName?.trim()) return profile.displayName.trim();
+        }
+    }
+    const known = resolveModelDisplayNameById(config, trimmed);
+    if (known && known !== bare) return known;
+    const preset = CANONICAL_TARGET_PRESETS.find((item) => item.value.toLowerCase() === bare.toLowerCase());
+    if (preset) return preset.label.split("（")[0] || preset.label;
+    return known || bare;
+}
+
 export function buildReverseTargetModelOptions(config: AiConfig): ReverseTargetModelOption[] {
-    const options: ReverseTargetModelOption[] = [];
+    const configuredEntries: Array<{ value: string; baseLabel: string; dialectFamily: string }> = [];
     const seenValues = new Set<string>();
     const seenFamilies = new Set<string>();
+    const labelCounts = new Map<string, number>();
 
     for (const channel of config.channels || []) {
         if (channel.enabled === false) continue;
@@ -118,14 +149,18 @@ export function buildReverseTargetModelOptions(config: AiConfig): ReverseTargetM
             seenValues.add(value);
             const family = inferTargetDialectFamily(model);
             seenFamilies.add(family);
-            options.push({
-                value,
-                label: model,
-                dialectFamily: family,
-                configured: true,
-            });
+            const baseLabel = reverseTargetModelDisplayName(config, value) || model;
+            labelCounts.set(baseLabel, (labelCounts.get(baseLabel) ?? 0) + 1);
+            configuredEntries.push({ value, baseLabel, dialectFamily: family });
         }
     }
+
+    const options: ReverseTargetModelOption[] = configuredEntries.map((entry) => ({
+        value: entry.value,
+        label: (labelCounts.get(entry.baseLabel) ?? 0) > 1 ? modelOptionLabel(config, entry.value) : entry.baseLabel,
+        dialectFamily: entry.dialectFamily,
+        configured: true,
+    }));
 
     for (const preset of CANONICAL_TARGET_PRESETS) {
         if (seenFamilies.has(preset.dialectFamily)) continue;
@@ -157,12 +192,17 @@ export function resolveWorkspaceVideoModelForTarget(config: AiConfig, targetMode
     return config.videoModel || configuredOptions[0]?.value || "";
 }
 
-export function buildReversePromptResultTitle(sourceTitle: string, outputMode: FactOutputMode, targetModel?: string): string {
+export function buildReversePromptResultTitle(
+    sourceTitle: string,
+    outputMode: FactOutputMode,
+    targetModel?: string,
+    config?: AiConfig | null,
+): string {
     const base = (sourceTitle || "视频").trim().slice(0, 18);
     const modeSpec = FACT_OUTPUT_MODE_OPTIONS.find((item) => item.value === outputMode);
     const modeLabel = modeSpec?.shortLabel || "反推结果";
     if (outputMode === "video_prompt" || outputMode === "frame_and_video") {
-        const shortModel = modelOptionName(targetModel || "").trim();
+        const shortModel = reverseTargetModelDisplayName(config, targetModel).trim();
         return shortModel ? `${base} · ${modeLabel} (${shortModel})` : `${base} · ${modeLabel}`;
     }
     return `${base} · ${modeLabel}`;
@@ -435,7 +475,7 @@ export function buildDownstreamVideoNodesFromReversePrompt(
         const title =
             parts.length > 1
                 ? `${textNode.title || "反推生片"} · Part ${part.partIndex}`
-                : `${isReplaceElement ? "元素替换" : attachHappyWanWorldSwapRef ? "世界观替换" : "反推生片"} · ${modelOptionName(resolvedModel || state.targetModel) || "视频"}`;
+                : `${isReplaceElement ? "元素替换" : attachHappyWanWorldSwapRef ? "世界观替换" : "反推生片"} · ${reverseTargetModelDisplayName(config, resolvedModel || state.targetModel) || "视频"}`;
         nodes.push({
             id: nodeId,
             type: CanvasNodeType.Video,
@@ -690,7 +730,7 @@ export function buildClonePipelineGroupFromReversePrompt(
         position: { x: node.position.x + shiftX, y: node.position.y + shiftY },
     }));
 
-    const shortModel = modelOptionName(resolvedModel || state.targetModel) || "视频";
+    const shortModel = reverseTargetModelDisplayName(config, resolvedModel || state.targetModel) || "视频";
     const groupTitle = `爆款复刻 · ${shortModel}${previewQuality ? " (480p 试样)" : ""}`.slice(0, 36);
     const group: CanvasNodeData = {
         id: groupId,

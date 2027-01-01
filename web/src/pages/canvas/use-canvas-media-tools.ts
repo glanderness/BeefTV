@@ -293,6 +293,7 @@ export function useCanvasMediaTools({
     const submitVideoReversePrompt = useCallback(async (node: CanvasNodeData, options: VideoReversePromptSubmitOptions) => {
         await runCanvasVideoReversePrompt(node, options, {
             projectId,
+            config: effectiveConfig,
             nodesRef,
             connectionsRef,
             setNodes,
@@ -303,7 +304,7 @@ export function useCanvasMediaTools({
             persistMediaNodes,
             message,
         });
-    }, [beginMediaOperation, connectionsRef, message, nodesRef, pageUi, persistMediaNodes, prepareUpscaleResource, projectId, setConnections, setNodes]);
+    }, [beginMediaOperation, connectionsRef, effectiveConfig, message, nodesRef, pageUi, persistMediaNodes, prepareUpscaleResource, projectId, setConnections, setNodes]);
 
     const spawnReversePromptVideoNodes = useCallback((textNode: CanvasNodeData) => {
         spawnCanvasVideoNodesFromReversePrompt(textNode, effectiveConfig, {
