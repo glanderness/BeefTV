@@ -360,10 +360,6 @@ func resolveCatalogModelAPI(endpoints []string) string {
 	return "openai-completions"
 }
 
-func buildWebRuntimeAuthPayload(ctx context.Context, beef *beeftv.Service, cred beeftv.Credential, requestedModel string) map[string]any {
-	return buildWebRuntimeAuthPayloadForUser(ctx, beef, "", cred, requestedModel)
-}
-
 func buildWebRuntimeAuthPayloadForUser(ctx context.Context, beef *beeftv.Service, userID string, cred beeftv.Credential, requestedModel string) map[string]any {
 	if beef != nil && strings.TrimSpace(cred.APIKey) != "" {
 		if _, has := beeftv.RequestCredentialFromContext(ctx); !has {

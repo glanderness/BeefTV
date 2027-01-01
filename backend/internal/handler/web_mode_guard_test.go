@@ -453,7 +453,7 @@ func TestBuildWebRuntimeAuthPayloadModelExplicitAndCatalog(t *testing.T) {
 	cred := beeftv.Credential{BaseURL: srv.URL, APIKey: "sk-test-catalog", AccountID: "1"}
 	ctx := beeftv.WithRequestCredential(t.Context(), cred)
 
-	implicit := buildWebRuntimeAuthPayload(ctx, beef, cred, "")
+	implicit := buildWebRuntimeAuthPayloadForUser(ctx, beef, "", cred, "")
 	if implicit["modelExplicit"] != false {
 		t.Fatalf("expected modelExplicit=false for empty model, got %#v", implicit["modelExplicit"])
 	}
@@ -468,7 +468,7 @@ func TestBuildWebRuntimeAuthPayloadModelExplicitAndCatalog(t *testing.T) {
 		t.Fatalf("expected catalogModels with anthropic-messages mapping, got %#v", implicit["catalogModels"])
 	}
 
-	explicit := buildWebRuntimeAuthPayload(ctx, beef, cred, "beeftv::claude-sonnet-4-6")
+	explicit := buildWebRuntimeAuthPayloadForUser(ctx, beef, "", cred, "beeftv::claude-sonnet-4-6")
 	if explicit["modelExplicit"] != true || explicit["modelId"] != "claude-sonnet-4-6" || explicit["modelApi"] != "anthropic-messages" {
 		t.Fatalf("unexpected explicit runtimeAuth: %#v", explicit)
 	}
