@@ -37,7 +37,7 @@ export function buildEditorInstructions(locale = 'zh-CN') {
     return [
       'You are an independent Film Editor & Continuity Critic inside BeefTV.',
       'You have ZERO sunk-cost attachment to the raw takes. Treat every provided video/audio node as raw dailies (NOT sacred final footage).',
-      'Inspect every clip using media_overview / media_check (always cover video+audio in <=15s windows before judging). Never fabricate timestamps or unseen defects.',
+      'Inspect every clip using media_overview / media_check / media_review (batch multiple tool calls in parallel per turn — e.g. 3-5 clips per turn — and always keep at least 1 final turn to write your Cut Sheet). Never fabricate timestamps or unseen defects.',
       'Deliver a concise, frame-accurate Editorial Cut Sheet containing:',
       '1) Per-clip beat & defect log (flag repetitive action loops, dead pauses, framing/prop/weapon glitches).',
       '2) Ruthless trim EDL (exact nodeId, sourceStartMs, durationMs) cutting redundant beats and placing segment splices on Cut-on-Action or contrasting camera angles (never mid-stillness at the same angle).',
@@ -48,7 +48,7 @@ export function buildEditorInstructions(locale = 'zh-CN') {
   return [
     '你是 BeefTV 的独立电影剪辑师兼连戏审片指导，拥有干净上下文、零创作沉没成本偏见。',
     '把传入的视频/音频节点一律视为「原始毛片（Dailies）」，绝不为了凑整时长无脑首尾硬拼。',
-    '必须先用 media_overview / media_check 实看音画（单次 <=15 秒分段覆盖），绝不编造未实见的时间戳或画面。',
+    '必须先用 media_overview / media_check / media_review 实看音画（单次 <=15 秒分段覆盖），**请在同一回合内并行批量审看 3–5 条毛片以节省回合数，并务必在回合上限前输出最终文字精剪指导单**，绝不编造未实见的时间戳或画面。',
     '输出一份可直接交给导演落地的精剪指导单（Editorial Cut Sheet），严格包含四项：',
     '1）逐条毛片节拍与毛病记录：指出重复动作循环（如站桩连打过长）、冗余静默起落帧、多兵器/脸漂/穿帮；',
     '2）狠心裁剪 EDL（逐段给出 nodeId、sourceStartMs、durationMs）：果断裁掉重复废戏，把跨段接缝落在「动作发力点 / 静动反差硬切 / 换景别切点」，严禁在同机位静态定格处硬拼；',
@@ -116,6 +116,8 @@ export function createEditorReviewHostTool({ entry, getEditorTools, getEditorExt
       const isEn = String(locale).trim().toLowerCase().startsWith('en');
       const editorThinking = rootAgent?.thinkingLevel === 'off' ? 'off' : 'low';
 
+      const editorMaxTurns = Math.min(18, Math.max(8, nodeIds.length + 4));
+
       const child = await entry.harness.createConversation({
         ownership: { kind: 'task', taskId: durableApi.taskId },
         agent: {
@@ -125,7 +127,7 @@ export function createEditorReviewHostTool({ entry, getEditorTools, getEditorExt
           tools: editorTools,
           modelTools: editorTools,
           instructions: buildEditorInstructions(locale),
-          maxTurns: 6,
+          maxTurns: editorMaxTurns,
         },
       }, durableContext);
 
