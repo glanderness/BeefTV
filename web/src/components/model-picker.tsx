@@ -435,7 +435,7 @@ export function ModelPicker({
                 <div className="max-w-[min(26rem,calc(100vw-3rem))] text-xs leading-relaxed" role="note">
                     <p>{l("视频参考单价", "Video reference pricing")}</p>
                     {priceLines.map((line) => <p key={line}>{line}</p>)}
-                    <p>{l("实际费用见生成账单。素材仍需通过审核。", "Actual charges appear on your billing statement. Media is subject to moderation.")}</p>
+                    <p>{l("实际费用见生成账单。素材仍需通过审核。", "Actual charges appear in usage history. Media is subject to moderation.")}</p>
                 </div>
             }>
                 <button type="button" className="shrink-0 rounded px-1 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ color: theme.node.muted }} aria-label={l("视频参考单价", "Video reference pricing")} title={priceLines.join("\n")}>
