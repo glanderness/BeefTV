@@ -265,6 +265,182 @@ async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp, enableShado
     }
 }
 
+/**
+ * Builds edge-culled, silhouette-eroded, island-filtered triangle indices from a
+ * decoded depth field (MoGe / GEN3C-style flying-pixel removal) so single-view
+ * reconstructed meshes stay clean around sharp depth discontinuities.
+ */
+export function buildCleanDepthMeshIndices(
+    field: DecodedDepthField,
+    options?: { maxEdgeRatio?: number; minComponentFraction?: number },
+): number[] {
+    const { width: w, height: h, depthM, skyMask } = field;
+    if (!(w >= 2 && h >= 2) || depthM.length < w * h || skyMask.length < w * h) return [];
+    const maxEdgeRatio = options?.maxEdgeRatio ?? 1.06;
+    const minComponentFraction = options?.minComponentFraction ?? 0.008;
+    const isInvalidDepth = (v: number) => !Number.isFinite(v) || v <= 0.05;
+    const qW = w - 1;
+    const qH = h - 1;
+    const qCount = qW * qH;
+
+    // 1. Mark vertices adjacent to sky, invalid depth, or sharp depth discontinuities (1-ring silhouette erosion).
+    const boundaryMask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const d = depthM[idx];
+            if (skyMask[idx] || isInvalidDepth(d)) {
+                boundaryMask[idx] = 1;
+                continue;
+            }
+            let isBoundary = false;
+            if (x > 0) {
+                const n = idx - 1;
+                const dn = depthM[n];
+                if (skyMask[n] || isInvalidDepth(dn) || Math.max(d, dn) / Math.max(0.1, Math.min(d, dn)) >= maxEdgeRatio) {
+                    isBoundary = true;
+                }
+            }
+            if (!isBoundary && x + 1 < w) {
+                const n = idx + 1;
+                const dn = depthM[n];
+                if (skyMask[n] || isInvalidDepth(dn) || Math.max(d, dn) / Math.max(0.1, Math.min(d, dn)) >= maxEdgeRatio) {
+                    isBoundary = true;
+                }
+            }
+            if (!isBoundary && y > 0) {
+                const n = idx - w;
+                const dn = depthM[n];
+                if (skyMask[n] || isInvalidDepth(dn) || Math.max(d, dn) / Math.max(0.1, Math.min(d, dn)) >= maxEdgeRatio) {
+                    isBoundary = true;
+                }
+            }
+            if (!isBoundary && y + 1 < h) {
+                const n = idx + w;
+                const dn = depthM[n];
+                if (skyMask[n] || isInvalidDepth(dn) || Math.max(d, dn) / Math.max(0.1, Math.min(d, dn)) >= maxEdgeRatio) {
+                    isBoundary = true;
+                }
+            }
+            if (isBoundary) boundaryMask[idx] = 1;
+        }
+    }
+
+    // 2. Build eroded quad mask (with fallback to raw edge-ratio mask if erosion leaves too little on tiny grids).
+    const rawQuad = new Uint8Array(qCount);
+    const validQuad = new Uint8Array(qCount);
+    let rawCount = 0;
+    let erodedCount = 0;
+    for (let y = 0; y < qH; y++) {
+        for (let x = 0; x < qW; x++) {
+            const a = y * w + x;
+            const b = a + 1;
+            const c = a + w;
+            const d = c + 1;
+            if (skyMask[a] + skyMask[b] + skyMask[c] + skyMask[d] > 0) continue;
+            const da = depthM[a];
+            const db = depthM[b];
+            const dc = depthM[c];
+            const dd = depthM[d];
+            if (isInvalidDepth(da) || isInvalidDepth(db) || isInvalidDepth(dc) || isInvalidDepth(dd)) continue;
+            const maxD = Math.max(da, db, dc, dd);
+            const minD = Math.max(0.1, Math.min(da, db, dc, dd));
+            if (maxD / minD >= maxEdgeRatio) continue;
+            const qi = y * qW + x;
+            rawQuad[qi] = 1;
+            rawCount += 1;
+            if (boundaryMask[a] + boundaryMask[b] + boundaryMask[c] + boundaryMask[d] === 0) {
+                validQuad[qi] = 1;
+                erodedCount += 1;
+            }
+        }
+    }
+
+    const activeQuad = rawCount > 0 && erodedCount >= Math.max(1, Math.floor(rawCount * 0.1)) ? validQuad : rawQuad;
+    const totalActive = activeQuad === validQuad ? erodedCount : rawCount;
+
+    // 3. Cull tiny detached floating-pixel islands via 4-neighbor BFS while preserving at least the largest surface.
+    if (totalActive >= 64 && minComponentFraction > 0) {
+        const minIslandQuads = Math.max(8, Math.floor(totalActive * minComponentFraction));
+        const visited = new Uint8Array(qCount);
+        const queue = new Int32Array(qCount);
+        let keptAny = false;
+        let largestStart = -1;
+        let largestLen = 0;
+        let largestCells: Int32Array | null = null;
+        for (let start = 0; start < qCount; start++) {
+            if (!activeQuad[start] || visited[start]) continue;
+            let qHead = 0;
+            let qTail = 0;
+            visited[start] = 1;
+            queue[qTail++] = start;
+            while (qHead < qTail) {
+                const cur = queue[qHead++];
+                const cx = cur % qW;
+                const cy = (cur - cx) / qW;
+                if (cx > 0) {
+                    const nb = cur - 1;
+                    if (activeQuad[nb] && !visited[nb]) {
+                        visited[nb] = 1;
+                        queue[qTail++] = nb;
+                    }
+                }
+                if (cx + 1 < qW) {
+                    const nb = cur + 1;
+                    if (activeQuad[nb] && !visited[nb]) {
+                        visited[nb] = 1;
+                        queue[qTail++] = nb;
+                    }
+                }
+                if (cy > 0) {
+                    const nb = cur - qW;
+                    if (activeQuad[nb] && !visited[nb]) {
+                        visited[nb] = 1;
+                        queue[qTail++] = nb;
+                    }
+                }
+                if (cy + 1 < qH) {
+                    const nb = cur + qW;
+                    if (activeQuad[nb] && !visited[nb]) {
+                        visited[nb] = 1;
+                        queue[qTail++] = nb;
+                    }
+                }
+            }
+            if (qTail < minIslandQuads) {
+                if (qTail > largestLen) {
+                    largestLen = qTail;
+                    largestStart = start;
+                    largestCells = queue.slice(0, qTail);
+                }
+                for (let i = 0; i < qTail; i++) {
+                    activeQuad[queue[i]] = 0;
+                }
+            } else {
+                keptAny = true;
+            }
+        }
+        if (!keptAny && largestStart >= 0 && largestCells) {
+            for (let i = 0; i < largestCells.length; i++) {
+                activeQuad[largestCells[i]] = 1;
+            }
+        }
+    }
+
+    const indices: number[] = [];
+    for (let y = 0; y < qH; y++) {
+        for (let x = 0; x < qW; x++) {
+            if (!activeQuad[y * qW + x]) continue;
+            const a = y * w + x;
+            const b = a + 1;
+            const c = a + w;
+            const d = c + 1;
+            indices.push(a, c, b, b, c, d);
+        }
+    }
+    return indices;
+}
+
 export function buildDepthMeshObject(
     THREE: ThreeModule,
     field: DecodedDepthField,
@@ -302,7 +478,8 @@ export function buildDepthMeshObject(
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
             const idx = y * w + x;
-            const zCam = Math.min(45, Math.max(0.25, depthM[idx]));
+            const rawDepth = Number.isFinite(depthM[idx]) ? depthM[idx] : 4.0;
+            const zCam = Math.min(45, Math.max(0.25, rawDepth));
             const px = ((x - cx) / fx) * zCam;
             const py = -((y - cy) / fy) * zCam + 1.45;
             const pz = -zCam + stageOffsetZ;
@@ -324,26 +501,7 @@ export function buildDepthMeshObject(
         }
     }
 
-    // Edge-culled index buffer to avoid rubber-sheet stretched depth discontinuities
-    const indices: number[] = [];
-    for (let y = 0; y < h - 1; y++) {
-        for (let x = 0; x < w - 1; x++) {
-            const a = y * w + x;
-            const b = a + 1;
-            const c = a + w;
-            const d = c + 1;
-            const skipSky = skyMask[a] + skyMask[b] + skyMask[c] + skyMask[d] > 0;
-            if (skipSky) continue;
-            const da = depthM[a];
-            const db = depthM[b];
-            const dc = depthM[c];
-            const dd = depthM[d];
-            const maxRatio1 = Math.max(da, db, dc) / Math.max(0.1, Math.min(da, db, dc));
-            if (maxRatio1 < 1.07) indices.push(a, c, b);
-            const maxRatio2 = Math.max(db, dc, dd) / Math.max(0.1, Math.min(db, dc, dd));
-            if (maxRatio2 < 1.07) indices.push(b, c, d);
-        }
-    }
+    const indices = buildCleanDepthMeshIndices(field);
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
