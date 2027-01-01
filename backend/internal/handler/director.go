@@ -603,33 +603,6 @@ func encodeDirectorFrameDirToMP4(ctx context.Context, frameDir, ext string, srcF
 	return os.ReadFile(outPath)
 }
 
-func encodeDirectorFramesToMP4(ctx context.Context, frames [][]byte, srcFPS, durationSec float64) ([]byte, error) {
-	if len(frames) < 2 {
-		return nil, errors.New("至少需要 2 帧才能编码白模参考视频")
-	}
-	tmpDir, err := os.MkdirTemp("", "beeftv-director-frames-*")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tmpDir)
-
-	_, format, validErr := validateDirectorFrameBytes(frames[0])
-	if validErr != nil {
-		return nil, validErr
-	}
-	ext := "jpg"
-	if format == "png" {
-		ext = "png"
-	}
-	for i, frame := range frames {
-		framePath := filepath.Join(tmpDir, fmt.Sprintf("frame_%05d.%s", i+1, ext))
-		if writeErr := os.WriteFile(framePath, frame, 0o600); writeErr != nil {
-			return nil, writeErr
-		}
-	}
-	return encodeDirectorFrameDirToMP4(ctx, tmpDir, ext, srcFPS, durationSec)
-}
-
 func normalizeWebMToMP4(ctx context.Context, webmBytes []byte, maxDurationSec float64) ([]byte, error) {
 	ffmpegBin, err := mediatools.ResolveFFmpeg()
 	if err != nil {

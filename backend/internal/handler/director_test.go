@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -103,9 +104,19 @@ func TestEncodeDirectorFramesToMP4ProducesExactDuration(t *testing.T) {
 		frames = append(frames, buf.Bytes())
 	}
 
-	mp4Bytes, err := encodeDirectorFramesToMP4(context.Background(), frames, srcFPS, durSec)
+	frameDir := t.TempDir()
+	for i, frame := range frames {
+		if _, _, validErr := validateDirectorFrameBytes(frame); validErr != nil {
+			t.Fatalf("validateDirectorFrameBytes frame %d: %v", i, validErr)
+		}
+		framePath := filepath.Join(frameDir, fmt.Sprintf("frame_%05d.jpg", i+1))
+		if writeErr := os.WriteFile(framePath, frame, 0o600); writeErr != nil {
+			t.Fatalf("write frame %d: %v", i, writeErr)
+		}
+	}
+	mp4Bytes, err := encodeDirectorFrameDirToMP4(context.Background(), frameDir, "jpg", srcFPS, durSec)
 	if err != nil {
-		t.Fatalf("encodeDirectorFramesToMP4 failed: %v", err)
+		t.Fatalf("encodeDirectorFrameDirToMP4 failed: %v", err)
 	}
 	if len(mp4Bytes) < 1024 || !bytes.Contains(mp4Bytes[:64], []byte("ftyp")) {
 		t.Fatalf("expected valid MP4 output with ftyp box, got %d bytes", len(mp4Bytes))
