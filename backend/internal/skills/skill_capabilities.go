@@ -146,9 +146,9 @@ var KnownSkillCapabilities = []string{
 	"desktop.local_control",
 }
 
-// IsKnownSkillCapability returns true when value is in KnownSkillCapabilities.
+// IsKnownSkillCapability returns true when value is in KnownSkillCapabilities (exact match).
 func IsKnownSkillCapability(value string) bool {
-	return slices.Contains(KnownSkillCapabilities, strings.TrimSpace(value))
+	return slices.Contains(KnownSkillCapabilities, value)
 }
 
 // IsDesktopSkillCapability returns true when value requires desktop host features.
