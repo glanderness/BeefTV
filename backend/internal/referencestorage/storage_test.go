@@ -162,6 +162,42 @@ func TestObjectEndpointURLHandlesVirtualHostedAndPathStyleProviders(t *testing.T
 			bucket:   "beeftv-media",
 			want:     "https://beeftv-media.oss-cn-hangzhou.aliyuncs.com/beeftv/references/abc",
 		},
+		{
+			name:     "volcengine tos service endpoint promotes to virtual-hosted bucket domain",
+			endpoint: "https://tos-s3-cn-beijing.volces.com",
+			bucket:   "beeftv-media",
+			want:     "https://beeftv-media.tos-s3-cn-beijing.volces.com/beeftv/references/abc",
+		},
+		{
+			name:     "volcengine tos bucket domain avoids duplicate bucket path segment",
+			endpoint: "https://beeftv-media.tos-s3-cn-beijing.volces.com",
+			bucket:   "beeftv-media",
+			want:     "https://beeftv-media.tos-s3-cn-beijing.volces.com/beeftv/references/abc",
+		},
+		{
+			name:     "byteplus tos service endpoint promotes to virtual-hosted bucket domain",
+			endpoint: "https://tos-s3-ap-southeast-1.bytepluses.com",
+			bucket:   "beeftv-media",
+			want:     "https://beeftv-media.tos-s3-ap-southeast-1.bytepluses.com/beeftv/references/abc",
+		},
+		{
+			name:     "huawei obs service endpoint promotes to virtual-hosted bucket domain",
+			endpoint: "https://obs.cn-north-4.myhuaweicloud.com",
+			bucket:   "beeftv-media",
+			want:     "https://beeftv-media.obs.cn-north-4.myhuaweicloud.com/beeftv/references/abc",
+		},
+		{
+			name:     "qiniu kodo service endpoint keeps path-style",
+			endpoint: "https://s3.cn-east-1.qiniucs.com",
+			bucket:   "beeftv-media",
+			want:     "https://s3.cn-east-1.qiniucs.com/beeftv-media/beeftv/references/abc",
+		},
+		{
+			name:     "qiniu kodo bucket domain avoids duplicate bucket path segment",
+			endpoint: "https://beeftv-media.s3.cn-east-1.qiniucs.com",
+			bucket:   "beeftv-media",
+			want:     "https://beeftv-media.s3.cn-east-1.qiniucs.com/beeftv/references/abc",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -326,6 +362,34 @@ func TestUploadRejectionParsesAllowlistedS3CodesWithoutLeakingXML(t *testing.T) 
 			wantContain:    "HTTP 500",
 			wantNotContain: "PRIV",
 		},
+		{
+			name:           "InvalidPathAccess guides standard S3 endpoint",
+			status:         400,
+			xmlBody:        `<Error><Code>InvalidPathAccess</Code><Message>secret-tos-msg</Message></Error>`,
+			wantContain:    "tos-s3-",
+			wantNotContain: "secret-tos-msg",
+		},
+		{
+			name:           "SecondLevelDomainForbidden guides standard S3 endpoint",
+			status:         403,
+			xmlBody:        `<Error><Code>SecondLevelDomainForbidden</Code><Message>raw-oss-msg</Message></Error>`,
+			wantContain:    "SecondLevelDomainForbidden",
+			wantNotContain: "raw-oss-msg",
+		},
+		{
+			name:           "NotSupportAnonymous gives bound public domain hint",
+			status:         400,
+			xmlBody:        `<Error><Code>NotSupportAnonymous</Code><Message>raw-qiniu-msg</Message></Error>`,
+			wantContain:    "NotSupportAnonymous",
+			wantNotContain: "raw-qiniu-msg",
+		},
+		{
+			name:           "JSON error body parses allowlisted code without leaking message",
+			status:         404,
+			xmlBody:        `{"Code":"NoSuchBucket","Message":"secret-json-detail"}`,
+			wantContain:    "NoSuchBucket",
+			wantNotContain: "secret-json-detail",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -426,4 +490,168 @@ func TestSaveAllBlankDisabledClearsCredentials(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("expected reference-storage.json removed after blank disabled save, got %v", err)
 	}
+}
+
+func TestSigningRegionInfersCommonProvidersWhenAuto(t *testing.T) {
+	cases := []struct {
+		name     string
+		endpoint string
+		bucket   string
+		region   string
+		want     string
+	}{
+		{"explicit region preserved", "https://tos-s3-cn-beijing.volces.com", "b", "cn-shanghai", "cn-shanghai"},
+		{"volcengine tos", "https://tos-s3-cn-beijing.volces.com", "b", "auto", "cn-beijing"},
+		{"volcengine tos ivolces", "https://tos-s3-cn-guangzhou.ivolces.com", "b", "auto", "cn-guangzhou"},
+		{"volcengine tos bucket prefix", "https://my-bucket.tos-s3-cn-beijing.volces.com", "my-bucket", "auto", "cn-beijing"},
+		{"byteplus tos", "https://tos-s3-ap-southeast-1.bytepluses.com", "b", "auto", "ap-southeast-1"},
+		{"qiniu dot host", "https://s3.cn-east-1.qiniucs.com", "b", "auto", "cn-east-1"},
+		{"qiniu dash host", "https://s3-cn-south-1.qiniucs.com", "b", "auto", "cn-south-1"},
+		{"tencent cos", "https://cos.ap-guangzhou.myqcloud.com", "b-1250000000", "auto", "ap-guangzhou"},
+		{"alibaba oss", "https://oss-cn-hangzhou.aliyuncs.com", "b", "auto", "cn-hangzhou"},
+		{"alibaba oss internal", "https://oss-cn-beijing-internal.aliyuncs.com", "b", "auto", "cn-beijing"},
+		{"huawei obs", "https://obs.cn-north-4.myhuaweicloud.com", "b", "auto", "cn-north-4"},
+		{"r2 stays auto", "https://acct.r2.cloudflarestorage.com", "b", "auto", "auto"},
+		{"generic stays auto", "https://s3.example.com", "b", "", "auto"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := signingRegion(Config{Endpoint: tc.endpoint, Bucket: tc.bucket, Region: tc.region})
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestConfigRejectsNativeVolcengineTOSEndpointButAllowsPublicDomain(t *testing.T) {
+	bad := Config{
+		Enabled:         true,
+		Endpoint:        "https://tos-cn-beijing.volces.com",
+		Bucket:          "beeftv-media",
+		Region:          "auto",
+		AccessKeyID:     "access",
+		SecretAccessKey: "secret",
+		PublicBaseURL:   "https://beeftv-media.tos-cn-beijing.volces.com",
+	}
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "tos-s3-") {
+		t.Fatalf("expected tos-s3- guidance error, got %v", err)
+	}
+	badBucketPrefixed := bad
+	badBucketPrefixed.Endpoint = "https://beeftv-media.tos-cn-beijing.volces.com"
+	if err := badBucketPrefixed.Validate(); err == nil || !strings.Contains(err.Error(), "tos-s3-") {
+		t.Fatalf("expected tos-s3- guidance error for bucket-prefixed native host, got %v", err)
+	}
+	good := bad
+	good.Endpoint = "https://tos-s3-cn-beijing.volces.com"
+	if err := good.Validate(); err != nil {
+		t.Fatalf("expected valid TOS S3 endpoint + native public domain to pass, got %v", err)
+	}
+	goodBucketPrefixed := bad
+	goodBucketPrefixed.Bucket = "tos-assets"
+	goodBucketPrefixed.Endpoint = "https://tos-assets.tos-s3-cn-beijing.volces.com"
+	if err := goodBucketPrefixed.Validate(); err != nil {
+		t.Fatalf("expected bucket starting with tos- on tos-s3- host to pass, got %v", err)
+	}
+}
+
+func TestUploadAndCheckSignWithInferredRegionAndParseNotSupportAnonymous(t *testing.T) {
+	cases := []struct {
+		name           string
+		endpoint       string
+		wantHost       string
+		wantPathPrefix string
+		wantRegion     string
+	}{
+		{
+			name:           "volcengine tos uses virtual-hosted and inferred region",
+			endpoint:       "https://tos-s3-cn-beijing.volces.com",
+			wantHost:       "beeftv-media.tos-s3-cn-beijing.volces.com",
+			wantPathPrefix: "/beeftv/references/",
+			wantRegion:     "/cn-beijing/s3/aws4_request",
+		},
+		{
+			name:           "qiniu kodo uses path-style and inferred region",
+			endpoint:       "https://s3.cn-east-1.qiniucs.com",
+			wantHost:       "s3.cn-east-1.qiniucs.com",
+			wantPathPrefix: "/beeftv-media/beeftv/references/",
+			wantRegion:     "/cn-east-1/s3/aws4_request",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var uploaded []byte
+			config := Config{
+				Enabled:         true,
+				Endpoint:        tc.endpoint,
+				Bucket:          "beeftv-media",
+				Region:          "auto",
+				AccessKeyID:     "access",
+				SecretAccessKey: "secret",
+				PublicBaseURL:   "https://cdn.example.com",
+			}
+			client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+				switch r.Method {
+				case http.MethodPut:
+					if r.URL.Host != tc.wantHost || !strings.HasPrefix(r.URL.Path, tc.wantPathPrefix) {
+						t.Fatalf("PUT target mismatch: host=%q path=%q", r.URL.Host, r.URL.Path)
+					}
+					if !strings.Contains(r.Header.Get("Authorization"), tc.wantRegion) {
+						t.Fatalf("PUT signing region mismatch: %q", r.Header.Get("Authorization"))
+					}
+					uploaded, _ = io.ReadAll(r.Body)
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header), Request: r}, nil
+				case http.MethodGet:
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(uploaded)), Header: make(http.Header), Request: r}, nil
+				case http.MethodDelete:
+					if r.URL.Host != tc.wantHost || !strings.HasPrefix(r.URL.Path, tc.wantPathPrefix) {
+						t.Fatalf("DELETE target mismatch: host=%q path=%q", r.URL.Host, r.URL.Path)
+					}
+					if !strings.Contains(r.Header.Get("Authorization"), tc.wantRegion) {
+						t.Fatalf("DELETE signing region mismatch: %q", r.Header.Get("Authorization"))
+					}
+					return &http.Response{StatusCode: 204, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header), Request: r}, nil
+				default:
+					t.Fatalf("unexpected method %s", r.Method)
+					return nil, nil
+				}
+			})}
+			if err := check(context.Background(), config, t.TempDir(), client); err != nil {
+				t.Fatalf("check failed: %v", err)
+			}
+		})
+	}
+
+	t.Run("public probe NotSupportAnonymous gives qiniu bound-domain error", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "img.png")
+		if err := os.WriteFile(path, []byte("png-probe-content"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		config := Config{
+			Enabled:         true,
+			Endpoint:        "https://s3.cn-east-1.qiniucs.com",
+			Bucket:          "beeftv-media",
+			Region:          "auto",
+			AccessKeyID:     "access",
+			SecretAccessKey: "secret",
+			PublicBaseURL:   "https://s3.cn-east-1.qiniucs.com/beeftv-media",
+		}
+		calls := 0
+		client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if calls == 1 {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: make(http.Header), Request: r}, nil
+			}
+			return &http.Response{
+				StatusCode: 400,
+				Body:       io.NopCloser(strings.NewReader(`<Error><Code>NotSupportAnonymous</Code><Message>request must have signature info</Message></Error>`)),
+				Header:     make(http.Header),
+				Request:    r,
+			}, nil
+		})}
+		_, err := upload(context.Background(), config, path, client)
+		if err == nil || !strings.Contains(err.Error(), "NotSupportAnonymous") || !strings.Contains(err.Error(), "七牛云") {
+			t.Fatalf("expected actionable NotSupportAnonymous error, got %v", err)
+		}
+	})
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -77,7 +79,7 @@ func upload(ctx context.Context, config Config, path string, client *http.Client
 	request.Header.Set("X-Amz-Content-Sha256", digest)
 	request.URL.Opaque = "//" + request.URL.Host + request.URL.EscapedPath()
 	credentials := aws.Credentials{AccessKeyID: config.AccessKeyID, SecretAccessKey: config.SecretAccessKey}
-	if err = v4.NewSigner().SignHTTP(ctx, credentials, request, digest, "s3", config.Region, time.Now(), func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true }); err != nil {
+	if err = v4.NewSigner().SignHTTP(ctx, credentials, request, digest, "s3", signingRegion(config), time.Now(), func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true }); err != nil {
 		return "", errors.New("对象存储请求签名失败")
 	}
 	response, err := client.Do(request)
@@ -105,6 +107,9 @@ func upload(ctx context.Context, config Config, path string, client *http.Client
 	}
 	defer check.Body.Close()
 	if check.StatusCode != http.StatusOK && check.StatusCode != http.StatusPartialContent {
+		if parseSafeS3ErrorCode(check.Body) == "NotSupportAnonymous" {
+			return "", fmt.Errorf("素材已上传，但公网地址拒绝匿名读取（HTTP %d，NotSupportAnonymous），七牛云等须填写存储桶绑定的公开 HTTPS 域名，不能直接填 S3 端点", check.StatusCode)
+		}
 		return "", fmt.Errorf("素材已上传，但公网地址不可读取（HTTP %d），请检查公开读取设置", check.StatusCode)
 	}
 	first := make([]byte, n)
@@ -160,7 +165,58 @@ func objectEndpointURL(config Config, key string) (string, error) {
 }
 
 func isVirtualHostedOnlyS3Provider(host string) bool {
-	return strings.HasSuffix(host, ".myqcloud.com") || strings.HasSuffix(host, ".aliyuncs.com")
+	return strings.HasSuffix(host, ".myqcloud.com") ||
+		strings.HasSuffix(host, ".aliyuncs.com") ||
+		strings.HasSuffix(host, ".volces.com") ||
+		strings.HasSuffix(host, ".ivolces.com") ||
+		strings.HasSuffix(host, ".bytepluses.com") ||
+		strings.HasSuffix(host, ".myhuaweicloud.com")
+}
+
+var validSigningRegion = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+func signingRegion(config Config) string {
+	region := strings.TrimSpace(config.Region)
+	if region != "" && !strings.EqualFold(region, "auto") {
+		return region
+	}
+	parsed, err := url.Parse(strings.TrimSpace(config.Endpoint))
+	if err != nil {
+		return "auto"
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if bucket := strings.ToLower(strings.TrimSpace(config.Bucket)); bucket != "" {
+		host = strings.TrimPrefix(host, bucket+".")
+	}
+	inferred := inferRegionFromHost(host)
+	if inferred != "" && validSigningRegion.MatchString(inferred) {
+		return inferred
+	}
+	return "auto"
+}
+
+func inferRegionFromHost(host string) string {
+	switch {
+	case strings.HasPrefix(host, "cos.") && strings.HasSuffix(host, ".myqcloud.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "cos."), ".myqcloud.com")
+	case strings.HasPrefix(host, "oss-") && strings.HasSuffix(host, ".aliyuncs.com"):
+		r := strings.TrimSuffix(strings.TrimPrefix(host, "oss-"), ".aliyuncs.com")
+		return strings.TrimSuffix(r, "-internal")
+	case strings.HasPrefix(host, "tos-s3-") && strings.HasSuffix(host, ".volces.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "tos-s3-"), ".volces.com")
+	case strings.HasPrefix(host, "tos-s3-") && strings.HasSuffix(host, ".ivolces.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "tos-s3-"), ".ivolces.com")
+	case strings.HasPrefix(host, "tos-s3-") && strings.HasSuffix(host, ".bytepluses.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "tos-s3-"), ".bytepluses.com")
+	case strings.HasPrefix(host, "s3.") && strings.HasSuffix(host, ".qiniucs.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "s3."), ".qiniucs.com")
+	case strings.HasPrefix(host, "s3-") && strings.HasSuffix(host, ".qiniucs.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "s3-"), ".qiniucs.com")
+	case strings.HasPrefix(host, "obs.") && strings.HasSuffix(host, ".myhuaweicloud.com"):
+		return strings.TrimSuffix(strings.TrimPrefix(host, "obs."), ".myhuaweicloud.com")
+	default:
+		return ""
+	}
 }
 
 // UploadRejectionError carries an allowlisted S3/COS rejection diagnostic so
@@ -201,6 +257,10 @@ func SafeStorageRejectionCopy(statusCode int, code string) (string, string) {
 		return "对象存储拒绝上传（HTTP " + status + "，RequestTimeTooSkewed）", "请校准本机系统时间后重试"
 	case "AuthorizationHeaderMalformed", "PermanentRedirect":
 		return "对象存储区域或端点不匹配（HTTP " + status + "，" + code + "）", "请核对 S3 端点与区域代码是否一致后重试"
+	case "InvalidPathAccess", "SecondLevelDomainForbidden":
+		return "对象存储拒绝当前访问路径（HTTP " + status + "，" + code + "）", "请确认 S3 端点格式（火山引擎须使用 tos-s3-<区域>.volces.com，阿里云/腾讯云/华为云须使用服务商标准 S3 端点）后重试"
+	case "NotSupportAnonymous":
+		return "对象存储拒绝匿名访问（HTTP " + status + "，NotSupportAnonymous）", "请检查访问密钥签名；若为公开读取地址报错，七牛云等须填写存储桶绑定的公开 HTTPS 域名，不能直接填 S3 端点"
 	default:
 		if statusCode == http.StatusForbidden {
 			return "对象存储拒绝上传（HTTP 403）", "请检查访问密钥、存储桶名称（腾讯云 COS 须含 -APPID）、区域及存储桶/子账号写入权限"
@@ -229,14 +289,22 @@ func parseSafeS3ErrorCode(body io.Reader) string {
 		return ""
 	}
 	var payload struct {
-		Code string `xml:"Code"`
+		Code string `xml:"Code" json:"Code"`
 	}
-	if err := xml.Unmarshal(raw, &payload); err != nil {
-		return ""
+	code := ""
+	if err := xml.Unmarshal(raw, &payload); err == nil {
+		code = strings.TrimSpace(payload.Code)
 	}
-	switch code := strings.TrimSpace(payload.Code); code {
+	if code == "" {
+		payload.Code = ""
+		if err := json.Unmarshal(raw, &payload); err == nil {
+			code = strings.TrimSpace(payload.Code)
+		}
+	}
+	switch code {
 	case "AccessDenied", "SignatureDoesNotMatch", "InvalidAccessKeyId", "NoSuchBucket",
-		"InvalidBucketName", "RequestTimeTooSkewed", "AuthorizationHeaderMalformed", "PermanentRedirect":
+		"InvalidBucketName", "RequestTimeTooSkewed", "AuthorizationHeaderMalformed", "PermanentRedirect",
+		"InvalidPathAccess", "SecondLevelDomainForbidden", "NotSupportAnonymous":
 		return code
 	default:
 		return ""

@@ -95,6 +95,7 @@ func Save(dir string, config Config) (PublicConfig, error) {
 	}
 	config.Endpoint = strings.TrimSpace(config.Endpoint)
 	config.Bucket = strings.TrimSpace(config.Bucket)
+	config.Region = strings.TrimSpace(config.Region)
 	config.PublicBaseURL = strings.TrimRight(strings.TrimSpace(config.PublicBaseURL), "/")
 	if config.Region == "" {
 		config.Region = "auto"
@@ -143,14 +144,38 @@ func Save(dir string, config Config) (PublicConfig, error) {
 
 var bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 
+func isNativeVolcengineTOSEndpoint(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	var suffix string
+	switch {
+	case strings.HasSuffix(h, ".volces.com"):
+		suffix = ".volces.com"
+	case strings.HasSuffix(h, ".ivolces.com"):
+		suffix = ".ivolces.com"
+	case strings.HasSuffix(h, ".bytepluses.com"):
+		suffix = ".bytepluses.com"
+	default:
+		return false
+	}
+	sub := strings.TrimSuffix(h, suffix)
+	labels := strings.Split(sub, ".")
+	serviceLabel := labels[len(labels)-1]
+	return strings.HasPrefix(serviceLabel, "tos-") &&
+		!strings.HasPrefix(serviceLabel, "tos-s3-") &&
+		!strings.HasPrefix(serviceLabel, "tos-control-")
+}
+
 func (c Config) Validate() error {
 	if !bucketName.MatchString(c.Bucket) || c.AccessKeyID == "" || c.SecretAccessKey == "" || c.Region == "" {
 		return errors.New("请填写存储桶、区域和完整访问密钥")
 	}
-	for _, address := range []string{c.Endpoint, c.PublicBaseURL} {
+	for i, address := range []string{c.Endpoint, c.PublicBaseURL} {
 		parsed, err := outbound.ValidateOutboundURL(address)
 		if err != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 			return errors.New("对象存储端点和公网地址须为可访问的地址，不含认证信息或查询参数")
+		}
+		if i == 0 && isNativeVolcengineTOSEndpoint(parsed.Hostname()) {
+			return errors.New("火山引擎 TOS 的 S3 兼容端点须使用 tos-s3-<区域>.volces.com（或海外 tos-s3-<区域>.bytepluses.com），请将端点中的 tos- 改为 tos-s3- 后重试")
 		}
 		if parsed.Scheme == "https" {
 			continue

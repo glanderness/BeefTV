@@ -9,13 +9,14 @@ import { Button } from "@/components/ui/base/buttons";
 import { Input, PasswordInput } from "@/components/ui/base/input";
 import { useFeedback } from "@/components/ui/product/feedback";
 
-const fields = [
-    ["endpoint", "S3 端点", "例如 https://cos.ap-guangzhou.myqcloud.com 或 R2 S3 地址"],
-    ["bucket", "存储桶名称", "例如 beeftv-media（腾讯云含 -APPID）"],
-    ["region", "区域", "R2 填 auto；COS 如 ap-guangzhou；OSS 如 cn-hangzhou"],
-    ["accessKeyId", "Access Key ID", ""],
-    ["publicBaseURL", "存储桶公网地址", "例如 https://media.example.com 或存储桶公网默认域名"],
+const fieldsBeforeSecret = [
+    ["endpoint", "S3 端点", "如 https://tos-s3-cn-beijing.volces.com 或 https://s3.cn-east-1.qiniucs.com"],
+    ["bucket", "存储桶名称", "例如 beeftv-media（腾讯云 COS 须含 -APPID）"],
+    ["region", "区域", "常见服务商留 auto 自动识别；也可手填如 cn-beijing / cn-east-1"],
+    ["accessKeyId", "Access Key ID", "七牛云填 AccessKey；腾讯云 COS 填 SecretId"],
 ] as const;
+
+const publicBaseField = ["publicBaseURL", "存储桶公网地址", "如 https://media.example.com（七牛云填已开启 HTTPS 的绑定域名）"] as const;
 
 const EMPTY_CONFIG: ReferenceStorageConfig = {
     enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false,
@@ -141,8 +142,8 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                         <p className="storage-detail-note">仅在渠道需要公网地址时上传。原始素材保留在本机，存储和流量由服务商计费。</p>
                     </section>
                     <section className="storage-fields">
-                        <h3>自定义渠道托管（S3 / OSS / COS）</h3>
-                        {fields.map(([key, label, placeholder]) => (
+                        <h3>自定义对象存储</h3>
+                        {fieldsBeforeSecret.map(([key, label, placeholder]) => (
                             <label key={key} className="block min-w-0 space-y-2 text-sm">
                                 <span>{label}</span>
                                 <Input aria-label={label} value={config[key]} placeholder={placeholder} disabled={busy || loading} autoComplete="off" onChange={(event) => { setTestResult(null); setConfig((value) => ({ ...value, [key]: event.target.value })); }} />
@@ -159,6 +160,10 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                                 onChange={(event) => { setTestResult(null); setSecret(event.target.value); }}
                             />
                         </label>
+                        <label className="block min-w-0 space-y-2 text-sm">
+                            <span>{publicBaseField[1]}</span>
+                            <Input aria-label={publicBaseField[1]} value={config[publicBaseField[0]]} placeholder={publicBaseField[2]} disabled={busy || loading} autoComplete="off" onChange={(event) => { setTestResult(null); setConfig((value) => ({ ...value, [publicBaseField[0]]: event.target.value })); }} />
+                        </label>
                     </section>
                     {loadError ? (
                         <p role="alert" className="text-sm text-destructive">
@@ -166,7 +171,12 @@ export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulat
                         </p>
                     ) : null}
                     {testResult && <Callout tone={testResult.success ? "success" : "error"} title={testResult.success ? "存储测试通过" : "存储测试未通过"} >{testResult.detail}</Callout>}
-                    <p className="storage-detail-note">腾讯云 COS 请确保存储桶名包含 -APPID、区域与端点一致（如 ap-guangzhou）、存储桶为「公有读私有写」且子账号具备写入与删除权限。</p>
+                    <ul className="storage-detail-note list-disc space-y-1 pl-4">
+                        <li><strong>前提：</strong>开启「公共读」（七牛云选「公开空间」）；「区域」留 <code>auto</code> 自动识别。</li>
+                        <li><strong>火山引擎 TOS：</strong>端点 <code className="whitespace-nowrap">https://tos-s3-&lt;区域&gt;.volces.com</code>（勿填 <code className="whitespace-nowrap">tos-&lt;区域&gt;.volces.com</code>）；公网地址 <code className="whitespace-nowrap">https://&lt;桶名&gt;.tos-&lt;区域&gt;.volces.com</code> 或绑定域名。</li>
+                        <li><strong>七牛云 Kodo：</strong>端点 <code className="whitespace-nowrap">https://s3.&lt;区域&gt;.qiniucs.com</code>（AK/SK 即 AccessKey / SecretKey）；公网地址须填已开启 HTTPS 的绑定域名。</li>
+                        <li><strong>其他：</strong>腾讯云 COS 桶名须含 <code className="whitespace-nowrap">-APPID</code>；亦支持阿里云 OSS、<span className="whitespace-nowrap">华为云 OBS</span> 与 Cloudflare R2。</li>
+                    </ul>
                     {!simulation && <p className="storage-detail-note">测试会上传图片，验证公开读取后删除，可能产生少量请求费用。</p>}
                 </div>
             </DetailDrawer>
