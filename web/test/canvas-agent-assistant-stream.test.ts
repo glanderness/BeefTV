@@ -24,6 +24,7 @@ const {
     cancelAgentChat,
     confirmAssistantScriptProposal,
     observeAssistantTurnStream,
+    observeAssistantTurnStreamWithReconnect,
     steerAgentChat,
     submitAssistantTurn,
     ensureAgentUiSession,
@@ -495,5 +496,84 @@ describe("创作助手回合流边界", () => {
             onDelta: (d) => { delta += d; },
         })).rejects.toBeInstanceOf(AgentStreamDetachedError);
         expect(delta).toBe("片段");
+    });
+
+    test("observeAssistantTurnStreamWithReconnect 在瞬时断连后静默重连并在取消时立即中止", async () => {
+        let calls = 0;
+        let received = "";
+        await observeAssistantTurnStreamWithReconnect(
+            "c1",
+            { sessionId: "durable:s1", turnId: "t-r1", requestId: "req-r1" },
+            { onText: (text) => { received = text; } },
+            undefined,
+            {
+                backoffsMs: [1, 1],
+                observe: async (_canvasId, _target, handlers) => {
+                    calls += 1;
+                    if (calls === 1) throw new AgentStreamDetachedError("host_unreachable");
+                    handlers.onText?.("重连后完整文本");
+                },
+            },
+        );
+        expect(calls).toBe(2);
+        expect(received).toBe("重连后完整文本");
+
+        // 重连次数耗尽后仍抛出 AgentStreamDetachedError 供上层回退 /history
+        let failCalls = 0;
+        await expect(
+            observeAssistantTurnStreamWithReconnect(
+                "c1",
+                { sessionId: "durable:s1", turnId: "t-r2", requestId: "req-r2" },
+                {},
+                undefined,
+                {
+                    backoffsMs: [1, 1],
+                    observe: async () => {
+                        failCalls += 1;
+                        throw new AgentStreamDetachedError("stream_disconnected");
+                    },
+                },
+            ),
+        ).rejects.toBeInstanceOf(AgentStreamDetachedError);
+        expect(failCalls).toBe(3);
+
+        // 用户取消时立即抛出 AbortError，不再等待重连
+        const ac = new AbortController();
+        let abortCalls = 0;
+        const p = observeAssistantTurnStreamWithReconnect(
+            "c1",
+            { sessionId: "durable:s1", turnId: "t-r3", requestId: "req-r3" },
+            {},
+            ac.signal,
+            {
+                backoffsMs: [5000],
+                observe: async () => {
+                    abortCalls += 1;
+                    queueMicrotask(() => ac.abort());
+                    throw new AgentStreamDetachedError("stream_disconnected");
+                },
+            },
+        );
+        await expect(p).rejects.toMatchObject({ name: "AbortError" });
+        expect(abortCalls).toBe(1);
+
+        // 非瞬时原因（如 turn_not_found / http_401）绝不静默重试
+        let permCalls = 0;
+        await expect(
+            observeAssistantTurnStreamWithReconnect(
+                "c1",
+                { sessionId: "durable:s1", turnId: "t-r4", requestId: "req-r4" },
+                {},
+                undefined,
+                {
+                    backoffsMs: [100, 100],
+                    observe: async () => {
+                        permCalls += 1;
+                        throw new AgentStreamDetachedError("turn_not_found");
+                    },
+                },
+            ),
+        ).rejects.toBeInstanceOf(AgentStreamDetachedError);
+        expect(permCalls).toBe(1);
     });
 });

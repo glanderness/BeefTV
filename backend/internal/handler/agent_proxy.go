@@ -332,6 +332,9 @@ func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clien
 			return
 		}
 		upstream.Header.Set("Content-Type", "application/json")
+		if method == http.MethodGet && strings.HasPrefix(path, "/history") {
+			attachWebRuntimeAuthHeader(c, upstream)
+		}
 		resp, err := agentHostClient(host, timeout).Do(upstream)
 		if err != nil {
 			var netErr net.Error

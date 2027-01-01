@@ -11,6 +11,8 @@ import {
 import { normalizeInputModalities } from './extensions/pi-creative-media/media-payload.mjs';
 
 export const TENANT_KEY_HEADER = 'x-beeftv-tenant-key';
+export const RUNTIME_AUTH_HEADER = 'x-beeftv-runtime-auth';
+const MAX_RUNTIME_AUTH_HEADER_BYTES = 64 * 1024;
 
 // Strict allowlist of user/team/session identity headers forwarded from Go gateway to Go /api/ops.
 export const ALLOWED_OPS_FORWARD_HEADERS = new Map([
@@ -45,6 +47,24 @@ export function extractTenantKey(req) {
 
 export function extractOpsForwardHeaders(req) {
   return normalizeOpsForwardHeaders(req?.headers);
+}
+
+export function extractRuntimeAuthHeader(req) {
+  const raw = req?.headers?.[RUNTIME_AUTH_HEADER];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  const trimmed = String(value || '').trim();
+  if (!trimmed || trimmed.length > MAX_RUNTIME_AUTH_HEADER_BYTES || /[\r\n\0]/.test(trimmed)) {
+    return null;
+  }
+  try {
+    const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
+    if (!decoded) return null;
+    const parsed = JSON.parse(decoded);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return normalizeRuntimeAuth(parsed);
+  } catch {
+    return null;
+  }
 }
 
 export function attachEntryEphemeralContext(entry, {

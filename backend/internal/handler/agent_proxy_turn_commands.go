@@ -169,6 +169,7 @@ func registerAssistantCommandAndObserveRoutes(
 				"msg": "内置创作助手宿主未运行"})
 			return
 		}
+		attachWebRuntimeAuthHeader(c, upstream)
 		resp, err := client.Do(upstream)
 		if err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_unreachable",

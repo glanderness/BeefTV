@@ -492,3 +492,105 @@ func TestFileTaskWaitStoreLoadAllNormalizesAndDropsExpired(t *testing.T) {
 		t.Fatalf("expected file removed once last valid item deleted, stat err=%v", err)
 	}
 }
+
+type sharedRaceTaskWaitStore struct {
+	raceCheckTaskWaitStore
+}
+
+func (s *sharedRaceTaskWaitStore) IsSharedStore() bool { return true }
+
+func TestTaskWaitRegistrySharedStoreDiscoversRemoteWaitAndStaysAlive(t *testing.T) {
+	store := &sharedRaceTaskWaitStore{raceCheckTaskWaitStore: raceCheckTaskWaitStore{items: map[string]TaskWaitSubscription{}}}
+	host := New(Options{TaskWaitStore: store})
+	defer func() { _ = host.StopContext(context.Background()) }()
+
+	reg := host.TaskWaits()
+	reg.SetPollInterval(25 * time.Millisecond)
+
+	evalCalled := make(chan string, 4)
+	reg.ConfigureEvaluator(func(_ context.Context, userID, taskID string) (TaskWaitEvaluation, error) {
+		evalCalled <- userID + ":" + taskID
+		return TaskWaitEvaluation{Settled: false}, nil
+	})
+	// Start watcher explicitly even though local subs map is initially empty.
+	reg.Resume()
+
+	remote := TaskWaitSubscription{
+		TenantKey:     "tenant-a",
+		UserID:        "user-a",
+		CanvasID:      "canvas-a",
+		SessionID:     "durable:remote",
+		DurableTaskID: 77,
+		Signal:        defaultBusinessTaskSignal,
+		TaskIDs:       []string{"task-remote-1"},
+		CreatedAt:     time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if err := store.Upsert(remote); err != nil {
+		t.Fatalf("store.Upsert: %v", err)
+	}
+	reg.NotifyTaskChanged("task-remote-1")
+
+	select {
+	case got := <-evalCalled:
+		if got != "user-a:task-remote-1" {
+			t.Fatalf("expected evaluator for user-a:task-remote-1, got %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("shared-store watcher did not discover remote wait inserted into store")
+	}
+
+	if got := reg.List(); len(got) != 1 || got[0].DurableTaskID != 77 {
+		t.Fatalf("expected discovered remote wait in List(), got %+v", got)
+	}
+
+	// Simulate deletion from another instance; next sweep should prune known key.
+	_ = store.Delete(remote.TenantKey, remote.CanvasID, remote.SessionID, remote.DurableTaskID)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(reg.List()) == 0 {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("expected deleted remote wait to be pruned from local registry, still have %+v", reg.List())
+}
+
+func TestTaskWaitRegistrySharedStoreConcurrentSyncNeverResurrectsOrDrops(t *testing.T) {
+	store := &sharedRaceTaskWaitStore{raceCheckTaskWaitStore: raceCheckTaskWaitStore{items: map[string]TaskWaitSubscription{}}}
+	host := New(Options{TaskWaitStore: store})
+	defer func() { _ = host.StopContext(context.Background()) }()
+
+	reg := host.TaskWaits()
+	for i := 0; i < 64; i++ {
+		var wg sync.WaitGroup
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			_ = reg.Register(TaskWaitSubscription{
+				TenantKey:     "t1",
+				UserID:        "u1",
+				CanvasID:      "c1",
+				SessionID:     "durable:race-sync",
+				DurableTaskID: 901,
+				TaskIDs:       []string{"task-sync"},
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			reg.syncFromStore()
+		}()
+		go func() {
+			defer wg.Done()
+			reg.Cancel("c1", "durable:race-sync", 901, "t1")
+		}()
+		wg.Wait()
+		reg.Cancel("c1", "durable:race-sync", 901, "t1")
+		reg.syncFromStore()
+		if len(reg.List()) != 0 {
+			t.Fatalf("iter %d: cancelled wait resurrected after syncFromStore: %+v", i, reg.List())
+		}
+		if loaded, _ := store.LoadAll(); len(loaded) != 0 {
+			t.Fatalf("iter %d: cancelled wait resurrected in store: %+v", i, loaded)
+		}
+	}
+}

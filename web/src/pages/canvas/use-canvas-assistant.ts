@@ -33,7 +33,7 @@ import {
     createAssistantMandate,
     createAssistantSession,
     listAssistantMandates,
-    observeAssistantTurnStream,
+    observeAssistantTurnStreamWithReconnect,
     steerAgentChat,
     submitAssistantTurn,
     type AgentChatReference,
@@ -596,7 +596,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 }
                 rerenderIfActive(targetCanvas);
             };
-            await observeAssistantTurnStream(targetCanvas, {
+            await observeAssistantTurnStreamWithReconnect(targetCanvas, {
                 sessionId: admittedSessionId ?? undefined,
                 turnId: submitted.turnId,
                 requestId: submitted.requestId || requestId,
@@ -664,7 +664,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     }
                 },
                 onTurnEnd: (end) => { turnEndPromise = handleTurnEnd(end); },
-            }, controller.signal);
+            }, controller.signal, {
+                shouldRetry: () => !turnEndPromise && isLiveRun(originNamespace, targetCanvas, run),
+            });
             if (turnEndPromise) await turnEndPromise;
         } catch (streamError) {
             if (turnEndPromise) await turnEndPromise;

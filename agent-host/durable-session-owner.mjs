@@ -258,6 +258,8 @@ export function createDurableSessionStore({
     }
     entry.turn.turnId = active.turnId;
     entry.input = active;
+    const activeModelId = String(active?.modelRef?.modelId || '').trim();
+    if (activeModelId && !entry._activeModelId) entry._activeModelId = activeModelId;
     entry.permissionMode = active.permissionMode || 'canvas';
     entry.generation.permissionMode = entry.permissionMode;
     if (active.webMode === true) entry.webMode = true;
