@@ -166,10 +166,10 @@
 }
 .general-settings .account-sound-stack,
 .general-settings .account-concurrency-controls {
-    width: min(264px, 100%);
+    width: min(304px, 100%);
 }
 .general-settings .account-sound-controls { width: 100%; }
-.general-settings .account-sound-select { flex: 1; min-width: 90px; }
+.general-settings .account-sound-select { flex: 1; min-width: 144px; }
 .account-web-search-heading,
 .account-web-search-actions {
     display: flex;

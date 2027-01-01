@@ -1038,3 +1038,40 @@ test("菜单打开时不误删或撤销，清空已有剪辑后能保存但不�
         expect((await snapshot(page)).saved[0].clips).toEqual([]);
     } finally { await page.close(); }
 }, 12_000);
+
+test("手动导出 MP4 显示持久结果条，支持重新下载、添加到画布与关闭", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    try {
+        await page.goto(`${server.url}?mode=canvas`);
+        await page.evaluate(() => {
+            const files: string[] = (window as any).timelineFixture.receipt.files = [];
+            const save = async (name: string) => !!files.push(name);
+            Object.assign(window, { go: { main: { DesktopApp: { SaveOwnedMedia: save } } } });
+        });
+        await page.getByRole("button", { name: "导出成片", exact: true }).click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.remote.length === 1);
+        await page.evaluate(() => (window as any).timelineFixture.receipt.resolveRemote("res-opt-a-1"));
+        const bar = page.locator("[data-timeline-export-result='true']");
+        await bar.waitFor();
+        // Wait beyond the legacy 3.8s auto-dismiss timer to confirm persistence.
+        await page.waitForTimeout(4200);
+        expect(await bar.isVisible()).toBe(true);
+        expect(await bar.innerText()).toContain("测试成片.mp4");
+        expect((await snapshot(page)).addedToCanvas).toEqual([]);
+        expect((await snapshot(page)).files).toEqual(["测试成片.mp4"]);
+
+        await bar.getByRole("button", { name: "重新下载" }).click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.files.length === 2);
+        expect((await snapshot(page)).remote).toHaveLength(1);
+
+        const addBtn = bar.getByRole("button", { name: "添加到画布" });
+        await addBtn.click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.addedToCanvas.length === 1);
+        expect((await snapshot(page)).addedToCanvas[0]).toMatchObject({ resourceId: "res-opt-a-1", fileName: "测试成片.mp4" });
+        const addedBtn = bar.getByRole("button", { name: "已添加到画布" });
+        expect(await addedBtn.isDisabled()).toBe(true);
+
+        await bar.getByRole("button", { name: "关闭导出结果" }).click();
+        await bar.waitFor({ state: "hidden" });
+    } finally { await page.close(); }
+}, 20_000);

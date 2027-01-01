@@ -232,7 +232,7 @@
 .account-concurrency-unit { flex-shrink: 0; font-size: 12px; line-height: 18px; color: var(--user-ink-muted, var(--muted-foreground)); }
 .account-sound-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .account-sound-controls { display: flex; align-items: center; gap: 10px; }
-.account-sound-select { width: 124px; }
+.account-sound-select { width: 152px; min-width: 144px; }
 .account-sound-volume-row { display: flex; width: 100%; align-items: center; gap: 10px; }
 .account-sound-volume-label { flex-shrink: 0; font-size: 12px; font-weight: 500; line-height: 18px; color: var(--user-ink-muted, var(--muted-foreground)); }
 .account-sound-volume-slider[data-slot="slider"] { flex: 1 1 auto; min-width: 112px; margin: 4px 2px; }

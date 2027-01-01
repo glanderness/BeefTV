@@ -238,6 +238,10 @@ const renderBody = () => {
                     onSave={() => {}}
                     onSaveSubtitles={() => {}}
                     onUploadLocalFiles={async () => []}
+                    onAddExportedVideo={async (video) => {
+                        receipt.addedToCanvas.push(video);
+                        return true;
+                    }}
                 />
             )}
         </FeedbackProvider>
