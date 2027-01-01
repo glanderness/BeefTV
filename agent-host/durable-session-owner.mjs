@@ -269,6 +269,9 @@ export function createDurableSessionStore({
     if (!entry.sessionLocale && active.locale) {
       entry.sessionLocale = active.locale;
     }
+    if (entry.sessionLocale) {
+      entry.opsForwardHeaders = { ...(entry.opsForwardHeaders || {}), 'X-BeefTV-Locale': entry.sessionLocale };
+    }
     if (active.webMode === true) entry.webMode = true;
     entry.generation.aborted ||= Boolean(active.stopped);
     entry.generation.intentEpoch = active.intentEpoch || 0;

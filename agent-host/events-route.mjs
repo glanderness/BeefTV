@@ -53,10 +53,12 @@ export async function handleEventsRoute(req, res, {
     ) {
       const entry = await durable.ensureCurrentSession(canvasId, currentSessionId).catch(() => null);
       if (entry) {
+        const wakeLocale = entry.sessionLocale || 'zh-CN';
+        const forwardOpsHeaders = { ...mergedOpsHeaders, 'X-BeefTV-Locale': wakeLocale };
         attachEntryEphemeralContext(entry, {
           tenantKey: activeCtx.tenantKey || '',
           runtimeAuth,
-          opsForwardHeaders: mergedOpsHeaders,
+          opsForwardHeaders: forwardOpsHeaders,
         });
         const activeApi = runtimeAuth?.modelApi || modelApi;
         const activeModelId = runtimeAuth?.modelId || modelId;
@@ -65,7 +67,6 @@ export async function handleEventsRoute(req, res, {
         const userText = String(body.userText || message).trim() || message;
         const revisionBefore = Number(body.revisionBefore || 0);
         const wakeText = `<canvas_event kind="${cleanKind}">\n${message}\n</canvas_event>`;
-        const wakeLocale = entry.sessionLocale || 'zh-CN';
         const content = [{
           type: 'text',
           text: `${turnContextPrefix({ canvasId, locale: wakeLocale })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities, locale: wakeLocale })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId, locale: wakeLocale })}\n${wakeText}`,
