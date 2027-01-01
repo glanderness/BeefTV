@@ -1,6 +1,9 @@
 package editing
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // SourceFacts is the authorized probe result for one opaque source id.
 type SourceFacts struct {
@@ -54,7 +57,22 @@ func ApplySourceFacts(plan *Plan, facts map[string]SourceFacts) error {
 		if fact.DurationMs <= 0 {
 			return fmt.Errorf("%w：%s", ErrUnreadableSource, clip.ClipID)
 		}
-		if clip.SourceStartMs+requiredSourceDurationMs(clip.DurationMs, clip.Speed) > fact.DurationMs+DurationToleranceMs {
+		if clip.Loop {
+			if clip.SourceStartMs >= fact.DurationMs {
+				return fmt.Errorf("%w：%s", ErrInsufficientDuration, clip.ClipID)
+			}
+			if clip.LoopDurationMs > 0 {
+				reqEnd, err := addDuration(clip.SourceStartMs, requiredSourceDurationMs(clip.LoopDurationMs, clip.Speed))
+				if err != nil || reqEnd > fact.DurationMs+DurationToleranceMs {
+					return fmt.Errorf("%w：%s", ErrInsufficientDuration, clip.ClipID)
+				}
+			} else if availSourceMs := fact.DurationMs - clip.SourceStartMs; availSourceMs > 0 {
+				timelineAvail := int64(math.Floor(float64(availSourceMs) / EffectiveSpeed(clip.Speed)))
+				if timelineAvail > 0 {
+					clip.LoopDurationMs = min(min(timelineAvail, MaxLoopDurationMs), clip.DurationMs)
+				}
+			}
+		} else if clip.SourceStartMs+requiredSourceDurationMs(clip.DurationMs, clip.Speed) > fact.DurationMs+DurationToleranceMs {
 			return fmt.Errorf("%w：%s", ErrInsufficientDuration, clip.ClipID)
 		}
 	}

@@ -123,6 +123,46 @@ func TestCompileAudioLoopAndCrossfadeValidation(t *testing.T) {
 	if _, err := Compile(speedLoopTooLong, sources, Options{Width: 640, Height: 360, FPS: 24}); err == nil {
 		t.Fatalf("expected speed-scaled loop slice exceeding source duration to fail")
 	}
+
+	// Regression (caught by live end-to-end render): ApplySourceFacts must allow looped audio whose timeline duration exceeds source duration
+	loopRenderPlan, err := Compile(Project{
+		Version:    2,
+		DurationMs: 45460,
+		Tracks:     []Track{{ID: "v", Kind: KindVideo}, {ID: "a", Kind: KindAudio}},
+		Clips: []Clip{
+			{ID: "c1", Kind: KindVideo, TrackID: "v", DirectMedia: &DirectMedia{ID: "v1", Kind: KindVideo, StorageKey: "resource:v1"}, StartMs: 0, DurationMs: 45460, Volume: 1},
+			{ID: "a1", Kind: KindAudio, TrackID: "a", DirectMedia: &DirectMedia{ID: "a1", Kind: KindAudio, StorageKey: "resource:a1"}, StartMs: 0, DurationMs: 45460, SourceStartMs: 0, Loop: true, LoopDurationMs: 6500, Volume: 0.32},
+		},
+	}, nil, Options{Width: 1280, Height: 720, FPS: 24})
+	if err != nil {
+		t.Fatalf("Compile loop render plan failed: %v", err)
+	}
+	if err := ApplySourceFacts(loopRenderPlan, map[string]SourceFacts{
+		"v1": {HasVideo: true, HasAudio: true, DurationMs: 50000},
+		"a1": {HasAudio: true, DurationMs: 7042},
+	}); err != nil {
+		t.Fatalf("ApplySourceFacts should accept looped audio (45.46s timeline over 7.04s source with 6.5s loop window), got: %v", err)
+	}
+	// ApplySourceFacts auto-derives LoopDurationMs from probed fact.DurationMs when omitted, and rejects oversized loop window
+	autoLoopPlan := *loopRenderPlan
+	autoLoopPlan.Audio = []AudioClip{{ClipID: "a1", TrackID: "a", SourceID: "a1", StartMs: 0, DurationMs: 45460, SourceStartMs: 500, Loop: true, Volume: 0.3}}
+	if err := ApplySourceFacts(&autoLoopPlan, map[string]SourceFacts{
+		"v1": {HasVideo: true, HasAudio: true, DurationMs: 50000},
+		"a1": {HasAudio: true, DurationMs: 7042},
+	}); err != nil {
+		t.Fatalf("ApplySourceFacts auto-loop failed: %v", err)
+	}
+	if autoLoopPlan.Audio[0].LoopDurationMs != 6542 {
+		t.Fatalf("expected auto-derived LoopDurationMs=6542, got %d", autoLoopPlan.Audio[0].LoopDurationMs)
+	}
+	badFactLoopPlan := *loopRenderPlan
+	badFactLoopPlan.Audio = []AudioClip{{ClipID: "a1", TrackID: "a", SourceID: "a1", StartMs: 0, DurationMs: 45460, SourceStartMs: 0, Loop: true, LoopDurationMs: 8000, Volume: 0.3}}
+	if err := ApplySourceFacts(&badFactLoopPlan, map[string]SourceFacts{
+		"v1": {HasVideo: true, HasAudio: true, DurationMs: 50000},
+		"a1": {HasAudio: true, DurationMs: 7042},
+	}); err == nil {
+		t.Fatalf("expected ApplySourceFacts to reject loopDurationMs > probed source duration")
+	}
 }
 
 func TestRenderFFmpegAudioLoopAndAudioCrossfade(t *testing.T) {
