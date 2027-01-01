@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { modelProtocolDefinition, protocolSupportsMediaOperation, runtimeProtocolDefinitions, type ModelProtocolDefinition } from "@/lib/model-protocols";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { channelHasGenerationCredential, isBuiltinBeefTVChannel, modelOptionName, type AiConfig } from "@/stores/use-config-store";
@@ -94,7 +95,9 @@ export function resolveTranscriptionModelSelection({
         return {
             model: "",
             status: explicitRefresh && models.length === 0
-                ? (localWhisperConfigured ? "当前连接没有可用的云端转写模型，已默认使用本地 Whisper 服务" : "当前连接没有可用的云端转写模型")
+                ? (localWhisperConfigured
+                    ? l("当前连接没有可用的云端转写模型，已默认使用本地 Whisper 服务", "No cloud transcription models available; using local Whisper")
+                    : l("当前连接没有可用的云端转写模型", "No cloud transcription models available"))
                 : "",
         };
     }
@@ -104,18 +107,18 @@ export function resolveTranscriptionModelSelection({
     if (isWebWorkspaceMode()) {
         return {
             model: "",
-            status: models.length === 0 ? "当前暂无可用的云端转写模型，请确认会员套餐或自定义渠道配置" : "",
+            status: models.length === 0 ? l("当前暂无可用的云端转写模型，请确认会员套餐或自定义渠道配置", "No cloud transcription models available. Check your plan or provider setup.") : "",
         };
     }
     if (localWhisperConfigured) {
         return {
             model: "",
-            status: explicitRefresh && models.length === 0 ? "当前连接没有可用的云端转写模型，已默认使用本地 Whisper 服务" : "",
+            status: explicitRefresh && models.length === 0 ? l("当前连接没有可用的云端转写模型，已默认使用本地 Whisper 服务", "No cloud transcription models available; using local Whisper") : "",
         };
     }
     return {
         model: "",
-        status: explicitRefresh ? "当前连接没有可用的云端转写模型" : "",
+        status: explicitRefresh ? l("当前连接没有可用的云端转写模型", "No cloud transcription models available") : "",
     };
 }
 
@@ -127,7 +130,9 @@ export function buildTranscriptionPickerOptions(
     if (isWebWorkspaceMode()) {
         return cloudOptions;
     }
-    const localLabel = localWhisperConfigured === false ? "本地 whisper.cpp（未配置）" : "本地 whisper.cpp";
+    const localLabel = localWhisperConfigured === false
+        ? l("本地 whisper.cpp（未配置）", "Local whisper.cpp (not configured)")
+        : l("本地 whisper.cpp", "Local whisper.cpp");
     return [
         { value: "", label: localLabel, provider: "local" },
         ...cloudOptions,
@@ -147,32 +152,32 @@ export function describeTranscriptionMode({
     surface: "subtitle-dialog" | "timeline";
     hasDraft?: boolean;
 }): string {
-    const replacement = hasDraft ? "\n将替换当前草稿" : "";
+    const replacement = hasDraft ? l("\n将替换当前草稿", "\nReplaces current draft") : "";
     if (model) {
         const isCustomChannel = model.includes("::") && !model.startsWith("beeftv::");
         if (isCustomChannel) {
             return surface === "timeline"
-                ? "使用自定义渠道转写（/v1/audio/transcriptions），费用由对应服务商结算，结果自动对齐片段时间。"
-                : "由渠道服务商计费" + replacement;
+                ? l("使用自定义渠道转写（/v1/audio/transcriptions），费用由对应服务商结算，结果自动对齐片段时间。", "Uses your custom provider (/v1/audio/transcriptions); captions align automatically.")
+                : l("由渠道服务商计费", "Billed by provider") + replacement;
         }
         return surface === "timeline"
             ? ""
-            : "消耗云端额度或按模型计费" + replacement;
+            : l("消耗云端额度或按模型计费", "Billed by model usage") + replacement;
     }
     if (isWebWorkspaceMode()) {
         return modelsCount > 0
-            ? "网页版使用云端转写（含套餐每月云端分钟额度或按分钟计费），请在上方选择转写模型。"
-            : "网页版仅支持云端转写：请确认账号已登录且拥有可用转写模型或自定义渠道。";
+            ? l("网页版使用云端转写（含套餐每月云端分钟额度或按分钟计费），请在上方选择转写模型。", "Cloud transcription is billed per minute or plan quota. Select a model above.")
+            : l("网页版仅支持云端转写：请确认账号已登录且拥有可用转写模型或自定义渠道。", "Web edition uses cloud transcription only. Sign in with an account that has access to a transcription model.");
     }
     if (localWhisperConfigured === false) {
         if (modelsCount > 0) {
-            return "本地 Whisper 暂未配置，可切换到上方云端转写模型，或参考使用文档配置本地 Whisper 服务。";
+            return l("本地 Whisper 暂未配置，可切换到上方云端转写模型，或参考使用文档配置本地 Whisper 服务。", "Local Whisper is not configured. Pick a cloud model above or configure local Whisper.");
         }
-        return "暂未配置本地 Whisper 服务：可连接 BeefTV、配置支持语音转写的自定义渠道，或配置本地 Whisper 服务。";
+        return l("暂未配置本地 Whisper 服务：可连接 BeefTV、配置支持语音转写的自定义渠道，或配置本地 Whisper 服务。", "Local Whisper is not configured. Connect BeefTV, add a transcription provider, or set up local Whisper.");
     }
     return surface === "timeline"
-        ? "默认使用本地 whisper.cpp 识别，音视频不上传，支持 ⌘/Ctrl+Z 撤销。"
-        : "本地识别 · 不上传素材" + replacement;
+        ? l("默认使用本地 whisper.cpp 识别，音视频不上传，支持 ⌘/Ctrl+Z 撤销。", "Uses local whisper.cpp without uploading media. Press ⌘/Ctrl+Z to undo.")
+        : l("本地识别 · 不上传素材", "Local · stays on device") + replacement;
 }
 
 export type TranscriptionCatalogLoaderCallbacks = {

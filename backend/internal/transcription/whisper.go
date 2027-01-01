@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -223,7 +224,17 @@ func (c *Client) doTranscribe(ctx context.Context, wavPath string, language stri
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		hint := strings.ToLower(string(msg))
 		if c.Model != "" {
-			return Transcript{}, resp.StatusCode, hint, fmt.Errorf("云端转写失败（HTTP %d），请检查连接、余额或素材后重试", resp.StatusCode)
+			detail := extractUpstreamErrorDetail(msg)
+			if resp.StatusCode == http.StatusPaymentRequired {
+				if detail != "" {
+					return Transcript{}, resp.StatusCode, hint, fmt.Errorf("云端转写额度不足（HTTP 402）: %s", detail)
+				}
+				return Transcript{}, resp.StatusCode, hint, fmt.Errorf("云端转写额度不足（HTTP 402）")
+			}
+			if detail != "" {
+				return Transcript{}, resp.StatusCode, hint, fmt.Errorf("云端转写失败（HTTP %d）: %s", resp.StatusCode, detail)
+			}
+			return Transcript{}, resp.StatusCode, hint, fmt.Errorf("云端转写失败（HTTP %d）", resp.StatusCode)
 		}
 		return Transcript{}, resp.StatusCode, hint, fmt.Errorf("本地转写服务返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
 	}
@@ -242,6 +253,58 @@ func (c *Client) doTranscribe(ctx context.Context, wavPath string, language stri
 		return Transcript{}, resp.StatusCode, "", fmt.Errorf("转写服务未返回带时间的字幕，请检查素材是否包含语音")
 	}
 	return transcript, resp.StatusCode, "", nil
+}
+
+var (
+	upstreamSecretBearerRe = regexp.MustCompile(`(?i)\b(bearer\s+)[A-Za-z0-9._\-+/=]{8,}`)
+	upstreamSecretKeyRe    = regexp.MustCompile(`\bsk-[A-Za-z0-9_\-]{8,}`)
+	upstreamSecretParamRe  = regexp.MustCompile(`(?i)\b(api[_-]?key|access[_-]?token|secret|token)\s*[:=]\s*["']?[^\s"'&,;]{6,}`)
+)
+
+func extractUpstreamErrorDetail(body []byte) string {
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed == "" {
+		return ""
+	}
+	var parsed struct {
+		Error any    `json:"error"`
+		Msg   string `json:"message"`
+	}
+	detail := ""
+	if json.Unmarshal(body, &parsed) == nil {
+		switch v := parsed.Error.(type) {
+		case map[string]any:
+			if m, ok := v["message"].(string); ok && strings.TrimSpace(m) != "" {
+				detail = strings.TrimSpace(m)
+			}
+		case string:
+			if strings.TrimSpace(v) != "" {
+				detail = strings.TrimSpace(v)
+			}
+		default:
+			if strings.TrimSpace(parsed.Msg) != "" {
+				detail = strings.TrimSpace(parsed.Msg)
+			}
+		}
+	} else {
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "<") && (strings.Contains(lower, "<html") || strings.Contains(lower, "<!doctype") || strings.Contains(lower, "<head") || strings.Contains(lower, "<body")) {
+			return ""
+		}
+		detail = trimmed
+	}
+	if detail == "" {
+		return ""
+	}
+	detail = upstreamSecretBearerRe.ReplaceAllString(detail, "${1}[redacted]")
+	detail = upstreamSecretKeyRe.ReplaceAllString(detail, "sk-[redacted]")
+	detail = upstreamSecretParamRe.ReplaceAllString(detail, "${1}=[redacted]")
+	detail = strings.Join(strings.Fields(detail), " ")
+	runes := []rune(detail)
+	if len(runes) > 240 {
+		return string(runes[:240]) + "…"
+	}
+	return detail
 }
 
 func DecodeVerboseJSON(payload []byte) (Transcript, error) {

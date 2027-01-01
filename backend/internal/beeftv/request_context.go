@@ -215,6 +215,7 @@ func (s *Service) WebLocalModelConfigJSON(ctx context.Context, userID, teamID st
 		return nil, err
 	}
 	nextModels, nextProfiles := buildManagedCatalogProfiles(models, nil)
+	assistantModel, mediaReviewModel := resolveManagedCatalogDefaults(models, nil, true)
 	baseURL := strings.TrimSpace(cred.BaseURL)
 	if canonicalBase, ok := channelurl.CanonicalBeefTVOrigin(baseURL); ok {
 		baseURL = canonicalBase
@@ -222,7 +223,7 @@ func (s *Service) WebLocalModelConfigJSON(ctx context.Context, userID, teamID st
 	if baseURL == "" {
 		baseURL = s.Origin()
 	}
-	return json.Marshal(map[string]any{
+	cfg := map[string]any{
 		"channels": []any{
 			map[string]any{
 				"id":            ChannelID,
@@ -235,7 +236,14 @@ func (s *Service) WebLocalModelConfigJSON(ctx context.Context, userID, teamID st
 				"modelProfiles": nextProfiles,
 			},
 		},
-	})
+	}
+	if assistantModel != "" {
+		cfg["assistantModel"] = assistantModel
+	}
+	if mediaReviewModel != "" {
+		cfg["mediaReviewModel"] = mediaReviewModel
+	}
+	return json.Marshal(cfg)
 }
 
 // WebAssistantConfigSnapshot projects the tenant's live BeefTV catalog into a

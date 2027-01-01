@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { clampVisualTransitions, effectiveClipSpeed, maxAllowedTransitionDurationMs } from "@/lib/timeline/timeline-canonical-plan";
 import { findNearestAvailablePlacement } from "@/lib/timeline/timeline-placement";
 import { DEFAULT_SUBTITLE_TRACK_ID, getSubtitleTracks } from "@/lib/timeline/timeline-tracks";
@@ -434,7 +435,7 @@ export function insertManualSubtitleClip(
         ? project.tracks
         : [
               ...project.tracks,
-              { id: subTrackId, kind: "subtitle" as const, label: "字幕 1", order: project.tracks.length },
+              { id: subTrackId, kind: "subtitle" as const, label: l("字幕 1", "Subtitles 1"), order: project.tracks.length },
           ];
     const placement = findNearestAvailablePlacement({
         targetStartMs: targetStart,
@@ -454,7 +455,7 @@ export function insertManualSubtitleClip(
         trackId: subTrackId,
         startMs,
         durationMs: DEFAULT_MANUAL_SUBTITLE_DURATION_MS,
-        title: "新字幕",
+        title: l("新字幕", "New subtitle"),
         text: "",
     };
     return {

@@ -687,7 +687,7 @@ export function CanvasNodePromptFooterControls({
                         title={l("暂无模型可用，连接内置算力", "No models available, connect built-in compute")}
                         onClick={() => navigateToSettings({ section: "channels", continueCreation: true })}
                     >
-                        <span className="truncate">{l("暂无模型可用，连接内置算力", "No models available, connect built-in compute")}</span>
+                        <span className="truncate">{l("暂无模型可用，连接内置算力", "No models — connect BeefTV")}</span>
                     </button>
                 )}
             </div>

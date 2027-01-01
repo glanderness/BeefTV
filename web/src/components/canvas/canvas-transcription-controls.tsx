@@ -1,6 +1,7 @@
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AudioLines, RefreshCw } from "lucide-react";
+import { l } from "@/i18n";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import {
     buildTranscriptionPickerOptions,
@@ -57,7 +58,9 @@ export function CanvasTranscriptionControls({
     const [catalogFailed, setCatalogFailed] = useState(false);
     const [feedback, setStatus] = useState<string | { result: SrtEntry[] }>("");
     const status = typeof feedback === "string" ? feedback
-        : !draftEntries || feedback.result === draftEntries ? `已识别 ${feedback.result.length} 条字幕，可编辑后保存或导出 SRT` : "";
+        : !draftEntries || feedback.result === draftEntries
+            ? l(`已识别 ${feedback.result.length} 条字幕，可编辑后保存或导出 SRT`, `Transcribed ${feedback.result.length} captions. Edit, save, or export SRT.`)
+            : "";
     const [running, setRunning] = useState(false);
     const controllerRef = useRef<AbortController | null>(null);
     const intentRef = useRef<LocalExecutorIntentState | null>(null);
@@ -94,11 +97,11 @@ export function CanvasTranscriptionControls({
             onError: (error) => {
                 setCatalogFailed(true);
                 if (error instanceof BeefTVConnectionChangedError) {
-                    setStatus("连接账号已变更，请刷新转写模型后重试");
+                    setStatus(l("连接账号已变更，请刷新转写模型后重试", "Account connection changed. Refresh models and try again."));
                 } else if (error instanceof Error && error.message.trim()) {
-                    setStatus(`转写模型加载失败：${error.message}`);
+                    setStatus(l(`转写模型加载失败：${error.message}`, `Failed to load models: ${error.message}`));
                 } else {
-                    setStatus("转写模型加载失败，请重试");
+                    setStatus(l("转写模型加载失败，请重试", "Failed to load models. Please try again."));
                 }
             },
         });
@@ -129,7 +132,7 @@ export function CanvasTranscriptionControls({
         busyRef.current = true;
         setRunning(true);
         onRunningChange(true);
-        setStatus(resourceId ? "排队中…" : "正在准备素材…");
+        setStatus(resourceId ? l("排队中…", "Queued…") : l("正在准备素材…", "Preparing media…"));
         const controller = new AbortController();
         controllerRef.current = controller;
         const session = beginLocalExecutorSession(projectId, { controller, getLiveProjectId: () => projectRef.current });
@@ -137,13 +140,13 @@ export function CanvasTranscriptionControls({
         try {
             const resolvedResourceId = resourceId || (ensureResourceId ? await ensureResourceId(controller.signal) : "");
             if (!resolvedResourceId) {
-                throw new Error("素材尚未保存到本地资源库，请稍后重试");
+                throw new Error(l("素材尚未保存到本地资源库，请稍后重试", "Media is not saved yet. Please try again."));
             }
             const frozenInputKey = localExecutorFrozenInputKey([projectId, nodeId, resolvedResourceId, model]);
             const clientOperationId = nextLocalExecutorClientOperationId(intentRef.current, frozenInputKey);
             intent = { clientOperationId, frozenInputKey };
             intentRef.current = intent;
-            setStatus("排队中…");
+            setStatus(l("排队中…", "Queued…"));
             const { task, result } = await runOwnedTimelineTranscription({
                 session,
                 resourceId: resolvedResourceId,
@@ -154,14 +157,14 @@ export function CanvasTranscriptionControls({
                     intentRef.current = localExecutorIntentAfterSubmit(clientOperationId, task, intent || undefined);
                 },
                 onTaskUpdate: (task) => {
-                    if (mountedRef.current) setStatus(task.stage || "正在转写…");
+                    if (mountedRef.current) setStatus(task.stage ? l(task.stage, "Transcribing…") : l("正在转写…", "Transcribing…"));
                 },
             });
             intentRef.current = localExecutorIntentAfterSubmit(clientOperationId, task, intent);
             await attachLocalExecutorResult(session, () => {
                 const entries = result.segments.filter((segment) => segment.text.trim() && segment.endMs > segment.startMs).map((segment, index) => ({ ...segment, index: index + 1 }));
                 if (!entries.length) {
-                    setStatus("没有识别出可用字幕");
+                    setStatus(l("没有识别出可用字幕", "No usable captions detected"));
                     return;
                 }
                 onResult(entries);
@@ -170,7 +173,9 @@ export function CanvasTranscriptionControls({
         } catch (error) {
             if (intent) intentRef.current = localExecutorIntentAfterError(intentRef.current || intent, error);
             if (mountedRef.current && !isLocalExecutorSessionStop(error)) {
-                setStatus(isNoAudioStreamError(error) ? "该视频不含音轨，无法识别语音字幕" : (error instanceof Error ? error.message : "转写失败"));
+                setStatus(isNoAudioStreamError(error)
+                    ? l("该视频不含音轨，无法识别语音字幕", "This video has no audio track")
+                    : (error instanceof Error ? error.message : l("转写失败", "Transcription failed")));
             }
         } finally {
             busyRef.current = false;
@@ -187,25 +192,25 @@ export function CanvasTranscriptionControls({
     return (
         <div className="subtitle-tools">
             <div className="subtitle-tools-row">
-                <div className="subtitle-transcription" role="group" aria-label="字幕转写">
+                <div className="subtitle-transcription" role="group" aria-label={l("字幕转写", "Transcription")}>
                     <div className="subtitle-model">
                         {catalogFailed ? (
                             <Button variant="text" block disabled={disabled} loading={loading}
                                 onClick={() => void catalogLoaderRef.current?.refresh()}>
-                                {loading ? "加载模型中…" : "模型加载失败，点击重试"}
+                                {loading ? l("加载模型中…", "Loading models…") : l("模型加载失败，点击重试", "Failed to load models. Retry")}
                             </Button>
                         ) : (
-                            <CanvasCatalogModelPicker label="转写模型" capability="audio" preferenceKey="transcription"
+                            <CanvasCatalogModelPicker label={l("转写模型", "Transcription model")} capability="audio" preferenceKey="transcription"
                                 value={model} onChange={handleModelChange} disabled={disabled || loading}
                                 options={buildTranscriptionPickerOptions(models, localWhisperConfigured)} />
                         )}
                     </div>
-                    <Button variant="text" size="sm" aria-label="刷新转写模型" title="刷新转写模型"
+                    <Button variant="text" size="sm" aria-label={l("刷新转写模型", "Refresh models")} title={l("刷新转写模型", "Refresh models")}
                         icon={<RefreshCw className="size-3.5" />} disabled={disabled} loading={loading}
                         onClick={() => void catalogLoaderRef.current?.refresh()} />
-                    <Button aria-label="自动转写字幕" icon={<AudioLines className="size-4" />}
+                    <Button aria-label={l("自动转写字幕", "Auto-transcribe captions")} icon={<AudioLines className="size-4" />}
                         disabled={disabled || !canTranscribe || loading} loading={running} onClick={() => void transcribe()}>
-                        自动转写
+                        {l("自动转写", "Auto-transcribe")}
                     </Button>
                 </div>
                 {children}
@@ -213,20 +218,20 @@ export function CanvasTranscriptionControls({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--editor-muted)]">
                 <span>
                     {!hasSource
-                        ? "素材上传完成后即可自动转写。"
+                        ? l("素材上传完成后即可自动转写。", "Finish uploading media to auto-transcribe.")
                         : catalogFailed
-                            ? "请先重试加载转写模型后再开始自动转写。"
+                            ? l("请先重试加载转写模型后再开始自动转写。", "Reload transcription models before transcribing.")
                             : hint.replace("\n", " · ")}
                 </span>
                 {needsSetup && (
                     <Button size="sm" variant="link" className="subtitle-setup-link" onClick={() => navigateToSettings({ section: "general" })}>
-                        配置本地 Whisper
+                        {l("配置本地 Whisper", "Configure local Whisper")}
                     </Button>
                 )}
             </div>
             {status && <div role="status" className="text-xs break-words">
                 {status}
-                {running && <span className="text-[var(--editor-muted)]"> · 关闭后继续转写，可在任务中心查看</span>}
+                {running && <span className="text-[var(--editor-muted)]">{l(" · 关闭后继续转写，可在任务中心查看", " · Continues in background; check Task Center")}</span>}
             </div>}
         </div>
     );

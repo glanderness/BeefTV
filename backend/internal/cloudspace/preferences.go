@@ -28,7 +28,7 @@ func defaultSafePreferencesPayload() cloudsync.SafePreferencesPayload {
 			TaskCompletionSound:       false,
 			TaskCompletionSoundPreset: "soft",
 			TaskCompletionSoundVolume: 70,
-			VideoDefaultAudio:         "off",
+			VideoDefaultAudio:         "model",
 			CanvasMinimap:             true,
 			CanvasSnapToGrid:          true,
 			CanvasShowConnections:     true,

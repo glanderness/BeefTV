@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -106,7 +107,7 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
         const controller = new AbortController();
         void runStartupEnvironmentCheck(controller.signal).then((report) => {
             if (useUserStore.getState().user?.id === userId && report?.checks.some((check) => check.status === "error" || check.status === "warning")) {
-                message.warning("环境检查发现可能影响创作的问题，可在设置的问题诊断中查看。", 8);
+                message.warning(l("环境检查发现可能影响创作的问题，可在设置的问题诊断中查看。", "Environment check found issues that may affect creation. Review them in Settings → Diagnostics."), 8);
             }
         });
         return () => {

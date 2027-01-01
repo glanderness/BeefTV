@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { Dropdown } from "@/components/ui/base/dropdown";
 import { Check, Clapperboard, Download, FileText, Frame, Image as ImageIcon, LoaderCircle, MoreHorizontal, Music2, Pencil, Plus, Settings2, Sparkles, Trash2, Video, Workflow, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -110,15 +111,15 @@ export function CanvasProjectCard({ project, projectName, variant = "library", r
                                 open();
                             }}
                         >
-                            <h2>{project.title}</h2>
+                            <h2>{project.title === "未命名画布" ? l("未命名画布", "Untitled Canvas") : project.title}</h2>
                         </button>
                     )}
                     {editing && !readOnly ? (
                         <div className="canvas-project-actions" onClick={(event) => event.stopPropagation()}>
-                            <button type="button" onClick={saveTitle} aria-label="保存名称">
+                            <button type="button" onClick={saveTitle} aria-label={l("保存名称", "Save name")}>
                                 <Check className="size-3.5" />
                             </button>
-                            <button type="button" onClick={stopEditing} aria-label="取消重命名">
+                            <button type="button" onClick={stopEditing} aria-label={l("取消重命名", "Cancel rename")}>
                                 <X className="size-3.5" />
                             </button>
                         </div>

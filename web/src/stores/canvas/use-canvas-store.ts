@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { create } from "zustand";
 import { persist, type StorageValue } from "zustand/middleware";
 
@@ -152,7 +153,7 @@ export const useCanvasStore = create<CanvasStore>()(
             hydrated: false,
             projects: [],
             folders: [],
-            createProject: (title = "未命名画布", projectId, workspaceProjectId) => {
+            createProject: (title = l("未命名画布", "Untitled Canvas"), projectId, workspaceProjectId) => {
                 const now = new Date().toISOString();
                 const id = nanoid();
                 const appearanceDefault = readCanvasAppearanceDefault();

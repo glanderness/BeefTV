@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import {
     createDefaultSubtitleStyle,
     type SubtitlePosition,
@@ -111,6 +112,57 @@ const PRESET_MAP = new Map<TimelineSubtitlePresetId, TimelineSubtitlePresetSpec>
 const SCALE_MAP = new Map<TimelineSubtitleScale, number>(
     TIMELINE_SUBTITLE_SCALES.map((item) => [item.value, item.factor]),
 );
+
+const PRESET_LABELS_EN: Record<TimelineSubtitlePresetId, { label: string; description: string }> = {
+    "classic-white": { label: "Classic white", description: "Bold white text with dark outline and soft shadow" },
+    "cinema-yellow": { label: "Cinema yellow", description: "Warm yellow captions for narrative and drama" },
+    "dark-box": { label: "Dark box", description: "High-contrast dark background bar for voiceover" },
+    "warm-orange": { label: "Warm orange", description: "White text with warm orange outline for short-form video" },
+    "minimal-shadow": { label: "Minimal shadow", description: "Subtle thin outline for documentaries and vlogs" },
+    "ice-blue": { label: "Ice blue", description: "Light blue text with navy stroke for night and tech scenes" },
+};
+
+const POSITION_LABELS_EN: Record<SubtitlePosition, string> = {
+    bottom: "Bottom",
+    center: "Center",
+    top: "Top",
+};
+
+const SCALE_LABELS_EN: Record<TimelineSubtitleScale, string> = {
+    sm: "Small",
+    md: "Medium",
+    lg: "Large",
+};
+
+export function getTimelineSubtitlePresets(): TimelineSubtitlePresetSpec[] {
+    return TIMELINE_SUBTITLE_PRESETS.map((item) => {
+        const en = PRESET_LABELS_EN[item.id];
+        return {
+            ...item,
+            label: l(item.label, en.label),
+            description: l(item.description, en.description),
+        };
+    });
+}
+
+export function getTimelineSubtitlePresetLabel(id?: TimelineSubtitlePresetId | null): string {
+    const spec = (id && PRESET_MAP.get(id)) || TIMELINE_SUBTITLE_PRESETS[0];
+    return l(spec.label, PRESET_LABELS_EN[spec.id].label);
+}
+
+export function getTimelineSubtitlePositions(): Array<{ value: SubtitlePosition; label: string }> {
+    return TIMELINE_SUBTITLE_POSITIONS.map((item) => ({
+        ...item,
+        label: l(item.label, POSITION_LABELS_EN[item.value]),
+    }));
+}
+
+export function getTimelineSubtitleScales(): Array<{ value: TimelineSubtitleScale; label: string; factor: number }> {
+    return TIMELINE_SUBTITLE_SCALES.map((item) => ({
+        ...item,
+        label: l(item.label, SCALE_LABELS_EN[item.value]),
+    }));
+}
 
 export function resolveTimelineSubtitleStyle(style?: TimelineSubtitleOutputStyle | null): ResolvedTimelineSubtitleStyle {
     const presetSpec = (style?.preset && PRESET_MAP.get(style.preset)) || TIMELINE_SUBTITLE_PRESETS[0];

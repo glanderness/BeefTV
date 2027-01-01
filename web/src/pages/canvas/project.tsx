@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
@@ -705,7 +706,7 @@ function InfiniteCanvasPage() {
                 onClick={(event) => { event.preventDefault(); canvasMainRef.current?.focus(); }}
                 className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[var(--z-toast)] focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg"
             >
-                跳转到画布主内容
+                {l("跳转到画布主内容", "Skip to canvas content")}
             </a>
             <main
                 ref={canvasMainRef}

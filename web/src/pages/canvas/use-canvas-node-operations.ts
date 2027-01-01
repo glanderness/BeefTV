@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import copyToClipboard from "copy-to-clipboard";
 import { nanoid } from "nanoid";
@@ -188,11 +189,15 @@ export function useCanvasNodeOperations({
         if (type === CanvasNodeType.Upscale && !position) node.position.y -= 220 / Math.max(0.5, viewportScale || 1);
         if (type === CanvasNodeType.Text) {
             const nextNumber = nodesRef.current.filter((item) => item.type === CanvasNodeType.Text).length + 1;
-            node.title = `文本节点 ${nextNumber}`;
+            node.title = l(`文本节点 ${nextNumber}`, `Text ${nextNumber}`);
         }
         if (type === CanvasNodeType.Image || type === CanvasNodeType.Video || type === CanvasNodeType.Audio) {
             const nextNumber = nodesRef.current.filter((item) => item.type === type).length + 1;
-            const label = type === CanvasNodeType.Image ? "图片节点" : type === CanvasNodeType.Video ? "视频节点" : "音频节点";
+            const label = type === CanvasNodeType.Image
+                ? l("图片节点", "Image")
+                : type === CanvasNodeType.Video
+                    ? l("视频节点", "Video")
+                    : l("音频节点", "Audio");
             node.title = `${label} ${nextNumber}`;
         }
         commitNodes([...nodesRef.current, node]);

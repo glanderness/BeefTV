@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { useMemo, useState } from "react";
 
@@ -337,14 +338,14 @@ export function CanvasPresetPicker({
                     })
                 ) : (
                     <div className="py-8 text-center text-xs" style={{ color: theme.node.muted }}>
-                        没有匹配的预设
+                        {l("没有匹配的预设", "No matching presets")}
                     </div>
                 )}
             </div>
         </div>
     );
 
-    const triggerLabel = appearance === "quiet" ? "预设" : "打开提示词预设";
+    const triggerLabel = appearance === "quiet" ? l("预设", "Preset") : l("打开提示词预设", "Open prompt presets");
     const picker = (
         <Popover
             open={actualOpen}
@@ -364,7 +365,7 @@ export function CanvasPresetPicker({
                 aria-expanded={actualOpen}
             >
                 {appearance === "quiet" ? <LayoutTemplate className="size-3" /> : <WandSparkles className={dense ? "size-3" : "size-3.5"} />}
-                {compact ? null : <span className={appearance === "quiet" ? "font-medium" : "text-[var(--fs-tiny)] font-medium"}>预设</span>}
+                {compact ? null : <span className={appearance === "quiet" ? "font-medium" : "text-[var(--fs-tiny)] font-medium"}>{l("预设", "Preset")}</span>}
             </button>
         </Popover>
     );
