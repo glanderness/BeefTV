@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { mediaConversionSourceFingerprint } from "@/lib/canvas/media-conversion-fingerprint";
 import { hasConnectedExplicitVideoFrame } from "@/lib/canvas/video-reference-mode";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
@@ -63,7 +64,10 @@ export function findPendingUpstreamMediaInput(nodeId: string, nodes: CanvasNodeD
 export function formatPendingUpstreamMediaError(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]): string {
     const pending = findPendingUpstreamMediaInput(nodeId, nodes, connections);
     if (!pending) return "";
-    return `上游「${pending.title || pending.id}」仍在生成，完成后再生成，否则该参考素材会被漏掉`;
+    return l(
+        `上游「${pending.title || pending.id}」仍在生成，完成后再生成，否则该参考素材会被漏掉`,
+        `Upstream node "${pending.title || pending.id}" is still generating. Wait for it to finish so this reference is not skipped.`,
+    );
 }
 
 /**
@@ -86,7 +90,10 @@ export function formatMissingExplicitVideoFrameError(
     const explicitFrameMode = explicitOp === "image_to_video"
         || hasConnectedExplicitVideoFrame(sourceNode.metadata, connectedUpstreamIds);
     if (!explicitFrameMode) return "";
-    return "当前处于首尾帧模式，请先连接首帧图片或等待上游图片就绪后再生成";
+    return l(
+        "当前处于首尾帧模式，请先连接首帧图片或等待上游图片就绪后再生成",
+        "In start/end frame mode, connect a start frame image or wait for the upstream image to be ready before generating.",
+    );
 }
 
 /**
@@ -126,6 +133,9 @@ export function formatPendingMediaConversionError(nodeId: string, nodes: CanvasN
     const pendingConversion = findPendingMediaConversionInput(nodeId, nodes, connections);
     if (!pendingConversion) return "";
     const status = pendingConversion.metadata?.mediaConversion?.status;
-    const reason = status === "stale" ? "输入或方式已变化" : status === "processing" ? "仍在处理中" : "尚未完成本地转换";
-    return `转换节点「${pendingConversion.title || pendingConversion.id}」${reason}，完成后才能执行下游生成`;
+    const reason = status === "stale" ? l("输入或方式已变化", "inputs or mode changed") : status === "processing" ? l("仍在处理中", "still processing") : l("尚未完成本地转换", "local conversion not finished");
+    return l(
+        `转换节点「${pendingConversion.title || pendingConversion.id}」${reason}，完成后才能执行下游生成`,
+        `Conversion node "${pendingConversion.title || pendingConversion.id}" (${reason}) must finish before running downstream generation.`,
+    );
 }

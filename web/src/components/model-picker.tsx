@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { AlertCircle, Check, ChevronDown, Star } from "lucide-react";
@@ -40,7 +41,7 @@ export function ModelPicker({
     className,
     popoverClassName,
     fullWidth = false,
-    placeholder = "选择模型",
+    placeholder,
     onMissingConfig,
     variant = "creation",
     requirements,
@@ -48,6 +49,8 @@ export function ModelPicker({
     showVideoPriceDetails = true,
     explicitOptions,
 }: ModelPickerProps) {
+    const { locale } = useI18n();
+    const resolvedPlaceholder = placeholder ?? l("选择模型", "Select model");
     const webMode = isWebWorkspaceMode();
     const providerMenu = variant === "canvas" && Boolean(capability);
     const pickerId = useId();
@@ -77,7 +80,7 @@ export function ModelPicker({
                 const models = options.filter((model) => resolveModelChannel(config, model).id === channel.id);
                 return {
                     key: channel.id,
-                    label: channel.name || "未命名渠道",
+                    label: channel.name || l("未命名渠道", "Unnamed channel"),
                     models: groupModelsByDisplayName(config, models),
                 };
             })
@@ -85,7 +88,7 @@ export function ModelPicker({
         // options 已由当前有效渠道重建；任何无法解析渠道的旧值都直接丢弃，
         // 不再显示“其他模型 / 未指定渠道”这种不可用入口。
         return channelGroups;
-    }, [config, options]);
+    }, [config, locale, options]);
     const pinnedModelGroups = useMemo(() => {
         const pinned: DisplayModelGroup[] = [];
         for (const group of optionGroups) {
@@ -110,12 +113,12 @@ export function ModelPicker({
     const creationVariant = variant !== "default";
     const triggerLabel = current
         ? (creationVariant ? pickerModelDisplayName(config, current, showConfiguredModelName) : pickerModelOptionLabel(config, current, showConfiguredModelName))
-        : placeholder;
+        : resolvedPlaceholder;
     const triggerTitle = current
         ? currentCompatibilityError
             ? `${pickerModelOptionLabel(config, current, showConfiguredModelName)} · ${currentCompatibilityError}`
             : pickerModelOptionLabel(config, current, showConfiguredModelName)
-        : placeholder;
+        : resolvedPlaceholder;
 
     useLayoutEffect(() => {
         const trigger = triggerRef.current;
@@ -228,7 +231,7 @@ export function ModelPicker({
         const model = compatibleModelInGroup(config, modelGroup.models, selectionRequirements, selected ? current : undefined);
         const displayModel = model || (selected ? current : modelGroup.models[0]);
         const issue = model ? null : modelCompatibilityIssue(config, modelGroup.models[0], selectionRequirements);
-        const disabledReason = model ? "" : issue?.reason || "当前输入不符合该模型能力";
+        const disabledReason = model ? "" : issue?.reason || l("当前输入不符合该模型能力", "Current input is incompatible with this model");
         const shortDisabledReason = model ? "" : issue?.shortReason || disabledReason;
         const bundleSubtitle = !shortDisabledReason && capability === "audio" ? audioModelBundleSubtitle(config, displayModel) : "";
         const disabledColor = theme.node.label;
@@ -286,9 +289,9 @@ export function ModelPicker({
                 <button
                     type="button"
                     className="provider-model-pin-btn"
-                    aria-label={pinned ? `取消置顶 ${modelGroup.label}` : `置顶 ${modelGroup.label} 到常用`}
+                    aria-label={pinned ? l(`取消置顶 ${modelGroup.label}`, `Unpin ${modelGroup.label}`) : l(`置顶 ${modelGroup.label} 到常用`, `Pin ${modelGroup.label}`)}
                     aria-pressed={pinned}
-                    title={pinned ? "取消置顶常用" : "置顶到常用"}
+                    title={pinned ? l("取消置顶常用", "Unpin") : l("置顶到常用", "Pin to favorites")}
                     onClick={(event) => {
                         event.stopPropagation();
                         togglePinnedGroup(modelGroup, displayModel);
@@ -302,7 +305,7 @@ export function ModelPicker({
     const flatWebList = webMode && optionGroups.length === 1;
     const content = providerMenu && capability ? (
         <div ref={menuRef} onKeyDown={handleMenuKeyDown} data-canvas-no-zoom onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}>
-            {optionGroups.length ? <ModelProviderMenu groups={optionGroups} pinnedModels={pinnedModelGroups} current={current} capability={capability} theme={theme} renderOption={renderModelOption} /> : <div role="listbox" aria-label={placeholder} className="canvas-model-picker-empty provider-model-empty">{emptyModelLabel(config, capability)}</div>}
+            {optionGroups.length ? <ModelProviderMenu groups={optionGroups} pinnedModels={pinnedModelGroups} current={current} capability={capability} theme={theme} renderOption={renderModelOption} /> : <div role="listbox" aria-label={resolvedPlaceholder} className="canvas-model-picker-empty provider-model-empty">{emptyModelLabel(config, capability)}</div>}
         </div>
     ) : (
         <div
@@ -320,7 +323,7 @@ export function ModelPicker({
                 } as CSSProperties
             }
             role="listbox"
-            aria-label={placeholder}
+            aria-label={resolvedPlaceholder}
             onKeyDown={handleMenuKeyDown}
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
@@ -331,7 +334,7 @@ export function ModelPicker({
                         {pinnedModelGroups.length > 0 ? (
                             <div className="mb-1 pb-1" style={{ borderBottom: `1px solid ${theme.toolbar.border}` }}>
                                 <div className="canvas-model-picker-subheading">
-                                    <span>常用模型</span>
+                                    <span>{l("常用模型", "Pinned")}</span>
                                 </div>
                                 <div className="canvas-model-picker-options grid min-w-0 gap-1">
                                     {pinnedModelGroups.map((group) => renderModelOption(group, "pinned"))}
@@ -343,11 +346,11 @@ export function ModelPicker({
                         </div>
                     </section>
                 ) : activeGroupKey === null ? (
-                    <div className="canvas-model-picker-brands" aria-label="选择模型品牌">
+                    <div className="canvas-model-picker-brands" aria-label={l("选择模型品牌", "Select model provider")}>
                         {pinnedModelGroups.length > 0 ? (
                             <section className="canvas-model-picker-group mb-1 pb-1" style={{ borderBottom: `1px solid ${theme.toolbar.border}` }}>
                                 <div className="canvas-model-picker-subheading">
-                                    <span>常用模型</span>
+                                    <span>{l("常用模型", "Pinned")}</span>
                                 </div>
                                 <div className="canvas-model-picker-options grid min-w-0 gap-1">
                                     {pinnedModelGroups.map((group) => renderModelOption(group, "pinned"))}
@@ -362,7 +365,7 @@ export function ModelPicker({
                         })}
                     </div>
                 ) : <div className="canvas-model-picker-two-pane">
-                    <div className="canvas-model-picker-brand-rail" aria-label="模型品牌">
+                    <div className="canvas-model-picker-brand-rail" aria-label={l("模型品牌", "Model providers")}>
                         {optionGroups.map((group) => {
                             return <button key={group.key} type="button" className={cn("canvas-model-picker-brand", activeGroupKey === group.key && "is-active")} aria-expanded={activeGroupKey === group.key} onClick={() => toggleGroup(group)}>
                                 <span className="canvas-model-picker-brand-copy"><strong>{group.label}</strong></span>
@@ -423,20 +426,20 @@ export function ModelPicker({
                 <span
                     className="hidden sm:inline-block shrink-0 max-w-24 overflow-hidden text-ellipsis whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-normal leading-none"
                     style={{ background: theme.toolbar.itemHover, color: theme.node.muted }}
-                    title={`第三方渠道：${thirdPartyChannelLabel}`}
+                    title={l(`第三方渠道：${thirdPartyChannelLabel}`, `Custom channel: ${thirdPartyChannelLabel}`)}
                 >
                     {thirdPartyChannelLabel}
                 </span>
             ) : null}
             {showVideoPriceDetails && priceLines.length > 0 ? <Popover trigger="click" placement="topLeft" content={
                 <div className="max-w-[min(26rem,calc(100vw-3rem))] text-xs leading-relaxed" role="note">
-                    <p>视频参考单价</p>
+                    <p>{l("视频参考单价", "Video reference pricing")}</p>
                     {priceLines.map((line) => <p key={line}>{line}</p>)}
-                    <p>实际费用见生成账单。素材仍需通过审核。</p>
+                    <p>{l("实际费用见生成账单。素材仍需通过审核。", "Actual charges appear in usage history. Media is subject to moderation.")}</p>
                 </div>
             }>
-                <button type="button" className="shrink-0 rounded px-1 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ color: theme.node.muted }} aria-label="视频参考单价" title={priceLines.join("\n")}>
-                    价格
+                <button type="button" className="shrink-0 rounded px-1 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ color: theme.node.muted }} aria-label={l("视频参考单价", "Video reference pricing")} title={priceLines.join("\n")}>
+                    {l("价格", "Price")}
                 </button>
             </Popover> : null}
         </div>
@@ -444,12 +447,12 @@ export function ModelPicker({
 }
 
 function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
-    const label = capability === "image" ? "生图" : capability === "video" ? "视频" : capability === "text" ? "文本" : capability === "audio" ? "音频" : "";
-    if (capability && config.models.length) return `暂无支持当前输入的${label}模型`;
+    const label = capability === "image" ? l("生图", "image") : capability === "video" ? l("视频", "video") : capability === "text" ? l("文本", "text") : capability === "audio" ? l("音频", "audio") : "";
+    if (capability && config.models.length) return l(`暂无支持当前输入的${label}模型`, `No ${label} models support the current input`);
     if (isWebWorkspaceMode()) {
-        return config.models.length ? `暂无匹配的${label}模型` : "当前没有可用的官方模型，请刷新页面或稍后再试";
+        return config.models.length ? l(`暂无匹配的${label}模型`, `No matching ${label} models`) : l("当前没有可用的官方模型，请刷新页面或稍后再试", "No official models available. Refresh or try again later.");
     }
-    return config.models.length ? `暂无匹配的${label}模型` : "当前没有可用模型，请联系管理员或检查模型配置";
+    return config.models.length ? l(`暂无匹配的${label}模型`, `No matching ${label} models`) : l("当前没有可用模型，请联系管理员或检查模型配置", "No models available. Contact your admin or check model settings.");
 }
 
 function ModelLabel({

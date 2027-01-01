@@ -2,19 +2,25 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Button as RACButton } from "react-aria-components";
 
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { l, useI18n } from "@/i18n";
 import { formatInlineCostEstimate, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
 import { cn } from "@/lib/utils";
 import { estimateGenerationCost, type CostEstimate, type CostEstimateTarget, type GenerationCostEstimate } from "@/services/api/cost-estimate";
 
 export type CostEstimateFetcher = (targets: CostEstimateTarget[], signal?: AbortSignal) => Promise<GenerationCostEstimate>;
 
-const UNAVAILABLE_OFFICIAL_ESTIMATE: CostEstimate = {
-    amount: null,
-    unavailable: true,
-    label: "暂未显示报价",
-    basis: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
-    text: "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试",
-};
+const UNAVAILABLE_OFFICIAL_BASIS = "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试";
+
+function unavailableOfficialEstimate(): CostEstimate {
+    // Keep canonical Chinese in state so formatInlineCostEstimate localizes dynamically on locale switches.
+    return {
+        amount: null,
+        unavailable: true,
+        label: "暂未显示报价",
+        basis: UNAVAILABLE_OFFICIAL_BASIS,
+        text: UNAVAILABLE_OFFICIAL_BASIS,
+    };
+}
 
 function isOfficialModelKey(modelKey: string): boolean {
     return modelKey.trim().startsWith("beeftv::");
@@ -54,7 +60,7 @@ export function useGenerationCostEstimateState(
                     setState({
                         requestKey,
                         modelKey: parsed.modelKey,
-                        estimate: first ?? (official ? UNAVAILABLE_OFFICIAL_ESTIMATE : null),
+                        estimate: first ?? (official ? unavailableOfficialEstimate() : null),
                     });
                 })
                 .catch(() => {
@@ -62,7 +68,7 @@ export function useGenerationCostEstimateState(
                     setState({
                         requestKey,
                         modelKey: parsed.modelKey,
-                        estimate: official ? UNAVAILABLE_OFFICIAL_ESTIMATE : null,
+                        estimate: official ? unavailableOfficialEstimate() : null,
                     });
                 });
         }, debounceMs);
@@ -89,12 +95,13 @@ export function GenerationCostLabel({
     className?: string;
     style?: CSSProperties;
 }) {
+    useI18n();
     return (
         <Tooltip title={display.tooltip} delay={150}>
             <RACButton
                 data-testid="generation-cost-badge"
                 data-unavailable={display.unavailable ? "true" : undefined}
-                aria-label={`价格预估：${display.tooltip}`}
+                aria-label={`${l("价格预估：", "Est. cost: ")}${display.tooltip}`}
                 className={cn(
                     "inline-flex shrink-0 cursor-default select-none items-center whitespace-nowrap border-0 bg-transparent p-0 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     display.unavailable && "text-muted-foreground",
@@ -125,8 +132,9 @@ export function GenerationCostBadge({
     className?: string;
     style?: CSSProperties;
 }) {
+    const { locale } = useI18n();
     const { estimate } = useGenerationCostEstimateState(target, { fetcher, refreshKey, isOfficial });
-    const display = useMemo(() => formatInlineCostEstimate(estimate, { hideVariableRate }), [estimate, hideVariableRate]);
+    const display = useMemo(() => formatInlineCostEstimate(estimate, { hideVariableRate }), [estimate, hideVariableRate, locale]);
     if (!display) return null;
     return <GenerationCostLabel display={display} className={className} style={style} />;
 }

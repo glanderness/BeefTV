@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 
 type GenerationCountInputProps = {
@@ -10,6 +11,7 @@ type GenerationCountInputProps = {
 };
 
 export function GenerationCountInput({ label, value, quickCount, max, theme, onChange }: GenerationCountInputProps) {
+    const { l } = useI18n();
     const custom = value > quickCount;
     const commit = (input: HTMLInputElement) => {
         if (!input.value && !custom) return;
@@ -26,7 +28,7 @@ export function GenerationCountInput({ label, value, quickCount, max, theme, onC
                 min={1}
                 max={max}
                 aria-label={label}
-                placeholder="输入"
+                placeholder={l("输入", "Custom")}
                 className="min-w-0 flex-1 bg-transparent px-2 text-center outline-none placeholder:text-current placeholder:opacity-55 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 style={{ color: theme.node.text, WebkitTextFillColor: theme.node.text }}
                 defaultValue={custom ? value : ""}

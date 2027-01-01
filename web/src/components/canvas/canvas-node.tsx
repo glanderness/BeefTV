@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Lock, Maximize2, Palette } from "lucide-react";
-import { l } from "@/i18n";
+import { l, useI18n } from "@/i18n";
 
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { BatchChildActionBar, BatchPrimaryBadge, BatchRootActionBar, BatchToggleBadge } from "./canvas-node-batch-controls";
@@ -160,6 +160,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     onConfirmVideoCrop,
     onContextMenu,
 }: CanvasNodeProps) {
+    useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const [hovered, setHovered] = useState(false);
     const pointerInsideRef = useRef(false);
@@ -642,8 +643,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                             color: data.metadata.versionPrimary ? theme.accent.primary : theme.node.text,
                             outlineColor: theme.accent.primary,
                         }}
-                        title={data.metadata.versionLabel + (data.metadata.versionPrimary ? " · 主版本" : "") + "，点击查看版本对比"}
-                        aria-label={data.metadata.versionLabel + (data.metadata.versionPrimary ? "，主版本" : "") + "，查看版本对比"}
+                        title={data.metadata.versionLabel + (data.metadata.versionPrimary ? l(" · 主版本", " · Primary") : "") + l("，点击查看版本对比", " — click to compare versions")}
+                        aria-label={data.metadata.versionLabel + (data.metadata.versionPrimary ? l("，主版本", ", primary version") : "") + l("，查看版本对比", ", compare versions")}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => { event.stopPropagation(); onOpenVersions?.(data); }}
                     >
@@ -780,7 +781,8 @@ function areCanvasNodePropsEqual(previous: CanvasNodeProps, next: CanvasNodeProp
 }
 
 function NodeLockBadge({ theme }: { theme: CanvasTheme }) {
-    return <span className="pointer-events-none grid size-7 shrink-0 place-items-center rounded-md border" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }} title="节点已锁定"><Lock className="size-3.5" /></span>;
+    useI18n();
+    return <span className="pointer-events-none grid size-7 shrink-0 place-items-center rounded-md border" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }} title={l("节点已锁定", "Node locked")}><Lock className="size-3.5" /></span>;
 }
 
 function ResizeHandle({ corner, maxScale, onMouseDown }: { corner: ResizeCorner; maxScale: number; onMouseDown: (event: React.MouseEvent, corner: ResizeCorner) => void }) {
@@ -863,6 +865,7 @@ function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme
 }
 
 function ConnectionSideRail({ side, scale, theme, visible = false, onPointerDown }: { side: "left" | "right"; scale: number; theme: CanvasTheme; visible?: boolean; onPointerDown: (event: React.PointerEvent, anchorRatio: number) => void }) {
+    useI18n();
     const handleRef = useRef<HTMLSpanElement>(null);
     const [railHovered, setRailHovered] = useState(false);
     const inverseScale = 1 / Math.max(scale, 0.05);
@@ -918,7 +921,7 @@ function ConnectionSideRail({ side, scale, theme, visible = false, onPointerDown
             onPointerDown={(event) => onPointerDown(event, 0.5)}
             onFocus={() => setRailHovered(true)}
             onBlur={() => { setRailHovered(false); resetHandle(); }}
-            aria-label={`${side === "left" ? "输入" : "输出"}连接点，单击创建节点或拖动连线`}
+            aria-label={side === "left" ? l("输入连接点，单击创建节点或拖动连线", "Input port — click to add node or drag to connect") : l("输出连接点，单击创建节点或拖动连线", "Output port — click to add node or drag to connect")}
         >
             <span
                 ref={handleRef}

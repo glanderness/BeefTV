@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useI18n } from "@/i18n";
 import { VideoSettingsPanel, videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@/components/video-settings-panel";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, standaloneVideoRatioOperation } from "@/lib/model-capabilities";
@@ -23,6 +24,7 @@ type CanvasVideoSettingsPopoverProps = {
 };
 
 export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClassName, placement = "topLeft", summaryOverride, taskConstraints, hasReferenceMedia = false, children }: CanvasVideoSettingsPopoverProps) {
+    const { l } = useI18n();
     useRuntimeProtocolCatalogVersion();
     const theme = canvasThemes[useActiveTheme()];
     const capabilityConfig = modelCapabilityConfigFor(config, config.model);
@@ -40,16 +42,18 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClass
     const activeScenePreset = scenePresetId !== "none" ? videoProfile?.scenePresets?.find((item) => item.id === scenePresetId) : undefined;
     const count = normalizeVideoGenerationCount(config.count);
     const resolutionText = resolutionSupported ? videoResolutionLabel(resolution) : "";
-    const ratioPart = taskConstraints?.ratioLabel || (sizeSupported ? videoSizeLabel(size) : "");
-    const durationPart = taskConstraints?.durationLocked ? "随原视频时长" : videoSecondsLabel(config.videoSeconds, videoProfile);
-    const followsSourceTogether = taskConstraints?.ratioLabel === "随原视频" && Boolean(taskConstraints?.durationLocked);
+    const rawRatioLabel = taskConstraints?.ratioLabel;
+    const normalizedRatioLabel = rawRatioLabel === "随原视频" ? l("随原视频", "Match source") : rawRatioLabel === "随首帧" ? l("随首帧", "Match start frame") : rawRatioLabel;
+    const ratioPart = normalizedRatioLabel || (sizeSupported ? videoSizeLabel(size) : "");
+    const durationPart = taskConstraints?.durationLocked ? l("随原视频时长", "Match source") : videoSecondsLabel(config.videoSeconds, videoProfile);
+    const followsSourceTogether = (rawRatioLabel === "随原视频" || rawRatioLabel === "Match source") && Boolean(taskConstraints?.durationLocked);
     const summary = [
         ...(resolutionText ? [hdrActive ? `${resolutionText} HDR` : resolutionText] : hdrActive ? ["HDR"] : []),
-        ...(draftActive ? ["样片"] : []),
-        ...(webSearchActive ? ["联网"] : []),
-        ...(followsSourceTogether ? ["随原视频（比例与时长）"] : [...(ratioPart ? [ratioPart] : []), ...(durationPart ? [durationPart] : [])]),
+        ...(draftActive ? [l("样片", "Draft")] : []),
+        ...(webSearchActive ? [l("联网", "Web")] : []),
+        ...(followsSourceTogether ? [l("随原视频（比例与时长）", "Match source (ratio & duration)")] : [...(ratioPart ? [ratioPart] : []), ...(durationPart ? [durationPart] : [])]),
         ...(activeScenePreset ? [activeScenePreset.shortLabel || activeScenePreset.label] : []),
-        ...(count > 1 ? [`${count} 条`] : []),
+        ...(count > 1 ? [l(`${count} 条`, `${count} clips`)] : []),
     ].join(" · ");
     const displaySummary = summaryOverride || summary;
 

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Maximize2, Minimize2, Pause, Play, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 
 import { useVideoAudioTrack } from "@/hooks/use-video-audio-track";
+import { l, useI18n } from "@/i18n";
 import { formatVideoTimestampLabel } from "@/lib/canvas/canvas-video-timestamp";
 import { isUndecodableVideoTrack, isVideoSpaceShortcutIgnoredTarget, normalizeVideoPlayerMimeType } from "@/lib/video-player-policy";
 import { CanvasAssistantReworkBubble } from "./canvas-assistant-rework-bubble";
@@ -100,7 +101,7 @@ function formatVideoClock(seconds: number): string {
 export function CanvasNodeVideoPlayer({
     src,
     mimeType,
-    title = "视频",
+    title,
     className,
     brandColor = "#f5f5f5",
     preload = "metadata",
@@ -115,6 +116,8 @@ export function CanvasNodeVideoPlayer({
     onFirstFramePresented,
     onAskAssistantAtTime,
 }: CanvasNodeVideoPlayerProps) {
+    useI18n();
+    const resolvedTitle = title ?? l("视频", "Video");
     const rootRef = useRef<HTMLDivElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const reworkButtonRef = useRef<HTMLButtonElement>(null);
@@ -383,7 +386,7 @@ export function CanvasNodeVideoPlayer({
         >
             <video
                 ref={videoRef}
-                title={title}
+                title={resolvedTitle}
                 playsInline
                 preload={preload}
                 muted={effectiveMuted}
@@ -458,8 +461,8 @@ export function CanvasNodeVideoPlayer({
             {isFullscreen ? (
                 <button
                     type="button"
-                    aria-label="退出全屏播放"
-                    title="退出全屏 (Esc)"
+                    aria-label={l("退出全屏播放", "Exit fullscreen")}
+                    title={l("退出全屏 (Esc)", "Exit fullscreen (Esc)")}
                     className={`absolute right-4 top-4 z-[var(--node-z-overlay)] grid size-9 place-items-center rounded-full border border-white/15 bg-black/65 text-white transition-opacity hover:bg-black/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${controlsVisibilityClass}`}
                     onPointerDown={stopCanvasEvent}
                     onMouseDown={stopCanvasEvent}
@@ -478,8 +481,8 @@ export function CanvasNodeVideoPlayer({
                     style={reworkPosition ? { left: reworkPosition.left, top: reworkPosition.top } : { left: 12, top: 12, visibility: "hidden" }}
                 >
                     <CanvasAssistantReworkBubble
-                        title={`修改 ${formatVideoTimestampLabel(reworkTime)} 附近`}
-                        placeholder="描述这里想怎么调整，回车直接发送…"
+                        title={l(`修改 ${formatVideoTimestampLabel(reworkTime)} 附近`, `Edit around ${formatVideoTimestampLabel(reworkTime)}`)}
+                        placeholder={l("描述这里想怎么调整，回车直接发送…", "Describe what to change here, Enter to send…")}
                         className="w-[min(340px,calc(100vw-24px))]"
                         onClose={() => setReworkTime(null)}
                         onSubmit={(instruction, options) => {
@@ -493,7 +496,7 @@ export function CanvasNodeVideoPlayer({
             ) : null}
             <div
                 role="group"
-                aria-label={`${title} 播放控制`}
+                aria-label={l(`${resolvedTitle} 播放控制`, `${resolvedTitle} playback controls`)}
                 className={`absolute inset-x-0 bottom-0 z-[var(--node-z-overlay)] flex min-h-[var(--canvas-video-controls-height)] items-center gap-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2.5 pb-2 pt-5 text-white transition-opacity ${controlsVisibilityClass}`}
                 onPointerDown={stopCanvasEvent}
                 onMouseDown={stopCanvasEvent}
@@ -504,7 +507,7 @@ export function CanvasNodeVideoPlayer({
             >
                 <button
                     type="button"
-                    aria-label={playing ? "暂停" : "播放"}
+                    aria-label={playing ? l("暂停", "Pause") : l("播放", "Play")}
                     className="grid size-7 shrink-0 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
                     onClick={togglePlay}
                 >
@@ -515,7 +518,7 @@ export function CanvasNodeVideoPlayer({
                 </span>
                 <input
                     type="range"
-                    aria-label="播放进度"
+                    aria-label={l("播放进度", "Playback progress")}
                     min={0}
                     max={progressMax}
                     step={0.05}
@@ -533,9 +536,9 @@ export function CanvasNodeVideoPlayer({
                     <button
                         ref={reworkButtonRef}
                         type="button"
-                        aria-label={`让助手修改 ${formatVideoClock(currentTime)} 附近`}
+                        aria-label={l(`让助手修改 ${formatVideoClock(currentTime)} 附近`, `Ask assistant to edit around ${formatVideoClock(currentTime)}`)}
                         aria-expanded={reworkTime !== null}
-                        title={`让助手修改此处 (${formatVideoClock(currentTime)})`}
+                        title={l(`让助手修改此处 (${formatVideoClock(currentTime)})`, `Ask assistant to edit here (${formatVideoClock(currentTime)})`)}
                         className={`grid size-7 shrink-0 place-items-center rounded-full text-white/95 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${reworkTime !== null ? "bg-white/28" : "bg-white/14 hover:bg-white/25"}`}
                         onClick={() => {
                             if (reworkTime !== null) {
@@ -554,7 +557,7 @@ export function CanvasNodeVideoPlayer({
                 ) : null}
                 <button
                     type="button"
-                    aria-label={effectiveMuted ? "取消静音" : "静音"}
+                    aria-label={effectiveMuted ? l("取消静音", "Unmute") : l("静音", "Mute")}
                     aria-disabled={noAudio}
                     disabled={noAudio}
                     className="grid size-7 shrink-0 place-items-center rounded-full text-white/90 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
@@ -573,8 +576,8 @@ export function CanvasNodeVideoPlayer({
                 </button>
                 <button
                     type="button"
-                    aria-label={isFullscreen ? "退出全屏" : "全屏"}
-                    title={isFullscreen ? "退出全屏" : "全屏"}
+                    aria-label={isFullscreen ? l("退出全屏", "Exit fullscreen") : l("全屏", "Fullscreen")}
+                    title={isFullscreen ? l("退出全屏", "Exit fullscreen") : l("全屏", "Fullscreen")}
                     aria-pressed={isFullscreen}
                     className="grid size-7 shrink-0 place-items-center rounded-full text-white/90 hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
                     onClick={toggleFullscreen}

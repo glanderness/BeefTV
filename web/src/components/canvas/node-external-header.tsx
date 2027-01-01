@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ChangeEvent, type CSSProperties, type MouseEvent } from "react";
 import { BookOpenCheck, Clapperboard, FileText, GripVertical, Image as ImageIcon, Lock, Move3d, Music2, Pencil, Settings2, Video } from "lucide-react";
 
+import { l, useI18n } from "@/i18n";
 import { CANVAS_VIEWPORT_PREVIEW_EVENT } from "@/lib/canvas/canvas-live-viewport";
 import type { canvasThemes } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeData, type CanvasNodeTypeId } from "@/types/canvas";
@@ -24,6 +25,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
     onCommit: () => void;
     onCancel: () => void;
 }) {
+    useI18n();
     const headerRef = useRef<HTMLDivElement>(null);
     const isImage = node.type === CanvasNodeType.Image;
     useEffect(() => {
@@ -74,7 +76,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
         ...useCanvasTitleInput(editing, onCommit, onCancel),
         value: draft,
         onChange: (event: ChangeEvent<HTMLInputElement>) => onDraftChange(event.target.value),
-        "aria-label": "节点名称",
+        "aria-label": l("节点名称", "Node name"),
     };
 
     const hideDenseLabel = !active && !editing && scale < 0.24;
@@ -121,8 +123,8 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                     // LibTV 标题行只展示节点类型图标；保留无障碍拖动按钮，但不额外绘制抓手，
                     // 节点主体仍支持拖动，避免标题前出现一组原版没有的竖向点。
                     className="flex size-0 shrink-0 touch-none items-center justify-center overflow-hidden rounded p-0 opacity-0 cursor-grab active:cursor-grabbing disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-1"
-                    aria-label={node.metadata?.locked ? "节点已锁定" : `拖动节点：${node.title}`}
-                    title={node.metadata?.locked ? "节点已锁定，请先解锁" : isImage ? "拖动此处移动节点；双击名称可重命名" : "拖动此处移动节点；点击名称可重命名"}
+                    aria-label={node.metadata?.locked ? l("节点已锁定", "Node locked") : l(`拖动节点：${node.title}`, `Drag node: ${node.title}`)}
+                    title={node.metadata?.locked ? l("节点已锁定，请先解锁", "Node is locked. Unlock to move.") : isImage ? l("拖动此处移动节点；双击名称可重命名", "Drag to move; double-click name to rename") : l("拖动此处移动节点；点击名称可重命名", "Drag to move; click name to rename")}
                     disabled={!onDragStart || Boolean(node.metadata?.locked)}
                     onPointerDown={(event) => {
                         if (event.button !== 0) return;
@@ -164,7 +166,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                         } : onEdit}
                         onDoubleClick={isImage ? onEdit : undefined}
                         title={node.title || undefined}
-                        aria-label={`编辑节点名称：${node.title}`}
+                        aria-label={l(`编辑节点名称：${node.title}`, `Rename node: ${node.title}`)}
                     >
                         <span className="canvas-node-title-text min-w-0 truncate">{node.title}</span>
                         <Pencil className={`canvas-node-title-edit-icon size-2.5 shrink-0 transition-opacity group-hover:opacity-100 ${active ? "opacity-75" : "opacity-30"}`} />

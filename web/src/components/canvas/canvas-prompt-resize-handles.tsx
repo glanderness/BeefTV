@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { clampPromptEditorModalSize } from "@/lib/canvas/canvas-prompt-editor-size";
@@ -18,6 +19,7 @@ export const PROMPT_EDITOR_MODAL_DEFAULT_WIDTH = 1200;
 export const PROMPT_EDITOR_MODAL_DEFAULT_HEIGHT = 420;
 
 export function PromptResizeHandle({ height, min, max, onResize, onReset }: { height: number; min: number; max: number; onResize: (height: number) => void; onReset?: () => void }) {
+    useI18n();
     const dragRef = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
 
     const finishResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -47,8 +49,8 @@ export function PromptResizeHandle({ height, min, max, onResize, onReset }: { he
             type="button"
             className="canvas-node-composer-resize-handle"
             role="separator"
-            aria-label="调整提示词输入高度"
-            title="拖动调整输入高度，双击恢复自动高度"
+            aria-label={l("调整提示词输入高度", "Resize prompt height")}
+            title={l("拖动调整输入高度，双击恢复自动高度", "Drag to resize height; double-click to reset to auto")}
             aria-orientation="horizontal"
             aria-valuemin={min}
             aria-valuemax={max}
@@ -107,6 +109,7 @@ export function PromptModalResizeHandle({
     onReset?: () => void;
     accent: string;
 }) {
+    useI18n();
     const dragRef = useRef<{ pointerId: number; startX: number; startY: number; width: number; height: number } | null>(null);
 
     const finishResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -130,8 +133,8 @@ export function PromptModalResizeHandle({
         <button
             type="button"
             className="absolute bottom-1.5 right-1.5 z-10 grid size-5 cursor-nwse-resize touch-none place-items-center opacity-60 transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-2"
-            aria-label="拖动调整窗口大小"
-            title="拖动调整窗口宽高，双击恢复默认尺寸，也可用方向键调整"
+            aria-label={l("拖动调整窗口大小", "Resize window")}
+            title={l("拖动调整窗口宽高，双击恢复默认尺寸，也可用方向键调整", "Drag to resize; double-click to reset, or use arrow keys")}
             onDoubleClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

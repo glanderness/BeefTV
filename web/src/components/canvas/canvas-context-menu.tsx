@@ -39,7 +39,7 @@ import {
 
 import { CanvasCreateMenu, type CanvasCreateCommand } from "@/components/canvas/canvas-create-menu";
 import { CanvasStoryboardBindSubmenu, type CanvasStoryboardMenuTarget } from "@/components/canvas/canvas-context-menu-storyboard";
-import { useI18n } from "@/i18n";
+import { l as pickLocale, useI18n } from "@/i18n";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
@@ -48,7 +48,6 @@ import { hasCanvasImagePreviewMedia } from "@/lib/canvas/canvas-batch-preview";
 import { canvasNodeAssetCategory } from "@/lib/canvas/canvas-node-asset";
 import { isCanvasFolderNode, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { resolveAddNodeMenuCommands, type AddNodeMenuContext } from "@/lib/canvas/tool-registry";
-import { entityCategoryLabel, entityCategoryShortLabel } from "@/lib/entity-card";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
@@ -256,7 +255,6 @@ export function CanvasNodeContextMenu({
     const isFrame = isFrameNode(node);
     const isFolder = isCanvasFolderNode(node);
     const isLinkedAssetFolder = Boolean(node?.metadata?.folder?.assetFolderId);
-    const containerLabel = isLinkedAssetFolder ? "文件夹" : "分组";
     const hasNodeContent = isText ? Boolean(nodeContent.trim()) : Boolean(nodeContent);
     const canSaveAsset = Boolean(node && !isCharacterReference && !isStyleBoard && (isText ? hasNodeContent : hasNodeContent && (isImage || isVideo || isAudio)));
     const canOpenPreview = Boolean(isImage ? (hasCanvasImagePreviewMedia(node) || hasBatchPreview) : isVideo && (hasNodeContent || node?.metadata?.storageKey));
@@ -269,8 +267,8 @@ export function CanvasNodeContextMenu({
     const storyboardMenuButton = canBindToStoryboard ? (
         <MenuButton
             icon={<Clapperboard className="size-4" />}
-            label="关联至分镜镜头"
-            detail={bindableAssetCount > 1 ? `批量关联 ${bindableAssetCount} 个素材` : undefined}
+            label={l("关联至分镜镜头", "Link to storyboard shots")}
+            detail={bindableAssetCount > 1 ? l(`批量关联 ${bindableAssetCount} 个素材`, `Link ${bindableAssetCount} assets`) : undefined}
             chevron
             onClick={() => setStoryboardOpen(true)}
         />
@@ -322,18 +320,18 @@ export function CanvasNodeContextMenu({
                         />
                     ) : menu.type === "node" && isImage && entityCardOpen && onSaveAsEntityCard ? (
                         <>
-                            <MenuHeader title="存为主体卡" description={node?.title || "图片节点"} onBack={() => setEntityCardOpen(false)} />
-                            <MenuSection label="选择主体卡类型" />
-                            <MenuButton icon={<UserRound />} label="存为角色卡" detail="人物外观、画风与音色跨镜头复用" onClick={() => runAction(() => onSaveAsEntityCard("character"))} />
-                            <MenuButton icon={<MapPin />} label="存为场景卡" detail="固定场景空间、光影与氛围" onClick={() => runAction(() => onSaveAsEntityCard("environment"))} />
-                            <MenuButton icon={<Package />} label="存为道具卡" detail="锁定关键道具材质、尺寸与用途" onClick={() => runAction(() => onSaveAsEntityCard("prop"))} />
+                            <MenuHeader title={l("存为主体卡", "Save as Entity Card")} description={node?.title || l("图片节点", "Image Node")} onBack={() => setEntityCardOpen(false)} />
+                            <MenuSection label={l("选择主体卡类型", "Choose Card Type")} />
+                            <MenuButton icon={<UserRound />} label={l("存为角色卡", "Save as Character")} detail={l("人物外观、画风与音色跨镜头复用", "Reuse look, style & voice across shots")} onClick={() => runAction(() => onSaveAsEntityCard("character"))} />
+                            <MenuButton icon={<MapPin />} label={l("存为场景卡", "Save as Scene")} detail={l("固定场景空间、光影与氛围", "Keep layout, lighting & mood consistent")} onClick={() => runAction(() => onSaveAsEntityCard("environment"))} />
+                            <MenuButton icon={<Package />} label={l("存为道具卡", "Save as Prop")} detail={l("锁定关键道具材质、尺寸与用途", "Keep material, scale & usage consistent")} onClick={() => runAction(() => onSaveAsEntityCard("prop"))} />
                         </>
                     ) : menu.type === "node" && isMedia && categoryOpen && onSetAssetCategory ? (
                         <>
-                            <MenuHeader title="资产分类" description={node?.title || nodeTypeLabel(node)} onBack={() => setCategoryOpen(false)} />
-                            <MenuSection label="项目用途" />
+                            <MenuHeader title={l("资产分类", "Asset Category")} description={node?.title || nodeTypeLabel(node)} onBack={() => setCategoryOpen(false)} />
+                            <MenuSection label={l("项目用途", "Usage")} />
                             {assetCategoryOptions.map((option) => (
-                                <MenuButton key={option.value} icon={assetCategory === option.value ? <Check /> : <Tags />} label={option.label} active={assetCategory === option.value} onClick={() => runAction(() => onSetAssetCategory(option.value))} />
+                                <MenuButton key={option.value} icon={assetCategory === option.value ? <Check /> : <Tags />} label={localizedAssetCategoryLabel(option.value, option.label)} active={assetCategory === option.value} onClick={() => runAction(() => onSetAssetCategory(option.value))} />
                             ))}
                         </>
                     ) : menu.type === "canvas" ? (
@@ -380,19 +378,19 @@ export function CanvasNodeContextMenu({
                         <>
                             {isCharacterReference ? (() => {
                                 const entityCat = node?.metadata?.entityCategory;
-                                const entityShort = entityCategoryShortLabel(entityCat);
+                                const entityLabels = localizedEntityCategoryLabels(entityCat);
                                 const entityIcon = entityCat === "environment" ? <MapPin /> : entityCat === "prop" ? <Package /> : <UserRound />;
                                 return (
                                 <>
-                                    <MenuHeader title={entityCategoryLabel(entityCat)} description={node?.metadata?.characterName || node?.title} />
-                                    <MenuSection label={`${entityShort}引用`} />
-                                    <MenuButton icon={entityIcon} label={`查看${entityShort}详情`} onClick={() => runAction(onEditText)} />
+                                    <MenuHeader title={entityLabels.card} description={node?.metadata?.characterName || node?.title} />
+                                    <MenuSection label={l(`${entityLabels.short}引用`, `${entityLabels.short} Reference`)} />
+                                    <MenuButton icon={entityIcon} label={l(`查看${entityLabels.short}详情`, `View ${entityLabels.short}`)} onClick={() => runAction(onEditText)} />
                                     {storyboardMenuButton}
                                     <MenuDivider />
-                                    <MenuSection label="节点" />
-                                    <MenuButton icon={<Copy />} label={`复制${entityShort}引用`} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
-                                    <MenuButton icon={<Layers3 />} label="创建引用副本" shortcut="⌘D" onClick={() => runAction(onDuplicate)} />
-                                    <MenuButton icon={<Trash2 />} label="删除节点" danger onClick={() => runAction(onDelete)} />
+                                    <MenuSection label={l("节点", "Node")} />
+                                    <MenuButton icon={<Copy />} label={l(`复制${entityLabels.short}引用`, `Copy ${entityLabels.short} Ref`)} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
+                                    <MenuButton icon={<Layers3 />} label={l("创建引用副本", "Duplicate Reference")} shortcut="⌘D" onClick={() => runAction(onDuplicate)} />
+                                    <MenuButton icon={<Trash2 />} label={l("删除节点", "Delete Node")} danger onClick={() => runAction(onDelete)} />
                                 </>
                                 );
                             })() : isStyleBoard ? (
@@ -407,10 +405,10 @@ export function CanvasNodeContextMenu({
                                 <>
                                     {isImage ? (
                                         <>
-                                            <MenuButton icon={<Maximize2 />} label="全景预览" disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
+                                            <MenuButton icon={<Maximize2 />} label={l("全景预览", "Preview")} disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
                                             <MenuButton
                                                 icon={<Info />}
-                                                label={(node?.metadata?.imageHistory?.length || 0) > 1 ? `生成信息与历史 (${node!.metadata!.imageHistory!.length})` : "生成信息"}
+                                                label={(node?.metadata?.imageHistory?.length || 0) > 1 ? l(`生成信息与历史 (${node!.metadata!.imageHistory!.length})`, `Info & History (${node!.metadata!.imageHistory!.length})`) : l("生成信息", "Generation Info")}
                                                 disabled={!canOpenPreview && !(node?.metadata?.imageHistory?.length)}
                                                 onClick={() => runAction(onViewMedia)}
                                             />
@@ -418,8 +416,8 @@ export function CanvasNodeContextMenu({
                                             {onSendToTimeline ? (
                                                 <MenuButton
                                                     icon={<Clapperboard />}
-                                                    label="添加到剪辑"
-                                                    detail="加入时间线轨道进行剪辑合成"
+                                                    label={l("添加到剪辑", "Add to Timeline")}
+                                                    detail={l("加入时间线轨道进行剪辑合成", "Place on a timeline track")}
                                                     disabled={!hasNodeContent && !node?.metadata?.storageKey}
                                                     onClick={() => runAction(onSendToTimeline)}
                                                 />
@@ -427,27 +425,27 @@ export function CanvasNodeContextMenu({
                                             {onSaveAsEntityCard ? (
                                                 <MenuButton
                                                     icon={<UserRound />}
-                                                    label="存为主体卡"
-                                                    detail="转为角色卡 / 场景卡 / 道具卡跨镜头复用"
+                                                    label={l("存为主体卡", "Save as Entity Card")}
+                                                    detail={l("转为角色卡 / 场景卡 / 道具卡跨镜头复用", "Save as Character, Scene, or Prop")}
                                                     chevron
                                                     disabled={!hasNodeContent && !node?.metadata?.storageKey}
                                                     onClick={() => setEntityCardOpen(true)}
                                                 />
                                             ) : null}
-                                            {onNodeInfo ? <MenuButton icon={<Tags />} label="节点信息与标签" onClick={() => runAction(onNodeInfo)} /> : null}
-                                            {onSetAssetCategory ? <MenuButton icon={<Tags />} label="资产分类" chevron onClick={() => setCategoryOpen(true)} /> : null}
-                                            {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label="恢复默认尺寸" onClick={() => runAction(onResetNodeSize)} /> : null}
-                                            <MenuButton icon={<Clipboard />} label="复制图片" disabled={!hasNodeContent && !node?.metadata?.storageKey} onClick={() => runAction(onCopyContent)} />
-                                            <MenuButton icon={<Copy />} label="复制节点" shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
+                                            {onNodeInfo ? <MenuButton icon={<Tags />} label={l("节点信息与标签", "Node Info & Tags")} onClick={() => runAction(onNodeInfo)} /> : null}
+                                            {onSetAssetCategory ? <MenuButton icon={<Tags />} label={l("资产分类", "Asset Category")} chevron onClick={() => setCategoryOpen(true)} /> : null}
+                                            {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label={l("恢复默认尺寸", "Reset Size")} onClick={() => runAction(onResetNodeSize)} /> : null}
+                                            <MenuButton icon={<Clipboard />} label={l("复制图片", "Copy Image")} disabled={!hasNodeContent && !node?.metadata?.storageKey} onClick={() => runAction(onCopyContent)} />
+                                            <MenuButton icon={<Copy />} label={l("复制节点", "Copy Node")} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
                                         </>
                                     ) : (
                                         <>
-                                            <MenuButton icon={<Maximize2 />} label="全景预览" disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
+                                            <MenuButton icon={<Maximize2 />} label={l("全景预览", "Preview")} disabled={!canOpenPreview} onClick={() => runAction(onViewMedia)} />
                                             {onSendToTimeline ? (
                                                 <MenuButton
                                                     icon={<Clapperboard />}
-                                                    label="添加到剪辑"
-                                                    detail="加入时间线轨道并自动同步字幕"
+                                                    label={l("添加到剪辑", "Add to Timeline")}
+                                                    detail={l("加入时间线轨道并自动同步字幕", "Place on timeline with synced captions")}
                                                     disabled={!hasVideoPayload}
                                                     onClick={() => runAction(onSendToTimeline)}
                                                 />
@@ -455,8 +453,8 @@ export function CanvasNodeContextMenu({
                                             {onExtractAudioNode ? (
                                                 <MenuButton
                                                     icon={<Music2 />}
-                                                    label={extractingAudioNode ? "正在提取音频" : "提取音频为节点"}
-                                                    detail="仅保留声音，避免参考画面串脸"
+                                                    label={extractingAudioNode ? l("正在提取音频", "Extracting Audio…") : l("提取音频为节点", "Extract Audio Node")}
+                                                    detail={l("仅保留声音，避免参考画面串脸", "Keep audio only without visual bleed")}
                                                     disabled={!hasVideoPayload || extractingAudioNode || extractingAudio || splittingVideoShots || trimmingVideo}
                                                     onClick={() => runAction(onExtractAudioNode)}
                                                 />
@@ -464,7 +462,7 @@ export function CanvasNodeContextMenu({
                                             {workspaceMode !== "simple" && onExtractAudio ? (
                                                 <MenuButton
                                                     icon={<AudioLines />}
-                                                    label={extractingAudio ? "正在分离音视频" : "音视频分离"}
+                                                    label={extractingAudio ? l("正在分离音视频", "Separating A/V…") : l("音视频分离", "Separate Audio & Video")}
                                                     disabled={!hasVideoPayload || extractingAudio || extractingAudioNode || splittingVideoShots || trimmingVideo}
                                                     onClick={() => runAction(onExtractAudio)}
                                                 />
@@ -472,8 +470,8 @@ export function CanvasNodeContextMenu({
                                             {workspaceMode !== "simple" && onSplitVideoShots ? (
                                                 <MenuButton
                                                     icon={<Clapperboard />}
-                                                    label={splittingVideoShots ? "正在自动拆镜" : "自动拆镜"}
-                                                    detail={isWebWorkspaceMode() ? "浏览器检测切点并由云端拆出子视频与分镜表" : "免费本地检测切点，一键拆出子视频、关键帧与分镜表"}
+                                                    label={splittingVideoShots ? l("正在自动拆镜", "Splitting Shots…") : l("自动拆镜", "Auto Split Shots")}
+                                                    detail={isWebWorkspaceMode() ? l("浏览器检测切点并由云端拆出子视频与分镜表", "Detect cuts and split into clips & storyboard") : l("免费本地检测切点，一键拆出子视频、关键帧与分镜表", "Free local cut detection into clips, keyframes & storyboard")}
                                                     disabled={!hasVideoPayload || splittingVideoShots || extractingAudio || extractingAudioNode || trimmingVideo}
                                                     onClick={() => runAction(onSplitVideoShots)}
                                                 />
@@ -481,8 +479,8 @@ export function CanvasNodeContextMenu({
                                             {workspaceMode !== "simple" && onVideoDubbing ? (
                                                 <MenuButton
                                                     icon={<Mic />}
-                                                    label="视频配音"
-                                                    detail="结合画面生成配音音轨"
+                                                    label={l("视频配音", "Video Dubbing")}
+                                                    detail={l("结合画面生成配音音轨", "Generate dubbed audio for this video")}
                                                     disabled={!hasVideoPayload || trimmingVideo}
                                                     onClick={() => runAction(onVideoDubbing)}
                                                 />
@@ -490,8 +488,8 @@ export function CanvasNodeContextMenu({
                                             {workspaceMode !== "simple" && onVideoTranslation ? (
                                                 <MenuButton
                                                     icon={<Languages />}
-                                                    label="视频翻译"
-                                                    detail="保留原音色并生成字幕"
+                                                    label={l("视频翻译", "Translate Video")}
+                                                    detail={l("保留原音色并生成字幕", "Keep original voice & generate captions")}
                                                     disabled={!hasVideoPayload || trimmingVideo}
                                                     onClick={() => runAction(onVideoTranslation)}
                                                 />
@@ -499,16 +497,16 @@ export function CanvasNodeContextMenu({
                                             {workspaceMode !== "simple" && onStemSeparation ? (
                                                 <MenuButton
                                                     icon={<AudioLines />}
-                                                    label="人声分离"
-                                                    detail="提取音轨并拆出人声/配乐/音效"
+                                                    label={l("人声分离", "Stem Separation")}
+                                                    detail={l("提取音轨并拆出人声/配乐/音效", "Split into vocals, music & SFX")}
                                                     disabled={!hasVideoPayload || trimmingVideo}
                                                     onClick={() => runAction(onStemSeparation)}
                                                 />
                                             ) : null}
                                             {storyboardMenuButton}
-                                            {onSetAssetCategory ? <MenuButton icon={<Tags />} label="资产分类" chevron onClick={() => setCategoryOpen(true)} /> : null}
-                                            {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label="恢复默认尺寸" onClick={() => runAction(onResetNodeSize)} /> : null}
-                                            <MenuButton icon={<Clipboard />} label="复制视频" disabled={!hasVideoPayload} onClick={() => runAction(onCopyContent)} />
+                                            {onSetAssetCategory ? <MenuButton icon={<Tags />} label={l("资产分类", "Asset Category")} chevron onClick={() => setCategoryOpen(true)} /> : null}
+                                            {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label={l("恢复默认尺寸", "Reset Size")} onClick={() => runAction(onResetNodeSize)} /> : null}
+                                            <MenuButton icon={<Clipboard />} label={l("复制视频", "Copy Video")} disabled={!hasVideoPayload} onClick={() => runAction(onCopyContent)} />
                                             <MenuButton icon={<Copy />} label={l("复制节点", "Copy Node")} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
                                         </>
                                     )}
@@ -517,78 +515,78 @@ export function CanvasNodeContextMenu({
                             ) : (
                                 <>
                                     <MenuHeader title={node?.title || nodeTypeLabel(node)} />
-                                    <MenuSection label="节点操作" />
+                                    <MenuSection label={l("节点操作", "Actions")} />
                                     {isFrame ? (
                                         <>
                                             {!isLinkedAssetFolder && onRenameFrame ? (
                                                 <MenuButton
                                                     icon={<Pencil />}
-                                                    label="重命名"
+                                                    label={l("重命名", "Rename")}
                                                     onClick={() => runAction(onRenameFrame)}
                                                 />
                                             ) : null}
                                             {!isLinkedAssetFolder && frameRunnableCount > 0 && onRunFrame ? (
                                                 <MenuButton
                                                     icon={<Play />}
-                                                    label={frameRunnableCount > 1 ? `运行分组 (${frameRunnableCount})` : "运行分组"}
-                                                    detail="按连线顺序运行分组内的生成节点"
+                                                    label={frameRunnableCount > 1 ? l(`运行分组 (${frameRunnableCount})`, `Run Group (${frameRunnableCount})`) : l("运行分组", "Run Group")}
+                                                    detail={l("按连线顺序运行分组内的生成节点", "Run generation nodes in pipeline order")}
                                                     onClick={() => runAction(onRunFrame)}
                                                 />
                                             ) : null}
                                             <MenuButton
                                                 icon={isLinkedAssetFolder ? <FolderOpen /> : <PanelTop />}
-                                                label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? "打开文件夹" : "展开分组") : (isLinkedAssetFolder ? "收起文件夹" : "收起分组")}
+                                                label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? l("打开文件夹", "Open Folder") : l("展开分组", "Expand Group")) : (isLinkedAssetFolder ? l("收起文件夹", "Collapse Folder") : l("收起分组", "Collapse Group"))}
                                                 onClick={() => runAction(onToggleFrame)}
                                             />
                                             {!isLinkedAssetFolder && !node?.metadata?.frame?.collapsed && !node?.metadata?.locked && onFitFrameToContents ? (
                                                 <MenuButton
                                                     icon={<Maximize2 />}
-                                                    label="贴合内容"
-                                                    detail="按当前内部节点收紧或撑开分组框"
+                                                    label={l("贴合内容", "Fit to Contents")}
+                                                    detail={l("按当前内部节点收紧或撑开分组框", "Resize group bounds to wrap inner nodes")}
                                                     onClick={() => runAction(onFitFrameToContents)}
                                                 />
                                             ) : null}
                                             {!isLinkedAssetFolder && frameReadyVideoCount > 0 && onSendFrameVideosToTimeline ? (
                                                 <MenuButton
                                                     icon={<Clapperboard />}
-                                                    label={frameReadyVideoCount > 1 ? `将组内视频添加到剪辑 (${frameReadyVideoCount})` : "将组内视频添加到剪辑"}
-                                                    detail="按画布顺序送入时间线轨道拼合成片"
+                                                    label={frameReadyVideoCount > 1 ? l(`将组内视频添加到剪辑 (${frameReadyVideoCount})`, `Add Group Videos to Timeline (${frameReadyVideoCount})`) : l("将组内视频添加到剪辑", "Add Group Video to Timeline")}
+                                                    detail={l("按画布顺序送入时间线轨道拼合成片", "Send clips to timeline in canvas order")}
                                                     onClick={() => runAction(onSendFrameVideosToTimeline)}
                                                 />
                                             ) : null}
                                             {!isLinkedAssetFolder && onSaveFrameAsTemplate ? (
                                                 <MenuButton
                                                     icon={<BookmarkPlus />}
-                                                    label="存为分组模板"
-                                                    detail="跨项目复用这套节点与连线"
+                                                    label={l("存为分组模板", "Save as Group Template")}
+                                                    detail={l("跨项目复用这套节点与连线", "Reuse these nodes & links across projects")}
                                                     onClick={() => runAction(onSaveFrameAsTemplate)}
                                                 />
                                             ) : null}
                                             {!isLinkedAssetFolder && onExportFrameTemplate ? (
                                                 <MenuButton
                                                     icon={<Download />}
-                                                    label="导出分组分享"
-                                                    detail="导出 .beeftv-group.json 给他人导入"
+                                                    label={l("导出分组分享", "Export Group Template")}
+                                                    detail={l("导出 .beeftv-group.json 给他人导入", "Export .beeftv-group.json to share")}
                                                     onClick={() => runAction(onExportFrameTemplate)}
                                                 />
                                             ) : null}
                                             {!isLinkedAssetFolder && onUnpackFolder ? (
                                                 <MenuButton
                                                     icon={<Layers3 />}
-                                                    label="解散分组"
-                                                    detail="保留内部节点并移除分组框"
+                                                    label={l("解散分组", "Ungroup")}
+                                                    detail={l("保留内部节点并移除分组框", "Keep nodes and remove the group frame")}
                                                     onClick={() => runAction(onUnpackFolder)}
                                                 />
                                             ) : null}
                                         </>
                                     ) : (
-                                        <MenuButton icon={<FolderPlus />} label="保存到我的素材" disabled={!canSaveAsset} onClick={() => runAction(onSaveAsset)} />
+                                        <MenuButton icon={<FolderPlus />} label={l("保存到我的素材", "Save to Library")} disabled={!canSaveAsset} onClick={() => runAction(onSaveAsset)} />
                                     )}
                                     {isAudio && onSendToTimeline ? (
                                         <MenuButton
                                             icon={<Clapperboard />}
-                                            label="添加到剪辑"
-                                            detail="加入音频轨道参与多轨混音"
+                                            label={l("添加到剪辑", "Add to Timeline")}
+                                            detail={l("加入音频轨道参与多轨混音", "Place on an audio track")}
                                             disabled={!hasNodeContent && !node?.metadata?.storageKey}
                                             onClick={() => runAction(onSendToTimeline)}
                                         />
@@ -596,24 +594,24 @@ export function CanvasNodeContextMenu({
                                     {isAudio && workspaceMode !== "simple" && onStemSeparation ? (
                                         <MenuButton
                                             icon={<AudioLines />}
-                                            label="音频分轨"
-                                            detail="拆分人声、音效与背景音乐"
+                                            label={l("音频分轨", "Stem Separation")}
+                                            detail={l("拆分人声、音效与背景音乐", "Split vocals, SFX & music")}
                                             disabled={!hasNodeContent && !node?.metadata?.storageKey}
                                             onClick={() => runAction(onStemSeparation)}
                                         />
                                     ) : null}
                                     {isAudio || isDrawing ? storyboardMenuButton : null}
-                                    {isText ? <MenuButton icon={<Maximize2 />} label="放大编辑" onClick={() => runAction(onEditText)} /> : null}
-                                    {isDrawing ? <MenuButton icon={<Pencil />} label="打开绘图" onClick={() => runAction(onOpenDrawing)} /> : null}
-                                    {isText ? <MenuButton icon={<ImageIcon />} label="用文本生图" disabled={!canGenerateFromText} onClick={() => runAction(onGenerateImage)} /> : null}
-                                    {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label="恢复默认尺寸" onClick={() => runAction(onResetNodeSize)} /> : null}
+                                    {isText ? <MenuButton icon={<Maximize2 />} label={l("放大编辑", "Expand Editor")} onClick={() => runAction(onEditText)} /> : null}
+                                    {isDrawing ? <MenuButton icon={<Pencil />} label={l("打开绘图", "Open Drawing")} onClick={() => runAction(onOpenDrawing)} /> : null}
+                                    {isText ? <MenuButton icon={<ImageIcon />} label={l("用文本生图", "Generate Image from Text")} disabled={!canGenerateFromText} onClick={() => runAction(onGenerateImage)} /> : null}
+                                    {onResetNodeSize ? <MenuButton icon={<RotateCcw />} label={l("恢复默认尺寸", "Reset Size")} onClick={() => runAction(onResetNodeSize)} /> : null}
                                     <MenuDivider />
-                                    <MenuSection label="副本与内容" />
-                                            <MenuButton icon={<Copy />} label={isFrame ? `复制${containerLabel}及内容` : "复制节点"} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
-                                    {isText ? <MenuButton icon={<Clipboard />} label="复制文本" disabled={!hasNodeContent} onClick={() => runAction(onCopyContent)} /> : null}
-                                    <MenuButton icon={<Copy />} label={isFrame ? `创建${containerLabel}副本` : "创建参数变体"} shortcut="⌘D" onClick={() => runAction(onDuplicate)} />
-                                    <MenuButton icon={<Clipboard />} label="粘贴" shortcut="⌘V" disabled={!canPaste} onClick={() => runAction(onPaste)} />
-                                    <MenuButton icon={<Trash2 />} label={isFrame ? `删除${containerLabel}` : "删除节点"} danger onClick={() => runAction(onDelete)} />
+                                    <MenuSection label={l("副本与内容", "Copy & Paste")} />
+                                    <MenuButton icon={<Copy />} label={isFrame ? (isLinkedAssetFolder ? l("复制文件夹及内容", "Copy Folder & Contents") : l("复制分组及内容", "Copy Group & Contents")) : l("复制节点", "Copy Node")} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
+                                    {isText ? <MenuButton icon={<Clipboard />} label={l("复制文本", "Copy Text")} disabled={!hasNodeContent} onClick={() => runAction(onCopyContent)} /> : null}
+                                    <MenuButton icon={<Copy />} label={isFrame ? (isLinkedAssetFolder ? l("创建文件夹副本", "Duplicate Folder") : l("创建分组副本", "Duplicate Group")) : l("创建参数变体", "Duplicate Variant")} shortcut="⌘D" onClick={() => runAction(onDuplicate)} />
+                                    <MenuButton icon={<Clipboard />} label={l("粘贴", "Paste")} shortcut="⌘V" disabled={!canPaste} onClick={() => runAction(onPaste)} />
+                                    <MenuButton icon={<Trash2 />} label={isFrame ? (isLinkedAssetFolder ? l("删除文件夹", "Delete Folder") : l("删除分组", "Delete Group")) : l("删除节点", "Delete Node")} danger onClick={() => runAction(onDelete)} />
                                 </>
                             )}
                         </>
@@ -626,7 +624,7 @@ export function CanvasNodeContextMenu({
                     {!categoryOpen && !storyboardOpen && visiblePluginMenuItems.length > 0 ? (
                         <>
                             <MenuDivider />
-                            <MenuSection label="插件扩展" />
+                            <MenuSection label={l("插件扩展", "Extensions")} />
                             {visiblePluginMenuItems.map((entry) => (
                                 <MenuButton
                                     key={entry.entryId}
@@ -744,11 +742,12 @@ function AddNodeContextMenu({
 }
 
 function MenuHeader({ title, description, onBack }: { title: string; description?: string; onBack?: () => void }) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     return (
         <div className="mb-0.5 flex items-start gap-1 px-1.5 py-1.5">
             {onBack ? (
-                <button type="button" onClick={onBack} className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8" aria-label="返回媒体操作">
+                <button type="button" onClick={onBack} className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8" aria-label={l("返回媒体操作", "Back")}>
                     <ArrowLeft className="size-3.5" />
                 </button>
             ) : null}
@@ -871,15 +870,32 @@ function clamp(value: number, min: number, max: number) {
     return Math.min(Math.max(value, min), max);
 }
 
+function localizedAssetCategoryLabel(value: CanvasAssetCategory, fallback: string): string {
+    switch (value) {
+        case "character": return pickLocale("角色", "Character");
+        case "environment": return pickLocale("场景", "Scene");
+        case "prop": return pickLocale("道具", "Prop");
+        case "material": return pickLocale("素材", "Media");
+        case "other": return pickLocale("其他", "Other");
+        default: return fallback;
+    }
+}
+
+function localizedEntityCategoryLabels(category?: string): { card: string; short: string } {
+    if (category === "environment") return { card: pickLocale("场景卡", "Scene Card"), short: pickLocale("场景", "Scene") };
+    if (category === "prop") return { card: pickLocale("道具卡", "Prop Card"), short: pickLocale("道具", "Prop") };
+    return { card: pickLocale("角色卡", "Character Card"), short: pickLocale("角色", "Character") };
+}
+
 function nodeTypeLabel(node?: CanvasNodeData | null) {
-    if (!node) return "节点";
-    if (node.type === CanvasNodeType.Image) return "图片节点";
-    if (node.type === CanvasNodeType.Text) return "文本节点";
-    if (node.type === CanvasNodeType.Script) return "分镜脚本节点";
-    if (node.type === CanvasNodeType.Skill) return "技能节点";
-    if (node.type === CanvasNodeType.Video) return "视频节点";
-    if (node.type === CanvasNodeType.Audio) return "音频节点";
-    if (node.type === CanvasNodeType.Drawing) return "绘图节点";
-    if (isFrameNode(node)) return node.type === CanvasNodeType.Workflow ? "工作流" : node.metadata?.folder?.assetFolderId ? "文件夹" : "分组";
-    return "生成配置节点";
+    if (!node) return pickLocale("节点", "Node");
+    if (node.type === CanvasNodeType.Image) return pickLocale("图片节点", "Image Node");
+    if (node.type === CanvasNodeType.Text) return pickLocale("文本节点", "Text Node");
+    if (node.type === CanvasNodeType.Script) return pickLocale("分镜脚本节点", "Storyboard Node");
+    if (node.type === CanvasNodeType.Skill) return pickLocale("技能节点", "Skill Node");
+    if (node.type === CanvasNodeType.Video) return pickLocale("视频节点", "Video Node");
+    if (node.type === CanvasNodeType.Audio) return pickLocale("音频节点", "Audio Node");
+    if (node.type === CanvasNodeType.Drawing) return pickLocale("绘图节点", "Drawing Node");
+    if (isFrameNode(node)) return node.type === CanvasNodeType.Workflow ? pickLocale("工作流", "Workflow") : node.metadata?.folder?.assetFolderId ? pickLocale("文件夹", "Folder") : pickLocale("分组", "Group");
+    return pickLocale("生成配置节点", "Config Node");
 }

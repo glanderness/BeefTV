@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { AlertCircle, Clock3, Download, FileText, Pause, Square } from "lucide-react";
-import { l } from "@/i18n";
+import { l, useI18n } from "@/i18n";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/lib/generation-delivery-progress";
 import { cloudQueuedStageDisplay, formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
@@ -97,6 +97,7 @@ export function CanvasNodeGenerationProgress({
     onOpenTaskDetails,
     onCancelTask,
 }: Props) {
+    useI18n();
     const rootRef = useRef<HTMLDivElement>(null);
     const taskId = node.metadata?.taskId;
     const liveTelemetry = useGenerationTaskTelemetry(state => taskId ? state.byTask[taskId] : undefined);
@@ -130,8 +131,8 @@ export function CanvasNodeGenerationProgress({
     const cloudQueue = !uncertain && !operation && !deliveryProgress && !fetching && !backgroundReconciling && (displayTask.status === "running" || displayTask.status === "queued") ? cloudQueuedStageDisplay(displayTask.stage) : null;
     const activeStage = displayTask.stage === "超分处理中" ? displayTask.stage : undefined;
     const shellTitle = backgroundReconciling
-        ? "正在核对本次提交"
-        : operation?.detail || (fetching ? "正在取回结果" : cloudQueue ? cloudQueue.title : queued ? "排队中" : pendingStage || activeStage || "生成中");
+        ? l("正在核对本次提交", "Verifying submission")
+        : operation?.detail || (fetching ? l("正在取回结果", "Fetching result") : cloudQueue ? cloudQueue.title : queued ? l("排队中", "Queued") : generationStageLabel(pendingStage || activeStage) || l("生成中", "Generating"));
     const compactHeight = node.height <= 200;
 
     return (
@@ -236,6 +237,7 @@ function GenerationProgressDetails({
     cloudQueue,
     activeStage,
 }: DetailsProps) {
+    useI18n();
     // Isolate the 1-second timer inside this details leaf so the outer ring never re-renders on tick.
     const now = useSecondTick(hasTaskIdentity || Boolean(operation) || canCancelLocalLoading, rootRef);
     const createdAt = operation?.startedAt ?? new Date(node.metadata?.taskCreatedAt || "").getTime();
@@ -246,7 +248,7 @@ function GenerationProgressDetails({
     const generation = generationProgressDisplay({ status: displayTask.status, progress, progressChangedAt: record?.changedAt, now, isVideo: node.type === CanvasNodeType.Video });
     const delivery = deliveryProgress ? generationDeliveryProgressView(deliveryProgress, now) : undefined;
     const isWaiting = queued || Boolean(cloudQueue);
-    const elapsed = Number.isFinite(createdAt) ? `${isWaiting ? "已等待" : "已用"} ${formatGenerationElapsed(now - createdAt)}` : "刚刚开始";
+    const elapsed = Number.isFinite(createdAt) ? `${isWaiting ? l("已等待", "Waiting") : l("已用", "Elapsed")} ${formatGenerationElapsed(now - createdAt)}` : l("刚刚开始", "Just started");
     const fileMetrics = operation ? operationProgressView(operation, now) : undefined;
     const metrics = fileMetrics || delivery;
 
@@ -254,22 +256,22 @@ function GenerationProgressDetails({
     if (backgroundReconciling) {
         const deadlineMs = reconcilingOutcome?.reconcileDeadline ? Date.parse(reconcilingOutcome.reconcileDeadline) : Number.NaN;
         if (Number.isFinite(deadlineMs) && deadlineMs <= now) {
-            subtitle = "核对已超时，可联系客服 · 请勿重复生成";
+            subtitle = l("核对已超时，可联系客服 · 请勿重复生成", "Verification timed out; contact support · Do not regenerate");
         } else {
             const clock = formatReconcileClock(reconcilingOutcome?.reconcileDeadline);
-            subtitle = clock ? `预计 ${clock} 前有结论，请勿重复生成` : "未生成自动退回，请勿重复生成";
+            subtitle = clock ? l(`预计 ${clock} 前有结论，请勿重复生成`, `Expected update by ${clock} · Do not regenerate`) : l("未生成自动退回，请勿重复生成", "Auto-refunded if unfulfilled · Do not regenerate");
         }
     } else if (backgroundRetrieving && !delivery) {
         subtitle = backgroundOutcome?.reason === "provider_result_pending"
-            ? "原任务仍在处理，请勿重复生成"
+            ? l("原任务仍在处理，请勿重复生成", "Original task still running · Do not regenerate")
             : backgroundOutcome?.reason === "evidence_unavailable"
-                ? "正在核实上次结果，请勿重复生成"
-                : "结果已保留，请勿重复生成";
+                ? l("正在核实上次结果，请勿重复生成", "Verifying previous result · Do not regenerate")
+                : l("结果已保留，请勿重复生成", "Result preserved · Do not regenerate");
     }
 
     const title = backgroundReconciling
-        ? "正在核对本次提交"
-        : operation?.detail || delivery?.title || (fetching ? "正在取回结果" : cloudQueue ? cloudQueue.title : queued ? "排队中" : pendingStage || activeStage || "生成中");
+        ? l("正在核对本次提交", "Verifying submission")
+        : operation?.detail || delivery?.title || (fetching ? l("正在取回结果", "Fetching result") : cloudQueue ? cloudQueue.title : queued ? l("排队中", "Queued") : generationStageLabel(pendingStage || activeStage) || l("生成中", "Generating"));
     const percent = backgroundReconciling ? null : metrics ? metrics.percent : fetching || isWaiting || pendingStage ? null : generation.percent;
     const bar = backgroundReconciling || metrics || fetching || isWaiting || pendingStage ? percent === null ? "indeterminate" : "determinate" : generation.bar;
     const timing = backgroundReconciling ? "" : metrics?.timing || (!fetching ? elapsed : "");
@@ -359,7 +361,7 @@ function GenerationProgressDetails({
                             {timing ? (
                                 <span className="inline-flex items-center gap-1 whitespace-nowrap">
                                     {metaParts.length > 0 ? <span aria-hidden="true">·</span> : null}
-                                    {timing.startsWith("已用") || timing.startsWith("已等待") ? <Clock3 className="inline size-3 shrink-0" /> : null}
+                                    {timing.startsWith("已用") || timing.startsWith("已等待") || timing.startsWith("Elapsed") || timing.startsWith("Waiting") ? <Clock3 className="inline size-3 shrink-0" /> : null}
                                     <span>{timing}</span>
                                 </span>
                             ) : null}
@@ -375,7 +377,7 @@ function GenerationProgressDetails({
                                     onMouseDown={event => event.stopPropagation()}
                                     onClick={event => { event.stopPropagation(); onOpenTaskDetails?.(node); }}
                                 >
-                                    <FileText className="size-3" />详情
+                                    <FileText className="size-3" />{l("详情", "Details")}
                                 </button>
                             ) : null}
                             {showReload ? (
@@ -386,7 +388,7 @@ function GenerationProgressDetails({
                                     onMouseDown={event => event.stopPropagation()}
                                     onClick={event => { event.stopPropagation(); onReloadResource?.(node); }}
                                 >
-                                    <Download className="size-3" />继续取回
+                                    <Download className="size-3" />{l("继续取回", "Resume fetch")}
                                 </button>
                             ) : null}
                             {onCancelTask && (canCancelLocalLoading || Boolean(stopAction)) ? (
@@ -408,6 +410,14 @@ function GenerationProgressDetails({
             ) : null}
         </>
     );
+}
+
+function generationStageLabel(stage?: string): string | undefined {
+    if (stage === "正在准备生成任务") return l("正在准备生成任务", "Preparing generation task");
+    if (stage === "正在准备参考素材") return l("正在准备参考素材", "Preparing references");
+    if (stage === "正在提交生成任务") return l("正在提交生成任务", "Submitting task");
+    if (stage === "超分处理中") return l("超分处理中", "Upscaling");
+    return stage;
 }
 
 function useSecondTick(active: boolean, rootRef: RefObject<HTMLDivElement | null>) {

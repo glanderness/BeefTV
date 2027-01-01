@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ErrorInfo, type ReactNode, type RefObject } from "react";
 import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, Palette, Pencil, Play, RefreshCw, Video } from "lucide-react";
-import { l } from "@/i18n";
+import { l, useI18n } from "@/i18n";
 
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -56,7 +56,7 @@ import { PanoramaNodeContent } from "./nodes/panorama-node";
 import { CanvasReversePromptBar } from "./canvas-reverse-prompt-bar";
 
 function LegacyDocumentNodeContent({ node, theme }: CanvasNodeContentProps) {
-    const content = node.metadata?.content?.trim() || "";
+    useI18n(); const content = node.metadata?.content?.trim() || "";
     const isCode = node.type === CanvasNodeType.Html || node.type === CanvasNodeType.Svg || node.type === CanvasNodeType.Chart;
     return (
         <div
@@ -64,7 +64,7 @@ function LegacyDocumentNodeContent({ node, theme }: CanvasNodeContentProps) {
             className={`flex h-full w-full flex-col overflow-auto p-4 text-xs leading-relaxed ${isCode ? "font-mono whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre-wrap break-words"}`}
             style={{ color: content ? theme.node.text : theme.node.placeholder }}
         >
-            {content || `${node.title || node.type}（只读归档）`}
+            {content || l(`${node.title || node.type}（只读归档）`, `${node.title || node.type} (read-only archive)`)}
         </div>
     );
 }
@@ -84,7 +84,7 @@ class PluginCanvasNodeErrorBoundary extends Component<
         if (this.state.error) {
             return (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-4 text-center text-xs text-red-400">
-                    <span>插件节点渲染异常（{this.props.pluginId}）</span>
+                    <span>{l(`插件节点渲染异常（${this.props.pluginId}）`, `Plugin node render error (${this.props.pluginId})`)}</span>
                     <span className="opacity-70">{this.state.error}</span>
                 </div>
             );
@@ -124,7 +124,7 @@ export type CanvasNodeContentProps = {
 };
 
 export function CanvasNodeContent(props: CanvasNodeContentProps) {
-    usePluginSlot("canvas.node");
+    usePluginSlot("canvas.node"); useI18n();
     const { updateMetadata, updateNode, openVideoSegment } = useCanvasNodeActions();
     const upstreamNodes = useUpstreamNodes(props.node.id);
     const pluginInstallations = usePluginStore((state) => state.installations);
@@ -179,7 +179,7 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
                     className="flex h-full w-full items-center justify-center p-4 text-center text-xs"
                     style={{ color: props.theme.node.placeholder }}
                 >
-                    需要启用 {pluginName} 插件
+                    {l(`需要启用 ${pluginName} 插件`, `Enable the ${pluginName} plugin to use this node`)}
                 </div>
             );
         }
@@ -224,7 +224,7 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
                     className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-4 text-center text-xs"
                     style={{ color: props.theme.node.placeholder }}
                 >
-                    <span>需要安装「{pluginName}」插件后才能使用此节点</span>
+                    <span>{l(`需要安装「${pluginName}」插件后才能使用此节点`, `Install the "${pluginName}" plugin to use this node`)}</span>
                     {!props.readOnly ? (
                         <button
                             type="button"
@@ -239,7 +239,7 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
                                 navigatePluginHost("/plugins");
                             }}
                         >
-                            前往插件中心安装
+                            {l("前往插件中心安装", "Install from Plugins")}
                         </button>
                     ) : null}
                 </div>
@@ -282,18 +282,18 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
 }
 
 function PluginCanvasNodeContent({ node, theme, schema }: CanvasNodeContentProps & { schema: Record<string, unknown> }) {
-    const data = node.metadata?.pluginData || {};
+    useI18n(); const data = node.metadata?.pluginData || {};
     const fields = Object.keys(schema.properties && typeof schema.properties === "object" ? schema.properties as Record<string, unknown> : schema);
     return <div className="flex h-full w-full flex-col gap-3 overflow-auto p-4 pt-10 text-xs" style={{ color: theme.node.text }}>
         {fields.length ? fields.map((field) => <div key={field} className="flex flex-col gap-1">
             <span className="font-medium opacity-60">{field}</span>
             <span className="whitespace-pre-wrap break-words opacity-90">{formatPluginValue(data[field] ?? (field === "content" ? node.metadata?.content : undefined))}</span>
-        </div>) : <span className="whitespace-pre-wrap break-words">{node.metadata?.content || "插件节点"}</span>}
+        </div>) : <span className="whitespace-pre-wrap break-words">{node.metadata?.content || l("插件节点", "Plugin node")}</span>}
     </div>;
 }
 
 function formatPluginValue(value: unknown) {
-    if (value === undefined || value === null || value === "") return "未设置";
+    if (value === undefined || value === null || value === "") return l("未设置", "Not set");
     return typeof value === "string" ? value : JSON.stringify(value);
 }
 
@@ -317,7 +317,7 @@ const nodeContentRenderers: Partial<Record<string, (props: CanvasNodeContentProp
 };
 
 function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProps) {
-    const shapeCount = node.metadata?.drawingShapeCount || 0;
+    useI18n(); const shapeCount = node.metadata?.drawingShapeCount || 0;
     const pageCount = node.metadata?.drawingPageCount || 1;
     const [previewUrl, setPreviewUrl] = useState(node.metadata?.drawingPreviewUrl || "");
 
@@ -346,21 +346,21 @@ function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProp
     return (
         <div className="relative h-full w-full overflow-hidden" style={{ background: theme.node.panel, color: theme.node.text }}>
             {previewUrl ? (
-                <img src={previewUrl} alt="绘图预览" className="absolute inset-0 h-full w-full object-cover" draggable={false} />
+                <img src={previewUrl} alt={l("绘图预览", "Drawing preview")} className="absolute inset-0 h-full w-full object-cover" draggable={false} />
             ) : (
                 <div className="absolute inset-0 grid place-items-center" style={{ background: theme.node.panel, backgroundImage: `radial-gradient(circle, ${theme.node.stroke} 1px, transparent 1px)`, backgroundSize: "18px 18px" }}>
                     <div className="flex flex-col items-center gap-2 rounded-[var(--r-lg)] px-4 py-3" style={{ border: `1px solid ${theme.node.edge}`, background: theme.node.fill, color: theme.node.muted }}>
                         <span className="grid size-10 place-items-center rounded-[var(--r-md)]" style={{ background: theme.toolbar.panel, border: `1px solid ${theme.node.edge}`, color: theme.node.text }}>
                             <Pencil className="size-5" />
                         </span>
-                        <span className="text-[var(--fs-tiny)] font-medium">打开绘图</span>
+                        <span className="text-[var(--fs-tiny)] font-medium">{l("打开绘图", "Open drawing")}</span>
                     </div>
                 </div>
             )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-4 pb-3 pt-12" style={{ background: `linear-gradient(to top, ${theme.node.fill}, ${theme.node.fill}e6 55%, transparent)` }}>
                 <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold" title={node.title || "绘图"}>{node.title || "绘图"}</div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{shapeCount} 个图形 · {pageCount} 个页面</div>
+                    <div className="truncate text-xs font-semibold" title={node.title || l("绘图", "Drawing")}>{node.title || l("绘图", "Drawing")}</div>
+                    <div className="mt-0.5 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{l(`${shapeCount} 个图形 · ${pageCount} 个页面`, `${shapeCount} shapes · ${pageCount} pages`)}</div>
                 </div>
                 <Pencil className="size-3.5 shrink-0" style={{ color: theme.accent.primary }} />
             </div>
@@ -369,11 +369,11 @@ function DrawingContent({ node, theme, drawingProjectId }: CanvasNodeContentProp
 }
 
 function UnknownNodeContent({ theme }: Pick<CanvasNodeContentProps, "theme">) {
-    return <div className="flex h-full w-full items-center justify-center text-sm" style={{ color: theme.node.placeholder }}>未知节点</div>;
+    useI18n(); return <div className="flex h-full w-full items-center justify-center text-sm" style={{ color: theme.node.placeholder }}>{l("未知节点", "Unknown node")}</div>;
 }
 
 function TextContent({ node, theme, projectId, readOnly, isEditingContent, textareaRef, mentionReferences, onContentChange, onStopEditing }: CanvasNodeContentProps) {
-    const fontSize = node.metadata?.fontSize || 14;
+    useI18n(); const fontSize = node.metadata?.fontSize || 14;
     const textStyle = { fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.65)}px`, color: theme.node.text, boxSizing: "border-box" } as CSSProperties;
     const richTextHTML = useMemo(() => canvasRichTextHTML(node.metadata?.richText), [node.metadata?.richText]);
     const hasReversePromptBar = Boolean(node.metadata?.videoReversePrompt?.factIR);
@@ -446,7 +446,7 @@ function EmptyTextNodeContent({ theme }: Pick<CanvasNodeContentProps, "theme">) 
 }
 
 function SkillContent({ node, theme }: CanvasNodeContentProps) {
-    const skill = node.metadata?.skillSnapshot;
+    useI18n(); const skill = node.metadata?.skillSnapshot;
     const tags = skill?.tags?.slice(0, 4) || [];
     const template = skill?.template || node.metadata?.content || "";
 
@@ -459,7 +459,7 @@ function SkillContent({ node, theme }: CanvasNodeContentProps) {
                             <BookOpenCheck className="size-4" />
                         </span>
                         <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold" title={skill?.name || node.title || "技能"}>{skill?.name || node.title || "技能"}</div>
+                            <div className="truncate text-sm font-semibold" title={skill?.name || node.title || l("技能", "Skill")}>{skill?.name || node.title || l("技能", "Skill")}</div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[var(--fs-label)]" style={{ color: theme.node.muted }}>
                                 <span>{skillCategoryLabel(skill?.category)}</span><span>·</span><span>{skillOutputModeLabel(skill?.outputMode)}</span>
                                 {skill?.version ? <><span>·</span><span>v{skill.version}</span></> : null}
@@ -470,29 +470,29 @@ function SkillContent({ node, theme }: CanvasNodeContentProps) {
             </div>
             {skill?.description ? <div className="mt-3 line-clamp-2 text-xs leading-5" style={{ color: theme.node.muted }}>{skill.description}</div> : null}
             <div className="thin-scrollbar mt-3 min-h-0 flex-1 overflow-hidden rounded-[var(--r-md)] px-3 py-2 text-xs leading-5" style={{ background: theme.node.panel, color: theme.node.text }}>
-                <div className="mb-1 font-semibold opacity-55">模板</div>
-                <div className="line-clamp-4 whitespace-pre-wrap break-words">{template || "未配置技能模板"}</div>
+                <div className="mb-1 font-semibold opacity-55">{l("模板", "Template")}</div>
+                <div className="line-clamp-4 whitespace-pre-wrap break-words">{template || l("未配置技能模板", "No skill template configured")}</div>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
-                {tags.length ? tags.map((tag) => <span key={tag} className="rounded-[var(--r-sm)] bg-black/5 px-1.5 py-0.5 text-[var(--fs-tiny)] dark:bg-white/6" style={{ color: theme.node.muted }}>{tag}</span>) : <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>连接到图片、视频、音频或文本节点后生效</span>}
+                {tags.length ? tags.map((tag) => <span key={tag} className="rounded-[var(--r-sm)] bg-black/5 px-1.5 py-0.5 text-[var(--fs-tiny)] dark:bg-white/6" style={{ color: theme.node.muted }}>{tag}</span>) : <span className="text-[var(--fs-label)]" style={{ color: theme.node.muted }}>{l("连接到图片、视频、音频或文本节点后生效", "Connect to an image, video, audio, or text node to apply")}</span>}
             </div>
         </div>
     );
 }
 
 function skillCategoryLabel(category?: string) {
-    if (category === "writing") return "剧情";
-    if (category === "storyboard") return "分镜";
-    if (category === "image") return "生图";
-    if (category === "video") return "视频";
-    return "通用";
+    if (category === "writing") return l("剧情", "Writing");
+    if (category === "storyboard") return l("分镜", "Storyboard");
+    if (category === "image") return l("生图", "Image");
+    if (category === "video") return l("视频", "Video");
+    return l("通用", "General");
 }
 
 function skillOutputModeLabel(mode?: string) {
     if (mode === "json") return "JSON";
-    if (mode === "image_prompt") return "生图提示词";
-    if (mode === "workflow") return "工作流";
-    return "文本";
+    if (mode === "image_prompt") return l("生图提示词", "Image prompt");
+    if (mode === "workflow") return l("工作流", "Workflow");
+    return l("文本", "Text");
 }
 
 function ImageNodeContent(props: CanvasNodeContentProps) {
@@ -509,7 +509,7 @@ function ImageNodeContent(props: CanvasNodeContentProps) {
 }
 
 function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, onToggleBatch }: CanvasNodeContentProps) {
-    const isCharacterReference = node.metadata?.workflowKind === "character" && node.metadata?.characterView === "multi";
+    useI18n(); const isCharacterReference = node.metadata?.workflowKind === "character" && node.metadata?.characterView === "multi";
     const providerAsset = node.metadata?.providerAsset;
     const isPlainDraft = !providerAsset && !isCharacterReference;
     const content = isPlainDraft ? (
@@ -531,13 +531,13 @@ function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewN
             {providerAsset ? (
                 <div className="mt-2 max-w-[90%]">
                     <div className="truncate text-xs font-medium" title={node.title} style={{ color: theme.node.text }}>{node.title}</div>
-                    <div className="mt-1 truncate text-[var(--fs-label)] opacity-75">{providerAsset.sourceName || "外部素材库"}</div>
+                    <div className="mt-1 truncate text-[var(--fs-label)] opacity-75">{providerAsset.sourceName || l("外部素材库", "External library")}</div>
                     <div className="mt-0.5 truncate font-mono text-[var(--fs-label)] opacity-55" title={providerAsset.uri}>{providerAsset.uri}</div>
                 </div>
             ) : (
                 <div className="max-w-[80%] text-center">
                     <div className="truncate text-xs font-medium" title={node.metadata?.characterName || node.title} style={{ color: theme.node.muted }}>{node.metadata?.characterName || node.title}</div>
-                    <div className="mt-1 text-[var(--fs-tiny)] tracking-[0.12em] opacity-50">多视角参考 · 待生成</div>
+                    <div className="mt-1 text-[var(--fs-tiny)] tracking-[0.12em] opacity-50">{l("多视角参考 · 待生成", "Multi-view reference · Pending")}</div>
                 </div>
             )}
         </div>
@@ -547,7 +547,7 @@ function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewN
 }
 
 function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest }: CanvasNodeContentProps) {
-    if (node.metadata?.workflowKind === "video_retake") {
+    useI18n(); if (node.metadata?.workflowKind === "video_retake") {
         return <VideoRetakeNodeContent node={node} theme={theme} mediaActive={mediaActive} onMediaPlayRequest={onMediaPlayRequest} />;
     }
     const playerBoxRef = useRef<HTMLDivElement>(null);
@@ -666,7 +666,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
     const fitWidth = Math.round(fitHeight * sourceRatio);
     const activeEntry = subtitleEntries.find((entry) => currentTimeMs >= entry.startMs && currentTimeMs < entry.endMs);
     const activeHighlight = activeEntry ? (node.metadata?.subtitleHighlights || []).find((item) => item.entryIndex === activeEntry.index) : undefined;
-    const previewError = error || (playbackError ? "视频暂时无法播放预览，请重新加载。原文件仍可下载和使用。" : "");
+    const previewError = error || (playbackError ? l("视频暂时无法播放预览，请重新加载。原文件仍可下载和使用。", "Video preview unavailable. Try reloading — the original file is still downloadable.") : "");
     const presentation = canvasVideoPresentationState({ active: mediaActive, hasSource: Boolean(url), firstFramePresented, failed: Boolean(previewError) });
 
     return (
@@ -678,11 +678,11 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
             <div className={`absolute inset-0 ${presentation.showPoster ? "opacity-100" : "opacity-0"}`}>
                 <InactiveVideoPreview node={node} theme={theme} onPlay={() => onMediaPlayRequest?.(node.id)} hoverEnabled={!mediaActive} hydrateEnabled={!mediaActive} showPlayButton={!mediaActive} />
             </div>
-            {presentation.showLoading ? <div role="status" className="pointer-events-none absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-2 bg-black/15 text-white/75"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /><span className="text-xs">{loading ? "正在准备视频预览" : "正在加载视频"}</span></div> : null}
-            {previewError ? <div role="status" className="absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-xs text-white/80"><span>{previewError}</span><button type="button" data-canvas-no-zoom className="rounded border px-3 py-1 focus-visible:outline" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setPlaybackError(false); retry(); }}>重新加载</button></div> : null}
+            {presentation.showLoading ? <div role="status" className="pointer-events-none absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-2 bg-black/15 text-white/75"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /><span className="text-xs">{loading ? l("正在准备视频预览", "Preparing preview…") : l("正在加载视频", "Loading video…")}</span></div> : null}
+            {previewError ? <div role="status" className="absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-xs text-white/80"><span>{previewError}</span><button type="button" data-canvas-no-zoom className="rounded border px-3 py-1 focus-visible:outline" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setPlaybackError(false); retry(); }}>{l("重新加载", "Reload")}</button></div> : null}
             {mediaActive && url ? (
                 <div className={`absolute ${presentation.showVideo ? "opacity-100" : "pointer-events-none opacity-0"}`} style={{ width: fitWidth, height: Math.round(fitHeight) }}>
-                    <CanvasNodeVideoPlayer key={retryEpoch} src={url} mimeType={compatible ? "video/mp4" : node.metadata?.mimeType} title={node.title || "视频"} hasAudio={inferVideoHasAudio(node.metadata)} autoPlay preload="metadata" brandColor={theme.accent.primary} className="h-full w-full rounded-[var(--node-radius)] bg-black" dataCanvasNoZoom onBeforePlay={handleBeforeVideoPlay} onPlaybackDegraded={(video) => recordCanvasVideoDiagnostic(node, "playback_degraded", video)} onFirstFramePresented={() => { setFirstFramePresented(true); recordCanvasVideoDiagnostic(node, "first_frame", playerBoxRef.current?.querySelector("video")); }} onError={recoverVideoPlayback} onAskAssistantAtTime={askVideoAtTime ? (seconds, instruction, options) => askVideoAtTime(node, seconds, instruction, options) : undefined}>
+                    <CanvasNodeVideoPlayer key={retryEpoch} src={url} mimeType={compatible ? "video/mp4" : node.metadata?.mimeType} title={node.title || l("视频", "Video")} hasAudio={inferVideoHasAudio(node.metadata)} autoPlay preload="metadata" brandColor={theme.accent.primary} className="h-full w-full rounded-[var(--node-radius)] bg-black" dataCanvasNoZoom onBeforePlay={handleBeforeVideoPlay} onPlaybackDegraded={(video) => recordCanvasVideoDiagnostic(node, "playback_degraded", video)} onFirstFramePresented={() => { setFirstFramePresented(true); recordCanvasVideoDiagnostic(node, "first_frame", playerBoxRef.current?.querySelector("video")); }} onError={recoverVideoPlayback} onAskAssistantAtTime={askVideoAtTime ? (seconds, instruction, options) => askVideoAtTime(node, seconds, instruction, options) : undefined}>
                         {activeEntry && activeEntry.text.trim() ? <CanvasSubtitleOverlay text={activeEntry.text} highlight={activeHighlight} style={subtitleStyle} /> : null}
                     </CanvasNodeVideoPlayer>
                 </div>
@@ -692,7 +692,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
 }
 
 function VideoRetakeNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest }: Pick<CanvasNodeContentProps, "node" | "theme" | "mediaActive" | "onMediaPlayRequest">) {
-    const [progress, setProgress] = useState(0);
+    useI18n(); const [progress, setProgress] = useState(0);
     const { updateMetadata } = useCanvasNodeActions();
     const count = Math.min(5, Math.max(0, node.metadata?.videoRetakeCount || 0));
     const segments = node.metadata?.videoRetakeSegments || [];
@@ -706,25 +706,25 @@ function VideoRetakeNodeContent({ node, theme, mediaActive = false, onMediaPlayR
             <div className="relative min-h-0 flex-[0.78] overflow-hidden">
                 <VideoNodeContent {...({ node: playbackNode, theme, mediaActive, onMediaPlayRequest } as CanvasNodeContentProps)} />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[var(--node-z-overlay)] space-y-1 bg-gradient-to-t from-black/85 to-transparent px-3 pb-2 pt-8 text-[var(--fs-tiny)]">
-                    <div className="flex items-center justify-between"><span>回放进度</span><span>{Math.round(progress)}s</span></div>
-                    <input aria-label="回放进度" className="pointer-events-auto h-1 w-full accent-white" type="range" min={0} max={Math.max(1, Math.round((node.metadata?.durationMs || 1000) / 1000))} value={Math.min(progress, Math.max(1, Math.round((node.metadata?.durationMs || 1000) / 1000)))} onChange={(event) => setProgress(Number(event.target.value))} />
+                    <div className="flex items-center justify-between"><span>{l("回放进度", "Playback")}</span><span>{Math.round(progress)}s</span></div>
+                    <input aria-label={l("回放进度", "Playback")} className="pointer-events-auto h-1 w-full accent-white" type="range" min={0} max={Math.max(1, Math.round((node.metadata?.durationMs || 1000) / 1000))} value={Math.min(progress, Math.max(1, Math.round((node.metadata?.durationMs || 1000) / 1000)))} onChange={(event) => setProgress(Number(event.target.value))} />
                 </div>
             </div>
             <div className="min-h-0 flex-1 space-y-2 overflow-auto border-t border-white/10 bg-[#171717] px-3 py-2 text-[var(--fs-tiny)]" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
-                <div className="flex items-center justify-between"><span className="font-medium">{count}/5 个片段</span><span className="opacity-60">片段重拍</span></div>
+                <div className="flex items-center justify-between"><span className="font-medium">{l(`${count}/5 个片段`, `${count}/5 clips`)}</span><span className="opacity-60">{l("片段重拍", "Clip retake")}</span></div>
                 <div className="flex items-center gap-1">
-                    {(["reference", "mark", "character"] as const).map((mode) => <button key={mode} type="button" className={`rounded px-2 py-1 ${referenceMode === mode ? "bg-white/16 text-white" : "text-white/65 hover:bg-white/8"}`} onClick={() => updateMetadata?.(node.id, { videoRetakeReferenceMode: mode })}>{mode === "reference" ? "参考" : mode === "mark" ? "标记" : "角色库"}</button>)}
+                    {(["reference", "mark", "character"] as const).map((mode) => <button key={mode} type="button" className={`rounded px-2 py-1 ${referenceMode === mode ? "bg-white/16 text-white" : "text-white/65 hover:bg-white/8"}`} onClick={() => updateMetadata?.(node.id, { videoRetakeReferenceMode: mode })}>{mode === "reference" ? l("参考", "Reference") : mode === "mark" ? l("标记", "Mark") : l("角色库", "Characters")}</button>)}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                     {segments.length ? segments.slice(0, 5).map((segment, index) => <button key={`${segment.startMs}-${segment.endMs}`} type="button" className="rounded bg-white/10 px-1.5 py-0.5 text-white/85" onClick={() => setProgress(Math.round(segment.startMs / 1000))}>{index + 1} {((segment.endMs - segment.startMs) / 1000).toFixed(1)}s</button>) : <span className="rounded bg-white/10 px-1.5 py-0.5 text-white/70">1 {((node.metadata?.durationMs || 0) / 1000).toFixed(1)}s</span>}
                 </div>
-                <textarea aria-label="片段重拍提示词" className="min-h-10 w-full resize-none rounded border border-white/10 bg-black/20 px-2 py-1.5 text-[var(--fs-tiny)] text-white outline-none placeholder:text-white/40 focus:border-white/30" placeholder="留空＝原样重跑一次；也可以写要改什么，例如：把黄色台灯换成白色台灯" value={node.metadata?.prompt || ""} onChange={(event) => updateMetadata?.(node.id, { prompt: event.target.value })} />
-                <div className="flex items-center gap-1.5"><button type="button" className="rounded bg-white/10 px-2 py-1" onClick={() => undefined}>2.5</button><button type="button" className="rounded bg-white/10 px-2 py-1" onClick={() => undefined}>720P · 1个 ·</button><span className="ml-auto text-white/55">1380</span></div>
-                <button type="button" className="text-white/70" onClick={() => undefined}>高级设置</button>
+                <textarea aria-label={l("片段重拍提示词", "Retake prompt")} className="min-h-10 w-full resize-none rounded border border-white/10 bg-black/20 px-2 py-1.5 text-[var(--fs-tiny)] text-white outline-none placeholder:text-white/40 focus:border-white/30" placeholder={l("留空＝原样重跑一次；也可以写要改什么，例如：把黄色台灯换成白色台灯", "Leave blank to rerun as-is, or describe edits (e.g. change lamp from yellow to white)")} value={node.metadata?.prompt || ""} onChange={(event) => updateMetadata?.(node.id, { prompt: event.target.value })} />
+                <div className="flex items-center gap-1.5"><button type="button" className="rounded bg-white/10 px-2 py-1" onClick={() => undefined}>2.5</button><button type="button" className="rounded bg-white/10 px-2 py-1" onClick={() => undefined}>{l("720P · 1个 ·", "720P · 1x ·")}</button><span className="ml-auto text-white/55">1380</span></div>
+                <button type="button" className="text-white/70" onClick={() => undefined}>{l("高级设置", "Advanced")}</button>
                 <div className="space-y-1 border-t border-white/10 pt-1.5">
-                    <ToggleLine label="联网搜索" value={webSearch} onChange={(value) => updateMetadata?.(node.id, { videoRetakeWebSearch: value })} />
-                    <ToggleLine label="自动校验素材" value={autoValidate} onChange={(value) => updateMetadata?.(node.id, { videoRetakeAutoValidate: value })} />
-                    <ToggleLine label="智能引用 AutoLink" value={autoLink} onChange={(value) => updateMetadata?.(node.id, { videoRetakeAutoLink: value })} />
+                    <ToggleLine label={l("联网搜索", "Web search")} value={webSearch} onChange={(value) => updateMetadata?.(node.id, { videoRetakeWebSearch: value })} />
+                    <ToggleLine label={l("自动校验素材", "Auto-validate assets")} value={autoValidate} onChange={(value) => updateMetadata?.(node.id, { videoRetakeAutoValidate: value })} />
+                    <ToggleLine label={l("智能引用 AutoLink", "Smart AutoLink")} value={autoLink} onChange={(value) => updateMetadata?.(node.id, { videoRetakeAutoLink: value })} />
                 </div>
             </div>
         </div>
@@ -741,7 +741,7 @@ function AudioNodeContent({ node, theme }: CanvasNodeContentProps) {
 }
 
 export function InactiveVideoPreview({ node, theme, onPlay, hoverEnabled = true, hydrateEnabled = true, showPlayButton = true }: Pick<CanvasNodeContentProps, "node" | "theme"> & { onPlay: () => void; hoverEnabled?: boolean; hydrateEnabled?: boolean; showPlayButton?: boolean }) {
-    const previewRef = useRef<HTMLDivElement>(null);
+    useI18n(); const previewRef = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(previewRef);
     const [memoryMode] = useCanvasMemoryMode();
     const sourceKey = canvasDerivedPreviewSourceKey(node);
@@ -794,7 +794,7 @@ export function InactiveVideoPreview({ node, theme, onPlay, hoverEnabled = true,
                 key={previewUrl}
                 storageKey={serverPosterUrl || derivedPreviewUrl === previewUrl ? undefined : node.metadata?.videoPreview?.storageKey}
                 src={previewUrl}
-                alt={`${node.title || "视频"} 静态预览`}
+                alt={l(`${node.title || "视频"} 静态预览`, `${node.title || "Video"} thumbnail`)}
                 loading="lazy"
                 decoding="async"
                 draggable={false}
@@ -805,14 +805,14 @@ export function InactiveVideoPreview({ node, theme, onPlay, hoverEnabled = true,
                 fallback={<InactiveMediaCard icon={showPlayButton ? null : <Video className="size-7" />} reserveCenterOverlay={showPlayButton} title={node.title || l("视频", "Video")} hint={l("首帧暂不可用，点击播放视频", "Thumbnail unavailable — click to play")} theme={theme} />}
                 loadingFallback={<InactiveMediaCard icon={showPlayButton ? null : <Video className="size-7" />} reserveCenterOverlay={showPlayButton} title={node.title || l("视频", "Video")} hint={l("正在读取首帧", "Loading thumbnail…")} theme={theme} />}
             />
-            {showPlayButton ? <VideoPreviewPlayButton title={node.title || "视频"} onPlay={onPlay} /> : null}
+            {showPlayButton ? <VideoPreviewPlayButton title={node.title || l("视频", "Video")} onPlay={onPlay} /> : null}
         </div>;
     }
     return <div ref={previewRef} className="group/video-preview relative size-full">
         <InactiveMediaCard
-            icon={showPlayButton ? <VideoPreviewPlayButton title={node.title || "视频"} onPlay={onPlay} inline /> : <Video className="size-7" />}
+            icon={showPlayButton ? <VideoPreviewPlayButton title={node.title || l("视频", "Video")} onPlay={onPlay} inline /> : <Video className="size-7" />}
             iconOpaque={showPlayButton}
-            title={node.title || "视频"}
+            title={node.title || l("视频", "Video")}
             hint={hydrating ? l("正在生成首帧", "Loading thumbnail…") : nearViewport ? l("点击播放视频", "Click to play") : l("进入视口后加载首帧", "Scroll into view to load thumbnail")}
             theme={theme}
         />
@@ -861,7 +861,7 @@ function EmptyAudioContent({ theme }: { theme: CanvasTheme }) {
 }
 
 function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, onToggleBatch }: Pick<CanvasNodeContentProps, "node" | "theme" | "scale" | "isBatchRoot" | "batchCount" | "batchPreviewNodes" | "batchExpanded" | "batchOpening" | "batchRecovering" | "onToggleBatch">) {
-    const [memoryMode] = useCanvasMemoryMode();
+    useI18n(); const [memoryMode] = useCanvasMemoryMode();
     const [pixelRatio, setPixelRatio] = useState(() => typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
     useEffect(() => subscribeDevicePixelRatio(setPixelRatio), []);
     const previewSize = resourceIdFromStorageKey(node.metadata?.storageKey)
@@ -917,22 +917,22 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
             <BatchFrame batchPreviewNodes={batchPreviewNodes} batchCount={isBatchRoot ? batchCount : 0} batchExpanded={batchExpanded} batchOpening={batchOpening} batchRecovering={batchRecovering} theme={theme} onToggleBatch={onToggleBatch}>
                 <div data-alpha-checker={showAlphaChecker ? "true" : undefined} className={`relative h-full w-full overflow-hidden rounded-[var(--node-radius)] ${showAlphaChecker ? "media-alpha-checker" : ""}`}>
                     {error ? (
-                        <div role="status" aria-label="图片加载失败" className="flex size-full items-center justify-center text-center text-xs" style={{ background: theme.node.fill, color: theme.node.text }}>
+                        <div role="status" aria-label={l("图片加载失败", "Failed to load image")} className="flex size-full items-center justify-center text-center text-xs" style={{ background: theme.node.fill, color: theme.node.text }}>
                             <div data-canvas-live-scale className="flex flex-col items-center gap-2" style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))", transformOrigin: "center" }}>
-                                {!compactStatus ? <span>图片加载失败</span> : null}
-                                <button type="button" data-canvas-no-zoom aria-label="重新加载图片" title="重新加载图片" className={`inline-flex items-center justify-center gap-1.5 rounded border focus-visible:outline focus-visible:outline-2 ${compactStatus ? "size-7" : "px-3 py-1"}`} style={{ borderColor: theme.node.stroke, color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); retry(); }}>
+                                {!compactStatus ? <span>{l("图片加载失败", "Failed to load image")}</span> : null}
+                                <button type="button" data-canvas-no-zoom aria-label={l("重新加载图片", "Reload image")} title={l("重新加载图片", "Reload image")} className={`inline-flex items-center justify-center gap-1.5 rounded border focus-visible:outline focus-visible:outline-2 ${compactStatus ? "size-7" : "px-3 py-1"}`} style={{ borderColor: theme.node.stroke, color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); retry(); }}>
                                     <RefreshCw className="size-4 shrink-0" aria-hidden />
-                                    {!compactStatus ? "重新加载" : null}
+                                    {!compactStatus ? l("重新加载", "Reload") : null}
                                 </button>
                             </div>
                         </div>
-                    ) : url ? <img src={url} alt={node.title} decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => { setLoadedUrl(url); fitToImage(event.currentTarget); }} style={liveColorGradeFilter ? { filter: liveColorGradeFilter } : undefined} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : <ImageIcon className="size-5" />}</span></div>}
+                    ) : url ? <img src={url} alt={node.title} decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => { setLoadedUrl(url); fitToImage(event.currentTarget); }} style={liveColorGradeFilter ? { filter: liveColorGradeFilter } : undefined} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label={l("正在加载图片", "Loading image")} className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" /> : <ImageIcon className="size-5" />}</span></div>}
                     {node.metadata?.providerAsset && !compactStatus ? (
                         <span
                             className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-16px)] truncate rounded-[var(--r-sm)] bg-black/80 px-2 py-0.5 text-[var(--fs-label)] font-medium text-white"
                             title={node.metadata.providerAsset.uri}
                         >
-                            {node.metadata.providerAsset.sourceName || "外部素材库"}
+                            {node.metadata.providerAsset.sourceName || l("外部素材库", "External library")}
                         </span>
                     ) : null}
                 </div>
@@ -950,11 +950,11 @@ export function CanvasNodeImageInfo({ node }: { node: CanvasNodeData }) {
 }
 
 function BatchPreviewImage({ node }: { node: CanvasNodeData }) {
-    const ref = useRef<HTMLDivElement>(null);
+    useI18n(); const ref = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(ref);
     const { url } = useNodeResourceUrl(node, nearViewport, 256);
     const showAlphaChecker = Boolean(url && canvasNodeIsTransparentLayer(node));
-    return <div ref={ref} className={`h-full w-full overflow-hidden rounded-[inherit] ${showAlphaChecker ? "media-alpha-checker media-alpha-checker-sm" : ""}`}>{url ? <img src={url} alt={`子图预览：${node.title}`} className="h-full w-full object-contain" draggable={false} /> : null}</div>;
+    return <div ref={ref} className={`h-full w-full overflow-hidden rounded-[inherit] ${showAlphaChecker ? "media-alpha-checker media-alpha-checker-sm" : ""}`}>{url ? <img src={url} alt={l(`子图预览：${node.title}`, `Preview: ${node.title}`)} className="h-full w-full object-contain" draggable={false} /> : null}</div>;
 }
 
 function BatchFrame({ batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, theme, onToggleBatch, children }: { batchCount: number; batchPreviewNodes?: CanvasNodeData[]; batchExpanded: boolean; batchOpening: boolean; batchRecovering: boolean; theme: CanvasTheme; onToggleBatch?: () => void; children: ReactNode }) {

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
 
 import { useGenerationCostEstimateState } from "@/components/generation/generation-cost-badge";
+import { l, useI18n } from "@/i18n";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { draftToFinalCostTarget, formatInlineCostEstimate } from "@/lib/generation-cost-estimate";
@@ -146,6 +147,7 @@ export function CanvasNodeToolbar({
     workspaceMode = "professional",
 }: CanvasNodeToolbarProps) {
     usePluginSlot("canvas.toolbar.nodeHover");
+    const { locale } = useI18n();
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
     const [containerWidth, setContainerWidth] = useState(1000);
     const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null);
@@ -311,7 +313,7 @@ export function CanvasNodeToolbar({
     const { estimate: draftToFinalEstimate } = useGenerationCostEstimateState(draftToFinalTarget);
     const draftToFinalCostDisplay = useMemo(
         () => formatInlineCostEstimate(draftToFinalEstimate),
-        [draftToFinalEstimate],
+        [draftToFinalEstimate, locale],
     );
 
     if (!node || !anchor || node.type === CanvasNodeType.Script || node.type === CanvasNodeType.Director || node.type === CanvasNodeType.Upscale || node.metadata?.directorSceneId) return null;
@@ -325,10 +327,10 @@ export function CanvasNodeToolbar({
     const copyImagePrompt = (target: CanvasNodeData) => {
         const prompt = target.metadata?.prompt?.trim();
         if (!prompt) {
-            message.warning("暂无可复制的提示词");
+            message.warning(l("暂无可复制的提示词", "No prompt to copy"));
             return;
         }
-        copyText(prompt, "提示词已复制");
+        copyText(prompt, l("提示词已复制", "Prompt copied"));
     };
     const imageTools = buildImageToolbarTools(node, {
         onUpload,
@@ -452,10 +454,10 @@ export function CanvasNodeToolbar({
         })
         : [];
     const imageAdjustmentTools = isImage ? [
-        { id: "emotion", label: "表情调整" },
-        { id: "angle", label: "角度调整" },
-        { id: "lighting", label: "打光调整" },
-        { id: "directorStage", label: "进 3D 导演片场" },
+        { id: "emotion", label: l("表情调整", "Expression") },
+        { id: "angle", label: l("角度调整", "Camera Angle") },
+        { id: "lighting", label: l("打光调整", "Lighting") },
+        { id: "directorStage", label: l("进 3D 导演片场", "Open 3D Director Stage") },
     ].flatMap(({ id, label }) => {
         const tool = allTools.find((entry) => entry.id === id);
         return tool ? [{ ...tool, label }] : [];
@@ -476,13 +478,13 @@ export function CanvasNodeToolbar({
     const workspaceTools = narrow ? [] : allWorkspaceTools;
     const utilityTools = inGroup("utility");
     const imageSettingsTools = isImage ? resolveMediaNodeSettingsTools(allTools, "image") : [];
-    const processMenuLabel = compact ? "工具" : isVideo ? "提取素材" : isImage ? "图片工具" : isAudio ? "音频处理" : "文本调整";
+    const processMenuLabel = compact ? l("工具", "Tools") : isVideo ? l("提取素材", "Extract") : isImage ? l("图片工具", "Image Tools") : isAudio ? l("音频处理", "Audio") : l("文本调整", "Text");
     const agentQuickTools = onAskAssistant && !simpleMode ? buildNodeAgentToolbarTools(node, onAskAssistant) : [];
     const showDraftToFinal = Boolean(canDraftToFinal && onDraftToFinal);
     const qualityEnhancementTool: ToolbarTool = {
         id: "ai-upscale",
-        label: isVideo && canDraftToFinal ? "AI 超分升清" : "画质提升",
-        description: isVideo && canDraftToFinal ? "演技和构图已满意？原地 2× 升清 1080P，比重新生成更省成本" : undefined,
+        label: isVideo && canDraftToFinal ? l("AI 超分升清", "AI Upscale") : l("画质提升", "Enhance Quality"),
+        description: isVideo && canDraftToFinal ? l("演技和构图已满意？原地 2× 升清 1080P，比重新生成更省成本", "Happy with the take? Upscale 2× to 1080p in place for less than regenerating.") : undefined,
         icon: <UpscaleToolbarIcon />,
         group: "process",
         order: 1,
@@ -514,7 +516,7 @@ export function CanvasNodeToolbar({
         ? [
               {
                   id: "video-preview",
-                  label: "预览",
+                  label: l("预览", "Preview"),
                   icon: <Maximize2 className="size-3.5" />,
                   group: "utility",
                   order: 10,
@@ -549,11 +551,11 @@ export function CanvasNodeToolbar({
                 if (!event.currentTarget.contains(event.relatedTarget) && !openMenuId) onLeave();
             }}
         >
-            <div role="toolbar" aria-label="节点快捷工具" className={`flex h-10 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl [&::-webkit-scrollbar]:hidden ${iconVideo || (isImage && containerWidth < 520) ? "[&_button]:px-1.5" : isImage && containerWidth < 760 ? "[&_button]:gap-1 [&_button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 520 ? 0 : undefined }}>
+            <div role="toolbar" aria-label={l("节点快捷工具", "Node quick tools")} className={`flex h-10 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl [&::-webkit-scrollbar]:hidden ${iconVideo || (isImage && containerWidth < 520) ? "[&_button]:px-1.5" : isImage && containerWidth < 760 ? "[&_button]:gap-1 [&_button]:px-1.5" : ""}`} style={{ ...dockStyle, border: 0, gap: (isImage || isVideo) && containerWidth < 520 ? 0 : undefined }}>
                 {agentQuickTools.length > 0 ? (
                     <NodeDockMenuButton
                         menuId="agent-ask"
-                        label="问助手"
+                        label={l("问助手", "Ask Assistant")}
                         icon={<Sparkles className="size-3.5" />}
                         iconOnly={narrow || narrowVideo}
                         tools={agentQuickTools}
@@ -563,7 +565,7 @@ export function CanvasNodeToolbar({
                     />
                 ) : null}
                 {isAudio && onQuickReference && !simpleMode && canQuickReferenceCanvasMediaNode(node) ? (
-                    <NodeDockToolButton tool={{ id: "quick-reference", label: "引用生成", icon: <Sparkles className="size-3.5" />, group: "primary", order: 0, onClick: () => onQuickReference(node) }} showTooltip={false} />
+                    <NodeDockToolButton tool={{ id: "quick-reference", label: l("引用生成", "Reference"), icon: <Sparkles className="size-3.5" />, group: "primary", order: 0, onClick: () => onQuickReference(node) }} showTooltip={false} />
                 ) : null}
                 {isVideo ? (
                     <>
@@ -571,8 +573,8 @@ export function CanvasNodeToolbar({
                             <NodeDockToolButton
                                 tool={{
                                     id: "draft-to-final",
-                                    label: "转 1080P 成片",
-                                    description: draftToFinalCostDisplay?.tooltip || "样片精修仅支持输出 1080P，点击后先确认费用再开始生成",
+                                    label: l("转 1080P 成片", "Upgrade to 1080p"),
+                                    description: draftToFinalCostDisplay?.tooltip || l("样片精修仅支持输出 1080P，点击后先确认费用再开始生成", "Draft-to-final outputs 1080p only. Review the estimated cost before generating."),
                                     icon: <UpscaleToolbarIcon />,
                                     group: "process",
                                     order: 0,
@@ -583,26 +585,29 @@ export function CanvasNodeToolbar({
                             />
                         ) : null}
                         {foldedTools.inlineKeyframeTools.length ? (
-                            <NodeDockMenuButton menuId="video-keyframes" label="关键帧截取" iconOnly={iconVideo} icon={<Images className="size-3.5" />} tools={foldedTools.inlineKeyframeTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomLeft" />
+                            <NodeDockMenuButton menuId="video-keyframes" label={l("关键帧截取", "Keyframes")} iconOnly={iconVideo} icon={<Images className="size-3.5" />} tools={foldedTools.inlineKeyframeTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomLeft" />
                         ) : null}
                         {(node.metadata?.content || node.metadata?.storageKey) ? (
                             <NodeDockMenuButton
                                 menuId="video-ai-remix"
-                                label="视频二创"
+                                label={l("视频二创", "Remix")}
                                 icon={<WandSparkles className="size-3.5" />}
                                 iconOnly={narrowVideo}
                                 tools={[
                                     ...(onAskAssistant ? [
                                         {
                                             id: "video-viral-clone-assistant",
-                                            label: "爆款复刻（助手）",
-                                            description: "拆解镜头节奏，引导换主角、换世界观或低成本试样",
+                                            label: l("爆款复刻（助手）", "Viral Clone (Assistant)"),
+                                            description: l("拆解镜头节奏，引导换主角、换世界观或低成本试样", "Break down pacing and swap subject, world, or style with low-cost drafts"),
                                             icon: null,
                                             group: "process" as const,
                                             order: 0,
                                             onClick: () => onAskAssistant(
                                                 node,
-                                                "请使用爆款视频复刻工作流帮我复刻这条视频：先拆解原片镜头与声音节奏；我想把【原主体或场景】替换为【填写新角色/新商品/新画风】，先给低成本 480p 试样方案再开跑。",
+                                                l(
+                                                    "请使用爆款视频复刻工作流帮我复刻这条视频：先拆解原片镜头与声音节奏；我想把【原主体或场景】替换为【填写新角色/新商品/新画风】，先给低成本 480p 试样方案再开跑。",
+                                                    "Please clone this video using the viral clone workflow: break down the shot pacing and audio first, then replace [original subject or scene] with [new character/product/style]. Start with a low-cost 480p draft plan before generating.",
+                                                ),
                                                 { autoSend: false },
                                             ),
                                         },
@@ -610,8 +615,8 @@ export function CanvasNodeToolbar({
                                     ...(onOpenGroupTemplates ? [
                                         {
                                             id: "video-apply-clone-template",
-                                            label: "套用复刻分组模板",
-                                            description: "打开官方可填空模板，放入原片与新主角/画风图即跑",
+                                            label: l("套用复刻分组模板", "Apply Clone Template"),
+                                            description: l("打开官方可填空模板，放入原片与新主角/画风图即跑", "Open an official fill-in template with the source clip and your new reference"),
                                             icon: null,
                                             group: "process" as const,
                                             order: 0.5,
@@ -619,15 +624,15 @@ export function CanvasNodeToolbar({
                                         },
                                     ] : []),
                                     ...(onVideoEditOperation ? [
-                                        { id: "video-replace-element", label: "元素替换", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
-                                        { id: "video-style-transfer", label: "风格迁移", description: "画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },
-                                        { id: "video-extend", label: "视频续写", icon: null, group: "process" as const, order: 3, onClick: () => onVideoEditOperation(node, "extend") },
-                                        { id: "video-inpaint", label: "视频局部修改", icon: null, group: "process" as const, order: 4, onClick: () => onVideoEditOperation(node, "inpaint") },
+                                        { id: "video-replace-element", label: l("元素替换", "Replace Element"), icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
+                                        { id: "video-style-transfer", label: l("风格迁移", "Style Transfer"), description: l("画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", "Restyle video (720p takes ~5–8 min; try a 480p draft first)"), icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },
+                                        { id: "video-extend", label: l("视频续写", "Extend Video"), icon: null, group: "process" as const, order: 3, onClick: () => onVideoEditOperation(node, "extend") },
+                                        { id: "video-inpaint", label: l("视频局部修改", "Video Inpaint"), icon: null, group: "process" as const, order: 4, onClick: () => onVideoEditOperation(node, "inpaint") },
                                     ] : []),
                                     ...(onVideoRetake ? [
-                                        { id: "video-retake", label: "片段重拍", icon: null, group: "process" as const, order: 5, onClick: () => onVideoRetake(node) },
+                                        { id: "video-retake", label: l("片段重拍", "Retake Clip"), icon: null, group: "process" as const, order: 5, onClick: () => onVideoRetake(node) },
                                     ] : []),
-                                    { id: "video-reverse-prompt", label: "反推提示词", icon: null, group: "process" as const, order: 6, onClick: () => onReversePrompt(node) },
+                                    { id: "video-reverse-prompt", label: l("反推提示词", "Reverse Prompt"), icon: null, group: "process" as const, order: 6, onClick: () => onReversePrompt(node) },
                                 ]}
                                 openMenuId={openMenuId}
                                 onOpenChange={handleMenuOpenChange}
@@ -637,7 +642,7 @@ export function CanvasNodeToolbar({
                         {foldedTools.videoProcessingTools.length ? (
                             <NodeDockMenuButton
                                 menuId="video-processing"
-                                label="视频处理"
+                                label={l("视频处理", "Process")}
                                 icon={<Scissors className="size-3.5" />}
                                 iconOnly={iconVideo}
                                 tools={foldedTools.videoProcessingTools}
@@ -649,7 +654,7 @@ export function CanvasNodeToolbar({
                         {foldedTools.videoPostProductionTools.length ? (
                             <NodeDockMenuButton
                                 menuId="video-post-production"
-                                label="视频后期"
+                                label={l("视频后期", "Post")}
                                 icon={<Clapperboard className="size-3.5" />}
                                 iconOnly={compactVideo}
                                 tools={foldedTools.videoPostProductionTools}
@@ -659,7 +664,7 @@ export function CanvasNodeToolbar({
                             />
                         ) : null}
                         {foldedTools.videoSettingsTools.length > 0 ? (
-                            <NodeDockMenuButton menuId="video-settings" label="视频设置" icon={<Settings2 className="size-3.5" />} tools={foldedTools.videoSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={compactVideo} />
+                            <NodeDockMenuButton menuId="video-settings" label={l("视频设置", "Video Settings")} icon={<Settings2 className="size-3.5" />} tools={foldedTools.videoSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={compactVideo} />
                         ) : null}
                         {videoGlobalTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                         {videoGlobalTools.map((tool) => (
@@ -678,7 +683,7 @@ export function CanvasNodeToolbar({
                         {foldedTools.imageBasicEditTools.length > 0 ? (
                             <NodeDockMenuButton
                                 menuId="image-basic-edit"
-                                label="基础编辑"
+                                label={l("基础编辑", "Basic Edit")}
                                 iconOnly={compact}
                                 icon={<SlidersHorizontal className="size-3.5" />}
                                 tools={foldedTools.imageBasicEditTools}
@@ -689,7 +694,7 @@ export function CanvasNodeToolbar({
                         {foldedTools.imageAdjustmentTools.length > 0 ? (
                             <NodeDockMenuButton
                                 menuId="image-adjustments"
-                                label="图片调整"
+                                label={l("图片调整", "Adjustments")}
                                 iconOnly={compact}
                                 icon={<WandSparkles className="size-3.5" />}
                                 tools={foldedTools.imageAdjustmentTools}
@@ -697,9 +702,9 @@ export function CanvasNodeToolbar({
                                 onOpenChange={handleMenuOpenChange}
                             />
                         ) : null}
-                        {!isImage && !compact && portraitTools.length ? <NodeDockMenuButton menuId="portrait" label="人像调整" icon={<UserRound className="size-3.5" />} tools={portraitTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} /> : null}
+                        {!isImage && !compact && portraitTools.length ? <NodeDockMenuButton menuId="portrait" label={l("人像调整", "Portrait")} icon={<UserRound className="size-3.5" />} tools={portraitTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} /> : null}
                         {!isImage && !compact && viewpointLightingTools.length ? (
-                            <NodeDockMenuButton menuId="viewpoint-lighting" label="视角" icon={<Camera className="size-3.5" />} tools={viewpointLightingTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} />
+                            <NodeDockMenuButton menuId="viewpoint-lighting" label={l("视角", "Camera & Light")} icon={<Camera className="size-3.5" />} tools={viewpointLightingTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} />
                         ) : null}
                         {foldedTools.processTools.length ? (
                             <NodeDockMenuButton
@@ -714,7 +719,7 @@ export function CanvasNodeToolbar({
                                 split={hasImage && !simpleMode ? { node, onSplit } : undefined}
                             />
                         ) : null}
-                        {foldedTools.imageSettingsTools.length ? <NodeDockMenuButton menuId="image-settings" label="节点设置" icon={<Settings2 className="size-3.5" />} tools={foldedTools.imageSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={containerWidth < 700} /> : null}
+                        {foldedTools.imageSettingsTools.length ? <NodeDockMenuButton menuId="image-settings" label={l("节点设置", "Node Settings")} icon={<Settings2 className="size-3.5" />} tools={foldedTools.imageSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly={containerWidth < 700} /> : null}
                         {workspaceTools.length ? <span aria-hidden className="aceternity-dock-separator mx-1 h-5 w-px shrink-0" /> : null}
                         {workspaceTools.map((tool) => (
                             <NodeDockToolButton key={tool.id} tool={tool} />
@@ -738,11 +743,12 @@ function UpscaleToolbarIcon() {
 }
 
 function NodeDockToolButton({ tool, iconOnly = false, showTooltip = true, badge }: { tool: ToolbarTool; iconOnly?: boolean; showTooltip?: boolean; badge?: string }) {
+    useI18n();
     const button = (
         <button
             type="button"
             className={`aceternity-dock-command is-labeled pointer-events-auto inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[var(--dock-item-radius)] px-2.5 outline-none ${tool.active ? "is-active" : ""} ${tool.danger ? "is-danger" : ""}`}
-            aria-label={badge ? `${tool.label}（${badge}）` : tool.label}
+            aria-label={badge ? l(`${tool.label}（${badge}）`, `${tool.label} (${badge})`) : tool.label}
             aria-pressed={tool.active}
             disabled={tool.disabled}
             onClick={tool.onClick}
@@ -756,7 +762,7 @@ function NodeDockToolButton({ tool, iconOnly = false, showTooltip = true, badge 
             ) : null}
         </button>
     );
-    return showTooltip ? <Tooltip title={tool.description ? `${tool.label}：${tool.description}` : tool.label}>{button}</Tooltip> : button;
+    return showTooltip ? <Tooltip title={tool.description ? l(`${tool.label}：${tool.description}`, `${tool.label}: ${tool.description}`) : tool.label}>{button}</Tooltip> : button;
 }
 
 function compareToolbarTools(left: ToolbarTool, right: ToolbarTool) {

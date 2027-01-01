@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Mic, Square, Volume2 } from "lucide-react";
 
@@ -49,16 +50,16 @@ type AudioSettingKey =
     | "audioEnd";
 
 const FALLBACK_AUDIO_LANGUAGE_OPTIONS: Array<{ value: string; label: string }> = [
-    { value: "Chinese", label: "中文" },
-    { value: "English", label: "英语" },
-    { value: "Japanese", label: "日语" },
-    { value: "Korean", label: "韩语" },
-    { value: "German", label: "德语" },
-    { value: "French", label: "法语" },
-    { value: "Russian", label: "俄语" },
-    { value: "Portuguese", label: "葡萄牙语" },
-    { value: "Spanish", label: "西班牙语" },
-    { value: "Italian", label: "意大利语" },
+    { value: "Chinese", get label() { return l("中文", "Chinese"); } },
+    { value: "English", get label() { return l("英语", "English"); } },
+    { value: "Japanese", get label() { return l("日语", "Japanese"); } },
+    { value: "Korean", get label() { return l("韩语", "Korean"); } },
+    { value: "German", get label() { return l("德语", "German"); } },
+    { value: "French", get label() { return l("法语", "French"); } },
+    { value: "Russian", get label() { return l("俄语", "Russian"); } },
+    { value: "Portuguese", get label() { return l("葡萄牙语", "Portuguese"); } },
+    { value: "Spanish", get label() { return l("西班牙语", "Spanish"); } },
+    { value: "Italian", get label() { return l("意大利语", "Italian"); } },
 ];
 
 import type { MusicModeMeta } from "@/lib/audio-music-modes";
@@ -82,6 +83,7 @@ export function AudioSettingsPanel({
     musicMeta,
     className = "w-[var(--panel-width-compact)] space-y-3 rounded-2xl px-1 py-0.5",
 }: AudioSettingsPanelProps) {
+    useI18n();
     const model = config.model || config.audioModel;
     const profile = resolvedAudioSpeechProfile(config, model);
     const voice = normalizeAudioVoiceValue(config.audioVoice, model, profile);
@@ -93,7 +95,7 @@ export function AudioSettingsPanel({
     const volume = normalizeAudioVolumeValue(config.audioVolume, profile);
     const refText = config.audioRefText || "";
     const languageOptions: Array<{ value: string; label: string }> = [
-        { value: "", label: "自动" },
+        { value: "", label: l("自动", "Auto") },
         ...(profile.languages?.length ? profile.languages : FALLBACK_AUDIO_LANGUAGE_OPTIONS),
     ];
     const language = normalizeAudioLanguageValue(config.audioLanguage, profile);
@@ -152,10 +154,10 @@ export function AudioSettingsPanel({
     );
     const advancedSummaryParts: string[] = [];
     if (showMusicStyles && selectedStyles.length > 0) {
-        advancedSummaryParts.push(`${selectedStyles.length} 个风格`);
+        advancedSummaryParts.push(l(`${selectedStyles.length} 个风格`, `${selectedStyles.length} styles`));
     }
     if (showMusicAudioWindow && (audioStart.trim() || audioEnd.trim())) {
-        advancedSummaryParts.push("配乐区间");
+        advancedSummaryParts.push(l("配乐区间", "Score window"));
     }
     if (profile.formats.length > 0) {
         advancedSummaryParts.push(audioFormatLabel(format, model, profile));
@@ -167,7 +169,7 @@ export function AudioSettingsPanel({
         advancedSummaryParts.push(languageOptions.find((item) => item.value === language)?.label || language);
     }
     if (profile.showRefText && refText.trim()) {
-        advancedSummaryParts.push("已填原文");
+        advancedSummaryParts.push(l("已填原文", "Ref text set"));
     }
     const advancedSummary = advancedSummaryParts.join(" · ");
 
@@ -178,30 +180,30 @@ export function AudioSettingsPanel({
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={`generation-settings-typography ${className}`} style={{ color: theme.node.text, "--image-hover": theme.toolbar.itemHover, "--image-active": theme.toolbar.activeBg } as CSSProperties} onMouseDown={(event) => event.stopPropagation()}>
-                {showTitle ? <div className="text-base font-semibold">音频设置</div> : null}
+                {showTitle ? <div className="text-base font-semibold">{l("音频设置", "Audio Settings")}</div> : null}
                 {showMusicInstrumentalToggle ? (
-                    <SettingGroup title="纯音乐" color={theme.node.muted}>
+                    <SettingGroup title={l("纯音乐", "Instrumental")} color={theme.node.muted}>
                         <div className="grid grid-cols-2 gap-1.5">
                             <GenerationSettingsOption
                                 selected={!isInstrumental}
                                 theme={theme}
                                 onClick={() => onConfigChange("audioIsInstrumental", "false")}
                             >
-                                含人声
+                                {l("含人声", "Vocals")}
                             </GenerationSettingsOption>
                             <GenerationSettingsOption
                                 selected={isInstrumental}
                                 theme={theme}
                                 onClick={() => onConfigChange("audioIsInstrumental", "true")}
                             >
-                                纯音乐
+                                {l("纯音乐", "Instrumental")}
                             </GenerationSettingsOption>
                         </div>
                     </SettingGroup>
                 ) : null}
                 {showMusicLyricsField ? (
                     <SettingGroup
-                        title="歌词（可选）"
+                        title={l("歌词（可选）", "Lyrics (optional)")}
                         color={theme.node.muted}
                         action={
                             lyrics.length > 0 ? (
@@ -213,10 +215,10 @@ export function AudioSettingsPanel({
                     >
                         <textarea
                             data-canvas-keyboard-scope
-                            aria-label="歌词"
+                            aria-label={l("歌词", "Lyrics")}
                             maxLength={lyricsMaxChars}
                             value={lyrics}
-                            placeholder={profile.supportsMediaReferences ? "填入完整歌词（支持 [Verse] / [Chorus] 段落标记）；改词重唱时连入 1 个参考音频并在提示词填写曲风" : "填入完整歌词（支持 [Verse] / [Chorus] 段落标记）"}
+                            placeholder={profile.supportsMediaReferences ? l("填入完整歌词（支持 [Verse] / [Chorus] 段落标记）；改词重唱时连入 1 个参考音频并在提示词填写曲风", "Enter full lyrics ([Verse] / [Chorus] supported). For remix, connect 1 reference audio and describe the style in the prompt.") : l("填入完整歌词（支持 [Verse] / [Chorus] 段落标记）", "Enter full lyrics ([Verse] / [Chorus] tags supported)")}
                             className="thin-scrollbar block h-20 w-full resize-y rounded-md px-2.5 py-2 leading-normal focus-visible:outline focus-visible:outline-1"
                             style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.muted }}
                             onKeyDown={(event) => event.stopPropagation()}
@@ -225,14 +227,14 @@ export function AudioSettingsPanel({
                     </SettingGroup>
                 ) : null}
                 {showMusicGender && profile.genderOptions?.length ? (
-                    <SettingGroup title="人声倾向" color={theme.node.muted}>
+                    <SettingGroup title={l("人声倾向", "Vocal gender")} color={theme.node.muted}>
                         <div className="grid grid-cols-3 gap-1.5">
                             <GenerationSettingsOption
                                 selected={!gender}
                                 theme={theme}
                                 onClick={() => onConfigChange("audioGender", "")}
                             >
-                                自动
+                                {l("自动", "Auto")}
                             </GenerationSettingsOption>
                             {profile.genderOptions.map((item) => (
                                 <GenerationSettingsOption
@@ -248,7 +250,7 @@ export function AudioSettingsPanel({
                     </SettingGroup>
                 ) : null}
                 {showMusicDuration ? (
-                    <SettingGroup title="目标时长（秒，可选）" color={theme.node.muted}>
+                    <SettingGroup title={l("目标时长（秒，可选）", "Target duration (s, optional)")} color={theme.node.muted}>
                         <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${durationPresets.length + 1}, minmax(0, 1fr))` }}>
                             {durationPresets.map((preset) => (
                                 <GenerationSettingsOption
@@ -257,14 +259,14 @@ export function AudioSettingsPanel({
                                     theme={theme}
                                     onClick={() => onConfigChange("audioDuration", preset)}
                                 >
-                                    {preset ? `${preset}s` : "自动"}
+                                    {preset ? `${preset}s` : l("自动", "Auto")}
                                 </GenerationSettingsOption>
                             ))}
                             <label className="flex h-8 min-w-0 overflow-hidden rounded-md" style={{ background: theme.toolbar.itemHover }}>
                                 <input
                                     key={duration}
                                     data-canvas-keyboard-scope
-                                    aria-label="自定义时长（秒）"
+                                    aria-label={l("自定义时长（秒）", "Custom duration (s)")}
                                     type="number"
                                     min={durationMin}
                                     max={durationMax}
@@ -297,13 +299,13 @@ export function AudioSettingsPanel({
                 ) : null}
                 {profile.showVoice ? (
                     <SettingGroup
-                        title="音色"
+                        title={l("音色", "Voice")}
                         color={theme.node.muted}
                         action={
                             canPreviewCurrentVoice ? (
                                 <button
                                     type="button"
-                                    aria-label={isPreviewingCurrentVoice ? "停止试听" : "试听当前音色"}
+                                    aria-label={isPreviewingCurrentVoice ? l("停止试听", "Stop preview") : l("试听当前音色", "Preview current voice")}
                                     aria-pressed={isPreviewingCurrentVoice}
                                     className="image-control-pill inline-flex shrink-0 items-center gap-1"
                                     style={{ background: isPreviewingCurrentVoice ? theme.toolbar.activeBg : theme.toolbar.itemHover, color: theme.node.text }}
@@ -321,7 +323,7 @@ export function AudioSettingsPanel({
                                     }}
                                 >
                                     {isPreviewingCurrentVoice ? <Square className="size-3" aria-hidden /> : <Volume2 className="size-3" aria-hidden />}
-                                    <span>{isPreviewingCurrentVoice ? "停止试听" : "试听"}</span>
+                                    <span>{isPreviewingCurrentVoice ? l("停止试听", "Stop") : l("试听", "Preview")}</span>
                                 </button>
                             ) : undefined
                         }
@@ -335,9 +337,9 @@ export function AudioSettingsPanel({
                                     <Mic className="size-3 shrink-0" aria-hidden />
                                     <span
                                         className="truncate"
-                                        title={voice === "auto" ? "已连入参考音频，将自动克隆其音色" : "已连入参考音频，生成时优先克隆"}
+                                        title={voice === "auto" ? l("已连入参考音频，将自动克隆其音色", "Reference audio connected — auto-cloning its voice") : l("已连入参考音频，生成时优先克隆", "Reference audio connected — cloning takes priority")}
                                     >
-                                        {voice === "auto" ? "已连入参考音频，将自动克隆其音色" : "已连入参考音频，生成时优先克隆"}
+                                        {voice === "auto" ? l("已连入参考音频，将自动克隆其音色", "Reference audio connected — auto-cloning its voice") : l("已连入参考音频，生成时优先克隆", "Reference audio connected — cloning takes priority")}
                                     </span>
                                 </span>
                                 {voice !== "auto" ? (
@@ -347,7 +349,7 @@ export function AudioSettingsPanel({
                                         style={{ background: theme.toolbar.itemHover, color: theme.node.text }}
                                         onClick={() => onConfigChange("audioVoice", "auto")}
                                     >
-                                        切回克隆
+                                        {l("切回克隆", "Use clone")}
                                     </button>
                                 ) : null}
                             </div>
@@ -359,7 +361,7 @@ export function AudioSettingsPanel({
                         ) : null}
                         {customVoice ? (
                             <div className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5" style={{ background: theme.toolbar.activeBg }}>
-                                <span className="shrink-0" style={{ color: theme.node.muted }}>当前音色</span>
+                                <span className="shrink-0" style={{ color: theme.node.muted }}>{l("当前音色", "Voice")}</span>
                                 <span className="truncate" title={customVoice}>{customVoice}</span>
                             </div>
                         ) : null}
@@ -383,14 +385,14 @@ export function AudioSettingsPanel({
                     </SettingGroup>
                 ) : null}
                 {profile.showEmotion && profile.emotions?.length ? (
-                    <SettingGroup title="情绪" color={theme.node.muted}>
+                    <SettingGroup title={l("情绪", "Emotion")} color={theme.node.muted}>
                         <div className="grid grid-cols-5 gap-1.5">
                             <GenerationSettingsOption
                                 selected={!emotion}
                                 theme={theme}
                                 onClick={() => onConfigChange("audioEmotion", "")}
                             >
-                                自动
+                                {l("自动", "Auto")}
                             </GenerationSettingsOption>
                             {profile.emotions.map((item) => (
                                 <GenerationSettingsOption
@@ -407,7 +409,7 @@ export function AudioSettingsPanel({
                     </SettingGroup>
                 ) : null}
                 {profile.showSpeed ? (
-                    <SettingGroup title="语速" color={theme.node.muted}>
+                    <SettingGroup title={l("语速", "Speed")} color={theme.node.muted}>
                         <div className="grid grid-cols-4 gap-1.5">
                             {profile.speedOptions.map((value) => (
                                 <GenerationSettingsOption key={value} selected={speed === value} theme={theme} onClick={() => onConfigChange("audioSpeed", value)}>
@@ -418,12 +420,12 @@ export function AudioSettingsPanel({
                                 <input
                                     key={speed}
                                     data-canvas-keyboard-scope
-                                    aria-label="自定义语速"
+                                    aria-label={l("自定义语速", "Custom speed")}
                                     type="number"
                                     min={profile.speedMin}
                                     max={profile.speedMax}
                                     step={0.05}
-                                    placeholder="输入"
+                                    placeholder={l("输入", "Custom")}
                                     defaultValue={customSpeed}
                                     className="min-w-0 flex-1 bg-transparent px-2 text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                     onKeyDown={(event) => {
@@ -439,11 +441,11 @@ export function AudioSettingsPanel({
                     </SettingGroup>
                 ) : null}
                 {profile.showPitch || profile.showVolume ? (
-                    <SettingGroup title="声音调节" color={theme.node.muted}>
+                    <SettingGroup title={l("声音调节", "Adjustments")} color={theme.node.muted}>
                         <div className="media-output-options">
                             {profile.showPitch ? (
                                 <AudioAdjustment
-                                    label="声调"
+                                    label={l("声调", "Pitch")}
                                     displayValue={audioPitchLabel(pitch, profile)}
                                     sliderValue={Number(pitch)}
                                     sliderMin={profile.pitchMin ?? -12}
@@ -457,7 +459,7 @@ export function AudioSettingsPanel({
                             ) : null}
                             {profile.showVolume ? (
                                 <AudioAdjustment
-                                    label="音量"
+                                    label={l("音量", "Volume")}
                                     displayValue={audioVolumeLabel(volume, profile)}
                                     sliderValue={volumeSliderPos}
                                     sliderMin={0}
@@ -473,12 +475,12 @@ export function AudioSettingsPanel({
                     </SettingGroup>
                 ) : null}
                 {profile.showInstructions ? (
-                    <SettingGroup title="声音指令" color={theme.node.muted}>
+                    <SettingGroup title={l("声音指令", "Voice instructions")} color={theme.node.muted}>
                         <textarea
                             data-canvas-keyboard-scope
-                            aria-label="声音指令"
+                            aria-label={l("声音指令", "Voice instructions")}
                             value={config.audioInstructions || ""}
-                            placeholder="例如：温柔、自然，适合旁白。"
+                            placeholder={l("例如：温柔、自然，适合旁白。", "e.g. Warm, natural, suitable for narration.")}
                             className="thin-scrollbar block h-14 w-full resize-y rounded-md px-2.5 py-2 leading-normal focus-visible:outline focus-visible:outline-1"
                             style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.muted }}
                             onKeyDown={(event) => event.stopPropagation()}
@@ -494,7 +496,7 @@ export function AudioSettingsPanel({
                             aria-expanded={advancedOpen}
                             onClick={() => setAdvancedOpen((prev) => !prev)}
                         >
-                            <span>高级输出</span>
+                            <span>{l("高级输出", "Advanced output")}</span>
                             <span className="inline-flex min-w-0 items-center gap-1.5">
                                 {advancedSummary ? <span className="image-advanced-summary">{advancedSummary}</span> : null}
                                 <ChevronDown className={`size-3.5 transition-transform duration-150 ${advancedOpen ? "rotate-180" : ""}`} aria-hidden />
@@ -503,7 +505,7 @@ export function AudioSettingsPanel({
                         {advancedOpen ? (
                             <div className="image-advanced-body space-y-2.5">
                                 {showMusicStyles && profile.styleOptions?.length ? (
-                                    <SettingGroup title="风格标签（提示词生曲）" color={theme.node.muted}>
+                                    <SettingGroup title={l("风格标签（提示词生曲）", "Style tags (prompt mode)")} color={theme.node.muted}>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             {profile.styleOptions.map((item) => {
                                                 const active = selectedStyles.includes(item.value.toLowerCase());
@@ -528,17 +530,17 @@ export function AudioSettingsPanel({
                                     </SettingGroup>
                                 ) : null}
                                 {showMusicAudioWindow ? (
-                                    <SettingGroup title="配乐起止点（毫秒，画面配乐）" color={theme.node.muted}>
+                                    <SettingGroup title={l("配乐起止点（毫秒，画面配乐）", "Score window (ms, soundtrack)")} color={theme.node.muted}>
                                         <div className="grid grid-cols-2 gap-1.5">
                                             <label className="flex h-8 min-w-0 items-center overflow-hidden rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
                                                 <input
                                                     data-canvas-keyboard-scope
-                                                    aria-label="配乐起始时间（毫秒）"
+                                                    aria-label={l("配乐起始时间（毫秒）", "Score start time (ms)")}
                                                     type="number"
                                                     min={0}
                                                     step={100}
                                                     value={audioStart}
-                                                    placeholder="起始 ms"
+                                                    placeholder={l("起始 ms", "Start ms")}
                                                     className="min-w-0 flex-1 bg-transparent text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55"
                                                     onKeyDown={(event) => event.stopPropagation()}
                                                     onChange={(event) => onConfigChange("audioStart", event.target.value)}
@@ -547,12 +549,12 @@ export function AudioSettingsPanel({
                                             <label className="flex h-8 min-w-0 items-center overflow-hidden rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
                                                 <input
                                                     data-canvas-keyboard-scope
-                                                    aria-label="配乐结束时间（毫秒）"
+                                                    aria-label={l("配乐结束时间（毫秒）", "Score end time (ms)")}
                                                     type="number"
                                                     min={1}
                                                     step={100}
                                                     value={audioEnd}
-                                                    placeholder="结束 ms"
+                                                    placeholder={l("结束 ms", "End ms")}
                                                     className="min-w-0 flex-1 bg-transparent text-center tabular-nums outline-none placeholder:text-current placeholder:opacity-55"
                                                     onKeyDown={(event) => event.stopPropagation()}
                                                     onChange={(event) => onConfigChange("audioEnd", event.target.value)}
@@ -562,7 +564,7 @@ export function AudioSettingsPanel({
                                     </SettingGroup>
                                 ) : null}
                                 {profile.showLanguage ? (
-                                    <SettingGroup title="目标语种" color={theme.node.muted}>
+                                    <SettingGroup title={l("目标语种", "Language")} color={theme.node.muted}>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             {languageOptions.map((item) => (
                                                 <GenerationSettingsOption
@@ -580,7 +582,7 @@ export function AudioSettingsPanel({
                                 ) : null}
                                 {profile.showRefText ? (
                                     <SettingGroup
-                                        title="克隆参考原文（可选）"
+                                        title={l("克隆参考原文（可选）", "Reference transcript (optional)")}
                                         color={theme.node.muted}
                                         action={
                                             refText.length > 0 ? (
@@ -592,10 +594,10 @@ export function AudioSettingsPanel({
                                     >
                                         <textarea
                                             data-canvas-keyboard-scope
-                                            aria-label="克隆参考音频原文"
+                                            aria-label={l("克隆参考音频原文", "Reference audio transcript")}
                                             maxLength={500}
                                             value={refText}
-                                            placeholder="连入参考音频时可选填写对应原文，有助于提升克隆还原度"
+                                            placeholder={l("连入参考音频时可选填写对应原文，有助于提升克隆还原度", "Optional transcript of the reference audio to improve voice clone fidelity")}
                                             className="thin-scrollbar block h-12 w-full resize-y rounded-md px-2.5 py-1.5 leading-normal focus-visible:outline focus-visible:outline-1"
                                             style={{ background: theme.toolbar.itemHover, color: theme.node.text, outlineColor: theme.node.muted }}
                                             onKeyDown={(event) => event.stopPropagation()}
@@ -605,9 +607,9 @@ export function AudioSettingsPanel({
                                 ) : null}
                                 {sampleRates.length ? (
                                     <SettingGroup
-                                        title="采样率"
+                                        title={l("采样率", "Sample rate")}
                                         color={theme.node.muted}
-                                        action={format === "ogg_opus" ? <span className="image-size-dims-badge" style={{ color: theme.node.muted }}>OGG Opus 固定 48 kHz</span> : undefined}
+                                        action={format === "ogg_opus" ? <span className="image-size-dims-badge" style={{ color: theme.node.muted }}>{l("OGG Opus 固定 48 kHz", "OGG Opus fixed at 48 kHz")}</span> : undefined}
                                     >
                                         <div className="grid grid-cols-3 gap-1.5">
                                             {sampleRates.map((rate) => (
@@ -625,9 +627,9 @@ export function AudioSettingsPanel({
                                     </SettingGroup>
                                 ) : null}
                                 <div className="image-setting-inline">
-                                    <span className="shrink-0 leading-4" style={{ color: theme.node.muted }}>音频格式</span>
+                                    <span className="shrink-0 leading-4" style={{ color: theme.node.muted }}>{l("音频格式", "Format")}</span>
                                     {profile.formats.length > 1 ? (
-                                        <div className="image-control-pills" role="group" aria-label="音频格式">
+                                        <div className="image-control-pills" role="group" aria-label={l("音频格式", "Format")}>
                                             {profile.formats.map((item) => (
                                                 <button
                                                     key={item.value}
@@ -652,7 +654,7 @@ export function AudioSettingsPanel({
                     </div>
                 ) : profile.formats.length > 0 ? (
                     <div className="image-setting-inline">
-                        <span className="shrink-0 leading-4" style={{ color: theme.node.muted }}>输出格式</span>
+                        <span className="shrink-0 leading-4" style={{ color: theme.node.muted }}>{l("输出格式", "Format")}</span>
                         <span className="image-size-hint">{profile.formats[0]?.label}</span>
                     </div>
                 ) : null}
@@ -692,7 +694,7 @@ function AudioAdjustment({
                 {canReset && onReset ? (
                     <button
                         type="button"
-                        title={`重置${label}`}
+                        title={l(`重置${label}`, `Reset ${label}`)}
                         className="cursor-pointer border-0 bg-transparent p-0 tabular-nums text-inherit underline-offset-2 hover:underline"
                         onClick={onReset}
                     >

@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import type { MediaCapability } from "@/lib/media-capabilities";
 import type { AudioCapabilityConfig } from "@/lib/model-capabilities";
 
@@ -37,32 +38,32 @@ export const minimaxAudioFormatOptions = audioFormatOptions.filter((item) => ite
 // BeefTV MiniMax speech: voice is a MiniMax system/cloned ID, not OpenAI alloy.
 // Documented example is male-qn-qingse; these are the T2A 系统音色.
 export const minimaxSpeechVoiceOptions = [
-    { value: "male-qn-qingse", label: "青涩青年" },
-    { value: "male-qn-jingying", label: "精英青年" },
-    { value: "male-qn-badao", label: "霸道青年" },
-    { value: "male-qn-daxuesheng", label: "青年大学生" },
-    { value: "female-shaonv", label: "少女" },
-    { value: "female-yujie", label: "御姐" },
-    { value: "female-chengshu", label: "成熟女性" },
-    { value: "female-tianmei", label: "甜美女性" },
-    { value: "presenter_male", label: "男主持人" },
-    { value: "presenter_female", label: "女主持人" },
-    { value: "audiobook_male_1", label: "男有声书 1" },
-    { value: "audiobook_male_2", label: "男有声书 2" },
-    { value: "audiobook_female_1", label: "女有声书 1" },
-    { value: "audiobook_female_2", label: "女有声书 2" },
+    { value: "male-qn-qingse", get label() { return l("青涩青年", "Young Male"); } },
+    { value: "male-qn-jingying", get label() { return l("精英青年", "Sharp Male"); } },
+    { value: "male-qn-badao", get label() { return l("霸道青年", "Commanding Male"); } },
+    { value: "male-qn-daxuesheng", get label() { return l("青年大学生", "College Male"); } },
+    { value: "female-shaonv", get label() { return l("少女", "Young Female"); } },
+    { value: "female-yujie", get label() { return l("御姐", "Confident Female"); } },
+    { value: "female-chengshu", get label() { return l("成熟女性", "Mature Female"); } },
+    { value: "female-tianmei", get label() { return l("甜美女性", "Sweet Female"); } },
+    { value: "presenter_male", get label() { return l("男主持人", "Male Host"); } },
+    { value: "presenter_female", get label() { return l("女主持人", "Female Host"); } },
+    { value: "audiobook_male_1", get label() { return l("男有声书 1", "Male Audiobook 1"); } },
+    { value: "audiobook_male_2", get label() { return l("男有声书 2", "Male Audiobook 2"); } },
+    { value: "audiobook_female_1", get label() { return l("女有声书 1", "Female Audiobook 1"); } },
+    { value: "audiobook_female_2", get label() { return l("女有声书 2", "Female Audiobook 2"); } },
 ];
 
 export const seedAudioVoiceOptions = [
-    { value: "auto", label: "自动（全能参考）" },
-    { value: "zh_female_cancan_uranus_bigtts", label: "灿灿女声" },
-    { value: "zh_female_vv_uranus_bigtts", label: "薇薇少女" },
-    { value: "zh_female_xiaohe_uranus_bigtts", label: "温柔小荷" },
-    { value: "zh_female_shuangkuaisisi_uranus_bigtts", label: "爽快思思" },
-    { value: "zh_male_m191_uranus_bigtts", label: "云舟男声" },
-    { value: "zh_male_taocheng_uranus_bigtts", label: "阳光小天" },
-    { value: "zh_male_dayi_uranus_bigtts", label: "磁性大壹" },
-    { value: "zh_male_liufei_uranus_bigtts", label: "儒雅刘飞" },
+    { value: "auto", get label() { return l("自动（全能参考）", "Auto (Omni Reference)"); } },
+    { value: "zh_female_cancan_uranus_bigtts", get label() { return l("灿灿女声", "Cancan (Female)"); } },
+    { value: "zh_female_vv_uranus_bigtts", get label() { return l("薇薇少女", "Vivi (Young Female)"); } },
+    { value: "zh_female_xiaohe_uranus_bigtts", get label() { return l("温柔小荷", "Xiaohe (Gentle Female)"); } },
+    { value: "zh_female_shuangkuaisisi_uranus_bigtts", get label() { return l("爽快思思", "Sisi (Crisp Female)"); } },
+    { value: "zh_male_m191_uranus_bigtts", get label() { return l("云舟男声", "Yunzhou (Male)"); } },
+    { value: "zh_male_taocheng_uranus_bigtts", get label() { return l("阳光小天", "Xiaotian (Bright Male)"); } },
+    { value: "zh_male_dayi_uranus_bigtts", get label() { return l("磁性大壹", "Dayi (Deep Male)"); } },
+    { value: "zh_male_liufei_uranus_bigtts", get label() { return l("儒雅刘飞", "Liufei (Refined Male)"); } },
 ];
 
 export const AUDIO_GENERATION_PARAM_KEYS = [
@@ -369,10 +370,10 @@ export function audioSpeechProfile(model = "", declaredMedia?: MediaCapability |
         const genderOptions = genderCtrl?.enum?.length
             ? genderCtrl.enum.map((v) => {
                   const key = String(v);
-                  return { value: key, label: genderCtrl.labels?.[key] || (key === "male" ? "男声" : key === "female" ? "女声" : key) };
+                  return { value: key, label: genderCtrl.labels?.[key] || (key === "male" ? l("男声", "Male") : key === "female" ? l("女声", "Female") : key) };
               })
             : showGender
-              ? [{ value: "female", label: "女声" }, { value: "male", label: "男声" }]
+              ? [{ value: "female", label: l("女声", "Female") }, { value: "male", label: l("男声", "Male") }]
               : [];
         const durationCtrl = controls.duration;
         const showDuration = Boolean(durationCtrl) || opts.has("duration");
@@ -507,7 +508,7 @@ export function normalizeAudioEmotionValue(value: string | undefined, profileOve
 
 export function audioEmotionLabel(value: string | undefined, profileOverride?: AudioSpeechProfile) {
     const normalized = normalizeAudioEmotionValue(value, profileOverride);
-    if (!normalized) return "自动";
+    if (!normalized) return l("自动", "Auto");
     return profileOverride?.emotions?.find((item) => item.value === normalized)?.label || normalized;
 }
 
@@ -650,16 +651,22 @@ export function applyAudioCharacterVoiceAndRefs(params: {
             // Reference audio sample handles cloning (e.g. seed-audio-1.5 without preset voice list).
             audioVoice = profile.supportsAutoVoice ? "auto" : "";
         } else if (key || hasSample) {
-            const label = characterVoice.characterName?.trim() ? `角色「${characterVoice.characterName.trim()}」` : "该角色";
-            notice = `${label}的声音绑定与当前音频模型不兼容，已自动使用当前节点音色`;
+            const label = characterVoice.characterName?.trim() ? l(`角色「${characterVoice.characterName.trim()}」`, `Character "${characterVoice.characterName.trim()}"`) : l("该角色", "This character");
+            notice = l(
+                `${label}的声音绑定与当前音频模型不兼容，已自动使用当前节点音色`,
+                `${label}'s bound voice is incompatible with the current audio model; using the node's voice instead.`,
+            );
         }
 
         if (charInstr) {
             if (profile.showInstructions) {
                 audioInstructions = [charInstr, audioInstructions].filter(Boolean).join("；");
             } else if (!notice && !keyCompatible && !characterVoiceSampleInjected) {
-                const label = characterVoice.characterName?.trim() ? `角色「${characterVoice.characterName.trim()}」` : "该角色";
-                notice = `当前音频模型不支持声音指令，已忽略${label}的声音描述`;
+                const label = characterVoice.characterName?.trim() ? l(`角色「${characterVoice.characterName.trim()}」`, `Character "${characterVoice.characterName.trim()}"`) : l("该角色", "This character");
+                notice = l(
+                    `当前音频模型不支持声音指令，已忽略${label}的声音描述`,
+                    `The current audio model does not support voice instructions; ignoring ${label}'s voice description.`,
+                );
             }
         }
     }
@@ -822,7 +829,7 @@ export function audioSettingsSummary(
     const profile = profileOverride || audioSpeechProfile(model);
     const parts: string[] = [];
     if (profile.showIsInstrumental && (config.audioIsInstrumental === true || config.audioIsInstrumental === "true")) {
-        parts.push("纯音乐");
+        parts.push(l("纯音乐", "Instrumental"));
     } else if (profile.showGender && config.audioGender) {
         const gLabel = profile.genderOptions?.find((item) => item.value === config.audioGender)?.label || config.audioGender;
         parts.push(gLabel);
@@ -843,8 +850,8 @@ export function audioSettingsSummary(
     }
     if (profile.defaultBitrate) parts.push(`${Math.round(profile.defaultBitrate / 1000)} kbps`);
     if (profile.showSpeed) parts.push(audioSpeedLabel(config.audioSpeed || "", model, profile));
-    if (profile.showPitch && Number(normalizeAudioPitchValue(config.audioPitch || "", profile)) !== 0) parts.push(`音调${audioPitchLabel(config.audioPitch || "", profile)}`);
-    if (profile.showVolume && Number(normalizeAudioVolumeValue(config.audioVolume || "", profile)) !== 1) parts.push(`音量${audioVolumeLabel(config.audioVolume || "", profile)}`);
+    if (profile.showPitch && Number(normalizeAudioPitchValue(config.audioPitch || "", profile)) !== 0) parts.push(`${l("音调", "Pitch ")}${audioPitchLabel(config.audioPitch || "", profile)}`);
+    if (profile.showVolume && Number(normalizeAudioVolumeValue(config.audioVolume || "", profile)) !== 1) parts.push(`${l("音量", "Vol ")}${audioVolumeLabel(config.audioVolume || "", profile)}`);
     return parts.join(" · ");
 }
 

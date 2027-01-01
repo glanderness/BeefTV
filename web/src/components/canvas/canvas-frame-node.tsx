@@ -6,6 +6,7 @@ import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Pencil, Play,
 import { useGroupTitleEditor } from "./use-canvas-title-input";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
+import { l, useI18n } from "@/i18n";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback, useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
 import { FRAME_HEADER_HEIGHT, FRAME_PADDING, FRAME_TOP_PADDING, isCanvasFolderNode, isExpandableLocalRegion, resolveEffectiveFrameBounds } from "@/lib/canvas/canvas-frame";
@@ -61,6 +62,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onHoverStart?: (nodeId: string) => void;
     onHoverEnd?: (nodeId: string) => void;
 }) {
+    useI18n();
     const { message } = useFeedback();
     const reducedMotion = useReducedMotion();
     const batchDownloading = useCanvasBatchDownloadPending();
@@ -209,8 +211,8 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                 type="button"
                                 className="grid size-6 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
                                 style={{ outlineColor: theme.frame.activeStroke }}
-                                aria-label={collapsed ? "展开分组" : "收起分组"}
-                                title={collapsed ? "展开分组" : "收起分组"}
+                                aria-label={collapsed ? l("展开分组", "Expand group") : l("收起分组", "Collapse group")}
+                                title={collapsed ? l("展开分组", "Expand group") : l("收起分组", "Collapse group")}
                                 onMouseDown={(event) => event.stopPropagation()}
                                 onClick={(event) => {
                                     event.stopPropagation();
@@ -222,7 +224,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             {editing ? (
                                 <input
                                     {...editorProps}
-                                    aria-label={linkedFolder ? "文件夹名称" : "分组名称"}
+                                    aria-label={linkedFolder ? l("文件夹名称", "Folder name") : l("分组名称", "Group name")}
                                     className="h-7 min-w-[120px] max-w-[280px] rounded border bg-transparent px-2 text-sm font-semibold outline-none"
                                     style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
                                 />
@@ -238,8 +240,8 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                     type="button"
                                     className="group flex max-w-[280px] items-center gap-1 rounded px-1 py-0.5 text-left text-sm font-semibold transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
                                     style={{ outlineColor: theme.frame.activeStroke }}
-                                    aria-label={`重命名：${data.title}`}
-                                    title={`${data.title}（点击修改名称）`}
+                                    aria-label={l(`重命名：${data.title}`, `Rename: ${data.title}`)}
+                                    title={l(`${data.title}（点击修改名称）`, `${data.title} (click to rename)`)}
                                     onMouseDown={(event) => event.stopPropagation()}
                                     onClick={(event) => {
                                         event.stopPropagation();
@@ -263,7 +265,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                     transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
                                     className="flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium shadow-sm backdrop-blur-md transition-[filter,transform] hover:brightness-110 active:scale-[0.97] disabled:opacity-50"
                                     style={{ borderColor: `${theme.frame.activeStroke}88`, color: theme.node.text, background: theme.spatial.elevated }}
-                                    title="按连线顺序运行分组内的生成节点"
+                                    title={l("按连线顺序运行分组内的生成节点", "Run generation nodes in this group in pipeline order")}
                                     onMouseDown={(event) => event.stopPropagation()}
                                     onClick={(event) => {
                                         event.stopPropagation();
@@ -271,7 +273,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                     }}
                                 >
                                     {runningRegion ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-                                    <span>{runningRegion ? "运行中..." : runnableCount > 1 ? `运行 (${runnableCount})` : "运行"}</span>
+                                    <span>{runningRegion ? l("运行中...", "Running…") : runnableCount > 1 ? l(`运行 (${runnableCount})`, `Run (${runnableCount})`) : l("运行", "Run")}</span>
                                 </motion.button>
                             ) : null}
                         </AnimatePresence>
@@ -289,7 +291,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             data-canvas-child-count={String(childNodes.length)}
             role={collapsedCover ? "group" : undefined}
             tabIndex={collapsedCover ? 0 : undefined}
-            aria-label={collapsedCover ? `${data.title}，可折叠分组，${childNodes.length} 项内容。按回车展开` : undefined}
+            aria-label={collapsedCover ? l(`${data.title}，可折叠分组，${childNodes.length} 项内容。按回车展开`, `${data.title}, collapsible group, ${childNodes.length} items. Press Enter to expand`) : undefined}
             className={`absolute z-0 select-none${collapsedCover ? " canvas-folder-node" : ""} ${dragOffset ? "cursor-grabbing" : "cursor-default"}`}
             style={{
                 transform: `translate(${displayBounds.x + (dragOffset?.x || 0)}px, ${displayBounds.y + (dragOffset?.y || 0)}px)`,
@@ -368,33 +370,33 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     <button
                         type="button"
                         className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
-                        title={linkedFolder ? "打开素材文件夹浏览内容" : "在画布原地展开分组"}
+                        title={linkedFolder ? l("打开素材文件夹浏览内容", "Open asset folder") : l("在画布原地展开分组", "Expand group in place")}
                         onClick={() => onToggleCollapsed(data.id)}
                     >
                         <FolderOpen className="size-3.5 shrink-0" />
-                        <span>{linkedFolder ? "打开" : "展开"}</span>
+                        <span>{linkedFolder ? l("打开", "Open") : l("展开", "Expand")}</span>
                     </button>
                     {!linkedFolder && runnableCount > 0 && onRunRegion ? (
                         <button
                             type="button"
                             disabled={runningRegion}
                             className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
-                            title="按连线顺序运行分组内的生成节点"
+                            title={l("按连线顺序运行分组内的生成节点", "Run generation nodes in this group in pipeline order")}
                             onClick={() => onRunRegion(data.id)}
                         >
                             {runningRegion ? <LoaderCircle className="size-3.5 shrink-0 animate-spin" /> : <Play className="size-3.5 shrink-0" />}
-                            <span>{runningRegion ? "运行中..." : runnableCount > 1 ? `运行 (${runnableCount})` : "运行"}</span>
+                            <span>{runningRegion ? l("运行中...", "Running…") : runnableCount > 1 ? l(`运行 (${runnableCount})`, `Run (${runnableCount})`) : l("运行", "Run")}</span>
                         </button>
                     ) : null}
                     {!linkedFolder && childNodes.length > 0 && onUnpackFolder ? (
                         <button
                             type="button"
                             className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
-                            title="解散分组并将内部节点释放到画布"
+                            title={l("解散分组并将内部节点释放到画布", "Ungroup and release nodes to canvas")}
                             onClick={() => onUnpackFolder(data.id)}
                         >
                             <Layers3 className="size-3.5 shrink-0" />
-                            <span>解散</span>
+                            <span>{l("解散", "Ungroup")}</span>
                         </button>
                     ) : null}
                     {!linkedFolder && downloadableFolderNodes.length > 0 ? (
@@ -402,13 +404,13 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             type="button"
                             disabled={batchDownloading}
                             className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
-                            title="批量下载分组内媒体素材"
+                            title={l("批量下载分组内媒体素材", "Download media in group")}
                             onClick={() => {
                                 void runCanvasBatchDownloadWithFeedback(downloadableFolderNodes, message);
                             }}
                         >
                             <Download className="size-3.5 shrink-0" />
-                            <span>{batchDownloading ? "下载中..." : "下载"}</span>
+                            <span>{batchDownloading ? l("下载中...", "Downloading…") : l("下载", "Download")}</span>
                         </button>
                         ) : null}
                         </motion.div>
@@ -470,6 +472,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
 });
 
 function FramePreview({ nodes, frame, theme }: { nodes: CanvasNodeData[]; frame: CanvasNodeData; theme: CanvasTheme }) {
+    useI18n();
     const layout = useMemo(() => {
         if (!nodes.length) return [];
         const previewNodes = nodes.slice(0, 24);
@@ -504,17 +507,18 @@ function FramePreview({ nodes, frame, theme }: { nodes: CanvasNodeData[]; frame:
                         {videoPreview || videoPreviewKey ? <CachedResourceImage storageKey={videoPreviewKey || undefined} src={videoPreview} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" draggable={false} fallback={<Video className="m-auto size-4 h-full opacity-40" />} loadingFallback={<Video className="m-auto size-4 h-full opacity-40" />} /> : null}
                         {node.type === CanvasNodeType.Video && !videoPreview && !videoPreviewKey ? <Video className="m-auto size-4 h-full opacity-40" /> : null}
                         {node.type === CanvasNodeType.Text ? <div className="line-clamp-3 p-1 text-[var(--fs-nano)] leading-[9px]" style={{ color: theme.node.text }}>{node.metadata?.content || node.title}</div> : null}
-                        {node.type === CanvasNodeType.Script ? <div className="p-1 text-[var(--fs-nano)] leading-[9px]" style={{ color: theme.node.text }}>分镜脚本 · {node.metadata?.storyboard?.rows.length || 0} 镜</div> : null}
+                        {node.type === CanvasNodeType.Script ? <div className="p-1 text-[var(--fs-nano)] leading-[9px]" style={{ color: theme.node.text }}>{l(`分镜脚本 · ${node.metadata?.storyboard?.rows.length || 0} 镜`, `Storyboard · ${node.metadata?.storyboard?.rows.length || 0} shots`)}</div> : null}
                     </div>;
                 })
             ) : (
-                <div className="grid h-full place-items-center text-[var(--fs-label)]" style={{ color: theme.node.faint }}>空分组</div>
+                <div className="grid h-full place-items-center text-[var(--fs-label)]" style={{ color: theme.node.faint }}>{l("空分组", "Empty group")}</div>
             )}
         </div>
     );
 }
 
 function ResizeHandle({ corner, scale, theme, onMouseDown, onDoubleClick }: { corner: ResizeCorner; scale: number; theme: CanvasTheme; onMouseDown: (event: ReactMouseEvent, corner: ResizeCorner) => void; onDoubleClick?: () => void }) {
+    useI18n();
     const inverseScale = 1 / Math.max(scale, 0.05);
     const size = 14 * inverseScale;
     const offset = -size / 2;
@@ -525,8 +529,8 @@ function ResizeHandle({ corner, scale, theme, onMouseDown, onDoubleClick }: { co
     return (
         <button
             type="button"
-            aria-label="调整分组尺寸"
-            title={onDoubleClick ? "拖动调整尺寸，双击贴合内容" : "调整分组尺寸"}
+            aria-label={l("调整分组尺寸", "Resize group")}
+            title={onDoubleClick ? l("拖动调整尺寸，双击贴合内容", "Drag to resize; double-click to fit contents") : l("调整分组尺寸", "Resize group")}
             className="pointer-events-auto absolute z-20 rounded-sm shadow-sm"
             style={{
                 top: fromTop ? offset : undefined,

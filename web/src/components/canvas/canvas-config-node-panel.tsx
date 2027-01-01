@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { Select } from "@/components/ui/base/select";
 import type { CSSProperties } from "react";
 import { ChevronDown, Image as ImageIcon, LoaderCircle, MessageSquare, Music2, Play, Sparkles, Video } from "lucide-react";
@@ -41,6 +42,16 @@ const videoOperationOptions: Array<{ label: string; value: CanvasVideoEditOperat
     { label: "版本对比", value: "compare_versions" },
 ];
 
+function localizedVideoOperationLabel(value: CanvasVideoEditOperation, fallback: string) {
+    if (value === "text_to_video") return l("文生视频", "Text to video");
+    if (value === "image_to_video") return l("首帧 / 首尾帧", "Start / End frame");
+    if (value === "reference_to_video") return l("参考生成", "Reference");
+    if (value === "camera_motion") return l("运镜调整", "Camera motion");
+    if (value === "audio_to_video") return l("音频生视频", "Audio to video");
+    if (value === "compare_versions") return l("版本对比", "Compare versions");
+    return fallback;
+}
+
 export function buildConfigNodeVideoOperationOptions(config: AiConfig, inputSummary: CanvasConfigNodePanelProps["inputSummary"]) {
     const videoProfile = modelCapabilityConfigFor(config, config.model).video;
     const { maxFrameImages, maxFrameAudios } = resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isBeefTVModelRoute(config.model, config));
@@ -54,7 +65,7 @@ export function buildConfigNodeVideoOperationOptions(config: AiConfig, inputSumm
         )
         .map((option) => ({
             ...option,
-            label: option.value === "image_to_video" ? "首帧 / 首尾帧" : option.value === "reference_to_video" ? "参考生成" : option.label,
+            label: localizedVideoOperationLabel(option.value, option.label),
             disabled:
                 option.value === "image_to_video"
                     ? visualCount < 1 ||
@@ -73,6 +84,7 @@ export function buildConfigNodeVideoOperationOptions(config: AiConfig, inputSumm
 }
 
 export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inputSummary, connectedImageNodeIds, onConfigChange, onGenerate, onComposerToggle, workspaceMode = "professional" }: CanvasConfigNodePanelProps) {
+    useI18n();
     useRuntimeProtocolCatalogVersion();
     const effectiveConfig = useEffectiveConfig();
     const globalConfig = configProp || effectiveConfig;
@@ -94,10 +106,10 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
     return (
         <div className="canvas-config-node-panel thin-scrollbar flex h-full w-full cursor-move flex-col gap-3.5 overflow-y-auto px-4 pb-4 pt-8 text-sm" style={{ color: theme.node.text }} onWheel={(event) => event.stopPropagation()}>
             <div className="flex min-h-9 items-center justify-between gap-3">
-                <div className="shrink-0 text-sm font-semibold">{simpleMode ? "快速生成" : "生成配置"}</div>
+                <div className="shrink-0 text-sm font-semibold">{simpleMode ? l("快速生成", "Quick generate") : l("生成配置", "Generation config")}</div>
                 {simpleMode ? (
                     <span className="rounded-md px-2 py-1 text-[var(--fs-tiny)]" style={{ background: theme.node.fill, color: theme.node.muted }}>
-                        自动配置
+                        {l("自动配置", "Auto")}
                     </span>
                 ) : (
                     <div className="cursor-default" data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
@@ -112,7 +124,7 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                                     label: (
                                         <span className="inline-flex items-center gap-1">
                                             <ImageIcon className="size-3.5" />
-                                            生图
+                                            {l("生图", "Image")}
                                         </span>
                                     ),
                                 },
@@ -121,7 +133,7 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                                     label: (
                                         <span className="inline-flex items-center gap-1">
                                             <Video className="size-3.5" />
-                                            视频
+                                            {l("视频", "Video")}
                                         </span>
                                     ),
                                 },
@@ -130,7 +142,7 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                                     label: (
                                         <span className="inline-flex items-center gap-1">
                                             <Music2 className="size-3.5" />
-                                            音频
+                                            {l("音频", "Audio")}
                                         </span>
                                     ),
                                 },
@@ -141,11 +153,11 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <InputChip label="提示词" value={`${inputSummary.textCount} 个`} style={chipStyle} />
-                <InputChip label="参考图" value={`${inputSummary.imageCount} 张`} style={chipStyle} />
-                <InputChip label="参考视频" value={`${inputSummary.videoCount} 个`} style={chipStyle} />
-                <InputChip label="参考音频" value={`${inputSummary.audioCount} 个`} style={chipStyle} />
-                {inputSummary.characterCount ? <InputChip label="角色卡" value={`${inputSummary.characterCount} 个`} style={chipStyle} /> : null}
+                <InputChip label={l("提示词", "Prompts")} value={l(`${inputSummary.textCount} 个`, `${inputSummary.textCount}`)} style={chipStyle} />
+                <InputChip label={l("参考图", "Images")} value={l(`${inputSummary.imageCount} 张`, `${inputSummary.imageCount}`)} style={chipStyle} />
+                <InputChip label={l("参考视频", "Videos")} value={l(`${inputSummary.videoCount} 个`, `${inputSummary.videoCount}`)} style={chipStyle} />
+                <InputChip label={l("参考音频", "Audio")} value={l(`${inputSummary.audioCount} 个`, `${inputSummary.audioCount}`)} style={chipStyle} />
+                {inputSummary.characterCount ? <InputChip label={l("角色卡", "Characters")} value={l(`${inputSummary.characterCount} 个`, `${inputSummary.characterCount}`)} style={chipStyle} /> : null}
             </div>
 
             <button
@@ -159,9 +171,9 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                     {simpleMode ? <MessageSquare className="size-3.5" /> : <Sparkles className="size-3.5" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                    <span className="block text-[var(--fs-label)] font-semibold">{simpleMode ? "编辑生成内容" : "组装提示词"}</span>
+                    <span className="block text-[var(--fs-label)] font-semibold">{simpleMode ? l("编辑生成内容", "Edit prompt") : l("组装提示词", "Compose prompt")}</span>
                     <span className="block truncate text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                        {hasComposerContent ? "已填写，可继续编辑或引用素材" : "输入提示词，或用 @ 引用连接素材"}
+                        {hasComposerContent ? l("已填写，可继续编辑或引用素材", "Ready — edit or add @ references") : l("输入提示词，或用 @ 引用连接素材", "Enter a prompt or use @ to reference media")}
                     </span>
                 </span>
                 <ChevronDown className="size-3.5 -rotate-90 opacity-45 transition-transform group-hover:translate-x-0.5" />
@@ -171,7 +183,7 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                 <div className="cursor-default" data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
                     {(videoSupportsTaskTypeConstraints(videoProfile) || controlsSupported) ? (
                         <Select
-                            aria-label="视频生成模式"
+                            aria-label={l("视频生成模式", "Video generation mode")}
                             className="w-full"
                             value={resolveVideoOperation(
                                 inputSummary,
@@ -188,11 +200,11 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                         <div
                             className="flex h-9 min-w-0 items-center gap-2 rounded-lg border px-2 text-[var(--fs-label)]"
                             style={{ background: theme.node.fill, borderColor: theme.node.stroke, color: theme.node.text }}
-                            title="已连接的图片、视频和音频会自动传给模型"
+                            title={l("已连接的图片、视频和音频会自动传给模型", "Connected images, videos, and audio are sent to the model automatically")}
                         >
                             <ImageIcon className="size-3.5 shrink-0 opacity-75" />
-                            <span className="shrink-0 font-medium">{videoProfile?.operations.includes("reference_to_video") ? "参考生成" : "图片生成"}</span>
-                            <span className="min-w-0 truncate opacity-60">已连接媒体自动映射</span>
+                            <span className="shrink-0 font-medium">{videoProfile?.operations.includes("reference_to_video") ? l("参考生成", "Reference") : l("图片生成", "Image to video")}</span>
+                            <span className="min-w-0 truncate opacity-60">{l("已连接媒体自动映射", "Connected media mapped automatically")}</span>
                         </div>
                     )}
                 </div>
@@ -222,7 +234,7 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
 
             {simpleMode ? (
                 <div className="rounded-lg px-3 py-2.5 text-[var(--fs-label)]" style={{ background: theme.node.fill, color: theme.node.muted }}>
-                    将使用当前默认模型与生成参数
+                    {l("将使用当前默认模型与生成参数", "Uses current default model and settings")}
                 </div>
             ) : null}
 
@@ -233,13 +245,13 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                     {isRunning ? (
                         <>
                             <LoaderCircle className="size-4 animate-spin" />
-                            <span>生成中</span>
+                            <span>{l("生成中", "Generating")}</span>
                         </>
                     ) : (
                         <>
-                            <span>生成</span>
+                            <span>{l("生成", "Generate")}</span>
                             <Play className="size-4" />
-                            <span>开始生成</span>
+                            <span>{l("开始生成", "Start")}</span>
                         </>
                     )}
                 </span>

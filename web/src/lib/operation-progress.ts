@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { formatBytes } from "@/lib/image-utils";
 
 export type OperationPhase = "preparing" | "transferring" | "processing" | "done" | "error";
@@ -30,9 +31,11 @@ export const progressBytes = (value: number) => formatBytes(Math.max(0, value)) 
 
 export function progressDuration(seconds: number) {
     const value = Math.max(0, Math.ceil(seconds));
-    if (value < 60) return value + " 秒";
+    if (value < 60) return l(value + " 秒", value + "s");
     const minutes = Math.floor(value / 60);
-    return minutes < 60 ? minutes + " 分 " + value % 60 + " 秒" : Math.floor(minutes / 60) + " 小时 " + minutes % 60 + " 分";
+    return minutes < 60
+        ? l(minutes + " 分 " + value % 60 + " 秒", minutes + "m " + value % 60 + "s")
+        : l(Math.floor(minutes / 60) + " 小时 " + minutes % 60 + " 分", Math.floor(minutes / 60) + "h " + minutes % 60 + "m");
 }
 
 export function operationProgressView(progress: OperationProgress, now = Date.now()) {
@@ -41,16 +44,17 @@ export function operationProgressView(progress: OperationProgress, now = Date.no
     const known = finite(progress.totalBytes) && progress.totalBytes! > 0;
     const fresh = now - progress.updatedAt < 3000;
     const speed = transferring && fresh && finite(progress.bytesPerSecond) ? progress.bytesPerSecond! : 0;
-    const size = loaded === undefined ? known ? "文件大小 " + progressBytes(progress.totalBytes!) : "" : progressBytes(loaded) + (known ? " / " + progressBytes(progress.totalBytes!) : "");
+    const size = loaded === undefined ? known ? l("文件大小 ", "Size ") + progressBytes(progress.totalBytes!) : "" : progressBytes(loaded) + (known ? " / " + progressBytes(progress.totalBytes!) : "");
     const remaining = known && loaded !== undefined && loaded < progress.totalBytes! && speed > 0 && now - progress.startedAt >= 1500
-        ? "预计剩余 " + progressDuration((progress.totalBytes! - loaded) / speed) : "";
+        ? l("预计剩余 ", "ETA ") + progressDuration((progress.totalBytes! - loaded) / speed) : "";
+    const completed = Math.min(progress.completedFiles || 0, progress.totalFiles || 0);
     const count = finite(progress.totalFiles) && progress.totalFiles! > 0
-        ? Math.min(progress.completedFiles || 0, progress.totalFiles!) + " / " + progress.totalFiles + " 个文件" : "";
+        ? l(`${completed} / ${progress.totalFiles} 个文件`, `${completed} / ${progress.totalFiles} files`) : "";
     return {
         percent: progress.phase === "done" ? 100 : transferring && known && loaded !== undefined ? Math.min(100, Math.floor(loaded / progress.totalBytes! * 100)) : null,
         size,
         speed: speed > 0 ? progressBytes(speed) + "/s" : "",
-        timing: remaining || (progress.phase !== "done" && progress.phase !== "error" ? "已用 " + progressDuration((now - progress.startedAt) / 1000) : ""),
+        timing: remaining || (progress.phase !== "done" && progress.phase !== "error" ? l("已用 ", "Elapsed ") + progressDuration((now - progress.startedAt) / 1000) : ""),
         count,
     };
 }
@@ -83,32 +87,32 @@ export function normalizeReferenceProgressLabel(label?: string) {
     switch (trimmed) {
         case "":
         case "reference":
-            return "参考素材";
+            return l("参考素材", "reference");
         case "reference_image":
-            return "参考图片";
+            return l("参考图片", "reference image");
         case "reference_video":
-            return "参考视频";
+            return l("参考视频", "reference video");
         case "reference_audio":
-            return "参考音频";
+            return l("参考音频", "reference audio");
         case "first_frame":
-            return "首帧参考图";
+            return l("首帧参考图", "first frame");
         case "last_frame":
-            return "尾帧参考图";
+            return l("尾帧参考图", "last frame");
         case "middle_frame":
-            return "中间帧参考图";
+            return l("中间帧参考图", "middle frame");
         case "mask":
-            return "局部蒙版";
+            return l("局部蒙版", "mask");
         case "source":
-            return "源素材";
+            return l("源素材", "source");
         case "edit_source":
-            return "编辑源图";
+            return l("编辑源图", "edit source");
         default:
             return trimmed;
     }
 }
 
 export function formatReferenceUploadProgressDetail(phase: string | undefined, label?: string) {
-    const prefix = phase === "transferring" ? "正在上传" : phase === "processing" ? "正在确认" : "正在准备";
+    const prefix = phase === "transferring" ? l("正在上传", "Uploading") : phase === "processing" ? l("正在确认", "Confirming") : l("正在准备", "Preparing");
     const resolved = normalizeReferenceProgressLabel(label);
-    return /^[A-Za-z0-9]/.test(resolved) ? `${prefix} ${resolved}` : `${prefix}${resolved}`;
+    return l(/^[A-Za-z0-9]/.test(resolved) ? `${prefix} ${resolved}` : `${prefix}${resolved}`, `${prefix} ${resolved}`);
 }

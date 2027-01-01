@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { FileText, Link2, Music2, X } from "lucide-react";
 
 import {
@@ -23,12 +24,13 @@ export function CanvasMusicModeSwitcher({
     theme: CanvasTheme;
     onChange: (mode: CanvasMusicMode) => void;
 }) {
+    useI18n();
     if (connectedRefKind === "audio" && availableModes.includes("remix")) {
         return (
             <span
                 role="status"
-                aria-label="当前为改词翻唱模式"
-                title="已连入参考音频，断开连线可恢复写歌"
+                aria-label={l("当前为改词翻唱模式", "Remix mode active")}
+                title={l("已连入参考音频，断开连线可恢复写歌", "Reference audio connected. Disconnect to return to songwriting")}
                 data-canvas-no-drag
                 data-canvas-no-zoom
                 data-music-mode="remix"
@@ -50,8 +52,8 @@ export function CanvasMusicModeSwitcher({
         return (
             <span
                 role="status"
-                aria-label="当前为画面配乐模式"
-                title="已连入画面素材，断开连线可恢复写歌"
+                aria-label={l("当前为画面配乐模式", "Soundtrack mode active")}
+                title={l("已连入画面素材，断开连线可恢复写歌", "Visual media connected. Disconnect to return to songwriting")}
                 data-canvas-no-drag
                 data-canvas-no-zoom
                 data-music-mode="soundtrack"
@@ -90,7 +92,7 @@ export function CanvasMusicModeSwitcher({
             {primaryModes.length > 0 ? (
                 <div
                     role="tablist"
-                    aria-label="音乐创作模式"
+                    aria-label={l("音乐创作模式", "Music creation mode")}
                     className="inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5"
                     style={{ background: theme.toolbar.itemHover }}
                 >
@@ -159,8 +161,9 @@ export function CanvasMusicReferenceBanner({
     theme: CanvasTheme;
     onTogglePickConnect: () => void;
 }) {
-    const label = kind === "audio" ? "请先连入 1 段要改词或混音的参考音频" : "请先连入 1 张图片或 1 段视频作为配乐画面";
-    const actionLabel = pickConnectActive ? (kind === "audio" ? "点击画布音频…" : "点击画布素材…") : kind === "audio" ? "连线音频" : "连线素材";
+    useI18n();
+    const label = kind === "audio" ? l("请先连入 1 段要改词或混音的参考音频", "Connect a reference audio clip to remix") : l("请先连入 1 张图片或 1 段视频作为配乐画面", "Connect an image or video to score");
+    const actionLabel = pickConnectActive ? (kind === "audio" ? l("点击画布音频…", "Click a canvas audio…") : l("点击画布素材…", "Click canvas media…")) : kind === "audio" ? l("连线音频", "Link audio") : l("连线素材", "Link media");
     return (
         <div
             data-testid="canvas-music-reference-banner"
@@ -213,6 +216,7 @@ export function CanvasMusicLyricsInlineField({
     onBindTextNode: (nodeId: string) => void;
     onClearBoundTextNode: () => void;
 }) {
+    useI18n();
     if (!meta.lyricsVisible) return null;
     const boundText = boundTextNode ? musicTextNodeContent(boundTextNode) : "";
     const activeText = boundTextNode ? boundText : lyrics;
@@ -243,7 +247,7 @@ export function CanvasMusicLyricsInlineField({
                         <button
                             type="button"
                             data-testid="canvas-music-use-text-node"
-                            title={`将「${firstQuickTextNode.title || "文本节点"}」用作歌词（未绑定的文本节点不参与生成）`}
+                            title={l(`将「${firstQuickTextNode.title || "文本节点"}」用作歌词（未绑定的文本节点不参与生成）`, `Use "${firstQuickTextNode.title || "Text node"}" as lyrics (unbound text nodes are ignored)`)}
                             className="inline-flex h-5 cursor-pointer items-center gap-1 rounded px-1.5 text-xs font-medium transition-opacity hover:opacity-85"
                             style={{
                                 background: theme.toolbar.activeBg,
@@ -252,7 +256,7 @@ export function CanvasMusicLyricsInlineField({
                             onClick={() => onBindTextNode(firstQuickTextNode.id)}
                         >
                             <FileText className="size-3 shrink-0" aria-hidden="true" />
-                            <span>用作歌词（{firstQuickTextNode.title || "文本节点"}）</span>
+                            <span>{l(`用作歌词（${firstQuickTextNode.title || "文本节点"}）`, `Use as lyrics (${firstQuickTextNode.title || "Text node"})`)}</span>
                         </button>
                     ) : null}
                     <span
@@ -277,27 +281,27 @@ export function CanvasMusicLyricsInlineField({
                     <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center gap-1.5 font-medium">
                             <FileText className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span className="truncate">已绑定「{boundTextNode.title || "文本节点"}」作为歌词</span>
+                            <span className="truncate">{l(`已绑定「${boundTextNode.title || "文本节点"}」作为歌词`, `Bound "${boundTextNode.title || "Text node"}" as lyrics`)}</span>
                         </div>
                         <p className="line-clamp-3 whitespace-pre-wrap break-words" style={{ color: theme.node.muted }}>
-                            {boundText || "该文本节点当前为空，请先填写歌词内容"}
+                            {boundText || l("该文本节点当前为空，请先填写歌词内容", "This text node is empty. Add lyrics first.")}
                         </p>
                     </div>
                     <button
                         type="button"
-                        aria-label="解除歌词节点绑定"
+                        aria-label={l("解除歌词节点绑定", "Unbind lyrics node")}
                         className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded px-1.5 text-xs font-medium transition-opacity hover:opacity-85"
                         style={{ color: theme.node.muted }}
                         onClick={onClearBoundTextNode}
                     >
                         <X className="size-3" aria-hidden="true" />
-                        <span>解除</span>
+                        <span>{l("解除", "Unbind")}</span>
                     </button>
                 </div>
             ) : (
                 <textarea
                     data-canvas-keyboard-scope
-                    aria-label="歌词"
+                    aria-label={l("歌词", "Lyrics")}
                     maxLength={maxChars}
                     value={lyrics}
                     placeholder={meta.lyricsPlaceholder}

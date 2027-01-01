@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import {
     CANVAS_SLOT_MENTION_SOURCE,
     canonicalizeCanvasMediaSlotKind,
@@ -149,9 +150,9 @@ export function inlineMentionChipTitle(
     const hasPreview = Boolean(referencePreviewUrl(reference));
     const locatable = isMentionReferenceLocatable(reference, Boolean(options?.canLocate));
     const mod = mentionLocateModifierLabel(options?.platform);
-    if (hasPreview && locatable) return `${name} · 双击放大 · ${mod}+点击定位`;
-    if (hasPreview) return `${name} · 双击放大`;
-    if (locatable) return `${name} · 双击或 ${mod}+点击定位`;
+    if (hasPreview && locatable) return l(`${name} · 双击放大 · ${mod}+点击定位`, `${name} · Double-click to zoom · ${mod}+click to locate`);
+    if (hasPreview) return l(`${name} · 双击放大`, `${name} · Double-click to zoom`);
+    if (locatable) return l(`${name} · 双击或 ${mod}+点击定位`, `${name} · Double-click or ${mod}+click to locate`);
     return name;
 }
 
@@ -362,7 +363,7 @@ export function renderEditableContent(
             delete chip.dataset.mentionLocatable;
             if (chip.firstElementChild) chip.firstElementChild.textContent = "!";
             chip.title = issue.reason;
-            chip.setAttribute("aria-label", `${issue.title}，${issue.reason}`);
+            chip.setAttribute("aria-label", l(`${issue.title}，${issue.reason}`, `${issue.title}, ${issue.reason}`));
         }
         return chip;
     });

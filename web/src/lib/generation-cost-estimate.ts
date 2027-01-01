@@ -1,4 +1,5 @@
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-config";
+import { l } from "@/i18n";
 import { imageEditPlan } from "@/lib/canvas/canvas-image-edit-plan";
 import { canConvertCanvasVideoDraft, resolveCanvasVideoDraftSeconds } from "@/lib/canvas/canvas-video-draft";
 import { isMidjourneyImageModel, resolveMidjourneyEffectiveSize } from "@/lib/midjourney-image";
@@ -41,6 +42,25 @@ export function effectiveEstimateOutputFormat(config: AiConfig): string | undefi
     return normalized;
 }
 
+function localizeCostText(text: string): string {
+    if (!text || l(true, false)) return text;
+    if (text === "暂未显示报价") return "Estimate unavailable";
+    if (text === "暂时没拉到价格，仍可直接提交（按官方当前价格扣费）；想先确认价格可稍后再试") {
+        return "Estimate temporarily unavailable. You can still submit (billed at the current official rate) or try again later.";
+    }
+    if (text === "暂时算不出，按所选渠道实际计费") {
+        return "Unable to calculate right now; billed by the selected channel.";
+    }
+    return text
+        .replace(/^预计费用：暂时算不出，按所选渠道实际计费$/, "Est. cost: unable to calculate right now; billed by the selected channel.")
+        .replace(/^预计费用：/, "Est. cost: ")
+        .replace(/^预计 /, "Est. ")
+        .replace(/^约 /, "Approx. ")
+        .replace(/^先扣 /, "Hold ")
+        .replace(/^按量结算$/, "Usage-based")
+        .replace(/^暂未显示报价/, "Estimate unavailable");
+}
+
 /**
  * 直接读取服务端 generation.estimate 给出的结构化紧凑标签与完整说明，不在客户端复写舍入或解析文案。
  */
@@ -50,9 +70,11 @@ export function formatInlineCostEstimate(
 ): InlineCostDisplay | null {
     if (!estimate) return null;
     if (estimate.variable && options?.hideVariableRate) return null;
-    const label = estimate.label?.trim() || "";
-    if (!label) return null;
-    const tooltip = estimate.text?.trim() || label;
+    const rawLabel = estimate.label?.trim() || "";
+    if (!rawLabel) return null;
+    const rawTooltip = estimate.text?.trim() || rawLabel;
+    const label = localizeCostText(rawLabel);
+    const tooltip = localizeCostText(rawTooltip);
     return estimate.unavailable ? { label, tooltip, unavailable: true } : { label, tooltip };
 }
 
@@ -73,7 +95,7 @@ export function resolveInlineCostDisplay({
     if (!display) return null;
     if (!costRefreshing) return display;
     const previous = formatInlineCostEstimate(previousEstimate);
-    return { ...display, tooltip: `正在更新，上一笔预估为 ${previous?.label || display.label}` };
+    return { ...display, tooltip: `${l("正在更新，上一笔预估为 ", "Updating, previous: ")}${previous?.label || display.label}` };
 }
 
 export type EffectiveAudioCostTarget = {
@@ -345,18 +367,21 @@ export function draftToFinalCostTarget(
     };
 }
 
-const BATCH_ESTIMATE_FALLBACK_TEXT = "预计费用：暂时算不出，按所选渠道实际计费";
+function batchEstimateFallbackText(): string {
+    return l("预计费用：暂时算不出，按所选渠道实际计费", "Est. cost: unable to calculate right now; billed by the selected channel.");
+}
 
 export async function estimateBatchCostSummaryText(
     targets: CostEstimateTarget[],
     signal?: AbortSignal,
     fetcher: (batch: CostEstimateTarget[], abortSignal?: AbortSignal) => Promise<GenerationCostEstimate> = estimateGenerationCost,
 ): Promise<string> {
-    if (!targets.length || signal?.aborted) return BATCH_ESTIMATE_FALLBACK_TEXT;
+    if (!targets.length || signal?.aborted) return batchEstimateFallbackText();
     try {
         const result = await fetcher(targets, signal);
-        return result?.summary?.text?.trim() || BATCH_ESTIMATE_FALLBACK_TEXT;
+        const text = result?.summary?.text?.trim();
+        return text ? localizeCostText(text) : batchEstimateFallbackText();
     } catch {
-        return BATCH_ESTIMATE_FALLBACK_TEXT;
+        return batchEstimateFallbackText();
     }
 }

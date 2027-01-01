@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { ArrowLeft, Check, Clapperboard, Film, Layers } from "lucide-react";
 
+import { l, useI18n } from "@/i18n";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -25,7 +26,7 @@ export function collectCanvasStoryboardTargets(nodes: CanvasNodeData[]): CanvasS
             const rows = node.metadata?.storyboard?.rows || [];
             return {
                 scriptNodeId: node.id,
-                scriptTitle: (node.title || "").trim() || "分镜脚本",
+                scriptTitle: (node.title || "").trim() || l("分镜脚本", "Storyboard"),
                 shots: rows.map((row) => ({
                     rowId: row.id,
                     shotNumber: row.shotNumber,
@@ -47,6 +48,7 @@ export function CanvasStoryboardBindSubmenu({
     onBack: () => void;
     onBindShots: (scriptNodeId: string, rowIds: string[]) => void;
 }) {
+    useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const [checkedByScript, setCheckedByScript] = useState<Record<string, string[]>>({});
 
@@ -67,14 +69,14 @@ export function CanvasStoryboardBindSubmenu({
                     type="button"
                     onClick={onBack}
                     className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md outline-none hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8"
-                    aria-label="返回上一级菜单"
+                    aria-label={l("返回上一级菜单", "Back")}
                 >
                     <ArrowLeft className="size-3.5" />
                 </button>
                 <span className="min-w-0">
-                    <span className="block truncate text-xs font-semibold">关联至分镜镜头</span>
+                    <span className="block truncate text-xs font-semibold">{l("关联至分镜镜头", "Link to storyboard shots")}</span>
                     <span className="mt-0.5 block truncate text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
-                        已选 {assetCount} 个素材
+                        {l(`已选 ${assetCount} 个素材`, `${assetCount} asset${assetCount === 1 ? "" : "s"} selected`)}
                     </span>
                 </span>
             </div>
@@ -107,10 +109,10 @@ export function CanvasStoryboardBindSubmenu({
                                     </span>
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate text-xs font-medium tabular-nums">
-                                            全部选中镜头 ({effectiveBatchIds.length})
+                                            {l(`全部选中镜头 (${effectiveBatchIds.length})`, `All selected shots (${effectiveBatchIds.length})`)}
                                         </span>
                                         <span className="block truncate text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
-                                            {checkedIds.length > 0 ? "关联到已勾选的镜头" : "关联到该分镜全部镜头"}
+                                            {checkedIds.length > 0 ? l("关联到已勾选的镜头", "Link to checked shots") : l("关联到该分镜全部镜头", "Link to all shots in this storyboard")}
                                         </span>
                                     </span>
                                 </button>
@@ -121,7 +123,7 @@ export function CanvasStoryboardBindSubmenu({
                                         <div key={shot.rowId} className="flex items-center gap-1">
                                             <button
                                                 type="button"
-                                                aria-label={`勾选镜 ${shot.shotNumber}`}
+                                                aria-label={l(`勾选镜 ${shot.shotNumber}`, `Select shot ${shot.shotNumber}`)}
                                                 aria-pressed={isChecked}
                                                 className="grid size-6 shrink-0 place-items-center rounded-md border outline-none transition hover:bg-black/5 focus-visible:ring-2 dark:hover:bg-white/8"
                                                 style={{
@@ -146,8 +148,8 @@ export function CanvasStoryboardBindSubmenu({
                                                 <Film className="size-3.5 shrink-0 opacity-65" />
                                                 <span className="min-w-0 flex-1">
                                                     <span className="block truncate text-xs font-medium tabular-nums">
-                                                        镜 {shot.shotNumber}
-                                                        {shot.boundCount > 0 ? ` · 已连 ${shot.boundCount}` : ""}
+                                                        {l(`镜 ${shot.shotNumber}`, `Shot ${shot.shotNumber}`)}
+                                                        {shot.boundCount > 0 ? l(` · 已连 ${shot.boundCount}`, ` · ${shot.boundCount} linked`) : ""}
                                                     </span>
                                                     {shot.summary ? (
                                                         <span className="block truncate text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
@@ -162,7 +164,7 @@ export function CanvasStoryboardBindSubmenu({
                             </>
                         ) : (
                             <div className="px-2 py-2 text-[var(--fs-caption)]" style={{ color: theme.node.muted }}>
-                                该分镜表暂无镜头，请先添加或生成镜头
+                                {l("该分镜表暂无镜头，请先添加或生成镜头", "No shots in this storyboard yet. Add or generate shots first.")}
                             </div>
                         )}
                     </div>

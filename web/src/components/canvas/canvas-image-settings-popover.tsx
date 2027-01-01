@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { ImageSettingsPanel, imageCountDisplay, imageQualityLabel, imageSizeLabel } from "@/components/image-settings-panel";
 import { imageDeclaredSummaryParts } from "@/components/image-declared-controls";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -24,6 +25,7 @@ type CanvasImageSettingsPopoverProps = {
 };
 
 export function CanvasImageSettingsPopover({ config, onConfigChange, onImageControlsChange, onOpenChange, buttonClassName, placement = "topLeft", showCount = true, summaryOverride }: CanvasImageSettingsPopoverProps) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const profile = mergedImageCapabilityConfig(config, config.model || config.imageModel);
     const normalized = normalizeImageValue(profile, config);
@@ -36,16 +38,16 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onImageCont
     const declaredSummary = imageDeclaredSummaryParts(profile, config, seedream);
     const isReferenceOnlyTransform = imageCapabilityAllowsEmptyPrompt(profile);
     const summaryParts = [
-        ...(seedream && layers ? ["图层拆分"] : []),
+        ...(seedream && layers ? [l("图层拆分", "Layers")] : []),
         ...(profile.size.parameter !== "none" ? [sizeLabel] : []),
         ...(profile.quality.supported ? [imageQualityLabel(normalized.quality)] : []),
         ...(showCount && (!isReferenceOnlyTransform || profile.maxOutputs > 1) ? [`${normalized.count} ${countDisplay.unit}`] : []),
-        ...(countDisplay.groupLimit ? [`每组最多 ${countDisplay.groupLimit} 张`] : []),
-        ...(profile.transparentBackground.supported && normalized.transparentBackground === "true" ? ["透明"] : []),
+        ...(countDisplay.groupLimit ? [l(`每组最多 ${countDisplay.groupLimit} 张`, `Up to ${countDisplay.groupLimit}/set`)] : []),
+        ...(profile.transparentBackground.supported && normalized.transparentBackground === "true" ? [l("透明", "Transparent")] : []),
         ...declaredSummary,
         ...(isMidjourney ? midjourneySettingsSummary(config) : []),
     ];
-    const summary = summaryOverride || summaryParts.join(" · ") || "设置";
+    const summary = summaryOverride || summaryParts.join(" · ") || l("设置", "Settings");
     const hasSettings =
         profile.size.parameter !== "none" ||
         profile.quality.supported ||

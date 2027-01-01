@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { Fragment, useState, type ComponentProps } from "react";
 import { ArrowLeftRight, AtSign, FileText, ImageIcon, Link2, MapPin, Music2, Package, Pencil, Plus, SlidersHorizontal, UserRound, Video, X } from "lucide-react";
@@ -35,6 +36,7 @@ export function VideoReferenceModeSwitch({
     onChange?: (patch: Partial<CanvasNodeMetadata>) => void;
     onSelectMode?: (mode: "frames" | "all") => void;
 }) {
+    useI18n();
     const framesActive = state.mode === "frames";
     const allActive = state.mode === "all";
     const applyMode = (nextMode: "frames" | "all") => {
@@ -55,7 +57,7 @@ export function VideoReferenceModeSwitch({
             type="button"
             aria-pressed={framesActive}
             aria-disabled={!state.canSelectFrames}
-            aria-label={state.endFrameSupported ? "首尾帧模式" : "首帧模式"}
+            aria-label={state.endFrameSupported ? l("首尾帧模式", "First/last frame mode") : l("首帧模式", "First frame mode")}
             data-canvas-no-drag
             className={`inline-flex h-5 items-center rounded-[var(--r-sm)] px-2 text-[length:var(--canvas-composer-ui-fs,var(--fs-tiny))] font-medium leading-[var(--canvas-composer-ui-lh,1)] transition-colors ${state.canSelectFrames ? "cursor-pointer" : "cursor-not-allowed opacity-45"}`}
             style={{
@@ -70,7 +72,7 @@ export function VideoReferenceModeSwitch({
             }}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {state.endFrameSupported ? "首尾帧" : "首帧"}
+            {state.endFrameSupported ? l("首尾帧", "Start/End") : l("首帧", "Start")}
         </button>
     );
 
@@ -79,7 +81,7 @@ export function VideoReferenceModeSwitch({
             type="button"
             aria-pressed={allActive}
             aria-disabled={!state.canSelectAll}
-            aria-label="全能参考模式"
+            aria-label={l("全能参考模式", "Omni reference mode")}
             data-canvas-no-drag
             className={`inline-flex h-5 items-center rounded-[var(--r-sm)] px-2 text-[length:var(--canvas-composer-ui-fs,var(--fs-tiny))] font-medium leading-[var(--canvas-composer-ui-lh,1)] transition-colors ${state.canSelectAll ? "cursor-pointer" : "cursor-not-allowed opacity-45"}`}
             style={{
@@ -94,7 +96,7 @@ export function VideoReferenceModeSwitch({
             }}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            全能参考
+            {l("全能参考", "Omni Ref")}
         </button>
     );
 
@@ -105,7 +107,7 @@ export function VideoReferenceModeSwitch({
     return (
         <div
             role="group"
-            aria-label="视频参考模式"
+            aria-label={l("视频参考模式", "Video reference mode")}
             data-canvas-no-drag
             data-canvas-no-zoom
             className="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-[var(--r-md)] p-0.5"
@@ -127,7 +129,7 @@ export function ReferenceToolsPopover({
     onTogglePickConnect,
     accent,
     compact,
-    label = "引用",
+    label = l("引用", "Ref"),
 }: {
     canAutoMention: boolean;
     autoLinkEnabled: boolean;
@@ -139,6 +141,7 @@ export function ReferenceToolsPopover({
     compact: boolean;
     label?: string;
 }) {
+    useI18n();
     const [open, setOpen] = useState(false);
     const picker = (
         <Popover
@@ -153,8 +156,8 @@ export function ReferenceToolsPopover({
             content={
                 <div className="space-y-1.5">
                     <div>
-                        <div className="text-sm font-medium leading-5">智能引用</div>
-                        <div className="mt-0.5 text-xs leading-4 text-black/50 dark:text-white/50">输入素材序号或名称后按 Tab，可快速引用；按住 Option/Alt 点击节点或开启「点选连线」可快速连线并插入 @引用</div>
+                        <div className="text-sm font-medium leading-5">{l("智能引用", "Smart Ref")}</div>
+                        <div className="mt-0.5 text-xs leading-4 text-black/50 dark:text-white/50">{l("输入素材序号或名称后按 Tab，可快速引用；按住 Option/Alt 点击节点或开启「点选连线」可快速连线并插入 @引用", "Type a media number or name and press Tab to reference quickly. Option/Alt-click a node or enable Pick Link to connect and insert @reference")}</div>
                     </div>
                     <div className="flex min-h-6 items-center justify-between gap-3">
                         <div className="flex items-center gap-2 text-sm"><Link2 className="size-3.5" />AutoLink</div>
@@ -162,7 +165,7 @@ export function ReferenceToolsPopover({
                             type="button"
                             role="switch"
                             aria-checked={autoLinkEnabled}
-                            aria-label={autoLinkEnabled ? "关闭 AutoLink" : "开启 AutoLink"}
+                            aria-label={autoLinkEnabled ? l("关闭 AutoLink", "Disable AutoLink") : l("开启 AutoLink", "Enable AutoLink")}
                             className="canvas-reference-autolink-switch relative inline-flex h-5 w-9 items-center rounded-full border transition-colors"
                             style={{ background: autoLinkEnabled ? `${accent}14` : "transparent", borderColor: autoLinkEnabled ? accent : "color-mix(in srgb, currentColor 22%, transparent)", color: accent }}
                             onClick={() => onAutoLinkEnabledChange(!autoLinkEnabled)}
@@ -174,13 +177,13 @@ export function ReferenceToolsPopover({
                         <button
                             type="button"
                             aria-pressed={pickConnectActive}
-                            aria-label={pickConnectActive ? "退出点选连线引用" : "点选连线引用"}
+                            aria-label={pickConnectActive ? l("退出点选连线引用", "Exit pick link mode") : l("点选连线引用", "Pick link reference")}
                             className="canvas-reference-tools-pick-connect-button flex h-7 w-full items-center justify-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors"
                             style={{ borderColor: accent, color: pickConnectActive ? "#fff" : accent, background: pickConnectActive ? accent : "transparent" }}
                             onClick={onTogglePickConnect}
                         >
                             <Link2 className="size-3.5" />
-                            {pickConnectActive ? "正在点选连线（按 Esc 退出）" : "点选连线引用"}
+                            {pickConnectActive ? l("正在点选连线（按 Esc 退出）", "Picking link (press Esc to exit)") : l("点选连线引用", "Pick link reference")}
                         </button>
                     ) : null}
                     <button
@@ -190,7 +193,7 @@ export function ReferenceToolsPopover({
                         disabled={!canAutoMention}
                         onClick={onAutoMention}
                     >
-                        <AtSign className="size-3.5" />一键引用全文
+                        <AtSign className="size-3.5" />{l("一键引用全文", "Auto-mention all")}
                     </button>
                 </div>
             }
@@ -198,7 +201,7 @@ export function ReferenceToolsPopover({
             <button
                 type="button"
                 className={`canvas-node-composer-settings-trigger canvas-node-composer-reference-tools-trigger inline-flex shrink-0 items-center gap-1 ${compact ? "is-compact" : ""}`}
-                aria-label="智能引用"
+                aria-label={l("智能引用", "Smart Ref")}
                 aria-expanded={open}
             >
                 <SlidersHorizontal className="size-3.5" />
@@ -208,14 +211,14 @@ export function ReferenceToolsPopover({
     );
 
     return (
-        <Tooltip title={open ? null : "智能引用"} trigger={["hover", "focus"]} delay={120}>
+        <Tooltip title={open ? null : l("智能引用", "Smart Ref")} trigger={["hover", "focus"]} delay={120}>
             <span className="inline-flex shrink-0">{picker}</span>
         </Tooltip>
     );
 }
 
 export function referenceShelfHeading(references: CanvasResourceReference[]) {
-    const label = references.every((reference) => reference.kind === "image" || reference.kind === "character") ? "参考图" : "参考素材";
+    const label = references.every((reference) => reference.kind === "image" || reference.kind === "character") ? l("参考图", "Refs") : l("参考素材", "Refs");
     return `${label} · ${references.length}`;
 }
 
@@ -256,6 +259,7 @@ export function ConnectedReferenceShelf({
     audioLyricsNodeId?: string;
     onAudioLyricsNodeChange?: (nodeId: string | undefined) => void;
 }) {
+    useI18n();
     const activeReferences = references.filter((item) => item.active && item.kind !== "skill");
     const standardReferences = activeReferences.filter((item) => item.kind !== "character");
     const entityReferences = activeReferences.filter((item) => item.kind === "character");
@@ -397,7 +401,7 @@ export function ConnectedReferenceShelf({
         if (reference.kind === "text" && onAudioLyricsNodeChange) {
             const isLyrics = audioLyricsNodeId === reference.nodeId;
             return (
-                <Tooltip title={isLyrics ? "当前作为歌曲新歌词传入（不混入风格描述）；点击解除" : "将此文本节点作为新歌词传入（不混入风格描述）"}>
+                <Tooltip title={isLyrics ? l("当前作为歌曲新歌词传入（不混入风格描述）；点击解除", "Currently used as new song lyrics (separate from style prompt). Click to unlink") : l("将此文本节点作为新歌词传入（不混入风格描述）", "Use this text node as new lyrics (separate from style prompt)")}>
                     <button
                         type="button"
                         aria-pressed={isLyrics}
@@ -420,7 +424,7 @@ export function ConnectedReferenceShelf({
                         }}
                     >
                         <FileText className="size-2.5" aria-hidden="true" />
-                        <span>{isLyrics ? "已作歌词" : "用作歌词"}</span>
+                        <span>{isLyrics ? l("已作歌词", "Lyrics") : l("用作歌词", "Use lyrics")}</span>
                     </button>
                 </Tooltip>
             );
@@ -431,8 +435,8 @@ export function ConnectedReferenceShelf({
                 <Tooltip
                     title={
                         isAudioOnly
-                            ? "已设为仅引用声音（生成时自动提取音轨，不带入原画面与人脸）；点击恢复音画引用"
-                            : "当前同时引用画面与声音；点击切换为「仅声音」，避免把原视频人脸带进新画面"
+                            ? l("已设为仅引用声音（生成时自动提取音轨，不带入原画面与人脸）；点击恢复音画引用", "Audio-only reference (extracts audio track without video frames or faces). Click to restore audio + video")
+                            : l("当前同时引用画面与声音；点击切换为「仅声音」，避免把原视频人脸带进新画面", "Referencing video and audio. Click to switch to audio-only to avoid carrying over faces")
                     }
                 >
                     <button
@@ -457,7 +461,7 @@ export function ConnectedReferenceShelf({
                         }}
                     >
                         <Music2 className="size-2.5" aria-hidden="true" />
-                        <span>{isAudioOnly ? "仅声音" : "音画"}</span>
+                        <span>{isAudioOnly ? l("仅声音", "Audio only") : l("音画", "A/V")}</span>
                     </button>
                 </Tooltip>
             );
@@ -468,7 +472,7 @@ export function ConnectedReferenceShelf({
             const isStart = videoModeState.startFrameNodeId === reference.nodeId;
             const isEnd = videoModeState.endFrameNodeId === reference.nodeId;
             const assignAsEnd = !isStart && !isEnd && Boolean(videoModeState.startFrameNodeId) && videoModeState.endFrameSupported;
-            const badgeLabel = isStart ? "首帧" : isEnd ? "尾帧" : assignAsEnd ? "设为尾帧" : "设为首帧";
+            const badgeLabel = isStart ? l("首帧", "Start") : isEnd ? l("尾帧", "End") : assignAsEnd ? l("设为尾帧", "Set End") : l("设为首帧", "Set Start");
             const bothAssigned = Boolean(videoModeState.startFrameNodeId && videoModeState.endFrameNodeId);
             const canToggleSingleStartToEnd = Boolean(imageReferences.length === 1 && isStart && !videoModeState.endFrameNodeId && videoModeState.lastFrameOnlySupported);
             const interactive = Boolean(
@@ -489,21 +493,21 @@ export function ConnectedReferenceShelf({
             );
             const clearTooltip = isEnd
                 ? (videoModeState.startFrameNodeId
-                    ? "取消尾帧（仅保留首帧）"
-                    : "取消尾帧（切换为全能参考）")
+                    ? l("取消尾帧（仅保留首帧）", "Remove end frame (keep start frame)")
+                    : l("取消尾帧（切换为全能参考）", "Remove end frame (switch to Omni Reference)"))
                 : videoModeState.endFrameNodeId
-                  ? (videoModeState.lastFrameOnlySupported ? "取消首帧（仅保留尾帧）" : "取消首帧")
-                  : "取消首帧（切换为全能参考）";
+                  ? (videoModeState.lastFrameOnlySupported ? l("取消首帧（仅保留尾帧）", "Remove start frame (keep end frame)") : l("取消首帧", "Remove start frame"))
+                  : l("取消首帧（切换为全能参考）", "Remove start frame (switch to Omni Reference)");
             const tooltipText =
                 !isStart && !isEnd
-                    ? (assignAsEnd ? "点击设为尾帧" : "点击设为首帧")
+                    ? (assignAsEnd ? l("点击设为尾帧", "Click to set as end frame") : l("点击设为首帧", "Click to set as start frame"))
                     : imageReferences.length === 2 && videoModeState.endFrameSupported && bothAssigned
-                      ? `当前为${badgeLabel}（点击互换首尾帧）`
+                      ? l(`当前为${badgeLabel}（点击互换首尾帧）`, `${badgeLabel} frame (click to swap start/end)`)
                       : isEnd && !videoModeState.startFrameNodeId
-                        ? (videoModeState.lastFrameOnlySupported ? "当前为尾帧（点击切换为首帧）" : "当前为尾帧（点击恢复为首帧）")
+                        ? (videoModeState.lastFrameOnlySupported ? l("当前为尾帧（点击切换为首帧）", "End frame (click to switch to start)") : l("当前为尾帧（点击恢复为首帧）", "End frame (click to reset to start)"))
                         : canToggleSingleStartToEnd
-                          ? "当前为首帧（点击切换为尾帧）"
-                          : `当前作为视频${badgeLabel}`;
+                          ? l("当前为首帧（点击切换为尾帧）", "Start frame (click to switch to end)")
+                          : l(`当前作为视频${badgeLabel}`, `Used as video ${badgeLabel.toLowerCase()} frame`);
             return (
                 <span className="mr-1.5 inline-flex shrink-0 items-center gap-0.5 self-center">
                     <Tooltip title={tooltipText}>
@@ -541,7 +545,7 @@ export function ConnectedReferenceShelf({
                         <Tooltip title={clearTooltip}>
                             <button
                                 type="button"
-                                aria-label={isEnd ? "取消尾帧" : "取消首帧"}
+                                aria-label={isEnd ? l("取消尾帧", "Remove end frame") : l("取消首帧", "Remove start frame")}
                                 data-reference-frame-clear={isEnd ? "last_frame" : "first_frame"}
                                 data-canvas-no-drag
                                 className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded transition-opacity hover:opacity-85"
@@ -566,7 +570,7 @@ export function ConnectedReferenceShelf({
 
     return (
         <>
-            <div className="canvas-node-composer-references" role="group" aria-label="已连接素材">
+            <div className="canvas-node-composer-references" role="group" aria-label={l("已连接素材", "Connected references")}>
                 <div className="canvas-node-composer-references-track thin-scrollbar">
                     {displayReferences.map((reference, index) => {
                         const displayName = canvasResourceDisplayName(reference);
@@ -597,8 +601,8 @@ export function ConnectedReferenceShelf({
                             <button
                                 type="button"
                                 className="canvas-node-reference-remove"
-                                title="移除参考并删除连接"
-                                aria-label={`移除参考 ${displayName}`}
+                                title={l("移除参考并删除连接", "Remove reference and disconnect")}
+                                aria-label={l(`移除参考 ${displayName}`, `Remove reference ${displayName}`)}
                                 onClick={(event) => {
                                     event.stopPropagation();
                                     onRemove(reference);
@@ -615,7 +619,7 @@ export function ConnectedReferenceShelf({
                                         className="canvas-node-reference-divider"
                                         role="separator"
                                         aria-orientation="vertical"
-                                        aria-label="主体参考卡分区"
+                                        aria-label={l("主体参考卡分区", "Entity reference cards")}
                                         data-reference-entity-divider="true"
                                         style={{ background: theme.node.stroke }}
                                     />
@@ -705,10 +709,10 @@ export function ConnectedReferenceShelf({
                                     {renderVideoRoleAction(reference)}
                                 </span>
                                 {showSwapAfter ? (
-                                    <Tooltip title="互换首尾帧">
+                                    <Tooltip title={l("互换首尾帧", "Swap start/end frames")}>
                                         <button
                                             type="button"
-                                            aria-label="互换首尾帧"
+                                            aria-label={l("互换首尾帧", "Swap start/end frames")}
                                             data-canvas-no-drag
                                             className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center self-center rounded-full transition-colors hover:opacity-85"
                                             style={{
@@ -752,10 +756,10 @@ export function ConnectedReferenceShelf({
                             <Plus className="size-3.5 shrink-0" aria-hidden="true" />
                             <span>
                                 {pickConnectActive
-                                    ? "点击画布图片完成连线"
+                                    ? l("点击画布图片完成连线", "Click a canvas image to link")
                                     : videoEditOperation === "style_transfer"
-                                      ? "添加风格参考图"
-                                      : "添加替换主体图"}
+                                      ? l("添加风格参考图", "Add style reference")
+                                      : l("添加替换主体图", "Add replacement subject")}
                             </span>
                         </button>
                     ) : null}
@@ -775,30 +779,31 @@ function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previ
     onInsert: (reference: CanvasResourceReference) => void;
     onLocateReferenceNode?: (nodeId: string) => void;
 }) {
+    useI18n();
     const [open, setOpen] = useState(false);
     const displayName = canvasResourceDisplayName(reference);
     const slot = canonicalizeCanvasSlotLabel(reference.label);
     const numPart = slot?.match(/\d+$/u)?.[0] ?? String(order);
     const isEntity = reference.kind === "character";
-    const entityKindLabel = reference.category === "environment" ? "场景卡" : reference.category === "prop" ? "道具卡" : "角色卡";
+    const entityKindLabel = reference.category === "environment" ? l("场景卡", "Scene card") : reference.category === "prop" ? l("道具卡", "Prop card") : l("角色卡", "Character card");
     const EntityIcon = reference.category === "environment" ? MapPin : reference.category === "prop" ? Package : UserRound;
     const repCount = isEntity && reference.representationCount && reference.representationCount > 1 ? reference.representationCount : 0;
     const canLocate = isMentionReferenceLocatable(reference, Boolean(onLocateReferenceNode));
-    const locateHint = canLocate ? ` · ${mentionLocateModifierLabel()}+点击定位` : "";
+    const locateHint = canLocate ? l(` · ${mentionLocateModifierLabel()}+点击定位`, ` · ${mentionLocateModifierLabel()}+click to locate`) : "";
     const hoverCaption = isEntity
-        ? `${displayName} · ${entityKindLabel}${repCount ? `（${repCount} 张图）` : ""}${hasStandardImages ? " · 追加在普通图后，不占普通图编号" : ` · 点击插入 @${displayName}`}${locateHint}`
+        ? `${displayName} · ${entityKindLabel}${repCount ? l(`（${repCount} 张图）`, ` (${repCount} images)`) : ""}${hasStandardImages ? l(" · 追加在普通图后，不占普通图编号", " · Appended after standard images") : l(` · 点击插入 @${displayName}`, ` · Click to insert @${displayName}`)}${locateHint}`
         : `${displayName}${slot && slot !== displayName ? ` · ${slot}` : ""}${locateHint}`;
     const previewStorageKey = reference.kind === "video" ? reference.previewStorageKey : reference.drawingId ? undefined : reference.storageKey;
     const hasPreview = (reference.kind === "image" || reference.kind === "video" || reference.kind === "character") &&
         Boolean(reference.previewUrl || previewStorageKey);
-    const insertLabel = `插入 @${displayName}${slot && slot !== displayName ? `（${slot}）` : ""}`;
+    const insertLabel = l(`插入 @${displayName}${slot && slot !== displayName ? `（${slot}）` : ""}`, `Insert @${displayName}${slot && slot !== displayName ? ` (${slot})` : ""}`);
     const button = (
         <button
             {...reorderActions}
             type="button"
             className="canvas-node-reference-insert"
             aria-label={insertLabel}
-            aria-description={reorderActions ? "可拖动或使用左右方向键调整顺序" : undefined}
+            aria-description={reorderActions ? l("可拖动或使用左右方向键调整顺序", "Drag or use Left/Right arrow keys to reorder") : undefined}
             title={hasPreview ? undefined : `${insertLabel}${locateHint}`}
             style={{ outlineColor: theme.node.activeStroke }}
             onPointerDown={(event) => event.stopPropagation()}
@@ -849,7 +854,7 @@ function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previ
                 {isEntity ? <EntityIcon className="size-2.5" strokeWidth={2.25} aria-hidden="true" /> : numPart}
             </span>
             {repCount ? (
-                <span className="canvas-node-reference-count" aria-hidden>{repCount}图</span>
+                <span className="canvas-node-reference-count" aria-hidden>{l(`${repCount}图`, `${repCount}`)}</span>
             ) : null}
         </button>
     );
@@ -875,8 +880,8 @@ function ReferenceTileInsert({ reference, theme, order, hasStandardImages, previ
                         previewSize={512}
                         alt={displayName}
                         className={`canvas-node-reference-hover-image ${reference.kind === "image" && (reference.transparentCapable ?? imageSupportsTransparency({ url: reference.previewUrl })) ? "media-alpha-checker" : ""}`}
-                        fallback={<span className="px-2 py-1 text-xs text-foreground/65">预览暂不可用</span>}
-                        loadingFallback={<span className="px-2 py-1 text-xs text-foreground/65">正在加载预览</span>}
+                        fallback={<span className="px-2 py-1 text-xs text-foreground/65">{l("预览暂不可用", "Preview unavailable")}</span>}
+                        loadingFallback={<span className="px-2 py-1 text-xs text-foreground/65">{l("正在加载预览", "Loading preview…")}</span>}
                     />
                     <div className="canvas-node-reference-hover-caption">{hoverCaption}</div>
                 </div>

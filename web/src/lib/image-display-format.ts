@@ -1,3 +1,5 @@
+import { l } from "@/i18n";
+
 function greatestCommonDivisor(a: number, b: number): number {
     let x = Math.abs(Math.round(a));
     let y = Math.abs(Math.round(b));
@@ -39,7 +41,7 @@ export function formatImageRatio(size: string | undefined, width?: number, heigh
     const raw = size?.trim() || "";
     const inferred = inferAspectRatioText(width, height);
     if (!raw || raw.toLowerCase() === "auto") {
-        return inferred ? (raw.toLowerCase() === "auto" ? `自适应（${inferred}）` : inferred) : raw ? "自适应" : "未记录";
+        return inferred ? (raw.toLowerCase() === "auto" ? l(`自适应（${inferred}）`, `Adaptive (${inferred})`) : inferred) : raw ? l("自适应", "Adaptive") : l("未记录", "Not recorded");
     }
     const pixelMatch = raw.match(/^(\d+)\s*[x×*]\s*(\d+)$/i);
     if (pixelMatch) {

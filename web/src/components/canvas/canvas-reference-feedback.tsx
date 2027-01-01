@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ChevronDown, LoaderCircle } from "lucide-react";
@@ -101,6 +102,7 @@ export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry,
     onLocateNode?: (nodeId: string) => void;
     onRemoveInvalid?: (tokens: string[]) => void;
 }) {
+    useI18n();
     const collapsible = issues.length > DEFAULT_EXPANDED_ISSUE_LIMIT;
     const [expanded, setExpanded] = useState(false);
     useEffect(() => {
@@ -109,20 +111,20 @@ export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry,
     const invalidTokens = useMemo(() => issues.filter((issue) => !issue.nodeId).map((issue) => issue.token), [issues]);
     const disconnectedCount = issues.length - invalidTokens.length;
     const summaryLabel = invalidTokens.length && disconnectedCount
-        ? `${issues.length} 处引用待处理（${invalidTokens.length} 处失效，${disconnectedCount} 处未连线）`
-        : `生成前请修正 ${issues.length} 处引用`;
+        ? l(`${issues.length} 处引用待处理（${invalidTokens.length} 处失效，${disconnectedCount} 处未连线）`, `${issues.length} references need attention (${invalidTokens.length} broken, ${disconnectedCount} unlinked)`)
+        : l(`生成前请修正 ${issues.length} 处引用`, `Fix ${issues.length} reference${issues.length === 1 ? "" : "s"} before generating`);
     const showList = !collapsible || expanded;
 
     return <div className="canvas-reference-feedback" data-canvas-no-drag data-canvas-no-zoom>
-        {pending ? <p role="status"><LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />正在检查参考素材…</p> : null}
-        {checkFailed ? <p role="status">暂时无法检查素材。<button type="button" onClick={onRetry}>重新检查</button></p> : null}
-        {issues.length ? <section aria-label="需要修正的引用">
+        {pending ? <p role="status"><LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />{l("正在检查参考素材…", "Checking references…")}</p> : null}
+        {checkFailed ? <p role="status">{l("暂时无法检查素材。", "Unable to check references right now. ")}<button type="button" onClick={onRetry}>{l("重新检查", "Retry")}</button></p> : null}
+        {issues.length ? <section aria-label={l("需要修正的引用", "References to fix")}>
             <div className="canvas-reference-feedback-header">
                 <p role="alert"><AlertCircle className="size-3 shrink-0" aria-hidden />{summaryLabel}</p>
                 <div className="canvas-reference-feedback-header-actions">
                     {invalidTokens.length && onRemoveInvalid ? (
                         <button type="button" onClick={() => onRemoveInvalid(invalidTokens)}>
-                            删除 {invalidTokens.length} 处失效引用
+                            {l(`删除 ${invalidTokens.length} 处失效引用`, `Remove ${invalidTokens.length} broken`)}
                         </button>
                     ) : null}
                     {collapsible ? (
@@ -132,7 +134,7 @@ export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry,
                             aria-expanded={expanded}
                             onClick={() => setExpanded((current) => !current)}
                         >
-                            <span>{expanded ? "收起" : "展开查看"}</span>
+                            <span>{expanded ? l("收起", "Collapse") : l("展开查看", "Show all")}</span>
                             <ChevronDown className={`size-3 transition-transform duration-150 ${expanded ? "rotate-180" : ""}`} aria-hidden />
                         </button>
                     ) : null}
@@ -141,10 +143,10 @@ export function CanvasReferenceFeedback({ issues, pending, checkFailed, onRetry,
             {showList ? <ul className="thin-scrollbar">{issues.map((issue) => <li key={issue.token}>
                 <div className="min-w-0 flex-1"><strong>{issue.title}</strong><span>{issue.reason}</span></div>
                 <div className="canvas-reference-feedback-actions">
-                    <button type="button" onClick={() => onLocate(issue)}>定位引用</button>
-                    {issue.nodeId && onLocateNode ? <button type="button" onClick={() => onLocateNode(issue.nodeId!)}>定位节点</button> : null}
-                    <button type="button" onClick={() => onReplace(issue)}>重新选择</button>
-                    {!issue.nodeId && onRemoveInvalid ? <button type="button" onClick={() => onRemoveInvalid([issue.token])}>移除</button> : null}
+                    <button type="button" onClick={() => onLocate(issue)}>{l("定位引用", "Locate ref")}</button>
+                    {issue.nodeId && onLocateNode ? <button type="button" onClick={() => onLocateNode(issue.nodeId!)}>{l("定位节点", "Locate node")}</button> : null}
+                    <button type="button" onClick={() => onReplace(issue)}>{l("重新选择", "Reselect")}</button>
+                    {!issue.nodeId && onRemoveInvalid ? <button type="button" onClick={() => onRemoveInvalid([issue.token])}>{l("移除", "Remove")}</button> : null}
                 </div>
             </li>)}</ul> : null}
         </section> : null}

@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -8,7 +9,12 @@ import { useCreationPreferencesStore, type ModelProviderPreferenceKey } from "@/
 import type { ModelCapability } from "@/stores/use-config-store";
 import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
 
-const modelLabels = { text: "文本模型", image: "图片模型", video: "视频模型", audio: "音频模型" };
+const modelLabels = {
+    get text() { return l("文本模型", "Text models"); },
+    get image() { return l("图片模型", "Image models"); },
+    get video() { return l("视频模型", "Video models"); },
+    get audio() { return l("音频模型", "Audio models"); },
+};
 
 export type ModelProviderGroup = { key: string; label: string; models: DisplayModelGroup[] };
 
@@ -22,6 +28,7 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
     theme: CanvasTheme;
     renderOption: (model: DisplayModelGroup, scope?: "pinned" | "provider") => ReactNode;
 }) {
+    useI18n();
     const webMode = isWebWorkspaceMode();
     const hideProviderSwitch = webMode || (groups.length <= 1 && !workspaceCapabilities().local);
     const preferred = useCreationPreferencesStore(state => state.preferences.providers?.[preferenceKey]);
@@ -41,7 +48,7 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
         trigger.current?.focus();
     };
     return (
-        <div role="dialog" aria-label={`选择${modelLabels[capability]}`} data-canvas-settings-popover className="provider-model-menu"
+        <div role="dialog" aria-label={l(`选择${modelLabels[capability]}`, `Select ${modelLabels[capability]}`)} data-canvas-settings-popover className="provider-model-menu"
             style={{ color: theme.node.text, "--provider-model-active": theme.toolbar.activeBg, "--provider-model-border": theme.toolbar.border } as CSSProperties}>
             {!hideProviderSwitch ? (
                 <Popover trigger="click" open={open} onOpenChange={setOpen} arrow={false} destroyOnHidden
@@ -50,7 +57,7 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
                     classNames={{ root: "app-menu-popup", container: canvasMenuClass(theme) }}
                     afterOpenChange={visible => { if (visible) menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(); }}
                     content={
-                        <div role="menu" aria-label="供应商" id={providerListId} ref={menu} className="model-provider-options"
+                        <div role="menu" aria-label={l("供应商", "Provider")} id={providerListId} ref={menu} className="model-provider-options"
                             style={{ color: theme.node.text }}
                             onKeyDown={event => {
                                 event.stopPropagation();
@@ -82,23 +89,23 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
                         className="provider-model-menu-row model-provider-trigger" onKeyDown={event => {
                             if (event.key === "ArrowRight") { event.preventDefault(); setOpen(true); }
                         }}>
-                        <span className="shrink-0" style={{ color: theme.node.muted }}>默认供应商</span>
+                        <span className="shrink-0" style={{ color: theme.node.muted }}>{l("默认供应商", "Default provider")}</span>
                         <span className="ml-auto truncate">{provider.label}</span><ChevronRight aria-hidden="true" />
                     </button>
                 </Popover>
             ) : null}
-            {searchable && <input type="search" aria-label="搜索模型" placeholder="搜索模型" className="mt-1 w-full px-2 py-1" value={query} onChange={event => setQuery(event.target.value)} />}
+            {searchable && <input type="search" aria-label={l("搜索模型", "Search models")} placeholder={l("搜索模型", "Search models")} className="mt-1 w-full px-2 py-1" value={query} onChange={event => setQuery(event.target.value)} />}
             <div key={provider.key} role="listbox" aria-label={webMode ? modelLabels[capability] : `${provider.label} ${modelLabels[capability]}`} className="provider-model-options">
                 {filteredPinned.length > 0 ? (
                     <>
-                        <div className="provider-model-section-label">常用模型</div>
+                        <div className="provider-model-section-label">{l("常用模型", "Pinned")}</div>
                         {filteredPinned.map((model) => renderOption(model, "pinned"))}
                         <div className="provider-model-section-divider" aria-hidden="true" />
-                        <div className="provider-model-section-label">全部模型</div>
+                        <div className="provider-model-section-label">{l("全部模型", "All models")}</div>
                     </>
                 ) : null}
                 {filteredModels.map((model) => renderOption(model, "provider"))}
-                {!filteredModels.length && !filteredPinned.length && <span role="status" className="px-2 py-1" style={{ color: theme.node.muted }}>没有匹配的模型</span>}
+                {!filteredModels.length && !filteredPinned.length && <span role="status" className="px-2 py-1" style={{ color: theme.node.muted }}>{l("没有匹配的模型", "No matching models")}</span>}
             </div>
         </div>
     );

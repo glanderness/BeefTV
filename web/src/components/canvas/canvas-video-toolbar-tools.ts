@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { l } from "@/i18n";
 import type { NodeToolbarGroup } from "@/lib/canvas/tool-registry";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
@@ -77,10 +78,10 @@ const VIDEO_POST_PRODUCTION_IDS = ["subtitles", "timeline"];
 
 function assignVideoProcessingSection(tool: ToolbarTool): ToolbarTool {
     if (VIDEO_PROCESSING_LOCAL_IDS.has(tool.id)) {
-        return { ...tool, section: isWebWorkspaceMode() ? VIDEO_PROCESSING_WEB_SECTION : VIDEO_PROCESSING_LOCAL_SECTION };
+        return { ...tool, section: isWebWorkspaceMode() ? l(VIDEO_PROCESSING_WEB_SECTION, "Cloud Edit & Split") : l(VIDEO_PROCESSING_LOCAL_SECTION, "Local Processing") };
     }
     if (VIDEO_PROCESSING_CLOUD_IDS.has(tool.id)) {
-        return { ...tool, section: VIDEO_PROCESSING_CLOUD_SECTION };
+        return { ...tool, section: l(VIDEO_PROCESSING_CLOUD_SECTION, "Cloud Processing") };
     }
     return tool;
 }
@@ -132,9 +133,9 @@ export function resolveVideoToolbarSections(input: VideoToolbarInput): VideoTool
     const videoKeyframeTool = input.registryToolbarTools.find((tool) => tool.id === "extractFrames");
     const keyframeTools: ToolbarTool[] = videoKeyframeTool
         ? [
-              { ...videoKeyframeTool, id: "keyframe-current", label: "截取当前帧", onClick: () => input.onExtractVideoFrames("current") },
-              { ...videoKeyframeTool, id: "keyframe-first", label: "截取首帧", onClick: () => input.onExtractVideoFrames("first") },
-              { ...videoKeyframeTool, id: "keyframe-last", label: "截取尾帧", onClick: () => input.onExtractVideoFrames("last") },
+              { ...videoKeyframeTool, id: "keyframe-current", label: l("截取当前帧", "Capture Current Frame"), onClick: () => input.onExtractVideoFrames("current") },
+              { ...videoKeyframeTool, id: "keyframe-first", label: l("截取首帧", "Capture First Frame"), onClick: () => input.onExtractVideoFrames("first") },
+              { ...videoKeyframeTool, id: "keyframe-last", label: l("截取尾帧", "Capture Last Frame"), onClick: () => input.onExtractVideoFrames("last") },
           ]
         : [];
 

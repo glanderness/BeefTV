@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { modelOptionName, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import { VIDEO_DURATION_OPTIONS } from "@/lib/video-generation-options";
 import type { ReferenceImage } from "@/types/image";
@@ -10,13 +11,13 @@ export const seedanceResolutionOptions = [
 ] as const;
 
 export const seedanceRatioOptions = [
-    { value: "16:9", label: "横屏" },
-    { value: "9:16", label: "竖屏" },
-    { value: "1:1", label: "方形" },
-    { value: "4:3", label: "标准横屏" },
-    { value: "3:4", label: "标准竖屏" },
-    { value: "21:9", label: "宽银幕" },
-    { value: "adaptive", label: "自适应" },
+    { value: "16:9", get label() { return l("横屏", "Landscape"); } },
+    { value: "9:16", get label() { return l("竖屏", "Portrait"); } },
+    { value: "1:1", get label() { return l("方形", "Square"); } },
+    { value: "4:3", get label() { return l("标准横屏", "Standard"); } },
+    { value: "3:4", get label() { return l("标准竖屏", "Tall"); } },
+    { value: "21:9", get label() { return l("宽银幕", "Ultrawide"); } },
+    { value: "adaptive", get label() { return l("自适应", "Adaptive"); } },
 ] as const;
 
 export const seedanceDurationOptions = VIDEO_DURATION_OPTIONS;
@@ -113,7 +114,7 @@ export function normalizeSeedanceRatio(value: string) {
 export function seedancePixelLabel(resolution: string, ratio: string) {
     const normalizedResolution = normalizeSeedanceResolution(resolution) as keyof typeof seedancePixels;
     const normalizedRatio = normalizeSeedanceRatio(ratio) as keyof (typeof seedancePixels)[typeof normalizedResolution] | "adaptive";
-    if (normalizedRatio === "adaptive") return "自动匹配";
+    if (normalizedRatio === "adaptive") return l("自动匹配", "Adaptive");
     return seedancePixels[normalizedResolution]?.[normalizedRatio] || "";
 }
 
@@ -124,9 +125,9 @@ export function boolConfig(value: string | undefined, fallback: boolean) {
 }
 
 export function seedanceReferenceLabel(kind: "image" | "video" | "audio", index: number) {
-    if (kind === "image") return `图片${index + 1}`;
-    if (kind === "video") return `视频${index + 1}`;
-    return `音频${index + 1}`;
+    if (kind === "image") return l(`图片${index + 1}`, `Image ${index + 1}`);
+    if (kind === "video") return l(`视频${index + 1}`, `Video ${index + 1}`);
+    return l(`音频${index + 1}`, `Audio ${index + 1}`);
 }
 
 export function buildSeedancePromptText(prompt: string, _images: ReferenceImage[], _videos: ReferenceVideo[], _audios: ReferenceAudio[]) {

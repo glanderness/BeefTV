@@ -1,3 +1,5 @@
+import { l } from "@/i18n";
+
 export type MidjourneySizePreset = {
     tier: string;
     ratio: string;
@@ -185,10 +187,10 @@ export function clampMidjourneyNumber(raw: string | undefined, min: number, max:
 }
 
 export function midjourneyStylizeLabel(value: number): string {
-    if (value <= 50) return "贴合";
-    if (value <= 200) return "平衡";
-    if (value <= 600) return "艺术";
-    return "极致";
+    if (value <= 50) return l("贴合", "Literal");
+    if (value <= 200) return l("平衡", "Balanced");
+    if (value <= 600) return l("艺术", "Artistic");
+    return l("极致", "Extreme");
 }
 
 export function midjourneyCustomCount(options: MidjourneyImageOptions): number {
@@ -210,8 +212,8 @@ export function midjourneySettingsSummary(options: MidjourneyImageOptions): stri
     if (stylize !== MIDJOURNEY_DEFAULTS.stylize) parts.push(`S${stylize}`);
     const chaos = clampMidjourneyNumber(options.mjChaos, 0, 100, MIDJOURNEY_DEFAULTS.chaos);
     if (chaos !== MIDJOURNEY_DEFAULTS.chaos) parts.push(`C${chaos}`);
-    if (options.mjNo?.trim()) parts.push("排除词");
-    if (options.mjStyleCode?.trim()) parts.push("风格码");
+    if (options.mjNo?.trim()) parts.push(l("排除词", "Exclusions"));
+    if (options.mjStyleCode?.trim()) parts.push(l("风格码", "Style code"));
     return parts;
 }
 

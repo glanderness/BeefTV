@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import type { MediaCapability, MediaControlSpec } from "@/lib/media-capabilities";
 import { isMediaControlRequired, sanitizeMediaCapabilities } from "@/lib/media-capabilities";
 import { channelModelProfile, modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
@@ -45,15 +46,15 @@ export type MusicModeMeta = {
 export function musicModeLabel(mode: CanvasMusicMode): string {
     switch (mode) {
         case "prompt":
-            return "灵感写歌";
+            return l("灵感写歌", "From prompt");
         case "lyrics":
-            return "歌词写歌";
+            return l("歌词写歌", "From lyrics");
         case "instrumental":
-            return "纯音乐";
+            return l("纯音乐", "Instrumental");
         case "remix":
-            return "改词翻唱";
+            return l("改词翻唱", "Remix lyrics");
         case "soundtrack":
-            return "画面配乐";
+            return l("画面配乐", "Soundtrack");
     }
 }
 
@@ -136,10 +137,10 @@ export function musicModeDisabledReason(
     input: { audioCount: number; imageCount: number; videoCount: number },
 ): string | undefined {
     if (input.audioCount > 0 && mode !== "remix") {
-        return "已连入参考音频，断开后可切换模式";
+        return l("已连入参考音频，断开后可切换模式", "Disconnect reference audio to switch modes");
     }
     if ((input.imageCount > 0 || input.videoCount > 0) && mode !== "soundtrack") {
-        return "已连入画面素材，断开后可切换模式";
+        return l("已连入画面素材，断开后可切换模式", "Disconnect visual media to switch modes");
     }
     return undefined;
 }
@@ -166,15 +167,18 @@ export function resolveMusicModeMeta(
             return {
                 mode,
                 label: musicModeLabel(mode),
-                promptLabel: "风格与人声（必填）",
-                promptPlaceholder: "描述曲风、情绪与人声（如：华语流行抒情，温暖男声，木吉他伴奏）",
+                promptLabel: l("风格与人声（必填）", "Style & vocals (required)"),
+                promptPlaceholder: l("描述曲风、情绪与人声（如：华语流行抒情，温暖男声，木吉他伴奏）", "Describe genre, mood, and vocals (e.g. warm male pop ballad, acoustic guitar)"),
                 promptRequired: true,
                 lyricsVisible: caps.supportsLyrics,
-                lyricsLabel: lyricsRequired ? "新歌词（必填）" : "新歌词",
+                lyricsLabel: lyricsRequired ? l("新歌词（必填）", "New lyrics (required)") : l("新歌词", "New lyrics"),
                 lyricsRequired,
-                lyricsPlaceholder: "填入要重唱的完整新歌词（支持 [Verse] / [Chorus] 段落标记）",
-                helperNote: "参考原曲风格重新编曲重唱（短旋律会扩编为整首，建议写足主/副歌并试听）；末尾约 3.9s 静音后带「当前内容由 AI 生成」播报（剪辑可裁尾约 5.7s）",
-                submitLabel: "开始改词",
+                lyricsPlaceholder: l("填入要重唱的完整新歌词（支持 [Verse] / [Chorus] 段落标记）", "Enter full new lyrics to re-sing ([Verse] / [Chorus] tags supported)"),
+                helperNote: l(
+                    "参考原曲风格重新编曲重唱（短旋律会扩编为整首，建议写足主/副歌并试听）；末尾约 3.9s 静音后带「当前内容由 AI 生成」播报（剪辑可裁尾约 5.7s）",
+                    "Re-arranges and re-sings in the reference track's style (short melodies expand to a full song — write full verse/chorus and preview). Ends with ~3.9s silence plus an AI-generated voice tag (trim ~5.7s in editing).",
+                ),
+                submitLabel: l("开始改词", "Start remix"),
                 showGender: false,
                 showDuration: false,
                 showStyles: false,
@@ -185,14 +189,14 @@ export function resolveMusicModeMeta(
             return {
                 mode,
                 label: musicModeLabel(mode),
-                promptLabel: "配乐描述（选填）",
-                promptPlaceholder: "描述画面配乐的情绪、乐器与节奏（可留空由画面自动生成）",
+                promptLabel: l("配乐描述（选填）", "Score description (optional)"),
+                promptPlaceholder: l("描述画面配乐的情绪、乐器与节奏（可留空由画面自动生成）", "Describe mood, instruments, and tempo (optional — auto-scored from visuals)"),
                 promptRequired: false,
                 lyricsVisible: false,
-                lyricsLabel: "歌词",
+                lyricsLabel: l("歌词", "Lyrics"),
                 lyricsRequired: false,
                 lyricsPlaceholder: "",
-                submitLabel: "生成配乐",
+                submitLabel: l("生成配乐", "Generate score"),
                 showGender: false,
                 showDuration: false,
                 showStyles: false,
@@ -203,14 +207,14 @@ export function resolveMusicModeMeta(
             return {
                 mode,
                 label: musicModeLabel(mode),
-                promptLabel: "曲风与配器（必填）",
-                promptPlaceholder: "描述曲风、乐器、节奏与场景氛围（如：温暖 Lo-Fi 钢琴，雨夜书房）",
+                promptLabel: l("曲风与配器（必填）", "Style & instrumentation (required)"),
+                promptPlaceholder: l("描述曲风、乐器、节奏与场景氛围（如：温暖 Lo-Fi 钢琴，雨夜书房）", "Describe genre, instruments, tempo, and mood (e.g. warm lo-fi piano, rainy study)"),
                 promptRequired: true,
                 lyricsVisible: false,
-                lyricsLabel: "歌词",
+                lyricsLabel: l("歌词", "Lyrics"),
                 lyricsRequired: false,
                 lyricsPlaceholder: "",
-                submitLabel: "生成纯音乐",
+                submitLabel: l("生成纯音乐", "Generate instrumental"),
                 showGender: false,
                 showDuration: caps.supportsDuration,
                 showStyles: false,
@@ -220,14 +224,14 @@ export function resolveMusicModeMeta(
             return {
                 mode,
                 label: musicModeLabel(mode),
-                promptLabel: "风格与人声（选填）",
-                promptPlaceholder: "描述曲风、情绪、乐器与人声（如：治愈系城市流行，木吉他）",
+                promptLabel: l("风格与人声（选填）", "Style & vocals (optional)"),
+                promptPlaceholder: l("描述曲风、情绪、乐器与人声（如：治愈系城市流行，木吉他）", "Describe genre, mood, instruments, and vocals (e.g. mellow city pop, acoustic guitar)"),
                 promptRequired: false,
                 lyricsVisible: caps.supportsLyrics,
-                lyricsLabel: lyricsRequired ? "歌词（必填）" : "歌词",
+                lyricsLabel: lyricsRequired ? l("歌词（必填）", "Lyrics (required)") : l("歌词", "Lyrics"),
                 lyricsRequired,
-                lyricsPlaceholder: "填入完整歌词（支持 [Intro] / [Verse] / [Chorus] 段落标记）",
-                submitLabel: "生成歌曲",
+                lyricsPlaceholder: l("填入完整歌词（支持 [Intro] / [Verse] / [Chorus] 段落标记）", "Enter full lyrics ([Intro] / [Verse] / [Chorus] tags supported)"),
+                submitLabel: l("生成歌曲", "Generate song"),
                 showGender: caps.supportsGender,
                 showDuration: caps.supportsDuration,
                 showStyles: false,
@@ -237,14 +241,14 @@ export function resolveMusicModeMeta(
             return {
                 mode: "prompt",
                 label: musicModeLabel("prompt"),
-                promptLabel: "音乐描述（必填）",
-                promptPlaceholder: "描述曲风、主题与情绪，AI 自动作词作曲",
+                promptLabel: l("音乐描述（必填）", "Music prompt (required)"),
+                promptPlaceholder: l("描述曲风、主题与情绪，AI 自动作词作曲", "Describe genre, theme, and mood; AI writes lyrics and music"),
                 promptRequired: true,
                 lyricsVisible: false,
-                lyricsLabel: "歌词",
+                lyricsLabel: l("歌词", "Lyrics"),
                 lyricsRequired: false,
                 lyricsPlaceholder: "",
-                submitLabel: "生成",
+                submitLabel: l("生成", "Generate"),
                 showGender: false,
                 showDuration: caps.supportsDuration,
                 showStyles: caps.supportsStyles,

@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import type { ReactNode } from "react";
 import { ChevronRight, Copy, Download, Maximize2, RefreshCw, ScanSearch, Star, Trash2 } from "lucide-react";
 
@@ -17,13 +18,14 @@ export function BatchToggleBadge({
     theme: CanvasTheme;
     onToggle: () => void;
 }) {
+    useI18n();
     return (
         <button
             type="button"
             className="canvas-node-tool-button inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[var(--fs-tiny)] font-semibold"
             style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
             aria-expanded={expanded}
-            aria-label={expanded ? "收起图片组" : "展开图片组"}
+            aria-label={expanded ? l("收起图片组", "Collapse image group") : l("展开图片组", "Expand image group")}
             onClick={(event) => {
                 event.stopPropagation();
                 onToggle();
@@ -48,6 +50,7 @@ export function BatchPrimaryBadge({
     theme: CanvasTheme;
     onSelect: () => void;
 }) {
+    useI18n();
     return (
         <button
             type="button"
@@ -57,7 +60,7 @@ export function BatchPrimaryBadge({
                 borderColor: selected ? theme.accent.primary : theme.toolbar.border,
                 color: selected ? theme.accent.primary : theme.node.text,
             }}
-            aria-label={selected ? "当前主图" : "设置为主图"}
+            aria-label={selected ? l("当前主图", "Current primary") : l("设置为主图", "Set as primary")}
             aria-pressed={selected}
             onClick={(event) => {
                 event.stopPropagation();
@@ -67,7 +70,7 @@ export function BatchPrimaryBadge({
             onPointerDown={(event) => event.stopPropagation()}
         >
             <Star className={`size-3 ${selected ? "fill-current" : ""}`} style={{ color: theme.accent.primary }} />
-            {selected ? "当前主图" : "主图"}
+            {selected ? l("当前主图", "Primary") : l("主图", "Set primary")}
         </button>
     );
 }
@@ -140,6 +143,7 @@ export function BatchChildActionBar({
     onOpenTaskDetails?: (node: CanvasNodeData) => void;
     onDelete?: (node: CanvasNodeData) => void;
 }) {
+    useI18n();
     const isError = data.metadata?.status === "error";
     const showPreview = hasImageMedia && Boolean(onViewImage);
     const showWritableMedia = !readOnly && hasImageContent;
@@ -153,16 +157,16 @@ export function BatchChildActionBar({
             onPointerDown={(event) => event.stopPropagation()}
         >
             <div className="flex items-center gap-0.5 rounded-[var(--r-md)] border px-1 py-1" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border }}>
-                {showPreview ? <BatchChildActionButton theme={theme} label="放大预览" icon={<Maximize2 className="size-3.5" />} onClick={() => onViewImage?.(data)} /> : null}
-                {showWritableMedia ? <BatchChildActionButton theme={theme} label="下载图片" icon={<Download className="size-3.5" />} onClick={() => onDownload?.(data)} /> : null}
-                {showWritableMedia ? <BatchChildActionButton theme={theme} label="创建副本" icon={<Copy className="size-3.5" />} onClick={() => onDuplicate?.(data)} /> : null}
+                {showPreview ? <BatchChildActionButton theme={theme} label={l("放大预览", "Expand preview")} icon={<Maximize2 className="size-3.5" />} onClick={() => onViewImage?.(data)} /> : null}
+                {showWritableMedia ? <BatchChildActionButton theme={theme} label={l("下载图片", "Download image")} icon={<Download className="size-3.5" />} onClick={() => onDownload?.(data)} /> : null}
+                {showWritableMedia ? <BatchChildActionButton theme={theme} label={l("创建副本", "Duplicate")} icon={<Copy className="size-3.5" />} onClick={() => onDuplicate?.(data)} /> : null}
                 {showWritableMedia ? (
-                    <BatchChildActionButton theme={theme} label={batchPrimary ? "当前主图" : "设为主图"} icon={<Star className={`size-3.5 ${batchPrimary ? "fill-current" : ""}`} style={{ color: theme.accent.primary }} />} onClick={() => onSetBatchPrimary?.(data)} />
+                    <BatchChildActionButton theme={theme} label={batchPrimary ? l("当前主图", "Current primary") : l("设为主图", "Set as primary")} icon={<Star className={`size-3.5 ${batchPrimary ? "fill-current" : ""}`} style={{ color: theme.accent.primary }} />} onClick={() => onSetBatchPrimary?.(data)} />
                 ) : null}
-                {!readOnly && canReload ? <BatchChildActionButton theme={theme} label="继续取回" icon={<Download className="size-3.5" />} onClick={() => onReloadResource?.(data)} /> : null}
-                {!readOnly && batchRegenerateVisible ? <BatchChildActionButton theme={theme} label="重新生成" icon={<RefreshCw className="size-3.5" />} onClick={() => onRetry?.(data)} /> : null}
-                {showErrorActions && data.metadata?.taskId && onOpenTaskDetails ? <BatchChildActionButton theme={theme} label="查看原任务" icon={<ScanSearch className="size-3.5" />} onClick={() => onOpenTaskDetails(data)} /> : null}
-                {showErrorActions ? <BatchChildActionButton theme={theme} label="删除" icon={<Trash2 className="size-3.5" />} danger onClick={() => onDelete?.(data)} /> : null}
+                {!readOnly && canReload ? <BatchChildActionButton theme={theme} label={l("继续取回", "Resume fetch")} icon={<Download className="size-3.5" />} onClick={() => onReloadResource?.(data)} /> : null}
+                {!readOnly && batchRegenerateVisible ? <BatchChildActionButton theme={theme} label={l("重新生成", "Regenerate")} icon={<RefreshCw className="size-3.5" />} onClick={() => onRetry?.(data)} /> : null}
+                {showErrorActions && data.metadata?.taskId && onOpenTaskDetails ? <BatchChildActionButton theme={theme} label={l("查看原任务", "View original task")} icon={<ScanSearch className="size-3.5" />} onClick={() => onOpenTaskDetails(data)} /> : null}
+                {showErrorActions ? <BatchChildActionButton theme={theme} label={l("删除", "Delete")} icon={<Trash2 className="size-3.5" />} danger onClick={() => onDelete?.(data)} /> : null}
             </div>
         </div>
     );
@@ -185,6 +189,7 @@ export function BatchRootActionBar({
     onViewImage?: (node: CanvasNodeData) => void;
     onDownload?: (node: CanvasNodeData) => void;
 }) {
+    useI18n();
     const showPreview = hasImageMedia && Boolean(onViewImage);
     const showDownload = !readOnly && hasImageContent;
     if (!showPreview && !showDownload) return null;
@@ -195,8 +200,8 @@ export function BatchRootActionBar({
             onMouseDown={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {showPreview ? <BatchChildActionButton theme={theme} label="放大预览" icon={<Maximize2 className="size-3.5" />} onClick={() => onViewImage?.(data)} /> : null}
-            {showDownload ? <BatchChildActionButton theme={theme} label="下载主图" icon={<Download className="size-3.5" />} onClick={() => onDownload?.(data)} /> : null}
+            {showPreview ? <BatchChildActionButton theme={theme} label={l("放大预览", "Expand preview")} icon={<Maximize2 className="size-3.5" />} onClick={() => onViewImage?.(data)} /> : null}
+            {showDownload ? <BatchChildActionButton theme={theme} label={l("下载主图", "Download primary")} icon={<Download className="size-3.5" />} onClick={() => onDownload?.(data)} /> : null}
         </div>
     );
 }
