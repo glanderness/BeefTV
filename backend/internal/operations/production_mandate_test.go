@@ -1161,7 +1161,7 @@ func TestActiveMandateDigestCreditsMode(t *testing.T) {
 		ReservedAmountCNY: 0,
 		ExpiresAt:         &expires,
 	}
-	digest := FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "credits", CreditsPerCNY: 100})
+	digest := FormatActiveMandateDigestWithBillingAndLocale(m, now, BillingDisplay{Unit: "credits", CreditsPerCNY: 100}, "")
 	for _, want := range []string{"本片制作预算包已生效", "本画布免确认上限剩余 9988 积分 / 上限 10000 积分", "1 元 = 100 积分", "不等于用户账户余额", "不要写人民币 ¥"} {
 		if !strings.Contains(digest, want) {
 			t.Fatalf("credits digest missing %q: %s", want, digest)
@@ -1484,7 +1484,7 @@ func TestActiveMandateDigestUSDMode(t *testing.T) {
 		ReservedAmountCNY: 0,
 		ExpiresAt:         &expires,
 	}
-	digest := FormatActiveMandateDigestWithBilling(m, now, BillingDisplay{Unit: "usd"})
+	digest := FormatActiveMandateDigestWithBillingAndLocale(m, now, BillingDisplay{Unit: "usd"}, "")
 	for _, want := range []string{"本片制作预算包已生效", "剩余 $87.50 / 上限 $100.00", "美元 USD 计价", "不等于用户账户余额", "不要写人民币 ¥"} {
 		if !strings.Contains(digest, want) {
 			t.Fatalf("usd digest missing %q: %s", want, digest)

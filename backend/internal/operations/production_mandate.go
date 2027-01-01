@@ -496,12 +496,6 @@ func FindActiveMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string, now 
 	return nil, nil
 }
 
-// FormatActiveMandateDigestWithBilling formats the active mandate digest using
-// either CNY, USD, or Enterprise credits display rules (Chinese default when locale is unset).
-func FormatActiveMandateDigestWithBilling(m *model.AssistantProductionMandate, now time.Time, display BillingDisplay) string {
-	return FormatActiveMandateDigestWithBillingAndLocale(m, now, display, "")
-}
-
 // FormatActiveMandateDigestWithBillingAndLocale formats the active mandate digest
 // in English when locale == "en" (preserving Chinese output when unset/zh-CN).
 func FormatActiveMandateDigestWithBillingAndLocale(m *model.AssistantProductionMandate, now time.Time, display BillingDisplay, locale string) string {
