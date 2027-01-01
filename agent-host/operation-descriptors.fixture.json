@@ -3838,6 +3838,11 @@
             "clips": {
               "items": {
                 "properties": {
+                  "audioCrossfadeMs": {
+                    "maximum": 1000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "durationMs": {
                     "type": "integer"
                   },
@@ -3865,6 +3870,13 @@
                       "subtitle"
                     ],
                     "type": "string"
+                  },
+                  "loop": {
+                    "type": "boolean"
+                  },
+                  "loopDurationMs": {
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "nodeId": {
                     "type": "string"
@@ -4370,6 +4382,11 @@
             "clips": {
               "items": {
                 "properties": {
+                  "audioCrossfadeMs": {
+                    "maximum": 1000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "durationMs": {
                     "type": "integer"
                   },
@@ -4397,6 +4414,13 @@
                       "subtitle"
                     ],
                     "type": "string"
+                  },
+                  "loop": {
+                    "type": "boolean"
+                  },
+                  "loopDurationMs": {
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "nodeId": {
                     "type": "string"

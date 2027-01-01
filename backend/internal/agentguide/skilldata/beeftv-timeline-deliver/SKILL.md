@@ -9,9 +9,11 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 
 ## 1. 排轨前的真实时长核对
 
+- **把生成的原始片段当「毛片（Dailies）」先精剪再交付**：多段或长片合片前，内置助手应先调用 **`studio_editor_review`**（**仅内置助手可用的只读审片子 Agent，不改画布、不扣生成费**；传 `goal` 创作目标与 `nodeIds` 毛片节点列表，可选 `focus`；普通用户在右侧助手框直接说「先请独立剪辑师审片精剪再合片」即可触发；外部 MCP 端则直接调用 `media.overview` / `media.check` 自行审片）。它会返回逐段裁剪建议、动作切点与跨缝铺底方案，再由你在时间线里落地执行——绝不为了凑满 60 秒无脑首尾硬拼。
+- **挖掉单条毛片中段重复废戏的方法**：时间线允许把**同一个 `nodeId` 拆成多条 clip**（例如把 30 秒毛片拆成 `sourceStartMs: 0, durationMs: 9500` 与 `sourceStartMs: 13000, durationMs: 15000` 两段紧挨拼接），就能零成本精准切掉中间第 9.5–13 秒的重复出拳。
 - **一律以已绑定节点的真实时长为准**：从节点 `metadata.durationMs` 读取每段视频与音频的实际毫秒时长，不要拿分镜表里的估算秒数直接硬填时间线，否则会出现末尾黑屏或提前截断。
 - 若需要把旁白或音乐与画面精细对齐，先用 `media.overview` / `media.check` 查看 `silenceIntervals`：用 `sourceStartMs` 和 `durationMs` 裁掉首尾过长空白，同时在句间保留约 150–300ms 自然呼吸气口。
-- 需要把某段视频的原生音频抽出来跨镜延展（J-cut / L-cut）或单独降噪替换时，先调用 `canvas.video.separate_audio` 拆出独立音频节点与静音视频节点。
+- 需要把某段视频的原生音频抽出来跨镜延展（J-cut / L-cut）、做环境底噪循环铺底或单独替换时，先调用 `canvas.video.separate_audio` 拆出独立音频节点与静音视频节点。
 
 ## 2. 时间线 v2 编排规范（毫秒单位）
 
@@ -24,6 +26,12 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 - **混音与淡变**：
   - 复刻逐镜出片且各视频节点记录了原片单镜时长（`sourceDurationMs`）时，在**「剪辑」多轨时间线窗口顶部工具栏**「收紧空隙」右侧点 **`卡拍衔接`**，一键按原片单镜时长**从尾端裁剪**过长片段、收紧空隙，并为相邻视频接缝自动加上 **0.1 秒（100ms）声音淡入/淡出**（不覆盖已设更长淡变；没有 `sourceDurationMs` 的片段保持原长不动，支持 `⌘/Ctrl+Z` 撤销且不改原视频文件）。如需统一成片音量，请在右下角「输出设置」开启 **`响度均衡`**（对应下方 `normalizeLoudness: true`）。
   - 仅有原生视频声时，给首镜加 `fadeInMs: 200`、尾镜加 `fadeOutMs: 400–600`，避免切口爆音。
+  - **硬切跨缝音频微叠化（`audioCrossfadeMs`，助手/JSON 配置）**：
+    - 适用范围：**仅限主画面轨 `kind: "video"` 且紧邻前序画面片段的入场片段**（首镜 `startMs: 0`、与前段间有空隙、`image` / `audio` / `overlay` 片段均不可填，否则校验报错）。
+    - 取值与互斥：合法范围 **`1..1000` 毫秒**（推荐 `100..250`），且必须严格小于相邻两段各自时长；**不改变 `startMs` 和全片总时长**（后段 `startMs` 照常紧接前段结尾）；**与 `transitionIn.type: "crossfade"` 互斥**（画面叠化已自带声音叠化，同传会报错；与 `dip_to_black` 可并存）；接缝处无须再额外叠 `fadeInMs`/`fadeOutMs`，避免中间音量塌陷。若后段 `sourceStartMs > 0`，系统会自动向前借一点音频余量平顺过渡，画面保持帧精准硬切。
+  - **跨段连续环境音循环铺底（`loop` / `loopDurationMs`，助手/JSON 配置）**：
+    - 多段 AI 视频各有独立底噪，切段时耳朵极易听出断层。**实操做法**：主画面轨 `v1` **继续使用原带声视频节点**（保留拳脚、脚步与对白），另用 `canvas.video.separate_audio` 拆出其中一段音频，从中挑 `3000–5000ms` **无打斗、无对白的平稳环境声**（如纯雨声、风声、室内底噪），放到独立 `audio` 轨循环铺满全片并把 `volume` 压到 `0.25–0.38`（底噪轻微垫底即可，切勿开太高发闷）。
+    - 字段区分与硬规则（**防填反！**）：**`loop: true` 仅限 `kind: "audio"` 片段**（视频/叠画开 `loop` 会报错）；**`durationMs`** 是铺在时间线上的**总时长**（如全片 `42000`），**`loopDurationMs`** 是**单次循环截取的素材窗口长度**（如 `4000`，可选——省略时自动取源素材剩余长度与 `60000` 的较小值；手填上限 `60000ms`，且 `sourceStartMs + loopDurationMs × speed` 不能超过源素材真实时长；未开 `loop: true` 时不要传 `loopDurationMs`）。可与 `fadeInMs` / `fadeOutMs` 同用做片头淡入/片尾淡出，建议选取平稳白噪段（系统按采样循环不加自动交叉淡化，挑平稳段即可无咔嗒声）。
   - 有旁白 + 背景音乐时，旁白轨 `volume: 1.0`，背景音乐或环境声压低到 `volume: 0.25–0.35`，避免盖过人声。
 - **变速与转场**：
   - 视频或音频片段可设 `speed`（`0.25–4.0`，如 `0.5` 慢动作升格、`1.5` 加快节奏）；注意加快倍速时消耗的源素材时长为 `durationMs × speed`，不能超过源素材剩余长度。
@@ -33,28 +41,31 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
   - 字幕片段放在 `subtitle` 轨，**优先使用 `lines` 字符串数组**（例如 `lines: ["第一行字幕", "第二行字幕"]`），由工具写入真实换行，不要把字面量 `\n` 塞进单行 `text`。
   - 按画幅控制单行字数（竖屏宜短、横屏可适当放宽），避免折行遮挡人物面部或 UI 安全区；片尾字幕或标题卡留足阅读时间。
 
-## 3. 最小合法 Timeline v2 样例（防字段写错一次通过）
+## 3. 最小合法 Timeline v2 样例（含挖掉中段废戏、硬切音频叠化与雨声循环铺底）
 
-调用 `canvas_timeline_deliver`（外部 MCP 为 `canvas.timeline.deliver`）时，直接套用下面经过校验的最小结构（注意片段类型字段是 `kind`，字幕优先写 `lines` 数组）：
+调用 `canvas_timeline_deliver`（外部 MCP 为 `canvas.timeline.deliver`）时，直接套用下面经过校验的结构（注意：同一 `nodeId` 可拆两段挖掉中段重复动作，`audioCrossfadeMs` 与 `loop` / `loopDurationMs` 均平铺在 clip 顶层，字幕优先写 `lines` 数组）：
 
 ```json
 {
   "version": 2,
-  "durationMs": 4000,
+  "durationMs": 12000,
   "output": {
-    "width": 1080,
-    "height": 1920,
-    "fps": 30,
+    "width": 1280,
+    "height": 720,
+    "fps": 24,
     "burnSubtitles": true,
     "normalizeLoudness": true
   },
   "tracks": [
     { "id": "v1", "kind": "video" },
+    { "id": "a1", "kind": "audio" },
     { "id": "s1", "kind": "subtitle" }
   ],
   "clips": [
-    { "id": "c1", "trackId": "v1", "kind": "video", "nodeId": "shot-1", "startMs": 0, "durationMs": 2000, "sourceStartMs": 0, "fadeInMs": 200 },
-    { "id": "c2", "trackId": "v1", "kind": "video", "nodeId": "shot-2", "startMs": 2000, "durationMs": 2000, "sourceStartMs": 0, "fadeOutMs": 400, "transitionIn": { "type": "crossfade", "durationMs": 400 } },
+    { "id": "c1a", "trackId": "v1", "kind": "video", "nodeId": "act1-video", "startMs": 0, "durationMs": 4000, "sourceStartMs": 0, "fadeInMs": 200 },
+    { "id": "c1b", "trackId": "v1", "kind": "video", "nodeId": "act1-video", "startMs": 4000, "durationMs": 4000, "sourceStartMs": 7000, "audioCrossfadeMs": 150 },
+    { "id": "c2", "trackId": "v1", "kind": "video", "nodeId": "act2-video", "startMs": 8000, "durationMs": 4000, "sourceStartMs": 500, "audioCrossfadeMs": 150, "fadeOutMs": 400 },
+    { "id": "rain-bed", "trackId": "a1", "kind": "audio", "nodeId": "act1-audio", "startMs": 0, "durationMs": 12000, "sourceStartMs": 500, "loop": true, "loopDurationMs": 4000, "volume": 0.3, "fadeInMs": 300, "fadeOutMs": 500 },
     { "id": "sub1", "trackId": "s1", "kind": "subtitle", "startMs": 0, "durationMs": 4000, "lines": ["第一行字幕", "第二行字幕"] }
   ]
 }

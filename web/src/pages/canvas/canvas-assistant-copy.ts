@@ -290,6 +290,7 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     canvas_timeline_update: ["正在安排剪辑时间线。", "已保存剪辑时间线"],
     canvas_timeline_render: ["正在提交成片合成。", "已提交成片合成"],
     canvas_timeline_deliver: ["正在合成视频并保存可编辑工程。", "已完成交付操作"],
+    studio_editor_review: ["正在请独立剪辑师审片并规划精剪。", "独立剪辑师已完成审片与精剪建议"],
     canvas_project_export: ["正在导出可编辑工程。", "已完成工程导出"],
     canvas_generation_propose: ["正在准备生成方案。", "已准备生成方案"],
     canvas_generation_submit: ["正在提交生成任务。", "已提交生成任务"],
@@ -332,6 +333,7 @@ const ASSISTANT_TOOL_ACTIVITY_EN: Record<string, [string, string]> = {
     canvas_timeline_update: ["Updating editing timeline.", "Timeline saved"],
     canvas_timeline_render: ["Rendering final video.", "Render submitted"],
     canvas_timeline_deliver: ["Rendering video and saving project.", "Delivery complete"],
+    studio_editor_review: ["Independent editor reviewing raw takes and cut points.", "Independent editor cut sheet ready"],
     task_wait: ["Waiting for generation task to finish.", "Task finished"],
     task_get: ["Checking task status.", "Task status read"],
 };

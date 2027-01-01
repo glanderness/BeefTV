@@ -31,6 +31,8 @@ const (
 	MinSpeed                  = 0.25
 	MaxSpeed                  = 4.0
 	MaxTransitionMs           = 2000
+	MaxAudioCrossfadeMs       = 1000
+	MaxLoopDurationMs         = 60 * 1000
 	TransitionCrossfade       = "crossfade"
 	TransitionDipToBlack      = "dip_to_black"
 	FitModeContain            = "contain"
@@ -95,6 +97,9 @@ type Clip struct {
 	Volume             float64        `json:"volume"`
 	FadeInMs           int64          `json:"fadeInMs"`
 	FadeOutMs          int64          `json:"fadeOutMs"`
+	AudioCrossfadeMs   int64          `json:"audioCrossfadeMs,omitempty"`
+	Loop               bool           `json:"loop,omitempty"`
+	LoopDurationMs     int64          `json:"loopDurationMs,omitempty"`
 	Speed              float64        `json:"speed,omitempty"`
 	FitMode            string         `json:"fitMode,omitempty"`
 	TransitionIn       *Transition    `json:"transitionIn,omitempty"`
@@ -198,9 +203,10 @@ type Segment struct {
 	DurationMs    int64       `json:"durationMs"`
 	SourceStartMs int64       `json:"sourceStartMs,omitempty"`
 	Volume        float64     `json:"volume"`
-	FadeInMs      int64       `json:"fadeInMs,omitempty"`
-	FadeOutMs     int64       `json:"fadeOutMs,omitempty"`
-	Speed         float64     `json:"speed,omitempty"`
+	FadeInMs         int64       `json:"fadeInMs,omitempty"`
+	FadeOutMs        int64       `json:"fadeOutMs,omitempty"`
+	AudioCrossfadeMs int64       `json:"audioCrossfadeMs,omitempty"`
+	Speed            float64     `json:"speed,omitempty"`
 	FitMode       string      `json:"fitMode,omitempty"`
 	TransitionIn  *Transition `json:"transitionIn,omitempty"`
 	Muted         bool        `json:"muted,omitempty"`
@@ -215,9 +221,11 @@ type AudioClip struct {
 	DurationMs    int64   `json:"durationMs"`
 	SourceStartMs int64   `json:"sourceStartMs"`
 	Volume        float64 `json:"volume"`
-	FadeInMs      int64   `json:"fadeInMs,omitempty"`
-	FadeOutMs     int64   `json:"fadeOutMs,omitempty"`
-	Speed         float64 `json:"speed,omitempty"`
+	FadeInMs       int64   `json:"fadeInMs,omitempty"`
+	FadeOutMs      int64   `json:"fadeOutMs,omitempty"`
+	Loop           bool    `json:"loop,omitempty"`
+	LoopDurationMs int64   `json:"loopDurationMs,omitempty"`
+	Speed          float64 `json:"speed,omitempty"`
 	Muted         bool    `json:"muted,omitempty"`
 }
 

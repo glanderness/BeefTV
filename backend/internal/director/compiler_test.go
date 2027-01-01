@@ -204,3 +204,89 @@ func TestResolvePlacementSlotsFacingAndImmutability(t *testing.T) {
 		t.Fatalf("expected facing actor:a1 -> -90, got %v", compiled.Cast[1].YawDeg)
 	}
 }
+
+func TestMultiActorGroupAutoCentering(t *testing.T) {
+	spec := DefaultStageSpec("双人对峙居中测试")
+	spec.Cast = []CastMember{
+		{ID: "ye", Name: "叶听雨", ColorTag: "blue", BodyPreset: "slim", Position: Vec3{-1.4, 0, -1.6}, Facing: "actor:tie", Pose: "fight_guard"},
+		{ID: "tie", Name: "铁三", ColorTag: "red", BodyPreset: "broad", Position: Vec3{1.4, 0, -1.6}, Facing: "actor:ye", Pose: "fight_guard"},
+	}
+	spec.Props = []StageProp{
+		{ID: "table_1", Name: "红木方桌", Shape: "box", Position: Vec3{0.2, 0, -1.6}, Scale: Vec3{1.1, 0.8, 1.1}},
+	}
+	spec.Shots = []DirectorShot{
+		{ID: "s-group", Name: "双人对称", DurationSec: 4, ShotSize: "full", Angle: "eye_level", CameraMove: "dolly_in", FocalLengthMm: 35},
+		{ID: "s-prop", Name: "以桌为中心", DurationSec: 4, ShotSize: "medium", Angle: "eye_level", SubjectID: "table_1", CameraMove: "static", FocalLengthMm: 35},
+		{ID: "s-solo", Name: "单人特写", DurationSec: 4, ShotSize: "close_up", Angle: "eye_level", SubjectID: "ye", CameraMove: "static", FocalLengthMm: 50},
+	}
+
+	group := Compile(spec, "s-group")
+	if math.Abs(group.ActiveShot.StartCam.Target[0]) > 0.05 {
+		t.Fatalf("expected empty subjectId with 2 actors to center target X near 0, got %v", group.ActiveShot.StartCam.Target)
+	}
+	if group.ActiveShot.StartCam.Position[2] <= -1.6 {
+		t.Fatalf("expected group camera placed on +Z front side, got %v", group.ActiveShot.StartCam.Position)
+	}
+
+	prop := Compile(spec, "s-prop")
+	if math.Abs(prop.ActiveShot.StartCam.Target[0]-0.2) > 0.05 {
+		t.Fatalf("expected prop subjectId to center target X near 0.2, got %v", prop.ActiveShot.StartCam.Target)
+	}
+
+	solo := Compile(spec, "s-solo")
+	if math.Abs(solo.ActiveShot.StartCam.Target[0]-(-1.4)) > 0.05 {
+		t.Fatalf("expected explicit actor subjectId to remain centered on actor (-1.4), got %v", solo.ActiveShot.StartCam.Target)
+	}
+
+	// Regression: group framing + FollowSubject tracks centroid delta (no teleport by cast[0] initial offset)
+	followSpec := spec
+	followSpec.Cast = []CastMember{
+		{ID: "ye", Name: "叶听雨", Position: Vec3{-2.0, 0, -2.0}, Facing: "actor:tie", MoveTo: &CastMove{Position: Vec3{-1.0, 0, -2.0}, StartSec: 0, EndSec: 4}},
+		{ID: "tie", Name: "铁三", Position: Vec3{2.0, 0, -2.0}, Facing: "actor:ye", MoveTo: &CastMove{Position: Vec3{3.0, 0, -2.0}, StartSec: 0, EndSec: 4}},
+	}
+	followSpec.Shots = []DirectorShot{
+		{
+			ID:            "s-group-follow",
+			Name:          "双人横移跟拍",
+			DurationSec:   4,
+			ShotSize:      "full",
+			Angle:         "eye_level",
+			CameraMove:    "static",
+			FollowSubject: true,
+			FocalLengthMm: 35,
+		},
+		{
+			ID:            "s-chase-empty-subject",
+			Name:          "缺省主体追拍不走群组居中",
+			DurationSec:   4,
+			ShotSize:      "medium",
+			Angle:         "eye_level",
+			CameraMove:    "rear_chase",
+			FocalLengthMm: 35,
+		},
+		{
+			ID:            "s-prop-case-follow",
+			Name:          "大小写道具居中且不跟跑",
+			DurationSec:   4,
+			ShotSize:      "medium",
+			Angle:         "eye_level",
+			SubjectID:     "TABLE_1",
+			CameraMove:    "static",
+			FollowSubject: true,
+			FocalLengthMm: 35,
+		},
+	}
+	groupFollow := Compile(followSpec, "s-group-follow")
+	dx := groupFollow.ActiveShot.EndCam.Target[0] - groupFollow.ActiveShot.StartCam.Target[0]
+	if math.Abs(dx-1.0) > 0.05 {
+		t.Fatalf("expected group FollowSubject target to shift by centroid delta (+1.0), got dx=%v (start=%v end=%v)", dx, groupFollow.ActiveShot.StartCam.Target, groupFollow.ActiveShot.EndCam.Target)
+	}
+	chase := Compile(followSpec, "s-chase-empty-subject")
+	if chase.ActiveShot.StartCam.Position[0] >= -2.0 {
+		t.Fatalf("expected rear_chase with empty subjectId to place camera behind lead actor (-2.0), got pos=%v target=%v", chase.ActiveShot.StartCam.Position, chase.ActiveShot.StartCam.Target)
+	}
+	propCase := Compile(followSpec, "s-prop-case-follow")
+	if math.Abs(propCase.ActiveShot.StartCam.Target[0]-0.2) > 0.05 || math.Abs(propCase.ActiveShot.EndCam.Target[0]-0.2) > 0.05 {
+		t.Fatalf("expected case-insensitive prop target to stay locked at 0.2, got start=%v end=%v", propCase.ActiveShot.StartCam.Target, propCase.ActiveShot.EndCam.Target)
+	}
+}
