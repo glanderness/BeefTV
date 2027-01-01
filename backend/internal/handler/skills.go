@@ -96,9 +96,14 @@ func registerSkillRoutes(r *gin.RouterGroup, owners workspaceOwners, skillsDomai
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
+		locale := strings.TrimSpace(c.Query("locale"))
+		if locale == "" {
+			locale = strings.TrimSpace(c.GetHeader("X-BeefTV-Locale"))
+		}
 		result, err := skillsDomain.Skills(user.ID, skills.SkillListRequest{
 			Page: page, PageSize: pageSize, Scope: c.DefaultQuery("scope", "public"),
 			Search: c.Query("search"), Tag: c.Query("tag"), Sort: c.DefaultQuery("sort", "popular"),
+			WebMode: IsWebModeRequest(c), Locale: locale,
 		})
 		if err != nil {
 			failService(c, err)
@@ -113,7 +118,11 @@ func registerSkillRoutes(r *gin.RouterGroup, owners workspaceOwners, skillsDomai
 			failService(c, err)
 			return
 		}
-		skills, err := skillsDomain.AddedSkills(user.ID)
+		locale := strings.TrimSpace(c.Query("locale"))
+		if locale == "" {
+			locale = strings.TrimSpace(c.GetHeader("X-BeefTV-Locale"))
+		}
+		skills, err := skillsDomain.AddedSkillsForEnv(user.ID, IsWebModeRequest(c), locale)
 		if err != nil {
 			failService(c, err)
 			return

@@ -243,18 +243,45 @@ const BUILTIN_OFFICIAL_SKILLS = [
     },
 ];
 
+function parseStringList(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return [];
+    const inner = trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+    return inner.split(",").map((s) => s.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+}
+
 function parseFrontmatter(markdown) {
     const match = markdown.match(/^---\n([\s\S]*?)\n---/);
     if (!match) return {};
     const fields = {};
-    for (const line of match[1].split("\n")) {
-        if (!line.includes(":") || line.startsWith(" ")) continue;
+    let inMetadata = false;
+    for (const rawLine of match[1].split("\n")) {
+        const indented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        if (!indented) {
+            inMetadata = line === "metadata:";
+            if (inMetadata) continue;
+        } else if (!inMetadata) {
+            continue;
+        }
+        if (!line.includes(":")) continue;
         const idx = line.indexOf(":");
         const key = line.slice(0, idx).trim();
         const val = line.slice(idx + 1).trim().replace(/^["']|["']$/g, "");
-        fields[key] = val;
+        if (key === "requirements" || key === "locales") {
+            fields[key] = parseStringList(rawLine.trim().slice(idx + 1));
+        } else {
+            fields[key] = val;
+        }
     }
     return fields;
+}
+
+function sameStringList(a, b) {
+    const left = Array.isArray(a) ? a : [];
+    const right = Array.isArray(b) ? b : [];
+    return left.length === right.length && left.every((item, i) => item === right[i]);
 }
 
 function stripFrontmatter(markdown) {
@@ -488,6 +515,8 @@ for (const meta of BUILTIN_OFFICIAL_SKILLS) {
     const auxFiles = collectAuxiliaryFiles(skillDir);
     const hasAuxFiles = Object.keys(auxFiles).length > 0;
     const expectedDefaultAdded = meta.default_added !== false;
+    const expectedRequirements = Array.isArray(fm.requirements) ? fm.requirements : [];
+    const expectedLocales = Array.isArray(fm.locales) ? fm.locales : [];
     const existing = byId.get(meta.skill_id);
     if (check) {
         const existingFiles = existing?.files || {};
@@ -501,6 +530,8 @@ for (const meta of BUILTIN_OFFICIAL_SKILLS) {
             existing.instruction !== canonicalInstruction ||
             existing.description !== canonicalDescription ||
             Boolean(existing.default_added) !== expectedDefaultAdded ||
+            !sameStringList(existing.requirements, expectedRequirements) ||
+            !sameStringList(existing.locales, expectedLocales) ||
             !filesMatch
         ) {
             console.error(`内置种子技能与规范技能不一致：${meta.skill_id}；运行 bun scripts/sync-agent-skill.mjs`);
@@ -514,6 +545,8 @@ for (const meta of BUILTIN_OFFICIAL_SKILLS) {
         description: canonicalDescription,
         instruction: canonicalInstruction,
         ...(hasAuxFiles ? { files: auxFiles } : {}),
+        ...(expectedRequirements.length > 0 ? { requirements: expectedRequirements } : {}),
+        ...(expectedLocales.length > 0 ? { locales: expectedLocales } : {}),
         status: 1,
         markdown_url: "",
         create_time: existing?.create_time || meta.create_time,

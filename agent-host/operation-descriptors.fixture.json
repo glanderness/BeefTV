@@ -7777,7 +7777,10 @@
                   "beeftv.canvas",
                   "model.image",
                   "model.video",
-                  "model.audio"
+                  "model.audio",
+                  "desktop.byok",
+                  "desktop.mcp",
+                  "desktop.local_control"
                 ],
                 "type": "string"
               },

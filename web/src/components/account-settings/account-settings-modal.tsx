@@ -93,14 +93,14 @@ export const WEB_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         items: [
             { id: "models", label: "默认模型", icon: Database },
             { id: "prompts", label: "提示词偏好", icon: FileText },
-            { id: "storage", label: "云空间与缓存", icon: HardDrive },
+            { id: "storage", label: "云空间", icon: HardDrive },
         ],
     },
     {
         id: "system",
-        heading: "排查",
+        heading: "反馈与排查",
         items: [
-            { id: "diagnostics", label: "环境与诊断", icon: Bug },
+            { id: "diagnostics", label: "反馈与诊断", icon: Bug },
         ],
     },
 ] as const;
@@ -121,14 +121,14 @@ export const WEB_SETTINGS_NAV_GROUPS_EN: readonly SettingsNavGroup[] = [
         items: [
             { id: "models", label: "Default Models", icon: Database },
             { id: "prompts", label: "Prompt Preferences", icon: FileText },
-            { id: "storage", label: "Cloud Space & Cache", icon: HardDrive },
+            { id: "storage", label: "Cloud Space", icon: HardDrive },
         ],
     },
     {
         id: "system",
-        heading: "System",
+        heading: "Support",
         items: [
-            { id: "diagnostics", label: "Diagnostics", icon: Bug },
+            { id: "diagnostics", label: "Feedback & Diagnostics", icon: Bug },
         ],
     },
 ] as const;
@@ -394,6 +394,7 @@ export function AccountSettingsModal({
                 flush
                 open={open}
                 aria-label={l("设置", "Settings")}
+                closable={{ "aria-label": l("关闭", "Close") }}
                 width="min(1040px, calc(100vw - 32px))"
                 className="account-settings-modal"
                 footer={null}

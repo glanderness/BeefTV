@@ -451,8 +451,8 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     await nav.getByRole("button", { name: "账号与额度" }).waitFor();
     await nav.getByRole("button", { name: "默认模型" }).waitFor();
     await nav.getByRole("button", { name: "提示词偏好" }).waitFor();
-    await nav.getByRole("button", { name: "云空间与缓存" }).waitFor();
-    await nav.getByRole("button", { name: "环境与诊断" }).waitFor();
+    await nav.getByRole("button", { name: "云空间" }).waitFor();
+    await nav.getByRole("button", { name: "反馈与诊断" }).waitFor();
     expect(await nav.getByRole("button", { name: "模型与渠道" }).count()).toBe(0);
     expect(await nav.getByRole("button", { name: "MCP" }).count()).toBe(0);
 
@@ -467,11 +467,13 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     await nav.getByRole("button", { name: "提示词偏好" }).click();
     await page.getByText("/shot").waitFor();
 
-    await nav.getByRole("button", { name: "云空间与缓存" }).click();
+    await nav.getByRole("button", { name: "云空间" }).click();
     await page.getByRole("region", { name: "云空间存储与下载配额" }).waitFor();
-    await page.getByRole("button", { name: "清理浏览器缓存" }).waitFor();
-    await nav.getByRole("button", { name: "环境与诊断" }).click();
-    await page.getByRole("region", { name: "浏览器与云端自检" }).waitFor();
+    await page.getByRole("region", { name: "云端回收站" }).waitFor();
+    expect(await page.getByRole("button", { name: "清理浏览器缓存" }).count()).toBe(0);
+    await nav.getByRole("button", { name: "反馈与诊断" }).click();
+    await page.getByRole("region", { name: "问题反馈" }).waitFor();
+    await page.getByText("高级：浏览器自检与离线报告").click();
     await page.getByRole("button", { name: "重新检查" }).click();
 
     // Switch to General tab -> desktop-only proxy, updater & local Whisper rows must be absent

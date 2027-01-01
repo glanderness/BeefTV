@@ -141,6 +141,25 @@ func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, 
 		ok(c, gin.H{"status": status})
 	})
 
+	r.POST("/cloud-space/trash/purge", func(c *gin.Context) {
+		p, okPrincipal := requirePrincipal(c)
+		if !okPrincipal {
+			return
+		}
+		if policies != nil {
+			policy, available := loadRuntimePolicy(c, policies)
+			if !available || !enforcePolicyRateLimit(c, policy, "canvas-write:"+p.User.ID, policy.Request.CanvasWritePerMinute, time.Minute) {
+				return
+			}
+		}
+		result, err := space.PurgeTrash(c.Request.Context(), p.User.ID)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"result": result})
+	})
+
 	if cloudMedia != nil {
 		r.GET("/web/media/quota", func(c *gin.Context) {
 			p, okPrincipal := requirePrincipal(c)

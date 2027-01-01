@@ -3,7 +3,7 @@ import { Slider } from "@/components/ui/base/slider";
 import { Select } from "@/components/ui/base/select";
 import { Check, Volume2 } from "lucide-react";
 
-import { AppChangelogButton, APP_VERSION, formatAppVersionLabel } from "@/components/layout/app-changelog-modal";
+import { AppChangelogButton, APP_VERSION, formatDisplayAppVersion } from "@/components/layout/app-changelog-modal";
 import { requestDesktopUpdateRestart, requestDesktopUpdateSaveWarning } from "@/components/layout/desktop-update-ready-toast";
 import { useDesktopUpdate } from "@/hooks/use-desktop-update";
 import {
@@ -198,7 +198,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
         backgroundDownload,
         backgroundDownloadError,
     } = updater;
-    const installedVersion = formatAppVersionLabel(updateState.currentVersion || APP_VERSION);
+    const installedVersion = formatDisplayAppVersion(updateState.currentVersion || APP_VERSION, webMode);
     const latestVersion = formatDesktopVersionLabel(updateState.latestVersion);
     const updateEnabled = updateRuntime === "desktop" && updateState.status !== "disabled";
     const updateBusy = updatePersistBusy || updateActionBusy || updateState.status === "checking" || updateState.status === "downloading" || updateState.status === "installing";

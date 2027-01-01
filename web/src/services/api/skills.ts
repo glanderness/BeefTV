@@ -62,6 +62,8 @@ export type Skill = {
     extraInfo: string;
     isAdded: boolean;
     isOwner: boolean;
+    requirements?: string[];
+    locales?: string[];
 };
 
 export type SkillCategory = { value: string; label: string };
@@ -94,6 +96,7 @@ export type SkillMutationInput = {
     markdownUrl: string;
     showcaseMedia: SkillShowcaseMedia[];
     extraInfo: string;
+    requirements?: string[];
 };
 
 export type SkillPackageFile = {

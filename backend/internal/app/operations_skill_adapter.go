@@ -52,8 +52,6 @@ func (s *Service) checkAgentSkillRequirements(domain *skills.Service, userID str
 	for _, capability := range required {
 		var message string
 		switch capability {
-		case "beeftv.canvas":
-			continue
 		case "model.audio", "model.video", "model.image":
 			if snapshot, err := s.assistantConfigForContext(context.Background(), userID); err == nil {
 				if _, reason := modelcatalog.ResolveMediaReviewProviderForModality(snapshot, strings.TrimPrefix(capability, "model."), s.assistantManagedCredentialLookup(context.Background(), userID)); reason == "" {
@@ -66,7 +64,9 @@ func (s *Service) checkAgentSkillRequirements(domain *skills.Service, userID str
 				message = "这个技能需要影音理解能力。请在模型配置中选择可用的默认多模态模型，再使用此技能。"
 			}
 		default:
-			message = "这个技能要求尚未确认的能力：" + capability
+			if message = skills.UnsupportedCapabilityMessage(capability, operations.IsWebMode()); message == "" {
+				continue
+			}
 		}
 		return &kernel.AppError{Status: 409, Code: 409, Reason: "skill_capability_unavailable", Message: message}
 	}

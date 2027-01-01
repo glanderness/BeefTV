@@ -97,7 +97,7 @@ export const useChangelogModalStore = create<ChangelogModalState>((set, get) => 
             set({ bootstrappedVersion: current, unread: false });
             return;
         }
-        const entry = appChangelogZh.find((item) => normalizeAppVersion(item.version) === current);
+        const entry = appChangelogZh.find((item) => compareAppVersions(item.version, current) === 0);
         const shouldAutoOpen = Boolean(entry?.featured && entry.highlights?.length);
         set({
             bootstrappedVersion: current,

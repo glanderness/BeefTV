@@ -34,7 +34,8 @@ import { SkillDetailModal } from "./skill-detail-drawer";
 import { SkillMarketInstallConfirmModal, type SkillMarketInstallConfirmRequest } from "./skill-market-install-confirm-modal";
 import { SkillPublishingPanel } from "./publishing-panel";
 import { skillFailureMessage } from "./skill-feedback";
-import { isOfficialMarketId, isOfficialMarketSkill, localMarketSkill, canInstallMarketRelease, marketInstallationState, releaseUnsupportedReasons } from "./market-copy";
+import { isOfficialMarketId, isOfficialMarketSkill, localMarketSkill, canInstallMarketRelease, marketInstallationState, releaseUnsupportedReasons, skillMatchesWebEnvironment } from "./market-copy";
+import { useI18n } from "@/i18n";
 import { builtinMarketStatusLabel, localSkillStatusLabel, marketSkillStatusLabel } from "./skill-card-status";
 import { Trash2, MoreHorizontal } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
@@ -70,6 +71,7 @@ export default function SkillMarketplace() {
 }
 
 function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | "publish" }) {
+    const { locale } = useI18n();
     const navigate = useNavigate();
     const { message, modal } = useFeedback();
     const [params, setParams] = useSearchParams();
@@ -583,12 +585,16 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             },
         };
     };
-    const official = tab === "market" ? Array.from(builtins.values(), skill => builtinCard(skill)) : [];
-    const marketCards = items.map(item => marketCard(item));
+    const official = tab === "market" ? Array.from(builtins.values())
+        .filter((skill) => skillMatchesWebEnvironment(skill, webMode, locale))
+        .map((skill) => builtinCard(skill)) : [];
+    const marketCards = items
+        .filter((item) => skillMatchesWebEnvironment(item, webMode, locale))
+        .map((item) => marketCard(item));
     const all = [...official, ...marketCards].filter((row) => !query.trim() || [row.name, row.description, row.author].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
     const hot = tab === "market" ? featuredSkillExamples.flatMap(sample => {
         const skill = builtins.get(sample.skillId);
-        return skill ? [builtinCard(skill, sample)] : [];
+        return skill && skillMatchesWebEnvironment(skill, webMode, locale) ? [builtinCard(skill, sample)] : [];
     }) : [];
     const draftCards: Card[] = pending
         .filter((d) => (d.values.skillName || "未命名技能").includes(query))
@@ -615,7 +621,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             ? all
             : view === "drafts"
               ? draftCards
-              : [...local.map(localCard), ...(view === "saved" ? all.filter((row) => bookmarks.includes(row.id) && row.favorite && !local.some((skill) => skill.skillId === row.localId && skill.isLike)) : [])];
+              : [...local.filter((skill) => skillMatchesWebEnvironment(skill, webMode, locale)).map(localCard), ...(view === "saved" ? all.filter((row) => bookmarks.includes(row.id) && row.favorite && !local.some((skill) => skill.skillId === row.localId && skill.isLike)) : [])];
     const builtin = tab === "market" && !params.has("releaseId") ? builtins.get(params.get("builtin") || "") : undefined;
     const example = findSkillExample(builtin?.skillId || release?.skillId || "", params.get("example"));
     const current = builtin || detail || releaseSkill;

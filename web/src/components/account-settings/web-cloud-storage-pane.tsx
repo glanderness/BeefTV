@@ -1,14 +1,11 @@
 import { Skeleton } from "@/components/ui/base/skeleton";
-import { Select } from "@/components/ui/base/select";
-import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { useI18n } from "@/i18n";
-import { useCanvasMemoryMode, type CanvasMemoryMode } from "@/lib/canvas/canvas-memory-policy";
 import { officialMembershipUrl } from "@/lib/official-site-urls";
-import { getWebCloudSpaceStatus, type WebCloudSpaceStatus } from "@/services/api/web-edition";
-import { clearWebMediaCache } from "@/services/web-media-cache";
-import { clearVideoPreviewCache } from "@/services/api/resources";
+import { getWebCloudSpaceStatus, purgeWebCloudTrash, type WebCloudSpaceStatus } from "@/services/api/web-edition";
 import { Button } from "@/components/ui/base/buttons";
 import { useFeedback } from "@/components/ui/product/feedback";
 
@@ -27,54 +24,75 @@ function usageRatio(used?: number, limit?: number): number {
     return Math.max(0, Math.min(100, (u / l) * 100));
 }
 
+function formatRetention(hours: number | undefined, isEn: boolean): string {
+    const h = Number(hours || 0);
+    if (!Number.isFinite(h) || h <= 0) return "";
+    if (h >= 24 && h % 24 === 0) {
+        const days = h / 24;
+        return isEn ? `${days} day${days === 1 ? "" : "s"}` : `${days} 天`;
+    }
+    return isEn ? `${h} hour${h === 1 ? "" : "s"}` : `${h} 小时`;
+}
+
 export function WebCloudStoragePane() {
-    const { l } = useI18n();
+    const { l, isEn } = useI18n();
     const { message } = useFeedback();
     const { connection } = useBeefTVConnection();
     const [status, setStatus] = useState<WebCloudSpaceStatus | null>(null);
     const [loading, setLoading] = useState(true);
-    const [clearingCache, setClearingCache] = useState(false);
-    const [memoryMode, setMemoryMode] = useCanvasMemoryMode();
+    const [confirmingPurge, setConfirmingPurge] = useState(false);
+    const [purging, setPurging] = useState(false);
 
-    const memoryModeOptions: { value: CanvasMemoryMode; label: string }[] = [
-        { value: "normal", label: l("正常（自动按缩放清晰度加载）", "Normal (auto-scale with zoom)") },
-        { value: "low-memory", label: l("低内存（最高 512px，关闭悬停预播）", "Low Memory (max 512px, no hover preview)") },
-        { value: "thumbnail-only", label: l("安全模式（仅 256px 缩略图）", "Safe Mode (256px thumbnails only)") },
-    ];
+    const loadStatus = useCallback(async (signal?: AbortSignal) => {
+        setLoading(true);
+        try {
+            const res = await getWebCloudSpaceStatus(signal);
+            if (!signal?.aborted) {
+                setStatus(res.status);
+                if (Number(res.status?.trash_canvas_count || 0) <= 0) {
+                    setConfirmingPurge(false);
+                }
+            }
+        } catch {
+            if (!signal?.aborted) {
+                setStatus(null);
+            }
+        } finally {
+            if (!signal?.aborted) {
+                setLoading(false);
+            }
+        }
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
-        setLoading(true);
-        void getWebCloudSpaceStatus(controller.signal)
-            .then((res) => {
-                if (!controller.signal.aborted) {
-                    setStatus(res.status);
-                }
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) {
-                    setStatus(null);
-                }
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) {
-                    setLoading(false);
-                }
-            });
+        void loadStatus(controller.signal);
         return () => controller.abort();
-    }, []);
+    }, [loadStatus]);
 
     const storagePct = usageRatio(status?.used_bytes, status?.quota_bytes);
     const downloadPct = usageRatio(status?.monthly_download_used_bytes, status?.monthly_download_limit_bytes);
+    const trashCount = Number(status?.trash_canvas_count || 0);
+    const canPurgeTrash = status?.can_purge_trash !== false;
+    const retentionText = formatRetention(status?.trash_retention_hours, isEn);
 
-    const handleClearBrowserCache = async () => {
-        if (clearingCache) return;
-        setClearingCache(true);
+    const handlePurgeTrash = async () => {
+        if (purging || trashCount <= 0 || !canPurgeTrash) return;
+        setPurging(true);
         try {
-            await Promise.all([clearWebMediaCache(), clearVideoPreviewCache().catch(() => ({ cleared: 0 }))]);
-            message.success(l("已清理浏览器媒体与预览缓存，云空间原素材不受影响", "Browser media & preview cache cleared. Cloud assets are unaffected."));
+            const { result } = await purgeWebCloudTrash();
+            setConfirmingPurge(false);
+            const freedText = formatStorageSize(result.freed_bytes);
+            message.success(
+                isEn
+                    ? `Trash emptied (${result.purged_canvases} canvas${result.purged_canvases === 1 ? "" : "es"}, ${freedText} freed)`
+                    : `已清空回收站（清理 ${result.purged_canvases} 个画布，释放 ${freedText}）`,
+            );
+            await loadStatus();
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : l("清空回收站失败，请重试", "Failed to empty trash. Please try again."));
         } finally {
-            setClearingCache(false);
+            setPurging(false);
         }
     };
 
@@ -89,7 +107,7 @@ export function WebCloudStoragePane() {
                         size="sm"
                         onClick={() => window.open(officialMembershipUrl(connection?.walletUrl), "_blank", "noopener,noreferrer")}
                     >
-                        {l("管理回收站与空间", "Manage Storage & Trash")}
+                        {l("升级云空间", "Upgrade Storage")}
                     </Button>
                 </div>
 
@@ -126,35 +144,47 @@ export function WebCloudStoragePane() {
                 )}
             </section>
 
-            <div className="account-setting-row settings-group">
+            <section className="account-setting-row settings-group" aria-label={l("云端回收站", "Cloud Trash")}>
                 <div>
-                    <h3>{l("画布显存与预览模式", "Canvas Memory & Preview Mode")}</h3>
-                    <p>{l("降低预览清晰度可节省显存", "Lower preview quality to reduce GPU memory usage")}</p>
+                    <h3 className="flex items-center gap-1.5">
+                        <Trash2 className="size-4 text-foreground/70" aria-hidden="true" />
+                        <span>{l("云端回收站", "Cloud Trash")}</span>
+                    </h3>
+                    <p>
+                        {loading
+                            ? l("正在检查回收站…", "Checking trash…")
+                            : !status?.connected
+                                ? l("暂未能读取回收站状态，请稍后重试。", "Unable to check trash status. Reopen Settings to try again.")
+                                : trashCount > 0
+                                    ? confirmingPurge
+                                        ? l("此操作不可恢复，确定永久清空回收站中的画布吗？", "This cannot be undone. Permanently delete all canvases in Trash?")
+                                        : (retentionText
+                                            ? l(`共 ${trashCount} 个已删画布，保留 ${retentionText} 后自动清理。`, `${trashCount} deleted canvas${trashCount === 1 ? "" : "es"}. Auto-purged after ${retentionText}.`)
+                                            : l(`共 ${trashCount} 个已删画布，可立即清空释放云空间。`, `${trashCount} deleted canvas${trashCount === 1 ? "" : "es"}. Empty trash to free storage.`))
+                                    : l("回收站为空。", "Trash is empty.")}
+                    </p>
                 </div>
-                <Select
-                    ariaLabel={l("画布显存与预览模式", "Canvas Memory & Preview Mode")}
-                    className="w-64 max-w-full shrink-0"
-                    value={memoryMode}
-                    options={memoryModeOptions}
-                    onChange={(value) => {
-                        const next = memoryModeOptions.find((item) => item.value === value)?.value;
-                        if (next) {
-                            setMemoryMode(next);
-                            message.success(l("已更新画布预览清晰度", "Canvas preview quality updated"));
-                        }
-                    }}
-                />
-            </div>
-
-            <div className="account-setting-row settings-group">
-                <div>
-                    <h3>{l("浏览器离线缓存", "Browser Cache")}</h3>
-                    <p>{l("仅清理本机缓存，保留云端素材和项目", "Clears local cache only; cloud assets and projects stay safe")}</p>
+                <div className="account-setting-row-actions">
+                    {trashCount > 0 && canPurgeTrash ? (
+                        confirmingPurge ? (
+                            <>
+                                <Button size="sm" disabled={purging} onClick={() => setConfirmingPurge(false)}>
+                                    {l("取消", "Cancel")}
+                                </Button>
+                                <Button size="sm" danger loading={purging} onClick={() => void handlePurgeTrash()}>
+                                    {l("永久清空", "Delete Forever")}
+                                </Button>
+                            </>
+                        ) : (
+                            <Button size="sm" danger onClick={() => setConfirmingPurge(true)}>
+                                {l("清空回收站", "Empty Trash")}
+                            </Button>
+                        )
+                    ) : trashCount > 0 ? (
+                        <span className="text-xs text-foreground/60">{l("仅管理员可清空", "Admin only")}</span>
+                    ) : null}
                 </div>
-                <Button loading={clearingCache} onClick={() => void handleClearBrowserCache()}>
-                    {l("清理浏览器缓存", "Clear Browser Cache")}
-                </Button>
-            </div>
+            </section>
         </div>
     );
 }

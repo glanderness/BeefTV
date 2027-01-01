@@ -1,6 +1,8 @@
 ---
 name: beeftv-drama-precheck
 description: 当微短剧、漫剧或 AI 短片开拍前做 0 元分镜硬门禁，或上线前做免费体检（黑场静音、本地转写红线、穿帮与 AI 标识）、补加合规角标、合成 30–45s 过程证明视频并导出整改报告时使用。不适合 13 项投稿表打包（走 beeftv-drama-delivery 插件）或纯单镜审片（走 beeftv-media-review）。
+metadata:
+  locales: [zh-CN]
 ---
 
 # 微短剧过审与精品预检

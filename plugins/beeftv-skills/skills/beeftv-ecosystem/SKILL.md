@@ -4,6 +4,7 @@ description: 在 BeefTV 中接入第三方模型 API、编写并排错自定义�
 metadata:
   short-description: 第三方 API 接入、协议插件编写与生态配置
   sunny_skill_type: contract
+  requirements: [desktop.byok]
 ---
 
 # BeefTV 开放生态与第三方 API 接入工作法

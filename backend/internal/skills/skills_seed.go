@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -47,6 +48,40 @@ type builtinSkillDefinition struct {
 	AddedCount    int64               `json:"added_count"`
 	ExtraInfo     string              `json:"extra_info"`
 	DefaultAdded  bool                `json:"default_added,omitempty"`
+	Requirements  []string            `json:"requirements,omitempty"`
+	Locales       []string            `json:"locales,omitempty"`
+}
+
+type builtinSkillCapabilities struct {
+	Requirements []string
+	Locales      []string
+}
+
+var (
+	builtinSkillCapsOnce  sync.Once
+	builtinSkillCapsCache map[string]builtinSkillCapabilities
+)
+
+func builtinSkillCapabilitiesMap() map[string]builtinSkillCapabilities {
+	builtinSkillCapsOnce.Do(func() {
+		var definitions []builtinSkillDefinition
+		if err := json.Unmarshal(builtinSkillsJSON, &definitions); err != nil {
+			return
+		}
+		out := make(map[string]builtinSkillCapabilities, len(definitions))
+		for _, def := range definitions {
+			id := strings.TrimSpace(def.SkillID)
+			if id == "" || (len(def.Requirements) == 0 && len(def.Locales) == 0) {
+				continue
+			}
+			out[id] = builtinSkillCapabilities{
+				Requirements: normalizeSkillStringSlice(def.Requirements),
+				Locales:      normalizeSkillStringSlice(def.Locales),
+			}
+		}
+		builtinSkillCapsCache = out
+	})
+	return builtinSkillCapsCache
 }
 
 // EnsureBuiltinSkills 校验并同步内置技能正文；用户关系独立保存，因此重复启动不会清空加入或收藏状态。

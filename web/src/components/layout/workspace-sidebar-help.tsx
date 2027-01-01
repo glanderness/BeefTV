@@ -2,7 +2,7 @@ import { Popover } from "@/components/ui/base/popover";
 import { BookOpen, CircleHelp, Compass, Globe, MessageSquare, QrCode, ScrollText, Stethoscope, Star, Tv } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
-import { APP_VERSION, formatAppVersionLabel, isChangelogHostMounted } from "@/components/layout/app-changelog-modal";
+import { APP_VERSION, formatDisplayAppVersion, isChangelogHostMounted } from "@/components/layout/app-changelog-modal";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { useI18n } from "@/i18n";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
@@ -20,7 +20,7 @@ const GITHUB_ICON_PATH = "M12 0c6.63 0 12 5.276 12 11.79-.001 5.067-3.29 9.567-8
 const X_ICON_PATH = "M18.901 2H22l-6.77 7.737L23.196 22h-6.238l-4.886-7.434L5.567 22H2.465l7.241-8.277L1.804 2h6.396l4.417 6.743L18.901 2Zm-1.087 18h1.716L7.266 3.895H5.425L17.814 20Z";
 
 export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
-    const { t, isEn } = useI18n();
+    const { t, isEn, l } = useI18n();
     const connectionOrigin = useOptionalBeefTVConnection()?.connection?.walletUrl;
     const websiteUrl = `${resolveOfficialSiteOrigin(connectionOrigin)}/`;
     const docsUrl = officialDocsUrl(connectionOrigin);
@@ -31,7 +31,8 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
     const changelogUnread = useChangelogModalStore((state) => state.unread);
     const openChangelog = useChangelogModalStore((state) => state.openChangelog);
     const markVersionSeen = useChangelogModalStore((state) => state.markVersionSeen);
-    const installedVersion = formatAppVersionLabel(APP_VERSION);
+    const webMode = isWebWorkspaceMode();
+    const installedVersion = formatDisplayAppVersion(APP_VERSION, webMode);
 
     useEffect(() => {
         if (!open) setWechatVisible(false);
@@ -109,20 +110,18 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 <BookOpen className="size-4" strokeWidth={1.8} aria-hidden="true" />
                 <span>{t("nav.docs")}</span>
             </a>
-            {!isWebWorkspaceMode() ? (
-                <button
-                    type="button"
-                    role="menuitem"
-                    className="app-workspace-help-item app-menu-row"
-                    onClick={() => {
-                        setOpen(false);
-                        navigateToSettings({ section: "diagnostics" });
-                    }}
-                >
-                    <Stethoscope className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                    <span>{t("nav.diagnosticsAndLogs")}</span>
-                </button>
-            ) : null}
+            <button
+                type="button"
+                role="menuitem"
+                className="app-workspace-help-item app-menu-row"
+                onClick={() => {
+                    setOpen(false);
+                    navigateToSettings({ section: "diagnostics" });
+                }}
+            >
+                <Stethoscope className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                <span>{webMode ? l("问题反馈", "Send Feedback") : t("nav.diagnosticsAndLogs")}</span>
+            </button>
 
             <div className="app-workspace-help-divider" role="separator" />
 
