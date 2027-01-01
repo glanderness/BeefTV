@@ -399,7 +399,7 @@ export function sessionTitle(turns) {
   return text.length > 40 ? text.slice(0, 40) : text;
 }
 
-export function formatExternalReferencesSummary(references = []) {
+export function formatExternalReferencesSummary(references = [], locale = 'zh-CN') {
   const externals = (Array.isArray(references) ? references : [])
     .filter((item) => item?.kind === 'external' && item.id && item?.externalAsset?.providerAsset?.uri)
     .map((item) => {
@@ -416,7 +416,7 @@ export function formatExternalReferencesSummary(references = []) {
       ].filter(Boolean);
       return `{${fields.join(' ')}}`;
     });
-  return externals.length > 0 ? `已引用外部素材: ${externals.join('; ')}` : '';
+  return externals.length > 0 ? `${locale === 'en' ? 'Referenced external assets' : '已引用外部素材'}: ${externals.join('; ')}` : '';
 }
 
 export function appendExternalReferencesToContent(content, references = []) {
@@ -448,7 +448,7 @@ export function turnContextPrefix({ canvasId, selectedNodeIds = [], references =
     if (selected.length > 0) parts.push(`Selected: ${selected.join(', ')}`);
     const assets = references.filter((item) => item?.kind === 'asset' && item.id).map((item) => String(item.id));
     const canvases = references.filter((item) => item?.kind === 'canvas' && item.id).map((item) => String(item.id));
-    const externalSummary = formatExternalReferencesSummary(references);
+    const externalSummary = formatExternalReferencesSummary(references, 'en');
     if (assets.length > 0) parts.push(`Referenced assets: ${assets.join(', ')}`);
     if (canvases.length > 0) parts.push(`Referenced canvases${permissionMode === 'full-access' ? '' : ' (read-only)'}: ${canvases.join(', ')}`);
     if (externalSummary) parts.push(externalSummary);

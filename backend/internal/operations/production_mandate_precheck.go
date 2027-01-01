@@ -551,35 +551,37 @@ func EvaluatePaidToolPrecheckInTx(
 		}
 		isEn := precheckLocale == "en"
 		if strings.EqualFold(modelName, "doubao-seed3d-3.0") {
-			if precheckDisplay.isUSD() || isEn {
+			if isEn {
 				if precheckDisplay.isUSD() {
 					summary = fmt.Sprintf("Generate 3D stage prop with %s (token-billed in USD)", modelName)
 				} else {
 					est := seed3DEstimatedCNYRange(args.GeometryQuality, args.EnablePBR, args.TextureResolution)
 					summary = fmt.Sprintf("Generate 3D stage prop with %s (est. %s/call, token-billed)", modelName, est)
 				}
+			} else if precheckDisplay.isUSD() {
+				summary = fmt.Sprintf("调用云端豆包 Seed3D 3.0（%s，按美元 USD Token 实扣）生成片场 3D 道具", modelName)
 			} else {
 				est := seed3DEstimatedCNYRange(args.GeometryQuality, args.EnablePBR, args.TextureResolution)
 				summary = fmt.Sprintf("调用云端豆包 Seed3D 3.0（%s，约 %s/次，按 Token 实扣）生成片场 3D 道具", modelName, est)
 			}
-		} else {
-			if precheckDisplay.isUSD() || isEn {
-				if precheckDisplay.isUSD() {
-					summary = fmt.Sprintf("Generate 3D stage prop with %s (billed per call in USD)", modelName)
-				} else {
-					priceRange := "¥1.20–¥3.60"
-					if strings.EqualFold(modelName, "hy-3d-3.6") {
-						priceRange = "¥3.00–¥9.00"
-					}
-					summary = fmt.Sprintf("Generate 3D stage prop with %s (est. %s/call)", modelName, priceRange)
-				}
+		} else if isEn {
+			if precheckDisplay.isUSD() {
+				summary = fmt.Sprintf("Generate 3D stage prop with %s (billed per call in USD)", modelName)
 			} else {
 				priceRange := "¥1.20–¥3.60"
 				if strings.EqualFold(modelName, "hy-3d-3.6") {
 					priceRange = "¥3.00–¥9.00"
 				}
-				summary = fmt.Sprintf("调用云端混元 3D（%s，约 %s/次）生成片场 3D 道具", modelName, priceRange)
+				summary = fmt.Sprintf("Generate 3D stage prop with %s (est. %s/call)", modelName, priceRange)
 			}
+		} else if precheckDisplay.isUSD() {
+			summary = fmt.Sprintf("调用云端混元 3D（%s，按美元 USD 计费）生成片场 3D 道具", modelName)
+		} else {
+			priceRange := "¥1.20–¥3.60"
+			if strings.EqualFold(modelName, "hy-3d-3.6") {
+				priceRange = "¥3.00–¥9.00"
+			}
+			summary = fmt.Sprintf("调用云端混元 3D（%s，约 %s/次）生成片场 3D 道具", modelName, priceRange)
 		}
 
 	case "business.call":

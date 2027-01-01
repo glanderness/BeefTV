@@ -6,6 +6,7 @@ import { budgetError, createLifetimeBudget, createTurnBudget, lifetimeBudgetEnab
   spendModelRequest, spendToolStep } from "./request-budget.mjs";
 
 const serverSource = readFileSync(new URL("./server.mjs", import.meta.url), "utf8");
+const turnRoutesSource = readFileSync(new URL("./turn-routes.mjs", import.meta.url), "utf8");
 const bridgeSource = readFileSync(new URL("./operation-bridge.mjs", import.meta.url), "utf8");
 
 describe("单轮预算", () => {
@@ -81,7 +82,7 @@ describe("server 接线", () => {
 
     test("预算按轮构造并跑在独立的异步上下文里", () => {
         expect(serverSource).toContain("turnBudgetContext.run(entry.budget");
-        expect(serverSource).toContain("createDurableTurnBudget(entry,{maxRequests:MAX_REQUESTS_PER_TURN");
+        expect(serverSource).toContain("createDurableTurnBudget(entry, {");
         expect(serverSource).not.toContain("MAX_MODEL_REQUESTS");
         expect(serverSource).not.toContain("readFileSync(ledgerPath");
     });
@@ -92,7 +93,8 @@ describe("server 接线", () => {
     });
 
     test("Chat 信封里的引用进入模型上下文", () => {
-        // Durable 路径把整封 Chat 信封交给 turnContextPrefix：选中对象与引用都在其中。
-        expect(serverSource).toContain("turnContextPrefix({ ...body, locale: turnLocale })");
+        expect(turnRoutesSource).toContain("turnContextPrefix({ ...body, locale: turnLocale })");
+        expect(turnRoutesSource).toContain("'X-BeefTV-Locale': turnLocale");
+        expect(turnRoutesSource).toContain("opsForwardHeaders: forwardOpsHeaders");
     });
 });

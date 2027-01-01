@@ -612,6 +612,28 @@ func TestPromptWarningsBlockingFlagAndEnglishDialoguePace(t *testing.T) {
 	if !strings.Contains(found.Message, "words") {
 		t.Fatalf("expected English word pace message, got %q", found.Message)
 	}
+	colonOnly := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-en-colon",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     `Maya: "We have less than three minutes before the entire station locks down and nobody leaves alive."`,
+		Parameters: map[string]string{"seconds": "3", "generateAudio": "true"},
+		Locale:     "en",
+	}, nil, nil, nil)
+	if !hasWarningCode(colonOnly, "dialogue_pace_too_fast") {
+		t.Fatalf("expected dialogue_pace_too_fast for colon-only English dialogue, got %+v", colonOnly)
+	}
+	unwiredEN := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:     "v-unwired",
+		Kind:       "video",
+		ModelKey:   "beeftv::seedance-2.5",
+		Prompt:     "Cut to @[node:missing-hero] in the hall",
+		Parameters: map[string]string{"seconds": "4", "generateAudio": "false"},
+		Locale:     "en",
+	}, nil, nil, nil)
+	if len(unwiredEN) == 0 || !strings.Contains(unwiredEN[0].Message, "missing-hero") {
+		t.Fatalf("expected dynamic node ID in English warning, got %+v", unwiredEN)
+	}
 	hard := evaluateGenerationPromptWarnings(promptPrecheckInput{
 		NodeID:     "i-1",
 		Kind:       "image",

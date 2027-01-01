@@ -65,9 +65,10 @@ export async function handleEventsRoute(req, res, {
         const userText = String(body.userText || message).trim() || message;
         const revisionBefore = Number(body.revisionBefore || 0);
         const wakeText = `<canvas_event kind="${cleanKind}">\n${message}\n</canvas_event>`;
+        const wakeLocale = entry.sessionLocale || 'zh-CN';
         const content = [{
           type: 'text',
-          text: `${turnContextPrefix({ canvasId })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId })}\n${wakeText}`,
+          text: `${turnContextPrefix({ canvasId, locale: wakeLocale })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities, locale: wakeLocale })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId, locale: wakeLocale })}\n${wakeText}`,
         }];
         const permissionMode = typeof durable.resolvedPermissionMode === 'function'
           ? await durable.resolvedPermissionMode(entry, body.permissionMode)
@@ -94,6 +95,7 @@ export async function handleEventsRoute(req, res, {
             const submission = await durable.submit(entry, {
               turnId,
               requestId: `event:${requestId}`,
+              locale: wakeLocale,
               content,
               userText,
               revisionBefore,

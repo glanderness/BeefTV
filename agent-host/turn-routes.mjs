@@ -208,16 +208,17 @@ export function createTurnRouteHandlers({
       });
       await syncExtensionsIfChanged();
       const entry = await durable.ensureSession(canvasId, requestedSessionId);
-      attachEntryEphemeralContext(entry, {
-        tenantKey: activeCtx.tenantKey || '',
-        runtimeAuth,
-        opsForwardHeaders: mergedOpsHeaders,
-      });
       const activeApi = runtimeAuth?.modelApi || modelApi;
       const activeModelId = runtimeAuth?.modelId || modelId;
       const activeModalities = runtimeAuth?.inputModalities?.length ? runtimeAuth.inputModalities : inputModalities;
-      const turnLocale = resolveLocale(body.locale, headerLocale(mergedOpsHeaders));
+      const turnLocale = resolveLocale(entry.sessionLocale, body.locale, headerLocale(mergedOpsHeaders));
       body.locale = turnLocale;
+      const forwardOpsHeaders = { ...mergedOpsHeaders, 'X-BeefTV-Locale': turnLocale };
+      attachEntryEphemeralContext(entry, {
+        tenantKey: activeCtx.tenantKey || '',
+        runtimeAuth,
+        opsForwardHeaders: forwardOpsHeaders,
+      });
       const contentBody = prepareUserMessageBody(body, personalizationDataDir);
       const content = await attachmentContent(contentBody, turnId, ops.opsRequest);
       content[0].text = `${turnContextPrefix({ ...body, locale: turnLocale })}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities, locale: turnLocale })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId, locale: turnLocale })}\n${content[0].text}`;
@@ -226,7 +227,7 @@ export function createTurnRouteHandlers({
       const capturedCtx = {
         ...(tenantKey ? { tenantKey } : {}),
         ...(runtimeAuth ? { runtimeAuth } : {}),
-        opsForwardHeaders: mergedOpsHeaders,
+        opsForwardHeaders: forwardOpsHeaders,
       };
       const existingQueued = turnQueue?.enabled
         ? turnQueue.findQueuedByTurn(canvasId, turnId, requestId, tenantKey)

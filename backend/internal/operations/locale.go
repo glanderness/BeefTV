@@ -1,10 +1,6 @@
 package operations
 
-import (
-	"strings"
-
-	"infinite-canvas/backend/internal/beeftv"
-)
+import "infinite-canvas/backend/internal/beeftv"
 
 func isEnglishContext(ctx *Context) bool {
 	if ctx == nil || ctx.Context == nil {
@@ -65,9 +61,6 @@ func localizePromptWarningEN(code, msg, hint string) (string, string) {
 	case "bible_chained_video_ref":
 		return "Creative bible has firstHandAnchorsOnly enabled, but this image node references a video or extracted frame.", "Connect a first-hand anchor image node instead to prevent face drift."
 	default:
-		if strings.TrimSpace(msg) != "" {
-			return msg, hint
-		}
 		return msg, hint
 	}
 }

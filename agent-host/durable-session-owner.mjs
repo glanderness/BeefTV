@@ -264,9 +264,10 @@ export function createDurableSessionStore({
     if (activeModelId && !entry._activeModelId) entry._activeModelId = activeModelId;
     entry.permissionMode = active.permissionMode || 'canvas';
     entry.generation.permissionMode = entry.permissionMode;
-    if (active.locale) {
-      entry.turn.locale = active.locale;
-      if (!entry.sessionLocale) entry.sessionLocale = active.locale;
+    const resolvedLocale = entry.sessionLocale || active.locale || 'zh-CN';
+    entry.turn.locale = resolvedLocale;
+    if (!entry.sessionLocale && active.locale) {
+      entry.sessionLocale = active.locale;
     }
     if (active.webMode === true) entry.webMode = true;
     entry.generation.aborted ||= Boolean(active.stopped);

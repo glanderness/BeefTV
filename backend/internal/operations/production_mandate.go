@@ -514,9 +514,20 @@ func FormatActiveMandateDigestWithBillingAndLocale(m *model.AssistantProductionM
 		return ""
 	}
 	if strings.EqualFold(strings.TrimSpace(locale), "en") {
+		formatEN := func(amountCNY float64) string {
+			if display.isCredits() {
+				credits := roundCredits(amountCNY * float64(display.creditsRate()))
+				if math.Abs(credits-math.Round(credits)) < 0.005 {
+					return fmt.Sprintf("%d credits", int64(math.Round(credits)))
+				}
+				s := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(credits, 'f', 2, 64), "0"), ".")
+				return s + " credits"
+			}
+			return formatBillingAmount(amountCNY, display)
+		}
 		parts := []string{}
 		if m.MaxAmountCNY > 0 {
-			parts = append(parts, fmt.Sprintf("remaining %s / cap %s", formatBillingAmount(remCNY, display), formatBillingAmount(m.MaxAmountCNY, display)))
+			parts = append(parts, fmt.Sprintf("remaining %s / cap %s", formatEN(remCNY), formatEN(m.MaxAmountCNY)))
 		}
 		if m.MaxUnquotedCount > 0 {
 			parts = append(parts, fmt.Sprintf("unquoted left %d/%d", remUnquoted, m.MaxUnquotedCount))

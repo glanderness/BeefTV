@@ -202,7 +202,7 @@ export async function installDurableExtensions({
   function hostTools() {
     const items = [{
       name: 'plan_update', label: 'plan.update', readOnly: true, replay: 'safe',
-      description: '更新创作计划',
+      description: '更新计划（整体替换）',
       parameters: PLAN_UPDATE_PARAMETERS,
       execute: async (toolCallId, args) => {
         const started = Date.now();
@@ -216,7 +216,8 @@ export async function installDurableExtensions({
           entry.turn.plan = publicPlan(nextPlan);
           await mutateTurnContinuation(entry, (doc) => { doc.planTouchedInTurn = true; }, CTX);
           entry.log.push({ toolCallId: toolCallId || null, tool: 'plan.update', args: args || {}, isError: false, ms: Date.now() - started });
-          return { content: [{ type: 'text', text: renderPlanSection(nextPlan) || '当前制作计划已清空。' }] };
+          const isEn = entry.turn?.locale === 'en';
+          return { content: [{ type: 'text', text: renderPlanSection(nextPlan, isEn ? 'en' : 'zh-CN') || (isEn ? 'Current production plan cleared.' : '当前制作计划已清空。') }] };
         } catch (error) {
           entry.log.push({ toolCallId: toolCallId || null, tool: 'plan.update', args: args || {}, isError: true, error: error.message, ms: Date.now() - started });
           throw error;
@@ -231,16 +232,31 @@ export async function installDurableExtensions({
         execute: async (_toolCallId, args, signal) => {
           const action = args?.action === 'unload' ? 'unload' : 'load';
           const skillId = String(args?.id || '').trim();
+          const isEn = entry.turn?.locale === 'en';
           if (action === 'unload') {
             if (!skillId) throw fail('invalid_params: 缺少技能 id');
             let removed = false;
+            let pinnedSelected = false;
             await update(entry, (doc) => {
               const prev = Array.isArray(doc.loadedSkills) ? doc.loadedSkills : [];
-              const next = prev.filter((item) => item?.skillId !== skillId);
+              pinnedSelected = prev.some((item) => item?.skillId === skillId && item?.source === 'selected');
+              const next = prev.filter((item) => item?.skillId !== skillId || item?.source === 'selected');
               removed = next.length !== prev.length;
               doc.loadedSkills = next;
             });
-            return { content: [{ type: 'text', text: removed ? `已卸载技能 ${skillId}，后续不再受其步骤约束。` : `技能 ${skillId} 当前未加载。` }] };
+            if (pinnedSelected && !removed) {
+              return { content: [{ type: 'text', text: isEn
+                ? `Skill ${skillId} was explicitly selected by the user and stays active until changed.`
+                : `技能 ${skillId} 为用户主动选用，需由用户取消，不可由助手卸下。` }] };
+            }
+            if (pinnedSelected && removed) {
+              return { content: [{ type: 'text', text: isEn
+                ? `Removed tool-loaded copy of ${skillId}; user-selected pin remains active.`
+                : `已移除助手自行加载的技能 ${skillId}；用户主动选用的固定项仍保持生效。` }] };
+            }
+            return { content: [{ type: 'text', text: removed
+              ? (isEn ? `Unloaded skill ${skillId}.` : `已卸载技能 ${skillId}，后续不再受其步骤约束。`)
+              : (isEn ? `Skill ${skillId} is not currently loaded.` : `技能 ${skillId} 当前未加载。`) }] };
           }
           const resolved = await resolveSkillPinById(args?.id, signal);
           if (!resolved) throw fail('skill_not_installed: 技能目录里没有这个 id');
@@ -250,7 +266,12 @@ export async function installDurableExtensions({
           await update(entry, (doc) => {
             doc.loadedSkills = upsertLoadedSkills(doc.loadedSkills, [loadedSkillRecord(resource, 'tool', entry.turn.turnId)]);
           });
-          return { content: [{ type: 'text', text: expandSkillContent('按当前任务需要参考上面技能；切换话题时可调用 skill_load({ id, action: "unload" })。', [resource]) }] };
+          return { content: [{ type: 'text', text: expandSkillContent(
+            isEn
+              ? 'Reference the skill above as needed; call skill_load({ id, action: "unload" }) when switching topics.'
+              : '按当前任务需要参考上面技能；切换话题时可调用 skill_load({ id, action: "unload" })。',
+            [resource],
+          ) }] };
         },
       });
     }
@@ -678,7 +699,8 @@ export async function installDurableExtensions({
           if (skills && typeof skills.readVersion === 'function' && latestLoaded.length > 0) {
             const selectedLoaded = latestLoaded.filter((rec) => rec.source === 'selected');
             const toolLoaded = latestLoaded.filter((rec) => rec.source !== 'selected').slice(-2);
-            const candidates = [...selectedLoaded, ...toolLoaded];
+            // Put selected pins last so fitRestoredSkills (which retains from the tail) never drops user-selected skills.
+            const candidates = [...toolLoaded, ...selectedLoaded];
             const missingRecs = candidates.filter((rec) => !skillBlockVisible(baseMessages, rec));
             if (missingRecs.length > 0) {
               const agent = await _runtime.agent(context);

@@ -36,6 +36,10 @@ export function timelineDeliveryTool(tools) {
     },
     execute: async (_id, args, signal, api) => {
       if (args.timeline !== undefined && args.refreshNodeIds !== undefined) throw new Error('invalid_params: timeline 与 refreshNodeIds 二选一');
+      const shouldExport = args.exportProject === true;
+      if (shouldExport && !byOperation.has('canvas.project.export')) {
+        throw new Error('operation_unavailable: canvas.project.export');
+      }
       const receipts = {};
       const canvas = args.canvasId === undefined ? {} : { canvasId: args.canvasId };
       let step;
@@ -107,10 +111,6 @@ export function timelineDeliveryTool(tools) {
         if (!nodeId) throw new Error('delivery_node_missing');
         const bound = await call('canvas.task.bind', { taskId: rendered.taskId, nodeId, outputIndex: 0 }, 'bind');
         if (bound.bindingStatus !== 'bound' || !Number.isSafeInteger(bound.revision)) throw new Error('delivery_binding_missing');
-        const shouldExport = args.exportProject === true;
-        if (shouldExport && !byOperation.has('canvas.project.export')) {
-          throw new Error('operation_unavailable: canvas.project.export');
-        }
         const project = shouldExport
           ? await call('canvas.project.export', { expectedRevision: bound.revision }, 'project')
           : undefined;

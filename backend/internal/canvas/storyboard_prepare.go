@@ -265,7 +265,8 @@ func (s *Service) PrepareUserCanvasStoryboard(userID, canvasID, nodeID string, i
 				}
 			}
 			mb := rowMediaBindings[id]
-			hasRowMediaRefs := len(mb.VisualRefs) > 0 || len(mb.MotionRefs) > 0 || len(mb.AudioRefs) > 0
+			// Exclude AudioRefs from reference_to_video auto-selection so audio-only rows can resolve to audio_to_video.
+			hasRowMediaRefs := len(mb.VisualRefs) > 0 || len(mb.MotionRefs) > 0
 			resolvedVideoOp := explicitVideoOp
 			if kind == "video" {
 				seconds, _ := row["durationSeconds"].(float64)
@@ -661,7 +662,7 @@ func compileStoryboardVideoPrompt(motion, dialogue string, generateAudio bool) s
 
 func stripStoryboardDialoguePrefix(dialogue string) string {
 	trimmed := strings.TrimSpace(dialogue)
-	for _, prefix := range []string{"对白：", "对白:", "台词：", "台词:"} {
+	for _, prefix := range []string{"对白：", "对白:", "台词：", "台词:", "Dialogue:", "dialogue:", "DIALOGUE:"} {
 		if strings.HasPrefix(trimmed, prefix) {
 			return strings.TrimSpace(strings.TrimPrefix(trimmed, prefix))
 		}

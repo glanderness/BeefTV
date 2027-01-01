@@ -382,7 +382,7 @@ export function extractModelRequestTrace(reqBody = {}, respText = '', priorTurnR
   if (lastStable) {
     if (lastStable.role === 'user') {
       const txt = extractMsgText(lastStable).trim();
-      if (txt.startsWith('计划还没做完。继续做「') || txt.startsWith('Plans Still Pending:')) {
+      if (txt.startsWith('计划还没做完。步骤「') || txt.startsWith('计划还没做完。继续做「') || txt.startsWith('Plans Still Pending:') || txt.includes('is still in progress.')) {
         trigger = 'plan_continue';
       } else if (txt.startsWith('<canvas_event') || txt.startsWith('[事件 ')) {
         trigger = 'auto_wake';
