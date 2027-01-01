@@ -7,6 +7,7 @@ import { CanvasAssistantQuoteChips } from "@/pages/canvas/canvas-assistant-quote
 import {
     clampNormalizedRegion,
     computeContainedMediaRect,
+    computeInlineCommentPopoverPosition,
     computeQuickQuotePillPosition,
     computeRectIntersectionArea,
     cropMediaRegionToPngFile,
@@ -110,6 +111,86 @@ describe("canvas agent quote formatting, chips & media region math", () => {
 
         const capped = mergeAssistantComposerQuotes(merged, [{ id: "4", kind: "text", sourceLabel: "剧本", excerpt: "第三段" }], 2);
         expect(capped.map((q) => q.excerpt)).toEqual(["机车引擎声", "第三段"]);
+    });
+
+    test("formats paired inline comments per quote, updates duplicate comments, clamps popover, and renders comment chips", () => {
+        const commentedQuotes: AssistantComposerQuote[] = [
+            {
+                id: "c1",
+                kind: "text",
+                sourceLabel: "助手历史回复",
+                excerpt: "第 2 镜改用俯拍推镜",
+                comment: "改成低机位仰拍跟镜",
+            },
+            {
+                id: "c2",
+                kind: "text",
+                sourceLabel: "助手历史回复",
+                excerpt: "配色偏冷蓝霓虹",
+                comment: "保留暖金色自然光",
+            },
+        ];
+
+        const formatted = formatQuotesForAssistantPrompt(commentedQuotes, "");
+        expect(formatted).toBe(
+            "> [引用 · 助手历史回复]\n> 第 2 镜改用俯拍推镜\n改成低机位仰拍跟镜\n\n> [引用 · 助手历史回复]\n> 配色偏冷蓝霓虹\n保留暖金色自然光",
+        );
+
+        const updated = mergeAssistantComposerQuotes(
+            [{ id: "c1", kind: "text", sourceLabel: "助手历史回复", excerpt: "第 2 镜改用俯拍推镜" }],
+            [{ id: "c1-new", kind: "text", sourceLabel: "助手历史回复", excerpt: "第 2 镜改用俯拍推镜", comment: "改近景" }],
+        );
+        expect(updated).toHaveLength(1);
+        expect(updated[0]?.comment).toBe("改近景");
+
+        const chipsHtml = renderToStaticMarkup(<CanvasAssistantQuoteChips quotes={commentedQuotes} onRemove={() => {}} />);
+        expect(chipsHtml).toContain('data-quote-comment="true"');
+        expect(chipsHtml).toContain("改成低机位仰拍跟镜");
+        expect(chipsHtml).toContain("移除评论：助手历史回复");
+
+        // Visual quote with comment preserves data-quote-visual="true" thumbnail layout
+        const visualWithCommentHtml = renderToStaticMarkup(
+            <CanvasAssistantQuoteChips
+                quotes={[
+                    {
+                        id: "vc1",
+                        kind: "image-region",
+                        sourceLabel: "定妆首帧",
+                        attachmentResourceId: "res-1",
+                        comment: "把瓶盖改成金色",
+                    },
+                ]}
+                onRemove={() => {}}
+            />,
+        );
+        expect(visualWithCommentHtml).toContain('data-quote-visual="true"');
+        expect(visualWithCommentHtml).toContain("把瓶盖改成金色");
+
+        // Clamps inline popover inside right-side narrow sidebar near bottom edge & centers null-rect fallback
+        const clamped = computeInlineCommentPopoverPosition({
+            rect: { left: 1320, top: 760, width: 140, height: 22 },
+            viewportWidth: 1440,
+            viewportHeight: 820,
+            minTop: 56,
+        });
+        expect(clamped.left + clamped.width).toBeLessThanOrEqual(1428);
+        expect(clamped.placement).toBe("above");
+        expect(clamped.top).toBeGreaterThanOrEqual(56);
+
+        const centered = computeInlineCommentPopoverPosition({
+            rect: null,
+            viewportWidth: 1440,
+            viewportHeight: 900,
+        });
+        expect(centered.left).toBe(Math.round((1440 - centered.width) / 2));
+
+        // Selections inside the inline comment popover itself must be excluded from Cmd+L quoting
+        const inlineCommentEl = {
+            closest(selector: string) {
+                return selector.includes("data-agent-inline-comment") ? this : null;
+            },
+        } as unknown as Element;
+        expect(isQuoteExcludedTarget(inlineCommentEl, true)).toBe(true);
     });
 
     test("clamps region bounds including far right/bottom edges and formats region/timestamp labels accurately", async () => {

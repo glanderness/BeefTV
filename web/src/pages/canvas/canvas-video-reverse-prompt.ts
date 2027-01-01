@@ -19,6 +19,7 @@ import { type FeedbackContextValue } from "@/components/ui/product/feedback";
 
 export type RunCanvasVideoReversePromptDeps = {
     projectId: string;
+    config?: AiConfig | null;
     nodesRef: { current: CanvasNodeData[] };
     connectionsRef: { current: CanvasConnection[] };
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
@@ -51,7 +52,7 @@ export async function runCanvasVideoReversePrompt(
         { x: node.position.x + node.width + gap, y: node.position.y },
         { width: resultWidth, height: resultHeight },
     );
-    const resultTitle = buildReversePromptResultTitle(node.title || "视频", options.outputMode, options.targetModel);
+    const resultTitle = buildReversePromptResultTitle(node.title || "视频", options.outputMode, options.targetModel, deps.config);
     const pendingNode: CanvasNodeData = {
         id: resultId,
         type: CanvasNodeType.Text,
@@ -102,7 +103,7 @@ export async function runCanvasVideoReversePrompt(
         const compiled = data.compiled;
         const liveNode = deps.nodesRef.current.find((item) => item.id === resultId);
         if (!liveNode) return;
-        const finalizedTitle = buildReversePromptResultTitle(node.title || "视频", compiled.outputMode, options.targetModel);
+        const finalizedTitle = buildReversePromptResultTitle(node.title || "视频", compiled.outputMode, options.targetModel, deps.config);
         const finalizedNode: CanvasNodeData = {
             ...liveNode,
             title: finalizedTitle,

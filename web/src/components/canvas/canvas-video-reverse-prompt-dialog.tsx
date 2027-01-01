@@ -10,13 +10,14 @@ import {
     defaultReverseTargetModel,
     FACT_OUTPUT_MODE_OPTIONS,
     inferTargetDialectFamily,
+    reverseTargetModelDisplayName,
     targetModelDialectHint,
 } from "@/lib/canvas/video-reverse-prompt";
 import { resolveConfiguredVideoReviewModel } from "@/lib/media-review-model";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import type { FactOutputMode } from "@/services/api/operations";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { modelOptionName, useEffectiveConfig } from "@/stores/use-config-store";
+import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import { Button } from "@/components/ui/base/buttons";
 import { Input } from "@/components/ui/base/input";
@@ -78,6 +79,20 @@ export function CanvasVideoReversePromptDialog({
         setReplacementSetting("");
     }, [open, node.id]);
 
+    const targetSelectOptions = useMemo(() => {
+        const mapped = targetOptions.map((opt) => ({
+            value: opt.value,
+            label: opt.configured ? `${opt.label}（已启用）` : opt.label,
+        }));
+        const currentValue = targetModel.trim();
+        if (currentValue && !mapped.some((item) => item.value === currentValue)) {
+            mapped.unshift({
+                value: currentValue,
+                label: reverseTargetModelDisplayName(config, currentValue) || currentValue,
+            });
+        }
+        return mapped;
+    }, [config, targetModel, targetOptions]);
     const dialectFamily = inferTargetDialectFamily(targetModel);
     const showTargetModel = outputMode === "video_prompt" || outputMode === "frame_and_video";
     const showReplacementInput =
@@ -120,7 +135,7 @@ export function CanvasVideoReversePromptDialog({
                 <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5 text-xs" style={{ color: theme.node.muted }}>
                         {hasVideoReviewModel ? (
-                            <span className="truncate">解析引擎：{modelOptionName(reviewModel) || reviewModel}</span>
+                            <span className="truncate">解析引擎：{modelDisplayName(config, reviewModel) || reviewModel}</span>
                         ) : (
                             <button
                                 type="button"
@@ -225,10 +240,7 @@ export function CanvasVideoReversePromptDialog({
                             className="w-full"
                             value={targetModel}
                             onChange={(value) => setTargetModel(String(value))}
-                            options={targetOptions.map((opt) => ({
-                                value: opt.value,
-                                label: opt.configured ? `${opt.label}（已启用）` : opt.label,
-                            }))}
+                            options={targetSelectOptions}
                         />
                         <p className="text-[11px] leading-relaxed" style={{ color: theme.node.muted }}>
                             {dialectHint}

@@ -11,6 +11,7 @@ import {
     buildReverseTargetModelOptions,
     FACT_OUTPUT_MODE_OPTIONS,
     inferTargetDialectFamily,
+    reverseTargetModelDisplayName,
 } from "@/lib/canvas/video-reverse-prompt";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { compileMediaFacts, type FactOutputMode } from "@/services/api/operations";
@@ -53,6 +54,20 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
     }, []);
 
     const targetOptions = useMemo(() => buildReverseTargetModelOptions(config), [config]);
+    const targetSelectOptions = useMemo(() => {
+        const mapped = targetOptions.map((item) => ({
+            value: item.value,
+            label: item.configured ? item.label : `${item.label.split("（")[0] || item.label}（未配置）`,
+        }));
+        const currentValue = state?.targetModel?.trim();
+        if (currentValue && !mapped.some((item) => item.value === currentValue)) {
+            mapped.unshift({
+                value: currentValue,
+                label: reverseTargetModelDisplayName(config, currentValue) || currentValue,
+            });
+        }
+        return mapped;
+    }, [config, state?.targetModel, targetOptions]);
 
     if (!state?.factIR) return null;
 
@@ -94,7 +109,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
             });
             if (controller.signal.aborted || seq !== seqRef.current) return null;
             const compiled = response.result;
-            const nextTitle = buildReversePromptResultTitle(sourceTitle, compiled.outputMode, nextState.targetModel);
+            const nextTitle = buildReversePromptResultTitle(sourceTitle, compiled.outputMode, nextState.targetModel, config);
             const updatedNode: CanvasNodeData = {
                 ...node,
                 title: nextTitle,
@@ -211,10 +226,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
                         className="min-w-[120px] max-w-[168px] flex-1"
                         value={state.targetModel}
                         onChange={(value) => void recompile({ targetModel: String(value) })}
-                        options={targetOptions.map((item) => ({
-                            value: item.value,
-                            label: item.configured ? item.label : `${item.label.split("（")[0] || item.label}（未配置）`,
-                        }))}
+                        options={targetSelectOptions}
                     />
                 ) : (
                     <Select
