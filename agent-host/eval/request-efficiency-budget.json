@@ -1,7 +1,7 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3566,
-  "maxToolsChars": 49607,
+  "maxToolsChars": 49727,
   "maxHeaderPlusToolsChars": 53173,
   "toolChars": {
     "asset_entity_upsert": 1614,
@@ -36,7 +36,7 @@
     "canvas_video_extract_frames": 704,
     "canvas_video_separate_audio": 453,
     "file_read": 555,
-    "generation_estimate": 966,
+    "generation_estimate": 951,
     "media_check": 955,
     "media_inspect": 756,
     "media_overview": 714,
@@ -48,10 +48,10 @@
     "web_fetch": 390,
     "web_search": 356,
     "workspace_account_activity": 508,
-    "canvas_timeline_deliver": 3437,
-    "plan_update": 487,
+    "canvas_timeline_deliver": 3565,
+    "plan_update": 479,
     "assistant_decision_card": 2467,
-    "skill_load": 229,
+    "skill_load": 244,
     "tool_search": 646,
     "codemode": 1362
   },
@@ -278,6 +278,10 @@
       "reason": "增加用户语言跟随（含计划/决策卡/报错）与纯音乐 audioLyrics 留空规则，修复海外英文界面中文泄漏及纯音乐误填歌词报错",
       "maxHeaderChars": 3566,
       "maxHeaderPlusToolsChars": 53173
+    },
+    {
+      "reason": "时间线 v2 新增音频循环铺底（loop/loopDurationMs）与硬切纯音频跨缝叠化（audioCrossfadeMs）参数",
+      "maxToolsChars": 49727
     }
   ]
 }

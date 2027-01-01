@@ -85,11 +85,23 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 				continue
 			}
 		}
-		if clip.StartMs < 0 || clip.SourceStartMs < 0 || clip.FadeInMs < 0 || clip.FadeOutMs < 0 {
+		if clip.StartMs < 0 || clip.SourceStartMs < 0 || clip.FadeInMs < 0 || clip.FadeOutMs < 0 || clip.AudioCrossfadeMs < 0 || clip.LoopDurationMs < 0 {
 			return plan, ErrNegativeTime
 		}
 		if clip.Volume < 0 {
 			return plan, fmt.Errorf("%w：%s", ErrInvalidVolume, clipLabel(clip))
+		}
+		if (clip.Loop || clip.LoopDurationMs > 0) && clip.Kind != KindAudio {
+			return plan, fmt.Errorf("%w：%s（仅音频片段支持循环铺底）", ErrInvalidClip, clipLabel(clip))
+		}
+		if clip.LoopDurationMs > MaxLoopDurationMs {
+			return plan, fmt.Errorf("%w：%s（循环切片时长不能超过 %d 毫秒）", ErrInvalidClip, clipLabel(clip), MaxLoopDurationMs)
+		}
+		if clip.AudioCrossfadeMs > 0 && clip.Kind != KindVideo {
+			return plan, fmt.Errorf("%w：%s（仅视频片段支持跨切点音频叠化）", ErrInvalidTransition, clipLabel(clip))
+		}
+		if clip.AudioCrossfadeMs > MaxAudioCrossfadeMs {
+			return plan, fmt.Errorf("%w：%s（跨切点音频叠化需在 0–%d 毫秒之间）", ErrInvalidTransition, clipLabel(clip), MaxAudioCrossfadeMs)
 		}
 		speed, err := normalizeClipSpeed(clip)
 		if err != nil {
@@ -125,18 +137,35 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			if source.HasAudio != nil && !*source.HasAudio {
 				return plan, ErrMissingAudioTrack
 			}
+			loopDurMs := clip.LoopDurationMs
+			if clip.Loop && loopDurMs == 0 {
+				var availSourceMs int64
+				if sourcesProvided && source.DurationMs > clip.SourceStartMs {
+					availSourceMs = source.DurationMs - clip.SourceStartMs
+				} else if clip.SourceDurationMs > clip.SourceStartMs {
+					availSourceMs = clip.SourceDurationMs - clip.SourceStartMs
+				}
+				if availSourceMs > 0 {
+					timelineAvail := int64(math.Floor(float64(availSourceMs) / speed))
+					if timelineAvail > 0 {
+						loopDurMs = min(min(timelineAvail, MaxLoopDurationMs), clip.DurationMs)
+					}
+				}
+			}
 			plan.Audio = append(plan.Audio, AudioClip{
-				ClipID:        clip.ID,
-				TrackID:       clip.TrackID,
-				SourceID:      sourceID,
-				StartMs:       clip.StartMs,
-				DurationMs:    clip.DurationMs,
-				SourceStartMs: clip.SourceStartMs,
-				Volume:        clip.Volume,
-				FadeInMs:      clip.FadeInMs,
-				FadeOutMs:     clip.FadeOutMs,
-				Speed:         planSpeedField(speed),
-				Muted:         muted[clip.TrackID],
+				ClipID:         clip.ID,
+				TrackID:        clip.TrackID,
+				SourceID:       sourceID,
+				StartMs:        clip.StartMs,
+				DurationMs:     clip.DurationMs,
+				SourceStartMs:  clip.SourceStartMs,
+				Volume:         clip.Volume,
+				FadeInMs:       clip.FadeInMs,
+				FadeOutMs:      clip.FadeOutMs,
+				Loop:           clip.Loop,
+				LoopDurationMs: loopDurMs,
+				Speed:          planSpeedField(speed),
+				Muted:          muted[clip.TrackID],
 			})
 		case KindVideo, KindImage:
 			if clip.DurationMs <= 0 {
@@ -146,6 +175,9 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			clip.FitMode = fitMode
 			clip.TransitionIn = transitionIn
 			if trackKind[clip.TrackID] == KindOverlay || clip.Overlay != nil {
+				if clip.AudioCrossfadeMs > 0 {
+					return plan, fmt.Errorf("%w：%s（叠画层不支持跨切点音频叠化）", ErrInvalidTransition, clipLabel(clip))
+				}
 				layout, err := normalizeOverlayLayout(clip.Overlay)
 				if err != nil {
 					return plan, fmt.Errorf("%w：%s", err, clipLabel(clip))
@@ -252,20 +284,21 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			hasAudio = false
 		}
 		plan.Segments = append(plan.Segments, Segment{
-			Kind:          clip.Kind,
-			ClipID:        clip.ID,
-			SourceID:      sourceID,
-			StartMs:       emitted,
-			DurationMs:    clip.DurationMs,
-			SourceStartMs: clip.SourceStartMs,
-			Volume:        clip.Volume,
-			FadeInMs:      clip.FadeInMs,
-			FadeOutMs:     clip.FadeOutMs,
-			Speed:         clip.Speed,
-			FitMode:       clip.FitMode,
-			TransitionIn:  clip.TransitionIn,
-			Muted:         trackMuted,
-			HasAudio:      hasAudio,
+			Kind:             clip.Kind,
+			ClipID:           clip.ID,
+			SourceID:         sourceID,
+			StartMs:          emitted,
+			DurationMs:       clip.DurationMs,
+			SourceStartMs:    clip.SourceStartMs,
+			Volume:           clip.Volume,
+			FadeInMs:         clip.FadeInMs,
+			FadeOutMs:        clip.FadeOutMs,
+			AudioCrossfadeMs: clip.AudioCrossfadeMs,
+			Speed:            clip.Speed,
+			FitMode:          clip.FitMode,
+			TransitionIn:     clip.TransitionIn,
+			Muted:            trackMuted,
+			HasAudio:         hasAudio,
 		})
 		emitted, err = addDuration(emitted, clip.DurationMs)
 		if err != nil {
@@ -428,6 +461,18 @@ func validateSourceTiming(clip Clip, source SourceMeta, sourcesProvided bool) er
 	if !sourcesProvided || source.DurationMs <= 0 || clip.Kind == KindImage {
 		return nil
 	}
+	if clip.Kind == KindAudio && clip.Loop {
+		if clip.SourceStartMs >= source.DurationMs {
+			return fmt.Errorf("%w：%s", ErrInsufficientDuration, clipLabel(clip))
+		}
+		if clip.LoopDurationMs > 0 {
+			reqEnd, err := addDuration(clip.SourceStartMs, requiredSourceDurationMs(clip.LoopDurationMs, clip.Speed))
+			if err != nil || reqEnd > source.DurationMs+DurationToleranceMs {
+				return fmt.Errorf("%w：%s", ErrInsufficientDuration, clipLabel(clip))
+			}
+		}
+		return nil
+	}
 	if clip.SourceStartMs+requiredSourceDurationMs(clip.DurationMs, clip.Speed) > source.DurationMs+DurationToleranceMs {
 		return fmt.Errorf("%w：%s", ErrInsufficientDuration, clipLabel(clip))
 	}
@@ -506,6 +551,17 @@ func normalizeClipTransition(clip Clip) (*Transition, error) {
 
 func validateSegmentTransitions(segments []Segment) error {
 	for i, seg := range segments {
+		if seg.AudioCrossfadeMs > 0 {
+			if i == 0 || segments[i-1].Kind == KindGap {
+				return fmt.Errorf("%w：%s（跨切点音频叠化需要紧邻的前序片段）", ErrInvalidTransition, seg.ClipID)
+			}
+			if seg.TransitionIn != nil && seg.TransitionIn.Type == TransitionCrossfade {
+				return fmt.Errorf("%w：%s（叠化转场已自带音频叠化，无需同时设置 audioCrossfadeMs）", ErrInvalidTransition, seg.ClipID)
+			}
+			if seg.AudioCrossfadeMs >= seg.DurationMs || seg.AudioCrossfadeMs >= segments[i-1].DurationMs {
+				return fmt.Errorf("%w：%s（音频叠化时长必须小于相邻两个片段的时长）", ErrInvalidTransition, seg.ClipID)
+			}
+		}
 		if seg.TransitionIn == nil {
 			continue
 		}

@@ -388,7 +388,18 @@ func actorTravelDirXZ(actor CastMember, hasSubject bool) (float64, float64) {
 
 func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec float64) CompiledShot {
 	fov := focalToFOVDeg(shot.FocalLengthMm)
-	subject, hasSubject := findCastMember(spec.Cast, shot.SubjectID)
+	requestedID := strings.TrimSpace(shot.SubjectID)
+	subject, hasExplicitActor := findCastMember(spec.Cast, requestedID)
+	hasSubject := hasExplicitActor
+	useGroupFraming := !hasExplicitActor &&
+		len(spec.Cast) >= 2 &&
+		shot.Angle != "over_shoulder" &&
+		shot.Angle != "rear_chase" &&
+		shot.Angle != "low_side_track" &&
+		shot.Angle != "bird_eye" &&
+		shot.CameraMove != "rear_chase" &&
+		shot.CameraMove != "low_side_track"
+
 	if !hasSubject && len(spec.Cast) > 0 {
 		subject = spec.Cast[0]
 		hasSubject = true
@@ -398,16 +409,74 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 	subjectHeight := DefaultActorHeight
 	subjectYaw := 0.0
 	subjStartPos := Vec3{0, 0, 0}
-	if hasSubject {
+	distance := distanceForShotSize(shot.ShotSize, subjectHeight, fov)
+	groupCenteredOnProp := false
+	var groupStartCentroid Vec3
+
+	if useGroupFraming {
+		var sumX, sumZ, sumH float64
+		minX, maxX := math.Inf(1), math.Inf(-1)
+		minZ, maxZ := math.Inf(1), math.Inf(-1)
+		for _, a := range spec.Cast {
+			p := SampleActorAtTime(a, timeOffsetSec)
+			sumX += p[0]
+			sumZ += p[2]
+			sumH += ActorHeightForPreset(a.BodyPreset)
+			if p[0] < minX {
+				minX = p[0]
+			}
+			if p[0] > maxX {
+				maxX = p[0]
+			}
+			if p[2] < minZ {
+				minZ = p[2]
+			}
+			if p[2] > maxZ {
+				maxZ = p[2]
+			}
+		}
+		cx, cz := sumX/float64(len(spec.Cast)), sumZ/float64(len(spec.Cast))
+		groupStartCentroid = Vec3{round3(cx), 0, round3(cz)}
+		// If caller explicitly targeted a prop (e.g. center tea table), honor its XZ anchor.
+		for _, prop := range spec.Props {
+			if strings.EqualFold(prop.ID, requestedID) {
+				cx, cz = prop.Position[0], prop.Position[2]
+				groupCenteredOnProp = true
+				break
+			}
+		}
+		subjStartPos = Vec3{round3(cx), 0, round3(cz)}
+		subjectHeight = sumH / float64(len(spec.Cast))
+		baseTarget = targetForShotSize(subjStartPos, subjectHeight, shot.ShotSize)
+		// Default group view faces from +Z toward the cast line so DA3 metric stages remain centered,
+		// perpendicular to the primary two-actor axis when they stand side-by-side.
+		p0 := SampleActorAtTime(spec.Cast[0], timeOffsetSec)
+		p1 := SampleActorAtTime(spec.Cast[1], timeOffsetSec)
+		ax, az := p1[0]-p0[0], p1[2]-p0[2]
+		if math.Hypot(ax, az) > 0.25 {
+			nx, nz := -az, ax
+			if nz < 0 {
+				nx, nz = -nx, -nz
+			}
+			subjectYaw = math.Atan2(nx, nz) * 180.0 / math.Pi
+		} else {
+			subjectYaw = 0
+		}
+		span := math.Hypot(maxX-minX, maxZ-minZ)
+		tanHalfV := math.Tan((fov * math.Pi / 180.0) * 0.5)
+		tanHalfH := math.Max(0.28, tanHalfV*(16.0/9.0))
+		spanDist := ((span * 0.5) + 0.55) / (0.76 * tanHalfH)
+		distance = math.Max(distanceForShotSize(shot.ShotSize, subjectHeight, fov), spanDist)
+	} else if hasSubject {
 		subjStartPos = SampleActorAtTime(subject, timeOffsetSec)
 		subjectHeight = ActorHeightForPreset(subject.BodyPreset)
 		baseTarget = targetForShotSize(subjStartPos, subjectHeight, shot.ShotSize)
 		subjectYaw = resolveActorYaw(subject, spec.Cast, Vec3{subjStartPos[0], subjectHeight * 0.8, subjStartPos[2] + 3.0})
+		distance = distanceForShotSize(shot.ShotSize, subjectHeight, fov)
 	} else {
 		baseTarget = Vec3{0, 1.1, 0}
 	}
 
-	distance := distanceForShotSize(shot.ShotSize, subjectHeight, fov)
 	subjForAngle := subject
 	subjForAngle.Position = subjStartPos
 	basePos, baseTarget, baseRoll := positionForAngle(shot, spec.Cast, subjForAngle, hasSubject, baseTarget, distance, subjectYaw, fov, timeOffsetSec)
@@ -420,7 +489,7 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 		}
 	}
 
-	follow := hasSubject && (shot.FollowSubject || shot.Angle == "rear_chase" || shot.Angle == "low_side_track" || shot.CameraMove == "rear_chase" || shot.CameraMove == "low_side_track")
+	follow := hasSubject && !groupCenteredOnProp && (shot.FollowSubject || shot.Angle == "rear_chase" || shot.Angle == "low_side_track" || shot.CameraMove == "rear_chase" || shot.CameraMove == "low_side_track")
 
 	fps := shot.FPS
 	if fps <= 0 {
@@ -434,8 +503,20 @@ func solveShotCamera(spec DirectorStageSpec, shot DirectorShot, timeOffsetSec fl
 		pos := basePos
 		tgt := baseTarget
 		if follow {
-			cur := SampleActorAtTime(subject, timeOffsetSec+tNorm*shot.DurationSec)
-			dx, dz := cur[0]-subjStartPos[0], cur[2]-subjStartPos[2]
+			var dx, dz float64
+			if useGroupFraming {
+				var sx, sz float64
+				for _, a := range spec.Cast {
+					p := SampleActorAtTime(a, timeOffsetSec+tNorm*shot.DurationSec)
+					sx += p[0]
+					sz += p[2]
+				}
+				dx = sx/float64(len(spec.Cast)) - groupStartCentroid[0]
+				dz = sz/float64(len(spec.Cast)) - groupStartCentroid[2]
+			} else {
+				cur := SampleActorAtTime(subject, timeOffsetSec+tNorm*shot.DurationSec)
+				dx, dz = cur[0]-subjStartPos[0], cur[2]-subjStartPos[2]
+			}
 			pos = Vec3{basePos[0] + dx, basePos[1], basePos[2] + dz}
 			tgt = Vec3{baseTarget[0] + dx, baseTarget[1], baseTarget[2] + dz}
 		}

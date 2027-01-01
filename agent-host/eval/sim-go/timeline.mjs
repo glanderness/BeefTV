@@ -118,6 +118,21 @@ export function validateTimelineShape(timeline, doc = null, state = null) {
     requireInteger(clip.startMs, `片段开始时间不合法: ${id}`);
     requireInteger(clip.durationMs, `片段时长不合法: ${id}`);
     if (clip.durationMs <= 0) throw invalidArg('invalid_timeline', `片段时长必须大于 0: ${id}`);
+    if ((clip.loop === true || (clip.loopDurationMs !== undefined && clip.loopDurationMs > 0)) && kind !== 'audio') {
+      throw invalidArg('invalid_timeline', `仅音频片段支持循环铺底: ${id}`);
+    }
+    if (clip.loopDurationMs !== undefined) {
+      requireInteger(clip.loopDurationMs, `循环切片时长不合法: ${id}`);
+      if (clip.loopDurationMs > 60000) {
+        throw invalidArg('invalid_timeline', `循环切片时长不能超过 60000ms: ${id}`);
+      }
+    }
+    if (clip.audioCrossfadeMs !== undefined) {
+      requireInteger(clip.audioCrossfadeMs, `跨切点音频叠化不合法: ${id}`);
+      if (clip.audioCrossfadeMs > 1000 || (clip.audioCrossfadeMs > 0 && kind !== 'video')) {
+        throw invalidArg('invalid_timeline', `跨切点音频叠化仅支持视频且不超过 1000ms: ${id}`);
+      }
+    }
     if (kind === 'subtitle') {
       if (!String(clip.text || '').trim()) throw invalidArg('invalid_timeline', `字幕片段缺少文字: ${id}`);
       continue;

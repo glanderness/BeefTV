@@ -31,6 +31,11 @@ import {
 import { createDurableTakeoverExtension } from './durable-takeover.mjs';
 import { createDecisionCardHostTool } from './decision-card.mjs';
 import {
+  EDITOR_SUBAGENT_TOOL_NAMES,
+  createEditorReviewHostTool,
+  isRootConversation,
+} from './editor-subagent.mjs';
+import {
   closeSharedPhotonImages,
   createSharedFitImagesExtension,
   getSharedPhotonImages,
@@ -63,6 +68,7 @@ const fail = (reason) => Object.assign(new Error(reason), { reason });
 const MODEL_ONLY_HOST_TOOL_LABELS = new Set([
   'skill.script.run',
   'plan.update',
+  'studio.editor.review',
   'workspace.channel.upsert',
   'workspace.web_search.configure',
   'plugin.protocol.install',
@@ -223,7 +229,17 @@ export async function installDurableExtensions({
           throw error;
         }
       },
-    }, createDecisionCardHostTool({ entry, readCanvas })];
+    }, createDecisionCardHostTool({ entry, readCanvas }), createEditorReviewHostTool({
+      entry,
+      getEditorTools: () => selectedHostTools.filter((t) => EDITOR_SUBAGENT_TOOL_NAMES.has(t.name)),
+      getEditorExtensions: (tools) => {
+        const toolNames = new Set((tools || []).map((t) => t.name));
+        return [
+          ...activeHostNamespaceExtensions.filter((ext) => (ext.tools || []).some((t) => toolNames.has(t.name))),
+          ...(fitImagesExtension ? [fitImagesExtension] : []),
+        ];
+      },
+    })];
     if (skills) {
       items.push({
         name: 'skill_load', label: 'skill.load', readOnly: false, replay: 'safe',
@@ -550,6 +566,7 @@ export async function installDurableExtensions({
         recordModelResponseDiagnostics(dispatchDiagnostics, entry, message, normalized);
       },
       afterTools: async (_assistant, _results, _runtime, context) => {
+        if (!isRootConversation(_runtime, entry)) return;
         entry._authorizedRound = null;
         const dirty = entry.studioDigestDirtyAfterTools === true;
         entry.studioDigestDirtyAfterTools = false;
@@ -760,6 +777,7 @@ export async function installDurableExtensions({
         }
       },
       onYield: async (message, _runtime, context) => {
+        if (!isRootConversation(_runtime, entry)) return;
         if (message?.stopReason === 'length') return;
         if (entry.generation.aborted || entry.generation.pendingInput?.state === 'pending' || entry.generation.pendingInputError) return;
         if ((entry.turn.scriptProposals || []).some((item) => item?.status === 'pending')) return;
@@ -807,11 +825,15 @@ export async function installDurableExtensions({
     authorization,
   });
 
+  let activeHostNamespaceExtensions = [];
+  let fitImagesExtension = null;
+
   function installHostNamespaceExtensions(tools) {
     const nsExts = buildHostNamespaceExtensions({ tools, namespaces: getNamespaces() });
     for (const ext of nsExts) {
       registry.install(ext);
     }
+    activeHostNamespaceExtensions = nsExts;
     return nsExts;
   }
 
@@ -821,7 +843,8 @@ export async function installDurableExtensions({
   registry.install(approvalExtension);
   if (enableImageFitting) {
     try {
-      registry.install(await createSharedFitImagesExtension());
+      fitImagesExtension = await createSharedFitImagesExtension();
+      registry.install(fitImagesExtension);
     } catch (error) {
       console.error(`agent-host: Photon 图片预压缩扩展初始化失败（退回原图传递）：${error?.message || error}`);
     }

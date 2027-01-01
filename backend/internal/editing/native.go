@@ -56,10 +56,25 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		args = append(args, "-progress", pipe)
 	}
 	hasCrossfade := false
+	hasAudioCrossfade := false
 	tailExtendMs := make([]int64, len(plan.Segments))
 	videoFadeInMs := make([]int64, len(plan.Segments))
 	videoFadeOutMs := make([]int64, len(plan.Segments))
+	audioPreRollMs := make([]int64, len(plan.Segments))
+	audioPostRollMs := make([]int64, len(plan.Segments))
+	audioCutFadeInMs := make([]int64, len(plan.Segments))
+	audioCutFadeOutMs := make([]int64, len(plan.Segments))
 	for i, seg := range plan.Segments {
+		if seg.AudioCrossfadeMs > 0 && i > 0 && plan.Segments[i-1].Kind != KindGap {
+			hasAudioCrossfade = true
+			speed := EffectiveSpeed(seg.Speed)
+			half := seg.AudioCrossfadeMs / 2
+			maxTimelinePre := int64(math.Floor(float64(seg.SourceStartMs) / speed))
+			audioPreRollMs[i] = min(half, maxTimelinePre)
+			audioPostRollMs[i-1] = max(audioPostRollMs[i-1], seg.AudioCrossfadeMs-audioPreRollMs[i])
+			audioCutFadeInMs[i] = max(audioCutFadeInMs[i], seg.AudioCrossfadeMs)
+			audioCutFadeOutMs[i-1] = max(audioCutFadeOutMs[i-1], seg.AudioCrossfadeMs)
+		}
 		if seg.TransitionIn == nil {
 			continue
 		}
@@ -112,9 +127,13 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		if seg.Kind == KindVideo && seg.HasAudio && !seg.Muted {
 			// Give audio demuxers priming slack (e.g. AAC 1024-sample priming delay)
 			// before atrim cuts to the exact segment duration.
-			args = appendFileInput(args, []string{"-ss", fmt.Sprintf("%.3f", float64(seg.SourceStartMs)/1000), "-t", fmt.Sprintf("%.3f", srcReadSec+0.200)}, path)
+			preSourceMs := int64(math.Round(float64(audioPreRollMs[i]) * speed))
+			aStartMs := max(int64(0), seg.SourceStartMs-preSourceMs)
+			aReadSec := float64(renderDurMs+audioPreRollMs[i]+audioPostRollMs[i]) * speed / 1000
+			args = appendFileInput(args, []string{"-ss", fmt.Sprintf("%.3f", float64(aStartMs)/1000), "-t", fmt.Sprintf("%.3f", aReadSec+0.200)}, path)
 		} else {
-			args = append(args, "-f", "lavfi", "-t", fmt.Sprintf("%.3f", max(duration, 0.050)), "-i", fmt.Sprintf("anullsrc=r=%d:cl=stereo", rate))
+			aNullSec := float64(renderDurMs+audioPreRollMs[i]+audioPostRollMs[i]) / 1000
+			args = append(args, "-f", "lavfi", "-t", fmt.Sprintf("%.3f", max(aNullSec, 0.050)), "-i", fmt.Sprintf("anullsrc=r=%d:cl=stereo", rate))
 		}
 		volume := seg.Volume
 		ptsExpr := "PTS-STARTPTS"
@@ -139,17 +158,69 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 		if perClipLoudnorm && seg.Kind == KindVideo && seg.HasAudio && !seg.Muted && seg.Volume > 0 && seg.DurationMs >= 2000 {
 			clipLoudnorm = fmt.Sprintf(",loudnorm=I=-15:TP=-1.5:LRA=11,aresample=%d", rate)
 		}
-		effFadeIn := max(seg.FadeInMs, videoFadeInMs[i])
-		effFadeOut := max(seg.FadeOutMs, videoFadeOutMs[i])
+		effFadeIn := max(max(seg.FadeInMs, videoFadeInMs[i]), audioCutFadeInMs[i])
+		effFadeOut := max(max(seg.FadeOutMs, videoFadeOutMs[i]), audioCutFadeOutMs[i])
+		if hasCrossfade && hasAudioCrossfade {
+			if seg.TransitionIn != nil && seg.TransitionIn.Type == TransitionCrossfade && i > 0 && plan.Segments[i-1].Kind != KindGap {
+				effFadeIn = max(effFadeIn, seg.TransitionIn.DurationMs)
+			}
+			if tailExtendMs[i] > 0 {
+				effFadeOut = max(effFadeOut, tailExtendMs[i])
+			}
+		}
+		aSegDurMs := renderDurMs + audioPreRollMs[i] + audioPostRollMs[i]
 		// Place asetpts after apad with a sample-count fallback so 0-frame audio
 		// inputs (e.g. seek past a shorter audio track) get monotonic timestamps
 		// starting at 0 instead of AV_NOPTS_VALUE.
 		filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s%s,volume=%.3f,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s[a%d]",
-			2*i+1, rate, tempo, clipLoudnorm, volume, duration, audioFades(effFadeIn, effFadeOut, renderDurMs), i))
+			2*i+1, rate, tempo, clipLoudnorm, volume, float64(aSegDurMs)/1000, audioFades(effFadeIn, effFadeOut, aSegDurMs), i))
 		labels += fmt.Sprintf("[v%d][a%d]", i, i)
 	}
-	if !hasCrossfade {
+	if !hasCrossfade && !hasAudioCrossfade {
 		filters = append(filters, fmt.Sprintf("%sconcat=n=%d:v=1:a=1[vbase][abase]", labels, len(plan.Segments)))
+	} else if !hasCrossfade && hasAudioCrossfade {
+		vLabels := ""
+		aMixLabels := ""
+		for i, seg := range plan.Segments {
+			vLabels += fmt.Sprintf("[v%d]", i)
+			delayMs := max(int64(0), seg.StartMs-audioPreRollMs[i])
+			filters = append(filters, fmt.Sprintf("[a%d]adelay=%d:all=1[ad%d]", i, delayMs, i))
+			aMixLabels += fmt.Sprintf("[ad%d]", i)
+		}
+		filters = append(filters, fmt.Sprintf("%sconcat=n=%d:v=1:a=0[vbase]", vLabels, len(plan.Segments)))
+		filters = append(filters, fmt.Sprintf("%samix=inputs=%d:duration=longest:normalize=0,atrim=duration=%.3f[abase]", aMixLabels, len(plan.Segments), float64(plan.DurationMs)/1000))
+	} else if hasCrossfade && hasAudioCrossfade {
+		// Combine visual xfade/concat independently from timeline-aligned audio amix so
+		// audioPreRoll/PostRoll never desyncs video concat or xfade offsets.
+		curV := "[v0]"
+		curDurMs := renderDursMs[0]
+		for i := 1; i < len(plan.Segments); i++ {
+			seg := plan.Segments[i]
+			outV := fmt.Sprintf("[vx%d]", i)
+			if i == len(plan.Segments)-1 {
+				outV = "[vbase]"
+			}
+			if seg.TransitionIn != nil && seg.TransitionIn.Type == TransitionCrossfade && plan.Segments[i-1].Kind != KindGap {
+				d := seg.TransitionIn.DurationMs
+				offsetSec := float64(curDurMs-d) / 1000
+				durSec := float64(d) / 1000
+				filters = append(filters, fmt.Sprintf("%s[v%d]xfade=transition=fade:duration=%.3f:offset=%.3f,settb=1/%d,setpts=PTS-STARTPTS%s", curV, i, durSec, offsetSec, fps, outV))
+				curDurMs = curDurMs + renderDursMs[i] - d
+			} else {
+				rawV := fmt.Sprintf("[vcat%d]", i)
+				filters = append(filters, fmt.Sprintf("%s[v%d]concat=n=2:v=1:a=0%s", curV, i, rawV))
+				filters = append(filters, fmt.Sprintf("%ssettb=1/%d,setpts=PTS-STARTPTS%s", rawV, fps, outV))
+				curDurMs += renderDursMs[i]
+			}
+			curV = outV
+		}
+		aMixLabels := ""
+		for i, seg := range plan.Segments {
+			delayMs := max(int64(0), seg.StartMs-audioPreRollMs[i])
+			filters = append(filters, fmt.Sprintf("[a%d]adelay=%d:all=1[ad%d]", i, delayMs, i))
+			aMixLabels += fmt.Sprintf("[ad%d]", i)
+		}
+		filters = append(filters, fmt.Sprintf("%samix=inputs=%d:duration=longest:normalize=0,atrim=duration=%.3f[abase]", aMixLabels, len(plan.Segments), float64(plan.DurationMs)/1000))
 	} else {
 		curV := "[v0]"
 		curA := "[a0]"
@@ -186,14 +257,36 @@ func BuildFFmpegArgs(plan Plan, files map[string]string, target string, options 
 			return nil
 		}
 		speed := EffectiveSpeed(seg.Speed)
-		srcReadSec := float64(seg.DurationMs) * speed / 1000
-		args = appendFileInput(args, []string{"-ss", fmt.Sprintf("%.3f", float64(seg.SourceStartMs)/1000), "-t", fmt.Sprintf("%.3f", srcReadSec+0.200)}, path)
 		volume := seg.Volume
 		if seg.Muted {
 			volume = 0
 		}
-		filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s,volume=%.3f,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s,adelay=%d:all=1[extra%d]",
-			2*len(plan.Segments)+i, rate, atempoFilterChain(speed), volume, float64(seg.DurationMs)/1000, audioFades(seg.FadeInMs, seg.FadeOutMs, seg.DurationMs), seg.StartMs, i))
+		if seg.Loop {
+			sliceMs := seg.LoopDurationMs
+			if sliceMs <= 0 {
+				sliceMs = min(seg.DurationMs, int64(4000))
+			}
+			sliceMs = min(min(sliceMs, seg.DurationMs), MaxLoopDurationMs)
+			if sliceMs >= seg.DurationMs {
+				srcReadSec := float64(seg.DurationMs) * speed / 1000
+				args = appendFileInput(args, []string{"-ss", fmt.Sprintf("%.3f", float64(seg.SourceStartMs)/1000), "-t", fmt.Sprintf("%.3f", srcReadSec+0.200)}, path)
+				filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s,volume=%.3f,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s,adelay=%d:all=1[extra%d]",
+					2*len(plan.Segments)+i, rate, atempoFilterChain(speed), volume, float64(seg.DurationMs)/1000, audioFades(seg.FadeInMs, seg.FadeOutMs, seg.DurationMs), seg.StartMs, i))
+			} else {
+				sliceSec := float64(sliceMs) / 1000
+				srcSliceReadSec := sliceSec * speed
+				args = appendFileInput(args, []string{"-ss", fmt.Sprintf("%.3f", float64(seg.SourceStartMs)/1000), "-t", fmt.Sprintf("%.3f", srcSliceReadSec+0.200)}, path)
+				loopFadeMs := min(int64(150), sliceMs/4)
+				loopSamples := max(int64(1), min(int64(math.Round(sliceSec*float64(rate))), int64(MaxLoopDurationMs/1000)*int64(rate)))
+				filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s,aloop=loop=-1:size=%d,atrim=duration=%.3f,volume=%.3f%s,adelay=%d:all=1[extra%d]",
+					2*len(plan.Segments)+i, rate, atempoFilterChain(speed), sliceSec, audioFades(loopFadeMs, loopFadeMs, sliceMs), loopSamples, float64(seg.DurationMs)/1000, volume, audioFades(seg.FadeInMs, seg.FadeOutMs, seg.DurationMs), seg.StartMs, i))
+			}
+		} else {
+			srcReadSec := float64(seg.DurationMs) * speed / 1000
+			args = appendFileInput(args, []string{"-ss", fmt.Sprintf("%.3f", float64(seg.SourceStartMs)/1000), "-t", fmt.Sprintf("%.3f", srcReadSec+0.200)}, path)
+			filters = append(filters, fmt.Sprintf("[%d:a]aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo%s,volume=%.3f,apad,asetpts=if(isnan(PTS-STARTPTS)\\,NB_CONSUMED_SAMPLES/SR/TB\\,PTS-STARTPTS),atrim=duration=%.3f%s,adelay=%d:all=1[extra%d]",
+				2*len(plan.Segments)+i, rate, atempoFilterChain(speed), volume, float64(seg.DurationMs)/1000, audioFades(seg.FadeInMs, seg.FadeOutMs, seg.DurationMs), seg.StartMs, i))
+		}
 		mix += fmt.Sprintf("[extra%d]", i)
 	}
 	audioPost := ""

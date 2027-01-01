@@ -55,6 +55,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   // timeline 剪辑与渲染（canvas_timeline_deliver 与恢复导出 canvas_project_export 保持直露）
   'canvas.timeline.update',
   'canvas.timeline.render',
+  'studio.editor.review',
   // library 检索与设定集（asset.get 保持直露以兼容既有探针与单素材速查）
   'asset.organize',
   'project.media.search',
