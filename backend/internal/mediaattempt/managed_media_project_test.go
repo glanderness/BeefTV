@@ -64,10 +64,53 @@ func TestManagedMediaPortProjectAudioStageAndReconciling(t *testing.T) {
 		t.Fatalf("expected BeefReconcileDeadline persisted, got %+v", got.BeefReconcileDeadline)
 	}
 
-	// if server later resumes in_progress, stage flips back to 音频生成中
+	// if server later resumes in_progress without reconcile_pending/deadline,
+	// stage flips back to 音频生成中 AND stale BeefReconcileDeadline is cleared.
 	port.Project(ctx, beeftv.MediaTask{MediaType: "audio", Status: "in_progress"})
 	got, _ = repo.Task(task.ID)
 	if got.Stage != "音频生成中" {
 		t.Fatalf("resumed in_progress stage = %q, want 音频生成中", got.Stage)
+	}
+	if got.BeefReconcileDeadline != nil {
+		t.Fatalf("expected stale BeefReconcileDeadline cleared on in_progress, got %q", *got.BeefReconcileDeadline)
+	}
+}
+
+func TestManagedMediaPortProjectCancelledCompletedPreservesPendingSettlementGuard(t *testing.T) {
+	svc, repo, _ := newAuthTestService(t, &stubManagedConnections{})
+	port := managedMediaPort{service: svc}
+	pending := "pending"
+	staleDeadline := "2027-01-01T06:32:46Z"
+	task := model.Task{
+		ID:                    "task-video-cancelled-pending",
+		UserID:                "user-1",
+		Type:                  "canvas_video",
+		Status:                model.TaskStatusCancelled,
+		Stage:                 "任务已取消",
+		BeefUsageState:        &pending,
+		BeefReconcileDeadline: &staleDeadline,
+		InputJSON:             `{"mode":"video","config":{"credentialRef":"` + beeftv.CredentialRef + `","mediaProtocolVersion":"` + beeftv.MediaProtocolVersion + `","model":"minimax-h3-beeftv"}}`,
+	}
+	if err := repo.DB().Create(&task).Error; err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	ctx := context.WithValue(context.Background(), TaskContext{}, task)
+	completed := "completed"
+	settled := "settled"
+	port.Project(ctx, beeftv.MediaTask{
+		MediaType:    "video",
+		Status:       "completed",
+		UsageState:   &completed,
+		BillingState: &settled,
+	})
+	got, err := repo.Task(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BeefReconcileDeadline != nil {
+		t.Fatalf("expected stale BeefReconcileDeadline cleared, got %q", *got.BeefReconcileDeadline)
+	}
+	if !got.MediaSettlementPending() {
+		t.Fatalf("cancelled task lost pending settlement guard before media recovery saved completion: usage=%v billing=%v", got.BeefUsageState, got.BeefBillingState)
 	}
 }

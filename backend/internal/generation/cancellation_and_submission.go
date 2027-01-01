@@ -71,6 +71,10 @@ func RequestProviderCancellation(ctx context.Context, repo *repository.Repositor
 	if hydrateID != nil {
 		hydrateID(task)
 	}
+	taskRef, managedEnvelope := managedEnvelopeTaskRef(repo, task)
+	if strings.TrimSpace(task.ProviderRequestID) == "" && strings.TrimSpace(task.ImageJobID) == "" && !managedEnvelope {
+		return nil
+	}
 	if task.ProviderRequestID != "" {
 		if err := repo.UpdateTaskProviderState(task.ID, task.ProviderRequestID, task.PollStage, task.NextPollAt); err != nil {
 			return err
@@ -97,13 +101,61 @@ func RequestProviderCancellation(ctx context.Context, repo *repository.Repositor
 		requestCtx = bindTaskCtx(requestCtx, requestTask)
 	}
 	isOfficialTool := !IsCustomMediaToolInput(input) && (managedConnection(input.Config) || IsBeefTVVideoConfig(requestCtx, input.Config))
-	if !SupportsProviderCancellation(input.Config.InterfaceType) && !(isOfficialTool && (isUpscaleTask || isSubtitleEraseTask)) {
+	isOfficialManagedAsync := isOfficialTool && managedEnvelope && (task.Type == "canvas_video" || strings.HasPrefix(task.Type, "video_") || task.Type == "canvas_audio" || isUpscaleTask || isSubtitleEraseTask)
+	if !SupportsProviderCancellation(input.Config.InterfaceType) && !(isOfficialTool && (isUpscaleTask || isSubtitleEraseTask)) && !isOfficialManagedAsync {
 		return MarkProviderCancellationUncertain(repo, task, providerCancellationUncertainMessage("当前上游协议不支持取消"), logTask)
 	}
 	requestCtx = WithProviderRequestKind(requestCtx, "cancel")
 
+	useManagedCancel := isOfficialManagedAsync && !(isSubtitleEraseTask && (strings.TrimSpace(task.ImageJobID) != "" || strings.TrimSpace(task.ProviderRequestID) != ""))
+	if useManagedCancel {
+		kind := "video"
+		switch {
+		case isUpscaleTask:
+			kind = "upscale"
+		case task.Type == "canvas_audio":
+			kind = "audio"
+		}
+		projection, cancelErr := envelopeMediaClient(requestCtx, input.Config).Cancel(requestCtx, taskRef, kind)
+		if cancelErr == nil {
+			syncCancelledManagedProjectionSettlement(repo, task.ID, projection)
+			if strings.TrimSpace(projection.TaskID) != "" && strings.TrimSpace(task.ProviderRequestID) == "" {
+				_ = repo.UpdateTaskProviderState(task.ID, strings.TrimSpace(projection.TaskID), task.PollStage, task.NextPollAt)
+			}
+			if projection.Status == "failed" {
+				now := time.Now()
+				if err := repo.UpdateTaskProviderCancellation(task.ID, model.ProviderCancelStatusRequested, model.ProviderCancelStatusConfirmed, "", nil, &now); err != nil {
+					return err
+				}
+				if logTask != nil {
+					_ = logTask(task.UserID, task.ID, "info", "上游已确认取消", projection.Status)
+				}
+				return nil
+			}
+			if logTask != nil {
+				_ = logTask(task.UserID, task.ID, "info", "已请求上游取消，等待供应商确认", firstNonEmpty(projection.TaskID, taskRef))
+			}
+			return nil
+		}
+		if httpErr := (*beeftv.MediaHTTPError)(nil); errors.As(cancelErr, &httpErr) && httpErr.StatusCode == http.StatusConflict {
+			// Ensure pre-poll cancelled tasks still enter background settlement
+			// recovery so a completed paid output or delayed refund is never stranded.
+			if latest, loadErr := repo.Task(task.ID); loadErr == nil && latest != nil && latest.BeefUsageState == nil && latest.BeefBillingState == nil {
+				pending := "pending"
+				_ = repo.UpdateTaskBeefVideoSettlement(task.ID, &pending, nil)
+			}
+			switch strings.TrimSpace(httpErr.TaskError.Code) {
+			case "media_task_already_completed":
+				return MarkProviderCancellationUncertain(repo, task, "取消前云端已生成完成，系统将继续核对并取回结果", logTask)
+			case "media_task_not_cancellable":
+				return MarkProviderCancellationUncertain(repo, task, "任务已在云端开始生成或当前模型不支持取消，系统将继续核对最终结果与扣费", logTask)
+			}
+		}
+		return MarkProviderCancellationUncertain(repo, task, providerCancellationUncertainMessage("上游取消请求结果不明确")+"："+SafeProviderLogError(cancelErr), logTask)
+	}
+
 	cancelTargetID := strings.TrimSpace(task.ProviderRequestID)
-	if taskRef, managed := managedEnvelopeTaskRef(repo, task); managed && (isSubtitleEraseTask || isUpscaleTask) {
+	if managedEnvelope && (isSubtitleEraseTask || isUpscaleTask) {
 		if cancelTargetID == "" {
 			cancelTargetID = strings.TrimSpace(task.ImageJobID)
 		}
@@ -176,17 +228,27 @@ func ReconcileProviderCancellation(ctx context.Context, repo *repository.Reposit
 	isSubtitleEraseTask := input.SubtitleErase != nil || task.IsSubtitleErase() || IsSmartEraseModel(input.Config.Model)
 	isUpscaleTask := input.Upscale != nil || task.IsUpscale() || UpscaleMediaType(input.Config.Model) != ""
 	isOfficialTool := !IsCustomMediaToolInput(input) && (managedConnection(input.Config) || IsBeefTVVideoConfig(queryCtx, input.Config))
-	if taskRef, managed := managedEnvelopeTaskRef(repo, task); managed && (isSubtitleEraseTask || isUpscaleTask) {
+	taskRef, managedEnvelope := managedEnvelopeTaskRef(repo, task)
+	isOfficialManagedAsync := isOfficialTool && managedEnvelope && (task.Type == "canvas_video" || strings.HasPrefix(task.Type, "video_") || task.Type == "canvas_audio" || isUpscaleTask || isSubtitleEraseTask)
+	if isOfficialManagedAsync {
 		kind := "video"
-		if isUpscaleTask {
+		switch {
+		case isUpscaleTask:
 			kind = "upscale"
+		case task.Type == "canvas_audio":
+			kind = "audio"
 		}
 		qCtx := WithRequestKind(queryCtx, "poll")
 		var projection beeftv.MediaTask
 		projection, err = envelopeMediaClient(qCtx, input.Config).Query(qCtx, taskRef, kind)
 		if err == nil {
+			syncCancelledManagedProjectionSettlement(repo, task.ID, projection)
 			providerStatus = projection.Status
-			outcome = classifyManagedStatusCancellation(providerStatus)
+			if projection.Status == "failed" && ((projection.BillingState != nil && strings.EqualFold(*projection.BillingState, "refunded")) || (projection.UsageState != nil && strings.EqualFold(*projection.UsageState, "failed"))) {
+				outcome = ProviderCancellationConfirmed
+			} else {
+				outcome = classifyManagedStatusCancellation(providerStatus)
+			}
 		}
 	} else {
 		switch {
@@ -243,6 +305,32 @@ func ReconcileProviderCancellation(ctx context.Context, repo *repository.Reposit
 		return repo.UpdateTaskProviderCancellation(task.ID, model.ProviderCancelStatusRequested, model.ProviderCancelStatusRequested, "", &next, nil)
 	}
 	return nil
+}
+
+func syncCancelledManagedProjectionSettlement(repo *repository.Repository, taskID string, projection beeftv.MediaTask) {
+	if repo == nil || strings.TrimSpace(taskID) == "" {
+		return
+	}
+	var deadline *string
+	if projection.ReconcileDeadline != nil && *projection.ReconcileDeadline > 0 {
+		value := time.Unix(*projection.ReconcileDeadline, 0).UTC().Format(time.RFC3339)
+		deadline = &value
+	} else if !projection.ReconcilePending {
+		empty := ""
+		deadline = &empty
+	}
+	// Never clear pending settlement on a "completed" poll here; let background
+	// media recovery download and persist the paid output before settling.
+	billingState := projection.BillingState
+	usageState := projection.UsageState
+	if projection.Status == "completed" {
+		billingState = nil
+		usageState = nil
+	}
+	_ = repo.UpdateTaskBeefImageSettlement(taskID, billingState, deadline)
+	if projection.MediaType != "image" {
+		_ = repo.UpdateTaskBeefVideoSettlement(taskID, usageState, deadline)
+	}
 }
 
 func providerCancellationUncertainMessage(base string) string {

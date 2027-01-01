@@ -40,13 +40,13 @@ type MediaDiscovery struct {
 }
 
 type MediaTaskControl struct {
-	Type        string            `json:"type,omitempty"`
-	Enum        []any             `json:"enum,omitempty"`
-	Labels      map[string]string `json:"labels,omitempty"`
-	PreviewURLs map[string]string `json:"preview_urls,omitempty"`
-	Min         *float64          `json:"min,omitempty"`
-	Max         *float64          `json:"max,omitempty"`
-	Step        *float64          `json:"step,omitempty"`
+	Type         string            `json:"type,omitempty"`
+	Enum         []any             `json:"enum,omitempty"`
+	Labels       map[string]string `json:"labels,omitempty"`
+	PreviewURLs  map[string]string `json:"preview_urls,omitempty"`
+	Min          *float64          `json:"min,omitempty"`
+	Max          *float64          `json:"max,omitempty"`
+	Step         *float64          `json:"step,omitempty"`
 	Required     bool              `json:"required,omitempty"`
 	MaxChars     int               `json:"max_chars,omitempty"`
 	Default      any               `json:"default,omitempty"`
@@ -781,6 +781,30 @@ func (c *MediaClient) Query(ctx context.Context, ref, kind string) (MediaTask, e
 			return MediaTask{}, authErr
 		}
 	}
+	if err != nil {
+		return MediaTask{}, err
+	}
+	task, err := decodeMediaTask(data, ref, kind)
+	if err == nil && c.Project != nil {
+		c.Project(ctx, task)
+	}
+	return task, err
+}
+
+func (c *MediaClient) Cancel(ctx context.Context, ref, kind string) (MediaTask, error) {
+	if ref == "" {
+		return MediaTask{}, errors.New("媒体任务编号为空")
+	}
+	req, err := c.request(ctx, http.MethodPost, "/media/tasks/"+url.PathEscape(ref)+"/cancel", map[string]any{})
+	if err != nil {
+		return MediaTask{}, err
+	}
+	if kind != "" {
+		q := req.URL.Query()
+		q.Set("media_type", kind)
+		req.URL.RawQuery = q.Encode()
+	}
+	data, _, err := c.send(req, 4<<20)
 	if err != nil {
 		return MediaTask{}, err
 	}

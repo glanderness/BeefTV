@@ -233,12 +233,12 @@ func (r *Repository) DeferRunningTaskForProviderPoll(id string, owner string, st
 	return nil
 }
 
-// 人工恢复仅锁定失败任务；旧 worker 的租约可覆盖，但未过期的人工恢复租约不能并发抢占。
+// 人工恢复与结算对账仅锁定失败任务或仍待官方结算的已取消任务；旧 worker 的租约可覆盖，但未过期的人工恢复租约不能并发抢占。
 func (r *Repository) ClaimFailedTaskProviderRecovery(id string, userID string, owner string, leaseDuration time.Duration) error {
 	now := time.Now()
 	query := r.db.Model(&model.Task{}).Where(
-		"id = ? AND status = ? AND (lease_owner = '' OR lease_owner NOT LIKE ? OR lease_expires_at IS NULL OR lease_expires_at <= ?)",
-		id, model.TaskStatusFailed, "manual-recovery:%", now,
+		"id = ? AND (status = ? OR (status = ? AND (LOWER(TRIM(beef_usage_state)) IN ? OR LOWER(TRIM(beef_billing_state)) IN ?))) AND (lease_owner = '' OR (lease_owner NOT LIKE ? AND lease_owner NOT LIKE ?) OR lease_expires_at IS NULL OR lease_expires_at <= ?)",
+		id, model.TaskStatusFailed, model.TaskStatusCancelled, model.PendingMediaUsageStates(), model.PendingMediaBillingStates(), "manual-recovery:%", "provider-cancel:%", now,
 	)
 	if strings.TrimSpace(userID) != "" {
 		query = query.Where("user_id = ?", userID)
@@ -333,6 +333,13 @@ func (r *Repository) SaveTaskCompletion(task *model.Task, expected model.TaskSta
 		if updated.RowsAffected != 1 {
 			return ErrTaskStateConflict
 		}
+		if err := tx.Model(&model.Task{}).Where("id = ?", task.ID).Updates(map[string]any{
+			"beef_usage_state":        gorm.Expr("CASE WHEN beef_usage_state IS NOT NULL THEN 'completed' ELSE NULL END"),
+			"beef_billing_state":      gorm.Expr("CASE WHEN beef_billing_state IS NOT NULL THEN 'settled' ELSE NULL END"),
+			"beef_reconcile_deadline": nil,
+		}).Error; err != nil {
+			return err
+		}
 		for index := range results {
 			if err := tx.Create(&results[index]).Error; err != nil {
 				return err
@@ -374,6 +381,10 @@ func (r *Repository) CancelTaskIfStatus(userID string, id string, expected model
 		Updates(map[string]any{
 			"status": model.TaskStatusCancelled, "stage": "任务已取消", "error": "任务已取消", "completed_at": &now,
 			"lease_owner": "", "lease_expires_at": nil, "updated_at": now,
+			// If a running task already observed cloud settlement before SaveTaskCompletion committed media,
+			// re-arm pending settlement so background recovery still retrieves the paid output instead of losing it.
+			"beef_billing_state": gorm.Expr("CASE WHEN LOWER(TRIM(COALESCE(beef_billing_state, ''))) = 'settled' THEN 'pending' ELSE beef_billing_state END"),
+			"beef_usage_state":   gorm.Expr("CASE WHEN LOWER(TRIM(COALESCE(beef_usage_state, ''))) = 'completed' THEN 'pending' ELSE beef_usage_state END"),
 		})
 	if result.RowsAffected == 1 && result.Error == nil {
 		r.notifyTaskChanged(id)
@@ -420,8 +431,8 @@ func (r *Repository) UpdateTaskProviderCancellation(id string, expected model.Pr
 		"provider_cancel_status":        status,
 		"provider_cancel_error":         errorText,
 		"provider_cancel_next_check_at": nextCheckAt,
-		"lease_owner":                   "",
-		"lease_expires_at":              nil,
+		"lease_owner":                   gorm.Expr("CASE WHEN lease_owner LIKE 'provider-cancel:%' THEN '' ELSE lease_owner END"),
+		"lease_expires_at":              gorm.Expr("CASE WHEN lease_owner LIKE 'provider-cancel:%' THEN NULL ELSE lease_expires_at END"),
 		"updated_at":                    time.Now(),
 	}
 	if cancelledAt != nil {

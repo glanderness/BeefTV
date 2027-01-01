@@ -90,7 +90,14 @@ func RecoverFailedVideos(
 
 func VideoSettlementNeedsPolling(task model.Task) bool { return task.MediaSettlementPending() }
 
+func canPollVideoRecovery(task model.Task) bool {
+	return task.Status == model.TaskStatusFailed || (task.Status == model.TaskStatusCancelled && task.MediaSettlementPending())
+}
+
 func VideoRecoveryNeedsPolling(task model.Task) bool {
+	if task.Status == model.TaskStatusCancelled {
+		return VideoSettlementNeedsPolling(task)
+	}
 	return task.RecoveryOutcome == nil || *task.RecoveryOutcome == "" || VideoSettlementNeedsPolling(task)
 }
 
@@ -124,7 +131,7 @@ func WithFailedVideoRecoveryLease(
 	}
 	defer func() { _ = repo.ReleaseTaskProviderRecovery(task.ID, owner) }()
 	current, err := repo.Task(task.ID)
-	if err != nil || current.LeaseOwner != owner || current.Status != model.TaskStatusFailed || !VideoRecoveryNeedsPolling(*current) {
+	if err != nil || current.LeaseOwner != owner || !canPollVideoRecovery(*current) || !VideoRecoveryNeedsPolling(*current) {
 		return err
 	}
 	if task.ProviderRequestID != "" && current.ProviderRequestID == "" {
@@ -202,7 +209,7 @@ func RecoverFailedVideo(
 	if err != nil {
 		return err
 	}
-	if task.Status != model.TaskStatusFailed || (!ManualRecovery(ctx) && task.Stage == model.TaskStageRecoveryStopped) || !VideoRecoveryNeedsPolling(*task) {
+	if !canPollVideoRecovery(*task) || (!ManualRecovery(ctx) && task.Stage == model.TaskStageRecoveryStopped) || !VideoRecoveryNeedsPolling(*task) {
 		return nil
 	}
 	hydrateReqID(task)
@@ -228,7 +235,7 @@ func RecoverFailedVideo(
 	if loadErr != nil {
 		return loadErr
 	}
-	if latest.Status != model.TaskStatusFailed || !VideoRecoveryNeedsPolling(*latest) {
+	if !canPollVideoRecovery(*latest) || !VideoRecoveryNeedsPolling(*latest) {
 		return queryErr
 	}
 	delay := backoff(*latest)
@@ -410,7 +417,7 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 	if task == nil || task.ID == "" {
 		return nil, kernel.BadAuthRequest("任务不存在")
 	}
-	if task.Status != model.TaskStatusFailed {
+	if !canPollVideoRecovery(*task) {
 		return nil, kernel.BadAuthRequest("只能人工查询状态为失败的任务")
 	}
 	unified, managedKind, execManaged, queryErr := deps.ManagedQuery(ctx, task)
@@ -515,20 +522,32 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 		}
 	} else if beefVideo {
 		result, providerStatus, settlement, err = generation.QueryManagedLegacyVideo(queryCtx, input, providerRequestID)
-		if settlement.UsageState != nil {
+		preservePending := task.Status == model.TaskStatusCancelled && settlement.UsageState != nil && strings.EqualFold(strings.TrimSpace(*settlement.UsageState), "completed")
+		if !preservePending && settlement.UsageState != nil {
 			normalized := strings.ToLower(strings.TrimSpace(*settlement.UsageState))
 			task.BeefUsageState = &normalized
 		}
+		var persistDeadline *string
 		if settlement.ReconcileDeadline != nil {
 			task.BeefReconcileDeadline = nil
+			empty := ""
+			persistDeadline = &empty
 			if trimmed := strings.TrimSpace(*settlement.ReconcileDeadline); trimmed != "" {
 				task.BeefReconcileDeadline = &trimmed
+				persistDeadline = &trimmed
 			}
-		} else if settlement.UsageState != nil && !strings.EqualFold(strings.TrimSpace(*settlement.UsageState), "pending") {
+		} else if (settlement.UsageState != nil && !strings.EqualFold(strings.TrimSpace(*settlement.UsageState), "pending")) ||
+			(err == nil && (strings.EqualFold(providerStatus, "queued") || strings.EqualFold(providerStatus, "submitted") || strings.EqualFold(providerStatus, "in_progress") || strings.EqualFold(providerStatus, "processing"))) {
 			task.BeefReconcileDeadline = nil
+			empty := ""
+			persistDeadline = &empty
 		}
-		if settlement.UsageState != nil || settlement.ReconcileDeadline != nil {
-			_ = deps.Repo.UpdateTaskBeefVideoSettlement(task.ID, task.BeefUsageState, task.BeefReconcileDeadline)
+		if (!preservePending && settlement.UsageState != nil) || persistDeadline != nil {
+			var persistUsage *string
+			if !preservePending {
+				persistUsage = task.BeefUsageState
+			}
+			_ = deps.Repo.UpdateTaskBeefVideoSettlement(task.ID, persistUsage, persistDeadline)
 		}
 	} else if !declarative && legacyVideo {
 		result, providerStatus, err = generation.QueryHandwrittenVideoTask(queryCtx, input, providerRequestID)
@@ -586,6 +605,15 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 		_ = deps.Log(task.UserID, task.ID, "error", "人工查询已取得视频，但任务恢复失败", err.Error())
 		return nil, err
 	}
+	if task.BeefUsageState != nil {
+		completed := "completed"
+		task.BeefUsageState = &completed
+	}
+	if task.BeefBillingState != nil {
+		settled := "settled"
+		task.BeefBillingState = &settled
+	}
+	task.BeefReconcileDeadline = nil
 	if err := deps.RegisterOutput(*task); err != nil {
 		_ = deps.Log(task.UserID, task.ID, "error", "任务恢复成功但项目产物登记失败", err.Error())
 		return nil, fmt.Errorf("任务已恢复，但项目素材登记失败：%w", err)
@@ -593,6 +621,29 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 	projected := deps.AttachRecovered(task)
 	_ = deps.Log(task.UserID, task.ID, "info", "人工查询确认生成成功，任务已恢复并登记项目产物", providerStatus)
 	return &ProviderTaskQueryResult{Task: projected, ProviderStatus: providerStatus, Recovered: true}, nil
+}
+
+// ApplyManagedProjectionSettlement mirrors a BeefTV managed-media projection's
+// settlement state onto an in-memory Task without prematurely clearing pending
+// settlement on a cancelled task before SaveTaskCompletion commits.
+func ApplyManagedProjectionSettlement(t *model.Task, projection beeftv.MediaTask) {
+	if t == nil {
+		return
+	}
+	if t.Status != model.TaskStatusCancelled || projection.Status != "completed" {
+		if projection.BillingState != nil {
+			t.BeefBillingState = projection.BillingState
+		}
+		if projection.UsageState != nil {
+			t.BeefUsageState = projection.UsageState
+		}
+	}
+	if projection.ReconcileDeadline != nil && *projection.ReconcileDeadline > 0 {
+		value := time.Unix(*projection.ReconcileDeadline, 0).UTC().Format(time.RFC3339)
+		t.BeefReconcileDeadline = &value
+	} else if !projection.ReconcilePending {
+		t.BeefReconcileDeadline = nil
+	}
 }
 
 func ProviderTaskRecoveryContext(parent context.Context) (context.Context, context.CancelFunc) {

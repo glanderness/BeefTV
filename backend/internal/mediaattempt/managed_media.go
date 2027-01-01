@@ -269,6 +269,9 @@ func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTa
 	if projection.ReconcileDeadline != nil && *projection.ReconcileDeadline > 0 {
 		value := time.Unix(*projection.ReconcileDeadline, 0).UTC().Format(time.RFC3339)
 		deadline = &value
+	} else if !projection.ReconcilePending {
+		empty := ""
+		deadline = &empty
 	}
 	_ = p.service.repo.UpdateTaskBeefImageSettlement(task.ID, projection.BillingState, deadline)
 	if projection.MediaType != "image" {
