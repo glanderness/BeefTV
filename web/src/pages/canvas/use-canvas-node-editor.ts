@@ -311,11 +311,13 @@ export function useCanvasNodeEditor({
     }, [message, nodesRef, persistOwnedEditorNode, setNodes]);
 
     const downloadNodeImage = useCallback((node: CanvasNodeData) => {
-        if ((node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) || !node.metadata?.content) return;
+        const content = node.metadata?.content?.trim();
+        const resourceId = ownedResourceIdFromMediaRef(node.metadata?.storageKey, content);
+        if ((node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video && node.type !== CanvasNodeType.Audio) || (!content && !resourceId)) return;
         void reportOwnedMediaSave(message, downloadOwnedOrBrowserMedia({
             fileName: buildCanvasMediaDownloadFileName(node),
-            resourceId: ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content),
-            browserUrl: node.metadata.content,
+            resourceId,
+            browserUrl: content || undefined,
         }));
     }, [message]);
 

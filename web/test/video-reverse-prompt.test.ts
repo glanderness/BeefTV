@@ -144,7 +144,6 @@ test("video processing toolbar groups local free tools separately from cloud AI 
         onClick: () => {},
     });
     const sections = resolveVideoToolbarSections({
-        containerWidth: 1200,
         registryToolbarTools: [
             makeTool("trimRegenerate", "剪辑"),
             makeTool("splitVideoShots", "镜头拆解"),

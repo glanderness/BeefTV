@@ -28,7 +28,7 @@ export type MergeVideoProgress = {
 };
 
 export const NATIVE_FFMPEG_REQUIRED_MESSAGE = "本地视频处理需要运行桌面端或服务端本地 FFmpeg 媒体引擎";
-export const WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE = "网页版暂不支持画面裁切，请在桌面端使用或通过视频二创重新构图";
+export const WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE = "网页版暂不支持画面裁切，请在桌面端使用或通过「二创」重新构图";
 
 export type BackendDerivedVideoFrames = {
     frames: Array<{ timeMs: number; image: UploadedImage }>;

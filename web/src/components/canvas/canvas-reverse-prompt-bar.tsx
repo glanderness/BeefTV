@@ -314,7 +314,7 @@ export function CanvasReversePromptBar({ node, theme, projectId, readOnly = fals
             {/* Multi-part split warning stays visible */}
             {showTargetModel && partCount > 1 ? (
                 <div className="text-[11px] leading-snug" style={{ color: theme.node.muted }}>
-                    提示：已按模型时长拆为 {partCount} 段草稿；不会自动切分原片，请先用「视频处理 → 分段」切开后再手动连入对应片段。
+                    提示：已按模型时长拆为 {partCount} 段草稿；不会自动切分原片，请先用「处理 → 视频裁剪 → 分段」切开后再手动连入对应片段。
                 </div>
             ) : null}
 

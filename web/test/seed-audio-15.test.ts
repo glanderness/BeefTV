@@ -291,7 +291,6 @@ describe("Seed Audio 1.5 node hover toolbar integration", () => {
             onClick: () => tool.run(ctx),
         }));
         const sections = resolveVideoToolbarSections({
-            containerWidth: 1200,
             registryToolbarTools: toolbarTools,
             onExtractVideoFrames: () => {},
         });

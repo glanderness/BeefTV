@@ -17,6 +17,7 @@ setDirectMediaAssetsEnabled(true);
 const params = new URLSearchParams(window.location.search);
 const initialTheme = (params.get("theme") === "light" ? "light" : "dark") as CanvasColorTheme;
 const nodeKind = params.get("node") === "video" ? "video" : "image";
+const isDraftVideo = params.get("draft") === "1";
 
 useThemeStore.setState({ theme: initialTheme });
 useCanvasThemeStore.setState({ theme: initialTheme, active: true, followGlobal: false });
@@ -55,6 +56,7 @@ const videoNode: CanvasNodeData = {
         mimeType: "video/mp4",
         status: "success",
         durationMs: 10000,
+        ...(isDraftVideo ? { draft: "true", taskId: "task-draft-1" } : {}),
     },
 };
 
@@ -147,7 +149,7 @@ function QuickActionsHarness() {
                                 onColorGrade={noop}
                                 onGenerateImage={noop}
                                 onUpload={noop}
-                                onDownload={noop}
+                                onDownload={(node) => qaEvents.push({ type: "download", nodeId: node.id })}
                                 onSaveAsset={noop}
                                 onMaskEdit={() => qaEvents.push({ type: "maskEdit", nodeId: targetNode.id })}
                                 onEmotion={() => qaEvents.push({ type: "emotion", nodeId: targetNode.id })}
@@ -159,6 +161,7 @@ function QuickActionsHarness() {
                                 onSaveAsCharacter={(node) => { qaEvents.push({ type: "saveAsCharacter", nodeId: node.id }); }}
                                 onUpscale={noop}
                                 onSuperResolve={() => qaEvents.push({ type: "superResolve", nodeId: targetNode.id })}
+                                onDraftToFinal={isDraftVideo ? (node) => qaEvents.push({ type: "draftToFinal", nodeId: node.id }) : undefined}
                                 onVideoEditOperation={(_n, op) => qaEvents.push({ type: "videoEdit", op })}
                                 onVideoRetake={noop}
                                 onAngle={noop}
@@ -189,6 +192,7 @@ function QuickActionsHarness() {
                                         autoSend: Boolean(options?.autoSend),
                                     });
                                 }}
+                                onOpenGroupTemplates={noop}
                             />
                         </div>
                     </CanvasNodeActionContext.Provider>

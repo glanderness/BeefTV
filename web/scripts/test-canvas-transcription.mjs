@@ -43,7 +43,7 @@ try {
     await page.goto(`http://127.0.0.1:${address.port}/__transcription_test`);
     const toolbar = page.getByRole("toolbar", { name: "节点快捷工具" });
     const openVideoSubtitles = async () => {
-        await toolbar.getByRole("button", { name: "视频后期" }).click();
+        await toolbar.getByRole("button", { name: "处理" }).click();
         await page.getByRole("menuitem", { name: "字幕", exact: true }).click();
     };
     await openVideoSubtitles();

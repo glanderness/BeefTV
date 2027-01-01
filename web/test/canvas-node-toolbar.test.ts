@@ -616,13 +616,15 @@ describe("canvas node toolbar model", () => {
             return resolveMediaNodeSettingsTools([...registryTools, ...buildImageToolbarTools(target, {} as never)], "image");
         };
 
-        expect(settingsFor(node).map((tool) => tool.label)).toEqual(["替换图片", "解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
+        expect(settingsFor(node).map((tool) => tool.label)).toEqual(["替换图片", "解除宽高比锁定", "锁定尺寸和位置"]);
         const locked = settingsFor({ ...node, metadata: { ...node.metadata, locked: true, freeResize: true } });
         expect(locked[1]).toMatchObject({ label: "锁定宽高比", disabled: true });
         expect(locked[2].label).toBe("解锁尺寸和位置");
+        const emptyImage = settingsFor({ ...node, metadata: {} });
+        expect(emptyImage.map((tool) => tool.label)).toEqual(["替换图片", "解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
     });
 
-    test("video toolbar keeps processing and post-production actions in their menus at every width", async () => {
+    test("video toolbar merges post-production into processing and deduplicates node info from settings", async () => {
         const { resolveVideoToolbarSections } = await import("../src/components/canvas/canvas-video-toolbar-tools");
         const node: CanvasNodeData = { id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 568, metadata: { storageKey: "resource:vid-1" } };
         const ctx = createNodeContext(node);
@@ -651,72 +653,52 @@ describe("canvas node toolbar model", () => {
                 onClick: () => tool.run(ctx),
             };
         });
-        const wide = resolveVideoToolbarSections({
-            containerWidth: 1080,
+        const sections = resolveVideoToolbarSections({
             registryToolbarTools,
-            canDraftToFinal: false,
             onExtractVideoFrames: (preset) => presets.push(preset),
         });
-        expect(wide.videoCompact).toBe(false);
-        expect(wide.videoSettingsTools.map((tool) => tool.label)).toEqual(["替换视频", "解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
-        wide.videoSettingsTools.forEach((tool) => tool.onClick());
-        expect(settingsCalls).toEqual(["replace:video", "resize:video", "lock:video", "info:video"]);
-        expect(wide.videoPostProductionTools.map((tool) => [tool.id, tool.label])).toEqual([["subtitles", "字幕"], ["timeline", "剪辑"]]);
-        expect(wide.inlineKeyframeTools.map((t) => t.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
-        expect(wide.videoProcessingTools.slice(0, 7).map((tool) => tool.label)).toEqual([
-            "视频裁剪", "画面裁切", "音视频分离", "视频配音", "视频翻译", "人声分离", "视频去字幕",
+        expect(sections.videoSettingsTools.map((tool) => tool.label)).toEqual(["替换视频", "解除宽高比锁定", "锁定尺寸和位置"]);
+        sections.videoSettingsTools.forEach((tool) => tool.onClick());
+        expect(settingsCalls).toEqual(["replace:video", "resize:video", "lock:video"]);
+        expect(sections.inlineKeyframeTools.map((t) => t.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
+        expect(sections.videoProcessingTools.slice(0, 9).map((tool) => tool.label)).toEqual([
+            "视频裁剪", "画面裁切", "音视频分离", "字幕", "剪辑", "视频配音", "视频翻译", "人声分离", "视频去字幕",
         ]);
-
-        // Exact boundary check: requiredWidth - 1 folds, requiredWidth stays inline.
-        const justBelow = resolveVideoToolbarSections({
-            containerWidth: wide.requiredWidth - 1,
-            registryToolbarTools,
-            canDraftToFinal: false,
-            onExtractVideoFrames: (preset) => presets.push(preset),
-        });
-        expect(justBelow.videoCompact).toBe(true);
-        const exactFit = resolveVideoToolbarSections({
-            containerWidth: wide.requiredWidth,
-            registryToolbarTools,
-            canDraftToFinal: false,
-            onExtractVideoFrames: (preset) => presets.push(preset),
-        });
-        expect(exactFit.videoCompact).toBe(false);
-
-        // A pane that fits the regular toolbar must fold when 转高清成片 is added.
-        const draftWideCheck = resolveVideoToolbarSections({
-            containerWidth: wide.requiredWidth,
-            registryToolbarTools,
-            canDraftToFinal: true,
-            onExtractVideoFrames: (preset) => presets.push(preset),
-        });
-        expect(draftWideCheck.videoCompact).toBe(true);
-        expect(draftWideCheck.videoProcessingTools.some((t) => t.id === "extractAudio")).toBe(true);
-
-        const compact = resolveVideoToolbarSections({
-            containerWidth: 580,
-            registryToolbarTools,
-            canDraftToFinal: false,
-            onExtractVideoFrames: (preset) => presets.push(preset),
-        });
-        expect(compact.videoCompact).toBe(true);
-        expect(compact.videoSettingsTools).toEqual(wide.videoSettingsTools);
-        expect(compact.videoPostProductionTools).toEqual(wide.videoPostProductionTools);
-        compact.videoPostProductionTools.forEach((tool) => tool.onClick());
+        expect(sections.videoProcessingTools.find((tool) => tool.id === "subtitles")?.section).toBe("后期剪辑");
+        expect(sections.videoProcessingTools.find((tool) => tool.id === "timeline")?.section).toBe("后期剪辑");
+        sections.videoProcessingTools
+            .filter((tool) => tool.id === "subtitles" || tool.id === "timeline")
+            .forEach((tool) => tool.onClick());
         expect(postProductionCalls).toEqual(["subtitles:video", "timeline:video"]);
-        expect(compact.inlineKeyframeTools.map((tool) => tool.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
-        for (const sections of [wide, compact]) {
-            expect(sections.videoProcessingTools.some((tool) => tool.id === "subtitles" || tool.id === "timeline")).toBe(false);
-        }
 
-        const foldedAudio = compact.videoProcessingTools.find((t) => t.id === "extractAudio");
-        expect(foldedAudio?.label).toBe("音视频分离");
-        expect(compact.videoProcessingTools.filter((tool) => tool.id === "extractAudio")).toHaveLength(1);
-        foldedAudio?.onClick();
+        const audioTool = sections.videoProcessingTools.find((t) => t.id === "extractAudio");
+        expect(audioTool?.label).toBe("音视频分离");
+        expect(sections.videoProcessingTools.filter((tool) => tool.id === "extractAudio")).toHaveLength(1);
+        audioTool?.onClick();
         expect(extractedNode).toBe(node);
 
-        compact.inlineKeyframeTools.forEach((tool) => tool.onClick());
+        sections.inlineKeyframeTools.forEach((tool) => tool.onClick());
         expect(presets).toEqual(["current", "first", "last"]);
+
+        // Empty video nodes omit the (i) utility button, so settings retain "节点信息".
+        const emptyCtx = createNodeContext({ ...node, metadata: {} });
+        const emptyRegistryTools = resolveToolbarTools("node-hover", emptyCtx, null).map((tool) => {
+            const placement = resolveNodeToolbarPlacement(tool, emptyCtx);
+            const label = tool.displayLabel || tool.label;
+            return {
+                id: tool.id,
+                label: typeof label === "function" ? label(emptyCtx) : label,
+                icon: null,
+                group: placement.group,
+                order: placement.order,
+                onClick: () => tool.run(emptyCtx),
+            };
+        });
+        const emptySections = resolveVideoToolbarSections({
+            registryToolbarTools: emptyRegistryTools,
+            onExtractVideoFrames: () => {},
+        });
+        expect(emptySections.videoSettingsTools.map((tool) => tool.label)).toEqual(["解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
     });
 
     test("video processing menu exposes splitVideoShots when handler is wired", async () => {
@@ -741,9 +723,7 @@ describe("canvas node toolbar model", () => {
             };
         });
         const sections = resolveVideoToolbarSections({
-            containerWidth: 1080,
             registryToolbarTools,
-            canDraftToFinal: false,
             onExtractVideoFrames: () => {},
         });
         expect(sections.videoProcessingTools.slice(0, 4).map((tool) => tool.label)).toEqual([

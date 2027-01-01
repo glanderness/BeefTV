@@ -197,7 +197,7 @@ test("narrow image toolbars keep basic edits and settings accessible outside the
             await toolbar.getByRole("button", { name: width < 640 ? "工具" : "图片工具", exact: true }).click();
             await page.getByRole("menuitem", { name: "智能抠图" }).waitFor();
             const tools = page.getByRole("menu").filter({ hasText: "智能抠图" });
-            expect(await tools.getByRole("menuitem", { name: /局部重绘|裁切|替换图片|导演片场/ }).count()).toBe(0);
+            expect(await tools.getByRole("menuitem", { name: /局部重绘|裁切|替换图片|导演片场|质感调整|全景图|调整尺寸/ }).count()).toBe(0);
             await page.getByRole("menuitem", { name: "局部重绘" }).waitFor({ state: "hidden" });
             await page.keyboard.press("Escape");
         }
@@ -206,39 +206,124 @@ test("narrow image toolbars keep basic edits and settings accessible outside the
     }
 }, 30_000);
 
-test("video toolbar separates processing, post-production and settings", async () => {
+test("video toolbar uses concise labels, merges post-production into processing, and keeps settings as a right-pinned gear icon", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
         await page.goto(`${server.url}?theme=dark&node=video`);
         await page.getByRole("button", { name: "问助手" }).waitFor({ timeout: 8000 });
-        await page.getByRole("button", { name: "视频处理" }).waitFor();
+        await page.getByRole("button", { name: "处理" }).waitFor();
         const toolbar = page.getByRole("toolbar", { name: "节点快捷工具" });
         const labels = await toolbar.getByRole("button").evaluateAll(buttons => buttons.map(button => button.ariaLabel));
-        expect(labels[labels.indexOf("视频二创") - 1]).toBe("关键帧截取");
-        await toolbar.getByRole("button", { name: "关键帧截取" }).click();
+        expect(labels).toEqual(["问助手", "截帧", "二创", "处理", "预览", "生成信息", "下载", "视频设置"]);
+        expect(await toolbar.getByRole("button", { name: "视频后期" }).count()).toBe(0);
+        await toolbar.getByRole("button", { name: "截帧" }).click();
         await page.getByRole("menuitem", { name: "截取当前帧" }).waitFor();
         expect(await page.getByRole("menuitem").allTextContents()).toEqual(["截取当前帧", "截取首帧", "截取尾帧"]);
         await page.getByRole("button", { name: "问助手" }).click();
         await page.getByRole("menuitem", { name: "截取当前帧" }).waitFor({ state: "hidden", timeout: 2000 });
         await page.getByRole("menuitem", { name: "自由修改" }).waitFor();
         expect(await page.getByRole("menuitem").allTextContents()).toEqual(["自由修改", "替换元素", "转换画风", "剪辑配音"]);
-        await page.getByRole("button", { name: "视频处理" }).click();
+        await page.getByRole("button", { name: "处理" }).click();
         await page.getByRole("menuitem", { name: "视频裁剪", exact: true }).waitFor();
         const processing = page.getByRole("menu").filter({ hasText: "视频裁剪" });
         expect(await processing.innerText()).not.toMatch(/截取|剪掉多余时长|按镜头自动切分|裁切画面比例|拆出独立音频|人声与配乐分轨/);
         expect(await processing.getByRole("menuitem", { name: "人声分离", exact: true }).count()).toBe(1);
-        expect(await processing.getByRole("menuitem", { name: /^(字幕|剪辑|替换视频)$/ }).count()).toBe(0);
+        expect(await processing.getByRole("menuitem", { name: "字幕", exact: true }).count()).toBe(1);
+        expect(await processing.getByRole("menuitem", { name: "剪辑", exact: true }).count()).toBe(1);
+        expect(await processing.getByRole("menuitem", { name: "替换视频", exact: true }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "画质提升", exact: true }).count()).toBe(0);
-        expect(await processing.innerText()).toMatch(/本地处理[\s\S]*云端处理\s*画质提升\s*视频配音/);
+        expect(await processing.innerText()).toMatch(/本地处理[\s\S]*后期剪辑[\s\S]*字幕[\s\S]*剪辑[\s\S]*云端处理[\s\S]*画质提升[\s\S]*视频配音/);
         await processing.getByRole("menuitem", { name: "画质提升", exact: true }).click();
-        await page.getByRole("button", { name: "视频后期" }).click();
-        await page.getByRole("menuitem", { name: "字幕", exact: true }).waitFor();
-        await page.getByRole("menuitem", { name: "剪辑", exact: true }).waitFor();
         await page.getByRole("button", { name: "视频设置" }).click();
         await page.getByRole("menuitem", { name: "替换视频" }).waitFor();
+        expect(await page.getByRole("menuitem", { name: "节点信息", exact: true }).count()).toBe(0);
         await maybeShot(page, "slice2-canvas-video-toolbar-dark");
-
     } finally {
         await page.close();
     }
 }, 45_000);
+
+test("video and image toolbars keep download and utility controls unclipped across widths, widen-back, and locales", async () => {
+    const cases = [
+        { query: "theme=dark&node=video", locale: "zh", downloadLabel: "下载", settingsLabel: "视频设置", primaryTextLabel: "处理" },
+        { query: "theme=dark&node=video&draft=1", locale: "zh", downloadLabel: "下载", settingsLabel: "视频设置", primaryTextLabel: "处理" },
+        { query: "theme=dark&node=video", locale: "en", downloadLabel: "Download", settingsLabel: "Video Settings", primaryTextLabel: "Process" },
+        { query: "theme=dark&node=video&draft=1", locale: "en", downloadLabel: "Download", settingsLabel: "Video Settings", primaryTextLabel: "Process" },
+        { query: "theme=dark&node=image", locale: "zh", downloadLabel: "下载", settingsLabel: "节点设置", primaryTextLabel: "图片工具" },
+        { query: "theme=dark&node=image", locale: "en", downloadLabel: "Download", settingsLabel: "Node Settings", primaryTextLabel: "Image Tools" },
+    ] as const;
+    for (const item of cases) {
+        const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+        try {
+            await page.addInitScript((loc) => { localStorage.setItem("beeftv.locale", loc); }, item.locale);
+            await page.goto(`${server.url}?${item.query}`);
+            const toolbar = page.locator("[role=toolbar]");
+            await toolbar.waitFor({ timeout: 8000 });
+            for (const width of [1200, 810, 796, 700, 650, 520, 400, 320, 520, 810, 1200]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.waitForTimeout(40);
+                const layout = await page.evaluate(({ downloadLabel, settingsLabel, primaryTextLabel }) => {
+                    const tb = document.querySelector("[role=toolbar]") as HTMLElement;
+                    const tbRect = tb.getBoundingClientRect();
+                    const leftGroup = tb.firstElementChild as HTMLElement;
+                    const buttons = [...tb.querySelectorAll("button")].map((button) => {
+                        const rect = button.getBoundingClientRect();
+                        return {
+                            label: button.getAttribute("aria-label") || "",
+                            text: button.textContent?.trim() || "",
+                            left: rect.left,
+                            right: rect.right,
+                            width: rect.width,
+                        };
+                    });
+                    const clipped = buttons.filter((button) =>
+                        button.left < tbRect.left - 1
+                        || button.right > tbRect.right + 1
+                        || button.left < -1
+                        || button.right > window.innerWidth + 1,
+                    );
+                    const download = buttons.find((button) => button.label === downloadLabel);
+                    const settings = buttons.find((button) => button.label === settingsLabel);
+                    const primary = buttons.find((button) => button.label === primaryTextLabel);
+                    return {
+                        tbOverflow: tb.scrollWidth - tb.clientWidth,
+                        leftOverflow: leftGroup.scrollWidth - leftGroup.clientWidth,
+                        clipped,
+                        hasDownload: Boolean(download && download.width >= 20),
+                        hasSettings: Boolean(settings && settings.width >= 20),
+                        primaryRestoredText: Boolean(primary && primary.text.length > 0),
+                    };
+                }, item);
+                expect(layout.hasDownload).toBe(true);
+                expect(layout.hasSettings).toBe(true);
+                expect(layout.clipped).toEqual([]);
+                expect(layout.tbOverflow).toBeLessThanOrEqual(1);
+                expect(layout.leftOverflow).toBeLessThanOrEqual(1);
+                if (width === 1200) expect(layout.primaryRestoredText).toBe(true);
+                if (width === 810) {
+                    await toolbar.getByRole("button", { name: item.downloadLabel, exact: true }).click();
+                    const clicked = await page.evaluate(() =>
+                        (window as unknown as { __qaEvents: Array<Record<string, unknown>> }).__qaEvents.some((e) => e.type === "download"),
+                    );
+                    expect(clicked).toBe(true);
+                }
+            }
+        } finally {
+            await page.close();
+        }
+    }
+
+    // Short viewport verifies scrollable Process menu shows scroll cue until scrolled to bottom.
+    const shortPage = await browser.newPage({ viewport: { width: 810, height: 650 } });
+    try {
+        await shortPage.addInitScript(() => { localStorage.setItem("beeftv.locale", "zh"); });
+        await shortPage.goto(`${server.url}?theme=dark&node=video`);
+        await shortPage.getByRole("button", { name: "处理" }).click();
+        const hint = shortPage.getByTestId("toolbar-menu-scroll-hint");
+        await hint.waitFor({ state: "visible", timeout: 3000 });
+        await shortPage.locator(".canvas-node-toolbar-menu-stack").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await hint.waitFor({ state: "hidden", timeout: 3000 });
+    } finally {
+        await shortPage.close();
+    }
+}, 60_000);
