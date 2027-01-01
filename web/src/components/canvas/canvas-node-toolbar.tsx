@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import { Camera, Images, Maximize2, Scissors, Settings, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
+import { Camera, Images, Maximize2, MoreHorizontal, Scissors, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
 
 import { useGenerationCostEstimateState } from "@/components/generation/generation-cost-badge";
 import { l, useI18n } from "@/i18n";
@@ -738,7 +738,7 @@ export function CanvasNodeToolbar({
                                 <NodeDockToolButton key={tool.id} tool={tool} iconOnly />
                             ))}
                             {foldedTools.videoSettingsTools.length > 0 ? (
-                                <NodeDockMenuButton menuId="video-settings" label={l("视频设置", "Video Settings")} icon={<Settings className="size-3.5" />} tools={foldedTools.videoSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly />
+                                <NodeDockMenuButton menuId="video-settings" label={l("更多", "More")} icon={<MoreHorizontal className="size-3.5" />} tools={foldedTools.videoSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly />
                             ) : null}
                         </div>
                     ) : null
@@ -749,7 +749,7 @@ export function CanvasNodeToolbar({
                             <NodeDockToolButton key={tool.id} tool={tool} iconOnly />
                         ))}
                         {foldedTools.imageSettingsTools.length > 0 ? (
-                            <NodeDockMenuButton menuId="image-settings" label={l("节点设置", "Node Settings")} icon={<Settings className="size-3.5" />} tools={foldedTools.imageSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly />
+                            <NodeDockMenuButton menuId="image-settings" label={l("更多", "More")} icon={<MoreHorizontal className="size-3.5" />} tools={foldedTools.imageSettingsTools} openMenuId={openMenuId} onOpenChange={handleMenuOpenChange} placement="bottomRight" iconOnly />
                         ) : null}
                     </div>
                 ) : null}

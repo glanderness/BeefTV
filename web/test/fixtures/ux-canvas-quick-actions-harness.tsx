@@ -140,7 +140,7 @@ function QuickActionsHarness() {
                                 containerRef={stageRef}
                                 onKeep={noop}
                                 onLeave={noop}
-                                onInfo={noop}
+                                onInfo={(node) => qaEvents.push({ type: "nodeInfo", nodeId: node.id })}
                                 onEditText={noop}
                                 onDecreaseFont={noop}
                                 onIncreaseFont={noop}

@@ -79,23 +79,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         run: (ctx) => ctx.handlers.onNodeInfo(ctx.node!),
     },
     {
-        id: "generationInfo",
-        toolbar: "node-hover",
-        category: "node-state",
-        get label() { return l("生成信息", "Generation Info"); },
-        get displayLabel() { return l("生成信息", "Generation Info"); },
-        icon: <Info className="size-3.5" />,
-        defaultVisible: true,
-        defaultOrder: 12,
-        nodeToolbar: {
-            group: "utility",
-            order: 15,
-            get section() { return l("生成信息", "Generation Info"); },
-        },
-        applicable: (ctx) => hasVideo(ctx) || (isImage(ctx) && !isImageBatchRoot(ctx) && (hasMediaPayload(ctx) || Boolean(ctx.nodeMetadata?.imageHistory?.length))),
-        run: (ctx) => ctx.handlers.onNodeInfo(ctx.node!),
-    },
-    {
         id: "delete",
         toolbar: "node-hover",
         category: "node-state",

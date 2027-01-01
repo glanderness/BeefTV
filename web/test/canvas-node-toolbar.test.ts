@@ -73,7 +73,7 @@ describe("canvas node toolbar model", () => {
         const emptyTools = resolveToolbarTools("node-hover", ctx, null);
         expect(emptyTools.some((tool) => tool.id === "extractAudio")).toBe(false);
         expect(emptyTools.some((tool) => tool.id === "uploadVideo")).toBe(false);
-        expect(emptyTools.some((tool) => tool.id === "generationInfo")).toBe(false);
+        expect(emptyTools.some((tool) => tool.id === "info")).toBe(true);
         ctx.nodeMetadata = { content: "video.mp4" };
         const uploadedTools = resolveToolbarTools("node-hover", ctx, null);
         expect(resolveNodeToolbarPlacement(uploadedTools.find((tool) => tool.id === "uploadVideo")!, ctx).group).toBe("more");
@@ -103,11 +103,11 @@ describe("canvas node toolbar model", () => {
 
         expect([...groups].filter(([, group]) => group === "primary").map(([id]) => id)).toEqual(["trimRegenerate", "subtitles"]);
         expect([...groups].filter(([, group]) => group === "process").map(([id]) => id)).toEqual(["extractFrames", "extractAudio"]);
-        const generationInfo = tools.find((tool) => tool.id === "generationInfo")!;
-        expect(generationInfo.displayLabel).toBe("生成信息");
-        expect(groups.get("generationInfo")).toBe("utility");
-        expect(resolveNodeToolbarPlacement(generationInfo, ctx).order).toBeLessThan(resolveNodeToolbarPlacement(tools.find((tool) => tool.id === "download")!, ctx).order);
-        generationInfo.run(ctx);
+        const nodeInfo = tools.find((tool) => tool.id === "info")!;
+        const nodeInfoLabel = typeof nodeInfo.displayLabel === "function" ? nodeInfo.displayLabel(ctx) : nodeInfo.displayLabel;
+        expect(nodeInfoLabel).toBe("节点信息");
+        expect(groups.get("info")).toBe("more");
+        nodeInfo.run(ctx);
         expect(opened).toEqual([ctx.node]);
         expect(groups.get("download")).toBe("utility");
         expect(groups.get("timeline")).toBe("workspace");
@@ -616,15 +616,15 @@ describe("canvas node toolbar model", () => {
             return resolveMediaNodeSettingsTools([...registryTools, ...buildImageToolbarTools(target, {} as never)], "image");
         };
 
-        expect(settingsFor(node).map((tool) => tool.label)).toEqual(["替换图片", "解除宽高比锁定", "锁定尺寸和位置"]);
+        expect(settingsFor(node).map((tool) => tool.label)).toEqual(["节点信息", "替换图片", "解除宽高比锁定", "锁定尺寸和位置"]);
         const locked = settingsFor({ ...node, metadata: { ...node.metadata, locked: true, freeResize: true } });
-        expect(locked[1]).toMatchObject({ label: "锁定宽高比", disabled: true });
-        expect(locked[2].label).toBe("解锁尺寸和位置");
+        expect(locked[2]).toMatchObject({ label: "锁定宽高比", disabled: true });
+        expect(locked[3].label).toBe("解锁尺寸和位置");
         const emptyImage = settingsFor({ ...node, metadata: {} });
-        expect(emptyImage.map((tool) => tool.label)).toEqual(["替换图片", "解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
+        expect(emptyImage.map((tool) => tool.label)).toEqual(["节点信息", "替换图片", "解除宽高比锁定", "锁定尺寸和位置"]);
     });
 
-    test("video toolbar merges post-production into processing and deduplicates node info from settings", async () => {
+    test("video toolbar merges post-production into processing and places node info in more menu", async () => {
         const { resolveVideoToolbarSections } = await import("../src/components/canvas/canvas-video-toolbar-tools");
         const node: CanvasNodeData = { id: "video", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 320, height: 568, metadata: { storageKey: "resource:vid-1" } };
         const ctx = createNodeContext(node);
@@ -657,9 +657,9 @@ describe("canvas node toolbar model", () => {
             registryToolbarTools,
             onExtractVideoFrames: (preset) => presets.push(preset),
         });
-        expect(sections.videoSettingsTools.map((tool) => tool.label)).toEqual(["替换视频", "解除宽高比锁定", "锁定尺寸和位置"]);
+        expect(sections.videoSettingsTools.map((tool) => tool.label)).toEqual(["节点信息", "替换视频", "解除宽高比锁定", "锁定尺寸和位置"]);
         sections.videoSettingsTools.forEach((tool) => tool.onClick());
-        expect(settingsCalls).toEqual(["replace:video", "resize:video", "lock:video"]);
+        expect(settingsCalls).toEqual(["info:video", "replace:video", "resize:video", "lock:video"]);
         expect(sections.inlineKeyframeTools.map((t) => t.id)).toEqual(["keyframe-current", "keyframe-first", "keyframe-last"]);
         expect(sections.videoProcessingTools.slice(0, 9).map((tool) => tool.label)).toEqual([
             "视频裁剪", "画面裁切", "音视频分离", "字幕", "剪辑", "视频配音", "视频翻译", "人声分离", "视频去字幕",
@@ -680,7 +680,7 @@ describe("canvas node toolbar model", () => {
         sections.inlineKeyframeTools.forEach((tool) => tool.onClick());
         expect(presets).toEqual(["current", "first", "last"]);
 
-        // Empty video nodes omit the (i) utility button, so settings retain "节点信息".
+        // Empty video nodes also retain "节点信息" as the first item inside the More menu.
         const emptyCtx = createNodeContext({ ...node, metadata: {} });
         const emptyRegistryTools = resolveToolbarTools("node-hover", emptyCtx, null).map((tool) => {
             const placement = resolveNodeToolbarPlacement(tool, emptyCtx);
@@ -698,7 +698,7 @@ describe("canvas node toolbar model", () => {
             registryToolbarTools: emptyRegistryTools,
             onExtractVideoFrames: () => {},
         });
-        expect(emptySections.videoSettingsTools.map((tool) => tool.label)).toEqual(["解除宽高比锁定", "锁定尺寸和位置", "节点信息"]);
+        expect(emptySections.videoSettingsTools.map((tool) => tool.label)).toEqual(["节点信息", "解除宽高比锁定", "锁定尺寸和位置"]);
     });
 
     test("video processing menu exposes splitVideoShots when handler is wired", async () => {
