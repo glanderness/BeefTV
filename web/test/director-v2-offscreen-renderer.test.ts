@@ -1,10 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import {
+    DIRECTOR_MAX_ENCODE_FRAMES,
     listSupportedDirectorClayMimeTypes,
     normalizeDirectorClayContainerMime,
     resolveDirectorClayRecordFps,
+    resolveDirectorFrameCapturePlan,
+    resolveDirectorOffscreenStageOptions,
     selectDirectorClayMimeType,
 } from "../src/components/canvas/director-v2/director-v2-offscreen-renderer";
+import type { DirectorStageSpec } from "../src/lib/director-v2/types";
 
 describe("director-v2-offscreen-renderer", () => {
     it("prefers H.264 Level 3.1 MP4 over WebM and lists fallback candidates in order", () => {
@@ -44,5 +48,54 @@ describe("director-v2-offscreen-renderer", () => {
         expect(resolveDirectorClayRecordFps(48)).toBe(48);
         expect(resolveDirectorClayRecordFps(60)).toBe(60);
         expect(resolveDirectorClayRecordFps(120)).toBe(30);
+    });
+
+    it("enables reconstructed 3D depth mesh in offscreen export & inspect when depthMapUrl is present", () => {
+        const baseSpec = (kind: "template" | "metric_3d" | "depth_mesh"): DirectorStageSpec => ({
+            version: 2,
+            title: "Test Stage",
+            stage: { kind },
+            cast: [],
+            props: [],
+            shots: [{ id: "s1", name: "S1", durationSec: 5, shotSize: "wide", angle: "eye_level", cameraMove: "dolly_in" }],
+        });
+
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("template"), "/api/resources/src/file", "/api/resources/dep/file")).toEqual({
+            viewMode: "clay_only",
+            includeDepthMesh: false,
+            backgroundHex: 0xd6dde6,
+        });
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("metric_3d"), "/api/resources/src/file", "/api/resources/dep/file")).toEqual({
+            viewMode: "scene_plus_clay",
+            includeDepthMesh: true,
+            backgroundHex: 0x111827,
+        });
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("depth_mesh"), undefined, "/api/resources/dep/file")).toEqual({
+            viewMode: "clay_only",
+            includeDepthMesh: true,
+            backgroundHex: 0xd6dde6,
+        });
+        expect(resolveDirectorOffscreenStageOptions(baseSpec("metric_3d"), "/api/resources/src/file", undefined)).toEqual({
+            viewMode: "clay_only",
+            includeDepthMesh: false,
+            backgroundHex: 0xd6dde6,
+        });
+    });
+
+    it("plans deterministic frame capture within backend limits with exact duration ratio", () => {
+        const shortPlan = resolveDirectorFrameCapturePlan(8);
+        expect(shortPlan.captureFps).toBe(12);
+        expect(shortPlan.totalFrames).toBe(96);
+        expect(shortPlan.totalFrames / shortPlan.effectiveFps).toBeCloseTo(8, 5);
+
+        const longPlan = resolveDirectorFrameCapturePlan(45);
+        expect(longPlan.captureFps).toBe(10);
+        expect(longPlan.totalFrames).toBe(450);
+        expect(longPlan.totalFrames).toBeLessThanOrEqual(DIRECTOR_MAX_ENCODE_FRAMES);
+        expect(longPlan.totalFrames / longPlan.effectiveFps).toBeCloseTo(45, 5);
+
+        const clamped = resolveDirectorFrameCapturePlan(999);
+        expect(clamped.durationSec).toBe(45);
+        expect(clamped.totalFrames).toBeLessThanOrEqual(DIRECTOR_MAX_ENCODE_FRAMES);
     });
 });

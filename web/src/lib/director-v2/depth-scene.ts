@@ -1,4 +1,11 @@
-import { isResourceUrl, renderableMediaUrl, resourceFileUrl } from "@/services/api/resources";
+import {
+    getResourceBlob,
+    isResourceUrl,
+    ownedResourceIdFromMediaRef,
+    renderableMediaUrl,
+    resourceFileUrl,
+    resourceStorageKey,
+} from "@/services/api/resources";
 import type { DirectorStageSpec, StageProp } from "./types";
 
 type ThreeModule = typeof import("three");
@@ -41,23 +48,35 @@ export function decodeGrayDepth8(rgba: Uint8ClampedArray, width: number, height:
 }
 
 async function fetchProtectedBlobUrl(rawUrl: string): Promise<{ url: string; revoke?: () => void }> {
-    const resolved = renderableMediaUrl(rawUrl) || rawUrl;
-    if (!resolved || resolved.startsWith("blob:") || resolved.startsWith("data:")) {
-        return { url: resolved };
+    const trimmed = rawUrl?.trim() || "";
+    if (!trimmed || trimmed.startsWith("blob:") || trimmed.startsWith("data:")) {
+        return { url: trimmed };
     }
-    if (typeof fetch !== "function" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
-        return { url: resolved };
-    }
-    if (isResourceUrl(resolved) || resolved.startsWith("/api/resources/")) {
-        try {
-            const resp = await fetch(resolved, { credentials: "include" });
-            if (resp.ok) {
-                const blob = await resp.blob();
-                const objUrl = URL.createObjectURL(blob);
-                return { url: objUrl, revoke: () => URL.revokeObjectURL(objUrl) };
+    const resolved = renderableMediaUrl(trimmed) || trimmed;
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const resourceId = ownedResourceIdFromMediaRef(undefined, trimmed);
+        if (resourceId) {
+            try {
+                const blob = await getResourceBlob(resourceStorageKey(resourceId));
+                if (blob && blob.size > 0) {
+                    const objUrl = URL.createObjectURL(blob);
+                    return { url: objUrl, revoke: () => URL.revokeObjectURL(objUrl) };
+                }
+            } catch {
+                // Fall through to credentialed fetch / direct URL fallback
             }
-        } catch {
-            // Fall back to direct URL if fetch fails
+        }
+        if (typeof fetch === "function" && (isResourceUrl(trimmed) || trimmed.startsWith("/api/resources/"))) {
+            try {
+                const resp = await fetch(trimmed, { credentials: "same-origin" });
+                if (resp.ok) {
+                    const blob = await resp.blob();
+                    const objUrl = URL.createObjectURL(blob);
+                    return { url: objUrl, revoke: () => URL.revokeObjectURL(objUrl) };
+                }
+            } catch {
+                // Fall back to direct URL if fetch fails
+            }
         }
     }
     return { url: resolved };
@@ -360,7 +379,8 @@ export async function buildStageGroup(
     },
 ) {
     const useDepthMesh =
-        Boolean(options.depthMapUrl) && options.includeDepthMesh !== false && options.viewMode !== "clay_only";
+        Boolean(options.depthMapUrl) &&
+        (options.includeDepthMesh === true || (options.includeDepthMesh !== false && options.viewMode !== "clay_only"));
     const group = new THREE.Group();
     const enableShadows = Boolean(options.enableShadows);
     const isLight = options.themeMode === "light";
@@ -400,7 +420,7 @@ export async function buildStageGroup(
         roughness: 0.94,
         metalness: 0.02,
         transparent: true,
-        opacity: useDepthMesh && options.viewMode === "scene_plus_clay" ? 0.25 : 0.98,
+        opacity: useDepthMesh ? 0.25 : 0.98,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -469,11 +489,35 @@ export async function buildStageGroup(
 
             let texture: import("three").Texture | null = null;
             if (options.viewMode === "scene_plus_clay" && options.sourceImageUrl) {
-                texture = await new Promise((resolve) => {
-                    const loader = new THREE.TextureLoader();
-                    loader.setCrossOrigin("anonymous");
-                    loader.load(options.sourceImageUrl!, (tex) => resolve(tex), undefined, () => resolve(null));
-                });
+                const loadedTex = await fetchProtectedBlobUrl(options.sourceImageUrl);
+                if (loadedTex.url) {
+                    texture = await new Promise((resolve) => {
+                        let settled = false;
+                        const finish = (tex: import("three").Texture | null) => {
+                            if (settled) return;
+                            settled = true;
+                            loadedTex.revoke?.();
+                            resolve(tex);
+                        };
+                        try {
+                            const loader = new THREE.TextureLoader();
+                            loader.setCrossOrigin("anonymous");
+                            loader.load(
+                                loadedTex.url,
+                                (tex) => {
+                                    if ("SRGBColorSpace" in THREE) {
+                                        tex.colorSpace = THREE.SRGBColorSpace;
+                                    }
+                                    finish(tex);
+                                },
+                                undefined,
+                                () => finish(null),
+                            );
+                        } catch {
+                            finish(null);
+                        }
+                    });
+                }
             }
             group.add(buildDepthMeshObject(THREE, field, spec.stage.fovDeg || 55, options.viewMode, texture));
         }
