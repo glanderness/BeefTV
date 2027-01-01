@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Image as ImageIcon } from "lucide-react";
@@ -42,7 +43,8 @@ const MENU_ITEM_HEIGHT = 34;
 const MENU_INSETS = 14; // Two 6px insets plus the surface border.
 const CONTROL_TEXT_STYLE: CSSProperties = { fontFamily: "inherit", fontSize: 11, fontWeight: 400, letterSpacing: 0, lineHeight: 1 };
 
-export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChange, referenceMode = "frames", referenceSummary, middleFrameSupported = false, endFrameSupported = true, canSelectAll = false, resolvedStartFrameNodeId, resolvedEndFrameNodeId, referenceLabel = "工作流参考" }: CanvasVideoPromptToolsProps) {
+export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChange, referenceMode = "frames", referenceSummary, middleFrameSupported = false, endFrameSupported = true, canSelectAll = false, resolvedStartFrameNodeId, resolvedEndFrameNodeId, referenceLabel = l("工作流参考", "Workflow refs") }: CanvasVideoPromptToolsProps) {
+    useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const connectedIds = new Set(frameOptions.map((item) => item.nodeId));
     const connectedStart = metadata?.videoStartFrameNodeId && connectedIds.has(metadata.videoStartFrameNodeId) ? metadata.videoStartFrameNodeId : undefined;
@@ -67,7 +69,7 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
 
     if (referenceMode === "all") {
         const summary = referenceSummary
-            ? [referenceSummary.imageCount ? `${referenceSummary.imageCount} 图` : "", referenceSummary.videoCount ? `${referenceSummary.videoCount} 视频` : "", referenceSummary.audioCount ? `${referenceSummary.audioCount} 音频` : ""]
+            ? [referenceSummary.imageCount ? l(`${referenceSummary.imageCount} 图`, `${referenceSummary.imageCount} img`) : "", referenceSummary.videoCount ? l(`${referenceSummary.videoCount} 视频`, `${referenceSummary.videoCount} video`) : "", referenceSummary.audioCount ? l(`${referenceSummary.audioCount} 音频`, `${referenceSummary.audioCount} audio`) : ""]
                   .filter(Boolean)
                   .join(" · ")
             : "";
@@ -76,13 +78,13 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
                 className="flex min-h-8 min-w-0 items-center gap-2 rounded-md px-2 py-1.5"
                 data-canvas-no-zoom
                 style={{ background: theme.toolbar.itemHover, color: theme.node.text }}
-                title={referenceLabel === "参考生成" ? "当前为全模态参考模式，已连接的参考图将作为整体参考传入，不区分首尾帧" : "已连接的图片、视频和音频会按工作流字段映射传入"}
+                title={referenceLabel === "参考生成" || referenceLabel === "Reference" ? l("当前为全模态参考模式，已连接的参考图将作为整体参考传入，不区分首尾帧", "Omni reference mode: connected images are passed as general references without start/end frame roles") : l("已连接的图片、视频和音频会按工作流字段映射传入", "Connected images, videos, and audio are mapped to workflow fields automatically")}
                 onMouseDown={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
             >
                 <ImageIcon className="size-3.5 shrink-0 opacity-80" />
                 <span className="shrink-0 text-[var(--fs-tiny)] font-medium">{referenceLabel}</span>
-                <span className="min-w-0 truncate text-[var(--fs-micro)] opacity-65">{summary || "尚未连接媒体"}</span>
+                <span className="min-w-0 truncate text-[var(--fs-micro)] opacity-65">{summary || l("尚未连接媒体", "No media connected")}</span>
             </div>
         );
     }
@@ -94,15 +96,15 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
 
     return (
         <div className="grid min-w-0 grid-cols-2 items-center gap-1" data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-            <FrameMenu label="首帧" value={startFrame} options={frameOptions} allowEmpty={startAllowEmpty} theme={theme} onChange={(value) => setFrame("videoStartFrameNodeId", value)} />
-            {endFrameSupported ? <FrameMenu label="尾帧" value={endFrame} options={frameOptions} allowEmpty={endAllowEmpty} theme={theme} onChange={(value) => setFrame("videoEndFrameNodeId", value)} /> : null}
+            <FrameMenu label={l("首帧", "Start")} value={startFrame} options={frameOptions} allowEmpty={startAllowEmpty} theme={theme} onChange={(value) => setFrame("videoStartFrameNodeId", value)} />
+            {endFrameSupported ? <FrameMenu label={l("尾帧", "End")} value={endFrame} options={frameOptions} allowEmpty={endAllowEmpty} theme={theme} onChange={(value) => setFrame("videoEndFrameNodeId", value)} /> : null}
             {middleFrameSupported ? (
                 <>
-                    <FrameMenu label="中间帧" value={metadata?.videoMiddleFrameNodeId && connectedIds.has(metadata.videoMiddleFrameNodeId) ? metadata.videoMiddleFrameNodeId : EMPTY_FRAME_VALUE} options={frameOptions} theme={theme} onChange={(v) => onMetadataChange(v === EMPTY_FRAME_VALUE ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : { videoMiddleFrameNodeId: v })} />
+                    <FrameMenu label={l("中间帧", "Middle")} value={metadata?.videoMiddleFrameNodeId && connectedIds.has(metadata.videoMiddleFrameNodeId) ? metadata.videoMiddleFrameNodeId : EMPTY_FRAME_VALUE} options={frameOptions} theme={theme} onChange={(v) => onMetadataChange(v === EMPTY_FRAME_VALUE ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : { videoMiddleFrameNodeId: v })} />
                     <label className="flex min-w-0 items-center gap-1 text-[var(--fs-micro)]">
-                        <span className="shrink-0 whitespace-nowrap">时间（秒）</span>
+                        <span className="shrink-0 whitespace-nowrap">{l("时间（秒）", "Time (s)")}</span>
                         <input
-                            aria-label="中间帧时间（秒）"
+                            aria-label={l("中间帧时间（秒）", "Middle frame time (seconds)")}
                             className="min-w-0 w-0 flex-1 rounded border px-1"
                             style={{ color: theme.node.text, background: theme.toolbar.itemHover, borderColor: theme.toolbar.border }}
                             type="number"
@@ -112,7 +114,7 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
                             onChange={(e) => onMetadataChange({ videoMiddleFrameTime: e.target.value === "" ? undefined : Number(e.target.value) })}
                         />
                     </label>
-                    <span className="col-span-2 text-[var(--fs-micro)] opacity-65">中间帧须同时选择首尾帧，仅支持 480P 和 768P。</span>
+                    <span className="col-span-2 text-[var(--fs-micro)] opacity-65">{l("中间帧须同时选择首尾帧，仅支持 480P 和 768P。", "Middle frame requires both start and end frames (480P and 768P only).")}</span>
                 </>
             ) : null}
         </div>
@@ -120,9 +122,10 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
 }
 
 function FrameMenu({ label, value, options, allowEmpty = true, theme, onChange }: { label: string; value: string; options: VideoFrameOption[]; allowEmpty?: boolean; theme: CanvasTheme; onChange: (value: string) => void }) {
+    useI18n();
     const selected = options.find((item) => item.nodeId === value);
     const items = [
-        ...(allowEmpty ? [{ value: EMPTY_FRAME_VALUE, label: "不指定" }] : []),
+        ...(allowEmpty ? [{ value: EMPTY_FRAME_VALUE, label: l("不指定", "None") }] : []),
         ...options.map((option) => ({ value: option.nodeId, label: `${option.label} · ${option.title}`, previewUrl: option.previewUrl })),
     ];
     return <CompactMenuButton theme={theme} title={label} label={selected?.label || label} icon={<ImageIcon className="size-3.5 shrink-0 opacity-90" />} value={value} items={items} menuWidth={220} maxMenuHeight={208} onSelect={onChange} />;

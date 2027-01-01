@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { useState } from "react";
 import type { ImageResolutionTier } from "@/lib/image-resolution-tiers";
 import { seedreamResolutionTiers, seedreamSizePresets } from "@/lib/seedream-image";
@@ -17,6 +18,7 @@ import { AutomaticImageSizeSetting } from "./image-size-picker";
 export function SeedreamSizePicker({ profile, size, layers, onChange }: {
     profile: ImageCapabilityConfig; size: string; layers: boolean; onChange: (size: string) => void;
 }) {
+    const { l } = useI18n();
     const [error, setError] = useState("");
     const [suggestion, setSuggestion] = useState<DeclaredImageSizeSuggestion | undefined>();
     const [customRatio, setCustomRatio] = useState("");
@@ -58,7 +60,7 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
     const defaultTierPreset =
         presets.find((preset) => preset.tier === tier && preset.ratio === "1:1") ||
         presets.find((preset) => preset.tier === tier);
-    const dimsBadge = selected ? `${selected.width} × ${selected.height} px` : customDims ? `${customDims.width} × ${customDims.height} px` : namedTier ? "自适应" : undefined;
+    const dimsBadge = selected ? `${selected.width} × ${selected.height} px` : customDims ? `${customDims.width} × ${customDims.height} px` : namedTier ? l("自适应", "Adaptive") : undefined;
 
     const clearFeedback = () => {
         if (error) setError("");
@@ -84,7 +86,7 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
             setCustomRatio(resolved.ratio);
             onChange(resolved.size);
         } catch (reason) {
-            setError(reason instanceof Error ? reason.message : "比例格式无效");
+            setError(reason instanceof Error ? reason.message : l("比例格式无效", "Invalid ratio format"));
             setSuggestion(undefined);
         }
     };
@@ -92,7 +94,7 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
     const previewCustomRatio = (rawRatio: string): string | undefined => {
         try {
             const resolved = resolveCustomRatioForProfile(effectiveProfile, tier, rawRatio);
-            return `将按 ${tier} 生成 ${resolved.width} × ${resolved.height} px`;
+            return l(`将按 ${tier} 生成 ${resolved.width} × ${resolved.height} px`, `Generates ${resolved.width} × ${resolved.height} px at ${tier}`);
         } catch {
             return undefined;
         }
@@ -122,7 +124,7 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
 
     return (
         <div className="image-size-picker">
-            <div className="image-size-label">分辨率</div>
+            <div className="image-size-label">{l("分辨率", "Resolution")}</div>
             <div className="image-size-tiers">
                 {tiers.map((value) => (
                     <button
@@ -136,14 +138,14 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
                 ))}
                 {layers && (
                     <button type="button" aria-pressed={size === "auto"} onClick={() => onChange("auto")}>
-                        跟随原图
+                        {l("跟随原图", "Match source")}
                     </button>
                 )}
             </div>
             {!layers && profile.size.allowCustom ? (
                 <>
                     <div className="image-size-header">
-                        <div className="image-size-label">宽高比</div>
+                        <div className="image-size-label">{l("宽高比", "Aspect ratio")}</div>
                         {dimsBadge ? <span className="image-size-dims-badge">{dimsBadge}</span> : null}
                     </div>
                     <ImageRatioGrid
@@ -165,7 +167,7 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
                                     onChange(tier);
                                 }}
                             >
-                                自适应
+                                {l("自适应", "Adaptive")}
                             </button>
                         }
                     />
@@ -182,7 +184,7 @@ export function SeedreamSizePicker({ profile, size, layers, onChange }: {
                         onClearError={clearFeedback}
                     />
                 </>
-            ) : <AutomaticImageSizeSetting label="宽高比" value={layers ? "跟随原图" : "自适应"} />}
+            ) : <AutomaticImageSizeSetting label={l("宽高比", "Aspect ratio")} value={layers ? l("跟随原图", "Match source") : l("自适应", "Adaptive")} />}
         </div>
     );
 }

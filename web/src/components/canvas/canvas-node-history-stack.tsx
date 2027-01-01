@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, History, Layers } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import { l, useI18n } from "@/i18n";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { activeImageHistoryIndex, resolveCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
 import { imageSupportsTransparency } from "@/lib/media-transparency";
@@ -78,10 +79,11 @@ export function CanvasHistoryStackBadge({
     onOpenViewer?: (node: CanvasNodeData) => void;
     onStepHistory?: (node: CanvasNodeData, offset: -1 | 1) => void;
 }) {
+    useI18n();
     const items = resolveCanvasNodeImageHistory(node);
     const currentIndex = activeImageHistoryIndex(node, items);
     if (!items.length || (currentIndex >= 0 && items.length <= 1)) return null;
-    const positionText = currentIndex >= 0 ? `${currentIndex + 1}/${items.length}` : `历史 ${items.length}`;
+    const positionText = currentIndex >= 0 ? `${currentIndex + 1}/${items.length}` : l(`历史 ${items.length}`, `${items.length} saved`);
     const canStep = interactiveSwitch && Boolean(onStepHistory) && (items.length > 1 || currentIndex < 0);
 
     return (
@@ -104,8 +106,8 @@ export function CanvasHistoryStackBadge({
                     type="button"
                     className="grid size-5 place-items-center rounded-[var(--r-sm)] transition-colors hover:bg-black/8 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10"
                     style={{ outlineColor: theme.accent.primary }}
-                    aria-label="切换上一版生成图"
-                    title="上一版"
+                    aria-label={l("切换上一版生成图", "Previous version")}
+                    title={l("上一版", "Previous version")}
                     onClick={(event) => {
                         event.stopPropagation();
                         onStepHistory(node, -1);
@@ -118,8 +120,8 @@ export function CanvasHistoryStackBadge({
                 type="button"
                 className="inline-flex h-5 items-center gap-1 rounded-[var(--r-sm)] px-1.5 leading-none transition-colors hover:bg-black/8 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10"
                 style={{ outlineColor: theme.accent.primary }}
-                aria-label={currentIndex >= 0 ? `共 ${items.length} 版生成记录，当前第 ${currentIndex + 1} 版，点击查看与对比` : `共 ${items.length} 版历史记录，当前暂无主图，点击查看与恢复`}
-                title={`共 ${items.length} 版，点击查看历史与对比`}
+                aria-label={currentIndex >= 0 ? l(`共 ${items.length} 版生成记录，当前第 ${currentIndex + 1} 版，点击查看与对比`, `Version ${currentIndex + 1} of ${items.length} — click to view and compare`) : l(`共 ${items.length} 版历史记录，当前暂无主图，点击查看与恢复`, `${items.length} saved versions, no active image — click to view and restore`)}
+                title={l(`共 ${items.length} 版，点击查看历史与对比`, `${items.length} versions — click to view history and compare`)}
                 onClick={(event) => {
                     event.stopPropagation();
                     onOpenViewer?.(node);
@@ -133,8 +135,8 @@ export function CanvasHistoryStackBadge({
                     type="button"
                     className="grid size-5 place-items-center rounded-[var(--r-sm)] transition-colors hover:bg-black/8 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10"
                     style={{ outlineColor: theme.accent.primary }}
-                    aria-label="切换下一版生成图"
-                    title="下一版"
+                    aria-label={l("切换下一版生成图", "Next version")}
+                    title={l("下一版", "Next version")}
                     onClick={(event) => {
                         event.stopPropagation();
                         onStepHistory(node, 1);
@@ -156,6 +158,7 @@ export function CanvasHistoryRestoreAction({
     theme: CanvasTheme;
     onRestore?: (node: CanvasNodeData) => void;
 }) {
+    useI18n();
     if (!onRestore || node.type !== CanvasNodeType.Image || node.metadata?.isBatchRoot) return null;
     const items = resolveCanvasNodeImageHistory(node);
     if (!items.length) return null;
@@ -177,7 +180,7 @@ export function CanvasHistoryRestoreAction({
             onMouseDown={(event) => event.stopPropagation()}
         >
             <History className="size-3.5" />
-            恢复上一版图片
+            {l("恢复上一版图片", "Restore previous image")}
         </button>
     );
 }

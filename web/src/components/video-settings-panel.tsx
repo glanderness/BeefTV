@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { type CSSProperties, type ReactNode } from "react";
 import type { VideoSettingsConstraints } from "@/lib/video-settings-constraints";
 import { Switch } from "@/components/ui/base/switch";
@@ -14,11 +15,11 @@ import { videoEditModeHelpText } from "@/lib/video-edit-operations";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 const sizeOptions = [
-    { value: "1280x720", label: "横屏", width: 1280, height: 720 },
-    { value: "720x1280", label: "竖屏", width: 720, height: 1280 },
-    { value: "1024x1024", label: "方形", width: 1024, height: 1024 },
-    { value: "1792x1024", label: "宽屏", width: 1792, height: 1024 },
-    { value: "1024x1792", label: "长图", width: 1024, height: 1792 },
+    { value: "1280x720", get label() { return l("横屏", "Landscape"); }, width: 1280, height: 720 },
+    { value: "720x1280", get label() { return l("竖屏", "Portrait"); }, width: 720, height: 1280 },
+    { value: "1024x1024", get label() { return l("方形", "Square"); }, width: 1024, height: 1024 },
+    { value: "1792x1024", get label() { return l("宽屏", "Wide"); }, width: 1792, height: 1024 },
+    { value: "1024x1792", get label() { return l("长图", "Tall"); }, width: 1024, height: 1792 },
     { value: "auto", label: "auto", width: 0, height: 0 },
 ];
 
@@ -33,6 +34,7 @@ type VideoSettingsPanelProps = {
 };
 
 export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[292px] space-y-3", taskConstraints, hasReferenceMedia = false }: VideoSettingsPanelProps) {
+    useI18n();
     useRuntimeProtocolCatalogVersion();
     const capabilityConfig = modelCapabilityConfigFor(config, config.model);
     const profile = capabilityConfig.video!;
@@ -61,7 +63,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
     const hdrResolutions = profile.controls?.dynamicRangeResolutions ?? [];
     const hdrLabel = hdrResolutions.length === 1
         ? `HDR (${formatVideoResolutionLabel(hdrResolutions[0])})`
-        : "HDR 画质";
+        : l("HDR 画质", "HDR");
     const returnLastFrameSupported = Boolean(profile.returnLastFrame?.supported);
     const returnLastFrame = returnLastFrameSupported && boolConfig(config.videoReturnLastFrame, profile.returnLastFrame?.default ?? false);
     const webSearchSupported = Boolean(profile.webSearch?.supported);
@@ -75,9 +77,9 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
-                {showTitle ? <div>视频设置</div> : null}
+                {showTitle ? <div>{l("视频设置", "Video Settings")}</div> : null}
                 {configuredResolutions.length ? (
-                    <SettingGroup title="分辨率" color={theme.node.muted}>
+                    <SettingGroup title={l("分辨率", "Resolution")} color={theme.node.muted}>
                         <div className={configuredResolutions.length === 4 ? "grid grid-cols-4 gap-1.5" : "grid grid-cols-3 gap-1.5"}>
                             {configuredResolutions.map((item) => (
                                 <OptionPill key={item.value} selected={isVideoResolutionMatch(resolution, item.value)} theme={theme} onClick={() => {
@@ -95,7 +97,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                     </SettingGroup>
                 ) : null}
                 {sizeSupported ? (
-                    <SettingGroup title="画面比例" color={theme.node.muted}>
+                    <SettingGroup title={l("画面比例", "Aspect ratio")} color={theme.node.muted}>
                         {taskConstraints?.ratioLabel ? (
                             <div className="rounded-md px-2.5 py-2" style={{ background: theme.toolbar.itemHover }}>
                                 <p>{taskConstraints.ratioLabel}</p>
@@ -125,11 +127,11 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 {profile.durationSupported !== false ? <VideoDurationControl profile={profile} value={Number(seconds)} locked={taskConstraints?.durationLocked} theme={theme} onChange={(value) => onConfigChange("videoSeconds", String(value))} /> : null}
                 <VideoCountControl config={config} theme={theme} onConfigChange={onConfigChange} />
                 {scenePresets.length ? (
-                    <SettingGroup title="场景增强" color={theme.node.muted}>
-                        <div className="space-y-1.5" role="group" aria-label="场景增强">
+                    <SettingGroup title={l("场景增强", "Scene preset")} color={theme.node.muted}>
+                        <div className="space-y-1.5" role="group" aria-label={l("场景增强", "Scene preset")}>
                             <div className={autoScenePreset ? "grid grid-cols-2 gap-1.5" : "grid grid-cols-1 gap-1.5"}>
                                 <OptionPill selected={scenePreset === "none"} theme={theme} onClick={() => onConfigChange("videoScenePreset", "none")}>
-                                    原味
+                                    {l("原味", "None")}
                                 </OptionPill>
                                 {autoScenePreset ? (
                                     <OptionPill
@@ -166,11 +168,11 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                     </SettingGroup>
                 ) : null}
                 {profile.generateAudio.supported || profile.watermark.supported || draftSupported || dynamicRangeSupported || returnLastFrameSupported || webSearchSupported ? (
-                    <SettingGroup title="输出设置" color={theme.node.muted}>
+                    <SettingGroup title={l("输出设置", "Output")} color={theme.node.muted}>
                         <div className="media-output-options rounded-md px-2.5 py-1" style={{ background: theme.toolbar.itemHover }}>
-                            {profile.generateAudio.supported ? <SwitchRow label="生成声音" checked={generateAudio} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
-                            {profile.watermark.supported ? <SwitchRow label="添加水印" checked={watermark} theme={theme} onChange={(checked) => onConfigChange("videoWatermark", String(checked))} /> : null}
-                            {draftSupported ? <SwitchRow label="样片预览 (480P)" checked={draft} theme={theme} onChange={(checked) => {
+                            {profile.generateAudio.supported ? <SwitchRow label={l("生成声音", "Generate audio")} checked={generateAudio} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
+                            {profile.watermark.supported ? <SwitchRow label={l("添加水印", "Watermark")} checked={watermark} theme={theme} onChange={(checked) => onConfigChange("videoWatermark", String(checked))} /> : null}
+                            {draftSupported ? <SwitchRow label={l("样片预览 (480P)", "Draft preview (480P)")} checked={draft} theme={theme} onChange={(checked) => {
                                 onConfigChange("videoDraft", String(checked));
                                 if (checked && !isVideoResolutionMatch(resolution, "480p")) onConfigChange("vquality", "480p");
                                 if (checked && dynamicRange === "hdr" && !videoSupportsHDR(profile, "480p")) onConfigChange("videoDynamicRange", "sdr");
@@ -186,12 +188,12 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                                     if (draft) onConfigChange("videoDraft", "false");
                                 }
                             }} /> : null}
-                            {returnLastFrameSupported ? <SwitchRow label="返回无损尾帧" checked={returnLastFrame} theme={theme} onChange={(checked) => onConfigChange("videoReturnLastFrame", String(checked))} /> : null}
-                            {webSearchSupported ? <SwitchRow label="联网搜索" checked={webSearch} theme={theme} onChange={(checked) => onConfigChange("videoWebSearch", String(checked))} /> : null}
+                            {returnLastFrameSupported ? <SwitchRow label={l("返回无损尾帧", "Return last frame")} checked={returnLastFrame} theme={theme} onChange={(checked) => onConfigChange("videoReturnLastFrame", String(checked))} /> : null}
+                            {webSearchSupported ? <SwitchRow label={l("联网搜索", "Web search")} checked={webSearch} theme={theme} onChange={(checked) => onConfigChange("videoWebSearch", String(checked))} /> : null}
                         </div>
                         {webSearchSupported && webSearch && hasReferenceMedia ? (
                             <p className="leading-relaxed" style={{ color: theme.node.muted }}>
-                                联网搜索仅在纯文生视频时生效，当前已连接参考素材将自动忽略。
+                                {l("联网搜索仅在纯文生视频时生效，当前已连接参考素材将自动忽略。", "Web search only applies to text-to-video and is ignored when reference media is connected.")}
                             </p>
                         ) : null}
                     </SettingGroup>
@@ -206,8 +208,8 @@ function JiMengVideoSettingsPanel({ config, profile, onConfigChange, theme, show
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
-                {showTitle ? <div>视频设置</div> : null}
-                <SettingGroup title="画面比例" color={theme.node.muted}>
+                {showTitle ? <div>{l("视频设置", "Video Settings")}</div> : null}
+                <SettingGroup title={l("画面比例", "Aspect ratio")} color={theme.node.muted}>
                     <div className="grid grid-cols-4 gap-1.5">
                         {orderCanvasGenerationRatios(profile.ratios, (value) => value).map((value) => (
                             <OptionPill key={value} selected={config.size === value} theme={theme} onClick={() => onConfigChange("size", value)}>
@@ -243,13 +245,13 @@ function SeedanceVideoSettingsPanel({ config, profile, onConfigChange, theme, sh
     return (
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
-                {showTitle ? <div>视频设置</div> : null}
+                {showTitle ? <div>{l("视频设置", "Video Settings")}</div> : null}
                 {modeHelpText ? (
                     <p className="leading-relaxed" style={{ color: theme.node.muted }}>
                         {modeHelpText}
                     </p>
                 ) : null}
-                <SettingGroup title="分辨率" color={theme.node.muted}>
+                <SettingGroup title={l("分辨率", "Resolution")} color={theme.node.muted}>
                     <div className="grid grid-cols-3 gap-1.5">
                         {sortVideoResolutionOptions(profile.resolutions).map((value) => {
                             const item = { value, label: value.toUpperCase() };
@@ -264,7 +266,7 @@ function SeedanceVideoSettingsPanel({ config, profile, onConfigChange, theme, sh
                         })}
                     </div>
                 </SettingGroup>
-                <SettingGroup title="画面比例" color={theme.node.muted}>
+                <SettingGroup title={l("画面比例", "Aspect ratio")} color={theme.node.muted}>
                     <div className="grid grid-cols-4 gap-1.5">
                         {(taskConstraints?.ratioLabel ? ["adaptive"] : orderCanvasGenerationRatios(profile.ratios, (value) => value)).map((value) => {
                             const item = { value, label: taskConstraints?.ratioLabel || videoSizeLabel(value) };
@@ -291,28 +293,28 @@ function SeedanceVideoSettingsPanel({ config, profile, onConfigChange, theme, sh
                 {profile.durationSupported !== false ? <VideoDurationControl profile={profile} value={duration} locked={taskConstraints?.durationLocked} theme={theme} onChange={(value) => onConfigChange("videoSeconds", String(value))} /> : null}
                 <VideoCountControl config={config} theme={theme} onConfigChange={onConfigChange} />
                 {profile.generateAudio.supported || profile.watermark.supported || draftSupported || returnLastFrameSupported || webSearchSupported ? (
-                    <SettingGroup title="输出设置" color={theme.node.muted}>
+                    <SettingGroup title={l("输出设置", "Output")} color={theme.node.muted}>
                         <div className="media-output-options rounded-md px-2.5 py-1" style={{ background: theme.toolbar.itemHover }}>
-                            {profile.generateAudio.supported ? <SwitchRow label="生成声音" checked={generateAudio} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
-                            {profile.watermark.supported ? <SwitchRow label="添加水印" checked={watermark} theme={theme} onChange={(checked) => onConfigChange("videoWatermark", String(checked))} /> : null}
-                            {draftSupported ? <SwitchRow label="样片预览 (480P)" checked={draft} theme={theme} onChange={(checked) => {
+                            {profile.generateAudio.supported ? <SwitchRow label={l("生成声音", "Generate audio")} checked={generateAudio} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
+                            {profile.watermark.supported ? <SwitchRow label={l("添加水印", "Watermark")} checked={watermark} theme={theme} onChange={(checked) => onConfigChange("videoWatermark", String(checked))} /> : null}
+                            {draftSupported ? <SwitchRow label={l("样片预览 (480P)", "Draft preview (480P)")} checked={draft} theme={theme} onChange={(checked) => {
                                 onConfigChange("videoDraft", String(checked));
                                 if (checked && !isVideoResolutionMatch(resolution, "480p")) onConfigChange("vquality", "480p");
                             }} /> : null}
-                            {returnLastFrameSupported ? <SwitchRow label="返回无损尾帧" checked={returnLastFrame} theme={theme} onChange={(checked) => onConfigChange("videoReturnLastFrame", String(checked))} /> : null}
-                            {webSearchSupported ? <SwitchRow label="联网搜索" checked={webSearch} theme={theme} onChange={(checked) => onConfigChange("videoWebSearch", String(checked))} /> : null}
+                            {returnLastFrameSupported ? <SwitchRow label={l("返回无损尾帧", "Return last frame")} checked={returnLastFrame} theme={theme} onChange={(checked) => onConfigChange("videoReturnLastFrame", String(checked))} /> : null}
+                            {webSearchSupported ? <SwitchRow label={l("联网搜索", "Web search")} checked={webSearch} theme={theme} onChange={(checked) => onConfigChange("videoWebSearch", String(checked))} /> : null}
                         </div>
                         {webSearchSupported && webSearch && hasReferenceMedia ? (
                             <p className="leading-relaxed" style={{ color: theme.node.muted }}>
-                                联网搜索仅在纯文生视频时生效，当前已连接参考素材将自动忽略。
+                                {l("联网搜索仅在纯文生视频时生效，当前已连接参考素材将自动忽略。", "Web search only applies to text-to-video and is ignored when reference media is connected.")}
                             </p>
                         ) : null}
                     </SettingGroup>
                 ) : null}
                 {isArkSeedance ? (
-                    <SettingGroup title="参考图" color={theme.node.muted}>
+                    <SettingGroup title={l("参考图", "Reference")} color={theme.node.muted}>
                         <div className="rounded-md px-2" style={{ background: theme.toolbar.itemHover }}>
-                            <SwitchRow label="自动同步可信素材（确认拥有使用权）" checked={useArkPrivateAssets} theme={theme} onChange={(checked) => onConfigChange("videoArkPrivateAssetUpload", String(checked))} />
+                            <SwitchRow label={l("自动同步可信素材（确认拥有使用权）", "Auto-sync trusted assets (confirm rights)")} checked={useArkPrivateAssets} theme={theme} onChange={(checked) => onConfigChange("videoArkPrivateAssetUpload", String(checked))} />
                         </div>
                     </SettingGroup>
                 ) : null}
@@ -326,7 +328,7 @@ export function videoResolutionLabel(value: string) {
 }
 
 export function videoSizeLabel(value: string) {
-    if (value === "adaptive" || value === "auto") return "自适应";
+    if (value === "adaptive" || value === "auto") return l("自适应", "Adaptive");
     const trimmed = value.trim();
     if (/^(?:UHD|DCI)$/i.test(trimmed)) return trimmed.toUpperCase();
     if (/^\d+:\d+$/.test(trimmed)) return trimmed;
@@ -338,7 +340,7 @@ export function videoSizeLabel(value: string) {
 
 export function videoSecondsLabel(value: string, profile?: VideoCapabilityConfig) {
     const normalized = profile ? normalizeVideoValue(profile, { seconds: value }).seconds : normalizeVideoDuration(value);
-    return normalized === "-1" ? "自动" : `${normalized}s`;
+    return normalized === "-1" ? l("自动", "Auto") : `${normalized}s`;
 }
 
 export function normalizeVideoSizeValue(value: string) {
@@ -379,14 +381,14 @@ function VideoCountControl({ config, theme, onConfigChange }: Pick<VideoSettings
     const current = normalizeVideoGenerationCount(config.count);
     const setCount = (count: number) => onConfigChange("count", String(count));
     return (
-        <SettingGroup title="生成条数" color={theme.node.muted}>
-            <div role="group" aria-label="生成条数" className="grid grid-cols-4 gap-1.5">
+        <SettingGroup title={l("生成条数", "Clips")} color={theme.node.muted}>
+            <div role="group" aria-label={l("生成条数", "Clips")} className="grid grid-cols-4 gap-1.5">
                 {VIDEO_GENERATION_COUNTS.map((count) => (
                     <OptionPill key={count} selected={count === current} theme={theme} onClick={() => setCount(count)}>
                         {count}
                     </OptionPill>
                 ))}
-                <GenerationCountInput label="自定义生成条数" value={current} quickCount={VIDEO_GENERATION_COUNTS.length} max={MAX_VIDEO_GENERATION_COUNT} theme={theme} onChange={setCount} />
+                <GenerationCountInput label={l("自定义生成条数", "Custom clip count")} value={current} quickCount={VIDEO_GENERATION_COUNTS.length} max={MAX_VIDEO_GENERATION_COUNT} theme={theme} onChange={setCount} />
             </div>
         </SettingGroup>
     );
@@ -401,7 +403,7 @@ function VideoDurationControl({ profile, value, locked, theme, onChange }: { pro
     const manualValue = automatic ? profile.duration.default : value;
     // Keep saved fractional durations until the slider is moved to a whole second.
     const index = options.reduce((closest, seconds, i) => Math.abs(seconds - manualValue) < Math.abs(options[closest] - manualValue) ? i : closest, 0);
-    const display = locked ? "随原视频" : automatic ? "自动" : `${value} 秒`;
+    const display = locked ? l("随原视频", "Match source") : automatic ? l("自动", "Auto") : l(`${value} 秒`, `${value}s`);
     const canSwitchToAuto = !locked && options.length > 0 && durations.includes(-1);
     const step = options.length > 1 ? options[1] - options[0] : 1;
     const uniform = options.every((seconds, i) => seconds === options[0] + i * step);
@@ -412,15 +414,15 @@ function VideoDurationControl({ profile, value, locked, theme, onChange }: { pro
     return (
         <div className="space-y-1.5">
             <div className="flex min-h-6 items-center justify-between gap-2">
-                <span style={{ color: theme.node.muted }}>视频时长</span>
+                <span style={{ color: theme.node.muted }}>{l("视频时长", "Duration")}</span>
                 <div className="flex items-center gap-2">
-                    {canSwitchToAuto ? <OptionPill selected={automatic} theme={theme} onClick={() => onChange(automatic ? options[index] : -1)}>自动</OptionPill> : null}
+                    {canSwitchToAuto ? <OptionPill selected={automatic} theme={theme} onClick={() => onChange(automatic ? options[index] : -1)}>{l("自动", "Auto")}</OptionPill> : null}
                     {canSwitchToAuto && automatic ? null : <span className="tabular-nums">{display}</span>}
                 </div>
             </div>
             {!locked && options.length > 1 ? (
                 <input
-                    aria-label="视频时长（秒）"
+                    aria-label={l("视频时长（秒）", "Duration (seconds)")}
                     aria-valuetext={display}
                     type="range"
                     min={uniform ? options[0] : 0}

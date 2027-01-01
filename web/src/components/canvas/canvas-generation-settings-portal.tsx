@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } fr
 import { createPortal } from "react-dom";
 import { Settings2 } from "lucide-react";
 
+import { useI18n } from "@/i18n";
 import { canvasPopoverLayer, notifyCanvasPopoverOpen, subscribeCanvasPopoverOpen } from "@/lib/canvas/canvas-popover-layer";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { Button } from "@/components/ui/base/buttons";
@@ -24,6 +25,7 @@ export function CanvasGenerationSettingsPopover({
     summary, theme, placement = "topLeft", buttonClassName, triggerMaxWidth = 180, panelClassName = "",
     nestedPopupSelector, onOpenChange, children,
 }: CanvasGenerationSettingsPopoverProps) {
+    const { l } = useI18n();
     const id = useId();
     const anchorRef = useRef<HTMLSpanElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -97,8 +99,8 @@ export function CanvasGenerationSettingsPopover({
                     icon={<Settings2 className="size-3.5" />}
                     aria-expanded={open}
                     aria-controls={open ? id : undefined}
-                    aria-label={`高级设置：${summary}`}
-                    title={`高级设置 · ${summary}`}
+                    aria-label={l(`高级设置：${summary}`, `Advanced: ${summary}`)}
+                    title={l(`高级设置 · ${summary}`, `Advanced · ${summary}`)}
                     onClick={toggleOpen}
                 >
                     <span className="truncate">{summary}</span>

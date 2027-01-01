@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { Popover } from "@/components/ui/base/popover";
 import { useRef, useState } from "react";
 
@@ -21,6 +22,7 @@ export function CanvasCatalogModelPicker({ options, capability, preferenceKey, v
     searchable?: boolean;
     placeholder?: string;
 }) {
+    const { l } = useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const channels = useConfigStore(state => state.config.channels);
     const [open, setOpen] = useState(false);
@@ -33,7 +35,7 @@ export function CanvasCatalogModelPicker({ options, capability, preferenceKey, v
         let group = groups.get(key);
         if (!group) {
             const name = channels.find(channel => channel.id === key)?.name;
-            group = { key, label: key === "local" ? "本机" : name || (key === "beeftv" ? "BeefTV" : key || "当前渠道"), models: [] };
+            group = { key, label: key === "local" ? l("本机", "Local") : name || (key === "beeftv" ? "BeefTV" : key || l("当前渠道", "Current channel")), models: [] };
             groups.set(key, group);
         }
         const suffix = " · " + key;
@@ -68,7 +70,7 @@ export function CanvasCatalogModelPicker({ options, capability, preferenceKey, v
         <button type="button" ref={trigger} aria-label={label} aria-haspopup="dialog" aria-expanded={open && !disabled && groups.size > 0}
             className="canvas-composer-model-picker w-full min-w-0 disabled:opacity-50" disabled={disabled || !groups.size}
             onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); } }}>
-            <span className="truncate">{selectedLabel || placeholder || "选择模型"}</span><ChevronDown className="size-3.5 shrink-0" />
+            <span className="truncate">{selectedLabel || placeholder || l("选择模型", "Select model")}</span><ChevronDown className="size-3.5 shrink-0" />
         </button>
     </Popover>;
 }

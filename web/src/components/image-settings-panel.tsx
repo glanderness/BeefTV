@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { ImageSizePicker } from "./image-size-picker";
 import { imageResolutionUsesQuality } from "@/lib/image-size-presets";
 import { type CSSProperties, type ReactNode } from "react";
@@ -19,12 +20,12 @@ import { MidjourneySettings } from "./midjourney-settings";
 import { ImageDeclaredControls, ImageOutputFormatOptions } from "./image-declared-controls";
 
 const qualityOptions = [
-    { value: "auto", label: "自动" },
-    { value: "high", label: "高" },
-    { value: "xhigh", label: "超高" },
-    { value: "max", label: "最高" },
-    { value: "medium", label: "中" },
-    { value: "low", label: "低" },
+    { value: "auto", get label() { return l("自动", "Auto"); } },
+    { value: "high", get label() { return l("高", "High"); } },
+    { value: "xhigh", get label() { return l("超高", "Extra High"); } },
+    { value: "max", get label() { return l("最高", "Max"); } },
+    { value: "medium", get label() { return l("中", "Medium"); } },
+    { value: "low", get label() { return l("低", "Low"); } },
     { value: "1k", label: "1K" },
     { value: "2k", label: "2K" },
     { value: "4k", label: "4K" },
@@ -68,6 +69,7 @@ type ImageSettingsPanelProps = {
 };
 
 export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChange, theme, showTitle = true, showQuality = true, showTransparent = true, showSize = true, showCount = true, className = "w-[304px] space-y-3 rounded-2xl px-1 py-0.5", maxCount = 15, quickCount = 3 }: ImageSettingsPanelProps) {
+    useI18n();
     useRuntimeProtocolCatalogVersion();
     const activeModel = config.model || config.imageModel;
     const profile = mergedImageCapabilityConfig(config, activeModel);
@@ -97,34 +99,34 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                     if (document.activeElement instanceof HTMLInputElement && event.currentTarget.contains(document.activeElement)) document.activeElement.blur();
                 }}
             >
-                {showTitle ? <div className="text-base font-semibold">图像设置</div> : null}
+                {showTitle ? <div className="text-base font-semibold">{l("图像设置", "Image Settings")}</div> : null}
                 {showSize && (seedream && profile.size.parameter !== "none" && seedreamResolutionTiers(profile).length > 0
                     ? <SeedreamSizePicker key={config.model} profile={profile} size={activeSize} layers={config.seedreamMode === "layers"} onChange={value => onConfigChange("size", value)} />
                     : <ImageSizePicker compact key={config.model} profile={profile} size={activeSize} quality={quality} onChange={(size, nextQuality) => applyImageSizeSelection(onConfigChange, size, nextQuality)} />)}
                 {showCount && profile.fixedOutputs ? (
                     <div className="space-y-2">
-                        <SettingTitle color={theme.node.muted}>生成张数</SettingTitle>
+                        <SettingTitle color={theme.node.muted}>{l("生成张数", "Outputs")}</SettingTitle>
                         <div className="grid grid-cols-3 gap-1.5">
                             {(batchCounts?.length ? batchCounts : [profile.fixedOutputs]).map((value) => <OptionPill key={value} selected={count === value} theme={theme} onClick={() => onConfigChange("count", String(value))}>{value}</OptionPill>)}
                         </div>
-                        <div style={{ color: theme.node.muted }}>每批 {profile.fixedOutputs} 张，共 {count / profile.fixedOutputs} 批；按实际批次计费</div>
+                        <div style={{ color: theme.node.muted }}>{l(`每批 ${profile.fixedOutputs} 张，共 ${count / profile.fixedOutputs} 批；按实际批次计费`, `${profile.fixedOutputs}/batch, ${count / profile.fixedOutputs} batch(es); billed per batch`)}</div>
                     </div>
                 ) : showCount && (!isReferenceOnlyTransform || effectiveMaxCount > 1) ? (
                     <div className="space-y-2">
-                        <SettingTitle color={theme.node.muted}>生成张数</SettingTitle>
-                        {countDisplay.title !== "生成张数" ? <div className="image-size-hint">{countDisplay.title}</div> : null}
+                        <SettingTitle color={theme.node.muted}>{l("生成张数", "Outputs")}</SettingTitle>
+                        {countDisplay.titleKey !== "outputs" ? <div className="image-size-hint">{countDisplay.title}</div> : null}
                         <div className="grid grid-cols-4 gap-1.5">
                             {Array.from({ length: Math.min(quickCount, effectiveMaxCount) }, (_, index) => index + 1).map((value) => (
                                 <OptionPill key={value} selected={count === value} theme={theme} onClick={() => onConfigChange("count", String(value))}>
                                     {value}
                                 </OptionPill>
                             ))}
-                            {effectiveMaxCount > quickCount ? <GenerationCountInput label={`自定义${countDisplay.title}`} value={count} quickCount={quickCount} max={effectiveMaxCount} theme={theme} onChange={(value) => onConfigChange("count", String(value))} /> : null}
+                            {effectiveMaxCount > quickCount ? <GenerationCountInput label={l(`自定义${countDisplay.title}`, `Custom ${countDisplay.title.toLowerCase()}`)} value={count} quickCount={quickCount} max={effectiveMaxCount} theme={theme} onChange={(value) => onConfigChange("count", String(value))} /> : null}
                         </div>
                     </div>
                 ) : null}
                 {showQuality && profile.quality.supported && !imageResolutionUsesQuality(profile) ? <div className="space-y-2">
-                    <SettingTitle color={theme.node.muted}>质量</SettingTitle>
+                    <SettingTitle color={theme.node.muted}>{l("质量", "Quality")}</SettingTitle>
                     <div className="image-quality-grid">
 						{activeQualityOptions.map((item) => (
                             <OptionPill key={item.value} selected={quality === item.value} theme={theme} onClick={() => onConfigChange("quality", item.value)}>
@@ -135,9 +137,9 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                 </div> : null}
                 {countDisplay.supportsGroups ? (
                     <label className="block space-y-1.5 text-xs">
-                        <span>关联组图上限</span>
+                        <span>{l("关联组图上限", "Max images per set")}</span>
                         <input
-                            aria-label="关联组图上限"
+                            aria-label={l("关联组图上限", "Max images per set")}
                             type="number"
                             min={1}
                             max={15}
@@ -147,16 +149,16 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                             onChange={(event) => onConfigChange("seedreamMaxImages", event.target.value)}
                         />
                         <span className="block leading-relaxed" style={{ color: theme.node.muted }}>
-                            同一次生成中的关联图片，按实际出图收费；参考图与输出图合计最多 15 张。
+                            {l("同一次生成中的关联图片，按实际出图收费；参考图与输出图合计最多 15 张。", "Related images in one generation, billed per image produced; max 15 combined reference + output images.")}
                         </span>
                     </label>
                 ) : null}
                 {(seedream || (showTransparent && profile.transparentBackground.supported) || hasDeclaredControls) && <section className="space-y-1.5">
-                    <SettingTitle color={theme.node.muted}>输出设置</SettingTitle>
+                    <SettingTitle color={theme.node.muted}>{l("输出设置", "Output")}</SettingTitle>
                     <div className="media-output-options">
                         {showTransparent && profile.transparentBackground.supported && !(seedream && config.seedreamMode === "layers") && <>
-                            <div className="image-output-row"><span>透明背景</span>
-                                <Switch size="sm" aria-label="透明背景" checked={transparentBackground} onChange={checked => {
+                            <div className="image-output-row"><span>{l("透明背景", "Transparent")}</span>
+                                <Switch size="sm" aria-label={l("透明背景", "Transparent background")} checked={transparentBackground} onChange={checked => {
                                     onConfigChange("transparentBackground", String(checked));
                                     if (checked && config.imageControls?.consistent_edit === true) {
                                         onImageControlsChange?.({ ...config.imageControls, consistent_edit: false });
@@ -167,8 +169,8 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                                     }
                                 }} />
                             </div>
-                            {transparentBackground && seedream && seedream !== "5.5" && <p className="image-size-hint">需要连接一张带透明区域的参考图。</p>}
-                            {hasConsistentEditMutex && <p className="image-size-hint">持续一致编辑与透明背景互斥，开启一项会自动关闭另一项。</p>}
+                            {transparentBackground && seedream && seedream !== "5.5" && <p className="image-size-hint">{l("需要连接一张带透明区域的参考图。", "Requires a reference image with transparency.")}</p>}
+                            {hasConsistentEditMutex && <p className="image-size-hint">{l("持续一致编辑与透明背景互斥，开启一项会自动关闭另一项。", "Consistent editing and transparent background are mutually exclusive.")}</p>}
                         </>}
                         {seedream && <SeedreamSettings family={seedream} profile={profile} config={config} onChange={onConfigChange} />}
                         {hasDeclaredControls && (
@@ -189,7 +191,7 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                 {isMidjourney ? <MidjourneySettings config={config} onChange={onConfigChange} /> : null}
                 {!isReferenceOnlyTransform || profile.outputFormat.supported ? (
                     <div className="image-setting-inline">
-                        <SettingTitle color={theme.node.muted}>图片格式</SettingTitle>
+                        <SettingTitle color={theme.node.muted}>{l("图片格式", "Format")}</SettingTitle>
                         <ImageOutputFormatOptions profile={profile} config={config} seedream={seedream}
                             onChange={(format) => onConfigChange(seedream ? "seedreamOutputFormat" : "outputFormat", format)} />
                     </div>
@@ -209,16 +211,28 @@ export function ImageSettingsTheme({ children }: { theme: CanvasTheme; children:
 }
 
 export function imageQualityLabel(value: string) {
-    return ({ auto: "自动", standard: "标准", high: "高", xhigh: "超高", max: "最高", medium: "中", low: "低", "1k": "1K", "2k": "2K", "4k": "4K", "8k": "8K" } as Record<string, string>)[value.toLowerCase()] || value || "默认";
+    return ({
+        auto: l("自动", "Auto"),
+        standard: l("标准", "Standard"),
+        high: l("高", "High"),
+        xhigh: l("超高", "Extra High"),
+        max: l("最高", "Max"),
+        medium: l("中", "Medium"),
+        low: l("低", "Low"),
+        "1k": "1K",
+        "2k": "2K",
+        "4k": "4K",
+        "8k": "8K",
+    } as Record<string, string>)[value.toLowerCase()] || value || l("默认", "Default");
 }
 
 export function imageCountDisplay(config: AiConfig, profile: ImageCapabilityConfig, seedream: string) {
     const supportsGroups = profile.sequentialGeneration?.supported ?? Boolean(seedream && !["5.5", "pro", "flash"].includes(seedream));
-    if (seedream && config.seedreamMode === "layers") return { title: "拆分次数", unit: "次", supportsGroups: false };
+    if (seedream && config.seedreamMode === "layers") return { titleKey: "layers" as const, title: l("拆分次数", "Layer runs"), unit: l("次", "runs"), supportsGroups: false };
     if (supportsGroups && Number(config.seedreamMaxImages) > 1) {
-        return { title: "生成组数", unit: "组", supportsGroups, groupLimit: config.seedreamMaxImages };
+        return { titleKey: "groups" as const, title: l("生成组数", "Sets"), unit: l("组", "sets"), supportsGroups, groupLimit: config.seedreamMaxImages };
     }
-    return { title: "生成张数", unit: "张", supportsGroups };
+    return { titleKey: "outputs" as const, title: l("生成张数", "Outputs"), unit: l("张", "imgs"), supportsGroups };
 }
 
 export function imageSizeLabel(size: string, profile?: ImageCapabilityConfig) {

@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { IMAGE_RATIOS } from "./image-size-presets";
 import type { ImageCapabilityConfig } from "./model-capabilities";
 
@@ -57,8 +58,8 @@ export function seedreamSizeLabel(profile: ImageCapabilityConfig, size: string, 
     const tiers = seedreamResolutionTiers(profile);
     const value = size.trim().toLowerCase();
     const tier = tiers.find(option => option.toLowerCase() === value);
-    if (layers && value === "auto") return "跟随原图";
-    if (tier) return layers ? tier : `自适应 · ${tier}`;
+    if (layers && value === "auto") return l("跟随原图", "Match source");
+    if (tier) return layers ? tier : `${l("自适应", "Adaptive")} · ${tier}`;
     const preset = seedreamSizePresets(tiers).find(option => option.size === value);
     return preset ? `${preset.ratio} · ${preset.tier}` : undefined;
 }

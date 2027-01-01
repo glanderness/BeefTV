@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Link2, Unlink2 } from "lucide-react";
 
@@ -6,51 +7,48 @@ import type { ImageCapabilityConfig, ImageControlSpec } from "@/lib/model-capabi
 import type { DeclaredImageSizeSuggestion } from "@/services/api/image-validation";
 import type { AiConfig } from "@/stores/use-config-store";
 
-const CONTROL_LABELS: Record<string, string> = {
-    complexity: "画面复杂度",
-    thinking_level: "思考强度",
-    frame_count: "GIF 帧数",
-    frame_duration_ms: "单帧时长 (ms)",
-    "svg.reasoning.effort": "SVG 推理强度",
-    layer_decomposition: "图层拆分",
-    "layer_decomposition_options.max_images": "最大图层数",
-    "layer_decomposition_options.text_recognition": "文字识别拆分",
-    watermark: "AI 水印",
-    "optimize_prompt_options.mode": "提示词优化",
-    revise: "提示词自动润色",
-    footnote: "底部角标",
-    seed: "随机种子",
-    prompt_extend: "提示词改写",
-    prompt_extend_mode: "改写模式",
-    enable_thinking: "改写思考",
-    consistent_edit: "持续一致编辑",
-    negative_prompt: "负向提示词",
-};
-
-const ENUM_VALUE_LABELS: Record<string, string> = {
-    minimal: "极简",
-    low: "低",
-    medium: "中",
-    high: "高",
-    standard: "标准",
-    fast: "快速",
-    auto: "自动",
-    direct: "直接",
-    agent: "智能体",
-};
-
 const SEEDREAM_NATIVE_KEYS = new Set(["layer_decomposition", "watermark", "optimize_prompt_options.mode"]);
 const OPAQUE_ONLY_FORMATS = new Set(["jpeg", "jpg", "svg"]);
 
 function controlLabel(key: string): string {
-    if (CONTROL_LABELS[key]) return CONTROL_LABELS[key];
+    switch (key) {
+        case "complexity": return l("画面复杂度", "Complexity");
+        case "thinking_level": return l("思考强度", "Thinking level");
+        case "frame_count": return l("GIF 帧数", "GIF frames");
+        case "frame_duration_ms": return l("单帧时长 (ms)", "Frame duration (ms)");
+        case "svg.reasoning.effort": return l("SVG 推理强度", "SVG reasoning");
+        case "layer_decomposition": return l("图层拆分", "Layers");
+        case "layer_decomposition_options.max_images": return l("最大图层数", "Max layers");
+        case "layer_decomposition_options.text_recognition": return l("文字识别拆分", "Text layer split");
+        case "watermark": return l("AI 水印", "AI watermark");
+        case "optimize_prompt_options.mode": return l("提示词优化", "Prompt optimization");
+        case "revise": return l("提示词自动润色", "Prompt revise");
+        case "footnote": return l("底部角标", "Footnote");
+        case "seed": return l("随机种子", "Seed");
+        case "prompt_extend": return l("提示词改写", "Prompt extend");
+        case "prompt_extend_mode": return l("改写模式", "Extend mode");
+        case "enable_thinking": return l("改写思考", "Extend thinking");
+        case "consistent_edit": return l("持续一致编辑", "Consistent edit");
+        case "negative_prompt": return l("负向提示词", "Negative prompt");
+    }
     const leaf = key.split(".").pop() || key;
     return leaf.replace(/_/g, " ");
 }
 
 function enumValueLabel(value: string | number | boolean): string {
     const raw = String(value);
-    return ENUM_VALUE_LABELS[raw.toLowerCase()] || raw;
+    switch (raw.toLowerCase()) {
+        case "minimal": return l("极简", "Minimal");
+        case "low": return l("低", "Low");
+        case "medium": return l("中", "Medium");
+        case "high": return l("高", "High");
+        case "standard": return l("标准", "Standard");
+        case "fast": return l("快速", "Fast");
+        case "auto": return l("自动", "Auto");
+        case "direct": return l("直接", "Direct");
+        case "agent": return l("智能体", "Agent");
+        default: return raw;
+    }
 }
 
 export function isImageControlVisible(spec: ImageControlSpec, context: Record<string, string | number | boolean>): boolean {
@@ -85,22 +83,23 @@ export function ImageOutputFormatOptions({ profile, config, seedream, onChange }
     seedream: string;
     onChange: (format: string) => void;
 }) {
+    useI18n();
     const formatValues = profile.outputFormat.supported
         ? profile.outputFormat.values?.length ? profile.outputFormat.values : seedream ? ["png", "jpeg"] : []
         : [];
     const transparent = profile.transparentBackground.supported && config.transparentBackground === "true";
     const activeFormat = effectiveImageOutputFormat(profile, config, seedream);
     return formatValues.length > 1 ? (
-        <div className="image-control-pills" role="group" aria-label="图片格式">
+        <div className="image-control-pills" role="group" aria-label={l("图片格式", "Format")}>
             {formatValues.map((value) => {
                 const disabled = transparent && OPAQUE_ONLY_FORMATS.has(value);
                 return <button key={value} type="button" className="image-control-pill" disabled={disabled}
-                    title={disabled ? "该格式不支持透明背景" : value.toUpperCase()}
+                    title={disabled ? l("该格式不支持透明背景", "This format does not support transparency") : value.toUpperCase()}
                     aria-pressed={activeFormat === value} onClick={() => onChange(value)}>{value.toUpperCase()}</button>;
             })}
         </div>
     ) : (
-        <span className="image-size-hint">{(formatValues[0] || profile.outputFormat.default)?.toUpperCase() || "由模型决定"}</span>
+        <span className="image-size-hint">{(formatValues[0] || profile.outputFormat.default)?.toUpperCase() || l("由模型决定", "Auto")}</span>
     );
 }
 
@@ -119,26 +118,26 @@ export function imageDeclaredSummaryParts(profile: ImageCapabilityConfig, config
         const complexity = rawControls.complexity;
         const defaultComplexity = controls.complexity?.default;
         if (typeof complexity === "string" && complexity && complexity !== defaultComplexity) {
-            parts.push(`复杂度${enumValueLabel(complexity)}`);
+            parts.push(l(`复杂度${enumValueLabel(complexity)}`, `Complexity ${enumValueLabel(complexity)}`));
         }
         const thinkingLevel = rawControls.thinking_level;
         const defaultThinkingLevel = controls.thinking_level?.default;
         if (typeof thinkingLevel === "string" && thinkingLevel && thinkingLevel !== defaultThinkingLevel) {
-            parts.push(`思考${enumValueLabel(thinkingLevel)}`);
+            parts.push(l(`思考${enumValueLabel(thinkingLevel)}`, `Thinking ${enumValueLabel(thinkingLevel)}`));
         }
         const effectivePromptExtend = rawControls.prompt_extend ?? controls.prompt_extend?.default;
         if (rawControls.prompt_extend === true && controls.prompt_extend?.default !== true) {
             const mode = rawControls.prompt_extend_mode ?? controls.prompt_extend_mode?.default;
-            parts.push(typeof mode === "string" && mode ? `改写·${enumValueLabel(mode)}` : "改写");
+            parts.push(typeof mode === "string" && mode ? l(`改写·${enumValueLabel(mode)}`, `Extend·${enumValueLabel(mode)}`) : l("改写", "Extend"));
         }
         if (effectivePromptExtend === true && rawControls.enable_thinking === true && controls.enable_thinking?.default !== true) {
-            parts.push("改写思考");
+            parts.push(l("改写思考", "Extend thinking"));
         }
         if (rawControls.consistent_edit === true && controls.consistent_edit?.default !== true) {
-            parts.push("一致编辑");
+            parts.push(l("一致编辑", "Consistent edit"));
         }
         if (typeof rawControls.negative_prompt === "string" && rawControls.negative_prompt.trim()) {
-            parts.push("负向提示");
+            parts.push(l("负向提示", "Negative prompt"));
         }
     }
     return parts;
@@ -171,6 +170,7 @@ export function ImageCustomDimensionsControl({
     onApplySuggestion?: (width: number, height: number) => void;
     onClearError?: () => void;
 }) {
+    useI18n();
     const [open, setOpen] = useState(false);
     const [locked, setLocked] = useState(false);
     const [lockedRatio, setLockedRatio] = useState(activeWidth && activeHeight ? activeWidth / activeHeight : 1);
@@ -235,7 +235,11 @@ export function ImageCustomDimensionsControl({
     };
 
     const ratioPreview = open && ratioDraft.trim() && previewRatio ? previewRatio(ratioDraft) : undefined;
-    const toggleLabel = dimensionsSupported && onApplyRatio ? "自定义比例 / 尺寸" : dimensionsSupported ? "自定义像素尺寸" : "自定义比例";
+    const toggleLabel = dimensionsSupported && onApplyRatio
+        ? l("自定义比例 / 尺寸", "Custom ratio / size")
+        : dimensionsSupported
+          ? l("自定义像素尺寸", "Custom dimensions")
+          : l("自定义比例", "Custom ratio");
 
     return (
         <div className="image-custom-wh-disclosure" data-canvas-keyboard-scope data-canvas-no-zoom>
@@ -265,11 +269,11 @@ export function ImageCustomDimensionsControl({
                             }}
                         >
                             <label className="image-custom-wh-field image-custom-ratio-field">
-                                <span>比例</span>
+                                <span>{l("比例", "Ratio")}</span>
                                 <input
-                                    aria-label="自定义宽高比"
+                                    aria-label={l("自定义宽高比", "Custom aspect ratio")}
                                     type="text"
-                                    placeholder="如 5:7、25:35"
+                                    placeholder={l("如 5:7、25:35", "e.g. 5:7, 25:35")}
                                     value={ratioDraft}
                                     onChange={(event) => {
                                         setRatioDraft(event.target.value);
@@ -279,7 +283,7 @@ export function ImageCustomDimensionsControl({
                                 />
                             </label>
                             <button type="button" className="image-custom-wh-apply" onClick={submitRatio}>
-                                套用
+                                {l("套用", "Apply")}
                             </button>
                         </div>
                     ) : null}
@@ -298,7 +302,7 @@ export function ImageCustomDimensionsControl({
                             <label className="image-custom-wh-field">
                                 <span>W</span>
                                 <input
-                                    aria-label="自定义宽度像素"
+                                    aria-label={l("自定义宽度像素", "Custom width (px)")}
                                     type="number"
                                     min={64}
                                     max={maxEdge}
@@ -311,9 +315,9 @@ export function ImageCustomDimensionsControl({
                             <button
                                 type="button"
                                 className="image-custom-wh-lock"
-                                aria-label={locked ? "解锁宽高比" : "锁定宽高比"}
+                                aria-label={locked ? l("解锁宽高比", "Unlock aspect ratio") : l("锁定宽高比", "Lock aspect ratio")}
                                 aria-pressed={locked}
-                                title={locked ? "已锁定比例（点击解锁自由输入）" : "自由输入宽高（点击锁定当前比例）"}
+                                title={locked ? l("已锁定比例（点击解锁自由输入）", "Aspect ratio locked (click to unlock)") : l("自由输入宽高（点击锁定当前比例）", "Free dimensions (click to lock aspect ratio)")}
                                 onClick={toggleLock}
                             >
                                 {locked ? <Link2 size={13} aria-hidden /> : <Unlink2 size={13} aria-hidden />}
@@ -321,7 +325,7 @@ export function ImageCustomDimensionsControl({
                             <label className="image-custom-wh-field">
                                 <span>H</span>
                                 <input
-                                    aria-label="自定义高度像素"
+                                    aria-label={l("自定义高度像素", "Custom height (px)")}
                                     type="number"
                                     min={64}
                                     max={maxEdge}
@@ -332,7 +336,7 @@ export function ImageCustomDimensionsControl({
                                 />
                             </label>
                             <button type="button" className="image-custom-wh-apply" onClick={submit}>
-                                应用
+                                {l("应用", "Apply")}
                             </button>
                         </div>
                     ) : null}
@@ -354,7 +358,7 @@ export function ImageCustomDimensionsControl({
                                 (onApplySuggestion || onApply)?.(suggestion.width, suggestion.height);
                             }}
                         >
-                            {suggestion.action === "upscale" ? "按同比例放大为" : "按同比例缩小为"} {suggestion.width} × {suggestion.height}
+                            {suggestion.action === "upscale" ? l("按同比例放大为", "Scale up proportionally to") : l("按同比例缩小为", "Scale down proportionally to")} {suggestion.width} × {suggestion.height}
                         </button>
                     ) : null}
                 </div>
@@ -374,6 +378,7 @@ export function ImageDeclaredControls({
     seedream: string;
     onControlsChange: (controls: Record<string, string | number | boolean>) => void;
 }) {
+    useI18n();
     const [advancedOpen, setAdvancedOpen] = useState(false);
     const activeFormat = effectiveImageOutputFormat(profile, config, seedream);
 
@@ -471,7 +476,7 @@ export function ImageDeclaredControls({
                         min={spec.min}
                         max={spec.max}
                         step={spec.step ?? (spec.type === "integer" ? 1 : 0.1)}
-                        placeholder="自动"
+                        placeholder={l("自动", "Auto")}
                         value={draft}
                         onKeyDown={(event) => event.stopPropagation()}
                         onMouseDown={(event) => event.stopPropagation()}
@@ -498,7 +503,7 @@ export function ImageDeclaredControls({
                     type="text"
                     className="image-control-input"
                     maxLength={spec.max_chars}
-                    placeholder="可选"
+                    placeholder={l("可选", "Optional")}
                     value={rawValue === undefined ? "" : String(rawValue)}
                     onKeyDown={(event) => event.stopPropagation()}
                     onMouseDown={(event) => event.stopPropagation()}
@@ -512,8 +517,8 @@ export function ImageDeclaredControls({
     const advancedSummary = generalEntries
         .map(([key, spec]) => {
             const val = currentValues[key] ?? spec.default;
-            if (spec.type === "boolean") return `${controlLabel(key)} ${val ? "开" : "关"}`;
-            if (val === undefined || val === "") return `${controlLabel(key)} 自动`;
+            if (spec.type === "boolean") return `${controlLabel(key)} ${val ? l("开", "On") : l("关", "Off")}`;
+            if (val === undefined || val === "") return `${controlLabel(key)} ${l("自动", "Auto")}`;
             return `${controlLabel(key)} ${enumValueLabel(val)}`;
         })
         .join(" · ");
@@ -529,7 +534,7 @@ export function ImageDeclaredControls({
                         aria-expanded={advancedOpen}
                         onClick={() => setAdvancedOpen((current) => !current)}
                     >
-                        <span>更多参数</span>
+                        <span>{l("更多参数", "More parameters")}</span>
                         <span className="image-advanced-summary">{advancedSummary}</span>
                         {advancedOpen ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
                     </button>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
+import { l, useI18n } from "@/i18n";
 import { triggerActiveStageRegionCapture } from "@/components/canvas/canvas-stage-region-capture";
 import { triggerActiveMediaRegionQuote } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 import {
@@ -67,6 +68,7 @@ export function CanvasAgentQuickQuote({
     onInsertSelectedNodes,
     onFocusAssistant,
 }: Props) {
+    useI18n();
     const quoteCombo = useShortcutCombo("assistant-quote");
     const shortcutHint = formatShortcutLabel(quoteCombo);
     const [pill, setPill] = useState<PillState | null>(null);
@@ -305,7 +307,7 @@ export function CanvasAgentQuickQuote({
             }}
         >
             <Sparkles className="size-3.5 text-[var(--primary)]" />
-            <span>问助手</span>
+            <span>{l("问助手", "Ask Assistant")}</span>
             <kbd className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px] opacity-75 dark:bg-white/10">
                 {shortcutHint}
             </kbd>

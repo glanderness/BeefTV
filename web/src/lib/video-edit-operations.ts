@@ -1,10 +1,11 @@
+import { l } from "@/i18n";
 import { videoLocksFrameRatio } from "@/lib/model-capabilities";
 
 export const VIDEO_EDIT_OPERATION_LABELS = [
-    { value: "extend", label: "视频续写" },
-    { value: "inpaint", label: "视频局部修改" },
-    { value: "replace_element", label: "元素替换" },
-    { value: "style_transfer", label: "风格迁移" },
+    { value: "extend", get label() { return l("视频续写", "Extend video"); } },
+    { value: "inpaint", get label() { return l("视频局部修改", "Inpaint video"); } },
+    { value: "replace_element", get label() { return l("元素替换", "Replace element"); } },
+    { value: "style_transfer", get label() { return l("风格迁移", "Style transfer"); } },
 ] as const;
 
 export type VideoEditOperationLabel = (typeof VIDEO_EDIT_OPERATION_LABELS)[number];
@@ -21,11 +22,11 @@ export function videoEditModeHelpText(
     if (!profile) return "";
     const supported = supportedVideoEditOperations(profile.operations);
     const clauses: string[] = [];
-    if (videoLocksFrameRatio(profile)) clauses.push("「参考生成」指定首尾帧时比例跟随素材");
-    if (supported.some((item) => item.value === "extend")) clauses.push("「视频续写」比例跟随素材");
-    const durationLocked = supported.filter((item) => item.value !== "extend").map((item) => `「${item.label}」`);
-    if (durationLocked.length) clauses.push(`${durationLocked.join("")}还会跟随原视频时长`);
+    if (videoLocksFrameRatio(profile)) clauses.push(l("「参考生成」指定首尾帧时比例跟随素材", "In Reference mode, aspect ratio follows the media when start/end frames are set"));
+    if (supported.some((item) => item.value === "extend")) clauses.push(l("「视频续写」比例跟随素材", "Extend video follows the source aspect ratio"));
+    const durationLocked = supported.filter((item) => item.value !== "extend").map((item) => l(`「${item.label}」`, `"${item.label}"`));
+    if (durationLocked.length) clauses.push(l(`${durationLocked.join("")}还会跟随原视频时长`, `${durationLocked.join(", ")} also match the source duration`));
     if (!clauses.length) return "";
-    const suffix = profile.operations.includes("reference_to_video") ? "需要自由设置比例或时长时，请用「参考生成」。" : "";
-    return `${clauses.join("；")}。${suffix}`;
+    const suffix = profile.operations.includes("reference_to_video") ? l("需要自由设置比例或时长时，请用「参考生成」。", "To set ratio or duration freely, use Reference mode.") : "";
+    return l(`${clauses.join("；")}。${suffix}`, `${clauses.join("; ")}.${suffix ? ` ${suffix}` : ""}`);
 }

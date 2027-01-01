@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
@@ -85,6 +86,7 @@ type CanvasNodePromptPanelProps = {
 };
 
 export function CanvasNodePromptPanel({ config: configProp, projectId, node, isRunning, onPromptChange, onConfigChange, onGenerate, onOpenGenerationHistory, onCreateGenerationReplacement, mentionReferences = [], onAddReference, onRemoveReference, onReorderReferences, onReplaceReference, onReplaceReferenceFiles, referenceNodes = [node], referenceConnections = [], onLocateReferenceNode, onClose, onNodeMouseDown, onImageSettingsOpenChange, workspaceMode = "professional" }: CanvasNodePromptPanelProps) {
+    useI18n();
     const effectiveConfig = useEffectiveConfig();
     const globalConfig = configProp || effectiveConfig;
     const themeName = useActiveTheme();
@@ -103,7 +105,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const promptOptimizerProvider = promptOptimizerEntry?.payload.optimizer ?? null;
     const simpleMode = workspaceMode === "simple";
     const mode = defaultMode(node.type);
-    const autoLinkLabel = mode === "image" || mode === "video" || mode === "audio" ? "AutoLink" : "引用";
+    const autoLinkLabel = mode === "image" || mode === "video" || mode === "audio" ? "AutoLink" : l("引用", "Ref");
     const hasTextContent = node.type === CanvasNodeType.Text && Boolean(node.metadata?.content?.trim());
     const hasImageContent = node.type === CanvasNodeType.Image && Boolean(node.metadata?.content);
     const savedPrompt = node.metadata?.composerContent ?? node.metadata?.prompt ?? "";
@@ -369,7 +371,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         const exceeded = chars > modeCap;
         const nearLimit = !exceeded && chars > modeCap * 0.85;
         const label = `${chars}/${modeCap}`;
-        const tooltip = `当前 ${chars} / ${modeCap} 字`;
+        const tooltip = l(`当前 ${chars} / ${modeCap} 字`, `${chars} / ${modeCap} characters`);
         return { label, tooltip, exceeded, nearLimit };
     }, [audioNodeState?.effectiveModelOption, audioNodeState?.effectiveOperation, audioNodeState?.musicMeta, config, mode, prompt]);
 
@@ -580,21 +582,21 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                             </span>
                         </Tooltip>
                     ) : null}
-                    <Tooltip title={pickConnectActive ? "正在点选连线引用（点击画布节点自动连线并插入 @引用，按 Esc 退出）" : "点选连线引用（或按住 Option/Alt 点击画布节点）"}>
+                    <Tooltip title={pickConnectActive ? l("正在点选连线引用（点击画布节点自动连线并插入 @引用，按 Esc 退出）", "Picking a node to link (click a canvas node to connect and insert @reference, press Esc to exit)") : l("点选连线引用（或按住 Option/Alt 点击画布节点）", "Pick a node to link (or Option/Alt-click a canvas node)")}>
                         <button
                             type="button"
                             aria-pressed={pickConnectActive}
-                            aria-label="点选连线引用"
+                            aria-label={l("点选连线引用", "Pick link reference")}
                             className="canvas-node-composer-header-action inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5"
                             style={pickConnectActive ? { background: monochromeAccent, color: theme.canvas.background } : undefined}
                             onClick={() => togglePickConnectTargetNodeId(node.id)}
                         >
                             <Link2 className="size-3" />
-                            <span className="font-medium">点选连线</span>
+                            <span className="font-medium">{l("点选连线", "Pick Link")}</span>
                         </button>
                     </Tooltip>
                     {!(mode === "audio" && audioNodeState?.effectiveOperation === "video_translation") ? <CanvasPromptFontControl /> : null}
-                    {!(mode === "audio" && audioNodeState?.effectiveOperation === "video_translation") ? <button type="button" className="canvas-node-composer-header-action grid size-6 place-items-center rounded-md" onClick={() => setExpandedPromptOpen(true)} aria-label="放大编辑提示词" title="放大编辑提示词"><Maximize2 className="size-3" /></button> : null}
+                    {!(mode === "audio" && audioNodeState?.effectiveOperation === "video_translation") ? <button type="button" className="canvas-node-composer-header-action grid size-6 place-items-center rounded-md" onClick={() => setExpandedPromptOpen(true)} aria-label={l("放大编辑提示词", "Expand prompt editor")} title={l("放大编辑提示词", "Expand prompt editor")}><Maximize2 className="size-3" /></button> : null}
                 </div>
 
                 {renderPromptEditor(false)}
@@ -608,10 +610,10 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
                             style={{ color: theme.node.muted }}
                             onClick={() => setParamsExpanded(!paramsExpanded)}
                             aria-expanded={paramsExpanded}
-                            aria-label={paramsExpanded ? "收起参数" : "展开参数"}
+                            aria-label={paramsExpanded ? l("收起参数", "Collapse parameters") : l("展开参数", "Expand parameters")}
                         >
                             <SlidersHorizontal className="size-3" strokeWidth={1.8} />
-                            <span className="flex-1 text-left">参数</span>
+                            <span className="flex-1 text-left">{l("参数", "Parameters")}</span>
                             <ChevronDown className={`size-3 transition-transform duration-200 ${paramsExpanded ? "rotate-180" : ""}`} strokeWidth={1.8} />
                         </button>
                         {paramsExpanded ? (

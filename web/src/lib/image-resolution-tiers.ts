@@ -1,3 +1,5 @@
+import { l } from "@/i18n";
+
 export type ImageResolutionTier = "0.5k" | "1k" | "1.5k" | "2k" | "3k" | "4k" | "8k";
 
 export type ImageResolutionOption = {
@@ -50,7 +52,7 @@ export function imageRatioForSize(size: string) {
 }
 
 export function formatImageResolutionSize(size: string, options: ImageResolutionOption[]) {
-    if (size.trim().toLowerCase() === "auto") return "自适应";
+    if (size.trim().toLowerCase() === "auto") return l("自适应", "Adaptive");
     const option = imageResolutionOption(options, size);
     return option ? `${option.ratio} · ${option.tier.toUpperCase()}` : size;
 }

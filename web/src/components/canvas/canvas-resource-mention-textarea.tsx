@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ClipboardEvent, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
@@ -84,9 +85,10 @@ const EMPTY_ISSUES: CanvasReferenceIssue[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 
 export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function CanvasResourceMentionTextarea(
-    { value, references, onSelectReference, onSelectExternalReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, includeExternalAssets = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, persistedExternalReferences, referenceAction, onReferenceActionHandled, onSelectionRangeChange, onLocateReferenceNode, caretRequest, insertReferenceRequest, fallbackSelection, onBeforeKeyDown, richPlaceholder, ...props },
+    { value, references, onSelectReference, onSelectExternalReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, includeExternalAssets = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = l("画布节点", "Canvas nodes"), referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, persistedExternalReferences, referenceAction, onReferenceActionHandled, onSelectionRangeChange, onLocateReferenceNode, caretRequest, insertReferenceRequest, fallbackSelection, onBeforeKeyDown, richPlaceholder, ...props },
     forwardedRef,
 ) {
+    useI18n();
     const rawTheme = useActiveTheme();
     const assets = usePersonalAssetLibrary(includeAssetLibrary);
     const theme = canvasThemes[rawTheme as keyof typeof canvasThemes] ?? canvasThemes.dark;
@@ -531,9 +533,9 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
             onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
             onClick={(event) => { event.stopPropagation(); insertAutoLink(autoLinkMatch); }}
-            aria-label={`引用${canvasResourceDisplayName(autoLinkMatch.reference)}`}
+            aria-label={l(`引用${canvasResourceDisplayName(autoLinkMatch.reference)}`, `Reference ${canvasResourceDisplayName(autoLinkMatch.reference)}`)}
         >
-            <span className="truncate">引用「{autoLinkMatch.query}」→ @{canvasResourceDisplayName(autoLinkMatch.reference)}</span>
+            <span className="truncate">{l(`引用「${autoLinkMatch.query}」→ @${canvasResourceDisplayName(autoLinkMatch.reference)}`, `Link "${autoLinkMatch.query}" → @${canvasResourceDisplayName(autoLinkMatch.reference)}`)}</span>
             <kbd className="shrink-0 rounded border border-current/20 px-1 font-mono text-[var(--fs-micro)]">Tab</kbd>
         </button>,
         document.body,

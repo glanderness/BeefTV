@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { isTaskOutcomeReconciling, isTaskOutcomeSubmissionUncertain, normalizeTaskOutcome, taskOutcomeCopy } from "@/lib/task-outcome";
 import type { GenerationTask, TaskStatus } from "@/services/api/task-center";
 
@@ -67,8 +68,6 @@ export function generationTaskStageLabel(task: GenerationTaskDisplayTarget) {
     if (task.stage === "正在连接上游" || task.stage === "调用生成模型") return l(task.stage, "Starting generation");
     return task.stage || generationTaskStatusLabel(task);
 }
-
-import { l } from "@/i18n";
 
 export const CLOUD_QUEUED_STAGE_PREFIX = "云端正常排队中";
 
@@ -146,9 +145,11 @@ export function generationProgressDisplay(input: {
 /** 已用时间，例如「3分12秒」「1时05分」。 */
 export function formatGenerationElapsed(elapsedMs: number) {
     const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
-    if (seconds < 60) return `${seconds}秒`;
+    if (seconds < 60) return l(`${seconds}秒`, `${seconds}s`);
     const minutes = Math.floor(seconds / 60);
-    return minutes < 60 ? `${minutes}分${seconds % 60}秒` : `${Math.floor(minutes / 60)}时${minutes % 60}分`;
+    return minutes < 60
+        ? l(`${minutes}分${seconds % 60}秒`, `${minutes}m ${seconds % 60}s`)
+        : l(`${Math.floor(minutes / 60)}时${minutes % 60}分`, `${Math.floor(minutes / 60)}h ${minutes % 60}m`);
 }
 
 export const operationOptions = [

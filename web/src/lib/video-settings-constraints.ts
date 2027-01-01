@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { resolveConnectedExplicitVideoFrames } from "./canvas/video-reference-mode";
 import { isVideoReferenceMode, modelCapabilityConfigFor, videoLocksFrameRatio, videoOperationAllowsFourKRatios, videoReferencesForOperation, videoSupportsMiddleFrame, videoSupportsTaskTypeConstraints } from "./model-capabilities";
 import { resolveVideoOperation } from "./model-selection";
@@ -33,19 +34,34 @@ export function videoSettingsConstraints(
             const supportsReferenceVideo = Boolean(videoProfile?.operations.includes("reference_to_video"));
             const ratioHelp = first || last
                 ? videoSupportsMiddleFrame(videoProfile)
-                    ? "首尾帧生成不能混用角色参考图；多素材参考生成可组合关键帧与角色参考图，使用所选比例。"
-                    : "角色卡带参考图时，不能与指定的首尾帧同时使用。请移除角色卡，或取消首尾帧指定后再生成。"
+                    ? l(
+                        "首尾帧生成不能混用角色参考图；多素材参考生成可组合关键帧与角色参考图，使用所选比例。",
+                        "Start/end frame mode cannot be mixed with character references; multi-asset reference mode can combine keyframes and character references using the selected ratio.",
+                    )
+                    : l(
+                        "角色卡带参考图时，不能与指定的首尾帧同时使用。请移除角色卡，或取消首尾帧指定后再生成。",
+                        "Character cards with reference images cannot be used together with pinned start/end frames. Remove the character card or unpin the frames first.",
+                    )
                 : !supportsReferenceVideo
-                    ? "角色卡带参考图时，视频比例由参考图决定；所选比例只在没有参考图时生效。"
-                    : "首尾帧生成时，比例随实际参考图；多素材参考生成使用所选比例。";
+                    ? l(
+                        "角色卡带参考图时，视频比例由参考图决定；所选比例只在没有参考图时生效。",
+                        "When a character card has reference images, the video ratio follows the reference image; the selected ratio only applies when no reference image is attached.",
+                    )
+                    : l(
+                        "首尾帧生成时，比例随实际参考图；多素材参考生成使用所选比例。",
+                        "Start/end frame mode follows the reference image ratio; multi-asset reference mode uses the selected ratio.",
+                    );
             return { ratioHelp };
         }
         if (!imageCount) return {};
-        const frame = last && !first ? "尾帧" : "首帧";
+        const frame = last && !first ? l("尾帧", "end frame") : l("首帧", "start frame");
         const hasFourKRatios = Boolean(videoProfile?.controls?.fourKRatios?.length);
         return {
-            ratioLabel: `随${frame}图片`,
-            ratioHelp: `视频比例由${frame}图片决定。需要其他比例时，请先裁切或扩图，再生成视频。`,
+            ratioLabel: l(`随${frame}图片`, `Match ${frame}`),
+            ratioHelp: l(
+                `视频比例由${frame}图片决定。需要其他比例时，请先裁切或扩图，再生成视频。`,
+                `Video ratio follows the ${frame} image. Crop or outpaint it first if you need another ratio.`,
+            ),
             ...(hasFourKRatios ? { disallowFourKRatios: true } : {}),
         };
     }
@@ -63,19 +79,33 @@ export function videoSettingsConstraints(
         isFrameOperation && Boolean(first || last),
     );
     if (constrained.ratioLabel === "随首帧") {
-        const frame = lastFrameOnly ? "尾帧" : "首帧";
-        const ratioLabel = `随${frame}`;
+        const frame = lastFrameOnly ? l("尾帧", "end frame") : l("首帧", "start frame");
+        const ratioLabel = l(`随${frame}`, `Match ${frame}`);
         if (videoProfile?.operations.includes("reference_to_video")) {
             const frameRefs = videoReferencesForOperation(videoProfile, "image_to_video");
-            const modeLabel = lastFrameOnly ? "尾帧" : Math.min(2, frameRefs.maxImages) >= 2 ? "首尾帧" : "首帧";
+            const modeLabel = lastFrameOnly
+                ? l("尾帧", "end-frame")
+                : Math.min(2, frameRefs.maxImages) >= 2
+                  ? l("首尾帧", "start/end-frame")
+                  : l("首帧", "start-frame");
             return {
                 ...constrained,
                 ratioLabel,
-                ratioHelp: `当前为${modeLabel}模式，比例由${frame}图片决定。如需自选比例，请切换为上方「全能参考」模式。`,
+                ratioHelp: l(
+                    `当前为${modeLabel}模式，比例由${frame}图片决定。如需自选比例，请切换为上方「全能参考」模式。`,
+                    `Currently in ${modeLabel} mode; ratio follows the ${frame} image. Switch to Omni Reference above to pick a custom ratio.`,
+                ),
                 ...(disallowFourKRatios ? { disallowFourKRatios: true } : {}),
             };
         }
         return { ...constrained, ratioLabel, ...(disallowFourKRatios ? { disallowFourKRatios: true } : {}) };
+    }
+    if (constrained.ratioLabel === "随原视频") {
+        return {
+            ...constrained,
+            ratioLabel: l("随原视频", "Match source"),
+            ...(disallowFourKRatios ? { disallowFourKRatios: true } : {}),
+        };
     }
     return disallowFourKRatios ? { ...constrained, disallowFourKRatios: true } : constrained;
 }

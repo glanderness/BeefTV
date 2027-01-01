@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { Select } from "@/components/ui/base/select";
 import type { canvasThemes } from "@/lib/canvas-theme";
 import type { SeedAudioToolMatch } from "@/lib/seed-audio-tools";
@@ -12,8 +13,8 @@ type CanvasMediaToolModelFieldProps = {
 };
 
 function toolSourceTag(tool: SeedAudioToolMatch): string {
-    if (tool.isManagedBeefTV) return "官方算力";
-    return "自定义渠道";
+    if (tool.isManagedBeefTV) return l("官方算力", "Official");
+    return l("自定义渠道", "Custom");
 }
 
 function toolDisplayLabel(tool: SeedAudioToolMatch): string {
@@ -27,6 +28,7 @@ export function CanvasMediaToolModelField({
     toolLabel,
     theme,
 }: CanvasMediaToolModelFieldProps) {
+    useI18n();
     const webMode = isWebWorkspaceMode();
     if (tools.length === 0) {
         return (
@@ -35,8 +37,8 @@ export function CanvasMediaToolModelField({
                 style={{ borderColor: theme.node.edge, color: theme.node.muted }}
             >
                 {webMode
-                    ? `暂无${toolLabel}模型，请刷新官方模型目录。`
-                    : `暂无${toolLabel}模型，请在「模型与渠道」拉取模型或配置自定义渠道 / 协议插件。`}
+                    ? l(`暂无${toolLabel}模型，请刷新官方模型目录。`, `No ${toolLabel} models available. Please refresh the official catalog.`)
+                    : l(`暂无${toolLabel}模型，请在「模型与渠道」拉取模型或配置自定义渠道 / 协议插件。`, `No ${toolLabel} models available. Fetch models or configure a custom channel/plugin in Models & Channels.`)}
             </div>
         );
     }
@@ -46,13 +48,13 @@ export function CanvasMediaToolModelField({
 
     return (
         <div className="flex min-w-0 items-center gap-3 text-xs">
-            <span className="shrink-0 font-medium">处理模型</span>
+            <span className="shrink-0 font-medium">{l("处理模型", "Model")}</span>
             {tools.length === 1 ? (
-                <span className="min-w-0 flex-1 truncate text-right" style={{ color: theme.node.muted }} title={`处理模型 · ${displayToolName(active)} · ${active.modelId}`}>{displayToolName(active)}</span>
+                <span className="min-w-0 flex-1 truncate text-right" style={{ color: theme.node.muted }} title={`${l("处理模型", "Model")} · ${displayToolName(active)} · ${active.modelId}`}>{displayToolName(active)}</span>
             ) : (
                 <Select
                     className="min-w-0 flex-1"
-                    aria-label="处理模型"
+                    aria-label={l("处理模型", "Model")}
                     value={active.modelOption}
                     onChange={onSelectModelOption}
                     options={tools.map((item) => ({

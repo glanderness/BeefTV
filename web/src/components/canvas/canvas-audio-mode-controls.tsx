@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Select } from "@/components/ui/base/select";
 import { Film, Link2, Plus, Trash2, Upload } from "lucide-react";
@@ -29,11 +30,12 @@ export function CanvasAudioModeSwitcher({
     theme: CanvasTheme;
     onChange: (mode: CanvasAudioBundleMode) => void;
 }) {
+    useI18n();
     if (bundle.availableModes.length <= 1) return null;
     return (
         <div
             role="tablist"
-            aria-label="音频工作模式"
+            aria-label={l("音频工作模式", "Audio mode")}
             data-canvas-no-drag
             className="inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5"
             style={{ background: theme.toolbar.itemHover }}
@@ -64,6 +66,7 @@ export function CanvasAudioModeSwitcher({
 }
 
 export function CanvasAudioAutoDubbingBanner({ theme }: { theme: CanvasTheme }) {
+    useI18n();
     return (
         <div
             data-testid="canvas-audio-auto-dubbing-banner"
@@ -75,7 +78,7 @@ export function CanvasAudioAutoDubbingBanner({ theme }: { theme: CanvasTheme }) 
             }}
         >
             <Film className="size-3 shrink-0" aria-hidden="true" />
-            <span>已连入视频 · 视频配音模式</span>
+            <span>{l("已连入视频 · 视频配音模式", "Video connected · Dubbing mode")}</span>
         </div>
     );
 }
@@ -97,6 +100,7 @@ export function CanvasAudioTranslationInlineControls({
     onConfigChange: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onTogglePickConnect: () => void;
 }) {
+    useI18n();
     const srtInputRef = useRef<HTMLInputElement>(null);
 
     const { languageOptions, enhancementOptions, defaultLanguage, defaultEnhancement } = useMemo(
@@ -140,7 +144,7 @@ export function CanvasAudioTranslationInlineControls({
                     className="flex items-center justify-between gap-2 rounded-[var(--r-md)] border px-2.5 py-1.5 text-xs"
                     style={{ borderColor: theme.toolbar.border, background: theme.toolbar.itemHover, color: theme.node.muted }}
                 >
-                    <span>将 1 个中/英文视频连入此节点，自动翻译并保留原音色与双语字幕</span>
+                    <span>{l("将 1 个中/英文视频连入此节点，自动翻译并保留原音色与双语字幕", "Connect a Chinese or English video to translate while preserving voice timbre and bilingual subtitles")}</span>
                     <button
                         type="button"
                         className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors"
@@ -152,7 +156,7 @@ export function CanvasAudioTranslationInlineControls({
                         onClick={onTogglePickConnect}
                     >
                         <Link2 className="size-3" aria-hidden="true" />
-                        <span>{pickConnectActive ? "点击画布视频…" : "连线视频"}</span>
+                        <span>{pickConnectActive ? l("点击画布视频…", "Click a canvas video…") : l("连线视频", "Link video")}</span>
                     </button>
                 </div>
             ) : null}
@@ -160,7 +164,7 @@ export function CanvasAudioTranslationInlineControls({
             <div className="grid gap-2.5 sm:grid-cols-[1.25fr_1fr]">
                 <div className="space-y-1">
                     <div className="text-xs font-medium" style={{ color: theme.node.muted }}>
-                        目标语言（{languageOptions.length} 种）
+                        {l(`目标语言（${languageOptions.length} 种）`, `Target language (${languageOptions.length})`)}
                     </div>
                     <Select
                         size="small"
@@ -174,7 +178,7 @@ export function CanvasAudioTranslationInlineControls({
                 </div>
                 <div className="space-y-1">
                     <div className="text-xs font-medium" style={{ color: theme.node.muted }}>
-                        人声对白增强
+                        {l("人声对白增强", "Dialogue enhancement")}
                     </div>
                     <SegmentedControl
                         size="sm"
@@ -192,15 +196,15 @@ export function CanvasAudioTranslationInlineControls({
             >
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium" style={{ color: theme.node.muted }}>
-                        翻译辅助（二选一）
+                        {l("翻译辅助（二选一）", "Translation aid (choose one)")}
                     </span>
                     <SegmentedControl
                         size="sm"
                         value={auxMode}
                         options={[
-                            { label: "无", value: "none" },
-                            { label: "术语表", value: "glossaries" },
-                            { label: "目标字幕 SRT", value: "subtitle" },
+                            { label: l("无", "None"), value: "none" },
+                            { label: l("术语表", "Glossary"), value: "glossaries" },
+                            { label: l("目标字幕 SRT", "Target SRT"), value: "subtitle" },
                         ]}
                         onChange={(val) => onConfigChange(node.id, { videoTranslationAuxMode: val as AuxMode })}
                     />
@@ -213,7 +217,7 @@ export function CanvasAudioTranslationInlineControls({
                                 <Input
                                     size="sm"
                                     maxLength={50}
-                                    placeholder="原文术语（≤50字）"
+                                    placeholder={l("原文术语（≤50字）", "Source term (≤50 chars)")}
                                     value={entry.source}
                                     onKeyDown={(e) => e.stopPropagation()}
                                     onChange={(e) =>
@@ -227,7 +231,7 @@ export function CanvasAudioTranslationInlineControls({
                                 <Input
                                     size="sm"
                                     maxLength={50}
-                                    placeholder="目标译文（≤50字）"
+                                    placeholder={l("目标译文（≤50字）", "Target translation (≤50 chars)")}
                                     value={entry.target}
                                     onKeyDown={(e) => e.stopPropagation()}
                                     onChange={(e) =>
@@ -241,7 +245,7 @@ export function CanvasAudioTranslationInlineControls({
                                 <Button
                                     size="sm"
                                     variant="text"
-                                    aria-label="删除术语"
+                                    aria-label={l("删除术语", "Delete term")}
                                     icon={<Trash2 className="size-3" />}
                                     disabled={glossaries.length <= 1}
                                     onClick={() => {
@@ -267,7 +271,7 @@ export function CanvasAudioTranslationInlineControls({
                                     });
                                 }}
                             >
-                                添加术语
+                                {l("添加术语", "Add term")}
                             </Button>
                             <span className="text-xs tabular-nums" style={{ color: theme.node.muted }}>
                                 {glossaries.length} / 20
@@ -279,9 +283,9 @@ export function CanvasAudioTranslationInlineControls({
                 {auxMode === "subtitle" ? (
                     <div className="space-y-1.5 pt-0.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                            <span style={{ color: theme.node.muted }}>目标语言 UTF-8 SRT（单段 ≤15 秒）</span>
+                            <span style={{ color: theme.node.muted }}>{l("目标语言 UTF-8 SRT（单段 ≤15 秒）", "Target UTF-8 SRT (≤15s per cue)")}</span>
                             <Button size="sm" icon={<Upload className="size-3" />} onClick={() => srtInputRef.current?.click()}>
-                                导入 .srt
+                                {l("导入 .srt", "Import .srt")}
                             </Button>
                             <input
                                 ref={srtInputRef}

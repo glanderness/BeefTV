@@ -1,4 +1,5 @@
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
+import { l } from "@/i18n";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { ToolbarTool } from "./canvas-video-toolbar-tools";
 
@@ -23,101 +24,125 @@ export function buildNodeAgentQuickActions(node: CanvasNodeData): NodeAgentQuick
             if (!hasMedia) {
                 return [{
                     id: "free",
-                    label: "让助手帮我生成画面…",
-                    description: "打开右侧助手并自动带入当前图片节点",
+                    label: l("让助手帮我生成画面…", "Ask Assistant to generate an image…"),
+                    description: l("打开右侧助手并自动带入当前图片节点", "Open the assistant with this image node attached"),
                 }];
             }
             return [
                 {
                     id: "free",
-                    label: "自由改图",
-                    description: "带上此图，自由描述修改需求",
+                    label: l("自由改图", "Edit Image"),
+                    description: l("带上此图，自由描述修改需求", "Attach this image and describe any changes"),
                 },
                 {
                     id: "image-to-video",
-                    label: "图生视频",
-                    description: "以此图为首帧或参考",
-                    prompt: `${mention} 请以这张图为基础，帮我生成一段流畅的动态视频。`,
+                    label: l("图生视频", "Image to Video"),
+                    description: l("以此图为首帧或参考", "Use this image as a first frame or reference"),
+                    prompt: l(
+                        `${mention} 请以这张图为基础，帮我生成一段流畅的动态视频。`,
+                        `${mention} Using this image as a base, please generate a smooth animated video.`,
+                    ),
                 },
                 {
                     id: "replace-or-restyle",
-                    label: "换人换画风",
-                    description: "保留构图，替换主角或画风",
-                    prompt: `${mention} 请保留原图构图，把画面里的主角或风格调整为：`,
+                    label: l("换人换画风", "Swap Subject or Style"),
+                    description: l("保留构图，替换主角或画风", "Keep composition and replace the subject or style"),
+                    prompt: l(
+                        `${mention} 请保留原图构图，把画面里的主角或风格调整为：`,
+                        `${mention} Keep the original composition and change the subject or style to: `,
+                    ),
                 },
                 {
                     id: "derive-angles",
-                    label: "多角度分镜",
-                    description: "生成不同景别和机位的画面",
-                    prompt: `${mention} 请参考这张图的角色与风格，帮我延展一组不同景别的镜头画面。`,
+                    label: l("多角度分镜", "Multi-Angle Shots"),
+                    description: l("生成不同景别和机位的画面", "Generate shots from different angles and framing"),
+                    prompt: l(
+                        `${mention} 请参考这张图的角色与风格，帮我延展一组不同景别的镜头画面。`,
+                        `${mention} Using the character and style from this image, generate a set of shots with different framing and camera angles.`,
+                    ),
                 },
             ];
         case CanvasNodeType.Video:
             if (!hasMedia) {
                 return [{
                     id: "free",
-                    label: "让助手帮我生成视频…",
-                    description: "打开右侧助手并自动带入当前视频节点",
+                    label: l("让助手帮我生成视频…", "Ask Assistant to generate a video…"),
+                    description: l("打开右侧助手并自动带入当前视频节点", "Open the assistant with this video node attached"),
                 }];
             }
             return [
                 {
                     id: "free",
-                    label: "自由修改",
-                    description: "带上视频，描述修改需求",
+                    label: l("自由修改", "Edit Video"),
+                    description: l("带上视频，描述修改需求", "Attach this video and describe any changes"),
                 },
                 {
                     id: "replace-subject",
-                    label: "替换元素",
-                    description: "替换主角或商品，保留运镜",
-                    prompt: `${mention} 请保留原视频运镜与节奏，把画面里的主角替换为：`,
+                    label: l("替换元素", "Replace Element"),
+                    description: l("替换主角或商品，保留运镜", "Replace a subject or product while keeping camera motion"),
+                    prompt: l(
+                        `${mention} 请保留原视频运镜与节奏，把画面里的主角替换为：`,
+                        `${mention} Keep the original camera motion and pacing, and replace the main subject with: `,
+                    ),
                 },
                 {
                     id: "style-transfer",
-                    label: "转换画风",
-                    description: "保留动作和节奏，更换画风",
-                    prompt: `${mention} 请保留这段视频的动作与节奏，把整体画风改为：`,
+                    label: l("转换画风", "Style Transfer"),
+                    description: l("保留动作和节奏，更换画风", "Keep motion and pacing while changing visual style"),
+                    prompt: l(
+                        `${mention} 请保留这段视频的动作与节奏，把整体画风改为：`,
+                        `${mention} Keep the motion and pacing of this video, and change the overall style to: `,
+                    ),
                 },
                 {
                     id: "edit-and-audio",
-                    label: "剪辑配音",
-                    description: "优化剪辑、配音和配乐",
-                    prompt: `${mention} 请帮我检查这段视频的节奏与声音，并做剪辑或配音优化。`,
+                    label: l("剪辑配音", "Edit & Audio"),
+                    description: l("优化剪辑、配音和配乐", "Improve pacing, voiceover, and music"),
+                    prompt: l(
+                        `${mention} 请帮我检查这段视频的节奏与声音，并做剪辑或配音优化。`,
+                        `${mention} Please review the pacing and audio of this video and suggest or apply editing and voiceover improvements.`,
+                    ),
                 },
             ];
         case CanvasNodeType.Audio:
             if (!hasMedia) {
                 return [{
                     id: "free",
-                    label: "让助手帮我生成音频…",
-                    description: "打开右侧助手并自动带入当前音频节点",
+                    label: l("让助手帮我生成音频…", "Ask Assistant to generate audio…"),
+                    description: l("打开右侧助手并自动带入当前音频节点", "Open the assistant with this audio node attached"),
                 }];
             }
             return [
                 {
                     id: "free",
-                    label: "交给助手处理…",
-                    description: "打开右侧助手并自动带入当前音频引用",
+                    label: l("交给助手处理…", "Ask Assistant to edit…"),
+                    description: l("打开右侧助手并自动带入当前音频引用", "Open the assistant with this audio attached"),
                 },
                 {
                     id: "audio-to-video",
-                    label: "根据音频配画面 / 口播视频",
-                    description: "请助手按音频台词与节奏设计分镜与配套画面",
-                    prompt: `${mention} 请根据这段音频内容，帮我规划分镜并生成配套画面。`,
+                    label: l("根据音频配画面 / 口播视频", "Create Visuals from Audio"),
+                    description: l("请助手按音频台词与节奏设计分镜与配套画面", "Plan shots and visuals to match the audio script and pacing"),
+                    prompt: l(
+                        `${mention} 请根据这段音频内容，帮我规划分镜并生成配套画面。`,
+                        `${mention} Based on this audio, please plan a storyboard and generate matching visuals.`,
+                    ),
                 },
             ];
         case CanvasNodeType.Text:
             return [
                 {
                     id: "free",
-                    label: "交给助手扩写 / 润色…",
-                    description: "打开右侧助手并自动带入当前文案引用",
+                    label: l("交给助手扩写 / 润色…", "Expand / Polish with Assistant…"),
+                    description: l("打开右侧助手并自动带入当前文案引用", "Open the assistant with this text node attached"),
                 },
                 {
                     id: "text-to-storyboard",
-                    label: "一键拆成分镜并开拍",
-                    description: "请助手根据这段文案自动拆成可执行分镜与画面",
-                    prompt: `${mention} 请根据这段文案内容，帮我拆成分镜脚本并准备开拍。`,
+                    label: l("一键拆成分镜并开拍", "Break into Storyboard"),
+                    description: l("请助手根据这段文案自动拆成可执行分镜与画面", "Turn this text into actionable shots and visuals"),
+                    prompt: l(
+                        `${mention} 请根据这段文案内容，帮我拆成分镜脚本并准备开拍。`,
+                        `${mention} Based on this text, please break it into a storyboard script ready for generation.`,
+                    ),
                 },
             ];
         default:
@@ -194,8 +219,8 @@ export function foldCreatorToolbarTools(input: FoldedToolbarInput): FoldedToolba
             imageBasicEditTools: [...input.imagePrimaryTools, ...input.imageBasicEditTools],
             imageAdjustmentTools: [],
             processTools: [
-                ...setSection(input.imageAdjustmentTools, "画面调整"),
-                ...setSection(input.processTools, "进阶工具"),
+                ...setSection(input.imageAdjustmentTools, l("画面调整", "Adjustments")),
+                ...setSection(input.processTools, l("进阶工具", "Advanced Tools")),
             ],
             imageSettingsTools: input.imageSettingsTools,
             inlineKeyframeTools: input.inlineKeyframeTools,

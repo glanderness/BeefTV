@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { ArrowUp, LoaderCircle, Volume2, VolumeX } from "lucide-react";
 
@@ -87,6 +88,7 @@ export function useCanvasNodeGenerationPreview({
     isRunning: boolean;
     connectedImageNodeIds?: ReadonlySet<string> | readonly string[];
 }): CanvasNodeGenerationPanelPreview {
+    const { locale } = useI18n();
     const isAudioVideoTranslation = mode === "audio" && !simpleMode && isAudioNodeVideoTranslationMode(globalConfig, node);
     const effectivePreviewPrompt = isAudioVideoTranslation ? "" : prompt;
     const { inputSummary, preflightError: baseLivePreflightError, providerExternalReferences, referenceVideos, referenceAudios } = useMemo(
@@ -119,7 +121,7 @@ export function useCanvasNodeGenerationPreview({
                       referenceConnections,
                   })
                 : undefined,
-        [config, inputSummary, mode, node, referenceAudios, referenceConnections, referenceNodes, referenceVideos, simpleMode],
+        [config, inputSummary, locale, mode, node, referenceAudios, referenceConnections, referenceNodes, referenceVideos, simpleMode],
     );
     const baseModelCompatibilityError = !simpleMode && availableModels.length && config.model
         ? modelCompatibilityError(config, config.model, { ...requirements, videoSeconds: undefined, imageSize: undefined, options: undefined })
@@ -133,9 +135,9 @@ export function useCanvasNodeGenerationPreview({
     );
     const musicLyricsMissingError =
         mode === "audio" && audioNodeState?.musicMeta?.lyricsRequired && !effectiveMusicLyrics?.text.trim()
-            ? "改词翻唱需要先填写新歌词（可在上方输入，或把相连文本节点设为「用作歌词」）"
+            ? l("改词翻唱需要先填写新歌词（可在上方输入，或把相连文本节点设为「用作歌词」）", "Remix requires new lyrics first (enter above, or set a connected text node as \"Use as lyrics\")")
             : mode === "audio" && audioNodeState?.musicMeta?.mode === "lyrics" && !effectiveMusicLyrics?.text.trim() && !prompt.trim()
-              ? "歌词写歌模式请先填写歌词"
+              ? l("歌词写歌模式请先填写歌词", "Please enter lyrics first in Lyrics mode")
               : "";
     const currentModelCompatibilityError =
         mode === "audio" && (audioNodeState?.bundle || audioNodeState?.musicMeta)
@@ -231,7 +233,7 @@ export function useCanvasNodeGenerationPreview({
             previousEstimate: previousImagePrice,
             costRefreshing,
         }),
-        [estimate, previousImagePrice, costRefreshing],
+        [costRefreshing, estimate, locale, previousImagePrice],
     );
     const visualReferenceCount = (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0);
     const modelAllowsEmptyPrompt = mode === "image" && imageModelAllowsEmptyPrompt(config, config.model);
@@ -249,7 +251,7 @@ export function useCanvasNodeGenerationPreview({
                       connectedImageNodeIds,
                   })
                 : undefined,
-        [config, connectedImageNodeIds, mode, node, postRoutingVideoOperationPreference, requirements.input],
+        [config, connectedImageNodeIds, locale, mode, node, postRoutingVideoOperationPreference, requirements.input],
     );
     return {
         config,
@@ -294,6 +296,7 @@ export function CanvasNodePromptWarnings({
     onCreateGenerationReplacement?: () => void;
     onSwitchToOmniReference?: () => void;
 }) {
+    useI18n();
     return (
         <>
             {currentModelCompatibilityError ? (
@@ -301,7 +304,10 @@ export function CanvasNodePromptWarnings({
                     <span>
                         {directCompatibilityMessage
                             ? currentModelCompatibilityError
-                            : `当前模型（${configuredModelDisplayName(config, config.model)}）${currentModelCompatibilityError}，请切换兼容模型或调整已连接的参考素材。`}
+                            : l(
+                                  `当前模型（${configuredModelDisplayName(config, config.model)}）${currentModelCompatibilityError}，请切换兼容模型或调整已连接的参考素材。`,
+                                  `Current model (${configuredModelDisplayName(config, config.model)}) ${currentModelCompatibilityError}. Please switch to a compatible model or adjust connected references.`,
+                              )}
                     </span>
                     {onSwitchToOmniReference ? (
                         <Button
@@ -310,7 +316,7 @@ export function CanvasNodePromptWarnings({
                             className="ml-1.5 h-auto px-1 py-0 align-baseline font-medium"
                             onClick={onSwitchToOmniReference}
                         >
-                            切到全能参考
+                            {l("切到全能参考", "Switch to Omni Reference")}
                         </Button>
                     ) : null}
                 </p>
@@ -321,15 +327,15 @@ export function CanvasNodePromptWarnings({
             ) : null}
             {persistedPreflightError && persistedPreflightError !== livePreflightError ? (
                 <p role="alert" className="mx-2.5 my-2 whitespace-pre-wrap break-words" style={{ color: theme.accent.danger }}>
-                    未开始生成：{persistedPreflightError}
+                    {l(`未开始生成：${persistedPreflightError}`, `Generation did not start: ${persistedPreflightError}`)}
                 </p>
             ) : null}
             {needsRecoverySection && (onOpenGenerationHistory || onCreateGenerationReplacement) ? (
-                <section aria-label="生成恢复" className="mx-2.5 my-2">
-                    <p style={{ color: theme.node.muted }}>可以取回已有结果，或保留原节点、新建节点继续。</p>
+                <section aria-label={l("生成恢复", "Generation recovery")} className="mx-2.5 my-2">
+                    <p style={{ color: theme.node.muted }}>{l("可以取回已有结果，或保留原节点、新建节点继续。", "You can retrieve existing results, or keep this node and continue in a new one.")}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                        {onOpenGenerationHistory ? <Button className="min-h-10" onClick={onOpenGenerationHistory}>查看生成历史</Button> : null}
-                        {onCreateGenerationReplacement ? <Button className="min-h-10" onClick={onCreateGenerationReplacement}>新建节点继续</Button> : null}
+                        {onOpenGenerationHistory ? <Button className="min-h-10" onClick={onOpenGenerationHistory}>{l("查看生成历史", "View history")}</Button> : null}
+                        {onCreateGenerationReplacement ? <Button className="min-h-10" onClick={onCreateGenerationReplacement}>{l("新建节点继续", "Continue in new node")}</Button> : null}
                     </div>
                 </section>
             ) : null}
@@ -386,12 +392,13 @@ export function CanvasNodePromptFooterControls({
     onImageSettingsOpenChange?: (open: boolean) => void;
     onSubmit: () => void;
 }) {
+    useI18n();
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
     const rememberVideoAudioPreference = useCreationPreferencesStore((state) => state.rememberVideoAudioPreference);
     const rememberVideoH3OptionsPreference = useCreationPreferencesStore((state) => state.rememberVideoH3OptionsPreference);
     const { config, requirements, availableModels, resolvedRequirements, costDisplay, isSubmitDisabled, audioNodeState } = preview;
     const monochromeAccent = theme.node.activeStroke;
-    const actionLabel = isRunning ? "生成中" : audioNodeState?.submitLabel || "生成";
+    const actionLabel = isRunning ? l("生成中", "Generating") : audioNodeState?.submitLabel || l("生成", "Generate");
     const effectiveAudioConfig = useMemo(
         () =>
             mode === "audio" && audioNodeState?.effectiveModelOption && audioNodeState.effectiveModelOption !== config.model
@@ -442,9 +449,9 @@ export function CanvasNodePromptFooterControls({
                             background: theme.toolbar.itemHover,
                             color: theme.node.muted,
                         }}
-                        title={`当前工作于「${preview.activeTeamBillingLabel}」，本次官方生成将从团队共享余额池扣费`}
+                        title={l(`当前工作于「${preview.activeTeamBillingLabel}」，本次官方生成将从团队共享余额池扣费`, `Working in "${preview.activeTeamBillingLabel}". This official generation will be billed to the shared team balance.`)}
                     >
-                        团队池
+                        {l("团队池", "Team")}
                     </span>
                 ) : null}
                 {button}
@@ -464,7 +471,7 @@ export function CanvasNodePromptFooterControls({
     );
 
     const settingsControl = simpleMode ? null : mode === "text" ? (
-        <Tooltip title="文本生成份数（默认 1，可在生成配置中调整）">
+        <Tooltip title={l("文本生成份数（默认 1，可在生成配置中调整）", "Number of text outputs (default 1; adjustable in settings)")}>
             <InputNumber
                 size="sm"
                 variant="borderless"
@@ -472,7 +479,7 @@ export function CanvasNodePromptFooterControls({
                 max={15}
                 value={Math.max(1, Math.min(15, Math.floor(Math.abs(Number(node.metadata?.textCount) || 1))))}
                 onChange={(value) => onConfigChange(node.id, { textCount: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(value)) || 1))) })}
-                aria-label="文本生成份数"
+                aria-label={l("文本生成份数", "Text output count")}
                 className="!w-14 !h-7 [&_input]:!text-[length:var(--canvas-composer-ui-fs)] [&_input]:!leading-[var(--canvas-composer-ui-lh)]"
             />
         </Tooltip>
@@ -516,13 +523,13 @@ export function CanvasNodePromptFooterControls({
             ) : null}
             {(requirements.input?.videoCount || 0) > 0 && videoEditOperations.length > 0 ? (
                 <div className="space-y-1.5 border-t pt-2.5" style={{ borderColor: theme.toolbar.border }}>
-                    <div style={{ color: theme.node.muted }}>参考视频模式</div>
+                    <div style={{ color: theme.node.muted }}>{l("参考视频模式", "Reference video mode")}</div>
                     <div className="grid grid-cols-3 gap-1.5">
-                        {([{ value: undefined, label: "参考生成" }, ...videoEditOperations] as const).map((item) => {
+                        {([{ value: undefined, label: l("参考生成", "Reference") }, ...videoEditOperations] as const).map((item) => {
                             const active = (node.metadata?.videoEditOperation || undefined) === item.value;
                             return (
                                 <button
-                                    key={item.label}
+                                    key={item.value ?? "__reference__"}
                                     type="button"
                                     className="h-8 cursor-pointer rounded-md px-1.5 transition-colors"
                                     style={{ background: active ? theme.toolbar.activeBg : theme.toolbar.itemHover, color: theme.node.text }}
@@ -572,7 +579,7 @@ export function CanvasNodePromptFooterControls({
             />
             {!simpleMode && videoAudioSupported ? (
                 <Tooltip
-                    title={videoAudioEnabled ? "当前生成有声视频（点击切换为静音）" : "当前生成静音视频（点击开启生成声音）"}
+                    title={videoAudioEnabled ? l("当前生成有声视频（点击切换为静音）", "Audio generation on (click to mute)") : l("当前生成静音视频（点击开启生成声音）", "Muted video generation (click to enable audio)")}
                     delay={150}
                 >
                     <button
@@ -583,7 +590,7 @@ export function CanvasNodePromptFooterControls({
                             color: videoAudioEnabled ? theme.toolbar.activeText : theme.node.muted,
                         } as CSSProperties}
                         aria-pressed={videoAudioEnabled}
-                        aria-label={videoAudioEnabled ? "生成声音：已开启，点击关闭" : "生成声音：已关闭，点击开启"}
+                        aria-label={videoAudioEnabled ? l("生成声音：已开启，点击关闭", "Generate audio: on, click to turn off") : l("生成声音：已关闭，点击开启", "Generate audio: off, click to turn on")}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={() => {
                             const next = videoAudioEnabled ? "false" : "true";
@@ -592,7 +599,7 @@ export function CanvasNodePromptFooterControls({
                         }}
                     >
                         {videoAudioEnabled ? <Volume2 className="size-3.5 shrink-0" aria-hidden="true" /> : <VolumeX className="size-3.5 shrink-0" aria-hidden="true" />}
-                        <span>{videoAudioEnabled ? "有声" : "静音"}</span>
+                        <span>{videoAudioEnabled ? l("有声", "Audio on") : l("静音", "Muted")}</span>
                     </button>
                 </Tooltip>
             ) : null}
@@ -623,7 +630,7 @@ export function CanvasNodePromptFooterControls({
         return (
             <div className="canvas-node-composer-footer">
                 <span className="min-w-0 truncate px-2" style={{ color: theme.node.muted }}>
-                    {activeReferenceCount ? `已连接 ${activeReferenceCount} 个素材` : "将使用默认模型与参数"}
+                    {activeReferenceCount ? l(`已连接 ${activeReferenceCount} 个素材`, `${activeReferenceCount} linked`) : l("将使用默认模型与参数", "Uses default model & settings")}
                 </span>
                 {actions}
             </div>
@@ -676,11 +683,11 @@ export function CanvasNodePromptFooterControls({
                     <button
                         type="button"
                         className="canvas-composer-model-picker flex !h-7 min-w-0 items-center px-2 text-left !font-normal"
-                        aria-label="暂无模型可用，连接内置算力"
-                        title="暂无模型可用，连接内置算力"
+                        aria-label={l("暂无模型可用，连接内置算力", "No models available, connect built-in compute")}
+                        title={l("暂无模型可用，连接内置算力", "No models available, connect built-in compute")}
                         onClick={() => navigateToSettings({ section: "channels", continueCreation: true })}
                     >
-                        <span className="truncate">暂无模型可用，连接内置算力</span>
+                        <span className="truncate">{l("暂无模型可用，连接内置算力", "No models available, connect built-in compute")}</span>
                     </button>
                 )}
             </div>

@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { useEffect, useState, type ReactNode } from "react";
 import { orderCanvasGenerationRatios } from "@/lib/canvas/canvas-generation-aspect-ratio";
 
@@ -16,6 +17,7 @@ export function ImageRatioGrid<T extends RatioChoice>({
     automatic?: ReactNode;
     compactExpandable?: boolean;
 }) {
+    const { l } = useI18n();
     const [expanded, setExpanded] = useState(false);
     const choicesKey = choices.map((item) => `${item.ratio}:${item.size}`).join("|");
     useEffect(() => {
@@ -58,7 +60,7 @@ export function ImageRatioGrid<T extends RatioChoice>({
                     aria-expanded={isExpanded}
                     onClick={() => setExpanded((current) => !current)}
                 >
-                    <span>{isExpanded ? "收起" : `更多 (${choices.length - maxCollapsed})`}</span>
+                    <span>{isExpanded ? l("收起", "Less") : l(`更多 (${choices.length - maxCollapsed})`, `More (${choices.length - maxCollapsed})`)}</span>
                 </button>
             ) : null}
         </div>

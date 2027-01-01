@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { AudioSettingsPanel } from "@/components/audio-settings-panel";
 import { audioSettingsSummary } from "@/lib/audio-generation";
 import type { MusicModeMeta } from "@/lib/audio-music-modes";
@@ -45,6 +46,7 @@ export function CanvasAudioSettingsPopover({
     hasReferenceAudio = false,
     musicMeta,
 }: CanvasAudioSettingsPopoverProps) {
+    useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const resolvedProfile = resolvedAudioSpeechProfile(config, config.model || config.audioModel);
     const summary = summaryOverride || audioSettingsSummary(config, resolvedProfile);

@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -38,6 +39,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
     onSelect: (reference: CanvasResourceReference) => boolean | void;
     onNavigate?: (direction: "up" | "down") => void;
 }) {
+    useI18n();
     const menuRef = useRef<HTMLDivElement | null>(null);
     const selectedRef = useRef(false);
     const position = useMentionMenuPosition(anchor, cursorOffset, preferredWidth);
@@ -114,13 +116,13 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
             }}
             onClick={(event) => event.stopPropagation()}
         >
-            {replacing ? <div className="flex items-center justify-between gap-3 px-2 py-1 text-[var(--fs-tiny)]"><span>选择替换素材</span><button type="button" onClick={onClose}>取消重新选择</button></div> : null}
+            {replacing ? <div className="flex items-center justify-between gap-3 px-2 py-1 text-[var(--fs-tiny)]"><span>{l("选择替换素材", "Choose replacement")}</span><button type="button" onClick={onClose}>{l("取消重新选择", "Cancel")}</button></div> : null}
             <div className="canvas-resource-mention-search">
                 <Search aria-hidden />
                 <input
                     value={query}
-                    placeholder={nodeSectionLabel === "工作流节点" ? "搜索工作流节点" : "搜索节点、素材或技能"}
-                    aria-label="搜索引用素材"
+                    placeholder={nodeSectionLabel === "工作流节点" || nodeSectionLabel === "Workflow nodes" ? l("搜索工作流节点", "Search workflow nodes") : l("搜索节点、素材或技能", "Search nodes, assets, or skills")}
+                    aria-label={l("搜索引用素材", "Search references")}
                     onChange={(event) => onQueryChange(event.target.value)}
                     onPointerDown={(event) => event.stopPropagation()}
                     onMouseDown={(event) => event.stopPropagation()}
@@ -168,13 +170,13 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                             }}
                         >
                             <ArrowLeft aria-hidden />
-                            <span>{activeExternalSource ? activeExternalSource.name : activeSection === "entities" ? "主体卡" : "个人资产库"}</span>
+                            <span>{activeExternalSource ? activeExternalSource.name : activeSection === "entities" ? l("主体卡", "Entities") : l("个人资产库", "Personal library")}</span>
                             <small>{visibleReferences.length}</small>
                         </button>
                         {activeExternalSource?.loading && !visibleReferences.length ? (
                             <div className="canvas-resource-mention-empty flex items-center justify-center gap-1.5">
                                 <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-                                <span>正在读取素材…</span>
+                                <span>{l("正在读取素材…", "Loading assets…")}</span>
                             </div>
                         ) : activeExternalSource?.error ? (
                             <div className="canvas-resource-mention-empty">{activeExternalSource.error}</div>
@@ -192,19 +194,19 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                         ) : null}
                         {unlinkedCanvasNodes.length ? (
                             <section className="canvas-resource-mention-section">
-                                <h4><span>{nodeSectionLabel === "画布节点" ? "画布未连线" : "画布其他节点"}</span><small>{unlinkedCanvasNodes.length}</small></h4>
+                                <h4><span>{nodeSectionLabel === "画布节点" || nodeSectionLabel === "Canvas nodes" ? l("画布未连线", "Unlinked on canvas") : l("画布其他节点", "Other canvas nodes")}</span><small>{unlinkedCanvasNodes.length}</small></h4>
                                 <MentionReferenceList references={unlinkedCanvasNodes} activeReferenceId={activeReferenceId} onSelect={selectReference} />
                             </section>
                         ) : null}
                         {skillReferences.length ? (
                             <section className="canvas-resource-mention-section">
-                                <h4><span>技能库</span><small>{skillReferences.length}</small></h4>
+                                <h4><span>{l("技能库", "Skills")}</span><small>{skillReferences.length}</small></h4>
                                 <MentionReferenceList references={skillReferences} activeReferenceId={activeReferenceId} onSelect={selectReference} />
                             </section>
                         ) : null}
                         {entityAssetReferences.length ? (
                             <section className="canvas-resource-mention-section">
-                                <h4><span>角色与主体</span><small>{entityAssetReferences.length}</small></h4>
+                                <h4><span>{l("角色与主体", "Characters & entities")}</span><small>{entityAssetReferences.length}</small></h4>
                                 <MentionReferenceList references={entityAssetReferences.slice(0, 6)} activeReferenceId={activeReferenceId} onSelect={selectReference} />
                                 {entityAssetReferences.length > 6 ? (
                                     <button
@@ -221,7 +223,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                                         }}
                                     >
                                         <UserRound aria-hidden />
-                                        <span>查看全部主体卡</span>
+                                        <span>{l("查看全部主体卡", "View all entities")}</span>
                                         <small>{entityAssetReferences.length}</small>
                                         <ChevronRight aria-hidden />
                                     </button>
@@ -244,7 +246,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
                                         }}
                                     >
                                         <Folder aria-hidden />
-                                        <span>个人资产库</span>
+                                        <span>{l("个人资产库", "Personal library")}</span>
                                         <small>{otherAssetReferences.length}</small>
                                         <ChevronRight aria-hidden />
                                     </button>
@@ -281,7 +283,8 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
 }
 
 function MentionReferenceList({ references, activeReferenceId, onSelect }: { references: CanvasResourceReference[]; activeReferenceId?: string; onSelect: (reference: CanvasResourceReference) => void }) {
-    if (!references.length) return <div className="canvas-resource-mention-empty">没有匹配的引用</div>;
+    useI18n();
+    if (!references.length) return <div className="canvas-resource-mention-empty">{l("没有匹配的引用", "No matching references")}</div>;
     return references.map((reference) => (
         <button
             key={reference.id}
@@ -303,17 +306,17 @@ function MentionReferenceList({ references, activeReferenceId, onSelect }: { ref
                 <span className="canvas-resource-mention-title-row">
                     <strong title={canvasResourceDisplayName(reference)}>{canvasResourceDisplayName(reference)}</strong>
                     {reference.kind === "skill"
-                        ? <em>技能</em>
+                        ? <em>{l("技能", "Skill")}</em>
                         : reference.assetId && !reference.nodeId
-                          ? <em>上画布并连线</em>
+                          ? <em>{l("上画布并连线", "Add & link")}</em>
                           : !reference.active && reference.nodeId
-                            ? <em>点击连线</em>
+                            ? <em>{l("点击连线", "Click to link")}</em>
                             : reference.label && reference.label !== canvasResourceDisplayName(reference)
                               ? <em>@{reference.label}</em>
                               : null}
                 </span>
                 {reference.kind === "skill" ? (
-                    <span className="canvas-resource-mention-meta"><span>{reference.skill?.description || reference.text || "工作流技能"}</span><small>{reference.skill?.version ? `v${reference.skill.version}` : ""}{reference.skill?.fileCount ? ` · ${reference.skill.fileCount} 文件` : ""}</small></span>
+                    <span className="canvas-resource-mention-meta"><span>{reference.skill?.description || reference.text || l("工作流技能", "Workflow skill")}</span><small>{reference.skill?.version ? `v${reference.skill.version}` : ""}{reference.skill?.fileCount ? l(` · ${reference.skill.fileCount} 文件`, ` · ${reference.skill.fileCount} files`) : ""}</small></span>
                 ) : reference.text && reference.text !== reference.title ? <span className="canvas-resource-mention-meta"><span>{reference.text}</span></span> : null}
             </span>
         </button>
@@ -372,6 +375,7 @@ function ResolvedReferencePreview({ reference }: { reference: CanvasResourceRefe
 }
 
 export function InlineReferencePreview({ reference, onClose, onLocate }: { reference: CanvasResourceReference; onClose: () => void; onLocate?: () => void }) {
+    useI18n();
     const url = referencePreviewUrl(reference);
     useEffect(() => {
         if (!url) return;
@@ -390,7 +394,7 @@ export function InlineReferencePreview({ reference, onClose, onLocate }: { refer
             className="fixed inset-0 z-[var(--z-dialog-popover)] grid place-items-center bg-black/80 p-6"
             role="dialog"
             aria-modal="true"
-            aria-label={`预览${reference.label}`}
+            aria-label={l(`预览${reference.label}`, `Preview ${reference.label}`)}
             data-canvas-keyboard-scope
             onClick={onClose}
         >
@@ -403,14 +407,14 @@ export function InlineReferencePreview({ reference, onClose, onLocate }: { refer
                         onClick={onLocate}
                     >
                         <MapPin className="size-3.5" strokeWidth={2} aria-hidden />
-                        <span>定位原节点</span>
+                        <span>{l("定位原节点", "Locate node")}</span>
                     </button>
                 ) : null}
                 <button
                     type="button"
                     className="absolute -right-3 -top-3 grid size-8 place-items-center rounded-full border border-white/15 bg-black/75 text-white shadow-lg transition-colors hover:bg-black/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     onClick={onClose}
-                    aria-label="关闭图片预览"
+                    aria-label={l("关闭图片预览", "Close image preview")}
                 >
                     <X className="size-4" strokeWidth={2} aria-hidden />
                 </button>

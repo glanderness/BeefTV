@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { FileText, ImagePlus, Maximize2, Music2, Video, WandSparkles, X } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -38,10 +39,10 @@ export function GenerationModeIcon({ mode }: { mode: CanvasGenerationMode }) {
 }
 
 export function modeDisplayName(mode: CanvasGenerationMode) {
-    if (mode === "image") return "图片";
-    if (mode === "video") return "视频";
-    if (mode === "audio") return "音频";
-    return "文本";
+    if (mode === "image") return l("图片", "Image");
+    if (mode === "video") return l("视频", "Video");
+    if (mode === "audio") return l("音频", "Audio");
+    return l("文本", "Text");
 }
 
 export function defaultMode(type: CanvasNodeData["type"]): CanvasGenerationMode {
@@ -49,13 +50,13 @@ export function defaultMode(type: CanvasNodeData["type"]): CanvasGenerationMode 
 }
 
 export function promptPlaceholder(mode: CanvasGenerationMode, hasImageContent: boolean, hasTextContent: boolean, allowsEmptyPrompt = false) {
-    if (mode === "video") return "描述你想要生成的画面内容，可用 @ 引用图片、视频、音频或主体卡";
-    if (mode === "audio") return "描述你想要的音频效果，可用 @ 引用音频";
+    if (mode === "video") return l("描述你想要生成的画面内容，可用 @ 引用图片、视频、音频或主体卡", "Describe what you want to generate. Use @ to reference images, videos, audio, or entities");
+    if (mode === "audio") return l("描述你想要的音频效果，可用 @ 引用音频", "Describe the audio you want. Use @ to reference audio");
     if (mode === "image") {
-        if (allowsEmptyPrompt) return "当前模型无需提示词，连接参考图后可直接点击生成";
-        return hasImageContent ? "输入新提示词，重新生成当前图片" : "描述要生成的图片内容";
+        if (allowsEmptyPrompt) return l("当前模型无需提示词，连接参考图后可直接点击生成", "No prompt required for this model. Connect reference images and click Generate");
+        return hasImageContent ? l("输入新提示词，重新生成当前图片", "Enter a new prompt to regenerate this image") : l("描述要生成的图片内容", "Describe the image you want to generate");
     }
-    return hasTextContent ? "请输入你想要将本段文本修改成什么" : "请输入你想要生成的文本内容";
+    return hasTextContent ? l("请输入你想要将本段文本修改成什么", "Describe how you want to revise this text") : l("请输入你想要生成的文本内容", "Describe the text you want to generate");
 }
 
 type VideoPromptToolsSectionProps = {
@@ -85,6 +86,7 @@ export function CanvasNodePromptVideoToolsSection({
     referenceSummary,
     onConfigChange,
 }: VideoPromptToolsSectionProps) {
+    useI18n();
     return (
         <>
             {middleFrameSupported && videoFrameOptions.length > 0 ? (
@@ -96,7 +98,7 @@ export function CanvasNodePromptVideoToolsSection({
                     canSelectAll={canSelectAll}
                     resolvedStartFrameNodeId={resolvedStartFrameNodeId}
                     resolvedEndFrameNodeId={resolvedEndFrameNodeId}
-                    referenceLabel="参考生成"
+                    referenceLabel={l("参考生成", "Reference")}
                     referenceMode="frames"
                     referenceSummary={referenceSummary}
                     onMetadataChange={(patch) => onConfigChange(node.id, patch)}
@@ -152,12 +154,13 @@ export function CanvasNodePromptComposerHeader({
     onExpandPrompt,
     onClose,
 }: ComposerHeaderProps) {
+    useI18n();
     const activeReferenceCount = activeReferences.length;
     return (
         <div
             className="canvas-node-composer-header cursor-grab select-none active:cursor-grabbing"
             data-canvas-node-drag-handle
-            title="拖动节点"
+            title={l("拖动节点", "Drag node")}
             onPointerDown={(event) => {
                 const target = event.target instanceof Element ? event.target : null;
                 if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [data-canvas-no-drag]')) onNodeMouseDown?.(event, node.id);
@@ -173,7 +176,7 @@ export function CanvasNodePromptComposerHeader({
                     <span className="grid size-3.5 shrink-0 place-items-center" style={{ color: monochromeAccent }}>
                         <GenerationModeIcon mode={mode} />
                     </span>
-                    <span className="truncate font-medium">{modeDisplayName(mode)}生成</span>
+                    <span className="truncate font-medium">{l(`${modeDisplayName(mode)}生成`, `${modeDisplayName(mode)} generation`)}</span>
                     {activeReferenceCount > 0 ? <span className="canvas-node-composer-reference-heading">{referenceShelfHeading(activeReferences)}</span> : null}
                     {expanded && videoModeState ? <VideoReferenceModeSwitch state={videoModeState} theme={theme} onSelectMode={onSelectVideoReferenceMode} onChange={(patch) => onConfigChange(node.id, patch)} /> : null}
                 </div>
@@ -212,23 +215,23 @@ export function CanvasNodePromptComposerHeader({
                         );
                     })}
                 {canOptimizePrompt ? (
-                    <Tooltip title="用 AI 润色提示词">
-                        <button type="button" className="canvas-node-composer-header-action inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5" onClick={onOpenOptimizer} aria-label="润色提示词">
+                    <Tooltip title={l("用 AI 润色提示词", "Refine prompt with AI")}>
+                        <button type="button" className="canvas-node-composer-header-action inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5" onClick={onOpenOptimizer} aria-label={l("润色提示词", "Refine prompt")}>
                             <WandSparkles className="size-3" />
-                            <span className="font-medium">润色</span>
+                            <span className="font-medium">{l("润色", "Refine")}</span>
                         </button>
                     </Tooltip>
                 ) : null}
                 {!expanded ? (
-                    <Tooltip title="放大编辑">
-                        <button type="button" className="canvas-node-composer-header-action grid size-6 shrink-0 place-items-center rounded-md" onClick={onExpandPrompt} aria-label="放大编辑提示词">
+                    <Tooltip title={l("放大编辑", "Expand editor")}>
+                        <button type="button" className="canvas-node-composer-header-action grid size-6 shrink-0 place-items-center rounded-md" onClick={onExpandPrompt} aria-label={l("放大编辑提示词", "Expand prompt editor")}>
                             <Maximize2 className="size-3" />
                         </button>
                     </Tooltip>
                 ) : null}
                 {!expanded && onClose ? (
-                    <Tooltip title="关闭">
-                        <button type="button" className="canvas-node-composer-header-action grid size-6 shrink-0 place-items-center rounded-md" onClick={onClose} aria-label="关闭创作面板">
+                    <Tooltip title={l("关闭", "Close")}>
+                        <button type="button" className="canvas-node-composer-header-action grid size-6 shrink-0 place-items-center rounded-md" onClick={onClose} aria-label={l("关闭创作面板", "Close composer panel")}>
                             <X className="size-3" />
                         </button>
                     </Tooltip>
@@ -333,6 +336,7 @@ export function CanvasNodePromptEditorSection({
     onOpenGenerationHistory,
     onCreateGenerationReplacement,
 }: PromptEditorSectionProps) {
+    useI18n();
     const isAudioTranslation = mode === "audio" && audioNodeState?.effectiveOperation === "video_translation";
     const musicMeta = mode === "audio" ? audioNodeState?.musicMeta : undefined;
     const musicCaps = mode === "audio" ? audioNodeState?.musicCaps : undefined;
@@ -457,18 +461,18 @@ export function CanvasNodePromptEditorSection({
                             : "thin-scrollbar h-full w-full resize-none overflow-y-auto border-none bg-transparent px-2.5 py-1.5 !outline-none !ring-0 !shadow-none focus:!outline-none focus:!ring-0 focus:!shadow-none placeholder:text-current placeholder:opacity-35"}
                         style={{ color: theme.node.text, outline: "none", boxShadow: "none", fontSize, lineHeight: "var(--canvas-composer-ui-lh, 1.5)" }}
                         placeholder={effectivePlaceholder}
-                        aria-label={`${modeDisplayName(mode)}提示词`}
+                        aria-label={l(`${modeDisplayName(mode)}提示词`, `${modeDisplayName(mode)} prompt`)}
                     />
                 )}
             </div>
             {mode === "audio" && musicMeta?.mode === "prompt" && musicCaps && (musicCaps.supportsAudioRef || musicCaps.supportsImageRef || musicCaps.supportsVideoRef) ? (
                 <p className="px-2.5 pb-0.5 pt-0.5 text-xs leading-4" style={{ color: theme.node.muted }}>
                     {[
-                        musicCaps.supportsAudioRef ? "连入音频可改词翻唱" : "",
-                        musicCaps.supportsImageRef || musicCaps.supportsVideoRef ? "连入图片或视频可画面配乐" : "",
+                        musicCaps.supportsAudioRef ? l("连入音频可改词翻唱", "Connect audio to rewrite lyrics / remix") : "",
+                        musicCaps.supportsImageRef || musicCaps.supportsVideoRef ? l("连入图片或视频可画面配乐", "Connect an image or video for soundtrack scoring") : "",
                     ]
                         .filter(Boolean)
-                        .join("，")}
+                        .join(l("，", ", "))}
                 </p>
             ) : null}
             {musicMeta?.lyricsVisible && effectiveMusicLyrics ? (

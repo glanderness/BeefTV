@@ -1,3 +1,4 @@
+import { l, useI18n } from "@/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -70,6 +71,7 @@ type ComposerCandidate =
 export const CONFIG_REFERENCE_PATTERN = new RegExp(`@\\[node:([^\\]]+)\\]|${CANVAS_SLOT_MENTION_SOURCE}`, "gu");
 
 export function CanvasConfigComposer({ config: configProp, value, inputs, skillReferences = [], generationMode, metadata, model="", onChange, onMetadataChange, onClose, workspaceMode = "professional" }: CanvasConfigComposerProps) {
+    useI18n();
     const theme = canvasThemes[useActiveTheme()];
     const effectiveConfig = useEffectiveConfig();
     const globalConfig = configProp || effectiveConfig;
@@ -242,8 +244,8 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
         >
             <div className="mb-3 flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-baseline gap-2">
-                    <div className="shrink-0 text-xs font-semibold">{simpleMode ? "快速生成" : "组装提示词"}</div>
-                    <div className="truncate text-[var(--fs-label)] opacity-55">{simpleMode ? "已连接素材会自动带入" : "@ 引用已连接素材或已激活技能，发送前自动组装"}</div>
+                    <div className="shrink-0 text-xs font-semibold">{simpleMode ? l("快速生成", "Quick generate") : l("组装提示词", "Compose prompt")}</div>
+                    <div className="truncate text-[var(--fs-label)] opacity-55">{simpleMode ? l("已连接素材会自动带入", "Connected media is included automatically") : l("@ 引用已连接素材或已激活技能，发送前自动组装", "Use @ to reference connected media or active skills")}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     <CanvasPromptFontControl />
@@ -255,7 +257,7 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
                 const videoReferences = inputs.map((input, index) => ({
                     nodeId: input.nodeId,
                     kind: input.type,
-                    label: resourceLabel(input, inputs) || `素材${index + 1}`,
+                    label: resourceLabel(input, inputs) || l(`素材${index + 1}`, `Asset ${index + 1}`),
                     title: input.title,
                     active: true,
                 }));
@@ -289,7 +291,7 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
                         canSelectAll={composerVideoModeState.canSelectAll}
                         resolvedStartFrameNodeId={composerVideoModeState.startFrameNodeId}
                         resolvedEndFrameNodeId={composerVideoModeState.endFrameNodeId}
-                        referenceLabel="参考生成"
+                        referenceLabel={l("参考生成", "Reference")}
                         frameOptions={videoFrameOptions}
                         referenceMode={(!middleFrameSupported && resolveVideoOperation(
                             inputSummary,
@@ -311,7 +313,7 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
                 );
             })() : null}
             <div className="canvas-config-composer-editor relative rounded-lg" style={{ background: theme.node.fill }}>
-                {!value.trim() && !isComposing ? <div className="pointer-events-none absolute left-4 top-3 text-sm leading-7" style={{ color: theme.node.placeholder, ...promptTextStyle }}>输入提示词，按 @ 引用连接素材或技能</div> : null}
+                {!value.trim() && !isComposing ? <div className="pointer-events-none absolute left-4 top-3 text-sm leading-7" style={{ color: theme.node.placeholder, ...promptTextStyle }}>{l("输入提示词，按 @ 引用连接素材或技能", "Enter a prompt. Type @ to reference connected media or skills")}</div> : null}
                 <div
                     ref={editorRef}
                     contentEditable
@@ -379,13 +381,13 @@ export function CanvasConfigComposer({ config: configProp, value, inputs, skillR
             {safeImagePreview ? (
                 <AppModal
                     open
-                    title="引用图片预览"
+                    title={l("引用图片预览", "Reference image preview")}
                     footer={null}
                     width="min(92vw, 960px)"
                     onCancel={() => setImagePreview(null)}
                 >
                     <div className="flex max-h-[78vh] items-center justify-center overflow-auto">
-                        <img src={safeImagePreview} alt="引用图片预览" className="max-h-[74vh] max-w-full rounded object-contain" />
+                        <img src={safeImagePreview} alt={l("引用图片预览", "Reference image preview")} className="max-h-[74vh] max-w-full rounded object-contain" />
                     </div>
                 </AppModal>
             ) : null}
@@ -492,7 +494,7 @@ function ResourcePreview({ candidate }: { candidate: ComposerCandidate }) {
 }
 
 function candidateSearchText(candidate: ComposerCandidate, inputs: NodeGenerationInput[]) {
-    if (candidate.kind === "skill") return `技能 ${candidate.reference.label} ${candidate.reference.title} ${candidate.reference.text || ""}`;
+    if (candidate.kind === "skill") return `技能 skill ${candidate.reference.label} ${candidate.reference.title} ${candidate.reference.text || ""}`;
     return `${resourceLabel(candidate.input, inputs)} ${candidate.input.title} ${candidate.input.text || ""}`;
 }
 
