@@ -59,6 +59,43 @@ const builtinSummariesEn = new Map(Object.entries({
     "beeftv-director-stage": "Block characters and camera moves on a 3D Director Stage before rendering.",
 }));
 
+const builtinNamesEn = new Map(Object.entries({
+    "novel-to-manju-agent": "Novel-to-Comic-Drama Agent",
+    "ai-drama-reference-art": "AI Drama Reference Art Prompts",
+    "seedance-clip-writer": "Seedance Video Prompt Writer",
+    "14811816970252": "End-to-End Short Film Production",
+    "beeftv-h3-prompt": "H3 Audio-Video Prompts",
+    "beeftv-climax-first": "Climax-First Shot Bridging",
+    "beeftv-media-review": "Media Review & Shot Repair",
+    "beeftv-timeline-deliver": "Timeline Edit & One-Click Export",
+    "beeftv-ecosystem": "Third-Party API & Plugin Setup",
+    "viral-video-clone": "Viral Video Remake",
+    "product-multilingual-ugc": "Multilingual Product UGC Ads",
+    "talking-head-auto-edit": "Talking-Head Auto Edit",
+    "beeftv-canvas-guide": "BeefTV Canvas Guide",
+    "beeftv-director-styles": "Director Style Templates",
+    "beeftv-drama-precheck": "Short-Drama Precheck & Compliance",
+    "beeftv-feishu-review": "Feishu Review Sync",
+    "beeftv-dcc-handoff": "Blender & DaVinci Handoff",
+    "beeftv-computer-use": "Desktop Creative App Control",
+    "beeftv-seed-audio-prompt": "Seed Audio 1.5 Voice & Dubbing",
+    "beeftv-seedream-prompt": "Seedream 5 Generation & Layers",
+    "beeftv-wan3-prompt": "Wan 3.0 Audio-Video Storyboards",
+    "beeftv-kling3-prompt": "Kling 3.0 Audio-Video Prompts",
+    "beeftv-happywan-prompt": "HappyWan Long Shots & Element Swap",
+    "beeftv-seedance25-prompt": "Seedance 2.5 Audio-Video & Upscale",
+    "beeftv-kling4-prompt": "Kling 4.5 Camera & Draft-to-Final",
+    "beeftv-director-stage": "3D Director Stage & Previs",
+}));
+
+export function skillDisplayName(name: string, builtinId?: string): string {
+    if (builtinId && getActiveLocale() === "en") {
+        const localized = builtinNamesEn.get(builtinId);
+        if (localized) return localized;
+    }
+    return name;
+}
+
 export function skillSummary(description: string, builtinId?: string) {
     if (builtinId) {
         const localized = getActiveLocale() === "en" ? builtinSummariesEn.get(builtinId) : builtinSummaries.get(builtinId);

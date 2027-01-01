@@ -19,6 +19,7 @@ import { getContextResourceNodes, buildCanvasAgentMentionReferences } from "@/li
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
+import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
 import { persistCanvasTimeline, refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
 import { isLocalWorkspaceMode, isWebWorkspaceMode } from "@/services/workspace-mode";
 import { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -871,6 +872,20 @@ function InfiniteCanvasPage() {
                                     onOpenAssetLibrary: timelineAssetInsert.openTimelineAssetLibrary,
                                     onOpenProjectAssets: () => timelineAssetInsert.openProjectAssets("all", undefined, "timeline"),
                                     onUploadLocalFiles: uploads.uploadTimelineMedia,
+                                    onAddExportedVideo: async (video) => {
+                                        const created = await uploads.handleAssetsInsert([{
+                                            kind: "video",
+                                            title: video.title || video.fileName.replace(/\.mp4$/i, ""),
+                                            url: resourceFileUrl(video.resourceId),
+                                            storageKey: resourceStorageKey(video.resourceId),
+                                            width: video.width,
+                                            height: video.height,
+                                            durationMs: video.durationMs,
+                                            bytes: video.size,
+                                            mimeType: "video/mp4",
+                                        }]);
+                                        return created.length > 0;
+                                    },
                                     addNodeToTimelineRef: timelineAssetInsert.timelineAddNodeRef,
                                     addMediaToTimelineRef: timelineAssetInsert.timelineMediaAddRef,
                                     externalSeekRequest: timelineSeekRequest,

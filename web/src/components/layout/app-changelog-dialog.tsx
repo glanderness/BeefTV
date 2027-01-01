@@ -2,7 +2,8 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Box, ChevronDown, FolderOpen, Images, Sparkles } from "lucide-react";
 import { useId, useState } from "react";
 
-import { appChangelogZh, type AppChangelogAction, type AppChangelogHighlight } from "@/components/layout/app-changelog.zh";
+import { getAppChangelog } from "@/components/layout/app-changelog.en";
+import { type AppChangelogAction, type AppChangelogHighlight } from "@/components/layout/app-changelog.zh";
 import { formatDisplayAppVersion } from "@/components/layout/app-changelog-modal";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { useI18n } from "@/i18n";
@@ -95,14 +96,15 @@ export function AppChangelogDialog({
     onRestartUpdate,
     restartBusy = false,
 }: AppChangelogDialogProps) {
-    const { l } = useI18n();
+    const { l, locale } = useI18n();
+    const changelogEntries = getAppChangelog(locale);
     const webMode = isWebWorkspaceMode();
     const reducedMotion = useReducedMotion();
     const [showLicenses, setShowLicenses] = useState(false);
     const theme = useThemeStore((state) => state.theme);
     const rawVersion = normalizeAppVersion(typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "");
     const version = formatDisplayAppVersion(rawVersion, webMode);
-    const publishedNotes = appChangelogZh.filter((entry) => !rawVersion || compareAppVersions(entry.version, rawVersion) <= 0);
+    const publishedNotes = changelogEntries.filter((entry) => !rawVersion || compareAppVersions(entry.version, rawVersion) <= 0);
     const notes = publishedNotes[0] && compareAppVersions(publishedNotes[0].version, rawVersion) === 0
         ? publishedNotes
         : [{ version: version || "v0.0.0", changes: [l("当前版本的更新内容将在发布后提供。", "Release notes for this version will be published shortly.")] }, ...publishedNotes];
@@ -111,7 +113,7 @@ export function AppChangelogDialog({
     const isPendingUpdate = mode === "pending-update" && Boolean(pendingRelease?.version);
     const pendingVersion = pendingRelease?.version ? normalizeAppVersion(pendingRelease.version) : "";
     const pendingKnownEntry = pendingVersion
-        ? appChangelogZh.find((entry) => normalizeAppVersion(entry.version) === pendingVersion)
+        ? changelogEntries.find((entry) => normalizeAppVersion(entry.version) === pendingVersion)
         : undefined;
     const pendingLines = pendingRelease?.notes ? parsePlainReleaseNotes(pendingRelease.notes) : [];
 

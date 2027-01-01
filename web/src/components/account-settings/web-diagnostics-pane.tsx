@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronDown, Download, Send } from "lucide-react";
+import { CheckCircle2, ChevronDown, Copy, Download, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { APP_VERSION } from "@/components/layout/app-changelog-modal";
@@ -194,9 +194,25 @@ export function WebDiagnosticsPane() {
                                 {l(`已收到你的反馈（编号 ${submittedId}）。`, `Feedback received (ID: ${submittedId}).`)}
                             </span>
                         </div>
-                        <Button size="sm" onClick={() => setSubmittedId("")}>
-                            {l("继续反馈", "Send Another")}
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                size="sm"
+                                icon={<Copy className="size-3.5" />}
+                                onClick={async () => {
+                                    try {
+                                        await navigator.clipboard.writeText(submittedId);
+                                        message.success(l("已复制反馈编号", "Feedback ID copied"));
+                                    } catch {
+                                        message.error(l("复制失败，请手动复制编号", "Could not copy ID. Please copy it manually."));
+                                    }
+                                }}
+                            >
+                                {l("复制编号", "Copy ID")}
+                            </Button>
+                            <Button size="sm" onClick={() => setSubmittedId("")}>
+                                {l("继续反馈", "Send Another")}
+                            </Button>
+                        </div>
                     </div>
                 ) : (
                     <div className="space-y-3">

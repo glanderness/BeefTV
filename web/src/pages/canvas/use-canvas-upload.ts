@@ -1,3 +1,4 @@
+import { l } from "@/i18n";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -598,7 +599,7 @@ export function useCanvasUpload({
             const createdIds = new Set(created.map((node) => node.id));
             const insertedNodes = nodesRef.current.filter((node) => createdIds.has(node.id));
             if (!allUnboundConfirmed) {
-                message.warning("素材已添加到画布，但尚未同步到素材库，可在节点上重试");
+                message.warning(l("素材已添加到画布，但尚未同步到素材库，可在节点上重试", "Added to canvas, but syncing to the asset library failed — retry on the node."));
                 return insertedNodes;
             }
             message.success(successMessage);
@@ -614,7 +615,12 @@ export function useCanvasUpload({
 
     const handleAssetsInsert = useCallback(async (payloads: InsertAssetPayload[]): Promise<CanvasNodeData[]> => {
         const origin = assetInsertPositionRef.current || getCanvasCenter();
-        return insertAssetPayloads(payloads, origin, `已插入 ${payloads.length} 项素材`, "素材插入失败");
+        return insertAssetPayloads(
+            payloads,
+            origin,
+            l(`已插入 ${payloads.length} 项素材`, `Added ${payloads.length} asset${payloads.length === 1 ? "" : "s"} to canvas`),
+            l("素材插入失败", "Failed to add asset to canvas"),
+        );
     }, [getCanvasCenter, insertAssetPayloads]);
 
     const handleProjectAssetsInsert = useCallback(async (payloads: InsertAssetPayload[], position?: Position): Promise<CanvasNodeData[]> => {

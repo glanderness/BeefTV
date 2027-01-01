@@ -3,12 +3,14 @@ import test from "node:test";
 
 import { boundDiagnosticsForFeedback } from "@/components/account-settings/web-diagnostics-pane";
 import { formatLibraryTime } from "@/components/canvas/library-card-shell";
+import { getAppChangelog } from "@/components/layout/app-changelog.en";
 import { formatDisplayAppVersion } from "@/components/layout/app-changelog-modal";
 import { useLocaleStore } from "@/i18n";
 import { entityCategoryLabel, entityCategoryShortLabel } from "@/lib/entity-card";
 import { knownOfficialModelDisplayName } from "@/lib/model-display-name";
+import { builtinPrompt, featuredSkillExamples, skillExamplePrompt } from "@/pages/extensions/skill-stories";
 import { releaseUnsupportedReasons, skillMatchesWebEnvironment } from "@/pages/skills/market-copy";
-import { skillSummary } from "@/pages/skills/skill-presentation";
+import { skillDisplayName, skillSummary } from "@/pages/skills/skill-presentation";
 
 test.afterEach(() => {
     useLocaleStore.setState({ locale: "zh-CN", preference: "zh-CN" });
@@ -100,4 +102,70 @@ test("boundDiagnosticsForFeedback caps serialized payload under 48 KB", () => {
     assert.ok(Array.isArray(result.clientEvents));
     assert.ok((result.clientEvents as unknown[]).length < 120);
     assert.equal(result.clientEventsTruncated, true);
+});
+
+test("getAppChangelog returns zero-CJK USD English notes matching v3.x ZH versions", () => {
+    const zh = getAppChangelog("zh-CN");
+    const en = getAppChangelog("en");
+    const zhV3 = zh.filter((entry) => entry.version.startsWith("v3.")).map((entry) => entry.version);
+    assert.deepEqual(en.map((entry) => entry.version), zhV3);
+    for (const entry of en) {
+        for (const item of entry.highlights ?? []) {
+            assert.ok(!/[\u4e00-\u9fff¥]/.test(item.title), `highlight title leaked CJK/CNY: ${item.title}`);
+            assert.ok(!/[\u4e00-\u9fff¥]/.test(item.summary), `highlight summary leaked CJK/CNY: ${item.summary}`);
+            if (item.badge) assert.ok(!/[\u4e00-\u9fff¥]/.test(item.badge), `badge leaked CJK/CNY: ${item.badge}`);
+        }
+        for (const line of entry.changes) {
+            assert.ok(!/[\u4e00-\u9fff¥]/.test(line), `change leaked CJK/CNY in ${entry.version}: ${line}`);
+        }
+    }
+});
+
+test("skillDisplayName and prompts localize all official skills in EN and restore ZH", () => {
+    const ids = [
+        "novel-to-manju-agent",
+        "ai-drama-reference-art",
+        "seedance-clip-writer",
+        "14811816970252",
+        "beeftv-h3-prompt",
+        "beeftv-climax-first",
+        "beeftv-media-review",
+        "beeftv-timeline-deliver",
+        "beeftv-ecosystem",
+        "viral-video-clone",
+        "product-multilingual-ugc",
+        "talking-head-auto-edit",
+        "beeftv-canvas-guide",
+        "beeftv-director-styles",
+        "beeftv-drama-precheck",
+        "beeftv-feishu-review",
+        "beeftv-dcc-handoff",
+        "beeftv-computer-use",
+        "beeftv-seed-audio-prompt",
+        "beeftv-seedream-prompt",
+        "beeftv-wan3-prompt",
+        "beeftv-kling3-prompt",
+        "beeftv-happywan-prompt",
+        "beeftv-seedance25-prompt",
+        "beeftv-kling4-prompt",
+        "beeftv-director-stage",
+    ];
+    useLocaleStore.setState({ locale: "en", preference: "en" });
+    for (const id of ids) {
+        const title = skillDisplayName("默认中文名", id);
+        assert.notEqual(title, "默认中文名", `missing EN title for ${id}`);
+        assert.ok(!/[\u4e00-\u9fff]/.test(title), `EN title leaked CJK for ${id}: ${title}`);
+        const prompt = builtinPrompt(id);
+        if (prompt) {
+            assert.ok(!/[\u4e00-\u9fff]/.test(prompt), `EN prompt leaked CJK for ${id}: ${prompt}`);
+        }
+    }
+    for (const example of featuredSkillExamples) {
+        const localized = skillExamplePrompt(example);
+        assert.ok(localized && !/[\u4e00-\u9fff]/.test(localized), `featured prompt leaked CJK for ${example.id}: ${localized}`);
+    }
+    useLocaleStore.setState({ locale: "zh-CN", preference: "zh-CN" });
+    assert.equal(skillDisplayName("H3 音视频提示词", "beeftv-h3-prompt"), "H3 音视频提示词");
+    assert.ok(/[\u4e00-\u9fff]/.test(builtinPrompt("beeftv-h3-prompt") || ""));
+    assert.ok(/[\u4e00-\u9fff]/.test(skillExamplePrompt(featuredSkillExamples[0]) || ""));
 });

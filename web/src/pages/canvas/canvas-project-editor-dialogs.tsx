@@ -21,6 +21,7 @@ import type { useCanvasMediaTools } from "./use-canvas-media-tools";
 import type { useCanvasDirector } from "./use-canvas-director";
 import type { useCanvasStyleWorkflow } from "./use-canvas-style-workflow";
 
+import type { TimelineExportedVideo } from "@/components/canvas/canvas-timeline-dialog-types";
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import type { uploadImage } from "@/services/image-storage";
 import { CanvasNodeInfoModal } from "@/components/canvas/canvas-node-toolbar";
@@ -87,6 +88,7 @@ export type CanvasProjectEditorDialogsProps = {
         onOpenAssetLibrary: () => void;
         onOpenProjectAssets: () => void;
         onUploadLocalFiles: (files: File[]) => Promise<TimelineDirectMedia[]>;
+        onAddExportedVideo?: (video: TimelineExportedVideo) => Promise<boolean> | boolean;
         addNodeToTimelineRef: MutableRefObject<((node: CanvasNodeData) => void) | null>;
         addMediaToTimelineRef: MutableRefObject<((media: TimelineDirectMedia) => void) | null>;
         externalSeekRequest?: { seq: number; timeMs: number; play?: boolean } | null;
@@ -297,6 +299,7 @@ export function CanvasProjectEditorDialogs({
                         onOpenAssetLibrary={timeline.onOpenAssetLibrary}
                         onOpenProjectAssets={timeline.onOpenProjectAssets}
                         onUploadLocalFiles={timeline.onUploadLocalFiles}
+                        onAddExportedVideo={readOnly ? undefined : timeline.onAddExportedVideo}
                         addNodeToTimelineRef={timeline.addNodeToTimelineRef}
                         addMediaToTimelineRef={timeline.addMediaToTimelineRef}
                         onRequestAgentEdit={onRequestAssistantDraft}

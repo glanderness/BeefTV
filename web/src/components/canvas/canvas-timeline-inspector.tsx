@@ -3,13 +3,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Progress } from "@/components/ui/base/progress";
 import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { Archive, ChevronDown, Clapperboard, FolderOutput, Info, Trash2, X } from "lucide-react";
+import { Archive, Check, CheckCircle2, ChevronDown, Clapperboard, Download, FolderOutput, Info, Plus, Trash2, X } from "lucide-react";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
-import { l } from "@/i18n";
+import { l, useI18n } from "@/i18n";
 import { isBeefTVUSDMode } from "@/services/api/beeftv-connection";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
 import type { TimelineDraftTarget } from "@/services/api/timeline-draft";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import type { TimelineExportResultBarState } from "./use-timeline-export-actions";
 
 export type TimelineInlineFeedback = {
     tone: "info" | "success" | "warning" | "error";
@@ -61,6 +62,7 @@ export type CanvasTimelineInspectorProps = {
     onClearSelection?: () => void;
     onAbortExport: () => void;
     onExport: () => void;
+    exportResult?: TimelineExportResultBarState;
     onExportArchive?: () => void;
     onExportJianyingDraft?: () => void;
     onExportCapCutDraft?: () => void;
@@ -87,6 +89,7 @@ export function CanvasTimelineInspector({
     onClearSelection,
     onAbortExport,
     onExport,
+    exportResult,
     onExportArchive,
     onExportJianyingDraft,
     onExportCapCutDraft,
@@ -95,6 +98,7 @@ export function CanvasTimelineInspector({
     outputSettings,
     onSave,
 }: CanvasTimelineInspectorProps) {
+    useI18n();
     const webMode = isWebWorkspaceMode();
     const beefAccount = useOptionalBeefTVConnection();
     const isUSD = isBeefTVUSDMode(beefAccount?.connection);
@@ -245,6 +249,44 @@ export function CanvasTimelineInspector({
                     <Button size="sm" disabled={finalizingExport} onClick={onAbortExport}>
                         {l("取消导出", "Cancel export")}
                     </Button>
+                </div>
+            ) : exportResult?.result ? (
+                <div
+                    role="status"
+                    data-timeline-export-result="true"
+                    data-timeline-inline-feedback="success"
+                    className="timeline-inspector flex flex-wrap items-center gap-2 text-xs leading-[18px]"
+                    style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}
+                >
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-500" aria-hidden="true" />
+                    <span className="font-medium" style={{ color: theme.node.text }}>{exportResult.result.summary}</span>
+                    <span aria-hidden="true" style={{ color: theme.node.muted }}>·</span>
+                    <span className="min-w-0 truncate" style={{ color: theme.node.muted }}>{exportResult.result.fileName}</span>
+                    <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                        <Button size="sm" icon={<Download className="size-3.5" />} loading={exportResult.redownloading} onClick={exportResult.onRedownload}>
+                            {l("重新下载", "Re-download")}
+                        </Button>
+                        {exportResult.canAddToCanvas ? (
+                            <Button
+                                size="sm"
+                                icon={exportResult.result.addedToCanvas ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+                                loading={exportResult.addingToCanvas}
+                                disabled={exportResult.result.addedToCanvas}
+                                onClick={exportResult.onAddToCanvas}
+                            >
+                                {exportResult.result.addedToCanvas ? l("已添加到画布", "Added to Canvas") : l("添加到画布", "Add to Canvas")}
+                            </Button>
+                        ) : null}
+                        <button
+                            type="button"
+                            aria-label={l("关闭导出结果", "Dismiss export result")}
+                            className="inline-flex size-7 items-center justify-center rounded-md opacity-70 transition hover:opacity-100"
+                            style={{ color: theme.node.muted }}
+                            onClick={exportResult.onDismiss}
+                        >
+                            <X className="size-3.5" />
+                        </button>
+                    </div>
                 </div>
             ) : null}
 

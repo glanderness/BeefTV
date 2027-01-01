@@ -11,7 +11,7 @@ import { ExtensionActions, ExtensionNavigation } from "../extensions/extension-h
 import { Catalog, CatalogLoading } from "../extensions/discovery";
 import { discoveryArt, inferScene, marketBuiltins } from "../extensions/discovery-data";
 import { type Card } from "../extensions/skill-tile";
-import { featuredSkillExamples, findSkillExample, type SkillExample } from "../extensions/skill-stories";
+import { featuredSkillExamples, findSkillExample, skillExamplePrompt, type SkillExample } from "../extensions/skill-stories";
 import { rememberSkill, creationPath } from "../extensions/skill-launch";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { addSkill, deleteSkill, getSkill, likeSkill, listSkills, removeSkill, syncSkill, unlikeSkill, type Skill } from "@/services/api/skills";
@@ -40,7 +40,7 @@ import { builtinMarketStatusLabel, localSkillStatusLabel, marketSkillStatusLabel
 import { Trash2, MoreHorizontal } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
 import { skillCategoryLabel } from "./skill-catalog";
-import { skillDisplayAuthor } from "./skill-presentation";
+import { skillDisplayAuthor, skillDisplayName, skillSummary } from "./skill-presentation";
 import "./marketplace.css";
 import { Callout } from "@/components/ui/product/callout";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -71,7 +71,7 @@ export default function SkillMarketplace() {
 }
 
 function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | "publish" }) {
-    const { locale } = useI18n();
+    const { l, locale } = useI18n();
     const navigate = useNavigate();
     const { message, modal } = useFeedback();
     const [params, setParams] = useSearchParams();
@@ -454,21 +454,21 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             menu={{
                 items: [
                     view === "mine"
-                        ? { key: "favorite", label: skill.isLike ? "取消收藏" : "收藏", onClick: () => save(skill) }
-                        : { key: "enable", label: skill.isAdded ? "停用技能" : "启用技能", onClick: () => toggle(skill) },
+                        ? { key: "favorite", label: skill.isLike ? l("取消收藏", "Remove from favorites") : l("收藏", "Add to favorites"), onClick: () => save(skill) }
+                        : { key: "enable", label: skill.isAdded ? l("停用技能", "Disable") : l("启用技能", "Enable"), onClick: () => toggle(skill) },
                     ...(skill.sourceType === "github" && !webMode
                         ? [
                               {
                                   key: "sync",
-                                  label: "同步更新",
+                                  label: l("同步更新", "Sync updates"),
                                   onClick: () =>
                                       void action(
                                           async () => {
                                               const res = await syncSkill(skill.skillId);
                                               setDetail((old) => (old?.skillId === skill.skillId ? res.skill : old));
                                           },
-                                          "已同步最新 GitHub 提交",
-                                          "GitHub 技能同步失败",
+                                          l("已同步最新 GitHub 提交", "Synced latest GitHub commit"),
+                                          l("GitHub 技能同步失败", "Failed to sync GitHub skill"),
                                       ),
                               },
                           ]
@@ -477,27 +477,27 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                         ? [
                               isOfficialMarketId(skill.sourceRef) ? {
                                   key: "updates",
-                                  label: "检查更新",
+                                  label: l("检查更新", "Check for updates"),
                                   onClick: () => {
                                       setParams({ tab: "market", q: skill.skillName });
                                       setQuery(skill.skillName);
                                       setPage(1);
                                   },
                               } : null,
-                              { key: "versions", label: "历史版本", onClick: () => void showVersions(skill) },
-                              { key: "fork", label: "创建私人副本", onClick: () => void action(async () => openEditor((await forkSkill(skill.skillId)).skill), "已创建私人副本") },
+                              { key: "versions", label: l("历史版本", "Version history"), onClick: () => void showVersions(skill) },
+                              { key: "fork", label: l("创建私人副本", "Duplicate"), onClick: () => void action(async () => openEditor((await forkSkill(skill.skillId)).skill), l("已创建私人副本", "Private copy created")) },
                           ]
                         : skill.sourceType === "builtin" && !skill.isOwner
-                          ? [{ key: "fork", label: "创建私人副本", onClick: () => void action(async () => openEditor((await forkSkill(skill.skillId)).skill), "已创建私人副本") }]
+                          ? [{ key: "fork", label: l("创建私人副本", "Duplicate"), onClick: () => void action(async () => openEditor((await forkSkill(skill.skillId)).skill), l("已创建私人副本", "Private copy created")) }]
                           : [
-                                { key: "edit", label: "编辑技能", onClick: () => void action(async () => openEditor((await getSkill(skill.skillId)).skill), undefined, "无法打开技能编辑", "请刷新技能列表后重新打开。") },
-                                { key: "publish", label: "分享投稿", onClick: () => setParams({ tab: "publish", skillId: skill.skillId }) },
+                                { key: "edit", label: l("编辑技能", "Edit"), onClick: () => void action(async () => openEditor((await getSkill(skill.skillId)).skill), undefined, l("无法打开技能编辑", "Unable to open skill editor"), l("请刷新技能列表后重新打开。", "Refresh the skills list and try again.")) },
+                                { key: "publish", label: l("分享投稿", "Submit"), onClick: () => setParams({ tab: "publish", skillId: skill.skillId }) },
                             ]),
-                    ...(skill.isOwner ? [{ type: "divider" as const }, { key: "delete", label: "删除技能", danger: true, onClick: () => deleteLocal(skill) }] : []),
+                    ...(skill.isOwner ? [{ type: "divider" as const }, { key: "delete", label: l("删除技能", "Delete"), danger: true, onClick: () => deleteLocal(skill) }] : []),
                 ],
             }}
         >
-            <button type="button" aria-label={"管理" + skill.skillName} disabled={busy}>
+            <button type="button" aria-label={l(`管理${skill.skillName}`, `Manage ${skillDisplayName(skill.skillName, skill.sourceType === "builtin" ? skill.skillId : undefined)}`)} disabled={busy}>
                 <MoreHorizontal size={16} />
             </button>
         </Dropdown>
@@ -509,7 +509,11 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
         const art = builtin ? discoveryArt(builtin) : published ? discoveryArt(skill.sourceRef) : undefined;
         const media = art ? undefined : skill.showcaseMedia?.[0];
         const status = localSkillStatusLabel(skill);
-        const originLabel = skill.sourceType === "builtin" ? "内置" : skill.sourceType === "market" ? "市场" : "本地";
+        const originLabel = skill.sourceType === "builtin"
+            ? l("内置", "Built-in")
+            : skill.sourceType === "market"
+                ? l("市场", "Market")
+                : l("本地", "Local");
         return {
             id: skill.skillId,
             name: skill.skillName,
@@ -529,14 +533,14 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             save: () => save(skill),
             managed: view === "mine",
             menu: view === "mine" ? <>
-                <Switch size="sm" checked={skill.isAdded} disabled={busy} aria-label={skill.skillName + (skill.isAdded ? "，已启用" : "，已停用")} onChange={() => toggle(skill)} />
+                <Switch size="sm" checked={skill.isAdded} disabled={busy} aria-label={l(`${skill.skillName}${skill.isAdded ? "，已启用" : "，已停用"}`, `${skillDisplayName(skill.skillName, builtin)}, ${skill.isAdded ? "enabled" : "disabled"}`)} onChange={() => toggle(skill)} />
                 {manage(skill)}
             </> : manage(skill),
         };
     };
     const quickAction = (skill: Skill) => skill.isAdded
-        ? { label: "使用", run: () => launch(skill) }
-        : { label: "启用", run: () => toggle(skill) };
+        ? { label: l("使用", "Use"), run: () => launch(skill) }
+        : { label: l("启用", "Enable"), run: () => toggle(skill) };
     const marketCard = (item: MarketItem | MarketRelease, example?: SkillExample): Card => {
         const current = localMarketSkill(item.skillId, installed);
         const art = discoveryArt(item.skillId);
@@ -559,7 +563,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
             cover: example?.posterUrl || art.cover,
             video: example?.previewVideoUrl || art.example?.previewVideoUrl,
             open: () => openRelease(item.skillId, item.releaseId),
-            quick: current ? quickAction(current) : { label: canInstall ? "安装" : "详情", run: () => openRelease(item.skillId, item.releaseId) },
+            quick: current ? quickAction(current) : { label: canInstall ? l("安装", "Install") : l("详情", "Details"), run: () => openRelease(item.skillId, item.releaseId) },
             ...collection(id, current),
         };
     };
@@ -591,27 +595,27 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
     const marketCards = items
         .filter((item) => skillMatchesWebEnvironment(item, webMode, locale))
         .map((item) => marketCard(item));
-    const all = [...official, ...marketCards].filter((row) => !query.trim() || [row.name, row.description, row.author].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    const all = [...official, ...marketCards].filter((row) => !query.trim() || [row.name, skillDisplayName(row.name, row.builtin), row.description, skillSummary(row.description, row.builtin), row.author].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
     const hot = tab === "market" ? featuredSkillExamples.flatMap(sample => {
         const skill = builtins.get(sample.skillId);
         return skill && skillMatchesWebEnvironment(skill, webMode, locale) ? [builtinCard(skill, sample)] : [];
     }) : [];
     const draftCards: Card[] = pending
-        .filter((d) => (d.values.skillName || "未命名技能").includes(query))
+        .filter((d) => (d.values.skillName || l("未命名技能", "Untitled Skill")).toLowerCase().includes(query.trim().toLowerCase()))
         .map((d) => ({
             id: d.id,
-            name: d.values.skillName || "未命名技能",
+            name: d.values.skillName || l("未命名技能", "Untitled Skill"),
             kind: skillType(d.values.extraInfo).kind,
             description: d.values.description || d.idea,
-            author: "我",
-            scene: "草稿",
-            statusLabel: "草稿",
+            author: l("我", "Me"),
+            scene: l("草稿", "Draft"),
+            statusLabel: l("草稿", "Draft"),
             open: () => {
                 openEditor();
                 setDraft(d);
             },
             menu: (
-                <button type="button" aria-label="删除草稿" onClick={() => modal.confirm({ title: "删除这份草稿？", okText: "删除", cancelText: "取消", okButtonProps: { danger: true }, onOk: () => setPending(writeDraft(d.id)) })}>
+                <button type="button" aria-label={l("删除草稿", "Delete draft")} onClick={() => modal.confirm({ title: l("删除这份草稿？", "Delete this draft?"), okText: l("删除", "Delete"), cancelText: l("取消", "Cancel"), okButtonProps: { danger: true }, onOk: () => setPending(writeDraft(d.id)) })}>
                     <Trash2 size={14} />
                 </button>
             ),
@@ -632,15 +636,15 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
           : null;
     const pagination =
         !loading && !error && (total > pageSize || page > 1) ? (
-            <nav className="skill-market-pagination" aria-label="技能分页">
+            <nav className="skill-market-pagination" aria-label={l("技能分页", "Skills pagination")}>
                 <Button disabled={page <= 1} onClick={() => setPage((n) => n - 1)}>
-                    上一页
+                    {l("上一页", "Previous")}
                 </Button>
                 <span>
-                    第 {page} / {Math.max(1, Math.ceil(total / pageSize))} 页
+                    {l(`第 ${page} / ${Math.max(1, Math.ceil(total / pageSize))} 页`, `Page ${page} / ${Math.max(1, Math.ceil(total / pageSize))}`)}
                 </span>
                 <Button disabled={page * pageSize >= total} onClick={() => setPage((n) => n + 1)}>
-                    下一页
+                    {l("下一页", "Next")}
                 </Button>
             </nav>
         ) : null;
@@ -731,7 +735,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                     close={close}
                     actionError={actionError}
                     launch={launch}
-                    prompt={example?.prompt}
+                    prompt={skillExamplePrompt(example)}
                     install={
                         release && (!releaseSkill || releaseInstallation === "update") ? (
                             <Button
@@ -740,7 +744,7 @@ function SkillDirectory({ view, tab }: { view: string; tab: "market" | "mine" | 
                                 disabled={webMode || !canInstallMarketRelease({ busy, installedLoading, installedError, installation: releaseInstallation, unsupportedReasons: releaseUnsupported })}
                                 onClick={() => requestInstall(release, true)}
                             >
-                                {webMode ? "请在桌面端安装" : releaseInstallation === "update" ? "更新此版本" : "安装此版本"}
+                                {webMode ? l("请在桌面端安装", "Install on Desktop") : releaseInstallation === "update" ? l("更新此版本", "Update Version") : l("安装此版本", "Install Version")}
                             </Button>
                         ) : null
                     }

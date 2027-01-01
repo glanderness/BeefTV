@@ -4,9 +4,10 @@ import { Bot, ChevronRight, ArrowUpRight, Code2, ExternalLink, FileArchive, File
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useI18n } from "@/i18n";
 import { skillMarkdownBody } from "./skill-document";
 import { skillFailureMessage } from "./skill-feedback";
-import { skillSummary } from "./skill-presentation";
+import { skillDisplayName, skillSummary } from "./skill-presentation";
 import { getSkillFile, listSkillFiles, skillFileRawURL, type Skill, type SkillPackageFile, type SkillPackageFileContent } from "@/services/api/skills";
 import { getMarketFile, type MarketRelease } from "@/services/api/skill-market";
 import { builtinPrompt } from "../extensions/skill-stories";
@@ -33,6 +34,7 @@ type DetailProps = {
 };
 
 export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, close, actionError, install, warning, prompt, launch }: DetailProps) {
+    const { l } = useI18n();
     const [copyStatus, setCopyStatus] = useState("");
     const [full, setFull] = useState(false);
     const [docs, setDocs] = useState(false);
@@ -41,6 +43,7 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
     const [link, setLink] = useState("");
     const [open, setOpen] = useState(true);
     const requirements = release?.requirements ?? [];
+    const displayName = skillDisplayName(card.name, card.builtin);
     const summary = skillSummary(card.description, card.builtin);
     return (
         <AppModal
@@ -48,7 +51,7 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
             flush
             width={docs ? "min(1200px, calc(100vw - 32px))" : "min(960px, calc(100vw - 32px))"}
             footer={null}
-            aria-label={card.name}
+            aria-label={displayName}
             className="sk-dialog"
             transitionName="skill-view"
             onCancel={() => (full ? setFull(false) : setOpen(false))}
@@ -60,7 +63,7 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
                     <Media card={card} detail={!full} />
                     <div className="sk-summary">
                         <div className="sk-title">
-                            <h1>{card.name}</h1>
+                            <h1>{displayName}</h1>
                             <Byline card={card} />
                         </div>
                         {summary && <p className="sk-description">{summary}</p>}
@@ -73,21 +76,21 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
                         )}
                         {warning && <p role="alert">{warning}</p>}
                         {release?.requirementNotes && <p>{release.requirementNotes}</p>}
-                        <div className="sk-actions" role="group" aria-label="技能操作">
+                        <div className="sk-actions" role="group" aria-label={l("技能操作", "Skill actions")}>
                             {skill && (
                                 <button type="button" className="sk-primary" disabled={busy} onClick={() => launch(skill, prompt)}>
                                     <Bot size={15} />
-                                    {skill.isAdded ? "使用技能" : "启用并使用"}
+                                    {skill.isAdded ? l("使用技能", "Use Skill") : l("启用并使用", "Enable & Use")}
                                 </button>
                             )}
                             {install}
                             {(release || shareBuiltin) && (
-                                <button type="button" className="sk-icon-btn" aria-label="分享" title="分享" onClick={() => { setCopyStatus(""); setSharing(true); }}>
+                                <button type="button" className="sk-icon-btn" aria-label={l("分享", "Share")} title={l("分享", "Share")} onClick={() => { setCopyStatus(""); setSharing(true); }}>
                                     <Share size={15} />
                                 </button>
                             )}
                             {card.save && (
-                                <button type="button" className="sk-icon-btn" disabled={busy} aria-label={card.favorite ? "取消收藏" : "收藏"} title={card.favorite ? "取消收藏" : "收藏"} aria-pressed={card.favorite} onClick={card.save}>
+                                <button type="button" className="sk-icon-btn" disabled={busy} aria-label={card.favorite ? l("取消收藏", "Remove from favorites") : l("收藏", "Add to favorites")} title={card.favorite ? l("取消收藏", "Remove from favorites") : l("收藏", "Add to favorites")} aria-pressed={card.favorite} onClick={card.save}>
                                     <Star size={15} fill={card.favorite ? "currentColor" : "none"} />
                                 </button>
                             )}
@@ -97,43 +100,44 @@ export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, clo
                 </div>
                 {!full && <div className="sk-extras">
                     {example && skill && <button type="button" className="sk-prompt" disabled={busy} onClick={() => launch(skill, example)}>
-                        <strong>{skill.isAdded ? "使用示例" : "启用并试用"}</strong><span>{example}</span><ArrowUpRight size={16} />
+                        <strong>{skill.isAdded ? l("使用示例", "Try Example") : l("启用并试用", "Enable & Try")}</strong><span>{example}</span><ArrowUpRight size={16} />
                     </button>}
                     <button type="button" className="sk-doc-toggle" aria-expanded={docs} onClick={() => setDocs(!docs)}>
-                        <ChevronRight size={15} />技能文档与参考文件
+                        <ChevronRight size={15} />{l("技能文档与参考文件", "Skill Docs & Reference Files")}
                     </button>
                 </div>}
                 {docs && <FilePanel {...{ skill, release, full, setFull }} />}
             </div>
-            <AppModal variant="form" open={sharing} title="分享技能" onCancel={() => setSharing(false)} footer={null}>
-                <p>{card.name}</p>
+            <AppModal variant="form" open={sharing} title={l("分享技能", "Share Skill")} onCancel={() => setSharing(false)} footer={null}>
+                <p>{displayName}</p>
                 {link ? (
                     <SearchInput
                         readOnly
                         value={link}
-                        enterButton="复制链接"
+                        enterButton={l("复制链接", "Copy Link")}
                         onSearch={async () => {
                             try {
                                 await navigator.clipboard.writeText(link);
-                                setCopyStatus("已复制");
+                                setCopyStatus(l("已复制", "Copied"));
                             } catch {
-                                setCopyStatus("请手动复制链接");
+                                setCopyStatus(l("请手动复制链接", "Please copy the link manually"));
                             }
                         }}
                     />
                 ) : (
                     <Button className="mt-4" onClick={() => setLink(window.location.href)}>
-                        生成分享链接
+                        {l("生成分享链接", "Generate Share Link")}
                     </Button>
                 )}
                 {copyStatus && <p role="status">{copyStatus}</p>}
-                <p className="mt-2 text-xs">此链接仅在有权访问当前 BeefTV 服务的环境中可用。</p>
+                <p className="mt-2 text-xs">{l("此链接仅在有权访问当前 BeefTV 服务的环境中可用。", "This link is accessible only within environments with access to this BeefTV workspace.")}</p>
             </AppModal>
         </AppModal>
     );
 }
 
 function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" | "release"> & { full: boolean; setFull: (value: boolean) => void }) {
+    const { l } = useI18n();
     const [localFiles, setLocalFiles] = useState<SkillPackageFile[]>([]);
     const [loading, setLoading] = useState(Boolean(skill && !release));
     const [error, setError] = useState("");
@@ -151,7 +155,7 @@ function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" 
                 if (!stale) setLocalFiles(res.files);
             })
             .catch((cause) => {
-                if (!stale) setError(skillFailureMessage(cause, "无法读取文件列表", "请重试。"));
+                if (!stale) setError(skillFailureMessage(cause, l("无法读取文件列表", "Unable to load file list"), l("请重试。", "Please try again.")));
             })
             .finally(() => {
                 if (!stale) setLoading(false);
@@ -174,29 +178,29 @@ function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" 
                             className="sk-file-search"
                             prefix={<Search size={14} aria-hidden="true" />}
                             allowClear
-                            placeholder="搜索文件"
-                            aria-label="搜索文件"
+                            placeholder={l("搜索文件", "Search files")}
+                            aria-label={l("搜索文件", "Search files")}
                             value={filter}
                             onChange={(e) => setFilter(e.target.value)}
                         />
                     )}
-                    <nav aria-label="技能文件">
+                    <nav aria-label={l("技能文件", "Skill files")}>
                         {visibleFiles.map((row) => (
                             <button type="button" key={row.path} data-main-file={row.path === "SKILL.md" || undefined} aria-pressed={row.path === file.path} onClick={() => select(row.path)}>
-                                <b>{row.path === "SKILL.md" ? "Skill" : "参考文件"}</b>
+                                <b>{row.path === "SKILL.md" ? "Skill" : l("参考文件", "Reference")}</b>
                                 <span title={row.path}>{row.path.split("/").pop()}</span>
                             </button>
                         ))}
-                        {!!query && !visibleFiles.length && <p className="sk-file-empty" role="status">没有匹配的文件</p>}
+                        {!!query && !visibleFiles.length && <p className="sk-file-empty" role="status">{l("没有匹配的文件", "No matching files")}</p>}
                     </nav>
                 </div>
             )}
             <section>
                 <header>
                     <FileText size={13} />
-                    <span>{file?.path ?? "技能文件"}</span>
+                    <span>{file?.path ?? l("技能文件", "Skill files")}</span>
                     {(file || full) && (
-                        <button type="button" aria-label={full ? "收起内容" : "展开内容"} onClick={() => setFull(!full)}>
+                        <button type="button" aria-label={full ? l("收起内容", "Collapse") : l("展开内容", "Expand")} onClick={() => setFull(!full)}>
                             {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                         </button>
                     )}
@@ -210,10 +214,10 @@ function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" 
                         ) : error ? (
                             <>
                                 <p role="alert">{error}</p>
-                                <Button size="sm" onClick={() => setRetry((value) => value + 1)}>重试</Button>
+                                <Button size="sm" onClick={() => setRetry((value) => value + 1)}>{l("重试", "Retry")}</Button>
                             </>
                         ) : (
-                            <p>暂无文件可预览。</p>
+                            <p>{l("暂无文件可预览。", "No files to preview.")}</p>
                         )}
                     </div>
                 )}
@@ -223,6 +227,7 @@ function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" 
 }
 
 function Reader({ skill, release, file, paths, select }: { skill?: Skill; release?: MarketRelease; file: SkillPackageFile; paths: Set<string>; select: (v: string) => void }) {
+    const { l } = useI18n();
     const [source, setSource] = useState(false);
     const [data, setData] = useState<SkillPackageFileContent>();
     const [error, setError] = useState("");
@@ -237,7 +242,7 @@ function Reader({ skill, release, file, paths, select }: { skill?: Skill; releas
             if (release) {
                 const result = await getMarketFile(release.skillId, release.releaseId, file.path, offset);
                 if (stale) return;
-                if (result.encoding !== "utf-8") throw new Error("此格式暂不支持在线预览");
+                if (result.encoding !== "utf-8") throw new Error(l("此格式暂不支持在线预览", "Online preview not supported for this format"));
                 setData((old) => ({ file, content: (offset ? old?.content || "" : "") + result.content, binary: false }));
                 if (!result.eof && result.nextOffset > offset) setNext(result.nextOffset);
             } else if (skill) {
@@ -246,7 +251,7 @@ function Reader({ skill, release, file, paths, select }: { skill?: Skill; releas
             }
         };
         void load().catch((e) => {
-            if (!stale) setError(skillFailureMessage(e, "文件读取失败", "请重试"));
+            if (!stale) setError(skillFailureMessage(e, l("文件读取失败", "Failed to read file"), l("请重试", "Please try again")));
         });
         return () => {
             stale = true;
@@ -255,7 +260,7 @@ function Reader({ skill, release, file, paths, select }: { skill?: Skill; releas
     return (
         <div className="sk-paper">
             {data && !data.binary && (/\.md$/i.test(file.path) || file.kind === "markdown") && (
-                <button type="button" className="sk-source" aria-label={source ? "预览" : "查看源码"} onClick={() => setSource(!source)}>
+                <button type="button" className="sk-source" aria-label={source ? l("预览", "Preview") : l("查看源码", "View source")} onClick={() => setSource(!source)}>
                     <Code2 size={15} />
                 </button>
             )}
@@ -273,14 +278,15 @@ function Reader({ skill, release, file, paths, select }: { skill?: Skill; releas
             {error && (
                 <p role="alert">
                     {error}
-                    <Button onClick={() => setRetry((n) => n + 1)}>重试</Button>
+                    <Button onClick={() => setRetry((n) => n + 1)}>{l("重试", "Retry")}</Button>
                 </p>
             )}
-            {next && <Button onClick={() => setOffset(next)}>继续读取说明</Button>}
+            {next && <Button onClick={() => setOffset(next)}>{l("继续读取说明", "Load more")}</Button>}
         </div>
     );
 }
 function SkillFilePreview({ skill, file, content, mode, filePaths, onNavigate }: { skill: Skill; file: SkillPackageFile; content: SkillPackageFileContent; mode: PreviewMode; filePaths: Set<string>; onNavigate: (path: string) => void }) {
+    const { l } = useI18n();
     const rawURL = skillFileRawURL(skill.skillId, file.path);
     if (content.binary) {
         if (file.kind === "image")
@@ -304,9 +310,9 @@ function SkillFilePreview({ skill, file, content, mode, filePaths, onNavigate }:
         return (
             <div className="skill-package-empty">
                 <FileArchive className="mb-3 size-9" />
-                <div>该文件不支持在线预览</div>
+                <div>{l("该文件不支持在线预览", "Online preview not supported")}</div>
                 <a className="mt-3 inline-flex items-center gap-1 text-foreground underline" href={rawURL} target="_blank" rel="noreferrer">
-                    打开原始文件
+                    {l("打开原始文件", "Open raw file")}
                     <ExternalLink className="size-3.5" />
                 </a>
             </div>

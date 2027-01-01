@@ -14,6 +14,16 @@ export type PendingTimelineNodesRequest = {
     nodeIds: string[];
 };
 
+export type TimelineExportedVideo = {
+    resourceId: string;
+    fileName: string;
+    title: string;
+    durationMs?: number;
+    width?: number;
+    height?: number;
+    size?: number;
+};
+
 export type CanvasTimelineDialogProps = {
     projectId?: string;
     node?: CanvasNodeData | null;
@@ -31,6 +41,7 @@ export type CanvasTimelineDialogProps = {
     onOpenAssetLibrary?: () => void;
     onOpenProjectAssets?: () => void;
     onUploadLocalFiles: (files: File[]) => Promise<TimelineDirectMedia[]>;
+    onAddExportedVideo?: (video: TimelineExportedVideo) => Promise<boolean> | boolean;
     addNodeToTimelineRef?: MutableRefObject<((node: CanvasNodeData) => void) | null>;
     addMediaToTimelineRef?: MutableRefObject<((media: TimelineDirectMedia) => void) | null>;
     onRequestAgentEdit?: (prompt: string) => void;

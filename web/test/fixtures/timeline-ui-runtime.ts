@@ -8,6 +8,7 @@ export const receipt = {
     remote: [] as Array<{ projectId?: string; timeline: TimelineProject; options?: CanonicalPlanOptions; clientOperationId?: string }>,
     saved: [] as TimelineProject[],
     savedSubtitles: [] as Array<{ nodeId: string; entries: SrtEntry[]; style?: TimelineSubtitleOutputStyle }>,
+    addedToCanvas: [] as Array<{ resourceId: string; fileName: string; title: string; durationMs?: number; width?: number; height?: number; size?: number }>,
     downloads: 0, aborted: 0, cancelledTasks: [] as string[],
     failLocal: () => {}, failRemote: () => {}, resolveRemote: (_resourceId?: string) => {},
 };

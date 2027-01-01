@@ -14,7 +14,23 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineProject } from "@/types/timeline";
 
+import type { TimelineExportedVideo } from "./canvas-timeline-dialog-types";
 import { executeTimelineRender } from "./canvas-timeline-export";
+
+export type TimelineExportResult = TimelineExportedVideo & {
+    summary: string;
+    addedToCanvas: boolean;
+};
+
+export type TimelineExportResultBarState = {
+    result: TimelineExportResult | null;
+    redownloading: boolean;
+    addingToCanvas: boolean;
+    canAddToCanvas: boolean;
+    onRedownload: () => void;
+    onAddToCanvas: () => void;
+    onDismiss: () => void;
+};
 
 type UseTimelineExportActionsOptions = {
     open: boolean;
@@ -23,6 +39,8 @@ type UseTimelineExportActionsOptions = {
     nodes: CanvasNodeData[];
     defaultBaseTitle: string;
     message: { info: (text: string) => void; success: (text: string) => void; error: (text: string) => void };
+    onAddExportedVideo?: (video: TimelineExportedVideo) => Promise<boolean> | boolean;
+    onExportReady?: () => void;
 };
 
 function draftLabel(app: TimelineDraftApp): string {
@@ -36,6 +54,8 @@ export function useTimelineExportActions({
     nodes,
     defaultBaseTitle,
     message,
+    onAddExportedVideo,
+    onExportReady,
 }: UseTimelineExportActionsOptions) {
     // 仅影响本次剪辑会话的文件交付，不写入视频渲染参数。
     const [companionExport, setCompanionExport] = useState<TimelineCompanionExport>("none");
@@ -44,12 +64,31 @@ export function useTimelineExportActions({
     const [finalizingExport, setFinalizingExport] = useState(false);
     const [exportPercent, setExportPercent] = useState(0);
     const [exportDetail, setExportDetail] = useState("");
+    const [lastExportResult, setLastExportResult] = useState<TimelineExportResult | null>(null);
+    const [redownloadingExport, setRedownloadingExport] = useState(false);
+    const [addingExportToCanvas, setAddingExportToCanvas] = useState(false);
     const finalizingExportRef = useRef(false);
     const exportControllerRef = useRef<AbortController | null>(null);
+    const openRef = useRef(open);
+    const exportSessionRef = useRef(0);
+    const redownloadingRef = useRef(false);
+    const addingToCanvasRef = useRef(false);
 
     useEffect(() => {
-        if (!open) setCompanionExport("none");
-        return () => exportControllerRef.current?.abort();
+        openRef.current = open;
+        if (!open) {
+            exportSessionRef.current += 1;
+            redownloadingRef.current = false;
+            addingToCanvasRef.current = false;
+            setCompanionExport("none");
+            setLastExportResult(null);
+            setRedownloadingExport(false);
+            setAddingExportToCanvas(false);
+        }
+        return () => {
+            openRef.current = false;
+            exportControllerRef.current?.abort();
+        };
     }, [open]);
 
     useEffect(() => {
@@ -99,30 +138,56 @@ export function useTimelineExportActions({
         if (exportControllerRef.current) return;
         const controller = new AbortController();
         const { signal } = controller;
+        const sessionId = exportSessionRef.current + 1;
+        exportSessionRef.current = sessionId;
+        const isCurrentSession = () => openRef.current && exportSessionRef.current === sessionId;
         exportControllerRef.current = controller;
+        redownloadingRef.current = false;
+        addingToCanvasRef.current = false;
         setExporting(true);
+        setLastExportResult(null);
+        setRedownloadingExport(false);
+        setAddingExportToCanvas(false);
         setExportPercent(0);
         setExportDetail(l("准备导出", "Preparing export…"));
         let videoSaved = false;
+        let exportedVideo: TimelineExportedVideo | null = null;
         const hasCompanion = companionExport !== "none";
         try {
             const outcome = await executeTimelineRender({
                 projectId, draft, nodes, controller,
                 onProgress: (percent, detail) => {
+                    if (!isCurrentSession()) return;
                     setExportPercent(hasCompanion ? Math.round(percent * 0.8) : percent);
                     setExportDetail(detail);
                 },
             });
             signal.throwIfAborted();
+            if (!isCurrentSession()) return;
             setFinalizing(true);
             setExportDetail(l("正在保存成片", "Saving video…"));
+            const fileName = `${defaultBaseTitle}.mp4`;
             const saved = await downloadOwnedOrBrowserMedia({
-                fileName: `${defaultBaseTitle}.mp4`,
+                fileName,
                 resourceId: outcome.resourceId,
             });
-            if (saved !== "saved" || signal.aborted) return;
+            if (saved !== "saved" || signal.aborted || !isCurrentSession()) return;
+            exportedVideo = {
+                resourceId: outcome.resourceId,
+                fileName,
+                title: defaultBaseTitle,
+                durationMs: outcome.durationMs,
+                width: outcome.width,
+                height: outcome.height,
+                size: outcome.size,
+            };
             if (companionExport === "none") {
-                message.success(l("成片导出完成", "Export complete"));
+                onExportReady?.();
+                setLastExportResult({
+                    ...exportedVideo,
+                    summary: l("成片导出完成", "Export complete"),
+                    addedToCanvas: false,
+                });
                 return;
             }
 
@@ -133,35 +198,65 @@ export function useTimelineExportActions({
                 const archive = await exportTimelineFcpxmlPackage({
                     draft, nodes, title: defaultBaseTitle, signal,
                     onProgress: (percent, detail) => {
+                        if (!isCurrentSession()) return;
                         setExportPercent(80 + Math.round(percent * 0.2));
                         setExportDetail(detail);
                     },
-                    onSaving: () => setFinalizing(true),
+                    onSaving: () => {
+                        if (isCurrentSession()) setFinalizing(true);
+                    },
                 });
-                if (archive.status === "saved") {
-                    message.success(l("成片和工程包已导出", "Video and project package exported"));
-                } else {
-                    message.info(l("成片已导出，工程包已取消", "Video exported; project package cancelled"));
-                }
+                if (!isCurrentSession()) return;
+                onExportReady?.();
+                setLastExportResult({
+                    ...exportedVideo,
+                    summary: archive.status === "saved"
+                        ? l("成片和工程包已导出", "Video and project package exported")
+                        : l("成片已导出，工程包已取消", "Video exported; project package cancelled"),
+                    addedToCanvas: false,
+                });
                 return;
             }
 
             setExportPercent(88);
             setExportDetail(l(`正在写入${draftLabel(companionExport)}草稿…`, `Writing ${draftLabel(companionExport)} draft…`));
             const draftRes = await runCompanionDraftExport(companionExport, signal);
+            if (!isCurrentSession()) return;
             setExportPercent(100);
-            message.success(l(`成片已保存，并已写入${draftRes.label}草稿：${draftRes.draftDir}`, `Video saved and ${draftRes.label} draft written: ${draftRes.draftDir}`));
+            onExportReady?.();
+            setLastExportResult({
+                ...exportedVideo,
+                summary: l(`成片已保存，并已写入${draftRes.label}草稿：${draftRes.draftDir}`, `Video saved and ${draftRes.label} draft written: ${draftRes.draftDir}`),
+                addedToCanvas: false,
+            });
         } catch (error) {
+            if (!isCurrentSession()) return;
             if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
-                if (videoSaved) message.info(l("成片已导出，附带导出已取消", "Video exported; companion export cancelled"));
+                if (videoSaved && exportedVideo) {
+                    onExportReady?.();
+                    setLastExportResult({
+                        ...exportedVideo,
+                        summary: l("成片已导出，附带导出已取消", "Video exported; companion export cancelled"),
+                        addedToCanvas: false,
+                    });
+                }
             } else {
                 const reason = error instanceof Error ? error.message : l("请重试", "Please try again");
-                message.error(videoSaved ? l(`成片已导出，附带导出失败（${reason}）`, `Video exported; companion export failed (${reason})`) : reason);
+                if (videoSaved && exportedVideo) {
+                    onExportReady?.();
+                    setLastExportResult({
+                        ...exportedVideo,
+                        summary: l(`成片已导出，附带导出失败（${reason}）`, `Video exported; companion export failed (${reason})`),
+                        addedToCanvas: false,
+                    });
+                } else {
+                    message.error(reason);
+                }
             }
         } finally {
             finishExport();
         }
-    }, [companionExport, defaultBaseTitle, draft, finishExport, message, nodes, projectId, runCompanionDraftExport, setFinalizing]);
+    }, [companionExport, defaultBaseTitle, draft, finishExport, message, nodes, onExportReady, projectId, runCompanionDraftExport, setFinalizing]);
 
     const handleExportArchive = useCallback(async () => {
         if (exportControllerRef.current) return;
@@ -226,6 +321,60 @@ export function useTimelineExportActions({
         }
     }, [defaultBaseTitle, draft, finishExport, message, projectId]);
 
+    const handleRedownloadExport = useCallback(() => {
+        if (!lastExportResult || redownloadingRef.current) return;
+        const sessionId = exportSessionRef.current;
+        const isCurrentSession = () => openRef.current && exportSessionRef.current === sessionId;
+        redownloadingRef.current = true;
+        setRedownloadingExport(true);
+        void downloadOwnedOrBrowserMedia({
+            fileName: lastExportResult.fileName,
+            resourceId: lastExportResult.resourceId,
+        })
+            .catch((error) => {
+                if (!isCurrentSession()) return;
+                message.error(error instanceof Error ? error.message : l("重新下载失败，请重试", "Re-download failed. Please try again."));
+            })
+            .finally(() => {
+                if (!isCurrentSession()) return;
+                redownloadingRef.current = false;
+                setRedownloadingExport(false);
+            });
+    }, [lastExportResult, message]);
+
+    const handleAddExportToCanvas = useCallback(() => {
+        if (!lastExportResult || !onAddExportedVideo || lastExportResult.addedToCanvas || addingToCanvasRef.current) return;
+        const sessionId = exportSessionRef.current;
+        const targetResourceId = lastExportResult.resourceId;
+        const isCurrentSession = () => openRef.current && exportSessionRef.current === sessionId;
+        addingToCanvasRef.current = true;
+        setAddingExportToCanvas(true);
+        void Promise.resolve(onAddExportedVideo(lastExportResult))
+            .then((added) => {
+                if (!isCurrentSession()) return;
+                if (added) {
+                    setLastExportResult((current) => (
+                        current && current.resourceId === targetResourceId
+                            ? { ...current, addedToCanvas: true }
+                            : current
+                    ));
+                }
+            })
+            .catch((error) => {
+                if (!isCurrentSession()) return;
+                message.error(error instanceof Error ? error.message : l("添加到画布失败，请重试", "Failed to add to canvas. Please try again."));
+            })
+            .finally(() => {
+                if (!isCurrentSession()) return;
+                addingToCanvasRef.current = false;
+                setAddingExportToCanvas(false);
+            });
+    }, [lastExportResult, message, onAddExportedVideo]);
+
+    const dismissExportResult = useCallback(() => {
+        setLastExportResult(null);
+    }, []);
+
     const abortExport = useCallback(() => {
         if (!finalizingExportRef.current) exportControllerRef.current?.abort();
     }, []);
@@ -244,5 +393,14 @@ export function useTimelineExportActions({
         companionExport,
         setCompanionExport,
         draftTargets,
+        exportResult: {
+            result: lastExportResult,
+            redownloading: redownloadingExport,
+            addingToCanvas: addingExportToCanvas,
+            canAddToCanvas: Boolean(onAddExportedVideo),
+            onRedownload: handleRedownloadExport,
+            onAddToCanvas: handleAddExportToCanvas,
+            onDismiss: dismissExportResult,
+        } satisfies TimelineExportResultBarState,
     };
 }

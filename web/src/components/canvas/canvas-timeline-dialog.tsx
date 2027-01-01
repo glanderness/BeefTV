@@ -78,7 +78,7 @@ export function CanvasTimelineDialog({
     externalSeekRequest = null, onConsumeExternalSeek,
     pendingNodesRequest = null, onConsumePendingNodes,
     onClose, onOpenSubtitleDialog, onSave, onSaveSubtitles,
-    onOpenAssetLibrary, onOpenProjectAssets, onUploadLocalFiles,
+    onOpenAssetLibrary, onOpenProjectAssets, onUploadLocalFiles, onAddExportedVideo,
     addNodeToTimelineRef, addMediaToTimelineRef, onRequestAgentEdit, onRequestRegionComment,
 }: CanvasTimelineDialogProps) {
     const { message: appMessage, modal } = useFeedback();
@@ -172,26 +172,13 @@ export function CanvasTimelineDialog({
     const gestureSnapshotRef = useRef<TimelineProject | null>(null);
     const defaultBaseTitle = node?.title?.trim() || l("成片", "final-cut");
     const {
-        exporting,
-        finalizingExport,
-        exportPercent,
-        exportDetail,
-        isExportBusy,
-        isFinalizingExport,
-        abortExport,
-        handleExport,
-        handleExportArchive,
-        handleExportDraft,
-        companionExport,
-        setCompanionExport,
-        draftTargets,
+        exporting, finalizingExport, exportPercent, exportDetail,
+        isExportBusy, isFinalizingExport, abortExport, handleExport,
+        handleExportArchive, handleExportDraft, companionExport, setCompanionExport,
+        draftTargets, exportResult,
     } = useTimelineExportActions({
-        open,
-        projectId,
-        draft,
-        nodes,
-        defaultBaseTitle,
-        message,
+        open, projectId, draft, nodes, defaultBaseTitle, message,
+        onAddExportedVideo, onExportReady: dismissFeedback,
     });
     const scrollRef = useRef<HTMLDivElement>(null);
     const trackAreaRef = useRef<HTMLDivElement>(null);
@@ -978,6 +965,7 @@ export function CanvasTimelineDialog({
                     onClearSelection={() => selectClips([], null)}
                     onAbortExport={abortExport}
                     onExport={() => void handleExport()}
+                    exportResult={exportResult}
                     onExportArchive={() => void handleExportArchive()}
                     onExportJianyingDraft={() => void handleExportDraft("jianying")}
                     onExportCapCutDraft={() => void handleExportDraft("capcut")}
