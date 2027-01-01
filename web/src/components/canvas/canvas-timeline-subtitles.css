@@ -34,7 +34,7 @@
     color: var(--editor-muted, inherit);
     border: 0;
 }
-.tl-caption-header button[aria-label="拆分为两条"], .tl-caption-controls button, .tl-auto-caption-title button { margin-left: auto; }
+.tl-caption-header button[aria-label="拆分为两条"], .tl-caption-header button[aria-label="Split caption"], .tl-caption-controls button, .tl-auto-caption-title button { margin-left: auto; }
 .tl-caption-editor button:disabled { opacity: .38; }
 .tl-caption-editor button:enabled:is(:hover,:focus-visible,[aria-expanded=true]), .tl-auto-caption-title button:hover {
     background: var(--tl-hover, var(--user-surface-hover));
@@ -83,21 +83,25 @@
     display: grid;
     gap: 14px;
     padding: 16px 16px 0;
-    width: min(338px, 100vw - 28px);
+    width: min(352px, 100vw - 28px);
     grid-template-columns: minmax(0, 1fr);
 }
 .tl-auto-caption-title { font-size: 15px; }
 .tl-auto-caption .tl-caption-styles { border-top: 1px solid var(--user-line, var(--color-border)); padding-top: 12px; }
 .tl-caption-styles { display: grid; gap: 10px; }
 .tl-caption-styles > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.tl-caption-styles > [role=radiogroup] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tl-caption-styles > [role=radiogroup] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .tl-caption-styles [role=radio] {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
+    justify-content: flex-start;
+    gap: 7px;
     font-size: 12px;
-    min-height: 34px;
+    min-height: 36px;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -107,13 +111,14 @@
 .tl-caption-styles [role=radio][aria-checked=true] { border-color: currentColor; }
 .tl-caption-styles [role=radio] span {
     display: grid;
+    flex-shrink: 0;
     place-items: center;
-    width: 22px;
+    width: 24px;
     height: 22px;
     border-radius: 5px;
     background: color-mix(in srgb, var(--ui-muted) 40%, black);
     font-weight: 600;
-    font-size: 14px;
+    font-size: 12px;
 }
 .tl-auto-caption-actions { position: sticky; bottom: 0; background: inherit; padding: 6px 0 14px; }
 .tl-auto-caption-actions [role=status] { margin-bottom: 8px; overflow-wrap: anywhere; }
