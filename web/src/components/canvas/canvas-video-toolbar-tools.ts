@@ -146,7 +146,6 @@ export function resolveVideoToolbarSections(input: VideoToolbarInput): VideoTool
 
 export type VideoRemixToolHandlers = {
     onAskAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
-    onOpenGroupTemplates?: () => void;
     onVideoEditOperation?: (node: CanvasNodeData, operation: "extend" | "inpaint" | "replace_element" | "style_transfer") => void;
     onVideoRetake?: (node: CanvasNodeData) => void;
     onReversePrompt: (node: CanvasNodeData) => void;
@@ -159,7 +158,7 @@ export function buildVideoRemixToolbarTools(node: CanvasNodeData, handlers: Vide
                   {
                       id: "video-viral-clone-assistant",
                       label: l("爆款复刻（助手）", "Viral Clone (Assistant)"),
-                      description: l("拆解镜头节奏，引导换主角、换世界观或低成本试样", "Break down pacing and swap subject, world, or style with low-cost drafts"),
+                      description: l("交给助手拆解节奏，问清你想换角、换品或换画风后搭好画布", "Let the assistant break down pacing, confirm your swap goal, and build the canvas"),
                       icon: null,
                       group: "process" as const,
                       order: 0,
@@ -175,30 +174,25 @@ export function buildVideoRemixToolbarTools(node: CanvasNodeData, handlers: Vide
                   },
               ]
             : []),
-        ...(handlers.onOpenGroupTemplates
-            ? [
-                  {
-                      id: "video-apply-clone-template",
-                      label: l("套用复刻分组模板", "Apply Clone Template"),
-                      description: l("打开官方可填空模板，放入原片与新主角/画风图即跑", "Open an official fill-in template with the source clip and your new reference"),
-                      icon: null,
-                      group: "process" as const,
-                      order: 0.5,
-                      onClick: () => handlers.onOpenGroupTemplates?.(),
-                  },
-              ]
-            : []),
+        {
+            id: "video-reverse-prompt",
+            label: l("反推提示词", "Reverse Prompt"),
+            description: l("提取原片镜头与节奏，零费用切换模型或一键搭好生成分组", "Extract shot pacing and camera facts, then switch models or build a workflow group at ¥0"),
+            icon: null,
+            group: "process" as const,
+            order: 1,
+            onClick: () => handlers.onReversePrompt(node),
+        },
         ...(handlers.onVideoEditOperation
             ? [
-                  { id: "video-replace-element", label: l("元素替换", "Replace Element"), icon: null, group: "process" as const, order: 1, onClick: () => handlers.onVideoEditOperation?.(node, "replace_element") },
-                  { id: "video-style-transfer", label: l("风格迁移", "Style Transfer"), description: l("画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", "Restyle video (720p takes ~5–8 min; try a 480p draft first)"), icon: null, group: "process" as const, order: 2, onClick: () => handlers.onVideoEditOperation?.(node, "style_transfer") },
-                  { id: "video-extend", label: l("视频续写", "Extend Video"), icon: null, group: "process" as const, order: 3, onClick: () => handlers.onVideoEditOperation?.(node, "extend") },
-                  { id: "video-inpaint", label: l("视频局部修改", "Video Inpaint"), icon: null, group: "process" as const, order: 4, onClick: () => handlers.onVideoEditOperation?.(node, "inpaint") },
+                  { id: "video-replace-element", label: l("元素替换", "Replace Element"), icon: null, group: "process" as const, order: 2, onClick: () => handlers.onVideoEditOperation?.(node, "replace_element") },
+                  { id: "video-style-transfer", label: l("风格迁移", "Style Transfer"), description: l("画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", "Restyle video (720p takes ~5–8 min; try a 480p draft first)"), icon: null, group: "process" as const, order: 3, onClick: () => handlers.onVideoEditOperation?.(node, "style_transfer") },
+                  { id: "video-extend", label: l("视频续写", "Extend Video"), icon: null, group: "process" as const, order: 4, onClick: () => handlers.onVideoEditOperation?.(node, "extend") },
+                  { id: "video-inpaint", label: l("视频局部修改", "Video Inpaint"), icon: null, group: "process" as const, order: 5, onClick: () => handlers.onVideoEditOperation?.(node, "inpaint") },
               ]
             : []),
         ...(handlers.onVideoRetake
-            ? [{ id: "video-retake", label: l("片段重拍", "Retake Clip"), icon: null, group: "process" as const, order: 5, onClick: () => handlers.onVideoRetake?.(node) }]
+            ? [{ id: "video-retake", label: l("片段重拍", "Retake Clip"), icon: null, group: "process" as const, order: 6, onClick: () => handlers.onVideoRetake?.(node) }]
             : []),
-        { id: "video-reverse-prompt", label: l("反推提示词", "Reverse Prompt"), icon: null, group: "process" as const, order: 6, onClick: () => handlers.onReversePrompt(node) },
     ];
 }

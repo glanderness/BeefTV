@@ -1,5 +1,5 @@
 import { resolveReferenceMediaDuration } from "@/lib/reference-media-metadata";
-import { canDeriveNodeViaBackend, deriveNodeSeparatedAudioViaBackend } from "@/services/video-resource-derive";
+import { canDeriveNodeViaBackend, canUseNativeVideoEditTools, deriveNodeSeparatedAudioViaBackend } from "@/services/video-resource-derive";
 import type { ReferenceImage } from "@/types/image";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
 import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData } from "@/types/canvas";
@@ -54,11 +54,95 @@ export type ExtractVideoAudioReference = (input: {
     clientOperationId: string;
 }) => Promise<ReferenceAudio>;
 
+export type ExtractMutedVideoReference = (input: {
+    videoRef: ReferenceVideo;
+    projectId: string;
+    clientOperationId: string;
+}) => Promise<ReferenceVideo>;
+
 let registeredVideoAudioExtractor: ExtractVideoAudioReference | null = null;
+let registeredMutedVideoExtractor: ExtractMutedVideoReference | null = null;
 
 /** Canvas page registers the audio extractor backed by native Go FFmpeg. */
 export function registerVideoAudioReferenceExtractor(extractor: ExtractVideoAudioReference) {
     registeredVideoAudioExtractor = extractor;
+}
+
+/** Optional override for muted-video derivation (defaults to backend separate-audio endpoint). */
+export function registerMutedVideoReferenceExtractor(extractor: ExtractMutedVideoReference | null) {
+    registeredMutedVideoExtractor = extractor;
+}
+
+export function isSilentVideoSeparationError(error: unknown): boolean {
+    if (!error || typeof error !== "object") return false;
+    const status = "status" in error ? Number((error as { status?: unknown }).status) : undefined;
+    const message = error instanceof Error ? error.message : String((error as { message?: unknown }).message || "");
+    if (status !== undefined && !Number.isNaN(status) && status !== 400) return false;
+    return /没有音轨|无音轨|no audio/i.test(message);
+}
+
+export async function deriveMutedVideoReferenceViaBackend(
+    input: {
+        videoRef: ReferenceVideo;
+        projectId: string;
+        clientOperationId: string;
+    },
+    deps?: {
+        canUseNativeTools?: () => boolean;
+        separateVideoAudio?: typeof deriveNodeSeparatedAudioViaBackend;
+    },
+): Promise<ReferenceVideo> {
+    const { videoRef, projectId, clientOperationId } = input;
+    const node: CanvasNodeData = {
+        id: videoRef.id || clientOperationId,
+        type: CanvasNodeType.Video,
+        title: videoRef.name || "视频",
+        position: { x: 0, y: 0 },
+        width: 360,
+        height: 220,
+        metadata: {
+            storageKey: videoRef.storageKey,
+            content: videoRef.url,
+            durationMs: videoRef.durationMs,
+        },
+    };
+    const canUseTools = deps?.canUseNativeTools ?? canUseNativeVideoEditTools;
+    if (!canUseTools() || !(node.metadata?.storageKey || node.metadata?.content)) {
+        throw new Error("当前环境不支持自动剥离参考视频原声，请先对视频执行「音视频分离」后再引用无声视频");
+    }
+    const separate = deps?.separateVideoAudio ?? deriveNodeSeparatedAudioViaBackend;
+    let derived: Awaited<ReturnType<typeof deriveNodeSeparatedAudioViaBackend>>;
+    try {
+        derived = await separate(node, {
+            idempotencyKey: `stem-video-muted:${projectId}:${node.id}:${clientOperationId}`,
+            canvasId: projectId,
+        });
+    } catch (error) {
+        if (isSilentVideoSeparationError(error)) {
+            return {
+                ...videoRef,
+                id: node.id,
+                stripAudioFromVideo: undefined,
+            };
+        }
+        throw error;
+    }
+    if (!derived?.mutedVideo) {
+        throw new Error("剥离参考视频原声失败，请重试");
+    }
+    return {
+        ...videoRef,
+        id: node.id,
+        name: `${node.title || "视频"} · 仅画面`,
+        type: derived.mutedVideo.mimeType || videoRef.type || "video/mp4",
+        url: derived.mutedVideo.url,
+        storageKey: derived.mutedVideo.storageKey,
+        bytes: derived.mutedVideo.bytes || videoRef.bytes,
+        width: derived.mutedVideo.width || videoRef.width,
+        height: derived.mutedVideo.height || videoRef.height,
+        durationMs: derived.durationMs || derived.mutedVideo.durationMs || videoRef.durationMs,
+        stripAudioFromVideo: undefined,
+    };
 }
 
 async function deriveVideoAudioReferenceViaBackend(input: {
@@ -110,8 +194,28 @@ export async function hydrateNodeGenerationContext(
     referenceLimits?: ModelReferenceLimits,
     knownAssets?: Asset[],
     extractVideoAudio?: ExtractVideoAudioReference,
-    options?: { includeCharacterVoiceStyle?: boolean },
+    options?: { includeCharacterVoiceStyle?: boolean; extractMutedVideo?: ExtractMutedVideoReference },
 ) {
+    if (context.referenceVideos.some((video) => Boolean(video.stripAudioFromVideo))) {
+        const extractor = options?.extractMutedVideo ?? registeredMutedVideoExtractor ?? deriveMutedVideoReferenceViaBackend;
+        const referenceVideos = await Promise.all(
+            context.referenceVideos.map(async (video) => {
+                if (!video.stripAudioFromVideo) return video;
+                const sourceFingerprint = video.storageKey || video.url || `${Date.now()}`;
+                const muted = await extractor({
+                    videoRef: video,
+                    projectId,
+                    clientOperationId: `video-muted-ref-${video.id}-${sourceFingerprint.slice(-24)}`,
+                });
+                return {
+                    ...muted,
+                    id: video.id,
+                    stripAudioFromVideo: undefined,
+                };
+            }),
+        );
+        context = { ...context, referenceVideos };
+    }
     if (context.referenceAudios.some((audio) => Boolean(audio.extractFromVideo))) {
         const extractor = extractVideoAudio ?? registeredVideoAudioExtractor ?? deriveVideoAudioReferenceViaBackend;
         const referenceAudios = await Promise.all(

@@ -79,7 +79,6 @@ type CanvasNodeToolbarProps = {
     onToggleLocked: (node: CanvasNodeData) => void;
     onDelete: (node: CanvasNodeData) => void;
     onAskAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
-    onOpenGroupTemplates?: () => void;
     onQuickReference?: (node: CanvasNodeData) => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
@@ -140,7 +139,6 @@ export function CanvasNodeToolbar({
     onToggleLocked,
     onDelete,
     onAskAssistant,
-    onOpenGroupTemplates,
     onQuickReference,
     workspaceMode = "professional",
 }: CanvasNodeToolbarProps) {
@@ -652,7 +650,6 @@ export function CanvasNodeToolbar({
                                     iconOnly={narrowVideo}
                                     tools={buildVideoRemixToolbarTools(node, {
                                         onAskAssistant,
-                                        onOpenGroupTemplates,
                                         onVideoEditOperation,
                                         onVideoRetake,
                                         onReversePrompt,

@@ -747,7 +747,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 outlineOpen={props.outlineOpen}
                 onOutlineOpenChange={props.onOutlineOpenChange}
                 onInsertGroupTemplate={handleInsertGroupTemplate}
-                onOpenGroupTemplates={readOnly ? undefined : openGroupTemplatesTray}
                 assetTrayOpenTabRequest={assetTrayOpenTabRequest}
             />
 

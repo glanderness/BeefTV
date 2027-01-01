@@ -605,12 +605,30 @@ function videoAudioOnlyNodeIdSet(nodeId: string, nodes: CanvasNodeData[]): Set<s
     return ids?.length ? new Set(ids) : undefined;
 }
 
+function videoMutedNodeIdSet(nodeId: string, nodes: CanvasNodeData[]): Set<string> | undefined {
+    const sourceNode = nodes.find((node) => node.id === nodeId);
+    const ids = sourceNode?.type === CanvasNodeType.Video ? sourceNode.metadata?.videoMutedNodeIds : undefined;
+    return ids?.length ? new Set(ids) : undefined;
+}
+
 export function buildNodeGenerationInputs(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]): NodeGenerationInput[] {
-    return buildGenerationInputs(getGenerationResourceNodes(nodeId, nodes, connections), nodes, connections, videoAudioOnlyNodeIdSet(nodeId, nodes));
+    return buildGenerationInputs(
+        getGenerationResourceNodes(nodeId, nodes, connections),
+        nodes,
+        connections,
+        videoAudioOnlyNodeIdSet(nodeId, nodes),
+        videoMutedNodeIdSet(nodeId, nodes),
+    );
 }
 
 function buildNodeMentionGenerationInputs(nodeId: string, nodes: CanvasNodeData[], connections: CanvasConnection[]): NodeGenerationInput[] {
-    return buildGenerationInputs(getMentionResourceNodes(nodeId, nodes, connections), nodes, connections, videoAudioOnlyNodeIdSet(nodeId, nodes));
+    return buildGenerationInputs(
+        getMentionResourceNodes(nodeId, nodes, connections),
+        nodes,
+        connections,
+        videoAudioOnlyNodeIdSet(nodeId, nodes),
+        videoMutedNodeIdSet(nodeId, nodes),
+    );
 }
 
 function buildGenerationInputs(
@@ -618,6 +636,7 @@ function buildGenerationInputs(
     nodes: CanvasNodeData[],
     connections: CanvasConnection[],
     audioOnlyVideoNodeIds?: Set<string>,
+    mutedVideoNodeIds?: Set<string>,
 ): NodeGenerationInput[] {
     return resourceNodes.flatMap((node): NodeGenerationInput[] => {
         const character = readCharacterReference(node);
@@ -646,7 +665,11 @@ function buildGenerationInputs(
                     },
                 }];
             }
-            return [{ nodeId: node.id, type: "video" as const, title: node.title, previewUrl: canvasNodeVideoPreviewUrl(node), video }];
+            const alreadySilent = node.metadata?.videoHasAudio === false;
+            const resolvedVideo = mutedVideoNodeIds?.has(node.id) && !video.providerAsset && !alreadySilent
+                ? { ...video, stripAudioFromVideo: true }
+                : video;
+            return [{ nodeId: node.id, type: "video" as const, title: node.title, previewUrl: canvasNodeVideoPreviewUrl(node), video: resolvedVideo }];
         }
         const audio = readReferenceAudio(node);
         if (audio) return [{ nodeId: node.id, type: "audio" as const, title: node.title, audio }];

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { defaultSmartEraseControlState } from "@/components/canvas/video-subtitle-erase-dialog";
 import {
+    buildVideoRemixToolbarTools,
     groupToolbarToolsBySection,
     resolveVideoToolbarSections,
     VIDEO_PROCESSING_CLOUD_SECTION,
@@ -609,7 +610,7 @@ test("buildClonePipelineGroupFromReversePrompt creates wired 2-wave collapsible 
     const built = buildClonePipelineGroupFromReversePrompt(textNode, config, [src23s, textNode]);
     expect(built).not.toBeNull();
     expect(built!.group.type).toBe(CanvasNodeType.Frame);
-    expect(built!.group.title).toBe("爆款复刻 · Seedance 2.5 (480p 试样)");
+    expect(built!.group.title).toBe("参考生片 · Seedance 2.5 (480p 试样)");
     expect(built!.videoNodes[0]?.title).toBe("反推生片 · Seedance 2.5");
     expect(built!.group.metadata?.workflowKind).toBe("viral-clone");
     expect(built!.anchorNodes.length).toBeGreaterThanOrEqual(2);
@@ -626,6 +627,7 @@ test("buildClonePipelineGroupFromReversePrompt creates wired 2-wave collapsible 
     expect(vid.parentId).toBe(built!.group.id);
     expect(vid.metadata?.vquality).toBe("480p");
     expect(vid.metadata?.videoReferenceOrder?.[0]).toBe("src-23s");
+    expect(vid.metadata?.videoMutedNodeIds).toEqual(["src-23s"]);
     for (const anchor of built!.anchorNodes) {
         expect(anchor.parentId).toBe(built!.group.id);
         expect(built!.connections.some((c) => c.fromNodeId === anchor.id && c.toNodeId === vid.id)).toBe(true);
@@ -636,4 +638,33 @@ test("buildClonePipelineGroupFromReversePrompt creates wired 2-wave collapsible 
     expect(plan.waves).toHaveLength(2);
     expect(plan.waves[0]).toHaveLength(built!.anchorNodes.length);
     expect(plan.waves[1]).toEqual([vid.id]);
+});
+
+test("buildVideoRemixToolbarTools keeps viral clone assistant first, promotes reverse prompt second, and omits redundant template item", () => {
+    const tools = buildVideoRemixToolbarTools(
+        {
+            id: "vid-1",
+            type: CanvasNodeType.Video,
+            title: "爆款带货原片",
+            position: { x: 0, y: 0 },
+            width: 240,
+            height: 426,
+            metadata: { status: "success", content: "https://example.com/v.mp4" },
+        },
+        {
+            onAskAssistant: () => {},
+            onVideoEditOperation: () => {},
+            onVideoRetake: () => {},
+            onReversePrompt: () => {},
+        },
+    );
+    expect(tools.map((tool) => tool.id)).toEqual([
+        "video-viral-clone-assistant",
+        "video-reverse-prompt",
+        "video-replace-element",
+        "video-style-transfer",
+        "video-extend",
+        "video-inpaint",
+        "video-retake",
+    ]);
 });

@@ -115,6 +115,9 @@ export async function executeVideoGeneration({
                 ...(reuse || !sourceNode?.metadata?.videoAudioOnlyNodeIds?.length
                     ? {}
                     : { videoAudioOnlyNodeIds: sourceNode.metadata.videoAudioOnlyNodeIds }),
+                ...(reuse || !sourceNode?.metadata?.videoMutedNodeIds?.length
+                    ? {}
+                    : { videoMutedNodeIds: sourceNode.metadata.videoMutedNodeIds }),
                 ...(reuse || !sourceNode?.metadata?.externalAssetReferences || !Object.keys(sourceNode.metadata.externalAssetReferences).length
                     ? {}
                     : { externalAssetReferences: sourceNode.metadata.externalAssetReferences }),

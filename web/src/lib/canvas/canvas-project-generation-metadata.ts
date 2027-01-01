@@ -399,6 +399,7 @@ export function buildVideoGenerationMetadata(
             ? resolveVideoReferenceOrder(metadata?.videoReferenceOrder, [...(context?.referenceImages || []), ...(context?.referenceVideos || []), ...(context?.referenceAudios || [])])
             : undefined,
         videoAudioOnlyNodeIds: metadata?.videoAudioOnlyNodeIds?.length ? metadata.videoAudioOnlyNodeIds : undefined,
+        videoMutedNodeIds: metadata?.videoMutedNodeIds?.length ? metadata.videoMutedNodeIds : undefined,
     };
 }
 
