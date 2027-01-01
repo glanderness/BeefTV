@@ -10,7 +10,6 @@ import { groupModelsByDisplayName, type DisplayModelGroup } from "@/lib/model-se
 import { filterVisibleModels, isModelPinned } from "@/lib/user-model-preferences";
 import { clampAssistantThinkingLevel, type AssistantModelInfo, type AssistantThinkingLevel } from "@/services/api/agent-assistant";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { saveWebDefaultModelOverride } from "@/services/web-default-models";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { modelDisplayName, resolveModelChannel, useConfigStore } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
@@ -84,7 +83,9 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
             }
             useConfigStore.getState().updateConfig("assistantModel", value);
             if (isWebWorkspaceMode()) {
-                saveWebDefaultModelOverride("assistantModel", value);
+                void import("@/services/web-default-models").then(({ saveWebDefaultModelOverride }) => {
+                    saveWebDefaultModelOverride("assistantModel", value);
+                });
             }
         }
     };
