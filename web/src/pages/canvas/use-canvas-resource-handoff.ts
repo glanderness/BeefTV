@@ -32,6 +32,7 @@ import { canvasGenerationFailureMetadata, canvasGenerationTaskNodes, canvasTaskF
 import { linkedFolderPresentation, planCanvasHandoffEffect, resolveCanvasAssetHandoffPlan } from "./canvas-resource-handoff-plan";
 import { Button } from "@/components/ui/base/buttons";
 import { useFeedback } from "@/components/ui/product/feedback";
+import { l } from "@/i18n";
 
 const NODE_STATUS_SUCCESS = "success" as const;
 
@@ -140,7 +141,7 @@ export function useCanvasResourceHandoff({
             prompt: profile.prompt,
             status: NODE_STATUS_SUCCESS,
             workflowKind: "styleboard" as const,
-            workflowTitle: "项目画风",
+            workflowTitle: l("项目画风", "Project Style"),
             workflowDescription: profile.description,
             stylePresetId: profile.presetId,
             styleProfileJson: serializeStyleProfile(profile),
@@ -149,11 +150,11 @@ export function useCanvasResourceHandoff({
         };
         if (current) {
             if (current.metadata?.stylePresetId === profile.presetId && current.metadata?.content === profile.prompt && current.metadata?.styleProfileJson === nextMetadata.styleProfileJson && current.metadata?.locked) return;
-            setNodes((currentNodes) => currentNodes.map((node) => (node.id === current.id ? { ...node, title: `项目画风 · ${profile.title}`, metadata: { ...node.metadata, ...nextMetadata } } : node)));
+            setNodes((currentNodes) => currentNodes.map((node) => (node.id === current.id ? { ...node, title: `${l("项目画风 · ", "Project Style · ")}${profile.title}`, metadata: { ...node.metadata, ...nextMetadata } } : node)));
             return;
         }
         const node = createCanvasNode(CanvasNodeType.Text, getCanvasCenter(), nextMetadata);
-        node.title = `项目画风 · ${profile.title}`;
+        node.title = `${l("项目画风 · ", "Project Style · ")}${profile.title}`;
         node.width = 420;
         node.height = 240;
         setNodes((currentNodes) => [...currentNodes, node]);

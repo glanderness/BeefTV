@@ -23,7 +23,7 @@ import {
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
 import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import type { CanvasTheme } from "@/lib/canvas-theme";
-import { canvasNodeSupportsTransparency } from "@/lib/media-transparency";
+import { canvasNodeIsTransparentLayer } from "@/lib/media-transparency";
 import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 
 type CanvasLodLayerProps = {
@@ -283,7 +283,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 const thumbnail = getCanvasLodThumbnail(node, requestRedraw, allowQueue, thumbnailMaxSide);
                 if (thumbnail && thumbnail !== "failed") {
                     const rect = canvasLodContainRect(box, thumbnail.width, thumbnail.height, Boolean(node.metadata?.freeResize));
-                    if (node.type === CanvasNodeType.Image && canvasNodeSupportsTransparency(node)) {
+                    if (node.type === CanvasNodeType.Image && canvasNodeIsTransparentLayer(node)) {
                         const pattern = getLodAlphaCheckerPattern(context, theme.canvas.alphaCheckerA, theme.canvas.alphaCheckerB);
                         context.fillStyle = pattern || theme.canvas.alphaCheckerA;
                         fillBox(context, rect, radius);

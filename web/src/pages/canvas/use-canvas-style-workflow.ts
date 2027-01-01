@@ -9,6 +9,7 @@ import { CanvasNodeType, type CanvasNodeData, type CanvasNodeMetadata, type Posi
 import { getActiveUserScope } from "@/lib/user-scope";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import { useFeedback } from "@/components/ui/product/feedback";
+import { l } from "@/i18n";
 
 type UseCanvasStyleWorkflowOptions = {
     pageUi: CanvasPageUiStoreHook;
@@ -37,7 +38,7 @@ export function useCanvasStyleWorkflow({pageUi,  canvasId, domainProjectId, node
                 prompt: preset.prompt,
                 status: "success",
                 workflowKind: "styleboard",
-                workflowTitle: "项目画风",
+                workflowTitle: l("项目画风", "Project Style"),
                 workflowDescription: preset.description,
                 stylePresetId: preset.id,
                 styleProfileJson: profileJson,
@@ -45,11 +46,11 @@ export function useCanvasStyleWorkflow({pageUi,  canvasId, domainProjectId, node
             };
             let styleNode: CanvasNodeData;
             if (current) {
-                styleNode = { ...current, title: `画风 · ${preset.title}`, metadata: { ...current.metadata, ...metadata } };
+                styleNode = { ...current, title: `${l("画风 · ", "Style · ")}${preset.title}`, metadata: { ...current.metadata, ...metadata } };
                 nodesRef.current = nodesRef.current.map((node) => (node.id === current.id ? styleNode : node));
             } else {
                 styleNode = createCanvasNode(CanvasNodeType.Text, getCanvasCenter(), metadata);
-                styleNode.title = `画风 · ${preset.title}`;
+                styleNode.title = `${l("画风 · ", "Style · ")}${preset.title}`;
                 styleNode.width = 420;
                 styleNode.height = 240;
                 nodesRef.current = [...nodesRef.current, styleNode];
@@ -61,7 +62,7 @@ export function useCanvasStyleWorkflow({pageUi,  canvasId, domainProjectId, node
             pageUi.getState().setSelectedConnectionId(null);
             pageUi.getState().setDialogNodeId(null);
             setStylePickerOpen(false);
-            message.success(`已应用“${preset.title}”画风`);
+            message.success(l(`已应用“${preset.title}”画风`, `Applied "${preset.title}" style`));
         },
         [pageUi, getCanvasCenter, message, nodesRef, selectedNodeIdsRef, setNodes, setStylePickerOpen],
     );

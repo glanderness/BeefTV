@@ -43,6 +43,36 @@ func TestEmptyRenderBindingRequiresTrustedFlagAndEmptyVideo(t *testing.T) {
 	}
 }
 
+func TestApplyTaskOutputMetadataClearsStaleFailureFields(t *testing.T) {
+	meta := map[string]any{
+		"taskStatus":             "failed",
+		"generationErrorCode":    "E_TIMEOUT",
+		"generationErrorSummary": "stale summary",
+		"generationProviderCode": "504",
+		"error":                  "old error",
+		"taskErrorCode":          "task_failed",
+		"taskFailureDiagnostics": map[string]any{"msg": "diag"},
+		"processingLabel":        "Retrying...",
+	}
+	applyGenerationBindMetadata(meta, TaskOutputBind{EffectKey: "fx-1"})
+	for _, key := range []string{
+		"generationErrorCode",
+		"generationErrorSummary",
+		"generationProviderCode",
+		"error",
+		"taskErrorCode",
+		"taskFailureDiagnostics",
+		"processingLabel",
+	} {
+		if _, exists := meta[key]; exists {
+			t.Fatalf("expected stale failure key %q to be deleted, meta=%+v", key, meta)
+		}
+	}
+	if meta["taskStatus"] != "succeeded" {
+		t.Fatalf("expected taskStatus=succeeded, got %v", meta["taskStatus"])
+	}
+}
+
 func TestBindTaskOutputReconcilesUnboundStoredMediaNodes(t *testing.T) {
 	svc := newCanvasHistoryTestService(t)
 	now := time.Now().UTC()

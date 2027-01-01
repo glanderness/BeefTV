@@ -197,6 +197,9 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target EstimateTarget) preparedEstimateTarget {
 	channelID, shortKey := splitEstimateModelKey(target.ModelKey)
 	foundChannelID, model, found := findEstimateModel(catalog, target.ModelKey)
+	if !found {
+		foundChannelID, model, found = findBareEstimateModel(catalog, target.ModelKey)
+	}
 	if found {
 		channelID = foundChannelID
 	}
@@ -353,6 +356,40 @@ func findEstimateModel(catalog *modelcatalog.CatalogResponse, modelKey string) (
 				return channel.ID, model, true
 			}
 		}
+	}
+	return "", modelcatalog.PublicChannelModel{}, false
+}
+
+// findBareEstimateModel resolves an unqualified model key exclusively for cost
+// estimation (preferring the official "beeftv" channel) without widening
+// capability/operation lookups in findEstimateModel.
+func findBareEstimateModel(catalog *modelcatalog.CatalogResponse, modelKey string) (string, modelcatalog.PublicChannelModel, bool) {
+	if catalog == nil || strings.Contains(modelKey, "::") {
+		return "", modelcatalog.PublicChannelModel{}, false
+	}
+	_, shortKey := splitEstimateModelKey(modelKey)
+	if shortKey == "" {
+		return "", modelcatalog.PublicChannelModel{}, false
+	}
+	var fallbackChID string
+	var fallbackModel modelcatalog.PublicChannelModel
+	fallbackCount := 0
+	for _, channel := range catalog.Channels {
+		for _, model := range channel.Models {
+			if model.ModelKey == shortKey || model.ID == shortKey {
+				if channel.ID == "beeftv" {
+					return channel.ID, model, true
+				}
+				fallbackCount++
+				if fallbackCount == 1 {
+					fallbackChID = channel.ID
+					fallbackModel = model
+				}
+			}
+		}
+	}
+	if fallbackCount == 1 {
+		return fallbackChID, fallbackModel, true
 	}
 	return "", modelcatalog.PublicChannelModel{}, false
 }

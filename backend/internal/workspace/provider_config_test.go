@@ -1015,4 +1015,15 @@ func TestDefaultBeefTVChannelOriginRespectsBizEdition(t *testing.T) {
 	if mergedBiz["baseUrl"] != "https://biz.beeftv.cn" {
 		t.Fatalf("biz baseUrl = %v, want https://biz.beeftv.cn", mergedBiz["baseUrl"])
 	}
+
+	t.Setenv("BEEFTV_EDITION", "")
+	t.Setenv("BEEFTV_OFFICIAL_ORIGIN", "")
+	t.Setenv("BEEFTV_ORIGIN", "https://api.beeftv.ai")
+	mergedGlobal, err := presetChannelMap(providerpreset.BeefTV(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mergedGlobal["baseUrl"] != "https://api.beeftv.ai" {
+		t.Fatalf("global BEEFTV_ORIGIN baseUrl = %v, want https://api.beeftv.ai", mergedGlobal["baseUrl"])
+	}
 }

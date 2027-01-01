@@ -336,7 +336,20 @@ func findClearColumnY(obstacles []layoutRect, x, desiredY, w, h float64) float64
 			continue
 		}
 		dist := math.Abs(candY - desiredY)
-		if !found || dist <= bestDist-1.0 || (math.Abs(dist-bestDist) < 1.0 && candY >= desiredY && bestY < desiredY) {
+		candBelow := candY >= desiredY
+		bestBelow := bestY >= desiredY
+		const downwardBiasPx = 400.0
+		better := !found
+		if !better {
+			if candBelow == bestBelow {
+				better = dist <= bestDist-1.0
+			} else if candBelow {
+				better = dist <= bestDist+downwardBiasPx
+			} else {
+				better = dist+downwardBiasPx < bestDist
+			}
+		}
+		if better {
 			found = true
 			bestY = candY
 			bestDist = dist

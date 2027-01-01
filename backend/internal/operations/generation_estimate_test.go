@@ -243,6 +243,24 @@ func TestGenerationEstimateReturnsUnavailableOnServerError(t *testing.T) {
 	}
 }
 
+func TestFindBareEstimateModelPrefersBeefTVWithoutWideningStrictLookup(t *testing.T) {
+	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
+		{ID: "custom", Models: []modelcatalog.PublicChannelModel{{ID: "m1", ModelKey: "happywan"}}},
+		{ID: "beeftv", Models: []modelcatalog.PublicChannelModel{{ID: "m2", ModelKey: "happywan"}}},
+	})
+	if _, _, ok := findEstimateModel(&catalog, "happywan"); ok {
+		t.Fatal("strict findEstimateModel must continue rejecting unqualified model keys")
+	}
+	chID, model, ok := findBareEstimateModel(&catalog, "happywan")
+	if !ok || chID != "beeftv" || model.ID != "m2" {
+		t.Fatalf("expected beeftv::happywan preference, got ok=%v chID=%q model=%+v", ok, chID, model)
+	}
+	chID2, model2, ok2 := findEstimateModel(&catalog, "custom::happywan")
+	if !ok2 || chID2 != "custom" || model2.ID != "m1" {
+		t.Fatalf("expected explicit custom::happywan, got ok=%v chID=%q model=%+v", ok2, chID2, model2)
+	}
+}
+
 func TestGenerationEstimateSendsModelKeyNotRowIDAndRespectsManagedBeefTV(t *testing.T) {
 	managedTrue := true
 	managedFalse := false

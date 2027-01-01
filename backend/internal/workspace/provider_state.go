@@ -297,6 +297,9 @@ func defaultBeefTVChannelOrigin() string {
 	if override, ok := channelurl.CanonicalBeefTVOrigin(os.Getenv("BEEFTV_OFFICIAL_ORIGIN")); ok {
 		return override
 	}
+	if override, ok := channelurl.CanonicalBeefTVOrigin(os.Getenv("BEEFTV_ORIGIN")); ok {
+		return override
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("BEEFTV_EDITION")), "biz") {
 		return channelurl.BeefTVBizOrigin
 	}
