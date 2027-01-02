@@ -8,22 +8,37 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 const params = new URLSearchParams(window.location.search);
 const widthPx = Number(params.get("width") || 520);
 const durationMs = Number(params.get("durationMs") || 30_080);
+const mediaKind = params.get("kind") === "audio" ? "audio" : "video";
 
-const videoNode: CanvasNodeData = {
-    id: "video-3008",
-    type: CanvasNodeType.Video,
-    title: "30.08秒测试视频",
-    position: { x: 0, y: 0 },
-    width: 720,
-    height: 1280,
-    metadata: {
-        content: "",
-        durationMs,
-        naturalWidth: 720,
-        naturalHeight: 1280,
-        hasAudio: true,
-    },
-};
+const mediaNode: CanvasNodeData = mediaKind === "audio"
+    ? {
+        id: "audio-4500",
+        type: CanvasNodeType.Audio,
+        title: "45秒测试旁白",
+        position: { x: 0, y: 0 },
+        width: 340,
+        height: 112,
+        metadata: {
+            content: "",
+            durationMs,
+            mimeType: "audio/wav",
+        },
+    }
+    : {
+        id: "video-3008",
+        type: CanvasNodeType.Video,
+        title: "30.08秒测试视频",
+        position: { x: 0, y: 0 },
+        width: 720,
+        height: 1280,
+        metadata: {
+            content: "",
+            durationMs,
+            naturalWidth: 720,
+            naturalHeight: 1280,
+            hasAudio: true,
+        },
+    };
 
 function Harness() {
     const [confirmed, setConfirmed] = useState<{ startMs: number; endMs: number; durationMs?: number } | null>(null);
@@ -44,7 +59,7 @@ function Harness() {
         <div style={{ padding: 24, background: "#141414", minHeight: "100vh" }}>
             <div style={{ width: widthPx }}>
                 <CanvasVideoInlineTrim
-                    node={videoNode}
+                    node={mediaNode}
                     busy={false}
                     onCancel={() => undefined}
                     onConfirm={(range, probedDurationMs) => setConfirmed({ ...range, durationMs: probedDurationMs })}

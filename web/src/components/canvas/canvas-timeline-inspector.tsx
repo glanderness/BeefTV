@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Progress } from "@/components/ui/base/progress";
 import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { Archive, Check, CheckCircle2, ChevronDown, Clapperboard, Download, FolderOutput, Info, Plus, Trash2, X } from "lucide-react";
+import { Archive, Check, CheckCircle2, ChevronDown, Clapperboard, Download, FolderOutput, Info, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { l, useI18n } from "@/i18n";
 import { isBeefTVUSDMode } from "@/services/api/beeftv-connection";
@@ -46,13 +46,16 @@ const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 const DEFAULT_TRANSITION_MS = 500;
 
 export type CanvasTimelineInspectorProps = {
-    canSave: boolean;
+    canSave?: boolean;
     theme: CanvasTheme;
     exporting: boolean;
     exportPercent: number;
     exportDetail: string;
     finalizingExport: boolean;
     saving: boolean;
+    autoSaveStatus?: "idle" | "saving" | "saved" | "error";
+    autoSaveError?: string | null;
+    onRetryAutoSave?: () => void;
     hasRenderableMedia: boolean;
     durationMs?: number;
     selectedCount?: number;
@@ -69,17 +72,19 @@ export type CanvasTimelineInspectorProps = {
     draftTargets?: TimelineDraftTarget[];
     onMenuOpenChange?: (open: boolean) => void;
     outputSettings: ReactNode;
-    onSave: () => void;
+    onSave?: () => void;
 };
 
 export function CanvasTimelineInspector({
-    canSave,
     theme,
     exporting,
     exportPercent,
     exportDetail,
     finalizingExport,
     saving,
+    autoSaveStatus = "saved",
+    autoSaveError,
+    onRetryAutoSave,
     hasRenderableMedia,
     durationMs,
     selectedCount = 0,
@@ -96,7 +101,6 @@ export function CanvasTimelineInspector({
     draftTargets,
     onMenuOpenChange,
     outputSettings,
-    onSave,
 }: CanvasTimelineInspectorProps) {
     useI18n();
     const webMode = isWebWorkspaceMode();
@@ -168,7 +172,7 @@ export function CanvasTimelineInspector({
                     `Cloud render${renderMinutesText ? ` (~${renderMinutesText} min)` : ""} — billed from balance`,
                 );
     const cloudExportTooltip = webMode ? l(`${cloudBillingSummary}；预览与保存免费`, `${cloudBillingSummary}. Preview & Save are free.`) : "";
-    const exportVideoSubtitle = webMode ? cloudBillingSummary : l("渲染当前时间线并保存视频成片", "Render timeline and save MP4");
+    const exportVideoSubtitle = webMode ? cloudBillingSummary : "";
     const isMultiSelected = selectedCount > 1;
     const isDarkTheme = theme.mode === "dark";
     const exportDisabled = saving || !hasRenderableMedia;
@@ -183,7 +187,7 @@ export function CanvasTimelineInspector({
             label: (
                 <div className="flex flex-col py-0.5">
                     <span>{l("导出成片（MP4）", "Export video (MP4)")}</span>
-                    <span className="text-xs text-[var(--user-ink-muted)]">{exportVideoSubtitle}</span>
+                    {exportVideoSubtitle ? <span className="text-xs text-[var(--user-ink-muted)]">{exportVideoSubtitle}</span> : null}
                 </div>
             ),
             onClick: onExport,
@@ -295,7 +299,6 @@ export function CanvasTimelineInspector({
                     <span className="font-medium tabular-nums" style={{ color: theme.accent.primary }}>
                         {l(`已选中 ${selectedCount} 个片段`, `${selectedCount} clips selected`)}
                     </span>
-                    <span style={{ color: theme.node.muted }}>{l("拖动任意选中片段可整体平移，按 Delete / Backspace 批量删除", "Drag any selected clip to move together, or press Delete / Backspace")}</span>
                     <div className="ml-auto flex flex-wrap items-center gap-1.5">
                         {onDeleteSelected ? (
                             <Button size="sm" danger icon={<Trash2 className="size-3.5" />} onClick={onDeleteSelected}>
@@ -362,12 +365,43 @@ export function CanvasTimelineInspector({
                         ) : null}
                     </div>
                 ) : null}
+                <div
+                    role={autoSaveStatus === "error" ? "alert" : "status"}
+                    data-timeline-autosave-status={autoSaveStatus}
+                    className="inline-flex min-w-0 items-center gap-1.5 text-xs leading-[18px]"
+                    style={{
+                        color: autoSaveStatus === "error"
+                            ? (isDarkTheme ? "#fca5a5" : "#b91c1c")
+                            : theme.node.muted,
+                    }}
+                    title={autoSaveError || undefined}
+                >
+                    {autoSaveStatus === "saving" || saving ? (
+                        <>
+                            <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                            <span>{l("正在自动保存…", "Auto-saving…")}</span>
+                        </>
+                    ) : autoSaveStatus === "error" ? (
+                        <>
+                            <span>{l("自动保存失败", "Auto-save failed")}</span>
+                            {onRetryAutoSave ? (
+                                <button
+                                    type="button"
+                                    className="underline underline-offset-2 transition hover:opacity-80"
+                                    onClick={onRetryAutoSave}
+                                >
+                                    {l("重试", "Retry")}
+                                </button>
+                            ) : null}
+                        </>
+                    ) : (
+                        <>
+                            <Check className="size-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                            <span>{l("已自动保存", "Auto-saved")}</span>
+                        </>
+                    )}
+                </div>
                 <div className="timeline-actions ml-auto flex items-center gap-2">
-                    <Tooltip title={l("保存时间线并同步字幕与样式到对应画布视频节点", "Save timeline and sync captions & styles to video nodes")}>
-                        <Button size="sm" loading={saving} disabled={saving || exporting || !canSave} onClick={onSave}>
-                            {l("保存", "Save")}
-                        </Button>
-                    </Tooltip>
                     {outputSettings}
                     {hasSecondaryExport ? (
                         <div className="timeline-export-split">
@@ -388,7 +422,7 @@ export function CanvasTimelineInspector({
                                     className="timeline-export-caret"
                                     aria-label={l("更多导出方式", "More export options")}
                                     aria-haspopup="menu"
-                                    title={l("更多导出方式：可导出剪映 / CapCut 草稿或通用 FCPXML 工程包", "More export options: Jianying / CapCut drafts or FCPXML project")}
+                                    title={l("更多导出方式", "More export options")}
                                     icon={<ChevronDown className="size-3.5" />}
                                     disabled={exportDisabled || exporting}
                                 />
@@ -601,7 +635,7 @@ export function TimelineMediaProperties({
                                 step={5}
                                 aria-label={l("片段音量", "Clip volume")}
                                 suffix="%"
-                                className="w-[70px]"
+                                className="w-[84px]"
                                 value={volumePercent}
                                 onChange={(val) => onUpdateSelectedMediaNumbers({ volume: Math.max(0, Math.min(2, (val ?? 100) / 100)) })}
                             />

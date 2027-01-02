@@ -29,6 +29,7 @@ export type MergeVideoProgress = {
 
 export const NATIVE_FFMPEG_REQUIRED_MESSAGE = "本地视频处理需要运行桌面端或服务端本地 FFmpeg 媒体引擎";
 export const WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE = "网页版暂不支持画面裁切，请在桌面端使用或通过「二创」重新构图";
+export const WEB_AUDIO_TRIM_UNSUPPORTED_MESSAGE = "网页版云端暂不支持音频裁剪，请在桌面端使用";
 
 export type BackendDerivedVideoFrames = {
     frames: Array<{ timeMs: number; image: UploadedImage }>;
@@ -133,28 +134,33 @@ function fetchCredentialsForMediaUrl(url: string): RequestCredentials {
     return "omit";
 }
 
-async function ensureOwnedVideoResourceId(node: CanvasNodeData, signal?: AbortSignal): Promise<string> {
+async function ensureOwnedMediaResourceId(node: CanvasNodeData, kind: "video" | "audio", signal?: AbortSignal): Promise<string> {
     if (!canUseNativeVideoEditTools()) {
         throw new Error(NATIVE_FFMPEG_REQUIRED_MESSAGE);
     }
     const existing = ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content);
     if (existing) return existing;
 
+    const label = kind === "audio" ? "音频" : "视频";
     const storageKey = node.metadata?.storageKey?.trim() || "";
     const url = node.metadata?.content?.trim() || "";
     let blob: Blob | null = storageKey ? await getMediaBlob(storageKey).catch(() => null) : null;
     if (!blob && url) {
         const response = await fetch(url, { signal, credentials: fetchCredentialsForMediaUrl(url) });
-        if (!response.ok) throw new Error(`视频资源请求失败（${response.status}）`);
+        if (!response.ok) throw new Error(`${label}资源请求失败（${response.status}）`);
         blob = await response.blob();
     }
     signal?.throwIfAborted();
-    if (!blob || blob.size <= 0) throw new Error("找不到视频素材，请等待视频保存到本地资源库后再试");
-    const uploaded = await uploadMediaFile(blob, "video");
+    if (!blob || blob.size <= 0) throw new Error(`找不到${label}素材，请等待${label}保存到本地资源库后再试`);
+    const uploaded = await uploadMediaFile(blob, kind);
     signal?.throwIfAborted();
     const uploadedId = ownedResourceIdFromMediaRef(uploaded.storageKey, uploaded.url);
-    if (!uploadedId) throw new Error("视频尚未保存到本地资源库，请稍后重试");
+    if (!uploadedId) throw new Error(`${label}尚未保存到本地资源库，请稍后重试`);
     return uploadedId;
+}
+
+async function ensureOwnedVideoResourceId(node: CanvasNodeData, signal?: AbortSignal): Promise<string> {
+    return ensureOwnedMediaResourceId(node, "video", signal);
 }
 
 export async function deriveNodeVideoFramesViaBackend(
@@ -216,11 +222,33 @@ export async function deriveNodeTrimmedVideosViaBackend(
 ): Promise<{ videos: UploadedFile[]; durationMs?: number }> {
     const resourceId = await ensureOwnedVideoResourceId(node, options?.signal);
     const response = await trimResourceVideo(resourceId, { ranges: [...ranges] }, options);
+    const items = response.videos || response.items || [];
     return {
-        videos: (response.videos || []).map((video, index) => {
+        videos: items.map((video, index) => {
             const range = ranges[index];
             const fallbackDuration = range ? Math.max(0, range.endMs - range.startMs) : undefined;
             return remoteResourceToUploadedFile(video, fallbackDuration);
+        }),
+        durationMs: response.durationMs,
+    };
+}
+
+export async function deriveNodeTrimmedAudioViaBackend(
+    node: CanvasNodeData,
+    ranges: readonly TrimResourceVideoRange[],
+    options?: VideoDeriveCallOptions,
+): Promise<{ audios: UploadedFile[]; durationMs?: number }> {
+    if (isWebWorkspaceMode()) {
+        throw new Error(WEB_AUDIO_TRIM_UNSUPPORTED_MESSAGE);
+    }
+    const resourceId = await ensureOwnedMediaResourceId(node, "audio", options?.signal);
+    const response = await trimResourceVideo(resourceId, { ranges: [...ranges] }, options);
+    const items = response.audios || response.items || [];
+    return {
+        audios: items.map((audio, index) => {
+            const range = ranges[index];
+            const fallbackDuration = range ? Math.max(0, range.endMs - range.startMs) : undefined;
+            return remoteResourceToUploadedFile(audio, fallbackDuration, true);
         }),
         durationMs: response.durationMs,
     };

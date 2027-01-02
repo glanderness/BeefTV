@@ -263,6 +263,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         emotionNodeId,
         extractAudioFromVideo,
         inlineTrimRunning,
+        openInlineVideoTrim,
         maskEditImageNode,
         maskEditNodeId,
         saveAnnotatedImageNode,
@@ -388,7 +389,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         } else {
             message.success(
                 template.builtIn
-                    ? `已插入「${template.title}」— 把原视频与新图片拖进左侧槽位，点分组顶栏「运行」即可出试样`
+                    ? `已插入「${template.title}」`
                     : `已插入分组「${template.title}」，选中后可直接点「运行」`,
             );
         }
@@ -456,7 +457,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
             await saveCanvasGroupTemplate(snapshot);
             await appQueryClient.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
             setSaveTemplateGroupId(null);
-            message.success(`已保存分组模板「${snapshot.title}」，可在左下角「资产管理 → 模板」跨项目复用`);
+            message.success(`已保存分组模板「${snapshot.title}」`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "保存分组模板失败");
         } finally {
@@ -829,6 +830,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onVideoDubbing={readOnly ? undefined : mediaTools.openVideoDubbing}
                 onVideoTranslation={readOnly ? undefined : mediaTools.openVideoTranslation}
                 onSendToTimeline={readOnly ? undefined : (node) => dialogs.setTimelineNodeId(node.id)}
+                onTrimAudio={readOnly ? undefined : openInlineVideoTrim}
                 onSaveAsEntityCard={readOnly ? undefined : (node, category) => dialogs.setSaveAsEntityCardTarget({ nodeId: node.id, category })}
             />
 

@@ -421,16 +421,20 @@ export function buildInlineVideoSegmentPlacement(
     existingDerivedCount: number,
     isSplit: boolean,
     range: InlineVideoTrimRange,
+    kind: "video" | "audio" = "video",
 ) {
-    const baseTitle = source.title || "视频";
+    const isAudio = kind === "audio";
+    const defaultTitle = isAudio ? "音频" : "视频";
+    const baseTitle = source.title || defaultTitle;
+    const rowGap = isAudio ? 36 : 64;
     return {
-        title: isSplit ? `${baseTitle} · 片段 ${index + 1}` : `${baseTitle} · 剪辑片段`,
+        title: isSplit ? `${baseTitle} · 片段 ${index + 1}` : `${baseTitle} · 剪辑${isAudio ? "音频" : "片段"}`,
         position: {
             x: source.position.x + source.width + 96,
-            y: source.position.y + existingDerivedCount * 48 + (isSplit ? index * (source.height + 64) : 0),
+            y: source.position.y + existingDerivedCount * (isAudio ? 36 : 48) + (isSplit ? index * (source.height + rowGap) : 0),
         },
         prompt: isSplit
             ? `从「${baseTitle}」分段 ${index + 1}/${total}（${formatInlineVideoTrimPoint(range.startMs)}–${formatInlineVideoTrimPoint(range.endMs)}）`
-            : `从「${baseTitle}」剪辑 ${((range.endMs - range.startMs) / 1000).toFixed(2)} 秒片段`,
+            : `从「${baseTitle}」剪辑 ${((range.endMs - range.startMs) / 1000).toFixed(2)} 秒${isAudio ? "音频" : "片段"}`,
     };
 }

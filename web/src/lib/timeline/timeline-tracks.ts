@@ -127,12 +127,16 @@ export function normalizeTimelineProject(timeline: Partial<TimelineProject> | nu
     }
     const clips = Array.isArray(timeline?.clips) ? timeline.clips : [];
     const durationMs = clips.reduce((max, clip) => Math.max(max, clip.startMs + clip.durationMs), 0);
+    const dismissedNodeIds = Array.isArray(timeline?.dismissedNodeIds)
+        ? Array.from(new Set(timeline.dismissedNodeIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)))
+        : [];
     return {
         version: 2,
         tracks,
         clips,
         durationMs,
         updatedAt: timeline?.updatedAt,
+        ...(dismissedNodeIds.length > 0 ? { dismissedNodeIds } : {}),
         ...(timeline?.output ? { output: { ...timeline.output } } : {}),
     };
 }

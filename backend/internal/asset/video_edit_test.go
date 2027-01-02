@@ -139,4 +139,25 @@ func TestServiceVideoEditOwnershipValidationAndIdempotency(t *testing.T) {
 		t.Fatalf("expected merged blob in store: %v", err)
 	}
 	_ = rc.Close()
+
+	// 4. Local audio trim returns Audios + Items with kind="audio" and supports idempotency replay.
+	ownerAudio, _, err := svc.Store("owner", "audio", "voice.mp3", "audio/mpeg", 64, 0, 0, 2000, bytes.NewReader(bytes.Repeat([]byte("m"), 64)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	audioTrim1, err := svc.TrimVideo(context.Background(), "owner", ownerAudio.ID, TrimVideoRequest{
+		Ranges: []mediatools.VideoTrimRange{{StartMs: 0, EndMs: 500}, {StartMs: 500, EndMs: 1200}},
+	}, "audio-trim-idem")
+	if err != nil || len(audioTrim1.Audios) != 2 || len(audioTrim1.Items) != 2 || len(audioTrim1.Videos) != 0 {
+		t.Fatalf("audio TrimVideo failed: %+v, err=%v", audioTrim1, err)
+	}
+	if audioTrim1.Audios[0].Kind != "audio" || audioTrim1.Audios[1].Kind != "audio" {
+		t.Fatalf("expected derived audio kind='audio', got %+v", audioTrim1.Audios)
+	}
+	audioTrim2, err := svc.TrimVideo(context.Background(), "owner", ownerAudio.ID, TrimVideoRequest{
+		Ranges: []mediatools.VideoTrimRange{{StartMs: 0, EndMs: 500}, {StartMs: 500, EndMs: 1200}},
+	}, "audio-trim-idem")
+	if err != nil || len(audioTrim2.Audios) != 2 || audioTrim2.Audios[0].ID != audioTrim1.Audios[0].ID {
+		t.Fatalf("audio TrimVideo idempotency replay mismatch: %+v vs %+v (err=%v)", audioTrim1, audioTrim2, err)
+	}
 }

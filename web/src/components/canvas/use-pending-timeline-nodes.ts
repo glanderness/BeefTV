@@ -52,13 +52,19 @@ export function usePendingTimelineNodes({
                     const seenIds = new Set(
                         current.clips.filter((clip) => clip.kind !== "subtitle").map((clip) => clip.nodeId),
                     );
+                    const addedIds = new Set<string>();
                     for (const targetNode of toAppend) {
                         if (seenIds.has(targetNode.id)) continue;
                         const appended = appendNodeClipToTimeline(nextTimeline, targetNode);
                         if (appended) {
                             nextTimeline = appended.timeline;
                             seenIds.add(targetNode.id);
+                            addedIds.add(targetNode.id);
                         }
+                    }
+                    if (addedIds.size > 0 && nextTimeline.dismissedNodeIds?.length) {
+                        const remaining = nextTimeline.dismissedNodeIds.filter((id) => !addedIds.has(id));
+                        nextTimeline = { ...nextTimeline, dismissedNodeIds: remaining.length > 0 ? remaining : undefined };
                     }
                     return nextTimeline;
                 });

@@ -86,7 +86,9 @@ export type TrimResourceVideoRequest = {
 };
 
 export type TrimResourceVideoResponse = {
-    videos: RemoteResource[];
+    videos?: RemoteResource[];
+    audios?: RemoteResource[];
+    items?: RemoteResource[];
     durationMs?: number;
 };
 
@@ -180,8 +182,8 @@ export async function trimResourceVideo(
             timeout: videoEditTimeoutMs(),
         },
     );
-    for (const video of data.videos || []) {
-        if (video?.id) rememberResource(video);
+    for (const item of [...(data.videos || []), ...(data.audios || []), ...(data.items || [])]) {
+        if (item?.id) rememberResource(item);
     }
     return data;
 }

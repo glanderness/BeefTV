@@ -85,6 +85,7 @@ type CanvasProjectContextMenuProps = {
     onVideoDubbing?: (node: CanvasNodeData) => void;
     onVideoTranslation?: (node: CanvasNodeData) => void;
     onSendToTimeline?: (node: CanvasNodeData) => void;
+    onTrimAudio?: (node: CanvasNodeData) => void;
     onSaveAsEntityCard?: (node: CanvasNodeData, category: EntityCategory) => void;
 };
 
@@ -312,6 +313,15 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
                     ? () => {
                           if (node && (node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio || node.type === CanvasNodeType.Image)) {
                               props.onSendToTimeline?.(node);
+                          }
+                      }
+                    : undefined
+            }
+            onTrimAudio={
+                props.onTrimAudio
+                    ? () => {
+                          if (node?.type === CanvasNodeType.Audio) {
+                              props.onTrimAudio?.(node);
                           }
                       }
                     : undefined

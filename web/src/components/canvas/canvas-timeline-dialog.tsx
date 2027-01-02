@@ -12,13 +12,10 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import {
     appendNodeClipToTimeline,
     buildTimelineFromNodes,
-    collectTimelineSubtitleSyncNodeIds,
-    extractNodeSubtitleEntriesFromTimeline,
     isNodeInTimeline,
     resolvePlacementStartMsFrom,
     resolveTargetTrackFrom,
     syncTimelineSubtitleClips,
-    timelineHasNonSubtitleEdits,
 } from "@/lib/timeline/timeline-build";
 import { clampClipTransitionIn, effectiveClipSpeed, findAdjacentVisualNeighbors } from "@/lib/timeline/timeline-canonical-plan";
 import {
@@ -51,6 +48,7 @@ import { CanvasTimelineWorkspace } from "./canvas-timeline-resize";
 import { CanvasTimelinePreview } from "./canvas-timeline-preview";
 import { CanvasTimelineToolbar, CanvasTimelineTrackArea } from "./canvas-timeline-tracks";
 import { useTimelineAutoSubtitle } from "./use-timeline-auto-subtitle";
+import { useTimelineAutosave } from "./use-timeline-autosave";
 import { useTimelineClipDrag } from "./use-timeline-clip-drag";
 import { useTimelineDraftHistory } from "./use-timeline-draft-history";
 import { useTimelineExportActions } from "./use-timeline-export-actions";
@@ -135,7 +133,7 @@ export function CanvasTimelineDialog({
     const theme = canvasThemes[useActiveTheme()];
     const {
         draft,
-        canUndo, hasUnsavedChanges,
+        canUndo,
         canRedo,
         resetDraft,
         commitDraft,
@@ -168,7 +166,6 @@ export function CanvasTimelineDialog({
         setPrimaryClipId(nextPrimary);
         setAutoFocusSubtitleClipId((current) => (current && current === nextPrimary ? current : null));
     }, []);
-    const [saving, setSaving] = useState(false);
     const gestureSnapshotRef = useRef<TimelineProject | null>(null);
     const defaultBaseTitle = node?.title?.trim() || l("成片", "final-cut");
     const {
@@ -186,6 +183,28 @@ export function CanvasTimelineDialog({
     useTimelineMenuFocus(open && menuOpen ? activeMenu : null, trackAreaRef);
     const initializedRef = useRef(false);
     const [draftHydrated, setDraftHydrated] = useState(false);
+    const {
+        saving,
+        autoSaveStatus,
+        autoSaveError,
+        retryAutoSave,
+        flushBeforeClose,
+    } = useTimelineAutosave({
+        open,
+        draftHydrated,
+        draft,
+        timeline,
+        nodes,
+        isExportBusy,
+        authoredSubtitleNodeIdsRef,
+        subtitleStyleEditedRef,
+        onSave,
+        onSaveSubtitles,
+    });
+    const closingRef = useRef(false);
+    useEffect(() => {
+        if (!open) closingRef.current = false;
+    }, [open]);
 
     useEffect(() => {
         if (!open) {
@@ -206,7 +225,8 @@ export function CanvasTimelineDialog({
             ? normalizeTimelineProject(timeline)
             : buildTimelineFromNodes(node ? [] : nodes);
         const synced = timeline ? syncTimelineSubtitleClips(base, nodes) : base;
-        const appended = node ? appendNodeClipToTimeline(synced, node) : null;
+        const isDismissed = Boolean(node?.id && synced.dismissedNodeIds?.includes(node.id));
+        const appended = node && !isDismissed ? appendNodeClipToTimeline(synced, node) : null;
         const next = appended ? appended.timeline : synced;
         resetDraft(synced);
         if (appended) commitDraft(() => next);
@@ -368,7 +388,24 @@ export function CanvasTimelineDialog({
                 authoredSubtitleNodeIdsRef.current.add(clip.nodeId);
             }
         });
-        commitDraft((current) => deleteClipsFromProject(current, targets, { ripple: rippleEnabled }));
+        commitDraft((current) => {
+            const nextProject = deleteClipsFromProject(current, targets, { ripple: rippleEnabled });
+            const removedCanvasNodeIds = new Set(
+                current.clips
+                    .filter((clip) => targets.includes(clip.id) && clip.kind !== "subtitle" && !clip.directMedia && clip.nodeId)
+                    .map((clip) => clip.nodeId),
+            );
+            if (!removedCanvasNodeIds.size) return nextProject;
+            const remainingMediaNodeIds = new Set(
+                nextProject.clips
+                    .filter((clip) => clip.kind !== "subtitle" && !clip.directMedia && clip.nodeId)
+                    .map((clip) => clip.nodeId),
+            );
+            const newlyDismissed = Array.from(removedCanvasNodeIds).filter((id) => !remainingMediaNodeIds.has(id));
+            if (!newlyDismissed.length) return nextProject;
+            const mergedDismissed = Array.from(new Set([...(current.dismissedNodeIds ?? []), ...newlyDismissed]));
+            return { ...nextProject, dismissedNodeIds: mergedDismissed };
+        });
         selectClips([], null);
     }, [commitDraft, draft.clips, message, rippleEnabled, selectClips, selectedClipIds]);
 
@@ -505,7 +542,12 @@ export function CanvasTimelineDialog({
                 title: clipTitle,
                 ...(kind === "image" ? {} : { sourceStartMs: 0, sourceDurationMs: clipDurationMs, volume: 1, fadeInMs: 0, fadeOutMs: 0 }),
             };
-            return { ...current, clips: [...current.clips, clip] };
+            const nextDismissed = current.dismissedNodeIds?.filter((id) => id !== targetNode.id);
+            return {
+                ...current,
+                clips: [...current.clips, clip],
+                dismissedNodeIds: nextDismissed && nextDismissed.length > 0 ? nextDismissed : undefined,
+            };
         });
         selectClips([clipId], clipId);
         message.success(l(`已添加「${clipTitle}」到时间线`, `Added "${clipTitle}" to timeline`));
@@ -674,78 +716,46 @@ export function CanvasTimelineDialog({
     };
 
     const requestClose = (exit: () => void = onClose) => {
-        if (saving || isFinalizingExport()) return;
+        if (closingRef.current || isFinalizingExport()) return;
         const leave = () => {
             abortExport();
             exit();
         };
-        if (!hasUnsavedChanges() && !isExportBusy()) return leave();
-        modal.confirm({
-            title: isExportBusy()
-                ? l("离开将取消导出，未保存的修改也会丢失", "Leaving will cancel the export and discard unsaved changes.")
-                : l("放弃未保存的剪辑修改？", "Discard unsaved timeline changes?"),
-            okText: l("放弃并离开", "Discard & leave"),
-            cancelText: l("继续剪辑", "Keep editing"),
-            focusable: { autoFocusButton: "cancel" },
-            okButtonProps: { danger: true }, onOk: leave,
-        });
-    };
-
-    const handleSave = async () => {
-        if (saving || isExportBusy()) return;
-        const baseTimelineUpdatedMs = Date.parse(timeline?.updatedAt || "") || 0;
-        const clearedSubtitleNodeIds = new Set(
-            nodes
-                .filter((item) => {
-                    if (authoredSubtitleNodeIdsRef.current.has(item.id)) return false;
-                    if ((item.metadata?.subtitleEntries?.length ?? 0) > 0) return false;
-                    const nodeUpdatedMs = Date.parse(item.metadata?.subtitleUpdatedAt || "") || 0;
-                    return nodeUpdatedMs > 0 && nodeUpdatedMs > baseTimelineUpdatedMs;
-                })
-                .map((item) => item.id),
-        );
-        const savedAt = new Date().toISOString();
-        const base = normalizeTimelineProject({ ...draft, updatedAt: savedAt });
-        const reconciledClips = clearedSubtitleNodeIds.size
-            ? base.clips.filter((clip) => !(clip.kind === "subtitle" && clearedSubtitleNodeIds.has(clip.nodeId)))
-            : base.clips;
-        const normalized = normalizeTimelineProject({ ...base, clips: reconciledClips, updatedAt: savedAt });
-        setSaving(true);
-        const error = await runTimelineDialogSaveAttempt(async () => {
-            await onSave(normalized);
-            const subtitleNodeIds = collectTimelineSubtitleSyncNodeIds(normalized, timeline, nodes);
-            const timelineSubtitleStyle = normalized.output?.subtitleStyle;
-            subtitleNodeIds.forEach((subNodeId) => {
-                const targetNode = nodes.find((item) => item.id === subNodeId);
-                const shouldSyncStyle = Boolean(
-                    timelineSubtitleStyle && (subtitleStyleEditedRef.current || !targetNode?.metadata?.subtitleStyle),
-                );
-                onSaveSubtitles(
-                    subNodeId,
-                    extractNodeSubtitleEntriesFromTimeline(normalized, subNodeId, nodes),
-                    shouldSyncStyle ? timelineSubtitleStyle : undefined,
-                    savedAt,
-                );
+        if (isExportBusy()) {
+            modal.confirm({
+                title: l("离开将取消导出，已做的剪辑会自动保存", "Leaving will cancel the export. Your edits are auto-saved."),
+                okText: l("取消导出并离开", "Cancel export & leave"),
+                cancelText: l("继续等待", "Keep waiting"),
+                focusable: { autoFocusButton: "cancel" },
+                okButtonProps: { danger: true },
+                onOk: leave,
             });
-            const hasMediaEdits = timelineHasNonSubtitleEdits(normalized, nodes);
-            if (hasMediaEdits && subtitleNodeIds.length > 0) {
-                message.success(l("时间线已保存，字幕已同步到画布视频节点，原素材保持不变", "Timeline saved and captions synced to video nodes. Source media unchanged."));
-            } else if (hasMediaEdits) {
-                message.success(l("时间线已保存，原画布素材保持不变", "Timeline saved. Source media unchanged."));
-            } else if (subtitleNodeIds.length > 0) {
-                message.success(l("时间线已保存，字幕已同步到画布视频节点", "Timeline saved and captions synced to video nodes."));
-            } else {
-                message.success(l("时间线已保存", "Timeline saved"));
+            return;
+        }
+        closingRef.current = true;
+        void flushBeforeClose().then((ok) => {
+            if (ok) {
+                exit();
+                return;
             }
-        }, onClose);
-        if (error) message.error(error instanceof Error ? error.message : l("时间线保存失败，请重试", "Failed to save timeline. Please try again."));
-        setSaving(false);
+            closingRef.current = false;
+            modal.confirm({
+                title: l("本次自动保存失败，要继续离开吗？", "Auto-save failed. Leave anyway?"),
+                content: autoSaveError || l("可以先留在此页点击「重试」后再返回。", "Stay to retry saving, or discard recent edits and leave."),
+                okText: l("放弃未保存修改并离开", "Discard & leave"),
+                cancelText: l("留在此页重试", "Stay & retry"),
+                focusable: { autoFocusButton: "cancel" },
+                okButtonProps: { danger: true },
+                onOk: leave,
+            });
+        });
     };
 
     const addableNodes = nodes.filter((item) => (item.type === "video" || item.type === "audio" || item.type === "image") && Boolean(item.metadata?.content || item.metadata?.storageKey) && !isNodeInTimeline(item.id, draft));
     const selectedSubtitleClip = selectedClipId ? draft.clips.find((clip) => clip.id === selectedClipId && clip.kind === "subtitle") || null : null;
     const selectedMediaClip = selectedClipId ? draft.clips.find((clip) => clip.id === selectedClipId && (clip.kind === "video" || clip.kind === "audio" || clip.kind === "image")) || null : null;
-    const hasRenderableMedia = getVisibleMediaClips(draft).length > 0;
+    const visibleMediaClips = getVisibleMediaClips(draft);
+    const hasRenderableMedia = visibleMediaClips.length > 0;
     const hasSubtitleTargetNode = Boolean(selectedSubtitleClip?.nodeId && nodes.some((item) => item.id === selectedSubtitleClip.nodeId));
 
     const resetPlayheadToStart = useCallback(() => {
@@ -958,7 +968,11 @@ export function CanvasTimelineDialog({
 
                 <CanvasTimelineInspector
                     canSave={draft.clips.length > 0 || Boolean(timeline?.clips.length)}
-                    theme={theme} saving={saving} hasRenderableMedia={hasRenderableMedia} durationMs={durationMs}
+                    theme={theme} saving={saving}
+                    autoSaveStatus={autoSaveStatus}
+                    autoSaveError={autoSaveError}
+                    onRetryAutoSave={retryAutoSave}
+                    hasRenderableMedia={hasRenderableMedia} durationMs={durationMs}
                     exporting={exporting} exportPercent={exportPercent} exportDetail={exportDetail} finalizingExport={finalizingExport}
                     selectedCount={selectedClipIds.length} inlineFeedback={inlineFeedback} onDismissFeedback={dismissFeedback}
                     onDeleteSelected={deleteSelectedClip}
@@ -975,7 +989,6 @@ export function CanvasTimelineDialog({
                         <TimelineOutputSettings output={draft.output} onUpdateOutput={updateOutputOptions}
                             companionExport={companionExport} onChangeCompanionExport={setCompanionExport} exporting={exporting} />
                     )}
-                    onSave={() => void handleSave()}
                 />
             </div>
         </AppModal>

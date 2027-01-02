@@ -213,7 +213,7 @@ test("supports clicking filmstrip and one-click midpoint split directly in split
         expect(await confirmButton.isDisabled()).toBe(true);
 
         // One-click midpoint split -> 00:15.00
-        await page.getByRole("button", { name: "从中间均分为两段" }).click();
+        await page.getByRole("button", { name: "从中间分" }).click();
         await page.getByRole("button", { name: /切点 1 00:15\.00/ }).waitFor();
 
         // Click at ~25% of filmstrip -> adds another cut point around 7.5s / snapped whole second.
@@ -251,6 +251,30 @@ test("blurring add-cut input onto filmstrip or mode switch never inserts phantom
         const endpointsBox = (await page.locator(".canvas-video-trim-endpoints").boundingBox())!;
         const confirmBox = (await page.getByRole("button", { name: "确认分段（生成 2 段）" }).boundingBox())!;
         expect(endpointsBox.x + endpointsBox.width).toBeLessThanOrEqual(confirmBox.x);
+    } finally {
+        await page.close();
+    }
+});
+
+test("supports audio inline waveform trim and split modes with audio labels", async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 420 } });
+    try {
+        await page.goto(`${server.url}?kind=audio&width=520&durationMs=45000`);
+        await page.getByRole("dialog", { name: "音频片段剪辑" }).waitFor();
+        await page.locator('[data-audio-trim-waveform="true"]').waitFor();
+        expect(await page.getByRole("button", { name: "确认剪辑" }).getAttribute("title")).toBe("生成剪辑音频");
+
+        // Switch to split mode, verify waveform & audio prompt text, split in half, and confirm 2 audio segments.
+        await page.getByRole("button", { name: "分段" }).click();
+        await page.locator('[data-audio-trim-waveform="true"]').waitFor();
+        expect(await page.getByRole("status", { name: "分段状态" }).textContent()).toBe("点击波形切分");
+        await page.getByRole("button", { name: "从中间分" }).click();
+        expect(await page.getByRole("status", { name: "分段状态" }).textContent()).toBe("将生成 2 段");
+        await page.getByRole("button", { name: "确认分段（生成 2 段）" }).click();
+        const splitPayload = JSON.parse((await page.getByTestId("split-confirmed-result").textContent()) || "{}");
+        expect(splitPayload.ranges).toHaveLength(2);
+        expect(splitPayload.ranges[0]).toEqual({ startMs: 0, endMs: 22500 });
+        expect(splitPayload.ranges[1]).toEqual({ startMs: 22500, endMs: 45000 });
     } finally {
         await page.close();
     }

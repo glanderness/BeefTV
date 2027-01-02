@@ -6,6 +6,7 @@ import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { registerToolbarTools, type ToolContext, type ToolDefinition } from "@/lib/canvas/tool-registry";
 import { canUseVideoCropTool } from "@/services/video-resource-derive";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { entityCategoryShortLabel } from "@/lib/entity-card";
 import { CanvasNodeType } from "@/types/canvas";
 import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
@@ -83,7 +84,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         toolbar: "node-hover",
         category: "node-state",
         label: (ctx) => isStyleBoard(ctx)
-            ? l("仅从当前画布移除画风卡，不会删除「我的风格」中的记录", "Remove style card from this canvas only; saved styles stay intact")
+            ? l("从当前画布移除画风卡", "Remove style card from canvas")
             : l("移除节点", "Delete Node"),
         displayLabel: (ctx) => isStyleBoard(ctx) ? l("移除画风", "Remove Style") : l("移除节点", "Delete Node"),
         icon: <Trash2 className="size-3.5" />,
@@ -141,7 +142,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "process",
             order: 10,
             get section() { return l("提取素材", "Extract"); },
-            get description() { return l("选取画面，保存为图片节点", "Pick a frame and save as an image node"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.extractingVideoFrames,
@@ -161,7 +161,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "process",
             order: 20,
             get section() { return l("提取素材", "Extract"); },
-            get description() { return l("生成音频节点，保留原视频声音", "Create an audio node while keeping original video audio"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.extractingAudio || ctx.trimmingVideo || Boolean(ctx.splittingVideoShots),
@@ -180,7 +179,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         nodeToolbar: {
             group: "primary",
             order: 10,
-            get description() { return l("截取单段或按切点拆分多段，生成独立视频节点", "Trim a clip or split at cuts into separate video nodes"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.extractingAudio || ctx.trimmingVideo || Boolean(ctx.splittingVideoShots),
@@ -199,7 +197,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "more",
             order: 25,
             get section() { return l("提取素材", "Extract"); },
-            get description() { return l("自动检测切点，一键拆出子视频与分镜表", "Detect scene cuts and split into sub-clips and shot list"); },
+            get description() { return l("按切点拆出子视频与分镜表", "Split into clips & shot list"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx) && Boolean(ctx.handlers.onNodeSplitVideoShots),
         disabled: (ctx) => ctx.extractingAudio || ctx.trimmingVideo || Boolean(ctx.splittingVideoShots),
@@ -221,7 +219,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "more",
             order: 30,
             get section() { return l("视频处理", "Video Processing"); },
-            get description() { return l("按比例裁切视频画面", "Crop video frame to an aspect ratio"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx) && canUseVideoCropTool(),
         disabled: (ctx) => ctx.trimmingVideo,
@@ -259,7 +256,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "more",
             order: 36,
             get section() { return l("视频处理", "Video Processing"); },
-            get description() { return l("消除台标或角标水印，保留原视频声音", "Remove logos or watermarks while keeping original audio"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.trimmingVideo,
@@ -316,7 +312,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "more",
             order: 39,
             get section() { return l("视频处理", "Video Processing"); },
-            get description() { return l("一键翻译配音并输出翻译视频、配音轨与双语字幕", "Output translated video, dubbing track, and bilingual subtitles"); },
+            get description() { return l("输出译配视频与双语字幕", "Translated video & bilingual captions"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.trimmingVideo,
@@ -342,6 +338,24 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         run: (ctx) => ctx.handlers.onNodeStemSeparation(ctx.node!),
     },
     {
+        id: "trimAudioSegments",
+        workflow: { operationId: "audio.trim", outputType: "audio" },
+        toolbar: "node-hover",
+        category: "node-state",
+        label: (ctx) => ctx.trimmingVideo ? l("正在剪辑音频", "Trimming audio") : l("裁剪或分段音频", "Trim or split audio"),
+        displayLabel: (ctx) => ctx.trimmingVideo ? l("处理中", "Working…") : l("裁剪/分段", "Trim / Split"),
+        icon: (ctx) => ctx.trimmingVideo ? <LoaderCircle className="size-3.5 animate-spin" /> : <Scissors className="size-3.5" />,
+        defaultVisible: true,
+        defaultOrder: 46.94,
+        nodeToolbar: {
+            group: "primary",
+            order: 12,
+        },
+        applicable: (ctx) => hasAudio(ctx) && !isWebWorkspaceMode(),
+        disabled: (ctx) => ctx.trimmingVideo,
+        run: (ctx) => ctx.handlers.onNodeTrimVideoSegments(ctx.node!),
+    },
+    {
         id: "stemSeparation",
         toolbar: "node-hover",
         category: "node-state",
@@ -353,7 +367,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         nodeToolbar: {
             group: "primary",
             order: 15,
-            get description() { return l("拆分人声、音效、背景音乐并生成多条独立音频节点", "Split vocals, SFX, and music into separate audio nodes"); },
         },
         applicable: (ctx) => hasAudio(ctx) && !simpleMode(ctx),
         run: (ctx) => ctx.handlers.onNodeStemSeparation(ctx.node!),
@@ -372,7 +385,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "more",
             order: 40,
             get section() { return l("视频处理", "Video Processing"); },
-            get description() { return l("提取近白远黑的深度参考视频；已连接官方算力时优先云端生成，离线自动回退本地组件", "Extract depth reference video; uses cloud when connected, falling back locally when offline"); },
+            get description() { return l("提取深度动作参考视频", "Extract depth reference video"); },
         },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
         disabled: (ctx) => ctx.trimmingVideo,
@@ -569,7 +582,6 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
             group: "workspace",
             order: 30,
             get section() { return l("项目剪辑", "Project Edit"); },
-            get description() { return l("打开项目时间线，定位到当前素材", "Open the project timeline focused on this clip"); },
         },
         applicable: (ctx) => hasVideo(ctx) || hasAudio(ctx),
         run: (ctx) => ctx.handlers.onNodeTimeline(ctx.node!),

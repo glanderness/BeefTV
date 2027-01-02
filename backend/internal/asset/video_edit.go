@@ -30,7 +30,9 @@ type TrimVideoRequest struct {
 }
 
 type TrimVideoResult struct {
-	Videos     []model.Resource `json:"videos"`
+	Videos     []model.Resource `json:"videos,omitempty"`
+	Audios     []model.Resource `json:"audios,omitempty"`
+	Items      []model.Resource `json:"items,omitempty"`
 	DurationMs int64            `json:"durationMs,omitempty"`
 }
 
@@ -109,10 +111,10 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 		return nil, err
 	}
 	if len(req.Ranges) == 0 {
-		return nil, kernel.BadAuthRequest("请至少指定一个视频片段")
+		return nil, kernel.BadAuthRequest("请至少指定一个媒体片段")
 	}
 	if len(req.Ranges) > mediatools.MaxTrimSegments {
-		return nil, kernel.BadAuthRequest(fmt.Sprintf("单次最多切分 %d 个视频片段", mediatools.MaxTrimSegments))
+		return nil, kernel.BadAuthRequest(fmt.Sprintf("单次最多切分 %d 个媒体片段", mediatools.MaxTrimSegments))
 	}
 	for _, r := range req.Ranges {
 		if r.StartMs < 0 || r.EndMs <= r.StartMs {
@@ -125,7 +127,18 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 		}
 		return s.cloudMedia.TrimVideo(ctx, userID, resourceID, req, idempotencyKey)
 	}
-	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
+	if s == nil || s.repo == nil {
+		return nil, ResourceMissing()
+	}
+	srcResource, err := s.ownedResource(userID, resourceID)
+	if err != nil {
+		return nil, err
+	}
+	kind := NormalizeKind(srcResource.Kind, srcResource.MimeType)
+	if kind != "video" && kind != "audio" {
+		return nil, kernel.BadAuthRequest("仅支持对视频或音频素材执行本地剪辑/分段")
+	}
+	srcResource, srcFile, cleanupSrc, err := s.openLocalMediaSource(userID, resourceID, kind, "仅支持对视频或音频素材执行本地剪辑/分段")
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +153,15 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 	}
 	defer os.RemoveAll(workDir)
 
-	segments, sourceDurationMs, err := mediatools.TrimVideoSegments(runCtx, srcFile, workDir, req.Ranges)
+	var (
+		segments         []mediatools.DerivedMediaFile
+		sourceDurationMs int64
+	)
+	if kind == "audio" {
+		segments, sourceDurationMs, err = mediatools.TrimAudioSegments(runCtx, srcFile, workDir, req.Ranges)
+	} else {
+		segments, sourceDurationMs, err = mediatools.TrimVideoSegments(runCtx, srcFile, workDir, req.Ranges)
+	}
 	if err != nil {
 		return nil, mapVideoDeriveError(ctx, runCtx, err)
 	}
@@ -153,7 +174,7 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 			itemIdentity = fmt.Sprintf("%s:segment:%d", baseKey, index)
 		}
 		specs = append(specs, derivedOutputSpec{
-			kind:       "video",
+			kind:       kind,
 			fileName:   seg.FileName,
 			mimeType:   seg.Mime,
 			size:       seg.Size,
@@ -171,12 +192,20 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 		}
 		return nil, err
 	}
-	videos := make([]model.Resource, len(stored))
+	items := make([]model.Resource, len(stored))
 	for i, res := range stored {
-		videos[i] = *res
+		items[i] = *res
+	}
+	if kind == "audio" {
+		return &TrimVideoResult{
+			Audios:     items,
+			Items:      items,
+			DurationMs: sourceDurationMs,
+		}, nil
 	}
 	return &TrimVideoResult{
-		Videos:     videos,
+		Videos:     items,
+		Items:      items,
 		DurationMs: sourceDurationMs,
 	}, nil
 }

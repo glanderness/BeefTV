@@ -46,6 +46,8 @@ type CanvasVideoInlineSplitProps = {
     splitPoints: number[];
     selectedPointIndex: number | null;
     modeToggle: ReactNode;
+    isAudio?: boolean;
+    mediaStrip?: ReactNode;
     onSplitPointsChange: (nextPoints: number[], nextSelectedIndex: number | null, previewMs?: number) => void;
     onSelectPoint: (index: number | null) => void;
     onPreviewSeek: (timeMs: number) => void;
@@ -61,6 +63,8 @@ export function CanvasVideoInlineSplit({
     splitPoints,
     selectedPointIndex,
     modeToggle,
+    isAudio = false,
+    mediaStrip,
     onSplitPointsChange,
     onSelectPoint,
     onPreviewSeek,
@@ -343,12 +347,12 @@ export function CanvasVideoInlineSplit({
         : ranges.length >= 2
             ? `将生成 ${ranges.length} 段`
             : canSplit
-                ? "点击画面切分"
-                : "视频过短，无法分段";
+                ? (isAudio ? "点击波形切分" : "点击画面切分")
+                : (isAudio ? "音频过短，无法分段" : "视频过短，无法分段");
 
     return (
         <div className="canvas-video-trim-track">
-            <div className="canvas-video-trim-timebar is-split" role="group" aria-label="视频分段控制">
+            <div className="canvas-video-trim-timebar is-split" role="group" aria-label={isAudio ? "音频分段控制" : "视频分段控制"}>
                 <div className="canvas-video-trim-endpoints">
                     {modeToggle}
                     {editTarget?.kind === "point" && activeIndex !== null ? (
@@ -426,9 +430,10 @@ export function CanvasVideoInlineSplit({
                         <button
                             type="button"
                             className="canvas-video-split-action-chip"
-                            aria-label="从中间均分为两段"
-                            title="在视频正中间添加切点，拆成前后两半"
+                            aria-label="从中间分"
+                            title={isAudio ? "在音频正中间添加切点，拆成前后两半" : "在视频正中间添加切点，拆成前后两半"}
                             disabled={busy}
+                            onMouseDown={(event) => event.preventDefault()}
                             onClick={handleSplitHalf}
                         >
                             <Scissors />
@@ -445,6 +450,7 @@ export function CanvasVideoInlineSplit({
                                   aria-label={preset.label}
                                   title={preset.title}
                                   disabled={busy}
+                                  onMouseDown={(event) => event.preventDefault()}
                                   onClick={() => handleSplitChunkPreset(preset)}
                               >
                                   <Scissors />
@@ -471,9 +477,13 @@ export function CanvasVideoInlineSplit({
                 onPointerLeave={handleTimelinePointerLeave}
             >
                 <div className="canvas-video-trim-strip" aria-hidden>
-                    <div className="canvas-video-trim-frames">
-                        {visibleFrames.map((frame, index) => <span key={index} style={frame ? { backgroundImage: `url(${JSON.stringify(frame)})` } : undefined} />)}
-                    </div>
+                    {mediaStrip ? (
+                        mediaStrip
+                    ) : (
+                        <div className="canvas-video-trim-frames">
+                            {visibleFrames.map((frame, index) => <span key={index} style={frame ? { backgroundImage: `url(${JSON.stringify(frame)})` } : undefined} />)}
+                        </div>
+                    )}
                 </div>
 
                 <div className="canvas-video-split-segments">
